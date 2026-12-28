@@ -38,19 +38,19 @@ fn numbers_show_short_and_units_stand_apart() {
         let (name, unit) = split_unit(name);
         format!("{name}|{unit}")
     };
-    assert_eq!(shown("BaseHeightM"), "Base Height|m");
-    assert_eq!(shown("DensityPerM"), "Density|1/m");
-    assert_eq!(shown("TurnSpeedDegPerSec"), "Turn Speed|°/s");
-    assert_eq!(shown("ShutterFraction"), "Shutter Fraction|");
+    assert_eq!(shown("base_height_m"), "Base Height|m");
+    assert_eq!(shown("density_per_m"), "Density|1/m");
+    assert_eq!(shown("turn_speed_deg_per_sec"), "Turn Speed|°/s");
+    assert_eq!(shown("shutter_fraction"), "Shutter Fraction|");
     assert_eq!(shown("Deg"), "Deg|");
-    assert_eq!(shown("PerSec"), "Per|s");
+    assert_eq!(shown("per_sec"), "Per|s");
 }
 
 #[test]
 fn names_read_as_words_and_a_search_takes_its_words_in_any_order() {
-    assert_eq!(space_words("SkyYawDeg"), "Sky Yaw Deg");
+    assert_eq!(space_words("sky_yaw_deg"), "Sky Yaw Deg");
     assert_eq!(space_words("UIScale"), "UI Scale");
-    assert_eq!(space_words("Ev100"), "Ev100");
+    assert_eq!(space_words("ev100"), "Ev100");
     assert_eq!(space_words(""), "");
     assert!(matches_search("View: Lighting Only", "lighting view"));
     assert!(matches_search("Rigid Body", "rigid body"));
@@ -171,12 +171,12 @@ fn typed_angles_stay_as_typed_while_the_rotation_is_still_theirs() {
     assert_eq!([&*row.x, &*row.y, &*row.z], ["100", "0", "0"]);
 
     let turned = json_object! {
-        "Rotation": Json::Array(vec![10.0.into(), 20.0.into(), 30.0.into()]),
+        "rotation": Json::Array(vec![10.0.into(), 20.0.into(), 30.0.into()]),
     };
     let components = json_object! { "Transform": turned };
     yard.run(
         "entity_patch",
-        json_object! { "Uuid": FIRST, "Components": components },
+        json_object! { "uuid": FIRST, "components": components },
     );
     yard.step(1);
     let row = yard.row(&label);
@@ -185,7 +185,7 @@ fn typed_angles_stay_as_typed_while_the_rotation_is_still_theirs() {
 
 #[test]
 fn an_optional_field_is_set_on_every_selected_entity_and_edited_only_while_set() {
-    let grading = json_object! { "ColorGrading.Saturation": 0.5 };
+    let grading = json_object! { "color_grading.saturation": 0.5 };
     let volume = |fields| json_object! { "Transform": Json::object(), "PostProcessVolume": fields };
     let mut yard = Yard::with_scene(&scene(vec![
         entity(FIRST, "volume_a", volume(Json::object())),
@@ -197,7 +197,7 @@ fn an_optional_field_is_set_on_every_selected_entity_and_edited_only_while_set()
     let saturation = |yard: &Yard, uuid| {
         let pool = yard.world().pool_by_name("PostProcessVolume").unwrap();
         let volume = pool.read_json(yard.find(uuid), FieldFilter::Saved);
-        volume.unwrap()["ColorGrading.Saturation"].as_f64()
+        volume.unwrap()["color_grading.saturation"].as_f64()
     };
     yard.select(&[FIRST]);
     let tick = yard.in_row(&label, 0.0) + Vec2::new(33.0, 0.0);
@@ -233,7 +233,7 @@ fn a_slider_drag_is_one_undo_step_and_keeps_agents_off_the_entity() {
     let start = ev100(&yard);
     let [from, to] = [0.5, 0.6].map(|part| yard.in_row("Ev100", part));
     let agent = EditSource::Agent("test".to_owned());
-    let rename = json_object! { "Uuid": FIRST, "Name": "taken" };
+    let rename = json_object! { "uuid": FIRST, "name": "taken" };
     let steps = yard.commands.undo_stack().steps().len();
 
     yard.point(from, true, true, &[]);
@@ -288,7 +288,7 @@ fn only_the_fields_that_a_save_keeps_have_rows() {
     assert!(!finds("TeleportSerial"));
     assert!(!finds("GlobalTransform"));
     // By a field's or a component's name, with or without the spaces.
-    assert!(finds("IlluminanceLux"));
+    assert!(finds("illuminance_lux"));
     assert!(finds("Illuminance Lux"));
     assert!(finds("DirectionalLight"));
     assert!(finds("Directional Light"));
@@ -361,7 +361,7 @@ fn a_field_of_an_instance_goes_back_to_the_value_of_its_prefab() {
 fn a_change_that_is_not_saved_yet_is_marked_with_who_made_it() {
     let mut yard = Yard::new();
     let components = json_object! { "Transform": place(3.0, 0.0, 0.0) };
-    let patch = json_object! { "Uuid": POST, "Components": components };
+    let patch = json_object! { "uuid": POST, "components": components };
     let agent = EditSource::Agent("test".to_owned());
     yard.commands
         .invoke("entity_patch", &patch, &agent)
@@ -404,7 +404,7 @@ fn a_link_is_picked_from_a_list_and_shows_the_name_of_its_target() {
     let row = yard.details().rows.swap_remove(1);
     assert_eq!(row.value, "the_target");
 
-    yard.run("entity_despawn", json_object! { "Uuid": THIRD });
+    yard.run("entity_despawn", json_object! { "uuid": THIRD });
     yard.step(1);
     let row = yard.details().rows.swap_remove(1);
     assert_eq!(row.value_style.text(), "editor_error");
@@ -419,11 +419,11 @@ fn details_say_why_an_entity_does_not_look_as_its_values_say() {
     let mesh = |path: &str, layer: &str| {
         json_object! {
             "Transform": Json::object(),
-            "Mesh": json_object! { "MeshAssetPath": path },
-            "Collider": json_object! { "Layer": layer },
+            "Mesh": json_object! { "mesh_asset_path": path },
+            "Collider": json_object! { "layer": layer },
         }
     };
-    let spot = json_object! { "InnerConeDeg": 40.0, "OuterConeDeg": 30.0 };
+    let spot = json_object! { "inner_cone_deg": 40.0, "outer_cone_deg": 30.0 };
     let sun = || json_object! { "DirectionalLight": Json::object(), "Transform": Json::object() };
     let mut yard = Yard::with_scene(&scene(vec![
         entity(FIRST, "sun_one", sun()),
@@ -445,7 +445,7 @@ fn details_say_why_an_entity_does_not_look_as_its_values_say() {
             json_object! {
                 "Transform": Json::object(),
                 "Camera": Json::object(),
-                "Projection": json_object! { "NearPlaneM": 5.0, "FarPlaneM": 2.0 },
+                "Projection": json_object! { "near_plane_m": 5.0, "far_plane_m": 2.0 },
             },
         ),
     ]));
@@ -456,7 +456,7 @@ fn details_say_why_an_entity_does_not_look_as_its_values_say() {
     assert_eq!(note_of(FIRST), "");
     assert!(note_of(SECOND).contains("sun_one"));
     let crate_note = note_of(THIRD);
-    assert!(crate_note.contains("Mesh.MeshAssetPath"), "{crate_note}");
+    assert!(crate_note.contains("Mesh.mesh_asset_path"), "{crate_note}");
     assert!(crate_note.contains("NoSuchLayer"), "{crate_note}");
     assert_eq!(note_of(POST), "");
     assert_ne!(note_of(FIRST_LAMP), "");

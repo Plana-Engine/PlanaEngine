@@ -71,3 +71,19 @@ fn a_mod_line_counts_only_for_its_own_file() {
             .contains(&"a/src/ui.rs".to_owned())
     );
 }
+
+#[test]
+fn every_sample_is_built() {
+    let workspace = files::read("Cargo.toml");
+    let games = files::folders_in("games").into_iter();
+    let games = games.filter(|game| files::exists(&format!("games/{game}/Cargo.toml")));
+    let forgotten = games.filter(|game| {
+        let entry = format!("\"games/{game}\",");
+        let entries = workspace.lines().filter(|line| line.trim() == entry);
+        entries.count() != 2
+    });
+    files::assert_no_problems(
+        "Cargo.toml names each sample in `members` and in `default-members`; else no build or test sees it:",
+        &forgotten.collect::<Vec<_>>(),
+    );
+}

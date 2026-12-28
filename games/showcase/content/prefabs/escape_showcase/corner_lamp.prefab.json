@@ -1,62 +1,62 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "corner_lamp",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "corner_lamp",
+  "entities": [
     {
-      "Name": "CornerLamp",
-      "Components": {
+      "name": "CornerLamp",
+      "components": {
         "Transform": {}
       }
     },
     {
-      "Name": "Base",
-      "Components": {
+      "name": "Base",
+      "components": {
         "ChildOf": {
-          "Parent": "CornerLamp"
+          "parent": "CornerLamp"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json"
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json"
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/cylinder"
+          "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Transform": {
-          "Position": [0.0, -0.02, 0.0],
-          "Scale": [0.22, 0.04, 0.22]
+          "position": [0.0, -0.02, 0.0],
+          "scale": [0.22, 0.04, 0.22]
         }
       }
     },
     {
-      "Name": "Bulb",
-      "Components": {
+      "name": "Bulb",
+      "components": {
         "ChildOf": {
-          "Parent": "CornerLamp"
+          "parent": "CornerLamp"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/light_bulb/light_bulb.glb"
+          "mesh_asset_path": "game://models/light_bulb/light_bulb.glb"
         },
         "Transform": {
-          "Position": [0.0, -0.1, 0.0],
-          "Scale": [0.14, 0.14, 0.14]
+          "position": [0.0, -0.1, 0.0],
+          "scale": [0.14, 0.14, 0.14]
         }
       }
     },
     {
-      "Name": "Light",
-      "Components": {
+      "name": "Light",
+      "components": {
         "ChildOf": {
-          "Parent": "CornerLamp"
+          "parent": "CornerLamp"
         },
         "PointLight": {
-          "CastShadows": true,
-          "Color": [1, 0.4, 0.2],
-          "IntensityLm": 700,
-          "RangeM": 9,
-          "SourceMesh": "Bulb"
+          "cast_shadows": true,
+          "color": [1, 0.4, 0.2],
+          "intensity_lm": 700,
+          "range_m": 9,
+          "source_mesh": "Bulb"
         },
         "Transform": {
-          "Position": [0.0, -0.2, 0.0]
+          "position": [0.0, -0.2, 0.0]
         }
       }
     }

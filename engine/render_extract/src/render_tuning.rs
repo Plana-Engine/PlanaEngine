@@ -42,7 +42,7 @@ pub struct RenderTuning {
     /// camera, coarser far away)
     #[field(default = 0.65, range(0.0, 1.0), advanced)]
     pub sun_shadow_cascade_split_blend: f32,
-    /// Most CastShadows spot or point lights that get shadow atlas tiles per frame (0..8)
+    /// Most cast_shadows spot or point lights that get shadow atlas tiles per frame (0..8)
     #[field(default = 8, range(0, 8))]
     pub local_shadow_max_lights: u32,
     /// Square local light shadow atlas size in texels (512..8192)

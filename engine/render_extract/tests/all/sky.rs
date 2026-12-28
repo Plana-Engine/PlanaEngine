@@ -66,7 +66,7 @@ fn a_lightning_at_half_the_distance_is_four_times_as_bright() {
     let (mut stage, _) = Stage::with_camera();
     let weather = stage.spawn("Weather", [0.0; 3], Weather::default());
     let mut light_at = |distance_m: f32| {
-        let flash = json_object! { "LightningAgeSec": 0.0, "LightningDistanceM": distance_m };
+        let flash = json_object! { "lightning_age_sec": 0.0, "lightning_distance_m": distance_m };
         let state = json_object! { "WeatherRuntime": flash };
         let world = &mut stage.world;
         world.restore_engine_state_json(weather, &state).unwrap();

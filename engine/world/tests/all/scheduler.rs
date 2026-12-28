@@ -205,10 +205,10 @@ fn a_function_gives_the_system_its_name() {
         ["all.hold_clock", "all.stop_clock", "all.use_clocks"]
     );
     let state = scheduler.inspect();
-    let used = &state["Stages"]["Input"][2];
-    assert_eq!(used["Reads"].to_compact_text(), r#"["Transform"]"#);
+    let used = &state["stages"]["Input"][2];
+    assert_eq!(used["reads"].to_compact_text(), r#"["Transform"]"#);
     assert_eq!(
-        used["Writes"].to_compact_text(),
+        used["writes"].to_compact_text(),
         r#"["StepClock","Camera"]"#
     );
 }
@@ -239,7 +239,7 @@ fn a_schedule_that_does_not_build_runs_nothing() {
     assert!(
         scheduler
             .inspect()
-            .str_or("BuildError", "")
+            .str_or("build_error", "")
             .contains("a.typo")
     );
 
@@ -279,16 +279,16 @@ fn systems_are_switched_off_and_removed() {
     assert_eq!(scheduler.stage_order(Input), ["engine.one"]);
     let state = scheduler.inspect();
     assert_eq!(
-        (&state["Built"], &state["SystemCount"]),
+        (&state["built"], &state["system_count"]),
         (&Json::from(true), &Json::from(1))
     );
-    let stages = &state["Stages"];
+    let stages = &state["stages"];
     let of_input = &stages["Input"];
     assert_eq!(
-        (of_input.elements().len(), of_input[0].str_or("Name", "")),
+        (of_input.elements().len(), of_input[0].str_or("name", "")),
         (1, "engine.one")
     );
-    assert_eq!(of_input[0]["RunCount"].as_i32(), Some(1));
+    assert_eq!(of_input[0]["run_count"].as_i32(), Some(1));
     assert!(stages["Animation"].is_empty());
 }
 
@@ -369,7 +369,7 @@ fn requests_are_sent_by_name_and_dropped_when_nobody_took_them_for_a_tick() {
     let mut world = World::new(1);
     let send = |world: &mut World, fields| world.send_request_json("PlayOnceRequest", &fields);
     fails(
-        send(&mut world, json_object! { "Value": 1 }),
+        send(&mut world, json_object! { "value": 1 }),
         ErrorCode::NotFound,
         "PlayOnceRequest",
     );
@@ -380,11 +380,11 @@ fn requests_are_sent_by_name_and_dropped_when_nobody_took_them_for_a_tick() {
             .iter()
             .any(|info| info.name == "PlayOnceRequest")
     );
-    send(&mut world, json_object! { "Value": 4 }).unwrap();
+    send(&mut world, json_object! { "value": 4 }).unwrap();
     fails(
-        send(&mut world, json_object! { "Count": 4 }),
+        send(&mut world, json_object! { "count": 4 }),
         ErrorCode::InvalidData,
-        "Count",
+        "count",
     );
     world.send_request(PlayOnceRequest { value: 5 });
     assert_eq!(world.end_request_tick(), [] as [(&str, usize); 0]);
@@ -421,7 +421,7 @@ fn messages_are_read_by_name() {
     assert_eq!(
         (
             this_tick.elements().len(),
-            this_tick[0]["Strength"].as_i64()
+            this_tick[0]["strength"].as_i64()
         ),
         (1, Some(2))
     );
@@ -537,11 +537,11 @@ fn a_reader_runs_after_the_writer_unless_it_says_before() {
         ["game.move", "game.look"]
     );
     let state = scheduler.inspect();
-    let runs_after = &state["Stages"]["PrePhysics"][1]["RunsAfter"];
+    let runs_after = &state["stages"]["PrePhysics"][1]["runs_after"];
     assert_eq!(
         *runs_after,
         Json::Array(vec![
-            json_object! { "System": "game.move", "Because": "reads StepClock" }
+            json_object! { "system": "game.move", "because": "reads StepClock" }
         ])
     );
 
@@ -673,9 +673,9 @@ fn sync_points_apply_the_commands() {
         "Animation.end",
         "StateTransition.end",
     ];
-    assert_eq!(state["SyncPoints"], Json::from(expected.to_vec()));
+    assert_eq!(state["sync_points"], Json::from(expected.to_vec()));
     assert_eq!(
-        state["Stages"]["PrePhysics"][1]["SyncPoint"],
+        state["stages"]["PrePhysics"][1]["sync_point"],
         Json::from(true)
     );
 }
@@ -726,7 +726,7 @@ fn another_kind_of_world_has_stages_of_its_own() {
         ["panel.spawn", "panel.flush"]
     );
     let state = scheduler.inspect();
-    assert!(state["Stages"].contains("Layout") && state["Stages"]["Draw"].elements().len() == 2);
+    assert!(state["stages"].contains("Layout") && state["stages"]["Draw"].elements().len() == 2);
 }
 
 #[test]
@@ -746,10 +746,10 @@ fn a_system_that_writes_only_its_own_kind_of_entity_orders_itself() {
         ["game.move", "engine.camera"]
     );
     let state = scheduler.inspect();
-    let runs_after = &state["Stages"]["PrePhysics"][1]["RunsAfter"];
+    let runs_after = &state["stages"]["PrePhysics"][1]["runs_after"];
     assert_eq!(runs_after.elements().len(), 1);
     assert_eq!(
-        runs_after[0].str_or("Because", ""),
+        runs_after[0].str_or("because", ""),
         "'engine.camera' writes Transform only with Camera"
     );
 

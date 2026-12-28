@@ -34,25 +34,25 @@ pub(crate) struct Screens {
 /// One scene that holds the entities of every open screen.
 fn merge_scenes(open: &[Rc<ScreenFile>]) -> Json {
     let mut scene = open.last().map_or_else(
-        || json_object! { "SchemaVersion": SCHEMA_VERSION, "SceneName": "" },
+        || json_object! { "schema_version": SCHEMA_VERSION, "scene_name": "" },
         |screen| screen.scene.clone(),
     );
     let entities = open
         .iter()
-        .flat_map(|screen| screen.scene["Entities"].elements())
+        .flat_map(|screen| screen.scene["entities"].elements())
         .cloned();
-    scene.set("Entities", Json::Array(entities.collect()));
+    scene.set("entities", Json::Array(entities.collect()));
     scene
 }
 
 fn find_entity(ui: &World, entry: &Json) -> Option<EntityId> {
     ui.entities()
-        .find_by_uuid(Uuid::parse(entry.str_or("Uuid", ""))?)
+        .find_by_uuid(Uuid::parse(entry.str_or("uuid", ""))?)
 }
 
 fn make_layer(ui: &World, screen: &ScreenFile) -> UiScreenLayer {
-    let entities = screen.scene["Entities"].elements().iter();
-    let roots = entities.filter(|entry| !entry["Components"].contains(ChildOf::NAME));
+    let entities = screen.scene["entities"].elements().iter();
+    let roots = entities.filter(|entry| !entry["components"].contains(ChildOf::NAME));
     UiScreenLayer {
         path: screen.path.clone(),
         input_mode: screen.input_mode,
@@ -105,7 +105,7 @@ impl Screens {
         let mut previews = next.iter().filter_map(|screen| screen.preview_item.clone());
         let preview_item = previews.next();
         if previews.next().is_some() {
-            bail!("only one open screen at a time shows a PreviewItem");
+            bail!("only one open screen at a time shows a preview_item");
         }
         let scene = merge_scenes(&next);
         let loaded = match &self.scene {
@@ -116,7 +116,7 @@ impl Screens {
         loaded.context(format!("screen '{top}'"))?;
 
         let mut layers: Vec<_> = next.iter().map(|screen| make_layer(ui, screen)).collect();
-        let entries = scene["Entities"].elements().iter().enumerate();
+        let entries = scene["entities"].elements().iter().enumerate();
         let order = entries.filter_map(|(place, entry)| Some((find_entity(ui, entry)?, place)));
         let order = FileOrder(order.collect());
         if let Some(focus) = ui.resource::<InputFocus>() {

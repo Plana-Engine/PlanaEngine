@@ -15,14 +15,14 @@ use plana_world::entity::EntityId;
 use plana_world::world::World;
 
 const STYLES: &str = r#"{
-  "Palette": {"gray": [0.5, 0.5, 0.5, 1], "dark": [0.2, 0.2, 0.2, 1]},
-  "TextStyles": {"item": {"Color": "gray", "SizePixels": 18}},
-  "PanelStyles": {"gray": {"BackgroundColor": "gray"}, "dark": {"BackgroundColor": "dark"}}
+  "palette": {"gray": [0.5, 0.5, 0.5, 1], "dark": [0.2, 0.2, 0.2, 1]},
+  "text_styles": {"item": {"color": "gray", "size_pixels": 18}},
+  "panel_styles": {"gray": {"background_color": "gray"}, "dark": {"background_color": "dark"}}
 }"#;
 const FONT: &[u8] = include_bytes!("../../content/fonts/pretendard/Pretendard-SemiBold.otf");
-const SCREEN: &str = r#"{"Node": {"Width": "100%", "Height": "100%", "FlexWrap": "Wrap"}}"#;
+const SCREEN: &str = r#"{"Node": {"width": "100%", "height": "100%", "flex_wrap": "Wrap"}}"#;
 const COLUMN: &str =
-    r#"{"Node": {"Width": "180px", "FlexDirection": "Column", "Padding.Top": "4px"}}"#;
+    r#"{"Node": {"width": "180px", "flex_direction": "Column", "padding.top": "4px"}}"#;
 
 #[derive(Clone, Debug, Reflect, Resource)]
 #[resource(on_scene_load = Reset)]
@@ -117,13 +117,13 @@ fn build_rows(row: &str) -> Result<(Scene, Vec<EntityId>)> {
 }
 
 fn measure_nodes() -> Result<()> {
-    let row = r#"{"Node": {"Height": "10px", "Margin.Bottom": "2px"}, "Panel": {"Style": "gray"}}"#;
+    let row = r#"{"Node": {"height": "10px", "margin.bottom": "2px"}, "Panel": {"style": "gray"}}"#;
     let (mut scene, columns) = build_rows(row)?;
     scene.measure("1000 nodes, first frame", 1, |_, _| Ok(()))?;
     scene.measure("1000 nodes, unchanged", 10, |_, _| Ok(()))?;
     scene.measure("1000 nodes, every column wider", 10, |scene, frame| {
         for column in &columns {
-            let node = format!(r#"{{"Node": {{"Width": "{}px"}}}}"#, 181 + frame);
+            let node = format!(r#"{{"Node": {{"width": "{}px"}}}}"#, 181 + frame);
             let node = Json::parse(node.as_bytes())?;
             let world = scene.ui.world_mut();
             world.patch_components_json(*column, &node, FieldFilter::All)?;
@@ -133,8 +133,8 @@ fn measure_nodes() -> Result<()> {
 }
 
 fn measure_bindings() -> Result<()> {
-    let row = r#"{"Node": {"Height": "10px", "Margin.Bottom": "2px"}, "Panel": {"Style": "gray"},
-        "UiBind": {"Bindings": [{"To": "Panel.Style", "From": "Hud.RowStyle"}]}}"#;
+    let row = r#"{"Node": {"height": "10px", "margin.bottom": "2px"}, "Panel": {"style": "gray"},
+        "UiBind": {"bindings": [{"to": "Panel.style", "from": "Hud.row_style"}]}}"#;
     let (mut scene, _) = build_rows(row)?;
     scene.update()?;
     scene.measure("950 bindings, all changed", 10, |scene, frame| {
@@ -150,7 +150,7 @@ fn measure_texts() -> Result<()> {
     for index in 0..500 {
         let count = index % 7;
         let text = format!(
-            r#"{{"Node": {{}}, "Text": {{"Key": "item", "Style": "item", "Args": {{"index": {index}, "count": {count}}}}}}}"#
+            r#"{{"Node": {{}}, "Text": {{"key": "item", "style": "item", "args": {{"index": {index}, "count": {count}}}}}}}"#
         );
         scene.add(Some(root), &text)?;
     }
@@ -162,17 +162,17 @@ fn measure_scrolling() -> Result<()> {
     let mut scene = Scene::new()?;
     let list = scene.add(
         None,
-        r#"{"Node": {"Width": "600px", "Height": "800px", "FlexDirection": "Column", "OverflowY": "Scroll"}}"#,
+        r#"{"Node": {"width": "600px", "height": "800px", "flex_direction": "Column", "overflow_y": "Scroll"}}"#,
     )?;
     for _ in 0..999 {
         let row =
-            r#"{"Node": {"Height": "40px", "FlexShrinkFactor": 0}, "Panel": {"Style": "gray"}}"#;
+            r#"{"Node": {"height": "40px", "flex_shrink_factor": 0}, "Panel": {"style": "gray"}}"#;
         scene.add(Some(list), row)?;
     }
     scene.update()?;
     scene.measure("list of 999 rows, scrolling", 10, |scene, frame| {
         let scroll = format!(
-            r#"{{"ScrollPosition": {{"OffsetPixels": [0, {}]}}}}"#,
+            r#"{{"ScrollPosition": {{"offset_pixels": [0, {}]}}}}"#,
             4000 + frame * 13
         );
         let scroll = Json::parse(scroll.as_bytes())?;

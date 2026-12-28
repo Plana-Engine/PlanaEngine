@@ -1,53 +1,53 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "smoke",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "smoke",
+  "entities": [
     {
-      "Name": "Yard",
-      "Components": {
+      "name": "Yard",
+      "components": {
         "Transform": {},
         "Prefab": {
-          "Path": "game://prefabs/particle_showcase/yard.prefab.json"
+          "path": "game://prefabs/particle_showcase/yard.prefab.json"
         }
       }
     },
     {
-      "Name": "SmokingBarrel",
-      "Components": {
+      "name": "SmokingBarrel",
+      "components": {
         "Transform": {},
         "Prefab": {
-          "Path": "game://prefabs/particle_showcase/smoking_barrel.prefab.json"
+          "path": "game://prefabs/particle_showcase/smoking_barrel.prefab.json"
         }
       }
     },
     {
-      "Name": "DaySky",
-      "Components": {
+      "name": "DaySky",
+      "components": {
         "Transform": {},
         "Prefab": {
-          "Path": "game://prefabs/particle_showcase/day_sky.prefab.json"
+          "path": "game://prefabs/particle_showcase/day_sky.prefab.json"
         }
       }
     },
     {
-      "Name": "DayView",
-      "Components": {
+      "name": "DayView",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/particle_showcase/day_view.prefab.json"
+          "path": "game://prefabs/particle_showcase/day_view.prefab.json"
         },
         "Transform": {
-          "Position": [-2.0, 1.6, 11.5],
-          "Rotation": [8.2048, -12.7396, 0.0]
+          "position": [-2.0, 1.6, 11.5],
+          "rotation": [8.2048, -12.7396, 0.0]
         }
       }
     },
     {
-      "Name": "DayAndNight",
-      "Components": {
+      "name": "DayAndNight",
+      "components": {
         "Transform": {},
         "Prefab": {
-          "Path": "game://prefabs/particle_showcase/day_and_night.prefab.json"
+          "path": "game://prefabs/particle_showcase/day_and_night.prefab.json"
         }
       }
     }

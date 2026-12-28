@@ -117,11 +117,11 @@ pub fn change_links(
 
 /// The parent in the `ChildOf` of a file's entity entry.
 pub fn parent_of_entry(entry: &Json) -> Option<Uuid> {
-    parse_link(entry["Components"]["ChildOf"].str_or("Parent", ""))
+    parse_link(entry["components"]["ChildOf"].str_or("parent", ""))
 }
 
 pub fn uuid_of_entry(entry: &Json) -> Option<Uuid> {
-    parse_link(entry.str_or("Uuid", ""))
+    parse_link(entry.str_or("uuid", ""))
 }
 
 /// The patch that turns the component's `old` fields into `new`: a field that `new` left out goes back to its default.

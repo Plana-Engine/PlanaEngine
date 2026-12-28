@@ -9,12 +9,12 @@ use plana_world::input::actions::{
 
 use crate::{holding, id};
 
-const WALK: &str = r#"{"Contexts": {"Walk": {
-    "CameraLook": false,
-    "Move": {"Forward": ["KeyW"], "Backward": ["KeyS"], "Left": ["KeyA"], "Right": ["KeyD"]},
-    "Actions": {"jump": ["Space", "GamepadSouth"]},
-    "Axes": {"zoom": {"PositiveKeys": ["Equals"], "NegativeKeys": ["Minus"],
-                      "UseAxisResponseExponent": true, "MinValue": -2.0, "MaxValue": 2.0}}
+const WALK: &str = r#"{"contexts": {"Walk": {
+    "camera_look": false,
+    "move": {"forward": ["KeyW"], "backward": ["KeyS"], "left": ["KeyA"], "right": ["KeyD"]},
+    "actions": {"jump": ["Space", "GamepadSouth"]},
+    "axes": {"zoom": {"positive_keys": ["Equals"], "negative_keys": ["Minus"],
+                      "use_axis_response_exponent": true, "min_value": -2.0, "max_value": 2.0}}
 }}}"#;
 
 pub fn patched(text: &str) -> InputBindingsParams {
@@ -68,7 +68,7 @@ fn a_context_without_move_keys_is_written_with_null_and_reads_back() {
     let mut bindings = patched(WALK);
     patch(
         &mut bindings,
-        r#"{"Contexts": {"Walk": {"Move": null, "Actions": {"crouch": ["KeyC"]}}}}"#,
+        r#"{"contexts": {"Walk": {"move": null, "actions": {"crouch": ["KeyC"]}}}}"#,
     );
     let walk = &bindings.contexts[&id("Walk")];
     assert_eq!(walk.r#move, None);
@@ -80,7 +80,7 @@ fn a_context_without_move_keys_is_written_with_null_and_reads_back() {
     assert_eq!(walk.actions[&id("crouch")].0, [KeyCode::KeyC]);
 
     let saved = bindings.to_json(FieldFilter::Saved);
-    assert!(saved["Contexts"]["Walk"]["Move"].is_null());
+    assert!(saved["contexts"]["Walk"]["move"].is_null());
     assert_eq!(
         patched(&saved.to_compact_text()).to_json(FieldFilter::Saved),
         saved
@@ -93,52 +93,55 @@ fn a_malformed_patch_is_refused_whole_and_names_the_key() {
     let before = bindings.clone();
     for (text, named) in [
         ("[1]", "expected JSON object"),
-        (r#"{"Bindings": {}}"#, "Bindings"),
-        (r#"{"ActiveContext": 4}"#, "ActiveContext"),
+        (r#"{"bindings": {}}"#, "bindings"),
+        (r#"{"active_context": 4}"#, "active_context"),
         (
-            r#"{"Gamepad": {"RadialDeadzone": "big"}}"#,
-            "RadialDeadzone",
+            r#"{"gamepad": {"radial_deadzone": "big"}}"#,
+            "radial_deadzone",
         ),
         (
-            r#"{"Gamepad": {"RadialDeadzone": 2.0}, "Contexts": {}}"#,
-            "RadialDeadzone",
+            r#"{"gamepad": {"radial_deadzone": 2.0}, "contexts": {}}"#,
+            "radial_deadzone",
         ),
-        (r#"{"Contexts": []}"#, "Contexts"),
-        (r#"{"Contexts": {"": {}}}"#, "a name cannot be empty"),
-        (r#"{"Contexts": {"Walk": 1}}"#, "Walk"),
-        (r#"{"Contexts": {"Walk": {"CameraLook": 1}}}"#, "CameraLook"),
-        (r#"{"Contexts": {"Walk": {"Colour": 1}}}"#, "Colour"),
+        (r#"{"contexts": []}"#, "contexts"),
+        (r#"{"contexts": {"": {}}}"#, "a name cannot be empty"),
+        (r#"{"contexts": {"Walk": 1}}"#, "Walk"),
         (
-            r#"{"Contexts": {"Walk": {"Move": {"Up": ["KeyQ"]}}}}"#,
-            "Up",
+            r#"{"contexts": {"Walk": {"camera_look": 1}}}"#,
+            "camera_look",
+        ),
+        (r#"{"contexts": {"Walk": {"colour": 1}}}"#, "colour"),
+        (
+            r#"{"contexts": {"Walk": {"move": {"up": ["KeyQ"]}}}}"#,
+            "up",
         ),
         (
-            r#"{"Contexts": {"Walk": {"Actions": {"jump": "Space"}}}}"#,
+            r#"{"contexts": {"Walk": {"actions": {"jump": "Space"}}}}"#,
             "jump",
         ),
         (
-            r#"{"Contexts": {"Walk": {"Actions": {"jump": ["Spacebar"]}}}}"#,
+            r#"{"contexts": {"Walk": {"actions": {"jump": ["Spacebar"]}}}}"#,
             r#"unknown KeyCode "Spacebar""#,
         ),
         (
-            r#"{"Contexts": {"Walk": {"Axes": {"zoom": {"MinValue": 1.0}}}}}"#,
-            "MinValue",
+            r#"{"contexts": {"Walk": {"axes": {"zoom": {"min_value": 1.0}}}}}"#,
+            "min_value",
         ),
         (
-            r#"{"Contexts": {"Walk": {"Axes": {"zoom": {"MaxValue": -0.5}}}}}"#,
-            "MaxValue",
+            r#"{"contexts": {"Walk": {"axes": {"zoom": {"max_value": -0.5}}}}}"#,
+            "max_value",
         ),
         (
-            r#"{"Contexts": {"Walk": {"Axes": {"zoom": {"Sources": ["LeftTriger"]}}}}}"#,
-            "Sources",
+            r#"{"contexts": {"Walk": {"axes": {"zoom": {"sources": ["LeftTriger"]}}}}}"#,
+            "sources",
         ),
         (
-            r#"{"Contexts": {"Walk": {"Axes": {"zoom": {"Speed": 1}}}}}"#,
-            "Speed",
+            r#"{"contexts": {"Walk": {"axes": {"zoom": {"speed": 1}}}}}"#,
+            "speed",
         ),
         (
-            r#"{"Contexts": {"Walk": {"Actions": {"jump": []}}, "Run": {"Move": 1}}}"#,
-            "Move",
+            r#"{"contexts": {"Walk": {"actions": {"jump": []}}, "Run": {"move": 1}}}"#,
+            "move",
         ),
     ] {
         let json = Json::parse(text.as_bytes()).expect("valid JSON");
@@ -151,14 +154,14 @@ fn a_malformed_patch_is_refused_whole_and_names_the_key() {
 #[test]
 fn the_json_schema_describes_the_nested_values() {
     let schema = InputBindingsParams::info().json_schema();
-    let contexts = &schema["properties"]["Contexts"];
+    let contexts = &schema["properties"]["contexts"];
     assert_eq!(contexts["type"].as_str(), Some("object"));
     let context = &contexts["additionalProperties"];
     assert_eq!(context["title"].as_str(), Some("InputContextBindings"));
-    let keys = &context["properties"]["Move"]["anyOf"];
+    let keys = &context["properties"]["move"]["anyOf"];
     assert_eq!(keys[1]["type"].as_str(), Some("null"));
     assert_eq!(keys[0]["title"].as_str(), Some("InputMoveBinding"));
-    let actions = &context["properties"]["Actions"];
+    let actions = &context["properties"]["actions"];
     let names = actions["additionalProperties"]["items"]["enum"].elements();
     for key in ["Space", "F5"] {
         assert!(names.iter().any(|name| name.as_str() == Some(key)), "{key}");
@@ -167,7 +170,7 @@ fn the_json_schema_describes_the_nested_values() {
 
 #[test]
 fn a_game_binds_function_keys_like_any_other_key() {
-    let bindings = patched(r#"{"Contexts": {"Default": {"Actions": {"map": ["F1", "F12"]}}}}"#);
+    let bindings = patched(r#"{"contexts": {"Default": {"actions": {"map": ["F1", "F12"]}}}}"#);
     let frame = holding(&[KeyCode::F12]);
     let resolved =
         InputActionMap::default().resolve(&bindings, 1, *DEFAULT_INPUT_CONTEXT, &frame, None);

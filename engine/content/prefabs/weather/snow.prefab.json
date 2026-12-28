@@ -1,18 +1,18 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "snow",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "snow",
+  "entities": [
     {
-      "Name": "Weather",
-      "Components": {
+      "name": "Weather",
+      "components": {
         "Transform": {},
         "Weather": {
-          "CloudColor": [0.82, 1.0, 1.32],
-          "CloudCoverRatio": 1.0,
-          "CloudTransmittanceRatio": 0.72,
-          "FogDensityPerM": 0.005,
-          "SnowPerHourMm": 2.0,
-          "WindSpeedMps": 0.7
+          "cloud_color": [0.82, 1.0, 1.32],
+          "cloud_cover_ratio": 1.0,
+          "cloud_transmittance_ratio": 0.72,
+          "fog_density_per_m": 0.005,
+          "snow_per_hour_mm": 2.0,
+          "wind_speed_mps": 0.7
         }
       }
     }

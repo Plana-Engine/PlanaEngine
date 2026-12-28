@@ -136,18 +136,18 @@ impl FileWatcher {
             .iter()
             .map(|file| {
                 json_object! {
-                    "LogicalPath": file.content_path.as_str(),
-                    "PhysicalPath": path_text(&file.disk_path),
-                    "SizeBytes": file.last_stamp.size_bytes,
-                    "ContentHash": file.last_hash,
-                    "Revision": file.revision,
+                    "logical_path": file.content_path.as_str(),
+                    "physical_path": path_text(&file.disk_path),
+                    "size_bytes": file.last_stamp.size_bytes,
+                    "content_hash": file.last_hash,
+                    "revision": file.revision,
                 }
             })
             .collect();
         json_object! {
-            "WatchedCount": self.files.len() as u64,
-            "TotalEventsEmitted": self.change_count,
-            "Files": Json::from(files),
+            "watched_count": self.files.len() as u64,
+            "total_events_emitted": self.change_count,
+            "files": Json::from(files),
         }
     }
 }

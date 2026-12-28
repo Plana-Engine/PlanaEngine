@@ -28,7 +28,7 @@ pub const OPEN: &str = "open";
 pub const CLOSE: &str = "close";
 
 /// Showcase: a hinged door (a KinematicMover with its origin on the hinge): open and close affordances swing it;
-/// with a RequiredKey it stays shut until the user carries that key
+/// with a required_key it stays shut until the user carries that key
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Door {
     /// Opened with it once, the door stays unlocked; empty = no lock

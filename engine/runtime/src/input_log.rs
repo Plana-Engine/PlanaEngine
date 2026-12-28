@@ -245,9 +245,9 @@ impl InputLog {
     pub fn to_json(&self, usual_delta_sec: f64) -> Json {
         let run_to_json = |run: &Run| {
             let mut entry = actions_to_json(&run.tick.actions);
-            entry.set("Count", run.count);
+            entry.set("count", run.count);
             if run.tick.delta_sec != usual_delta_sec {
-                entry.set("SimDeltaSec", run.tick.delta_sec);
+                entry.set("sim_delta_sec", run.tick.delta_sec);
             }
             entry
         };
@@ -256,22 +256,22 @@ impl InputLog {
 
     pub fn from_json(ticks: &Json, usual_delta_sec: f64) -> Result<Self> {
         let Json::Array(entries) = ticks else {
-            bail!("Ticks: must be an array");
+            bail!("ticks: must be an array");
         };
         let mut log = Self::default();
         for (index, entry) in entries.iter().enumerate() {
-            let (tick, count) = read_object(entry, format!("Ticks[{index}]"), |entry| {
-                let count: u64 = entry.required("Count")?;
+            let (tick, count) = read_object(entry, format!("ticks[{index}]"), |entry| {
+                let count: u64 = entry.required("count")?;
                 if count == 0 {
-                    return Err(entry.error("Count", "must be at least 1"));
+                    return Err(entry.error("count", "must be at least 1"));
                 }
                 if count > LATEST_TICK - log.tick_count {
                     let expected = format!("must end by tick {LATEST_TICK}");
-                    return Err(entry.error("Count", expected));
+                    return Err(entry.error("count", expected));
                 }
-                let delta_sec = entry.get_or("SimDeltaSec", usual_delta_sec)?;
+                let delta_sec = entry.get_or("sim_delta_sec", usual_delta_sec)?;
                 if delta_sec < 0.0 {
-                    return Err(entry.error("SimDeltaSec", "must be 0 or more"));
+                    return Err(entry.error("sim_delta_sec", "must be 0 or more"));
                 }
                 let actions = to_logged(&read_actions(entry)?);
                 Ok((LoggedTick { delta_sec, actions }, count))
@@ -303,24 +303,24 @@ fn actions_to_json(actions: &ResolvedInputActions) -> Json {
     let idle = ResolvedInputActions::default();
     let mut entry = Json::object();
     if actions.active_context != idle.active_context {
-        entry.set("Context", actions.active_context.text());
+        entry.set("context", actions.active_context.text());
     }
     if actions.ui_overlay_active {
-        entry.set("UiOverlay", true);
+        entry.set("ui_overlay", true);
     }
     if !actions.window_focused {
-        entry.set("WindowFocused", false);
+        entry.set("window_focused", false);
     }
     if actions.move_vector != idle.move_vector {
-        entry.set("Move", field(&actions.move_vector));
+        entry.set("move", field(&actions.move_vector));
     }
     if actions.look_delta != idle.look_delta {
-        entry.set("Look", field(&actions.look_delta));
+        entry.set("look", field(&actions.look_delta));
     }
     let named: [(&str, fn(&ActionState) -> bool); 3] = [
-        ("Down", |state| state.down),
-        ("Pressed", |state| state.pressed),
-        ("Released", |state| state.released),
+        ("down", |state| state.down),
+        ("pressed", |state| state.pressed),
+        ("released", |state| state.released),
     ];
     for (key, is) in named {
         let names = names_with(actions, is).into_iter().map(StringId::text);
@@ -330,19 +330,19 @@ fn actions_to_json(actions: &ResolvedInputActions) -> Json {
     }
     if let Some(pointer) = &actions.pointer {
         let mut json = json_object! {
-            "Pixels": field(&pointer.pixels),
-            "RayOrigin": field(&pointer.ray_origin),
-            "RayDirection": field(&pointer.ray_direction),
+            "pixels": field(&pointer.pixels),
+            "ray_origin": field(&pointer.ray_origin),
+            "ray_direction": field(&pointer.ray_direction),
         };
         if pointer.over_ui {
-            json.set("OverUi", true);
+            json.set("over_ui", true);
         }
-        entry.set("Pointer", json);
+        entry.set("pointer", json);
     }
     if !actions.axes.is_empty() {
         let axes = actions.axes.iter();
         let axes = axes.map(|(name, value)| (name.text().to_owned(), Json::from(*value)));
-        entry.set("Axes", Json::Object(axes.collect()));
+        entry.set("axes", Json::Object(axes.collect()));
     }
     entry
 }
@@ -356,38 +356,38 @@ fn read_actions(entry: &JsonObjectReader) -> Result<ResolvedInputActions> {
         }
         Ok(())
     };
-    read_names("Down", |state| state.down = true)?;
-    read_names("Pressed", |state| state.pressed = true)?;
-    read_names("Released", |state| state.released = true)?;
-    let context = entry.get::<String>("Context")?;
-    let axes = entry.object("Axes", |axes| {
+    read_names("down", |state| state.down = true)?;
+    read_names("pressed", |state| state.pressed = true)?;
+    read_names("released", |state| state.released = true)?;
+    let context = entry.get::<String>("context")?;
+    let axes = entry.object("axes", |axes| {
         axes.keys()
             .map(|name| Ok((StringId::new(name), axes.required(name)?)))
             .collect::<Result<BTreeMap<_, _>>>()
     })?;
     Ok(ResolvedInputActions {
         active_context: context.map_or(idle.active_context, |name| StringId::new(&name)),
-        ui_overlay_active: entry.get_or_default("UiOverlay")?,
-        window_focused: entry.get_or("WindowFocused", idle.window_focused)?,
-        move_vector: entry.get_or("Move", idle.move_vector)?,
-        look_delta: entry.get_or("Look", idle.look_delta)?,
+        ui_overlay_active: entry.get_or_default("ui_overlay")?,
+        window_focused: entry.get_or("window_focused", idle.window_focused)?,
+        move_vector: entry.get_or("move", idle.move_vector)?,
+        look_delta: entry.get_or("look", idle.look_delta)?,
         actions,
         axes: axes.unwrap_or_default(),
-        pointer: entry.object("Pointer", read_pointer)?,
+        pointer: entry.object("pointer", read_pointer)?,
         known_names: None,
     })
 }
 
 fn read_pointer(pointer: &JsonObjectReader) -> Result<PointerState> {
-    let Some(ray_origin) = pointer.find("RayOrigin") else {
-        return Err(pointer.error("RayOrigin", "is required"));
+    let Some(ray_origin) = pointer.find("ray_origin") else {
+        return Err(pointer.error("ray_origin", "is required"));
     };
     Ok(PointerState {
-        pixels: pointer.required("Pixels")?,
+        pixels: pointer.required("pixels")?,
         ray_origin: <WorldPosition as FieldValue>::from_json(ray_origin, FieldFilter::All)
-            .map_err(|error| pointer.error("RayOrigin", error))?,
-        ray_direction: pointer.required("RayDirection")?,
-        over_ui: pointer.get_or_default("OverUi")?,
+            .map_err(|error| pointer.error("ray_origin", error))?,
+        ray_direction: pointer.required("ray_direction")?,
+        over_ui: pointer.get_or_default("over_ui")?,
     })
 }
 
@@ -420,11 +420,12 @@ impl OtherPlayersLog {
         let wrong_shape = || {
             let count = MAX_PLAYER_SLOTS - 1;
             Error::invalid(format!(
-                "OtherPlayerTicks: must be an array of {count} tick lists"
+                "other_player_ticks: must be an array of {count} tick lists"
             ))
         };
         let read = |(index, log): (usize, &Json)| {
-            InputLog::from_json(log, usual_delta_sec).context(format!("OtherPlayerTicks[{index}]"))
+            InputLog::from_json(log, usual_delta_sec)
+                .context(format!("other_player_ticks[{index}]"))
         };
         let Json::Array(players) = players else {
             return Err(wrong_shape());

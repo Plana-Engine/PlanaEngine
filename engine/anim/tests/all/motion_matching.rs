@@ -23,6 +23,7 @@ struct MatchedWalk {
     largest_torso_twist_rad: f32,
     largest_clip_speed_change_mps: f32,
     slowest_clip_mps: f32,
+    travel_while_standing_m: f32,
     set_off_after_sec: Option<f32>,
     stops_after_sec: Option<f32>,
     start_blend_ticks: u32,
@@ -46,15 +47,15 @@ fn check_shown_search(mannequin: &Mannequin) -> u64 {
     let world = &mannequin.stage.world;
     let engine: &AnimationEngine = world.service().unwrap();
     let shown = engine.inspect_entity(world, mannequin.entity);
-    let matching = &shown["MotionMatching"];
-    let search = &matching["LastSearch"];
-    assert!(search["Best"]["Total"].as_f32() >= Some(0.0));
-    let closest = &search["Candidates"][0];
-    assert_eq!(closest["Cost"], search["Best"]);
-    let situation = search["Situation"]["Name"].as_str().unwrap();
-    let mut situations = closest["Situations"].elements().iter();
+    let matching = &shown["motion_matching"];
+    let search = &matching["last_search"];
+    assert!(search["best"]["total"].as_f32() >= Some(0.0));
+    let closest = &search["candidates"][0];
+    assert_eq!(closest["cost"], search["best"]);
+    let situation = search["situation"]["name"].as_str().unwrap();
+    let mut situations = closest["situations"].elements().iter();
     assert!(situations.any(|name| name.as_str() == Some(situation)));
-    matching["DatabaseFrames"].as_u64().unwrap()
+    matching["database_frames"].as_u64().unwrap()
 }
 
 /// Walks off, straight on, a quarter turn to the left, straight on, and stops.
@@ -113,6 +114,9 @@ fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
         }
         let step = run.pending_root_motion.entity_step.unwrap_or_default();
         let clip_mps = step.translation_m / TICK_SEC;
+        if time_sec < 0.0 {
+            walk.travel_while_standing_m += step.translation_m.length();
+        }
         if time_sec > 0.1 {
             let change_mps = distance(clip_mps, previous_clip_mps);
             walk.largest_clip_speed_change_mps = walk.largest_clip_speed_change_mps.max(change_mps);
@@ -157,7 +161,7 @@ fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
     walk
 }
 fn walk_with(patch: &Json) -> MatchedWalk {
-    let patch = json_object! {"MotionMatching": patch.clone()};
+    let patch = json_object! {"motion_matching": patch.clone()};
     walk(BASIC_MOTION_MATCHING_GRAPH, &patch, 0.0)
 }
 fn walk_as_it_is(graph: &str) -> MatchedWalk {
@@ -179,7 +183,7 @@ fn a_matched_walk_turns_and_stops_on_the_path_of_the_capsule() {
 
 #[test]
 fn a_capsule_moved_by_its_clip_keeps_its_speed_when_the_clip_changes() {
-    let walk = walk_with(&json_object! {"ClipMovesCapsule": true});
+    let walk = walk_with(&json_object! {"clip_moves_capsule": true});
     assert!(walk.state.jump_count >= 2);
     let change_mps = walk.largest_clip_speed_change_mps;
     assert!(change_mps < 0.2, "{change_mps}");
@@ -188,25 +192,26 @@ fn a_capsule_moved_by_its_clip_keeps_its_speed_when_the_clip_changes() {
 
 #[test]
 fn a_start_or_a_stop_does_not_wait_for_the_next_search() {
-    let rarely_searches = json_object! {"MotionMatching": json_object! {
-        "ClipMovesCapsule": true, "MissGoalCost": 100.0, "SearchIntervalSec": 1.0,
+    let rarely_searches = json_object! {"motion_matching": json_object! {
+        "clip_moves_capsule": true, "miss_goal_cost": 100.0, "search_interval_sec": 1.0,
     }};
     let walk = walk(BASIC_MOTION_MATCHING_GRAPH, &rarely_searches, 1.5);
+    assert_eq!(walk.travel_while_standing_m, 0.0);
     assert!(walk.set_off_after_sec.unwrap() < 0.1);
     assert!(walk.stops_after_sec.unwrap() < 0.1);
 }
 
 fn root_follow() -> Json {
     json_object! {
-        "RootFollowHalfLifeSec": 0.3, "RootYawFollowHalfLifeSec": 0.3, "MaxRootOffsetM": 0.6,
-        "MaxRootYawOffsetDeg": 150.0, "RootPullRatio": 0.25, "PredictFromIntent": true,
+        "root_follow_half_life_sec": 0.3, "root_yaw_follow_half_life_sec": 0.3, "max_root_offset_m": 0.6,
+        "max_root_yaw_offset_deg": 150.0, "root_pull_ratio": 0.25, "predict_from_intent": true,
     }
 }
 
 #[test]
 fn a_body_that_follows_its_clip_keeps_the_feet_planted() {
     let mut patch = root_follow();
-    patch.set("GaitMismatchCost", 5.0);
+    patch.set("gait_mismatch_cost", 5.0);
     let (first, second) = (walk_with(&patch), walk_with(&patch));
     assert!(first.state.playing.is_some());
     assert!(first.state.jump_count >= 2);
@@ -218,8 +223,8 @@ fn a_body_that_follows_its_clip_keeps_the_feet_planted() {
 fn an_upper_body_that_turns_ahead_leaves_the_legs_their_steps() {
     let plain = walk_with(&root_follow());
     let mut patch = root_follow();
-    patch.set("TorsoLeadRatio", 1.0);
-    patch.set("MaxTorsoLeadDeg", 30.0);
+    patch.set("torso_lead_ratio", 1.0);
+    patch.set("max_torso_lead_deg", 30.0);
     let leading = walk_with(&patch);
     let more_rad = leading.largest_torso_twist_rad - plain.largest_torso_twist_rad;
     let allowed_rad = 2.0_f32.to_radians()..30.0_f32.to_radians() + 1e-3;
@@ -320,7 +325,7 @@ fn land_from_jump(run_mps: f32, then_asked_mps: f32) -> JumpLanding {
         }
         let engine: &AnimationEngine = stage.world.service().unwrap();
         let inspected = engine.inspect_entity(&stage.world, entity);
-        assert_eq!(inspected["LandingClip"].as_str() != Some(""), lands);
+        assert_eq!(inspected["landing_clip"].as_str() != Some(""), lands);
 
         let hips = mannequin.bone_in_world(BoneId::Hips);
         let step = hips - previous_hips;

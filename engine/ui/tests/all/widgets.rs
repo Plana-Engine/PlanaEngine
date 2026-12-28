@@ -17,16 +17,16 @@ struct Settings {
     volume: f32,
 }
 
-const SETTINGS: &str = r#"{"SchemaVersion": 5, "Screen": "settings", "InputMode": "menu", "Entities": [
-    {"Name": "vsync", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "60px"},
-      "Panel": {}, "Button": {"Style": "row"}, "Checkbox": {"Style": "checkbox"},
-      "UiAction": {"Name": "settings.vsync"}}},
-    {"Name": "volume", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "300px", "Width": "400px", "Height": "60px"},
-      "Panel": {}, "Button": {"Style": "row"},
-      "Slider": {"Min": 0, "Max": 100, "Step": 10, "Value": 50, "Style": "slider"},
-      "UiAction": {"Name": "settings.volume"}}}]}"#;
+const SETTINGS: &str = r#"{"schema_version": 5, "screen": "settings", "input_mode": "menu", "entities": [
+    {"name": "vsync", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px"},
+      "Panel": {}, "Button": {"style": "row"}, "Checkbox": {"style": "checkbox"},
+      "UiAction": {"name": "settings.vsync"}}},
+    {"name": "volume", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px"},
+      "Panel": {}, "Button": {"style": "row"},
+      "Slider": {"min": 0, "max": 100, "step": 10, "value": 50, "style": "slider"},
+      "UiAction": {"name": "settings.volume"}}}]}"#;
 
 const ON_VSYNC: Vec2 = Vec2::new(300.0, 130.0);
 
@@ -109,7 +109,7 @@ fn a_slider_taken_by_its_thumb_keeps_its_value_until_the_pointer_moves() {
 fn an_endless_slider_starts_from_its_middle_and_goes_on_past_its_ends() {
     let mut test = open(SETTINGS);
     let slider = test.entity("volume");
-    test.set(slider, r#"{"Slider": {"Endless": true}}"#);
+    test.set(slider, r#"{"Slider": {"endless": true}}"#);
     let start = on_slider(0.0);
     assert_eq!(test.press(start).actions, []);
     let moved = test.drag(start + at(40.0, 0.0));
@@ -138,12 +138,12 @@ fn left_and_right_step_a_focused_slider_and_up_and_down_leave_it() {
 fn bound_controls_show_the_values_of_the_game_whatever_was_asked() {
     let bound = SETTINGS
         .replace(
-            r#""UiAction": {"Name": "settings.vsync"}"#,
-            r#""UiBind": {"Bindings": [{"To": "Checkbox.Checked", "From": "Settings.Vsync"}]}"#,
+            r#""UiAction": {"name": "settings.vsync"}"#,
+            r#""UiBind": {"bindings": [{"to": "Checkbox.checked", "from": "Settings.vsync"}]}"#,
         )
         .replace(
-            r#""UiAction": {"Name": "settings.volume"}"#,
-            r#""UiBind": {"Bindings": [{"To": "Slider.Value", "From": "Settings.Volume"}]}"#,
+            r#""UiAction": {"name": "settings.volume"}"#,
+            r#""UiBind": {"bindings": [{"to": "Slider.value", "from": "Settings.volume"}]}"#,
         );
     let mut test = open(&bound);
     assert!(!is_checked(&test));
@@ -185,18 +185,18 @@ fn the_styles_draw_a_box_with_its_check_and_a_track_with_its_thumb() {
     assert_eq!(part(&test, 2), [107.0, 121.0, 18.0, 18.0]);
 }
 
-const SCALED: &str = r#"{"SchemaVersion": 5, "Screen": "scaled", "InputMode": "menu", "Entities": [
-    {"Name": "vsync", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "60px",
-               "BorderPixels": 4},
-      "UiTransform": {"Scale": [2, 2]},
-      "Button": {"Style": "row"}, "Checkbox": {"Style": "checkbox", "Checked": true},
-      "UiAction": {"Name": "settings.vsync"}}},
-    {"Name": "volume", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "300px", "Width": "400px", "Height": "60px",
-               "BorderPixels": 5, "Padding.Left": "10px", "Padding.Right": "10px"},
-      "Button": {"Style": "row"}, "Slider": {"Min": 10, "Max": 110, "Value": 60, "Style": "slider"},
-      "UiAction": {"Name": "settings.volume"}}}]}"#;
+const SCALED: &str = r#"{"schema_version": 5, "screen": "scaled", "input_mode": "menu", "entities": [
+    {"name": "vsync", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
+               "border_pixels": 4},
+      "UiTransform": {"scale": [2, 2]},
+      "Button": {"style": "row"}, "Checkbox": {"style": "checkbox", "checked": true},
+      "UiAction": {"name": "settings.vsync"}}},
+    {"name": "volume", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px",
+               "border_pixels": 5, "padding.left": "10px", "padding.right": "10px"},
+      "Button": {"style": "row"}, "Slider": {"min": 10, "max": 110, "value": 60, "style": "slider"},
+      "UiAction": {"name": "settings.volume"}}}]}"#;
 
 #[test]
 fn the_parts_of_controls_follow_the_display_the_border_the_padding_and_the_transform() {
@@ -251,31 +251,31 @@ fn controls_need_a_button_their_style_and_a_range() {
     let mut test = open(SETTINGS);
     let screen = |components: &str| {
         format!(
-            r#"{{"SchemaVersion": 5, "Screen": "one", "Entities": [
-                {{"Name": "one", "Components": {{"Node": {{}}, {components}}}}}]}}"#
+            r#"{{"schema_version": 5, "screen": "one", "entities": [
+                {{"name": "one", "components": {{"Node": {{}}, {components}}}}}]}}"#
         )
     };
     test.load(&screen(
-        r#""Button": {"Style": "row"}, "Checkbox": {"Style": "checkbox"}"#,
+        r#""Button": {"style": "row"}, "Checkbox": {"style": "checkbox"}"#,
     ));
     for (components, reason) in [
-        (r#""Checkbox": {"Style": "checkbox"}"#, "Button"),
+        (r#""Checkbox": {"style": "checkbox"}"#, "Button"),
         (
-            r#""Button": {"Style": "row"}, "Checkbox": {"Style": "slider"}"#,
+            r#""Button": {"style": "row"}, "Checkbox": {"style": "slider"}"#,
             "'slider'",
         ),
         (
-            r#""Button": {"Style": "row"}, "Slider": {"Min": 5, "Max": 5, "Style": "slider"}"#,
+            r#""Button": {"style": "row"}, "Slider": {"min": 5, "max": 5, "style": "slider"}"#,
             "above its min",
         ),
         (
-            r#""Button": {"Style": "row"}, "Checkbox": {"Style": "checkbox"}, "Slider": {"Style": "slider"}"#,
+            r#""Button": {"style": "row"}, "Checkbox": {"style": "checkbox"}, "Slider": {"style": "slider"}"#,
             "Slider",
         ),
         (
-            r#""Button": {"Style": "row"}, "Slider": {"Style": "slider"},
-               "UiBind": {"Bindings": [{"To": "Slider.Value", "From": "Settings.Vsync"}]}"#,
-            "Slider.Value",
+            r#""Button": {"style": "row"}, "Slider": {"style": "slider"},
+               "UiBind": {"bindings": [{"to": "Slider.value", "from": "Settings.vsync"}]}"#,
+            "Slider.value",
         ),
     ] {
         let error = test.load_error(&screen(components));

@@ -81,25 +81,25 @@ pub struct SpringBoneSet {
 fn joint_json(joint: &SpringJoint) -> Json {
     let swing = &joint.swing;
     let mut json = json_object! {
-        "JointName": &joint.joint_name,
-        "JointIndex": joint_index_json(joint.joint_index),
-        "HitRadius": swing.hit_radius,
-        "Stiffness": swing.stiffness,
-        "GravityPower": swing.gravity_power,
-        "GravityDirection": vec3_json(swing.gravity_direction),
-        "DragForce": swing.drag_force,
+        "joint_name": &joint.joint_name,
+        "joint_index": joint_index_json(joint.joint_index),
+        "hit_radius": swing.hit_radius,
+        "stiffness": swing.stiffness,
+        "gravity_power": swing.gravity_power,
+        "gravity_direction": vec3_json(swing.gravity_direction),
+        "drag_force": swing.drag_force,
     };
     if swing.max_angle_rad > 0.0 {
-        json.set("MaxAngleRad", swing.max_angle_rad);
+        json.set("max_angle_rad", swing.max_angle_rad);
     }
     if swing.turns_with_parent {
-        json.set("Rigid", true);
+        json.set("rigid", true);
     }
     if swing.pull_toward_pose > 0.0 {
-        json.set("PosePull", swing.pull_toward_pose);
+        json.set("pose_pull", swing.pull_toward_pose);
     }
     if !joint.side_joint_names.is_empty() {
-        json.set("SideJoints", joint.side_joint_names.clone());
+        json.set("side_joints", joint.side_joint_names.clone());
     }
     json
 }
@@ -108,47 +108,47 @@ impl SpringBoneSet {
     pub fn to_json(&self) -> Json {
         let collider_json = |collider: &Collider| {
             let mut json = json_object! {
-                "JointName": &collider.joint_name,
-                "JointIndex": joint_index_json(collider.joint_index),
-                "Shape": if collider.tail.is_some() { "capsule" } else { "sphere" },
-                "Offset": vec3_json(collider.offset),
-                "Radius": collider.radius,
+                "joint_name": &collider.joint_name,
+                "joint_index": joint_index_json(collider.joint_index),
+                "shape": if collider.tail.is_some() { "capsule" } else { "sphere" },
+                "offset": vec3_json(collider.offset),
+                "radius": collider.radius,
             };
             if let Some(tail) = collider.tail {
-                json.set("Tail", vec3_json(tail));
+                json.set("tail", vec3_json(tail));
             }
             json
         };
         let group_json = |group: &ColliderGroup| {
-            json_object! { "Name": &group.name, "Colliders": group.collider_indices.as_slice() }
+            json_object! { "name": &group.name, "colliders": group.collider_indices.as_slice() }
         };
         let spring_json = |spring: &Spring| {
             json_object! {
-                "Name": &spring.name,
-                "CenterJointName": &spring.center_joint_name,
-                "CenterJointIndex": joint_index_json(spring.center_joint_index),
-                "ColliderGroups": spring.collider_group_indices.as_slice(),
-                "EndTailLocalOffset": vec3_json(spring.end_tail_local_offset),
-                "Joints": Json::Array(spring.joints.iter().map(joint_json).collect()),
+                "name": &spring.name,
+                "center_joint_name": &spring.center_joint_name,
+                "center_joint_index": joint_index_json(spring.center_joint_index),
+                "collider_groups": spring.collider_group_indices.as_slice(),
+                "end_tail_local_offset": vec3_json(spring.end_tail_local_offset),
+                "joints": Json::Array(spring.joints.iter().map(joint_json).collect()),
             }
         };
         json_object! {
-            "Colliders": Json::Array(self.colliders.iter().map(collider_json).collect()),
-            "ColliderGroups": Json::Array(self.collider_groups.iter().map(group_json).collect()),
-            "Springs": Json::Array(self.springs.iter().map(spring_json).collect()),
+            "colliders": Json::Array(self.colliders.iter().map(collider_json).collect()),
+            "collider_groups": Json::Array(self.collider_groups.iter().map(group_json).collect()),
+            "springs": Json::Array(self.springs.iter().map(spring_json).collect()),
         }
     }
 
     /// Colliders and joints without a joint name are left out.
     pub(crate) fn read(set: &JsonObjectReader) -> Result<Self> {
-        let colliders = set.array("Colliders", read_collider)?;
-        let mut groups = set.array("ColliderGroups", |group| {
+        let colliders = set.array("colliders", read_collider)?;
+        let mut groups = set.array("collider_groups", |group| {
             Ok(ColliderGroup {
-                name: group.get_or_default("Name")?,
-                collider_indices: group.get_or_default("Colliders")?,
+                name: group.get_or_default("name")?,
+                collider_indices: group.get_or_default("colliders")?,
             })
         })?;
-        let mut springs = set.array("Springs", read_spring)?;
+        let mut springs = set.array("springs", read_spring)?;
 
         let mut set = Self::default();
         let mut kept_indices = Vec::with_capacity(colliders.len());
@@ -201,61 +201,61 @@ fn non_negative_or(value: f32, fallback: f32) -> f32 {
 }
 
 fn read_collider(collider: &JsonObjectReader) -> Result<Collider> {
-    let joint_name = collider.get_or_default("JointName")?;
-    let joint_index = read_joint_index(collider, "JointIndex")?;
-    let is_capsule = match collider.get::<String>("Shape")?.as_deref() {
+    let joint_name = collider.get_or_default("joint_name")?;
+    let joint_index = read_joint_index(collider, "joint_index")?;
+    let is_capsule = match collider.get::<String>("shape")?.as_deref() {
         Some("capsule") => true,
         Some("sphere") | None => false,
-        Some(_) => return Err(collider.error("Shape", "must be sphere or capsule")),
+        Some(_) => return Err(collider.error("shape", "must be sphere or capsule")),
     };
-    let offset = collider.get_or_default("Offset")?;
-    let tail = collider.get_or("Tail", offset)?;
+    let offset = collider.get_or_default("offset")?;
+    let tail = collider.get_or("tail", offset)?;
     Ok(Collider {
         joint_name,
         joint_index,
         offset,
         tail: is_capsule.then_some(tail),
-        radius: non_negative_or(collider.get_or_default("Radius")?, 0.0),
+        radius: non_negative_or(collider.get_or_default("radius")?, 0.0),
     })
 }
 
 fn read_swing(joint: &JsonObjectReader) -> Result<Swing> {
     let normal = Swing::default();
     Ok(Swing {
-        hit_radius: non_negative_or(joint.get_or("HitRadius", normal.hit_radius)?, 0.0),
-        stiffness: non_negative_or(joint.get_or("Stiffness", normal.stiffness)?, 1.0),
-        gravity_power: joint.get_or("GravityPower", normal.gravity_power)?,
-        gravity_direction: joint.get_or("GravityDirection", normal.gravity_direction)?,
+        hit_radius: non_negative_or(joint.get_or("hit_radius", normal.hit_radius)?, 0.0),
+        stiffness: non_negative_or(joint.get_or("stiffness", normal.stiffness)?, 1.0),
+        gravity_power: joint.get_or("gravity_power", normal.gravity_power)?,
+        gravity_direction: joint.get_or("gravity_direction", normal.gravity_direction)?,
         drag_force: joint
-            .get_or("DragForce", normal.drag_force)?
+            .get_or("drag_force", normal.drag_force)?
             .clamp(0.0, 1.0),
-        max_angle_rad: non_negative_or(joint.get_or("MaxAngleRad", normal.max_angle_rad)?, 0.0),
-        turns_with_parent: joint.get_or("Rigid", normal.turns_with_parent)?,
+        max_angle_rad: non_negative_or(joint.get_or("max_angle_rad", normal.max_angle_rad)?, 0.0),
+        turns_with_parent: joint.get_or("rigid", normal.turns_with_parent)?,
         pull_toward_pose: joint
-            .get_or("PosePull", normal.pull_toward_pose)?
+            .get_or("pose_pull", normal.pull_toward_pose)?
             .clamp(0.0, 1.0),
     })
 }
 
 fn read_spring_joint(joint: &JsonObjectReader) -> Result<SpringJoint> {
     Ok(SpringJoint {
-        joint_name: joint.get_or_default("JointName")?,
-        joint_index: read_joint_index(joint, "JointIndex")?,
+        joint_name: joint.get_or_default("joint_name")?,
+        joint_index: read_joint_index(joint, "joint_index")?,
         swing: read_swing(joint)?,
-        side_joint_names: joint.get_or_default("SideJoints")?,
+        side_joint_names: joint.get_or_default("side_joints")?,
     })
 }
 
 fn read_spring(spring: &JsonObjectReader) -> Result<Spring> {
-    let name = spring.get_or_default("Name")?;
-    let center_joint_name: String = spring.get_or_default("CenterJointName")?;
-    let center_joint_index = read_joint_index(spring, "CenterJointIndex")?;
+    let name = spring.get_or_default("name")?;
+    let center_joint_name: String = spring.get_or_default("center_joint_name")?;
+    let center_joint_index = read_joint_index(spring, "center_joint_index")?;
     Ok(Spring {
         name,
         center_joint_index: center_joint_index.filter(|_| !center_joint_name.is_empty()),
         center_joint_name,
-        end_tail_local_offset: spring.get_or_default("EndTailLocalOffset")?,
-        collider_group_indices: spring.get_or_default("ColliderGroups")?,
-        joints: spring.array("Joints", read_spring_joint)?,
+        end_tail_local_offset: spring.get_or_default("end_tail_local_offset")?,
+        collider_group_indices: spring.get_or_default("collider_groups")?,
+        joints: spring.array("joints", read_spring_joint)?,
     })
 }

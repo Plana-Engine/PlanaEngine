@@ -126,7 +126,7 @@ fn each_override_changes_its_own_value_and_no_other() {
 fn an_override_outside_the_limits_of_post_process_is_refused() {
     let mut volume = PostProcessVolume::default();
     let mut set = |value: Json| {
-        let patch = json_object! { "ColorGrading.Saturation": value };
+        let patch = json_object! { "color_grading.saturation": value };
         let result = volume.patch(&patch, FieldFilter::Saved);
         (result.is_ok(), volume.color_grading.saturation)
     };

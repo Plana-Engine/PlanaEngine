@@ -55,12 +55,12 @@ fn a_rig_is_the_same_after_its_json_text_and_bad_joints_are_refused() {
 
     let too_few_joints = MmdRig::from_json_text(text.as_bytes(), 4).unwrap_err();
     assert_eq!(too_few_joints.code, ErrorCode::InvalidData);
-    let wrong_type = r#"{"Version":1,"Order":[0],"Ik":[{"Joint":0,"Effector":"x"}]}"#;
+    let wrong_type = r#"{"version":1,"order":[0],"ik":[{"joint":0,"effector":"x"}]}"#;
     assert!(MmdRig::from_json_text(wrong_type.as_bytes(), 7).is_err());
     assert!(MmdRig::from_json_text(b"not json", 7).is_err());
-    let misspelled = r#"{"Version":1,"Order":[0],"Append":[{"Joint":0,"Source":1,"Ratoi":0.5}]}"#;
-    let error = assert_fails(MmdRig::from_json_text(misspelled.as_bytes(), 7), "'Ratoi'");
-    assert!(error.to_string().contains("Append[0]"));
+    let misspelled = r#"{"version":1,"order":[0],"append":[{"joint":0,"source":1,"ratoi":0.5}]}"#;
+    let error = assert_fails(MmdRig::from_json_text(misspelled.as_bytes(), 7), "'ratoi'");
+    assert!(error.to_string().contains("append[0]"));
 }
 
 /// glTF nodes 10 to 13 are skeleton joints 0 to 3; node 20 has no joint.

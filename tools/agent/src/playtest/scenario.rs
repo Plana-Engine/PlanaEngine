@@ -15,7 +15,7 @@ use crate::command::{CommandKind, EditorCommand};
 
 pub const PLAYTEST_SUFFIX: &str = ".playtest.json";
 const SCHEMA_VERSION: u32 = 1;
-const COMPARES: [&str; 4] = ["Equals", "NotEquals", "AtLeast", "AtMost"];
+const COMPARES: [&str; 4] = ["equals", "not_equals", "at_least", "at_most"];
 
 pub struct Scenario {
     pub title: String,
@@ -92,13 +92,13 @@ impl HeldInput {
     pub fn first_frame(&self) -> Json {
         let mut frame = self.input.clone();
         if !self.press_repeatedly.is_empty() {
-            let held = frame["Actions"].elements().iter().cloned();
+            let held = frame["actions"].elements().iter().cloned();
             let pressed = self
                 .press_repeatedly
                 .iter()
                 .map(|action| Json::from(action.as_str()));
             let actions: Vec<Json> = held.chain(pressed).collect();
-            frame.set("Actions", actions);
+            frame.set("actions", actions);
         }
         frame
     }
@@ -120,10 +120,10 @@ pub enum Compare {
 impl Compare {
     pub fn name(&self) -> &'static str {
         match self {
-            Self::Equals(_) => "Equals",
-            Self::NotEquals(_) => "NotEquals",
-            Self::AtLeast(_) => "AtLeast",
-            Self::AtMost(_) => "AtMost",
+            Self::Equals(_) => "equals",
+            Self::NotEquals(_) => "not_equals",
+            Self::AtLeast(_) => "at_least",
+            Self::AtMost(_) => "at_most",
         }
     }
     pub fn value(&self) -> Json {
@@ -184,30 +184,30 @@ fn find_at_pointer<'a>(root: &'a Json, pointer: &str) -> Option<&'a Json> {
 }
 
 fn read_params(reader: &JsonObjectReader) -> Result<Json> {
-    match reader.find("Params") {
+    match reader.find("params") {
         None => Ok(Json::object()),
         Some(params) if params.is_object() => Ok(params.clone()),
-        Some(_) => Err(reader.error("Params", "must be an object")),
+        Some(_) => Err(reader.error("params", "must be an object")),
     }
 }
 
 fn read_compare(reader: &JsonObjectReader) -> Result<Compare> {
     let mut given = COMPARES.iter().filter(|key| reader.has(key));
     let (Some(&key), None) = (given.next(), given.next()) else {
-        let message = "a check needs exactly one of Equals, NotEquals, AtLeast, AtMost";
-        return Err(reader.error("Equals", message));
+        let message = "a check needs exactly one of equals, not_equals, at_least, at_most";
+        return Err(reader.error("equals", message));
     };
     let value = reader.find(key).cloned().unwrap_or_default();
     match key {
-        "Equals" => Ok(Compare::Equals(value)),
-        "NotEquals" => Ok(Compare::NotEquals(value)),
-        "AtLeast" => reader.required(key).map(Compare::AtLeast),
+        "equals" => Ok(Compare::Equals(value)),
+        "not_equals" => Ok(Compare::NotEquals(value)),
+        "at_least" => reader.required(key).map(Compare::AtLeast),
         _ => reader.required(key).map(Compare::AtMost),
     }
 }
 
 fn read_check(reader: &JsonObjectReader, commands: &[EditorCommand]) -> Result<Check> {
-    let tool: String = reader.required("Tool")?;
+    let tool: String = reader.required("tool")?;
     let command = commands.iter().find(|command| command.name == tool);
     let kind = match command.map(|command| command.kind) {
         Some(CommandKind::Query) => None,
@@ -218,19 +218,19 @@ fn read_check(reader: &JsonObjectReader, commands: &[EditorCommand]) -> Result<C
                 .iter()
                 .filter(|command| command.kind == CommandKind::Query);
             let queries: Vec<_> = queries.map(|command| command.name).collect();
-            return Err(reader.error("Tool", describe_unknown_name("tool", &tool, &queries)));
+            return Err(reader.error("tool", describe_unknown_name("tool", &tool, &queries)));
         }
     };
     if let Some(kind) = kind {
         let message = format!("'{tool}' is {kind}; a check reads with a query tool");
-        return Err(reader.error("Tool", message));
+        return Err(reader.error("tool", message));
     }
     let params = read_params(reader)?;
-    let path: String = reader.get_or_default("Path")?;
+    let path: String = reader.get_or_default("path")?;
     if !path.is_empty() && !path.starts_with('/') {
         let message =
-            "must be a JSON Pointer starting with '/' (\"/GameState\", \"/Entities/0/Name\")";
-        return Err(reader.error("Path", message));
+            "must be a JSON Pointer starting with '/' (\"/game_state\", \"/entities/0/name\")";
+        return Err(reader.error("path", message));
     }
     Ok(Check {
         tool,
@@ -241,28 +241,28 @@ fn read_check(reader: &JsonObjectReader, commands: &[EditorCommand]) -> Result<C
 }
 
 fn read_held_input(reader: &JsonObjectReader) -> Result<HeldInput> {
-    let input = reader.find("Input").cloned().unwrap_or_else(Json::object);
-    if !input.is_object() || input.contains("Repeat") {
-        let message = "must be one sim_step Inputs[] object without 'Repeat' (the step sets it)";
-        return Err(reader.error("Input", message));
+    let input = reader.find("input").cloned().unwrap_or_else(Json::object);
+    if !input.is_object() || input.contains("repeat") {
+        let message = "must be one sim_step inputs[] object without 'repeat' (the step sets it)";
+        return Err(reader.error("input", message));
     }
     Ok(HeldInput {
         input,
-        press_repeatedly: reader.get_or_default("PressRepeatedly")?,
+        press_repeatedly: reader.get_or_default("press_repeatedly")?,
     })
 }
 
 fn read_target(reader: &JsonObjectReader) -> Result<Target> {
-    let position: Option<Vec3> = reader.get("Position")?;
-    let entity: Option<String> = reader.get("Entity")?;
+    let position: Option<Vec3> = reader.get("position")?;
+    let entity: Option<String> = reader.get("entity")?;
     match (position, entity.filter(|name| !name.is_empty())) {
         (Some(position), None) => Ok(Target::Position(
             WorldPosition::default().translated(position),
         )),
         (None, Some(name)) => Ok(Target::Entity(name)),
         _ => Err(reader.error(
-            "Position",
-            "give either Position [x, y, z] or Entity (a Name)",
+            "position",
+            "give either position [x, y, z] or entity (a name)",
         )),
     }
 }
@@ -277,17 +277,17 @@ fn read_positive(reader: &JsonObjectReader, key: &str, default: f64) -> Result<f
 
 fn read_step(reader: &JsonObjectReader, commands: &[EditorCommand]) -> Result<Step> {
     const LONGEST_WAIT_SEC: f64 = 30.0;
-    let name: ActionName = reader.required("Do")?;
-    let label = reader.get("Label")?;
+    let name: ActionName = reader.required("do")?;
+    let label = reader.get("label")?;
     let read_condition = || {
-        let check = reader.object("Check", |check| read_check(check, commands))?;
-        check.ok_or_else(|| reader.error("Check", "is required"))
+        let check = reader.object("check", |check| read_check(check, commands))?;
+        check.ok_or_else(|| reader.error("check", "is required"))
     };
     let action = match name {
         ActionName::Step => {
-            let duration_sec: f64 = reader.required("DurationSec")?;
+            let duration_sec: f64 = reader.required("duration_sec")?;
             if duration_sec < 0.0 {
-                return Err(reader.error("DurationSec", "must not be negative"));
+                return Err(reader.error("duration_sec", "must not be negative"));
             }
             Action::Step {
                 duration_sec,
@@ -297,20 +297,20 @@ fn read_step(reader: &JsonObjectReader, commands: &[EditorCommand]) -> Result<St
         ActionName::MoveTo => Action::MoveTo {
             target: read_target(reader)?,
             held: read_held_input(reader)?,
-            within_m: read_positive(reader, "WithinM", 0.3)? as f32,
-            max_sec: read_positive(reader, "MaxSec", LONGEST_WAIT_SEC)?,
+            within_m: read_positive(reader, "within_m", 0.3)? as f32,
+            max_sec: read_positive(reader, "max_sec", LONGEST_WAIT_SEC)?,
         },
         ActionName::LookAt => Action::LookAt(read_target(reader)?),
         ActionName::WaitUntil => Action::WaitUntil {
             check: read_condition()?,
             held: read_held_input(reader)?,
-            max_sec: read_positive(reader, "MaxSec", LONGEST_WAIT_SEC)?,
+            max_sec: read_positive(reader, "max_sec", LONGEST_WAIT_SEC)?,
         },
         ActionName::Check => Action::Check(read_condition()?),
         ActionName::Call => {
-            let tool: String = reader.required("Tool")?;
+            let tool: String = reader.required("tool")?;
             if tool == "playtest_run" {
-                return Err(reader.error("Tool", "a scenario cannot run another scenario"));
+                return Err(reader.error("tool", "a scenario cannot run another scenario"));
             }
             Action::Call {
                 tool,
@@ -325,22 +325,22 @@ impl Scenario {
     /// `commands` are those that the checks may name.
     pub fn parse(root: &Json, path: &str, commands: &[EditorCommand]) -> Result<Self> {
         let scenario = read_object(root, path, |reader| {
-            let version: u32 = reader.required("SchemaVersion")?;
+            let version: u32 = reader.required("schema_version")?;
             if version != SCHEMA_VERSION {
                 let message = format!("{version} is not {SCHEMA_VERSION}");
-                return Err(reader.error("SchemaVersion", message));
+                return Err(reader.error("schema_version", message));
             }
-            let scene: Option<String> = reader.get("Scene")?;
+            let scene: Option<String> = reader.get("scene")?;
             Ok(Self {
-                title: reader.required("Title")?,
+                title: reader.required("title")?,
                 scene: scene.filter(|scene| !scene.is_empty()),
-                fail_if: reader.array("FailIf", |check| read_check(check, commands))?,
-                steps: reader.array("Steps", |step| read_step(step, commands))?,
-                goal: reader.array("Goal", |check| read_check(check, commands))?,
+                fail_if: reader.array("fail_if", |check| read_check(check, commands))?,
+                steps: reader.array("steps", |step| read_step(step, commands))?,
+                goal: reader.array("goal", |check| read_check(check, commands))?,
             })
         })?;
         if scenario.steps.is_empty() || scenario.goal.is_empty() {
-            bail!("{path}: needs Steps and a Goal");
+            bail!("{path}: needs steps and a goal");
         }
         Ok(scenario)
     }

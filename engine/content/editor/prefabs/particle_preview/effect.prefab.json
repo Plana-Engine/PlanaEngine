@@ -1,10 +1,10 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "effect",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "effect",
+  "entities": [
     {
-      "Name": "Effect",
-      "Components": {
+      "name": "Effect",
+      "components": {
         "ParticleEffect": {},
         "Transform": {}
       }

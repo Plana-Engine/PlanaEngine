@@ -428,6 +428,31 @@ impl Simulation {
         }
     }
 
+    /// Whether something that never moves stops the character right in front.
+    pub(crate) fn is_way_closed(&self, entity: EntityId, direction: Vec3, layers: &Layers) -> bool {
+        const LOOK_AHEAD_M: Real = 0.1;
+        // Along a wall it still gets ahead, straight against one it does not.
+        const LEAST_SHARE: Real = 0.25;
+        let character = &self.characters[&entity];
+        let footing = Footing {
+            step_up_m: character.movement.max_step_height_m.into(),
+            step_down_m: character.movement.stick_to_floor_step_down_m.into(),
+        };
+        let mut may_move = false;
+        let note = |hit: &Hit| {
+            let hit = &self.rapier.colliders[hit.collider];
+            let body = hit.parent().and_then(|body| self.rapier.bodies.get(body));
+            may_move |= body.is_some_and(|body| !body.is_fixed())
+                || self.characters.contains_key(&Tag::of(hit).entity);
+        };
+        let ahead = vector(direction);
+        let moved = self.obstacles(entity, layers).ask(|bodies| {
+            let start = character.pose().translation;
+            (character.slider(bodies)).slide(start, ahead * LOOK_AHEAD_M, Some(footing), note)
+        });
+        !may_move && moved.dot(ahead) < LEAST_SHARE * LOOK_AHEAD_M
+    }
+
     /// Moves as far as the world allows. Bodies and characters in the way get pushed.
     pub(crate) fn slide_character(
         &mut self,

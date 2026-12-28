@@ -107,7 +107,7 @@ fn the_file_keeps_changed_keys_only_and_a_broken_one_is_told() {
     preferences.write(&file).unwrap();
     assert_eq!(Preferences::read(&file).unwrap(), preferences);
 
-    let partly_wrong = r#"{"Shortcuts": {"save_scene": "S", "not_a_shortcut": "F4", "undo": "Hyper+Z",
+    let partly_wrong = r#"{"shortcuts": {"save_scene": "S", "not_a_shortcut": "F4", "undo": "Hyper+Z",
         "redo": 3, "play_faster": "Ctrl+Z", "release_game_input": ""}}"#;
     fs::write(&file, partly_wrong).unwrap();
     let read = Preferences::read(&file).unwrap();
@@ -127,7 +127,7 @@ fn the_file_keeps_changed_keys_only_and_a_broken_one_is_told() {
         assert_eq!(read.idle_engine_exit_minutes, minutes);
     }
     for wrong in ["0", "-1", "\"15\"", "1.5"] {
-        fs::write(&file, format!("{{\"IdleEngineExitMinutes\": {wrong}}}")).unwrap();
+        fs::write(&file, format!("{{\"idle_engine_exit_minutes\": {wrong}}}")).unwrap();
         let read = Preferences::read(&file).unwrap();
         assert_eq!(read.idle_engine_exit_minutes, Some(15), "{wrong}");
     }
@@ -140,7 +140,7 @@ fn the_file_keeps_changed_keys_only_and_a_broken_one_is_told() {
 fn preferences_that_cannot_be_read_are_kept_beside_the_new_ones() {
     let yard = Yard::new();
     let file = yard.preferences_file();
-    let broken = r#"{"Shortcuts": {"save_scene": "F4""#;
+    let broken = r#"{"shortcuts": {"save_scene": "F4""#;
     let yard = yard.reopen_after(|| fs::write(&file, broken).unwrap());
     let status = yard.status();
     assert!(

@@ -10,95 +10,91 @@ use plana_world::world::World;
 use crate::arena::Play;
 
 const UNITS: [&str; 31] = [
-    "M",
-    "Mm",
-    "Kg",
-    "Sec",
-    "Ms",
-    "Deg",
-    "Rad",
-    "Mps",
-    "Mps2",
-    "Kmh",
-    "Hz",
-    "Nm",
-    "N",
-    "Ns",
-    "Rpm",
-    "Ev",
-    "Ev100",
-    "Lux",
-    "Lm",
-    "Nits",
-    "Pixels",
-    "Frames",
-    "Ticks",
-    "PerSec",
-    "PerM",
-    "PerMps",
-    "FStop",
-    "Db",
-    "Uv",
-    "Ndc",
-    "DegPerUnit",
+    "m",
+    "mm",
+    "kg",
+    "sec",
+    "ms",
+    "deg",
+    "rad",
+    "mps",
+    "mps2",
+    "kmh",
+    "hz",
+    "nm",
+    "n",
+    "ns",
+    "rpm",
+    "ev",
+    "ev100",
+    "lux",
+    "lm",
+    "nits",
+    "pixels",
+    "frames",
+    "ticks",
+    "per_sec",
+    "per_m",
+    "per_mps",
+    "f_stop",
+    "db",
+    "uv",
+    "ndc",
+    "deg_per_unit",
 ];
 const UNITLESS: [&str; 30] = [
-    "Scale",
-    "Ratio",
-    "Strength",
-    "Factor",
-    "Multiplier",
-    "Coefficient",
-    "Weight",
-    "Fraction",
-    "Blend",
-    "Alpha",
-    "Exponent",
-    "Saturation",
-    "Tint",
-    "Color",
-    "Opacity",
-    "Albedo",
-    "Phase",
-    "Input",
-    "Direction",
-    "Axis",
-    "Normal",
-    "Contrast",
-    "Friction",
-    "Restitution",
-    "Deadzone",
-    "Pivot",
-    "Split",
-    "Roughness",
-    "Params",
-    "Anisotropy",
+    "scale",
+    "ratio",
+    "strength",
+    "factor",
+    "multiplier",
+    "coefficient",
+    "weight",
+    "fraction",
+    "blend",
+    "alpha",
+    "exponent",
+    "saturation",
+    "tint",
+    "color",
+    "opacity",
+    "albedo",
+    "phase",
+    "input",
+    "direction",
+    "axis",
+    "normal",
+    "contrast",
+    "friction",
+    "restitution",
+    "deadzone",
+    "pivot",
+    "split",
+    "roughness",
+    "params",
+    "anisotropy",
 ];
 
 /// The unit is what the game means by it, or the angle's type says it.
 const ALLOWED_WITHOUT_UNIT: [&str; 8] = [
-    "NodeRuntime.DrawRotation",
-    "Slider.Max",
-    "Slider.Min",
-    "Slider.Step",
-    "Slider.Value",
-    "UiOpacity.Value",
-    "UiRadialFill.Start",
-    "UiTransform.Rotation",
+    "NodeRuntime.draw_rotation",
+    "Slider.max",
+    "Slider.min",
+    "Slider.step",
+    "Slider.value",
+    "UiOpacity.value",
+    "UiRadialFill.start",
+    "UiTransform.rotation",
 ];
 
 /// Whether the last one to three words of the key are a known unit.
 fn names_its_unit(key: &str) -> bool {
-    let word_starts: Vec<usize> = key
-        .char_indices()
-        .filter(|(_, c)| c.is_ascii_uppercase())
-        .map(|(at, _)| at)
-        .collect();
-    word_starts
-        .iter()
+    let word_starts = key.match_indices(['_', '.']).map(|(at, _)| at + 1);
+    [0].into_iter()
+        .chain(word_starts)
         .rev()
         .take(3)
-        .any(|&at| UNITS.contains(&&key[at..]) || UNITLESS.contains(&&key[at..]))
+        .any(|at| UNITS.contains(&&key[at..]) || UNITLESS.contains(&&key[at..]))
 }
 
 fn engine_world() -> World {
@@ -141,7 +137,7 @@ fn every_saved_color_is_marked_so_that_the_editor_shows_its_color_picker() {
         .flat_map(|info| info.fields.iter().map(|field| (info.name, field)))
         .filter(|(_, field)| matches!(field.kind, FieldKind::Vec3 | FieldKind::Vec4))
         .filter(|(_, field)| {
-            ["Color", "Tint", "Albedo"]
+            ["color", "tint", "albedo"]
                 .iter()
                 .any(|end| field.key.ends_with(end))
         })
@@ -180,7 +176,7 @@ fn every_component_type_describes_itself_well() {
             .iter()
             .filter(|field| field.kind == FieldKind::Bool && field.key.starts_with("Enable"));
         assert!(
-            toggles.filter(|field| field.key != "Enabled").count() <= 1,
+            toggles.filter(|field| field.key != "enabled").count() <= 1,
             "{} switches several features: each is a component of its own",
             info.name
         );

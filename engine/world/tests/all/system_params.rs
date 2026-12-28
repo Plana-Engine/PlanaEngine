@@ -78,10 +78,10 @@ fn a_system_reaches_what_its_parameters_name() {
     );
 
     let state = scheduler.inspect();
-    let entry = &state["Stages"]["Input"][0];
-    assert_eq!(entry["Reads"].to_compact_text(), r#"["Name","FixedTime"]"#);
+    let entry = &state["stages"]["Input"][0];
+    assert_eq!(entry["reads"].to_compact_text(), r#"["Name","FixedTime"]"#);
     assert_eq!(
-        entry["Writes"].to_compact_text(),
+        entry["writes"].to_compact_text(),
         r#"["Transform","Counter"]"#
     );
 }
@@ -273,7 +273,7 @@ fn the_work_of_a_query_follows_the_smallest_pool() {
     assert_eq!((found, world.visited_entity_count() - before), (10, 10));
     let probe = world.spawn("probe");
     patch(&mut world, probe, r#"{"Transform": {}}"#).unwrap();
-    assert!(world.entity_to_json(probe, FieldFilter::Saved)["Components"].contains("Transform"));
+    assert!(world.entity_to_json(probe, FieldFilter::Saved)["components"].contains("Transform"));
 }
 
 #[test]

@@ -1,270 +1,270 @@
 {
-  "SchemaVersion": 5,
-  "CancelAction": "ui_showcase.open_menu",
-  "InputMode": "menu",
-  "Screen": "poster_gear",
-  "Entities": [
+  "schema_version": 5,
+  "cancel_action": "ui_showcase.open_menu",
+  "input_mode": "menu",
+  "screen": "poster_gear",
+  "entities": [
     {
-      "Name": "poster_gear",
-      "Components": {
+      "name": "poster_gear",
+      "components": {
         "Node": {
-          "Height": "100%",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "100%"
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         },
         "Panel": {
-          "Style": "yellow"
+          "style": "yellow"
         }
       }
     },
     {
-      "Name": "slab",
-      "Components": {
+      "name": "slab",
+      "components": {
         "ChildOf": {
-          "Parent": "poster_gear"
+          "parent": "poster_gear"
         },
         "Node": {
-          "Height": "1700px",
-          "Left": "1180px",
-          "PositionType": "Absolute",
-          "Top": "-300px",
-          "Width": "1400px"
+          "height": "1700px",
+          "left": "1180px",
+          "position_type": "Absolute",
+          "top": "-300px",
+          "width": "1400px"
         },
         "Panel": {
-          "Style": "ivory"
+          "style": "ivory"
         },
         "UiTransform": {
-          "Rotation": 12
+          "rotation": 12
         }
       }
     },
     {
-      "Name": "name_place",
-      "Components": {
+      "name": "name_place",
+      "components": {
         "ChildOf": {
-          "Parent": "poster_gear"
+          "parent": "poster_gear"
         },
         "Node": {
-          "Left": "620px",
-          "PositionType": "Absolute",
-          "Top": "30px"
+          "left": "620px",
+          "position_type": "Absolute",
+          "top": "30px"
         },
         "UiTransform": {
-          "Rotation": -8
+          "rotation": -8
         }
       }
     },
     {
-      "Name": "name",
-      "Components": {
+      "name": "name",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "name_place"
+          "parent": "name_place"
         },
         "Text": {
-          "Key": "item.compass",
-          "Style": "poster_giant"
+          "key": "item.compass",
+          "style": "poster_giant"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiAnimation": {
-          "Keys": [
+          "keys": [
             {
-              "Easing": "EaseOut",
-              "Opacity": 0.0,
-              "TimeSec": 0,
-              "TranslationPixels": [420, 0]
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0,
+              "translation_pixels": [420, 0]
             },
             {
-              "TimeSec": 0.35
+              "time_sec": 0.35
             }
           ]
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "Bag.NameKey",
-              "To": "Text.Key"
+              "from": "Bag.name_key",
+              "to": "Text.key"
             },
             {
-              "From": "Bag.Selections",
-              "To": "UiAnimation.ReplayTrigger"
+              "from": "Bag.selections",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }
       }
     },
     {
-      "Name": "picture_place",
-      "Components": {
+      "name": "picture_place",
+      "components": {
         "ChildOf": {
-          "Parent": "poster_gear"
+          "parent": "poster_gear"
         },
         "Node": {
-          "Height": "860px",
-          "Left": "1000px",
-          "PositionType": "Absolute",
-          "Top": "190px",
-          "Width": "860px"
+          "height": "860px",
+          "left": "1000px",
+          "position_type": "Absolute",
+          "top": "190px",
+          "width": "860px"
         },
         "UiTransform": {
-          "Rotation": 14
+          "rotation": 14
         }
       }
     },
     {
-      "Name": "picture",
-      "Components": {
+      "name": "picture",
+      "components": {
         "ChildOf": {
-          "Parent": "picture_place"
+          "parent": "picture_place"
         },
         "ImageNode": {
-          "Image": "game://ui/ui_showcase/items/compass.png"
+          "image": "game://ui/ui_showcase/items/compass.png"
         },
         "Node": {
-          "Height": "860px",
-          "Width": "860px"
+          "height": "860px",
+          "width": "860px"
         },
         "UiAnimation": {
-          "Keys": [
+          "keys": [
             {
-              "Easing": "EaseOut",
-              "Opacity": 0.0,
-              "Rotation": -30.0,
-              "Scale": [0.7, 0.7],
-              "TimeSec": 0
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "rotation": -30.0,
+              "scale": [0.7, 0.7],
+              "time_sec": 0
             },
             {
-              "Easing": "EaseInOut",
-              "Rotation": 4.0,
-              "Scale": [1.05, 1.05],
-              "TimeSec": 0.2
+              "easing": "EaseInOut",
+              "rotation": 4.0,
+              "scale": [1.05, 1.05],
+              "time_sec": 0.2
             },
             {
-              "TimeSec": 0.34
+              "time_sec": 0.34
             }
           ]
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "Bag.Picture",
-              "To": "ImageNode.Image"
+              "from": "Bag.picture",
+              "to": "ImageNode.image"
             },
             {
-              "From": "Bag.Selections",
-              "To": "UiAnimation.ReplayTrigger"
+              "from": "Bag.selections",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }
       }
     },
     {
-      "Name": "weight",
-      "Components": {
+      "name": "weight",
+      "components": {
         "ChildOf": {
-          "Parent": "poster_gear"
+          "parent": "poster_gear"
         },
         "Node": {
-          "Left": "96px",
-          "PositionType": "Absolute",
-          "Top": "70px"
+          "left": "96px",
+          "position_type": "Absolute",
+          "top": "70px"
         },
         "Text": {
-          "Key": "poster_gear.weight",
-          "Style": "poster_small",
-          "Args": {
+          "key": "poster_gear.weight",
+          "style": "poster_small",
+          "args": {
             "limit": "",
             "weight": ""
           }
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "Bag.Weight",
-              "To": "Text.Args.weight"
+              "from": "Bag.weight",
+              "to": "Text.args.weight"
             },
             {
-              "From": "Bag.Limit",
-              "To": "Text.Args.limit"
+              "from": "Bag.limit",
+              "to": "Text.args.limit"
             }
           ]
         },
         "UiTransform": {
-          "Rotation": -8
+          "rotation": -8
         }
       }
     },
     {
-      "Name": "things",
-      "Components": {
+      "name": "things",
+      "components": {
         "ChildOf": {
-          "Parent": "poster_gear"
+          "parent": "poster_gear"
         },
         "Node": {
-          "FlexDirection": "Column",
-          "Left": "-60px",
-          "PositionType": "Absolute",
-          "Top": "170px",
-          "Width": "720px"
+          "flex_direction": "Column",
+          "left": "-60px",
+          "position_type": "Absolute",
+          "top": "170px",
+          "width": "720px"
         },
         "UiList": {
-          "From": "Bag.Items",
-          "Template": "game://ui/ui_showcase/poster_gear_row.ui.json"
+          "from": "Bag.items",
+          "template": "game://ui/ui_showcase/poster_gear_row.ui.json"
         },
         "UiTransform": {
-          "Rotation": -8
+          "rotation": -8
         }
       }
     },
     {
-      "Name": "note",
-      "Components": {
+      "name": "note",
+      "components": {
         "ChildOf": {
-          "Parent": "poster_gear"
+          "parent": "poster_gear"
         },
         "Node": {
-          "AlignItems": "Center",
-          "Height": "170px",
-          "Left": "930px",
-          "Padding.Left": "56px",
-          "Padding.Right": "56px",
-          "PositionType": "Absolute",
-          "Top": "850px",
-          "Width": "1050px"
+          "align_items": "Center",
+          "height": "170px",
+          "left": "930px",
+          "padding.left": "56px",
+          "padding.right": "56px",
+          "position_type": "Absolute",
+          "top": "850px",
+          "width": "1050px"
         },
         "Panel": {
-          "Style": "black"
+          "style": "black"
         },
         "UiTransform": {
-          "Rotation": -3
+          "rotation": -3
         }
       }
     },
     {
-      "Name": "note_text",
-      "Components": {
+      "name": "note_text",
+      "components": {
         "ChildOf": {
-          "Parent": "note"
+          "parent": "note"
         },
         "Node": {
-          "Width": "820px"
+          "width": "820px"
         },
         "Text": {
-          "Key": "item.compass.note",
-          "Style": "poster_body"
+          "key": "item.compass.note",
+          "style": "poster_body"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "Bag.NoteKey",
-              "To": "Text.Key"
+              "from": "Bag.note_key",
+              "to": "Text.key"
             }
           ]
         }

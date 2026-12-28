@@ -28,8 +28,8 @@ impl MyGame {
         let project = read_json_file(&folder.join(PROJECT_FILE)).ok()?;
         Some(Self {
             folder: folder.to_owned(),
-            name: project.get("Name")?.as_str()?.to_owned(),
-            display_name: project.get("DisplayName")?.as_str()?.to_owned(),
+            name: project.get("name")?.as_str()?.to_owned(),
+            display_name: project.get("display_name")?.as_str()?.to_owned(),
         })
     }
 

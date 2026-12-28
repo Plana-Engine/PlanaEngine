@@ -20,7 +20,7 @@ fn a_one_shot_timer_ends_on_the_tick_that_reaches_its_duration_and_stays_ended()
 fn a_timer_of_no_length_is_refused_because_no_tick_would_end_it() {
     assert!(
         GameTimer::default()
-            .patch(&json_object! { "DurationSec": 0.0 }, FieldFilter::Saved)
+            .patch(&json_object! { "duration_sec": 0.0 }, FieldFilter::Saved)
             .is_err()
     );
 }
@@ -47,7 +47,7 @@ fn files_keep_the_settings_of_a_timer_and_a_snapshot_its_count_too() {
             ..GameTimer::once(8.0)
         },
     };
-    let saved = json_object! { "Timer": json_object! { "DurationSec": 8.0, "Repeating": false } };
+    let saved = json_object! { "timer": json_object! { "duration_sec": 8.0, "repeating": false } };
     assert_eq!(Reflect::to_json(&restart, FieldFilter::Saved), saved);
     let mut restored = Restart::default();
     restored

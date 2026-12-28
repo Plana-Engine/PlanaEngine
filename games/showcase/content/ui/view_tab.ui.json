@@ -1,108 +1,108 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "view_tab",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "view_tab",
+  "entities": [
     {
-      "Name": "view_tab",
-      "Components": {
+      "name": "view_tab",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "material_view"
+          "style": "material_view"
         },
         "Node": {
-          "AlignItems": "Center",
-          "Height": "52px",
-          "Padding.Left": "22px",
-          "Padding.Right": "22px"
+          "align_items": "Center",
+          "height": "52px",
+          "padding.left": "22px",
+          "padding.right": "22px"
         },
         "UiAction": {
-          "Name": "showcase.choose_view"
+          "name": "showcase.choose_view"
         },
         "UiTransition": {
-          "DurationSec": 0.12
+          "duration_sec": 0.12
         }
       }
     },
     {
-      "Name": "label",
-      "Components": {
+      "name": "label",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "view_tab"
+          "parent": "view_tab"
         },
         "Text": {
-          "Key": "camera_view.brick",
-          "Style": "material_view"
+          "key": "camera_view.brick",
+          "style": "material_view"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.NameKey",
-              "To": "Text.Key"
+              "from": "item.name_key",
+              "to": "Text.key"
             }
           ]
         }
       }
     },
     {
-      "Name": "current",
-      "Components": {
+      "name": "current",
+      "components": {
         "Visibility": {},
         "ChildOf": {
-          "Parent": "view_tab"
+          "parent": "view_tab"
         },
         "Node": {
-          "AlignItems": "Center",
-          "Height": "100%",
-          "JustifyContent": "Center",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "100%"
+          "align_items": "Center",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         },
         "Panel": {
-          "Style": "yellow"
+          "style": "yellow"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Current",
-              "To": "Visibility.Value"
+              "from": "item.current",
+              "to": "Visibility.value"
             }
           ]
         }
       }
     },
     {
-      "Name": "label_on",
-      "Components": {
+      "name": "label_on",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "current"
+          "parent": "current"
         },
         "Text": {
-          "Key": "camera_view.brick",
-          "Style": "material_view_on"
+          "key": "camera_view.brick",
+          "style": "material_view_on"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.NameKey",
-              "To": "Text.Key"
+              "from": "item.name_key",
+              "to": "Text.key"
             }
           ]
         }
       }
     }
   ],
-  "PreviewItem": {
-    "Current": false,
-    "NameKey": "camera_view.brick"
+  "preview_item": {
+    "current": false,
+    "name_key": "camera_view.brick"
   }
 }

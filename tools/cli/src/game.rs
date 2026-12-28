@@ -127,9 +127,7 @@ pub fn build_outside_game(game: &Path, profile: OutsideProfile) -> Result<()> {
         || (),
     )?;
     if build.exit_code != 0 {
-        let mut lines = build.error_lines;
-        let first = lines.iter().position(|line| line.starts_with("error"));
-        let errors = lines.split_off(first.unwrap_or(0)).join("\n");
+        let errors = build.cargo_error();
         let message = format!("the code of the game was not built:\n{errors}");
         return Err(Error::new(ErrorCode::InvalidData, message));
     }

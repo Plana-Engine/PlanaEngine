@@ -161,9 +161,9 @@ fn a_bystander_hides_nobody_and_a_noise_made_inside_a_wall_is_behind_no_wall() {
 #[test]
 fn only_layers_marked_as_walls_hide_a_target_and_muffle_a_noise() {
     let mut senses = Senses::new();
-    let layers = br#"{"Layers": {
-        "Fence": {"CollidesWith": ["default"], "IsWall": true},
-        "smoke": {"CollidesWith": ["default"]}
+    let layers = br#"{"layers": {
+        "fence": {"collides_with": ["default"], "is_wall": true},
+        "smoke": {"collides_with": ["default"]}
     }}"#;
     let layers = Json::parse(layers).unwrap();
     (senses.scene.world)

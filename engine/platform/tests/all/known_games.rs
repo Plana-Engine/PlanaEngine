@@ -18,7 +18,7 @@ fn the_game_that_was_opened_last_comes_first_and_stands_there_once() {
 fn a_damaged_list_is_an_empty_one() {
     let folder = tempfile::tempdir().unwrap();
     let list = folder.path().join("known_games.json");
-    std::fs::write(&list, "{\"Folders\": 3").unwrap();
+    std::fs::write(&list, "{\"folders\": 3").unwrap();
     assert_eq!(read_known_games(&list), Vec::<PathBuf>::new());
     remember_game(&list, folder.path()).unwrap();
     assert_eq!(read_known_games(&list), [folder.path()]);

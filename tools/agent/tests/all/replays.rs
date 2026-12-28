@@ -21,15 +21,15 @@ fn recorded() -> (Yard, String) {
     yard.step(TICKS);
     let end = hash(&yard);
     let status = inspect(&mut yard);
-    assert_eq!(status["Phase"], "idle");
-    assert_eq!(status["Recording"]["TickCount"], TICKS);
-    assert_eq!(status["Recording"]["UnreplayableChanges"], json!([]));
-    let saved = yard.run("replay_save", json!({ "Path": FILE }));
-    assert_eq!(saved["Path"], FILE);
-    assert_eq!(saved["ScenePath"], YARD);
-    assert_eq!(saved["TickCount"], TICKS);
-    assert_eq!(saved["Truncated"], false);
-    assert_eq!(saved["EndStateHash"], end);
+    assert_eq!(status["phase"], "idle");
+    assert_eq!(status["recording"]["tick_count"], TICKS);
+    assert_eq!(status["recording"]["unreplayable_changes"], json!([]));
+    let saved = yard.run("replay_save", json!({ "path": FILE }));
+    assert_eq!(saved["path"], FILE);
+    assert_eq!(saved["scene_path"], YARD);
+    assert_eq!(saved["tick_count"], TICKS);
+    assert_eq!(saved["truncated"], false);
+    assert_eq!(saved["end_state_hash"], end);
     (yard, end)
 }
 
@@ -38,12 +38,12 @@ fn a_replay_ends_in_the_recorded_state() {
     let (mut yard, end) = recorded();
     yard.step(30);
     assert_ne!(hash(&yard), end);
-    let params = json!({ "Path": FILE, "RunToEnd": true });
+    let params = json!({ "path": FILE, "run_to_end": true });
     let played = yard.run("replay_play", params);
-    assert_eq!(played["TickCount"], TICKS);
-    assert_eq!(played["Warnings"], json!([]));
-    assert_eq!(played["Status"]["Phase"], "finished");
-    assert_eq!(played["Status"]["Result"]["Matches"], true);
+    assert_eq!(played["tick_count"], TICKS);
+    assert_eq!(played["warnings"], json!([]));
+    assert_eq!(played["status"]["phase"], "finished");
+    assert_eq!(played["status"]["result"]["matches"], true);
     assert_eq!(hash(&yard), end);
     assert_eq!(yard.x_of(POST), 5.0);
     // As after a reload.
@@ -54,54 +54,54 @@ fn a_replay_ends_in_the_recorded_state() {
 #[test]
 fn the_last_seconds_of_a_replay_are_watched_at_the_speed_of_play() {
     let (mut yard, _) = recorded();
-    let params = json!({ "Path": FILE, "WatchLastSec": 0.5 });
+    let params = json!({ "path": FILE, "watch_last_sec": 0.5 });
     let watched = yard.run("replay_play", params);
-    let start = watched["StartTick"].as_u64().unwrap();
-    assert_eq!(watched["WatchFromTick"], start + TICKS - 30);
+    let start = watched["start_tick"].as_u64().unwrap();
+    assert_eq!(watched["watch_from_tick"], start + TICKS - 30);
     yard.step(1);
-    assert_eq!(inspect(&mut yard)["Tick"], TICKS - 30);
+    assert_eq!(inspect(&mut yard)["tick"], TICKS - 30);
     yard.runtime_mut().set_paused(true);
     yard.step(1);
-    assert_eq!(inspect(&mut yard)["Tick"], TICKS - 30);
+    assert_eq!(inspect(&mut yard)["tick"], TICKS - 30);
     yard.play(40);
     let finished = inspect(&mut yard);
-    assert_eq!(finished["Phase"], "finished");
-    assert_eq!(finished["Result"]["Matches"], true);
+    assert_eq!(finished["phase"], "finished");
+    assert_eq!(finished["result"]["matches"], true);
 }
 
 #[test]
 fn a_running_replay_can_be_stopped() {
     let (mut yard, _) = recorded();
-    yard.run("replay_play", json!({ "Path": FILE }));
+    yard.run("replay_play", json!({ "path": FILE }));
     assert!(yard.runtime().is_replaying());
-    assert_eq!(yard.run("replay_stop", json!({}))["Stopped"], true);
-    assert_eq!(inspect(&mut yard)["Phase"], "stopped");
-    assert_eq!(yard.run("replay_stop", json!({}))["Stopped"], false);
+    assert_eq!(yard.run("replay_stop", json!({}))["stopped"], true);
+    assert_eq!(inspect(&mut yard)["phase"], "stopped");
+    assert_eq!(yard.run("replay_stop", json!({}))["stopped"], false);
 }
 
 #[test]
 fn a_replay_needs_a_file_that_it_can_write_and_read() {
     let mut yard = Yard::with_mover();
-    let refused = yard.refusal("replay_save", json!({ "Path": FILE }));
+    let refused = yard.refusal("replay_save", json!({ "path": FILE }));
     assert!(refused.contains("nothing recorded"), "{refused}");
     yard.step(3);
     let missing = "capture://replays/missing.replay.json";
-    let both = json!({ "Path": missing, "RunToEnd": true, "WatchLastSec": 1.0 });
+    let both = json!({ "path": missing, "run_to_end": true, "watch_last_sec": 1.0 });
     for (command, params, told) in [
         (
             "replay_save",
-            json!({ "Path": "capture://replays/x.json" }),
+            json!({ "path": "capture://replays/x.json" }),
             ".replay.json",
         ),
         (
             "replay_save",
-            json!({ "Path": "C:/x.replay.json" }),
+            json!({ "path": "C:/x.replay.json" }),
             "writable",
         ),
         ("replay_play", both, "not both"),
         (
             "replay_play",
-            json!({ "Path": missing }),
+            json!({ "path": missing }),
             "not an existing file",
         ),
     ] {
@@ -109,7 +109,7 @@ fn a_replay_needs_a_file_that_it_can_write_and_read() {
         assert!(refused.contains(told), "{refused}");
     }
     let picked = yard.run("replay_save", json!({}));
-    let picked = text(&picked["Path"]);
+    let picked = text(&picked["path"]);
     assert!(picked.starts_with("capture/replays/replay_"), "{picked}");
     assert!(yard.runtime().files().exists(picked));
 }
@@ -119,27 +119,27 @@ fn a_rewind_shows_an_earlier_moment_and_stop_the_start() {
     let mut yard = Yard::with_mover();
     yard.runtime_mut().set_paused(true);
     yard.step(2);
-    let refused = yard.refusal("sim_rewind", json!({ "TimeSec": 0.0 }));
+    let refused = yard.refusal("sim_rewind", json!({ "time_sec": 0.0 }));
     assert!(refused.contains("nothing to rewind"), "{refused}");
     let stopped = yard.run("sim_stop", json!({}));
-    assert_eq!(stopped["Stopped"], false);
+    assert_eq!(stopped["stopped"], false);
 
     yard.play(60);
     let end = yard.x_of(MOVER);
-    let rewound = yard.run("sim_rewind", json!({ "TimeSec": 0.5 }));
-    assert_eq!(rewound["SimulationPaused"], true);
-    assert_eq!(rewound["Warnings"], json!([]));
-    assert!((rewound["TimeSec"].as_f64().unwrap() - 0.5).abs() < 0.02);
-    assert!((rewound["LengthSec"].as_f64().unwrap() - 1.0).abs() < 0.02);
+    let rewound = yard.run("sim_rewind", json!({ "time_sec": 0.5 }));
+    assert_eq!(rewound["simulation_paused"], true);
+    assert_eq!(rewound["warnings"], json!([]));
+    assert!((rewound["time_sec"].as_f64().unwrap() - 0.5).abs() < 0.02);
+    assert!((rewound["length_sec"].as_f64().unwrap() - 1.0).abs() < 0.02);
     assert!(yard.x_of(MOVER) > 0.0 && yard.x_of(MOVER) < end);
 
     yard.move_to(POST, 5.0);
     let stopped = yard.run("sim_stop", json!({}));
-    assert_eq!(stopped["Stopped"], true);
-    assert_eq!(stopped["ScenePath"], YARD);
-    assert_eq!(stopped["UnsavedSceneEditEntities"], 1);
-    assert_eq!(stopped["DiscardedEditedEntities"], 0);
-    assert_eq!(count(&stopped["SkippedEditEntities"]), 0);
+    assert_eq!(stopped["stopped"], true);
+    assert_eq!(stopped["scene_path"], YARD);
+    assert_eq!(stopped["unsaved_scene_edit_entities"], 1);
+    assert_eq!(stopped["discarded_edited_entities"], 0);
+    assert_eq!(count(&stopped["skipped_edit_entities"]), 0);
     assert_eq!(yard.x_of(MOVER), 0.0);
     assert_eq!(yard.x_of(POST), 5.0);
 }
@@ -147,28 +147,28 @@ fn a_rewind_shows_an_earlier_moment_and_stop_the_start() {
 #[test]
 fn a_moment_of_a_cutscene_is_shown_without_starting_the_game() {
     let sequence = "game://sequences/cutscene.sequence.json";
-    let mut yard = Yard::of_scene(&json!({ "SchemaVersion": 5, "Entities": [
-        { "Uuid": POST, "Name": "ShotCamera", "Components": {
-            "Transform": { "Position": [9.0, 9.0, 9.0] }, "Camera": {}, "Projection": {},
+    let mut yard = Yard::of_scene(&json!({ "schema_version": 5, "entities": [
+        { "uuid": POST, "name": "ShotCamera", "components": {
+            "Transform": { "position": [9.0, 9.0, 9.0] }, "Camera": {}, "Projection": {},
         } },
-        { "Uuid": MOVER, "Name": "Cutscene", "Components": { "Transform": {}, "SequencePlayer": {
-            "Sequence": sequence, "Bindings": { "Camera": "ShotCamera" },
+        { "uuid": MOVER, "name": "Cutscene", "components": { "Transform": {}, "SequencePlayer": {
+            "sequence": sequence, "bindings": { "Camera": "ShotCamera" },
         } } },
     ] }));
     let keys = json!([
-        { "TimeSec": 0.0, "Position": [0, 1, 0] }, { "TimeSec": 2.0, "Position": [4, 1, 0] },
+        { "time_sec": 0.0, "position": [0, 1, 0] }, { "time_sec": 2.0, "position": [4, 1, 0] },
     ]);
-    let track = json!({ "Name": "Camera", "Type": "Camera", "Keys": keys });
-    let file = json!({ "SchemaVersion": 1, "Tracks": [track] });
+    let track = json!({ "name": "Camera", "type": "Camera", "keys": keys });
+    let file = json!({ "schema_version": 1, "tracks": [track] });
     yard.write(sequence, &file);
     yard.reopen();
     yard.step(1);
 
     let show =
-        |time_sec, playing| json!({ "Uuid": "Cutscene", "TimeSec": time_sec, "Playing": playing });
+        |time_sec, playing| json!({ "uuid": "Cutscene", "time_sec": time_sec, "playing": playing });
     let shown = yard.run("sequence_preview", show(1.0, false));
     let expected =
-        json!({ "TimeSec": 1.0, "LengthSec": 2.0, "Playing": false, "ClipsReady": true });
+        json!({ "time_sec": 1.0, "length_sec": 2.0, "playing": false, "clips_ready": true });
     assert_eq!(shown, expected);
     let camera_x = |yard: &Yard| {
         yard.world()

@@ -184,7 +184,7 @@ fn systems_follow_the_state_and_marked_entities_leave_with_it() {
 
     session
         .world
-        .send_request_json("GameStateChangeRequest", &json_object! {"Next": "Nowhere"})
+        .send_request_json("GameStateChangeRequest", &json_object! {"next": "Nowhere"})
         .unwrap();
     session.tick();
     assert_eq!(session.state().current, Some(id("Playing")));

@@ -208,10 +208,10 @@ impl OnFoot {
     /// The files that are heard. A sound can be open and paused, such as that of a cutscene before it plays.
     pub fn heard(&self) -> Vec<String> {
         let state = self.world.service::<Audio>().unwrap().engine.inspect();
-        let streams = state["Streams"].elements().iter();
+        let streams = state["streams"].elements().iter();
         streams
-            .filter(|stream| stream["Playing"].as_bool() == Some(true))
-            .map(|stream| stream["Name"].as_str().unwrap().to_owned())
+            .filter(|stream| stream["playing"].as_bool() == Some(true))
+            .map(|stream| stream["name"].as_str().unwrap().to_owned())
             .collect()
     }
 }

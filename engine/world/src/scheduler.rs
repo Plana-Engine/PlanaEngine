@@ -690,7 +690,7 @@ impl<S: Stage> Scheduler<S> {
             .iter()
             .filter(|edge| edge.to == index && !is_implied(edge));
         let describe = |edge: &Edge| {
-            json_object! { "System": &*self.system(edge.from).name, "Because": &edge.reason }
+            json_object! { "system": &*self.system(edge.from).name, "because": &edge.reason }
         };
         Json::Array(direct.map(describe).collect())
     }
@@ -722,20 +722,20 @@ impl<S: Stage> Scheduler<S> {
                     _ => Json::array(),
                 };
                 let mut described = json_object! {
-                    "Name": &*system.name,
-                    "SyncPoint": *is_sync_point,
-                    "Enabled": *enabled,
-                    "After": &system.after[..],
-                    "Before": &system.before[..],
-                    "RunsAfter": runs_after,
-                    "Reads": names_of(&system.access.reads),
-                    "Writes": names_of(&system.access.writes),
-                    "Sends": &system.access.sends[..],
-                    "Takes": &system.access.takes[..],
-                    "RunCount": timing.run_count,
+                    "name": &*system.name,
+                    "sync_point": *is_sync_point,
+                    "enabled": *enabled,
+                    "after": &system.after[..],
+                    "before": &system.before[..],
+                    "runs_after": runs_after,
+                    "reads": names_of(&system.access.reads),
+                    "writes": names_of(&system.access.writes),
+                    "sends": &system.access.sends[..],
+                    "takes": &system.access.takes[..],
+                    "run_count": timing.run_count,
                 };
                 if stage.rules().on_fixed_tick {
-                    described.set("WhilePaused", system.in_pause.name());
+                    described.set("while_paused", system.in_pause.name());
                 }
                 systems.push(described);
             }
@@ -750,12 +750,12 @@ impl<S: Stage> Scheduler<S> {
             }
         }
         json_object! {
-            "Built": self.is_built(),
-            "SyncPoints": sync_points,
-            "BuildError": self.build_error.clone(),
-            "SystemCount": self.entries.len(),
-            "TieOrderSeed": self.tie_order_seed,
-            "Stages": stages,
+            "built": self.is_built(),
+            "sync_points": sync_points,
+            "build_error": self.build_error.clone(),
+            "system_count": self.entries.len(),
+            "tie_order_seed": self.tie_order_seed,
+            "stages": stages,
         }
     }
 }

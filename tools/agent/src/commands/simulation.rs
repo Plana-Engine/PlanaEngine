@@ -22,14 +22,14 @@ pub fn commands() -> Vec<EditorCommand> {
         EditorCommand::control(
             "sim_step",
             "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, then \
-             optionally observe the result in the same call. Each Inputs[] entry is one frame (Repeat=N for N \
-             frames); without Frames it runs as many as Inputs hold. An entry has: MoveAxis, LookDelta (mouse), Keys \
-             (KeyCode names such as \"KeyW\", \"Space\", \"GamepadSouth\", \"MouseLeft\"), Pointer ([x, y] pixels of \
-             the game view, so a UI button is clicked with Keys [\"MouseLeft\"] and Pointer inside its NodeRuntime \
-             box, then a frame with the same Pointer and no key) and/or input action names (Actions: [\"jump\"], \
-             Axes: {\"move_forward\": 1.0}), resolved against the active input context, then Default, then other \
-             contexts. Observe: {Entities (uuids or names), Query (world_query params), EngineState (part names), \
-             Input, Capture}. While the simulation is paused (Editor), each frame advances one tick and the \
+             optionally observe the result in the same call. Each inputs[] entry is one frame (repeat=N for N \
+             frames); without frames it runs as many as inputs hold. An entry has: move_axis, look_delta (mouse), keys \
+             (KeyCode names such as \"KeyW\", \"Space\", \"GamepadSouth\", \"MouseLeft\"), pointer ([x, y] pixels of \
+             the game view, so a UI button is clicked with keys [\"MouseLeft\"] and pointer inside its NodeRuntime \
+             box, then a frame with the same pointer and no key) and/or input action names (actions: [\"jump\"], \
+             axes: {\"move_forward\": 1.0}), resolved against the active input context, then Default, then other \
+             contexts. Observe: {entities (uuids or names), query (world_query params), engine_state (part names), \
+             input, capture}. While the simulation is paused (Editor), each frame advances one tick and the \
              simulation stays paused. Without a window only the last 8 frames are drawn: to measure the drawing, step one \
              frame at a time",
             step,
@@ -51,8 +51,8 @@ pub fn commands() -> Vec<EditorCommand> {
         EditorCommand::control(
             "sim_rewind",
             "Rewind the simulation to an earlier moment of this scene's play, like the timeline slider of Editor's \
-             paused toolbar: TimeSec is game seconds since the scene started running (engine_state runtime: \
-             Rewind.LengthSec is the latest). The scene's start loads again and the recorded input replays up to that \
+             paused toolbar: time_sec is game seconds since the scene started running (engine_state runtime: \
+             rewind.length_sec is the latest). The scene's start loads again and the recorded input replays up to that \
              moment, then the simulation pauses; unsaved scene edits stay unsaved. Later moments stay reachable until \
              a tick moves game time again (play or sim_step), which starts a new play from there",
             rewind,
@@ -69,8 +69,8 @@ pub fn commands() -> Vec<EditorCommand> {
         EditorCommand::control(
             "sequence_preview",
             "Show one moment of a cutscene without starting the game, like dragging Editor's Timeline: the entity's \
-             SequencePlayer goes to TimeSec and its camera, animation and lights show that moment (render_capture to \
-             see it); Playing true lets it play on from there with its sound. Only while editing (sim_stop first). \
+             SequencePlayer goes to time_sec and its camera, animation and lights show that moment (render_capture to \
+             see it); playing true lets it play on from there with its sound. Only while editing (sim_stop first). \
              Nothing else in the scene moves, and no save keeps what it moved. Hair starts from rest at every \
              jump. sim_stop ends it; so does starting play",
             preview_sequence,
@@ -198,7 +198,7 @@ fn run_frames(commands: &mut EditorCommands, count: u32, inputs: Vec<InputFrame>
 }
 
 fn value_or_error(result: Result<Json>) -> Json {
-    result.unwrap_or_else(|error| json_object! { "Error": error.message })
+    result.unwrap_or_else(|error| json_object! { "error": error.message })
 }
 
 fn observe(commands: &mut EditorCommands, wanted: &Observe) -> Json {
@@ -208,33 +208,33 @@ fn observe(commands: &mut EditorCommands, wanted: &Observe) -> Json {
     let mut seen = Json::object();
     if !wanted.entities.is_empty() {
         let entities = wanted.entities.iter().map(|asked| {
-            let mut entity = run("entity_inspect", &json_object! { "Uuid": asked });
-            if entity.contains("Error") {
-                entity.set("Query", asked);
+            let mut entity = run("entity_inspect", &json_object! { "uuid": asked });
+            if entity.contains("error") {
+                entity.set("query", asked);
             }
             entity
         });
-        seen.set("Entities", entities.collect::<Vec<_>>());
+        seen.set("entities", entities.collect::<Vec<_>>());
     }
     if !wanted.engine_state.is_empty() {
         let mut parts = Json::object();
         for part in &wanted.engine_state {
-            let state = run("engine_state", &json_object! { "Part": part });
+            let state = run("engine_state", &json_object! { "part": part });
             parts.set(part.as_str(), state);
         }
-        seen.set("EngineState", parts);
+        seen.set("engine_state", parts);
     }
     if !wanted.query.is_null() {
-        seen.set("Query", run("world_query", &wanted.query));
+        seen.set("query", run("world_query", &wanted.query));
     }
     match &wanted.capture {
         Json::Null | Json::Bool(false) => {}
-        params if params.is_object() => seen.set("Capture", run("render_capture", params)),
-        _ => seen.set("Capture", run("render_capture", &Json::object())),
+        params if params.is_object() => seen.set("capture", run("render_capture", params)),
+        _ => seen.set("capture", run("render_capture", &Json::object())),
     }
     if wanted.input {
         let input = commands.runtime().inspect_part("input");
-        seen.set("Input", input.unwrap_or_default());
+        seen.set("input", input.unwrap_or_default());
     }
     seen
 }
@@ -250,7 +250,7 @@ fn step(commands: &mut EditorCommands, params: Step) -> Result<Json> {
     let frames = params.frames.unwrap_or(staged.max(1));
     if staged > frames {
         bail!(
-            "'Inputs' hold {staged} frames but 'Frames' is {frames}: leave 'Frames' out to run them all"
+            "'inputs' hold {staged} frames but 'frames' is {frames}: leave 'frames' out to run them all"
         );
     }
     let paused = commands.runtime().is_paused();
@@ -265,24 +265,24 @@ fn step(commands: &mut EditorCommands, params: Step) -> Result<Json> {
     }
     let runtime = commands.runtime();
     let mut answer = json_object! {
-        "FramesRequested": frames,
-        "FramesExecuted": executed,
-        "TotalFrames": runtime.stats().frames,
-        "SimTicks": runtime.tick(),
-        "SimulationPaused": paused,
-        "GamePaused": runtime.is_paused_by_game(),
+        "frames_requested": frames,
+        "frames_executed": executed,
+        "total_frames": runtime.stats().frames,
+        "sim_ticks": runtime.tick(),
+        "simulation_paused": paused,
+        "game_paused": runtime.is_paused_by_game(),
     };
     if paused {
         // Another agent may step at the same time, or load a scene.
         let stepped = runtime.tick().saturating_sub(first_tick);
-        answer.set("PausedTicksStepped", stepped);
+        answer.set("paused_ticks_stepped", stepped);
     }
     if !action_contexts.is_empty() || !axis_contexts.is_empty() {
-        let resolved = json_object! { "Actions": action_contexts, "Axes": axis_contexts };
-        answer.set("ResolvedInputs", resolved);
+        let resolved = json_object! { "actions": action_contexts, "axes": axis_contexts };
+        answer.set("resolved_inputs", resolved);
     }
     if let Some(wanted) = &params.observe {
-        answer.set("Observe", observe(commands, wanted));
+        answer.set("observe", observe(commands, wanted));
     }
     Ok(answer)
 }
@@ -298,7 +298,7 @@ fn set_paused(commands: &mut EditorCommands, params: SetPaused) -> Result<Json> 
     check_not_rewinding(commands.runtime())?;
     let previous = commands.runtime().is_paused();
     commands.runtime_mut().set_paused(params.paused);
-    Ok(json_object! { "Paused": params.paused, "PreviousPaused": previous })
+    Ok(json_object! { "paused": params.paused, "previous_paused": previous })
 }
 
 #[derive(Clone, Debug, Reflect)]
@@ -313,7 +313,7 @@ fn set_speed(commands: &mut EditorCommands, params: SetSpeed) -> Result<Json> {
     let previous = runtime.play_speed();
     runtime.set_play_speed(params.speed);
     Ok(json_object! {
-        "Speed": runtime.play_speed(), "PreviousSpeed": previous, "Paused": runtime.is_paused(),
+        "speed": runtime.play_speed(), "previous_speed": previous, "paused": runtime.is_paused(),
     })
 }
 
@@ -355,10 +355,10 @@ fn rewind(commands: &mut EditorCommands, params: Rewind) -> Result<Json> {
     let runtime = commands.runtime();
     let position = runtime.rewind_position();
     Ok(json_object! {
-        "TimeSec": position.current_sec,
-        "LengthSec": position.length_sec,
-        "SimulationPaused": runtime.is_paused(),
-        "Warnings": started.warnings,
+        "time_sec": position.current_sec,
+        "length_sec": position.length_sec,
+        "simulation_paused": runtime.is_paused(),
+        "warnings": started.warnings,
     })
 }
 
@@ -371,17 +371,17 @@ fn stop(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     }
     let Some(stopped) = commands.runtime_mut().stop_play()? else {
         return Ok(json_object! {
-            "Stopped": false,
-            "Reason": "play has not started: the scene is already being edited",
+            "stopped": false,
+            "reason": "play has not started: the scene is already being edited",
         });
     };
     let skipped = stopped.skipped_entities.iter().map(ToString::to_string);
     Ok(json_object! {
-        "Stopped": true,
-        "ScenePath": stopped.scene,
-        "UnsavedSceneEditEntities": stopped.unsaved_entities,
-        "DiscardedEditedEntities": stopped.discarded_entities,
-        "SkippedEditEntities": skipped.collect::<Vec<_>>(),
+        "stopped": true,
+        "scene_path": stopped.scene,
+        "unsaved_scene_edit_entities": stopped.unsaved_entities,
+        "discarded_edited_entities": stopped.discarded_entities,
+        "skipped_edit_entities": skipped.collect::<Vec<_>>(),
     })
 }
 
@@ -421,9 +421,9 @@ fn preview_sequence(commands: &mut EditorCommands, params: PreviewSequence) -> R
     };
     let sequence = find(runtime).and_then(|entity| runtime.describe_sequence(entity));
     Ok(json_object! {
-        "TimeSec": preview.time_sec,
-        "LengthSec": sequence.map_or(0.0, |sequence| sequence.length_sec),
-        "Playing": preview.playing,
-        "ClipsReady": is_shown(runtime),
+        "time_sec": preview.time_sec,
+        "length_sec": sequence.map_or(0.0, |sequence| sequence.length_sec),
+        "playing": preview.playing,
+        "clips_ready": is_shown(runtime),
     })
 }

@@ -27,7 +27,7 @@ pub fn commands() -> Vec<EditorCommand> {
             "edit_history",
             "List the undo history of the person and agents, newest first: each step's number, who made it (person or \
              agent and its session) and what it changed (entity, component.field, value before the step and now). \
-             RedoCount says how many undone steps edit_redo can bring back",
+             redo_count says how many undone steps edit_redo can bring back",
             history,
         ),
         EditorCommand::control(
@@ -47,7 +47,7 @@ pub(super) fn kind_of(source: &EditSource) -> &'static str {
 fn describe_changes(step: &UndoStep, runtime: &Runtime) -> Json {
     let changes = step.list_changes(runtime).into_iter().map(|change| {
         json_object! {
-            "Target": change.target, "What": change.what, "Before": change.before, "Now": change.now,
+            "target": change.target, "what": change.what, "before": change.before, "now": change.now,
         }
     });
     changes.collect::<Vec<_>>().into()
@@ -56,9 +56,9 @@ fn describe_changes(step: &UndoStep, runtime: &Runtime) -> Json {
 fn describe_result(result: &UndoResult) -> Json {
     let revived = result.revived.iter().map(ToString::to_string);
     json_object! {
-        "Summary": result.describe(),
-        "Problems": result.problems.clone(),
-        "RevivedUuids": revived.collect::<Vec<_>>(),
+        "summary": result.describe(),
+        "problems": result.problems.clone(),
+        "revived_uuids": revived.collect::<Vec<_>>(),
     }
 }
 
@@ -94,8 +94,8 @@ fn undo(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     }
     let changes = describe_changes(&undoable, commands.runtime());
     let mut answer = describe_result(&commands.undo_newest());
-    answer.set("By", by);
-    answer.set("Changes", changes);
+    answer.set("by", by);
+    answer.set("changes", changes);
     Ok(answer)
 }
 
@@ -114,8 +114,8 @@ fn redo(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     // The step that would make the edit again describes the opposite of it.
     let made_again = commands.undo_stack().steps().last();
     let changes = made_again.map(|step| describe_changes(step, commands.runtime()));
-    answer.set("By", by);
-    answer.set("Changes", changes.unwrap_or_else(Json::array));
+    answer.set("by", by);
+    answer.set("changes", changes.unwrap_or_else(Json::array));
     Ok(answer)
 }
 
@@ -123,18 +123,18 @@ fn history(commands: &EditorCommands, _: Nothing) -> Result<Json> {
     let stack = commands.undo_stack();
     let steps = stack.steps().iter().enumerate().rev().map(|(place, step)| {
         let mut entry = json_object! {
-            "Step": place,
-            "By": kind_of(step.source()),
-            "Changes": describe_changes(step, commands.runtime()),
+            "step": place,
+            "by": kind_of(step.source()),
+            "changes": describe_changes(step, commands.runtime()),
         };
         if let EditSource::Agent(session) = step.source() {
-            entry.set("Session", session.as_str());
+            entry.set("session", session.as_str());
         }
         entry
     });
     Ok(json_object! {
-        "Steps": steps.collect::<Vec<_>>(),
-        "RedoCount": stack.undone().len(),
+        "steps": steps.collect::<Vec<_>>(),
+        "redo_count": stack.undone().len(),
     })
 }
 

@@ -76,12 +76,12 @@ impl TimedFrame {
         }
         let systems = self.slowest_systems.iter().flatten();
         json_object! {
-            "Frame": self.number,
-            "WallMs": self.wall_ms,
-            "Ticks": self.ticks,
-            "StagesMs": stages,
-            "SlowestSystems": systems
-                .map(|(name, ms)| json_object! { "Name": &**name, "Ms": *ms })
+            "frame": self.number,
+            "wall_ms": self.wall_ms,
+            "ticks": self.ticks,
+            "stages_ms": stages,
+            "slowest_systems": systems
+                .map(|(name, ms)| json_object! { "name": &**name, "ms": *ms })
                 .collect::<Vec<_>>(),
         }
     }
@@ -254,44 +254,44 @@ impl Runtime {
         let debug_lines = self.world.service::<DebugDraw>();
         let audio = self.world.service::<Audio>();
         json_object! {
-            "FramesExecuted": stats.frames,
-            "SimTicksExecuted": self.simulation.tick,
-            "FrameWallTimeMs": json_object! {
-                "LastMs": times.frames.last_ms,
-                "AvgMs": times.frames.average_ms(),
-                "MaxMs": times.frames.max_ms,
-                "TotalMs": times.frames.total_ms,
-                "TimedFrames": times.frames.count,
-                "LongFrames": times.long_frames,
-                "LongFrameThresholdMs": self.long_frame_ms(),
-                "RecentFrames": times.recent().len(),
-                "RecentP50Ms": times.recent_percentile_ms(0.50),
-                "RecentP95Ms": times.recent_percentile_ms(0.95),
-                "RecentP99Ms": times.recent_percentile_ms(0.99),
+            "frames_executed": stats.frames,
+            "sim_ticks_executed": self.simulation.tick,
+            "frame_wall_time_ms": json_object! {
+                "last_ms": times.frames.last_ms,
+                "avg_ms": times.frames.average_ms(),
+                "max_ms": times.frames.max_ms,
+                "total_ms": times.frames.total_ms,
+                "timed_frames": times.frames.count,
+                "long_frames": times.long_frames,
+                "long_frame_threshold_ms": self.long_frame_ms(),
+                "recent_frames": times.recent().len(),
+                "recent_p50_ms": times.recent_percentile_ms(0.50),
+                "recent_p95_ms": times.recent_percentile_ms(0.95),
+                "recent_p99_ms": times.recent_percentile_ms(0.99),
             },
-            "SlowestRecentFrame": slowest.map_or(Json::Null, TimedFrame::inspect),
-            "Ticks": json_object! {
-                "LastFrameTicks": stats.last_frame_ticks,
-                "MaxFrameTicks": times.max_frame_ticks,
-                "MaxTicksPerFrame": self.config.max_ticks_per_frame,
-                "LastTickMs": times.ticks.last_ms,
-                "AvgTickMs": times.ticks.average_ms(),
-                "MaxTickMs": times.ticks.max_ms,
-                "TimedTicks": times.ticks.count,
-                "TickBudgetMs": self.config.tick_sec() * 1000.0,
-                "DroppedSimTimeSec": stats.dropped_sec,
-                "FramesWithDroppedSimTime": stats.frames_with_dropped_time,
+            "slowest_recent_frame": slowest.map_or(Json::Null, TimedFrame::inspect),
+            "ticks": json_object! {
+                "last_frame_ticks": stats.last_frame_ticks,
+                "max_frame_ticks": times.max_frame_ticks,
+                "max_ticks_per_frame": self.config.max_ticks_per_frame,
+                "last_tick_ms": times.ticks.last_ms,
+                "avg_tick_ms": times.ticks.average_ms(),
+                "max_tick_ms": times.ticks.max_ms,
+                "timed_ticks": times.ticks.count,
+                "tick_budget_ms": self.config.tick_sec() * 1000.0,
+                "dropped_sim_time_sec": stats.dropped_sec,
+                "frames_with_dropped_sim_time": stats.frames_with_dropped_time,
             },
-            "CpuStagesMs": self.inspect_stage_times(),
-            "SystemsMs": self.inspect_system_times(most_systems),
-            "Gpu": self.inspect_gpu_times(),
-            "AudioOutput": audio.map_or(Json::Null, |audio| audio.engine.inspect_output()),
-            "World": json_object! {
-                "AliveEntities": self.world.entities().count(),
-                "DebugLines": debug_lines.map_or(0, |debug| debug.lines().len()),
-                "HotReloadEvents": stats.files_reloaded,
+            "cpu_stages_ms": self.inspect_stage_times(),
+            "systems_ms": self.inspect_system_times(most_systems),
+            "gpu": self.inspect_gpu_times(),
+            "audio_output": audio.map_or(Json::Null, |audio| audio.engine.inspect_output()),
+            "world": json_object! {
+                "alive_entities": self.world.entities().count(),
+                "debug_lines": debug_lines.map_or(0, |debug| debug.lines().len()),
+                "hot_reload_events": stats.files_reloaded,
             },
-            "Memory": self.inspect_memory(),
+            "memory": self.inspect_memory(),
         }
     }
 
@@ -301,30 +301,30 @@ impl Runtime {
     }
 
     fn inspect_memory(&self) -> Json {
-        let mut told = json_object! { "ProcessMb": process_memory_bytes().map(megabytes) };
+        let mut told = json_object! { "process_mb": process_memory_bytes().map(megabytes) };
         if let Some(memory) = self.gpu_memory() {
-            told.set("GpuUsedMb", megabytes(memory.used_bytes));
-            told.set("GpuReservedMb", megabytes(memory.reserved_bytes));
+            told.set("gpu_used_mb", megabytes(memory.used_bytes));
+            told.set("gpu_reserved_mb", megabytes(memory.reserved_bytes));
             let parts = memory.parts.iter();
             let parts = parts.map(|part| {
                 let mb = (megabytes(part.bytes) * 10.0).round() / 10.0;
-                json_object! { "Name": part.name.as_str(), "Mb": mb }
+                json_object! { "name": part.name.as_str(), "mb": mb }
             });
-            told.set("GpuParts", parts.collect::<Vec<_>>());
+            told.set("gpu_parts", parts.collect::<Vec<_>>());
         }
         told
     }
 
     fn inspect_gpu_times(&self) -> Json {
         let Some(times) = self.gpu_times() else {
-            return json_object! { "GraphicsActive": false };
+            return json_object! { "graphics_active": false };
         };
         let passes = times.passes.iter();
         json_object! {
-            "GraphicsActive": true,
-            "FrameTimeMs": times.frame_ms,
-            "Passes": passes
-                .map(|time| json_object! { "Name": time.pass, "DurationMs": time.ms })
+            "graphics_active": true,
+            "frame_time_ms": times.frame_ms,
+            "passes": passes
+                .map(|time| json_object! { "name": time.pass, "duration_ms": time.ms })
                 .collect::<Vec<_>>(),
         }
     }
@@ -333,7 +333,7 @@ impl Runtime {
         let mut stages = Json::object();
         for (&(name, _), time) in SystemStage::ALL.iter().zip(&self.times.stages) {
             let time = json_object! {
-                "LastMs": time.last_ms, "AvgMs": time.average_ms(), "MaxMs": time.max_ms,
+                "last_ms": time.last_ms, "avg_ms": time.average_ms(), "max_ms": time.max_ms,
             };
             stages.set(name, time);
         }
@@ -344,12 +344,12 @@ impl Runtime {
         let systems = self.systems_by_total_time().into_iter().take(most);
         let described = systems.map(|(system, timing)| {
             json_object! {
-                "Name": system.name(),
-                "Stage": system.stage().name(),
-                "Runs": timing.run_count,
-                "TotalMs": timing.total_ms,
-                "AvgMs": timing.total_ms / timing.run_count as f64,
-                "MaxMs": timing.max_ms,
+                "name": system.name(),
+                "stage": system.stage().name(),
+                "runs": timing.run_count,
+                "total_ms": timing.total_ms,
+                "avg_ms": timing.total_ms / timing.run_count as f64,
+                "max_ms": timing.max_ms,
             }
         });
         described.collect::<Vec<_>>().into()

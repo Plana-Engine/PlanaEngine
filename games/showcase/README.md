@@ -13,14 +13,14 @@
    이 폴더의 씬은 모두 런처에 레벨로 나오므로 레벨이 아닌 씬은 두지 않습니다.
    한 레벨에 씬이 더 있으면(`smoke`의 밤처럼) `scenes/<이름>/`에 두고, `LevelVariants`에 적어 화면 왼쪽 아래 단추로 오갑니다.
 2. `games/showcase/content/localization/ko.json`에 런처가 보여 줄 제목 `level.<이름>`과 설명 `level.<이름>.note`를 넣습니다.
-3. 레벨을 끝내는 버튼이나 `CancelAction`에는 UI 동작 `showcase.quit`을 씁니다.
+3. 레벨을 끝내는 버튼이나 `cancel_action`에는 UI 동작 `showcase.quit`을 씁니다.
 4. 게임 코드가 필요하면 `src/<이름>_showcase/`에 기능마다 파일 하나로 두고, 그 파일의 `register_types`와 `add_systems`를 `src/lib.rs`의 `Showcase`가 부르게 합니다.
 5. 런처는 레벨마다 따로 보여 주고 따로 받습니다.
    레벨의 씬과 위 폴더의 코드가 부르는 파일을 따라가 그 레벨만 쓰는 파일을 가려내므로 적을 목록은 없습니다.
    확인은 `plana_cooker --list-level-files --input games/showcase`로 합니다.
    그 레벨의 그림 `showcase_<이름>.webp`(1920x1080)와 아이콘 `showcase_<이름>_icon.webp`(104x104)를 `tools/launcher/ui/`에 두고 `launcher.js`의 `PICTURED`에 이름을 넣습니다.
 6. 걸어 다니는 레벨은 `play/`의 플레이어, HUD, 목표를 씁니다.
-   `level.prefab.json`의 `PlayLevel.Goals`에 목표를 적고 `ko.json`에 `goal.<목표>`를 넣으면 화면 왼쪽 위에 나오고, 규칙은 `ReachGoalRequest`를 보내 목표를 끝냅니다.
+   `level.prefab.json`의 `PlayLevel.goals`에 목표를 적고 `ko.json`에 `goal.<목표>`를 넣으면 화면 왼쪽 위에 나오고, 규칙은 `ReachGoalRequest`를 보내 목표를 끝냅니다.
    레벨을 끝까지 플레이하는 시나리오를 `content/playtests/<이름>.playtest.json`에 두고 `tools/agent/tests/all/playtests.rs`에 넣습니다.
    실행은 에이전트 명령 `playtest_run`으로 합니다.
 
@@ -44,7 +44,7 @@
 | `sound` | 방마다 다른 잔향, 소리의 방향과 거리 | `sound_showcase/` |
 | `escape` | 열쇠, 문, 체크포인트, 잡힌 뒤 다시 하기, 다음 씬으로 나가기 | `escape_showcase/` |
 
-- 문은 `Door`이고 `RequiredKey`를 적으면 그 열쇠가 있어야 열립니다.
+- 문은 `Door`이고 `required_key`를 적으면 그 열쇠가 있어야 열립니다.
   서랍과 철문은 밀려서 움직이는 `SlidingPart`입니다.
 - 철문은 `NavigationObstacle`을 가져서, 닫으면 적의 길이 다른 쪽으로 다시 정해집니다.
 - 적의 판단은 `content/behaviors/chaser.behavior.json`에 있고, 빠르기와 시야는 `chaser_controller.prefab.json`의 값입니다.
@@ -69,11 +69,11 @@
 | `물기`, `때`, `마모` | 고른 칸을 직접 바꾸기 |
 | `Esc` (또는 패드 Start) | 끝내기 |
 
-- 칸 하나는 `AgedUnit`을 가진 프리팹이고, `AgedUnits`가 자식 메시의 `MaterialOverride.ShaderParams`에 물기, 때, 마모를 씁니다.
-- `ViewCamera.Views`의 첫 자리는 줄 전체, 나머지는 칸을 기준으로 한 자리입니다.
+- 칸 하나는 `AgedUnit`을 가진 프리팹이고, `AgedUnits`가 자식 메시의 `MaterialOverride.shader_params`에 물기, 때, 마모를 씁니다.
+- `ViewCamera.views`의 첫 자리는 줄 전체, 나머지는 칸을 기준으로 한 자리입니다.
 - 스캔은 `python scripts/content/material_library.py --game games/showcase --pick <재질>/<변형>`으로 넣고, 칠한 색처럼 이 레벨에만 있는 재질은 `games/showcase/content/materials/material_showcase/`에 둡니다.
 - 건물 모델을 고치면 `python scripts/content/bake_surface_aging.py --game games/showcase`로 때와 녹의 자리를 다시 굽습니다(약 20초).
-  재질은 `CustomMaskTexture`로 읽습니다.
+  재질은 `custom_mask_texture`로 읽습니다.
 - 스캔과 하늘은 Poly Haven의 CC0이며 각 폴더의 `README.md`나 `LICENSE.txt`에 적혀 있습니다.
 
 ## Toon Showcase
@@ -111,7 +111,7 @@
   값을 고치려면 그 prefab의 변형을 만들어 다른 값만 적습니다.
   하늘빛, 비와 눈, 젖은 바닥, 웅덩이, 안개, 바람, 소리는 엔진이 알아서 따라 바꿉니다.
 - 게임 도중에 바꾸려면 `Weather`의 값을 바꿉니다.
-  `ChangeSec` 동안 서서히 넘어갑니다.
+  `change_sec` 동안 서서히 넘어갑니다.
 - 다른 prefab의 날씨로 통째로 바꾸는 코드는 `weather_picker.rs`에 있습니다(`World::read_prefab_root`).
 - 짧은 시간에 볼 수 있도록 `games/showcase/content/tuning/weather.json`에서 물이 고이고 눈이 쌓이는 시간을 줄였습니다.
 - 소품과 식물은 Poly Haven의 CC0이며 `games/showcase/content/models/LICENSE.txt`에 적혀 있습니다.
@@ -157,11 +157,11 @@
 - 컴포넌트와 리소스의 이름이 같으면(`Bag`) 화면이 읽는 리소스를 그 파일의 `shown` 모듈에 둡니다.
 - `shown::Bag` 하나를 `poster_gear`, `minimal_bag`, `document_bag`이 함께 읽습니다.
   스타일을 바꾸는 일은 화면 파일만 바꾸는 일입니다.
-- 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`Workbench.Builds`, `Scan.Hits`)를 `UiAnimation.ReplayTrigger`에 바인딩합니다.
-  화면을 열 때 재생하지 않으려면 `Autoplay`를 끕니다.
+- 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`Workbench.builds`, `Scan.hits`)를 `UiAnimation.replay_trigger`에 바인딩합니다.
+  화면을 열 때 재생하지 않으려면 `autoplay`를 끕니다.
 - 캐릭터의 능력치와 기술, 물건, 부품값, 일정은 모두 프리팹의 컴포넌트 값입니다.
 - 캐릭터를 더하려면 `Hero` 프리팹과 무대 프리팹을 하나씩 만들고 문자열, 초상화, 애니메이션 그래프를 넣습니다.
-- 그래프에는 서 있는 상태와 `HeroGreeting.StateName`에 적은 인사 상태가 있어야 합니다.
+- 그래프에는 서 있는 상태와 `HeroGreeting.state_name`에 적은 인사 상태가 있어야 합니다.
 - 단추 그림은 `InputPrompt`가 고르므로 키보드와 패드 가운데 마지막에 쓴 쪽으로 바뀝니다.
 
 ## Smoke
@@ -192,7 +192,7 @@
 | 네 겹이 서로 거꾸로 도는 마법진 (`Dissolve.aligned`, `render.facing = Effect`) | `prefabs/magic_showcase/cast.prefab.json` |
 | 빛을 끌어모으는 소용돌이 (`Vortex`, `SpawnRing`) | `particles/magic_showcase/cast.particle.json` |
 | 날아가는 화살과 끊기지 않는 꼬리 | `prefabs/magic_showcase/bolt.prefab.json` |
-| 시간차로 이어지는 폭발, 먼지, 바닥에 남는 문양 (`Spawn.DelaySec`) | `prefabs/magic_showcase/blast.prefab.json` |
+| 시간차로 이어지는 폭발, 먼지, 바닥에 남는 문양 (`spawn.delay_sec`) | `prefabs/magic_showcase/blast.prefab.json` |
 | 물리로 날아가는 석상 조각과 바닥 돌판 | `prefabs/magic_showcase/statue/`, `floor/`의 `BreakAway` |
 
 `SpellCaster` 하나에 시전, 화살, 폭발 프리팹과 표적을 넣으면 다른 씬에서도 같은 마법을 씁니다.

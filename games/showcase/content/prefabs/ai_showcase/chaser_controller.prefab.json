@@ -1,21 +1,21 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "chaser_controller",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "chaser_controller",
+  "entities": [
     {
-      "Name": "ChaserController",
-      "Components": {
+      "name": "ChaserController",
+      "components": {
         "AiController": {},
         "Behavior": {
-          "Behavior": "game://behaviors/chaser.behavior.json"
+          "behavior": "game://behaviors/chaser.behavior.json"
         },
         "Chaser": {
-          "CatchDistanceM": 1.2,
-          "ChaseSpeedMps": 1.9,
-          "PatrolSpeedMps": 1.2,
-          "RestartTimer": {
-            "DurationSec": 2.0
+          "catch_distance_m": 1.2,
+          "chase_speed_mps": 1.9,
+          "patrol_speed_mps": 1.2,
+          "restart_timer": {
+            "duration_sec": 2.0
           }
         }
       }

@@ -732,13 +732,21 @@ impl<'a> Character<'a> {
             && !graph.states.contains_key(&state)
             && player.override_clip_path.is_none()
         {
-            warn("AnimationGraphPlayer CustomStateName", state, "such state");
+            warn(
+                "AnimationGraphPlayer custom_state_name",
+                state,
+                "such state",
+            );
         }
         let action = self
             .animator
             .and_then(|animator| animator.upper_body_action);
         if let Some(action) = action.filter(|&action| !self.has_upper_body_layer(action)) {
-            warn("Animator UpperBodyAction", action, "such upper body layer");
+            warn(
+                "Animator upper_body_action",
+                action,
+                "such upper body layer",
+            );
         }
     }
 
@@ -768,7 +776,7 @@ impl<'a> Character<'a> {
         if rig.joints_over_budget > 0 {
             log::warn!(
                 "SpringBone budget of {max_joints} joints per entity leaves {} swinging joints unsimulated; raise \
-                 MaxJointsPerEntity of the spring_bone tuning",
+                 max_joints_per_entity of the spring_bone tuning",
                 rig.joints_over_budget
             );
         }

@@ -1,4513 +1,4513 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "editor_shell",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "editor_shell",
+  "entities": [
     {
-      "Name": "root",
-      "Components": {
+      "name": "root",
+      "components": {
         "Node": {
-          "FlexDirection": "Column",
-          "Height": "100%",
-          "Width": "100%"
+          "flex_direction": "Column",
+          "height": "100%",
+          "width": "100%"
         }
       }
     },
     {
-      "Name": "menu_bar",
-      "Components": {
+      "name": "menu_bar",
+      "components": {
         "ChildOf": {
-          "Parent": "root"
+          "parent": "root"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "28px",
-          "Padding.Left": "4px",
-          "Padding.Right": "8px"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "28px",
+          "padding.left": "4px",
+          "padding.right": "8px"
         },
         "Panel": {
-          "Style": "editor_bar"
+          "style": "editor_bar"
         }
       }
     },
     {
-      "Name": "menu_file",
-      "Components": {
+      "name": "menu_file",
+      "components": {
         "Menu": {},
         "Panel": {},
         "Button": {
-          "Style": "editor_menu"
+          "style": "editor_menu"
         },
         "ChildOf": {
-          "Parent": "menu_bar"
+          "parent": "menu_bar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "24px",
-          "JustifyContent": "Center",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "24px",
+          "justify_content": "Center",
+          "padding.left": "10px",
+          "padding.right": "10px"
         }
       }
     },
     {
-      "Name": "menu_file_label",
-      "Components": {
+      "name": "menu_file_label",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "menu_file"
+          "parent": "menu_file"
         },
         "Text": {
-          "Key": "editor.menu.file"
+          "key": "editor.menu.file"
         }
       }
     },
     {
-      "Name": "menu_file_popup",
-      "Components": {
+      "name": "menu_file_popup",
+      "components": {
         "Popup": {},
         "ChildOf": {
-          "Parent": "menu_file"
+          "parent": "menu_file"
         },
         "GlobalZIndex": {
-          "Value": 11
+          "value": 11
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "FlexDirection": "Column",
-          "Left": "0px",
-          "MinWidth": "220px",
-          "Padding.Bottom": "4px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "100%"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "flex_direction": "Column",
+          "left": "0px",
+          "min_width": "220px",
+          "padding.bottom": "4px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "100%"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "file_rows",
-      "Components": {
+      "name": "file_rows",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_file_popup"
+          "parent": "menu_file_popup"
         },
         "Node": {
-          "FlexDirection": "Column"
+          "flex_direction": "Column"
         },
         "UiList": {
-          "From": "EditorShell.FileMenu",
-          "Template": "engine://editor/ui/menu_rows/row.ui.json"
+          "from": "EditorShell.file_menu",
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
     {
-      "Name": "menu_edit",
-      "Components": {
+      "name": "menu_edit",
+      "components": {
         "Menu": {},
         "Panel": {},
         "Button": {
-          "Style": "editor_menu"
+          "style": "editor_menu"
         },
         "ChildOf": {
-          "Parent": "menu_bar"
+          "parent": "menu_bar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "24px",
-          "JustifyContent": "Center",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "24px",
+          "justify_content": "Center",
+          "padding.left": "10px",
+          "padding.right": "10px"
         }
       }
     },
     {
-      "Name": "menu_edit_label",
-      "Components": {
+      "name": "menu_edit_label",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "menu_edit"
+          "parent": "menu_edit"
         },
         "Text": {
-          "Key": "editor.menu.edit"
+          "key": "editor.menu.edit"
         }
       }
     },
     {
-      "Name": "menu_edit_popup",
-      "Components": {
+      "name": "menu_edit_popup",
+      "components": {
         "Popup": {},
         "ChildOf": {
-          "Parent": "menu_edit"
+          "parent": "menu_edit"
         },
         "GlobalZIndex": {
-          "Value": 12
+          "value": 12
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "FlexDirection": "Column",
-          "Left": "0px",
-          "MinWidth": "220px",
-          "Padding.Bottom": "4px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "100%"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "flex_direction": "Column",
+          "left": "0px",
+          "min_width": "220px",
+          "padding.bottom": "4px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "100%"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "edit_rows",
-      "Components": {
+      "name": "edit_rows",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_edit_popup"
+          "parent": "menu_edit_popup"
         },
         "Node": {
-          "FlexDirection": "Column"
+          "flex_direction": "Column"
         },
         "UiList": {
-          "From": "EditorShell.EditMenu",
-          "Template": "engine://editor/ui/menu_rows/row.ui.json"
+          "from": "EditorShell.edit_menu",
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
     {
-      "Name": "menu_create",
-      "Components": {
+      "name": "menu_create",
+      "components": {
         "Menu": {},
         "Panel": {},
         "Button": {
-          "Style": "editor_menu"
+          "style": "editor_menu"
         },
         "ChildOf": {
-          "Parent": "menu_bar"
+          "parent": "menu_bar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "24px",
-          "JustifyContent": "Center",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "24px",
+          "justify_content": "Center",
+          "padding.left": "10px",
+          "padding.right": "10px"
         }
       }
     },
     {
-      "Name": "menu_create_label",
-      "Components": {
+      "name": "menu_create_label",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "menu_create"
+          "parent": "menu_create"
         },
         "Text": {
-          "Key": "editor.menu.create"
+          "key": "editor.menu.create"
         }
       }
     },
     {
-      "Name": "menu_create_popup",
-      "Components": {
+      "name": "menu_create_popup",
+      "components": {
         "Popup": {},
         "ChildOf": {
-          "Parent": "menu_create"
+          "parent": "menu_create"
         },
         "GlobalZIndex": {
-          "Value": 15
+          "value": 15
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "FlexDirection": "Column",
-          "Left": "0px",
-          "MinWidth": "220px",
-          "Padding.Bottom": "4px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "100%"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "flex_direction": "Column",
+          "left": "0px",
+          "min_width": "220px",
+          "padding.bottom": "4px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "100%"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "create_rows",
-      "Components": {
+      "name": "create_rows",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_create_popup"
+          "parent": "menu_create_popup"
         },
         "Node": {
-          "FlexDirection": "Column"
+          "flex_direction": "Column"
         },
         "UiList": {
-          "From": "EditorShell.CreateMenu",
-          "Template": "engine://editor/ui/menu_rows/create.ui.json"
+          "from": "EditorShell.create_menu",
+          "template": "engine://editor/ui/menu_rows/create.ui.json"
         }
       }
     },
     {
-      "Name": "menu_view",
-      "Components": {
+      "name": "menu_view",
+      "components": {
         "Menu": {},
         "Panel": {},
         "Button": {
-          "Style": "editor_menu"
+          "style": "editor_menu"
         },
         "ChildOf": {
-          "Parent": "menu_bar"
+          "parent": "menu_bar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "24px",
-          "JustifyContent": "Center",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "24px",
+          "justify_content": "Center",
+          "padding.left": "10px",
+          "padding.right": "10px"
         }
       }
     },
     {
-      "Name": "menu_view_label",
-      "Components": {
+      "name": "menu_view_label",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "menu_view"
+          "parent": "menu_view"
         },
         "Text": {
-          "Key": "editor.menu.view"
+          "key": "editor.menu.view"
         }
       }
     },
     {
-      "Name": "menu_view_popup",
-      "Components": {
+      "name": "menu_view_popup",
+      "components": {
         "Popup": {},
         "ChildOf": {
-          "Parent": "menu_view"
+          "parent": "menu_view"
         },
         "GlobalZIndex": {
-          "Value": 14
+          "value": 14
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "FlexDirection": "Column",
-          "Left": "0px",
-          "MinWidth": "220px",
-          "Padding.Bottom": "4px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "100%"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "flex_direction": "Column",
+          "left": "0px",
+          "min_width": "220px",
+          "padding.bottom": "4px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "100%"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "menu_visualization",
-      "Components": {
+      "name": "menu_visualization",
+      "components": {
         "Menu": {},
         "Panel": {},
         "Button": {
-          "Style": "editor_menu_item"
+          "style": "editor_menu_item"
         },
         "ChildOf": {
-          "Parent": "menu_view_popup"
+          "parent": "menu_view_popup"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [3, 3, 3, 3],
-          "FlexDirection": "Row",
-          "Height": "24px",
-          "Margin.Left": "4px",
-          "Margin.Right": "4px",
-          "Padding.Left": "6px",
-          "Padding.Right": "12px"
+          "align_items": "Center",
+          "border_radius_pixels": [3, 3, 3, 3],
+          "flex_direction": "Row",
+          "height": "24px",
+          "margin.left": "4px",
+          "margin.right": "4px",
+          "padding.left": "6px",
+          "padding.right": "12px"
         }
       }
     },
     {
-      "Name": "menu_visualization_spacer",
-      "Components": {
+      "name": "menu_visualization_spacer",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_visualization"
+          "parent": "menu_visualization"
         },
         "Node": {
-          "Width": "18px"
+          "width": "18px"
         }
       }
     },
     {
-      "Name": "menu_visualization_label",
-      "Components": {
+      "name": "menu_visualization_label",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_visualization"
+          "parent": "menu_visualization"
         },
         "Node": {
-          "FlexGrowFactor": 1,
-          "Margin.Right": "24px"
+          "flex_grow_factor": 1,
+          "margin.right": "24px"
         },
         "Text": {
-          "Key": "editor.menu.visualization"
+          "key": "editor.menu.visualization"
         }
       }
     },
     {
-      "Name": "menu_visualization_arrow",
-      "Components": {
+      "name": "menu_visualization_arrow",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "menu_visualization"
+          "parent": "menu_visualization"
         },
         "Text": {
-          "Key": "editor.submenu",
-          "Style": "editor_muted"
+          "key": "editor.submenu",
+          "style": "editor_muted"
         }
       }
     },
     {
-      "Name": "menu_visualization_popup",
-      "Components": {
+      "name": "menu_visualization_popup",
+      "components": {
         "Popup": {},
         "ChildOf": {
-          "Parent": "menu_visualization"
+          "parent": "menu_visualization"
         },
         "GlobalZIndex": {
-          "Value": 15
+          "value": 15
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "FlexDirection": "Column",
-          "Left": "100%",
-          "MinWidth": "220px",
-          "Padding.Bottom": "4px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "0px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "flex_direction": "Column",
+          "left": "100%",
+          "min_width": "220px",
+          "padding.bottom": "4px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "0px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "visualization_rows",
-      "Components": {
+      "name": "visualization_rows",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_visualization_popup"
+          "parent": "menu_visualization_popup"
         },
         "Node": {
-          "FlexDirection": "Column"
+          "flex_direction": "Column"
         },
         "UiList": {
-          "From": "EditorShell.VisualizationMenu",
-          "Template": "engine://editor/ui/menu_rows/row.ui.json"
+          "from": "EditorShell.visualization_menu",
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
     {
-      "Name": "menu_show",
-      "Components": {
+      "name": "menu_show",
+      "components": {
         "Menu": {},
         "Panel": {},
         "Button": {
-          "Style": "editor_menu_item"
+          "style": "editor_menu_item"
         },
         "ChildOf": {
-          "Parent": "menu_view_popup"
+          "parent": "menu_view_popup"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [3, 3, 3, 3],
-          "FlexDirection": "Row",
-          "Height": "24px",
-          "Margin.Left": "4px",
-          "Margin.Right": "4px",
-          "Padding.Left": "6px",
-          "Padding.Right": "12px"
+          "align_items": "Center",
+          "border_radius_pixels": [3, 3, 3, 3],
+          "flex_direction": "Row",
+          "height": "24px",
+          "margin.left": "4px",
+          "margin.right": "4px",
+          "padding.left": "6px",
+          "padding.right": "12px"
         }
       }
     },
     {
-      "Name": "menu_show_spacer",
-      "Components": {
+      "name": "menu_show_spacer",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_show"
+          "parent": "menu_show"
         },
         "Node": {
-          "Width": "18px"
+          "width": "18px"
         }
       }
     },
     {
-      "Name": "menu_show_label",
-      "Components": {
+      "name": "menu_show_label",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_show"
+          "parent": "menu_show"
         },
         "Node": {
-          "FlexGrowFactor": 1,
-          "Margin.Right": "24px"
+          "flex_grow_factor": 1,
+          "margin.right": "24px"
         },
         "Text": {
-          "Key": "editor.menu.show"
+          "key": "editor.menu.show"
         }
       }
     },
     {
-      "Name": "menu_show_arrow",
-      "Components": {
+      "name": "menu_show_arrow",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "menu_show"
+          "parent": "menu_show"
         },
         "Text": {
-          "Key": "editor.submenu",
-          "Style": "editor_muted"
+          "key": "editor.submenu",
+          "style": "editor_muted"
         }
       }
     },
     {
-      "Name": "menu_show_popup",
-      "Components": {
+      "name": "menu_show_popup",
+      "components": {
         "Popup": {},
         "ChildOf": {
-          "Parent": "menu_show"
+          "parent": "menu_show"
         },
         "GlobalZIndex": {
-          "Value": 16
+          "value": 16
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "FlexDirection": "Column",
-          "Left": "100%",
-          "MinWidth": "220px",
-          "Padding.Bottom": "4px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "0px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "flex_direction": "Column",
+          "left": "100%",
+          "min_width": "220px",
+          "padding.bottom": "4px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "0px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "show_rows",
-      "Components": {
+      "name": "show_rows",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_show_popup"
+          "parent": "menu_show_popup"
         },
         "Node": {
-          "FlexDirection": "Column"
+          "flex_direction": "Column"
         },
         "UiList": {
-          "From": "EditorShell.ShowMenu",
-          "Template": "engine://editor/ui/menu_rows/row.ui.json"
+          "from": "EditorShell.show_menu",
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
     {
-      "Name": "view_rows",
-      "Components": {
+      "name": "view_rows",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_view_popup"
+          "parent": "menu_view_popup"
         },
         "Node": {
-          "FlexDirection": "Column"
+          "flex_direction": "Column"
         },
         "UiList": {
-          "From": "EditorShell.ViewMenu",
-          "Template": "engine://editor/ui/menu_rows/row.ui.json"
+          "from": "EditorShell.view_menu",
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
     {
-      "Name": "menu_window",
-      "Components": {
+      "name": "menu_window",
+      "components": {
         "Menu": {},
         "Panel": {},
         "Button": {
-          "Style": "editor_menu"
+          "style": "editor_menu"
         },
         "ChildOf": {
-          "Parent": "menu_bar"
+          "parent": "menu_bar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "24px",
-          "JustifyContent": "Center",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "24px",
+          "justify_content": "Center",
+          "padding.left": "10px",
+          "padding.right": "10px"
         }
       }
     },
     {
-      "Name": "menu_window_label",
-      "Components": {
+      "name": "menu_window_label",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "menu_window"
+          "parent": "menu_window"
         },
         "Text": {
-          "Key": "editor.menu.window"
+          "key": "editor.menu.window"
         }
       }
     },
     {
-      "Name": "menu_window_popup",
-      "Components": {
+      "name": "menu_window_popup",
+      "components": {
         "Popup": {},
         "ChildOf": {
-          "Parent": "menu_window"
+          "parent": "menu_window"
         },
         "GlobalZIndex": {
-          "Value": 17
+          "value": 17
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "FlexDirection": "Column",
-          "Left": "0px",
-          "MinWidth": "220px",
-          "Padding.Bottom": "4px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "100%"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "flex_direction": "Column",
+          "left": "0px",
+          "min_width": "220px",
+          "padding.bottom": "4px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "100%"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "window_rows",
-      "Components": {
+      "name": "window_rows",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_window_popup"
+          "parent": "menu_window_popup"
         },
         "Node": {
-          "FlexDirection": "Column"
+          "flex_direction": "Column"
         },
         "UiList": {
-          "From": "EditorShell.WindowMenu",
-          "Template": "engine://editor/ui/menu_rows/row.ui.json"
+          "from": "EditorShell.window_menu",
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
     {
-      "Name": "menu_help",
-      "Components": {
+      "name": "menu_help",
+      "components": {
         "Menu": {},
         "Panel": {},
         "Button": {
-          "Style": "editor_menu"
+          "style": "editor_menu"
         },
         "ChildOf": {
-          "Parent": "menu_bar"
+          "parent": "menu_bar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "24px",
-          "JustifyContent": "Center",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "24px",
+          "justify_content": "Center",
+          "padding.left": "10px",
+          "padding.right": "10px"
         }
       }
     },
     {
-      "Name": "menu_help_label",
-      "Components": {
+      "name": "menu_help_label",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "menu_help"
+          "parent": "menu_help"
         },
         "Text": {
-          "Key": "editor.menu.help"
+          "key": "editor.menu.help"
         }
       }
     },
     {
-      "Name": "menu_help_popup",
-      "Components": {
+      "name": "menu_help_popup",
+      "components": {
         "Popup": {},
         "ChildOf": {
-          "Parent": "menu_help"
+          "parent": "menu_help"
         },
         "GlobalZIndex": {
-          "Value": 18
+          "value": 18
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "FlexDirection": "Column",
-          "Left": "0px",
-          "MinWidth": "220px",
-          "Padding.Bottom": "4px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "100%"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "flex_direction": "Column",
+          "left": "0px",
+          "min_width": "220px",
+          "padding.bottom": "4px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "100%"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "help_rows",
-      "Components": {
+      "name": "help_rows",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_help_popup"
+          "parent": "menu_help_popup"
         },
         "Node": {
-          "FlexDirection": "Column"
+          "flex_direction": "Column"
         },
         "UiList": {
-          "From": "EditorShell.HelpMenu",
-          "Template": "engine://editor/ui/menu_rows/row.ui.json"
+          "from": "EditorShell.help_menu",
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
     {
-      "Name": "toolbar",
-      "Components": {
+      "name": "toolbar",
+      "components": {
         "ChildOf": {
-          "Parent": "root"
+          "parent": "root"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "40px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "40px",
+          "padding.left": "8px",
+          "padding.right": "8px"
         },
         "Panel": {
-          "Style": "editor_toolbar"
+          "style": "editor_toolbar"
         }
       }
     },
     {
-      "Name": "toolbar_file",
-      "Components": {
+      "name": "toolbar_file",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar"
+          "parent": "toolbar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [6, 6, 6, 6],
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "30px",
-          "Margin.Right": "8px",
-          "Padding.Left": "2px",
-          "Padding.Right": "2px"
+          "align_items": "Center",
+          "border_radius_pixels": [6, 6, 6, 6],
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "30px",
+          "margin.right": "8px",
+          "padding.left": "2px",
+          "padding.right": "2px"
         },
         "Panel": {
-          "Style": "editor_group"
+          "style": "editor_group"
         }
       }
     },
     {
-      "Name": "toolbar_save",
-      "Components": {
+      "name": "toolbar_save",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_icon_tool"
+          "style": "editor_icon_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_file"
+          "parent": "toolbar_file"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "Width": "30px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "width": "30px"
         },
         "UiAction": {
-          "Name": "editor.save"
+          "name": "editor.save"
         }
       }
     },
     {
-      "Name": "toolbar_save_icon",
-      "Components": {
+      "name": "toolbar_save_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar_save"
+          "parent": "toolbar_save"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.save"
+          "key": "editor.icon.save"
         }
       }
     },
     {
-      "Name": "toolbar_save_tip",
-      "Components": {
+      "name": "toolbar_save_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "toolbar_save"
+          "parent": "toolbar_save"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "30px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "30px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "toolbar_save_tip_text",
-      "Components": {
+      "name": "toolbar_save_tip_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_save_tip"
+          "parent": "toolbar_save_tip"
         },
         "Text": {
-          "Key": "editor.tip.save",
-          "Style": "editor_body"
+          "key": "editor.tip.save",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.SaveKeys",
-              "To": "Text.Args.keys"
+              "from": "EditorShell.save_keys",
+              "to": "Text.args.keys"
             }
           ]
         }
       }
     },
     {
-      "Name": "toolbar_undo",
-      "Components": {
+      "name": "toolbar_undo",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_icon_tool"
+          "style": "editor_icon_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_file"
+          "parent": "toolbar_file"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "Width": "30px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "width": "30px"
         },
         "UiAction": {
-          "Name": "editor.undo"
+          "name": "editor.undo"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.UndoDisabled",
-              "To": "Button.Disabled"
+              "from": "EditorShell.undo_disabled",
+              "to": "Button.disabled"
             }
           ]
         }
       }
     },
     {
-      "Name": "toolbar_undo_icon",
-      "Components": {
+      "name": "toolbar_undo_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar_undo"
+          "parent": "toolbar_undo"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.undo"
+          "key": "editor.icon.undo"
         }
       }
     },
     {
-      "Name": "toolbar_undo_tip",
-      "Components": {
+      "name": "toolbar_undo_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "toolbar_undo"
+          "parent": "toolbar_undo"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "30px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "30px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "toolbar_undo_tip_text",
-      "Components": {
+      "name": "toolbar_undo_tip_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_undo_tip"
+          "parent": "toolbar_undo_tip"
         },
         "Text": {
-          "Key": "editor.tip.undo",
-          "Style": "editor_body"
+          "key": "editor.tip.undo",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.UndoKeys",
-              "To": "Text.Args.keys"
+              "from": "EditorShell.undo_keys",
+              "to": "Text.args.keys"
             }
           ]
         }
       }
     },
     {
-      "Name": "toolbar_redo",
-      "Components": {
+      "name": "toolbar_redo",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_icon_tool"
+          "style": "editor_icon_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_file"
+          "parent": "toolbar_file"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "0px",
-          "Width": "30px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "0px",
+          "width": "30px"
         },
         "UiAction": {
-          "Name": "editor.redo"
+          "name": "editor.redo"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.RedoDisabled",
-              "To": "Button.Disabled"
+              "from": "EditorShell.redo_disabled",
+              "to": "Button.disabled"
             }
           ]
         }
       }
     },
     {
-      "Name": "toolbar_redo_icon",
-      "Components": {
+      "name": "toolbar_redo_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar_redo"
+          "parent": "toolbar_redo"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.redo"
+          "key": "editor.icon.redo"
         }
       }
     },
     {
-      "Name": "toolbar_redo_tip",
-      "Components": {
+      "name": "toolbar_redo_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "toolbar_redo"
+          "parent": "toolbar_redo"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "30px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "30px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "toolbar_redo_tip_text",
-      "Components": {
+      "name": "toolbar_redo_tip_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_redo_tip"
+          "parent": "toolbar_redo_tip"
         },
         "Text": {
-          "Key": "editor.tip.redo",
-          "Style": "editor_body"
+          "key": "editor.tip.redo",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.RedoKeys",
-              "To": "Text.Args.keys"
+              "from": "EditorShell.redo_keys",
+              "to": "Text.args.keys"
             }
           ]
         }
       }
     },
     {
-      "Name": "toolbar_transform",
-      "Components": {
+      "name": "toolbar_transform",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar"
+          "parent": "toolbar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [6, 6, 6, 6],
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "30px",
-          "Margin.Right": "8px",
-          "Padding.Left": "2px",
-          "Padding.Right": "2px"
+          "align_items": "Center",
+          "border_radius_pixels": [6, 6, 6, 6],
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "30px",
+          "margin.right": "8px",
+          "padding.left": "2px",
+          "padding.right": "2px"
         },
         "Panel": {
-          "Style": "editor_group"
+          "style": "editor_group"
         }
       }
     },
     {
-      "Name": "toolbar_move",
-      "Components": {
+      "name": "toolbar_move",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_transform"
+          "parent": "toolbar_transform"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "Width": "30px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "width": "30px"
         },
         "UiAction": {
-          "Name": "editor.gizmo_move"
+          "name": "editor.gizmo_move"
         }
       }
     },
     {
-      "Name": "toolbar_move_on",
-      "Components": {
+      "name": "toolbar_move_on",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar_move"
+          "parent": "toolbar_move"
         },
         "Node": {
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "100%",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "100%"
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         },
         "Panel": {
-          "Style": "editor_selected"
+          "style": "editor_selected"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.GizmoMoveOn",
-              "To": "Visibility.Value"
+              "from": "EditorShell.gizmo_move_on",
+              "to": "Visibility.value"
             }
           ]
         },
         "Visibility": {
-          "Value": "Hidden"
+          "value": "Hidden"
         }
       }
     },
     {
-      "Name": "toolbar_move_icon_box",
-      "Components": {
+      "name": "toolbar_move_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar_move"
+          "parent": "toolbar_move"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         }
       }
     },
     {
-      "Name": "toolbar_move_icon",
-      "Components": {
+      "name": "toolbar_move_icon",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_move_icon_box"
+          "parent": "toolbar_move_icon_box"
         },
         "Text": {
-          "Key": "editor.icon.move",
-          "Style": "editor_icon"
+          "key": "editor.icon.move",
+          "style": "editor_icon"
         }
       }
     },
     {
-      "Name": "toolbar_move_tip",
-      "Components": {
+      "name": "toolbar_move_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "toolbar_move"
+          "parent": "toolbar_move"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "30px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "30px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "toolbar_move_tip_text",
-      "Components": {
+      "name": "toolbar_move_tip_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_move_tip"
+          "parent": "toolbar_move_tip"
         },
         "Text": {
-          "Key": "editor.tip.gizmo_move",
-          "Style": "editor_body"
+          "key": "editor.tip.gizmo_move",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.GizmoMoveKeys",
-              "To": "Text.Args.keys"
+              "from": "EditorShell.gizmo_move_keys",
+              "to": "Text.args.keys"
             }
           ]
         }
       }
     },
     {
-      "Name": "toolbar_rotate",
-      "Components": {
+      "name": "toolbar_rotate",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_transform"
+          "parent": "toolbar_transform"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "Width": "30px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "width": "30px"
         },
         "UiAction": {
-          "Name": "editor.gizmo_rotate"
+          "name": "editor.gizmo_rotate"
         }
       }
     },
     {
-      "Name": "toolbar_rotate_on",
-      "Components": {
+      "name": "toolbar_rotate_on",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar_rotate"
+          "parent": "toolbar_rotate"
         },
         "Node": {
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "100%",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "100%"
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         },
         "Panel": {
-          "Style": "editor_selected"
+          "style": "editor_selected"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.GizmoRotateOn",
-              "To": "Visibility.Value"
+              "from": "EditorShell.gizmo_rotate_on",
+              "to": "Visibility.value"
             }
           ]
         },
         "Visibility": {
-          "Value": "Hidden"
+          "value": "Hidden"
         }
       }
     },
     {
-      "Name": "toolbar_rotate_icon_box",
-      "Components": {
+      "name": "toolbar_rotate_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar_rotate"
+          "parent": "toolbar_rotate"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         }
       }
     },
     {
-      "Name": "toolbar_rotate_icon",
-      "Components": {
+      "name": "toolbar_rotate_icon",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_rotate_icon_box"
+          "parent": "toolbar_rotate_icon_box"
         },
         "Text": {
-          "Key": "editor.icon.rotate",
-          "Style": "editor_icon"
+          "key": "editor.icon.rotate",
+          "style": "editor_icon"
         }
       }
     },
     {
-      "Name": "toolbar_rotate_tip",
-      "Components": {
+      "name": "toolbar_rotate_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "toolbar_rotate"
+          "parent": "toolbar_rotate"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "30px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "30px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "toolbar_rotate_tip_text",
-      "Components": {
+      "name": "toolbar_rotate_tip_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_rotate_tip"
+          "parent": "toolbar_rotate_tip"
         },
         "Text": {
-          "Key": "editor.tip.gizmo_rotate",
-          "Style": "editor_body"
+          "key": "editor.tip.gizmo_rotate",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.GizmoRotateKeys",
-              "To": "Text.Args.keys"
+              "from": "EditorShell.gizmo_rotate_keys",
+              "to": "Text.args.keys"
             }
           ]
         }
       }
     },
     {
-      "Name": "toolbar_scale",
-      "Components": {
+      "name": "toolbar_scale",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_transform"
+          "parent": "toolbar_transform"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "Width": "30px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "width": "30px"
         },
         "UiAction": {
-          "Name": "editor.gizmo_scale"
+          "name": "editor.gizmo_scale"
         }
       }
     },
     {
-      "Name": "toolbar_scale_on",
-      "Components": {
+      "name": "toolbar_scale_on",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar_scale"
+          "parent": "toolbar_scale"
         },
         "Node": {
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "100%",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "100%"
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         },
         "Panel": {
-          "Style": "editor_selected"
+          "style": "editor_selected"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.GizmoScaleOn",
-              "To": "Visibility.Value"
+              "from": "EditorShell.gizmo_scale_on",
+              "to": "Visibility.value"
             }
           ]
         },
         "Visibility": {
-          "Value": "Hidden"
+          "value": "Hidden"
         }
       }
     },
     {
-      "Name": "toolbar_scale_icon_box",
-      "Components": {
+      "name": "toolbar_scale_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar_scale"
+          "parent": "toolbar_scale"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         }
       }
     },
     {
-      "Name": "toolbar_scale_icon",
-      "Components": {
+      "name": "toolbar_scale_icon",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_scale_icon_box"
+          "parent": "toolbar_scale_icon_box"
         },
         "Text": {
-          "Key": "editor.icon.scale",
-          "Style": "editor_icon"
+          "key": "editor.icon.scale",
+          "style": "editor_icon"
         }
       }
     },
     {
-      "Name": "toolbar_scale_tip",
-      "Components": {
+      "name": "toolbar_scale_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "toolbar_scale"
+          "parent": "toolbar_scale"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "30px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "30px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "toolbar_scale_tip_text",
-      "Components": {
+      "name": "toolbar_scale_tip_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_scale_tip"
+          "parent": "toolbar_scale_tip"
         },
         "Text": {
-          "Key": "editor.tip.gizmo_scale",
-          "Style": "editor_body"
+          "key": "editor.tip.gizmo_scale",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.GizmoScaleKeys",
-              "To": "Text.Args.keys"
+              "from": "EditorShell.gizmo_scale_keys",
+              "to": "Text.args.keys"
             }
           ]
         }
       }
     },
     {
-      "Name": "toolbar_axes",
-      "Components": {
+      "name": "toolbar_axes",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_transform"
+          "parent": "toolbar_transform"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "Width": "30px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "width": "30px"
         },
         "UiAction": {
-          "Name": "editor.gizmo_axes"
+          "name": "editor.gizmo_axes"
         }
       }
     },
     {
-      "Name": "toolbar_axes_icon_box",
-      "Components": {
+      "name": "toolbar_axes_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar_axes"
+          "parent": "toolbar_axes"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         }
       }
     },
     {
-      "Name": "toolbar_axes_icon",
-      "Components": {
+      "name": "toolbar_axes_icon",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_axes_icon_box"
+          "parent": "toolbar_axes_icon_box"
         },
         "Text": {
-          "Key": "editor.icon.axes_world",
-          "Style": "editor_icon"
+          "key": "editor.icon.axes_world",
+          "style": "editor_icon"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.GizmoAxesIcon",
-              "To": "Text.Key"
+              "from": "EditorShell.gizmo_axes_icon",
+              "to": "Text.key"
             }
           ]
         }
       }
     },
     {
-      "Name": "toolbar_axes_tip",
-      "Components": {
+      "name": "toolbar_axes_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "toolbar_axes"
+          "parent": "toolbar_axes"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "30px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "30px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "toolbar_axes_tip_text",
-      "Components": {
+      "name": "toolbar_axes_tip_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_axes_tip"
+          "parent": "toolbar_axes_tip"
         },
         "Text": {
-          "Key": "editor.tip.axes_world",
-          "Style": "editor_body"
+          "key": "editor.tip.axes_world",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.GizmoAxesTip",
-              "To": "Text.Key"
+              "from": "EditorShell.gizmo_axes_tip",
+              "to": "Text.key"
             }
           ]
         }
       }
     },
     {
-      "Name": "toolbar_snap",
-      "Components": {
+      "name": "toolbar_snap",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_transform"
+          "parent": "toolbar_transform"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "Width": "30px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "width": "30px"
         },
         "UiAction": {
-          "Name": "editor.gizmo_snap"
+          "name": "editor.gizmo_snap"
         }
       }
     },
     {
-      "Name": "toolbar_snap_on",
-      "Components": {
+      "name": "toolbar_snap_on",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar_snap"
+          "parent": "toolbar_snap"
         },
         "Node": {
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "100%",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "100%"
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         },
         "Panel": {
-          "Style": "editor_selected"
+          "style": "editor_selected"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.SnapOn",
-              "To": "Visibility.Value"
+              "from": "EditorShell.snap_on",
+              "to": "Visibility.value"
             }
           ]
         },
         "Visibility": {
-          "Value": "Hidden"
+          "value": "Hidden"
         }
       }
     },
     {
-      "Name": "toolbar_snap_icon_box",
-      "Components": {
+      "name": "toolbar_snap_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar_snap"
+          "parent": "toolbar_snap"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         }
       }
     },
     {
-      "Name": "toolbar_snap_icon",
-      "Components": {
+      "name": "toolbar_snap_icon",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_snap_icon_box"
+          "parent": "toolbar_snap_icon_box"
         },
         "Text": {
-          "Key": "editor.icon.snap",
-          "Style": "editor_icon"
+          "key": "editor.icon.snap",
+          "style": "editor_icon"
         }
       }
     },
     {
-      "Name": "toolbar_snap_tip",
-      "Components": {
+      "name": "toolbar_snap_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "toolbar_snap"
+          "parent": "toolbar_snap"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "30px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "30px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "toolbar_snap_tip_text",
-      "Components": {
+      "name": "toolbar_snap_tip_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_snap_tip"
+          "parent": "toolbar_snap_tip"
         },
         "Text": {
-          "Key": "editor.tip.snap",
-          "Style": "editor_body"
+          "key": "editor.tip.snap",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "menu_snap",
-      "Components": {
+      "name": "menu_snap",
+      "components": {
         "Menu": {},
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_transform"
+          "parent": "toolbar_transform"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "0px",
-          "Width": "20px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "0px",
+          "width": "20px"
         }
       }
     },
     {
-      "Name": "menu_snap_icon_box",
-      "Components": {
+      "name": "menu_snap_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_snap"
+          "parent": "menu_snap"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         }
       }
     },
     {
-      "Name": "menu_snap_icon",
-      "Components": {
+      "name": "menu_snap_icon",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "menu_snap_icon_box"
+          "parent": "menu_snap_icon_box"
         },
         "Text": {
-          "Key": "editor.icon.play_options",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.play_options",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "menu_snap_popup",
-      "Components": {
+      "name": "menu_snap_popup",
+      "components": {
         "Popup": {},
         "ChildOf": {
-          "Parent": "menu_snap"
+          "parent": "menu_snap"
         },
         "GlobalZIndex": {
-          "Value": 13
+          "value": 13
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "FlexDirection": "Column",
-          "Left": "0px",
-          "MinWidth": "220px",
-          "Padding.Bottom": "4px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "100%"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "flex_direction": "Column",
+          "left": "0px",
+          "min_width": "220px",
+          "padding.bottom": "4px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "100%"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "menu_snap_tip",
-      "Components": {
+      "name": "menu_snap_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "menu_snap"
+          "parent": "menu_snap"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "MaxWidth": "420px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "28px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "max_width": "420px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "28px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         },
         "Text": {
-          "Key": "editor.tip.snap_steps"
+          "key": "editor.tip.snap_steps"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "snap_rows",
-      "Components": {
+      "name": "snap_rows",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_snap_popup"
+          "parent": "menu_snap_popup"
         },
         "Node": {
-          "FlexDirection": "Column"
+          "flex_direction": "Column"
         },
         "UiList": {
-          "From": "EditorShell.SnapMenu",
-          "Template": "engine://editor/ui/menu_rows/row.ui.json"
+          "from": "EditorShell.snap_menu",
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
     {
-      "Name": "toolbar_gap_left",
-      "Components": {
+      "name": "toolbar_gap_left",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar"
+          "parent": "toolbar"
         },
         "Node": {
-          "FlexGrowFactor": 1
+          "flex_grow_factor": 1
         }
       }
     },
     {
-      "Name": "toolbar_play",
-      "Components": {
+      "name": "toolbar_play",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar"
+          "parent": "toolbar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [6, 6, 6, 6],
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "30px",
-          "Margin.Right": "0px",
-          "Padding.Left": "2px",
-          "Padding.Right": "2px"
+          "align_items": "Center",
+          "border_radius_pixels": [6, 6, 6, 6],
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "30px",
+          "margin.right": "0px",
+          "padding.left": "2px",
+          "padding.right": "2px"
         },
         "Panel": {
-          "Style": "editor_group"
+          "style": "editor_group"
         }
       }
     },
     {
-      "Name": "play_pause",
-      "Components": {
+      "name": "play_pause",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_play_tool"
+          "style": "editor_play_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_play"
+          "parent": "toolbar_play"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "Width": "34px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "width": "34px"
         },
         "UiAction": {
-          "Name": "editor.play_pause"
+          "name": "editor.play_pause"
         }
       }
     },
     {
-      "Name": "play_pause_icon",
-      "Components": {
+      "name": "play_pause_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "play_pause"
+          "parent": "play_pause"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.play"
+          "key": "editor.icon.play"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.PlayIcon",
-              "To": "Text.Key"
+              "from": "EditorShell.play_icon",
+              "to": "Text.key"
             }
           ]
         }
       }
     },
     {
-      "Name": "play_pause_tip",
-      "Components": {
+      "name": "play_pause_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "play_pause"
+          "parent": "play_pause"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "30px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "30px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "play_pause_tip_text",
-      "Components": {
+      "name": "play_pause_tip_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "play_pause_tip"
+          "parent": "play_pause_tip"
         },
         "Text": {
-          "Key": "editor.tip.play",
-          "Style": "editor_body"
+          "key": "editor.tip.play",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.PlayTip",
-              "To": "Text.Key"
+              "from": "EditorShell.play_tip",
+              "to": "Text.key"
             },
             {
-              "From": "EditorShell.PlayKeys",
-              "To": "Text.Args.keys"
+              "from": "EditorShell.play_keys",
+              "to": "Text.args.keys"
             }
           ]
         }
       }
     },
     {
-      "Name": "stop",
-      "Components": {
+      "name": "stop",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_stop_tool"
+          "style": "editor_stop_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_play"
+          "parent": "toolbar_play"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "Width": "34px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "width": "34px"
         },
         "UiAction": {
-          "Name": "editor.stop"
+          "name": "editor.stop"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.StopDisabled",
-              "To": "Button.Disabled"
+              "from": "EditorShell.stop_disabled",
+              "to": "Button.disabled"
             }
           ]
         }
       }
     },
     {
-      "Name": "stop_icon",
-      "Components": {
+      "name": "stop_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "stop"
+          "parent": "stop"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.stop"
+          "key": "editor.icon.stop"
         }
       }
     },
     {
-      "Name": "stop_tip",
-      "Components": {
+      "name": "stop_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "stop"
+          "parent": "stop"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "30px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "30px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "stop_tip_text",
-      "Components": {
+      "name": "stop_tip_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "stop_tip"
+          "parent": "stop_tip"
         },
         "Text": {
-          "Key": "editor.tip.stop",
-          "Style": "editor_body"
+          "key": "editor.tip.stop",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.StopKeys",
-              "To": "Text.Args.keys"
+              "from": "EditorShell.stop_keys",
+              "to": "Text.args.keys"
             }
           ]
         }
       }
     },
     {
-      "Name": "step",
-      "Components": {
+      "name": "step",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_icon_tool"
+          "style": "editor_icon_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_play"
+          "parent": "toolbar_play"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "Width": "34px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "width": "34px"
         },
         "UiAction": {
-          "Name": "editor.step"
+          "name": "editor.step"
         }
       }
     },
     {
-      "Name": "step_icon",
-      "Components": {
+      "name": "step_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "step"
+          "parent": "step"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.step"
+          "key": "editor.icon.step"
         }
       }
     },
     {
-      "Name": "step_tip",
-      "Components": {
+      "name": "step_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "step"
+          "parent": "step"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "30px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "30px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "step_tip_text",
-      "Components": {
+      "name": "step_tip_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "step_tip"
+          "parent": "step_tip"
         },
         "Text": {
-          "Key": "editor.tip.step",
-          "Style": "editor_body"
+          "key": "editor.tip.step",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.StepKeys",
-              "To": "Text.Args.keys"
+              "from": "EditorShell.step_keys",
+              "to": "Text.args.keys"
             }
           ]
         }
       }
     },
     {
-      "Name": "menu_play_options",
-      "Components": {
+      "name": "menu_play_options",
+      "components": {
         "Menu": {},
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_play"
+          "parent": "toolbar_play"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "0px",
-          "Width": "20px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "0px",
+          "width": "20px"
         }
       }
     },
     {
-      "Name": "menu_play_options_icon_box",
-      "Components": {
+      "name": "menu_play_options_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_play_options"
+          "parent": "menu_play_options"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         }
       }
     },
     {
-      "Name": "menu_play_options_icon",
-      "Components": {
+      "name": "menu_play_options_icon",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "menu_play_options_icon_box"
+          "parent": "menu_play_options_icon_box"
         },
         "Text": {
-          "Key": "editor.icon.play_options",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.play_options",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "menu_play_options_popup",
-      "Components": {
+      "name": "menu_play_options_popup",
+      "components": {
         "Popup": {},
         "ChildOf": {
-          "Parent": "menu_play_options"
+          "parent": "menu_play_options"
         },
         "GlobalZIndex": {
-          "Value": 13
+          "value": 13
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "FlexDirection": "Column",
-          "Left": "-120px",
-          "MinWidth": "220px",
-          "Padding.Bottom": "4px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "100%"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "flex_direction": "Column",
+          "left": "-120px",
+          "min_width": "220px",
+          "padding.bottom": "4px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "100%"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "menu_play_options_tip",
-      "Components": {
+      "name": "menu_play_options_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "menu_play_options"
+          "parent": "menu_play_options"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "MaxWidth": "420px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "28px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "max_width": "420px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "28px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         },
         "Text": {
-          "Key": "editor.tip.play_options"
+          "key": "editor.tip.play_options"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "play_options_rows",
-      "Components": {
+      "name": "play_options_rows",
+      "components": {
         "ChildOf": {
-          "Parent": "menu_play_options_popup"
+          "parent": "menu_play_options_popup"
         },
         "Node": {
-          "FlexDirection": "Column"
+          "flex_direction": "Column"
         },
         "UiList": {
-          "From": "EditorShell.PlayOptionsMenu",
-          "Template": "engine://editor/ui/menu_rows/row.ui.json"
+          "from": "EditorShell.play_options_menu",
+          "template": "engine://editor/ui/menu_rows/row.ui.json"
         }
       }
     },
     {
-      "Name": "toolbar_gap_right",
-      "Components": {
+      "name": "toolbar_gap_right",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar"
+          "parent": "toolbar"
         },
         "Node": {
-          "FlexGrowFactor": 1
+          "flex_grow_factor": 1
         }
       }
     },
     {
-      "Name": "toolbar_capture_group",
-      "Components": {
+      "name": "toolbar_capture_group",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar"
+          "parent": "toolbar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [6, 6, 6, 6],
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "30px",
-          "Margin.Right": "0px",
-          "Padding.Left": "2px",
-          "Padding.Right": "2px"
+          "align_items": "Center",
+          "border_radius_pixels": [6, 6, 6, 6],
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "30px",
+          "margin.right": "0px",
+          "padding.left": "2px",
+          "padding.right": "2px"
         },
         "Panel": {
-          "Style": "editor_group"
+          "style": "editor_group"
         }
       }
     },
     {
-      "Name": "toolbar_capture",
-      "Components": {
+      "name": "toolbar_capture",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_icon_tool"
+          "style": "editor_icon_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_capture_group"
+          "parent": "toolbar_capture_group"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "Width": "30px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "width": "30px"
         },
         "UiAction": {
-          "Name": "editor.capture"
+          "name": "editor.capture"
         }
       }
     },
     {
-      "Name": "toolbar_capture_icon",
-      "Components": {
+      "name": "toolbar_capture_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar_capture"
+          "parent": "toolbar_capture"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.capture"
+          "key": "editor.icon.capture"
         }
       }
     },
     {
-      "Name": "toolbar_capture_tip",
-      "Components": {
+      "name": "toolbar_capture_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "toolbar_capture"
+          "parent": "toolbar_capture"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "30px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "30px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "toolbar_capture_tip_text",
-      "Components": {
+      "name": "toolbar_capture_tip_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_capture_tip"
+          "parent": "toolbar_capture_tip"
         },
         "Text": {
-          "Key": "editor.tip.capture",
-          "Style": "editor_body"
+          "key": "editor.tip.capture",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.CaptureKeys",
-              "To": "Text.Args.keys"
+              "from": "EditorShell.capture_keys",
+              "to": "Text.args.keys"
             }
           ]
         }
       }
     },
     {
-      "Name": "toolbar_record",
-      "Components": {
+      "name": "toolbar_record",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "toolbar_capture_group"
+          "parent": "toolbar_capture_group"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "26px",
-          "JustifyContent": "Center",
-          "Margin.Right": "0px",
-          "Width": "30px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "26px",
+          "justify_content": "Center",
+          "margin.right": "0px",
+          "width": "30px"
         },
         "UiAction": {
-          "Name": "editor.record"
+          "name": "editor.record"
         }
       }
     },
     {
-      "Name": "toolbar_record_icon_box",
-      "Components": {
+      "name": "toolbar_record_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "toolbar_record"
+          "parent": "toolbar_record"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         }
       }
     },
     {
-      "Name": "toolbar_record_icon",
-      "Components": {
+      "name": "toolbar_record_icon",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_record_icon_box"
+          "parent": "toolbar_record_icon_box"
         },
         "Text": {
-          "Key": "editor.icon.record",
-          "Style": "editor_icon"
+          "key": "editor.icon.record",
+          "style": "editor_icon"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.RecordIcon",
-              "To": "Text.Key"
+              "from": "EditorShell.record_icon",
+              "to": "Text.key"
             },
             {
-              "From": "EditorShell.RecordIconStyle",
-              "To": "Text.Style"
+              "from": "EditorShell.record_icon_style",
+              "to": "Text.style"
             }
           ]
         }
       }
     },
     {
-      "Name": "toolbar_record_tip",
-      "Components": {
+      "name": "toolbar_record_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "toolbar_record"
+          "parent": "toolbar_record"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "30px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "30px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         }
       }
     },
     {
-      "Name": "toolbar_record_tip_text",
-      "Components": {
+      "name": "toolbar_record_tip_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "toolbar_record_tip"
+          "parent": "toolbar_record_tip"
         },
         "Text": {
-          "Key": "editor.tip.record",
-          "Style": "editor_body"
+          "key": "editor.tip.record",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.RecordKeys",
-              "To": "Text.Args.keys"
+              "from": "EditorShell.record_keys",
+              "to": "Text.args.keys"
             },
             {
-              "From": "EditorShell.RecordTip",
-              "To": "Text.Key"
+              "from": "EditorShell.record_tip",
+              "to": "Text.key"
             }
           ]
         }
       }
     },
     {
-      "Name": "body",
-      "Components": {
+      "name": "body",
+      "components": {
         "ChildOf": {
-          "Parent": "root"
+          "parent": "root"
         },
         "Node": {
-          "FlexDirection": "Row",
-          "FlexGrowFactor": 1
+          "flex_direction": "Row",
+          "flex_grow_factor": 1
         },
         "Panel": {
-          "Style": "editor_page"
+          "style": "editor_page"
         }
       }
     },
     {
-      "Name": "center",
-      "Components": {
+      "name": "center",
+      "components": {
         "ChildOf": {
-          "Parent": "body"
+          "parent": "body"
         },
         "Node": {
-          "FlexBasis": "0px",
-          "FlexDirection": "Column",
-          "FlexGrowFactor": 1,
-          "FlexShrinkFactor": 1,
-          "MinWidth": "240px"
+          "flex_basis": "0px",
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "min_width": "240px"
         }
       }
     },
     {
-      "Name": "view",
-      "Components": {
+      "name": "view",
+      "components": {
         "ChildOf": {
-          "Parent": "center"
+          "parent": "center"
         },
         "Node": {
-          "FlexBasis": "0px",
-          "FlexDirection": "Column",
-          "FlexGrowFactor": 1,
-          "MinHeight": "120px"
+          "flex_basis": "0px",
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "min_height": "120px"
         }
       }
     },
     {
-      "Name": "page_viewport",
-      "Components": {
+      "name": "page_viewport",
+      "components": {
         "ChildOf": {
-          "Parent": "view"
+          "parent": "view"
         },
         "Node": {
-          "FlexGrowFactor": 1
+          "flex_grow_factor": 1
         }
       }
     },
     {
-      "Name": "split_bottom",
-      "Components": {
+      "name": "split_bottom",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_splitter"
+          "style": "editor_splitter"
         },
         "ChildOf": {
-          "Parent": "center"
+          "parent": "center"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Height": "4px"
+          "flex_shrink_factor": 0,
+          "height": "4px"
         },
         "Splitter": {
-          "MinPixels": 120,
-          "Target": "bottom"
+          "min_pixels": 120,
+          "target": "bottom"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.BottomPanelShown",
-              "To": "Node.Display"
+              "from": "EditorShell.bottom_panel_shown",
+              "to": "Node.display"
             }
           ]
         }
       }
     },
     {
-      "Name": "bottom",
-      "Components": {
+      "name": "bottom",
+      "components": {
         "ChildOf": {
-          "Parent": "center"
+          "parent": "center"
         },
         "Node": {
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 1,
-          "Height": "280px"
+          "flex_direction": "Row",
+          "flex_shrink_factor": 1,
+          "height": "280px"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.BottomPanelShown",
-              "To": "Node.Display"
+              "from": "EditorShell.bottom_panel_shown",
+              "to": "Node.display"
             }
           ]
         }
       }
     },
     {
-      "Name": "tools",
-      "Components": {
+      "name": "tools",
+      "components": {
         "ChildOf": {
-          "Parent": "bottom"
+          "parent": "bottom"
         },
         "Node": {
-          "FlexDirection": "Column",
-          "FlexGrowFactor": 1,
-          "FlexShrinkFactor": 1
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1
         },
         "Tabs": {
-          "Selected": "ai_chat"
+          "selected": "ai_chat"
         }
       }
     },
     {
-      "Name": "tools_tab_row",
-      "Components": {
+      "name": "tools_tab_row",
+      "components": {
         "ChildOf": {
-          "Parent": "tools"
+          "parent": "tools"
         },
         "Node": {
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "28px",
-          "OverflowX": "Clip",
-          "Padding.Left": "4px",
-          "Padding.Top": "2px"
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "28px",
+          "overflow_x": "Clip",
+          "padding.left": "4px",
+          "padding.top": "2px"
         },
         "Panel": {
-          "Style": "editor_tab_row"
+          "style": "editor_tab_row"
         }
       }
     },
     {
-      "Name": "tab_ai_chat",
-      "Components": {
+      "name": "tab_ai_chat",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tab"
+          "style": "editor_tab"
         },
         "ChildOf": {
-          "Parent": "tools_tab_row"
+          "parent": "tools_tab_row"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 1,
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "OverflowX": "Clip",
-          "Padding.Left": "12px",
-          "Padding.Right": "12px"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 1,
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "overflow_x": "Clip",
+          "padding.left": "12px",
+          "padding.right": "12px"
         },
         "TabButton": {
-          "Page": "ai_chat"
+          "page": "ai_chat"
         }
       }
     },
     {
-      "Name": "tab_ai_chat_icon_box",
-      "Components": {
+      "name": "tab_ai_chat_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_ai_chat"
+          "parent": "tab_ai_chat"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "tab_ai_chat_icon",
-      "Components": {
+      "name": "tab_ai_chat_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_ai_chat_icon_box"
+          "parent": "tab_ai_chat_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.ai_chat",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.ai_chat",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "tab_ai_chat_label",
-      "Components": {
+      "name": "tab_ai_chat_label",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_ai_chat"
+          "parent": "tab_ai_chat"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.panel.ai_chat"
+          "key": "editor.panel.ai_chat"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "tab_content_browser",
-      "Components": {
+      "name": "tab_content_browser",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tab"
+          "style": "editor_tab"
         },
         "ChildOf": {
-          "Parent": "tools_tab_row"
+          "parent": "tools_tab_row"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 1,
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "OverflowX": "Clip",
-          "Padding.Left": "12px",
-          "Padding.Right": "12px"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 1,
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "overflow_x": "Clip",
+          "padding.left": "12px",
+          "padding.right": "12px"
         },
         "TabButton": {
-          "Page": "content_browser"
+          "page": "content_browser"
         }
       }
     },
     {
-      "Name": "tab_content_browser_icon_box",
-      "Components": {
+      "name": "tab_content_browser_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_content_browser"
+          "parent": "tab_content_browser"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "tab_content_browser_icon",
-      "Components": {
+      "name": "tab_content_browser_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_content_browser_icon_box"
+          "parent": "tab_content_browser_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.content_browser",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.content_browser",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "tab_content_browser_label",
-      "Components": {
+      "name": "tab_content_browser_label",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_content_browser"
+          "parent": "tab_content_browser"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.panel.content_browser"
+          "key": "editor.panel.content_browser"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "tab_output_log",
-      "Components": {
+      "name": "tab_output_log",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tab"
+          "style": "editor_tab"
         },
         "ChildOf": {
-          "Parent": "tools_tab_row"
+          "parent": "tools_tab_row"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 1,
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "OverflowX": "Clip",
-          "Padding.Left": "12px",
-          "Padding.Right": "12px"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 1,
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "overflow_x": "Clip",
+          "padding.left": "12px",
+          "padding.right": "12px"
         },
         "TabButton": {
-          "Page": "output_log"
+          "page": "output_log"
         }
       }
     },
     {
-      "Name": "tab_output_log_icon_box",
-      "Components": {
+      "name": "tab_output_log_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_output_log"
+          "parent": "tab_output_log"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "tab_output_log_icon",
-      "Components": {
+      "name": "tab_output_log_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_output_log_icon_box"
+          "parent": "tab_output_log_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.output_log",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.output_log",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "tab_output_log_label",
-      "Components": {
+      "name": "tab_output_log_label",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_output_log"
+          "parent": "tab_output_log"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.text"
+          "key": "editor.text"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorOutputLog.TabLabel",
-              "To": "Text.Args.text"
+              "from": "EditorOutputLog.tab_label",
+              "to": "Text.args.text"
             },
             {
-              "From": "EditorOutputLog.TabStyle",
-              "To": "Text.Style"
+              "from": "EditorOutputLog.tab_style",
+              "to": "Text.style"
             }
           ]
         }
       }
     },
     {
-      "Name": "tab_changes",
-      "Components": {
+      "name": "tab_changes",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tab"
+          "style": "editor_tab"
         },
         "ChildOf": {
-          "Parent": "tools_tab_row"
+          "parent": "tools_tab_row"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 1,
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "OverflowX": "Clip",
-          "Padding.Left": "12px",
-          "Padding.Right": "12px"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 1,
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "overflow_x": "Clip",
+          "padding.left": "12px",
+          "padding.right": "12px"
         },
         "TabButton": {
-          "Page": "changes"
+          "page": "changes"
         }
       }
     },
     {
-      "Name": "tab_changes_icon_box",
-      "Components": {
+      "name": "tab_changes_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_changes"
+          "parent": "tab_changes"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "tab_changes_icon",
-      "Components": {
+      "name": "tab_changes_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_changes_icon_box"
+          "parent": "tab_changes_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.save",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.save",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "tab_changes_label",
-      "Components": {
+      "name": "tab_changes_label",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_changes"
+          "parent": "tab_changes"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.text"
+          "key": "editor.text"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChanges.Tab",
-              "To": "Text.Args.text"
+              "from": "EditorChanges.tab",
+              "to": "Text.args.text"
             }
           ]
         }
       }
     },
     {
-      "Name": "tab_timeline",
-      "Components": {
+      "name": "tab_timeline",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tab"
+          "style": "editor_tab"
         },
         "ChildOf": {
-          "Parent": "tools_tab_row"
+          "parent": "tools_tab_row"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 1,
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "OverflowX": "Clip",
-          "Padding.Left": "12px",
-          "Padding.Right": "12px"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 1,
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "overflow_x": "Clip",
+          "padding.left": "12px",
+          "padding.right": "12px"
         },
         "TabButton": {
-          "Page": "timeline"
+          "page": "timeline"
         }
       }
     },
     {
-      "Name": "tab_timeline_icon_box",
-      "Components": {
+      "name": "tab_timeline_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_timeline"
+          "parent": "tab_timeline"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "tab_timeline_icon",
-      "Components": {
+      "name": "tab_timeline_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_timeline_icon_box"
+          "parent": "tab_timeline_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.timeline",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.timeline",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "tab_timeline_label",
-      "Components": {
+      "name": "tab_timeline_label",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_timeline"
+          "parent": "tab_timeline"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.panel.timeline"
+          "key": "editor.panel.timeline"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "tab_profiler",
-      "Components": {
+      "name": "tab_profiler",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tab"
+          "style": "editor_tab"
         },
         "ChildOf": {
-          "Parent": "tools_tab_row"
+          "parent": "tools_tab_row"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 1,
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "OverflowX": "Clip",
-          "Padding.Left": "12px",
-          "Padding.Right": "12px"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 1,
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "overflow_x": "Clip",
+          "padding.left": "12px",
+          "padding.right": "12px"
         },
         "TabButton": {
-          "Page": "profiler"
+          "page": "profiler"
         }
       }
     },
     {
-      "Name": "tab_profiler_icon_box",
-      "Components": {
+      "name": "tab_profiler_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_profiler"
+          "parent": "tab_profiler"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "tab_profiler_icon",
-      "Components": {
+      "name": "tab_profiler_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_profiler_icon_box"
+          "parent": "tab_profiler_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.profiler",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.profiler",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "tab_profiler_label",
-      "Components": {
+      "name": "tab_profiler_label",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_profiler"
+          "parent": "tab_profiler"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.panel.profiler"
+          "key": "editor.panel.profiler"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "tools_tab_gap",
-      "Components": {
+      "name": "tools_tab_gap",
+      "components": {
         "ChildOf": {
-          "Parent": "tools_tab_row"
+          "parent": "tools_tab_row"
         },
         "Node": {
-          "FlexGrowFactor": 1
+          "flex_grow_factor": 1
         }
       }
     },
     {
-      "Name": "bottom_hide",
-      "Components": {
+      "name": "bottom_hide",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tab"
+          "style": "editor_tab"
         },
         "ChildOf": {
-          "Parent": "tools_tab_row"
+          "parent": "tools_tab_row"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexShrinkFactor": 0,
-          "JustifyContent": "Center",
-          "Padding.Left": "12px",
-          "Padding.Right": "12px"
+          "align_items": "Center",
+          "flex_shrink_factor": 0,
+          "justify_content": "Center",
+          "padding.left": "12px",
+          "padding.right": "12px"
         },
         "UiAction": {
-          "Name": "editor.bottom_panel_hide"
+          "name": "editor.bottom_panel_hide"
         }
       }
     },
     {
-      "Name": "bottom_hide_label",
-      "Components": {
+      "name": "bottom_hide_label",
+      "components": {
         "ChildOf": {
-          "Parent": "bottom_hide"
+          "parent": "bottom_hide"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.bottom_panel.hide"
+          "key": "editor.bottom_panel.hide"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "split_right",
-      "Components": {
+      "name": "split_right",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_splitter"
+          "style": "editor_splitter"
         },
         "ChildOf": {
-          "Parent": "body"
+          "parent": "body"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Width": "4px"
+          "flex_shrink_factor": 0,
+          "width": "4px"
         },
         "Splitter": {
-          "MinPixels": 120,
-          "Target": "right"
+          "min_pixels": 120,
+          "target": "right"
         }
       }
     },
     {
-      "Name": "right",
-      "Components": {
+      "name": "right",
+      "components": {
         "ChildOf": {
-          "Parent": "body"
+          "parent": "body"
         },
         "Node": {
-          "FlexDirection": "Column",
-          "FlexShrinkFactor": 1,
-          "Width": "460px"
+          "flex_direction": "Column",
+          "flex_shrink_factor": 1,
+          "width": "460px"
         }
       }
     },
     {
-      "Name": "status_bar",
-      "Components": {
+      "name": "status_bar",
+      "components": {
         "ChildOf": {
-          "Parent": "root"
+          "parent": "root"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "26px",
-          "Padding.Left": "4px",
-          "Padding.Right": "8px"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "26px",
+          "padding.left": "4px",
+          "padding.right": "8px"
         },
         "Panel": {
-          "Style": "editor_bar"
+          "style": "editor_bar"
         }
       }
     },
     {
-      "Name": "status_buttons",
-      "Components": {
+      "name": "status_buttons",
+      "components": {
         "ChildOf": {
-          "Parent": "status_bar"
+          "parent": "status_bar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.StatusButtonsShown",
-              "To": "Node.Display"
+              "from": "EditorShell.status_buttons_shown",
+              "to": "Node.display"
             }
           ]
         }
       }
     },
     {
-      "Name": "status_ai_chat",
-      "Components": {
+      "name": "status_ai_chat",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "status_buttons"
+          "parent": "status_buttons"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Right": "4px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.right": "4px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.bottom_panel_ai_chat"
+          "name": "editor.bottom_panel_ai_chat"
         }
       }
     },
     {
-      "Name": "status_ai_chat_icon_box",
-      "Components": {
+      "name": "status_ai_chat_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "status_ai_chat"
+          "parent": "status_ai_chat"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "status_ai_chat_icon",
-      "Components": {
+      "name": "status_ai_chat_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "status_ai_chat_icon_box"
+          "parent": "status_ai_chat_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.ai_chat",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.ai_chat",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "status_ai_chat_label",
-      "Components": {
+      "name": "status_ai_chat_label",
+      "components": {
         "ChildOf": {
-          "Parent": "status_ai_chat"
+          "parent": "status_ai_chat"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.panel.ai_chat"
+          "key": "editor.panel.ai_chat"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "status_content_browser",
-      "Components": {
+      "name": "status_content_browser",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "status_buttons"
+          "parent": "status_buttons"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Right": "4px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.right": "4px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.bottom_panel_content_browser"
+          "name": "editor.bottom_panel_content_browser"
         }
       }
     },
     {
-      "Name": "status_content_browser_icon_box",
-      "Components": {
+      "name": "status_content_browser_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "status_content_browser"
+          "parent": "status_content_browser"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "status_content_browser_icon",
-      "Components": {
+      "name": "status_content_browser_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "status_content_browser_icon_box"
+          "parent": "status_content_browser_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.content_browser",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.content_browser",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "status_content_browser_label",
-      "Components": {
+      "name": "status_content_browser_label",
+      "components": {
         "ChildOf": {
-          "Parent": "status_content_browser"
+          "parent": "status_content_browser"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.panel.content_browser"
+          "key": "editor.panel.content_browser"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "status_output_log",
-      "Components": {
+      "name": "status_output_log",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "status_buttons"
+          "parent": "status_buttons"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Right": "4px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.right": "4px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.bottom_panel_output_log"
+          "name": "editor.bottom_panel_output_log"
         }
       }
     },
     {
-      "Name": "status_output_log_icon_box",
-      "Components": {
+      "name": "status_output_log_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "status_output_log"
+          "parent": "status_output_log"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "status_output_log_icon",
-      "Components": {
+      "name": "status_output_log_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "status_output_log_icon_box"
+          "parent": "status_output_log_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.output_log",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.output_log",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "status_output_log_label",
-      "Components": {
+      "name": "status_output_log_label",
+      "components": {
         "ChildOf": {
-          "Parent": "status_output_log"
+          "parent": "status_output_log"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.panel.output_log"
+          "key": "editor.panel.output_log"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "status_changes",
-      "Components": {
+      "name": "status_changes",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "status_buttons"
+          "parent": "status_buttons"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Right": "4px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.right": "4px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.bottom_panel_changes"
+          "name": "editor.bottom_panel_changes"
         }
       }
     },
     {
-      "Name": "status_changes_icon_box",
-      "Components": {
+      "name": "status_changes_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "status_changes"
+          "parent": "status_changes"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "status_changes_icon",
-      "Components": {
+      "name": "status_changes_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "status_changes_icon_box"
+          "parent": "status_changes_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.save",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.save",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "status_changes_label",
-      "Components": {
+      "name": "status_changes_label",
+      "components": {
         "ChildOf": {
-          "Parent": "status_changes"
+          "parent": "status_changes"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.text"
+          "key": "editor.text"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChanges.Tab",
-              "To": "Text.Args.text"
+              "from": "EditorChanges.tab",
+              "to": "Text.args.text"
             }
           ]
         }
       }
     },
     {
-      "Name": "status_timeline",
-      "Components": {
+      "name": "status_timeline",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "status_buttons"
+          "parent": "status_buttons"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Right": "4px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.right": "4px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.bottom_panel_timeline"
+          "name": "editor.bottom_panel_timeline"
         }
       }
     },
     {
-      "Name": "status_timeline_icon_box",
-      "Components": {
+      "name": "status_timeline_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "status_timeline"
+          "parent": "status_timeline"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "status_timeline_icon",
-      "Components": {
+      "name": "status_timeline_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "status_timeline_icon_box"
+          "parent": "status_timeline_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.timeline",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.timeline",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "status_timeline_label",
-      "Components": {
+      "name": "status_timeline_label",
+      "components": {
         "ChildOf": {
-          "Parent": "status_timeline"
+          "parent": "status_timeline"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.panel.timeline"
+          "key": "editor.panel.timeline"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "status_profiler",
-      "Components": {
+      "name": "status_profiler",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "status_buttons"
+          "parent": "status_buttons"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Right": "4px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.right": "4px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.bottom_panel_profiler"
+          "name": "editor.bottom_panel_profiler"
         }
       }
     },
     {
-      "Name": "status_profiler_icon_box",
-      "Components": {
+      "name": "status_profiler_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "status_profiler"
+          "parent": "status_profiler"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "status_profiler_icon",
-      "Components": {
+      "name": "status_profiler_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "status_profiler_icon_box"
+          "parent": "status_profiler_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.profiler",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.profiler",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "status_profiler_label",
-      "Components": {
+      "name": "status_profiler_label",
+      "components": {
         "ChildOf": {
-          "Parent": "status_profiler"
+          "parent": "status_profiler"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.panel.profiler"
+          "key": "editor.panel.profiler"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "play_state",
-      "Components": {
+      "name": "play_state",
+      "components": {
         "ChildOf": {
-          "Parent": "status_bar"
+          "parent": "status_bar"
         },
         "Node": {
-          "Margin.Left": "8px",
-          "Margin.Right": "10px"
+          "margin.left": "8px",
+          "margin.right": "10px"
         },
         "Text": {
-          "Key": "editor.state.editing",
-          "Style": "editor_muted"
+          "key": "editor.state.editing",
+          "style": "editor_muted"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.PlayState",
-              "To": "Text.Key"
+              "from": "EditorShell.play_state",
+              "to": "Text.key"
             },
             {
-              "From": "EditorShell.PlayStateStyle",
-              "To": "Text.Style"
+              "from": "EditorShell.play_state_style",
+              "to": "Text.style"
             }
           ]
         }
       }
     },
     {
-      "Name": "status_problems",
-      "Components": {
+      "name": "status_problems",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_flat_tool"
+          "style": "editor_flat_tool"
         },
         "ChildOf": {
-          "Parent": "status_bar"
+          "parent": "status_bar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Right": "4px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.right": "4px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.output_log_problems"
+          "name": "editor.output_log_problems"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.FileProblemsShown",
-              "To": "Node.Display"
+              "from": "EditorShell.file_problems_shown",
+              "to": "Node.display"
             }
           ]
         }
       }
     },
     {
-      "Name": "status_problems_label",
-      "Components": {
+      "name": "status_problems_label",
+      "components": {
         "ChildOf": {
-          "Parent": "status_problems"
+          "parent": "status_problems"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.text",
-          "Style": "editor_error"
+          "key": "editor.text",
+          "style": "editor_error"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.FileProblems",
-              "To": "Text.Args.text"
+              "from": "EditorShell.file_problems",
+              "to": "Text.args.text"
             }
           ]
         }
       }
     },
     {
-      "Name": "status",
-      "Components": {
+      "name": "status",
+      "components": {
         "ScrollPosition": {},
         "Button": {
-          "Style": "editor_item"
+          "style": "editor_item"
         },
         "ChildOf": {
-          "Parent": "status_bar"
+          "parent": "status_bar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexGrowFactor": 1,
-          "FlexShrinkFactor": 1,
-          "OverflowX": "Scroll"
+          "align_items": "Center",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Scroll"
         },
         "TextInput": {
-          "MaxCharacters": 65536,
-          "ReadOnly": true,
-          "Style": "editor_field"
+          "max_characters": 65536,
+          "read_only": true,
+          "style": "editor_field"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.Status",
-              "To": "TextInput.Text"
+              "from": "EditorShell.status",
+              "to": "TextInput.text"
             }
           ]
         }
       }
     },
     {
-      "Name": "status_value",
-      "Components": {
+      "name": "status_value",
+      "components": {
         "ChildOf": {
-          "Parent": "status"
+          "parent": "status"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Style": "editor_muted"
+          "style": "editor_muted"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.StatusStyle",
-              "To": "Text.Style"
+              "from": "EditorShell.status_style",
+              "to": "Text.style"
             }
           ]
         }
       }
     },
     {
-      "Name": "status_ai_icon_box",
-      "Components": {
+      "name": "status_ai_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "status_bar"
+          "parent": "status_bar"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Left": "16px",
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.left": "16px",
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "status_ai_icon",
-      "Components": {
+      "name": "status_ai_icon",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "status_ai_icon_box"
+          "parent": "status_ai_icon_box"
         },
         "Text": {
-          "Key": "editor.icon.ai_chat",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.ai_chat",
+          "style": "editor_icon_muted"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.StatusIconStyle",
-              "To": "Text.Style"
+              "from": "EditorChat.status_icon_style",
+              "to": "Text.style"
             }
           ]
         }
       }
     },
     {
-      "Name": "status_ai",
-      "Components": {
+      "name": "status_ai",
+      "components": {
         "ChildOf": {
-          "Parent": "status_bar"
+          "parent": "status_bar"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.chat.not_connected",
-          "Style": "editor_question"
+          "key": "editor.chat.not_connected",
+          "style": "editor_question"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.Status",
-              "To": "Text.Key"
+              "from": "EditorChat.status",
+              "to": "Text.key"
             },
             {
-              "From": "EditorChat.StatusText",
-              "To": "Text.Args.text"
+              "from": "EditorChat.status_text",
+              "to": "Text.args.text"
             },
             {
-              "From": "EditorChat.StatusStyle",
-              "To": "Text.Style"
+              "from": "EditorChat.status_style",
+              "to": "Text.style"
             }
           ]
         }
       }
     },
     {
-      "Name": "status_git_icon_box",
-      "Components": {
+      "name": "status_git_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "status_bar"
+          "parent": "status_bar"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Left": "16px",
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.left": "16px",
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "status_git_icon",
-      "Components": {
+      "name": "status_git_icon",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "status_git_icon_box"
+          "parent": "status_git_icon_box"
         },
         "Text": {
-          "Key": "editor.icon.branch",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.branch",
+          "style": "editor_icon_muted"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.GitIconStyle",
-              "To": "Text.Style"
+              "from": "EditorShell.git_icon_style",
+              "to": "Text.style"
             }
           ]
         }
       }
     },
     {
-      "Name": "status_git",
-      "Components": {
+      "name": "status_git",
+      "components": {
         "ChildOf": {
-          "Parent": "status_bar"
+          "parent": "status_bar"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.git.not_connected",
-          "Style": "editor_muted"
+          "key": "editor.git.not_connected",
+          "style": "editor_muted"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.GitStatus",
-              "To": "Text.Key"
+              "from": "EditorShell.git_status",
+              "to": "Text.key"
             },
             {
-              "From": "EditorShell.GitStatusStyle",
-              "To": "Text.Style"
+              "from": "EditorShell.git_status_style",
+              "to": "Text.style"
             },
             {
-              "From": "EditorShell.GitCheckout",
-              "To": "Text.Args.text"
+              "from": "EditorShell.git_checkout",
+              "to": "Text.args.text"
             }
           ]
         }
       }
     },
     {
-      "Name": "outliner",
-      "Components": {
+      "name": "outliner",
+      "components": {
         "ChildOf": {
-          "Parent": "right"
+          "parent": "right"
         },
         "Node": {
-          "FlexDirection": "Column",
-          "FlexShrinkFactor": 1,
-          "Height": "36%"
+          "flex_direction": "Column",
+          "flex_shrink_factor": 1,
+          "height": "36%"
         },
         "Tabs": {
-          "Selected": "outliner"
+          "selected": "outliner"
         }
       }
     },
     {
-      "Name": "outliner_tab_row",
-      "Components": {
+      "name": "outliner_tab_row",
+      "components": {
         "ChildOf": {
-          "Parent": "outliner"
+          "parent": "outliner"
         },
         "Node": {
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "28px",
-          "OverflowX": "Clip",
-          "Padding.Left": "4px",
-          "Padding.Top": "2px"
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "28px",
+          "overflow_x": "Clip",
+          "padding.left": "4px",
+          "padding.top": "2px"
         },
         "Panel": {
-          "Style": "editor_tab_row"
+          "style": "editor_tab_row"
         }
       }
     },
     {
-      "Name": "tab_outliner",
-      "Components": {
+      "name": "tab_outliner",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tab"
+          "style": "editor_tab"
         },
         "ChildOf": {
-          "Parent": "outliner_tab_row"
+          "parent": "outliner_tab_row"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "Padding.Left": "12px",
-          "Padding.Right": "12px"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "padding.left": "12px",
+          "padding.right": "12px"
         },
         "TabButton": {
-          "Page": "outliner"
+          "page": "outliner"
         }
       }
     },
     {
-      "Name": "tab_outliner_icon_box",
-      "Components": {
+      "name": "tab_outliner_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_outliner"
+          "parent": "tab_outliner"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "tab_outliner_icon",
-      "Components": {
+      "name": "tab_outliner_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_outliner_icon_box"
+          "parent": "tab_outliner_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.outliner",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.outliner",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "tab_outliner_label",
-      "Components": {
+      "name": "tab_outliner_label",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_outliner"
+          "parent": "tab_outliner"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.panel.outliner"
+          "key": "editor.panel.outliner"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "split_outliner",
-      "Components": {
+      "name": "split_outliner",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_splitter"
+          "style": "editor_splitter"
         },
         "ChildOf": {
-          "Parent": "right"
+          "parent": "right"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Height": "4px"
+          "flex_shrink_factor": 0,
+          "height": "4px"
         },
         "Splitter": {
-          "MinPixels": 80,
-          "Target": "outliner"
+          "min_pixels": 80,
+          "target": "outliner"
         }
       }
     },
     {
-      "Name": "details",
-      "Components": {
+      "name": "details",
+      "components": {
         "ChildOf": {
-          "Parent": "right"
+          "parent": "right"
         },
         "Node": {
-          "FlexBasis": "0px",
-          "FlexDirection": "Column",
-          "FlexGrowFactor": 1,
-          "MinHeight": "80px"
+          "flex_basis": "0px",
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "min_height": "80px"
         },
         "Tabs": {
-          "Selected": "details"
+          "selected": "details"
         }
       }
     },
     {
-      "Name": "details_tab_row",
-      "Components": {
+      "name": "details_tab_row",
+      "components": {
         "ChildOf": {
-          "Parent": "details"
+          "parent": "details"
         },
         "Node": {
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "28px",
-          "OverflowX": "Clip",
-          "Padding.Left": "4px",
-          "Padding.Top": "2px"
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "28px",
+          "overflow_x": "Clip",
+          "padding.left": "4px",
+          "padding.top": "2px"
         },
         "Panel": {
-          "Style": "editor_tab_row"
+          "style": "editor_tab_row"
         }
       }
     },
     {
-      "Name": "tab_details",
-      "Components": {
+      "name": "tab_details",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tab"
+          "style": "editor_tab"
         },
         "ChildOf": {
-          "Parent": "details_tab_row"
+          "parent": "details_tab_row"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "Padding.Left": "12px",
-          "Padding.Right": "12px"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "padding.left": "12px",
+          "padding.right": "12px"
         },
         "TabButton": {
-          "Page": "details"
+          "page": "details"
         }
       }
     },
     {
-      "Name": "tab_details_icon_box",
-      "Components": {
+      "name": "tab_details_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_details"
+          "parent": "tab_details"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "tab_details_icon",
-      "Components": {
+      "name": "tab_details_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_details_icon_box"
+          "parent": "tab_details_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.details",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.details",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "tab_details_label",
-      "Components": {
+      "name": "tab_details_label",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_details"
+          "parent": "tab_details"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.panel.details"
+          "key": "editor.panel.details"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "tab_env_mixer",
-      "Components": {
+      "name": "tab_env_mixer",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tab"
+          "style": "editor_tab"
         },
         "ChildOf": {
-          "Parent": "details_tab_row"
+          "parent": "details_tab_row"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "JustifyContent": "Center",
-          "Margin.Right": "2px",
-          "Padding.Left": "12px",
-          "Padding.Right": "12px"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "justify_content": "Center",
+          "margin.right": "2px",
+          "padding.left": "12px",
+          "padding.right": "12px"
         },
         "TabButton": {
-          "Page": "env_mixer"
+          "page": "env_mixer"
         }
       }
     },
     {
-      "Name": "tab_env_mixer_icon_box",
-      "Components": {
+      "name": "tab_env_mixer_icon_box",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_env_mixer"
+          "parent": "tab_env_mixer"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         }
       }
     },
     {
-      "Name": "tab_env_mixer_icon",
-      "Components": {
+      "name": "tab_env_mixer_icon",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_env_mixer_icon_box"
+          "parent": "tab_env_mixer_icon_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.icon.env_mixer",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.env_mixer",
+          "style": "editor_icon_muted"
         }
       }
     },
     {
-      "Name": "tab_env_mixer_label",
-      "Components": {
+      "name": "tab_env_mixer_label",
+      "components": {
         "ChildOf": {
-          "Parent": "tab_env_mixer"
+          "parent": "tab_env_mixer"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.panel.env_mixer"
+          "key": "editor.panel.env_mixer"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "details_search",
-      "Components": {
+      "name": "details_search",
+      "components": {
         "Panel": {},
         "ScrollPosition": {},
         "Button": {
-          "Style": "editor_field"
+          "style": "editor_field"
         },
         "ChildOf": {
-          "Parent": "details"
+          "parent": "details"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [3, 3, 3, 3],
-          "FlexShrinkFactor": 0,
-          "Height": "22px",
-          "Margin.Left": "6px",
-          "Margin.Right": "4px",
-          "Margin.Top": "6px",
-          "OverflowX": "Scroll",
-          "Padding.Left": "6px",
-          "Padding.Right": "6px"
+          "align_items": "Center",
+          "border_pixels": 1,
+          "border_radius_pixels": [3, 3, 3, 3],
+          "flex_shrink_factor": 0,
+          "height": "22px",
+          "margin.left": "6px",
+          "margin.right": "4px",
+          "margin.top": "6px",
+          "overflow_x": "Scroll",
+          "padding.left": "6px",
+          "padding.right": "6px"
         },
         "TextInput": {
-          "ClearOnCancel": true,
-          "MaxCharacters": 256,
-          "Style": "editor_field"
+          "clear_on_cancel": true,
+          "max_characters": 256,
+          "style": "editor_field"
         },
         "UiAction": {
-          "Name": "editor.details_search"
+          "name": "editor.details_search"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorDetails.Search",
-              "To": "TextInput.Text"
+              "from": "EditorDetails.search",
+              "to": "TextInput.text"
             }
           ]
         }
       }
     },
     {
-      "Name": "details_search_text",
-      "Components": {
+      "name": "details_search_text",
+      "components": {
         "ChildOf": {
-          "Parent": "details_search"
+          "parent": "details_search"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.details.search"
+          "key": "editor.details.search"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "viewport_image",
-      "Components": {
+      "name": "viewport_image",
+      "components": {
         "ChildOf": {
-          "Parent": "page_viewport"
+          "parent": "page_viewport"
         },
         "DropTarget": {
-          "Action": "editor.drop_prefab"
+          "action": "editor.drop_prefab"
         },
         "Node": {
-          "FlexGrowFactor": 1,
-          "Width": "100%"
+          "flex_grow_factor": 1,
+          "width": "100%"
         },
         "TextureNode": {
-          "Texture": "viewport"
+          "texture": "viewport"
         }
       }
     },
     {
-      "Name": "viewport_frame",
-      "Components": {
+      "name": "viewport_frame",
+      "components": {
         "ChildOf": {
-          "Parent": "page_viewport"
+          "parent": "page_viewport"
         },
         "Node": {
-          "BorderPixels": 3,
-          "Height": "100%",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "100%"
+          "border_pixels": 3,
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         },
         "Panel": {
-          "Style": "editor_view_editing"
+          "style": "editor_view_editing"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.ViewportFrame",
-              "To": "Panel.Style"
+              "from": "EditorShell.viewport_frame",
+              "to": "Panel.style"
             }
           ]
         }
       }
     },
     {
-      "Name": "viewport_hint",
-      "Components": {
+      "name": "viewport_hint",
+      "components": {
         "ChildOf": {
-          "Parent": "page_viewport"
+          "parent": "page_viewport"
         },
         "Node": {
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Left": "8px",
-          "Padding.Bottom": "2px",
-          "Padding.Left": "4px",
-          "Padding.Right": "4px",
-          "Padding.Top": "2px",
-          "PositionType": "Absolute",
-          "Top": "6px"
+          "border_radius_pixels": [4, 4, 4, 4],
+          "left": "8px",
+          "padding.bottom": "2px",
+          "padding.left": "4px",
+          "padding.right": "4px",
+          "padding.top": "2px",
+          "position_type": "Absolute",
+          "top": "6px"
         },
         "Panel": {
-          "Style": "editor_hint"
+          "style": "editor_hint"
         }
       }
     },
     {
-      "Name": "viewport_hint_text",
-      "Components": {
+      "name": "viewport_hint_text",
+      "components": {
         "ChildOf": {
-          "Parent": "viewport_hint"
+          "parent": "viewport_hint"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.viewport.viewer",
-          "Style": "editor_muted"
+          "key": "editor.viewport.viewer",
+          "style": "editor_muted"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.ViewportHint",
-              "To": "Text.Key"
+              "from": "EditorShell.viewport_hint",
+              "to": "Text.key"
             },
             {
-              "From": "EditorShell.ViewportHintStyle",
-              "To": "Text.Style"
+              "from": "EditorShell.viewport_hint_style",
+              "to": "Text.style"
             },
             {
-              "From": "EditorShell.HelpKeys",
-              "To": "Text.Args.help"
+              "from": "EditorShell.help_keys",
+              "to": "Text.args.help"
             },
             {
-              "From": "EditorShell.ReleaseKeys",
-              "To": "Text.Args.release"
+              "from": "EditorShell.release_keys",
+              "to": "Text.args.release"
             },
             {
-              "From": "EditorShell.PauseKeys",
-              "To": "Text.Args.pause"
+              "from": "EditorShell.pause_keys",
+              "to": "Text.args.pause"
             },
             {
-              "From": "EditorShell.StopKeys",
-              "To": "Text.Args.stop"
+              "from": "EditorShell.stop_keys",
+              "to": "Text.args.stop"
             }
           ]
         }
       }
     },
     {
-      "Name": "immersive_view",
-      "Components": {
+      "name": "immersive_view",
+      "components": {
         "ChildOf": {
-          "Parent": "root"
+          "parent": "root"
         },
         "Node": {
-          "Height": "100%",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "100%"
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.Immersive",
-              "To": "Visibility.Value"
+              "from": "EditorShell.immersive",
+              "to": "Visibility.value"
             }
           ]
         },
         "Visibility": {
-          "Value": "Hidden"
+          "value": "Hidden"
         }
       }
     },
     {
-      "Name": "immersive_image",
-      "Components": {
+      "name": "immersive_image",
+      "components": {
         "ChildOf": {
-          "Parent": "immersive_view"
+          "parent": "immersive_view"
         },
         "Node": {
-          "FlexGrowFactor": 1,
-          "Width": "100%"
+          "flex_grow_factor": 1,
+          "width": "100%"
         },
         "TextureNode": {
-          "Texture": "viewport"
+          "texture": "viewport"
         }
       }
     },
     {
-      "Name": "immersive_frame",
-      "Components": {
+      "name": "immersive_frame",
+      "components": {
         "ChildOf": {
-          "Parent": "immersive_view"
+          "parent": "immersive_view"
         },
         "Node": {
-          "BorderPixels": 3,
-          "Height": "100%",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "100%"
+          "border_pixels": 3,
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         },
         "Panel": {
-          "Style": "editor_view_editing"
+          "style": "editor_view_editing"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.ViewportFrame",
-              "To": "Panel.Style"
+              "from": "EditorShell.viewport_frame",
+              "to": "Panel.style"
             }
           ]
         }
       }
     },
     {
-      "Name": "immersive_hint",
-      "Components": {
+      "name": "immersive_hint",
+      "components": {
         "ChildOf": {
-          "Parent": "immersive_view"
+          "parent": "immersive_view"
         },
         "Node": {
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexDirection": "Row",
-          "Left": "8px",
-          "Padding.Bottom": "2px",
-          "Padding.Left": "4px",
-          "Padding.Right": "4px",
-          "Padding.Top": "2px",
-          "PositionType": "Absolute",
-          "Top": "6px"
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_direction": "Row",
+          "left": "8px",
+          "padding.bottom": "2px",
+          "padding.left": "4px",
+          "padding.right": "4px",
+          "padding.top": "2px",
+          "position_type": "Absolute",
+          "top": "6px"
         },
         "Panel": {
-          "Style": "editor_hint"
+          "style": "editor_hint"
         }
       }
     },
     {
-      "Name": "immersive_hint_text",
-      "Components": {
+      "name": "immersive_hint_text",
+      "components": {
         "ChildOf": {
-          "Parent": "immersive_hint"
+          "parent": "immersive_hint"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.viewport.viewer",
-          "Style": "editor_muted"
+          "key": "editor.viewport.viewer",
+          "style": "editor_muted"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.ViewportHint",
-              "To": "Text.Key"
+              "from": "EditorShell.viewport_hint",
+              "to": "Text.key"
             },
             {
-              "From": "EditorShell.ViewportHintStyle",
-              "To": "Text.Style"
+              "from": "EditorShell.viewport_hint_style",
+              "to": "Text.style"
             },
             {
-              "From": "EditorShell.HelpKeys",
-              "To": "Text.Args.help"
+              "from": "EditorShell.help_keys",
+              "to": "Text.args.help"
             },
             {
-              "From": "EditorShell.ReleaseKeys",
-              "To": "Text.Args.release"
+              "from": "EditorShell.release_keys",
+              "to": "Text.args.release"
             },
             {
-              "From": "EditorShell.PauseKeys",
-              "To": "Text.Args.pause"
+              "from": "EditorShell.pause_keys",
+              "to": "Text.args.pause"
             },
             {
-              "From": "EditorShell.StopKeys",
-              "To": "Text.Args.stop"
+              "from": "EditorShell.stop_keys",
+              "to": "Text.args.stop"
             }
           ]
         }
       }
     },
     {
-      "Name": "immersive_hint_show_editor",
-      "Components": {
+      "name": "immersive_hint_show_editor",
+      "components": {
         "ChildOf": {
-          "Parent": "immersive_hint"
+          "parent": "immersive_hint"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.viewport.show_editor",
-          "Style": "editor_muted"
+          "key": "editor.viewport.show_editor",
+          "style": "editor_muted"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.ViewportHintStyle",
-              "To": "Text.Style"
+              "from": "EditorShell.viewport_hint_style",
+              "to": "Text.style"
             },
             {
-              "From": "EditorShell.ImmersiveKeys",
-              "To": "Text.Args.keys"
+              "from": "EditorShell.immersive_keys",
+              "to": "Text.args.keys"
             }
           ]
         }
       }
     },
     {
-      "Name": "dragged",
-      "Components": {
+      "name": "dragged",
+      "components": {
         "ChildOf": {
-          "Parent": "root"
+          "parent": "root"
         },
         "GlobalZIndex": {
-          "Value": 200
+          "value": 200
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "MaxWidth": "420px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "0px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "max_width": "420px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "0px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.DraggedShown",
-              "To": "Visibility.Value"
+              "from": "EditorShell.dragged_shown",
+              "to": "Visibility.value"
             },
             {
-              "From": "EditorShell.DraggedLeft",
-              "To": "Node.Left"
+              "from": "EditorShell.dragged_left",
+              "to": "Node.left"
             },
             {
-              "From": "EditorShell.DraggedTop",
-              "To": "Node.Top"
+              "from": "EditorShell.dragged_top",
+              "to": "Node.top"
             }
           ]
         },
         "Visibility": {
-          "Value": "Hidden"
+          "value": "Hidden"
         }
       }
     },
     {
-      "Name": "dragged_text",
-      "Components": {
+      "name": "dragged_text",
+      "components": {
         "ChildOf": {
-          "Parent": "dragged"
+          "parent": "dragged"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.text",
-          "Style": "editor_body"
+          "key": "editor.text",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorShell.Dragged",
-              "To": "Text.Args.text"
+              "from": "EditorShell.dragged",
+              "to": "Text.args.text"
             }
           ]
         }

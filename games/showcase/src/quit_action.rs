@@ -1,4 +1,4 @@
-//! What a button or the `CancelAction` of a level's screen names to end the game.
+//! What a button or the `cancel_action` of a level's screen names to end the game.
 
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::game_state::GameQuitRequest;

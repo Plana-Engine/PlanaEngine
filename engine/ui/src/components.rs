@@ -251,7 +251,7 @@ pub struct Panel {
 pub struct ScrollPosition {
     /// Right and down, in reference pixels
     pub offset_pixels: Vec2,
-    /// ScrollBarStyles name of the bar drawn while the content is taller than the box, its width kept free on the
+    /// scroll_bar_styles name of the bar drawn while the content is taller than the box, its width kept free on the
     /// right; empty = none
     pub bar: Option<StringId>,
 }
@@ -417,7 +417,7 @@ pub struct UiAnimation {
     pub keys: Vec<UiAnimationKey>,
     /// Start over after the last key; otherwise hold it
     pub r#loop: bool,
-    /// Off holds the last key until ReplayTrigger changes
+    /// Off holds the last key until replay_trigger changes
     #[field(default = true)]
     pub autoplay: bool,
     /// Plays the keys again whenever this changes
@@ -828,10 +828,10 @@ pub struct UiList {
     pub from: UiBindSource,
     /// Item .ui.json file
     pub template: String,
-    /// Other item files an item object picks by naming one in its "Template" field (an editor's bool and number rows);
+    /// Other item files an item object picks by naming one in its "template" field (an editor's bool and number rows);
     /// other items use Template
     pub item_templates: Vec<String>,
-    /// Makes only the rows in view: the list scrolls (OverflowY Scroll, ScrollPosition) and every template's root has
+    /// Makes only the rows in view: the list scrolls (overflow_y Scroll, ScrollPosition) and every template's root has
     /// the same fixed px height
     pub r#virtual: bool,
 }
@@ -864,7 +864,7 @@ pub struct UiListRow {
     pub entity: EntityRef,
     /// The array item it shows
     pub item: u32,
-    /// The file it copies: 0 for Template, n for ItemTemplates[n - 1]
+    /// The file it copies: 0 for Template, n for item_templates[n - 1]
     pub template: u32,
     /// What it is kept by: its item's key, or the item's index
     pub key: String,

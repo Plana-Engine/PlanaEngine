@@ -1,434 +1,434 @@
 {
-  "SchemaVersion": 1,
-  "Scene": "game://scenes/escape.scene.json",
-  "Title": "열쇠 둘을 찾아 추적자를 피해 건물에서 나가기",
-  "FailIf": [
+  "schema_version": 1,
+  "scene": "game://scenes/escape.scene.json",
+  "title": "열쇠 둘을 찾아 추적자를 피해 건물에서 나가기",
+  "fail_if": [
     {
-      "Tool": "engine_state",
-      "Equals": "Caught",
-      "Path": "/GameState",
-      "Params": {
-        "Part": "game"
+      "tool": "engine_state",
+      "equals": "Caught",
+      "path": "/game_state",
+      "params": {
+        "part": "game"
       }
     }
   ],
-  "Goal": [
+  "goal": [
     {
-      "Tool": "world_query",
-      "Equals": "outside",
-      "Path": "/SceneName",
-      "Params": {
-        "Limit": 0
+      "tool": "world_query",
+      "equals": "outside",
+      "path": "/scene_name",
+      "params": {
+        "limit": 0
       }
     },
     {
-      "Tool": "world_query",
-      "AtLeast": 20,
-      "Path": "/Resources/EscapeRun/PlaySec",
-      "Params": {
-        "IncludeResources": true,
-        "Limit": 0
+      "tool": "world_query",
+      "at_least": 20,
+      "path": "/resources/EscapeRun/play_sec",
+      "params": {
+        "include_resources": true,
+        "limit": 0
       }
     },
     {
-      "Tool": "world_query",
-      "AtMost": 120,
-      "Path": "/Resources/EscapeRun/PlaySec",
-      "Params": {
-        "IncludeResources": true,
-        "Limit": 0
+      "tool": "world_query",
+      "at_most": 120,
+      "path": "/resources/EscapeRun/play_sec",
+      "params": {
+        "include_resources": true,
+        "limit": 0
       }
     }
   ],
-  "Steps": [
+  "steps": [
     {
-      "Do": "Step",
-      "DurationSec": 0.1
+      "do": "Step",
+      "duration_sec": 0.1
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [-0.9, 0, 6.2],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-0.9, 0, 6.2],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.25
+      "do": "Step",
+      "duration_sec": 0.25
     },
     {
-      "Do": "LookAt",
-      "Position": [-1.75, 0.8, 6.3]
+      "do": "LookAt",
+      "position": [-1.75, 0.8, 6.3]
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05
+      "do": "Step",
+      "duration_sec": 0.05
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05,
-      "Input": {
-        "Actions": ["interact"]
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 1.0
+      "do": "Step",
+      "duration_sec": 1.0
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [0, 0, 5.2],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW", "LeftShift"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [0, 0, 5.2],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.25
+      "do": "Step",
+      "duration_sec": 0.25
     },
     {
-      "Do": "LookAt",
-      "Position": [0, 1.1, 4]
+      "do": "LookAt",
+      "position": [0, 1.1, 4]
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05
+      "do": "Step",
+      "duration_sec": 0.05
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05,
-      "Input": {
-        "Actions": ["interact"]
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 1.0
+      "do": "Step",
+      "duration_sec": 1.0
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [0, 0, 3],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW", "LeftShift"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [0, 0, 3],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.25
+      "do": "Step",
+      "duration_sec": 0.25
     },
     {
-      "Do": "LookAt",
-      "Position": [0, 1.1, 2]
+      "do": "LookAt",
+      "position": [0, 1.1, 2]
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05
+      "do": "Step",
+      "duration_sec": 0.05
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05,
-      "Input": {
-        "Actions": ["interact"]
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 1.0
+      "do": "Step",
+      "duration_sec": 1.0
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [0, 0, 0.4],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW", "LeftShift"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [0, 0, 0.4],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
       }
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [-1.2, 0, -0.1],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-1.2, 0, -0.1],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.25
+      "do": "Step",
+      "duration_sec": 0.25
     },
     {
-      "Do": "LookAt",
-      "Position": [-2.25, 0.82, -0.2]
+      "do": "LookAt",
+      "position": [-2.25, 0.82, -0.2]
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05
+      "do": "Step",
+      "duration_sec": 0.05
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05,
-      "Input": {
-        "Actions": ["interact"]
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 8.5
+      "do": "Step",
+      "duration_sec": 8.5
     },
     {
-      "Do": "Check",
-      "Check": {
-        "Tool": "world_query",
-        "Equals": true,
-        "Path": "/Resources/Checkpoint/Reached",
-        "Params": {
-          "IncludeResources": true,
-          "Limit": 0
+      "do": "Check",
+      "check": {
+        "tool": "world_query",
+        "equals": true,
+        "path": "/resources/Checkpoint/reached",
+        "params": {
+          "include_resources": true,
+          "limit": 0
         }
       }
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [0, 0, -0.7],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [0, 0, -0.7],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.25
+      "do": "Step",
+      "duration_sec": 0.25
     },
     {
-      "Do": "LookAt",
-      "Position": [0, 1.1, -2]
+      "do": "LookAt",
+      "position": [0, 1.1, -2]
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05
+      "do": "Step",
+      "duration_sec": 0.05
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05,
-      "Input": {
-        "Actions": ["interact"]
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 1.0
+      "do": "Step",
+      "duration_sec": 1.0
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [0, 0, -3],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [0, 0, -3],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [-5, 0, -2.9],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-5, 0, -2.9],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.25
+      "do": "Step",
+      "duration_sec": 0.25
     },
     {
-      "Do": "LookAt",
-      "Position": [-5, 1.1, -4]
+      "do": "LookAt",
+      "position": [-5, 1.1, -4]
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05
+      "do": "Step",
+      "duration_sec": 0.05
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05,
-      "Input": {
-        "Actions": ["interact"]
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 1.0
+      "do": "Step",
+      "duration_sec": 1.0
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [-5, 0, -5.4],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-5, 0, -5.4],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [-6.1, 0, -5.8],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-6.1, 0, -5.8],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.25
+      "do": "Step",
+      "duration_sec": 0.25
     },
     {
-      "Do": "LookAt",
-      "Position": [-7.05, 0.67, -5.75]
+      "do": "LookAt",
+      "position": [-7.05, 0.67, -5.75]
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05
+      "do": "Step",
+      "duration_sec": 0.05
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05,
-      "Input": {
-        "Actions": ["interact"]
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 1.0
+      "do": "Step",
+      "duration_sec": 1.0
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.25
+      "do": "Step",
+      "duration_sec": 0.25
     },
     {
-      "Do": "LookAt",
-      "Position": [-7.0, 0.76, -5.75]
+      "do": "LookAt",
+      "position": [-7.0, 0.76, -5.75]
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05
+      "do": "Step",
+      "duration_sec": 0.05
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05,
-      "Input": {
-        "Actions": ["interact"]
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 1.0
+      "do": "Step",
+      "duration_sec": 1.0
     },
     {
-      "Do": "Check",
-      "Check": {
-        "Tool": "world_query",
-        "AtLeast": 2,
-        "Path": "/Resources/PlayHud/Keys",
-        "Params": {
-          "IncludeResources": true,
-          "Limit": 0
+      "do": "Check",
+      "check": {
+        "tool": "world_query",
+        "at_least": 2,
+        "path": "/resources/PlayHud/keys",
+        "params": {
+          "include_resources": true,
+          "limit": 0
         }
       }
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [-5, 0, -5.4],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-5, 0, -5.4],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [-5, 0, -3],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-5, 0, -3],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [0, 0, -3],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [0, 0, -3],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [5, 0, -2.9],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [5, 0, -2.9],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.25
+      "do": "Step",
+      "duration_sec": 0.25
     },
     {
-      "Do": "LookAt",
-      "Position": [5, 1.1, -4]
+      "do": "LookAt",
+      "position": [5, 1.1, -4]
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05
+      "do": "Step",
+      "duration_sec": 0.05
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.05,
-      "Input": {
-        "Actions": ["interact"]
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 1.0
+      "do": "Step",
+      "duration_sec": 1.0
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 15,
-      "Position": [5, 0, -5.6],
-      "WithinM": 0.3,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [5, 0, -5.6],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "WaitUntil",
-      "MaxSec": 5,
-      "Check": {
-        "Tool": "world_query",
-        "Equals": "outside",
-        "Path": "/SceneName",
-        "Params": {
-          "Limit": 0
+      "do": "WaitUntil",
+      "max_sec": 5,
+      "check": {
+        "tool": "world_query",
+        "equals": "outside",
+        "path": "/scene_name",
+        "params": {
+          "limit": 0
         }
       },
-      "Input": {
-        "Keys": ["KeyW"]
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 1.0
+      "do": "Step",
+      "duration_sec": 1.0
     }
   ]
 }
