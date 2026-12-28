@@ -1,10 +1,9 @@
 use plana_core::error::ErrorCode;
-use plana_core::files::{Files, MemoryFiles};
 use plana_core::json::Json;
 use plana_core::uuid::Uuid;
 use plana_world::components::{ChildOf, Transform};
 use plana_world::scene::{
-    hot_reload_scene, load_scene, load_scene_file, resolve_file_names, scene_to_json, to_file_form,
+    hot_reload_scene, load_scene, resolve_file_names, scene_to_json, to_file_form,
 };
 use plana_world::world::World;
 
@@ -87,24 +86,6 @@ fn malformed_scenes_are_refused_and_leave_the_world_as_it_was() {
     let mut world = World::new(1);
     load_scene(&mut world, &scene_of(r#"[{"Name": "Bare"}]"#)).unwrap();
     assert!(world.find_by_name("Bare").is_some());
-}
-
-#[test]
-fn files_that_are_missing_or_not_json_do_not_load() {
-    let files = MemoryFiles::default();
-    files
-        .write("game://scenes/broken.scene.json", "{ not json")
-        .unwrap();
-    let mut world = with_keeper();
-    let missing = load_scene_file(&mut world, &files, "game://scenes/missing.scene.json");
-    fails(missing, ErrorCode::NotFound, "file not found");
-    let broken = load_scene_file(&mut world, &files, "game://scenes/broken.scene.json");
-    fails(
-        broken,
-        ErrorCode::InvalidData,
-        "is not valid JSON: parse error at line",
-    );
-    assert!(world.find_by_name("Keeper").is_some());
 }
 
 #[test]

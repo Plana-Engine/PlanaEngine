@@ -23,7 +23,6 @@ members = [
     "engine/world",
     "games/*",
     "tools/agent",
-    "tools/compare",
     "tools/cli",
     "tools/cooker",
     "tools/editor",

@@ -42,7 +42,6 @@ struct Line {
     chances: RandomStream,
     on_the_way: Vec<PacketOnTheWay>,
     now_sec: f64,
-    sent_packets: u64,
     sent_bytes: u64,
     next_order: u64,
     transports: u8,
@@ -91,9 +90,6 @@ impl LoopbackNetwork {
     pub fn set_options(&self, options: LoopbackOptions) {
         self.0.borrow_mut().options = options;
     }
-    pub fn sent_packets(&self) -> u64 {
-        self.0.borrow().sent_packets
-    }
     pub fn sent_bytes(&self) -> u64 {
         self.0.borrow().sent_bytes
     }
@@ -102,7 +98,6 @@ impl LoopbackNetwork {
 impl Line {
     fn send(&mut self, from: NetAddress, to: NetAddress, bytes: &[u8]) {
         assert!(bytes.len() <= MAX_PACKET_BYTES);
-        self.sent_packets += 1;
         self.sent_bytes += bytes.len() as u64;
         if self.chances.next_f32() < self.options.loss_rate {
             return;
