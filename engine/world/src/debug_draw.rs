@@ -5,7 +5,6 @@ use std::f32::consts::TAU;
 use crate::pool::Open;
 use crate::world::Service;
 use crate::{Reflect, Resource};
-use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
@@ -101,14 +100,9 @@ pub struct DebugDraw {
 impl Service for DebugDraw {
     const SERVICE_NAME: &'static str = "DebugDraw";
     type Key = Open;
-    type Saved = ();
-    fn capture(&self) -> Result<()> {
-        Ok(())
-    }
     /// The lines were of another time.
-    fn restore(&mut self, (): &()) -> Result<()> {
+    fn after_restore(&mut self) {
         self.clear();
-        Ok(())
     }
 }
 

@@ -1,0 +1,29 @@
+{
+  "SchemaVersion": 5,
+  "BasePrefab": "game://prefabs/sound_showcase/speakertiled.prefab.json",
+  "RequiredGameModule": "showcase",
+  "SceneName": "headphone_switch",
+  "Entities": [
+    {
+      "Name": "SpeakerTiled",
+      "RemovedComponents": ["Speaker"],
+      "Components": {
+        "GoalOnUse": {
+          "Goal": "compare_headphones"
+        },
+        "HeadphoneSwitch": {
+          "Cue": "game://audio/sleigh_bells.soundcue.json"
+        },
+        "Interactable": {
+          "MaxDistanceM": 2.5,
+          "Actions": [
+            {
+              "Action": "press",
+              "Prompt": "prompt.headphones_on"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

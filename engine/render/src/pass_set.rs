@@ -1,6 +1,7 @@
 //! All passes with their pipelines. They are made in the background when the renderer starts and again when a shader
 //! has changed.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use plana_core::error::Result;
@@ -36,7 +37,7 @@ use crate::passes::toon::Toon;
 use crate::passes::ui_overlay::UiOverlay;
 use crate::passes::water_ripples::WaterRipples;
 use crate::post_process::PostProcess;
-use crate::surface_pipelines::SurfaceCode;
+use crate::surface_pipelines::{MadeCode, SurfaceCode, make_code};
 use crate::toon::ToonImages;
 
 /// The passes that trace rays, on graphics cards that can.
@@ -160,20 +161,38 @@ impl ScreenPasses {
 
 type MadePasses = Result<(ScreenPasses, WorldPasses)>;
 
+/// What is made in the background.
+enum Making {
+    All(Background<MadePasses>),
+    /// Of the surface code that changed. The passes and what they have gathered stay.
+    SurfaceCode(Background<Result<Vec<MadeCode>>>),
+}
+
+impl Making {
+    fn is_finished(&self) -> bool {
+        match self {
+            Self::All(making) => making.is_finished(),
+            Self::SurfaceCode(making) => making.is_finished(),
+        }
+    }
+}
+
 pub struct PassSet {
     pub screen: ScreenPasses,
     /// `None` until they are made for the first time.
     pub world: Option<WorldPasses>,
-    making: Option<Background<MadePasses>>,
+    making: Option<Making>,
     /// A shader changed since the passes began to be made.
     is_outdated: bool,
+    /// The content paths of surface code that changed.
+    changed_code: BTreeSet<String>,
     /// What became of the last reload, until somebody asks.
     reloaded: Option<Result<()>>,
 }
 
-fn make_in_background(gpu: &Arc<Gpu>, surface_code: Vec<SurfaceCode>) -> Background<MadePasses> {
+fn make_all_passes(gpu: &Arc<Gpu>, surface_code: Vec<SurfaceCode>) -> Making {
     let gpu = Arc::clone(gpu);
-    Background::start("render passes", move || {
+    Making::All(Background::start("render passes", move || {
         gpu.prepare_shaders();
         let made = (
             ScreenPasses::new(&gpu)?,
@@ -181,7 +200,18 @@ fn make_in_background(gpu: &Arc<Gpu>, surface_code: Vec<SurfaceCode>) -> Backgro
         );
         gpu.save_pipelines();
         Ok(made)
-    })
+    }))
+}
+
+fn make_surface_code(gpu: &Arc<Gpu>, changed: Vec<SurfaceCode>) -> Making {
+    let gpu = Arc::clone(gpu);
+    Making::SurfaceCode(Background::start("surface shaders", move || {
+        let made = make_code(&gpu, changed, None);
+        gpu.save_pipelines();
+        made.into_iter()
+            .map(|(path, made)| Ok((path, made?)))
+            .collect()
+    }))
 }
 
 impl PassSet {
@@ -189,8 +219,9 @@ impl PassSet {
         Ok(Self {
             screen: ScreenPasses::new(gpu)?,
             world: None,
-            making: Some(make_in_background(gpu, Vec::new())),
+            making: Some(make_all_passes(gpu, Vec::new())),
             is_outdated: false,
+            changed_code: BTreeSet::new(),
             reloaded: None,
         })
     }
@@ -201,23 +232,35 @@ impl PassSet {
         self.is_outdated = true;
     }
 
+    /// The same for one piece of surface code.
+    pub fn reload_code(&mut self, path: String) {
+        self.changed_code.insert(path);
+    }
+
     pub fn take_reloaded(&mut self) -> Option<Result<()>> {
         self.reloaded.take()
     }
 
-    /// Takes over what was made in the background. Returns whether other passes draw from now on.
+    /// Takes over what was made in the background. Returns whether other passes draw from now on, which have gathered
+    /// nothing yet.
     pub fn update(&mut self, gpu: &Arc<Gpu>, files: &dyn Files) -> Result<bool> {
         let mut is_new = false;
         if let Some(finished) = self.making.take_if(|making| making.is_finished()) {
-            is_new = self.take_over(finished.finish())?;
+            is_new = self.take_over(finished)?;
         }
-        if self.is_outdated && self.making.is_none() {
-            self.is_outdated = false;
-            gpu.forget_shaders();
-            let surfaces = self.world.as_ref().map(|world| &world.surfaces);
-            let code = surfaces.map_or_else(Vec::new, |surfaces| surfaces.read_code_again(files));
-            self.making = Some(make_in_background(gpu, code));
+        if self.making.is_some() || !self.is_outdated && self.changed_code.is_empty() {
+            return Ok(is_new);
         }
+        gpu.forget_shaders();
+        let changed = std::mem::take(&mut self.changed_code);
+        let surfaces = self.world.as_ref().map(|world| &world.surfaces);
+        let mut code = surfaces.map_or_else(Vec::new, |surfaces| surfaces.read_code_again(files));
+        self.making = Some(if std::mem::take(&mut self.is_outdated) {
+            make_all_passes(gpu, code)
+        } else {
+            code.retain(|code| changed.contains(code.path()));
+            make_surface_code(gpu, code)
+        });
         Ok(is_new)
     }
 
@@ -225,15 +268,27 @@ impl PassSet {
     pub fn finish(&mut self, gpu: &Arc<Gpu>, files: &dyn Files) -> Result<bool> {
         let mut is_new = self.update(gpu, files)?;
         while let Some(making) = self.making.take() {
-            is_new |= self.take_over(making.finish())?;
+            is_new |= self.take_over(making)?;
             is_new |= self.update(gpu, files)?;
         }
         Ok(is_new)
     }
 
-    fn take_over(&mut self, made: MadePasses) -> Result<bool> {
+    /// Waits for it where it is not finished.
+    fn take_over(&mut self, making: Making) -> Result<bool> {
+        let making = match making {
+            Making::All(making) => making,
+            Making::SurfaceCode(making) => {
+                self.reloaded = Some(making.finish().map(|made| {
+                    if let Some(world) = &mut self.world {
+                        world.surfaces.replace_code(made);
+                    }
+                }));
+                return Ok(false);
+            }
+        };
         let is_first = self.world.is_none();
-        let failed = match made {
+        let failed = match making.finish() {
             Ok((screen, world)) => {
                 self.screen = screen;
                 self.world = Some(world);

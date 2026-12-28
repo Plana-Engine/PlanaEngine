@@ -228,23 +228,34 @@ fn an_emitter_is_renamed_and_copied_and_a_new_one_glows_like_its_effect() {
 }
 
 #[test]
-fn a_new_effect_is_written_once_and_opens() {
+fn a_new_effect_starts_as_a_copy_and_is_written_once() {
     let mut sparks = Sparks::closed();
-    let fresh = r#"{"Path": "game://particles/fresh.particle.json"}"#;
+    let fresh = r#"{"Path": "game://particles/fresh.particle.json",
+                    "CopyOf": "game://particles/sparks.particle.json"}"#;
     sparks.run("particle_create", parse(fresh));
     assert!(
         sparks
             .refusal("particle_create", fresh)
             .contains("already exists")
     );
-    let wrong_name = r#"{"Path": "game://particles/fresh.json"}"#;
+    let wrong_name = r#"{"Path": "game://particles/fresh.json",
+                         "CopyOf": "game://particles/sparks.particle.json"}"#;
     assert!(
         sparks
             .refusal("particle_create", wrong_name)
             .contains(".particle.json")
     );
-    sparks.run("scene_load", parse(fresh));
-    assert!(!sparks.effect()["Emitters"].is_empty());
+    let no_source = r#"{"Path": "game://particles/new.particle.json", "CopyOf": "sparks"}"#;
+    let refusal = sparks.refusal("particle_create", no_source);
+    assert!(refusal.contains(SPARKS), "{refusal}");
+    let bare = r#"{"Path": "game://particles/new.particle.json"}"#;
+    let refusal = sparks.refusal("particle_create", bare);
+    assert!(refusal.contains("CopyOf"), "{refusal}");
+
+    let path = "game://particles/fresh.particle.json";
+    sparks.run("scene_load", json_object! { "Path": path });
+    let order = parse(r#"["sparks", "smoke"]"#);
+    assert_eq!(sparks.effect()["EmitterOrder"], order);
 }
 
 #[test]

@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use parley::fontique::{Blob, Collection, CollectionOptions, FontInfoOverride};
+use fontique::{Blob, Collection, CollectionOptions, FallbackKey, FontInfoOverride, Script};
 use parley::{
     FontContext, FontFamily, FontFamilyName, Layout, LayoutContext, OverflowWrap, StyleProperty,
     TextWrapMode, WordBreak,
@@ -15,12 +15,13 @@ use plana_core::ui_draw::NO_TEXTURE;
 use plana_world::components::ChildOf;
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
-use plana_world::world::Entities;
 use plana_world::world::params::{Res, SrvMut};
+use plana_world::world::{Entities, Service};
 use rustc_hash::FxHashMap;
 use skrifa::instance::{LocationRef, Size};
 use skrifa::{FontRef, MetadataProvider as _};
 
+use crate::UiKey;
 use crate::components::{
     NodeRuntime, Text, TextInput, TextInputRuntime, TextLayout, TextRuntime, UiCaretStop,
     UiJustifyText, UiLineBreak,
@@ -88,6 +89,7 @@ pub(crate) struct TextService {
     /// `None` for one that did not load.
     fonts: FxHashMap<String, Option<FontHeight>>,
     font_context: FontContext,
+    has_system_fonts: bool,
     layout_context: LayoutContext<()>,
     texts: FxHashMap<EntityId, ShownText>,
     pub atlas: GlyphAtlas,
@@ -95,7 +97,37 @@ pub(crate) struct TextService {
     pub reported: ReportedOnce,
 }
 
-crate::service!(TextService, "UiText");
+impl Service for TextService {
+    const SERVICE_NAME: &'static str = "UiText";
+    type Key = UiKey;
+}
+
+const HAN: Script = Script::from_bytes(*b"Hani");
+/// Whose fonts are asked for a Chinese character, in this order: the first one's shapes fit the default font, and a rare
+/// character may be only in a later one.
+const HAN_LOCALES: [&str; 4] = ["ko", "ja", "zh-CN", "zh-TW"];
+
+/// Lets the letters that no font of ours has come from the fonts of the computer.
+fn add_system_fonts(collection: &mut Collection) {
+    collection.load_system_fonts();
+    let mut families = Vec::new();
+    for locale in HAN_LOCALES {
+        for family in collection.fallback_families((HAN, locale)) {
+            if !families.contains(&family) {
+                families.push(family);
+            }
+        }
+    }
+    collection.set_fallbacks(FallbackKey::from(HAN), families.into_iter());
+}
+
+fn lacks_a_letter(layout: &Layout<()>) -> bool {
+    let mut runs = layout.lines().flat_map(|line| line.runs());
+    runs.any(|run| {
+        run.clusters()
+            .any(|cluster| cluster.glyphs().any(|glyph| glyph.id == 0))
+    })
+}
 
 /// Japanese and Chinese write no spaces; Korean does, so its lines break there.
 fn is_hangul(character: char) -> bool {
@@ -135,6 +167,7 @@ impl TextService {
                 collection: Collection::new(options),
                 ..FontContext::default()
             },
+            has_system_fonts: false,
             layout_context: LayoutContext::new(),
             texts: FxHashMap::default(),
             atlas: GlyphAtlas::new(atlas_size_pixels),
@@ -175,6 +208,22 @@ impl TextService {
     }
 
     fn shape(&mut self, string: &str, look: &TextLook) -> Layout<()> {
+        // Fonts have no letter for a tab.
+        let string = &string.replace('\t', " ");
+        let mut layout = self.shape_with_known_fonts(string, look);
+        if !self.has_system_fonts {
+            layout.break_all_lines(None);
+            // Finding them takes a moment, which most games never need.
+            if lacks_a_letter(&layout) {
+                add_system_fonts(&mut self.font_context.collection);
+                self.has_system_fonts = true;
+                layout = self.shape_with_known_fonts(string, look);
+            }
+        }
+        layout
+    }
+
+    fn shape_with_known_fonts(&mut self, string: &str, look: &TextLook) -> Layout<()> {
         let families = [&look.font, DEFAULT_FONT].map(FontFamilyName::named);
         let mut builder =
             self.layout_context

@@ -18,7 +18,7 @@ use crate::pictures::{
 
 const SIZE: (u32, u32) = (96, 64);
 
-fn paint(color: &str) -> String {
+pub fn paint(color: &str) -> String {
     format!(
         "import SurfaceMaterial;
 public struct CustomSurface : ISurfaceMaterial {{
@@ -73,7 +73,14 @@ impl Game {
     }
     /// The error when the shaders could not be used.
     fn reload(&self, renderer: &mut Renderer) -> Option<String> {
+        renderer.reload_surface_code(self.path.to_owned());
+        self.finish_reload(renderer)
+    }
+    fn reload_all(&self, renderer: &mut Renderer) -> Option<String> {
         renderer.reload_shaders();
+        self.finish_reload(renderer)
+    }
+    fn finish_reload(&self, renderer: &mut Renderer) -> Option<String> {
         renderer
             .finish_passes(self.assets.files().as_ref())
             .unwrap();
@@ -114,11 +121,18 @@ fn changed_code_draws_after_a_reload_and_code_with_a_mistake_changes_nothing() {
     assert!(green > red);
 
     game.write(&paint("no_color"));
-    let problem = game.reload(&mut renderer).expect("the code has a mistake");
-    assert!(problem.contains(game.path) && problem.contains("no_color"));
-    renderer.forget_last_frame();
-    let is_same = game.draw(&mut renderer) == changed;
-    assert!(is_same, "the old code draws");
+    for reload in [Game::reload, Game::reload_all] {
+        let problem = reload(&game, &mut renderer).expect("the code has a mistake");
+        assert!(problem.contains(game.path) && problem.contains("no_color"));
+        renderer.forget_last_frame();
+        let is_same = game.draw(&mut renderer) == changed;
+        assert!(is_same, "the old code draws");
+    }
+
+    game.write(&paint("float4(0.0, 0.0, 0.8, 1.0)"));
+    assert_eq!(game.reload_all(&mut renderer), None);
+    let [_, green, blue] = middle(&game.draw(&mut renderer));
+    assert!(blue > green);
     assert_no_complaints();
 }
 
