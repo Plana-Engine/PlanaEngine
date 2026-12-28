@@ -44,9 +44,9 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
         float3 SphereNormal = (dot(EllipsoidOffset, EllipsoidOffset) > 1e-6) ? normalize(EllipsoidOffset) : N;
         float3 Meridian = HeadUp - SphereNormal * dot(HeadUp, SphereNormal);
         float3 SphericalStrand = (dot(Meridian, Meridian) > 1e-4) ? normalize(Meridian) : LocalStrand;
-        Strand = normalize(lerp(LocalStrand, SphericalStrand, saturate(Globals.ToonHairSpecularParams.w)));
+        Strand = normalize(lerp(LocalStrand, SphericalStrand, saturate(Globals.Toon.HairShineSphericalBlend)));
 
-        Split = Globals.GetHairSpecularStrandSplit();
+        Split = Globals.Toon.HairStrandSplit;
         // The normal bends the pattern along each modeled lock.
         const float Around = atan2(dot(HeadOffset, FaceRight), dot(HeadOffset, FaceForward)) +
                              dot(N - SphereNormal, FaceRight) * 0.18;
@@ -70,14 +70,14 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
     }
 
     float ControlShift = Control.HasControlMap ? ((Control.SpecularSpread - 0.5) * 0.16) : 0.0;
-    float3 HairHalf = normalize(lerp(H, S.V, saturate(Globals.ToonHairSpecularParams2.w)));
-    float3 T1 = normalize(Strand + N * (Globals.ToonHairSpecularParams.z + ControlShift + StrandShift));
-    float3 T2 = normalize(Strand + N * (Globals.ToonHairSpecularParams2.z + ControlShift * 0.5));
+    float3 HairHalf = normalize(lerp(H, S.V, saturate(Globals.Toon.HairShineViewLockBlend)));
+    float3 T1 = normalize(Strand + N * (Globals.Toon.HairShineShiftRatio + ControlShift + StrandShift));
+    float3 T2 = normalize(Strand + N * (Globals.Toon.HairSecondaryShineShiftRatio + ControlShift * 0.5));
     float TdotH1 = dot(T1, HairHalf);
     float TdotH2 = dot(T2, HairHalf);
-    float Lobe1 = pow(sqrt(saturate(1.0 - TdotH1 * TdotH1)), max(Globals.ToonHairSpecularParams.y, 1.0)) *
+    float Lobe1 = pow(sqrt(saturate(1.0 - TdotH1 * TdotH1)), max(Globals.Toon.HairShineExponent, 1.0)) *
                   smoothstep(-1.0, 0.0, TdotH1);
-    float Lobe2 = pow(sqrt(saturate(1.0 - TdotH2 * TdotH2)), max(Globals.ToonHairSpecularParams2.y, 1.0));
+    float Lobe2 = pow(sqrt(saturate(1.0 - TdotH2 * TdotH2)), max(Globals.Toon.HairSecondaryShineExponent, 1.0));
     float AngelRing = smoothstep(0.20, 0.90, Lobe1);
     // Nearly even toward the crown and toothed toward the tips, where TdotH1 grows.
     const float ToothedBand =
@@ -86,7 +86,7 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
     AngelRing = lerp(AngelRing, max(ToothedBand, LengthBand), Split);
     // The back hangs away from the light and shines with the sky.
     const float PolarityGate = max(lerp(0.30, 1.0, RampLit) * smoothstep(-0.25, 0.35, NdotL), 0.5 * LengthBand);
-    return (ToonHighlightTint(S.BaseColor) * (AngelRing * Globals.ToonHairSpecularParams.x) +
-            S.BaseColor * (Lobe2 * Globals.ToonHairSpecularParams2.x)) *
+    return (ToonHighlightTint(S.BaseColor) * (AngelRing * Globals.Toon.HairShineStrength) +
+            S.BaseColor * (Lobe2 * Globals.Toon.HairSecondaryShineStrength)) *
            (PolarityGate * Control.SpecularAndRimMask);
 }

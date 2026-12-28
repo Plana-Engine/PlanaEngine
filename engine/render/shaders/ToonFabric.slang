@@ -10,19 +10,19 @@ void ShadeFabric(GpuSceneGlobals Globals, ToonSurface S, ToonControlSample Contr
                  float RampLit, float FabricSmoothness, inout float3 Diffuse, inout float3 SurfaceColor) {
     float NdotV = saturate(dot(N, S.V));
     float SheenMask = Control.SpecularAndRimMask * Control.SubResponseMask;
-    float CenterSheen = pow(NdotV, 3.0) * Globals.GetFabricSheenStrength() * SheenMask;
-    const float LookBlend = Globals.GetFabricRoughnessLookBlend();
+    float CenterSheen = pow(NdotV, 3.0) * Globals.Toon.FabricSheenStrength * SheenMask;
+    const float LookBlend = Globals.Toon.FabricRoughnessLookBlend;
     const float RoughOnly = lerp(1.0, 1.0 - FabricSmoothness, LookBlend);
-    float EdgeDarken = 1.0 - saturate(pow(1.0 - NdotV, 2.2) * Globals.GetFabricRimDarkening() *
+    float EdgeDarken = 1.0 - saturate(pow(1.0 - NdotV, 2.2) * Globals.Toon.FabricRimDarkeningStrength *
                                       Control.SubResponseMask);
     const float FiberAngle = lerp(pow(NdotV, 3.0), 0.35 + 1.4 * pow(1.0 - NdotV, 2.0), LookBlend);
-    const float Fiber = FiberAngle * Globals.GetFabricFiberRatio() * SheenMask * RoughOnly;
+    const float Fiber = FiberAngle * Globals.Toon.FabricFiberRatio * SheenMask * RoughOnly;
     Diffuse = (Diffuse + SurfaceColor * (CenterSheen * lerp(0.40, 1.0, RampLit)) +
                Fiber * smoothstep(-0.4, 1.0, NdotL)) * EdgeDarken;
     SurfaceColor += Fiber;
     // Light on black pile is weak but wide, so a matte black part shows its form where a glossy one stays deep.
     const float Darkness = 1.0 - smoothstep(0.012, 0.075, max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b)));
-    const float Pile = Darkness * RoughOnly * Globals.GetFabricSheenStrength();
+    const float Pile = Darkness * RoughOnly * Globals.Toon.FabricSheenStrength;
     Diffuse *= 1.0 + Pile * 2.4 * smoothstep(-0.2, 0.9, NdotL);
     SurfaceColor *= 1.0 + Pile * 0.8;
     Diffuse *= 1.0 + Darkness * FabricSmoothness * LookBlend * 0.5 * RampLit;
@@ -57,5 +57,5 @@ float3 EvaluateFabricShine(GpuSceneGlobals Globals, ToonSurface S, float FabricS
     const float3 TowardSky = normalize(float3(0.0, 1.0, 0.0) + 0.6 * S.V);
     const float SkyShine = 0.05 * smoothstep(0.02, 0.35, dot(S.FoldSlope, TowardSky));
     return Tint * (FabricSmoothness *
-                   (Shine * Globals.GetFabricSheenStrength() * lerp(0.08, 0.30, RampLit) + SkyShine));
+                   (Shine * Globals.Toon.FabricSheenStrength * lerp(0.08, 0.30, RampLit) + SkyShine));
 }
