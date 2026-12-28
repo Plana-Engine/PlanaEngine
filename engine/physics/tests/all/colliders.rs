@@ -11,6 +11,7 @@ use plana_asset::terrain::Terrain;
 use plana_core::NamedEnum;
 use plana_core::asset_path::{MeshPath, TerrainPath};
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Quat, Vec2, Vec3};
@@ -18,7 +19,6 @@ use plana_physics::components::{Collider, ColliderShapeKind, RigidBody};
 use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::queries::{Raycast, RaycastHit};
 use plana_physics::surface::{SurfaceMaterialsParams, SurfaceType};
-use plana_platform::files::Files;
 use plana_world::tuning_file::{load_tuning_file, save_tuning_file};
 
 use crate::{Stage, assert_near, place};

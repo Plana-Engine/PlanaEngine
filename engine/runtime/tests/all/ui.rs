@@ -1,6 +1,8 @@
 //! The screens of a game: who gets the input, what opens and closes them, and their files while they change.
 
 use plana_core::asset_path::UiScreenPath;
+use plana_core::files::Files;
+use plana_core::input::{InputFrame, KeyCode, TextEdit};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec2, Vec4};
@@ -9,8 +11,6 @@ use plana_core::uuid::Uuid;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::ui::{CloseScreenRequest, OpenScreenRequest, UiActionMessage};
-use plana_platform::files::Files;
-use plana_platform::input::{InputFrame, KeyCode, TextEdit};
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::runtime::Runtime;
 use plana_ui::components::{Panel, TextInput};

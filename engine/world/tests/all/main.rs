@@ -4,6 +4,9 @@ mod component_edits;
 mod conventions;
 mod drawing;
 mod input;
+mod input_actions;
+mod input_bindings;
+mod input_prompts;
 mod prefab;
 mod prefab_reload;
 mod prefab_scene;
@@ -22,14 +25,17 @@ mod tuning;
 mod weather;
 mod world;
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use plana_core::asset_path::PrefabPath;
 use plana_core::error::{ErrorCode, Result};
+use plana_core::files::MemoryFiles;
+use plana_core::input::{InputFrame, KeyCode};
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
+use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
-use plana_platform::files::MemoryFiles;
 use plana_world::components::{ChildOf, Transform};
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::world::World;
@@ -52,6 +58,17 @@ struct MoverRuntime {
     travelled_m: f32,
 }
 
+fn id(text: &str) -> StringId {
+    StringId::new(text)
+}
+fn repository() -> PathBuf {
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+}
+fn holding(keys: &[KeyCode]) -> InputFrame {
+    let mut frame = InputFrame::default();
+    keys.iter().for_each(|&key| frame.keys.down.insert(key));
+    frame
+}
 fn parse(text: &str) -> Json {
     Json::parse(text.as_bytes()).expect("valid JSON")
 }

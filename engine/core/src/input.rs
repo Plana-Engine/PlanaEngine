@@ -426,3 +426,12 @@ impl InputFrame {
         self.player_gamepads = Default::default();
     }
 }
+
+/// Gamepads that cannot be told show Xbox images: the Xbox layout is the common PC gamepad layout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GamepadFamily {
+    #[default]
+    Xbox,
+    PlayStation,
+    Switch,
+}

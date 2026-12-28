@@ -1,12 +1,12 @@
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec2, Vec3};
 use plana_core::string_id::StringId;
 use plana_editor::input_keys::{KeyRow, list_key_uses, read_keys, show_key, show_keys};
-use plana_platform::input::KeyCode;
-use plana_platform::input_actions::{FREE_FLY_CAMERA_INPUT_CONTEXT, InputBindingsParams};
-use plana_platform::input_prompts::InputDeviceKind;
 use plana_render_extract::RenderTuning;
+use plana_world::input::actions::{FREE_FLY_CAMERA_INPUT_CONTEXT, InputBindingsParams};
+use plana_world::input::prompts::InputDeviceKind;
 use plana_world::world::TuningOwner;
 use plana_world::{Reflect, Resource};
 

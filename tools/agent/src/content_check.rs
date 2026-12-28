@@ -1,6 +1,6 @@
 //! Checks the content of the engine and the game, playtests included: they name commands, which only this crate knows.
 
-use plana_platform::files::Files as _;
+use plana_core::files::Files as _;
 use plana_runtime::runtime::{ContentCheck, ContentProblem};
 
 use crate::EditorCommands;

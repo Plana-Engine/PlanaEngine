@@ -43,11 +43,11 @@ use plana_cooker::glb_writer::GlbWriter;
 use plana_cooker::gltf_cook::{GltfCookOptions, GltfCookSummary, cook_gltf_file};
 use plana_cooker::mesh::{RawMesh, cook_mesh_data};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec3;
 use plana_core::uuid::Uuid;
-use plana_platform::files::Files;
 use tempfile::TempDir;
 
 /// The engine's `content` folder.

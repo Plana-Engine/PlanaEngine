@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use plana_core::error::Result;
-use plana_platform::files::Files;
+use plana_core::files::Files;
 use plana_rhi::{Gpu, RayTracing};
 
 use crate::background::{Background, finish};

@@ -1,8 +1,8 @@
 use plana_core::error::ErrorCode;
+use plana_core::input::{GamepadAnalog, InputFrame, KeyCode, KeySet};
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
-use plana_platform::input::{GamepadAnalog, InputFrame, KeyCode, KeySet};
-use plana_platform::input_actions::{
+use plana_world::input::actions::{
     InputActionMap, InputAxisBinding, InputAxisSource, InputBindingsParams, InputContextBindings,
     InputMoveBinding, ResolvedInputActions, shape_stick,
 };

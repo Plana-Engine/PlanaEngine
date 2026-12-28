@@ -17,8 +17,8 @@ use crate::world::World;
 use crate::{Component, Reflect};
 use plana_core::asset_path::{PREFAB_SUFFIX, PrefabPath};
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::files::Files;
 use plana_core::reflect::FieldFilter;
-use plana_platform::files::Files;
 
 /// Root of a prefab instance: the prefab file it was spawned from
 #[derive(Clone, Debug, Reflect, Component)]
