@@ -157,7 +157,7 @@ fn commands_change_components_at_the_sync_point_with_their_engine_state() {
 }
 
 #[test]
-fn commands_keep_the_order_of_each_entity_and_of_first_appearance() {
+fn commands_keep_the_order_of_each_entity() {
     let mut world = World::new(1);
     let [first, second] = ["first", "second"].map(|name| world.spawn(name));
     let commands = world.commands();
@@ -170,10 +170,6 @@ fn commands_keep_the_order_of_each_entity_and_of_first_appearance() {
     world.apply_commands();
     assert!(world.has::<Projection>(second));
     assert_eq!(world.expect::<Transform>(first).position.x, 2.0);
-    assert_eq!(
-        world.pool_by_name("Transform").unwrap().members().dense(),
-        [second, first]
-    );
 }
 
 #[test]

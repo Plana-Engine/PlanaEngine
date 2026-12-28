@@ -91,9 +91,7 @@ impl World {
             let pool = self.pools.at(self.sharing_pools[index]);
             let new: Vec<_> = pool
                 .members()
-                .dense()
                 .iter()
-                .copied()
                 .filter(|&entity| !self.has::<Replicated>(entity) && pool.shares(entity))
                 .collect();
             for entity in new {

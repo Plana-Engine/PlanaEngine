@@ -3,6 +3,7 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use crate::entity::{EntityId, EntityRef};
+use crate::pool::BLOCK;
 use plana_core::uuid::Uuid;
 use rustc_hash::FxHashMap;
 
@@ -17,6 +18,8 @@ struct Slot {
 #[derive(Clone)]
 pub struct Entities {
     slots: Vec<Slot>,
+    /// One bit for each slot that somebody lives in, 64 to a block as in the component pools.
+    living: Vec<u64>,
     free: BinaryHeap<Reverse<u32>>,
     by_uuid: FxHashMap<Uuid, EntityId>,
     /// A cell, because a system that queues a prefab spawn takes a UUID while others read the entities.
@@ -34,6 +37,7 @@ impl Entities {
     pub(super) fn new(seed: u64) -> Self {
         Self {
             slots: Vec::new(),
+            living: Vec::new(),
             free: BinaryHeap::new(),
             by_uuid: FxHashMap::default(),
             uuid_counter: Cell::new(0),
@@ -96,6 +100,19 @@ impl Entities {
         (0..).zip(&self.slots).filter_map(living).collect()
     }
 
+    pub(crate) fn blocks(&self) -> usize {
+        self.living.len()
+    }
+    pub(crate) fn living(&self, block: usize) -> u64 {
+        self.living.get(block).copied().unwrap_or(0)
+    }
+    pub(crate) fn at(&self, index: usize) -> EntityId {
+        EntityId {
+            index: index as u32,
+            generation: self.slots[index].generation,
+        }
+    }
+
     pub(crate) fn take_seeded_uuid(&self) -> Uuid {
         let seed = self.seed ^ u64::from(self.local_peer).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         loop {
@@ -126,6 +143,11 @@ impl Entities {
         );
         let slot = &mut self.slots[index as usize];
         slot.uuid = Some(uuid);
+        let block = index as usize / BLOCK;
+        if block >= self.living.len() {
+            self.living.push(0);
+        }
+        self.living[block] |= 1 << (index as usize % BLOCK);
         let entity = EntityId {
             index,
             generation: slot.generation,
@@ -145,7 +167,9 @@ impl Entities {
             return;
         };
         self.by_uuid.remove(&uuid);
-        Self::release(&mut self.slots[entity.index as usize]);
+        let index = entity.index as usize;
+        Self::release(&mut self.slots[index]);
+        self.living[index / BLOCK] &= !(1 << (index % BLOCK));
         self.free.push(Reverse(entity.index));
     }
 
@@ -164,6 +188,7 @@ impl Entities {
             .iter_mut()
             .filter(|slot| slot.uuid.is_some())
             .for_each(Self::release);
+        self.living.fill(0);
         self.free = (0..)
             .zip(&self.slots)
             .map(|(index, _)| Reverse(index))
