@@ -1,7 +1,7 @@
 //! Ticks after a snapshot is restored run as they did the first time.
 
 use plana_core::math::{Vec2, Vec3};
-use plana_physics::character::{CharacterControllerRuntime, CharacterMoveInput};
+use plana_physics::character::{CharacterMoveInput, CharacterMovementRuntime};
 use plana_physics::components::{Collider, RigidBody};
 use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::requests::CharacterLaunchRequest;
@@ -36,7 +36,7 @@ fn tick(stage: &mut Stage, trace: &mut Trace) {
     stage.step(1);
     for entity in stage.world.entities().all() {
         if let Some(transform) = stage.world.get::<Transform>(entity) {
-            let runtime = stage.world.get::<CharacterControllerRuntime>(entity);
+            let runtime = stage.world.get::<CharacterMovementRuntime>(entity);
             let velocity = runtime.map(|runtime| runtime.velocity_mps);
             trace.push((transform.clone(), velocity));
         }

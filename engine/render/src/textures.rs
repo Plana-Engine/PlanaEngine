@@ -8,7 +8,7 @@ use plana_core::srgb;
 use plana_rhi::{BindResource, Gpu, GroupLayout, wgpu};
 use rustc_hash::FxHashMap;
 
-use crate::gpu_types::CHECKER_SQUARES_PER_UV;
+use crate::gpu_types::{CHECKER_SQUARES_PER_UV, TABLE_TEXTURE_COUNT};
 use crate::uploads::{AssetInUse, Uploads};
 
 /// One picture for each mip, the largest first, its rows without gaps.
@@ -84,27 +84,34 @@ struct CachedTexture {
 struct Places {
     /// A place without a texture shows white.
     views: Vec<Option<wgpu::TextureView>>,
-    /// Of the texture in each place, counting all that ever came.
-    numbers: Vec<u64>,
-    last_number: u64,
     free: Vec<u32>,
     /// Made again only when a texture comes or goes or the sampler changes, as it holds thousands of them.
     group: Option<wgpu::BindGroup>,
+    has_said_no_room: bool,
 }
 
 impl Places {
+    fn has_room(&mut self) -> bool {
+        let has_room = !self.free.is_empty() || self.views.len() < TABLE_TEXTURE_COUNT as usize;
+        if !has_room && !self.has_said_no_room {
+            log::warn!(
+                "There is room for {TABLE_TEXTURE_COUNT} textures at a time; surfaces are drawn without the others"
+            );
+        }
+        self.has_said_no_room = !has_room;
+        has_room
+    }
+
+    /// Only while it `has_room`.
     fn find_free(&mut self) -> u32 {
         self.free.pop().unwrap_or_else(|| {
             self.views.push(None);
-            self.numbers.push(0);
             self.views.len() as u32 - 1
         })
     }
 
     fn fill(&mut self, index: u32, texture: &wgpu::Texture) {
         self.views[index as usize] = Some(whole_view(texture));
-        self.last_number += 1;
-        self.numbers[index as usize] = self.last_number;
         self.group = None;
     }
 
@@ -143,10 +150,9 @@ impl TextureTable {
         Self {
             places: Places {
                 views: textures.iter().map(whole_view).map(Some).collect(),
-                numbers: vec![0; textures.len()],
-                last_number: 0,
                 free: Vec::new(),
                 group: None,
+                has_said_no_room: false,
             },
             cached: FxHashMap::default(),
             use_mark: 0,
@@ -158,11 +164,19 @@ impl TextureTable {
         self.cached.len()
     }
 
-    /// Puts in a texture that is no asset. It stays until `remove`.
-    pub fn add(&mut self, texture: &wgpu::Texture) -> u32 {
+    /// Warns when it says no.
+    pub fn has_room(&mut self) -> bool {
+        self.places.has_room()
+    }
+
+    /// Puts in a texture that is no asset. It stays until `remove`. None when the table is full.
+    pub fn add(&mut self, texture: &wgpu::Texture) -> Option<u32> {
+        if !self.places.has_room() {
+            return None;
+        }
         let index = self.places.find_free();
         self.places.fill(index, texture);
-        index
+        Some(index)
     }
 
     pub fn remove(&mut self, index: u32) {
@@ -215,7 +229,7 @@ impl TextureTable {
             return cached.index;
         };
         let bytes = texture.mips.iter().map(|mip| mip.pixels.len()).sum();
-        if !uploads.take(bytes) {
+        if !self.places.has_room() || !uploads.take(bytes) {
             return cached.index;
         }
         match upload(uploads.gpu, texture) {
@@ -231,11 +245,6 @@ impl TextureTable {
         }
         cached.asset.is_uploaded = true;
         cached.index
-    }
-
-    /// Another one whenever another texture is in this place.
-    pub fn number_at(&self, index: u32) -> u64 {
-        self.places.numbers[index as usize]
     }
 
     /// Marks a texture as drawn, as something that stays on the GPU uses it.
@@ -276,7 +285,7 @@ fn texture_format(format: PixelFormat) -> wgpu::TextureFormat {
     }
 }
 
-fn upload(gpu: &Gpu, texture: &Texture) -> Result<wgpu::Texture> {
+pub fn upload(gpu: &Gpu, texture: &Texture) -> Result<wgpu::Texture> {
     let header = &texture.header;
     let mips: Vec<_> = (0..header.mip_levels)
         .map_while(|level| {

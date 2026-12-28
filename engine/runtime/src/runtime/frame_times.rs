@@ -8,7 +8,7 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::NamedEnum;
 use plana_platform::process::process_memory_bytes;
-use plana_rhi::Gpu;
+use plana_rhi::{Gpu, GpuMemory};
 use plana_world::debug_draw::DebugDraw;
 use plana_world::scheduler::Timing;
 use plana_world::system::{System, SystemStage};
@@ -221,7 +221,7 @@ fn ms_since(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
 }
 
-fn megabytes(bytes: u64) -> f64 {
+pub fn megabytes(bytes: u64) -> f64 {
     bytes as f64 / f64::from(1 << 20)
 }
 
@@ -291,11 +291,28 @@ impl Runtime {
                 "DebugLines": debug_lines.map_or(0, |debug| debug.lines().len()),
                 "HotReloadEvents": stats.files_reloaded,
             },
-            "Memory": json_object! {
-                "ProcessMb": process_memory_bytes().map(megabytes),
-                "GpuUsedMb": self.gpu().and_then(Gpu::used_bytes).map(megabytes),
-            },
+            "Memory": self.inspect_memory(),
         }
+    }
+
+    /// `None` without a renderer.
+    pub fn gpu_memory(&self) -> Option<GpuMemory> {
+        self.gpu().and_then(Gpu::memory)
+    }
+
+    fn inspect_memory(&self) -> Json {
+        let mut told = json_object! { "ProcessMb": process_memory_bytes().map(megabytes) };
+        if let Some(memory) = self.gpu_memory() {
+            told.set("GpuUsedMb", megabytes(memory.used_bytes));
+            told.set("GpuReservedMb", megabytes(memory.reserved_bytes));
+            let parts = memory.parts.iter();
+            let parts = parts.map(|part| {
+                let mb = (megabytes(part.bytes) * 10.0).round() / 10.0;
+                json_object! { "Name": part.name.as_str(), "Mb": mb }
+            });
+            told.set("GpuParts", parts.collect::<Vec<_>>());
+        }
+        told
     }
 
     fn inspect_gpu_times(&self) -> Json {

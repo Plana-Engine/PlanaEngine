@@ -156,7 +156,16 @@ fn numbers_compare_by_value() {
     assert_ne!(Json::from(-1), Json::from(u64::MAX));
     assert_ne!(Json::from(true), Json::from(1));
     assert_eq!(Json::from(0.01_f32), Json::from(0.01));
-    assert_eq!(parse(r#"{"K": 1, "K": 2}"#)["K"].as_i32(), Some(2));
+}
+
+#[test]
+fn a_key_given_twice_in_one_object_is_an_error_at_the_second() {
+    let twice = message(Json::parse(b"{\n  \"K\": 1,\n  \"\\u004b\": 2\n}"));
+    assert_eq!(
+        twice,
+        "parse error at line 3, column 3: the object already has a member with this key"
+    );
+    assert!(Json::parse(br#"{"K": {"K": 1}, "L": [{"K": 1}, {"K": 2}]}"#).is_ok());
 }
 
 #[test]

@@ -12,7 +12,7 @@ use plana_world::world::params::{Steering, Taker};
 use plana_world::world::{Entities, World};
 
 use crate::bodies::{Simulation, stop_along_locked_axes};
-use crate::character::{CharacterController, CharacterExternalControl};
+use crate::character::{CharacterExternalControl, CharacterMovement};
 use crate::components::{BodyMotionKind, Collider, PhysicsKey, RigidBody, RigidBodyRuntime};
 use crate::convert::vector;
 use crate::ragdoll::RagdollRuntime;
@@ -27,7 +27,7 @@ pub(crate) struct PlaceRequests<'w> {
 
 /// Whether physics writes the Transform of the entity.
 fn is_moved_by_physics(
-    character: Option<&CharacterController>,
+    character: Option<&CharacterMovement>,
     is_held: bool,
     ragdoll: Option<&RagdollRuntime>,
     body: Option<&RigidBody>,
@@ -73,7 +73,7 @@ pub fn teleport_to_edited_transform(world: &mut World, entity: EntityId) {
 pub(crate) struct Movables<'a, 'w> {
     pub entities: &'a Entities,
     pub steering: &'a Steering<'w>,
-    pub characters: &'a Query<'w, (EntityId, &'static CharacterController)>,
+    pub characters: &'a Query<'w, (EntityId, &'static CharacterMovement)>,
     pub held: &'a Query<'w, &'static CharacterExternalControl>,
     pub ragdolls: &'a Query<'w, &'static mut RagdollRuntime>,
     pub bodies: &'a Query<'w, (&'static RigidBody, &'static Collider)>,
@@ -156,7 +156,7 @@ impl Simulation {
             if body.is_none_or(|body| body.motion() != BodyMotionKind::Dynamic) {
                 warn!(
                     "SetBodyVelocityRequest: entity {entity:?} has no dynamic rigid body (a kinematic body's velocity \
-                     comes from how it moves; a character's from its CharacterController)"
+                     comes from how it moves; a character's from its CharacterMovement)"
                 );
                 continue;
             }

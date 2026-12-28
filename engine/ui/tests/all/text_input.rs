@@ -495,6 +495,22 @@ fn keys_also_go_by_word_and_a_click_with_shift_selects_up_to_it() {
 }
 
 #[test]
+fn a_double_click_selects_the_word_from_its_first_letter_to_its_last() {
+    for (byte, aside) in [(4, 1.0), (6, 0.0), (8, -1.0)] {
+        let mut field = Field::edited();
+        field.typed("red lamp on");
+        let value: &TextRuntime = field.test.of("value");
+        let stop = value.caret_stops.iter().find(|stop| stop.byte == byte);
+        let start = field.test.of::<NodeRuntime>("value").position_pixels;
+        let place = start + at(stop.unwrap().x_pixels + aside, 5.0);
+        field.test.update_after(10.0);
+        field.click_at(place);
+        field.click_at(place);
+        assert_eq!(field.selection(), (4, 8), "{byte}");
+    }
+}
+
+#[test]
 fn a_field_that_selects_on_a_click_takes_a_new_value_at_once() {
     let mut field = Field::new();
     field.change(|input| input.select_on_click = true);

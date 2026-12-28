@@ -3,6 +3,9 @@ struct ToonSurface {
     float3 ShadeTextureColor;
     float3 Emissive;
     float3 N;
+    // By how much the folds of cloth turn the normal.
+    float3 FoldSlope;
+    float FoldDepth;
     float3 GeomN;
     float3 T;
     float3 B;

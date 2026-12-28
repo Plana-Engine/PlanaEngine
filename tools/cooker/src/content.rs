@@ -23,19 +23,44 @@ const RECORD_FILE: &str = "cooked_sources.json";
 
 pub struct ContentCook<'a> {
     pub content: &'a Path,
+    /// What the keys of the folder start with: "game://" or "engine://".
+    pub key_start: &'a str,
     pub output: &'a Path,
     pub compress_textures: bool,
     pub force: bool,
+    /// Leaves what an engine that runs may use: the assets of a source that is gone, which a program that saves may
+    /// only have taken away for a moment, and those that another build of the cooker made.
+    pub while_running: bool,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+/// What became of the sources, by their keys.
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct ContentCookSummary {
-    pub cooked: usize,
+    pub cooked: Vec<String>,
     pub unchanged: usize,
+    /// With the error.
+    pub failed: BTreeMap<String, String>,
+    pub deleted: Vec<String>,
+}
+
+impl ContentCookSummary {
+    pub fn check(&self) -> Result<()> {
+        if self.failed.is_empty() {
+            return Ok(());
+        }
+        let failed = self.failed.len();
+        let source_count = failed + self.cooked.len() + self.unchanged;
+        let errors: Vec<&str> = self.failed.values().map(String::as_str).collect();
+        bail!(
+            "{failed} of {source_count} files could not be cooked:\n{}",
+            errors.join("\n")
+        );
+    }
 }
 
 /// "game://" for the content folder beside a `plana_project.json`, "engine://" for the engine's.
-fn key_start_of(content: &Path) -> &'static str {
+pub fn key_start_of(content: &Path) -> &'static str {
+    let content = std::path::absolute(content).unwrap_or_default();
     let project = content.with_file_name("plana_project.json");
     if project.is_file() {
         "game://"
@@ -51,11 +76,11 @@ pub fn cook_content(
 ) -> Result<ContentCookSummary> {
     let content = &std::path::absolute(options.content)
         .map_err(|error| cannot_read(options.content, &error))?;
-    let key_start = key_start_of(content);
-    let is_cooked = if key_start == "game://" {
-        is_cooked_game_file
-    } else {
-        is_cooked_engine_file
+    let key_start = options.key_start;
+    let is_cooked = match key_start {
+        "game://" => is_cooked_game_file,
+        "engine://" => is_cooked_engine_file,
+        _ => bail!("the keys of a content folder start with game:// or engine://, not {key_start}"),
     };
     let files = list_files(content)?;
     let (waters, others): (Vec<&String>, Vec<&String>) = files
@@ -71,15 +96,22 @@ pub fn cook_content(
     let gone: Vec<String> = known.difference(&files).cloned().collect();
     // Assets of no known source stay: somebody cooked them on their own.
     update_manifest(options.output, |manifest| {
-        for source in &gone {
-            remove_assets_of(manifest, &format!("{key_start}{source}"));
+        if !options.while_running {
+            for source in &gone {
+                remove_assets_of(manifest, &format!("{key_start}{source}"));
+            }
         }
     })?;
     record.sources.retain(|source, _| files.contains(source));
+    if options.while_running {
+        let still_cooked = gone.iter().cloned();
+        let read_nothing = still_cooked.map(|source| (source, ReadFiles::new()));
+        record.sources.extend(read_nothing);
+    }
 
-    let mut errors: Vec<String> = Vec::new();
+    let mut summary = ContentCookSummary::default();
     let mut cook_all = |sources: Vec<&String>, record: &mut Record| {
-        let cook_one = |source: &&String| -> Result<(String, ReadFiles)> {
+        let cook_one = |source: &&String| -> Result<ReadFiles> {
             let file = content.join(source);
             // Noted before the cook, so that a write during it counts as a change.
             let mut read = files_beside(content, source, &files);
@@ -89,13 +121,17 @@ pub fn cook_content(
                 let name = path_text(path.strip_prefix(content).unwrap_or(path));
                 read.entry(name).or_insert_with(|| FileStamp::read(path));
             }
-            Ok(((*source).clone(), read))
+            Ok(read)
         };
         let results: Vec<_> = sources.par_iter().map(cook_one).collect();
-        for result in results {
+        for (source, result) in sources.iter().zip(results) {
+            let key = format!("{key_start}{source}");
             match result {
-                Ok((source, read)) => _ = record.sources.insert(source, read),
-                Err(error) => errors.push(error.message),
+                Ok(read) => {
+                    record.sources.insert((*source).clone(), read);
+                    summary.cooked.push(key);
+                }
+                Err(error) => _ = summary.failed.insert(key, error.message),
             }
         }
         sources.len()
@@ -112,18 +148,10 @@ pub fn cook_content(
     if tried > 0 || !gone.is_empty() {
         record.write(options.output)?;
     }
-    let source_count = others.len() + waters.len();
-    if !errors.is_empty() {
-        let failed = errors.len();
-        bail!(
-            "{failed} of {source_count} files could not be cooked:\n{}",
-            errors.join("\n")
-        );
-    }
-    Ok(ContentCookSummary {
-        cooked: tried,
-        unchanged: source_count - tried,
-    })
+    summary.unchanged = others.len() + waters.len() - tried;
+    let deleted = gone.iter().map(|source| format!("{key_start}{source}"));
+    summary.deleted = deleted.collect();
+    Ok(summary)
 }
 
 /// Every asset has the key of its source, or one below it: a model's meshes, materials and clips.
@@ -150,15 +178,12 @@ struct Record {
 
 impl Record {
     fn read(options: &ContentCook) -> Result<Self> {
-        let program = std::env::current_exe().unwrap_or_default();
-        let compressed = if options.compress_textures {
-            ", compressed textures"
-        } else {
-            ""
-        };
-        let cooker = format!("{:016x}{compressed}", hash_bytes64(&read_file(&program)?));
-        let mut sources = BTreeMap::new();
         let last = read_json_file(&options.output.join(RECORD_FILE)).unwrap_or_default();
+        let cooker = match last["Cooker"].as_str() {
+            Some(cooker) if options.while_running => cooker.to_owned(),
+            _ => describe_this_cooker(options.compress_textures)?,
+        };
+        let mut sources = BTreeMap::new();
         let known = last["Sources"].members().keys().cloned().collect();
         if last.str_or("Cooker", "") == cooker {
             for (source, files) in last["Sources"].members() {
@@ -210,6 +235,17 @@ impl Record {
         let text = record.to_compact_text();
         write_file_atomic(&output.join(RECORD_FILE), text.as_bytes())
     }
+}
+
+fn describe_this_cooker(compress_textures: bool) -> Result<String> {
+    let program = std::env::current_exe().unwrap_or_default();
+    let compressed = if compress_textures {
+        ", compressed textures"
+    } else {
+        ""
+    };
+    let hash = hash_bytes64(&read_file(&program)?);
+    Ok(format!("{hash:016x}{compressed}"))
 }
 
 fn stamp_to_json(stamp: &FileStamp) -> Json {

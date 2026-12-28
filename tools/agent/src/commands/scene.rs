@@ -68,8 +68,8 @@ pub fn commands() -> Vec<EditorCommand> {
             "scene_reload",
             "Restart the loaded scene: read its .scene.json file from disk again and reset the simulation to the \
              file's starting state. Unsaved entity_spawn / entity_patch changes are dropped, but an agent is refused \
-             while a person has some in the Editor; sim_stop goes back to the start and keeps them. Live tuning_patch \
-             values stay. Fails when no scene file is loaded",
+             while a person has some in the Editor; sim_stop goes back to the start and keeps them. Unsaved \
+             changes of tunings, materials and particle effects stay. Fails when no scene file is loaded",
             reload,
         ),
         EditorCommand::control(

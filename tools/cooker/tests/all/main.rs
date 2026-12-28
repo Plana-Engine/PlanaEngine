@@ -1,7 +1,9 @@
 //! The tests of `plana_cooker` as one program, which links faster than one for each file.
 
 mod body_shapes;
+mod cloth_folds;
 mod command_line;
+mod compression_cache;
 mod content;
 mod conventions;
 mod cooked_files;

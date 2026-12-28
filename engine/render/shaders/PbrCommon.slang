@@ -82,10 +82,21 @@ public extension GpuSceneGlobals {
     public float GetHairSphericalNormalBlend() { return ToonFabricParams.z; }
 }
 
+// As StaticVertex in engine/asset/src/format.rs.
+public struct GpuMeshVertex {
+    public float Position[3];
+    public uint Normal;
+    public uint Tangent;
+    public float Uv0[2];
+
+    public float3 GetPosition() { return float3(Position[0], Position[1], Position[2]); }
+    public float2 GetUv0() { return float2(Uv0[0], Uv0[1]); }
+};
+
 public struct GpuExtraVertex {
     public uint Color0Rgba8;
     public float2 Uv1;
-    public uint OutlineNormalOctahedral;
+    public uint OutlineNormal;
 };
 
 public struct GpuIndirectDrawCommand {
@@ -172,6 +183,15 @@ public uint EncodeOctahedralNormal(float3 Normal) {
     }
     const uint2 Packed = uint2(round(saturate(Oct * 0.5 + 0.5) * 65535.0));
     return Packed.x | (Packed.y << 16u);
+}
+
+// The lowest bit is set where the texture is mirrored; it moves the direction by less than it is rounded anyway.
+public float4 DecodeOctahedralTangent(uint Packed) {
+    return float4(DecodeOctahedralNormal(Packed), (Packed & 1u) != 0u ? -1.0 : 1.0);
+}
+
+public uint EncodeOctahedralTangent(float3 Direction, float Side) {
+    return (EncodeOctahedralNormal(Direction) & ~1u) | (Side < 0.0 ? 1u : 0u);
 }
 
 public float LinearizeViewDepth(float DeviceDepth, float NearPlane, float FarPlane, bool Orthographic) {

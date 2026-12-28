@@ -57,13 +57,12 @@ fn make_primitive_collider(mesh_path: &str) -> Json {
     match mesh_path {
         SPHERE_MESH_PATH => json_object! { "Shape": "Sphere" },
         CAPSULE_MESH_PATH => json_object! { "Shape": "Capsule" },
-        CYLINDER_MESH_PATH => json_object! { "Shape": "Cylinder" },
         // The plane has no thickness: a thin box whose top is the plane.
         PLANE_MESH_PATH => json_object! {
             "HalfExtentsM": vec![0.5, 0.05, 0.5],
             "LocalOffsetM": vec![0.0, -0.05, 0.0],
         },
-        CONE_MESH_PATH | RAMP_MESH_PATH => {
+        CONE_MESH_PATH | CYLINDER_MESH_PATH | RAMP_MESH_PATH => {
             json_object! { "Shape": "ConvexHull", "MeshAssetPath": mesh_path }
         }
         _ => Json::object(),

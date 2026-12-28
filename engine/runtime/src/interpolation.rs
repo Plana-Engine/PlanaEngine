@@ -21,7 +21,7 @@ type RecordedPlaces<'w> = Query<
     ),
 >;
 
-fn record_tick_start_places(time: Res<FixedTime>, mut places: RecordedPlaces) {
+pub(crate) fn record_tick_start_places(time: Res<FixedTime>, mut places: RecordedPlaces) {
     for (previous, current, visibility, camera, shown) in &mut places {
         previous.position = current.position;
         previous.rotation = current.rotation;
@@ -40,6 +40,6 @@ fn record_tick_start_places(time: Res<FixedTime>, mut places: RecordedPlaces) {
 pub fn add_interpolation_systems(systems: &mut Scheduler) {
     systems
         .add_with(&RUNTIME_WRITE, SystemStage::Input, record_tick_start_places)
-        .after("water.move_seas")
+        .after(plana_water::move_seas)
         .in_pause(WhilePaused::RunsInAnyPause);
 }

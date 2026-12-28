@@ -5,16 +5,29 @@ use plana_core::json_object;
 
 /// 1 -> 2: `KinematicMoverRuntime` held each pose in two fields and had `HasRest` and `Moving`.
 pub(super) fn group_mover_poses(root: &mut Json) {
-    let Some(entities) = root.get_mut("Entities") else {
-        return;
-    };
-    for index in 0..entities.elements().len() {
-        let mover = entities[index]
-            .get_mut("Components")
-            .and_then(|components| components.get_mut("KinematicMoverRuntime"));
-        if let Some(mover) = mover {
+    for_each_components(root, |components| {
+        if let Some(mover) = components.get_mut("KinematicMoverRuntime") {
             *mover = group_poses(mover);
         }
+    });
+}
+
+/// 2 -> 3: `CharacterMovement` was called `CharacterController`.
+pub(super) fn rename_character_controller(root: &mut Json) {
+    for_each_components(root, |components| {
+        if let Some(fields) = components.get("CharacterController").cloned() {
+            components.remove("CharacterController");
+            components.set("CharacterMovement", fields);
+        }
+    });
+}
+
+fn for_each_components(root: &mut Json, mut change: impl FnMut(&mut Json)) {
+    if let Some(Json::Array(entities)) = root.get_mut("Entities") {
+        entities
+            .iter_mut()
+            .filter_map(|entity| entity.get_mut("Components"))
+            .for_each(&mut change);
     }
 }
 

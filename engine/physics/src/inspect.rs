@@ -8,7 +8,7 @@ use plana_world::components::Name;
 use plana_world::entity::EntityId;
 use plana_world::world::World;
 
-use crate::character::CharacterControllerRuntime;
+use crate::character::CharacterMovementRuntime;
 use crate::physics_world::{GRAVITY_MPS2, PhysicsWorld};
 use crate::ragdoll::{Ragdoll, RagdollLimbPose, RagdollRuntime};
 use crate::tag::Tag;
@@ -25,7 +25,7 @@ impl PhysicsWorld {
     pub fn inspect(&self, world: &World) -> Json {
         let simulation = &self.simulation;
         let characters = simulation.characters.keys().map(|&entity| {
-            let shown = world.get::<CharacterControllerRuntime>(entity);
+            let shown = world.get::<CharacterMovementRuntime>(entity);
             let shown = shown.cloned().unwrap_or_default();
             json_object! {
                 "EntityIndex": entity.index,
@@ -79,7 +79,7 @@ impl PhysicsWorld {
             };
             shown.set("RigidBody", body);
         }
-        let runtime = world.get::<CharacterControllerRuntime>(entity);
+        let runtime = world.get::<CharacterMovementRuntime>(entity);
         if let (Some(character), Some(runtime)) = (simulation.characters.get(&entity), runtime) {
             let character = json_object! {
                 "State": runtime.state.name(),

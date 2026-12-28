@@ -12,7 +12,7 @@ mod terrain;
 mod walking;
 
 use plana_core::math::{Vec3, WorldPosition};
-use plana_physics::character::{CharacterController, CharacterMoveInput};
+use plana_physics::character::{CharacterMoveInput, CharacterMovement};
 use plana_physics::components::{Collider, ColliderShapeKind, RigidBody};
 use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::queries::Physics;
@@ -101,7 +101,7 @@ impl Stage {
             ..Transform::default()
         };
         self.world.insert(entity, transform);
-        self.world.insert(entity, CharacterController::default());
+        self.world.insert(entity, CharacterMovement::default());
         self.world.insert(entity, CharacterMoveInput::default());
         entity
     }

@@ -23,7 +23,8 @@ use plana_runtime::runtime::Runtime;
 use plana_world::components::{Camera, MaterialOverride, Mesh, Transform};
 use tempfile::TempDir;
 
-use crate::content;
+use crate::water_flow::{CHANNEL_WATER, channel};
+use crate::{content, triangles_model};
 
 const FLOOR: &str = "game://models/floor/floor.gltf";
 const PAINT: &str = "game://materials/paint.tga";
@@ -403,8 +404,6 @@ fn a_source_changed_while_nothing_ran_is_cooked_at_the_next_start() {
     session.write_floor(1.0);
     session.write_paint(200);
     session.step_until_cooked(2);
-    let stamps = session.file("cooked/source_stamps.json");
-    session.step_until(|_| stamps.exists());
 
     let Session { game, engine } = session;
     drop(engine);
@@ -435,6 +434,23 @@ fn a_collider_takes_a_whole_model_of_several_meshes() {
     session.spawn_floor();
     check_floor(&session.engine, 0.5, 1.0);
     check_floor(&session.engine, -19.5, 5.0);
+}
+
+#[test]
+fn a_river_is_baked_again_when_the_model_below_it_changes() {
+    const RIVER: &str = "game://water/channel.water.json";
+    let mut session = Session::new();
+    let model = session.file("models/channel.glb");
+    write(&model, triangles_model(&channel()));
+    let water = CHANNEL_WATER.replace("models/channel", "models/channel.glb");
+    write(&session.file("water/channel.water.json"), water);
+    session.step_until_cooked(2);
+    let old = session.engine.assets().cooked_path(RIVER);
+    assert!(old.is_some());
+
+    let raised = channel().into_iter().map(|corner| corner + Vec3::Y);
+    write(&model, triangles_model(&raised.collect::<Vec<_>>()));
+    session.step_until(|engine| engine.assets().cooked_path(RIVER) != old);
 }
 
 #[test]

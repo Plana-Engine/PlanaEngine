@@ -10,7 +10,7 @@ use rapier3d_f64::prelude::{
 };
 
 use crate::bodies::{Simulation, groups_of};
-use crate::character::CharacterController;
+use crate::character::CharacterMovement;
 use crate::convert::{point, pose, position_of, vector};
 use crate::layers::{LayerMask, Layers};
 use crate::slide::{Footing, GAP_M, Hit, Slider, flatness_of, is_edge_flat};
@@ -23,7 +23,7 @@ const TOUCH_M: Real = GAP_M + 0.01;
 pub(crate) struct Character {
     pub body: RigidBodyHandle,
     pub collider: ColliderHandle,
-    pub controller: CharacterController,
+    pub movement: CharacterMovement,
     /// The feet.
     pub position: WorldPosition,
     pub rotation: Quat,
@@ -33,7 +33,7 @@ pub(crate) struct Character {
     /// Whether it is there to bump into; a ragdoll or another system may move the entity instead.
     pub is_present: bool,
     /// How far others pushed it since its last move.
-    pushed: Vector,
+    pub pushed: Vector,
     stands_on: Option<RigidBodyHandle>,
 }
 
@@ -50,19 +50,19 @@ pub(crate) struct Ground {
 /// How a character moves in one tick.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Slide {
-    pub way_m: Vector,
+    pub displacement_m: Vector,
     /// On its feet it climbs steps and follows the ground down; else it slips off every edge.
     pub has_support: bool,
     pub leaves_ground: bool,
 }
 
-fn capsule_of(controller: &CharacterController, is_crouching: bool) -> Capsule {
+fn capsule_of(movement: &CharacterMovement, is_crouching: bool) -> Capsule {
     let half_height = if is_crouching {
-        controller.crouch_cylinder_half_height_m
+        movement.crouch_cylinder_half_height_m
     } else {
-        controller.standing_cylinder_half_height_m
+        movement.standing_cylinder_half_height_m
     };
-    Capsule::new_y(half_height.into(), controller.capsule_radius_m.into())
+    Capsule::new_y(half_height.into(), movement.capsule_radius_m.into())
 }
 
 /// From the feet to the middle of the capsule.
@@ -70,8 +70,8 @@ fn rise_of(capsule: &Capsule) -> Vector {
     Vector::Y * (capsule.half_height() + capsule.radius + GAP_M)
 }
 
-fn slope_limit_rad(controller: &CharacterController) -> Real {
-    Real::from(controller.max_slope_angle_deg.0).to_radians()
+fn slope_limit_rad(movement: &CharacterMovement) -> Real {
+    Real::from(movement.max_slope_angle_deg.0).to_radians()
 }
 
 impl Character {
@@ -80,7 +80,7 @@ impl Character {
     }
 
     fn capsule(&self) -> Capsule {
-        capsule_of(&self.controller, self.is_crouching)
+        capsule_of(&self.movement, self.is_crouching)
     }
 
     fn feet(&self) -> Vector {
@@ -95,7 +95,7 @@ impl Character {
         Slider {
             bodies,
             capsule: self.capsule(),
-            steepest: slope_limit_rad(&self.controller).cos(),
+            steepest: slope_limit_rad(&self.movement).cos(),
         }
     }
 }
@@ -109,7 +109,7 @@ struct Obstacles<'a> {
 }
 
 impl Obstacles<'_> {
-    fn blocks(&self, collider: &Collider) -> bool {
+    fn blocks(&self, handle: ColliderHandle, collider: &Collider) -> bool {
         let entity = Tag::of(collider).entity;
         if collider.is_sensor()
             || !collider.is_enabled()
@@ -119,18 +119,19 @@ impl Obstacles<'_> {
             return false;
         }
         let characters = &self.simulation.characters;
-        if let Some(other) = characters.get(&entity).filter(|other| {
-            self.simulation.rapier.colliders[other.collider].user_data == collider.user_data
-        }) {
-            return other.controller.collides_with_characters
-                && characters[&self.entity].controller.collides_with_characters;
+        if let Some(other) = characters
+            .get(&entity)
+            .filter(|other| other.collider == handle)
+        {
+            return other.movement.collides_with_characters
+                && characters[&self.entity].movement.collides_with_characters;
         }
         let layer = LayerMask(collider.collision_groups().memberships.bits());
         self.layers.overlaps(layer)
     }
 
     fn ask<T>(&self, question: impl FnOnce(QueryPipeline) -> T) -> T {
-        let blocks = |_: ColliderHandle, collider: &Collider| self.blocks(collider);
+        let blocks = |handle, collider: &Collider| self.blocks(handle, collider);
         let filter = rapier3d_f64::prelude::QueryFilter::new().predicate(&blocks);
         question(self.simulation.rapier.query_pipeline_with_filter(filter))
     }
@@ -143,7 +144,7 @@ struct Bump {
     /// Horizontal, from the character into what it hit.
     direction: Vector,
     /// How far the character wanted to go into it, whatever is left of that way.
-    asked_m: Real,
+    wanted_m: Real,
     remaining_m: Real,
 }
 
@@ -151,7 +152,7 @@ impl Simulation {
     pub(crate) fn add_character(
         &mut self,
         entity: EntityId,
-        character: &CharacterController,
+        character: &CharacterMovement,
         layers: &Layers,
         (position, rotation): (WorldPosition, Quat),
         (velocity_mps, is_crouching): (Vec3, bool),
@@ -172,7 +173,7 @@ impl Simulation {
         let character = Character {
             body,
             collider,
-            controller: character.clone(),
+            movement: character.clone(),
             position,
             rotation,
             velocity_mps,
@@ -259,7 +260,7 @@ impl Simulation {
         let feet = character.feet();
         /// By how much, or a bumpy slope would count as a ditch.
         const FLATTER_TOGETHER: Real = 0.02;
-        let steepest = slope_limit_rad(&character.controller).cos();
+        let steepest = slope_limit_rad(&character.movement).cos();
         let mut best: Option<(Real, Ground)> = None;
         let mut normals = Vec::new();
         self.obstacles(entity, layers).ask(|bodies| {
@@ -270,7 +271,7 @@ impl Simulation {
                 let to_collider = place.inv_mul(collider.position());
                 let shape = collider.shape();
                 let dispatcher = rapier3d_f64::parry::query::DefaultQueryDispatcher;
-                let asked = PersistentQueryDispatcher::<(), ()>::contact_manifolds(
+                let checked = PersistentQueryDispatcher::<(), ()>::contact_manifolds(
                     &dispatcher,
                     &to_collider,
                     &capsule,
@@ -279,7 +280,7 @@ impl Simulation {
                     &mut manifolds,
                     &mut None,
                 );
-                if asked.is_err() {
+                if checked.is_err() {
                     continue;
                 }
                 for manifold in &manifolds {
@@ -351,17 +352,17 @@ impl Simulation {
             return false;
         }
         let character = &self.characters[&entity];
-        let controller = &character.controller;
+        let movement = &character.movement;
         let to_contact = ground.point - character.feet();
         let to_contact = Vector::new(to_contact.x, 0.0, to_contact.z);
-        if to_contact.length() <= controller.perch_radius_m.into()
+        if to_contact.length() <= movement.perch_radius_m.into()
             || vector(direction).dot(to_contact) > 0.0
         {
             return false;
         }
-        let radius = Real::from(controller.capsule_radius_m);
+        let radius = Real::from(movement.capsule_radius_m);
         let gap_over = |flatness: Real| radius * (1.0 / flatness - 1.0) + SLACK_M;
-        let flattest = slope_limit_rad(controller).cos();
+        let flattest = slope_limit_rad(movement).cos();
         let start = character.feet() + Vector::Y * radius;
         let ray = Ray::new(start, -Vector::Y);
         // On a slope the middle of the round foot hangs over the ground, on flat ground it does not.
@@ -390,7 +391,7 @@ impl Simulation {
 
     pub(crate) fn has_room_to_stand(&self, entity: EntityId, layers: &Layers) -> bool {
         let character = &self.characters[&entity];
-        let standing = capsule_of(&character.controller, false);
+        let standing = capsule_of(&character.movement, false);
         let place = Pose::from_translation(character.feet() + rise_of(&standing));
         let slimmer = Capsule::new_y(standing.half_height(), standing.radius - GAP_M);
         self.obstacles(entity, layers).ask(|bodies| {
@@ -408,8 +409,8 @@ impl Simulation {
         layers: &Layers,
     ) {
         let character = &self.characters[&entity];
-        let way = travel + character.pushed;
-        if way == Vector::ZERO {
+        let displacement = travel + character.pushed;
+        if displacement == Vector::ZERO {
             return;
         }
         let ground = ground.and_then(|ground| self.rapier.colliders[ground.collider].parent());
@@ -419,7 +420,7 @@ impl Simulation {
         };
         let moved = obstacles.ask(|bodies| {
             let slider = character.slider(bodies);
-            slider.slide(character.pose().translation, way, None, |_| ())
+            slider.slide(character.pose().translation, displacement, None, |_| ())
         });
         if let Some(character) = self.characters.get_mut(&entity) {
             character.pushed = Vector::ZERO;
@@ -436,10 +437,10 @@ impl Simulation {
         delta_sec: f32,
     ) {
         let character = &self.characters[&entity];
-        let controller = &character.controller;
+        let movement = &character.movement;
         let footing = (slide.has_support && !slide.leaves_ground).then(|| Footing {
-            step_up_m: controller.max_step_height_m.into(),
-            step_down_m: controller.stick_to_floor_step_down_m.into(),
+            step_up_m: movement.max_step_height_m.into(),
+            step_down_m: movement.stick_to_floor_step_down_m.into(),
         });
         let mut bumps: Vec<Bump> = Vec::new();
         let moved = self.obstacles(entity, layers).ask(|bodies| {
@@ -455,12 +456,12 @@ impl Simulation {
                         point: hit.point,
                         direction,
                         remaining_m,
-                        asked_m: slide.way_m.dot(direction),
+                        wanted_m: slide.displacement_m.dot(direction),
                     });
                 }
             };
             let start = character.pose().translation;
-            (character.slider(bodies)).slide(start, slide.way_m, footing, note)
+            (character.slider(bodies)).slide(start, slide.displacement_m, footing, note)
         });
         for bump in bumps {
             self.push(entity, &bump, delta_sec);
@@ -479,7 +480,7 @@ impl Simulation {
             other.pushed += bump.direction * bump.remaining_m;
             return;
         }
-        let controller = &self.characters[&entity].controller;
+        let movement = &self.characters[&entity].movement;
         let body = hit
             .parent()
             .and_then(|body| self.rapier.bodies.get_mut(body));
@@ -488,10 +489,10 @@ impl Simulation {
         };
         let delta_sec = Real::from(delta_sec);
         let speed_into =
-            bump.asked_m / delta_sec - body.velocity_at_point(bump.point).dot(bump.direction);
-        let own_mass = Real::from(controller.character_mass_kg);
+            bump.wanted_m / delta_sec - body.velocity_at_point(bump.point).dot(bump.direction);
+        let own_mass = Real::from(movement.character_mass_kg);
         let shared_mass = body.mass() * own_mass / (body.mass() + own_mass);
-        let strongest = Real::from(controller.max_push_strength_n) * delta_sec;
+        let strongest = Real::from(movement.max_push_strength_n) * delta_sec;
         let impulse = (speed_into * shared_mass).clamp(0.0, strongest);
         if impulse > 0.0 {
             body.apply_impulse_at_point(bump.direction * impulse, bump.point, true);

@@ -1,7 +1,7 @@
 use plana_core::json::Json;
 use plana_core::reflect::Reflect;
 use plana_core::string_id::StringId;
-use plana_physics::character::{CharacterController, CharacterMoveInput};
+use plana_physics::character::{CharacterMoveInput, CharacterMovement};
 use plana_physics::components::{Collider, CollisionMessage, RigidBody};
 use plana_physics::layers::LayerMask;
 use plana_physics::ragdoll::{Ragdoll, RagdollRuntime, RagdollState};
@@ -18,7 +18,7 @@ fn defaults_are_the_ones_of_the_scenes() {
     let collider = Collider::default();
     assert_eq!(collider.layer, StringId::new("default"));
     assert_eq!(collider.override_friction, -1.0);
-    let character = CharacterController::default();
+    let character = CharacterMovement::default();
     assert_eq!(character.max_step_height_m, 0.42);
     assert_eq!(CharacterMoveInput::default().move_speed_mps, 1.6);
     assert_eq!(Ragdoll::default().total_mass_kg, 75.0);

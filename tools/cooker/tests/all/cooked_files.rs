@@ -57,7 +57,7 @@ fn a_cook_removes_the_cooked_files_that_the_manifest_has_not_listed_for_an_hour(
     assert!(file_of(&cooked, 1).exists());
 
     let unfinished_name = cooked_file_name(cooked_file(1).hash) + ".tmp.42.0";
-    let [unfinished, by_hand, stamps] = [&unfinished_name, "by_hand.passet", "source_stamps.json"]
+    let [unfinished, by_hand, record] = [&unfinished_name, "by_hand.passet", "cooked_sources.json"]
         .map(|name| {
             let path = cooked.join(name);
             fs::write(&path, "{}").unwrap();
@@ -74,7 +74,7 @@ fn a_cook_removes_the_cooked_files_that_the_manifest_has_not_listed_for_an_hour(
     assert!(!unfinished.exists());
     assert!(file_of(&cooked, 2).exists());
     assert!(by_hand.exists());
-    assert!(stamps.exists());
+    assert!(record.exists());
     assert_eq!(folder.manifest()["Assets"].members().len(), 1);
 }
 

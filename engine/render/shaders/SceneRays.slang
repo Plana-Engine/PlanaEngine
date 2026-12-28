@@ -1,20 +1,4 @@
 // Traces the ray scene. The mask of a ray is made of the RayMask values of the meshes it can hit.
-static const uint StaticVertexWords = 12u;
-
-uint LoadVertexWord(GpuSceneGlobals Globals, uint Vertex, uint Word) {
-    const uint Index = Vertex * StaticVertexWords + Word;
-    return Rays.Vertices[Index];
-}
-
-float3 LoadVertexFloat3(GpuSceneGlobals Globals, uint Vertex, uint Word) {
-    return asfloat(uint3(LoadVertexWord(Globals, Vertex, Word), LoadVertexWord(Globals, Vertex, Word + 1u),
-                         LoadVertexWord(Globals, Vertex, Word + 2u)));
-}
-
-float2 LoadVertexUv(GpuSceneGlobals Globals, uint Vertex) {
-    return asfloat(uint2(LoadVertexWord(Globals, Vertex, 10u), LoadVertexWord(Globals, Vertex, 11u)));
-}
-
 uint LoadIndex(GpuSceneGlobals Globals, uint Index) {
     return Rays.Indices[Index];
 }
@@ -39,9 +23,9 @@ HitCorners FindHitCorners(GpuSceneGlobals Globals, GpuInstanceData Instance, uin
 }
 
 float2 HitUv(GpuSceneGlobals Globals, HitCorners Corners) {
-    return LoadVertexUv(Globals, Corners.Vertices.x) * Corners.Weights.x +
-           LoadVertexUv(Globals, Corners.Vertices.y) * Corners.Weights.y +
-           LoadVertexUv(Globals, Corners.Vertices.z) * Corners.Weights.z;
+    return Rays.Vertices[Corners.Vertices.x].GetUv0() * Corners.Weights.x +
+           Rays.Vertices[Corners.Vertices.y].GetUv0() * Corners.Weights.y +
+           Rays.Vertices[Corners.Vertices.z].GetUv0() * Corners.Weights.z;
 }
 
 float4 LoadVertexColor(GpuSceneGlobals Globals, uint ExtraVertex) {

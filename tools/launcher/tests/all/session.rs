@@ -528,6 +528,27 @@ fn a_check_replaces_an_older_launcher() {
 }
 
 #[test]
+fn a_game_that_an_older_launcher_installed_opens() {
+    let mut engine = Engine::new();
+    engine.add_levels();
+    let latest = engine.offer().latest.clone();
+    for product in &mut engine.offer().latest.products {
+        product.game = None; // Older launchers do not know this field.
+    }
+    engine.get("ui");
+    engine.offer().latest = latest.clone();
+
+    engine.check();
+    let state = engine.state();
+    assert_eq!(state.phase, LauncherPhase::Ready);
+    let installed = state.installed.unwrap();
+    assert_eq!(installed.products, latest.products);
+    assert!(installed.find_pack("ui").is_some());
+    assert!(installed.find_pack("toon").is_none());
+    assert_eq!(engine.file("games/ui.json").as_deref(), Some("ui"));
+}
+
+#[test]
 fn a_launcher_refuses_a_release_older_than_itself_or_the_installed_engine() {
     let mut engine = Engine::new();
     let offer_version =

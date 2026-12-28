@@ -259,9 +259,9 @@ pub fn add_sequences(
     world.set_service(SequenceService::new(files, assets));
     systems
         .add_with(&RUNTIME_WRITE, SystemStage::Input, play_sequences)
-        .after("runtime.mix_sounds")
-        .after("gameplay.end_player_joins")
-        .after("runtime.record_tick_start_places")
+        .after(crate::sounds::mix_sounds)
+        .after(plana_gameplay::player_spawn::end_player_joins)
+        .after(crate::interpolation::record_tick_start_places)
         .in_pause(WhilePaused::RunsInAnyPause);
 }
 

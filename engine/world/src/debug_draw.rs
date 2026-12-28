@@ -34,7 +34,7 @@ pub struct DebugDrawParams {
     /// feet and foot IK targets
     #[field(view_option)]
     pub locomotion: bool,
-    /// Each PlayerStart as the capsule of a character starting there (the default CharacterController size) and an
+    /// Each PlayerStart as the capsule of a character starting there (the default CharacterMovement size) and an
     /// arrow toward its facing
     #[field(view_option)]
     pub player_starts: bool,

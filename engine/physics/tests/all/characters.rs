@@ -6,7 +6,7 @@ use plana_core::angle::Radians;
 use plana_core::json::Json;
 use plana_core::math::{Vec2, Vec3, yaw_forward, yaw_rad_of};
 use plana_physics::character::{
-    CharacterController, CharacterControllerRuntime, CharacterExternalControl, CharacterMoveInput,
+    CharacterExternalControl, CharacterMoveInput, CharacterMovement, CharacterMovementRuntime,
     CharacterMovementState,
 };
 use plana_physics::physics_world::PhysicsWorld;
@@ -36,9 +36,9 @@ impl Walk {
     pub fn step(&mut self, ticks: usize) {
         self.stage.step(ticks);
     }
-    pub fn controller(&mut self) -> &mut CharacterController {
-        let controller = (self.stage.world).get_mut::<CharacterController>(self.walker);
-        controller.unwrap()
+    pub fn movement(&mut self) -> &mut CharacterMovement {
+        let movement = (self.stage.world).get_mut::<CharacterMovement>(self.walker);
+        movement.unwrap()
     }
     pub fn input(&mut self) -> &mut CharacterMoveInput {
         let input = self.stage.world.get_mut::<CharacterMoveInput>(self.walker);
@@ -49,7 +49,7 @@ impl Walk {
         input.move_input = Vec2::new(x, y);
         input.move_speed_mps = speed_mps;
     }
-    pub fn run(&self) -> &CharacterControllerRuntime {
+    pub fn run(&self) -> &CharacterMovementRuntime {
         self.stage.world.expect(self.walker)
     }
     pub fn height_m(&self) -> f64 {
@@ -126,8 +126,8 @@ fn a_jump_and_a_launch_rise_along_the_same_arc_at_every_tick_rate() {
         for is_launch in [false, true] {
             let mut walk = Walk::new();
             walk.stage.ticks_per_sec = ticks_per_sec as f32;
-            walk.controller().jump_velocity_mps = 5.0;
-            walk.controller().gravity_scale = 1.0;
+            walk.movement().jump_velocity_mps = 5.0;
+            walk.movement().gravity_scale = 1.0;
             walk.step(ticks_per_sec);
             assert!(walk.run().is_grounded);
             let ground = walk.height_m();
@@ -147,7 +147,7 @@ fn a_jump_and_a_launch_rise_along_the_same_arc_at_every_tick_rate() {
 }
 
 #[test]
-fn input_and_external_control_need_a_controller() {
+fn input_and_external_control_need_a_character_movement() {
     let mut walk = Walk::new();
     for name in ["CharacterMoveInput", "CharacterExternalControl"] {
         let components = format!(r#"{{"Transform": {{}}, "{name}": {{}}}}"#);
@@ -155,7 +155,7 @@ fn input_and_external_control_need_a_controller() {
         let checked = (walk.stage.world).check_rules_after(None, &components, &[]);
         let error = checked.unwrap_err().message;
         assert!(
-            error.contains(&format!("{name} needs CharacterController")),
+            error.contains(&format!("{name} needs CharacterMovement")),
             "{error}"
         );
     }
@@ -197,7 +197,7 @@ fn a_character_faces_where_it_goes_and_right_of_that_is_right() {
     walk.walk(0.0, 1.0, 1.6);
     walk.step(120);
     walk.walk(0.0, -1.0, 1.6);
-    let fastest = walk.controller().turn_speed_deg_per_sec.to_radians() / 60.0;
+    let fastest = walk.movement().turn_speed_deg_per_sec.to_radians() / 60.0;
     for _ in 0..120 {
         let before = walk.forward();
         walk.step(1);
@@ -210,8 +210,8 @@ fn a_character_faces_where_it_goes_and_right_of_that_is_right() {
 fn a_character_faces_the_asked_yaw_while_it_walks_another_way() {
     for (faces_first, blend) in [(false, 0.0), (true, 0.0), (false, 1.0), (true, 1.0)] {
         let mut walk = Walk::new();
-        walk.controller().face_before_accelerating = faces_first;
-        walk.controller().turn_follows_animation_blend = blend;
+        walk.movement().face_before_accelerating = faces_first;
+        walk.movement().turn_follows_animation_blend = blend;
         walk.walk(0.0, 1.0, 2.0);
         for facing in [FRAC_PI_2, -FRAC_PI_2, PI] {
             walk.input().facing_yaw_rad = Some(Radians(facing));
@@ -225,7 +225,7 @@ fn a_character_faces_the_asked_yaw_while_it_walks_another_way() {
             assert_near(walk.run().velocity_mps.x.into(), 0.0, 0.05);
         }
         walk.input().facing_yaw_rad = None;
-        walk.controller().turn_follows_animation_blend = 0.0;
+        walk.movement().turn_follows_animation_blend = 0.0;
         walk.step(120);
         assert!(walk.yaw_rad().abs() < 0.02);
     }
@@ -234,7 +234,7 @@ fn a_character_faces_the_asked_yaw_while_it_walks_another_way() {
 #[test]
 fn a_standing_character_turns_to_the_asked_yaw_at_its_turn_speed() {
     let mut walk = Walk::new();
-    walk.controller().turn_speed_deg_per_sec = 180.0;
+    walk.movement().turn_speed_deg_per_sec = 180.0;
     walk.step(30);
     walk.input().facing_yaw_rad = Some(Radians(FRAC_PI_2));
     walk.step(10);
@@ -248,8 +248,8 @@ fn a_standing_character_turns_to_the_asked_yaw_at_its_turn_speed() {
 fn the_facing_response_quickens_only_a_character_asked_to_face_somewhere() {
     let speed_after = |is_facing: bool, scale: f32| {
         let mut walk = Walk::new();
-        walk.controller().ground_acceleration_mps2 = 4.0;
-        walk.controller().facing_response_scale = scale;
+        walk.movement().ground_acceleration_mps2 = 4.0;
+        walk.movement().facing_response_scale = scale;
         walk.step(30);
         walk.input().facing_yaw_rad = is_facing.then_some(Radians(0.0));
         walk.walk(0.0, 1.0, 3.0);
@@ -266,10 +266,10 @@ fn the_facing_response_quickens_only_a_character_asked_to_face_somewhere() {
 fn turn_friction_swings_the_velocity_around_without_losing_speed() {
     let slowest_turn = |friction: f32| {
         let mut walk = Walk::new();
-        let controller = walk.controller();
-        controller.ground_acceleration_mps2 = 4.0;
-        controller.ground_deceleration_mps2 = 4.0;
-        controller.ground_turn_friction_per_sec = friction;
+        let movement = walk.movement();
+        movement.ground_acceleration_mps2 = 4.0;
+        movement.ground_deceleration_mps2 = 4.0;
+        movement.ground_turn_friction_per_sec = friction;
         walk.walk(0.0, 1.0, 1.5);
         walk.step(120);
         walk.walk(1.0, 0.0, 1.5);
@@ -287,7 +287,7 @@ fn turn_friction_swings_the_velocity_around_without_losing_speed() {
 fn the_facing_follows_the_turn_of_the_animation_as_far_as_the_blend_says() {
     let turn_after_ten_ticks = |blend: f32, animation_deg: f32| {
         let mut walk = Walk::new();
-        walk.controller().turn_follows_animation_blend = blend;
+        walk.movement().turn_follows_animation_blend = blend;
         walk.walk(0.0, 1.0, 1.6);
         for _ in 0..60 {
             walk.animate_turn(0.0);
@@ -317,7 +317,7 @@ fn the_facing_follows_the_turn_of_the_animation_as_far_as_the_blend_says() {
 #[test]
 fn a_jump_with_a_takeoff_delay_leaves_the_ground_after_the_push_off() {
     let mut walk = Walk::new();
-    walk.controller().jump_takeoff_delay_sec = 0.13;
+    walk.movement().jump_takeoff_delay_sec = 0.13;
     walk.step(20);
     walk.jump();
     for tick in 1..=7 {
@@ -336,7 +336,7 @@ fn a_jump_with_a_takeoff_delay_leaves_the_ground_after_the_push_off() {
 #[test]
 fn a_jump_asked_for_before_external_control_does_not_go_off_after_it() {
     let mut walk = Walk::new();
-    walk.controller().jump_takeoff_delay_sec = 0.13;
+    walk.movement().jump_takeoff_delay_sec = 0.13;
     walk.step(20);
     walk.jump();
     walk.step(2);
@@ -377,7 +377,7 @@ fn a_buffered_jump_goes_off_after_every_body_was_made_again() {
 fn the_default_capsule_is_a_little_taller_than_the_standard_mannequin() {
     // A test of the cooker holds the mannequin to this height.
     const MANNEQUIN_M: f32 = 1.75;
-    let character = CharacterController::default();
+    let character = CharacterMovement::default();
     let capsule_m = 2.0 * (character.capsule_radius_m + character.standing_cylinder_half_height_m);
     let taller_m = capsule_m - MANNEQUIN_M;
     assert!((0.02..=0.13).contains(&taller_m), "{taller_m}");
@@ -436,8 +436,8 @@ fn a_falling_character_can_be_launched_back_up() {
 fn no_jump_is_left_over_after_a_launch() {
     for delay in [0.0, 0.1] {
         let mut walk = Walk::new();
-        walk.controller().jump_takeoff_delay_sec = delay;
-        walk.controller().coyote_time_sec = 0.2;
+        walk.movement().jump_takeoff_delay_sec = delay;
+        walk.movement().coyote_time_sec = 0.2;
         walk.step(30);
         walk.jump();
         if delay > 0.0 {
@@ -460,7 +460,7 @@ fn no_jump_is_left_over_after_a_launch() {
 #[test]
 fn root_motion_moves_a_launched_character_again_only_after_it_lands() {
     let mut walk = Walk::new();
-    walk.controller().air_control_acceleration_mps2 = 0.0;
+    walk.movement().air_control_acceleration_mps2 = 0.0;
     walk.step(30);
     let root_motion = [0.0, 0.0, -1.0];
     walk.launch([4.0, 3.0, 0.0], false);
@@ -513,14 +513,14 @@ fn a_launch_is_lost_while_physics_does_not_move_the_character() {
         walk.step(30);
         let ground = walk.height_m();
         if is_disabled {
-            walk.controller().enabled = false;
+            walk.movement().enabled = false;
         } else {
             (walk.stage.world).insert(walk.walker, CharacterExternalControl {});
         }
         walk.launch([3.0, 6.0, 0.0], false);
         walk.step(3);
         if is_disabled {
-            walk.controller().enabled = true;
+            walk.movement().enabled = true;
         } else {
             (walk.stage.world).remove::<CharacterExternalControl>(walk.walker);
         }

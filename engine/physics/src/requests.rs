@@ -6,7 +6,7 @@ use plana_world::world::Request;
 /// Starts a character jump
 #[derive(Clone, Debug, Reflect)]
 pub struct CharacterJumpRequest {
-    /// Entity with a CharacterController
+    /// Entity with a CharacterMovement
     pub target: EntityRef,
 }
 impl Request for CharacterJumpRequest {}
@@ -15,7 +15,7 @@ impl Request for CharacterJumpRequest {}
 /// wins; a ragdoll, an externally controlled and a disabled character ignore it
 #[derive(Clone, Debug, Reflect)]
 pub struct CharacterLaunchRequest {
-    /// Entity with a CharacterController
+    /// Entity with a CharacterMovement
     pub target: EntityRef,
     /// World velocity the character gets; its old velocity is gone. Root motion does not move it until it lands;
     /// without an upward part it stays on the ground, where braking or root motion stops the push

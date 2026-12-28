@@ -88,7 +88,7 @@ use crate::sounds::add_sounds;
 pub use self::capture::CAPTURE_VERSION;
 pub use self::content_check::{ContentCheck, ContentProblem};
 pub use self::frame::{FrameEnd, FrameStats, StartedFrame};
-pub use self::frame_times::{FrameTimes, RepeatedTime, TimedFrame};
+pub use self::frame_times::{FrameTimes, RepeatedTime, TimedFrame, megabytes};
 pub(crate) use self::graphics::find_shader_compiler_of;
 pub use self::graphics::{FrameRecording, PictureSink, TOOL_LETTERS, UiImages};
 pub use self::input::InputOwner;
@@ -174,6 +174,8 @@ pub struct Runtime {
     viewer_places: ViewerPlaces,
     graphics: Option<Graphics>,
     frame_recording: Option<RunningRecording>,
+    /// How many frames were played that nobody asked a picture of.
+    skipped_pictures: u64,
     /// How many settled pictures were taken.
     captures: u64,
     game_quits: bool,
@@ -195,6 +197,7 @@ impl Runtime {
             .inspect_err(|error| error!("Runtime did not start: {}", error.message))
     }
 
+    #[expect(clippy::too_many_lines)]
     fn start(mut config: RuntimeConfig, game: Option<Box<dyn Game>>) -> Result<Self> {
         config.check()?;
         match &game {
@@ -262,6 +265,7 @@ impl Runtime {
             viewer_places: ViewerPlaces::default(),
             graphics,
             frame_recording: None,
+            skipped_pictures: 0,
             captures: 0,
             game_quits: false,
             multiplayer: None,

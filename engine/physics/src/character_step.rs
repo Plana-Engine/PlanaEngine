@@ -15,7 +15,7 @@ use rapier3d_f64::prelude::Vector;
 
 use crate::bodies::Simulation;
 use crate::character::{
-    CharacterController, CharacterControllerRuntime, CharacterExternalControl, CharacterMoveInput,
+    CharacterExternalControl, CharacterMoveInput, CharacterMovement, CharacterMovementRuntime,
     CharacterMovementState, ground_move_limits_of,
 };
 use crate::components::PhysicsKey;
@@ -33,15 +33,15 @@ use crate::walker::Slide;
 
 #[derive(SystemParam)]
 #[system_param(key = PhysicsKey)]
-pub(crate) struct Characters<'w> {
+pub struct Characters<'w> {
     steering: Steering<'w>,
     surfaces: Res<'w, SurfaceMaterialsParams>,
-    controllers: Query<'w, &'static CharacterController>,
+    movements: Query<'w, &'static CharacterMovement>,
     inputs: Query<'w, &'static CharacterMoveInput>,
     held: Query<'w, &'static CharacterExternalControl>,
     ragdolls: Query<'w, &'static RagdollRuntime>,
     transforms: Query<'w, &'static Transform>,
-    runtimes: Query<'w, &'static mut CharacterControllerRuntime>,
+    runtimes: Query<'w, &'static mut CharacterMovementRuntime>,
     requests: CharacterRequests<'w>,
 }
 
@@ -55,43 +55,43 @@ struct CharacterRequests<'w> {
 }
 
 #[derive(Default)]
-struct Asked {
+struct Requests {
     jumps: BTreeSet<EntityId>,
     launches: BTreeMap<EntityId, CharacterLaunchRequest>,
-    /// The way and the turn.
+    /// The displacement and the turn.
     root_motions: BTreeMap<EntityId, (Vec3, f32)>,
     turns_rad: BTreeMap<EntityId, f32>,
 }
 
 impl CharacterRequests<'_> {
-    fn take(&mut self, entities: &Entities) -> Asked {
-        let mut asked = Asked::default();
+    fn take(&mut self, entities: &Entities) -> Requests {
+        let mut requests = Requests::default();
         for jump in self.jumps.take() {
-            asked.jumps.extend(entities.resolve(&jump.target));
+            requests.jumps.extend(entities.resolve(&jump.target));
         }
         for launch in self.launches.take() {
             if let Some(entity) = entities.resolve(&launch.target) {
-                asked.launches.insert(entity, launch);
+                requests.launches.insert(entity, launch);
             }
         }
         for motion in self.root_motions.take() {
             if let Some(entity) = entities.resolve(&motion.target) {
-                let (way, turn_rad) = asked.root_motions.entry(entity).or_default();
-                *way += motion.world_delta_m;
+                let (displacement_m, turn_rad) = requests.root_motions.entry(entity).or_default();
+                *displacement_m += motion.world_delta_m;
                 *turn_rad += motion.yaw_delta_rad;
             }
         }
         for turn in self.turns.take() {
             if let Some(entity) = entities.resolve(&turn.target) {
-                *asked.turns_rad.entry(entity).or_default() += turn.yaw_delta_rad;
+                *requests.turns_rad.entry(entity).or_default() += turn.yaw_delta_rad;
             }
         }
-        asked
+        requests
     }
 }
 
 /// A ragdoll or another system can move the entity instead; the character then has no collision of its own.
-pub(crate) fn controller_moves(is_held: bool, runtime: &CharacterControllerRuntime) -> bool {
+pub(crate) fn physics_moves(is_held: bool, runtime: &CharacterMovementRuntime) -> bool {
     use CharacterMovementState::{ExternalControl, Ragdoll};
     !is_held && !matches!(runtime.state, ExternalControl | Ragdoll)
 }
@@ -104,13 +104,39 @@ struct Support {
     is_touching: bool,
 }
 
+/// What the character stands on at the start of a tick.
+struct Footing {
+    support: Option<Support>,
+    /// Where feet push off and gravity rests.
+    touched: Option<SurfaceType>,
+    /// Zero without touch.
+    ground_mps: Vec3,
+}
+
+/// What a character is told to do in one tick.
+struct Intent<'a> {
+    input: &'a CharacterMoveInput,
+    direction: Vec3,
+    input_share: f32,
+    launch: Option<&'a CharacterLaunchRequest>,
+    /// The displacement and the turn.
+    root_motion: Option<(Vec3, f32)>,
+    animation_turn_rad: Option<f32>,
+}
+
+/// The velocity with which a character starts its move.
+struct Departure {
+    velocity_mps: Vec3,
+    leaves_ground: bool,
+}
+
 /// One character in one tick.
 struct Mover<'a> {
     simulation: &'a mut Simulation,
     layers: &'a Layers,
     surfaces: &'a SurfaceMaterialsParams,
     entity: EntityId,
-    controller: CharacterController,
+    movement: CharacterMovement,
     delta_sec: f32,
 }
 
@@ -122,7 +148,7 @@ impl PhysicsWorld {
         mut world: Characters,
         delta_sec: f32,
     ) {
-        let asked = world.requests.take(entities);
+        let requests = world.requests.take(entities);
         let every: Vec<EntityId> = self.simulation.characters.keys().copied().collect();
         for entity in every {
             let Some(runtime) = world.runtimes.get_mut(entity) else {
@@ -134,7 +160,7 @@ impl PhysicsWorld {
             if runtime.state == CharacterMovementState::RecoveringFromRagdoll && !gets_up {
                 runtime.state = CharacterMovementState::Grounded;
             }
-            let Some(controller) = world.controllers.get(entity).filter(|it| it.enabled) else {
+            let Some(movement) = world.movements.get(entity).filter(|it| it.enabled) else {
                 continue;
             };
             let Some(transform) = world.transforms.get(entity) else {
@@ -146,11 +172,11 @@ impl PhysicsWorld {
                 layers: &self.layers,
                 surfaces: &world.surfaces,
                 entity,
-                controller: controller.clone(),
+                movement: movement.clone(),
                 delta_sec,
             };
             if world.steering.is_elsewhere(entity) {
-                let is_moved = controller_moves(is_held, runtime);
+                let is_moved = physics_moves(is_held, runtime);
                 mover.follow_remote(runtime, transform, is_moved, entities.is_host());
                 continue;
             }
@@ -172,14 +198,14 @@ impl PhysicsWorld {
             let place = (known.position, known.rotation);
             warn_if_moved_by_others(&mut self.warned_moved_by_others, entity, transform, place);
             let input = world.inputs.get(entity).cloned().unwrap_or_default();
-            mover.advance(runtime, &input, &asked);
+            mover.advance(runtime, &input, &requests);
         }
     }
 }
 
 impl Mover<'_> {
     fn gravity_mps2(&self) -> f32 {
-        GRAVITY_MPS2 * self.controller.gravity_scale
+        GRAVITY_MPS2 * self.movement.gravity_scale
     }
 
     fn snap_to(&mut self, transform: &Transform, velocity_mps: Vec3) {
@@ -187,17 +213,18 @@ impl Mover<'_> {
             character.position = transform.position;
             character.rotation = transform.rotation.normalize();
             character.velocity_mps = velocity_mps;
+            character.pushed = Vector::ZERO;
         });
     }
 
-    fn park(&mut self, runtime: &mut CharacterControllerRuntime, transform: &Transform) {
+    fn park(&mut self, runtime: &mut CharacterMovementRuntime, transform: &Transform) {
         // Only what is named here outlives the parking: timers, contacts and blocked velocity belong to the walk it left.
-        *runtime = CharacterControllerRuntime {
+        *runtime = CharacterMovementRuntime {
             state: runtime.state,
             velocity_mps: runtime.velocity_mps,
             ground_travel_m: runtime.ground_travel_m,
             using_crouch_shape: runtime.using_crouch_shape,
-            ..CharacterControllerRuntime::default()
+            ..CharacterMovementRuntime::default()
         };
         (self.simulation).edit_character(self.entity, |character| character.is_present = false);
         self.snap_to(transform, runtime.velocity_mps);
@@ -207,7 +234,7 @@ impl Mover<'_> {
     /// where this machine decides how things move.
     fn follow_remote(
         &mut self,
-        runtime: &CharacterControllerRuntime,
+        runtime: &CharacterMovementRuntime,
         transform: &Transform,
         is_moved: bool,
         is_host: bool,
@@ -219,9 +246,9 @@ impl Mover<'_> {
         });
         self.snap_to(transform, runtime.velocity_mps);
         if is_moved && is_host && runtime.blocked_velocity_mps.length() > PRESSING_MPS {
-            let asked = runtime.velocity_mps + runtime.blocked_velocity_mps;
+            let wanted_mps = runtime.velocity_mps + runtime.blocked_velocity_mps;
             let slide = Slide {
-                way_m: vector(asked * self.delta_sec),
+                displacement_m: vector(wanted_mps * self.delta_sec),
                 has_support: runtime.is_grounded,
                 leaves_ground: false,
             };
@@ -254,7 +281,7 @@ impl Mover<'_> {
                 is_touching: true,
             });
         }
-        let step_down_m = self.controller.stick_to_floor_step_down_m.into();
+        let step_down_m = self.movement.stick_to_floor_step_down_m.into();
         let slides_down = ground.is_some_and(|ground| ground.is_steep);
         surface_before
             .filter(|_| !slides_down)
@@ -267,16 +294,68 @@ impl Mover<'_> {
 
     fn advance(
         &mut self,
-        runtime: &mut CharacterControllerRuntime,
+        runtime: &mut CharacterMovementRuntime,
         input: &CharacterMoveInput,
-        asked: &Asked,
+        requests: &Requests,
     ) {
-        let (entity, layers, delta_sec) = (self.entity, self.layers, self.delta_sec);
+        let entity = self.entity;
         let gets_up = runtime.state == CharacterMovementState::RecoveringFromRagdoll;
         let (direction, input_share) = resolve_input(input, gets_up);
+        let intent = Intent {
+            input,
+            direction,
+            input_share,
+            launch: requests.launches.get(&entity),
+            root_motion: requests.root_motions.get(&entity).copied(),
+            animation_turn_rad: requests.turns_rad.get(&entity).copied(),
+        };
         (self.simulation).edit_character(entity, |character| character.is_present = true);
         let start = self.simulation.characters[&entity].position;
 
+        let footing = self.ride_ground(runtime, direction);
+        let has_support = footing.support.is_some();
+        runtime.coyote_remaining_sec = if has_support {
+            self.movement.coyote_time_sec
+        } else {
+            (runtime.coyote_remaining_sec - self.delta_sec).max(0.0)
+        };
+        let is_pressed = requests.jumps.contains(&entity) && !gets_up;
+        let wants_jump = self.update_jump_timers(runtime, is_pressed, has_support);
+        self.update_crouch(runtime, input.crouch && has_support);
+        if let Some((_, turn_rad)) = intent.root_motion {
+            self.turn_by(turn_rad);
+        }
+
+        let departure = self.choose_velocity(runtime, &intent, &footing, wants_jump);
+        if departure.leaves_ground {
+            runtime.jump_buffer_remaining_sec = 0.0;
+            runtime.coyote_remaining_sec = 0.0;
+            runtime.jump_takeoff_remaining_sec = 0.0;
+        }
+        let slide = Slide {
+            displacement_m: vector((departure.velocity_mps - footing.ground_mps) * self.delta_sec),
+            has_support,
+            leaves_ground: departure.leaves_ground,
+        };
+        self.set_velocity(departure.velocity_mps);
+        (self.simulation).slide_character(entity, &slide, self.layers, self.delta_sec);
+        if intent.root_motion.is_none()
+            && let Some(facing) = wanted_facing(input, direction, input_share, gets_up)
+        {
+            self.turn_toward(facing, intent.animation_turn_rad);
+        }
+
+        let end = self.simulation.characters[&entity].position;
+        let moved_mps = end.offset_from(start).as_vec3() * (1.0 / self.delta_sec);
+        let result = self.settle(&departure, moved_mps, footing.support, direction);
+        store_results(runtime, &result);
+        runtime.is_launched =
+            (intent.launch.is_some() || runtime.is_launched) && !runtime.is_grounded;
+    }
+
+    /// Finds the ground under the character and moves the character along with it.
+    fn ride_ground(&mut self, runtime: &CharacterMovementRuntime, direction: Vec3) -> Footing {
+        let (entity, layers, delta_sec) = (self.entity, self.layers, self.delta_sec);
         let ground = (self.simulation).find_ground(entity, runtime.is_grounded, layers);
         let travel = (ground.as_ref()).map_or(Vector::ZERO, |ground| {
             self.simulation.travel_of(ground, delta_sec)
@@ -286,103 +365,84 @@ impl Mover<'_> {
         let support = self.find_support(ground.as_ref(), carrying_mps, surface_before, direction);
         let touched = support.filter(|support| support.is_touching);
         let carrier = ground.as_ref().filter(|_| touched.is_some());
-        let travel = if carrier.is_some() {
-            travel
+        let (travel, ground_mps) = if carrier.is_some() {
+            (travel, carrying_mps)
         } else {
-            Vector::ZERO
+            (Vector::ZERO, Vec3::ZERO)
         };
         (self.simulation).carry_character(entity, carrier, travel, layers);
-
-        runtime.coyote_remaining_sec = if support.is_some() {
-            self.controller.coyote_time_sec
-        } else {
-            (runtime.coyote_remaining_sec - delta_sec).max(0.0)
-        };
-        let is_pressed = asked.jumps.contains(&entity) && !gets_up;
-        let wants_jump = self.update_jump_timers(runtime, is_pressed, support.is_some());
-        self.update_crouch(runtime, input.crouch && support.is_some());
-
-        let animation_turn_rad = asked.turns_rad.get(&entity).copied();
-        let root_motion = asked.root_motions.get(&entity);
-        if let Some((_, turn_rad)) = root_motion {
-            self.turn_by(*turn_rad);
+        Footing {
+            support,
+            touched: touched.map(|support| support.surface),
+            ground_mps,
         }
-        let previous = self.simulation.characters[&entity].velocity_mps;
-        // Feet push off and gravity rests only where they touch.
-        let ground_mps = if touched.is_some() {
-            carrying_mps
-        } else {
-            Vec3::ZERO
-        };
-        let horizontal = match root_motion {
-            Some((way, _)) if !runtime.is_launched => *way * (1.0 / delta_sec),
-            _ => self.accelerate(
-                input,
-                (direction, input_share),
-                animation_turn_rad,
-                touched.map(|support| support.surface),
-                previous - ground_mps,
-            ),
+    }
+
+    fn choose_velocity(
+        &self,
+        runtime: &CharacterMovementRuntime,
+        intent: &Intent,
+        footing: &Footing,
+        wants_jump: bool,
+    ) -> Departure {
+        let ground_mps = footing.ground_mps;
+        let previous = self.simulation.characters[&self.entity].velocity_mps;
+        let horizontal = match intent.root_motion {
+            Some((displacement_m, _)) if !runtime.is_launched => {
+                displacement_m * (1.0 / self.delta_sec)
+            }
+            _ => self.accelerate(intent, footing.touched, previous - ground_mps),
         };
 
         let gravity_mps2 = self.gravity_mps2();
         // Half a tick of gravity: the character then flies the same arc at every tick rate.
-        let take_off = |rise_mps: f32| rise_mps + 0.5 * gravity_mps2 * delta_sec;
-        let launch = asked.launches.get(&entity);
-        let can_jump = support.is_some() || runtime.coyote_remaining_sec > 0.0;
-        let jumps = launch.is_none() && wants_jump && can_jump && !runtime.using_crouch_shape;
+        let take_off = |rise_mps: f32| rise_mps + 0.5 * gravity_mps2 * self.delta_sec;
+        let can_jump = footing.support.is_some() || runtime.coyote_remaining_sec > 0.0;
+        let jumps =
+            intent.launch.is_none() && wants_jump && can_jump && !runtime.using_crouch_shape;
         let mut velocity = Vec3::new(
             ground_mps.x + horizontal.x,
             0.0,
             ground_mps.z + horizontal.z,
         );
-        if let Some(launch) = launch {
+        if let Some(launch) = intent.launch {
             velocity = launch.velocity_mps;
             if launch.keep_horizontal {
                 velocity += Vec3::new(previous.x, 0.0, previous.z);
             }
             velocity.y = take_off(velocity.y);
         } else if jumps {
-            velocity.y = take_off(ground_mps.y + self.controller.jump_velocity_mps);
-        } else if touched.is_some() {
+            velocity.y = take_off(ground_mps.y + self.movement.jump_velocity_mps);
+        } else if footing.touched.is_some() {
             velocity.y = ground_mps.y;
         } else {
-            velocity.y = previous.y + gravity_mps2 * delta_sec;
+            velocity.y = previous.y + gravity_mps2 * self.delta_sec;
         }
-        let leaves_ground = jumps || (launch.is_some() && velocity.y > ground_mps.y);
-        if leaves_ground {
-            runtime.jump_buffer_remaining_sec = 0.0;
-            runtime.coyote_remaining_sec = 0.0;
-            runtime.jump_takeoff_remaining_sec = 0.0;
+        Departure {
+            velocity_mps: velocity,
+            leaves_ground: jumps || (intent.launch.is_some() && velocity.y > ground_mps.y),
         }
+    }
 
-        let slide = Slide {
-            way_m: vector((velocity - ground_mps) * delta_sec),
-            has_support: support.is_some(),
-            leaves_ground,
-        };
-        if let Some(character) = self.simulation.characters.get_mut(&entity) {
-            character.velocity_mps = velocity;
-        }
-        (self.simulation).slide_character(entity, &slide, layers, delta_sec);
-        if root_motion.is_none()
-            && let Some(facing) = wanted_facing(input, direction, input_share, gets_up)
-        {
-            self.turn_toward(facing, animation_turn_rad);
-        }
-
-        let character = &self.simulation.characters[&entity];
-        let moved_mps = (character.position.offset_from(start)).as_vec3() * (1.0 / delta_sec);
+    /// Looks at the ground again after the move and presses on it.
+    fn settle(
+        &mut self,
+        departure: &Departure,
+        moved_mps: Vec3,
+        support_before: Option<Support>,
+        direction: Vec3,
+    ) -> TickResult {
+        let (entity, layers, delta_sec) = (self.entity, self.layers, self.delta_sec);
+        let leaves_ground = departure.leaves_ground;
+        let mut velocity = departure.velocity_mps;
         // A ceiling stopped it.
         if velocity.y > 0.0 && moved_mps.y < velocity.y {
             velocity.y = moved_mps.y.max(0.0);
         }
-        if let Some(character) = self.simulation.characters.get_mut(&entity) {
-            character.velocity_mps = velocity;
-        }
-        let stays_on_ground = support.is_some() && !leaves_ground;
-        let ground = (self.simulation).find_ground(entity, stays_on_ground, layers);
-        let weight_mps = self.controller.character_mass_kg * gravity_mps2 * delta_sec;
+        self.set_velocity(velocity);
+        let support_before = support_before.filter(|_| !leaves_ground);
+        let ground = (self.simulation).find_ground(entity, support_before.is_some(), layers);
+        let weight_mps = self.movement.character_mass_kg * self.gravity_mps2() * delta_sec;
         let weight = vector(Vec3::Y * weight_mps);
         let pressed = ground.as_ref().filter(|_| !leaves_ground);
         self.simulation.weigh_on(entity, pressed, weight);
@@ -392,34 +452,35 @@ impl Mover<'_> {
             .map_or(Vec3::ZERO, |ground| {
                 (self.simulation.travel_of(ground, delta_sec) / f64::from(delta_sec)).as_vec3()
             });
-        let surface_before = (support.filter(|_| !leaves_ground)).map(|support| support.surface);
-        let support = self.find_support(ground.as_ref(), carrying_mps, surface_before, direction);
-        store_results(
-            runtime,
-            &TickResult {
-                asked_mps: velocity,
-                moved_mps,
-                carrying_mps,
-                support,
-                leaves_ground,
-                delta_sec,
-            },
-        );
-        runtime.is_launched = (launch.is_some() || runtime.is_launched) && !runtime.is_grounded;
+        let surface_before = support_before.map(|support| support.surface);
+        TickResult {
+            wanted_mps: velocity,
+            moved_mps,
+            carrying_mps,
+            support: self.find_support(ground.as_ref(), carrying_mps, surface_before, direction),
+            leaves_ground,
+            delta_sec,
+        }
+    }
+
+    fn set_velocity(&mut self, velocity_mps: Vec3) {
+        if let Some(character) = self.simulation.characters.get_mut(&self.entity) {
+            character.velocity_mps = velocity_mps;
+        }
     }
 
     fn update_jump_timers(
         &self,
-        runtime: &mut CharacterControllerRuntime,
+        runtime: &mut CharacterMovementRuntime,
         is_pressed: bool,
         has_support: bool,
     ) -> bool {
         const TICK_ROUNDING_SEC: f32 = 1e-4;
         let is_free = is_pressed && runtime.jump_takeoff_remaining_sec <= 0.0;
-        let pushes_off = is_free && has_support && self.controller.jump_takeoff_delay_sec > 0.0;
+        let pushes_off = is_free && has_support && self.movement.jump_takeoff_delay_sec > 0.0;
         let mut goes_off = is_free && !pushes_off;
         if pushes_off {
-            runtime.jump_takeoff_remaining_sec = self.controller.jump_takeoff_delay_sec;
+            runtime.jump_takeoff_remaining_sec = self.movement.jump_takeoff_delay_sec;
         }
         if runtime.jump_takeoff_remaining_sec > 0.0 {
             runtime.jump_takeoff_remaining_sec -= self.delta_sec;
@@ -429,14 +490,14 @@ impl Mover<'_> {
             }
         }
         runtime.jump_buffer_remaining_sec = if goes_off {
-            self.controller.jump_buffer_time_sec
+            self.movement.jump_buffer_time_sec
         } else {
             (runtime.jump_buffer_remaining_sec - self.delta_sec).max(0.0)
         };
         goes_off || runtime.jump_buffer_remaining_sec > 0.0
     }
 
-    fn update_crouch(&mut self, runtime: &mut CharacterControllerRuntime, wants_crouch: bool) {
+    fn update_crouch(&mut self, runtime: &mut CharacterMovementRuntime, wants_crouch: bool) {
         let has_room = || self.simulation.has_room_to_stand(self.entity, self.layers);
         if wants_crouch != runtime.using_crouch_shape && (wants_crouch || has_room()) {
             runtime.using_crouch_shape = wants_crouch;
@@ -459,38 +520,38 @@ impl Mover<'_> {
 
     fn turn_toward(&mut self, facing: Vec3, animation_turn_rad: Option<f32>) {
         let remaining_rad = yaw_rad_of(self.rotation().inverse() * facing);
-        let rate = self.controller.turn_speed_deg_per_sec.to_radians();
+        let rate = self.movement.turn_speed_deg_per_sec.to_radians();
         let own_step = facing_turn_step_rad(remaining_rad, rate, self.delta_sec);
-        let blend = self.controller.turn_follows_animation_blend;
+        let blend = self.movement.turn_follows_animation_blend;
         self.turn_by(animation_turn_rad.map_or(own_step, |turn_rad| {
             step_following_animation(remaining_rad, own_step, turn_rad, blend)
         }));
     }
 
     /// The horizontal velocity over the ground.
-    fn accelerate(
-        &self,
-        input: &CharacterMoveInput,
-        (direction, input_share): (Vec3, f32),
-        animation_turn_rad: Option<f32>,
-        surface: Option<SurfaceType>,
-        current_mps: Vec3,
-    ) -> Vec3 {
-        let controller = &self.controller;
+    fn accelerate(&self, intent: &Intent, surface: Option<SurfaceType>, current_mps: Vec3) -> Vec3 {
+        let &Intent {
+            input,
+            direction,
+            input_share,
+            animation_turn_rad,
+            ..
+        } = intent;
+        let movement = &self.movement;
         let rotation = self.rotation();
         let direction = if animation_turn_rad.is_some() && input.facing_yaw_rad.is_none() {
-            follow_facing(direction, rotation, controller.turn_follows_animation_blend)
+            follow_facing(direction, rotation, movement.turn_follows_animation_blend)
         } else {
             direction
         };
         let mut limits = GroundMoveLimits {
-            acceleration_mps2: controller.air_control_acceleration_mps2,
-            deceleration_mps2: controller.air_control_acceleration_mps2,
+            acceleration_mps2: movement.air_control_acceleration_mps2,
+            deceleration_mps2: movement.air_control_acceleration_mps2,
             ..GroundMoveLimits::default()
         };
         if let Some(surface) = surface {
             let traction = (self.surfaces.of(surface).traction_scale).clamp(0.15, 1.5);
-            limits = ground_move_limits_of(controller, input);
+            limits = ground_move_limits_of(movement, input);
             limits.acceleration_mps2 *= traction;
             limits.deceleration_mps2 *= traction;
             limits.full_speed_sec /= traction;
@@ -511,12 +572,12 @@ impl Mover<'_> {
 
 /// The direction and how far the stick is pushed.
 fn resolve_input(input: &CharacterMoveInput, gets_up: bool) -> (Vec3, f32) {
-    let asked = input.world_move_input();
-    let length = asked.length();
+    let stick = input.world_move_input();
+    let length = stick.length();
     if gets_up || length <= 1e-4 {
         (Vec3::ZERO, 0.0)
     } else {
-        (asked * (1.0 / length), length.min(1.0))
+        (stick * (1.0 / length), length.min(1.0))
     }
 }
 
@@ -565,7 +626,7 @@ fn follow_facing(direction: Vec3, rotation: Quat, blend: f32) -> Vec3 {
 }
 
 struct TickResult {
-    asked_mps: Vec3,
+    wanted_mps: Vec3,
     moved_mps: Vec3,
     carrying_mps: Vec3,
     support: Option<Support>,
@@ -573,24 +634,24 @@ struct TickResult {
     delta_sec: f32,
 }
 
-fn store_results(runtime: &mut CharacterControllerRuntime, moved: &TickResult) {
+fn store_results(runtime: &mut CharacterMovementRuntime, moved: &TickResult) {
     const BLOCKED_HALF_LIFE_SEC: f32 = 0.05;
     let delta_sec = moved.delta_sec;
     runtime.ground_velocity_mps = moved.carrying_mps;
     runtime.ground_travel_m += moved.carrying_mps.as_dvec3() * f64::from(delta_sec);
-    let mut blocked = moved.asked_mps - moved.moved_mps;
+    let mut blocked = moved.wanted_mps - moved.moved_mps;
     blocked.y = 0.0;
     let kept = (-delta_sec / BLOCKED_HALF_LIFE_SEC).exp2();
     runtime.blocked_velocity_mps = blocked * (1.0 - kept) + runtime.blocked_velocity_mps * kept;
-    runtime.velocity_mps = moved.asked_mps - runtime.blocked_velocity_mps;
+    runtime.velocity_mps = moved.wanted_mps - runtime.blocked_velocity_mps;
     let flat_speed = |velocity: Vec3| velocity.x.hypot(velocity.z);
-    runtime.speed_over_ground_mps = flat_speed(moved.asked_mps - moved.carrying_mps)
+    runtime.speed_over_ground_mps = flat_speed(moved.wanted_mps - moved.carrying_mps)
         .min(flat_speed(runtime.move_velocity_mps()));
     runtime.is_grounded = moved.support.is_some();
     runtime.ground_surface = (moved.support).map_or(SurfaceType::default(), |it| it.surface);
 
     if runtime.state != CharacterMovementState::RecoveringFromRagdoll {
-        let is_rising = !runtime.is_grounded && moved.asked_mps.y > 0.25;
+        let is_rising = !runtime.is_grounded && moved.wanted_mps.y > 0.25;
         runtime.state = if moved.leaves_ground || is_rising {
             CharacterMovementState::Jumping
         } else if !runtime.is_grounded {

@@ -27,17 +27,18 @@ use crate::surface_pipelines::{
 /// Defined for the surface code that shows single values instead of light.
 pub const DEBUG_VIEWS: &str = "DEBUG_VIEWS";
 
-/// The images of the main view that the surfaces are drawn into.
+/// The images of the main view that the surfaces are drawn into. Those in an `Option` are made when a frame first needs
+/// them.
 pub struct SurfaceTargets {
     pub color: TargetTexture,
     pub velocity: TargetTexture,
     pub depth: TargetTexture,
-    pub normal_roughness: TargetTexture,
-    /// Of the surfaces in `normal_roughness` once glass is among them.
+    pub normal_roughness: Option<TargetTexture>,
+    /// Of the surfaces in `normal_roughness` when glass is among them.
     pub reflector_depth: Option<TargetTexture>,
     pub reactive: TargetTexture,
     /// The surfaces and the sky without what is transparent, for surface code that looks through itself.
-    pub behind: TargetTexture,
+    pub behind: Option<TargetTexture>,
 }
 
 impl SurfaceTargets {
@@ -46,10 +47,10 @@ impl SurfaceTargets {
             color: gpu.target("hdr color", size, HDR_FORMAT),
             velocity: gpu.target("velocity", size, VELOCITY_FORMAT),
             depth: gpu.target("depth", size, DEPTH_FORMAT),
-            normal_roughness: gpu.target("normal and roughness", size, NORMAL_ROUGHNESS_FORMAT),
+            normal_roughness: None,
             reflector_depth: None,
             reactive: gpu.target("reactive", size, REACTIVE_FORMAT),
-            behind: gpu.target("scene behind", size, HDR_FORMAT),
+            behind: None,
         }
     }
 }
@@ -267,6 +268,7 @@ impl Surfaces {
         shared: &SharedGroups,
         draws: &SurfaceDraws<'_>,
         targets: &SurfaceTargets,
+        image: &TargetTexture,
     ) {
         /// Up, and fully rough.
         const NOTHING: wgpu::Color = wgpu::Color {
@@ -275,10 +277,9 @@ impl Surfaces {
             b: 0.0,
             a: 1.0,
         };
-        let image = &targets.normal_roughness.view;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("normal and roughness"),
-            color_attachments: &[Some(color_attachment(image, Some(NOTHING)))],
+            color_attachments: &[Some(color_attachment(&image.view, Some(NOTHING)))],
             depth_stencil_attachment: Some(targets.depth_to_test()),
             ..Default::default()
         });
@@ -311,6 +312,7 @@ impl Surfaces {
         shared: &SharedGroups,
         draws: &SurfaceDraws<'_>,
         targets: &SurfaceTargets,
+        image: &TargetTexture,
         depth: &TargetTexture,
         glass: &[&SingleDraw],
     ) {
@@ -319,10 +321,9 @@ impl Surfaces {
             depth.texture.as_image_copy(),
             depth.texture.size(),
         );
-        let image = &targets.normal_roughness.view;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("normal and roughness of glass"),
-            color_attachments: &[Some(color_attachment(image, None))],
+            color_attachments: &[Some(color_attachment(&image.view, None))],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &depth.view,
                 depth_ops: Some(wgpu::Operations {
@@ -463,6 +464,17 @@ impl SurfaceTargets {
             .get_or_insert_with(|| gpu.target("reflector depth", size, DEPTH_FORMAT));
     }
 
+    pub fn prepare_normal_roughness(&mut self, gpu: &Gpu, size: (u32, u32)) {
+        self.normal_roughness.get_or_insert_with(|| {
+            gpu.target("normal and roughness", size, NORMAL_ROUGHNESS_FORMAT)
+        });
+    }
+
+    pub fn prepare_behind(&mut self, gpu: &Gpu, size: (u32, u32)) {
+        self.behind
+            .get_or_insert_with(|| gpu.target("scene behind", size, HDR_FORMAT));
+    }
+
     /// Not written, so the shaders may read it at the same time.
     pub fn depth_to_test(&self) -> wgpu::RenderPassDepthStencilAttachment<'_> {
         wgpu::RenderPassDepthStencilAttachment {
@@ -473,10 +485,10 @@ impl SurfaceTargets {
     }
 
     /// For the surface code that looks through itself.
-    pub fn copy_behind(&self, encoder: &mut wgpu::CommandEncoder) {
+    pub fn copy_behind(&self, encoder: &mut wgpu::CommandEncoder, behind: &TargetTexture) {
         encoder.copy_texture_to_texture(
             self.color.texture.as_image_copy(),
-            self.behind.texture.as_image_copy(),
+            behind.texture.as_image_copy(),
             self.color.texture.size(),
         );
     }

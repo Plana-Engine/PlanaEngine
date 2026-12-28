@@ -4,7 +4,7 @@ use log::warn;
 use plana_core::angle::Radians;
 use plana_core::math::{Vec2, WorldPosition};
 use plana_physics::character::{
-    CharacterController, CharacterControllerRuntime, CharacterMoveInput, CharacterMovementState,
+    CharacterMoveInput, CharacterMovement, CharacterMovementRuntime, CharacterMovementState,
 };
 use plana_world::components::GlobalTransform;
 use plana_world::entity::{EntityId, EntityRef};
@@ -31,7 +31,7 @@ type Agents<'w> = Query<
         &'static mut NavigationAgentRuntime,
         &'static GlobalTransform,
         Option<&'static mut CharacterMoveInput>,
-        Option<&'static CharacterControllerRuntime>,
+        Option<&'static CharacterMovementRuntime>,
     ),
 >;
 
@@ -41,7 +41,7 @@ pub(crate) fn follow_paths(
     navigation: Res<NavigationState>,
     time: Res<FixedTime>,
     surfaces: Query<(), With<NavigationSurface>>,
-    characters: Query<&CharacterController>,
+    characters: Query<&CharacterMovement>,
     mut moves: Taker<NavigationMoveRequest>,
     mut stops: Taker<NavigationStopRequest>,
     mut agents: Agents,
@@ -129,7 +129,7 @@ fn stop(
     }
 }
 
-fn warn_if_too_large(character: &CharacterController, agent: &EntityRef) {
+fn warn_if_too_large(character: &CharacterMovement, agent: &EntityRef) {
     const ROUNDING_M: f32 = 0.01;
     let made_for = NavigationMeshConfig::default();
     let radius_m = character.capsule_radius_m;
@@ -146,7 +146,7 @@ fn warn_if_too_large(character: &CharacterController, agent: &EntityRef) {
 }
 
 /// A ragdoll, or a character a cutscene moves, does not walk and so is not stuck either.
-fn walks_by_itself(character: &CharacterControllerRuntime) -> bool {
+fn walks_by_itself(character: &CharacterMovementRuntime) -> bool {
     use CharacterMovementState::{ExternalControl, Ragdoll, RecoveringFromRagdoll};
     !matches!(
         character.state,

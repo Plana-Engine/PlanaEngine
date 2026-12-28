@@ -317,8 +317,12 @@ impl<'w> Physics<'w> {
     pub fn sweep_closest(&self, query: &ShapeSweep) -> Option<SweepHit> {
         let sweep = Sweep::new(query)?;
         self.with_pipeline(&query.filter, |bodies| {
-            let (collider, hit) =
-                bodies.cast_shape(&sweep.start, sweep.way, &*sweep.shape, Sweep::options())?;
+            let (collider, hit) = bodies.cast_shape(
+                &sweep.start,
+                sweep.displacement,
+                &*sweep.shape,
+                Sweep::options(),
+            )?;
             let contact = (hit.time_of_impact, hit.witness1, hit.normal1);
             Some(self.sweep_hit(&bodies.colliders[collider], &sweep, contact))
         })
@@ -329,14 +333,17 @@ impl<'w> Physics<'w> {
         let Some(sweep) = Sweep::new(query) else {
             return Vec::new();
         };
-        let end = Pose::from_parts(sweep.start.translation + sweep.way, sweep.start.rotation);
+        let end = Pose::from_parts(
+            sweep.start.translation + sweep.displacement,
+            sweep.start.rotation,
+        );
         let bounds = sweep.shape.compute_swept_aabb(&sweep.start, &end);
         let mut hits: Vec<_> = self.with_pipeline(&query.filter, |bodies| {
             let touch = |(_, collider): (_, &Collider)| {
                 let pose = collider.position();
                 let hit = bodies.dispatcher.cast_shapes(
                     &pose.inv_mul(&sweep.start),
-                    pose.rotation.inverse() * sweep.way,
+                    pose.rotation.inverse() * sweep.displacement,
                     collider.shape(),
                     &*sweep.shape,
                     Sweep::options(),
@@ -368,7 +375,7 @@ impl<'w> Physics<'w> {
         let found = self.found(collider);
         SweepHit {
             entity: found.entity,
-            center: position_of(sweep.start.translation + sweep.way * fraction),
+            center: position_of(sweep.start.translation + sweep.displacement * fraction),
             contact_point: position_of(point),
             normal: normal.try_normalize().unwrap_or(Vector::Y).as_vec3(),
             fraction,
@@ -501,7 +508,7 @@ fn shape_of(probe: &ProbeShape) -> Option<SharedShape> {
 struct Sweep {
     shape: SharedShape,
     start: Pose,
-    way: Vector,
+    displacement: Vector,
 }
 impl Sweep {
     fn new(query: &ShapeSweep) -> Option<Self> {
@@ -509,7 +516,7 @@ impl Sweep {
         (is_finite(query.start) && is_finite(query.end)).then(|| Self {
             shape,
             start: pose(query.start, query.rotation),
-            way: (point(query.end) - point(query.start))
+            displacement: (point(query.end) - point(query.start))
                 .clamp(Vector::splat(-MAX_SWEEP_M), Vector::splat(MAX_SWEEP_M)),
         })
     }

@@ -88,6 +88,7 @@ fn describe_status(cx: &EditorContext) -> String {
     parts.join(STATUS_DIVIDER)
 }
 
+#[expect(clippy::too_many_lines)]
 pub(crate) fn update_shell(cx: &mut EditorContext) {
     show_dragged(cx);
     cx.move_open_window();

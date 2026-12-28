@@ -13,6 +13,7 @@ use plana_gameplay::save_game::{
     save_game_from_json, save_game_from_json_with, save_game_to_json, save_slot_path,
     slot_of_save_file,
 };
+use plana_physics::character::CharacterMovement;
 use plana_world::components::{ChildOf, Transform};
 use plana_world::world::World;
 use plana_world::{Component, NamedEnum, Reflect, Resource};
@@ -241,6 +242,25 @@ fn a_save_of_the_first_version_keeps_its_movers() {
 }
 
 #[test]
+fn a_save_of_the_second_version_keeps_its_characters() {
+    let mut world = game_world();
+    world.register::<CharacterMovement>();
+    let hero = json_object! {
+        "Uuid": "00000000-0000-4000-8000-00000000000c",
+        "Components": json_object! {
+            "Transform": Json::object(),
+            "CharacterController": json_object! { "WalkSpeedMps": 2.5 },
+        },
+    };
+    let save = json_object! {
+        "SchemaVersion": 2, "Scene": SCENE, "Entities": vec![hero], "UuidCounter": 1,
+    };
+    let contents = read(save, &world).unwrap();
+    let movement = &contents.entities[0].components["CharacterMovement"];
+    assert_eq!(movement["WalkSpeedMps"].as_f64(), Some(2.5));
+}
+
+#[test]
 fn a_save_holds_marked_entities_with_their_children_and_who_steers_them() {
     let mut world = game_world();
     let hero = world.spawn("Hero");
@@ -403,4 +423,20 @@ fn a_saved_uuid_must_be_one() {
     let uuid = Uuid::NIL.to_string();
     written["Entities"][0].set("Uuid", uuid);
     assert!(read(written, &world).is_err());
+}
+
+#[test]
+fn a_number_that_no_file_can_hold_is_refused_with_its_place() {
+    let mut world = game_world();
+    let entity = world.spawn("Hero");
+    world.insert(entity, Saved {});
+    let mut transform = Transform::default();
+    transform.position.y = f64::NAN;
+    world.insert(entity, transform);
+    let error = save_game_to_json(&world, SCENE).expect_err("no save can hold NaN");
+    let message = error.message;
+    assert!(
+        message.contains("Transform.Position[1] of 'Hero'"),
+        "{message}"
+    );
 }

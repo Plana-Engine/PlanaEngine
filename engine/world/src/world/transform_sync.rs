@@ -20,7 +20,7 @@ enum Visit {
 
 #[derive(crate::SystemParam)]
 #[system_param(key = WorldKey)]
-pub(crate) struct TransformSync<'w> {
+pub struct TransformSync<'w> {
     entities: &'w Entities,
     locals: Query<'w, (EntityId, &'static Transform)>,
     parents: Query<'w, &'static ChildOf>,
@@ -103,7 +103,7 @@ impl Service for TransformSyncCache {
     }
 }
 
-pub(crate) fn sync_transforms(mut sync: TransformSync) {
+pub fn sync_transforms(mut sync: TransformSync) {
     // Names every field, so that a new input does not compile until it is here.
     let TransformSync {
         entities: _,
@@ -135,7 +135,12 @@ pub(crate) fn sync_transforms(mut sync: TransformSync) {
     }
 }
 
-pub(crate) fn sync_animated_transforms(sync: TransformSync) {
+/// Follows the cameras that the rigs moved.
+pub fn sync_camera_transforms(sync: TransformSync) {
+    sync_transforms(sync);
+}
+
+pub fn sync_animated_transforms(sync: TransformSync) {
     if !sync.sockets.is_empty() {
         sync_transforms(sync);
     }

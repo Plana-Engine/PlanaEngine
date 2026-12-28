@@ -19,6 +19,9 @@ const CORRECTION_RATE: f64 = 0.05;
 /// `Connection` drops packets that are older than this.
 const OLDEST_PACKET_AGE: u32 = 256;
 
+/// More than any game shares. A machine that sends more only fills the memory of this one.
+const MOST_ITEMS: usize = 1 << 16;
+
 struct ItemNews {
     net_id: u32,
     is_removal: bool,
@@ -51,7 +54,7 @@ impl Receiver {
         }
     }
 
-    /// `None` means that no machine with the same types wrote it.
+    /// `None` means that no machine with the same game wrote it.
     #[must_use]
     pub fn receive(&mut self, state: &ReceivedState) -> Option<()> {
         let mut reader = BitReader::new(&state.bytes);
@@ -68,6 +71,9 @@ impl Receiver {
         self.latest_tick = self.latest_tick.max(tick);
         for item in news {
             self.take(item, state.packet_number, tick);
+        }
+        if self.items.len() > MOST_ITEMS {
+            return None;
         }
         self.ended_by_packet
             .retain(|_, ended| state.packet_number.saturating_sub(*ended) <= OLDEST_PACKET_AGE);

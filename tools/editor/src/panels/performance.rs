@@ -4,7 +4,7 @@
 use plana_core::json::Json;
 use plana_core::reflect::NamedEnum;
 use plana_core::string_id::StringId;
-use plana_runtime::runtime::{FrameTimes, TimedFrame};
+use plana_runtime::runtime::{FrameTimes, TimedFrame, megabytes};
 use plana_ui::resources::UiRequestedAction;
 use plana_ui::values::UiLength;
 use plana_world::system::SystemStage;
@@ -18,6 +18,8 @@ const GRAPH: &str = "frame_graph";
 const BAR_PITCH_PIXELS: f32 = 4.0;
 const MOST_BARS: usize = 120;
 const LISTED_SYSTEMS: usize = 10;
+/// Asking for the memory takes time of the frames that the page measures.
+const MEMORY_INTERVAL_SEC: f64 = 1.0;
 
 const METER_ROW: &str = "engine://editor/ui/report_rows/meter.ui.json";
 const COLUMNS_ROW: &str = "engine://editor/ui/report_rows/columns.ui.json";
@@ -52,6 +54,8 @@ pub struct Performance {
     pick: Option<Pick>,
     /// The frame that each bar shows.
     bar_frames: Vec<u64>,
+    memory_rows: Vec<EditorReportItem>,
+    next_memory_sec: f64,
 }
 
 fn line(text: String) -> EditorReportItem {
@@ -176,6 +180,28 @@ fn list_gpu_passes(cx: &EditorContext) -> Vec<EditorReportItem> {
     rows
 }
 
+fn list_gpu_memory(cx: &EditorContext) -> Vec<EditorReportItem> {
+    let Some(memory) = cx.runtime().gpu_memory() else {
+        return Vec::new();
+    };
+    let show_mb = |bytes| format!("{:.1}", megabytes(bytes));
+    let values = [
+        ("used", show_mb(memory.used_bytes).into()),
+        ("reserved", show_mb(memory.reserved_bytes).into()),
+    ];
+    let mut rows = vec![muted(line(
+        cx.text_with("editor.profiler.gpu_memory", values),
+    ))];
+    for part in &memory.parts {
+        rows.push(line(format!(
+            "  {} : {} MB",
+            part.name,
+            show_mb(part.bytes)
+        )));
+    }
+    rows
+}
+
 impl Performance {
     fn pick_frame(&mut self, cx: &mut EditorContext, asked: &UiRequestedAction) {
         let bar = asked.item().and_then(|bar| self.bar_frames.get(bar));
@@ -228,6 +254,11 @@ impl Panel for Performance {
         }
         rows.extend(list_systems(cx));
         rows.extend(list_gpu_passes(cx));
+        if cx.desk.now_sec >= self.next_memory_sec {
+            self.next_memory_sec = cx.desk.now_sec + MEMORY_INTERVAL_SEC;
+            self.memory_rows = list_gpu_memory(cx);
+        }
+        rows.extend_from_slice(&self.memory_rows);
         let view = cx.shell.view::<EditorProfiler>();
         view.frame_bars = bars;
         view.rows = rows;

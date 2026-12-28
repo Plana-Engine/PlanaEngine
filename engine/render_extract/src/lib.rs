@@ -97,7 +97,7 @@ pub fn add_systems(systems: &mut Scheduler) {
             extractor::place_view,
         )
         .named("render_extract.view")
-        .before("physics.debug_draw");
+        .before(plana_physics::systems::debug_draw);
     systems
         .add_with(
             &RENDER_EXTRACT_WRITE,
@@ -105,7 +105,7 @@ pub fn add_systems(systems: &mut Scheduler) {
             extractor::extract,
         )
         .named("render_extract.extract")
-        .after("physics.debug_draw");
+        .after(plana_physics::systems::debug_draw);
 }
 
 fn take_graphics_settings(

@@ -40,9 +40,9 @@ impl UiTransitionValues {
     }
 }
 
-/// A color that is not there fades out instead of turning black.
-fn or_faded(color: Option<Vec4>, shown: Vec4) -> Vec4 {
-    color.unwrap_or(Vec4::new(shown.x, shown.y, shown.z, 0.0))
+/// A color that is not there any more fades out instead of turning black.
+fn or_faded(color: Option<Vec4>, last: Vec4) -> Vec4 {
+    color.unwrap_or(Vec4::new(last.x, last.y, last.z, 0.0))
 }
 
 type Transitioning = (
@@ -64,20 +64,17 @@ pub(crate) fn run_transitions(
         let panel = panel.and_then(|panel| styles.panels.get(&panel.style));
         let background = panel.and_then(|panel| panel.background.as_ref());
         let text = text.and_then(|text| styles.texts.get(&text.style?));
-        let shown = state.run.map(|run| run.shown).unwrap_or_default();
+        let last = state.run.map(|run| run.to).unwrap_or_default();
         let transform = transform.copied().unwrap_or_default();
         let wanted = UiTransitionValues {
             translation_pixels: transform.translation_pixels,
             scale: transform.scale,
             rotation: transform.rotation,
             opacity: opacity.map_or(1.0, |opacity| opacity.value),
-            fill_color: or_faded(background.map(|it| it.color), shown.fill_color),
-            fill_end_color: or_faded(
-                background.map(UiBackground::end_color),
-                shown.fill_end_color,
-            ),
-            border_color: or_faded(panel.and_then(|it| it.border_color), shown.border_color),
-            text_color: or_faded(text.map(|it| it.color), shown.text_color),
+            fill_color: or_faded(background.map(|it| it.color), last.fill_color),
+            fill_end_color: or_faded(background.map(UiBackground::end_color), last.fill_end_color),
+            border_color: or_faded(panel.and_then(|it| it.border_color), last.border_color),
+            text_color: or_faded(text.map(|it| it.color), last.text_color),
         };
         let run = state.run.get_or_insert(UiTransitionRun {
             from: wanted,

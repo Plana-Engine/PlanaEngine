@@ -7,7 +7,7 @@ use plana_core::angle::Degrees;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_gameplay::camera_rig::{ThirdPersonCamera, ThirdPersonCameraRuntime};
-use plana_physics::character::CharacterControllerRuntime;
+use plana_physics::character::CharacterMovementRuntime;
 use plana_physics::layers::DEFAULT_LAYER;
 use plana_physics::queries::{MotionMask, Physics, PhysicsQueryFilter, Raycast};
 use plana_playtest::{Held, Playtest};
@@ -78,7 +78,7 @@ impl Session {
     pub fn at(&self) -> WorldPosition {
         self.place().position
     }
-    pub fn character(&self) -> &CharacterControllerRuntime {
+    pub fn character(&self) -> &CharacterMovementRuntime {
         self.get(self.player)
     }
     pub fn feet(&self) -> &FootPlacementRuntime {

@@ -32,6 +32,8 @@ pub mod turn_around;
 mod turn_around_pose;
 pub mod two_bone_ik;
 
+pub use ragdoll::apply_ragdoll_poses;
+
 use plana_world::components::ANIMATION_WRITE;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{SystemStage, WhilePaused};
@@ -66,11 +68,7 @@ pub fn register_types(world: &mut World) {
 /// The world also needs an [`engine::AnimationEngine`] as a service.
 pub fn add_systems(systems: &mut Scheduler) {
     systems
-        .add_with(
-            &ANIMATION_WRITE,
-            SystemStage::Physics,
-            ragdoll::apply_ragdoll_poses,
-        )
+        .add_with(&ANIMATION_WRITE, SystemStage::Physics, apply_ragdoll_poses)
         .named("anim.ragdoll_pose");
     systems
         .add_with(
@@ -87,7 +85,7 @@ pub fn add_systems(systems: &mut Scheduler) {
             sockets::place_sockets,
         )
         .named("anim.finish")
-        .after("anim.evaluate")
-        .before("world.sync_animated_transforms")
+        .after(engine::evaluate_characters)
+        .before(plana_world::world_systems::sync_animated_transforms)
         .in_pause(WhilePaused::RunsInAnyPause);
 }

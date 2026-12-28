@@ -1,7 +1,7 @@
 use plana_core::math::{Vec2, Vec3};
 use plana_gameplay::camera_rig::ThirdPersonCameraRuntime;
 use plana_gameplay::player::Player;
-use plana_physics::character::{CharacterControllerRuntime, CharacterMovementState};
+use plana_physics::character::{CharacterMovementRuntime, CharacterMovementState};
 use plana_physics::ragdoll::{Ragdoll, RagdollRuntime, RagdollState};
 use plana_physics::requests::RagdollActivateRequest;
 use plana_playtest::{Held, Playtest};
@@ -95,7 +95,7 @@ fn a_player_who_was_a_ragdoll_at_a_swap_gets_back_on_its_feet() {
     let player = session.named("PlayerMannequin");
     let ragdoll = session.get::<RagdollRuntime>(player);
     assert_eq!(ragdoll.state, RagdollState::Inactive);
-    let character = session.get::<CharacterControllerRuntime>(player);
+    let character = session.get::<CharacterMovementRuntime>(player);
     assert_ne!(character.state, CharacterMovementState::Ragdoll);
 }
 

@@ -10,7 +10,7 @@ use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::FieldFilter;
-use plana_physics::character::CharacterController;
+use plana_physics::character::CharacterMovement;
 
 use crate::session::Session;
 
@@ -163,7 +163,7 @@ fn a_variant_sets_the_fields_of_the_player_and_patches_the_graph_it_plays() {
         "PlayerComponents": {
             "AnimationGraphPlayer": {"Graph": "engine://animation_graphs/humanoid_hybrid.animgraph.json"},
             "Animator": {"TransitionHalfLifeSec": 0.125},
-            "CharacterController": {"TurnSpeedDegPerSec": 123.0}
+            "CharacterMovement": {"TurnSpeedDegPerSec": 123.0}
         },
         "TuningPatches": [{"Domain": "spring_bone", "Fields": {"ReferenceRateHz": 21.0}}],
         "GraphPatch": {"BlendWeightHalfLifeSec": 0.25}
@@ -178,8 +178,8 @@ fn a_variant_sets_the_fields_of_the_player_and_patches_the_graph_it_plays() {
         session.get::<Animator>(player).transition_half_life_sec,
         0.125
     );
-    let controller = session.get::<CharacterController>(player);
-    assert_eq!(controller.turn_speed_deg_per_sec, 123.0);
+    let movement = session.get::<CharacterMovement>(player);
+    assert_eq!(movement.turn_speed_deg_per_sec, 123.0);
     let engine = session.world.service::<AnimationEngine>().unwrap();
     let graph = engine.graphs.find(GRAPH).unwrap();
     assert_eq!(graph.blend_weight_half_life_sec, 0.25);

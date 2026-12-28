@@ -6,7 +6,7 @@ use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::WorldPosition;
-use plana_physics::character::CharacterController;
+use plana_physics::character::CharacterMovement;
 use plana_platform::process::find_executable_on_path;
 use plana_world::components::Transform;
 use showcase::Showcase;
@@ -16,7 +16,7 @@ use crate::engine::TestEngine;
 
 const TICK_SEC: f64 = 1.0 / 60.0;
 const JUMP_BLOCKS: &str = "game://playtests/jump_blocks.playtest.json";
-const CROUCHED: &str = "/Entities/0/Components/CharacterControllerRuntime/UsingCrouchShape";
+const CROUCHED: &str = "/Entities/0/Components/CharacterMovementRuntime/UsingCrouchShape";
 
 fn third_person() -> TestEngine {
     TestEngine::playing(Box::new(ThirdPersonSample), |_| {})
@@ -327,7 +327,7 @@ fn a_failed_check_says_the_value_and_a_failed_move_the_distance() {
 fn feet(engine: &TestEngine) -> WorldPosition {
     let world = &engine.commands.runtime().world;
     let player = world.find_by_name("PlayerMannequin").unwrap();
-    assert!(world.get::<CharacterController>(player).is_some());
+    assert!(world.get::<CharacterMovement>(player).is_some());
     world.expect::<Transform>(player).position
 }
 
@@ -409,7 +409,7 @@ fn seconds_are_simulated_ones_at_any_frame_rate_paused_or_not() {
 #[test]
 fn a_path_that_names_nothing_is_an_error_and_not_null() {
     let mut engine = third_person();
-    let typo = "/Entities/0/Components/CharacterControllerRuntime/UsingCrouchShap";
+    let typo = "/Entities/0/Components/CharacterMovementRuntime/UsingCrouchShap";
     for compare in [r#""NotEquals": true"#, r#""Equals": null"#] {
         let step = format!(
             r#"{{"Do": "Check", "Check": {{"Tool": "world_query", "Params": {{"Name": "PlayerMannequin"}}, "Path": "{typo}", {compare}}}}}"#

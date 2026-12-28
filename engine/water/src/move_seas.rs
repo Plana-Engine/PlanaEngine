@@ -11,7 +11,7 @@ use plana_world::world::params::Res;
 use crate::components::{Sea, SeaRuntime, SeaShoreRuntime};
 use crate::sea_waves::SeaWaves;
 
-pub(crate) fn move_seas(
+pub fn move_seas(
     entities: &Entities,
     time: Res<FixedTime>,
     beaches: Query<(EntityId, &SeaShoreRuntime)>,

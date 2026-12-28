@@ -1,8 +1,8 @@
 //! The mesh, the texture and the material that a terrain is drawn with.
 
 use plana_asset::format::{
-    LodSlice, MAX_MESH_LODS, MeshHeader, PixelFormat, StaticVertex, SubmeshRecord, TextureHeader,
-    TextureSlot,
+    LodSlice, MAX_MESH_LODS, MeshHeader, OctahedralNormal, OctahedralTangent, PixelFormat,
+    StaticVertex, SubmeshRecord, TextureHeader, TextureSlot,
 };
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
@@ -32,8 +32,8 @@ impl Tile<'_> {
         let tangent = Vec3::new(normal.y, -normal.x, 0.0).normalize();
         StaticVertex {
             position: [position.x, position.y - lowered_m, position.z],
-            normal: normal.to_array(),
-            tangent: tangent.extend(1.0).to_array(),
+            normal: OctahedralNormal::new(normal),
+            tangent: OctahedralTangent::new(tangent.extend(1.0).to_array()),
             uv0: [
                 (x as f32 + 0.5) / header.sample_count_x as f32,
                 (z as f32 + 0.5) / header.sample_count_z as f32,

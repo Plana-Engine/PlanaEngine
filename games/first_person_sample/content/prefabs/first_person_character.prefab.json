@@ -6,8 +6,8 @@
       "Name": "FirstPersonCharacter",
       "Components": {
         "Animator": {},
-        "CharacterController": {},
         "CharacterMoveInput": {},
+        "CharacterMovement": {},
         "Mesh": {},
         "Transform": {},
         "AnimationGraphPlayer": {

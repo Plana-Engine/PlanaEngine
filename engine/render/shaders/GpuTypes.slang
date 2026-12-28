@@ -170,6 +170,8 @@ static const u32 MaterialFlagDoubleSided = 2u;
 static const u32 MaterialFlagAlphaBlend = 4u;
 static const u32 MaterialFlagWorldGrid = 8u;
 
+static const u32 TableTextureCount = 4096u;
+
 static const u32 CheckerSquaresPerUv = 8u;
 
 static const u32 PassFlagSeeThrough = 1u;
@@ -211,8 +213,7 @@ static const u32 GiMaxProbes = 16384u;
 static const u32 GiMaxProbesPerAxis = 64u;
 static const u32 GiAtlasProbesPerRow = 128u;
 
-static const u32 FogBeamMethodMask = 3u;
-static const u32 FogFlagXyJitter = 4u;
+static const u32 FogFlagXyJitter = 1u;
 
 enum class UiShapeKind : u32 {
     Triangles,
@@ -328,6 +329,12 @@ struct GpuInstanceData {
     u32 FirstCopy = 0xFFFFFFFFu;
     // Where the mesh stands in each copy; the model matrix then holds the space of the copies.
     Mat4 CopyLocalModel = Mat4(1.0f);
+    u32 ClothFoldsBindlessIndex = 0xFFFFFFFFu;
+    // Where the texture above has each tile of the garment's texture.
+    u32 ClothFoldPlacesBindlessIndex = 0xFFFFFFFFu;
+    // Fades folds out that are too far away to be seen.
+    f32 ClothFoldStrength = 1.0f;
+    u32 Fabric = 0;
 };
 
 struct GpuClouds {
@@ -744,9 +751,9 @@ struct GpuFogParams {
     Vec4 LightScales = {1.0f, 1.0f, 0.0f, 0.0f};
     Vec4 AmbientAndJitter = {0.0f, 0.0f, 0.0f, 0.5f};
     u32 BeamCount = 0;
-    u32 BeamSteps = 24;
     u32 FrameIndex = 0;
     u32 Flags = 0;
+    u32 Reserved0 = 0;
     f32 HistoryClampScale = 1.25f;
     u32 BeamShadowSegments = 8;
     u32 BeamShadowTaps = 4;
@@ -968,7 +975,7 @@ struct ScreenOcclusionPushConstants {
 struct ScreenReflectionPushConstants {
     ScreenShape Screen;
     // What the pass reads from the frame before: the image for the trace, the reflections for the resolve.
-    u32 HasHistory = 0;
+    u32 HistoryFrames = 0;
     u32 StepCount = 32;
     u32 NoiseFrame = 0;
     f32 MaxRoughness = 0.5f;
@@ -1009,6 +1016,26 @@ struct GpuWaterContact {
     Vec4 MovedAndHalfHeight = {0.0f, 0.0f, 0.0f, 0.0f}; // how far it came in this step, measured from the water
     Vec2 FlowMps = {0.0f, 0.0f}; // of the water around it, along x and z
     Vec2 Reserved0 = {0.0f, 0.0f};
+};
+
+// As in plana_asset::cloth_folds.
+static const u32 FoldTileTexels = 12u;
+static const u32 FoldTileInnerTexels = 10u;
+static const u32 FoldShownTilesPerRow = 32u;
+static const u32 FoldAtlasTilesPerRow = 128u;
+static const u32 FabricKnit = 2u;
+static const u32 FabricStocking = 4u;
+
+// A tile of an example that is part of the pose.
+struct GpuFoldPart {
+    f32 Weight = 0.0f;
+    // Of `FoldGroup`.
+    u32 Group = 0;
+    u32 AtlasTile = 0;
+};
+
+struct MixClothFoldsPushConstants {
+    u32 FirstTile = 0;
 };
 
 struct WaterRipplesPushConstants {
@@ -1075,13 +1102,6 @@ struct SelectionOutlinePushConstants {
 struct ToneCurveSettings {
     f32 NeutralCompressionStartRatio;
     f32 NeutralDesaturationStrength;
-    f32 AgxPunchyExponent;
-    f32 AgxPunchySaturation;
-    f32 GtContrast;
-    f32 GtLinearStartRatio;
-    f32 GtLinearLengthFraction;
-    f32 GtToeExponent;
-    f32 GtPedestalFraction;
     f32 Gt7PaperWhiteNits;
     f32 Gt7ShoulderAlpha;
     f32 Gt7ToeEndRatio;

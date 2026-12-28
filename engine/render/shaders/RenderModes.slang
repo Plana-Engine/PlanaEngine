@@ -30,8 +30,3 @@ enum class VisualizationMode : u32 {
     ScreenReflections,
     ToonTones,
 };
-
-enum class SpotBeamMethod : u32 {
-    Raymarch,
-    Analytic,
-};

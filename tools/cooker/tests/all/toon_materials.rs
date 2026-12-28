@@ -1,12 +1,8 @@
-use plana_asset::format::{
-    AlphaMode, PartRole, ShadingModel, StaticVertex, TextureSlot, toon_flag, vertex_flag,
-};
+use plana_asset::format::{AlphaMode, PartRole, ShadingModel, TextureSlot, toon_flag, vertex_flag};
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
 use plana_cooker::gltf_materials::infer_part_role;
-use plana_cooker::mesh::{
-    RawMesh, compute_smoothed_outline_normals, decode_octahedral_normal, encode_octahedral_normal,
-};
+use plana_cooker::mesh::{RawMesh, RawVertex, compute_smoothed_outline_normals};
 use plana_core::math::Vec3;
 
 use crate::{ContentFolder, assert_near, content};
@@ -39,29 +35,15 @@ fn the_name_of_a_material_tells_which_part_of_a_character_it_is() {
 }
 
 #[test]
-fn a_direction_survives_its_packing_into_two_numbers() {
-    for direction in [
-        Vec3::Y,
-        Vec3::NEG_Z,
-        Vec3::new(-0.3, -0.8, 0.52),
-        Vec3::new(0.6, 0.5, -0.62),
-    ] {
-        let direction = direction.normalize();
-        let unpacked = decode_octahedral_normal(encode_octahedral_normal(direction));
-        assert!(direction.dot(unpacked) > 0.9999, "{direction:?}");
-    }
-}
-
-#[test]
 fn outlines_of_two_faces_that_meet_at_an_edge_go_the_same_way_there() {
     let top = [[0., 0., 0.], [1., 0., 0.], [1., 0., 1.], [0., 0., 1.]];
     let front = [[0., 0., 1.], [1., 0., 1.], [1., -1., 1.], [0., -1., 1.]];
     let faces = [(top, Vec3::Y), (front, Vec3::Z)];
     let vertices = faces.into_iter().flat_map(|(corners, normal)| {
-        corners.map(|position| StaticVertex {
+        corners.map(|position| RawVertex {
             position,
             normal: normal.to_array(),
-            ..StaticVertex::default()
+            ..RawVertex::default()
         })
     });
     let mut mesh = RawMesh {
@@ -74,7 +56,7 @@ fn outlines_of_two_faces_that_meet_at_an_edge_go_the_same_way_there() {
     let expected = vertex_flag::HAS_EXTRA_STREAM | vertex_flag::HAS_OUTLINE_NORMAL;
     assert_eq!(mesh.vertex_flags & expected, expected);
     let extra = &mesh.extra_vertices;
-    let outline = |index: usize| decode_octahedral_normal(extra[index].outline_normal_octahedral);
+    let outline = |index: usize| extra[index].outline_normal.direction();
     let between = Vec3::new(0.0, 1.0, 1.0).normalize();
     for index in 2..6 {
         assert!(outline(index).dot(between) > 0.999, "{index}");

@@ -73,7 +73,15 @@ impl Runtime {
         })
     }
 
-    /// A change made while a rewind replays its ticks starts from the live values, not from those of the past.
+    /// The tuning as people set it, also while a replay runs with the values of its time.
+    pub(super) fn live_tuning(&mut self) -> Json {
+        match self.replay.live_tuning_mut() {
+            Some(live) => live.clone(),
+            None => all_tuning_files(&self.world),
+        }
+    }
+
+    /// A change made while the world has the tuning of a replay starts from the live values, not from those of the past.
     fn change_live_tuning(&mut self, name: &str, change: TuningChange) -> Result<()> {
         let live = self.replay.live_tuning_mut();
         let live_file = live.and_then(|live| live.get(name).cloned());
@@ -116,7 +124,7 @@ impl Runtime {
         Ok(())
     }
 
-    /// Puts back the tuning as people had set it before a rewind.
+    /// Puts back the tuning as people had set it before a replay or a rewind.
     pub(super) fn restore_live_tuning(&mut self, live: &Json) {
         for (name, file) in live.members() {
             if tuning_file_json(&self.world, name) == *file {
@@ -124,7 +132,7 @@ impl Runtime {
             }
             if let Err(error) = self.replace_tuning(name, file) {
                 let message = error.message;
-                warn!("Tuning '{name}' keeps its rewound values: {message}");
+                warn!("Tuning '{name}' keeps its replayed values: {message}");
             }
         }
     }

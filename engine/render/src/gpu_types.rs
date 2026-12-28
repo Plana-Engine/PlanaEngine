@@ -3,6 +3,7 @@
     clippy::default_trait_access,
     clippy::derivable_impls,
     clippy::excessive_precision,
+    clippy::too_many_lines,
     clippy::unreadable_literal,
     missing_docs
 )]

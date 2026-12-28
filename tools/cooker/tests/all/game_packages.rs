@@ -56,7 +56,7 @@ fn shipping_build() -> ContentFolder {
         &[
             ("bin/plana_cooker", "a tool, not part of the game"),
             ("bin/shaders/cooked/PbrLit.VsMain.vertex.spv", "spirv"),
-            ("bin/shaders/TonyMcMapface.dds", "lut"),
+            ("bin/shaders/AreaLightGgx.dds", "lut"),
             ("bin/licenses/glm.txt", "glm license\r\n"),
             (
                 "engine/content/scenes/menu.scene.json",
@@ -180,7 +180,7 @@ fn a_game_package_holds_the_executable_and_a_data_folder_with_one_pak_and_one_fi
 
     for path in [
         "shader://cooked/PbrLit.VsMain.vertex.spv",
-        "shader://TonyMcMapface.dds",
+        "shader://AreaLightGgx.dds",
         "engine://scenes/menu.scene.json",
         "engine://audio/rain.wav",
         "engine://cooked/asset_manifest.json",
@@ -296,6 +296,24 @@ fn a_package_holds_the_cooked_engine_assets_that_the_game_names_and_what_those_n
         folder.write(DEMO_CODE, code);
         assert_eq!(packed_assets(&folder, &assets), [BUTTON_ICON, expected]);
     }
+}
+
+#[test]
+fn cooked_files_lie_in_a_package_in_the_order_of_the_assets_they_hold() {
+    let folder = shipping_build();
+    let assets = [
+        ("game://models/tree/mesh_0", "tree"),
+        ("game://models/gate/mesh_0", "gate"),
+        ("game://models/rock/mesh_0", "rock"),
+    ];
+    write_cooked_assets(&folder, "bin/games/demo/content", &assets);
+    let mut files: Vec<_> = packed_files(&folder).into_iter().collect();
+    files.sort_by_key(|(_, entry)| entry.offset_bytes);
+    let paths = files.iter().map(|(path, _)| path.as_str());
+    let of_the_models =
+        paths.filter(|path| path.starts_with("game://cooked/asset") && path.ends_with(".passet"));
+    let [gate, rock, tree] = [1, 2, 0].map(|index| format!("game://cooked/asset{index}.passet"));
+    assert!(of_the_models.eq([&gate, &rock, &tree]));
 }
 
 #[test]
@@ -491,6 +509,10 @@ fn each_level_of_a_game_lists_the_files_that_nothing_else_uses() {
                 r#"{"Font": "game://fonts/title.ttf"}"#,
             ),
             ("show/content/fonts/title.ttf", ""),
+            (
+                "show/content/playtests/ui.playtest.json",
+                r#"{"Scene": "game://scenes/ui.scene.json"}"#,
+            ),
             (
                 "show/src/toon_show/icons.rs",
                 r#"format!("game://ui/icons/{name}.png")"#,

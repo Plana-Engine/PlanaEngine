@@ -4,6 +4,7 @@
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::{FloatExt, Quat, Vec3, smoothing_blend};
 use plana_core::string_id::StringId;
+use plana_gameplay::camera_rig::step_camera_rigs;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::player::{PlayerInputs, Players};
 use plana_gameplay::ui::UiActionMessage;
@@ -387,6 +388,6 @@ pub fn add_systems(systems: &mut GameSystems) {
     systems.add(SystemStage::Gameplay, light_bench);
     systems
         .add(SystemStage::Gameplay, film_bench)
-        .after("gameplay.step_camera_rigs")
+        .after(step_camera_rigs)
         .after(update_scan);
 }

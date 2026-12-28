@@ -76,6 +76,11 @@ impl FrameContent {
         self.has_gi() && self.has_objects()
     }
 
+    /// Some pass of the screen lighting reads the normals and roughness of the surfaces.
+    pub fn reads_normals(&self) -> bool {
+        self.has_reflections || self.looks_up_gi() || self.traced.rect_lights
+    }
+
     pub fn has_objects(&self) -> bool {
         !self.instances.data.is_empty()
     }
@@ -129,6 +134,7 @@ impl FrameContent {
 
 impl Frame<'_> {
     /// Brings what the scene shows onto the graphics card, and records what moves its vertices and particles.
+    #[expect(clippy::too_many_lines)]
     pub(super) fn gather(&mut self) -> Result<FrameContent> {
         let (gpu, scene, view) = (self.gpu, self.scene, self.view);
         let (camera, environment, post) = (view.camera, &scene.environment, &scene.post_process);
@@ -185,9 +191,6 @@ impl Frame<'_> {
             .deform
             .reserve(gpu, geometry, instances.deform.vertex_count)?;
         instances.place_deformed(moved);
-        world
-            .deform
-            .record(gpu, &mut self.encoder, geometry, scene, &instances.deform)?;
         let has_surface_code = world.surfaces.prepare(
             gpu,
             self.manager.files().as_ref(),
@@ -207,6 +210,18 @@ impl Frame<'_> {
         world
             .particles
             .prepare(gpu, &mut self.encoder, &source, self.assets, &mut instances)?;
+        // Once nothing can bring another mesh: the buffer with the vertices may have grown into a new one for it.
+        world.deform.record(
+            gpu,
+            &mut self.encoder,
+            &self.assets.geometry,
+            scene,
+            &instances.deform,
+        )?;
+        let folds = &self.assets.cloth_folds;
+        world
+            .mix_cloth_folds
+            .record(gpu, &mut self.encoder, folds)?;
 
         let has_objects = !instances.data.is_empty();
         let has_reflections = ScreenReflections::is_wanted(scene)
@@ -251,21 +266,16 @@ impl Frame<'_> {
 
     pub(super) fn load_sky_textures(&mut self) -> SkyTextures {
         let environment = &self.scene.environment;
-        let mut load = |path: &str| {
-            self.assets
-                .texture(self.gpu, self.manager, path, Urgency::Now)
-        };
-        let mut textures = SkyTextures {
-            cloud_towers: None,
-            panorama: None,
-        };
+        let mut textures = SkyTextures::default();
         if environment.sky_atmosphere.is_none() {
-            if let Some(panorama) = &environment.sky_texture_path {
-                textures.panorama =
-                    load(panorama.as_str()).map(|index| (index, self.assets.texture_number(index)));
+            if let Some(path) = &environment.sky_texture_path {
+                let panorama = self.manager.load_now(path.as_str());
+                textures.panorama = Some(panorama).filter(|panorama| panorama.get().is_some());
             }
         } else if environment.cloud_cover > 0.0 {
-            textures.cloud_towers = load(CLOUD_TOWERS_TEXTURE);
+            textures.cloud_towers =
+                self.assets
+                    .texture(self.gpu, self.manager, CLOUD_TOWERS_TEXTURE, Urgency::Now);
         }
         textures
     }

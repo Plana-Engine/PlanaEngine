@@ -37,7 +37,7 @@ fn take_key(play: &mut OnFoot) {
 fn the_red_door_stays_locked_until_the_player_brings_its_key() {
     let mut play = OnFoot::start("interaction");
     play.aim(AT_RED_DOOR, "RedDoor", RED_DOOR);
-    assert_eq!(play.focus().prompt, "prompt.open_door");
+    assert_eq!(play.offered().prompt, "prompt.open_door");
     play.tap_interact();
     assert!(!play.door("RedDoor").open);
     assert_eq!(play.heard(), ["game://audio/door_locked.wav"]);
@@ -45,7 +45,7 @@ fn the_red_door_stays_locked_until_the_player_brings_its_key() {
 
     take_key(&mut play);
     play.aim(AT_RED_DOOR, "RedDoor", RED_DOOR);
-    assert_eq!(play.focus().prompt, "prompt.unlock_door");
+    assert_eq!(play.offered().prompt, "prompt.unlock_door");
     play.tap_interact();
     play.ticks(1);
     let door = play.door("RedDoor");

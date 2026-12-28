@@ -140,13 +140,13 @@ fn a_person_the_save_does_not_know_goes_on_at_the_saved_slot() {
     }
 }
 
-fn ask_for_players(play: &mut Play, count: u32) {
+pub fn ask_for_players(play: &mut Play, count: u32) {
     play.send_recorded_request("LocalPlayersRequest", &json_object! { "Count": count })
         .unwrap();
 }
 
 /// The gamepads as `Platform` fills them: the second player used theirs last.
-fn sticks(play: &mut Play, first: Vec2, second: Vec2) {
+pub fn sticks(play: &mut Play, first: Vec2, second: Vec2) {
     let analog = |left_stick| GamepadAnalog {
         left_stick,
         ..GamepadAnalog::default()
@@ -164,8 +164,8 @@ fn sticks(play: &mut Play, first: Vec2, second: Vec2) {
     frame.player_gamepads[1] = gamepad(second);
     play.platform().inject_input(frame);
 }
-const FORWARD: Vec2 = Vec2::new(0.0, 1.0);
-const RIGHT: Vec2 = Vec2::new(1.0, 0.0);
+pub const FORWARD: Vec2 = Vec2::new(0.0, 1.0);
+pub const RIGHT: Vec2 = Vec2::new(1.0, 0.0);
 
 #[test]
 fn each_local_player_moves_with_their_own_gamepad() {

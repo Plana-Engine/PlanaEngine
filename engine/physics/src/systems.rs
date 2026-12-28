@@ -17,15 +17,16 @@ use plana_world::world::{Entities, TuningOwner, World};
 
 use crate::bodies::{BodySettings, Simulation, WantedBody, groups_of, locks_everything};
 use crate::character::{
-    CharacterController, CharacterControllerRuntime, CharacterExternalControl, CharacterMoveInput,
+    CharacterExternalControl, CharacterMoveInput, CharacterMovement, CharacterMovementRuntime,
 };
-use crate::character_step::{Characters, controller_moves};
+use crate::character_step::{Characters, physics_moves};
 use crate::components::{
     BodyMotionKind, Collider, CollisionMessage, LockedAxes, PHYSICS_WRITE, PhysicsKey, RigidBody,
     RigidBodyRuntime, Sensor, SensorEnteredMessage, SensorExitedMessage, SensorRuntime,
 };
 use crate::convert::{position_of, quat_of};
-use crate::draw::debug_draw;
+pub use crate::draw::debug_draw;
+
 use crate::layers::{DEFAULT_LAYER, Layers, PhysicsLayersParams};
 use crate::physics_world::PhysicsWorld;
 use crate::ragdoll::{Ragdoll, RagdollRuntime};
@@ -46,10 +47,10 @@ pub(crate) fn register(world: &mut World) {
     world.register::<Collider>();
     world.register::<Sensor>();
     world.register::<SensorRuntime>();
-    world.register::<CharacterController>();
+    world.register::<CharacterMovement>();
     world.register::<CharacterMoveInput>();
     world.register::<CharacterExternalControl>();
-    world.register::<CharacterControllerRuntime>();
+    world.register::<CharacterMovementRuntime>();
     world.register::<Ragdoll>();
     world.register::<RagdollRuntime>();
     world.register_tuning::<SurfaceMaterialsParams>(TuningOwner::Engine);
@@ -73,20 +74,15 @@ pub(crate) fn add(scheduler: &mut Scheduler) {
     let stage = SystemStage::Physics;
     scheduler
         .add_with(&PHYSICS_WRITE, stage, sync_from_world)
-        .named("physics.sync_from_world")
         .in_pause(WhilePaused::RunsInAnyPause);
     scheduler
         .add_with(&PHYSICS_WRITE, stage, step)
-        .named("physics.step")
-        .after("physics.sync_from_world");
+        .after(sync_from_world);
     scheduler
         .add_with(&PHYSICS_WRITE, stage, sync_to_world)
-        .named("physics.sync_to_world")
-        .after("physics.step")
+        .after(step)
         .in_pause(WhilePaused::RunsInAnyPause);
-    scheduler
-        .add(SystemStage::Extract, debug_draw)
-        .named("physics.debug_draw");
+    scheduler.add(SystemStage::Extract, debug_draw);
 }
 
 type ColliderParts = (
@@ -113,9 +109,9 @@ struct BodySource<'w> {
 #[derive(SystemParam)]
 #[system_param(key = PhysicsKey)]
 struct CharacterSource<'w> {
-    controllers: Query<'w, (EntityId, &'static CharacterController)>,
+    movements: Query<'w, (EntityId, &'static CharacterMovement)>,
     held: Query<'w, &'static CharacterExternalControl>,
-    runtimes: Query<'w, &'static mut CharacterControllerRuntime>,
+    runtimes: Query<'w, &'static mut CharacterMovementRuntime>,
     ragdolls: Query<'w, (EntityId, &'static Ragdoll)>,
     ragdoll_runtimes: Query<'w, &'static mut RagdollRuntime>,
 }
@@ -146,9 +142,9 @@ fn sync_from_world<'w>(
     };
     physics.simulation.announce_ragdolls(&mut fallen);
     if time.delta_sec > 0.0 {
-        let asked = recovers.take().into_iter();
-        let asked = asked.filter_map(|recover| entities.resolve(&recover.target));
-        physics.recover_ragdolls(asked.collect(), entities, &mut fallen);
+        let requested = recovers.take().into_iter();
+        let requested = requested.filter_map(|recover| entities.resolve(&recover.target));
+        physics.recover_ragdolls(requested.collect(), entities, &mut fallen);
     }
     let (simulation, layers, mut shapes) = physics.parts();
     let ragdolls = &characters.ragdolls;
@@ -203,7 +199,7 @@ fn sync_from_world<'w>(
     let movables = Movables {
         entities,
         steering: &steering,
-        characters: &characters.controllers,
+        characters: &characters.movements,
         held: &characters.held,
         ragdolls: &characters.ragdoll_runtimes,
         bodies: &bodies,
@@ -224,9 +220,9 @@ fn sync_characters(
     transforms: &Query<&'static mut Transform>,
 ) {
     let wanted = |entity: EntityId| {
-        let (_, controller) = source.controllers.get(entity)?;
+        let (_, movement) = source.movements.get(entity)?;
         let transform = transforms.get(entity)?;
-        (controller.enabled && entities.is_alive(entity)).then_some((controller, transform))
+        (movement.enabled && entities.is_alive(entity)).then_some((movement, transform))
     };
     let stale: Vec<EntityId> = (simulation.characters.keys().copied())
         .filter(|entity| wanted(*entity).is_none())
@@ -234,24 +230,24 @@ fn sync_characters(
     for entity in stale {
         simulation.remove_character(entity);
     }
-    for (entity, _) in &source.controllers {
-        let (Some((controller, transform)), Some(runtime)) =
+    for (entity, _) in &source.movements {
+        let (Some((movement, transform)), Some(runtime)) =
             (wanted(entity), source.runtimes.get(entity))
         else {
             continue;
         };
         if let Some(character) = simulation.characters.get(&entity) {
-            if character.controller != *controller {
+            if character.movement != *movement {
                 simulation.edit_character(entity, |character| {
-                    character.controller = controller.clone();
+                    character.movement = movement.clone();
                 });
             }
             continue;
         }
         let place = (transform.position, transform.rotation.normalize());
         let motion = (runtime.velocity_mps, runtime.using_crouch_shape);
-        simulation.add_character(entity, controller, layers, place, motion);
-        if !controller_moves(source.held.contains(entity), runtime) {
+        simulation.add_character(entity, movement, layers, place, motion);
+        if !physics_moves(source.held.contains(entity), runtime) {
             simulation.edit_character(entity, |character| {
                 character.is_present = false;
                 character.velocity_mps = Vec3::ZERO;
@@ -298,12 +294,12 @@ fn read_wanted(
 
 #[derive(SystemParam)]
 #[system_param(key = PhysicsKey)]
-struct Pushes<'w> {
+pub struct Pushes<'w> {
     impulses: Taker<'w, BodyImpulseRequest>,
     waters: Taker<'w, BodyBuoyancyRequest>,
 }
 
-fn step(
+pub fn step(
     mut physics: SrvMut<PhysicsWorld>,
     time: Res<FixedTime>,
     entities: &Entities,
@@ -358,7 +354,7 @@ pub(crate) fn warn_if_moved_by_others(
 struct MovedParts<'w> {
     transforms: Query<'w, &'static mut Transform>,
     bodies: Query<'w, &'static mut RigidBodyRuntime>,
-    characters: Query<'w, &'static mut CharacterControllerRuntime>,
+    characters: Query<'w, &'static mut CharacterMovementRuntime>,
     ragdolls: Query<'w, &'static Ragdoll>,
     ragdoll_runtimes: Query<'w, &'static mut RagdollRuntime>,
 }
@@ -391,7 +387,7 @@ fn sync_to_world(
     } = &mut *physics;
     for (&entity, character) in &simulation.characters {
         let runtime = characters.get(entity);
-        let is_moved = runtime.is_none_or(|it| controller_moves(held.contains(entity), it));
+        let is_moved = runtime.is_none_or(|it| physics_moves(held.contains(entity), it));
         if !entities.is_alive(entity) || !is_moved || steering.is_elsewhere(entity) {
             continue;
         }

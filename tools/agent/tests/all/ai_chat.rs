@@ -641,6 +641,12 @@ fn a_permission_question_shows_all_that_the_tool_would_do() {
         json_object! {"toolCallId": "a", "rawInput": input},
     );
     assert_eq!(asked.detail, format!("{command}\ntimeout: 5"));
+    let input = json_object! {"command": "{ make; }", "cwd": "/srv"};
+    let asked = ask(
+        &mut chat,
+        json_object! {"toolCallId": "d", "rawInput": input},
+    );
+    assert_eq!(asked.detail, "{ make; }\ncwd: /srv");
     let input = json_object! {"Uuid": "u", "Depth": 2};
     let asked = ask(
         &mut chat,

@@ -5,7 +5,7 @@ use plana_render::camera::Projection;
 use plana_render::scene::{
     BuiltinMesh, LocalLight, LocalLightShape, ObjectShape, RenderScene, ShadingOverride, SpotLight,
 };
-use plana_render::settings::{AntiAliasingMode, SpotBeamMethod, VolumetricSettings};
+use plana_render::settings::{AntiAliasingMode, VolumetricSettings};
 use plana_render::{Picture, Renderer};
 
 use crate::pictures::{
@@ -67,10 +67,9 @@ fn haze() -> VolumetricSettings {
     }
 }
 
-fn haze_with_beams(beam_method: SpotBeamMethod) -> VolumetricSettings {
+fn haze_with_beams() -> VolumetricSettings {
     VolumetricSettings {
         spot_beams_enabled: true,
-        beam_method,
         ..haze()
     }
 }
@@ -123,23 +122,14 @@ fn a_lamp_shows_in_haze_and_leaves_the_dark_beside_it_dark() {
     };
     let mut scene = stage();
     let clear = beam_luma(&draw_anew(&mut renderer, &scene, 9));
-    let mut gain_in = |fog: VolumetricSettings| {
+    for fog in [haze(), haze_with_beams()] {
         scene.volumetrics = fog;
         let picture = draw_anew(&mut renderer, &scene, 9);
         let beam = beam_luma(&picture);
         let beside = luma_beside_beam(&picture);
         assert!(beam > clear + 0.03, "beam {beam}, without fog {clear}");
         assert!(beside < 0.6 * beam, "beam {beam}, beside it {beside}");
-        beam - clear
-    };
-    gain_in(haze());
-    let marched = gain_in(haze_with_beams(SpotBeamMethod::Raymarch));
-    let analytic = gain_in(haze_with_beams(SpotBeamMethod::Analytic));
-    let ratio = analytic / marched;
-    assert!(
-        (0.4..2.5).contains(&ratio),
-        "analytic {analytic}, marched {marched}"
-    );
+    }
     assert_no_complaints();
 }
 
@@ -151,7 +141,7 @@ fn a_plate_below_a_lamp_cuts_a_smooth_shadow_into_its_beam() {
     let mut scene = stage();
     add_plate(&mut scene, 0.8);
     let clear = beam_luma(&draw_anew(&mut renderer, &scene, 5));
-    scene.volumetrics = haze_with_beams(SpotBeamMethod::Analytic);
+    scene.volumetrics = haze_with_beams();
     let shadowed = draw_anew(&mut renderer, &scene, 32);
     let mut unshadowed_scene = scene.clone();
     unshadowed_scene.local_lights[0].cast_shadows = false;
@@ -160,19 +150,14 @@ fn a_plate_below_a_lamp_cuts_a_smooth_shadow_into_its_beam() {
     assert!(unshadowed > 0.05, "the beam adds {unshadowed}");
     assert!(left < 0.5 * unshadowed, "{left} of {unshadowed} is left");
 
-    scene.volumetrics.beam_method = SpotBeamMethod::Raymarch;
-    let marched = beam_noise(&draw_anew(&mut renderer, &scene, 32));
-    let analytic = beam_noise(&shadowed);
-    assert!(
-        analytic <= 1.25 * marched + 0.001,
-        "noise {analytic}, marched {marched}"
-    );
+    let noise = beam_noise(&shadowed);
+    assert!(noise < 0.0064, "noise {noise}");
 
     // Not only once many frames are blended.
     let mut scene = stage();
     add_plate(&mut scene, 0.25);
     draw_anew(&mut renderer, &scene, 5);
-    scene.volumetrics = haze_with_beams(SpotBeamMethod::Analytic);
+    scene.volumetrics = haze_with_beams();
     let noise = beam_noise(&draw(&mut renderer, &scene, 2));
     let rest = beam_noise(&draw(&mut renderer, &scene, 32));
     assert!(noise < 1.25 * rest, "noise {noise}, at rest {rest}");
@@ -215,11 +200,7 @@ fn fog_follows_a_lamp_that_changes_within_two_frames() {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    let cases = [
-        (haze(), 3.0),
-        (haze(), 1.0 / 3.0),
-        (haze_with_beams(SpotBeamMethod::Raymarch), 3.0),
-    ];
+    let cases = [(haze(), 3.0), (haze(), 1.0 / 3.0), (haze_with_beams(), 3.0)];
     for (fog, change) in cases {
         let mut scene = stage();
         scene.post_process.anti_aliasing = AntiAliasingMode::Fxaa;
