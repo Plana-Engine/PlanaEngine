@@ -50,7 +50,10 @@ impl OpenScene {
 
 /// Where the play began, which stopping it goes back to.
 pub(super) struct PlayStart {
+    /// `None` for a scene that has no file yet.
     pub scene: Option<String>,
+    pub scene_name: String,
+    pub required_game_module: Option<String>,
     pub tick: u64,
     /// The edits of that scene while the game has another one loaded; else they are the open scene's.
     pub scene_edits: SceneEditSet,
@@ -102,10 +105,11 @@ impl Runtime {
         (&mut self.world, &mut self.scene.edits)
     }
 
-    /// Opens a scene file in place of everything that is loaded.
+    /// Opens a scene file in place of everything that is loaded. Unsaved changes of an effect stay, whichever file is
+    /// open.
     pub fn load_scene(&mut self, path: &str) -> Result<()> {
         let file = self.read_scene(path)?;
-        if is_effect_file(path) {
+        if is_effect_file(path) && !self.unsaved_effects().contains_key(path) {
             self.take_effect_file(path, &Json::parse(file.text.as_bytes())?)?;
             self.forget_effect_edits(path);
         }
@@ -401,7 +405,14 @@ impl Runtime {
             _ => SceneEditSet::default(),
         };
         let file = match path {
-            None => self.scene_file(None, String::new()),
+            None => match start.filter(|_| returns_to_start) {
+                Some(start) => Ok(SceneFile {
+                    path: None,
+                    text: String::new(),
+                    root: empty_scene(&start.scene_name, start.required_game_module.as_deref()),
+                }),
+                None => self.scene_file(None, String::new()),
+            },
             Some(path) => match self.read_scene(path) {
                 Err(error) if is_same => {
                     let problem = error.message;

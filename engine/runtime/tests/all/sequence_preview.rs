@@ -221,3 +221,16 @@ fn a_save_during_a_preview_writes_only_the_edits() {
     assert_eq!(play.place("ShotCamera"), AUTHORED);
     assert!(!play.has_actor());
 }
+
+#[test]
+fn a_replay_ends_the_preview() {
+    let mut play = editor(CAMERA_ONLY);
+    play.set_paused(false);
+    play.frames(30);
+    let recording = play.build_replay().unwrap();
+    play.stop_play().unwrap().unwrap();
+    play.show(Some(0.5), false);
+    play.start_replay(&recording, None).unwrap();
+    play.watch();
+    assert_eq!(play.matches_recording(), Some(true));
+}

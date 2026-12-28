@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use plana_agent::EditSource;
 use plana_agent::EditorCommands;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
@@ -96,6 +97,31 @@ fn a_step_runs_as_many_frames_as_its_inputs_hold() {
         assert_eq!(step["PausedTicksStepped"], frames);
     }
     assert!((yard.x_of(MOVER) - 61.0 / 60.0).abs() < 1e-3);
+}
+
+#[test]
+fn an_agent_steps_a_paused_game_while_another_does() {
+    let mut yard = Yard::with_mover();
+    yard.run("sim_set_paused", json!({ "Paused": true }));
+    let engine = yard.commands().handle();
+    let other = std::thread::spawn(move || {
+        let wait = tokio::runtime::Builder::new_current_thread().build();
+        wait.unwrap()
+            .block_on(engine.run(|commands: &mut EditorCommands| {
+                let source = EditSource::agent("other");
+                let frames = plana_core::json_object! { "Frames": 5 };
+                let step = commands.invoke("sim_step", &frames, &source).unwrap();
+                step["PausedTicksStepped"].as_u64()
+            }))
+    });
+    let mut stepped = 0;
+    while !other.is_finished() {
+        let step = yard.run("sim_step", json!({ "Frames": 60 }));
+        stepped += step["PausedTicksStepped"].as_u64().unwrap();
+    }
+    assert_eq!(other.join().unwrap(), Some(Some(5)));
+    assert_eq!(yard.runtime().tick(), stepped);
+    assert_eq!(yard.runtime().pending_steps(), 0);
 }
 
 #[test]

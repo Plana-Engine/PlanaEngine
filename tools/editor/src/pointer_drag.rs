@@ -75,8 +75,7 @@ impl EditorContext<'_> {
     }
     /// Returns whether the drag changed anything that an undo takes back.
     pub(crate) fn cancel_pointer_drag(&mut self) -> bool {
-        let group = self.drag.undo_group;
-        let has_edits = group.is_some_and(|group| self.commands.undo_stack().has_step_of(group));
+        let has_edits = self.drag.is_going() && self.commands.raise_undo_group(&EditSource::Person);
         self.end_undo_group_of_drag();
         self.drag.is_cancelled = true;
         has_edits

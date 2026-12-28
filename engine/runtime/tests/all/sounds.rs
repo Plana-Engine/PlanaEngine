@@ -12,7 +12,8 @@ use plana_physics::components::Collider;
 use plana_runtime::sounds::{Audio, SoundPlayer, WeatherSounds, inspect_sounds};
 use plana_world::audio_clock::AudioClock;
 use plana_world::components::{
-    AmbientSound, Camera, FootstepSound, Projection, ReverbZone, SoundPlayRequest, Transform,
+    AmbientSound, AmbientSoundRuntime, Camera, FootstepSound, Projection, ReverbZone,
+    SoundPlayRequest, Transform,
 };
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::player_settings::SoundSettingsRequest;
@@ -672,6 +673,33 @@ fn the_volume_of_a_request_is_added_to_that_of_its_cue() {
     room.play_everywhere("game://sounds/loud.soundcue.json", -26.0);
     room.frames(1);
     assert_near(number(&only_stream(&room), "Gain"), 0.1);
+}
+
+#[test]
+fn an_ambient_sound_waits_as_long_whatever_else_is_heard() {
+    let waits = |others: usize| {
+        let mut room = Room::new();
+        let pipe = room.spawn_at(0.0, 0.0, 10.0);
+        let drip = AmbientSound {
+            cue: Some(SoundCuePath::from_text(BLIP)),
+            looping: false,
+            min_interval_sec: 0.2,
+            max_interval_sec: 2.0,
+        };
+        room.world.insert(pipe, drip);
+        for _ in 0..others {
+            room.play_everywhere(HUM, 0.0);
+        }
+        let mut waits = Vec::new();
+        for _ in 0..300 {
+            room.frames(1);
+            waits.push(room.world.expect::<AmbientSoundRuntime>(pipe).wait_sec);
+        }
+        waits
+    };
+    let alone = waits(0);
+    assert!(alone[299].is_some());
+    assert_eq!(waits(3), alone);
 }
 
 #[test]

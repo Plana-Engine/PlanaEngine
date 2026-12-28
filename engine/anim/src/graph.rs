@@ -341,8 +341,8 @@ fn read_graph(reader: &Reader) -> Result<AnimationGraph> {
         check(
             reader,
             &format!("States.{}.OnFinish", name.text()),
-            next.is_none_or(|next| states.contains_key(&next)),
-            "must be a state of this graph (leave it out to end the action)",
+            next.is_none_or(|next| next != *name && states.contains_key(&next)),
+            "must be another state of this graph (leave it out to end the action; Looping repeats the clip)",
         )?;
         let hard_landings = state.landing.iter().flat_map(|land| &land.hard_landings);
         check(

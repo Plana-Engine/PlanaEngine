@@ -231,10 +231,16 @@ pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) 
     let Some(layer) = item.animated.as_ref().map(|animated| &animated.upper_layer) else {
         return;
     };
+    let settings = layer.settings;
+    if matches!(layer.clip, ClipRef::Failed) && !settings.looping {
+        if item.run.active_upper_body_action.replace(action) != Some(action) {
+            finish_upper_body_action(item, action);
+        }
+        return;
+    }
     if !layer.clip.is_loaded() {
         return;
     }
-    let settings = layer.settings;
     let duration_sec = layer.clip.duration_sec();
     let run = &mut *item.run;
     if run.active_upper_body_action != Some(action) {
@@ -284,15 +290,19 @@ pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) 
         && duration_sec > 1e-4
         && time_sec >= duration_sec
         && previous_time_sec < duration_sec;
-    if !ends_now {
-        return;
+    if ends_now {
+        finish_upper_body_action(item, action);
     }
+}
+
+fn finish_upper_body_action(item: &mut WorkItem, action: StringId) {
     item.notifies.push(AnimationNotifyMessage {
         event_name: StringId::new(&format!("UpperBodyFinished:{action}")),
         normalized_phase: 1.0,
         locomotion_speed_mps: item.input.locomotion_speed_mps,
         ..AnimationNotifyMessage::default()
     });
+    let run = &mut *item.run;
     if run.upper_body_action_name == Some(action) {
         run.upper_body_action_name = None;
         run.upper_body_action_weight = 0.0;

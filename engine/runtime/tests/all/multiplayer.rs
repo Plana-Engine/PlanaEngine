@@ -717,3 +717,15 @@ fn a_joined_machine_that_saves_or_loads_is_told_that_the_host_does_it() {
         assert!(answer.error.unwrap().contains("host"));
     }
 }
+
+#[test]
+fn no_replay_starts_in_a_game_of_several_machines() {
+    let disk = Disk::new();
+    let mut table = disk.table();
+    table.wait_for_both_characters();
+    let recording = table.host.build_replay().unwrap();
+    let error = table.host.start_replay(&recording, None).err().unwrap();
+    assert!(error.message.contains("leave the multiplayer game"));
+    table.frames(10);
+    assert_eq!(enemies(&table.host), enemies(&table.guest));
+}

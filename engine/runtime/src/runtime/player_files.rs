@@ -55,7 +55,7 @@ impl Runtime {
         }
     }
 
-    fn put_settings_of_file(&mut self) {
+    pub(super) fn put_settings_of_file(&mut self) {
         self.world
             .set_resource(self.settings_in_file.graphics.clone());
         self.world.set_resource(self.settings_in_file.sound.clone());

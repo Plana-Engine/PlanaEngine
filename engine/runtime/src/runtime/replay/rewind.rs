@@ -6,6 +6,7 @@ use log::{info, warn};
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_physics::teleports::teleport_to_edited_transform;
 use plana_render_extract::ParticleInstances;
 use plana_world::prefab::authoring::apply_instance_edits;
 use plana_world::scene::edits::SceneEditSet;
@@ -14,13 +15,12 @@ use plana_world::time::FixedTime;
 use plana_world::world::World;
 
 use super::{
-    InputRecorder, Keyframe, RecordedChange, RecordedPlay, Recording, RewindPosition,
+    InputRecorder, Keyframe, RecordedChange, RecordedPlay, Recording, RewindOrigin, RewindPosition,
     RewindTimeline, RunningReplay, StartedRewind, refused,
 };
 use crate::config::InputRecording;
-use crate::recording::{OutsideChange, PlayRecording, RecordedStart};
+use crate::recording::{OutsideChange, PlayRecording};
 use crate::runtime::Runtime;
-use crate::runtime::tunings::all_tuning_files;
 use crate::sounds::{Release, release_sounds};
 
 impl Runtime {
@@ -37,25 +37,51 @@ impl Runtime {
         if !recording.keyframes.is_due(time_sec) {
             return;
         }
-        let effects = self.world.resource::<ParticleInstances>();
-        let particle_lifetime_sec =
-            effects.map_or(0.0, |effects| effects.longest_lifetime_sec().into());
-        match self.world.capture_snapshot() {
-            Ok(world) => recording.keyframes.add(Keyframe {
-                recorded_ticks: recording.play.ticks.tick_count(),
-                replayed_changes: recording.play.replayed_changes.len(),
-                time_sec,
-                tick: self.simulation.tick,
-                local_players: self.local_players,
-                world,
-                open_screens: self.ui.copy_open_screens(),
-                particles_gone_at_sec: time_sec + particle_lifetime_sec,
-            }),
+        let (recorded_ticks, replayed_changes) = (
+            recording.play.ticks.tick_count(),
+            recording.play.replayed_changes.len(),
+        );
+        match self.make_keyframe(time_sec, recorded_ticks, replayed_changes) {
+            Ok(keyframe) => {
+                if let Some(recording) = &mut self.recorder.recording {
+                    recording.keyframes.add(keyframe);
+                }
+            }
             Err(error) => warn!(
                 "No point to rewind to at {time_sec:.1} s: {}",
                 error.message
             ),
         }
+    }
+
+    fn make_keyframe(
+        &self,
+        time_sec: f64,
+        recorded_ticks: u64,
+        replayed_changes: usize,
+    ) -> Result<Keyframe> {
+        let effects = self.world.resource::<ParticleInstances>();
+        let particle_lifetime_sec =
+            effects.map_or(0.0, |effects| f64::from(effects.longest_lifetime_sec()));
+        let scene_edit_records = self.scene.edits.record_count();
+        let last = self.recorder.recording.as_ref();
+        let last = last.and_then(|recording| recording.keyframes.kept.last());
+        let scene = match last.filter(|last| last.scene_edit_records == scene_edit_records) {
+            Some(last) => last.scene.clone(),
+            None => Rc::new(self.scene_with_edits(&self.scene.edits)?),
+        };
+        Ok(Keyframe {
+            recorded_ticks,
+            replayed_changes,
+            time_sec,
+            tick: self.simulation.tick,
+            local_players: self.local_players,
+            world: self.world.capture_snapshot()?,
+            open_screens: self.ui.copy_open_screens(),
+            scene,
+            scene_edit_records,
+            particles_gone_at_sec: time_sec + particle_lifetime_sec,
+        })
     }
 
     fn restore_keyframe(&mut self, saved: &Keyframe) -> Result<()> {
@@ -103,10 +129,7 @@ impl Runtime {
             ));
         }
         let end_tick = recorded.ticks.count_ticks_until(wanted_sec);
-        let live_tuning = match self.replay.live_tuning_mut() {
-            Some(live) => live.clone(),
-            None => all_tuning_files(&self.world),
-        };
+        let live_tuning = self.live_tuning();
 
         let mut warnings = Vec::new();
         let keyframe = self.restore_keyframe_before(end_tick);
@@ -134,7 +157,11 @@ impl Runtime {
             next_change: keyframe.as_ref().map_or(0, |from| from.replayed_changes),
             fast_until_tick: end_tick,
             end_tick,
-            live_tuning: Some(live_tuning),
+            live_tuning,
+            rewind: Some(match &keyframe {
+                Some(from) => RewindOrigin::Keyframe(from.scene.clone()),
+                None => RewindOrigin::RecordedStart,
+            }),
             recorded: recorded.clone(),
         });
         Ok(StartedRewind {
@@ -192,7 +219,7 @@ impl Runtime {
         Some(from)
     }
 
-    pub(super) fn finish_rewind(&mut self, running: &RunningReplay, live_tuning: &Json) -> Json {
+    pub(super) fn finish_rewind(&mut self, running: &RunningReplay, origin: &RewindOrigin) -> Json {
         if let (Some(rewind), Some(recording)) = (&self.rewind, &mut self.recorder.recording) {
             let mut keyframes = rewind.keyframes.clone();
             keyframes
@@ -200,31 +227,42 @@ impl Runtime {
                 .retain(|keyframe| keyframe.recorded_ticks <= running.end_tick);
             recording.keyframes = keyframes;
         }
-        self.restore_live_tuning(live_tuning);
-        if let Err(error) = self.put_later_edits_into_world(&running.recorded.start) {
+        self.restore_live_tuning(&running.live_tuning);
+        let start = &running.recorded.start;
+        let (scene, instance_edits) = match origin {
+            RewindOrigin::RecordedStart => (&start.scene, &start.instance_edits),
+            RewindOrigin::Keyframe(edited) => (&edited.scene, &edited.instance_edits),
+        };
+        if let Err(error) = self.put_later_edits_into_world(scene, instance_edits) {
             let problem = error.message;
-            warn!("The rewound world lacks the edits made since the play began: {problem}");
+            warn!(
+                "The rewound world lacks the edits made after the time it started from: {problem}"
+            );
         }
         let time_sec = running.recorded.ticks.time_sec(running.end_tick);
         info!("Rewound to {time_sec:.2} s of game time");
         json_object! { "EndTick": self.simulation.tick }
     }
 
-    /// A rewind goes back to a world without the edits made since the recording began, but the scene keeps them.
-    fn put_later_edits_into_world(&mut self, start: &RecordedStart) -> Result<()> {
+    /// A rewind goes back to a world without the edits made after `scene`, but the open scene keeps them.
+    fn put_later_edits_into_world(
+        &mut self,
+        scene: &Json,
+        instance_edits: &SceneEditSet,
+    ) -> Result<()> {
         let now = self.scene_with_edits(&self.scene.edits)?;
-        if now.scene == start.scene
-            && now.instance_edits.to_json() == start.instance_edits.to_json()
-        {
+        if now.scene == *scene && now.instance_edits.to_json() == instance_edits.to_json() {
             return Ok(());
         }
         // Replaying from the start does not make these edits.
         if let Some(recording) = &mut self.recorder.recording {
             recording.note_unreplayable("scene_edit");
         }
-        let before = self.make_scratch_world(&start.scene, &start.instance_edits)?;
+        let before = self.make_scratch_world(scene, instance_edits)?;
         let after = self.make_scratch_world(&now.scene, &now.instance_edits)?;
-        apply_world_difference(&mut self.world, &before, &after)?;
+        for moved in apply_world_difference(&mut self.world, &before, &after)? {
+            teleport_to_edited_transform(&mut self.world, moved);
+        }
         self.world.sync_transforms();
         Ok(())
     }
@@ -251,10 +289,7 @@ impl Runtime {
             .as_ref()
             .map(|recording| &recording.play);
         let timeline = self.rewind_timeline();
-        let seeking = self
-            .replay
-            .running()
-            .filter(|run| run.live_tuning.is_some());
+        let seeking = self.replay.running().filter(|run| run.rewind.is_some());
         let current_sec =
             seeking.map_or(played_sec, |run| run.recorded.ticks.time_sec(run.end_tick));
         let play = timeline.map(|timeline| &*timeline.recorded).or(recording);

@@ -25,8 +25,8 @@ struct PlayerOptions {
 
 /// `project` is the text of its `plana_project.json`.
 pub fn run_game(game: Box<dyn Game>, project: &str) -> ExitCode {
-    install_crash_handler(None);
     logging::start();
+    install_crash_handler(None);
     run_game_with(std::env::args_os(), game, project)
 }
 

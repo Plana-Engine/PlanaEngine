@@ -246,9 +246,16 @@ struct RequiredPoses {
 impl RequiredPoses {
     fn collect(entities: &Entities, around: &Surroundings) -> Self {
         let mut required = Self::default();
-        for (entity, follower) in &around.leaders {
-            if around.is_shown(entity) {
-                required.leaders.extend(entities.resolve(&follower.leader));
+        for (mut entity, _) in &around.leaders {
+            if !around.is_shown(entity) {
+                continue;
+            }
+            // A leader can follow another one.
+            while let Some((_, follower)) = around.leaders.get(entity)
+                && let Some(leader) = entities.resolve(&follower.leader)
+                && required.leaders.insert(leader)
+            {
+                entity = leader;
             }
         }
         for (socket, child_of) in &around.sockets {

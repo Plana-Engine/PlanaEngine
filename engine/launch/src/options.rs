@@ -121,7 +121,10 @@ impl PlayOptions {
     }
 
     pub fn apply_log_levels(&self) {
-        for LogLevelOverride { category, level } in &self.log_level {
+        // The level of all replaces those of the categories, so it goes first.
+        let mut overrides: Vec<_> = self.log_level.iter().collect();
+        overrides.sort_by_key(|it| it.category.is_some());
+        for LogLevelOverride { category, level } in overrides {
             match category {
                 Some(category) => logging::set_category_level(category, level.to_level_filter()),
                 None => logging::set_level(level.to_level_filter()),

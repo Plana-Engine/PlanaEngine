@@ -1,10 +1,16 @@
+use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::math::WorldPosition;
 use plana_core::string_id::StringId;
 use plana_gameplay::game_state::SceneLoadRequest;
+use plana_physics::teleports::teleport_to_edited_transform;
 use plana_runtime::config::{HeadlessClock, InputRecording};
+use plana_world::components::Transform;
+use plana_world::player_settings::SoundSettings;
+use plana_world::scene::SCHEMA_VERSION;
 use plana_world::weather::Weather;
 
-use crate::arena::{CRATE, Play, TICK_SEC};
+use crate::arena::{CRATE, Play, TICK_SEC, at, entity, file, write};
 
 fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1.0e-9
@@ -237,4 +243,72 @@ fn weather_and_its_lightning_come_back_the_same() {
     assert_ne!(play.simulation_state_hash(), seen);
     play.rewind(241.0 * TICK_SEC);
     assert_eq!(play.simulation_state_hash(), seen);
+}
+
+/// A play with a ball that falls from 30 m.
+fn drop_ball() -> Play {
+    let mut play = Play::with(|config| config.scene = None);
+    let ball = json_object! {
+        "Transform": at(0.0), "RigidBody": Json::object(), "Collider": Json::object(),
+    };
+    let scene = file(SCHEMA_VERSION.into(), vec![entity(BALL, "Ball", ball)]);
+    write(&play.disk.game(), "scenes/ball.scene.json", &scene);
+    play.load_scene("game://scenes/ball.scene.json").unwrap();
+    play
+}
+const BALL: u8 = 7;
+
+/// As the Editor moves it, which gives it the height 0 again.
+fn move_ball(play: &mut Play, x: f64) {
+    let ball = play.entity(BALL).unwrap();
+    let (world, edits) = play.runtime.world_and_edits();
+    let mut place = world.get_mut::<Transform>(ball).unwrap();
+    place.edit(|place| place.position = WorldPosition::new(x, 0.0, 0.0));
+    edits.record_fields(world, ball, "Transform", &["Position"]);
+    teleport_to_edited_transform(world, ball);
+}
+fn ball_at(play: &Play) -> WorldPosition {
+    let ball = play.entity(BALL).unwrap();
+    play.world.expect::<Transform>(ball).position
+}
+
+#[test]
+fn an_edit_is_not_made_again_over_what_the_game_did_after_it() {
+    let mut play = drop_ball();
+    play.frames(30);
+    move_ball(&mut play, 2.0);
+    play.frames(270);
+    let (at_300, fallen) = (play.simulation_state_hash(), ball_at(&play));
+    assert!(fallen.y < -20.0, "{fallen:?}");
+    play.frames(30);
+    let back = play.rewind(300.0 * TICK_SEC);
+    assert!(back.from_keyframe_sec.is_some());
+    assert_eq!(ball_at(&play), fallen);
+    assert_eq!(play.simulation_state_hash(), at_300);
+}
+
+#[test]
+fn a_body_that_was_moved_later_stays_there_in_the_rewound_world() {
+    let mut play = drop_ball();
+    play.frames(280);
+    move_ball(&mut play, 3.0);
+    play.frames(20);
+    play.rewind(270.0 * TICK_SEC);
+    play.set_paused(false);
+    play.frames(10);
+    assert!(near(ball_at(&play).x, 3.0), "{:?}", ball_at(&play));
+}
+
+#[test]
+fn a_rewind_to_a_keyframe_keeps_the_settings_of_the_player() {
+    let mut play = Play::new();
+    play.walk(0, 300);
+    let volume = json_object! { "MasterVolume": 0.25 };
+    play.send_recorded_request("SoundSettingsRequest", &volume)
+        .unwrap();
+    play.walk(300, 10);
+    let chosen = play.world.resource::<SoundSettings>().unwrap().clone();
+    let keyframe_sec = play.rewind(290.0 * TICK_SEC).from_keyframe_sec.unwrap();
+    assert_eq!(play.rewind(keyframe_sec).tick_count, 0);
+    assert_eq!(*play.world.resource::<SoundSettings>().unwrap(), chosen);
 }

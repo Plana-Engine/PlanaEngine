@@ -213,6 +213,7 @@ impl Mover<'_> {
             character.position = transform.position;
             character.rotation = transform.rotation.normalize();
             character.velocity_mps = velocity_mps;
+            character.pushed = Vector::ZERO;
         });
     }
 

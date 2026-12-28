@@ -2,8 +2,11 @@
 
 use std::f32::consts::PI;
 
-use plana_core::math::{Quat, Vec3, yaw_forward, yaw_rad_of};
-use plana_physics::character::{CharacterControllerRuntime, CharacterMovementState};
+use plana_core::json::Json;
+use plana_core::math::{Quat, Vec2, Vec3, yaw_forward, yaw_rad_of};
+use plana_physics::character::{
+    CharacterControllerRuntime, CharacterMoveInput, CharacterMovementState,
+};
 use plana_physics::components::{Collider, RigidBody};
 use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::ragdoll::{LIMB_COUNT, Ragdoll, RagdollRuntime, RagdollStart, RagdollState};
@@ -436,4 +439,45 @@ fn a_ragdoll_floats() {
     step_in_water(&mut fall.stage, fall.hero, 10.0, 600);
     assert_near(fall.pelvis_height_m(), 10.0, 0.4);
     assert!(yaw_rad_of(fall.facing()).is_finite());
+}
+
+#[test]
+fn the_limbs_of_a_ragdoll_stop_a_walker_only_when_their_layer_says_so() {
+    let walked_m = |collides_with: &[u8]| {
+        let mut fall = Fall::new();
+        fall.edit(|ragdoll| ragdoll.auto_recover_when_settled = false);
+        fall.start(Vec3::ZERO);
+        fall.stage.step(120);
+        let layers = [
+            br#"{"Layers": {"ragdoll": {"CollidesWith": ["#,
+            collides_with,
+            b"]}}}",
+        ];
+        let layers = Json::parse(&layers.concat()).unwrap();
+        let world = &mut fall.stage.world;
+        world.patch_tuning("physics_layers", &layers).unwrap();
+        let hip = fall.stage.physics().world().ragdoll_limb_poses(fall.hero)[0].position;
+        let walker = fall.stage.spawn_character([hip.x, 0.0, hip.z + 2.0]);
+        let input = fall.stage.world.get_mut::<CharacterMoveInput>(walker);
+        let input = input.unwrap();
+        input.move_input = Vec2::new(0.0, 1.0);
+        input.move_speed_mps = 1.5;
+        let start = fall.stage.position(walker);
+        let mut highest_m = 0.0_f64;
+        for _ in 0..160 {
+            fall.stage.step(1);
+            highest_m = highest_m.max(fall.stage.position(walker).y);
+        }
+        (start.z - fall.stage.position(walker).z, highest_m)
+    };
+    let (through_m, rise_m) = walked_m(br#""default", "ragdoll""#);
+    assert!(
+        through_m > 3.5 && rise_m < 0.02,
+        "{through_m} m, up {rise_m} m"
+    );
+    let (blocked_m, rise_m) = walked_m(br#""default", "ragdoll", "character""#);
+    assert!(
+        blocked_m < 3.0 || rise_m > 0.05,
+        "{blocked_m} m, up {rise_m} m"
+    );
 }

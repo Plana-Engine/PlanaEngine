@@ -10,7 +10,7 @@ use plana_world::components::{GlobalTransform, ParticleEffect, ParticlePlayback,
 use plana_world::entity::EntityId;
 use plana_world::world_systems::choose_active_camera;
 
-use crate::arena::{ArenaGame, Disk, Play, write};
+use crate::arena::{ARENA, ArenaGame, Disk, Play, write};
 use crate::preview_stages::add_stage_prefabs;
 
 const SPARKS: &str = "game://particles/sparks.particle.json";
@@ -209,6 +209,17 @@ fn unsaved_changes_outlive_stopping_a_fast_restart_and_a_game_swap() {
     play.frames(1);
     assert_eq!(play.rate(), 120.0);
     assert!(play.is_unsaved());
+}
+
+#[test]
+fn unsaved_changes_stay_when_the_effect_is_opened_again() {
+    let mut play = start_with_change();
+    for path in [SPARKS, ARENA, SPARKS] {
+        play.load_scene(path).unwrap();
+        play.frames(1);
+        assert!(play.is_unsaved());
+    }
+    assert_eq!(play.rate(), 120.0);
 }
 
 #[test]

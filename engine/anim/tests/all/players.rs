@@ -12,7 +12,7 @@ use plana_core::json_object;
 use plana_core::math::Mat4;
 use plana_core::reflect::FieldFilter;
 use plana_core::string_id::StringId;
-use plana_world::components::{Mesh, Transform};
+use plana_world::components::{Mesh, Transform, Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
 
 use crate::stage::{BASIC_MOTION_MATCHING_GRAPH, BLEND_SPACE_GRAPH, HUMAN, Stage, VROID};
@@ -272,6 +272,39 @@ fn followers_show_the_pose_of_their_leader() {
     let shown = ShownPoses::of(&stage.world);
     assert_eq!(shown.owner(follower), follower);
     assert_eq!(shown.skinning_matrices(follower), []);
+}
+
+#[test]
+fn a_hidden_leader_of_a_hidden_leader_moves_for_the_follower_that_is_seen() {
+    let mut stage = Stage::new();
+    let walking = stage.spawn_with_graph("Walker", HUMAN, BLEND_SPACE_GRAPH);
+    stage.steer(walking, |input| {
+        input.local_move_velocity_xz_mps.y = -2.5;
+        input.locomotion_speed_mps = 2.5;
+    });
+    let skeleton = format!("{HUMAN}/skeleton");
+    let between = stage.spawn_mesh("Between", &skeleton, "");
+    let seen = stage.spawn_mesh("Seen", &skeleton, "");
+    for (follower, leader) in [(between, walking), (seen, between)] {
+        let leader_pose = LeaderPose {
+            leader: stage.world.entities().make_ref(leader),
+        };
+        stage.world.insert(follower, leader_pose);
+        let hidden = Visibility {
+            value: VisibilityMode::Hidden,
+        };
+        stage.world.insert(leader, hidden);
+    }
+    stage.world.sync_transforms();
+    stage.ticks(10);
+    let shown = |stage: &Stage| {
+        ShownPoses::of(&stage.world)
+            .skinning_matrices(seen)
+            .to_vec()
+    };
+    let before = shown(&stage);
+    stage.ticks(10);
+    assert_ne!(shown(&stage), before);
 }
 
 #[test]

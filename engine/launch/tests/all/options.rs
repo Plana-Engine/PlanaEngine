@@ -1,5 +1,5 @@
 use clap::Parser;
-use plana_core::logging::Level;
+use plana_core::logging::{self, Level};
 use plana_launch::options::{LogLevelOverride, PlayOptions};
 use plana_launch::project::GameProject;
 use plana_platform::platform::PlatformMode::{Headless, Window};
@@ -122,6 +122,11 @@ fn log_levels_are_for_all_or_for_one_category() {
             }
         });
     assert_eq!(levels, expected);
+
+    parse("--log-level Physics=debug --log-level info").apply_log_levels();
+    let (level, categories) = logging::levels();
+    assert_eq!(level, Level::Info);
+    assert_eq!(categories["Physics"], Level::Debug);
 }
 
 #[test]

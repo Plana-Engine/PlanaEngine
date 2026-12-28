@@ -104,6 +104,21 @@ fn a_dropdown_opens_its_list_over_the_screen_and_asks_for_the_chosen_option() {
 }
 
 #[test]
+fn keys_choose_another_option_when_the_chosen_one_is_disabled() {
+    let mut test = open_languages();
+    let english = test.entity("english");
+    test.set(english, r#"{"Button": {"Style": "row", "Disabled": true}}"#);
+    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.confirm_pressed = true);
+    test.update();
+    test.key(|_| {});
+    assert_eq!(test.focused().unwrap(), "korean");
+    test.key(|it| it.down_pressed = true);
+    let confirmed = test.key(|it| it.confirm_pressed = true);
+    assert_eq!(confirmed.actions, [chose(2)]);
+}
+
+#[test]
 fn the_list_stays_on_the_screen() {
     let mut test = open_languages();
     let row = test.entity("row");

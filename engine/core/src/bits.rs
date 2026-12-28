@@ -357,9 +357,7 @@ impl Packed for StringId {
         writer.write_text(self.text());
     }
     fn unpack(reader: &mut BitReader, _: f64) -> Option<Self> {
-        reader
-            .read_text(MAX_TEXT_LENGTH)
-            .map(|text| Self::new(&text))
+        Self::from_network(&reader.read_text(MAX_TEXT_LENGTH)?)
     }
 }
 

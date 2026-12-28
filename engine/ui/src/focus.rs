@@ -969,11 +969,12 @@ impl Focusing<'_> {
         nearest.map(|(entity, _)| entity)
     }
 
-    fn find_chosen_option(&self, dropdown: EntityId) -> Option<EntityId> {
+    /// The chosen one, or the first when that cannot be focused.
+    fn find_option_to_focus(&self, dropdown: EntityId) -> Option<EntityId> {
         let selected = self.ui.dropdowns.get(dropdown)?.selected as usize;
         let options = self.ui.popups.options_of(dropdown);
         let chosen = options.get(selected).copied();
-        chosen.filter(|option| self.can_focus(*option))
+        (chosen.into_iter().chain(options)).find(|option| self.can_focus(*option))
     }
 
     /// The focused button, after focus left a button that can no longer have it or moved into a dropdown that opened.
@@ -981,9 +982,9 @@ impl Focusing<'_> {
         let focused = self.ui.focused();
         let takes_navigation = self.targets.takes_navigation();
         if let Some(dropdown) = self.open_dropdown().filter(|it| focused == Some(*it)) {
-            let chosen = self.find_chosen_option(dropdown)?;
-            self.ui.set_focus(Some(chosen));
-            return Some(chosen);
+            let option = self.find_option_to_focus(dropdown)?;
+            self.ui.set_focus(Some(option));
+            return Some(option);
         }
         let kept = focused.filter(|focused| {
             self.can_focus(*focused) && (takes_navigation || self.ui.text_inputs.contains(*focused))
@@ -998,7 +999,7 @@ impl Focusing<'_> {
         let next = if let Some(focused) = focused {
             self.find_neighbor(focused, direction)
         } else if let Some(dropdown) = self.open_dropdown() {
-            self.find_chosen_option(dropdown)
+            self.find_option_to_focus(dropdown)
         } else if let Some(menu) = self.targets.open_popups.last() {
             let mut options = self.ui.popups.options_of(*menu).into_iter();
             options.find(|option| self.can_focus(*option))
