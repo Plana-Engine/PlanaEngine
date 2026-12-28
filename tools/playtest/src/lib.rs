@@ -98,14 +98,14 @@ fn cook_characters() {
 /// The characters, colliders, rivers and videos that a game brings itself; a river after its terrain. Call it once, before the
 /// first `Playtest`.
 pub fn cook_files_of(game: &str, files: &[&str]) {
-    let content = repository().join("games").join(game).join("content");
+    let content = repository().join("samples").join(game).join("content");
     cook_files(&content, "game://", files);
 }
 
 /// The first scene of a game of this repository, with `outputs` as the folder for what it writes.
 pub fn game_config(game: &str, outputs: &Path) -> RuntimeConfig {
     cook_characters();
-    let folder = repository().join("games").join(game);
+    let folder = repository().join("samples").join(game);
     let project = std::fs::read(folder.join("plana_project.json"))
         .ok()
         .and_then(|text| Json::parse(&text).ok())

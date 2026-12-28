@@ -9,8 +9,8 @@ use crate::files;
 const DATA_ENDINGS: [&str; 2] = [".json", ".gltf"];
 
 fn game_contents() -> Vec<String> {
-    let games = files::folders_in("games");
-    let contents = games.iter().map(|game| format!("games/{game}/content"));
+    let games = files::folders_in("samples");
+    let contents = games.iter().map(|game| format!("samples/{game}/content"));
     contents
         .filter(|content| files::exists(content))
         .chain(["tools/playtest/content".to_owned()])
@@ -63,7 +63,7 @@ fn problems_of_file(path: &str, folders: &BTreeSet<String>) -> Vec<String> {
     let mut problems = Vec::new();
     if needs_no_game && !file["required_game_module"].is_null() {
         problems.push(format!(
-            "{path}: a scene that needs a game belongs in games/<name>/content/scenes"
+            "{path}: a scene that needs a game belongs in samples/<name>/content/scenes"
         ));
     }
     visit_texts(&file, &mut |text| {
@@ -98,7 +98,7 @@ fn data_files_name_content_by_its_root() {
     let folders = content_folders();
     let problems: Vec<String> = files::list("engine/content", &DATA_ENDINGS)
         .into_iter()
-        .chain(files::list("games", &DATA_ENDINGS))
+        .chain(files::list("samples", &DATA_ENDINGS))
         .chain(files::list("tests", &DATA_ENDINGS))
         .flat_map(|path| problems_of_file(&path, &folders))
         .collect();

@@ -60,7 +60,7 @@ impl InstalledEngine {
             fs::copy(built_libraries().join(&library), root.join(&library)).unwrap();
         }
         for (part, place) in [
-            (repository.join("games"), "games"),
+            (repository.join("samples"), "samples"),
             (repository.join("engine/render/shaders"), "shaders"),
             (repository.join("engine/content"), "content"),
         ] {
@@ -134,7 +134,7 @@ fn the_code_of_a_game_is_built_when_the_game_opens() {
     let engine = InstalledEngine::new().with_tools();
     engine.succeed(&["--new-game", "star"]);
     engine.succeed(&["--game", "./star", "--frames", "2"]);
-    engine.succeed(&["--game", "engine/games/template_3d", "--frames", "2"]);
+    engine.succeed(&["--game", "engine/samples/template_3d", "--frames", "2"]);
     assert_eq!(engine.read("engine/built.txt"), "");
     let star = engine.path("star").join("content");
     let cooked = format!("--content {}\n", star.display());
@@ -245,12 +245,12 @@ fn a_game_of_the_checkout_is_packaged_from_a_new_release_build() {
     write_program(&root.join("cook.sh"), &script(COOKER));
     write_program(&root.join("play.sh"), PLAYER);
     let programs = checkout.join("target/debug");
-    fs::create_dir_all(checkout.join("games")).unwrap();
+    fs::create_dir_all(checkout.join("samples")).unwrap();
     fs::create_dir_all(checkout.join("engine/render")).unwrap();
     fs::create_dir_all(&programs).unwrap();
     fs::write(checkout.join("Cargo.lock"), "").unwrap();
     for part in [
-        "games/template_3d",
+        "samples/template_3d",
         "engine/render/shaders",
         "engine/content",
     ] {
@@ -306,5 +306,5 @@ fn a_game_of_the_checkout_is_packaged_from_a_new_release_build() {
     let licenses = "checkout/target/package/licenses/libraries.txt";
     assert_eq!(read(licenses), "licenses\n");
     let shaders = read("shaders.txt");
-    assert!(shaders.contains("games/template_3d/content"), "{shaders}");
+    assert!(shaders.contains("samples/template_3d/content"), "{shaders}");
 }

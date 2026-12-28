@@ -83,7 +83,7 @@ fn options(folder: &Path, options: &mut EditorOptions) {
         program: folder.join("checkout/target/debug").join(program),
         arguments: vec!["--editor".to_owned(), "--scene=old".to_owned()],
         agent_port: Some(4321),
-        games_folder: None,
+        samples_folder: None,
     };
     write_agents(folder, two_agents());
     options.chat = Some(ChatOptions {

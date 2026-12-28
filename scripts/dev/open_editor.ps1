@@ -6,7 +6,7 @@
     run_plana.bat third_person_sample
 #>
 param(
-    # A folder in games/; without it the Editor opens the sandbox scene.
+    # A folder in samples/; without it the Editor opens the sandbox scene.
     [string]$Game = ""
 )
 

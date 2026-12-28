@@ -70,7 +70,7 @@ pub fn package_game(game: &GameFolder, output: &Path) -> Result<()> {
 
     log::info!("Compressing the textures of '{name}'");
     let game_content = game.path.join("content");
-    let built_game = Path::new("games").join(name).join("content");
+    let built_game = Path::new("samples").join(name).join("content");
     for (content, built) in [
         (&engine.content, Path::new("content")),
         (&game_content, &built_game),

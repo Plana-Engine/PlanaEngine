@@ -54,7 +54,7 @@ Godot이 AI 코딩 에이전트에게 높은 생산성을 주는 이유는 GDScr
 ### 2.2 남은 병목 두 가지 [소스]
 
 1. **씬·프리팹 데이터의 반복과 변형 비용**
-   - [first_person_sample.scene.json](../../games/first_person_sample/content/scenes/first_person_sample.scene.json)에서는 재질 색만 다른 벽돌을 놓기 위해 `wall_block.prefab.json`과 `wall_block_2.prefab.json`을 별도 프리팹으로 나눠 씁니다.
+   - [first_person_sample.scene.json](../../samples/first_person_sample/content/scenes/first_person_sample.scene.json)에서는 재질 색만 다른 벽돌을 놓기 위해 `wall_block.prefab.json`과 `wall_block_2.prefab.json`을 별도 프리팹으로 나눠 씁니다.
    - [STAGE2_EDIT_PAIN_POINTS.md](STAGE2_EDIT_PAIN_POINTS.md) 1.4·2.1이 지적했듯, 인스턴스 오버라이드와 반복 배치 명령이 없으면 소품 변형이 많은 Stage 3~5 레벨에서 씬·프리팹 파일 수가 빠르게 불어납니다.
 2. **소규모 이벤트성 게임플레이의 C++ 반복 비용**
    - [Doors.cpp](https://github.com/Plana-Engine/PlanaEngine/blob/9fa5497fee848e17f37e7030a04ff395f4e4d24b/games/horror_sample/src/Doors.cpp)는 구조가 매우 깔끔하지만, 문 하나를 구현하기 위해 헤더(`Doors.h`), 소스(`Doors.cpp`, 114줄), `TypeBuilder` 등록, 모듈 등록(`HorrorSampleModule.cpp`), 증분 컴파일·링크가 모두 필요합니다.
@@ -237,4 +237,4 @@ return Plana.defineSystem({
 
 - Godot 공식 문서: [GDScript static typing](https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/static_typing.html), [TSCN file format](https://docs.godotengine.org/en/stable/contributing/development/file_formats/tscn.html)
 - Luau 공식 문서: [Luau](https://luau.org/), [Type checking](https://luau.org/typecheck), [Sandboxing](https://luau.org/sandbox)
-- PlanaEngine 저장소: [ARCHITECTURE.md](../ARCHITECTURE.md), [ROADMAP.md](../ROADMAP.md), [Reflection.h](https://github.com/Plana-Engine/PlanaEngine/blob/9fa5497fee848e17f37e7030a04ff395f4e4d24b/engine/core/include/plana/core/Reflection.h), [GAME_ENGINE_DESIGN_COMPARISON.md](GAME_ENGINE_DESIGN_COMPARISON.md), [PREFAB_SCENE_FORMAT_COMPARISON.md](PREFAB_SCENE_FORMAT_COMPARISON.md), [STAGE2_EDIT_PAIN_POINTS.md](STAGE2_EDIT_PAIN_POINTS.md), [first_person_sample.scene.json](../../games/first_person_sample/content/scenes/first_person_sample.scene.json), [Doors.cpp](https://github.com/Plana-Engine/PlanaEngine/blob/9fa5497fee848e17f37e7030a04ff395f4e4d24b/games/horror_sample/src/Doors.cpp)
+- PlanaEngine 저장소: [ARCHITECTURE.md](../ARCHITECTURE.md), [ROADMAP.md](../ROADMAP.md), [Reflection.h](https://github.com/Plana-Engine/PlanaEngine/blob/9fa5497fee848e17f37e7030a04ff395f4e4d24b/engine/core/include/plana/core/Reflection.h), [GAME_ENGINE_DESIGN_COMPARISON.md](GAME_ENGINE_DESIGN_COMPARISON.md), [PREFAB_SCENE_FORMAT_COMPARISON.md](PREFAB_SCENE_FORMAT_COMPARISON.md), [STAGE2_EDIT_PAIN_POINTS.md](STAGE2_EDIT_PAIN_POINTS.md), [first_person_sample.scene.json](../../samples/first_person_sample/content/scenes/first_person_sample.scene.json), [Doors.cpp](https://github.com/Plana-Engine/PlanaEngine/blob/9fa5497fee848e17f37e7030a04ff395f4e4d24b/games/horror_sample/src/Doors.cpp)

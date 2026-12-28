@@ -19,7 +19,7 @@ pub struct GamePackageOptions<'a> {
     pub game: &'a Path,
     pub engine_content: &'a Path,
     /// Made for the package: the program `plana_<name>`, `shaders/`, `licenses/`, and with compressed textures
-    /// `content/cooked/` and `games/<name>/content/cooked/`.
+    /// `content/cooked/` and `samples/<name>/content/cooked/`.
     pub build: &'a Path,
     pub output: &'a Path,
 }
@@ -181,7 +181,7 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
     let executable = format!("plana_{game_name}{}", std::env::consts::EXE_SUFFIX);
     let game_content = options.game.join("content");
     let cooked_engine = build.join("content/cooked");
-    let built_game_content = build.join("games").join(&game_name).join("content");
+    let built_game_content = build.join("samples").join(&game_name).join("content");
     for needed in [
         build.join(&executable),
         build.join("shaders/cooked"),

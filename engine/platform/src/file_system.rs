@@ -32,7 +32,7 @@ const COOKED_FOLDER: &str = "cooked/";
 pub struct FileSystemConfig {
     /// In place of the engine's own content folder.
     pub content_root: Option<PathBuf>,
-    /// The folder of the game in `games/`.
+    /// The folder of the game in `samples/`.
     pub game_name: String,
     /// The folder of the game when it lies elsewhere.
     pub game_folder: Option<PathBuf>,
@@ -306,7 +306,7 @@ impl FileSystem {
     ) {
         let content = root.join(engine_content);
         self.mount_folder("engine", &content, priority, Access::ReadWrite);
-        let game = root.join("games").join(&config.game_name).join("content");
+        let game = root.join("samples").join(&config.game_name).join("content");
         if !config.game_name.is_empty() && game.is_dir() {
             self.mount_folder("game", &game, priority, Access::ReadWrite);
         }

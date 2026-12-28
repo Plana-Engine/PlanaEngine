@@ -19,7 +19,7 @@ use crate::player_spawn::end_player_joins;
 use crate::ui::add_ui_action_name;
 
 pub trait Game {
-    /// The name of its crate and of its folder in `games/`, and the first part of its systems' names.
+    /// The name of its crate and of its folder in `samples/`, and the first part of its systems' names.
     fn name(&self) -> &'static str;
     fn register_types(&self, types: &mut GameTypes);
     fn add_systems(&self, systems: &mut GameSystems);

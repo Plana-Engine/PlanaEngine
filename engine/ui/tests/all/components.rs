@@ -30,7 +30,7 @@ fn every_screen_file_of_the_engine_and_the_games_fits_the_components() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
     screen_files(&root.join("engine/content"), &mut files);
-    screen_files(&root.join("games"), &mut files);
+    screen_files(&root.join("samples"), &mut files);
     assert!(files.len() > 50, "{} files", files.len());
     let mut world = World::new(1);
     let names = register_types(&mut world);

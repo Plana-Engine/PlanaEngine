@@ -45,8 +45,8 @@ flowchart LR
 - **M11 Particles**: 노드 그래프와 식 언어는 두지 않습니다([조사](research/PARTICLE_SYSTEM_SURVEY.md)).
   후보: 화면 밖 충돌, 이벤트·서브 이미터.
 - **M12 Prefabs (확정)**: 실행 중 만드는 물체와 커밋된 씬의 모든 엔티티는 `.prefab.json` 인스턴스이고, 게임 코드는 그 파일의 경로로만 가리킵니다([조사](research/PREFAB_SCENE_FORMAT_COMPARISON.md)).
-- **Stage 2 샘플 2종**: 새 게임은 `plana --new-game`이 `games/template_3d/`의 콘텐츠를 복사해 엔진 폴더 밖에 만들고, 샘플 둘은 1인칭·3인칭 예시입니다.
-  엔진 기능 하나를 보여 주는 예제는 게임을 새로 만들지 않고 `games/showcase/`에 레벨로 넣습니다.
+- **Stage 2 샘플 2종**: 새 게임은 `plana --new-game`이 `samples/template_3d/`의 콘텐츠를 복사해 엔진 폴더 밖에 만들고, 샘플 둘은 1인칭·3인칭 예시입니다.
+  엔진 기능 하나를 보여 주는 예제는 게임을 새로 만들지 않고 `samples/showcase/`에 레벨로 넣습니다.
 - **M13 Interaction & Game Flow (확정)**: 게임이 정의하는 요청은 두지 않고 컴포넌트 필드와 메시지로만 주고받습니다.
   후보: 엔티티 출처(씬·셀) 표시와 다중 씬 병합(Stage 10).
 - **M14 Game Audio**: 후보: 립싱크는 대사가 있는 타이틀이 생길 때.
@@ -59,7 +59,7 @@ flowchart LR
   기본 안티에일리어싱은 TAA입니다.
 - **M19 AI Playtest**: 후보: 크래시 직전 입력 기록 자동 저장은 덤프로 원인을 못 찾는 크래시가 생길 때.
 - **M20 Packaging**: 후보: 업스케일러(FSR)는 GPU 예산을 넘을 때, `BC6H` HDR 쿠킹.
-- **Stage 3 공포 샘플**: 기능은 `games/showcase/`의 상호작용, AI, 시퀀스, 소리, 탈출 레벨로 옮겼습니다.
+- **Stage 3 공포 샘플**: 기능은 `samples/showcase/`의 상호작용, AI, 시퀀스, 소리, 탈출 레벨로 옮겼습니다.
 
 ---
 

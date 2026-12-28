@@ -62,7 +62,9 @@ def hash_of(path: Path) -> str:
 
 
 def find_local_only_content(root: Path) -> list[Path]:
-    return [path for path in [root / "engine/content" / "local", *root.glob("games/*/content/local")] if path.exists()]
+    return [
+        path for path in [root / "engine/content" / "local", *root.glob("samples/*/content/local")] if path.exists()
+    ]
 
 
 def content_files(root: Path, folder: Path) -> list[Path]:
@@ -86,7 +88,7 @@ def files_below(folder: Path) -> list[Path]:
 
 
 def read_released_games(root: Path) -> list[dict]:
-    projects = sorted(root.glob("games/*/plana_project.json"))
+    projects = sorted(root.glob("samples/*/plana_project.json"))
     return [json.loads(path.read_text(encoding="utf-8")) for path in projects]
 
 
@@ -108,7 +110,7 @@ def game_products(root: Path, game: dict, levels: list[str]) -> list[dict]:
     product = game_product(game)
     if not levels:
         return [product]
-    language = root / "games" / game["name"] / "content" / "localization" / f"{game['default_language']}.json"
+    language = root / "samples" / game["name"] / "content" / "localization" / f"{game['default_language']}.json"
     texts = json.loads(language.read_text(encoding="utf-8"))
     for text in [f"level.{level}{ending}" for level in levels for ending in ["", ".note"]]:
         if text not in texts:
@@ -128,7 +130,7 @@ def game_products(root: Path, game: dict, levels: list[str]) -> list[dict]:
 
 def list_level_files(root: Path, bin_folder: Path, game: str) -> dict[str, list[str]]:
     """Level name -> the files, relative to the game's content folder, that no other level uses."""
-    cooker = [bin_folder / "plana_cooker.exe", "--list-level-files", "--input", root / "games" / game]
+    cooker = [bin_folder / "plana_cooker.exe", "--list-level-files", "--input", root / "samples" / game]
     return json.loads(subprocess.run(cooker, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout)
 
 
@@ -165,8 +167,8 @@ def collect_products_and_packs(
         # Apart from the content, which changes far less often than the program.
         program = "program" if game["name"] in GAMES_FOR_ALL else f"{game['name']}_program"
         packs.setdefault(program, {})[f"{game['name']}.dll"] = bin_folder / f"{game['name']}.dll"
-        project = f"games/{game['name']}/plana_project.json"
-        folder = f"games/{game['name']}/content"
+        project = f"samples/{game['name']}/plana_project.json"
+        folder = f"samples/{game['name']}/content"
         shared = {path.relative_to(root).as_posix(): path for path in content_files(root, root / folder)}
         shared[project] = root / project
         packs[game["name"]] = shared
