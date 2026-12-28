@@ -110,10 +110,7 @@ pub fn register_types(types: &mut GameTypes) {
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
-    systems
-        .add(SystemStage::PostPhysics, restore_checkpoint)
-        .only_in(PlayState::Playing);
-    systems
-        .add(SystemStage::Gameplay, save_checkpoint)
-        .only_in(PlayState::Playing);
+    let mut playing = systems.during_state(PlayState::Playing);
+    playing.add(SystemStage::PostPhysics, restore_checkpoint);
+    playing.add(SystemStage::Gameplay, save_checkpoint);
 }

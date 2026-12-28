@@ -24,7 +24,7 @@ impl Game for Template3d {
 }
 
 fn spawn_players(mut spawns: PlayerSpawns) {
-    let character = PrefabPath::from_text("game://prefabs/player_character.prefab.json");
+    let character = PrefabPath::new("game://prefabs/player_character.prefab.json");
     for player in spawns.joining() {
         spawns.spawn_at_start(player, &character);
     }

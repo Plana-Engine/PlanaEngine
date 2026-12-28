@@ -116,10 +116,7 @@ pub fn register_types(types: &mut GameTypes) {
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
-    systems
-        .add(SystemStage::Gameplay, reach_goals_by_use)
-        .only_in(PlayState::Playing);
-    systems
-        .add(SystemStage::Gameplay, update_goals)
-        .only_in(PlayState::Playing);
+    let mut playing = systems.during_state(PlayState::Playing);
+    playing.add(SystemStage::Gameplay, reach_goals_by_use);
+    playing.add(SystemStage::Gameplay, update_goals);
 }

@@ -151,10 +151,10 @@ impl Screens<'_> {
 }
 
 fn menu() -> UiScreenPath {
-    UiScreenPath::from_text("game://ui/ui_showcase/menu.ui.json")
+    UiScreenPath::new("game://ui/ui_showcase/menu.ui.json")
 }
 fn page_bar() -> UiScreenPath {
-    UiScreenPath::from_text("game://ui/ui_showcase/page_bar.ui.json")
+    UiScreenPath::new("game://ui/ui_showcase/page_bar.ui.json")
 }
 
 pub(super) fn turn_page(

@@ -492,6 +492,13 @@ impl FileSystem {
         })
     }
 
+    /// The folder on the disk that content is written to: `<game>/content` for "game". A package has none.
+    pub fn find_mounted_folder(&self, alias: &str) -> Option<&Path> {
+        let mut mounts = self.mounts.iter();
+        let mount = mounts.find(|mount| mount.alias == alias && mount.writable)?;
+        Some(&mount.root)
+    }
+
     /// Where `write_bytes` would put the file.
     pub fn resolve_write_path(&self, path: &str) -> Option<PathBuf> {
         self.path_for_writing(path, !self.refuses_disk_paths)
