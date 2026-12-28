@@ -2,10 +2,7 @@
 
 use crate::axes;
 use crate::body_shapes::append_body_points;
-use crate::face_landmarks::{
-    FaceLandmarks, FacePoint, count_moved_points, find_face_by_expressions, find_face_by_eyes,
-    find_visible_eyes,
-};
+use crate::face_landmarks::{FaceLandmarks, FacePoint, find_face_landmarks, find_visible_eyes};
 use crate::files::cooked_mesh_keys;
 use crate::format::{
     AlphaMode, AssetKind, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission, MorphDelta, PartRole,
@@ -17,14 +14,13 @@ use crate::mesh::{RawMesh, RawVertex, Submesh, compute_smoothed_outline_normals,
 use crate::srgb;
 use crate::texel_positions::UvVertex;
 use crate::texture::{DecodedImage, Pixels};
-use crate::vrm::{VrmMetadata, find_bound_mesh};
-use plana_asset::humanoid::ExpressionPreset;
+use crate::vrm::VrmMetadata;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::math::{Mat3, Mat4, Vec2, Vec3, safe_normalize};
 use plana_core::uuid::Uuid;
 use rayon::prelude::*;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 const LUMINANCE_WEIGHTS: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
 
@@ -619,31 +615,6 @@ impl GltfCookJob<'_> {
         found
     }
 
-    /// How far an expression moves each vertex of a mesh's primitive.
-    fn read_expression(
-        &self,
-        preset: ExpressionPreset,
-        mesh: usize,
-        primitive: &Primitive,
-        vertex_count: usize,
-    ) -> Vec<Vec3> {
-        let mut offsets_m = vec![Vec3::ZERO; vertex_count];
-        let expressions = self.vrm.expressions.iter();
-        let binds = expressions
-            .filter(|expression| expression.preset == Some(preset))
-            .flat_map(|expression| &expression.morph_binds)
-            .filter(|bind| find_bound_mesh(bind, &self.node_to_mesh) == Some(mesh));
-        for bind in binds {
-            let Some(target) = primitive.targets.get(bind.morph_target) else {
-                continue;
-            };
-            visit_attribute(self.gltf, target, "POSITION", vertex_count, |i, value| {
-                offsets_m[i] += self.to_engine_forward(value) * bind.weight_scale;
-            });
-        }
-        offsets_m
-    }
-
     fn to_engine_forward(&self, value: [f32; 3]) -> Vec3 {
         if self.turned_to_engine_forward {
             axes::turn_to_engine_forward(value.into())
@@ -652,67 +623,37 @@ impl GltfCookJob<'_> {
         }
     }
 
-    fn append_face_points(&self, mesh: usize, primitive: &Primitive, out: &mut Vec<FacePoint>) {
-        let Some((positions, indices)) = find_triangle_accessors(self.gltf, primitive) else {
-            return;
-        };
-        let count = positions.count;
-        let blink_m = self.read_expression(ExpressionPreset::Blink, mesh, primitive, count);
-        let mouth_open_m = self.read_expression(ExpressionPreset::Aa, mesh, primitive, count);
-        let mut points: Vec<FacePoint> = blink_m
-            .into_iter()
-            .zip(mouth_open_m)
-            .map(|(blink_m, mouth_open_m)| FacePoint {
-                blink_m,
-                mouth_open_m,
-                ..FacePoint::default()
-            })
-            .collect();
-        let attributes = &primitive.attributes;
-        visit_attribute(self.gltf, attributes, "POSITION", count, |i, value| {
-            points[i].position_m = self.to_engine_forward(value);
-        });
-        visit_attribute(self.gltf, attributes, "NORMAL", count, |i, value| {
-            points[i].normal = self.to_engine_forward(value);
-        });
-        // The primitives of a mesh may share the vertices of all of them.
-        let used: BTreeSet<u32> = read_indices(self.gltf, indices).into_iter().collect();
-        out.extend(
-            used.into_iter()
-                .filter_map(|index| points.get(index as usize)),
-        );
+    fn read_face_points(&self, material: usize) -> Vec<FacePoint> {
+        let mut found = Vec::new();
+        let primitives = self.gltf.meshes.iter().flat_map(|mesh| &mesh.primitives);
+        for primitive in primitives.filter(|primitive| primitive.material == Some(material)) {
+            let Some((positions, indices)) = find_triangle_accessors(self.gltf, primitive) else {
+                continue;
+            };
+            let count = positions.count;
+            let mut points = vec![FacePoint::default(); count];
+            let attributes = &primitive.attributes;
+            visit_attribute(self.gltf, attributes, "POSITION", count, |i, value| {
+                points[i].position_m = self.to_engine_forward(value);
+            });
+            visit_attribute(self.gltf, attributes, "NORMAL", count, |i, value| {
+                points[i].normal = self.to_engine_forward(value);
+            });
+            // The primitives of a mesh may share the vertices of all of them.
+            let used: BTreeSet<u32> = read_indices(self.gltf, indices).into_iter().collect();
+            let used = used.into_iter();
+            found.extend(used.filter_map(|index| points.get(index as usize)));
+        }
+        found
     }
 
-    /// None when neither expressions nor eyes show it.
+    /// None when no eyes show it.
     pub fn find_face(&self) -> Result<Option<Face>> {
-        let mut points_of_material: BTreeMap<usize, Vec<FacePoint>> = BTreeMap::new();
-        for (index, mesh) in self.gltf.meshes.iter().enumerate() {
-            for primitive in &mesh.primitives {
-                let material = primitive.material;
-                if let Some(material) = material.filter(|&index| index < self.gltf.materials.len())
-                {
-                    let points = points_of_material.entry(material).or_default();
-                    self.append_face_points(index, primitive, points);
-                }
-            }
-        }
-        let most_moved = points_of_material
-            .iter()
-            .max_by_key(|(_, points)| count_moved_points(points));
-        if let Some((&material, points)) = most_moved
-            && let Some(landmarks) = find_face_by_expressions(points)
-        {
-            return Ok(Some(Face {
-                material,
-                landmarks,
-            }));
-        }
-
         let mut eyes = Vec::new();
         let mut skins = Vec::new();
-        for &material in points_of_material.keys() {
+        for (material, source) in self.gltf.materials.iter().enumerate() {
             let role = self.read_part_role(material)?;
-            let is_see_through = self.gltf.materials[material].alpha_mode == AlphaMode::Blend;
+            let is_see_through = source.alpha_mode == AlphaMode::Blend;
             if matches!(role, PartRole::Hair | PartRole::Brow)
                 || (is_see_through && role != PartRole::Eye)
             {
@@ -726,15 +667,14 @@ impl GltfCookJob<'_> {
                 skins.push((material, triangles.collect()));
             }
         }
-        Ok(
-            find_visible_eyes(&eyes, &skins).and_then(|(eyes, material)| {
-                let landmarks = find_face_by_eyes(&points_of_material[&material], &eyes)?;
-                Some(Face {
-                    material,
-                    landmarks,
-                })
-            }),
-        )
+        let Some((eyes, material)) = find_visible_eyes(&eyes, &skins) else {
+            return Ok(None);
+        };
+        let landmarks = find_face_landmarks(&self.read_face_points(material), &eyes);
+        Ok(landmarks.map(|landmarks| Face {
+            material,
+            landmarks,
+        }))
     }
 
     fn is_iris(&self, primitive: &Primitive) -> bool {

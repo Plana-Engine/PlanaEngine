@@ -636,8 +636,8 @@ impl GltfCookJob<'_> {
             .any(|material| material.record.shading_model == ShadingModel::Toon);
         if face.is_none() && has_toon && !self.gltf.skins.is_empty() {
             log::warn!(
-                "'{}' gets no face shade: it has no expressions blink and aa, and its eyes were not found; give their \
-                 material the role Eye in the cook sidecar",
+                "'{}' gets no face shade: no eyes in front of a face were found; give their material the role Eye in \
+                 the cook sidecar",
                 self.prefix
             );
         }

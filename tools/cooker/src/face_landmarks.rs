@@ -1,5 +1,5 @@
-//! Finds the features of a face by what its expressions move: the lids close when it blinks, and the lips part when it
-//! says A. A face without them shows where its eyes are visible from the front, and has its mouth where most have it.
+//! Finds the features of a face by its shape: the eyes where they are visible from the front, the nose and the chin in
+//! its profile.
 
 use std::collections::BTreeMap;
 
@@ -18,25 +18,11 @@ pub struct FaceLandmarks {
     pub chin_height_m: f32,
 }
 
-/// A vertex of the skin of the face and how far the expressions move it.
+/// A vertex of the skin of the face.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FacePoint {
     pub position_m: Vec3,
     pub normal: Vec3,
-    pub blink_m: Vec3,
-    pub mouth_open_m: Vec3,
-}
-
-/// How many points both expressions move, at most: high for the skin of the face, low for lashes and teeth.
-pub fn count_moved_points(points: &[FacePoint]) -> usize {
-    const MOVED_M: f32 = 1e-4;
-    let count = |offset_m: fn(&FacePoint) -> Vec3| {
-        let moved = points
-            .iter()
-            .filter(|point| offset_m(point).length() > MOVED_M);
-        moved.count()
-    };
-    count(|point| point.blink_m).min(count(|point| point.mouth_open_m))
 }
 
 fn forward_m(point: &FacePoint) -> f32 {
@@ -60,93 +46,45 @@ pub struct Eyes {
 }
 
 impl Eyes {
-    fn find_by_blink(points: &[FacePoint]) -> Option<Self> {
-        let deepest_blink_m = lowest(points.iter().map(|point| point.blink_m.y))?;
-        let lid = || {
-            let points = points.iter();
-            points.filter(|point| point.blink_m.y < 0.5 * deepest_blink_m)
-        };
-        let open_m = highest(lid().map(|point| point.position_m.y))?;
-        let lower_lid_height_m = lowest(lid().map(|point| point.position_m.y + point.blink_m.y))?;
-        let from_middle = || lid().map(|point| point.position_m.x).filter(|&x| x > 0.0);
-        let (inner_m, outer_m) = (lowest(from_middle())?, highest(from_middle())?);
-        Some(Self {
-            height_m: f32::midpoint(open_m, lower_lid_height_m),
-            side_m: f32::midpoint(inner_m, outer_m),
-            half_width_m: (outer_m - inner_m) / 2.0,
-            lower_lid_height_m,
-        })
-    }
-
     fn depth_below(&self, height_m: f32) -> f32 {
         (self.height_m - height_m) / self.side_m
     }
 }
 
-/// The points near the middle of the face, without the neck and a body in the same material.
-fn find_profile<'a>(points: &'a [FacePoint], eyes: &Eyes) -> Vec<&'a FacePoint> {
-    let points = points.iter();
-    let in_profile = points.filter(|point| {
-        point.position_m.x.abs() < 0.1 * eyes.side_m
-            && (0.0..3.2).contains(&eyes.depth_below(point.position_m.y))
-    });
-    in_profile.collect()
-}
-
-fn find_opening_mouth(profile: &[&FacePoint], eyes: &Eyes) -> Option<f32> {
-    let foremost_m = highest(profile.iter().map(|point| forward_m(point)))?;
-    let widest_open_m = lowest(profile.iter().map(|point| point.mouth_open_m.y))?;
-    let lower_lip = profile.iter().filter(|point| {
-        point.mouth_open_m.y < 0.5 * widest_open_m
-            && forward_m(point) > foremost_m - 0.7 * eyes.side_m
-            && point.normal.dot(Vec3::NEG_Z) > 0.3
-    });
-    highest(lower_lip.map(|point| point.position_m.y))
-}
-
-fn measure_face(
-    profile: &[&FacePoint],
-    eyes: &Eyes,
-    mouth_height_m: Option<f32>,
-) -> Option<FaceLandmarks> {
-    // From the tip of the nose to the chin, on toon faces of several makers.
+/// None when the profile under the eyes shows no nose or no chin.
+pub fn find_face_landmarks(points: &[FacePoint], eyes: &Eyes) -> Option<FaceLandmarks> {
+    // From the chin to the tip of the nose, on toon faces of several makers.
     const MOUTH_ABOVE_CHIN: f32 = 0.56;
 
-    let nose = profile
-        .iter()
+    // Without the neck and a body in the same material.
+    let profile = || {
+        let points = points.iter();
+        points.filter(|point| {
+            point.position_m.x.abs() < 0.1 * eyes.side_m
+                && (0.0..3.2).contains(&eyes.depth_below(point.position_m.y))
+        })
+    };
+    let nose = profile()
         .filter(|point| (0.4..1.35).contains(&eyes.depth_below(point.position_m.y)))
         .max_by(|a, b| forward_m(a).total_cmp(&forward_m(b)))?;
-    let foremost_m = highest(profile.iter().map(|point| forward_m(point)))?;
+    let foremost_m = highest(profile().map(forward_m))?;
     // The chin turns from forward to down, as the lower lip does above it.
-    let chin = profile.iter().filter(|point| {
+    let chin = profile().filter(|point| {
         eyes.depth_below(point.position_m.y) > 1.9
             && forward_m(point) > foremost_m - 1.1 * eyes.side_m
             && -point.normal.y > point.normal.dot(Vec3::NEG_Z)
     });
     let nose_tip_height_m = nose.position_m.y;
     let chin_height_m = highest(chin.map(|point| point.position_m.y))?;
-    let typical_mouth_height_m =
-        chin_height_m + MOUTH_ABOVE_CHIN * (nose_tip_height_m - chin_height_m);
     Some(FaceLandmarks {
         eye_height_m: eyes.height_m,
         eye_side_m: eyes.side_m,
         eye_half_width_m: eyes.half_width_m,
         lower_lid_height_m: eyes.lower_lid_height_m,
         nose_tip_height_m,
-        mouth_height_m: mouth_height_m.unwrap_or(typical_mouth_height_m),
+        mouth_height_m: chin_height_m + MOUTH_ABOVE_CHIN * (nose_tip_height_m - chin_height_m),
         chin_height_m,
     })
-}
-
-/// None when the expressions do not show a whole face.
-pub fn find_face_by_expressions(points: &[FacePoint]) -> Option<FaceLandmarks> {
-    let eyes = Eyes::find_by_blink(points)?;
-    let profile = find_profile(points, &eyes);
-    measure_face(&profile, &eyes, Some(find_opening_mouth(&profile, &eyes)?))
-}
-
-pub fn find_face_by_eyes(points: &[FacePoint], eyes: &Eyes) -> Option<FaceLandmarks> {
-    measure_face(&find_profile(points, eyes), eyes, None)
 }
 
 /// A material and its triangles.
