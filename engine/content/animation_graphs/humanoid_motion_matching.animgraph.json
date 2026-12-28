@@ -182,10 +182,10 @@
         "AimSituations": ["Go", "Turn"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1Brake": {
-        "AimSituations": ["Go", "Turn", "Stop"]
+        "AimSituations": ["Go", "Stop"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1BrakeMirror": {
-        "AimSituations": ["Go", "Turn", "Stop"]
+        "AimSituations": ["Go", "Stop"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1Stop": {
         "AimSituations": ["Go", "Turn"]
