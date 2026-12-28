@@ -1,4 +1,3 @@
-use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 use log::info;
@@ -10,7 +9,6 @@ use plana_core::json_object;
 use plana_core::reflect::Reflect;
 use plana_runtime::runtime::{FrameEnd, Runtime, SceneStage};
 use plana_world::components::SequencePlayerRuntime;
-use plana_world::system::SystemStage;
 
 use super::simulation_input::{SimulatedInput, StagedInputs, stage_inputs};
 use crate::EditorCommands;
@@ -32,7 +30,8 @@ pub fn commands() -> Vec<EditorCommand> {
              Axes: {\"move_forward\": 1.0}), resolved against the active input context, then Default, then other \
              contexts. Observe: {Entities (uuids or names), Query (world_query params), EngineState (part names), \
              Input, Capture}. While the simulation is paused (Editor), each frame advances one tick and the \
-             simulation stays paused",
+             simulation stays paused. Without a window only the last 8 frames are drawn: to measure the drawing, step one \
+             frame at a time",
             step,
         ),
         EditorCommand::control(
@@ -143,7 +142,7 @@ impl StepProgress {
         }
     }
 
-    fn tell_if_due(&mut self, runtime: &Runtime, done: u32) {
+    fn tell_if_due(&mut self, done: u32) {
         let now = Instant::now();
         if done == 0 {
             return;
@@ -161,19 +160,19 @@ impl StepProgress {
         }
         let frame_sec = (now - first_done).as_secs_f64() / f64::from(done - 1);
         let left_sec = frame_sec * f64::from(count - done);
-        let mut text = format!(
-            "sim_step: {done} of {count} frames after {ran:.0} s, about {left_sec:.0} s left ({:.0} ms a frame",
+        info!(
+            "sim_step: {done} of {count} frames after {ran:.0} s, about {left_sec:.0} s left ({:.0} ms a frame)",
             frame_sec * 1000.0
         );
-        if let Some(last) = runtime.frame_times().recent().last() {
-            let drawn_ms = last.stage_ms(SystemStage::Extract) + last.stage_ms(SystemStage::Render);
-            let share = 100.0 * drawn_ms / last.wall_ms.max(f64::MIN_POSITIVE);
-            if runtime.has_graphics() {
-                let _ = write!(text, ", {share:.0}% of it drawing");
-            }
-        }
-        info!("{text})");
     }
+}
+
+/// What is asked for is how it looks after the last frame. A few before it are drawn too, as wet ground and the like
+/// take several pictures, and one in so many of the others, which keeps their particles and waves in small parts.
+fn is_picture_needed(frames_left: u32) -> bool {
+    const LAST_PICTURES: u32 = 8;
+    const FRAMES_PER_PICTURE: u32 = 600;
+    frames_left <= LAST_PICTURES || frames_left.is_multiple_of(FRAMES_PER_PICTURE)
 }
 
 /// Each input enters the engine with its own frame, so none is left waiting when the engine stops early.
@@ -181,13 +180,16 @@ fn run_frames(commands: &mut EditorCommands, count: u32, inputs: Vec<InputFrame>
     let mut inputs = inputs.into_iter();
     let mut progress = StepProgress::start(commands.runtime(), count);
     for frame in 0..count {
-        progress.tell_if_due(commands.runtime(), frame);
+        progress.tell_if_due(frame);
         if let Some(input) = inputs.next() {
             commands.runtime_mut().platform().inject_game_input(input);
         }
-        let end = commands
-            .step_frame()
-            .context(format!("frame {} of {count}", frame + 1))?;
+        let end = if is_picture_needed(count - frame) {
+            commands.step_frame()
+        } else {
+            commands.step_frame_without_picture()
+        };
+        let end = end.context(format!("frame {} of {count}", frame + 1))?;
         if end == FrameEnd::Quit {
             return Ok(frame);
         }

@@ -174,6 +174,8 @@ pub struct Runtime {
     viewer_places: ViewerPlaces,
     graphics: Option<Graphics>,
     frame_recording: Option<RunningRecording>,
+    /// How many frames were played that nobody asked a picture of.
+    skipped_pictures: u64,
     /// How many settled pictures were taken.
     captures: u64,
     game_quits: bool,
@@ -262,6 +264,7 @@ impl Runtime {
             viewer_places: ViewerPlaces::default(),
             graphics,
             frame_recording: None,
+            skipped_pictures: 0,
             captures: 0,
             game_quits: false,
             multiplayer: None,
