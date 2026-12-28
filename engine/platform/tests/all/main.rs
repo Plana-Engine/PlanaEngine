@@ -11,6 +11,7 @@ mod gamepad;
 mod headless;
 mod known_games;
 mod local_players;
+mod log_file;
 mod pak;
 mod process;
 mod speaker;

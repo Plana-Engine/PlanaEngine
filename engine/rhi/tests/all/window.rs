@@ -4,7 +4,7 @@ use plana_rhi::{Gpu, GpuConfig, GpuTimer, VSync, WindowSurface};
 
 use crate::shader_compiler;
 
-/// `None` on a machine without a screen or graphics card.
+/// `None` on a machine without a screen or one that cannot draw.
 fn open_window() -> Option<(Platform, Gpu, WindowSurface)> {
     let config = PlatformConfig {
         mode: PlatformMode::Window,
@@ -20,9 +20,7 @@ fn open_window() -> Option<(Platform, Gpu, WindowSurface)> {
         pipeline_cache_file: None,
     };
     let window = platform.drawable_window()?;
-    let (gpu, surface) = Gpu::open_for_window(config, window, VSync::Off)
-        .inspect_err(|error| println!("SKIP: {error}"))
-        .ok()?;
+    let (gpu, surface) = Gpu::open_for_window(config, window, VSync::Off).unwrap();
     Some((platform, gpu, surface))
 }
 

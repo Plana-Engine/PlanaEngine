@@ -18,6 +18,7 @@ use plana_core::logging;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_physics::components::{Collider, ColliderShapeKind};
 use plana_physics::queries::{Physics, Raycast};
+use plana_rhi::can_tests_draw;
 use plana_runtime::config::{GraphicsMode, RuntimeConfig};
 use plana_runtime::runtime::Runtime;
 use plana_world::components::{Camera, MaterialOverride, Mesh, Transform};
@@ -90,6 +91,9 @@ impl Session {
     }
     /// `None` on a machine that cannot draw.
     fn with_graphics() -> Option<Self> {
+        if !can_tests_draw() {
+            return None;
+        }
         let game = make_game();
         let mut config = config(content(), Some(game.path().to_owned()));
         let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -100,9 +104,7 @@ impl Session {
         config.graphics.validation = true;
         config.graphics.cache_folder =
             Some(Path::new(env!("CARGO_TARGET_TMPDIR")).join("graphics_cache"));
-        let engine = open(config)
-            .inspect_err(|error| println!("SKIP: {error}"))
-            .ok()?;
+        let engine = open(config).unwrap();
         Some(Self { game, engine })
     }
 
