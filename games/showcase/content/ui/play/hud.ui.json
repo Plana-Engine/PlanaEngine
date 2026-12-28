@@ -1,0 +1,569 @@
+{
+  "SchemaVersion": 5,
+  "InputMode": "game",
+  "Screen": "hud",
+  "Entities": [
+    {
+      "Name": "hud_root",
+      "Components": {
+        "Node": {
+          "Height": "100%",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
+        }
+      }
+    },
+    {
+      "Name": "crosshair",
+      "Components": {
+        "ChildOf": {
+          "Parent": "hud_root"
+        },
+        "Node": {
+          "BorderRadiusPixels": [3, 3, 3, 3],
+          "Height": "6px",
+          "Left": "50%",
+          "Margin.Left": "-3px",
+          "Margin.Top": "-3px",
+          "PositionType": "Absolute",
+          "Top": "50%",
+          "Width": "6px"
+        },
+        "Panel": {
+          "Style": "play_crosshair"
+        }
+      }
+    },
+    {
+      "Name": "card",
+      "Components": {
+        "ChildOf": {
+          "Parent": "hud_root"
+        },
+        "Node": {
+          "AlignItems": "FlexStart",
+          "FlexDirection": "Column",
+          "Left": "48px",
+          "PositionType": "Absolute",
+          "Top": "44px"
+        }
+      }
+    },
+    {
+      "Name": "title_band",
+      "Components": {
+        "ChildOf": {
+          "Parent": "card"
+        },
+        "Node": {
+          "Padding.Bottom": "10px",
+          "Padding.Left": "24px",
+          "Padding.Right": "34px",
+          "Padding.Top": "6px"
+        },
+        "Panel": {
+          "Style": "yellow"
+        }
+      }
+    },
+    {
+      "Name": "title",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "title_band"
+        },
+        "Text": {
+          "Key": "level.interaction",
+          "Style": "play_title"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "Goals.TitleKey",
+              "To": "Text.Key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "note_band",
+      "Components": {
+        "ChildOf": {
+          "Parent": "card"
+        },
+        "Node": {
+          "Padding.Bottom": "11px",
+          "Padding.Left": "24px",
+          "Padding.Right": "24px",
+          "Padding.Top": "9px"
+        },
+        "Panel": {
+          "Style": "black"
+        }
+      }
+    },
+    {
+      "Name": "note",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "note_band"
+        },
+        "Text": {
+          "Key": "level.interaction.note",
+          "Style": "play_note"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "Goals.NoteKey",
+              "To": "Text.Key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "goal_list",
+      "Components": {
+        "ChildOf": {
+          "Parent": "card"
+        },
+        "Node": {
+          "AlignItems": "FlexStart",
+          "FlexDirection": "Column",
+          "Margin.Top": "16px",
+          "RowGap": "4px"
+        },
+        "UiList": {
+          "From": "Goals.Items",
+          "Template": "game://ui/play/goal_item.ui.json"
+        }
+      }
+    },
+    {
+      "Name": "all_reached",
+      "Components": {
+        "ChildOf": {
+          "Parent": "card"
+        },
+        "Node": {
+          "Margin.Top": "14px",
+          "Padding.Bottom": "9px",
+          "Padding.Left": "24px",
+          "Padding.Right": "24px",
+          "Padding.Top": "6px"
+        },
+        "Panel": {
+          "Style": "red"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "Goals.AllReached",
+              "To": "Visibility.Value"
+            }
+          ]
+        },
+        "Visibility": {
+          "Value": "Hidden"
+        }
+      }
+    },
+    {
+      "Name": "all_reached_text",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "all_reached"
+        },
+        "Text": {
+          "Key": "hud.all_reached",
+          "Style": "play_goal"
+        }
+      }
+    },
+    {
+      "Name": "prompt",
+      "Components": {
+        "ChildOf": {
+          "Parent": "hud_root"
+        },
+        "Node": {
+          "AlignItems": "Center",
+          "ColumnGap": "12px",
+          "FlexDirection": "Row",
+          "Padding.Bottom": "8px",
+          "Padding.Left": "12px",
+          "Padding.Right": "20px",
+          "Padding.Top": "7px",
+          "PositionType": "Absolute"
+        },
+        "Panel": {
+          "Style": "black"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "PlayHud.PromptPosition",
+              "To": "UiWorldAnchor.Position"
+            },
+            {
+              "From": "PlayHud.PromptShown",
+              "To": "Visibility.Value"
+            }
+          ]
+        },
+        "UiWorldAnchor": {
+          "MaxDistanceM": 4.0
+        },
+        "Visibility": {
+          "Value": "Hidden"
+        }
+      }
+    },
+    {
+      "Name": "prompt_key",
+      "Components": {
+        "ImageNode": {},
+        "ChildOf": {
+          "Parent": "prompt"
+        },
+        "InputPrompt": {
+          "Action": "interact"
+        },
+        "Node": {
+          "Height": "40px",
+          "Width": "40px"
+        }
+      }
+    },
+    {
+      "Name": "prompt_text",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "prompt"
+        },
+        "Text": {
+          "Key": "prompt.open_door",
+          "Style": "play_prompt"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "PlayHud.Prompt",
+              "To": "Text.Key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "memo",
+      "Components": {
+        "ChildOf": {
+          "Parent": "hud_root"
+        },
+        "Node": {
+          "Bottom": "12%",
+          "FlexDirection": "Column",
+          "Left": "30%",
+          "Padding.Bottom": "38px",
+          "Padding.Left": "44px",
+          "Padding.Right": "44px",
+          "Padding.Top": "34px",
+          "PositionType": "Absolute",
+          "RowGap": "14px",
+          "Width": "40%"
+        },
+        "Panel": {
+          "Style": "ivory"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "PlayHud.MemoShown",
+              "To": "Visibility.Value"
+            }
+          ]
+        },
+        "Visibility": {
+          "Value": "Hidden"
+        }
+      }
+    },
+    {
+      "Name": "memo_mark",
+      "Components": {
+        "ChildOf": {
+          "Parent": "memo"
+        },
+        "Node": {
+          "Height": "10px",
+          "Width": "72px"
+        },
+        "Panel": {
+          "Style": "red"
+        }
+      }
+    },
+    {
+      "Name": "memo_text",
+      "Components": {
+        "ChildOf": {
+          "Parent": "memo"
+        },
+        "Node": {
+          "Width": "100%"
+        },
+        "Text": {
+          "Key": "memo.red_key_note",
+          "Style": "play_memo"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "PlayHud.MemoText",
+              "To": "Text.Key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "run_time",
+      "Components": {
+        "ChildOf": {
+          "Parent": "hud_root"
+        },
+        "Node": {
+          "JustifyContent": "Center",
+          "Left": "50%",
+          "Margin.Left": "-90px",
+          "Padding.Bottom": "9px",
+          "Padding.Left": "18px",
+          "Padding.Right": "18px",
+          "Padding.Top": "6px",
+          "PositionType": "Absolute",
+          "Top": "44px",
+          "Width": "180px"
+        },
+        "Panel": {
+          "Style": "black"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "EscapeRun.Shown",
+              "To": "Visibility.Value"
+            }
+          ]
+        },
+        "Visibility": {
+          "Value": "Hidden"
+        }
+      }
+    },
+    {
+      "Name": "run_time_text",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "run_time"
+        },
+        "Text": {
+          "Key": "hud.run_time",
+          "Style": "play_time",
+          "Args": {
+            "minutes": "1",
+            "seconds": "24"
+          }
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "EscapeRun.Minutes",
+              "To": "Text.Args.minutes"
+            },
+            {
+              "From": "EscapeRun.Seconds",
+              "To": "Text.Args.seconds"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "keys",
+      "Components": {
+        "ChildOf": {
+          "Parent": "hud_root"
+        },
+        "Node": {
+          "AlignItems": "FlexEnd",
+          "FlexDirection": "Column",
+          "PositionType": "Absolute",
+          "Right": "48px",
+          "RowGap": "6px",
+          "Top": "44px"
+        },
+        "UiList": {
+          "From": "PlayHud.Keys",
+          "Template": "game://ui/play/key_item.ui.json"
+        }
+      }
+    },
+    {
+      "Name": "patrolling",
+      "Components": {
+        "ChildOf": {
+          "Parent": "hud_root"
+        },
+        "Node": {
+          "Padding.Bottom": "6px",
+          "Padding.Left": "16px",
+          "Padding.Right": "16px",
+          "Padding.Top": "4px",
+          "PositionType": "Absolute"
+        },
+        "Panel": {
+          "Style": "black"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "ChaserThoughts.Position",
+              "To": "UiWorldAnchor.Position"
+            },
+            {
+              "From": "ChaserThoughts.Patrolling",
+              "To": "Visibility.Value"
+            }
+          ]
+        },
+        "UiWorldAnchor": {
+          "MaxDistanceM": 25
+        },
+        "Visibility": {
+          "Value": "Hidden"
+        }
+      }
+    },
+    {
+      "Name": "patrolling_text",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "patrolling"
+        },
+        "Text": {
+          "Key": "thought.patrolling",
+          "Style": "play_thought"
+        }
+      }
+    },
+    {
+      "Name": "searching",
+      "Components": {
+        "ChildOf": {
+          "Parent": "hud_root"
+        },
+        "Node": {
+          "Padding.Bottom": "6px",
+          "Padding.Left": "16px",
+          "Padding.Right": "16px",
+          "Padding.Top": "4px",
+          "PositionType": "Absolute"
+        },
+        "Panel": {
+          "Style": "yellow"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "ChaserThoughts.Position",
+              "To": "UiWorldAnchor.Position"
+            },
+            {
+              "From": "ChaserThoughts.Searching",
+              "To": "Visibility.Value"
+            }
+          ]
+        },
+        "UiWorldAnchor": {
+          "MaxDistanceM": 25
+        },
+        "Visibility": {
+          "Value": "Hidden"
+        }
+      }
+    },
+    {
+      "Name": "searching_text",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "searching"
+        },
+        "Text": {
+          "Key": "thought.searching",
+          "Style": "play_thought_black"
+        }
+      }
+    },
+    {
+      "Name": "chasing",
+      "Components": {
+        "ChildOf": {
+          "Parent": "hud_root"
+        },
+        "Node": {
+          "Padding.Bottom": "6px",
+          "Padding.Left": "16px",
+          "Padding.Right": "16px",
+          "Padding.Top": "4px",
+          "PositionType": "Absolute"
+        },
+        "Panel": {
+          "Style": "red"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "ChaserThoughts.Position",
+              "To": "UiWorldAnchor.Position"
+            },
+            {
+              "From": "ChaserThoughts.Chasing",
+              "To": "Visibility.Value"
+            }
+          ]
+        },
+        "UiWorldAnchor": {
+          "MaxDistanceM": 25
+        },
+        "Visibility": {
+          "Value": "Hidden"
+        }
+      }
+    },
+    {
+      "Name": "chasing_text",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "chasing"
+        },
+        "Text": {
+          "Key": "thought.chasing",
+          "Style": "play_thought"
+        }
+      }
+    }
+  ]
+}

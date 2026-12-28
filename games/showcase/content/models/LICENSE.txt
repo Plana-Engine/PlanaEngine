@@ -23,7 +23,8 @@ Some textures were made smaller.
 
 Made for Plana Engine
   backdrop_mora, backdrop_lumen, backdrop_flora, compass_floor, star_chart_floor, lantern_flame, mage_cape,
-  weather_showcase/shelter_frame, weather_showcase/shelter_glass
+  weather_showcase/shelter_frame, weather_showcase/shelter_glass, light_bulb
+  sequence_showcase/film_still: a frame of the magic level
   oak_barrel: scripts/content/model_recipes/oak_barrel.py, with the Poly Haven textures rough_wood and rust_coarse_01
 
 2A-7/2ERO by NEFCO (gaku2_sigehiro), https://booth.pm/ja/items/1197108

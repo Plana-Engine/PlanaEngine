@@ -31,9 +31,9 @@ plana_world.workspace = true
 rayon.workspace = true
 
 [dev-dependencies]
-horror_sample = { path = "../../games/horror_sample" }
 plana_cooker.workspace = true
 plana_rhi.workspace = true
+showcase = { path = "../../games/showcase" }
 tempfile.workspace = true
 
 [lints]

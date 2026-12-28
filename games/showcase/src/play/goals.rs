@@ -1,0 +1,125 @@
+//! What a level asks the player to try. The HUD lists the goals, so that whoever enters sees what the level shows, and
+//! a playtest has played it to the end once all are reached.
+
+use plana_core::string_id::StringId;
+use plana_gameplay::game::{GameSystems, GameTypes};
+use plana_gameplay::interaction::InteractionMessage;
+use plana_world::query::Query;
+use plana_world::system::SystemStage;
+use plana_world::world::params::{Messages, ResMut, Sender, Taker};
+use plana_world::world::{Entities, Request};
+use plana_world::{Component, Reflect, Resource};
+
+use crate::play::PlayState;
+
+/// Showcase: a level that is played on foot
+#[derive(Clone, Debug, Reflect, Component)]
+pub struct PlayLevel {
+    /// Its texts are the keys level.<Name> and level.<Name>.note
+    pub name: StringId,
+    /// The text of each is the key goal.<name>
+    pub goals: Vec<StringId>,
+    /// Each key that the player picks up is a checkpoint
+    pub saves_on_key: bool,
+}
+
+/// Showcase: using this entity reaches the goal
+#[derive(Clone, Debug, Reflect, Component)]
+pub struct GoalOnUse {
+    pub goal: StringId,
+}
+
+/// Showcase: the player did what a goal of the level asks for
+#[derive(Clone, Debug, Reflect)]
+pub struct ReachGoalRequest {
+    pub goal: StringId,
+}
+impl Request for ReachGoalRequest {}
+
+impl ReachGoalRequest {
+    pub fn of(goal: &str) -> Self {
+        Self {
+            goal: StringId::new(goal),
+        }
+    }
+}
+
+/// Showcase: a goal as the HUD lists it
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct GoalItem {
+    pub text_key: String,
+    pub open: bool,
+    pub reached: bool,
+}
+
+/// Showcase: the open level and which of its goals the player has reached
+#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+pub struct Goals {
+    pub reached: Vec<StringId>,
+    #[field(transient, read_only)]
+    pub title_key: String,
+    #[field(transient, read_only)]
+    pub note_key: String,
+    #[field(transient, read_only)]
+    pub items: Vec<GoalItem>,
+    #[field(transient, read_only)]
+    pub all_reached: bool,
+}
+
+fn reach_goals_by_use(
+    entities: &Entities,
+    interactions: Messages<InteractionMessage>,
+    used: Query<&GoalOnUse>,
+    mut reached: Sender<ReachGoalRequest>,
+) {
+    for interaction in interactions.iter() {
+        let target = entities.resolve(&interaction.target);
+        if let Some(used) = target.and_then(|target| used.get(target)) {
+            reached.send(ReachGoalRequest { goal: used.goal });
+        }
+    }
+}
+
+fn update_goals(
+    levels: Query<&PlayLevel>,
+    mut requests: Taker<ReachGoalRequest>,
+    mut goals: ResMut<Goals>,
+) {
+    let Some(level) = levels.first() else {
+        return;
+    };
+    for request in requests.take() {
+        if level.goals.contains(&request.goal) && !goals.reached.contains(&request.goal) {
+            goals.reached.push(request.goal);
+        }
+    }
+    goals.title_key = format!("level.{}", level.name);
+    goals.note_key = format!("level.{}.note", level.name);
+    let items = level.goals.iter().map(|goal| {
+        let reached = goals.reached.contains(goal);
+        GoalItem {
+            text_key: format!("goal.{goal}"),
+            open: !reached,
+            reached,
+        }
+    });
+    goals.items = items.collect();
+    goals.all_reached = goals.items.iter().all(|item| item.reached);
+}
+
+pub fn register_types(types: &mut GameTypes) {
+    types.component::<PlayLevel>();
+    types.component::<GoalOnUse>();
+    types.request::<ReachGoalRequest>();
+    types.resource::<Goals>();
+}
+
+pub fn add_systems(systems: &mut GameSystems) {
+    systems
+        .add(SystemStage::Gameplay, reach_goals_by_use)
+        .only_in(PlayState::Playing);
+    systems
+        .add(SystemStage::Gameplay, update_goals)
+        .only_in(PlayState::Playing);
+}

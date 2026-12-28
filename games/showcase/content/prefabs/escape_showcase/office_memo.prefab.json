@@ -1,0 +1,15 @@
+{
+  "SchemaVersion": 5,
+  "BasePrefab": "game://prefabs/interaction_showcase/red_key_memo.prefab.json",
+  "RequiredGameModule": "showcase",
+  "Entities": [
+    {
+      "Name": "MemoItem",
+      "Components": {
+        "Memo": {
+          "Memo": "chaser_note"
+        }
+      }
+    }
+  ]
+}
