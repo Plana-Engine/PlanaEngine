@@ -298,6 +298,7 @@ impl Interactions<'_> {
     }
 
     /// Goes on with the action that takes time, or finds what else to do.
+    #[expect(clippy::too_many_lines)]
     fn choose(&mut self, actor: &Actor, focus: &mut InteractorRuntime) {
         let answered = focus.answered_ask;
         focus.asks.retain(|ask| ask.serial > answered);
