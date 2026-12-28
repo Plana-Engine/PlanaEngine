@@ -5,11 +5,14 @@ use plana_core::math::Vec2;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, TargetTexture};
 
-use super::draw_fullscreen;
-use crate::gpu_types::TaaPushConstants;
+use super::{begin_fullscreen, finish_fullscreen};
+use crate::gpu_types::{TaaPushConstants, columns};
 use crate::post_process::PictureInputs;
 use crate::settings::PostProcessSettings;
 use crate::surface_pipelines::HDR_FORMAT;
+
+/// How near the surfaces are.
+const NEARNESS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 
 /// The picture moves evenly over a pixel in this many frames.
 pub const JITTER_FRAMES: u32 = 8;
@@ -37,9 +40,14 @@ pub struct Taa {
     resolve: RenderPipeline,
 }
 
+struct FinishedPicture {
+    color: TargetTexture,
+    nearness: TargetTexture,
+}
+
 /// The finished pictures of this frame and the last one, in turn.
 pub struct TaaHistory {
-    pictures: [TargetTexture; 2],
+    pictures: [FinishedPicture; 2],
     newest: usize,
     /// How many frames the newest picture is made of.
     frames: u32,
@@ -48,7 +56,12 @@ pub struct TaaHistory {
 impl TaaHistory {
     pub fn new(gpu: &Gpu, size: (u32, u32)) -> Self {
         Self {
-            pictures: ["taa a", "taa b"].map(|label| gpu.target(label, size, HDR_FORMAT)),
+            pictures: [("taa a", "taa nearness a"), ("taa b", "taa nearness b")].map(
+                |(color, nearness)| FinishedPicture {
+                    color: gpu.target(color, size, HDR_FORMAT),
+                    nearness: gpu.target(nearness, size, NEARNESS_FORMAT),
+                },
+            ),
             newest: 0,
             frames: 0,
         }
@@ -58,15 +71,20 @@ impl TaaHistory {
         self.frames = 0;
     }
 
+    fn newest_picture(&self) -> Option<&FinishedPicture> {
+        (self.frames > 0).then(|| &self.pictures[self.newest])
+    }
+
     pub fn newest(&self) -> Option<&wgpu::TextureView> {
-        (self.frames > 0).then(|| &self.pictures[self.newest].read_view)
+        self.newest_picture()
+            .map(|picture| &picture.color.read_view)
     }
 }
 
 impl Taa {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         let recipe = RenderRecipe {
-            targets: &[Some(HDR_FORMAT.into())],
+            targets: &[Some(HDR_FORMAT.into()), Some(NEARNESS_FORMAT.into())],
             ..RenderRecipe::fullscreen("TaaResolve", "FragmentMain")
         };
         Ok(Self {
@@ -83,15 +101,19 @@ impl Taa {
         color: &wgpu::TextureView,
         history: &'a mut TaaHistory,
     ) -> Result<&'a wgpu::TextureView> {
+        let last = history.newest_picture();
+        let last_nearness = last.map(|picture| &picture.nearness.read_view);
         let reads = [
             ("CurrentHdr", color.into()),
             ("PreviousHistory", history.newest().into()),
+            ("PreviousNearness", last_nearness.into()),
             ("Velocity", inputs.velocity.into()),
             ("Depth", inputs.depth.into()),
             ("Reactive", inputs.reactive.into()),
         ];
         let group = self.resolve.bind(gpu, 3, &reads)?;
         let constants = TaaPushConstants {
+            clip_from_previous_clip: columns(&inputs.view.clip_from_previous_clip()),
             history_frames: history.frames,
             inverse_resolution: inputs.inverse_resolution(),
             current_weight: settings.advanced.taa_current_weight,
@@ -102,8 +124,11 @@ impl Taa {
         };
         history.newest = 1 - history.newest;
         history.frames = history.frames.saturating_add(1);
-        let target = &history.pictures[history.newest];
-        draw_fullscreen(encoder, &target.view, &self.resolve, &group, &constants);
-        Ok(&target.read_view)
+        let finished = &history.pictures[history.newest];
+        let targets = [&finished.color.view, &finished.nearness.view];
+        let mut pass = begin_fullscreen(encoder, targets);
+        pass.set_pipeline(&self.resolve.pipeline);
+        finish_fullscreen(&mut pass, Some(&group), &constants);
+        Ok(&finished.color.read_view)
     }
 }

@@ -372,3 +372,53 @@ fn the_sharpness_of_slanted_textures_changes_between_frames() {
     assert_eq!(picture_with(8), sharp);
     assert_no_complaints();
 }
+
+/// Bright dots of a pixel and a half: six in each row, in front of `box_pixels` of a dark box.
+fn bright_dots(box_pixels: f32) -> Vec<SceneObject> {
+    let dot_m = pixels_m(1.5);
+    let mut objects = vec![flat_box(0.0, 0.0, (pixels_m(box_pixels), 1.2), 0.05)];
+    for row in 0..15 {
+        let y_m = f64::from(pixels_m(6.0 * row as f32 - 42.0));
+        for column in 0..6 {
+            let mut dot = flat_box(7.0 * column as f32 - 17.5, 0.002, (dot_m, dot_m), 0.8);
+            dot.placement.position.y = y_m;
+            objects.push(dot);
+        }
+    }
+    objects
+}
+
+#[test]
+fn bright_dots_leave_no_copies_behind_a_moving_camera() {
+    const STILL_FRAMES: u32 = 12;
+    const MOVING_FRAMES: u32 = 11;
+    const PIXELS_PER_FRAME: f32 = 9.0;
+    const DOTS_PIXELS: f32 = 50.0;
+    const VISIBLE_DIFFERENCE: f64 = 6.0;
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    // Before the sky or a far wall, the dots of hair stand alone and those of a thing lie on it.
+    for box_pixels in [40.0, 1.0] {
+        renderer.forget_last_frame();
+        let camera_at = |frame: f32| PIXELS_PER_FRAME * (frame - STILL_FRAMES as f32).max(0.0);
+        let picture = draw(&mut renderer, STILL_FRAMES + MOVING_FRAMES + 1, |frame| {
+            let mut scene = plain_wall(camera_at(frame) - 60.0, 0.05);
+            scene.objects[0].placement.position.z = -6.0;
+            scene.objects.extend(bright_dots(box_pixels));
+            scene
+        });
+        let dots_center = WIDTH as f32 / 2.0 + 60.0 - PIXELS_PER_FRAME * MOVING_FRAMES as f32;
+        let uncovered = (dots_center + DOTS_PIXELS / 2.0) as usize;
+        let copies: usize = (0..HEIGHT)
+            .map(|y| {
+                let row = row(&picture, y);
+                let wall = row[row.len() - 1];
+                let differs = |value: &&f64| (**value - wall).abs() > VISIBLE_DIFFERENCE;
+                row[uncovered..].iter().filter(differs).count()
+            })
+            .sum();
+        assert_eq!(copies, 0, "pixels behind {box_pixels} pixels of a box");
+    }
+    assert_no_complaints();
+}
