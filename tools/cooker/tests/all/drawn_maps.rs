@@ -1,6 +1,8 @@
 //! The maps that the cook draws itself: the shade of a face and of hair.
 
-use plana_cooker::face_landmarks::{FaceLandmarks, FacePoint, find_face_landmarks};
+use plana_cooker::face_landmarks::{
+    FaceLandmarks, FacePoint, find_face_by_expressions, find_face_by_eyes, find_visible_eyes,
+};
 use plana_cooker::face_shade::{draw_face_shade, mirror_painted_shade};
 use plana_cooker::hair_shade::draw_hair_shade;
 use plana_cooker::texel_positions::UvVertex;
@@ -117,29 +119,86 @@ fn face_points() -> Vec<FacePoint> {
     points
 }
 
+fn assert_landmarks(found: FaceLandmarks, expected: FaceLandmarks, tolerance_m: f32) {
+    for (found, expected) in [
+        (found.eye_height_m, expected.eye_height_m),
+        (found.eye_side_m, expected.eye_side_m),
+        (found.eye_half_width_m, expected.eye_half_width_m),
+        (found.lower_lid_height_m, expected.lower_lid_height_m),
+        (found.nose_tip_height_m, expected.nose_tip_height_m),
+        (found.mouth_height_m, expected.mouth_height_m),
+        (found.chin_height_m, expected.chin_height_m),
+    ] {
+        assert!(
+            (found - expected).abs() < tolerance_m,
+            "{found}, {expected}"
+        );
+    }
+}
+
 #[test]
 fn a_face_shows_its_landmarks_when_it_blinks_and_opens_its_mouth() {
     let points = face_points();
-    let found = find_face_landmarks(&points).unwrap();
-    for (found, expected) in [
-        (found.eye_height_m, LANDMARKS.eye_height_m),
-        (found.eye_side_m, LANDMARKS.eye_side_m),
-        (found.eye_half_width_m, LANDMARKS.eye_half_width_m),
-        (found.lower_lid_height_m, LANDMARKS.lower_lid_height_m),
-        (found.nose_tip_height_m, LANDMARKS.nose_tip_height_m),
-        (found.mouth_height_m, LANDMARKS.mouth_height_m),
-        (found.chin_height_m, LANDMARKS.chin_height_m),
-    ] {
-        assert!((found - expected).abs() < 0.002, "{found}, {expected}");
-    }
+    let found = find_face_by_expressions(&points).unwrap();
+    assert_landmarks(found, LANDMARKS, 0.002);
 
     let mut without_blink = points.clone();
     without_blink
         .iter_mut()
         .for_each(|point| point.blink_m = Vec3::ZERO);
-    assert_eq!(find_face_landmarks(&without_blink), None);
-    assert_eq!(find_face_landmarks(&points[..81 * 50]), None);
-    assert_eq!(find_face_landmarks(&[]), None);
+    assert_eq!(find_face_by_expressions(&without_blink), None);
+    assert_eq!(find_face_by_expressions(&points[..81 * 50]), None);
+    assert_eq!(find_face_by_expressions(&[]), None);
+}
+
+/// A wall across the model, at this depth, as squares of 2 mm where `is_solid` says so.
+fn wall(z_m: f32, is_solid: impl Fn(f32, f32) -> bool) -> Vec<[Vec3; 3]> {
+    const SIZE_M: f32 = 0.002;
+    let mut triangles = Vec::new();
+    for row in 0..100 {
+        for column in -40..40 {
+            let at = |right: f32, up: f32| {
+                let (x, y) = (column as f32 + right, row as f32 + up);
+                Vec3::new(x * SIZE_M, 1.0 + y * SIZE_M, z_m)
+            };
+            let middle = at(0.5, 0.5);
+            if is_solid(middle.x, middle.y) {
+                triangles.push([at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0)]);
+                triangles.push([at(0.0, 0.0), at(1.0, 1.0), at(0.0, 1.0)]);
+            }
+        }
+    }
+    triangles
+}
+
+#[test]
+fn a_face_without_expressions_shows_its_landmarks_by_its_eyes() {
+    const FACE: usize = 3;
+    const COLLAR: usize = 5;
+    let is_eye =
+        |x_m: f32, y_m: f32| (0.034..0.066).contains(&x_m.abs()) && (1.095..1.125).contains(&y_m);
+    // The eyeballs reach far behind the skin.
+    let eyes = wall(-0.09, |_, y_m| (1.07..1.14).contains(&y_m));
+    let skins = [
+        (FACE, wall(-0.1, |x_m, y_m| !is_eye(x_m, y_m))),
+        (COLLAR, wall(-0.11, |_, y_m| y_m < 1.06)),
+    ];
+    let (found, skin) = find_visible_eyes(&eyes, &skins).unwrap();
+    assert_eq!(skin, FACE);
+
+    let mut points = face_points();
+    for point in &mut points {
+        (point.blink_m, point.mouth_open_m) = (Vec3::ZERO, Vec3::ZERO);
+    }
+    let expected = FaceLandmarks {
+        lower_lid_height_m: 1.095,
+        ..LANDMARKS
+    };
+    assert_landmarks(find_face_by_eyes(&points, &found).unwrap(), expected, 0.004);
+
+    let covered = [(FACE, wall(-0.1, |_, _| true))];
+    assert!(find_visible_eyes(&eyes, &covered).is_none());
+    assert!(find_visible_eyes(&[], &skins).is_none());
 }
 
 #[test]

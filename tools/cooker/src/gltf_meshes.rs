@@ -2,10 +2,14 @@
 
 use crate::axes;
 use crate::body_shapes::append_body_points;
-use crate::face_landmarks::{FaceLandmarks, FacePoint, count_moved_points, find_face_landmarks};
+use crate::face_landmarks::{
+    FaceLandmarks, FacePoint, count_moved_points, find_face_by_expressions, find_face_by_eyes,
+    find_visible_eyes,
+};
 use crate::files::cooked_mesh_keys;
 use crate::format::{
-    AssetKind, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission, MorphDelta, SkinnedVertex, vertex_flag,
+    AlphaMode, AssetKind, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission, MorphDelta, PartRole,
+    SkinnedVertex, vertex_flag,
 };
 use crate::gltf::{Accessor, Attributes, Gltf, Mesh, Number, Primitive};
 use crate::gltf_cook::{GltfCookJob, SkinBinding};
@@ -679,24 +683,58 @@ impl GltfCookJob<'_> {
         );
     }
 
-    /// None for a model without the expressions that show it.
-    pub fn find_face(&self) -> Option<Face> {
+    /// None when neither expressions nor eyes show it.
+    pub fn find_face(&self) -> Result<Option<Face>> {
         let mut points_of_material: BTreeMap<usize, Vec<FacePoint>> = BTreeMap::new();
         for (index, mesh) in self.gltf.meshes.iter().enumerate() {
             for primitive in &mesh.primitives {
-                if let Some(material) = primitive.material {
+                let material = primitive.material;
+                if let Some(material) = material.filter(|&index| index < self.gltf.materials.len())
+                {
                     let points = points_of_material.entry(material).or_default();
                     self.append_face_points(index, primitive, points);
                 }
             }
         }
-        let (&material, points) = points_of_material
+        let most_moved = points_of_material
             .iter()
-            .max_by_key(|(_, points)| count_moved_points(points))?;
-        Some(Face {
-            material,
-            landmarks: find_face_landmarks(points)?,
-        })
+            .max_by_key(|(_, points)| count_moved_points(points));
+        if let Some((&material, points)) = most_moved
+            && let Some(landmarks) = find_face_by_expressions(points)
+        {
+            return Ok(Some(Face {
+                material,
+                landmarks,
+            }));
+        }
+
+        let mut eyes = Vec::new();
+        let mut skins = Vec::new();
+        for &material in points_of_material.keys() {
+            let role = self.read_part_role(material)?;
+            let is_see_through = self.gltf.materials[material].alpha_mode == AlphaMode::Blend;
+            if matches!(role, PartRole::Hair | PartRole::Brow)
+                || (is_see_through && role != PartRole::Eye)
+            {
+                continue;
+            }
+            let triangles = self.read_uv_triangles(material).into_iter();
+            let triangles = triangles.map(|corners| corners.map(|corner| corner.position_m));
+            if role == PartRole::Eye {
+                eyes.extend(triangles);
+            } else {
+                skins.push((material, triangles.collect()));
+            }
+        }
+        Ok(
+            find_visible_eyes(&eyes, &skins).and_then(|(eyes, material)| {
+                let landmarks = find_face_by_eyes(&points_of_material[&material], &eyes)?;
+                Some(Face {
+                    material,
+                    landmarks,
+                })
+            }),
+        )
     }
 
     fn is_iris(&self, primitive: &Primitive) -> bool {
