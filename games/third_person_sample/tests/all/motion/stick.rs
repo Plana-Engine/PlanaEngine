@@ -1,5 +1,5 @@
+use plana_core::input::KeyCode;
 use plana_core::math::{Vec2, WorldPosition};
-use plana_platform::input::KeyCode;
 use plana_playtest::Held;
 
 use super::{LANE_START_Z_M, LANE_X_M};

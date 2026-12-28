@@ -8,7 +8,6 @@ publish.workspace = true
 [dependencies]
 log.workspace = true
 plana_core.workspace = true
-plana_platform.workspace = true
 
 [lints]
 workspace = true

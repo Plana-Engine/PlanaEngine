@@ -10,8 +10,8 @@ use plana_anim::sampling::sample_clip;
 use plana_asset::animation::AnimationClip;
 use plana_asset::format::{AnimationChannelRecord, Interpolation, TargetProperty};
 use plana_core::json::Json;
+use plana_core::json_library::JsonDocument;
 use plana_core::math::{Quat, Vec3, yaw_forward_xz};
-use plana_platform::json_library::JsonDocument;
 
 use crate::{assert_near, skeleton};
 

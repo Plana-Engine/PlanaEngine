@@ -4,11 +4,11 @@ use std::collections::HashMap;
 
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::math::Mat4;
 use plana_core::reader::{JsonObjectReader, read_object, read_object_allowing_unknown};
 use plana_core::reflect::NamedEnum;
-use plana_platform::files::Files;
 
 use crate::format::{AssetKind, MANIFEST_SCHEMA_VERSION};
 

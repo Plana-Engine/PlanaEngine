@@ -1,7 +1,7 @@
 //! The rows or tiles of a dialog that a person searches and picks from.
 
+use plana_core::input::{InputFrame, KeyCode};
 use plana_core::string_id::StringId;
-use plana_platform::input::{InputFrame, KeyCode};
 
 use crate::context::EditorTask;
 use crate::dialogs::{EditorDialog, EditorDialogTile};

@@ -9,10 +9,10 @@ mod variants;
 
 use plana_asset::humanoid::BoneId;
 use plana_core::angle::Radians;
+use plana_core::input::KeyCode;
 use plana_core::json_object;
 use plana_core::math::{Vec2, Vec4, WorldPosition, yaw_rad_of};
 use plana_physics::character::CharacterMoveInput;
-use plana_platform::input::KeyCode;
 use plana_playtest::Held;
 use plana_render_extract::{FrameRequest, RenderExtractor};
 use plana_world::debug_draw::DebugDraw;

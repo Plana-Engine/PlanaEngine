@@ -2,10 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::math::Vec2;
 use plana_gameplay::game::Game;
-use plana_platform::input::KeyCode;
 use plana_runtime::config::{HeadlessClock, RuntimeConfig};
 use plana_runtime::runtime::find_state_differences;
 

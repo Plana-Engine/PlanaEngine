@@ -1,9 +1,9 @@
 use plana_core::json::Json;
+use plana_core::json_library::JsonDocument;
 use plana_core::math::{Vec2, Vec3, Vec4};
 use plana_particles::Effect;
 use plana_particles::effect::{BlendMode, Emitter, Facing, Lighting, Mesh, Render, Sprite};
 use plana_particles::values::OverLife;
-use plana_platform::json_library::JsonDocument;
 
 use crate::{json, one_emitter};
 

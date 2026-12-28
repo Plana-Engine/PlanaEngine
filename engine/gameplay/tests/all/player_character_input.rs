@@ -8,8 +8,8 @@ use plana_physics::character::{
     CharacterController, CharacterControllerRuntime, CharacterMoveInput,
 };
 use plana_physics::components::Collider;
-use plana_platform::input_actions::{ActionState, InputNameCatalog, ResolvedInputActions};
 use plana_world::entity::EntityId;
+use plana_world::input::actions::{ActionState, InputNameCatalog, ResolvedInputActions};
 use plana_world::system::SystemStage::Input;
 
 use crate::{Session, id};

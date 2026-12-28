@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
+use plana_core::files::MemoryFiles;
 use plana_core::json::Json;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::particle_playback::ParticlePlayback;
 use plana_core::uuid::Uuid;
 use plana_particles::simulation::{EffectInstance, Source, SpawnBatch};
 use plana_particles::{Instances, Simulation};
-use plana_platform::files::MemoryFiles;
 
 use crate::{json, one_emitter};
 

@@ -7,7 +7,7 @@ pub mod perception;
 
 use std::rc::Rc;
 
-use plana_platform::files::Files;
+use plana_core::files::Files;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage::Gameplay;
 use plana_world::world::World;

@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::files::Files;
 use plana_core::string_id::StringId;
-use plana_platform::files::Files;
 
 use crate::resources::{UiLocale, UiStringTable, UiStrings};
 use crate::ui_world::UiPurpose;
