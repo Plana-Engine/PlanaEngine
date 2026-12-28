@@ -1005,7 +1005,6 @@ dependencies = [
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
- "plana_launch",
  "plana_physics",
  "plana_platform",
  "plana_playtest",
@@ -1610,7 +1609,6 @@ dependencies = [
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
- "plana_launch",
  "plana_physics",
  "plana_platform",
  "plana_playtest",
@@ -3129,6 +3127,7 @@ name = "plana"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "find-msvc-tools",
  "log",
  "memchr",
  "plana_agent",
@@ -3234,36 +3233,6 @@ dependencies = [
  "plana_cooker",
  "plana_core",
  "tempfile",
-]
-
-[[package]]
-name = "plana_compare"
-version = "0.1.0"
-dependencies = [
- "first_person_sample",
- "horror_sample",
- "log",
- "plana_agent",
- "plana_ai",
- "plana_anim",
- "plana_asset",
- "plana_audio",
- "plana_core",
- "plana_gameplay",
- "plana_net",
- "plana_particles",
- "plana_physics",
- "plana_pictures",
- "plana_platform",
- "plana_render",
- "plana_render_extract",
- "plana_rhi",
- "plana_runtime",
- "plana_water",
- "plana_world",
- "showcase",
- "template_3d",
- "third_person_sample",
 ]
 
 [[package]]
@@ -3560,6 +3529,7 @@ dependencies = [
  "plana_core",
  "plana_platform",
  "pollster 0.4.0",
+ "rustc-hash 2.1.5",
  "sha2 0.11.3",
  "tempfile",
  "wgpu",
@@ -4557,7 +4527,6 @@ dependencies = [
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
- "plana_launch",
  "plana_physics",
  "plana_platform",
  "plana_playtest",
@@ -5101,7 +5070,6 @@ dependencies = [
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
- "plana_launch",
  "plana_physics",
  "plana_playtest",
  "plana_world",
@@ -5137,7 +5105,6 @@ dependencies = [
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
- "plana_launch",
  "plana_physics",
  "plana_platform",
  "plana_playtest",

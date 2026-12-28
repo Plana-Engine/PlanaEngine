@@ -17,7 +17,7 @@ use plana_platform::platform::Platform;
 use plana_render::camera::Camera as RenderCamera;
 use plana_render::scene::RenderScene;
 use plana_render::{GpuAssetCounts, Picture, Renderer};
-use plana_render_extract::{FrameRequest, HistoryUse, RenderExtractor};
+use plana_render_extract::{FrameRequest, HistoryUse, ParticleInstances, RenderExtractor};
 use plana_rhi::{
     Gpu, GpuConfig, GpuTimes, ShaderCompiler, ShaderSource, WindowSurface, find_shader_compiler,
 };
@@ -344,6 +344,11 @@ impl Runtime {
         if shows_game {
             // Shown again until the UI changes.
             std::mem::swap(&mut scene.ui, ui.world.draw_list_mut());
+        }
+        let counts = graphics.renderer.live_particle_counts();
+        let effects = self.world.resource_mut::<ParticleInstances>();
+        if let (Some(counts), Some(effects)) = (counts, effects) {
+            effects.set_live_particle_counts(counts);
         }
         if let Some(extractor) = self.world.service_mut::<RenderExtractor>() {
             extractor.give_back(scene);

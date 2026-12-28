@@ -1,13 +1,12 @@
 //! Textures that materials name by their place in one table.
 
-use std::collections::HashMap;
-
 use plana_asset::format::PixelFormat;
 use plana_asset::texture::Texture;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::srgb;
 use plana_rhi::{BindResource, Gpu, GroupLayout, wgpu};
+use rustc_hash::FxHashMap;
 
 use crate::gpu_types::CHECKER_SQUARES_PER_UV;
 use crate::uploads::{AssetInUse, Uploads};
@@ -118,7 +117,7 @@ impl Places {
 
 pub struct TextureTable {
     places: Places,
-    cached: HashMap<String, CachedTexture>,
+    cached: FxHashMap<String, CachedTexture>,
     use_mark: u64,
 }
 
@@ -149,7 +148,7 @@ impl TextureTable {
                 free: Vec::new(),
                 group: None,
             },
-            cached: HashMap::new(),
+            cached: FxHashMap::default(),
             use_mark: 0,
         }
     }

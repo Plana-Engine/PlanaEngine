@@ -556,12 +556,15 @@ struct GpuLocalShadow {
 };
 
 struct CullPushConstants {
-    Array<Vec4, 6> FrustumPlanes = {};
     u32 InstanceCount = 0;
+    u32 CullingEnabled = 1;
+};
+
+struct GpuCullView {
+    Array<Vec4, 6> FrustumPlanes = {};
     u32 CountElementIndex = 0;
     u32 IndirectBaseOffset = 0;
     u32 FilterFlags = 0;
-    u32 CullingEnabled = 1;
 };
 
 struct GpuOcclusionCullParams {
@@ -607,7 +610,18 @@ struct BlendPosesPushConstants {
     f32 Alpha = 1.0f;
 };
 
+// The most that Vulkan promises for one side of a dispatch.
+static const u32 DeformGroupsPerRow = 65535;
+
 struct DeformPushConstants {
+    u32 GroupCount = 0;
+    u32 SetCount = 0;
+};
+
+// Jobs that stand next to each other and take equally many workgroups.
+struct GpuDeformJobSet {
+    u32 FirstGroup = 0;
+    u32 GroupsPerJob = 0;
     u32 FirstJob = 0;
 };
 

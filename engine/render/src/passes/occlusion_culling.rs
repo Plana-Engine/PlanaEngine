@@ -5,8 +5,8 @@ use plana_core::error::Result;
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, ComputePipeline, Gpu, ShaderEntry, StorageBuffer};
 
+use super::SharedGroups;
 use super::culling::Culling;
-use super::{SharedGroups, dispatch};
 use crate::draw_lists::{DrawList, Moment, SurfaceKind};
 use crate::frustum::Frustum;
 use crate::globals::FrameView;
@@ -116,7 +116,8 @@ impl OcclusionCulling {
         self.pyramid.reserve(gpu, pyramid.texels as usize);
         self.hidden.reserve(gpu, instance_count as usize);
         encoder.clear_buffer(&self.counts, 0, None);
-        self.record_cull(gpu, encoder, shared, culling, OCCLUSION_PHASE_EARLY)
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+        self.record_cull(gpu, &mut pass, shared, culling, OCCLUSION_PHASE_EARLY)
     }
 
     /// Lists what the last frame did not see and this one does, by the depth of what `record_early` listed.
@@ -134,6 +135,9 @@ impl OcclusionCulling {
             ("DepthPyramid", (&self.pyramid.buffer).into()),
         ];
         let group = self.build.bind(gpu, 3, &own)?;
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+        pass.set_pipeline(&self.build.pipeline);
+        pass.set_bind_group(3, &group, &[]);
         let mut source = PyramidLevel {
             offset: 0,
             size: size.into(),
@@ -148,17 +152,18 @@ impl OcclusionCulling {
                 source: source_kind,
             };
             let [x, y] = target.size.map(|side| side.div_ceil(8));
-            dispatch(encoder, &self.build, &group, &constants, (x, y, 1));
+            pass.set_immediates(0, bytemuck::bytes_of(&constants));
+            pass.dispatch_workgroups(x, y, 1);
             source = target;
             source_kind = DepthPyramidSource::PreviousLevel;
         }
-        self.record_cull(gpu, encoder, shared, culling, OCCLUSION_PHASE_LATE)
+        self.record_cull(gpu, &mut pass, shared, culling, OCCLUSION_PHASE_LATE)
     }
 
     fn record_cull(
         &self,
         gpu: &Gpu,
-        encoder: &mut wgpu::CommandEncoder,
+        pass: &mut wgpu::ComputePass<'_>,
         shared: &SharedGroups,
         culling: &Culling,
         phase: u32,
@@ -173,11 +178,7 @@ impl OcclusionCulling {
             ("Stats", (&self.counts).into()),
         ];
         let group = self.cull.bind(gpu, 3, &own)?;
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
-        pass.set_pipeline(&self.cull.pipeline);
-        for (index, group) in shared.read_by(&self.cull) {
-            pass.set_bind_group(index, group, &[]);
-        }
+        shared.set_for_computing(pass, &self.cull);
         pass.set_bind_group(3, &group, &[]);
         pass.set_immediates(0, bytemuck::bytes_of(&OcclusionCullPushConstants { phase }));
         pass.dispatch_workgroups(culling.instance_count().div_ceil(64), 1, 1);

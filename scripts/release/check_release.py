@@ -23,11 +23,9 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(SCRIPTS / "release"), str(SCRIPTS / "dev")]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_release  # noqa: E402
 import make_code_tools  # noqa: E402
-import package_game  # noqa: E402
 
 Unpack = Callable[[str, Path], list[str]]  # Puts a pack's files into the engine folder and names them.
 
@@ -109,7 +107,7 @@ def check_build(root: Path, bin_folder: Path, work: Path) -> None:
         link(library, programs / library.name)  # for the cooker, which runs there
     for name in ["plana", "plana_cooker", "plana_player"]:
         link(bin_folder / name, programs / f"{name}.exe")
-    games = package_game.find_games(root / "games")
+    games = {project.parent.name: project.parent for project in sorted(root.glob("games/*/plana_project.json"))}
     for content in [root / "engine/content", *(game / "content" for game in games.values())]:
         run([bin_folder / "plana_cooker", "--content", content], root)
     slang = work / "slang"
@@ -128,7 +126,7 @@ def check_build(root: Path, bin_folder: Path, work: Path) -> None:
         return list(packs[name])
 
     # Under the names that this system looks for, which no pack has.
-    for file in [*libraries, bin_folder / "plana_cooker", bin_folder / "plana_player"]:
+    for file in [*libraries, *(bin_folder / name for name in ["plana", "plana_cooker", "plana_player"])]:
         link(file, work / "engine" / file.name)
     check_products(products, list(packs), unpack, work / "engine")
     for name, game in games.items():
@@ -142,7 +140,7 @@ def write_stand_in(file: Path) -> Path:
 
 
 def check_game_package(root: Path, name: str, game: Path, cooker: Path, work: Path) -> None:
-    """package_game.py's last step on the content of this build, which finds everything that the game uses.
+    """The last step of `plana --package` on the content of this build, which finds everything that the game uses.
 
     What only the build for players has is a stand-in: the program, the shaders and the licenses.
     """
