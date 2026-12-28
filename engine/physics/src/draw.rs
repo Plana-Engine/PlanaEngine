@@ -1,8 +1,6 @@
 //! Debug lines of what physics has: colliders, contacts and velocities.
 
-use std::f32::consts::TAU;
-
-use plana_core::math::{Quat, Vec3, Vec4, WorldPosition, shortest_arc_rotation};
+use plana_core::math::{Vec3, Vec4, WorldPosition, shortest_arc_rotation};
 use plana_world::debug_draw::{DebugDraw, DebugDrawParams, LineStyle};
 use plana_world::world::params::{Res, Srv, SrvMut};
 use rapier3d_f64::prelude::{Collider, TypedShape, Vector};
@@ -101,10 +99,6 @@ impl Pen<'_> {
                     style,
                 );
             }
-            TypedShape::Cylinder(cylinder) => {
-                let size = (cylinder.radius as f32, cylinder.half_height as f32);
-                self.cylinder(center, rotation, size, style);
-            }
             TypedShape::Cuboid(cuboid) => {
                 lines.wire_box(center, cuboid.half_extents.as_vec3(), rotation, style);
             }
@@ -123,34 +117,6 @@ impl Pen<'_> {
                 let center = position_of(place.transform_point(bounds.center()));
                 lines.wire_box(center, bounds.half_extents().as_vec3(), rotation, style);
             }
-        }
-    }
-
-    fn cylinder(
-        &mut self,
-        center: WorldPosition,
-        rotation: Quat,
-        (radius_m, half_height_m): (f32, f32),
-        style: LineStyle,
-    ) {
-        const RING_SEGMENTS: u16 = 32;
-        const SIDES: u16 = 8;
-        let up = rotation * Vec3::Y * half_height_m;
-        let side = |step: u16, count: u16| {
-            let (sin, cos) = (TAU * f32::from(step) / f32::from(count)).sin_cos();
-            rotation * (Vec3::X * cos + Vec3::NEG_Z * sin) * radius_m
-        };
-        let mut line = |from: Vec3, to: Vec3| {
-            (self.lines).line(center.translated(from), center.translated(to), style);
-        };
-        for end in [up, -up] {
-            for step in 0..RING_SEGMENTS {
-                let [from, to] = [step, step + 1].map(|step| end + side(step, RING_SEGMENTS));
-                line(from, to);
-            }
-        }
-        for step in 0..SIDES {
-            line(side(step, SIDES) - up, side(step, SIDES) + up);
         }
     }
 

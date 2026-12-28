@@ -85,9 +85,6 @@ impl ShapeBuilder<'_> {
                 half_height(0.005),
                 radius(widest_xz),
             )),
-            ColliderShapeKind::Cylinder => {
-                Some(SharedShape::cylinder(half_height(0.01), radius(widest_xz)))
-            }
             ColliderShapeKind::ConvexHull | ColliderShapeKind::StaticTriangleMesh => {
                 let geometry = MeshGeometry::load(
                     self.assets,
@@ -155,7 +152,7 @@ impl ShapeBuilder<'_> {
             let is_mirrored = scale.x * scale.y * scale.z < 0.0;
             self.triangle_mesh(path, points, &geometry.indices, is_mirrored)
         } else {
-            SharedShape::convex_hull(&points).ok_or_else(|| "a convex hull".to_owned())
+            convex_hull(&points).ok_or_else(|| "a convex hull".to_owned())
         };
         match shape {
             Ok(shape) => Some(shape),
@@ -212,6 +209,51 @@ impl ShapeBuilder<'_> {
     }
 }
 
+/// Contacts cost time for every corner, and the hull of a scanned barrel has 3,000. So the hull of a detailed mesh keeps
+/// the corners without which it would be smaller by more than a hundredth of its longest side, and at most so many.
+const MOST_HULL_CORNERS: usize = 128;
+
+fn convex_hull(points: &[Vector]) -> Option<SharedShape> {
+    let whole = SharedShape::convex_hull(points)?;
+    let corners = whole.as_convex_polyhedron()?.points();
+    if corners.len() <= MOST_HULL_CORNERS {
+        return Some(whole);
+    }
+    let size = whole.compute_local_aabb().extents();
+    let smallest_gap = size.max_element() * 0.01;
+    let height = |corner: usize, up: Vector| corners[corner].dot(up);
+    let farthest =
+        |up: Vector| (0..corners.len()).max_by(|&a, &b| height(a, up).total_cmp(&height(b, up)));
+    // From the corners toward the sides, edges and corners of its box on, each round adds those farthest outside.
+    let sides = [-1.0, 0.0, 1.0];
+    let mut kept: BTreeSet<usize> = (sides.iter())
+        .flat_map(|x| sides.iter().map(move |y| (x, y)))
+        .flat_map(|(x, y)| sides.iter().map(move |z| Vector::new(*x, *y, *z)))
+        .filter_map(|side| farthest(side / size))
+        .collect();
+    loop {
+        let points: Vec<Vector> = kept.iter().map(|&corner| corners[corner]).collect();
+        let shape = SharedShape::convex_hull(&points)?;
+        let hull = shape.as_convex_polyhedron()?;
+        let mut outside: Vec<(Real, usize)> = (hull.faces().iter())
+            .filter_map(|face| {
+                let on_face = hull.vertices_adj_to_face()[face.first_vertex_or_edge as usize];
+                let corner = farthest(face.normal)?;
+                let on_face = hull.points()[on_face as usize].dot(face.normal);
+                Some((height(corner, face.normal) - on_face, corner))
+            })
+            .filter(|(gap, corner)| *gap > smallest_gap && !kept.contains(corner))
+            .collect();
+        let room = MOST_HULL_CORNERS - kept.len();
+        if outside.is_empty() || room == 0 {
+            return Some(shape);
+        }
+        outside.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let added = outside.iter().map(|&(_, corner)| corner);
+        kept.extend(added.take(room.min(MOST_HULL_CORNERS / 8)));
+    }
+}
+
 /// One shape for the whole terrain: a character would stumble over the seams between several.
 fn height_field(terrain: &Terrain, scale: Vec3) -> SharedShape {
     let (columns, rows) = (terrain.header.sample_count_x, terrain.header.sample_count_z);
@@ -245,7 +287,6 @@ pub(crate) fn triangles_of(
     Some(match shape.as_typed_shape() {
         TypedShape::Ball(shape) => shape.to_trimesh(ROUND_SIDES, ROUND_SIDES / 2),
         TypedShape::Capsule(shape) => shape.to_trimesh(ROUND_SIDES, ROUND_SIDES / 4),
-        TypedShape::Cylinder(shape) => shape.to_trimesh(ROUND_SIDES),
         TypedShape::Cuboid(shape) => shape.to_trimesh(),
         TypedShape::ConvexPolyhedron(shape) => shape.to_trimesh(),
         TypedShape::TriMesh(shape) => (shape.vertices().to_vec(), shape.indices().to_vec()),
