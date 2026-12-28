@@ -3,7 +3,6 @@
 mod asset_manager;
 mod broken_files;
 mod builtin_primitives;
-mod cloth_folds;
 mod format;
 mod humanoid;
 mod manifest;

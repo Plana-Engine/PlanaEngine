@@ -119,9 +119,9 @@ fn to_half(value: f32) -> f16 {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Size {
-    pub width: u32,
-    pub height: u32,
+struct Size {
+    width: u32,
+    height: u32,
 }
 
 impl Size {
@@ -345,7 +345,7 @@ impl BlockRowEncoder<'_> {
 const BLOCK_TEXELS: usize = 4;
 const BLOCK_BYTES: usize = 16;
 
-pub(crate) fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Vec<u8> {
+fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Vec<u8> {
     let blocks_per_row = (size.width as usize).div_ceil(BLOCK_TEXELS);
     let row_count = (size.height as usize).div_ceil(BLOCK_TEXELS);
     let mut blocks = vec![[0; BLOCK_BYTES]; blocks_per_row * row_count];

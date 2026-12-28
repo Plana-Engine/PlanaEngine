@@ -8,7 +8,6 @@ pub mod depth_of_field;
 pub mod exposure;
 pub mod fog;
 pub mod local_shadows;
-pub mod mix_cloth_folds;
 pub mod motion_blur;
 pub mod occlusion_culling;
 pub mod particle_refraction;

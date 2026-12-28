@@ -188,10 +188,6 @@ impl Frame<'_> {
         world
             .deform
             .record(gpu, &mut self.encoder, geometry, scene, &instances.deform)?;
-        let folds = &self.assets.cloth_folds;
-        world
-            .mix_cloth_folds
-            .record(gpu, &mut self.encoder, folds)?;
         let has_surface_code = world.surfaces.prepare(
             gpu,
             self.manager.files().as_ref(),

@@ -13,7 +13,6 @@ use crate::passes::debug_lines::DebugLines;
 use crate::passes::deform::Deform;
 use crate::passes::fog::Fog;
 use crate::passes::local_shadows::LocalShadows;
-use crate::passes::mix_cloth_folds::MixClothFolds;
 use crate::passes::occlusion_culling::OcclusionCulling;
 use crate::passes::particle_refraction::ParticleRefraction;
 use crate::passes::particles::Particles;
@@ -61,7 +60,6 @@ impl RayPasses {
 /// The passes that draw the world.
 pub struct WorldPasses {
     pub deform: Deform,
-    pub mix_cloth_folds: MixClothFolds,
     pub sky_light: SkyLight,
     pub culling: Culling,
     pub occlusion_culling: OcclusionCulling,
@@ -112,7 +110,6 @@ impl WorldPasses {
             let selection_outline = scope.spawn(move || SelectionOutline::new(gpu));
             let debug_lines = scope.spawn(move || DebugLines::new(gpu));
             let deform = scope.spawn(move || Deform::new(gpu));
-            let mix_cloth_folds = scope.spawn(move || MixClothFolds::new(gpu));
             Ok(Self {
                 sky_light: finish(sky_light)?,
                 culling: finish(culling)?,
@@ -135,7 +132,6 @@ impl WorldPasses {
                 selection_outline: finish(selection_outline)?,
                 debug_lines: finish(debug_lines)?,
                 deform: finish(deform)?,
-                mix_cloth_folds: finish(mix_cloth_folds)?,
                 sky_cover: SkyCover::new(gpu),
                 toon_images: ToonImages::new(gpu),
             })

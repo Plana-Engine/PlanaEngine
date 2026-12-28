@@ -4,8 +4,6 @@ pub mod animation;
 pub mod asset_manager;
 pub mod avatar_json;
 pub mod builtin_primitives;
-pub mod cloth_folds;
-pub mod fold_poses;
 pub mod format;
 pub mod humanoid;
 pub mod lease;

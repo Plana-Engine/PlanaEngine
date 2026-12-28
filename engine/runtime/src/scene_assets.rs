@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use plana_asset::animation::AnimationClip;
 use plana_asset::asset_manager::{AssetManager, LoadedAsset};
-use plana_asset::cloth_folds::ClothFolds;
 use plana_asset::format::AssetKind;
 use plana_asset::lease::{Lease, LoadState};
 use plana_asset::manifest::CookedModel;
@@ -137,18 +136,12 @@ impl SceneAssets {
                 return self.load::<Material>(path, |material| {
                     let textures = material.textures.iter();
                     let textures = textures.map(|(_, path)| path.to_owned());
-                    textures
-                        .chain(material.custom_shader.clone())
-                        .chain(material.cloth_folds.clone())
-                        .collect()
+                    textures.chain(material.custom_shader.clone()).collect()
                 });
             }
             Some(AssetKind::Texture) => return self.load::<Texture>(path, |_| Vec::new()),
             Some(AssetKind::Skeleton) => return self.load::<Skeleton>(path, |_| Vec::new()),
             Some(AssetKind::Animation) => return self.load::<AnimationClip>(path, |_| Vec::new()),
-            Some(AssetKind::ClothFolds) => {
-                return self.load::<ClothFolds>(path, |_| Vec::new());
-            }
             Some(AssetKind::Terrain) => return self.load::<Terrain>(path, |_| Vec::new()),
             _ => {}
         }

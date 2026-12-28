@@ -4,7 +4,6 @@ mod arena;
 mod assets;
 mod background;
 pub mod camera;
-mod cloth_folds;
 mod clouds;
 mod color_luts;
 mod cooking;

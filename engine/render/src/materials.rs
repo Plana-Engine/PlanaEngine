@@ -36,7 +36,6 @@ struct CachedMaterial {
 struct Entry {
     data: GpuMaterialData,
     custom_shader: Option<String>,
-    cloth_folds: Option<String>,
 }
 
 /// All materials that something draws, by the index that instances name.
@@ -71,7 +70,6 @@ impl MaterialTable {
         let builtin = [solid, checker, grid].map(|data| Entry {
             data,
             custom_shader: None,
-            cloth_folds: None,
         });
         Self {
             entries: builtin.into(),
@@ -101,11 +99,6 @@ impl MaterialTable {
 
     pub fn custom_shader(&self, index: u32) -> Option<&str> {
         self.entries[index as usize].custom_shader.as_deref()
-    }
-
-    /// The path of the folds of a garment.
-    pub fn cloth_folds(&self, index: u32) -> Option<&str> {
-        self.entries[index as usize].cloth_folds.as_deref()
     }
 
     /// Writes the changes of this frame.
@@ -179,7 +172,6 @@ impl MaterialTable {
         }
         let entry = &mut self.entries[index as usize];
         entry.custom_shader.clone_from(&material.custom_shader);
-        entry.cloth_folds.clone_from(&material.cloth_folds);
         if entry.data != data {
             entry.data = data;
             self.revision += 1;
@@ -192,7 +184,6 @@ impl MaterialTable {
         let entry = Entry {
             data: plain_white(),
             custom_shader: None,
-            cloth_folds: None,
         };
         if let Some(index) = self.free.pop() {
             self.entries[index as usize] = entry;
