@@ -32,7 +32,7 @@ void ShadeFabric(GpuSceneGlobals Globals, ToonSurface S, ToonControlSample Contr
 float ShadeFold(ToonSurface S, uint Fabric, float FabricSmoothness) {
     const float Turn = dot(S.FoldSlope, S.L);
     // Rough cloth takes no bright patches from its folds, only shade.
-    const float RoughBrightening = (Fabric == FabricKnit || Fabric == FabricStocking) ? 0.2 : 0.6;
+    const float RoughBrightening = (Fabric == FabricKnit) ? 0.2 : 0.6;
     return Turn * ((Turn > 0.0) ? lerp(RoughBrightening, 1.0, FabricSmoothness) : 1.0) - 0.35 * S.FoldDepth;
 }
 

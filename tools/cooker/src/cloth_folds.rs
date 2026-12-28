@@ -126,19 +126,6 @@ fn look_of(fabric: Fabric) -> FabricLook {
             0.8,
             0.35,
         ),
-        Fabric::Stocking => (
-            WrinkleSettings {
-                levels: 4,
-                bending: 6e-11,
-                slack: 0.86,
-                highest_m: 0.003,
-                farthest_slide_m: 0.006,
-                steps: 400,
-                ..cotton
-            },
-            0.6,
-            0.3,
-        ),
     };
     FabricLook {
         settings,
@@ -709,7 +696,7 @@ impl Carriers {
             })
         };
         let parts = FoldParts {
-            arms_and_waist: garment.fabric != Fabric::Stocking && is_on_any(&is_arm),
+            arms_and_waist: is_on_any(&is_arm),
             legs: is_on_any(&is_below_knee),
         };
         let joints = is_leg.iter().zip(&swings);

@@ -21,7 +21,6 @@ const _: () = assert!(
         && FOLD_TILES_PER_ROW == gpu_types::FOLD_TILES_PER_ROW
         && FOLD_ATLAS_TILES_PER_ROW == gpu_types::FOLD_ATLAS_TILES_PER_ROW
         && Fabric::Knit as u32 == gpu_types::FABRIC_KNIT
-        && Fabric::Stocking as u32 == gpu_types::FABRIC_STOCKING
 );
 
 /// On the GPU.
