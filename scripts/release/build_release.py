@@ -63,7 +63,7 @@ def hash_of(path: Path) -> str:
 
 
 def find_local_only_content(root: Path) -> list[Path]:
-    return [path for path in [root / "content" / "local", *root.glob("games/*/content/local")] if path.exists()]
+    return [path for path in [root / "engine/content" / "local", *root.glob("games/*/content/local")] if path.exists()]
 
 
 def content_files(root: Path, folder: Path) -> list[Path]:
@@ -152,8 +152,12 @@ def collect_products_and_packs(
     packs["rust"] = {path: file for path, file in tools.items() if path.startswith("rust/")}
     packs["sdk"] = {path: file for path, file in tools.items() if path not in packs["rust"]}
 
-    packs["content"] = {path.relative_to(root).as_posix(): path for path in tracked_files(root, "content")}
-    packs["cooked"] = {path.relative_to(root).as_posix(): path for path in files_below(root / "content" / "cooked")}
+    content = root / "engine/content"
+    packs["content"] = {
+        f"content/{path.relative_to(content).as_posix()}": path for path in tracked_files(root, "engine/content")
+    }
+    cooked = content / "cooked"
+    packs["cooked"] = {f"content/cooked/{path.relative_to(cooked).as_posix()}": path for path in files_below(cooked)}
     for game in read_released_games(root):
         # Apart from the content, which changes far less often than the program.
         program = "program" if game["Name"] in GAMES_FOR_ALL else f"{game['Name']}_program"

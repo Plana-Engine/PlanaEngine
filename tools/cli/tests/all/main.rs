@@ -1,6 +1,8 @@
 mod agents;
 mod editing;
 mod film;
+#[cfg(unix)]
+mod installed_engine;
 mod new_game;
 mod thumbnails;
 
@@ -10,11 +12,12 @@ use std::process::{Command, ExitCode};
 use clap::Parser as _;
 use plana_cli::app::run;
 use plana_cli::cooking::cook;
+use plana_cli::game::{TEMPLATE, find_game};
 use plana_cli::options::DevelopmentOptions;
 use plana_core::logging::capture;
 use plana_runtime::config::{HeadlessClock, InputRecording, RuntimeConfig};
 
-const SURFACE_CODE: &str = include_str!("../../../../content/shaders/CeramicTile.slang");
+const SURFACE_CODE: &str = include_str!("../../../../engine/content/shaders/CeramicTile.slang");
 
 fn parse(arguments: &str) -> DevelopmentOptions {
     let arguments = std::iter::once("plana").chain(arguments.split_whitespace());
@@ -128,6 +131,17 @@ fn an_unknown_game_is_answered_with_the_closest_one() {
     assert_eq!(answer.status.code(), Some(2));
     let log = String::from_utf8([answer.stdout, answer.stderr].concat()).unwrap();
     assert!(log.contains("horror_sample"), "{log}");
+}
+
+#[test]
+fn a_game_without_its_library_says_that_it_is_not_built() {
+    let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../games");
+    let mut game = find_game(games.join(TEMPLATE).to_str().unwrap()).unwrap();
+    game.is_outside = false;
+    game.project.name = "never_built".to_owned();
+    let error = game.open(false).err().unwrap();
+    assert!(error.message.contains("'never_built' is not built"));
+    assert!(error.message.contains("run cargo build"));
 }
 
 #[test]

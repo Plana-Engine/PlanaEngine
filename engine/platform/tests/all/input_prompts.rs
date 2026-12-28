@@ -101,7 +101,10 @@ fn every_engine_input_prompt_image_is_in_the_content_folder() {
                 .as_str()
                 .strip_prefix("engine://")
                 .expect("an engine image");
-            assert!(repository().join("content").join(name).exists(), "{name}");
+            assert!(
+                repository().join("engine/content").join(name).exists(),
+                "{name}"
+            );
         }
     }
     assert_eq!(

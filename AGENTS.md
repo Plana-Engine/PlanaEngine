@@ -48,6 +48,7 @@ cargo build   # all that is needed to play: target/debug/plana --game <name>
 ```
 
 Always write `--workspace`: without it cargo takes only the programs and the games.
+For one test too, `cargo test --workspace --test all <name>`: with `-p <crate>` cargo picks other features of the libraries, builds the engine a second time, and `target/debug/plana` may not start until the next `cargo build`.
 
 ## 3. Rules Only Review Catches
 
@@ -81,7 +82,7 @@ Hold every change against these; cite rules by slug.
   A panic is for a mistake in our own code.
 - **Say it in the type** (`say-it-in-the-type`):
   - A function returns what it reads; it does not fill a `&mut` target.
-  - "None" is `Option`, never a nil `Uuid`, an unset `EntityRef`, an empty text or path, `0`, `u32::MAX` or `-1`; convert where a file is read or written.
+  - "None" is `Option`, never an unset `EntityRef`, an empty text or path, `0`, `u32::MAX` or `-1`; convert where a file is read or written.
   - A value that counts only when a `bool` is set, or only for some kinds, goes into an `Option` or an enum with data.
   - No `bool` parameter that a caller cannot read; use an enum or two functions.
   - Values that belong together are one list of structs, not lists side by side; a group of fixed size is an array.
@@ -89,7 +90,7 @@ Hold every change against these; cite rules by slug.
 - **Unsafe** (`unsafe-in-one-place`): Denied for the whole workspace.
   Where it cannot be avoided, one small file allows it and says for each use why it is sound.
 - **Comments** say only what the code cannot, and never compare with the C++ code.
-- **Local-Only Content** (`local-only-content`): Non-redistributable assets and their derivatives stay in gitignored paths (`content/local/`, `downloads/`, `scratch/`, ...), licenses beside them: never commit, upload or reference them; tests that need them `SKIP`.
+- **Local-Only Content** (`local-only-content`): Non-redistributable assets and their derivatives stay in gitignored paths (`engine/content/local/`, `downloads/`, `scratch/`, ...), licenses beside them: never commit, upload or reference them; tests that need them `SKIP`.
 - **Workflow** (`workflow`):
   - Pull requests to `main` wait until the move is done; after that they target it, ready for review (draft only when unfinished or waiting on another).
     Regression fixes say `Fixes-regression-from: #N`; pure reformatting commits go in `.git-blame-ignore-revs`.

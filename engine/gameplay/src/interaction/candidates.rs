@@ -8,7 +8,7 @@ use plana_physics::components::SensorRuntime;
 use plana_physics::queries::{PhysicsQueryFilter, ProbeShape, ShapeSweep};
 use plana_world::SystemParam;
 use plana_world::components::{Camera, ChildOf, GameplayKey, GlobalTransform};
-use plana_world::entity::{EntityId, EntityRef};
+use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::world::Entities;
 use plana_world::world::MAX_PARENT_DEPTH;
@@ -196,17 +196,16 @@ impl Finder<'_> {
     /// What the sensor of the interactor holds, or everything when it has none.
     fn list_nearby(&self, actor: &Actor) -> Vec<EntityId> {
         let named = &actor.settings.proximity_sensor;
-        let sensor = if named.is_set() {
-            self.entities.resolve(named)
-        } else {
-            Some(actor.entity)
+        let sensor = match named {
+            Some(named) => self.entities.resolve(named),
+            None => Some(actor.entity),
         };
         let sensor = sensor.and_then(|sensor| self.sensors.get(sensor));
         let mut nearby: Vec<_> = match sensor {
             Some(sensor) => (sensor.inside.iter())
                 .filter_map(|inside| self.entities.resolve(inside))
                 .collect(),
-            None if named.is_set() => Vec::new(),
+            None if named.is_some() => Vec::new(),
             None => (self.targets.interactables.iter())
                 .map(|(entity, _)| entity)
                 .collect(),
@@ -291,8 +290,6 @@ pub(super) fn find_interaction_candidates(
         let previous = finder.entities.resolve(&focus.focused);
         focus.candidate = finder
             .find_candidate(&actor, previous)
-            .map_or_else(EntityRef::default, |target| {
-                finder.entities.make_ref(target)
-            });
+            .and_then(|target| finder.entities.find_ref(target));
     }
 }

@@ -78,7 +78,12 @@ fn a_character_that_looks_small_is_posed_every_second_tick() {
 
     let hung = stage.world.spawn("Hung");
     let parent = stage.world.entities().make_ref(small);
-    stage.world.insert(hung, ChildOf { parent });
+    stage.world.insert(
+        hung,
+        ChildOf {
+            parent: Some(parent),
+        },
+    );
     let socket_name = StringId::new("RightHand");
     stage.world.insert(
         hung,

@@ -22,7 +22,12 @@ impl Chase {
         let hero = session.spawn_at("Hero", 0.0, 0.0, 0.0);
         let drone = session.spawn_at("Drone", BESIDE_M, 2.0, 0.0);
         let parent = session.world.entities().make_ref(hero);
-        session.world.insert(drone, ChildOf { parent });
+        session.world.insert(
+            drone,
+            ChildOf {
+                parent: Some(parent),
+            },
+        );
         session.world.insert(drone, FollowLag::default());
         let mut run = Self {
             session,
@@ -75,7 +80,12 @@ fn a_teleport_and_a_new_parent_take_it_along_at_once() {
     let mut run = Chase::trailing();
     let other = run.session.spawn_at("OtherHero", 50.0, 0.0, 0.0);
     let parent = run.session.world.entities().make_ref(other);
-    run.session.world.insert(run.drone, ChildOf { parent });
+    run.session.world.insert(
+        run.drone,
+        ChildOf {
+            parent: Some(parent),
+        },
+    );
     run.session.tick();
     assert!((run.global(run.drone).position.x - 50.0 - BESIDE_M).abs() < 1e-6);
 }
@@ -112,7 +122,12 @@ fn a_lag_that_follows_nothing_is_reported_once() {
 
     let parent = session.spawn_at("Parent", 0.0, 0.0, 0.0);
     let parent = session.world.entities().make_ref(parent);
-    session.world.insert(alone, ChildOf { parent });
+    session.world.insert(
+        alone,
+        ChildOf {
+            parent: Some(parent),
+        },
+    );
     session.tick();
     assert!(
         !session

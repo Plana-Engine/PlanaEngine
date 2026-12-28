@@ -51,7 +51,7 @@ use tempfile::TempDir;
 
 /// The engine's `content` folder.
 fn content() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/content")
 }
 
 /// A folder that is both the engine's and the game's content.
@@ -142,7 +142,7 @@ fn read_chunk<T: CheckedBitPattern>(container: &[u8], id: u32) -> Vec<T> {
 
 /// The bytes of the cooked mesh and its first submesh.
 fn cook_mesh(mesh: &RawMesh) -> (Vec<u8>, SubmeshRecord) {
-    let bytes = cook_mesh_data(mesh, Uuid::default()).unwrap().bytes;
+    let bytes = cook_mesh_data(mesh, Uuid::NIL).unwrap().bytes;
     let submeshes = read_chunk(&bytes, chunk::SUBMESH_TABLE);
     (bytes, submeshes[0])
 }

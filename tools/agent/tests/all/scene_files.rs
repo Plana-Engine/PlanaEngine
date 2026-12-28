@@ -198,13 +198,18 @@ fn a_child_that_the_game_made_comes_back_with_its_parent() {
     let child = world.spawn_with_uuid("PostLamp", uuid(FENCE)).unwrap();
     let parent = world.entities().make_ref(post);
     world.insert(child, Transform::default());
-    world.insert(child, ChildOf { parent });
+    world.insert(
+        child,
+        ChildOf {
+            parent: Some(parent),
+        },
+    );
 
     let gone = yard.run("entity_despawn", json!({ "Uuid": POST }));
     assert_eq!(gone["DespawnedUuids"], json!([POST, FENCE]));
     assert!(!yard.has(FENCE));
     assert_eq!(count(&yard.undo()["Problems"]), 0);
     let child = yard.world().expect::<ChildOf>(yard.entity(FENCE));
-    assert_eq!(child.parent.id, uuid(POST));
+    assert_eq!(child.parent.unwrap().id, uuid(POST));
     assert!(!yard.has_edits());
 }

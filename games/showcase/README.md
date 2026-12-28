@@ -73,7 +73,7 @@
 | 아래 `보기` | 전체, 정류장, 바닥, 식물, 캐릭터, 유리 가까이 보기 |
 | `Esc` (또는 패드 Start) | 끝내기 |
 
-- 다른 씬에 날씨를 넣으려면 `content/prefabs/weather/`에 있는 날씨 prefab 하나를 놓습니다.
+- 다른 씬에 날씨를 넣으려면 `engine/content/prefabs/weather/`에 있는 날씨 prefab 하나를 놓습니다.
   값을 고치려면 그 prefab의 변형을 만들어 다른 값만 적습니다.
   하늘빛, 비와 눈, 젖은 바닥, 웅덩이, 안개, 바람, 소리는 엔진이 알아서 따라 바꿉니다.
 - 게임 도중에 바꾸려면 `Weather`의 값을 바꿉니다.
@@ -133,7 +133,7 @@
 ## Smoke
 
 드럼통에서 피어오르는 연기를 낮과 밤에 보여 줍니다.
-연기는 `content/particles/smoke_column.particle.json`이고, `SixWayLight`로 해와 불빛과 조명을 받습니다.
+연기는 `engine/content/particles/smoke_column.particle.json`이고, `SixWayLight`로 해와 불빛과 조명을 받습니다.
 마당(`yard.prefab.json`)과 하늘, 조명, 카메라는 프리팹으로 나뉘어 있어, 다른 입자 효과는 씬에 프리팹 하나를 더해 보여 줍니다.
 
 ## Explosion

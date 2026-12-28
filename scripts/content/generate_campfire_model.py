@@ -3,8 +3,8 @@
 
     python scripts/content/generate_campfire_model.py  # about 30 s; needs numpy, scipy and Pillow (pip install)
 
-Output: content/models/campfire/ (glTF, origin on the ground in the middle of the ring) with three meshes, which
-content/prefabs/campfire/campfire.prefab.json shows with the flames, the smoke and the light:
+Output: engine/content/models/campfire/ (glTF, origin on the ground in the middle of the ring) with three meshes, which
+engine/content/prefabs/campfire/campfire.prefab.json shows with the flames, the smoke and the light:
   mesh_0 fire_pit  Poly Haven's scan, its stones blackened where they face the fire
   mesh_1 wood      logs and sticks, bark at one end and burnt with glowing cracks at the other
   mesh_2 coal      broken coals, glowing in the middle and gray at the rim, on a bed of ash
@@ -31,7 +31,7 @@ from gltf_mesh import GltfWriter, Part, grid_triangles, join, read_parts, smooth
 from no_arguments import refuse_arguments  # noqa: E402
 
 DOWNLOADS = downloads_directory() / "campfire"
-OUTPUT = ROOT / "content" / "models" / "campfire"
+OUTPUT = ROOT / "engine/content" / "models" / "campfire"
 
 FIRE_PIT = PolyHavenModel(
     "stone_fire_pit",

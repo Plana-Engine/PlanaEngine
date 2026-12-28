@@ -15,7 +15,7 @@ use wgpu::hal::{
 };
 use wgpu::{AccelerationStructureFlags, BufferUses};
 
-use crate::rays::{MeshBuffers, RayMesh, RayMeshBuild, RayMeshMotion, RayTriangles};
+use crate::rays::{MeshBuffers, RayMesh, RayMeshMotion, RayTriangles};
 use crate::reflection::EntryPoint;
 
 fn device_lost(error: impl std::fmt::Display) -> Error {
@@ -103,7 +103,8 @@ pub struct ScratchBytes {
 
 pub struct MeshBuild<'a> {
     pub mesh: &'a mut RayMesh,
-    pub build: RayMeshBuild,
+    /// Only for a mesh that is built and that deforms.
+    pub refits: bool,
     pub scratch_offset: u64,
 }
 
@@ -250,8 +251,8 @@ pub fn build_ray_scene(
         label: Some("ray scene"),
     });
     // SAFETY: `RayScene::build` has made the buffers ready to be read, gives each mesh its own part of the scratch
-    // buffer and submits this at once. The borrows keep every object alive until here. The waits keep apart what earlier commands and the groups do. wgpu is told below
-    // what was built.
+    // buffer and refits only what is built. Its caller submits this right after. The borrows keep every object alive
+    // until here. The waits keep apart what earlier commands and the groups do. wgpu is told below what was built.
     unsafe {
         let vertices = without_guard(buffers.vertices.as_hal::<Vulkan>());
         let indices = without_guard(buffers.indices.as_hal::<Vulkan>());
@@ -275,11 +276,10 @@ pub fn build_ray_scene(
             encoder.place_acceleration_structure_barrier(wait(BUILT_FROM | TRACED, BUILT_FROM));
             for sources in &groups_of_sources {
                 let builds = sources.iter().map(|(entries, structure, part)| {
-                    let (mode, source) = match part.build {
-                        RayMeshBuild::New => (AccelerationStructureBuildMode::Build, None),
-                        RayMeshBuild::Refit => {
-                            (AccelerationStructureBuildMode::Update, Some(*structure))
-                        }
+                    let (mode, source) = if part.refits {
+                        (AccelerationStructureBuildMode::Update, Some(*structure))
+                    } else {
+                        (AccelerationStructureBuildMode::Build, None)
                     };
                     hal::BuildAccelerationStructureDescriptor {
                         entries,
@@ -309,6 +309,9 @@ pub fn build_ray_scene(
         });
         let meshes = groups.iter().flatten().map(|part| &part.mesh.structure);
         encoder.mark_acceleration_structures_built(meshes, [&*scene.structure]);
+    }
+    for part in groups.iter_mut().flatten() {
+        part.mesh.is_built = true;
     }
     encoder.finish()
 }

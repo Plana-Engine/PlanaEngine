@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Generates the first-party Toon test kit (CC0, fully procedural, standard library only).
 
-Outputs (deterministic, re-runnable):
-  content/models/toon_test_kit/toon_test_kit.gltf + .bin   stylized bust: face / hair / eyes / brows / cloth / metal
-  content/models/toon_test_kit/toon_test_kit.gltf.cook.json     cooker sidecar: Toon part roles + LUT / control textures
-  content/models/toon_test_kit/face_sdf.png                face map (R = SDF threshold, G = nose line, B = cheek blush)
-  content/models/toon_test_kit/ramp_cloth.png              3-band material ramp (multi-layer Ramp LUT)
-  content/models/toon_test_kit/toon_control_cloth.png      per-pixel NPR control map (specular/shadow/threshold/sheen)
-  content/models/toon_test_kit/matcap_gold.png             metal MatCap
-  content/models/toon_test_kit/iris.png                    parallax iris albedo
+Outputs in engine/content/models/toon_test_kit/ (deterministic, re-runnable):
+  toon_test_kit.gltf + .bin       stylized bust: face / hair / eyes / brows / cloth / metal
+  toon_test_kit.gltf.cook.json    cooker sidecar: Toon part roles + LUT / control textures
+  face_sdf.png                    face map (R = SDF threshold, G = nose line, B = cheek blush)
+  ramp_cloth.png                  3-band material ramp (multi-layer Ramp LUT)
+  toon_control_cloth.png          per-pixel NPR control map (specular/shadow/threshold/sheen)
+  matcap_gold.png                 metal MatCap
+  iris.png                        parallax iris albedo
 
 The model is authored with the head center at the origin, +Z = face forward, +X = face right, so
 the renderer's default (object-transform) face frame matches the FaceSdf texture orientation.
@@ -29,7 +29,7 @@ from no_arguments import refuse_arguments  # noqa: E402
 from png_writer import write_png  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-MODEL_DIRECTORY = os.path.join(ROOT, "content", "models", "toon_test_kit")
+MODEL_DIRECTORY = os.path.join(ROOT, "engine", "content", "models", "toon_test_kit")
 
 HEAD_RADIUS = 0.11
 

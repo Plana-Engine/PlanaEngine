@@ -20,7 +20,7 @@ KITS = "engine://models"
 GROUND = {"mesh": "engine://primitives/plane", "checker": True, "position": [0, 0, 0], "scale": [20, 1, 20]}
 SPHERE, BOX, PLANE = (f"engine://primitives/{shape}" for shape in ("sphere", "box", "plane"))
 SUNSET = "game://materials/toon_showcase/sky_sunset/sky_sunset.hdr"
-MODELS = ROOT / "content/models"
+MODELS = ROOT / "engine/content/models"
 MATERIALS = ROOT / "games/showcase/content/materials"
 # Source and asset key; the key of a model follows from its file name.
 COOKED: list[tuple[Path, str | None]] = [
@@ -36,11 +36,11 @@ COOKED: list[tuple[Path, str | None]] = [
     (MATERIALS / "material_showcase/door_aging.png", "game://materials/material_showcase/door_aging.png"),
     (MATERIALS / "material_showcase/metal_green.material.json", "game://materials/material_showcase/metal_green"),
     *(
-        (ROOT / f"content/materials/water/{name}.png", f"engine://materials/water/{name}.png")
+        (ROOT / f"engine/content/materials/water/{name}.png", f"engine://materials/water/{name}.png")
         for name in ("foam_pattern", "ripple_slopes")
     ),
     (MATERIALS / "toon_showcase/sky_sunset/sky_sunset.hdr", SUNSET),
-    (ROOT / "content/materials/water/river.material.json", "engine://materials/water/river"),
+    (ROOT / "engine/content/materials/water/river.material.json", "engine://materials/water/river"),
 ]
 # Graphics devices round differently.
 LARGEST_DIFFERENCE = 2
@@ -241,7 +241,7 @@ def scenes() -> dict[str, Scene]:
 
 def cook(content: Path) -> None:
     cooker = ROOT / "target/debug/plana_cooker"
-    (content / "shaders").symlink_to(ROOT / "content/shaders")
+    (content / "shaders").symlink_to(ROOT / "engine/content/shaders")
     for source, key in COOKED:
         prefix = ["--prefix", key] if key else []
         command = [cooker, "--input", source, "--output", content / "cooked", *prefix]

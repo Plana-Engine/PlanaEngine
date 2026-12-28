@@ -49,7 +49,7 @@ impl Game for FirstPersonSample {
 /// First-person sample character that carries weapons as its ChildOf children and fires the equipped one
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct WeaponHolder {
-    pub equipped: EntityRef,
+    pub equipped: Option<EntityRef>,
 }
 
 /// First-person sample weapon: while a player's character has it equipped (WeaponHolder), primary_action fires
@@ -98,7 +98,7 @@ pub struct ProjectileLauncher {
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct FirstPersonModel {
     pub weapon: EntityRef,
-    pub muzzle_flash: EntityRef,
+    pub muzzle_flash: Option<EntityRef>,
 }
 
 /// First-person sample ball fired by a ProjectileLauncher; removed when its lifetime runs out
@@ -109,7 +109,7 @@ pub struct Projectile {
     pub remaining_lifetime_sec: f32,
     pub shot_number: u32,
     #[field(transient, read_only, replicated)]
-    pub first_hit: EntityRef,
+    pub first_hit: Option<EntityRef>,
     #[field(transient, read_only, replicated)]
     pub hit_position: WorldPosition,
     /// Away from what it hit

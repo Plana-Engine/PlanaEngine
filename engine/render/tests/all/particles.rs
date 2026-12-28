@@ -310,7 +310,7 @@ impl Patterns {
             Chunk::new(chunk::TEXTURE_HEADER, bytemuck::bytes_of(&header)),
             Chunk::new(chunk::TEXTURE_MIP, &pixels),
         ];
-        let cooked = serialize_container(AssetKind::Texture, Uuid::default(), &chunks).unwrap();
+        let cooked = serialize_container(AssetKind::Texture, Uuid::NIL, &chunks).unwrap();
         std::fs::write(self.folder.join(name), cooked.bytes).unwrap();
     }
 

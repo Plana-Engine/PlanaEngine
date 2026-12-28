@@ -39,11 +39,11 @@ pub struct ThirdPersonCamera {
     /// Player slot whose controlled character the camera follows while Target is unset
     pub follow_player_slot: u32,
     /// Uuid of an entity to follow instead of the player's character (cutscene, spectating)
-    pub target: EntityRef,
+    pub target: Option<EntityRef>,
     /// Entity game logic points the camera at instead of the target (e.g. a moving platform the player rides); unset =
     /// the target
     #[field(read_only, transient)]
-    pub pivot_override: EntityRef,
+    pub pivot_override: Option<EntityRef>,
     pub start_yaw_deg: Degrees,
     #[field(default = Degrees(-16.0))]
     pub start_pitch_deg: Degrees,
@@ -80,7 +80,7 @@ pub struct ThirdPersonCameraRuntime {
     #[field(default = 1.0)]
     pub shoulder_fraction: f32,
     pub wall_occluded: bool,
-    pub followed: EntityRef,
+    pub followed: Option<EntityRef>,
     pub has_started: bool,
 }
 
@@ -93,7 +93,7 @@ pub struct FirstPersonCamera {
     /// Player slot whose controlled character the camera rides on while Target is unset
     pub follow_player_slot: u32,
     /// Uuid of a character to ride on instead of the player's character (cutscene, spectating)
-    pub target: EntityRef,
+    pub target: Option<EntityRef>,
     #[field(default = Vec3::new(0.0, 1.6, 0.0))]
     pub eye_offset_m: Vec3,
     pub start_yaw_deg: Degrees,
@@ -114,7 +114,7 @@ pub struct FirstPersonCamera {
 pub struct FirstPersonCameraRuntime {
     pub yaw_deg: Degrees,
     pub pitch_deg: Degrees,
-    pub followed: EntityRef,
+    pub followed: Option<EntityRef>,
     pub has_started: bool,
 }
 
@@ -128,7 +128,7 @@ pub struct FixedAngleCamera {
     /// Player slot whose controlled character the camera follows while Target is unset
     pub follow_player_slot: u32,
     /// Uuid of an entity to follow instead of the player's character (cutscene, spectating)
-    pub target: EntityRef,
+    pub target: Option<EntityRef>,
     /// Turn around the up axis; 0 looks along -Z, and the player walks up the screen along it
     pub yaw_deg: Degrees,
     /// Tilt as in a Transform rotation (positive looks up): -90 = top view, 0 = side view
@@ -175,7 +175,7 @@ macro_rules! camera_rig {
         $(impl CameraRig for $rig {
             fn followed(&self, players: &Players) -> Option<EntityId> {
                 self.enabled
-                    .then(|| players.followed(&self.target, self.follow_player_slot))
+                    .then(|| players.followed(self.target, self.follow_player_slot))
                     .flatten()
             }
         })*
@@ -204,7 +204,7 @@ type AimByCamera = BTreeMap<EntityId, CameraAimRequest>;
 struct LookMemory<'a> {
     yaw: &'a mut Degrees,
     pitch: &'a mut Degrees,
-    followed: &'a mut EntityRef,
+    followed: &'a mut Option<EntityRef>,
     has_started: &'a mut bool,
 }
 
@@ -258,11 +258,11 @@ impl RigWorld<'_> {
         memory: LookMemory,
     ) -> SteppedLook {
         let mut is_cut = false;
-        if self.entities.uuid(followed) != Some(memory.followed.id) {
+        if self.entities.uuid(followed) != memory.followed.map(|before| before.id) {
             // The first one it follows is no cut.
-            is_cut = memory.followed.is_set();
+            is_cut = memory.followed.is_some();
             *memory.has_started &= !is_cut;
-            *memory.followed = self.entities.make_ref(followed);
+            *memory.followed = self.entities.find_ref(followed);
         }
         let starts = !*memory.has_started;
         let mut look = Look {

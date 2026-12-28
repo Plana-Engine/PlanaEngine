@@ -191,7 +191,7 @@ fn every_component_type_describes_itself_well() {
         fresh.add_default_if_missing(probe);
         let defaults = fresh.read_json(probe, FieldFilter::Saved).unwrap();
         fresh
-            .patched(probe, &defaults, FieldFilter::Saved)
+            .patched(Some(probe), &defaults, FieldFilter::Saved)
             .unwrap_or_else(|error| panic!("{} refuses its defaults: {error}", info.name));
     }
 }

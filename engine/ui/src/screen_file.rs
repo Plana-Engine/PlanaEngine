@@ -221,7 +221,7 @@ fn check_entity_ids(file: &Json) -> Result<()> {
                 entity.str_or("Name", "")
             );
         }
-        let Some(uuid) = Uuid::parse(uuid_of(entity)).filter(|uuid| uuid.is_valid()) else {
+        let Some(uuid) = Uuid::parse(uuid_of(entity)) else {
             bail!("entity 'Uuid' is invalid");
         };
         if !seen.insert(uuid) {

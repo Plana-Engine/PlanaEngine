@@ -2,7 +2,7 @@
 
 use plana_core::math::Vec2;
 use plana_core::ui_control::{UiControlValue, UiTextEdit};
-use plana_world::entity::{EntityId, EntityRef};
+use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::world::params::{Res, ResMut};
 
@@ -659,7 +659,7 @@ pub(crate) fn type_in_fields(
         if field.state.editing {
             field.report_editing();
         } else if !has_menu_screen || (was_editing && field.state.by_pointer) {
-            focus.focused = EntityRef::default();
+            focus.focused = None;
         }
     }
     let before = match ended {
@@ -668,9 +668,7 @@ pub(crate) fn type_in_fields(
         _ => return,
     };
     let next = focused.and_then(|from| find_field_beside(&view, &fields, from, before));
-    focus.focused = next.map_or_else(EntityRef::default, |next| {
-        view.links.entities.make_ref(next)
-    });
+    focus.focused = next.and_then(|next| view.links.entities.find_ref(next));
     let Some(entity) = next else {
         return;
     };

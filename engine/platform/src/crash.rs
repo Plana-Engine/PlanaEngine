@@ -93,7 +93,7 @@ pub fn crash_report_folder() -> Option<PathBuf> {
 /// The scratch folder of a checkout, else the person's data folder.
 pub fn default_crash_report_folder(executable_folder: &Path) -> PathBuf {
     let is_checkout = |folder: &&Path| {
-        ["Cargo.toml", "content", "engine"]
+        ["Cargo.toml", "engine/content"]
             .iter()
             .all(|name| folder.join(name).exists())
     };

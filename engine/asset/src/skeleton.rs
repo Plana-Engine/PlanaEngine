@@ -37,7 +37,8 @@ impl Default for Joint {
 #[derive(Clone, Debug, Default)]
 pub struct Skeleton {
     pub logical_path: String,
-    pub content_hash: Uuid,
+    /// `None` for one that was not read from a cooked file.
+    pub content_hash: Option<Uuid>,
     pub root_joint_index: u32,
     pub joints: Vec<Joint>,
     pub mmd_rig: MmdRig,
@@ -90,7 +91,7 @@ impl Skeleton {
             .filter(|bytes| !bytes.is_empty());
         Ok(Self {
             logical_path: logical_path.to_owned(),
-            content_hash: container.content_hash(),
+            content_hash: Some(container.content_hash()),
             root_joint_index: header.root_joint_index.min(joint_count - 1),
             joints: joints.collect::<Result<_>>()?,
             mmd_rig: rig.map_or_else(

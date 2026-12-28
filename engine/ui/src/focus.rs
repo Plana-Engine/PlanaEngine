@@ -198,7 +198,7 @@ impl Controls<'_> {
     }
     fn set_focus(&mut self, entity: Option<EntityId>) {
         let entities = self.popups.links.entities;
-        self.focus.focused = entity.map_or_else(EntityRef::default, |it| entities.make_ref(it));
+        self.focus.focused = entity.and_then(|entity| entities.find_ref(entity));
     }
     fn is_editing(&self, field: EntityId) -> bool {
         let field = self.text_inputs.get(field);

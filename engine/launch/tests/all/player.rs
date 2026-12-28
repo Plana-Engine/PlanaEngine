@@ -18,7 +18,7 @@ const PROJECT: &str = r#"{"SchemaVersion": 1, "Name": "pond", "DisplayName": "Po
     "DefaultScene": "engine://scenes/default_sandbox.scene.json", "Languages": ["ko"], "DefaultLanguage": "ko"}"#;
 
 fn run(arguments: &str) -> ExitCode {
-    let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+    let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../content");
     let arguments = ["pond", "--content-root", content]
         .into_iter()
         .chain(arguments.split_whitespace());

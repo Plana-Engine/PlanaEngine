@@ -20,7 +20,10 @@ fn game_contents() -> Vec<String> {
 /// The names of the folders that content files lie in.
 fn content_folders() -> BTreeSet<String> {
     let contents = game_contents();
-    let contents = contents.iter().map(String::as_str).chain(["content"]);
+    let contents = contents
+        .iter()
+        .map(String::as_str)
+        .chain(["engine/content"]);
     let mut folders: BTreeSet<String> = contents.flat_map(files::folders_in).collect();
     folders.insert("local".to_owned());
     folders
@@ -54,7 +57,7 @@ fn is_local_only(text: &str) -> bool {
 }
 
 fn problems_of_file(path: &str, folders: &BTreeSet<String>) -> Vec<String> {
-    let is_engine_content = path.starts_with("content/");
+    let is_engine_content = path.starts_with("engine/content/");
     let needs_no_game = is_engine_content || path.starts_with("tools/playtest/content/");
     let file = files::read_json(path);
     let mut problems = Vec::new();
@@ -93,7 +96,7 @@ fn paths_without_a_root_and_local_paths_are_found() {
 #[test]
 fn data_files_name_content_by_its_root() {
     let folders = content_folders();
-    let problems: Vec<String> = files::list("content", &DATA_ENDINGS)
+    let problems: Vec<String> = files::list("engine/content", &DATA_ENDINGS)
         .into_iter()
         .chain(files::list("games", &DATA_ENDINGS))
         .chain(files::list("tests", &DATA_ENDINGS))
@@ -104,11 +107,11 @@ fn data_files_name_content_by_its_root() {
 
 #[test]
 fn no_game_file_hides_an_engine_file() {
-    let engine_files: BTreeSet<String> = files::list("content", &[""]).into_iter().collect();
+    let engine_files: BTreeSet<String> = files::list("engine/content", &[""]).into_iter().collect();
     let mut problems = Vec::new();
     for content in game_contents() {
         for path in files::list(&content, &[""]) {
-            let same = format!("content{}", &path[content.len()..]);
+            let same = format!("engine/content{}", &path[content.len()..]);
             if engine_files.contains(&same) {
                 problems.push(format!("{path}: rename it or {same}"));
             }

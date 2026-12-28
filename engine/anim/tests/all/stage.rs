@@ -43,7 +43,7 @@ pub const BASIC_MOTION_MATCHING_GRAPH: &str =
     "engine://animation_graphs/humanoid_motion_matching_basic.animgraph.json";
 
 fn content() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../content")
 }
 
 /// The characters of the engine's content, cooked. Later runs use the files again.
@@ -211,7 +211,7 @@ impl Stage {
     fn spawn_made_with(&mut self, made: &MadeCharacter, content_hash: Uuid) -> EntityId {
         let folder = format!("engine://made/{}", made.name);
         let skeleton = Skeleton {
-            content_hash,
+            content_hash: Some(content_hash),
             ..made.skeleton.clone()
         };
         self.add_made(&format!("{folder}/skeleton"), skeleton);

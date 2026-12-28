@@ -389,8 +389,8 @@ fn a_link_is_picked_from_a_list_and_shows_the_name_of_its_target() {
         let light = yard.world().get::<RectLight>(yard.find(uuid)).unwrap();
         light
             .source_mesh
-            .is_set()
-            .then(|| light.source_mesh.id.to_string())
+            .is_some()
+            .then(|| light.source_mesh.unwrap().id.to_string())
     };
     yard.select(&[FIRST, SECOND]);
     yard.search_details("source mesh");

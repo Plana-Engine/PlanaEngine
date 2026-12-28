@@ -108,7 +108,7 @@ fn values_come_back_from_their_packed_form() {
     comes_back(None::<i32>);
     comes_back(Some(-3));
     comes_back(vec![1, 2, 3]);
-    comes_back(Uuid::default());
+    comes_back(Uuid::NIL);
     comes_back(Uuid { high: 5, low: 9 });
     comes_back(PrefabPath::new("game://prefabs/crate.prefab.json"));
 }

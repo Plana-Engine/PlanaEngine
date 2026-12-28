@@ -158,7 +158,7 @@ fn read_image(file: &Path) -> Result<Arc<Texture>> {
     let (width, height) = (picture.width, picture.height);
     Ok(Arc::new(Texture {
         logical_path: path_text(file),
-        content_hash: content_hash(&picture.rgba8),
+        content_hash: Some(content_hash(&picture.rgba8)),
         header: TextureHeader {
             width,
             height,

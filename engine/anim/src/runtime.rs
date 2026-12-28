@@ -323,7 +323,7 @@ pub struct AnimationCacheRuntime {
     pub bound: Option<Arc<BoundSkeleton>>,
 
     #[field(skip)]
-    pub leader: EntityRef,
+    pub leader: Option<EntityRef>,
     #[field(skip)]
     pub player_clip: ClipSlot,
     #[field(skip)]

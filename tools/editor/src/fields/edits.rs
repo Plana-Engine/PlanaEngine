@@ -172,10 +172,8 @@ impl EditorContext<'_> {
             return None;
         }
         let entity = match edited.owner {
-            FieldOwner::Component { entity, .. } => entity,
-            FieldOwner::Tuning(_) | FieldOwner::Material(_) | FieldOwner::EffectPart { .. } => {
-                Uuid::default()
-            }
+            FieldOwner::Component { entity, .. } => Some(entity),
+            FieldOwner::Tuning(_) | FieldOwner::Material(_) | FieldOwner::EffectPart { .. } => None,
         };
         let start = self.drag.starts.entry(entity);
         let start = start.or_insert_with(|| edited.current.clone()).clone();

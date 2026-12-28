@@ -5,7 +5,7 @@ use plana_platform::input::KeyCode;
 use plana_playtest::{Held, Playtest};
 use plana_render_extract::ParticleInstances;
 use plana_world::components::Transform;
-use plana_world::entity::{EntityId, EntityRef};
+use plana_world::entity::EntityId;
 use plana_world::prefab::Prefab;
 
 const FIRE: Held = Held {
@@ -102,13 +102,13 @@ fn a_character_without_a_weapon_shows_no_gun_and_does_not_fire() {
         let world = play.world_and_edits().0;
         world.get_mut::<WeaponHolder>(character).unwrap().equipped = weapon;
     };
-    equip(&mut play, EntityRef::default());
+    equip(&mut play, None);
     play.hold(1, FIRE);
     play.ticks(1);
     assert_eq!((shots(&play), live_balls(&play)), (0, 0));
     assert_eq!(play.find("FirstPersonGun"), None);
 
-    equip(&mut play, gun);
+    equip(&mut play, Some(gun));
     play.hold(1, FIRE);
     assert_eq!(shots(&play), 1);
     assert!(play.find("FirstPersonGun").is_some());

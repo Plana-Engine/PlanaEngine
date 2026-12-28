@@ -1618,7 +1618,7 @@ def main() -> None:
     args = parser.parse_args()
 
     clip_source = json.loads(args.spec.read_text(encoding="utf-8"))
-    mannequin = Mannequin(repo_root / "content" / "models" / "mpfb2_human" / "mpfb2_human.glb")
+    mannequin = Mannequin(repo_root / "engine/content" / "models" / "mpfb2_human" / "mpfb2_human.glb")
     args.out.mkdir(parents=True, exist_ok=True)
     for entry in clip_source["clips"]:
         if args.only and entry["name"] not in args.only:

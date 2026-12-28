@@ -57,7 +57,7 @@ pub(super) fn is_prefab_file(path: &str) -> bool {
 pub(super) fn find_authored_root(world: &World) -> Option<EntityId> {
     let is_root = |&entity: &EntityId| {
         let parent = world.get::<ChildOf>(entity);
-        parent.is_none_or(|child_of| !child_of.parent.is_set())
+        parent.is_none_or(|child_of| child_of.parent.is_none())
             && !world.is_spawned_at_runtime(entity)
     };
     world.entities().all().into_iter().find(is_root)
@@ -444,7 +444,7 @@ impl Runtime {
         let mut moved = Vec::new();
         for entity in lifted {
             record_place(&self.world, entity, &mut self.scene.edits);
-            let uuid = self.world.entities().uuid(entity).unwrap_or_default();
+            let uuid = self.world.entities().expect_uuid(entity);
             warn!(
                 "Entity {uuid} hung under a part that prefab '{}' no longer has, so it is under the part above now",
                 path.as_str()

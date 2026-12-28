@@ -265,7 +265,12 @@ fn hang_on(stage: &mut Stage, parent: EntityId, height_m: f64, socket: &str) -> 
     };
     stage.world.insert(child, transform);
     let parent = stage.world.entities().make_ref(parent);
-    stage.world.insert(child, ChildOf { parent });
+    stage.world.insert(
+        child,
+        ChildOf {
+            parent: Some(parent),
+        },
+    );
     if !socket.is_empty() {
         let socket_name = StringId::new(socket);
         stage.world.insert(

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Opens every local-only scene (content/local/scenes, which CI never sees) without a window, plays a few frames and
-lists the ones that fail. Run it after pulling a change of the scene format.
+"""Opens every local-only scene (engine/content/local/scenes, which CI never sees) without a window, plays a few frames
+and lists the ones that fail. Run it after pulling a change of the scene format.
 
     python scripts/dev/smoke_scenes.py
     python scripts/dev/smoke_scenes.py --all  # the committed scenes of the engine too
@@ -19,7 +19,7 @@ sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pyc
 from built_program import REPO_ROOT, find_built_program  # noqa: E402
 
 ROOT = Path(REPO_ROOT)
-CONTENT = ROOT / "content"
+CONTENT = ROOT / "engine/content"
 FAILED_LIST = ROOT / "scratch" / "logs" / "local_scenes_failed.txt"
 MIGRATE = ROOT / "scripts" / "content" / "migrate_scenes.py"
 
@@ -68,7 +68,7 @@ def check(program, scene, frames):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--all", action="store_true", help="also open content/scenes")
+    parser.add_argument("--all", action="store_true", help="also open engine/content/scenes")
     parser.add_argument("--frames", type=int, default=5, help="frames to play in each scene (default 5)")
     args = parser.parse_args(argv)
 

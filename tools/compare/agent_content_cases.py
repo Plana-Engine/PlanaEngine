@@ -37,7 +37,7 @@ def prepare() -> None:
     if PREPARED.exists():
         return
     for folder in MODELS:
-        shutil.copytree(ROOT / "content/models" / folder, PREPARED / "models" / folder)
+        shutil.copytree(ROOT / "engine/content/models" / folder, PREPARED / "models" / folder)
     paint = {"SchemaVersion": 1, "BaseColor": [0.5, 0.1, 0.1, 1], "Roughness": 0.3}
     (PREPARED / "models/toon_test_kit/paint.material.json").write_text(json.dumps(paint))
     for file in (*(f"{folder}/{file}" for folder, file in MODELS.items()), "toon_test_kit/paint.material.json"):

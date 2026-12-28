@@ -347,7 +347,7 @@ fn a_copied_subtree_is_undone_whole() {
     assert_ne!(root, POST);
     let entity = yard.entity(lamp);
     let link = yard.world().expect::<ChildOf>(entity);
-    assert_eq!(link.parent.id.to_string(), root);
+    assert_eq!(link.parent.unwrap().id.to_string(), root);
     assert!(yard.world().has::<PointLight>(entity));
 
     let after = yard.capture();

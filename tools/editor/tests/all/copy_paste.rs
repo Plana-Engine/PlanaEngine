@@ -118,4 +118,11 @@ fn deleting_an_entity_says_that_a_field_still_names_it() {
     yard.select(&[GROUP]);
     yard.press(KeyCode::Delete, &[]);
     yard.assert_says("fields still pointing to it: 1");
+
+    yard.run("edit_undo", Json::object());
+    yard.select(&[GROUP, LAMP]);
+    yard.press(KeyCode::Delete, &[]);
+    yard.assert_says("Deleted 2 entities");
+    let said = yard.status();
+    assert!(!said.contains("fields still pointing"), "{said}");
 }

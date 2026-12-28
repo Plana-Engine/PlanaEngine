@@ -185,7 +185,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   최적화를 위해 볼륨 구름은 넣지 않습니다.
 - **날씨는 씬에 하나**: 엔티티의 `Weather`에 적힌 값이 곧 날씨이고, 구름, 햇빛, 안개, 비와 눈, 바람, 소리, 젖거나 덮인 땅이 저절로 따라옵니다.
   씬이나 재질에 따로 켤 것은 없습니다.
-  비나 폭풍우 같은 시작값은 `content/prefabs/weather/`의 prefab이고, 땅이 젖고 마르는 속도는 튜닝 `"weather"`에 있습니다.
+  비나 폭풍우 같은 시작값은 `engine/content/prefabs/weather/`의 prefab이고, 땅이 젖고 마르는 속도는 튜닝 `"weather"`에 있습니다.
   땅의 물과 눈은 `WeatherRuntime`에 쌓이므로 저장, 되감기, 리플레이가 이어집니다.
   떨어지는 비와 눈은 상태 없이 카메라 둘레에 그리고, 떨어지는 방향으로 본 깊이 맵 하나로 지붕 아래를 가립니다.
   하늘을 읽는 셰이더는 모두 `SkyLight.slang`을 거쳐 구름이 한 번만 적용됩니다.
@@ -361,6 +361,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   멈춤은 시간이 0인 틱이고, 도구가 멈추는 것과 게임이 멈추는 것(일시정지)은 따로 걸립니다.
   멈춘 틱에는 게임 로직이 돌지 않고, 게임이 멈춘 틱에는 그 일시정지에 딸린 시스템(메뉴)만 돕니다.
   엔진 시스템도 멈추는 것이 기본이고, 멈춘 동안 돌아야 하는 시스템만 등록할 때 `in_pause`로 밝힙니다.
+  물리는 멈춘 동안 시간만 흐르지 않고, `TeleportRequest`처럼 자리를 옮기는 요청은 그때도 실행합니다.
 - **세이브 슬롯** (`save_game`): 게임은 요청으로 저장·불러오기·삭제하고 다음 틱에 `SaveSlotResultMessage`로 결과를, `SaveSlots`로 지금 있는 슬롯을 읽습니다.
   세이브 파일은 시뮬레이션 밖의 것이라, 리플레이와 되감기는 파일을 읽거나 쓰지 않고 기록된 답을 되풀이합니다.
 - **씬보다 오래 사는 데이터**: 게임이 씬을 부르면 기본값으로 되돌릴지(`Reset`) 그대로 둘지(`Keep`)를 게임 리소스 타입마다 `#[resource(on_scene_load = ..)]`에 적습니다.
@@ -481,15 +482,15 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   컴포넌트별 패널, 종류마다 따로 만든 프리뷰 창(에셋 하나를 여는 창은 모두 같은 에디터와 `PreviewStage`), 지형·스플라인·노드 그래프·시퀀서 편집 UI는 두지 않습니다: AI가 텍스트로 더 잘하고 명령 대칭을 깨기 쉽습니다.
   엔진 크레이트는 `plana_editor`를 모르고, 출시하는 게임도 링크하지 않습니다.
 - **Editor의 틀** (`tools/editor`): `Editor`가 `Runtime`의 프레임에 붙어, 게임이 받기 전의 입력을 먼저 보고 게임 화면 위에 자기 `UiWorld`를 그립니다.
-  패널은 `Panel` 하나이고, 화면은 `content/editor/ui/panels/`의 파일, 화면이 보여 주는 값은 `Panel::View` 리소스입니다: 코드는 값만 바꾸고 노드를 만들지 않습니다.
+  패널은 `Panel` 하나이고, 화면은 `engine/content/editor/ui/panels/`의 파일, 화면이 보여 주는 값은 `Panel::View` 리소스입니다: 코드는 값만 바꾸고 노드를 만들지 않습니다.
   사람이 누른 것은 이름 있는 동작(`Panel::ACTIONS`, `ShortcutCommand`, `menus.rs`의 줄)으로 오고, 화면에 쓰인 이름에 답하는 코드가 없으면 그 화면은 열리지 않습니다.
   동작은 모두 `EditorContext`를 받고, 씬과 파일은 `EditorContext::invoke`로 에이전트와 같은 엔진 명령을 불러 고칩니다.
   다른 패널이나 다음 프레임이 할 일은 `EditorContext::later`로 미루고, 물어볼 것은 `Dialog`로 엽니다.
 - **Editor Preferences**: 사람마다 다른 Editor 설정(언어, 단축키, 안 쓰는 에이전트 엔진을 끄는 시간)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
   게임 결과를 바꾸는 값은 여기에 두지 않습니다.
-- **Editor 언어**: 언어를 고르지 않으면 운영체제 언어를 따르고, 사람에게 보이는 문장은 `content/editor/localization/<언어>.json`에 모두 둡니다.
+- **Editor 언어**: 언어를 고르지 않으면 운영체제 언어를 따르고, 사람에게 보이는 문장은 `engine/content/editor/localization/<언어>.json`에 모두 둡니다.
   컴포넌트와 필드 이름, 로그, AI에게 보내는 글은 코드와 AI가 같은 말을 쓰도록 영어로 둡니다.
-- **엔진 도움말**: 언어마다 파일이 하나이고([한국어](../content/editor/ui/help_ko.md), [영어](../content/editor/ui/help_en.md)), 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `shortcuts.rs`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
+- **엔진 도움말**: 언어마다 파일이 하나이고([한국어](../engine/content/editor/ui/help_ko.md), [영어](../engine/content/editor/ui/help_en.md)), 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `shortcuts.rs`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
 - **AI 연결**: Editor AI 채팅은 사용자의 로컬 에이전트를 Agent Client Protocol로 연결하고, 엔진은 LLM을 부르거나 API 키를 다루지 않습니다.
   PC에 없는 에이전트는 공식 ACP 목록에서 실행 파일 옆 `ai_agents/`로 받고 PC에는 아무것도 설치하지 않습니다.
   목록에 실행 파일이 없는 에이전트만 같은 폴더에 받은 Node.js로 실행하고, 런처의 제거가 이 폴더도 지웁니다.
@@ -567,7 +568,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 
 - **불러오기**: `plana_asset`은 쿠킹된 바이너리를 CPU 쪽으로만 읽고 GPU 업로드는 `render`가 하므로, GPU 없는 서버도 같은 경로로 읽습니다.
   쿠킹 형식(`format.rs`)과 그 읽기는 `plana_asset`에만 있고 쿠커도 같은 타입으로 씁니다.
-- **경로**: `engine://`는 루트 `content/`, `game://`는 `games/<이름>/content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
+- **경로**: `engine://`는 `engine/content/`, `game://`는 `games/<이름>/content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
   쿠킹한 에셋의 경로는 확장자까지 원본 파일의 경로와 같고(`game://ui/hero.png`), 모델 안의 메시나 클립은 그 뒤에 이어 적습니다(`game://models/hero.glb/mesh_0`).
   그래서 확장자만 다른 두 파일이 겹치지 않습니다.
 - **교체**: 매니페스트를 다시 읽으면 쓰고 있는 에셋 중 쿠킹 결과가 바뀐 것만 새것으로 바꿉니다.
@@ -575,7 +576,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   FBX는 쿠커 안에서 메모리의 glTF로 바꿔 glTF와 같은 코드로 쿠킹합니다.
 - **같은 입력은 같은 바이트**: 쿠킹한 파일의 이름이 내용의 해시라서, 스레드 수가 달라도 결과가 같아야 합니다.
   외부 형식을 읽고 압축하는 라이브러리는 모두 crate이고, 결과를 바꿀 수 있는 버전은 `Cargo.lock`이 고정합니다.
-- **패키지**: Editor만 쓰는 콘텐츠는 `content/editor/`에 두고 게임 패키지에는 넣지 않습니다.
+- **패키지**: Editor만 쓰는 콘텐츠는 `engine/content/editor/`에 두고 게임 패키지에는 넣지 않습니다.
   텍스처 압축은 배포 빌드만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.
 - **바뀐 것만 쿠킹**: `plana_cooker --content <폴더>`는 에셋마다 쿠킹이 읽은 파일(모델의 텍스처, 재질의 부모까지)을 쿠킹 폴더의 `cooked_sources.json`에 적고, 그중 하나라도 바뀐 에셋만 다시 쿠킹합니다.
   쿠커 프로그램이 달라지면 전부 다시 쿠킹합니다.
@@ -665,7 +666,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | 인스톨러와 런처 빌드 | `cargo build -p plana_launcher --profile shipping` |
 | 바뀐 에셋 모두 쿠킹 (게임을 열면 저절로 함) | `plana_cooker --content <content 폴더>` |
 | 라이브러리 라이선스와 취약점 검사 | `cargo deny --workspace check` |
-| 에셋 하나 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<content/ 아래 파일 경로>` |
+| 에셋 하나 쿠킹 | `plana_cooker --input <파일> --output engine/content/cooked --prefix engine://<content/ 아래 파일 경로>` |
 | 지형 굽기 | 게임 콘텐츠의 `<이름>.terrain.json`은 게임을 열 때 구움. 손으로는 `plana_cooker --input <이름>.terrain.json --output <쿠킹 폴더> --prefix game://<이름>.terrain.json` |
 | 레시피로 소품 모델 만들기 | `uv run --script scripts/content/make_model.py <레시피>` (`uv`는 `python -m pip install uv`) |
 | 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임을 열 때 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>.water.json` |
@@ -684,5 +685,5 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   한 crate만 쓰는 파일은 그 crate 폴더에 둠
 - `tests/`: crate 하나의 것이 아닌 테스트.
   `repository/`(저장소 규칙), `scripts/`(Python 스크립트)
-- `content/`: `engine://` 원본, `docs/research/`: 참고용 조사
+- `engine/content/`: `engine://` 원본, `docs/research/`: 참고용 조사
 - `scripts/`: `dev/`(빌드·실행), `check/`(PR 전 검사·포맷), `content/`(에셋 생성·변환·씬 마이그레이션), `capture/`(캡처·영상·벤치마크), `ci/`, `release/`(배포본)

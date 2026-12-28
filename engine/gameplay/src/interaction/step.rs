@@ -41,7 +41,7 @@ type Choice = (StringId, Option<StringId>);
 
 /// What a target offers one interactor now, highest priority first; empty when it offers nothing or is disabled.
 struct Offers {
-    target: EntityRef,
+    target: Option<EntityRef>,
     entity: Option<EntityId>,
     list: Vec<Offer>,
 }
@@ -113,11 +113,7 @@ impl InteractorRuntime {
         self.options.clear();
         self.options
             .extend(offers.list.iter().map(|offer| offer.option.clone()));
-        self.focused = if offers.list.is_empty() {
-            EntityRef::default()
-        } else {
-            offers.target
-        };
+        self.focused = offers.target.filter(|_| !offers.list.is_empty());
         self.selected_index = selected as u32;
         self.selected_slot = option.slot;
         self.selected_availability = option.availability;
@@ -134,7 +130,7 @@ impl InteractorRuntime {
         self.elapsed_sec = 0.0;
         self.duration_sec = 0.0;
         self.progress_fraction = 0.0;
-        self.active_player = EntityRef::default();
+        self.active_player = None;
         self.active_input_action = None;
         self.active_toggle_mode = false;
     }
@@ -143,7 +139,7 @@ impl InteractorRuntime {
 /// What started an interaction.
 struct Cause {
     /// Unset = nobody's player.
-    player: EntityRef,
+    player: Option<EntityRef>,
     /// `None` for a request: that runs to its end by itself.
     pressed: Option<StringId>,
 }
@@ -170,8 +166,8 @@ pub(super) struct Interactions<'w> {
 }
 
 impl Interactions<'_> {
-    fn runtime_of(&mut self, target: &EntityRef) -> Option<&mut InteractableRuntime> {
-        let target = self.entities.resolve(target)?;
+    fn runtime_of(&mut self, target: EntityRef) -> Option<&mut InteractableRuntime> {
+        let target = self.entities.resolve(&target)?;
         self.runtimes.get_mut(target).map(|(_, runtime)| runtime)
     }
 
@@ -201,7 +197,7 @@ impl Interactions<'_> {
     }
 
     fn release_slot(&mut self, request: &InteractionReleaseSlotRequest) {
-        let Some(runtime) = self.runtime_of(&request.target) else {
+        let Some(runtime) = self.runtime_of(request.target) else {
             return;
         };
         for slot in &mut runtime.slots {
@@ -229,7 +225,7 @@ impl Interactions<'_> {
             return;
         };
         let interactor = request.interactor;
-        let Some(runtime) = self.runtime_of(&request.target) else {
+        let Some(runtime) = self.runtime_of(request.target) else {
             return;
         };
         let takes_any = request.slot.is_none();
@@ -253,19 +249,21 @@ impl Interactions<'_> {
         focus: &mut InteractorRuntime,
         reason: InteractionCancelReason,
     ) {
-        let slot = self
-            .runtime_of(&focus.focused)
+        let slot = (focus.focused)
+            .and_then(|focused| self.runtime_of(focused))
             .and_then(|runtime| runtime.slot_of_action(focus.selected_slot))
             .filter(|slot| slot.phase == InteractionSlotPhase::Claimed)
             .filter(|slot| slot.is_held_by(interactor));
         if let Some(slot) = slot {
             slot.free();
         }
-        if let Some((action, slot)) = focus.selection() {
+        if let Some((action, slot)) = focus.selection()
+            && let Some(target) = focus.focused
+        {
             self.canceled.write(InteractionCanceledMessage {
                 player: focus.active_player,
                 interactor,
-                target: focus.focused,
+                target,
                 action,
                 slot,
                 reason,
@@ -350,8 +348,8 @@ impl Interactions<'_> {
         })
     }
 
-    fn offers_of(&self, actor: &Actor, target: &EntityRef) -> Offers {
-        let entity = self.entities.resolve(target);
+    fn offers_of(&self, actor: &Actor, target: Option<EntityRef>) -> Offers {
+        let entity = self.entities.resolve(&target);
         let list = || {
             let target = self.targets.find_enabled(entity?)?;
             let (_, runtime) = self.runtimes.get(target.entity)?;
@@ -362,7 +360,7 @@ impl Interactions<'_> {
             Some(list)
         };
         Offers {
-            target: *target,
+            target,
             entity,
             list: list().unwrap_or_default(),
         }
@@ -381,7 +379,7 @@ impl Interactions<'_> {
         actor: &Actor,
         target: EntityRef,
         offer: &Offer,
-        player: EntityRef,
+        player: Option<EntityRef>,
         focus: &mut InteractorRuntime,
     ) {
         let interactor = self.entities.make_ref(actor.entity);
@@ -389,7 +387,7 @@ impl Interactions<'_> {
         let definition = (self.entities.resolve(&target))
             .and_then(|target| self.targets.interactables.find(target))
             .and_then(|(_, interactable)| interactable.slot(slot?));
-        let Some(runtime) = self.runtime_of(&target) else {
+        let Some(runtime) = self.runtime_of(target) else {
             return;
         };
         if offer.once_per_tick {
@@ -412,7 +410,7 @@ impl Interactions<'_> {
         focus.reset_progress();
         if !self.steering.is_elsewhere(actor.entity) {
             focus.completed_count = focus.completed_count.wrapping_add(1);
-            focus.completed_target = target;
+            focus.completed_target = Some(target);
             focus.completed_action = Some(action);
             focus.completed_slot = slot;
         }
@@ -446,30 +444,33 @@ impl Interactions<'_> {
         focus: &mut InteractorRuntime,
     ) -> bool {
         let offer = &offers.list[chosen];
+        let Some(target) = offers.target else {
+            return false;
+        };
         if !self.can_reach(actor, offers.entity, offer) {
             return false;
         }
         focus.show(offers, chosen);
         let interactor = self.entities.make_ref(actor.entity);
         let slot = self
-            .runtime_of(&offers.target)
+            .runtime_of(target)
             .and_then(|runtime| runtime.slot_of_action(offer.option.slot))
             .filter(|slot| slot.phase == InteractionSlotPhase::Free);
         if let Some(slot) = slot {
             slot.hold(InteractionSlotPhase::Claimed, interactor);
         }
         if offer.option.duration_sec <= 0.0 {
-            self.complete(actor, offers.target, offer, cause.player, focus);
+            self.complete(actor, target, offer, cause.player, focus);
             return true;
         }
-        focus.candidate = offers.target;
+        focus.candidate = Some(target);
         focus.in_progress = true;
         focus.elapsed_sec = 0.0;
         focus.duration_sec = offer.option.duration_sec;
         focus.active_player = cause.player;
         focus.active_input_action = cause.pressed;
         focus.active_toggle_mode = offer.option.input_mode == InteractionInputMode::Toggle;
-        self.advance(actor, offers.target, offer, focus);
+        self.advance(actor, target, offer, focus);
         true
     }
 
@@ -479,11 +480,9 @@ impl Interactions<'_> {
         actor: &Actor,
         focus: &InteractorRuntime,
     ) -> Option<InteractionCancelReason> {
-        if !focus.active_player.is_set() {
-            return None;
-        }
+        let started_by = focus.active_player?;
         let player = (self.players.controlling(actor.entity))
-            .filter(|(entity, _)| Some(*entity) == self.entities.resolve(&focus.active_player));
+            .filter(|(entity, _)| Some(*entity) == self.entities.resolve(&started_by));
         let Some((_, player)) = player else {
             return Some(InteractionCancelReason::ControlLost);
         };
@@ -522,7 +521,7 @@ impl Interactions<'_> {
     /// that interactor stays busy for the rest of the tick.
     fn step_held(&mut self, actor: &Actor, focus: &mut InteractorRuntime) -> AfterHold {
         let interactor = self.entities.make_ref(actor.entity);
-        let offers = self.offers_of(actor, &focus.focused);
+        let offers = self.offers_of(actor, focus.focused);
         let held = focus.selection().and_then(|held| offers.find(held));
         if self.time.is_paused() {
             if actor.settings.cancel_on_pause {
@@ -543,9 +542,9 @@ impl Interactions<'_> {
                 AfterHold::CanAct
             };
         }
-        if let Some(held) = held {
+        if let (Some(held), Some(target)) = (held, offers.target) {
             focus.show(&offers, held);
-            self.advance(actor, offers.target, &offers.list[held], focus);
+            self.advance(actor, target, &offers.list[held], focus);
         }
         if focus.in_progress {
             AfterHold::StaysBusy
@@ -560,16 +559,12 @@ impl Interactions<'_> {
         request: &InteractRequest,
         focus: &mut InteractorRuntime,
     ) -> bool {
-        let offers = self.offers_of(actor, &request.target);
+        let offers = self.offers_of(actor, Some(request.target));
         let chosen = offers.find_requested(request);
         let controlling = (self.players.controlling(actor.entity))
             .map(|(player, _)| self.entities.make_ref(player));
         let cause = Cause {
-            player: if request.player.is_set() {
-                request.player
-            } else {
-                controlling.unwrap_or_default()
-            },
+            player: request.player.or(controlling),
             pressed: None,
         };
         let started =
@@ -596,18 +591,16 @@ impl Interactions<'_> {
         if announced.is_none_or(|announced| announced == focus.completed_count) {
             return;
         }
-        let offers = self.offers_of(actor, &focus.completed_target);
+        let offers = self.offers_of(actor, focus.completed_target);
         let completed = (focus.completed_action).map(|action| (action, focus.completed_slot));
         let chosen = completed
             .and_then(|completed| offers.find(completed))
             .map(|chosen| &offers.list[chosen])
             .filter(|chosen| chosen.is_available());
-        if let Some(chosen) = chosen {
+        if let (Some(chosen), Some(target)) = (chosen, offers.target) {
             let player = (self.players.controlling(actor.entity))
-                .map_or_else(EntityRef::default, |(player, _)| {
-                    self.entities.make_ref(player)
-                });
-            self.complete(actor, offers.target, chosen, player, focus);
+                .and_then(|(player, _)| self.entities.find_ref(player));
+            self.complete(actor, target, chosen, player, focus);
         }
     }
 
@@ -622,7 +615,7 @@ impl Interactions<'_> {
         if focus.in_progress && self.step_held(actor, focus) == AfterHold::StaysBusy {
             return;
         }
-        let offers = self.offers_of(actor, &focus.candidate);
+        let offers = self.offers_of(actor, focus.candidate);
         let mut selected = offers.choose(previous.filter(|_| offers.entity == previous_target));
 
         let is_paused = self.time.is_paused();
@@ -647,13 +640,13 @@ impl Interactions<'_> {
             && let Some(pressed) = offers.find_pressed(selected, &input)
         {
             let cause = Cause {
-                player: self.entities.make_ref(player),
+                player: self.entities.find_ref(player),
                 pressed: offers.list[pressed].option.input_action,
             };
             started = self.try_start(actor, &offers, pressed, &cause, focus);
         }
         if started && !focus.in_progress && offers.entity.is_some() {
-            let after = self.offers_of(actor, &offers.target);
+            let after = self.offers_of(actor, offers.target);
             let selected = after.choose(focus.selection());
             focus.show(&after, selected);
         }

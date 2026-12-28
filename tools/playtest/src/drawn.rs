@@ -3,12 +3,10 @@
 
 use std::ops::{Deref, DerefMut};
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 
-use log::Level;
 use plana_cooker::app;
 use plana_core::json::Json;
-use plana_core::logging::{self, Listening};
 use plana_core::reflect::FieldFilter;
 use plana_gameplay::game::Game;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
@@ -19,6 +17,7 @@ use plana_runtime::runtime::Runtime;
 use plana_world::entity::EntityId;
 use tempfile::TempDir;
 
+use crate::logged_errors::LoggedErrors;
 use crate::repository;
 
 /// The whole content: `content` or `games/<name>/content`.
@@ -34,11 +33,10 @@ fn cook(folder: &str) {
     cooked.push(folder.to_owned());
 }
 
-/// An engine that draws a scene. The test fails when anything went wrong on the graphics card.
+/// An engine that draws a scene. A test fails when the engine or the graphics card reports an error in it.
 pub struct DrawnScene {
     runtime: Runtime,
-    errors: Arc<Mutex<Vec<String>>>,
-    _listening: Listening,
+    _errors: LoggedErrors,
     _outputs: TempDir,
 }
 
@@ -51,16 +49,6 @@ impl Deref for DrawnScene {
 impl DerefMut for DrawnScene {
     fn deref_mut(&mut self) -> &mut Runtime {
         &mut self.runtime
-    }
-}
-
-impl Drop for DrawnScene {
-    fn drop(&mut self) {
-        let errors =
-            std::mem::take(&mut *self.errors.lock().unwrap_or_else(PoisonError::into_inner));
-        if !std::thread::panicking() {
-            assert!(errors.is_empty(), "{errors:#?}");
-        }
     }
 }
 
@@ -98,16 +86,8 @@ impl DrawnScene {
             println!("SKIP: the Slang compiler is not here");
             return None;
         }
-        cook("content");
-        logging::start();
-        let errors = Arc::new(Mutex::new(Vec::new()));
-        let kept = errors.clone();
-        let listening = logging::listen(move |message| {
-            if message.level == Level::Error {
-                let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
-                kept.push(message.text.to_owned());
-            }
-        });
+        cook("engine/content");
+        let errors = LoggedErrors::of_every_thread();
         let outputs = tempfile::tempdir().expect("a folder for what the engine writes");
         let mut config = RuntimeConfig {
             platform: PlatformConfig {
@@ -122,7 +102,7 @@ impl DrawnScene {
         config.platform.window.width = width;
         config.platform.window.height = height;
         config.files.executable_folder = repository().join("target/debug");
-        config.files.content_root = Some(repository().join("content"));
+        config.files.content_root = Some(repository().join("engine/content"));
         config.files.game_content_root = Some(game_content.to_owned());
         config.files.save_folder = Some(outputs.path().join("save"));
         config.files.capture_folder = Some(outputs.path().join("capture"));
@@ -130,12 +110,14 @@ impl DrawnScene {
         config.graphics.validation = true;
         config.graphics.cache_folder = Some(repository().join("target/tmp/graphics_cache"));
         let runtime = Runtime::new(config, game)
-            .inspect_err(|error| println!("SKIP: {error}"))
+            .inspect_err(|error| {
+                errors.forget();
+                println!("SKIP: {error}");
+            })
             .ok()?;
         Some(Self {
             runtime,
-            errors,
-            _listening: listening,
+            _errors: errors,
             _outputs: outputs,
         })
     }

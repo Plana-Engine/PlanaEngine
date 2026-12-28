@@ -17,7 +17,9 @@ memory-stats = "1.2"
 notify = "9"
 plana_core.workspace = true
 raw-window-handle = "0.6"
-sdl3 = { version = "0.24", features = ["raw-window-handle"] }
+# `test-mode` lets the threads of tests start it. It is on in every build: with other features in a test, cargo would
+# build the whole engine twice.
+sdl3 = { version = "0.24", features = ["raw-window-handle", "test-mode"] }
 send_wrapper = "0.6"
 sha2 = "0.11"
 sys-locale = "0.3"
@@ -53,6 +55,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
     "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ProcessSnapshotting",
     "Win32_System_Kernel",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
@@ -65,8 +68,6 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
-# Tests run on threads of their own, not on the main one.
-sdl3 = { version = "0.24", features = ["test-mode"] }
 tempfile.workspace = true
 
 [lints]

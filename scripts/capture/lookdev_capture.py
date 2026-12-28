@@ -11,12 +11,12 @@ Images are named <preset>_<shot>.png (Lit) or <preset>_<shot>.<view>.png; script
 labels into a side-by-side / slider / diff page. The run is deterministic: each scene steps a fixed number of
 ticks, then every shot renders `--settle` frames on the paused pose (TAA / AO history) before it is saved.
 
-The scenes are content/scenes/lookdev_<preset>.scene.json, edited as JSON; every camera named Shot_* is a shot.
+The scenes are engine/content/scenes/lookdev_<preset>.scene.json, edited as JSON; every camera named Shot_* is a shot.
 - Light values are those of real equipment, so correct the brightness with the camera, not the lights. Only the night
   moon (8 lux) is brighter than the real one, on purpose.
 - The directional light of day points along the sun in its HDR sky.
-- A model that must not be committed: copy the scenes to content/local/scenes/lookdev/, change the character's mesh,
-  avatar and skeleton paths and the camera heights there, and pass --scene-dir.
+- A model that must not be committed: copy the scenes to engine/content/local/scenes/lookdev/, change the character's
+  mesh, avatar and skeleton paths and the camera heights there, and pass --scene-dir.
 Two levels with scanned CC0 content are built by scripts/content/fetch_material_samples.py and fetch_city_alley.py.
 """
 
@@ -155,7 +155,7 @@ def main():
     parser.add_argument("--label", default=None, help="output folder name under --out-root (default: git short rev)")
     parser.add_argument("--out-root", default=os.path.join(ROOT, "scratch", "lookdev"))
     parser.add_argument("--exe", default=None, help="plana executable (default: the newest that cargo built)")
-    parser.add_argument("--content-root", default=os.path.join(ROOT, "content"))
+    parser.add_argument("--content-root", default=os.path.join(ROOT, "engine", "content"))
     parser.add_argument("--scene-dir", default="engine://scenes", help="folder holding lookdev_<preset>.scene.json")
     parser.add_argument("--presets", default=",".join(PRESETS))
     parser.add_argument("--shots", default="", help="comma list of shot names (default: every Shot_* camera)")

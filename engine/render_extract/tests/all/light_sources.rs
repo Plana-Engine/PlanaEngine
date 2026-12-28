@@ -49,7 +49,7 @@ fn a_light_says_once_why_it_does_not_shine_from_a_mesh() {
         ("Of camera", camera),
     ] {
         let light = PointLight {
-            source_mesh: stage.world.entities().make_ref(source),
+            source_mesh: Some(stage.world.entities().make_ref(source)),
             ..PointLight::default()
         };
         stage.spawn(name, [0.0; 3], light);

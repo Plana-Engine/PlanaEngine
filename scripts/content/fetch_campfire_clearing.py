@@ -9,9 +9,9 @@ smoke and the light they give.
 
 Output, all of it gitignored (AGENTS.md rule `local-only-content`):
   downloads/campfire/                        the downloaded files, checked against their sha256 and reused
-  content/local/models/campfire_clearing/    README.md and one glTF with everything around the fire
-  content/cooked/                            keys engine://models/campfire_clearing
-  content/local/scenes/campfire_clearing.scene.json
+  engine/content/local/models/campfire_clearing/    README.md and one glTF with everything around the fire
+  engine/content/cooked/                            keys engine://models/campfire_clearing
+  engine/content/local/scenes/campfire_clearing.scene.json
 
 Every asset comes from Poly Haven, which publishes under CC0 1.0. campfire_clearing_models.json pins the models' files.
 """

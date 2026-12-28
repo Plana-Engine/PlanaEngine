@@ -115,7 +115,7 @@ class CleanBuildTest(unittest.TestCase):
             git(base, "clone", "-q", origin, repo)
             write(
                 os.path.join(repo, ".gitignore"),
-                "target/\nscratch/\ndownloads/\ncontent/local\ngames/*/content/local\n",
+                "target/\nscratch/\ndownloads/\nengine/content/local\ngames/*/content/local\n",
             )
             git(repo, "add", ".")
             git(repo, "commit", "-q", "-m", "base")
@@ -154,7 +154,7 @@ class CleanBuildTest(unittest.TestCase):
             write(os.path.join(dirty, "unsaved.txt"))
             local_files = {}
             for name, file in (
-                ("local-scene", "content/local/scenes/mine.scene.json"),
+                ("local-scene", "engine/content/local/scenes/mine.scene.json"),
                 ("game-scene", "games/pong/content/local/mine.scene.json"),
                 ("download", "downloads/walk.fbx"),
             ):
@@ -168,7 +168,7 @@ class CleanBuildTest(unittest.TestCase):
 
             shared = os.path.join(base, "shared_models")
             write(os.path.join(shared, "model.bin"))
-            link = os.path.join(merged, "content", "local")
+            link = os.path.join(merged, "engine", "content", "local")
             os.makedirs(os.path.dirname(link))
             linked = True
             try:
@@ -216,7 +216,7 @@ class CleanBuildTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             repo = os.path.realpath(temporary)
             git(repo, "init", "-q", "-b", "main")
-            write(os.path.join(repo, ".gitignore"), "target/\n/content/local/\n")
+            write(os.path.join(repo, ".gitignore"), "target/\n/engine/content/local/\n")
             write(os.path.join(repo, "docs", "keep.md"))
             git(repo, "add", ".")
             git(repo, "commit", "-q", "-m", "base")
@@ -226,13 +226,13 @@ class CleanBuildTest(unittest.TestCase):
             ]
             kept_folders = [
                 os.path.join("target", "debug", "empty"),
-                os.path.join("content", "local", "models", "empty"),
+                os.path.join("engine", "content", "local", "models", "empty"),
                 os.path.join("vendor", "library", "empty"),
-                os.path.join("content", "with_file"),
+                os.path.join("engine", "content", "with_file"),
             ]
             for folder in empty_folders + kept_folders:
                 os.makedirs(os.path.join(repo, folder))
-            write(os.path.join(repo, "content", "with_file", "data.json"))
+            write(os.path.join(repo, "engine", "content", "with_file", "data.json"))
             git(os.path.join(repo, "vendor", "library"), "init", "-q")  # nested repository: its .git is never entered
             git_empty = os.path.join(repo, ".git", "refs", "tags")
             os.makedirs(git_empty, exist_ok=True)

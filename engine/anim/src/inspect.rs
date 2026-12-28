@@ -75,10 +75,7 @@ impl AnimationEngine {
             "Name": world.name_of(entity),
             "HasRuntimeState": own_cache.is_some(),
         };
-        if let Some(leader) = own_cache
-            .map(|cache| &cache.leader)
-            .filter(|leader| leader.is_set())
-        {
+        if let Some(leader) = own_cache.and_then(|cache| cache.leader.as_ref()) {
             out.set("LeaderUuid", leader.id.to_string());
             let name = world
                 .entities()

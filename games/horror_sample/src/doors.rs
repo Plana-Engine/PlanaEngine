@@ -5,15 +5,16 @@
 use plana_ai::perception::NoiseRequest;
 use plana_core::angle::Degrees;
 use plana_core::asset_path::SoundCuePath;
-use plana_core::math::{Quat, Vec3};
+use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::interaction::{
     Interactable, InteractionAvailability, InteractionMessage, InteractionOverrideItem,
     InteractorOverrides, InteractorRuntime,
 };
-use plana_gameplay::kinematic_mover::MoverMoveRequest;
-use plana_world::components::{SoundPlayRequest, Transform};
+use plana_gameplay::kinematic_mover::{KinematicMoverRuntime, MoverMoveRequest};
+use plana_physics::components::Collider;
+use plana_world::components::{GlobalTransform, SoundPlayRequest};
 use plana_world::entity::EntityRef;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
@@ -129,6 +130,18 @@ fn evaluate_door_affordances(
     }
 }
 
+/// The middle of the doorway that the door fills when shut. Its origin, the hinge, stands against the wall to one side.
+fn doorway_center(
+    place: &GlobalTransform,
+    panel: &Collider,
+    mover: &KinematicMoverRuntime,
+) -> WorldPosition {
+    let to_shut = mover.stand.map_or(Quat::IDENTITY, |stand| {
+        stand.left.rotation.inverse() * stand.rest.rotation
+    });
+    place.transform_point3(to_shut * panel.local_offset_m)
+}
+
 #[derive(SystemParam)]
 pub(crate) struct DoorRequests<'w> {
     moves: Sender<'w, MoverMoveRequest>,
@@ -140,13 +153,19 @@ pub(crate) fn use_doors(
     entities: &Entities,
     interactions: Messages<InteractionMessage>,
     rings: Query<&KeyRing>,
-    mut doors: Query<(&mut Door, &Transform, Option<&mut Interactable>)>,
+    mut doors: Query<(
+        &mut Door,
+        &GlobalTransform,
+        &Collider,
+        &KinematicMoverRuntime,
+        Option<&mut Interactable>,
+    )>,
     mut requests: DoorRequests,
 ) {
     for interaction in interactions.iter() {
         let door = entities.resolve(&interaction.target);
-        let Some((door, place, interactable)) = door.and_then(|entity| doors.get_mut(entity))
-        else {
+        let door = door.and_then(|entity| doors.get_mut(entity));
+        let Some((door, place, panel, mover, interactable)) = door else {
             continue;
         };
         let user = entities.resolve(&interaction.interactor);
@@ -168,8 +187,8 @@ pub(crate) fn use_doors(
             });
         }
         requests.noises.send(NoiseRequest {
-            source: interaction.interactor,
-            position: place.position,
+            source: Some(interaction.interactor),
+            position: doorway_center(place, panel, mover),
             range_m: door.noise_range_m,
         });
         if change == DoorChange::Locked {

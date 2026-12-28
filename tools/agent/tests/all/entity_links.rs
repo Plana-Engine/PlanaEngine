@@ -46,9 +46,38 @@ fn a_link_is_set_by_name_and_shows_uuid_and_name() {
     yard.run("entity_patch", json!({ "Uuid": heroine, "Name": "Star" }));
     assert_eq!(focus_of(&read_lens(&mut yard))["Name"], "Star");
 
-    yard.run("entity_despawn", json!({ "Uuid": heroine }));
+    let gone = yard.run("entity_despawn", json!({ "Uuid": heroine }));
+    let broken = json!([{ "Uuid": uuid, "Name": "Lens", "Field": "DepthOfField.FocusTarget" }]);
+    assert_eq!(gone["BrokenLinks"], broken);
     let missing = json!({ "Uuid": heroine, "Missing": true });
     assert_eq!(*focus_of(&read_lens(&mut yard)), missing);
+}
+
+#[test]
+fn a_despawn_names_only_the_links_that_it_breaks() {
+    let mut yard = Yard::plain();
+    let stage = spawn(&mut yard, "Stage");
+    let hero = json!({ "Name": "Hero", "Components": {
+        "Transform": {}, "ChildOf": { "Parent": "Stage" },
+    } });
+    let hero = yard.make("entity_spawn", hero);
+    let lens = spawn_lens(&mut yard, &json!("Hero"));
+    let show = json!({ "Name": "Show", "Components": {
+        "Transform": {}, "SequencePlayer": { "Bindings": { "Performer": "Hero", "Set": "Lens" } },
+    } });
+    let show = yard.make("entity_spawn", show);
+
+    // The child goes with its parent, so its link to it is not a broken one.
+    let gone = yard.run("entity_despawn", json!({ "Uuid": stage }));
+    assert_eq!(gone["DespawnedUuids"], json!([stage, hero]));
+    let broken = json!([
+        { "Uuid": lens["Uuid"], "Name": "Lens", "Field": "DepthOfField.FocusTarget" },
+        { "Uuid": show, "Name": "Show", "Field": "SequencePlayer.Bindings.Performer" },
+    ]);
+    assert_eq!(gone["BrokenLinks"], broken);
+
+    let gone = yard.run("entity_despawn", json!({ "Uuid": show }));
+    assert!(gone.get("BrokenLinks").is_none(), "{gone}");
 }
 
 #[test]

@@ -38,7 +38,7 @@ fn dropped_files_are_imported_one_at_a_time() {
     let mut yard = yard_with_cooker();
     let sources = yard.folder.path().join("sources");
     fs::create_dir_all(&sources).unwrap();
-    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/content");
     fs::copy(
         content.join("audio/blip.wav"),
         sources.join("Door Creak.wav"),
@@ -86,7 +86,7 @@ fn a_file_of_a_taken_name_replaces_it_only_when_the_dialog_said_so() {
     let there = yard.file("game://audio/blip.wav");
     fs::create_dir_all(there.parent().unwrap()).unwrap();
     fs::write(&there, "the old one").unwrap();
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/audio/blip.wav");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/content/audio/blip.wav");
     yard.drop_file(&source);
     yard.step(2);
     assert_eq!(yard.dialog().confirm, "Replace");

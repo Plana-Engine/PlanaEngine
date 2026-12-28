@@ -179,8 +179,9 @@ impl World {
         reparented: &mut Vec<EntityId>,
     ) {
         let is_scene_child = |&(entity, child_of): &(EntityId, &ChildOf)| {
-            let uuid = self.entities().uuid(entity).unwrap_or_default();
-            dropped.contains(&child_of.parent.id) && !has(old, uuid)
+            let uuid = self.entities().expect_uuid(entity);
+            let is_under_dropped = |parent: EntityRef| dropped.contains(&parent.id);
+            child_of.parent.is_some_and(is_under_dropped) && !has(old, uuid)
         };
         let children: Vec<_> = self
             .query::<(EntityId, &ChildOf)>()
@@ -191,10 +192,9 @@ impl World {
         for child in children {
             let mut parent = self.expect::<ChildOf>(child).parent;
             let mut placed = self.get::<Transform>(child).cloned().unwrap_or_default();
-            while dropped.contains(&parent.id) {
-                let Some(part) = self.entities().find_by_uuid(parent.id) else {
-                    break;
-                };
+            while let Some(link) = parent.filter(|parent| dropped.contains(&parent.id))
+                && let Some(part) = self.entities().find_by_uuid(link.id)
+            {
                 if let Some(under) = self.get::<Transform>(part) {
                     placed.position = under.transform_point3(
                         placed
@@ -205,9 +205,7 @@ impl World {
                     placed.rotation = (under.rotation * placed.rotation).normalize();
                     placed.scale = under.scale * placed.scale;
                 }
-                parent = self
-                    .get::<ChildOf>(part)
-                    .map_or(EntityRef::default(), |part_of| part_of.parent);
+                parent = self.get::<ChildOf>(part).and_then(|part_of| part_of.parent);
             }
             self.insert(child, ChildOf { parent });
             self.insert(child, placed);

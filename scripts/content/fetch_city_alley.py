@@ -14,12 +14,14 @@ alley only with reflections, which are off by default: add --patch render
 '{"ScreenReflection.Quality":"High"}' to the capture command.
 
 Output, all of it gitignored (AGENTS.md rule `local-only-content`):
-  downloads/city_alley/              the downloaded files, checked against their sha256 and reused
-  content/local/models/<asset>/      README.md and glTF of one model, and city_alley_kit/ (city_alley_kit.py)
-  content/local/skies/<name>/        README.md of the sky
-  content/local/textures/city_alley/ how wet the road is, by day and by night, and the stains of city_alley_stains.py
-  content/cooked/                    keys engine://models/<asset>, engine://skies/<name> and engine://textures/city_alley/<name>
-  content/local/scenes/city_alley/   lookdev_day.scene.json, lookdev_night.scene.json
+  downloads/city_alley/                       the downloaded files, checked against their sha256 and reused
+  engine/content/local/models/<asset>/        README.md and glTF of one model, and city_alley_kit/ (city_alley_kit.py)
+  engine/content/local/skies/<name>/          README.md of the sky
+  engine/content/local/textures/city_alley/   how wet the road is, by day and by night, and its stains
+                                              (city_alley_stains.py)
+  engine/content/local/scenes/city_alley/     lookdev_day.scene.json, lookdev_night.scene.json
+  engine/content/cooked/                      keys engine://models/<asset>, engine://skies/<name> and
+                                              engine://textures/city_alley/<name>
 
 Every asset comes from Poly Haven, which publishes under CC0 1.0. city_alley_models.json pins the models' files.
 """

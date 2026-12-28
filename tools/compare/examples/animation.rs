@@ -216,7 +216,7 @@ struct Stage {
 
 impl Stage {
     fn new() -> Self {
-        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/content");
         let config = FileSystemConfig {
             content_root: Some(content),
             ..FileSystemConfig::default()

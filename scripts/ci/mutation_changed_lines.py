@@ -59,7 +59,9 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as folder:
         diff_file = Path(folder) / "changed.diff"
         diff_file.write_bytes(diff.stdout)
-        command = ["cargo", "mutants", "--in-place", "--shuffle", "--in-diff", str(diff_file), "--output", folder]
+        command = ["cargo", "mutants", "--workspace", "--in-place", "--shuffle", "--in-diff", str(diff_file)]
+        # The multiplier is of the tests of all changed crates together; a fault runs those of one.
+        command += ["--output", folder, "--timeout-multiplier", "2"]
         for pattern in NOT_MUTATED:
             command += ["--exclude", pattern]
         # A group of its own, so that the time limit also ends the build or test that runs.

@@ -106,7 +106,7 @@ fn walk(
             continue;
         }
         let stagger = random
-            .stream(player.controlled.id, 0)
+            .stream(player.controlled.unwrap().id, 0)
             .next_f32_in(-params.stagger_mps, params.stagger_mps);
         let moved = f64::from(time.delta_sec);
         place.edit(|place| {
@@ -191,7 +191,7 @@ fn write_content(root: &Path) {
 }
 
 pub fn engine_content() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../content")
 }
 /// Cooks a model of the engine's content into this game.
 pub fn cook_model(game: &Path, name: &str, key: &str) {

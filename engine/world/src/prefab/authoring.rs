@@ -20,7 +20,7 @@ use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
-use plana_core::uuid::Uuid;
+use plana_core::uuid::{NIL_TEXT, Uuid};
 use plana_platform::files::Files;
 
 type Renamed = BTreeMap<String, String>;
@@ -47,7 +47,7 @@ fn rename_strings(value: &mut Json, renamed: &Renamed) {
 }
 
 fn uuid_of(source: &World, entity: EntityId) -> Uuid {
-    source.entities().uuid(entity).unwrap_or_default()
+    source.entities().expect_uuid(entity)
 }
 
 /// The name a person sees, or the UUID of an entity without one.
@@ -368,13 +368,12 @@ pub fn paste_entities(
             bail!("the entity '{text}' is copied twice");
         }
         // A part of an instance that was listed before it has its new UUID already.
-        let copy_text = renamed
-            .entry(uuid.to_string())
-            .or_insert(Uuid::new_random().to_string())
-            .clone();
-        let copy = Uuid::parse(&copy_text).unwrap_or_default();
+        let known_copy = renamed.get(&uuid.to_string());
+        let copy = known_copy.and_then(|copy| Uuid::parse(copy));
+        let copy = copy.unwrap_or_else(Uuid::new_random);
+        renamed.insert(uuid.to_string(), copy.to_string());
         // The copy may write its UUIDs in upper case, and its links in the same way.
-        renamed.insert(text.to_owned(), copy_text);
+        renamed.insert(text.to_owned(), copy.to_string());
         let prefab = PrefabPath::from_text(entity["Components"]["Prefab"].str_or("Path", ""));
         if let Some(template) = target.prefabs.find(&prefab) {
             for part in &template.entities[1..] {
@@ -433,7 +432,7 @@ fn paste_entity(
             return None;
         }
         parent_is_gone |= component == "ChildOf";
-        Some(Uuid::default().to_string())
+        Some(NIL_TEXT.to_owned())
     });
     let is_root = entity["Root"].as_bool().unwrap_or(false);
     if parent_is_gone {
