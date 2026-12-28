@@ -510,6 +510,10 @@ fn each_level_of_a_game_lists_the_files_that_nothing_else_uses() {
             ),
             ("show/content/fonts/title.ttf", ""),
             (
+                "show/content/playtests/ui.playtest.json",
+                r#"{"Scene": "game://scenes/ui.scene.json"}"#,
+            ),
+            (
                 "show/src/toon_show/icons.rs",
                 r#"format!("game://ui/icons/{name}.png")"#,
             ),

@@ -14,6 +14,7 @@ const GAME_ROOT: &str = "game://";
 const SCENE_FOLDER: &str = "game://scenes/";
 const SCENE_SUFFIX: &str = ".scene.json";
 const COOKED_FOLDER: &str = "game://cooked/";
+const PLAYTEST_FOLDER: &str = "game://playtests/";
 
 /// Level name -> the content files ("ui/title.png") that only this level uses.
 pub type LevelFiles = BTreeMap<String, Vec<String>>;
@@ -126,10 +127,11 @@ pub fn find_level_files(game_folder: &Path) -> Result<LevelFiles> {
             users.entry(name).or_default().insert(level.clone());
         }
     }
-    // The engine reads some JSON files, such as styles, without anyone naming them.
+    // The engine reads some JSON files, such as styles, without anyone naming them. Playtests only name what they try.
     let unnamed = files.keys().filter(|name| {
         name.ends_with(".json")
             && !name.starts_with(COOKED_FOLDER)
+            && !name.starts_with(PLAYTEST_FOLDER)
             && !users.contains_key(name.as_str())
     });
     shared.extend(unnamed.cloned());
