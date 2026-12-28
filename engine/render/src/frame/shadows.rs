@@ -11,7 +11,7 @@ use crate::passes::SharedGroups;
 use crate::passes::reflection_probes::CaptureInputs;
 
 impl Frame<'_> {
-    pub(super) fn record_shadows(
+    pub(super) fn record_culling(
         &mut self,
         content: &FrameContent,
         shared: &SharedGroups,
@@ -40,6 +40,13 @@ impl Frame<'_> {
             hidden.record_early(gpu, encoder, shared, culling, view)?;
         }
         self.timer.lap(encoder, "culling");
+        Ok(())
+    }
+
+    pub(super) fn record_shadows(&mut self, content: &FrameContent, shared: &SharedGroups) {
+        let encoder = &mut self.encoder;
+        let world = &mut *self.world;
+        let culling = &world.culling;
         let geometry = &self.assets.geometry;
         world
             .sun_shadows
@@ -49,11 +56,14 @@ impl Frame<'_> {
             .sky_cover
             .record(encoder, shared, geometry, culling, casters);
         self.timer.lap(encoder, "sun shadows");
-        world
-            .local_shadows
-            .record(encoder, shared, geometry, culling, shadow_views);
+        world.local_shadows.record(
+            encoder,
+            shared,
+            geometry,
+            culling,
+            &content.lights.shadow_views,
+        );
         self.timer.lap(encoder, "local shadows");
-        Ok(())
     }
 
     /// Makes the scene ready for rays and lights the GI probes. Returns how many meshes were built anew for rays.

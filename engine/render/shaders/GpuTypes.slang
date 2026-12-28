@@ -976,7 +976,7 @@ struct ScreenOcclusionPushConstants {
 struct ScreenReflectionPushConstants {
     ScreenShape Screen;
     // What the pass reads from the frame before: the image for the trace, the reflections for the resolve.
-    u32 HasHistory = 0;
+    u32 HistoryFrames = 0;
     u32 StepCount = 32;
     u32 NoiseFrame = 0;
     f32 MaxRoughness = 0.5f;

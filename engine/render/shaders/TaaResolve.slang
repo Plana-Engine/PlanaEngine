@@ -313,13 +313,14 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float WCurrent = 1.0 / (1.0 + max(dot(CurrentRgb, float3(0.2126, 0.7152, 0.0722)), 0.0));
     float WHist = 1.0 / (1.0 + max(dot(ClampedHistory, float3(0.2126, 0.7152, 0.0722)), 0.0));
     float MotionLength = length(Velocity / max(Push.InverseResolution, float2(1e-5, 1e-5)));
-    const float SurfaceCurrentWeight = max(Push.CurrentWeight, 0.05);
     // A single frame hits only parts of a wire or line, so it needs more frames than a surface to look unbroken. A
     // young history is the mean of its frames, or its first one would show for long. A history that moves by parts of
     // a texel wears a line away, the more so the longer it is kept.
+    const float MeanWeight = 1.0 / float(Push.HistoryFrames + 1u);
+    const float SurfaceCurrentWeight = max(max(Push.CurrentWeight, 0.05), MeanWeight);
     static const float SettledThinWeight = 0.03;
     static const float WearingMotionPixels = 0.25;
-    const float ThinWeight = max(SettledThinWeight, 1.0 / float(Push.HistoryFrames + 1u));
+    const float ThinWeight = max(SettledThinWeight, MeanWeight);
     const float Wear = saturate(MotionLength / WearingMotionPixels);
     const float StillWeight = IsThinSurface(NearestSurface) ? ThinWeight
         : LineMemory > 0.0                                  ? lerp(ThinWeight, SurfaceCurrentWeight, Wear)
