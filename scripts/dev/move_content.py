@@ -49,6 +49,7 @@ RULES = [
     (r"(engine|tools)/.*\.rs", r"\b(repository(?:\(\))?)\.join\(\"content(?=[\"/])", r'\1.join("engine/content', True),
     (r"(engine/(core/tests/all/json|particles/tests/all/files|ui/tests/all/components))\.rs",
      r"\broot\.join\(\"content\"\)", 'root.join("engine/content")', True),
+    (r"tools/cooker/tests/all/game_packages\.rs", r"\[\"games/demo\", \"content\"", '["games/demo", "engine/content"', True),
     (r"tools/cli/src/cooking\.rs", r"\bcheckout\.join\(\"content\"\)", 'checkout.join("engine/content")', True),
     (r"tools/compare/compare_levels\.py", r"for source in \(ROOT / content\)\.iterdir\(\):",
      'for source in (ROOT / ("engine/content" if content == "content" else content)).iterdir():', True),
