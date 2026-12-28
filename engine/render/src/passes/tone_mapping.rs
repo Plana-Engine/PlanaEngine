@@ -5,8 +5,8 @@ use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, RenderPipeline, RenderRecipe, TargetTexture};
 
 use super::{draw_fullscreen, fullscreen_light_pipeline};
-use crate::color_luts::ColorLuts;
 use crate::gpu_types::{DisplayOutputPushConstants, FxaaPushConstants, ToneMapPushConstants};
+use crate::grading_cube::GradingCube;
 use crate::post_process::PictureInputs;
 use crate::settings::{AntiAliasingMode, PostProcessSettings};
 use crate::surface_pipelines::HDR_FORMAT;
@@ -99,7 +99,7 @@ impl ToneMapping {
         settings: &PostProcessSettings,
         picture: &PictureInputs<'_>,
         inputs: &ToneMappingInputs<'_>,
-        luts: &mut ColorLuts,
+        grading_cube: &mut GradingCube,
         targets: &ToneMappingTargets,
     ) -> Result<()> {
         let dither_step = if settings.visualization_mode.shows_values() {
@@ -109,7 +109,7 @@ impl ToneMapping {
         };
         let grading = &settings.color_grading;
         let wanted_lut = grading.lut.as_ref().filter(|_| grading.enabled);
-        let lut = luts.grading(gpu, wanted_lut).cloned();
+        let lut = grading_cube.view_of(gpu, wanted_lut).cloned();
         let mut constants = constants_of(settings, picture.view.temporal_frame);
         constants.has_local_exposure_grid = u32::from(inputs.local_exposure.is_some());
         constants.has_bloom = u32::from(inputs.bloom.is_some());
@@ -135,7 +135,6 @@ impl ToneMapping {
             ("Bloom", texture(inputs.bloom)),
             ("Diffusion", texture(diffusion)),
             ("Lut", texture(lut.as_ref())),
-            ("TonyLut", luts.tony_mc_mapface().into()),
         ];
         let group = self.tone_map.bind(gpu, 3, &reads)?;
         draw_fullscreen(

@@ -11,9 +11,8 @@ name: Auto-merge
 # and the job skips them anyway. Drafts are left alone. No step checks out or runs PR code.
 #
 # Only PRs that target the default branch qualify: another PR's branch is unprotected, so auto-merge would land
-# a PR there at once, failing checks included. A stacked PR targets the default branch too, as a draft until the
-# PR below it merges (scripts/check/check_pr_stack.py); `ready_for_review` turns auto-merge on then. `edited` covers a
-# PR retargeted to the default branch; an edited title or description starts no runner.
+# a PR there at once, failing checks included. `edited` covers a PR retargeted to the default branch; an edited
+# title or description starts no runner.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, edited]

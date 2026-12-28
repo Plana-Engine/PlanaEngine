@@ -36,7 +36,7 @@ flowchart LR
 
 ## 완료: M0~M20, Stage 1~3
 
-- **M0~M8 코어·캐릭터·무대**: 무대 빔의 기본은 해석적 빔이고 `Raymarch`는 화질 기준선입니다.
+- **M0~M8 코어·캐릭터·무대**: 무대 빔은 해석적 빔 하나로 그립니다.
 - **Stage 1 MMD 공연**: 로컬 전용입니다(AGENTS.md 규칙 `local-only-content`).
   후보: 캐릭터 키에 맞춘 VMD 카메라 보정.
 - **M9 Play-time Development**: 플레이하며 Editor의 AI 채팅으로 고치는 것이 주 작업 방식이고, 편집·재시작 기능은 이 흐름에 맞춥니다.

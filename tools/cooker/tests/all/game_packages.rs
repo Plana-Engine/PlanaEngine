@@ -56,7 +56,7 @@ fn shipping_build() -> ContentFolder {
         &[
             ("bin/plana_cooker", "a tool, not part of the game"),
             ("bin/shaders/cooked/PbrLit.VsMain.vertex.spv", "spirv"),
-            ("bin/shaders/TonyMcMapface.dds", "lut"),
+            ("bin/shaders/AreaLightGgx.dds", "lut"),
             ("bin/licenses/glm.txt", "glm license\r\n"),
             (
                 "engine/content/scenes/menu.scene.json",
@@ -180,7 +180,7 @@ fn a_game_package_holds_the_executable_and_a_data_folder_with_one_pak_and_one_fi
 
     for path in [
         "shader://cooked/PbrLit.VsMain.vertex.spv",
-        "shader://TonyMcMapface.dds",
+        "shader://AreaLightGgx.dds",
         "engine://scenes/menu.scene.json",
         "engine://audio/rain.wav",
         "engine://cooked/asset_manifest.json",

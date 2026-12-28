@@ -3,7 +3,7 @@ use plana_render::scene::{
     BuiltinMesh, LocalLight, LocalLightShape, ObjectShape, Placement, RenderScene, SceneObject,
     SpotLight,
 };
-use plana_render::settings::{AntiAliasingMode, SkyAtmosphereSettings, SpotBeamMethod};
+use plana_render::settings::{AntiAliasingMode, SkyAtmosphereSettings};
 
 use crate::post_process::assert_frames_look_like;
 
@@ -99,10 +99,9 @@ fn fog_and_air_lie_before_the_scene() {
     ]);
 }
 
-fn add_lamps_in_fog(scene: &mut RenderScene, beam_method: SpotBeamMethod) {
+fn add_lamps_in_fog(scene: &mut RenderScene) {
     add_fog(scene);
     scene.volumetrics.spot_beams_enabled = true;
-    scene.volumetrics.beam_method = beam_method;
     scene.environment.sun_intensity = 0.0;
     scene.environment.sky_intensity = 0.1;
     let lamp = |(x, y, z), direction, color| LocalLight {
@@ -136,14 +135,7 @@ fn add_lamps_in_fog(scene: &mut RenderScene, beam_method: SpotBeamMethod) {
 
 #[test]
 fn spot_lights_throw_beams_through_fog() {
-    assert_frames_look_like([
-        ("fog_beams", 4, |scene, _| {
-            add_lamps_in_fog(scene, SpotBeamMethod::Analytic);
-        }),
-        ("fog_beams_marched", 4, |scene, _| {
-            add_lamps_in_fog(scene, SpotBeamMethod::Raymarch);
-        }),
-    ]);
+    assert_frames_look_like([("fog_beams", 4, |scene, _| add_lamps_in_fog(scene))]);
 }
 
 #[test]

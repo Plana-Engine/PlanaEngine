@@ -14,9 +14,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PYTHON = [sys.executable, "-B"]
-SKIPPED = 2  # exit code of the scripts that need the GitHub CLI
+SKIPPED = 2  # exit code of the script that needs the GitHub CLI
 STEPS = (
-    ("stack", [*PYTHON, "scripts/check/check_pr_stack.py"]),
     ("fetch", ["git", "fetch", "--quiet", "origin", "main"]),
     ("merge", ["git", "merge", "--no-edit", "origin/main"]),
     ("open-prs", [*PYTHON, "scripts/check/check_open_pr_conflicts.py"]),
@@ -37,7 +36,7 @@ def main() -> int:
     for name, command in STEPS:
         print(f"== {name}", flush=True)
         code = subprocess.run(command, check=False).returncode
-        if code == SKIPPED and name in ("stack", "open-prs"):
+        if code == SKIPPED and name == "open-prs":
             skipped.append(name)
         elif code:
             print(f"FAIL {name}")

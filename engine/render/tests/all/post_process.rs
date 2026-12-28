@@ -124,22 +124,17 @@ fn swapping_lut() -> ColorLut {
 }
 
 #[test]
-fn colors_are_graded_and_mapped_by_tables() {
-    assert_frames_look_like([
-        ("color_grading", 2, |scene, _| {
-            let grading = &mut scene.post_process.color_grading;
-            grading.enabled = true;
-            grading.shadow_tint = Vec3::new(0.8, 0.9, 1.2);
-            grading.highlight_tint = Vec3::new(1.1, 1.0, 0.9);
-            grading.contrast = 1.2;
-            grading.saturation = 0.8;
-            grading.lut_strength = 0.7;
-            grading.lut = Some(swapping_lut());
-        }),
-        ("tony_mc_mapface", 2, |scene, _| {
-            scene.post_process.tone_mapper = ToneMapOperator::TonyMcMapface;
-        }),
-    ]);
+fn colors_are_graded() {
+    assert_frames_look_like([("color_grading", 2, |scene, _| {
+        let grading = &mut scene.post_process.color_grading;
+        grading.enabled = true;
+        grading.shadow_tint = Vec3::new(0.8, 0.9, 1.2);
+        grading.highlight_tint = Vec3::new(1.1, 1.0, 0.9);
+        grading.contrast = 1.2;
+        grading.saturation = 0.8;
+        grading.lut_strength = 0.7;
+        grading.lut = Some(swapping_lut());
+    })]);
 }
 
 #[test]
@@ -242,19 +237,9 @@ fn film_grain_is_another_one_in_each_frame() {
 #[test]
 fn each_value_of_a_tone_curve_changes_the_picture_at_once() {
     type Change = fn(&mut ToneCurveSettings);
-    let changes: [(ToneMapOperator, Change); 8] = [
+    let changes: [(ToneMapOperator, Change); 4] = [
         (ToneMapOperator::Neutral, |curve| {
             curve.neutral_compression_start_ratio = 0.3;
-        }),
-        (ToneMapOperator::AgxPunchy, |curve| {
-            curve.agx_punchy_exponent = 2.0;
-        }),
-        (ToneMapOperator::AgxPunchy, |curve| {
-            curve.agx_punchy_saturation = 0.0;
-        }),
-        (ToneMapOperator::Gt, |curve| curve.gt_toe_exponent = 2.5),
-        (ToneMapOperator::Gt, |curve| {
-            curve.gt_pedestal_fraction = 0.1;
         }),
         (ToneMapOperator::Gt7, |curve| {
             curve.gt7_paper_white_nits = 600.0;
