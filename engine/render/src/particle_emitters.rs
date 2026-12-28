@@ -75,6 +75,7 @@ fn flags_of(emitter: &ParticleEmitter, textures: &EmitterTextures) -> u32 {
 
 /// Its particles are at places relative to the anchor. What the frame gives the emitter is still missing: its slots, its
 /// instances, its run and its neighbors.
+#[expect(clippy::too_many_lines)]
 pub fn gpu_emitter(
     emitter: &ParticleEmitter,
     textures: &EmitterTextures,

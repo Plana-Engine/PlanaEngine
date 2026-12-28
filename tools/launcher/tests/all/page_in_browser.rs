@@ -77,6 +77,7 @@ fn news(version: &str) -> Arc<ReleaseManifest> {
 
 /// The browser says what the page reads: a name that the program does not send shows as an empty place, not as an error.
 #[test]
+#[expect(clippy::too_many_lines)]
 fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
     let names = ["google-chrome", "chromium", "chromium-browser"];
     let Some(browser) = names.into_iter().find_map(find_executable_on_path) else {

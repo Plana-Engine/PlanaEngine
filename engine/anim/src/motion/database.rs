@@ -3,6 +3,7 @@ use std::ops::Range;
 
 use plana_asset::skeleton::Skeleton;
 use plana_core::math::{Quat, Vec2, Vec3, wrap_signed_rad, yaw_forward_xz, yaw_rad_of};
+use plana_core::reflect::Reflect;
 use rayon::prelude::*;
 
 use super::root::MotionRoot;
@@ -12,27 +13,20 @@ use crate::scratch::WorkerScratch;
 
 const SAMPLE_RATE_HZ: f32 = 30.0;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Reflect)]
 pub struct FeatureWeights {
-    pub foot_position: f32,
-    pub foot_velocity: f32,
-    pub hips_velocity: f32,
-    pub trajectory_position: f32,
-    pub trajectory_direction: f32,
-    pub past_trajectory: f32,
-}
-
-impl Default for FeatureWeights {
-    fn default() -> Self {
-        Self {
-            foot_position: 0.75,
-            foot_velocity: 1.0,
-            hips_velocity: 1.0,
-            trajectory_position: 1.0,
-            trajectory_direction: 1.5,
-            past_trajectory: 0.0,
-        }
-    }
+    #[field(default = 0.75, at_least = 0.0)]
+    pub foot_position_weight: f32,
+    #[field(default = 1.0, at_least = 0.0)]
+    pub foot_velocity_weight: f32,
+    #[field(default = 1.0, at_least = 0.0)]
+    pub hips_velocity_weight: f32,
+    #[field(default = 1.0, at_least = 0.0)]
+    pub trajectory_position_weight: f32,
+    #[field(default = 1.5, at_least = 0.0)]
+    pub trajectory_direction_weight: f32,
+    #[field(at_least = 0.0)]
+    pub past_trajectory_weight: f32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -53,21 +47,14 @@ pub enum Activity {
     Stopping,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Reflect)]
 pub struct ActivityRules {
+    #[field(default = 0.2, at_least = 0.0)]
     pub standing_speed_mps: f32,
-    pub window_sec: f32,
+    #[field(default = 0.8, at_least = 0.0)]
+    pub activity_window_sec: f32,
+    #[field(default = 0.6, at_least = 0.0)]
     pub starting_speed_ratio: f32,
-}
-
-impl Default for ActivityRules {
-    fn default() -> Self {
-        Self {
-            standing_speed_mps: 0.2,
-            window_sec: 0.8,
-            starting_speed_ratio: 0.6,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -312,31 +299,31 @@ fn feature_groups(weights: &FeatureWeights) -> [(Range<usize>, f32); 7] {
     [
         (
             feature::FOOT_POSITION..feature::FOOT_VELOCITY,
-            weights.foot_position,
+            weights.foot_position_weight,
         ),
         (
             feature::FOOT_VELOCITY..feature::HIPS_VELOCITY,
-            weights.foot_velocity,
+            weights.foot_velocity_weight,
         ),
         (
             feature::HIPS_VELOCITY..feature::TRAJECTORY_POSITION,
-            weights.hips_velocity,
+            weights.hips_velocity_weight,
         ),
         (
             feature::TRAJECTORY_POSITION..feature::TRAJECTORY_DIRECTION,
-            weights.trajectory_position,
+            weights.trajectory_position_weight,
         ),
         (
             feature::TRAJECTORY_DIRECTION..feature::PAST_POSITION,
-            weights.trajectory_direction,
+            weights.trajectory_direction_weight,
         ),
         (
             feature::PAST_POSITION..feature::PAST_DIRECTION,
-            weights.past_trajectory,
+            weights.past_trajectory_weight,
         ),
         (
             feature::PAST_DIRECTION..FEATURE_COUNT,
-            weights.past_trajectory,
+            weights.past_trajectory_weight,
         ),
     ]
 }
@@ -560,7 +547,7 @@ pub fn label_activities(
     let since_standing = samples_since(standing.iter().copied());
     let mut until_standing = samples_since(standing.iter().rev().copied());
     until_standing.reverse();
-    let window = (rules.window_sec * sample_rate_hz).round() as usize;
+    let window = (rules.activity_window_sec * sample_rate_hz).round() as usize;
     since_standing
         .into_iter()
         .zip(until_standing)

@@ -65,11 +65,11 @@ impl PhysicsWorld {
 
     pub(crate) fn recover_ragdolls(
         &mut self,
-        asked: BTreeSet<EntityId>,
+        entities_to_recover: BTreeSet<EntityId>,
         entities: &Entities,
         world: &mut RagdollBodies,
     ) {
-        for entity in asked {
+        for entity in entities_to_recover {
             if let Some(spot) = self.spot_below_pelvis(entities, entity) {
                 self.simulation.start_getting_up(entity, spot, world);
             }

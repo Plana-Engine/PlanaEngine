@@ -308,7 +308,7 @@ pub fn advance_motion_matching(item: &mut WorkItem, scratch: &mut WorkerScratch)
     let motion = &mut item.run.motion_matching;
     goal.speed_mps /= motion.gait_scale_goal.speed();
     motion.jump_pending = false;
-    if settings.weights.past_trajectory > 0.0 {
+    if settings.weights.past_trajectory_weight > 0.0 {
         trajectory.past = motion.history.past(motion.gait_scale.travel);
     }
     let playing = if is_fresh_start {
@@ -422,7 +422,7 @@ impl Search<'_> {
             min_remaining_sec: settings.min_remaining_sec,
             ..GaitQuery::default()
         };
-        if settings.arrival.miss_cost > 0.0 {
+        if settings.arrival.miss_goal_cost > 0.0 {
             gait.goal = Some(self.goal);
             gait.arrival = settings.arrival;
         }
@@ -524,7 +524,7 @@ impl Search<'_> {
                     .is_some()
         });
         let leave_cost = if still_arrives {
-            gait.arrival.leave_cost
+            gait.arrival.leave_arriving_clip_cost
         } else {
             0.0
         };
@@ -734,7 +734,7 @@ fn move_capsule_with_clip(
         }
         if let Some(travel_rad) = goal.travel_rad {
             let off_rad = wrap_signed_rad(travel_rad - yaw_rad_of_xz(travel_m));
-            if off_rad.abs() < settings.arrival.max_turn_error_deg.to_radians() {
+            if off_rad.abs() < settings.arrival.max_goal_turn_error_deg.to_radians() {
                 travel_m = yaw_forward_xz(travel_rad) * travel_m.length();
             }
         }

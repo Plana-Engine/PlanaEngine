@@ -129,6 +129,7 @@ impl FrameContent {
 
 impl Frame<'_> {
     /// Brings what the scene shows onto the graphics card, and records what moves its vertices and particles.
+    #[expect(clippy::too_many_lines)]
     pub(super) fn gather(&mut self) -> Result<FrameContent> {
         let (gpu, scene, view) = (self.gpu, self.scene, self.view);
         let (camera, environment, post) = (view.camera, &scene.environment, &scene.post_process);

@@ -238,6 +238,7 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
     })
 }
 
+#[expect(clippy::too_many_lines)]
 fn reflect(input: &DeriveInput) -> Result<Tokens> {
     let name = &input.ident;
     let Data::Struct(data) = &input.data else {
