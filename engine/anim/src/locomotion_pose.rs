@@ -267,6 +267,13 @@ fn blend_air_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
 }
 
 pub fn state_start_sec(item: &WorkItem) -> f32 {
+    let run = &item.run;
+    let lands_hard =
+        run.active_state == Posture::Jumping && run.target_state == Posture::CustomState;
+    if lands_hard {
+        // The clip moves the entity from its first tick on, or a runner would stop for a tick.
+        return item.playback_delta_sec;
+    }
     match item.graph() {
         Some(played) if item.input.falling => played.state.fall_start_sec,
         _ => 0.0,

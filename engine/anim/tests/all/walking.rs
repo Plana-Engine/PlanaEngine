@@ -8,6 +8,7 @@ use plana_anim::shown_pose::ShownPoses;
 use plana_asset::humanoid::BoneId;
 use plana_asset::skeleton::Joint;
 use plana_core::asset_path::AnimationClipPath;
+use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging::capture;
 use plana_core::math::{Mat4, Vec3, WorldPosition};
@@ -16,7 +17,8 @@ use plana_world::components::{GAMEPLAY_WRITE, Transform};
 
 use crate::mannequin::Mannequin;
 use crate::stage::{
-    BASIC_MOTION_MATCHING_GRAPH, BLEND_SPACE_GRAPH, HUMAN, MadeCharacter, Stage, avatar_of,
+    BASIC_MOTION_MATCHING_GRAPH, BLEND_SPACE_GRAPH, HUMAN, MOTION_MATCHING_GRAPH, MadeCharacter,
+    Stage, avatar_of,
 };
 use crate::{
     HIPS, LEFT_FOOT, LEFT_TOES, RIGHT_FOOT, RIGHT_TOES, TICK_SEC, assert_near, distance,
@@ -172,6 +174,38 @@ fn a_fall_is_not_taken_for_a_step_down_on_landing() {
             "tick {tick}: {placed} and {plain}"
         );
     }
+}
+
+#[test]
+fn a_fast_fall_ends_in_the_hard_landing_that_fits_speed_and_fall() {
+    let landed_as = |fall_speed_mps: f32, speed_mps: f32| {
+        let mut mannequin = Mannequin::with_graph(MOTION_MATCHING_GRAPH);
+        let hard = |state: &str, fall_mps: f32, speed_mps: f32| {
+            json_object! {
+                "State": state, "MinFallSpeedMps": fall_mps, "MinSpeedMps": speed_mps,
+            }
+        };
+        let landings = Json::Array(vec![hard("GetUpBack", 8.0, 0.0), hard("Rolling", 8.0, 2.5)]);
+        let patch = json_object! {
+            "States": json_object! {"Jumping": json_object! {"HardLandings": landings}},
+        };
+        (mannequin.stage).patch_graph(MOTION_MATCHING_GRAPH, &patch);
+        for height_ticks in (0..20_u8).rev() {
+            let height_m = fall_speed_mps * TICK_SEC * f32::from(height_ticks);
+            mannequin.rise_to(height_m.into());
+            mannequin.walk_on(speed_mps);
+            mannequin.take_posture(if height_ticks > 0 {
+                Posture::Jumping
+            } else {
+                Posture::Grounded
+            });
+            mannequin.stage.ticks(1);
+        }
+        mannequin.stage.action(mannequin.entity)
+    };
+    assert_eq!(landed_as(6.0, 3.0), None);
+    assert_eq!(landed_as(10.0, 1.0), Some("GetUpBack"));
+    assert_eq!(landed_as(10.0, 3.0), Some("Rolling"));
 }
 
 #[test]
