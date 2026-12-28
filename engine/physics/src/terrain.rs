@@ -69,7 +69,7 @@ pub struct TerrainLayer {
 #[component(requires(Collider))]
 pub struct Terrain {
     /// Up to four ground materials, in the order of the red, green, blue and alpha of the terrain's layers image:
-    /// [{"MaterialAssetPath": ..., "TileSizeM": 2}]. The alpha of a base color texture is the height that decides which
+    /// [{"material_asset_path": ..., "tile_size_m": 2}]. The alpha of a base color texture is the height that decides which
     /// material sticks out where two meet
     pub layers: Vec<TerrainLayer>,
     /// Hills cast shadows

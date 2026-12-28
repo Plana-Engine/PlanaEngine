@@ -1,19 +1,19 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "storm",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "storm",
+  "entities": [
     {
-      "Name": "Weather",
-      "Components": {
+      "name": "Weather",
+      "components": {
         "Transform": {},
         "Weather": {
-          "CloudColor": [0.5, 0.96, 1.85],
-          "CloudCoverRatio": 1.0,
-          "CloudTransmittanceRatio": 0.12,
-          "FogDensityPerM": 0.006,
-          "LightningsPerSec": 0.1,
-          "RainPerHourMm": 40.0,
-          "WindSpeedMps": 8.0
+          "cloud_color": [0.5, 0.96, 1.85],
+          "cloud_cover_ratio": 1.0,
+          "cloud_transmittance_ratio": 0.12,
+          "fog_density_per_m": 0.006,
+          "lightnings_per_sec": 0.1,
+          "rain_per_hour_mm": 40.0,
+          "wind_speed_mps": 8.0
         }
       }
     }

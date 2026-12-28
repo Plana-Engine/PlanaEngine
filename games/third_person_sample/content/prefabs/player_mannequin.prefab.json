@@ -1,34 +1,34 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "third_person_sample",
-  "SceneName": "player_mannequin",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "third_person_sample",
+  "scene_name": "player_mannequin",
+  "entities": [
     {
-      "Name": "PlayerMannequin",
-      "Components": {
+      "name": "PlayerMannequin",
+      "components": {
         "CharacterMoveInput": {},
         "FallRespawn": {},
         "Transform": {},
         "AnimationGraphPlayer": {
-          "Graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
         },
         "Animator": {
-          "TransitionHalfLifeSec": 0.05
+          "transition_half_life_sec": 0.05
         },
         "CharacterMovement": {
-          "GravityScale": 1.4,
-          "GroundAccelerationMps2": 12.0,
-          "GroundDecelerationMps2": 13.0,
-          "JumpTakeoffDelaySec": 0.13,
-          "JumpVelocityMps": 4.8,
-          "WalkSpeedMps": 1.6
+          "gravity_scale": 1.4,
+          "ground_acceleration_mps2": 12.0,
+          "ground_deceleration_mps2": 13.0,
+          "jump_takeoff_delay_sec": 0.13,
+          "jump_velocity_mps": 4.8,
+          "walk_speed_mps": 1.6
         },
         "Mesh": {
-          "MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_Mannequin"
+          "mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_Mannequin"
         },
         "SkinnedMesh": {
-          "AvatarAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
-          "SkeletonAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
         }
       }
     }

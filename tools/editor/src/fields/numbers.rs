@@ -85,8 +85,8 @@ fn take_unit(spaced: &str) -> Option<(&str, &'static str)> {
     Some((before, sign))
 }
 
-/// A number's name as people read it, and the unit its last words give: "Base Height" in "m" for "BaseHeightM", and
-/// "Turn" in "°/s" for "TurnDegPerSec".
+/// A number's name as people read it, and the unit its last words give: "Base Height" in "m" for "base_height_m", and
+/// "Turn" in "°/s" for "turn_deg_per_sec".
 pub fn split_unit(field_name: &str) -> (String, String) {
     let spaced = space_words(field_name);
     let Some((name, sign)) = take_unit(&spaced) else {

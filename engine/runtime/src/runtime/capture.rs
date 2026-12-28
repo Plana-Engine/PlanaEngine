@@ -33,32 +33,32 @@ impl Runtime {
             tuning.set(slot.name, values);
         }
         json_object! {
-            "Version": CAPTURE_VERSION,
-            "Build": json_object! {
-                "Commit": build.commit,
-                "Dirty": build.dirty,
-                "Config": build.config,
+            "version": CAPTURE_VERSION,
+            "build": json_object! {
+                "commit": build.commit,
+                "dirty": build.dirty,
+                "config": build.config,
             },
-            "GameModule": self.game_name(),
-            "Scene": self.scene_path(),
-            "UnsavedSceneEditEntities": self.scene_edits().len(),
-            "MaterialOverrides": self.changed_material_looks().len(),
-            "Frame": self.stats.frames,
-            "SimTick": self.simulation.tick,
-            "RandomSeed": world.entities().seed(),
-            "FixedTickHz": self.config.tick_hz,
-            "SimPaused": self.is_paused(),
-            "TimeSec": self.rewind_position().current_sec,
-            "DrawnCamera": self.camera_of_last_picture().map_or(Json::Null, |camera| view_to_json(&camera)),
-            "Camera": camera.map_or(Json::Null, |camera| self.camera_to_json(camera)),
-            "Sequences": self.started_sequences_to_json(),
-            "Tuning": tuning,
+            "game_module": self.game_name(),
+            "scene": self.scene_path(),
+            "unsaved_scene_edit_entities": self.scene_edits().len(),
+            "material_overrides": self.changed_material_looks().len(),
+            "frame": self.stats.frames,
+            "sim_tick": self.simulation.tick,
+            "random_seed": world.entities().seed(),
+            "fixed_tick_hz": self.config.tick_hz,
+            "sim_paused": self.is_paused(),
+            "time_sec": self.rewind_position().current_sec,
+            "drawn_camera": self.camera_of_last_picture().map_or(Json::Null, |camera| view_to_json(&camera)),
+            "camera": camera.map_or(Json::Null, |camera| self.camera_to_json(camera)),
+            "sequences": self.started_sequences_to_json(),
+            "tuning": tuning,
         }
     }
 
     fn camera_to_json(&self, camera: EntityId) -> Json {
         let mut entity = self.world.entity_to_json(camera, FieldFilter::Saved);
-        entity["Components"]
+        entity["components"]
             .members_mut()
             .retain(|name, _| CAMERA_COMPONENTS.contains(&name.as_str()));
         entity
@@ -73,9 +73,9 @@ impl Runtime {
         let sequences: Vec<_> = started
             .filter_map(|(player, run)| {
                 Some(json_object! {
-                    "Uuid": world.entities().uuid(player)?.to_string(),
-                    "TimeSec": run.time_sec,
-                    "Playing": run.playing,
+                    "uuid": world.entities().uuid(player)?.to_string(),
+                    "time_sec": run.time_sec,
+                    "playing": run.playing,
                 })
             })
             .collect();
@@ -85,16 +85,16 @@ impl Runtime {
 
 fn view_to_json(camera: &Camera) -> Json {
     let mut view = json_object! {
-        "Position": camera.world_origin.to_json(FieldFilter::All),
-        "Forward": camera.forward.to_json(FieldFilter::All),
-        "Up": camera.up.to_json(FieldFilter::All),
-        "Orthographic": matches!(camera.projection, Projection::Orthographic { .. }),
+        "position": camera.world_origin.to_json(FieldFilter::All),
+        "forward": camera.forward.to_json(FieldFilter::All),
+        "up": camera.up.to_json(FieldFilter::All),
+        "orthographic": matches!(camera.projection, Projection::Orthographic { .. }),
     };
     match camera.projection {
         Projection::Perspective { fov_y_radians } => {
-            view.set("FovYDeg", fov_y_radians.to_degrees());
+            view.set("fov_y_deg", fov_y_radians.to_degrees());
         }
-        Projection::Orthographic { height_m } => view.set("OrthographicHeightM", height_m),
+        Projection::Orthographic { height_m } => view.set("orthographic_height_m", height_m),
     }
     view
 }

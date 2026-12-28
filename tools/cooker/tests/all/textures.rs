@@ -85,16 +85,16 @@ fn files_that_differ_only_in_their_extension_have_each_its_own_sidecar() {
     let folder = ContentFolder::new();
     let image = folder.copy(STAR, "hero.png");
     let model = folder.copy("models/ual_mannequin/ual_mannequin.glb", "hero.glb");
-    folder.write("hero.png.cook.json", r#"{"UnrelatedChannels": true}"#);
+    folder.write("hero.png.cook.json", r#"{"unrelated_channels": true}"#);
 
     cook_image(&folder, &image, "engine://hero.png").unwrap();
     // A model refuses the image's sidecar, so this fails if it reads that file.
     folder.cook_model(&model, "engine://hero.glb");
     let manifest = folder.manifest();
-    let kind_of = |key: &str| manifest["Assets"][key].str_or("Kind", "").to_owned();
+    let kind_of = |key: &str| manifest["assets"][key].str_or("kind", "").to_owned();
     assert_eq!(kind_of("engine://hero.png"), "Texture");
     assert_eq!(kind_of("engine://hero.glb"), "Mesh");
-    assert!(manifest["Models"].contains("engine://hero.glb"));
+    assert!(manifest["models"].contains("engine://hero.glb"));
 }
 
 #[test]
@@ -111,8 +111,8 @@ fn a_compressed_cook_keeps_an_image_of_unrelated_channels_uncompressed_and_linea
         )
     };
 
-    let sidecar = folder.write("noise.png.cook.json", r#"{"UnrelatedChannel": true}"#);
-    let error = assert_fails(cook(), "UnrelatedChannel");
+    let sidecar = folder.write("noise.png.cook.json", r#"{"unrelated_channel": true}"#);
+    let error = assert_fails(cook(), "unrelated_channel");
     assert!(error.message.contains("noise.png.cook.json"));
 
     let misnamed = folder.path("noise.cook.json");
@@ -120,7 +120,7 @@ fn a_compressed_cook_keeps_an_image_of_unrelated_channels_uncompressed_and_linea
     assert_fails(cook(), "noise.cook.json");
     fs::remove_file(&misnamed).unwrap();
 
-    folder.write("noise.png.cook.json", r#"{"UnrelatedChannels": true}"#);
+    folder.write("noise.png.cook.json", r#"{"unrelated_channels": true}"#);
     cook().unwrap();
     let noise = folder.load::<Texture>("engine://noise");
     assert_eq!(noise.header.pixel_format, PixelFormat::Rgba8Unorm);

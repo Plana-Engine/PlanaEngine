@@ -167,10 +167,10 @@ fn the_ui_context_blocks_game_input_and_gives_ui_actions() {
 #[test]
 fn a_patched_menu_context_gives_its_actions() {
     let bindings = patched(
-        r#"{"Gamepad": {"RadialDeadzone": 0.18}, "Contexts": {"RpgMenu": {
-            "CameraLook": false,
-            "Actions": {"inventory": ["KeyI"], "choice_1": ["Digit1"], "quick_menu": ["Tab", "KeyM"]},
-            "Axes": {"zoom": {"PositiveKeys": ["Equals"], "NegativeKeys": ["Minus"]}}}}}"#,
+        r#"{"gamepad": {"radial_deadzone": 0.18}, "contexts": {"RpgMenu": {
+            "camera_look": false,
+            "actions": {"inventory": ["KeyI"], "choice_1": ["Digit1"], "quick_menu": ["Tab", "KeyM"]},
+            "axes": {"zoom": {"positive_keys": ["Equals"], "negative_keys": ["Minus"]}}}}}"#,
     );
     near(bindings.gamepad.radial_deadzone, 0.18);
     let frame = with_presses(holding(&[KeyCode::KeyI, KeyCode::Digit1, KeyCode::Equals]));
@@ -237,8 +237,8 @@ fn an_agent_plays_by_action_and_axis_name() {
     assert!(resolved.is_action_down(id("handbrake")));
     near(resolved.axis(id("throttle")), 0.4);
     let told = resolved.inspect();
-    assert_eq!(told["ActiveContext"].as_str(), Some("Vehicle"));
-    near(told["Axes"]["throttle"].as_f32().expect("a number"), 0.4);
+    assert_eq!(told["active_context"].as_str(), Some("Vehicle"));
+    near(told["axes"]["throttle"].as_f32().expect("a number"), 0.4);
 
     let unknown = bindings
         .press_action(id("Default"), id("teleport"), &mut frame)
@@ -253,9 +253,9 @@ fn an_agent_plays_by_action_and_axis_name() {
 #[test]
 fn an_axis_refuses_values_it_cannot_give() {
     let bindings = patched(
-        r#"{"Contexts": {"Walk": {"Axes": {
-            "zoom": {"PositiveKeys": ["Equals"]},
-            "turn": {"PositiveKeys": ["KeyD"], "NegativeKeys": ["KeyA"]}}}}}"#,
+        r#"{"contexts": {"Walk": {"axes": {
+            "zoom": {"positive_keys": ["Equals"]},
+            "turn": {"positive_keys": ["KeyD"], "negative_keys": ["KeyA"]}}}}}"#,
     );
     let mut frame = InputFrame::default();
     let mut push = |axis: &str, value| bindings.push_axis(id("Walk"), id(axis), value, &mut frame);
@@ -274,7 +274,7 @@ fn an_axis_refuses_values_it_cannot_give() {
 #[test]
 fn of_the_sources_of_an_axis_the_one_pushed_furthest_wins() {
     let bindings = patched(
-        r#"{"Contexts": {"Walk": {"Axes": {"turn": {"PositiveKeys": ["KeyD"], "Sources": ["MoveAxisX"]}}}}}"#,
+        r#"{"contexts": {"Walk": {"axes": {"turn": {"positive_keys": ["KeyD"], "sources": ["MoveAxisX"]}}}}}"#,
     );
     let mut frame = InputFrame {
         injected_move: Vec2::new(-0.2, 0.0),

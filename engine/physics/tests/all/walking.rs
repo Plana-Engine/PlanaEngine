@@ -452,8 +452,8 @@ fn a_character_pushes_another_ahead_and_walks_through_one_that_collides_with_non
 #[test]
 fn a_character_is_stopped_only_by_layers_that_list_characters() {
     let mut stage = Stage::new();
-    let layers = br#"{"Layers": {"blocks_characters": {"CollidesWith": ["character"]},
-        "ignores_characters": {"CollidesWith": ["default"]}}}"#;
+    let layers = br#"{"layers": {"blocks_characters": {"collides_with": ["character"]},
+        "ignores_characters": {"collides_with": ["default"]}}}"#;
     let layers = Json::parse(layers).unwrap();
     stage.world.patch_tuning("physics_layers", &layers).unwrap();
     stage.floor();

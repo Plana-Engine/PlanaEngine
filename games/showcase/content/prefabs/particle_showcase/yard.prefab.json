@@ -1,68 +1,68 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "yard",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "yard",
+  "entities": [
     {
-      "Name": "Yard",
-      "Components": {
+      "name": "Yard",
+      "components": {
         "Transform": {}
       }
     },
     {
-      "Name": "Ground",
-      "Components": {
+      "name": "Ground",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Yard"
+          "parent": "Yard"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/asphalt_ground/asphalt_ground.glb/mesh_ground"
+          "mesh_asset_path": "game://models/asphalt_ground/asphalt_ground.glb/mesh_ground"
         }
       }
     },
     {
-      "Name": "Barrier",
-      "Components": {
+      "name": "Barrier",
+      "components": {
         "ChildOf": {
-          "Parent": "Yard"
+          "parent": "Yard"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_barrier"
+          "mesh_asset_path": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_barrier"
         },
         "Transform": {
-          "Position": [-3.4, 0, -2.6],
-          "Rotation": [0, 12, 0]
+          "position": [-3.4, 0, -2.6],
+          "rotation": [0, 12, 0]
         }
       }
     },
     {
-      "Name": "Barrier_2",
-      "Components": {
+      "name": "Barrier_2",
+      "components": {
         "ChildOf": {
-          "Parent": "Yard"
+          "parent": "Yard"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_barrier"
+          "mesh_asset_path": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_barrier"
         },
         "Transform": {
-          "Position": [3.8, 0, -3.2],
-          "Rotation": [0, -14, 0]
+          "position": [3.8, 0, -3.2],
+          "rotation": [0, -14, 0]
         }
       }
     },
     {
-      "Name": "CoveredCar",
-      "Components": {
+      "name": "CoveredCar",
+      "components": {
         "ChildOf": {
-          "Parent": "Yard"
+          "parent": "Yard"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/covered_car/covered_car.glb/mesh_car"
+          "mesh_asset_path": "game://models/covered_car/covered_car.glb/mesh_car"
         },
         "Transform": {
-          "Position": [5.2956, 0, -6.5182],
-          "Rotation": [0, 35, 0]
+          "position": [5.2956, 0, -6.5182],
+          "rotation": [0, 35, 0]
         }
       }
     }

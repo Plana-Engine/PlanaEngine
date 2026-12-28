@@ -16,13 +16,13 @@ const SCREEN: &str = "game://ui/shown.ui.json";
 
 /// Colors by their names, and the styles made of them.
 fn styles() -> Json {
-    let panel = |color: &str| json_object! { "BackgroundColor": color };
-    let framed = |color: &str| json_object! { "BackgroundColor": color, "BorderColor": "frame" };
+    let panel = |color: &str| json_object! { "background_color": color };
+    let framed = |color: &str| json_object! { "background_color": color, "border_color": "frame" };
     let text = |size_pixels: u32, color: &str| {
-        json_object! { "SizePixels": size_pixels, "Color": color }
+        json_object! { "size_pixels": size_pixels, "color": color }
     };
     json_object! {
-        "Palette": json_object! {
+        "palette": json_object! {
             "night": vec![0.05, 0.06, 0.08, 1.0], "dusk": vec![0.08, 0.09, 0.12, 1.0],
             "violet": vec![0.12, 0.1, 0.2, 1.0], "white": vec![1.0, 1.0, 1.0, 1.0],
             "light_green": vec![0.4, 0.95, 0.5, 1.0], "sand": vec![0.95, 0.85, 0.4, 1.0],
@@ -31,21 +31,21 @@ fn styles() -> Json {
             "frame": vec![0.9, 0.9, 1.0, 1.0], "pure_red": vec![1.0, 0.0, 0.0, 1.0],
             "pure_green": vec![0.0, 1.0, 0.0, 1.0], "pure_blue": vec![0.0, 0.0, 1.0, 1.0],
         },
-        "PanelStyles": json_object! {
+        "panel_styles": json_object! {
             "night": panel("night"), "dusk": panel("dusk"), "brick": panel("brick"), "leaf": panel("leaf"),
             "gold": panel("gold"), "card": framed("blue"),
             "pure_red": panel("pure_red"), "pure_blue": panel("pure_blue"),
-            "fade": json_object! { "BackgroundColor": "pure_red", "BackgroundEndColor": "pure_green" },
+            "fade": json_object! { "background_color": "pure_red", "background_end_color": "pure_green" },
             "sliced": json_object! {
-                "BackgroundColor": "violet", "Image": "game://ui/frame.png",
-                "SlicePixels": vec![24.0, 24.0, 24.0, 24.0],
+                "background_color": "violet", "image": "game://ui/frame.png",
+                "slice_pixels": vec![24.0, 24.0, 24.0, 24.0],
             },
         },
-        "TextStyles": json_object! {
+        "text_styles": json_object! {
             "title": text(120, "white"), "health": text(72, "light_green"), "story": text(80, "sand"),
             "card": text(80, "white"),
             "outlined": json_object! {
-                "SizePixels": 400, "Color": "pure_red", "OutlineColor": "pure_green", "OutlinePixels": 40,
+                "size_pixels": 400, "color": "pure_red", "outline_color": "pure_green", "outline_pixels": 40,
             },
         },
     }
@@ -79,22 +79,22 @@ fn open(size: (u32, u32)) -> Option<Play> {
 
 /// A node that fills the screen in this style, and the nodes in it. Of these each names its parent, or lies in the root.
 fn show(play: &mut Play, style: &str, root: Json, nodes: Vec<(&str, &str, Json)>) -> Picture {
-    let fills = json_object! { "Width": "100%", "Height": "100%" };
+    let fills = json_object! { "width": "100%", "height": "100%" };
     let mut node = fills;
     for (key, value) in root.members() {
         node.set(key, value.clone());
     }
-    let panel = json_object! { "Style": style };
+    let panel = json_object! { "style": style };
     let root = json_object! {
-        "Name": "root", "Components": json_object! { "Node": node, "Panel": panel },
+        "name": "root", "components": json_object! { "Node": node, "Panel": panel },
     };
     let mut entities = vec![root];
     for (name, parent, mut components) in nodes {
-        components.set("ChildOf", json_object! { "Parent": parent });
-        entities.push(json_object! { "Name": name, "Components": components });
+        components.set("ChildOf", json_object! { "parent": parent });
+        entities.push(json_object! { "name": name, "components": components });
     }
     let screen = json_object! {
-        "SchemaVersion": 5, "Screen": "shown", "Entities": Json::from(entities),
+        "schema_version": 5, "screen": "shown", "entities": Json::from(entities),
     };
     play.disk
         .write("game/ui/shown.ui.json", screen.to_compact_text());
@@ -122,14 +122,14 @@ fn text_of_two_scripts_is_wrapped_and_aligned() {
         json_object! {
             "Node": Json::object(),
             "Text": json_object! {
-                "Key": key, "Style": style, "Args": json_object! { "hp": 87, "max": 100 },
+                "key": key, "style": style, "args": json_object! { "hp": 87, "max": 100 },
             },
-            "TextLayout": json_object! { "Justify": justify },
+            "TextLayout": json_object! { "justify": justify },
         }
     };
     let root = parse(
-        r#"{"FlexDirection": "Column", "RowGap": "32px", "Padding.Left": "64px", "Padding.Right": "64px",
-            "Padding.Top": "64px", "Padding.Bottom": "64px"}"#,
+        r#"{"flex_direction": "Column", "row_gap": "32px", "padding.left": "64px", "padding.right": "64px",
+            "padding.top": "64px", "padding.bottom": "64px"}"#,
     );
     let nodes = vec![
         ("title", "root", text("hud.title", "title", "Center")),
@@ -193,15 +193,15 @@ fn images_are_cut_into_nine_slices_and_a_scrolled_list_is_cut_off_at_its_box() {
     let framed = |width: u32, height: u32| {
         json_object! {
             "Node": json_object! {
-                "Width": format!("{width}px"), "Height": format!("{height}px"), "FlexShrinkFactor": 0.0,
+                "width": format!("{width}px"), "height": format!("{height}px"), "flex_shrink_factor": 0.0,
             },
-            "Panel": json_object! { "Style": "sliced" },
+            "Panel": json_object! { "style": "sliced" },
         }
     };
     let list = parse(
-        r#"{"Node": {"Width": "480px", "Height": "720px", "FlexDirection": "Column", "OverflowY": "Scroll",
-                     "FlexShrinkFactor": 0.0},
-            "ScrollPosition": {"OffsetPixels": [0.0, 90.0]}}"#,
+        r#"{"Node": {"width": "480px", "height": "720px", "flex_direction": "Column", "overflow_y": "Scroll",
+                     "flex_shrink_factor": 0.0},
+            "ScrollPosition": {"offset_pixels": [0.0, 90.0]}}"#,
     );
     let names: Vec<_> = (0..12)
         .map(|row| (format!("row_{row}"), format!("icon_{row}")))
@@ -214,20 +214,20 @@ fn images_are_cut_into_nine_slices_and_a_scrolled_list_is_cut_off_at_its_box() {
     ];
     for (index, (row, icon)) in names.iter().enumerate() {
         let node = parse(
-            r#"{"Height": "120px", "FlexShrinkFactor": 0.0, "Padding.Left": "12px", "Padding.Right": "12px",
-                "Padding.Top": "12px", "Padding.Bottom": "12px"}"#,
+            r#"{"height": "120px", "flex_shrink_factor": 0.0, "padding.left": "12px", "padding.right": "12px",
+                "padding.top": "12px", "padding.bottom": "12px"}"#,
         );
-        let panel = json_object! { "Style": ["brick", "leaf"][index % 2] };
+        let panel = json_object! { "style": ["brick", "leaf"][index % 2] };
         nodes.push((row, "list", json_object! { "Node": node, "Panel": panel }));
         let image = json_object! {
-            "Node": json_object! { "Width": "96px" },
-            "ImageNode": json_object! { "Image": "game://ui/icon.png" },
+            "Node": json_object! { "width": "96px" },
+            "ImageNode": json_object! { "image": "game://ui/icon.png" },
         };
         nodes.push((icon, row, image));
     }
     let root = parse(
-        r#"{"ColumnGap": "80px", "AlignItems": "FlexStart", "Padding.Left": "80px", "Padding.Right": "80px",
-            "Padding.Top": "80px", "Padding.Bottom": "80px"}"#,
+        r#"{"column_gap": "80px", "align_items": "FlexStart", "padding.left": "80px", "padding.right": "80px",
+            "padding.top": "80px", "padding.bottom": "80px"}"#,
     );
     let picture = show(&mut play, "night", root, nodes);
     assert_looks_like(&picture, "ui_image_slices.png");
@@ -240,17 +240,17 @@ fn a_node_fades_and_turns_with_all_that_lies_in_it() {
     };
     let faded = |opacity: f32| {
         json_object! {
-            "Node": json_object! { "Width": "240px", "Height": "240px", "FlexShrinkFactor": 0.0 },
-            "Panel": json_object! { "Style": "gold" },
-            "UiOpacity": json_object! { "Value": opacity },
+            "Node": json_object! { "width": "240px", "height": "240px", "flex_shrink_factor": 0.0 },
+            "Panel": json_object! { "style": "gold" },
+            "UiOpacity": json_object! { "value": opacity },
         }
     };
     let card = parse(
-        r#"{"Node": {"Width": "560px", "Height": "320px", "FlexShrinkFactor": 0.0, "BorderPixels": 12.0,
-                     "BorderRadiusPixels": [48.0, 48.0, 48.0, 48.0], "Padding.Left": "40px", "Padding.Right": "40px",
-                     "Padding.Top": "40px", "Padding.Bottom": "40px"},
-            "Panel": {"Style": "card"},
-            "UiTransform": {"Scale": [1.25, 1.25], "Rotation": 20.0}}"#,
+        r#"{"Node": {"width": "560px", "height": "320px", "flex_shrink_factor": 0.0, "border_pixels": 12.0,
+                     "border_radius_pixels": [48.0, 48.0, 48.0, 48.0], "padding.left": "40px", "padding.right": "40px",
+                     "padding.top": "40px", "padding.bottom": "40px"},
+            "Panel": {"style": "card"},
+            "UiTransform": {"scale": [1.25, 1.25], "rotation": 20.0}}"#,
     );
     let nodes = vec![
         ("gone", "root", faded(0.0)),
@@ -260,12 +260,12 @@ fn a_node_fades_and_turns_with_all_that_lies_in_it() {
         (
             "title",
             "card",
-            parse(r#"{"Node": {}, "Text": {"Key": "card.title", "Style": "card"}}"#),
+            parse(r#"{"Node": {}, "Text": {"key": "card.title", "style": "card"}}"#),
         ),
     ];
     let root = parse(
-        r#"{"ColumnGap": "80px", "AlignItems": "Center", "Padding.Left": "120px", "Padding.Right": "120px",
-            "Padding.Top": "120px", "Padding.Bottom": "120px"}"#,
+        r#"{"column_gap": "80px", "align_items": "Center", "padding.left": "120px", "padding.right": "120px",
+            "padding.top": "120px", "padding.bottom": "120px"}"#,
     );
     let picture = show(&mut play, "night", root, nodes);
     assert_looks_like(&picture, "ui_transform_fade.png");
@@ -278,27 +278,27 @@ fn a_fill_fades_a_gauge_sweeps_like_a_clock_and_letters_get_an_outline() {
     };
     let at = |left: u32, components: &str| {
         let node = json_object! {
-            "PositionType": "Absolute", "Left": format!("{left}px"), "Top": "400px", "Width": "400px",
-            "Height": "400px",
+            "position_type": "Absolute", "left": format!("{left}px"), "top": "400px", "width": "400px",
+            "height": "400px",
         };
         let mut components = parse(components);
         components.set("Node", node);
         components
     };
     let nodes = vec![
-        ("fade", "root", at(0, r#"{"Panel": {"Style": "fade"}}"#)),
+        ("fade", "root", at(0, r#"{"Panel": {"style": "fade"}}"#)),
         (
             "gauge",
             "root",
             at(
                 640,
-                r#"{"Panel": {"Style": "pure_red"}, "UiRadialFill": {"Fraction": 0.25}}"#,
+                r#"{"Panel": {"style": "pure_red"}, "UiRadialFill": {"fraction": 0.25}}"#,
             ),
         ),
         (
             "bar",
             "root",
-            at(1280, r#"{"Text": {"Key": "bar", "Style": "outlined"}}"#),
+            at(1280, r#"{"Text": {"key": "bar", "style": "outlined"}}"#),
         ),
     ];
     let picture = show(&mut play, "pure_blue", Json::object(), nodes);

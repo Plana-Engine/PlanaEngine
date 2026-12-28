@@ -57,15 +57,15 @@ fn the_report_says_when_a_scene_needs_another_game() {
     ] {
         let mut scene = file(i64::from(SCHEMA_VERSION), Vec::new());
         if let Some(game) = needed {
-            scene.set("RequiredGameModule", game);
+            scene.set("required_game_module", game);
         }
         let path = "game://scenes/needy.scene.json";
         write_text(&play, path, &scene.to_canonical_text());
         play.load_scene(path).unwrap();
         assert_eq!(play.world.required_game_module.as_deref(), needed);
         let game = play.inspect_part("game").unwrap();
-        assert_eq!(game["SceneRequired"].as_str(), needed);
-        assert_eq!(game["SceneMismatch"].as_bool(), Some(is_missing));
+        assert_eq!(game["scene_required"].as_str(), needed);
+        assert_eq!(game["scene_mismatch"].as_bool(), Some(is_missing));
     }
 }
 
@@ -83,7 +83,7 @@ fn an_engine_does_not_start_without_its_first_scene() {
 fn a_tuning_file_with_a_mistake_is_named() {
     let disk = Disk::new();
     let file = json_object! {
-        "SchemaVersion": 1, "Values": json_object! { "NoSuch": 1 },
+        "schema_version": 1, "values": json_object! { "no_such": 1 },
     };
     write(&disk.game(), "tuning/hero.json", &file);
     let mut config = disk.config();
@@ -99,20 +99,20 @@ fn a_tuning_file_with_a_mistake_is_named() {
 #[test]
 fn a_game_has_tuning_files_of_its_own() {
     let disk = Disk::new();
-    let tuning = |values: Json| json_object! { "SchemaVersion": 1, "Values": values };
-    let hero = tuning(json_object! { "SpeedMps": 5.0 });
+    let tuning = |values: Json| json_object! { "schema_version": 1, "values": values };
+    let hero = tuning(json_object! { "speed_mps": 5.0 });
     write(&disk.game(), "tuning/hero.json", &hero);
-    let render = tuning(json_object! { "MaxDecals": 7 });
+    let render = tuning(json_object! { "max_decals": 7 });
     write(&disk.game(), "tuning/render.json", &render);
     let rotate = json_object! { "rotate": Json::from(vec![Json::from("KeyX")]) };
-    let contexts = json_object! { "Default": json_object! { "Actions": rotate } };
-    let bindings = tuning(json_object! { "Contexts": contexts });
+    let contexts = json_object! { "Default": json_object! { "actions": rotate } };
+    let bindings = tuning(json_object! { "contexts": contexts });
     write(&disk.game(), "tuning/input_bindings.json", &bindings);
 
     let mut play = Play::on(disk, |_| {});
     assert_eq!(play.speed(), 5.0);
     let render = play.world.tuning_to_json("render", FieldFilter::Saved);
-    assert_eq!(render["MaxDecals"].as_i64(), Some(7));
+    assert_eq!(render["max_decals"].as_i64(), Some(7));
     // A context of the game replaces the engine's of the same name and leaves the others.
     let bindings = play.world.tuning::<InputBindingsParams>();
     let default = &bindings.contexts[&StringId::new("Default")];
@@ -121,7 +121,7 @@ fn a_game_has_tuning_files_of_its_own() {
     assert!(bindings.contexts.contains_key(&UI_INPUT_CONTEXT));
 
     play.set_speed(7.0);
-    let too_fast = json_object! { "SpeedMps": 1000.0 };
+    let too_fast = json_object! { "speed_mps": 1000.0 };
     play.patch_tuning("hero", &too_fast).expect_err("too fast");
     assert_eq!(play.speed(), 7.0);
 }

@@ -1,36 +1,36 @@
 {
-  "SchemaVersion": 1,
-  "Emitters": [
+  "schema_version": 1,
+  "emitters": [
     {
-      "Name": "halo",
-      "MaxParticles": 8,
-      "MovesWithEffect": true,
-      "Init": [
+      "name": "halo",
+      "max_particles": 8,
+      "moves_with_effect": true,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": 0.05
+          "type": "Lifetime",
+          "sec": 0.05
         },
         {
-          "Type": "Size",
-          "M": 4.6
+          "type": "Size",
+          "m": 4.6
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 30,
-        "SortPriority": 0,
-        "Texture": "game://particles/textures/magic_showcase/glow.png"
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 30,
+        "sort_priority": 0,
+        "texture": "game://particles/textures/magic_showcase/glow.png"
       },
-      "Spawn": {
-        "DelaySec": 0.06,
-        "RatePerSec": 60
+      "spawn": {
+        "delay_sec": 0.06,
+        "rate_per_sec": 60
       },
-      "Update": [
+      "update": [
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.13, 0.28, 1, 0.45]
@@ -45,42 +45,42 @@
       ]
     },
     {
-      "Name": "corona",
-      "MaxParticles": 8,
-      "MovesWithEffect": true,
-      "Init": [
+      "name": "corona",
+      "max_particles": 8,
+      "moves_with_effect": true,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": 0.06
+          "type": "Lifetime",
+          "sec": 0.06
         },
         {
-          "Type": "Size",
-          "M": 2.1
+          "type": "Size",
+          "m": 2.1
         },
         {
-          "Type": "Rotation",
-          "SpeedDegPerSec": 0,
-          "AngleDeg": {
-            "Random": [0, 360]
+          "type": "Rotation",
+          "speed_deg_per_sec": 0,
+          "angle_deg": {
+            "random": [0, 360]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 95,
-        "SortPriority": 3,
-        "Texture": "game://particles/textures/magic_showcase/burst_rays.png"
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 95,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/burst_rays.png"
       },
-      "Spawn": {
-        "DelaySec": 0.05,
-        "RatePerSec": 60
+      "spawn": {
+        "delay_sec": 0.05,
+        "rate_per_sec": 60
       },
-      "Update": [
+      "update": [
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.38, 0.72, 1, 0.5]
@@ -95,34 +95,34 @@
       ]
     },
     {
-      "Name": "head",
-      "MaxParticles": 8,
-      "MovesWithEffect": true,
-      "Init": [
+      "name": "head",
+      "max_particles": 8,
+      "moves_with_effect": true,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": 0.045
+          "type": "Lifetime",
+          "sec": 0.045
         },
         {
-          "Type": "Size",
-          "M": 1.55
+          "type": "Size",
+          "m": 1.55
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 210,
-        "SortPriority": 4,
-        "Texture": "game://particles/textures/magic_showcase/glow.png"
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 210,
+        "sort_priority": 4,
+        "texture": "game://particles/textures/magic_showcase/glow.png"
       },
-      "Spawn": {
-        "RatePerSec": 60
+      "spawn": {
+        "rate_per_sec": 60
       },
-      "Update": [
+      "update": [
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.85, 0.93, 1, 0.6]
@@ -137,50 +137,50 @@
       ]
     },
     {
-      "Name": "trail",
-      "MaxParticles": 150,
-      "Init": [
+      "name": "trail",
+      "max_particles": 150,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": 0.4
+          "type": "Lifetime",
+          "sec": 0.4
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.55, 1.05]
+          "type": "Size",
+          "m": {
+            "random": [0.55, 1.05]
           }
         },
         {
-          "Type": "Color",
-          "Color": {
-            "Random": [
+          "type": "Color",
+          "color": {
+            "random": [
               [1, 1, 1, 0.7],
               [1, 1, 1, 1.2]
             ]
           }
         }
       ],
-      "Render": {
-        "Type": "Ribbon",
-        "BlendMode": "Additive",
-        "EmissiveNits": 105,
-        "SortPriority": 2,
-        "Texture": "game://particles/textures/magic_showcase/bolt_filament.png"
+      "render": {
+        "type": "Ribbon",
+        "blend_mode": "Additive",
+        "emissive_nits": 105,
+        "sort_priority": 2,
+        "texture": "game://particles/textures/magic_showcase/bolt_filament.png"
       },
-      "Spawn": {
-        "DelaySec": 0.05,
-        "RatePerSec": 120
+      "spawn": {
+        "delay_sec": 0.05,
+        "rate_per_sec": 120
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Turbulence",
-          "ScaleM": 1.1,
-          "StrengthMps2": 9.0
+          "type": "Turbulence",
+          "scale_m": 1.1,
+          "strength_mps2": 9.0
         },
         {
-          "Type": "SizeOverLife",
-          "Scale": {
-            "OverLife": [
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
               [0, 2.5],
               [0.05, 2.1],
               [0.14, 1.15],
@@ -192,9 +192,9 @@
           }
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.85, 0.93, 1, 1]
@@ -217,41 +217,41 @@
       ]
     },
     {
-      "Name": "sheath",
-      "MaxParticles": 150,
-      "Init": [
+      "name": "sheath",
+      "max_particles": 150,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": 0.26
+          "type": "Lifetime",
+          "sec": 0.26
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.7, 1.9]
+          "type": "Size",
+          "m": {
+            "random": [0.7, 1.9]
           }
         }
       ],
-      "Render": {
-        "Type": "Ribbon",
-        "BlendMode": "Additive",
-        "EmissiveNits": 9,
-        "SortPriority": 1,
-        "Texture": "game://particles/textures/magic_showcase/trail.png"
+      "render": {
+        "type": "Ribbon",
+        "blend_mode": "Additive",
+        "emissive_nits": 9,
+        "sort_priority": 1,
+        "texture": "game://particles/textures/magic_showcase/trail.png"
       },
-      "Spawn": {
-        "DelaySec": 0.1,
-        "RatePerSec": 120
+      "spawn": {
+        "delay_sec": 0.1,
+        "rate_per_sec": 120
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Turbulence",
-          "ScaleM": 1.1,
-          "StrengthMps2": 9.0
+          "type": "Turbulence",
+          "scale_m": 1.1,
+          "strength_mps2": 9.0
         },
         {
-          "Type": "SizeOverLife",
-          "Scale": {
-            "OverLife": [
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
               [0, 1.7],
               [0.25, 1.0],
               [1, 0.1]
@@ -259,9 +259,9 @@
           }
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.38, 0.72, 1, 0.9]
@@ -280,53 +280,53 @@
       ]
     },
     {
-      "Name": "lashes",
-      "MaxParticles": 70,
-      "Init": [
+      "name": "lashes",
+      "max_particles": 70,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [0.1, 0.24]
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.1, 0.24]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.12
+          "type": "SpawnSphere",
+          "radius_m": 0.12
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 180,
-          "SpeedMps": {
-            "Random": [2.5, 7]
+          "type": "ConeVelocity",
+          "half_angle_deg": 180,
+          "speed_mps": {
+            "random": [2.5, 7]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.05, 0.11]
+          "type": "Size",
+          "m": {
+            "random": [0.05, 0.11]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 210,
-        "SortPriority": 3,
-        "Texture": "game://particles/textures/magic_showcase/glow.png",
-        "VelocityStretchSec": 0.07
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 210,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/glow.png",
+        "velocity_stretch_sec": 0.07
       },
-      "Spawn": {
-        "RatePerSec": 150
+      "spawn": {
+        "rate_per_sec": 150
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Drag",
-          "PerSec": 5
+          "type": "Drag",
+          "per_sec": 5
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.85, 0.93, 1, 1]
@@ -345,53 +345,53 @@
       ]
     },
     {
-      "Name": "sparks_fast",
-      "MaxParticles": 150,
-      "Init": [
+      "name": "sparks_fast",
+      "max_particles": 150,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [0.12, 0.35]
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.12, 0.35]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.1
+          "type": "SpawnSphere",
+          "radius_m": 0.1
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 180,
-          "SpeedMps": {
-            "Random": [2, 9]
+          "type": "ConeVelocity",
+          "half_angle_deg": 180,
+          "speed_mps": {
+            "random": [2, 9]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.02, 0.05]
+          "type": "Size",
+          "m": {
+            "random": [0.02, 0.05]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 300,
-        "SortPriority": 2,
-        "Texture": "game://particles/textures/magic_showcase/glow.png",
-        "VelocityStretchSec": 0.05
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 300,
+        "sort_priority": 2,
+        "texture": "game://particles/textures/magic_showcase/glow.png",
+        "velocity_stretch_sec": 0.05
       },
-      "Spawn": {
-        "RatePerSec": 170
+      "spawn": {
+        "rate_per_sec": 170
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Drag",
-          "PerSec": 4
+          "type": "Drag",
+          "per_sec": 4
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.85, 0.93, 1, 1]
@@ -410,62 +410,62 @@
       ]
     },
     {
-      "Name": "sparks_slow",
-      "MaxParticles": 220,
-      "Init": [
+      "name": "sparks_slow",
+      "max_particles": 220,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [0.4, 1.4]
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.4, 1.4]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.14
+          "type": "SpawnSphere",
+          "radius_m": 0.14
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 180,
-          "SpeedMps": {
-            "Random": [0.2, 2.4]
+          "type": "ConeVelocity",
+          "half_angle_deg": 180,
+          "speed_mps": {
+            "random": [0.2, 2.4]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.012, 0.034]
+          "type": "Size",
+          "m": {
+            "random": [0.012, 0.034]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 260,
-        "SortPriority": 2,
-        "Texture": "game://particles/textures/magic_showcase/glow.png",
-        "VelocityStretchSec": 0.05
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 260,
+        "sort_priority": 2,
+        "texture": "game://particles/textures/magic_showcase/glow.png",
+        "velocity_stretch_sec": 0.05
       },
-      "Spawn": {
-        "RatePerSec": 130
+      "spawn": {
+        "rate_per_sec": 130
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Acceleration",
-          "Mps2": [0, -2.2, 0]
+          "type": "Acceleration",
+          "mps2": [0, -2.2, 0]
         },
         {
-          "Type": "Drag",
-          "PerSec": 1.4
+          "type": "Drag",
+          "per_sec": 1.4
         },
         {
-          "Type": "Turbulence",
-          "ScaleM": 0.8,
-          "StrengthMps2": 4
+          "type": "Turbulence",
+          "scale_m": 0.8,
+          "strength_mps2": 4
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.85, 0.93, 1, 1]
@@ -484,55 +484,55 @@
       ]
     },
     {
-      "Name": "forks",
-      "MaxParticles": 40,
-      "Init": [
+      "name": "forks",
+      "max_particles": 40,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [0.05, 0.12]
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.05, 0.12]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.35
+          "type": "SpawnSphere",
+          "radius_m": 0.35
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.7, 2.0]
+          "type": "Size",
+          "m": {
+            "random": [0.7, 2.0]
           }
         },
         {
-          "Type": "Rotation",
-          "SpeedDegPerSec": 0,
-          "AngleDeg": {
-            "Random": [0, 360]
+          "type": "Rotation",
+          "speed_deg_per_sec": 0,
+          "angle_deg": {
+            "random": [0, 360]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 120,
-        "SortPriority": 3,
-        "Texture": "game://particles/textures/magic_showcase/arcs_4x4.png",
-        "Flipbook": {
-          "Columns": 4,
-          "FramesPerSec": 0.01,
-          "RandomStartFrame": true,
-          "Rows": 4
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 120,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/arcs_4x4.png",
+        "flipbook": {
+          "columns": 4,
+          "frames_per_sec": 0.01,
+          "random_start_frame": true,
+          "rows": 4
         }
       },
-      "Spawn": {
-        "DelaySec": 0.05,
-        "RatePerSec": 75
+      "spawn": {
+        "delay_sec": 0.05,
+        "rate_per_sec": 75
       },
-      "Update": [
+      "update": [
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.85, 0.93, 1, 1]
@@ -551,49 +551,49 @@
       ]
     },
     {
-      "Name": "lance",
-      "MaxParticles": 50,
-      "Init": [
+      "name": "lance",
+      "max_particles": 50,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [0.035, 0.06]
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.035, 0.06]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.07
+          "type": "SpawnSphere",
+          "radius_m": 0.07
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 5,
-          "SpeedMps": {
-            "Random": [16, 44]
+          "type": "ConeVelocity",
+          "half_angle_deg": 5,
+          "speed_mps": {
+            "random": [16, 44]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.07, 0.24]
+          "type": "Size",
+          "m": {
+            "random": [0.07, 0.24]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 300,
-        "SortPriority": 5,
-        "Texture": "game://particles/textures/magic_showcase/glow.png",
-        "VelocityStretchSec": 0.05
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 300,
+        "sort_priority": 5,
+        "texture": "game://particles/textures/magic_showcase/glow.png",
+        "velocity_stretch_sec": 0.05
       },
-      "Spawn": {
-        "RatePerSec": 420
+      "spawn": {
+        "rate_per_sec": 420
       },
-      "Update": [
+      "update": [
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.85, 0.93, 1, 1]
@@ -608,53 +608,53 @@
       ]
     },
     {
-      "Name": "barbs",
-      "MaxParticles": 40,
-      "Init": [
+      "name": "barbs",
+      "max_particles": 40,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [0.05, 0.11]
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.05, 0.11]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.1
+          "type": "SpawnSphere",
+          "radius_m": 0.1
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 38,
-          "SpeedMps": {
-            "Random": [8, 30]
+          "type": "ConeVelocity",
+          "half_angle_deg": 38,
+          "speed_mps": {
+            "random": [8, 30]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.03, 0.09]
+          "type": "Size",
+          "m": {
+            "random": [0.03, 0.09]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 330,
-        "SortPriority": 4,
-        "Texture": "game://particles/textures/magic_showcase/glow.png",
-        "VelocityStretchSec": 0.055
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 330,
+        "sort_priority": 4,
+        "texture": "game://particles/textures/magic_showcase/glow.png",
+        "velocity_stretch_sec": 0.055
       },
-      "Spawn": {
-        "RatePerSec": 300
+      "spawn": {
+        "rate_per_sec": 300
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Drag",
-          "PerSec": 6
+          "type": "Drag",
+          "per_sec": 6
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.85, 0.93, 1, 1]
@@ -673,53 +673,53 @@
       ]
     },
     {
-      "Name": "bits",
-      "MaxParticles": 120,
-      "Init": [
+      "name": "bits",
+      "max_particles": 120,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [0.12, 0.45]
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.12, 0.45]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.28
+          "type": "SpawnSphere",
+          "radius_m": 0.28
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 180,
-          "SpeedMps": {
-            "Random": [0.3, 2.5]
+          "type": "ConeVelocity",
+          "half_angle_deg": 180,
+          "speed_mps": {
+            "random": [0.3, 2.5]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.05, 0.16]
+          "type": "Size",
+          "m": {
+            "random": [0.05, 0.16]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 90,
-        "SortPriority": 2,
-        "Texture": "game://particles/textures/magic_showcase/glow.png",
-        "VelocityStretchSec": 0.1
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 90,
+        "sort_priority": 2,
+        "texture": "game://particles/textures/magic_showcase/glow.png",
+        "velocity_stretch_sec": 0.1
       },
-      "Spawn": {
-        "RatePerSec": 110
+      "spawn": {
+        "rate_per_sec": 110
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Drag",
-          "PerSec": 3
+          "type": "Drag",
+          "per_sec": 3
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.85, 0.93, 1, 1]
@@ -738,73 +738,73 @@
       ]
     },
     {
-      "Name": "plume",
-      "MaxParticles": 60,
-      "Init": [
+      "name": "plume",
+      "max_particles": 60,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [0.09, 0.2]
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.09, 0.2]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.14
+          "type": "SpawnSphere",
+          "radius_m": 0.14
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 180,
-          "SpeedMps": {
-            "Random": [0.5, 3]
+          "type": "ConeVelocity",
+          "half_angle_deg": 180,
+          "speed_mps": {
+            "random": [0.5, 3]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.8, 1.7]
+          "type": "Size",
+          "m": {
+            "random": [0.8, 1.7]
           }
         },
         {
-          "Type": "Rotation",
-          "AngleDeg": {
-            "Random": [0, 360]
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
           },
-          "SpeedDegPerSec": {
-            "Random": [-120, 120]
+          "speed_deg_per_sec": {
+            "random": [-120, 120]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 52,
-        "SortPriority": 3,
-        "Texture": "game://particles/textures/magic_showcase/wisp_8x8.png",
-        "Flipbook": {
-          "Columns": 8,
-          "FramesPerSec": 30,
-          "RandomStartFrame": true,
-          "Rows": 8
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 52,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/wisp_8x8.png",
+        "flipbook": {
+          "columns": 8,
+          "frames_per_sec": 30,
+          "random_start_frame": true,
+          "rows": 8
         }
       },
-      "Spawn": {
-        "DelaySec": 0.07,
-        "RatePerSec": 230
+      "spawn": {
+        "delay_sec": 0.07,
+        "rate_per_sec": 230
       },
-      "Update": [
+      "update": [
         {
-          "Type": "SizeOverLife",
-          "Scale": {
-            "OverLife": [
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
               [0, 1.1],
               [1, 0.35]
             ]
           }
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.85, 0.93, 1, 0.9]
@@ -823,45 +823,45 @@
       ]
     },
     {
-      "Name": "scar",
-      "MaxParticles": 190,
-      "Init": [
+      "name": "scar",
+      "max_particles": 190,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": 1.25
+          "type": "Lifetime",
+          "sec": 1.25
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.06, 0.16]
+          "type": "Size",
+          "m": {
+            "random": [0.06, 0.16]
           }
         }
       ],
-      "Render": {
-        "Type": "Ribbon",
-        "BlendMode": "Additive",
-        "EmissiveNits": 26,
-        "SortPriority": 1,
-        "Texture": "game://particles/textures/magic_showcase/trail.png"
+      "render": {
+        "type": "Ribbon",
+        "blend_mode": "Additive",
+        "emissive_nits": 26,
+        "sort_priority": 1,
+        "texture": "game://particles/textures/magic_showcase/trail.png"
       },
-      "Spawn": {
-        "DelaySec": 0.05,
-        "RatePerSec": 120
+      "spawn": {
+        "delay_sec": 0.05,
+        "rate_per_sec": 120
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Drag",
-          "PerSec": 1.2
+          "type": "Drag",
+          "per_sec": 1.2
         },
         {
-          "Type": "Turbulence",
-          "ScaleM": 0.55,
-          "StrengthMps2": 16
+          "type": "Turbulence",
+          "scale_m": 0.55,
+          "strength_mps2": 16
         },
         {
-          "Type": "SizeOverLife",
-          "Scale": {
-            "OverLife": [
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
               [0, 0.4],
               [0.3, 1],
               [1, 0.5]
@@ -869,9 +869,9 @@
           }
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.38, 0.72, 1, 0]
@@ -894,77 +894,77 @@
       ]
     },
     {
-      "Name": "ion",
-      "MaxParticles": 420,
-      "Init": [
+      "name": "ion",
+      "max_particles": 420,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [0.7, 1.45]
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.7, 1.45]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.14
+          "type": "SpawnSphere",
+          "radius_m": 0.14
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 180,
-          "SpeedMps": {
-            "Random": [0.2, 1.2]
+          "type": "ConeVelocity",
+          "half_angle_deg": 180,
+          "speed_mps": {
+            "random": [0.2, 1.2]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.3, 0.62]
+          "type": "Size",
+          "m": {
+            "random": [0.3, 0.62]
           }
         },
         {
-          "Type": "Rotation",
-          "AngleDeg": {
-            "Random": [-24, 24]
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [-24, 24]
           },
-          "SpeedDegPerSec": {
-            "Random": [-20, 20]
+          "speed_deg_per_sec": {
+            "random": [-20, 20]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 46,
-        "SortPriority": 0,
-        "Texture": "game://particles/textures/magic_showcase/dust_8x8.png",
-        "Flipbook": {
-          "Columns": 8,
-          "FramesPerSec": 20,
-          "RandomStartFrame": true,
-          "Rows": 8
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 46,
+        "sort_priority": 0,
+        "texture": "game://particles/textures/magic_showcase/dust_8x8.png",
+        "flipbook": {
+          "columns": 8,
+          "frames_per_sec": 20,
+          "random_start_frame": true,
+          "rows": 8
         }
       },
-      "Spawn": {
-        "DelaySec": 0.13,
-        "RatePerSec": 260
+      "spawn": {
+        "delay_sec": 0.13,
+        "rate_per_sec": 260
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Acceleration",
-          "Mps2": [0, 0.4, 0]
+          "type": "Acceleration",
+          "mps2": [0, 0.4, 0]
         },
         {
-          "Type": "Drag",
-          "PerSec": 2.0
+          "type": "Drag",
+          "per_sec": 2.0
         },
         {
-          "Type": "Turbulence",
-          "ScaleM": 0.9,
-          "StrengthMps2": 5
+          "type": "Turbulence",
+          "scale_m": 0.9,
+          "strength_mps2": 5
         },
         {
-          "Type": "SizeOverLife",
-          "Scale": {
-            "OverLife": [
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
               [0, 0.6],
               [0.3, 1.5],
               [1, 3.0]
@@ -972,9 +972,9 @@
           }
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.38, 0.72, 1, 0]
@@ -997,57 +997,57 @@
       ]
     },
     {
-      "Name": "drips",
-      "MaxParticles": 130,
-      "Init": [
+      "name": "drips",
+      "max_particles": 130,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [0.6, 1.5]
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.6, 1.5]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.2
+          "type": "SpawnSphere",
+          "radius_m": 0.2
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 180,
-          "SpeedMps": {
-            "Random": [0.3, 2.2]
+          "type": "ConeVelocity",
+          "half_angle_deg": 180,
+          "speed_mps": {
+            "random": [0.3, 2.2]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.018, 0.055]
+          "type": "Size",
+          "m": {
+            "random": [0.018, 0.055]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 330,
-        "SortPriority": 2,
-        "Texture": "game://particles/textures/magic_showcase/glow.png",
-        "VelocityStretchSec": 0.035
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 330,
+        "sort_priority": 2,
+        "texture": "game://particles/textures/magic_showcase/glow.png",
+        "velocity_stretch_sec": 0.035
       },
-      "Spawn": {
-        "RatePerSec": 85
+      "spawn": {
+        "rate_per_sec": 85
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Acceleration",
-          "Mps2": [0, -6.5, 0]
+          "type": "Acceleration",
+          "mps2": [0, -6.5, 0]
         },
         {
-          "Type": "Drag",
-          "PerSec": 0.6
+          "type": "Drag",
+          "per_sec": 0.6
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.85, 0.93, 1, 1]
@@ -1066,55 +1066,55 @@
       ]
     },
     {
-      "Name": "branches",
-      "MaxParticles": 26,
-      "Init": [
+      "name": "branches",
+      "max_particles": 26,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [0.1, 0.26]
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.1, 0.26]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.3
+          "type": "SpawnSphere",
+          "radius_m": 0.3
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [1.4, 3.2]
+          "type": "Size",
+          "m": {
+            "random": [1.4, 3.2]
           }
         },
         {
-          "Type": "Rotation",
-          "SpeedDegPerSec": 0,
-          "AngleDeg": {
-            "Random": [0, 360]
+          "type": "Rotation",
+          "speed_deg_per_sec": 0,
+          "angle_deg": {
+            "random": [0, 360]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 80,
-        "SortPriority": 3,
-        "Texture": "game://particles/textures/magic_showcase/arcs_4x4.png",
-        "Flipbook": {
-          "Columns": 4,
-          "FramesPerSec": 0.01,
-          "RandomStartFrame": true,
-          "Rows": 4
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 80,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/arcs_4x4.png",
+        "flipbook": {
+          "columns": 4,
+          "frames_per_sec": 0.01,
+          "random_start_frame": true,
+          "rows": 4
         }
       },
-      "Spawn": {
-        "DelaySec": 0.12,
-        "RatePerSec": 46
+      "spawn": {
+        "delay_sec": 0.12,
+        "rate_per_sec": 46
       },
-      "Update": [
+      "update": [
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.85, 0.93, 1, 1]
@@ -1133,46 +1133,46 @@
       ]
     },
     {
-      "Name": "surge_crown",
-      "MaxParticles": 12,
-      "MovesWithEffect": true,
-      "Init": [
+      "name": "surge_crown",
+      "max_particles": 12,
+      "moves_with_effect": true,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [0.05, 0.1]
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.05, 0.1]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [2.2, 3.6]
+          "type": "Size",
+          "m": {
+            "random": [2.2, 3.6]
           }
         },
         {
-          "Type": "Rotation",
-          "SpeedDegPerSec": 0,
-          "AngleDeg": {
-            "Random": [0, 360]
+          "type": "Rotation",
+          "speed_deg_per_sec": 0,
+          "angle_deg": {
+            "random": [0, 360]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 80,
-        "SortPriority": 3,
-        "Texture": "game://particles/textures/magic_showcase/burst_rays.png"
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 80,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/burst_rays.png"
       },
-      "Spawn": {
-        "DelaySec": 0.45,
-        "RatePerSec": 60
+      "spawn": {
+        "delay_sec": 0.45,
+        "rate_per_sec": 60
       },
-      "Update": [
+      "update": [
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.38, 0.72, 1, 0.7]

@@ -1,73 +1,73 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "shelter",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "shelter",
+  "entities": [
     {
-      "Name": "Shelter",
-      "Components": {
+      "name": "Shelter",
+      "components": {
         "Transform": {}
       }
     },
     {
-      "Name": "Frame",
-      "Components": {
+      "name": "Frame",
+      "components": {
         "ChildOf": {
-          "Parent": "Shelter"
+          "parent": "Shelter"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/metal_green.material.json",
-          "ShaderParams": [0, 0.05, 0.0, 31]
+          "material_asset_path": "game://materials/material_showcase/metal_green.material.json",
+          "shader_params": [0, 0.05, 0.0, 31]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/weather_showcase/shelter_frame/shelter_frame.glb"
+          "mesh_asset_path": "game://models/weather_showcase/shelter_frame/shelter_frame.glb"
         },
         "Transform": {
-          "Rotation": [0, 180, 0]
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "Glass",
-      "Components": {
+      "name": "Glass",
+      "components": {
         "ChildOf": {
-          "Parent": "Shelter"
+          "parent": "Shelter"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/weather_showcase/shelter_glass/shelter_glass.glb"
+          "mesh_asset_path": "game://models/weather_showcase/shelter_glass/shelter_glass.glb"
         },
         "Transform": {
-          "Rotation": [0, 180, 0]
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "Bench",
-      "Components": {
+      "name": "Bench",
+      "components": {
         "ChildOf": {
-          "Parent": "Shelter"
+          "parent": "Shelter"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/weather_showcase/bench/bench.glb"
+          "mesh_asset_path": "game://models/weather_showcase/bench/bench.glb"
         },
         "Transform": {
-          "Position": [-0.75, 0, -0.45],
-          "Rotation": [0, 180, 0]
+          "position": [-0.75, 0, -0.45],
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "Pot",
-      "Components": {
+      "name": "Pot",
+      "components": {
         "ChildOf": {
-          "Parent": "Shelter"
+          "parent": "Shelter"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/weather_showcase/potted_plant/potted_plant.glb"
+          "mesh_asset_path": "game://models/weather_showcase/potted_plant/potted_plant.glb"
         },
         "Transform": {
-          "Position": [1.55, 0, -0.42],
-          "Rotation": [0, 40, 0]
+          "position": [1.55, 0, -0.42],
+          "rotation": [0, 40, 0]
         }
       }
     }

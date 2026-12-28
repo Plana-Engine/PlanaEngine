@@ -7,12 +7,12 @@ use plana_ui::values::UiTextArgs;
 use crate::support::{TestUi, id, json};
 
 const ENGINE_STYLES: &str = r#"{
-  "Palette": {"white": [1, 1, 1, 1], "dark": [0.1, 0.1, 0.1, 1]},
-  "TextStyles": {"body": {"Color": "white", "SizePixels": 32}, "title": {"Color": "white", "SizePixels": 48}},
-  "PanelStyles": {"panel": {"BackgroundColor": "dark"}, "outline": {"BorderColor": "white"}},
-  "ButtonStyles": {"button": {
-    "Normal": {"Panel": "panel", "Text": "body"}, "Hovered": {"Panel": "outline", "Text": "body"},
-    "Pressed": {"Panel": "outline", "Text": "title"}, "Disabled": {"Panel": "panel", "Text": "body"}}}
+  "palette": {"white": [1, 1, 1, 1], "dark": [0.1, 0.1, 0.1, 1]},
+  "text_styles": {"body": {"color": "white", "size_pixels": 32}, "title": {"color": "white", "size_pixels": 48}},
+  "panel_styles": {"panel": {"background_color": "dark"}, "outline": {"border_color": "white"}},
+  "button_styles": {"button": {
+    "normal": {"panel": "panel", "text": "body"}, "hovered": {"panel": "outline", "text": "body"},
+    "pressed": {"panel": "outline", "text": "title"}, "disabled": {"panel": "panel", "text": "body"}}}
 }"#;
 const DARK: Vec4 = Vec4::new(0.1, 0.1, 0.1, 1.0);
 
@@ -37,7 +37,7 @@ fn read(files: &[&str]) -> UiStyles {
 fn palette_colors_resolve_and_the_names_of_the_game_replace_those_of_the_engine() {
     let styles = read(&[
         ENGINE_STYLES,
-        r#"{"Palette": {"white": [1, 0.9, 0.8, 1]}, "TextStyles": {"body": {"Color": "dark", "SizePixels": 40}}}"#,
+        r#"{"palette": {"white": [1, 0.9, 0.8, 1]}, "text_styles": {"body": {"color": "dark", "size_pixels": 40}}}"#,
     ]);
     let body = &styles.texts[&id("body")];
     assert_eq!((body.size_pixels, body.color), (40.0, DARK));
@@ -58,39 +58,39 @@ fn palette_colors_resolve_and_the_names_of_the_game_replace_those_of_the_engine(
 fn a_wrong_style_file_is_refused_with_the_reason() {
     for (file, reason) in [
         ("[1]", "one JSON object"),
-        (r#"{"Colors": {}}"#, "unknown key 'Colors'"),
-        (r#"{"Palette": {"a": [1, 2]}}"#, "palette 'a'"),
+        (r#"{"colors": {}}"#, "unknown key 'colors'"),
+        (r#"{"palette": {"a": [1, 2]}}"#, "palette 'a'"),
         (
-            r#"{"TextStyles": {"a": {"SizePixels": 10}}}"#,
-            "TextStyles.a.Color: is required",
+            r#"{"text_styles": {"a": {"size_pixels": 10}}}"#,
+            "text_styles.a.color: is required",
         ),
         (
-            r#"{"PanelStyles": {"a": {"BackgroundColor": "red"}}}"#,
+            r#"{"panel_styles": {"a": {"background_color": "red"}}}"#,
             "'red' is not a palette color",
         ),
         (
-            r#"{"Palette": {"w": [1, 1, 1, 1]}, "TextStyles": {"a": {"Color": "w", "Size": 10}}}"#,
-            "unknown key 'Size'",
+            r#"{"palette": {"w": [1, 1, 1, 1]}, "text_styles": {"a": {"color": "w", "size": 10}}}"#,
+            "unknown key 'size'",
         ),
         (
-            r#"{"Palette": {"w": [1, 1, 1, 1]}, "TextStyles": {"a": {"Color": "w", "SizePixels": 0}}}"#,
+            r#"{"palette": {"w": [1, 1, 1, 1]}, "text_styles": {"a": {"color": "w", "size_pixels": 0}}}"#,
             "above 0",
         ),
         (
-            r#"{"Palette": {"w": [1, 1, 1, 1]}, "TextStyles": {"a": {"Color": "w", "OutlinePixels": 2}}}"#,
-            "goes with an OutlineColor",
+            r#"{"palette": {"w": [1, 1, 1, 1]}, "text_styles": {"a": {"color": "w", "outline_pixels": 2}}}"#,
+            "goes with an outline_color",
         ),
         (
-            r#"{"Palette": {"w": [1, 1, 1, 1]},
-                "TextStyles": {"a": {"Color": "w", "SizePixels": 14, "OutlineColor": "w", "OutlinePixels": 3}}}"#,
+            r#"{"palette": {"w": [1, 1, 1, 1]},
+                "text_styles": {"a": {"color": "w", "size_pixels": 14, "outline_color": "w", "outline_pixels": 3}}}"#,
             "at most a seventh",
         ),
         (
-            r#"{"Palette": {"w": [1, 1, 1, 1]}, "PanelStyles": {"a": {"BackgroundEndColor": "w"}}}"#,
-            "goes with a BackgroundColor",
+            r#"{"palette": {"w": [1, 1, 1, 1]}, "panel_styles": {"a": {"background_end_color": "w"}}}"#,
+            "goes with a background_color",
         ),
         (
-            r#"{"ButtonStyles": {"b": {"Normal": {"Panel": "p", "Text": "t"}}}}"#,
+            r#"{"button_styles": {"b": {"normal": {"panel": "p", "text": "t"}}}}"#,
             "'p' is not a panel style",
         ),
     ] {
@@ -104,10 +104,10 @@ fn a_wrong_style_file_is_refused_with_the_reason() {
 
 #[test]
 fn a_button_style_needs_a_look_for_every_state() {
-    let half = r#"{"ButtonStyles": {"half": {"Normal": {"Panel": "panel", "Text": "body"}}}}"#;
+    let half = r#"{"button_styles": {"half": {"normal": {"panel": "panel", "text": "body"}}}}"#;
     let (_, problems) = read_over(&[ENGINE_STYLES, half], &UiStyles::default());
     assert!(
-        problems[0].contains("ButtonStyles.half.Hovered"),
+        problems[0].contains("button_styles.half.hovered"),
         "{problems:?}"
     );
 }
@@ -115,10 +115,10 @@ fn a_button_style_needs_a_look_for_every_state() {
 #[test]
 fn the_click_sound_of_a_button_style_is_a_sound_cue_path() {
     let with_sound = |path: &str| {
-        let look = r#"{"Panel": "panel", "Text": "body"}"#;
+        let look = r#"{"panel": "panel", "text": "body"}"#;
         format!(
-            r#"{{"ButtonStyles": {{"clicky": {{"Normal": {look}, "Hovered": {look}, "Pressed": {look},
-                "Disabled": {look}, "ClickSound": "{path}"}}}}}}"#
+            r#"{{"button_styles": {{"clicky": {{"normal": {look}, "hovered": {look}, "pressed": {look},
+                "disabled": {look}, "click_sound": "{path}"}}}}}}"#
         )
     };
     let styles = read(&[
@@ -134,7 +134,7 @@ fn the_click_sound_of_a_button_style_is_a_sound_cue_path() {
     let wrong = with_sound("game://audio/click.wav");
     let (_, problems) = read_over(&[ENGINE_STYLES, &wrong], &UiStyles::default());
     assert!(
-        problems[0].contains("ButtonStyles.clicky.ClickSound"),
+        problems[0].contains("button_styles.clicky.click_sound"),
         "{problems:?}"
     );
 }
@@ -143,9 +143,9 @@ fn the_click_sound_of_a_button_style_is_a_sound_cue_path() {
 fn outlines_and_gradients_read_as_written() {
     let styles = read(&[
         ENGINE_STYLES,
-        r#"{"TextStyles": {"loud": {"Color": "white", "SizePixels": 42, "OutlineColor": "dark", "OutlinePixels": 4}},
-            "PanelStyles": {"fade": {"BackgroundColor": "dark", "BackgroundEndColor": "white",
-                                     "BackgroundDirection": [1, 0]}}}"#,
+        r#"{"text_styles": {"loud": {"color": "white", "size_pixels": 42, "outline_color": "dark", "outline_pixels": 4}},
+            "panel_styles": {"fade": {"background_color": "dark", "background_end_color": "white",
+                                     "background_direction": [1, 0]}}}"#,
     ]);
     let loud = &styles.texts[&id("loud")];
     assert_eq!((loud.outline_pixels, loud.outline_color), (4.0, DARK));
@@ -159,12 +159,12 @@ fn outlines_and_gradients_read_as_written() {
 fn a_wrong_style_keeps_what_it_was_and_the_others_change() {
     let first = read(&[
         ENGINE_STYLES,
-        r#"{"PanelStyles": {"torn": {"BackgroundColor": "white"}}}"#,
+        r#"{"panel_styles": {"torn": {"background_color": "white"}}}"#,
     ]);
     let (styles, problems) = read_over(
         &[
             ENGINE_STYLES,
-            r#"{"PanelStyles": {"torn": {"BackgroundColor": "whte"}}, "TextStyles": {"body": {"Color": "dark"}}}"#,
+            r#"{"panel_styles": {"torn": {"background_color": "whte"}}, "text_styles": {"body": {"color": "dark"}}}"#,
         ],
         &first,
     );
@@ -175,13 +175,13 @@ fn a_wrong_style_keeps_what_it_was_and_the_others_change() {
 
 #[test]
 fn the_styles_of_controls_name_panel_styles_that_exist() {
-    let panels = r#"{"Palette": {"white": [1, 1, 1, 1]}, "PanelStyles": {"box": {"BackgroundColor": "white"}}}"#;
+    let panels = r#"{"palette": {"white": [1, 1, 1, 1]}, "panel_styles": {"box": {"background_color": "white"}}}"#;
     let styles = read(&[
         panels,
-        r#"{"CheckboxStyles": {"check": {"Box": "box", "Check": "box", "BoxSizePixels": 40}},
-            "SliderStyles": {"bar": {"Track": "box", "Fill": "box", "Thumb": "box", "ThumbSizePixels": [10, 30]}},
-            "ScrollBarStyles": {"bar": {"Track": "box", "Thumb": "box", "ThumbDragged": "box", "WidthPixels": 12,
-                                        "MinThumbPixels": 40}}}"#,
+        r#"{"checkbox_styles": {"check": {"box": "box", "check": "box", "box_size_pixels": 40}},
+            "slider_styles": {"bar": {"track": "box", "fill": "box", "thumb": "box", "thumb_size_pixels": [10, 30]}},
+            "scroll_bar_styles": {"bar": {"track": "box", "thumb": "box", "thumb_dragged": "box", "width_pixels": 12,
+                                        "min_thumb_pixels": 40}}}"#,
     ]);
     assert_eq!(styles.checkboxes[&id("check")].box_size_pixels, 40.0);
     let slider = &styles.sliders[&id("bar")];
@@ -190,30 +190,30 @@ fn the_styles_of_controls_name_panel_styles_that_exist() {
     assert_eq!([bar.width_pixels, bar.min_thumb_pixels], [12.0, 40.0]);
 
     for (kind, style, reason) in [
-        ("Checkbox", r#""Box": "box", "Check": "missing""#, "missing"),
-        ("Slider", r#""Track": "box", "Fill": "box""#, "Thumb"),
+        ("checkbox", r#""box": "box", "check": "missing""#, "missing"),
+        ("slider", r#""track": "box", "fill": "box""#, "thumb"),
         (
-            "Slider",
-            r#""Track": "box", "Fill": "box", "Thumb": "box", "TrackThicknessPixels": -1"#,
-            "TrackThicknessPixels",
+            "slider",
+            r#""track": "box", "fill": "box", "thumb": "box", "track_thickness_pixels": -1"#,
+            "track_thickness_pixels",
         ),
         (
-            "ScrollBar",
-            r#""Track": "box", "Thumb": "box""#,
-            "ThumbDragged",
+            "scroll_bar",
+            r#""track": "box", "thumb": "box""#,
+            "thumb_dragged",
         ),
         (
-            "ScrollBar",
-            r#""Track": "box", "Thumb": "box", "ThumbDragged": "missing""#,
+            "scroll_bar",
+            r#""track": "box", "thumb": "box", "thumb_dragged": "missing""#,
             "missing",
         ),
         (
-            "ScrollBar",
-            r#""Track": "box", "Thumb": "box", "ThumbDragged": "box", "WidthPixels": -1"#,
-            "WidthPixels",
+            "scroll_bar",
+            r#""track": "box", "thumb": "box", "thumb_dragged": "box", "width_pixels": -1"#,
+            "width_pixels",
         ),
     ] {
-        let file = format!(r#"{{"{kind}Styles": {{"wrong": {{{style}}}}}}}"#);
+        let file = format!(r#"{{"{kind}_styles": {{"wrong": {{{style}}}}}}}"#);
         let (_, problems) = read_over(&[panels, &file], &UiStyles::default());
         assert!(problems[0].contains(reason), "{file}: {problems:?}");
     }
@@ -230,8 +230,8 @@ fn body_size(test: &TestUi) -> f32 {
 }
 fn screen_with_panel(name: &str, style: &str) -> Json {
     json(&format!(
-        r#"{{"SchemaVersion": 5, "Screen": "{name}", "Entities": [
-            {{"Name": "{name}_box", "Components": {{"Node": {{}}, "Panel": {{"Style": "{style}"}}}}}}]}}"#
+        r#"{{"schema_version": 5, "screen": "{name}", "entities": [
+            {{"name": "{name}_box", "components": {{"Node": {{}}, "Panel": {{"style": "{style}"}}}}}}]}}"#
     ))
 }
 
@@ -239,9 +239,9 @@ fn screen_with_panel(name: &str, style: &str) -> Json {
 fn the_style_files_of_the_engine_and_the_game_are_read_again_as_one() {
     let mut test = TestUi::with_files(&[(STYLES_OF_ENGINE, ENGINE_STYLES)]);
     assert_eq!(body_size(&test), 32.0);
-    assert_eq!(test.ui.inspect()["TextStyles"].as_u64(), Some(2));
+    assert_eq!(test.ui.inspect()["text_styles"].as_u64(), Some(2));
 
-    let small = r#"{"TextStyles": {"body": {"Color": "white", "SizePixels": 20}}}"#;
+    let small = r#"{"text_styles": {"body": {"color": "white", "size_pixels": 20}}}"#;
     test.files.0.set(STYLES_OF_GAME, small);
     assert_eq!(test.ui.load_styles().unwrap(), []);
     assert_eq!(body_size(&test), 20.0);
@@ -255,7 +255,7 @@ fn styles_that_an_open_screen_uses_stay() {
     let mut test = TestUi::with_files(&[(STYLES_OF_ENGINE, ENGINE_STYLES)]);
     let screen = screen_with_panel("hud", "outline");
     test.load_json(&screen);
-    let without_it = r#"{"Palette": {"w": [1, 1, 1, 1]}, "TextStyles": {"body": {"Color": "w"}}}"#;
+    let without_it = r#"{"palette": {"w": [1, 1, 1, 1]}, "text_styles": {"body": {"color": "w"}}}"#;
     test.files.0.set(STYLES_OF_ENGINE, without_it);
     let error = test.ui.load_styles().unwrap_err();
     assert!(error.message.contains("'outline'"), "{error}");
@@ -265,11 +265,11 @@ fn styles_that_an_open_screen_uses_stay() {
 #[test]
 fn a_wrong_style_stops_only_the_screens_that_use_it() {
     let mut test = TestUi::with_files(&[(STYLES_OF_ENGINE, ENGINE_STYLES)]);
-    let torn = r#"{"PanelStyles": {"torn": {"BackgroundColor": "whte"}}}"#;
+    let torn = r#"{"panel_styles": {"torn": {"background_color": "whte"}}}"#;
     test.files.0.set(STYLES_OF_GAME, torn);
     let problems = test.ui.load_styles().unwrap();
     assert_eq!(problems.len(), 1);
-    for part in [STYLES_OF_GAME, "PanelStyles.torn.BackgroundColor", "whte"] {
+    for part in [STYLES_OF_GAME, "panel_styles.torn.background_color", "whte"] {
         assert!(problems[0].message.contains(part), "{problems:?}");
     }
     let whole = screen_with_panel("whole", "panel");
@@ -293,7 +293,7 @@ fn a_wrong_style_stops_only_the_screens_that_use_it() {
 fn the_editor_and_a_game_each_add_their_own_styles_and_strings() {
     let body = |size_pixels: u32| {
         format!(
-            r#"{{"TextStyles": {{"body": {{"Color": "white", "SizePixels": {size_pixels}}}}}}}"#
+            r#"{{"text_styles": {{"body": {{"color": "white", "size_pixels": {size_pixels}}}}}}}"#
         )
     };
     let files = [
@@ -328,10 +328,10 @@ fn the_editor_and_a_game_each_add_their_own_styles_and_strings() {
 #[test]
 fn a_panel_without_its_style_is_not_drawn() {
     let mut test = TestUi::new();
-    let panel = test.spawn(r#"{"Node": {}, "Panel": {"Style": "panel"}}"#);
+    let panel = test.spawn(r#"{"Node": {}, "Panel": {"style": "panel"}}"#);
     test.update();
     assert_eq!(test.commands().len(), 1);
-    test.set(panel, r#"{"Panel": {"Style": "nothing"}}"#);
+    test.set(panel, r#"{"Panel": {"style": "nothing"}}"#);
     test.update();
     assert_eq!(test.commands().len(), 0);
 }

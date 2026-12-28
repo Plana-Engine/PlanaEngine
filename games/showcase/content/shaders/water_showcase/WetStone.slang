@@ -6,7 +6,7 @@ float4 SampleMaterialTexture(uint Bindless, float2 Uv) {
 }
 
 // Stone and ground beside water. Vertex color alpha: how wet it is. The custom texture is a moss tile (alpha: height).
-// ShaderParams: x how much moss grows, y stone brightness, z texture repeats per meter on steep ground whose own UVs
+// shader_params: x how much moss grows, y stone brightness, z texture repeats per meter on steep ground whose own UVs
 // are laid out from above (0: the UVs are fine everywhere).
 public struct CustomSurface : ISurfaceMaterial {
     public __init() {}

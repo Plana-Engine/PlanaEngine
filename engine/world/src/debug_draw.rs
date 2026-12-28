@@ -255,7 +255,7 @@ impl DebugDraw {
 
     pub fn inspect(&self) -> Json {
         json_object! {
-            "ActiveLineCount": self.lines.len(), "TotalLinesSubmitted": self.submitted_count,
+            "active_line_count": self.lines.len(), "total_lines_submitted": self.submitted_count,
         }
     }
 }

@@ -104,8 +104,8 @@ fn spray_flies_up_only_where_waves_break_on_the_beach_near_the_camera() {
         triangles_model(&corners),
         "game://models/beach.gltf",
     );
-    let shore = r#"{"Terrain": "game://models/beach.gltf", "CellSizeM": 0.5, "WaveDirectionXz": [0, -1],
-        "LowestLevelM": 0.0, "HighestLevelM": 0.5}"#;
+    let shore = r#"{"terrain": "game://models/beach.gltf", "cell_size_m": 0.5, "wave_direction_xz": [0, -1],
+        "lowest_level_m": 0.0, "highest_level_m": 0.5}"#;
     content.cook("beach.shore.json", shore, "game://water/beach.shore.json");
     let mut game = Game::with_content(&content);
     let sea = game.spawn("Sea", [0.0; 3], Sea::default());

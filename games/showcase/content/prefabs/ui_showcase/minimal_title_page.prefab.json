@@ -1,36 +1,36 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "minimal_title_page",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "minimal_title_page",
+  "entities": [
     {
-      "Name": "MinimalTitlePage",
-      "Components": {
+      "name": "MinimalTitlePage",
+      "components": {
         "Transform": {},
         "Camera": {
-          "IsActive": false
+          "is_active": false
         },
         "Exposure": {
-          "Ev100": 3.0
+          "ev100": 3.0
         },
         "PostProcess": {
-          "Ao.Enabled": true,
-          "Bloom.Enabled": true,
-          "Bloom.IntensityScale": 0.06,
-          "ColorGrading.Enabled": true,
-          "ScreenEffects.FilmGrainStrength": 0.03,
-          "ScreenEffects.VignetteStrength": 0.35
+          "ao.enabled": true,
+          "bloom.enabled": true,
+          "bloom.intensity_scale": 0.06,
+          "color_grading.enabled": true,
+          "screen_effects.film_grain_strength": 0.03,
+          "screen_effects.vignette_strength": 0.35
         },
         "Projection": {
-          "FarPlaneM": 50.0,
-          "FovYDeg": 27.0,
-          "NearPlaneM": 0.02
+          "far_plane_m": 50.0,
+          "fov_y_deg": 27.0,
+          "near_plane_m": 0.02
         },
         "UiPage": {
-          "Order": 4,
-          "Screen": "game://ui/ui_showcase/minimal_title.ui.json",
-          "Style": "minimal",
-          "Title": "title"
+          "order": 4,
+          "screen": "game://ui/ui_showcase/minimal_title.ui.json",
+          "style": "minimal",
+          "title": "title"
         }
       }
     }

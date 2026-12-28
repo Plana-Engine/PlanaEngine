@@ -380,12 +380,12 @@ fn a_game_comes_when_the_user_asks_and_goes_when_the_user_removes_it() {
         my_games: &[],
     };
     let page = page_json(&engine.state(), context);
-    let products = &page["Products"];
-    assert_eq!(products[1]["IsRemovable"].as_bool(), Some(true));
-    assert_eq!(products[2]["IsInstalled"].as_bool(), Some(false));
+    let products = &page["products"];
+    assert_eq!(products[1]["is_removable"].as_bool(), Some(true));
+    assert_eq!(products[2]["is_installed"].as_bool(), Some(false));
     let latest = engine.offer().latest.clone();
     let toon = latest.find_pack("toon").unwrap();
-    let to_download = products[2]["DownloadBytes"].as_u64();
+    let to_download = products[2]["download_bytes"].as_u64();
     assert_eq!(to_download, Some(toon.archive.size));
 
     engine.get("toon");

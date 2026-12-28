@@ -1,24 +1,24 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "third_person_sample",
-  "SceneName": "slope_10_deg",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "third_person_sample",
+  "scene_name": "slope_10_deg",
+  "entities": [
     {
-      "Name": "Slope10Deg",
-      "Components": {
+      "name": "Slope10Deg",
+      "components": {
         "Transform": {},
         "Collider": {
-          "MeshAssetPath": "engine://primitives/ramp",
-          "Shape": "ConvexHull",
-          "Surface": "Concrete"
+          "mesh_asset_path": "engine://primitives/ramp",
+          "shape": "ConvexHull",
+          "surface": "Concrete"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "engine://materials/grid",
-          "TintColor": [0.8, 0.79, 0.77, 1.0],
-          "UvScale": [8.0, 8.0]
+          "material_asset_path": "engine://materials/grid",
+          "tint_color": [0.8, 0.79, 0.77, 1.0],
+          "uv_scale": [8.0, 8.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/ramp"
+          "mesh_asset_path": "engine://primitives/ramp"
         }
       }
     }

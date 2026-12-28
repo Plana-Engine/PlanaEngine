@@ -108,11 +108,11 @@ pub struct RestartNote {
 impl RestartNote {
     pub fn write(&self, file: &Path) -> Result<()> {
         let json = json_object! {
-            "ScenePath": self.scene.clone(),
-            "FastRestartPath": self.fast_restart.as_deref().map(path_text),
-            "BuildSec": self.build_sec,
-            "LaunchedUnixMs": self.launched_unix_ms,
-            "PersonMessages": self.person_messages.clone(),
+            "scene_path": self.scene.clone(),
+            "fast_restart_path": self.fast_restart.as_deref().map(path_text),
+            "build_sec": self.build_sec,
+            "launched_unix_ms": self.launched_unix_ms,
+            "person_messages": self.person_messages.clone(),
         };
         write_file_atomic(file, json.to_canonical_text().as_bytes())
     }
@@ -127,13 +127,13 @@ impl RestartNote {
         let json = read?;
         let note = read_object(&json, path_text(file), |note| {
             Ok(Self {
-                scene: note.get_nullable("ScenePath")?,
+                scene: note.get_nullable("scene_path")?,
                 fast_restart: note
-                    .get_nullable::<String>("FastRestartPath")?
+                    .get_nullable::<String>("fast_restart_path")?
                     .map(PathBuf::from),
-                build_sec: note.get_or("BuildSec", 0.0)?,
-                launched_unix_ms: note.get_or("LaunchedUnixMs", 0)?,
-                person_messages: note.get_or("PersonMessages", Vec::new())?,
+                build_sec: note.get_or("build_sec", 0.0)?,
+                launched_unix_ms: note.get_or("launched_unix_ms", 0)?,
+                person_messages: note.get_or("person_messages", Vec::new())?,
             })
         })?;
         Ok(Some(note))

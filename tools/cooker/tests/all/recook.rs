@@ -178,7 +178,7 @@ impl Session {
     fn step_until_cooked(&mut self, count: u64) {
         self.step_until(|engine| {
             let cooking = engine.inspect_hot_reload();
-            cooking["AssetCooking"]["Cooked"].as_u64() == Some(count)
+            cooking["asset_cooking"]["cooked"].as_u64() == Some(count)
         });
         self.engine.step_frames(1).unwrap();
     }
@@ -265,7 +265,7 @@ fn a_changed_model_and_texture_are_cooked_and_swapped_while_the_game_runs() {
     // The file beside the image that says what it holds is part of its cook.
     write(
         &session.file("materials/paint.tga.cook.json"),
-        r#"{"UnrelatedChannels": true}"#,
+        r#"{"unrelated_channels": true}"#,
     );
     session.step_until(|engine| {
         let paint = paint(engine);
@@ -378,7 +378,7 @@ fn humanoid_bones_named_beside_a_model_reach_the_running_game() {
     assert_eq!(left_toes(&session.engine).as_deref(), Some("ball_l"));
     write(
         &session.file("models/dummy.glb.cook.json"),
-        r#"{"HumanoidBones": {"leftToes": "ball_leaf_l"}}"#,
+        r#"{"humanoid_bones": {"leftToes": "ball_leaf_l"}}"#,
     );
     session.step_until(|engine| left_toes(engine).as_deref() == Some("ball_leaf_l"));
 }

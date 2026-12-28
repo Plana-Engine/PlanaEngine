@@ -1,335 +1,335 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "ui",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "ui",
+  "entities": [
     {
-      "Name": "Desk",
-      "Components": {
+      "name": "Desk",
+      "components": {
         "Transform": {},
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/desk.prefab.json"
+          "path": "game://prefabs/ui_showcase/desk.prefab.json"
         }
       }
     },
     {
-      "Name": "BagCompass",
-      "Components": {
+      "name": "BagCompass",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/bag_compass.prefab.json"
+          "path": "game://prefabs/ui_showcase/bag_compass.prefab.json"
         },
         "Transform": {
-          "Position": [0, 0.8, 0.06],
-          "Rotation": [0, 192, 0]
+          "position": [0, 0.8, 0.06],
+          "rotation": [0, 192, 0]
         }
       }
     },
     {
-      "Name": "BagLantern",
-      "Components": {
+      "name": "BagLantern",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/bag_lantern.prefab.json"
+          "path": "game://prefabs/ui_showcase/bag_lantern.prefab.json"
         },
         "Transform": {
-          "Position": [-0.4, 0.8, -0.17],
-          "Rotation": [0, 25, 0]
+          "position": [-0.4, 0.8, -0.17],
+          "rotation": [0, 25, 0]
         }
       }
     },
     {
-      "Name": "BagBinoculars",
-      "Components": {
+      "name": "BagBinoculars",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/bag_binoculars.prefab.json"
+          "path": "game://prefabs/ui_showcase/bag_binoculars.prefab.json"
         },
         "Transform": {
-          "Position": [-0.13, 0.8, -0.19],
-          "Rotation": [0, -25, 0]
+          "position": [-0.13, 0.8, -0.19],
+          "rotation": [0, -25, 0]
         }
       }
     },
     {
-      "Name": "BagFlashlight",
-      "Components": {
+      "name": "BagFlashlight",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/bag_flashlight.prefab.json"
+          "path": "game://prefabs/ui_showcase/bag_flashlight.prefab.json"
         },
         "Transform": {
-          "Position": [0.13, 0.8, -0.2],
-          "Rotation": [0, -20, 0]
+          "position": [0.13, 0.8, -0.2],
+          "rotation": [0, -20, 0]
         }
       }
     },
     {
-      "Name": "BagWatch",
-      "Components": {
+      "name": "BagWatch",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/bag_watch.prefab.json"
+          "path": "game://prefabs/ui_showcase/bag_watch.prefab.json"
         },
         "Transform": {
-          "Position": [0.16, 0.808, 0.17],
-          "Rotation": [-90, 0, -14]
+          "position": [0.16, 0.808, 0.17],
+          "rotation": [-90, 0, -14]
         }
       }
     },
     {
-      "Name": "BagLighter",
-      "Components": {
+      "name": "BagLighter",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/bag_lighter.prefab.json"
+          "path": "game://prefabs/ui_showcase/bag_lighter.prefab.json"
         },
         "Transform": {
-          "Position": [-0.2, 0.8, 0.17],
-          "Rotation": [0, 20, 0]
+          "position": [-0.2, 0.8, 0.17],
+          "rotation": [0, 20, 0]
         }
       }
     },
     {
-      "Name": "BagPostcard",
-      "Components": {
+      "name": "BagPostcard",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/bag_postcard.prefab.json"
+          "path": "game://prefabs/ui_showcase/bag_postcard.prefab.json"
         },
         "Transform": {
-          "Position": [-0.4, 0.802, 0.14],
-          "Rotation": [-90, 0, 14]
+          "position": [-0.4, 0.802, 0.14],
+          "rotation": [-90, 0, 14]
         }
       }
     },
     {
-      "Name": "PostcardUnder",
-      "Components": {
+      "name": "PostcardUnder",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/postcard_under.prefab.json"
+          "path": "game://prefabs/ui_showcase/postcard_under.prefab.json"
         },
         "Transform": {
-          "Position": [-0.34, 0.804, 0.2],
-          "Rotation": [-90, 0, -9]
+          "position": [-0.34, 0.804, 0.2],
+          "rotation": [-90, 0, -9]
         }
       }
     },
     {
-      "Name": "Mora",
-      "Components": {
+      "name": "Mora",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/mora.prefab.json"
+          "path": "game://prefabs/ui_showcase/mora.prefab.json"
         },
         "Transform": {
-          "Position": [200.0, 0, 0],
-          "Rotation": [0, 172.0, 0]
+          "position": [200.0, 0, 0],
+          "rotation": [0, 172.0, 0]
         }
       }
     },
     {
-      "Name": "StageMora",
-      "Components": {
+      "name": "StageMora",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/stage_mora.prefab.json"
+          "path": "game://prefabs/ui_showcase/stage_mora.prefab.json"
         },
         "Transform": {
-          "Position": [200.0, 0, 0]
+          "position": [200.0, 0, 0]
         }
       }
     },
     {
-      "Name": "Lumen",
-      "Components": {
+      "name": "Lumen",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/lumen.prefab.json"
+          "path": "game://prefabs/ui_showcase/lumen.prefab.json"
         },
         "Transform": {
-          "Position": [240.0, 0, 0],
-          "Rotation": [0, 170.0, 0]
+          "position": [240.0, 0, 0],
+          "rotation": [0, 170.0, 0]
         }
       }
     },
     {
-      "Name": "StageLumen",
-      "Components": {
+      "name": "StageLumen",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/stage_lumen.prefab.json"
+          "path": "game://prefabs/ui_showcase/stage_lumen.prefab.json"
         },
         "Transform": {
-          "Position": [240.0, 0, 0]
+          "position": [240.0, 0, 0]
         }
       }
     },
     {
-      "Name": "Flora",
-      "Components": {
+      "name": "Flora",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/flora.prefab.json"
+          "path": "game://prefabs/ui_showcase/flora.prefab.json"
         },
         "Transform": {
-          "Position": [280.0, 0, 0],
-          "Rotation": [0, 174.0, 0]
+          "position": [280.0, 0, 0],
+          "rotation": [0, 174.0, 0]
         }
       }
     },
     {
-      "Name": "StageFlora",
-      "Components": {
+      "name": "StageFlora",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/stage_flora.prefab.json"
+          "path": "game://prefabs/ui_showcase/stage_flora.prefab.json"
         },
         "Transform": {
-          "Position": [280.0, 0, 0]
+          "position": [280.0, 0, 0]
         }
       }
     },
     {
-      "Name": "StormLantern",
-      "Components": {
+      "name": "StormLantern",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/storm_lantern.prefab.json"
+          "path": "game://prefabs/ui_showcase/storm_lantern.prefab.json"
         },
         "Transform": {
-          "Position": [-1.96, 0.8, 0.13],
-          "Rotation": [0, 25, 0]
+          "position": [-1.96, 0.8, 0.13],
+          "rotation": [0, 25, 0]
         }
       }
     },
     {
-      "Name": "PosterTitlePage",
-      "Components": {
+      "name": "PosterTitlePage",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/poster_title_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/poster_title_page.prefab.json"
         },
         "Transform": {
-          "Position": [0.1, 2.12, 0.8],
-          "Rotation": [-58.151, 0.0, 0.0]
+          "position": [0.1, 2.12, 0.8],
+          "rotation": [-58.151, 0.0, 0.0]
         }
       }
     },
     {
-      "Name": "PosterGearPage",
-      "Components": {
+      "name": "PosterGearPage",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/poster_gear_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/poster_gear_page.prefab.json"
         },
         "Transform": {
-          "Position": [0.1, 2.12, 0.8],
-          "Rotation": [-58.151, 0.0, 0.0]
+          "position": [0.1, 2.12, 0.8],
+          "rotation": [-58.151, 0.0, 0.0]
         }
       }
     },
     {
-      "Name": "PosterResultsPage",
-      "Components": {
+      "name": "PosterResultsPage",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/poster_results_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/poster_results_page.prefab.json"
         },
         "Transform": {
-          "Position": [0.1, 2.12, 0.8],
-          "Rotation": [-58.151, 0.0, 0.0]
+          "position": [0.1, 2.12, 0.8],
+          "rotation": [-58.151, 0.0, 0.0]
         }
       }
     },
     {
-      "Name": "PosterSchedulePage",
-      "Components": {
+      "name": "PosterSchedulePage",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/poster_schedule_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/poster_schedule_page.prefab.json"
         },
         "Transform": {
-          "Position": [0.1, 2.12, 0.8],
-          "Rotation": [-58.151, 0.0, 0.0]
+          "position": [0.1, 2.12, 0.8],
+          "rotation": [-58.151, 0.0, 0.0]
         }
       }
     },
     {
-      "Name": "MinimalTitlePage",
-      "Components": {
+      "name": "MinimalTitlePage",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/minimal_title_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/minimal_title_page.prefab.json"
         },
         "Transform": {
-          "Position": [-0.95, 1.16, 0.92],
-          "Rotation": [-11.473, -23.398, 0.0]
+          "position": [-0.95, 1.16, 0.92],
+          "rotation": [-11.473, -23.398, 0.0]
         }
       }
     },
     {
-      "Name": "MinimalBagPage",
-      "Components": {
+      "name": "MinimalBagPage",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/minimal_bag_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/minimal_bag_page.prefab.json"
         },
         "Transform": {
-          "Position": [0.1, 2.12, 0.8],
-          "Rotation": [-58.151, 0.0, 0.0]
+          "position": [0.1, 2.12, 0.8],
+          "rotation": [-58.151, 0.0, 0.0]
         }
       }
     },
     {
-      "Name": "DocumentBagPage",
-      "Components": {
+      "name": "DocumentBagPage",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/document_bag_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/document_bag_page.prefab.json"
         },
         "Transform": {
-          "Position": [0.42, 2.1, 0.62],
-          "Rotation": [-65.225, 0.0, 0.0]
+          "position": [0.42, 2.1, 0.62],
+          "rotation": [-65.225, 0.0, 0.0]
         }
       }
     },
     {
-      "Name": "DocumentSettingsPage",
-      "Components": {
+      "name": "DocumentSettingsPage",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/document_settings_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/document_settings_page.prefab.json"
         },
         "Transform": {
-          "Position": [0.42, 2.1, 0.62],
-          "Rotation": [-65.225, 0.0, 0.0]
+          "position": [0.42, 2.1, 0.62],
+          "rotation": [-65.225, 0.0, 0.0]
         }
       }
     },
     {
-      "Name": "MaterialStoragePage",
-      "Components": {
+      "name": "MaterialStoragePage",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/material_storage_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/material_storage_page.prefab.json"
         },
         "Transform": {
-          "Position": [0.1, 2.12, 0.8],
-          "Rotation": [-58.151, 0.0, 0.0]
+          "position": [0.1, 2.12, 0.8],
+          "rotation": [-58.151, 0.0, 0.0]
         }
       }
     },
     {
-      "Name": "ScanHudPage",
-      "Components": {
+      "name": "ScanHudPage",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/scan_hud_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/scan_hud_page.prefab.json"
         },
         "Transform": {
-          "Position": [0.02, 1.24, 1.02],
-          "Rotation": [-20.429, 1.123, 0.0]
+          "position": [0.02, 1.24, 1.02],
+          "rotation": [-20.429, 1.123, 0.0]
         }
       }
     },
     {
-      "Name": "HeroWindowPage",
-      "Components": {
+      "name": "HeroWindowPage",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/hero_window_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/hero_window_page.prefab.json"
         },
         "Transform": {
-          "Position": [200.3, 1.22, 3.7],
-          "Rotation": [-2.629, -1.858, 0.0]
+          "position": [200.3, 1.22, 3.7],
+          "rotation": [-2.629, -1.858, 0.0]
         }
       }
     },
     {
-      "Name": "WorkbenchViewPage",
-      "Components": {
+      "name": "WorkbenchViewPage",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ui_showcase/workbench_view_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/workbench_view_page.prefab.json"
         },
         "Transform": {
-          "Position": [-2.2, 1.2, 1.0],
-          "Rotation": [-15.483, -15.422, 0.0]
+          "position": [-2.2, 1.2, 1.0],
+          "rotation": [-15.483, -15.422, 0.0]
         }
       }
     }

@@ -48,7 +48,7 @@ pub struct CharacterMovement {
     pub crouch_speed_mps: f32,
     #[field(default = 34.0, at_least = 0.0, step = 0.5)]
     pub ground_acceleration_mps2: f32,
-    /// Above 0: seconds to reach the asked speed, slow or fast; replaces GroundAccelerationMps2
+    /// Above 0: seconds to reach the asked speed, slow or fast; replaces ground_acceleration_mps2
     #[field(at_least = 0.0, step = 0.05)]
     pub ground_full_speed_sec: f32,
     #[field(default = 28.0, at_least = 0.0, step = 0.5)]

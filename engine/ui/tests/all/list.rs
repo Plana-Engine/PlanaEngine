@@ -18,20 +18,20 @@ struct Content {
     files: Vec<String>,
 }
 
-const BROWSER: &str = r#"{"SchemaVersion": 5, "Screen": "browser", "InputMode": "menu", "Entities": [
-    {"Name": "list", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "600px", "Height": "400px",
-               "OverflowY": "Scroll"},
-      "ScrollPosition": {"Bar": "scroll_bar"},
-      "UiList": {"From": "Content.Files", "Template": "game://ui/row.ui.json", "Virtual": true}}}]}"#;
+const BROWSER: &str = r#"{"schema_version": 5, "screen": "browser", "input_mode": "menu", "entities": [
+    {"name": "list", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "600px", "height": "400px",
+               "overflow_y": "Scroll"},
+      "ScrollPosition": {"bar": "scroll_bar"},
+      "UiList": {"from": "Content.files", "template": "game://ui/row.ui.json", "virtual": true}}}]}"#;
 
-const FILE_ROW: &str = r#"{"SchemaVersion": 5, "Screen": "row", "Entities": [
-    {"Name": "row", "Components": {"Node": {"Height": "40px"}, "Button": {"Style": "row"}}},
-    {"Name": "label", "Components": {
+const FILE_ROW: &str = r#"{"schema_version": 5, "screen": "row", "entities": [
+    {"name": "row", "components": {"Node": {"height": "40px"}, "Button": {"style": "row"}}},
+    {"name": "label", "components": {
       "Node": {},
-      "Text": {"Key": "file", "Style": "body"},
-      "UiBind": {"Bindings": [{"To": "Text.Args.name", "From": "item"}]},
-      "ChildOf": {"Parent": "row"}}}]}"#;
+      "Text": {"key": "file", "style": "body"},
+      "UiBind": {"bindings": [{"to": "Text.args.name", "from": "item"}]},
+      "ChildOf": {"parent": "row"}}}]}"#;
 
 const OVER_LIST: Vec2 = Vec2::new(200.0, 150.0);
 
@@ -174,11 +174,11 @@ fn the_thumb_of_the_scroll_bar_drags_the_list_and_a_press_on_the_track_jumps_the
 
 #[test]
 fn the_scroll_bar_is_inside_the_border_and_as_large_as_the_display_makes_it() {
-    let overflow = r#""OverflowY": "Scroll""#;
+    let overflow = r#""overflow_y": "Scroll""#;
     let bordered = replaced(
         BROWSER,
         overflow,
-        &format!(r#"{overflow}, "BorderPixels": 4"#),
+        &format!(r#"{overflow}, "border_pixels": 4"#),
     );
     let mut test = make_browser(&bordered, FILE_ROW);
     test.update_at(960, 540);
@@ -231,12 +231,12 @@ fn a_virtual_list_must_scroll_and_its_rows_have_a_fixed_height() {
     let mut test = make_browser(BROWSER, FILE_ROW);
     let clipped = replaced(
         BROWSER,
-        r#""OverflowY": "Scroll""#,
-        r#""OverflowY": "Clip""#,
+        r#""overflow_y": "Scroll""#,
+        r#""overflow_y": "Clip""#,
     );
     let error = test.load_error(&clipped);
     assert!(error.contains("Scroll"), "{error}");
-    let fixed = replaced(BROWSER, r#""ScrollPosition": {"Bar": "scroll_bar"},"#, "");
+    let fixed = replaced(BROWSER, r#""ScrollPosition": {"bar": "scroll_bar"},"#, "");
     let error = test.load_error(&fixed);
     assert!(error.contains("ScrollPosition"), "{error}");
     let flexible = replaced(FILE_ROW, "40px", "10%");
@@ -260,7 +260,7 @@ fn a_virtual_list_reads_only_the_items_in_view() {
     let labels = |items: std::ops::RangeInclusive<usize>| -> Vec<String> {
         items.map(|item| format!("file_{item:03}")).collect()
     };
-    let row = replaced(FILE_ROW, r#""From": "item""#, r#""From": "item.Label""#);
+    let row = replaced(FILE_ROW, r#""from": "item""#, r#""from": "item.label""#);
     let files = labels(0..=999).into_iter().map(|label| WatchedFile {
         label: Watched(label),
     });
@@ -268,7 +268,7 @@ fn a_virtual_list_reads_only_the_items_in_view() {
         files: files.collect(),
     };
     let test = TestUi::with_files(&[("game://ui/row.ui.json", &row)]).with_game(content);
-    let screen = replaced(BROWSER, "Content.Files", "WatchedContent.Files");
+    let screen = replaced(BROWSER, "Content.files", "WatchedContent.files");
 
     // The first frame does not know the height of the list yet and takes that of the display.
     let mut test = open_list(test, &screen);
@@ -292,26 +292,26 @@ struct Values {
     rows: Vec<ValueItem>,
 }
 
-const VALUES: &str = r#"{"SchemaVersion": 5, "Screen": "values", "InputMode": "menu", "Entities": [
-    {"Name": "list", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "400px", "Height": "200px",
-               "OverflowY": "Scroll"},
+const VALUES: &str = r#"{"schema_version": 5, "screen": "values", "input_mode": "menu", "entities": [
+    {"name": "list", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "400px", "height": "200px",
+               "overflow_y": "Scroll"},
       "ScrollPosition": {},
-      "UiList": {"From": "Values.Rows", "Template": "game://ui/row.ui.json", "Virtual": true}}}]}"#;
-const VALUE_ROW: &str = r#"{"SchemaVersion": 5, "Screen": "row", "Entities": [
-    {"Name": "field", "Components": {
-      "Node": {"Height": "40px", "OverflowX": "Scroll"},
+      "UiList": {"from": "Values.rows", "template": "game://ui/row.ui.json", "virtual": true}}}]}"#;
+const VALUE_ROW: &str = r#"{"schema_version": 5, "screen": "row", "entities": [
+    {"name": "field", "components": {
+      "Node": {"height": "40px", "overflow_x": "Scroll"},
       "Panel": {},
-      "Button": {"Style": "text_input"},
-      "TextInput": {"Style": "text_input", "MaxCharacters": 20},
+      "Button": {"style": "text_input"},
+      "TextInput": {"style": "text_input", "max_characters": 20},
       "ScrollPosition": {},
-      "UiAction": {"Name": "values.text"},
-      "UiBind": {"Bindings": [{"To": "TextInput.Text", "From": "item.Value"}]}}},
-    {"Name": "text", "Components": {
-      "Node": {"FlexShrinkFactor": 0},
-      "Text": {"Key": "placeholder", "Style": "body"},
-      "TextLayout": {"LineBreak": "NoWrap"},
-      "ChildOf": {"Parent": "field"}}}]}"#;
+      "UiAction": {"name": "values.text"},
+      "UiBind": {"bindings": [{"to": "TextInput.text", "from": "item.value"}]}}},
+    {"name": "text", "components": {
+      "Node": {"flex_shrink_factor": 0},
+      "Text": {"key": "placeholder", "style": "body"},
+      "TextLayout": {"line_break": "NoWrap"},
+      "ChildOf": {"parent": "field"}}}]}"#;
 
 /// Thirty text fields, with an x typed into the second one.
 fn type_in_second_row() -> TestUi {
@@ -357,7 +357,7 @@ fn typed_text_stays_with_its_item_when_rows_come_before_it() {
 fn typed_text_outlives_its_row_being_scrolled_out_of_view() {
     let mut test = type_in_second_row();
     let list = test.entity("list");
-    test.set(list, r#"{"ScrollPosition": {"OffsetPixels": [0, 800]}}"#);
+    test.set(list, r#"{"ScrollPosition": {"offset_pixels": [0, 800]}}"#);
     test.update();
     test.update();
     assert_eq!(submit(&mut test).row.unwrap().item, 1);
@@ -374,22 +374,22 @@ struct Outline {
     items: Vec<OutlineItem>,
 }
 
-const OUTLINE: &str = r#"{"SchemaVersion": 5, "Screen": "outline", "InputMode": "menu", "Entities": [
-    {"Name": "list", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "600px", "Height": "400px",
-               "OverflowY": "Scroll"},
+const OUTLINE: &str = r#"{"schema_version": 5, "screen": "outline", "input_mode": "menu", "entities": [
+    {"name": "list", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "600px", "height": "400px",
+               "overflow_y": "Scroll"},
       "ScrollPosition": {},
-      "UiList": {"From": "Outline.Items", "Template": "game://ui/row.ui.json", "Virtual": true},
-      "UiTree": {"IndentPixels": 20}}}]}"#;
-const OUTLINE_ROW: &str = r#"{"SchemaVersion": 5, "Screen": "row", "Entities": [
-    {"Name": "row", "Components": {"Node": {"Height": "40px", "FlexDirection": "Row"}}},
-    {"Name": "toggle", "Components": {
-      "Node": {"Width": "40px", "Height": "40px"},
-      "Button": {"Style": "row"},
-      "Checkbox": {"Style": "checkbox"},
+      "UiList": {"from": "Outline.items", "template": "game://ui/row.ui.json", "virtual": true},
+      "UiTree": {"indent_pixels": 20}}}]}"#;
+const OUTLINE_ROW: &str = r#"{"schema_version": 5, "screen": "row", "entities": [
+    {"name": "row", "components": {"Node": {"height": "40px", "flex_direction": "Row"}}},
+    {"name": "toggle", "components": {
+      "Node": {"width": "40px", "height": "40px"},
+      "Button": {"style": "row"},
+      "Checkbox": {"style": "checkbox"},
       "TreeToggle": {},
-      "Visibility": {"Value": "Inherited"},
-      "ChildOf": {"Parent": "row"}}}]}"#;
+      "Visibility": {"value": "Inherited"},
+      "ChildOf": {"parent": "row"}}}]}"#;
 
 fn make_outline() -> TestUi {
     let items = [
@@ -459,6 +459,6 @@ fn the_toggle_of_a_row_expands_and_collapses_its_item() {
 #[test]
 fn a_tree_must_be_a_virtual_list() {
     let mut test = make_outline();
-    let error = test.load_error(&replaced(OUTLINE, r#", "Virtual": true"#, ""));
-    assert!(error.contains("Virtual"), "{error}");
+    let error = test.load_error(&replaced(OUTLINE, r#", "virtual": true"#, ""));
+    assert!(error.contains("virtual"), "{error}");
 }

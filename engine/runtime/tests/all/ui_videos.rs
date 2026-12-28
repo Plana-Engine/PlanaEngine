@@ -54,15 +54,15 @@ impl Game for VideoGame {
 }
 
 pub fn intro(video: &str, is_looping: bool, action: &str) -> String {
-    let node = json_object! { "Width": "320px", "Height": "180px" };
+    let node = json_object! { "width": "320px", "height": "180px" };
     let video = json_object! {
-        "Video": video, "Loop": is_looping, "FinishedAction": action,
+        "video": video, "loop": is_looping, "finished_action": action,
     };
     let clip = json_object! {
-        "Name": "clip", "Components": json_object! { "Node": node, "VideoNode": video },
+        "name": "clip", "components": json_object! { "Node": node, "VideoNode": video },
     };
     let screen = json_object! {
-        "SchemaVersion": 5, "Screen": "intro", "Entities": Json::from(vec![clip]),
+        "schema_version": 5, "screen": "intro", "entities": Json::from(vec![clip]),
     };
     screen.to_compact_text()
 }
@@ -79,9 +79,9 @@ pub fn disk_with_video(screen: &str) -> (Disk, RuntimeConfig) {
     let cooked = cook_video_data(TWO_COLORS, &silence, Uuid::NIL).unwrap();
     disk.write("game/cooked/two_colors.passet", cooked.cooked.bytes);
     let manifest = json_object! {
-        "SchemaVersion": MANIFEST_SCHEMA_VERSION,
-        "Assets": json_object! { "game://videos/two_colors": "cooked/two_colors.passet" },
-        "Models": Json::object(),
+        "schema_version": MANIFEST_SCHEMA_VERSION,
+        "assets": json_object! { "game://videos/two_colors": "cooked/two_colors.passet" },
+        "models": Json::object(),
     };
     disk.write(
         "game/cooked/asset_manifest.json",
@@ -107,7 +107,7 @@ fn ended(engine: &Runtime) -> u32 {
     engine.world.resource::<VideoLog>().unwrap().ended
 }
 fn stream_count(engine: &Runtime) -> usize {
-    inspect_sounds(&engine.world)["Streams"].elements().len()
+    inspect_sounds(&engine.world)["streams"].elements().len()
 }
 /// The revision of the picture, and whether it is the red one.
 fn picture(engine: &Runtime) -> Option<(u64, bool)> {

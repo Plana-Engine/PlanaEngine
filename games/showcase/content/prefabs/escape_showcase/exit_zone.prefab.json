@@ -1,21 +1,21 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "exit_zone",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "exit_zone",
+  "entities": [
     {
-      "Name": "ExitZone",
-      "Components": {
+      "name": "ExitZone",
+      "components": {
         "Sensor": {},
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [2.8, 1.5, 1.0],
-          "LocalOffsetM": [0, 1.5, 0],
-          "Surface": "Concrete"
+          "half_extents_m": [2.8, 1.5, 1.0],
+          "local_offset_m": [0, 1.5, 0],
+          "surface": "Concrete"
         },
         "ExitZone": {
-          "Goal": "leave",
-          "Scene": "game://scenes/escape/outside.scene.json"
+          "goal": "leave",
+          "scene": "game://scenes/escape/outside.scene.json"
         }
       }
     }

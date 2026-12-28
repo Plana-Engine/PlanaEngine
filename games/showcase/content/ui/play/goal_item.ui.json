@@ -1,135 +1,135 @@
 {
-  "SchemaVersion": 5,
-  "InputMode": "game",
-  "Screen": "goal_item",
-  "Entities": [
+  "schema_version": 5,
+  "input_mode": "game",
+  "screen": "goal_item",
+  "entities": [
     {
-      "Name": "goal_row",
-      "Components": {
+      "name": "goal_row",
+      "components": {
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row"
+          "align_items": "Center",
+          "flex_direction": "Row"
         }
       }
     },
     {
-      "Name": "goal_open",
-      "Components": {
+      "name": "goal_open",
+      "components": {
         "Visibility": {},
         "ChildOf": {
-          "Parent": "goal_row"
+          "parent": "goal_row"
         },
         "Node": {
-          "Padding.Bottom": "7px",
-          "Padding.Left": "24px",
-          "Padding.Right": "20px",
-          "Padding.Top": "5px"
+          "padding.bottom": "7px",
+          "padding.left": "24px",
+          "padding.right": "20px",
+          "padding.top": "5px"
         },
         "Panel": {
-          "Style": "play_dim"
+          "style": "play_dim"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Open",
-              "To": "Visibility.Value"
+              "from": "item.open",
+              "to": "Visibility.value"
             }
           ]
         }
       }
     },
     {
-      "Name": "goal_open_text",
-      "Components": {
+      "name": "goal_open_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "goal_open"
+          "parent": "goal_open"
         },
         "Text": {
-          "Key": "goal.read_memo",
-          "Style": "play_goal"
+          "key": "goal.read_memo",
+          "style": "play_goal"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.TextKey",
-              "To": "Text.Key"
+              "from": "item.text_key",
+              "to": "Text.key"
             }
           ]
         }
       }
     },
     {
-      "Name": "goal_done",
-      "Components": {
+      "name": "goal_done",
+      "components": {
         "ChildOf": {
-          "Parent": "goal_row"
+          "parent": "goal_row"
         },
         "Node": {
-          "AlignItems": "Center",
-          "ColumnGap": "14px",
-          "FlexDirection": "Row",
-          "Padding.Bottom": "7px",
-          "Padding.Left": "0px",
-          "Padding.Right": "20px",
-          "Padding.Top": "5px"
+          "align_items": "Center",
+          "column_gap": "14px",
+          "flex_direction": "Row",
+          "padding.bottom": "7px",
+          "padding.left": "0px",
+          "padding.right": "20px",
+          "padding.top": "5px"
         },
         "Panel": {
-          "Style": "play_dim"
+          "style": "play_dim"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Reached",
-              "To": "Visibility.Value"
+              "from": "item.reached",
+              "to": "Visibility.value"
             }
           ]
         },
         "Visibility": {
-          "Value": "Hidden"
+          "value": "Hidden"
         }
       }
     },
     {
-      "Name": "goal_mark",
-      "Components": {
+      "name": "goal_mark",
+      "components": {
         "ChildOf": {
-          "Parent": "goal_done"
+          "parent": "goal_done"
         },
         "Node": {
-          "Height": "34px",
-          "Width": "10px"
+          "height": "34px",
+          "width": "10px"
         },
         "Panel": {
-          "Style": "yellow"
+          "style": "yellow"
         }
       }
     },
     {
-      "Name": "goal_done_text",
-      "Components": {
+      "name": "goal_done_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "goal_done"
+          "parent": "goal_done"
         },
         "Text": {
-          "Key": "goal.read_memo",
-          "Style": "play_goal_done"
+          "key": "goal.read_memo",
+          "style": "play_goal_done"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.TextKey",
-              "To": "Text.Key"
+              "from": "item.text_key",
+              "to": "Text.key"
             }
           ]
         }
       }
     }
   ],
-  "PreviewItem": {
-    "Open": true,
-    "Reached": false,
-    "TextKey": "goal.read_memo"
+  "preview_item": {
+    "open": true,
+    "reached": false,
+    "text_key": "goal.read_memo"
   }
 }

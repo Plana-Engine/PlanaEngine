@@ -108,8 +108,8 @@ fn light_units_convert() {
 #[test]
 fn a_scene_with_an_old_light_without_a_unit_does_not_load() {
     let old = parse(
-        r#"{"SchemaVersion": 5, "Entities": [{"Uuid": "00000000-0000-4000-8000-00000000d004", "Name": "Lamp",
-            "Components": {"PointLight": {"Intensity": 10.0}}}]}"#,
+        r#"{"schema_version": 5, "entities": [{"uuid": "00000000-0000-4000-8000-00000000d004", "name": "Lamp",
+            "components": {"PointLight": {"intensity": 10.0}}}]}"#,
     );
     let mut world = World::new(1);
     assert!(plana_world::scene::load_scene(&mut world, &old).is_err());

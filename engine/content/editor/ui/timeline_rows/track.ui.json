@@ -1,79 +1,79 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "editor_timeline_track",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "editor_timeline_track",
+  "entities": [
     {
-      "Name": "row",
-      "Components": {
+      "name": "row",
+      "components": {
         "Node": {
-          "AlignItems": "Center",
-          "FlexShrinkFactor": 0,
-          "Height": "22px",
-          "Margin.Bottom": "1px",
-          "Padding.Left": "4px"
+          "align_items": "Center",
+          "flex_shrink_factor": 0,
+          "height": "22px",
+          "margin.bottom": "1px",
+          "padding.left": "4px"
         },
         "Panel": {
-          "Style": "editor_timeline_lane"
+          "style": "editor_timeline_lane"
         }
       }
     },
     {
-      "Name": "label_box",
-      "Components": {
+      "name": "label_box",
+      "components": {
         "ChildOf": {
-          "Parent": "row"
+          "parent": "row"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexShrinkFactor": 0,
-          "OverflowX": "Clip",
-          "Width": "196px"
+          "align_items": "Center",
+          "flex_shrink_factor": 0,
+          "overflow_x": "Clip",
+          "width": "196px"
         }
       }
     },
     {
-      "Name": "icon",
-      "Components": {
+      "name": "icon",
+      "components": {
         "ChildOf": {
-          "Parent": "label_box"
+          "parent": "label_box"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Right": "6px"
+          "flex_shrink_factor": 0,
+          "margin.right": "6px"
         },
         "Text": {
-          "Key": "editor.icon.timeline",
-          "Style": "editor_icon_muted"
+          "key": "editor.icon.timeline",
+          "style": "editor_icon_muted"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Icon",
-              "To": "Text.Key"
+              "from": "item.icon",
+              "to": "Text.key"
             }
           ]
         }
       }
     },
     {
-      "Name": "label",
-      "Components": {
+      "name": "label",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "label_box"
+          "parent": "label_box"
         },
         "Text": {
-          "Key": "editor.text",
-          "Style": "editor_body"
+          "key": "editor.text",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Label",
-              "To": "Text.Args.text"
+              "from": "item.label",
+              "to": "Text.args.text"
             }
           ]
         }

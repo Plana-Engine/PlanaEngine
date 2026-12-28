@@ -54,7 +54,7 @@ fn open_screen(entities: Value) -> Yard {
     yard.close();
     yard.write(
         SCREEN,
-        &json!({ "SchemaVersion": 5, "Screen": "screen", "InputMode": "menu", "Entities": entities }),
+        &json!({ "schema_version": 5, "screen": "screen", "input_mode": "menu", "entities": entities }),
     );
     yard.open_with(Some(Box::new(MenuGame)), full_size);
     yard.runtime_mut().load_ui_screen(SCREEN).unwrap();
@@ -62,76 +62,76 @@ fn open_screen(entities: Value) -> Yard {
     yard
 }
 fn ui_state(yard: &mut Yard) -> Value {
-    yard.agent_runs("engine_state", json!({ "Part": "ui" }))
+    yard.agent_runs("engine_state", json!({ "part": "ui" }))
 }
 fn read_ui(yard: &mut Yard, name: &str) -> Value {
-    let found = yard.agent_runs("world_query", json!({ "World": "ui", "Name": name }));
-    assert_eq!(count(&found["Entities"]), 1);
-    found["Entities"][0]["Components"].clone()
+    let found = yard.agent_runs("world_query", json!({ "world": "ui", "name": name }));
+    assert_eq!(count(&found["entities"]), 1);
+    found["entities"][0]["components"].clone()
 }
 /// As many frames as the inputs hold and one more.
 fn give(yard: &mut Yard, inputs: Value) {
     let repeats = inputs.as_array().unwrap().iter();
     let frames: u64 = repeats
-        .map(|input| input["Repeat"].as_u64().unwrap_or(1))
+        .map(|input| input["repeat"].as_u64().unwrap_or(1))
         .sum();
-    let params = json!({ "Frames": frames + 1, "Inputs": inputs });
+    let params = json!({ "frames": frames + 1, "inputs": inputs });
     yard.agent_runs("sim_step", params);
 }
 
 #[test]
 fn an_agent_reads_the_screens_and_presses_a_button() {
-    let mut yard = open_screen(json!([{ "Name": "resume", "Components": {
-        "Node": { "PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "100px" },
-        "Panel": {}, "Button": { "Style": "button" }, "UiAction": { "Name": "menu.resume" },
+    let mut yard = open_screen(json!([{ "name": "resume", "components": {
+        "Node": { "position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px" },
+        "Panel": {}, "Button": { "style": "button" }, "UiAction": { "name": "menu.resume" },
     } }]));
     let state = ui_state(&mut yard);
-    assert_eq!(count(&state["Screens"]), 1);
-    assert_eq!(state["Screens"][0]["Path"], SCREEN);
-    assert_eq!(state["Screens"][0]["InputMode"], "menu");
+    assert_eq!(count(&state["screens"]), 1);
+    assert_eq!(state["screens"][0]["path"], SCREEN);
+    assert_eq!(state["screens"][0]["input_mode"], "menu");
     assert!(read_ui(&mut yard, "resume")["NodeRuntime"].is_object());
 
     let on_resume = json!([300.0, 150.0]);
     let click = json!([
-        { "Keys": ["MouseLeft"], "Pointer": on_resume }, { "Pointer": on_resume }, {},
+        { "keys": ["MouseLeft"], "pointer": on_resume }, { "pointer": on_resume }, {},
     ]);
     give(&mut yard, click);
     assert_eq!(yard.world().resource::<Resumed>().unwrap().count, 1);
-    assert!(ui_state(&mut yard)["Focus"].is_null());
+    assert!(ui_state(&mut yard)["focus"].is_null());
 
-    give(&mut yard, json!([{ "Actions": ["ui_down"] }]));
-    assert_eq!(ui_state(&mut yard)["Focus"]["Name"], "resume");
+    give(&mut yard, json!([{ "actions": ["ui_down"] }]));
+    assert_eq!(ui_state(&mut yard)["focus"]["name"], "resume");
 }
 
 #[test]
 fn an_agent_types_into_a_text_field() {
     let mut yard = open_screen(json!([
-        { "Name": "name", "Components": {
+        { "name": "name", "components": {
             "Node": {
-                "PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "60px",
-                "OverflowX": "Scroll",
+                "position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
+                "overflow_x": "Scroll",
             },
-            "Panel": {}, "Button": { "Style": "text_input" },
-            "TextInput": { "Style": "text_input", "MaxCharacters": 20 }, "ScrollPosition": {},
+            "Panel": {}, "Button": { "style": "text_input" },
+            "TextInput": { "style": "text_input", "max_characters": 20 }, "ScrollPosition": {},
         } },
-        { "Name": "value", "Components": {
-            "Node": { "FlexShrinkFactor": 0 }, "Text": { "Key": "name.placeholder", "Style": "body" },
-            "TextLayout": { "LineBreak": "NoWrap" }, "ChildOf": { "Parent": "name" },
+        { "name": "value", "components": {
+            "Node": { "flex_shrink_factor": 0 }, "Text": { "key": "name.placeholder", "style": "body" },
+            "TextLayout": { "line_break": "NoWrap" }, "ChildOf": { "parent": "name" },
         } },
     ]));
-    let typed = |yard: &mut Yard| text(&read_ui(yard, "name")["TextInput"]["Text"]).to_owned();
+    let typed = |yard: &mut Yard| text(&read_ui(yard, "name")["TextInput"]["text"]).to_owned();
     let on_name = json!([300.0, 130.0]);
 
-    give(&mut yard, json!([{ "TypedText": "lost" }]));
+    give(&mut yard, json!([{ "typed_text": "lost" }]));
     assert_eq!(typed(&mut yard), "");
     let click_and_type = json!([
-        { "Keys": ["MouseLeft"], "Pointer": on_name }, { "Pointer": on_name },
-        { "TypedText": "프라나 ab", "Repeat": 3 },
+        { "keys": ["MouseLeft"], "pointer": on_name }, { "pointer": on_name },
+        { "typed_text": "프라나 ab", "repeat": 3 },
     ]);
     give(&mut yard, click_and_type);
     assert_eq!(typed(&mut yard), "프라나 ab");
     // A held key edits once, like the first press of a real one.
-    give(&mut yard, json!([{ "Keys": ["Backspace"], "Repeat": 5 }]));
+    give(&mut yard, json!([{ "keys": ["Backspace"], "repeat": 5 }]));
     assert_eq!(typed(&mut yard), "프라나 a");
 }
 
@@ -140,7 +140,7 @@ fn an_agent_points_at_pixels_of_the_game_view() {
     let mut yard = Yard::with_prefabs();
     yard.close();
     yard.open_with(None, full_size);
-    let camera = json!({ "Name": "Camera", "Components": { "Transform": {}, "Camera": {}, "Projection": {} } });
+    let camera = json!({ "name": "Camera", "components": { "Transform": {}, "Camera": {}, "Projection": {} } });
     yard.run("entity_spawn", camera);
     yard.step(1);
     // The right half of the window shows the game.
@@ -156,9 +156,9 @@ fn an_agent_points_at_pixels_of_the_game_view() {
             .as_ref()
             .map(|pointer| pointer.pixels)
     };
-    let at = json!({ "Frames": 1, "Inputs": [{ "Pointer": [200.0, 100.0] }] });
+    let at = json!({ "frames": 1, "inputs": [{ "pointer": [200.0, 100.0] }] });
     yard.agent_runs("sim_step", at);
     assert_eq!(pointed(&yard), Some(Vec2::new(200.0, 100.0)));
-    yard.agent_runs("sim_step", json!({ "Frames": 1, "Inputs": [{}] }));
+    yard.agent_runs("sim_step", json!({ "frames": 1, "inputs": [{}] }));
     assert_eq!(pointed(&yard), None);
 }

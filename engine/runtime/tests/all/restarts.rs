@@ -34,7 +34,7 @@ fn a_swapped_game_goes_on_as_if_nothing_happened() {
 
     // The recording begins at the swap and holds everything it needs.
     let recording = play.build_replay().unwrap();
-    assert_eq!(recording["TickCount"].as_u64(), Some(50));
+    assert_eq!(recording["tick_count"].as_u64(), Some(50));
     play.start_replay(&recording, None).unwrap();
     play.watch();
     assert_eq!(play.matches_recording(), Some(true));
@@ -86,7 +86,7 @@ fn unsaved_values_of_a_component_the_new_build_lacks_do_not_block_saving() {
     let entity = play.entity(CRATE).unwrap();
     let (world, edits) = play.world_and_edits();
     world.insert(entity, Shield { strength: 2.0 });
-    edits.record_fields(world, entity, Shield::NAME, &["Strength"]);
+    edits.record_fields(world, entity, Shield::NAME, &["strength"]);
     play.edit_x(CRATE, 6.0);
 
     let dropped = play.swap_game(Some(Box::new(ArenaGame))).unwrap();
@@ -138,7 +138,7 @@ fn another_process_goes_on_with_the_play() {
     before.edit_x(CRATE, 6.0);
     before.set_speed(7.0);
     before
-        .patch_tuning("hero", &json_object! { "ShowPath": true })
+        .patch_tuning("hero", &json_object! { "show_path": true })
         .unwrap();
     before.walk(0, 30);
     before.write_fast_restart("save://restart.json").unwrap();
@@ -174,7 +174,7 @@ fn a_restart_file_with_a_tick_past_the_last_one_is_refused() {
     let mut play = Play::new();
     play.walk(0, 20);
     let restart = play.fast_restart_to_json().unwrap();
-    for key in ["Tick", "PlayStartTick"] {
+    for key in ["tick", "play_start_tick"] {
         let mut damaged = restart.clone();
         damaged.set(key, u64::MAX);
         write(play.disk.folder.path(), "save/damaged.json", &damaged);

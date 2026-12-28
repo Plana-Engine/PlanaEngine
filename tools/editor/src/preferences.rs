@@ -45,8 +45,8 @@ impl Preferences {
         let path = path_text(file);
         let written = read_json_file(file)?;
         read_object(&written, path, |saved| {
-            let keys = saved.find("Shortcuts").filter(|keys| keys.is_object());
-            let minutes = match saved.find("IdleEngineExitMinutes") {
+            let keys = saved.find("shortcuts").filter(|keys| keys.is_object());
+            let minutes = match saved.find("idle_engine_exit_minutes") {
                 Some(Json::Null) => None,
                 Some(minutes) => minutes
                     .as_u32()
@@ -57,7 +57,7 @@ impl Preferences {
             Ok(Self {
                 keys: keys.map(Keymap::from_json).unwrap_or_default(),
                 language: saved
-                    .get::<String>("Language")?
+                    .get::<String>("language")?
                     .filter(|language| !language.is_empty()),
                 idle_engine_exit_minutes: minutes,
             })
@@ -66,13 +66,13 @@ impl Preferences {
 
     pub fn write(&self, file: &Path) -> Result<()> {
         let mut saved = Json::object();
-        saved.set("Shortcuts", self.keys.to_json());
+        saved.set("shortcuts", self.keys.to_json());
         if let Some(language) = &self.language {
-            saved.set("Language", language.as_str());
+            saved.set("language", language.as_str());
         }
         if self.idle_engine_exit_minutes != FIRST_IDLE_MINUTES {
             let minutes = self.idle_engine_exit_minutes.map_or(Json::Null, Json::from);
-            saved.set("IdleEngineExitMinutes", minutes);
+            saved.set("idle_engine_exit_minutes", minutes);
         }
         write_json(file, &saved)
     }

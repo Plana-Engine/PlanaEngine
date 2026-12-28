@@ -1,100 +1,100 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "desk_lamp",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "desk_lamp",
+  "entities": [
     {
-      "Name": "DeskLamp",
-      "Components": {
+      "name": "DeskLamp",
+      "components": {
         "Transform": {}
       }
     },
     {
-      "Name": "Foot",
-      "Components": {
+      "name": "Foot",
+      "components": {
         "ChildOf": {
-          "Parent": "DeskLamp"
+          "parent": "DeskLamp"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "TintColor": [0.05, 0.12, 0.11, 1.0]
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.05, 0.12, 0.11, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/cylinder"
+          "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Transform": {
-          "Position": [0.0, 0.012, 0.0],
-          "Scale": [0.16, 0.024, 0.16]
+          "position": [0.0, 0.012, 0.0],
+          "scale": [0.16, 0.024, 0.16]
         }
       }
     },
     {
-      "Name": "Arm",
-      "Components": {
+      "name": "Arm",
+      "components": {
         "ChildOf": {
-          "Parent": "DeskLamp"
+          "parent": "DeskLamp"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [0.9, 0.7, 0.35, 1.0]
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.9, 0.7, 0.35, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/cylinder"
+          "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Transform": {
-          "Position": [0.0, 0.2, 0.0],
-          "Scale": [0.015, 0.38, 0.015]
+          "position": [0.0, 0.2, 0.0],
+          "scale": [0.015, 0.38, 0.015]
         }
       }
     },
     {
-      "Name": "Shade",
-      "Components": {
+      "name": "Shade",
+      "components": {
         "ChildOf": {
-          "Parent": "DeskLamp"
+          "parent": "DeskLamp"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "TintColor": [0.05, 0.2, 0.14, 1.0]
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.05, 0.2, 0.14, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/cone"
+          "mesh_asset_path": "engine://primitives/cone"
         },
         "Transform": {
-          "Position": [0.0, 0.4, 0.0],
-          "Scale": [0.24, 0.13, 0.24]
+          "position": [0.0, 0.4, 0.0],
+          "scale": [0.24, 0.13, 0.24]
         }
       }
     },
     {
-      "Name": "Bulb",
-      "Components": {
+      "name": "Bulb",
+      "components": {
         "ChildOf": {
-          "Parent": "DeskLamp"
+          "parent": "DeskLamp"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/light_bulb/light_bulb.glb"
+          "mesh_asset_path": "game://models/light_bulb/light_bulb.glb"
         },
         "Transform": {
-          "Position": [0.0, 0.35, 0.0],
-          "Scale": [0.055, 0.055, 0.055]
+          "position": [0.0, 0.35, 0.0],
+          "scale": [0.055, 0.055, 0.055]
         }
       }
     },
     {
-      "Name": "Light",
-      "Components": {
+      "name": "Light",
+      "components": {
         "ChildOf": {
-          "Parent": "DeskLamp"
+          "parent": "DeskLamp"
         },
         "PointLight": {
-          "Color": [1, 0.76, 0.5],
-          "IntensityLm": 220,
-          "RangeM": 3.5,
-          "SourceMesh": "Bulb"
+          "color": [1, 0.76, 0.5],
+          "intensity_lm": 220,
+          "range_m": 3.5,
+          "source_mesh": "Bulb"
         },
         "Transform": {
-          "Position": [0.0, 0.31, 0.0]
+          "position": [0.0, 0.31, 0.0]
         }
       }
     }

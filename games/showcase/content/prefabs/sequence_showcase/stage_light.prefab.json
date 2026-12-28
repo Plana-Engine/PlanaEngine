@@ -1,65 +1,65 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "stage_light",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "stage_light",
+  "entities": [
     {
-      "Name": "StageLight",
-      "Components": {
+      "name": "StageLight",
+      "components": {
         "Transform": {}
       }
     },
     {
-      "Name": "Can",
-      "Components": {
+      "name": "Can",
+      "components": {
         "ChildOf": {
-          "Parent": "StageLight"
+          "parent": "StageLight"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json"
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json"
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/cylinder"
+          "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Transform": {
-          "Position": [0.0, 0.12, 0.0],
-          "Scale": [0.24, 0.34, 0.24]
+          "position": [0.0, 0.12, 0.0],
+          "scale": [0.24, 0.34, 0.24]
         }
       }
     },
     {
-      "Name": "Bulb",
-      "Components": {
+      "name": "Bulb",
+      "components": {
         "ChildOf": {
-          "Parent": "StageLight"
+          "parent": "StageLight"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/light_bulb/light_bulb.glb"
+          "mesh_asset_path": "game://models/light_bulb/light_bulb.glb"
         },
         "Transform": {
-          "Position": [0.0, -0.03, 0.0],
-          "Scale": [0.18, 0.18, 0.18]
+          "position": [0.0, -0.03, 0.0],
+          "scale": [0.18, 0.18, 0.18]
         }
       }
     },
     {
-      "Name": "Light",
-      "Components": {
+      "name": "Light",
+      "components": {
         "ChildOf": {
-          "Parent": "StageLight"
+          "parent": "StageLight"
         },
         "SpotLight": {
-          "CastShadows": true,
-          "Color": [1, 0.87, 0.68],
-          "InnerConeDeg": 15,
-          "IntensityLm": 16000,
-          "OuterConeDeg": 25,
-          "RangeM": 9,
-          "SourceMesh": "Bulb"
+          "cast_shadows": true,
+          "color": [1, 0.87, 0.68],
+          "inner_cone_deg": 15,
+          "intensity_lm": 16000,
+          "outer_cone_deg": 25,
+          "range_m": 9,
+          "source_mesh": "Bulb"
         },
         "Transform": {
-          "Position": [0.0, -0.1, 0.0],
-          "Rotation": [-90.0, 0.0, 0.0]
+          "position": [0.0, -0.1, 0.0],
+          "rotation": [-90.0, 0.0, 0.0]
         }
       }
     }

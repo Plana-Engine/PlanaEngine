@@ -1,11 +1,11 @@
 {
-  "SchemaVersion": 5,
-  "BasePrefab": "game://prefabs/ai_showcase/chaser_controller.prefab.json",
-  "RequiredGameModule": "showcase",
-  "Entities": [
+  "schema_version": 5,
+  "base_prefab": "game://prefabs/ai_showcase/chaser_controller.prefab.json",
+  "required_game_module": "showcase",
+  "entities": [
     {
-      "Name": "ChaserController",
-      "Components": {
+      "name": "ChaserController",
+      "components": {
         "ShownThoughts": {}
       }
     }

@@ -1,26 +1,26 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "plaza_floor",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "plaza_floor",
+  "entities": [
     {
-      "Name": "PlazaFloor",
-      "Components": {
+      "name": "PlazaFloor",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [1.0, 0.5, 1.0],
-          "LocalOffsetM": [0.0, -0.5, 0.0],
-          "Surface": "Concrete"
+          "half_extents_m": [1.0, 0.5, 1.0],
+          "local_offset_m": [0.0, -0.5, 0.0],
+          "surface": "Concrete"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "engine://materials/grid",
-          "TintColor": [0.72, 0.75, 0.8, 1.0],
-          "UvScale": [2.0, 2.0]
+          "material_asset_path": "engine://materials/grid",
+          "tint_color": [0.72, 0.75, 0.8, 1.0],
+          "uv_scale": [2.0, 2.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/plane"
+          "mesh_asset_path": "engine://primitives/plane"
         },
         "Tag": {
-          "Tag": "Environment"
+          "tag": "Environment"
         }
       }
     }

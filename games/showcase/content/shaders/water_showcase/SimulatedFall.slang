@@ -4,7 +4,7 @@ import SurfaceMaterial;
 // Falling water played back from a simulation: 64 moments of a loop in an 8 x 8 atlas.
 // Albedo: r torn (0 clear body, 1 loose drops), g thickness (1 = 0.25 m), b coverage.
 // Normal: the water's own normal, in the sheet's front view. uv1: the mean flow in m/s, right and up.
-// ShaderParams: x foam, y seconds to start later, z opacity.
+// shader_params: x foam, y seconds to start later, z opacity.
 public struct CustomSurface : ISurfaceMaterial {
     public __init() {}
 
