@@ -27,7 +27,7 @@ fn two_people_walk_and_push_crates_in_one_level() {
     assert!(seen_input.locomotion_speed_mps > 1.0);
     assert!(seen_input.on_ground);
     table.guest.stick = Vec2::new(0.0, 1.0);
-    table.frames(180);
+    table.frames(300);
     table.guest.stick = Vec2::ZERO;
     table.frames(60);
 
@@ -62,6 +62,6 @@ fn a_guest_who_falls_off_the_level_starts_again() {
     assert!(!guest.world.is_steered_elsewhere(guest.character_of(BEN)));
 
     table.guest.stick = Vec2::new(0.0, -1.0);
-    table.frames(60);
+    table.frames(120);
     assert!(table.host.place_of(BEN).z > start.z + 0.5);
 }

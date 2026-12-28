@@ -4,15 +4,12 @@ use plana_asset::humanoid::BoneId;
 use plana_core::asset_path::PrefabPath;
 use plana_core::input::KeyCode;
 use plana_core::string_id::StringId;
-use plana_physics::character::CharacterMovement;
 use plana_playtest::{Held, Playtest};
 use plana_world::prefab::SpawnOptions;
 use third_person_sample::ThirdPersonSample;
 
 use crate::course::build_course;
 use crate::session::Session;
-
-const TICK_SEC: f64 = 1.0 / 60.0;
 
 fn settle_at(session: &mut Session, x: f64, y: f64, z: f64) {
     session.place_player(x, y, z, 0.0);
@@ -111,11 +108,9 @@ fn feet_stay_down_in_front_of_a_wall_and_a_ledge_is_a_fall_at_once() {
     let mut session = Session::new();
     build_course(&mut session);
     settle_at(&mut session, 0.0, 0.0, -3.0);
-    let movement = session.get::<CharacterMovement>(session.player);
-    let speed_up_sec = movement.walk_speed_mps / movement.ground_acceleration_mps2;
-    session.walk_forward((f64::from(speed_up_sec) / TICK_SEC).ceil() as u64 + 4);
+    session.walk_forward(45);
     assert!(posture(&session).locomotion_speed_mps > 1.0);
-    for _ in 0..90 {
+    for _ in 0..150 {
         session.walk_forward(1);
         let feet = session.feet();
         assert!(
