@@ -76,6 +76,8 @@ libloading = "0.8"
 glam = { version = "0.33", features = ["bytemuck", "scalar-math"] }
 log = "0.4"
 memchr = "2"
+# The mesh codec and the LODs. When its upkeep ends: meshoptimizer-rs, which writes the same bytes too.
+meshopt-pure = "1.3"
 rayon = "1"
 rustc-hash = "2"
 strsim = "0.11"

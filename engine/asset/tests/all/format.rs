@@ -23,7 +23,7 @@ fn a_container_gives_back_its_chunks() {
     let first = [10, 20, 30, 40, 50];
     let chunks = [
         Chunk::new(chunk::MESH_HEADER, &first),
-        Chunk::new(chunk::INDEX_U32, &[99, 88, 77]),
+        Chunk::new(chunk::INDICES, &[99, 88, 77]),
     ];
     let source = Uuid::from_name("unit-test-source");
     let cooked = serialize_container(AssetKind::Mesh, source, &chunks).unwrap();
@@ -31,7 +31,7 @@ fn a_container_gives_back_its_chunks() {
     let read = Container::open(&cooked.bytes, &[AssetKind::Mesh]).unwrap();
     assert_eq!(read.content_hash(), cooked.hash);
     assert_eq!(read.chunk(chunk::MESH_HEADER), Some(&first[..]));
-    assert_eq!(read.chunk(chunk::INDEX_U32), Some(&[99, 88, 77][..]));
+    assert_eq!(read.chunk(chunk::INDICES), Some(&[99, 88, 77][..]));
     assert_eq!(read.chunk(chunk::VERTEX_BASE), None);
 }
 

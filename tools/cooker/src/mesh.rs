@@ -8,9 +8,10 @@ use crate::format::{
     SkinnedVertex, StaticVertex, SubmeshRecord, chunk, content_hash, vertex_flag,
 };
 use bytemuck::{Pod, Zeroable};
-use meshopt::{SimplifyOptions, TangentOptions, VertexDataAdapter, VertexStream};
+use meshoptimizer::{SIMPLIFY_VERTEX_LOCK, Stream};
+use plana_asset::mesh_codec::PackedList;
 use plana_core::bail;
-use plana_core::error::{Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::{DVec3, Vec3, safe_normalize};
 use plana_core::uuid::Uuid;
@@ -315,24 +316,34 @@ impl Streams {
         Ok(streams)
     }
 
-    fn unique_remap(&self, morph_hashes: &[[u64; 2]]) -> (Vec<u32>, usize) {
+    fn unique_remap(&self, morph_hashes: &[[u64; 2]]) -> Result<(Vec<u32>, usize)> {
         let hashes: Vec<[u64; 2]> = self
             .original
             .iter()
             .map(|&source| morph_hashes[source as usize])
             .collect();
-        let mut streams = vec![VertexStream::new(self.base.as_ptr())];
+        let mut streams = vec![stream_of(&self.base)];
         if !self.extra.is_empty() {
-            streams.push(VertexStream::new(self.extra.as_ptr()));
+            streams.push(stream_of(&self.extra));
         }
         if !self.skin.is_empty() {
-            streams.push(VertexStream::new(self.skin.as_ptr()));
+            streams.push(stream_of(&self.skin));
         }
         if !hashes.is_empty() {
-            streams.push(VertexStream::new(hashes.as_ptr()));
+            streams.push(stream_of(&hashes));
         }
-        let (count, remap) = meshopt::generate_vertex_remap_multi(self.base.len(), &streams, None);
-        (remap, count)
+        let vertex_count = self.base.len();
+        let mut remap = vec![0; vertex_count];
+        let count = meshoptimizer::generate_vertex_remap_multi::<u32>(
+            &mut remap,
+            None,
+            vertex_count,
+            vertex_count,
+            &streams,
+            streams.len(),
+        )
+        .map_err(not_optimized)?;
+        Ok((remap, count))
     }
 
     fn remapped(&self, remap: &[u32], new_count: usize) -> Self {
@@ -355,13 +366,26 @@ impl Streams {
 /// Tangents as glTF 2.0 asks for (MikkTSpace), which is what normal maps are baked with. `corners` holds three vertices
 /// per triangle and `sources` the vertex each came from: corners of one vertex keep one tangent unless its triangles
 /// mirror the texture or turn it by more than 5 degrees, because every further tangent costs a vertex.
-fn generate_tangents(corners: &mut [RawVertex], sources: &[u32]) {
+fn generate_tangents(corners: &mut [RawVertex], sources: &[u32]) -> Result<()> {
     let min_shared_cosine = 5f32.to_radians().cos();
     let positions: Vec<_> = corners.iter().map(|corner| corner.position).collect();
     let normals: Vec<_> = corners.iter().map(|corner| corner.normal).collect();
     let uvs: Vec<_> = corners.iter().map(|corner| corner.uv0).collect();
-    let options = TangentOptions::Compatible | TangentOptions::ZeroFallback;
-    let tangents = meshopt::generate_tangents(None, &positions, &normals, &uvs, options);
+    let mut tangents = vec![[0.0; 4]; corners.len()];
+    meshoptimizer::generate_tangents::<u32>(
+        tangents.as_flattened_mut(),
+        None,
+        corners.len(),
+        positions.as_flattened(),
+        corners.len(),
+        size_of::<[f32; 3]>(),
+        normals.as_flattened(),
+        size_of::<[f32; 3]>(),
+        uvs.as_flattened(),
+        size_of::<[f32; 2]>(),
+        meshoptimizer::TANGENT_COMPATIBLE | meshoptimizer::TANGENT_ZERO_FALLBACK,
+    )
+    .map_err(not_optimized)?;
     let mut tangents_of_vertex: HashMap<u32, Vec<[f32; 4]>> = HashMap::new();
     for ((corner, source), [x, y, z, w]) in corners.iter_mut().zip(sources).zip(tangents) {
         let mut direction = Vec3::new(x, y, z);
@@ -386,16 +410,25 @@ fn generate_tangents(corners: &mut [RawVertex], sources: &[u32]) {
             tangent
         });
     }
+    Ok(())
 }
 
-fn positions_of(vertices: &[RawVertex]) -> VertexDataAdapter<'_> {
-    const POSITION_OFFSET: usize = std::mem::offset_of!(RawVertex, position);
-    VertexDataAdapter::new(
-        bytemuck::cast_slice(vertices),
-        size_of::<RawVertex>(),
-        POSITION_OFFSET,
-    )
-    .expect("the bytes are whole vertices")
+fn stream_of<T: Pod>(vertices: &[T]) -> Stream<'_> {
+    Stream {
+        data: bytemuck::cast_slice(vertices),
+        size: size_of::<T>(),
+        stride: size_of::<T>(),
+    }
+}
+
+/// The floats of the vertices, from the first position on.
+fn floats_of(vertices: &[RawVertex]) -> &[f32] {
+    const _: () = assert!(std::mem::offset_of!(RawVertex, position) == 0);
+    bytemuck::cast_slice(vertices)
+}
+
+fn not_optimized(error: meshoptimizer::Error) -> Error {
+    Error::invalid(format!("meshoptimizer refuses the mesh: {error}"))
 }
 
 #[derive(Default)]
@@ -437,7 +470,7 @@ fn append_simplified_lods(
     kept: &[bool],
     submesh: &mut SubmeshRecord,
     merged_indices: &mut Vec<u32>,
-) {
+) -> Result<()> {
     const LOD_RATIOS: [f32; MAX_MESH_LODS - 1] = [0.5, 0.25, 0.125];
     const MAX_ERRORS: [f32; MAX_MESH_LODS - 1] = [0.02, 0.05, 0.10];
     // The error also counts normals that turn and texture coordinates that shift. It is relative to the longest side of
@@ -464,28 +497,40 @@ fn append_simplified_lods(
         uv_weight,
     ];
     // From the first vertex's normal on; the last vertex's attributes end inside it.
-    let floats: &[f32] = bytemuck::cast_slice(vertices);
+    let floats = floats_of(vertices);
     let attributes = &floats[std::mem::offset_of!(RawVertex, normal) / size_of::<f32>()..];
+    let locks: Vec<u8> = kept
+        .iter()
+        .map(|&kept| u8::from(kept) * SIMPLIFY_VERTEX_LOCK)
+        .collect();
     for (ratio, max_error) in LOD_RATIOS.into_iter().zip(MAX_ERRORS) {
         let target = usize::max(12, ((lod0_indices.len() as f32 * ratio) as usize / 3) * 3);
         let mut error = 0.0;
-        let mut simplified = meshopt::simplify_with_attributes_and_locks(
+        let mut simplified = vec![0; lod0_indices.len()];
+        let count = meshoptimizer::simplify_with_attributes(
+            &mut simplified,
             lod0_indices,
-            &positions_of(vertices),
-            attributes,
-            &weights,
+            lod0_indices.len(),
+            floats,
+            vertices.len(),
             size_of::<RawVertex>(),
-            kept,
+            attributes,
+            size_of::<RawVertex>(),
+            &weights,
+            weights.len(),
+            Some(&locks),
             target,
             max_error,
-            SimplifyOptions::None,
+            0,
             Some(&mut error),
-        );
-        let count = simplified.len();
+        )
+        .map_err(not_optimized)?;
+        simplified.truncate(count);
         if count < 3 || count >= submesh.lods[submesh.lod_count as usize - 1].index_count as usize {
             break;
         }
-        meshopt::optimize_vertex_cache_in_place(&mut simplified, vertices.len());
+        meshoptimizer::optimize_vertex_cache_in_place(&mut simplified, count, vertices.len())
+            .map_err(not_optimized)?;
         submesh.lods[submesh.lod_count as usize] = LodSlice {
             first_index: merged_indices.len() as u32,
             index_count: count as u32,
@@ -495,6 +540,7 @@ fn append_simplified_lods(
         submesh.lod_count += 1;
         merged_indices.append(&mut simplified);
     }
+    Ok(())
 }
 
 /// The coarsest level's vertices come first, so a far character is deformed by its first vertices alone.
@@ -502,13 +548,22 @@ fn coarsest_first_remap(
     submesh: &SubmeshRecord,
     merged_indices: &[u32],
     vertex_count: usize,
-) -> Vec<u32> {
+) -> Result<Vec<u32>> {
     let mut coarsest_first = Vec::new();
     for lod in submesh.lods[..submesh.lod_count as usize].iter().rev() {
         let first = lod.first_index as usize;
         coarsest_first.extend_from_slice(&merged_indices[first..first + lod.index_count as usize]);
     }
-    meshopt::optimize_vertex_fetch_remap(&coarsest_first, vertex_count)
+    let mut remap = vec![0; vertex_count];
+    let index_count = coarsest_first.len();
+    meshoptimizer::optimize_vertex_fetch_remap(
+        &mut remap,
+        &coarsest_first,
+        index_count,
+        vertex_count,
+    )
+    .map_err(not_optimized)?;
+    Ok(remap)
 }
 
 fn cook_submesh(
@@ -524,16 +579,22 @@ fn cook_submesh(
     if submesh.needs_tangents {
         let first = submesh.first_index as usize;
         let sources = &mesh.indices[first..first + submesh.index_count as usize];
-        generate_tangents(&mut gathered.base, sources);
+        generate_tangents(&mut gathered.base, sources)?;
     }
-    let (mut lod0_indices, unique_count) = gathered.unique_remap(morph_hashes);
+    let (mut lod0_indices, unique_count) = gathered.unique_remap(morph_hashes)?;
     let unique = gathered.remapped(&lod0_indices, unique_count);
-    meshopt::optimize_vertex_cache_in_place(&mut lod0_indices, unique_count);
-    meshopt::optimize_overdraw_in_place(
+    let index_count = lod0_indices.len();
+    meshoptimizer::optimize_vertex_cache_in_place(&mut lod0_indices, index_count, unique_count)
+        .map_err(not_optimized)?;
+    meshoptimizer::optimize_overdraw_in_place(
         &mut lod0_indices,
-        &positions_of(&unique.base),
+        index_count,
+        floats_of(&unique.base),
+        unique_count,
+        size_of::<RawVertex>(),
         OVERDRAW_THRESHOLD,
-    );
+    )
+    .map_err(not_optimized)?;
 
     let bounds = bounds_of(&unique.base, lod0_indices.iter().copied());
     let first_index = merged.indices.len();
@@ -561,10 +622,10 @@ fn cook_submesh(
             &kept,
             &mut record,
             &mut merged.indices,
-        );
+        )?;
     }
 
-    let fetch_remap = coarsest_first_remap(&record, &merged.indices, unique_count);
+    let fetch_remap = coarsest_first_remap(&record, &merged.indices, unique_count)?;
     for index in &mut merged.indices[first_index..] {
         *index = fetch_remap[*index as usize];
     }
@@ -698,29 +759,34 @@ pub fn cook_mesh_data(mesh: &RawMesh, source_hash: Uuid) -> Result<Cooked> {
     } else {
         Json::from(mesh.material_paths.clone()).to_compact_text()
     };
-    let packed_vertices: Vec<StaticVertex> =
-        merged.vertices.base.iter().map(RawVertex::packed).collect();
+    let vertices: Vec<StaticVertex> = merged.vertices.base.iter().map(RawVertex::packed).collect();
+    let packed_vertices = PackedList::of_vertices(&vertices)?;
+    let packed_extra = layout
+        .extra
+        .then(|| PackedList::of_vertices(&merged.vertices.extra));
+    let packed_extra = packed_extra.transpose()?;
+    let packed_skin = layout
+        .skin
+        .then(|| PackedList::of_vertices(&merged.vertices.skin));
+    let packed_skin = packed_skin.transpose()?;
+    let packed_deltas = has_morph.then(|| PackedList::of_vertices(&morphs.deltas));
+    let packed_deltas = packed_deltas.transpose()?;
+    let packed_indices = PackedList::of_triangles(&merged.indices)?;
     let mut chunks = vec![
         Chunk::new(chunk::MESH_HEADER, bytemuck::bytes_of(&header)),
         Chunk::new(
             chunk::SUBMESH_TABLE,
             bytemuck::cast_slice(&merged.submeshes),
         ),
-        Chunk::new(chunk::VERTEX_BASE, bytemuck::cast_slice(&packed_vertices)),
+        packed_vertices.chunk(chunk::VERTEX_BASE),
     ];
-    if layout.extra {
-        chunks.push(Chunk::new(
-            chunk::VERTEX_EXTRA,
-            bytemuck::cast_slice(&merged.vertices.extra),
-        ));
+    if let Some(packed_extra) = &packed_extra {
+        chunks.push(packed_extra.chunk(chunk::VERTEX_EXTRA));
     }
-    if layout.skin {
-        chunks.push(Chunk::new(
-            chunk::VERTEX_SKIN,
-            bytemuck::cast_slice(&merged.vertices.skin),
-        ));
+    if let Some(packed_skin) = &packed_skin {
+        chunks.push(packed_skin.chunk(chunk::VERTEX_SKIN));
     }
-    if has_morph {
+    if let Some(packed_deltas) = &packed_deltas {
         chunks.push(Chunk::new(
             chunk::MORPH_TARGET_TABLE,
             bytemuck::cast_slice(&morphs.table),
@@ -731,15 +797,9 @@ pub fn cook_mesh_data(mesh: &RawMesh, source_hash: Uuid) -> Result<Cooked> {
                 morphs.names.as_bytes(),
             ));
         }
-        chunks.push(Chunk::new(
-            chunk::VERTEX_MORPH,
-            bytemuck::cast_slice(&morphs.deltas),
-        ));
+        chunks.push(packed_deltas.chunk(chunk::VERTEX_MORPH));
     }
-    chunks.push(Chunk::new(
-        chunk::INDEX_U32,
-        bytemuck::cast_slice(&merged.indices),
-    ));
+    chunks.push(packed_indices.chunk(chunk::INDICES));
     if mesh.emission.area_m2 > 0.0 {
         chunks.push(Chunk::new(
             chunk::MESH_EMISSION,

@@ -1,11 +1,10 @@
 use std::collections::BTreeSet;
 
-use plana_asset::format::{
-    LodSlice, MAX_MESH_LODS, MorphDelta, SkinnedVertex, StaticVertex, chunk, vertex_flag,
-};
+use plana_asset::format::{LodSlice, MAX_MESH_LODS, MorphDelta, SkinnedVertex, vertex_flag};
+use plana_asset::mesh::Mesh;
 use plana_cooker::mesh::{RawMesh, RawVertex};
 
-use crate::{cook_mesh, read_chunk};
+use crate::cook_mesh;
 
 const SIDE: u32 = 17;
 
@@ -118,12 +117,12 @@ fn coarse_levels_of_a_character_use_its_first_vertices() {
     cloth.skin_vertices = cloth.vertices.iter().map(skin).collect();
     let (cooked, submesh) = cook_mesh(&cloth);
 
-    let indices: Vec<u32> = read_chunk(&cooked, chunk::INDEX_U32);
+    let cooked = Mesh::read("", &cooked).unwrap();
     assert!(submesh.lod_count > 1);
     let vertices_of = |level: u32| -> BTreeSet<u32> {
         let lod = submesh.lods[level as usize];
         let first = lod.first_index as usize;
-        let used = &indices[first..first + lod.index_count as usize];
+        let used = &cooked.indices[first..first + lod.index_count as usize];
         used.iter().copied().collect()
     };
     let finest = vertices_of(0);
@@ -132,10 +131,8 @@ fn coarse_levels_of_a_character_use_its_first_vertices() {
     assert!(coarsest.len() < finest.len());
     assert_eq!(coarsest, (0..coarsest.len() as u32).collect());
 
-    let vertices: Vec<StaticVertex> = read_chunk(&cooked, chunk::VERTEX_BASE);
-    let skins: Vec<SkinnedVertex> = read_chunk(&cooked, chunk::VERTEX_SKIN);
-    assert_eq!(vertices.len(), skins.len());
-    for (vertex, skin) in vertices.iter().zip(&skins) {
+    assert_eq!(cooked.vertices.len(), cooked.skin_vertices.len());
+    for (vertex, skin) in cooked.vertices.iter().zip(&cooked.skin_vertices) {
         assert_eq!(vertex.position[2], f32::from(skin.joints[0]));
     }
 }

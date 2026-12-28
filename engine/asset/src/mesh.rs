@@ -4,6 +4,7 @@ use crate::format::{
     AssetKind, Container, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission, MeshHeader, MorphDelta,
     MorphTargetRecord, SkinnedVertex, StaticVertex, SubmeshRecord, chunk, vertex_flag,
 };
+use crate::mesh_codec::{read_triangles, read_vertices};
 use crate::metadata::{all_finite, name_at, read_string_list};
 use plana_core::bail;
 use plana_core::error::Result;
@@ -42,15 +43,15 @@ impl Mesh {
             content_hash: Some(container.content_hash()),
             header,
             submeshes: container.array(chunk::SUBMESH_TABLE, header.submesh_count.into())?,
-            vertices: container.array(chunk::VERTEX_BASE, vertex_count)?,
-            indices: container.array(chunk::INDEX_U32, header.total_index_count.into())?,
+            vertices: read_vertices(&container, chunk::VERTEX_BASE, vertex_count)?,
+            indices: read_triangles(&container, chunk::INDICES, header.total_index_count.into())?,
             ..Self::default()
         };
         if has(vertex_flag::HAS_EXTRA_STREAM) {
-            mesh.extra_vertices = container.array(chunk::VERTEX_EXTRA, vertex_count)?;
+            mesh.extra_vertices = read_vertices(&container, chunk::VERTEX_EXTRA, vertex_count)?;
         }
         if has(vertex_flag::HAS_SKINNING) {
-            mesh.skin_vertices = container.array(chunk::VERTEX_SKIN, vertex_count)?;
+            mesh.skin_vertices = read_vertices(&container, chunk::VERTEX_SKIN, vertex_count)?;
         }
         if container.chunk(chunk::MESH_EMISSION).is_some() {
             mesh.emission = Some(container.record(chunk::MESH_EMISSION)?);
@@ -119,7 +120,7 @@ impl Mesh {
         let targets: Vec<MorphTargetRecord> =
             container.array(chunk::MORPH_TARGET_TABLE, target_count.into())?;
         let delta_count = u64::from(target_count) * u64::from(self.header.total_vertex_count);
-        self.morph_deltas = container.array(chunk::VERTEX_MORPH, delta_count)?;
+        self.morph_deltas = read_vertices(container, chunk::VERTEX_MORPH, delta_count)?;
         let names = container
             .chunk(chunk::MORPH_TARGET_NAMES)
             .unwrap_or_default();

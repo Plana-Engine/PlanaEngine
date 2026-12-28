@@ -570,6 +570,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 
 - **불러오기**: `plana_asset`은 쿠킹된 바이너리를 CPU 쪽으로만 읽고 GPU 업로드는 `render`가 하므로, GPU 없는 서버도 같은 경로로 읽습니다.
   쿠킹 형식(`format.rs`)과 그 읽기는 `plana_asset`에만 있고 쿠커도 같은 타입으로 씁니다.
+  메시의 정점과 인덱스는 meshoptimizer의 무손실 코덱으로 압축해 두고(`mesh_codec.rs`) 읽을 때 풉니다.
 - **경로**: `engine://`는 `engine/content/`, `game://`는 `games/<이름>/content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
   쿠킹한 에셋의 경로는 확장자까지 원본 파일의 경로와 같고(`game://ui/hero.png`), 모델 안의 메시나 클립은 그 뒤에 이어 적습니다(`game://models/hero.glb/mesh_0`).
   그래서 확장자만 다른 두 파일이 겹치지 않습니다.

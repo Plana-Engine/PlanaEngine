@@ -11,6 +11,7 @@ pub mod manifest;
 pub mod material;
 pub mod material_rule;
 pub mod mesh;
+pub mod mesh_codec;
 pub mod mesh_geometry;
 mod metadata;
 pub mod mmd_rig;

@@ -18,7 +18,7 @@ half = "2.7"
 image = { version = "0.25", default-features = false, features = ["hdr", "jpeg", "png", "tga"] }
 log.workspace = true
 memchr.workspace = true
-meshopt = "0.7"
+meshopt-pure.workspace = true
 opus = "0.4"
 plana_asset.workspace = true
 plana_core.workspace = true

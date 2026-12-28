@@ -10,7 +10,7 @@ use plana_core::math::{Vec3, safe_normalize};
 use plana_core::uuid::Uuid;
 
 pub const CONTAINER_MAGIC: u32 = 0x5453_4150;
-pub const SCHEMA_VERSION: u32 = 14;
+pub const SCHEMA_VERSION: u32 = 15;
 pub const MANIFEST_SCHEMA_VERSION: u32 = 3;
 pub const MAX_MESH_LODS: usize = 4;
 pub const MAX_CONTAINER_CHUNKS: usize = 4096;
@@ -24,7 +24,7 @@ pub mod chunk {
     chunks! {
         MESH_HEADER = b"MSHD"; SUBMESH_TABLE = b"SUBM"; MATERIAL_REF_TABLE = b"MREF"; VERTEX_BASE = b"VTX0";
         VERTEX_EXTRA = b"VTX1"; VERTEX_SKIN = b"SKN0"; MORPH_TARGET_TABLE = b"MRHD"; MORPH_TARGET_NAMES = b"MRNM";
-        VERTEX_MORPH = b"MRP0"; INDEX_U32 = b"IDX0"; MESH_EMISSION = b"EMIT";
+        VERTEX_MORPH = b"MRP0"; INDICES = b"IDX0"; MESH_EMISSION = b"EMIT";
         TEXTURE_HEADER = b"TXHD"; TEXTURE_MIP = b"MIPS";
         MATERIAL_HEADER = b"MTHD"; JSON_METADATA = b"META";
         SKELETON_HEADER = b"SKHD"; SKELETON_JOINTS = b"SKJT"; SKELETON_NAMES = b"SKNM"; SKELETON_MMD_RIG = b"SKMR";
@@ -691,6 +691,7 @@ pub struct VideoFrame {
     pub reserved: u32,
 }
 
+#[derive(Clone, Copy)]
 pub struct Chunk<'a> {
     pub id: u32,
     pub param0: u32,
@@ -921,13 +922,16 @@ impl<'a> Container<'a> {
         self.payload(self.chunks.iter().find(|entry| entry.chunk_id == id)?)
     }
 
-    fn required(&self, id: u32) -> Result<&'a [u8]> {
-        self.chunk(id)
+    /// Fails when the container has no such chunk or ends before it does.
+    pub fn required(&self, id: u32) -> Result<(&ChunkEntry, &'a [u8])> {
+        let entry = self.chunks.iter().find(|entry| entry.chunk_id == id);
+        entry
+            .and_then(|entry| Some((entry, self.payload(entry)?)))
             .ok_or_else(|| Error::invalid(format!("chunk '{}' is missing", chunk_name(id))))
     }
 
     pub fn record<T: CheckedBitPattern>(&self, id: u32) -> Result<T> {
-        let bytes = self.required(id)?;
+        let (_, bytes) = self.required(id)?;
         if bytes.len() < size_of::<T>() {
             bail!("chunk '{}' is shorter than its header", chunk_name(id));
         }
@@ -941,7 +945,7 @@ impl<'a> Container<'a> {
     }
 
     pub fn array<T: CheckedBitPattern>(&self, id: u32, count: u64) -> Result<Vec<T>> {
-        let bytes = self.required(id)?;
+        let (_, bytes) = self.required(id)?;
         if Some(bytes.len() as u64) != count.checked_mul(size_of::<T>() as u64) {
             bail!(
                 "chunk '{}' holds {} bytes, not {count} entries",

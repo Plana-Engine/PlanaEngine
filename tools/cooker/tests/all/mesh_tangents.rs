@@ -1,8 +1,9 @@
-use plana_asset::format::{OctahedralTangent, StaticVertex, chunk};
+use plana_asset::format::{OctahedralTangent, StaticVertex};
+use plana_asset::mesh::Mesh;
 use plana_cooker::mesh::{RawMesh, RawVertex, Submesh};
 use plana_core::math::Vec3;
 
-use crate::{assert_near, cook_mesh, read_chunk};
+use crate::{assert_near, cook_mesh};
 
 fn ground_vertex([x, z]: [f32; 2], uv0: [f32; 2]) -> RawVertex {
     RawVertex {
@@ -18,7 +19,7 @@ fn cook_without_tangents(mut mesh: RawMesh) -> Vec<StaticVertex> {
         needs_tangents: true,
         ..Submesh::default()
     }];
-    read_chunk(&cook_mesh(&mesh).0, chunk::VERTEX_BASE)
+    Mesh::read("", &cook_mesh(&mesh).0).unwrap().vertices
 }
 
 /// Two triangles that share only the vertex at the origin, the texture of the second turned.
