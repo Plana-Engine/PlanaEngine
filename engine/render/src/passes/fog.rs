@@ -9,7 +9,7 @@ use plana_rhi::{BindResource, ComputePipeline, Gpu, RenderPipeline, RenderRecipe
 use super::taa::halton;
 use super::{SharedGroups, TRANSMITTANCE_BLEND, color_attachment};
 use crate::globals::FrameView;
-use crate::gpu_types::{FOG_BEAM_METHOD_MASK, FOG_FLAG_XY_JITTER, GpuFogParams, columns};
+use crate::gpu_types::{FOG_FLAG_XY_JITTER, GpuFogParams, columns};
 use crate::scene::RenderScene;
 use crate::settings::WeatherSettings;
 use crate::surface_pipelines::HDR_FORMAT;
@@ -239,9 +239,7 @@ impl Fog {
                 })
                 .to_array(),
             beam_count: beams.len() as u32,
-            beam_steps: fog.beam_steps,
             frame_index: view.temporal_frame,
-            flags: fog.beam_method as u32 & FOG_BEAM_METHOD_MASK,
             history_clamp_scale: advanced.fog_history_clamp_scale,
             beam_shadow_segments: advanced.fog_beam_shadow_segments,
             beam_shadow_taps: advanced.fog_beam_shadow_taps,

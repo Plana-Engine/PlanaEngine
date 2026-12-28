@@ -211,8 +211,7 @@ static const u32 GiMaxProbes = 16384u;
 static const u32 GiMaxProbesPerAxis = 64u;
 static const u32 GiAtlasProbesPerRow = 128u;
 
-static const u32 FogBeamMethodMask = 3u;
-static const u32 FogFlagXyJitter = 4u;
+static const u32 FogFlagXyJitter = 1u;
 
 enum class UiShapeKind : u32 {
     Triangles,
@@ -744,9 +743,9 @@ struct GpuFogParams {
     Vec4 LightScales = {1.0f, 1.0f, 0.0f, 0.0f};
     Vec4 AmbientAndJitter = {0.0f, 0.0f, 0.0f, 0.5f};
     u32 BeamCount = 0;
-    u32 BeamSteps = 24;
     u32 FrameIndex = 0;
     u32 Flags = 0;
+    u32 Reserved0 = 0;
     f32 HistoryClampScale = 1.25f;
     u32 BeamShadowSegments = 8;
     u32 BeamShadowTaps = 4;

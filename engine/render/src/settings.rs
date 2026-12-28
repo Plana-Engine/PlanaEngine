@@ -56,15 +56,6 @@ impl VisualizationMode {
     }
 }
 
-/// In the order of RenderModes.slang.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum, NoUninit)]
-#[repr(u32)]
-pub enum SpotBeamMethod {
-    Raymarch,
-    #[default]
-    Analytic,
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
 pub enum ToneMapOperator {
     Aces,
@@ -1009,9 +1000,4 @@ pub struct VolumetricSettings {
     pub spot_beams_enabled: bool,
     #[field(default = 8, range(0, 64), advanced)]
     pub beam_max_lights: u32,
-    #[field(default = 24, range(4, 128), advanced)]
-    pub beam_steps: u32,
-    /// How beams are drawn: Analytic (default) or Raymarch (quality reference)
-    #[field(default = SpotBeamMethod::Analytic, advanced)]
-    pub beam_method: SpotBeamMethod,
 }
