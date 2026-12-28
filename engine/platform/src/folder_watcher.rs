@@ -91,10 +91,6 @@ impl FolderWatcher {
         folders.any(|folder| file != *folder && file.starts_with(folder))
     }
 
-    pub fn clear(&mut self) {
-        *self = Self::default();
-    }
-
     pub fn take_changes(&mut self) -> FolderChanges {
         let mut changes = FolderChanges::default();
         let now = Instant::now();

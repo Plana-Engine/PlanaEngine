@@ -248,7 +248,6 @@ impl UiStringTable {
 pub struct UiLocale {
     pub language: String,
     pub default_language: String,
-    pub pseudo_localized: bool,
 }
 
 /// The nodes as the last layout found them. Siblings are in the order in which they are laid out, not drawn.

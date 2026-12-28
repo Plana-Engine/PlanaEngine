@@ -228,9 +228,6 @@ impl UiWorld {
     pub fn world_mut(&mut self) -> &mut World {
         &mut self.world
     }
-    pub fn systems(&mut self) -> &mut Scheduler<UiStage> {
-        &mut self.systems
-    }
 
     // Both kinds are there from `new` on, and only this crate can write them.
     fn resource<T: Resource>(&self) -> &T {
@@ -422,9 +419,6 @@ impl UiWorld {
         let language = self.resource::<UiLocale>().language.clone();
         self.set_language(&language)
     }
-    pub fn set_pseudo_localized(&mut self, pseudo_localized: bool) {
-        self.resource_mut::<UiLocale>().pseudo_localized = pseudo_localized;
-    }
 
     /// The text that a node with this key and these arguments shows; the key itself when no string table has it.
     pub fn text(&self, key: StringId, args: &UiTextArgs) -> String {
@@ -547,7 +541,6 @@ impl UiWorld {
             "scale_factor": self.resource::<UiScale>().factor,
             "language": &locale.language,
             "default_language": &locale.default_language,
-            "pseudo_localized": locale.pseudo_localized,
             "text_styles": styles.texts.len(),
             "panel_styles": styles.panels.len(),
             "button_styles": styles.buttons.len(),

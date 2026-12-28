@@ -264,29 +264,26 @@ fn a_schedule_that_does_not_build_runs_nothing() {
 }
 
 #[test]
-fn systems_are_switched_off_and_removed() {
+fn a_built_scheduler_tells_its_systems_and_how_often_they_ran() {
     let log = Log::default();
     let mut scheduler = Scheduler::default();
-    for name in ["engine.one", "game.one", "game.two"] {
+    for name in ["engine.one", "game.one"] {
         logging(&mut scheduler, &log, name, Input);
     }
-    assert!(scheduler.set_enabled("game.one", false) && !scheduler.is_enabled("game.one"));
+    assert!(!scheduler.is_built());
     scheduler.run_stage(Input, &mut World::new(1)).unwrap();
-    assert_eq!(*log.borrow(), ["engine.one", "game.two"]);
-    assert!(scheduler.remove("game.one") && scheduler.remove("game.two"));
-    assert!(!scheduler.is_built() && !scheduler.remove("game.one"));
-    scheduler.build().unwrap();
-    assert_eq!(scheduler.stage_order(Input), ["engine.one"]);
+    assert_eq!(*log.borrow(), ["engine.one", "game.one"]);
+    assert_eq!(scheduler.stage_order(Input), ["engine.one", "game.one"]);
     let state = scheduler.inspect();
     assert_eq!(
         (&state["built"], &state["system_count"]),
-        (&Json::from(true), &Json::from(1))
+        (&Json::from(true), &Json::from(2))
     );
     let stages = &state["stages"];
     let of_input = &stages["Input"];
     assert_eq!(
         (of_input.elements().len(), of_input[0].str_or("name", "")),
-        (1, "engine.one")
+        (2, "engine.one")
     );
     assert_eq!(of_input[0]["run_count"].as_i32(), Some(1));
     assert!(stages["Animation"].is_empty());

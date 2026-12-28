@@ -38,7 +38,6 @@ SEGMENTS = (
     ("RightFoot", "RightToes"),
     ("Hips", "Head"),
 )
-REFERENCE_HZ = 30.0
 # The controller's flat-ground moves; the takes hold no jumps, stairs or slopes to compare with.
 SCORED_SCENARIOS = ("idle", "walk", "sprint", "walk_turn90", "walk_turn180", "sprint_turn180")
 HUMAN_SHARE = 0.95
@@ -61,10 +60,6 @@ def _multiply(a, b):
         [aw * bv + bw * av + np.cross(av, bv), aw * bw - np.sum(av * bv, axis=1, keepdims=True)], 1
     )
     return product / np.linalg.norm(product, axis=1, keepdims=True)
-
-
-def _camel(name):
-    return name[0].lower() + name[1:]
 
 
 def clip_bones(clip):
@@ -297,7 +292,6 @@ class Scenario:
 
     def __init__(self, record, bone_names, hz):
         self.name = record["name"]
-        self.start_stand_ticks = record["start_stand_ticks"]
         self.action_tick = record["action_tick"]
         self.animation = record["animation"]
         self.clip = record["clip"]

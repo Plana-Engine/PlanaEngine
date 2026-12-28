@@ -90,7 +90,7 @@ class EncodeMovieTest(unittest.TestCase):
                 )
             with self.assertRaises(ValueError):
                 encode_movie.build_command([left], descriptions[:1], "out.mp4", speed=0)
-            self.assertEqual(encode_movie.main([left, right, "--print-command"]), 1)
+            self.assertEqual(encode_movie.main([left, right]), 1)
 
     def test_fractional_frame_rate_is_kept(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -108,13 +108,6 @@ class EncodeMovieTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 encode_movie.read_description(directory)
             self.assertEqual(encode_movie.main([directory]), 1)
-
-    def test_print_command_defaults_output_beside_folder(self):
-        with tempfile.TemporaryDirectory() as parent:
-            directory = os.path.join(parent, "clip")
-            os.makedirs(directory)
-            write_description(directory)
-            self.assertEqual(encode_movie.main([directory, "--print-command"]), 0)
 
     def test_missing_ffmpeg_is_reported(self):
         with tempfile.TemporaryDirectory() as directory:

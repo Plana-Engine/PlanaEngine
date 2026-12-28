@@ -587,7 +587,6 @@ pub type MaterialOverrides = BTreeMap<String, Material>;
 pub struct RenderScene {
     /// Else what is not on the GPU yet is drawn in a later frame.
     pub wait_for_assets: bool,
-    pub sim_tick: u64,
     pub delta_sec: f32,
     pub elapsed_sec: f32,
     pub camera: Camera,
@@ -642,7 +641,6 @@ impl Default for RenderScene {
     fn default() -> Self {
         Self {
             wait_for_assets: true,
-            sim_tick: 0,
             delta_sec: 1.0 / 60.0,
             elapsed_sec: 0.0,
             camera: Camera::default(),

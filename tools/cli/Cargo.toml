@@ -17,7 +17,6 @@ path = "src/main.rs"
 clap.workspace = true
 log.workspace = true
 plana_agent.workspace = true
-plana_audio.workspace = true
 plana_core.workspace = true
 plana_editor.workspace = true
 plana_gameplay.workspace = true

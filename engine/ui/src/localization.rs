@@ -71,14 +71,6 @@ fn substitute_args(pattern: &str, args: &UiTextArgs) -> String {
     text
 }
 
-/// Longer, as translations are, and in brackets, so that a text that is cut or not translated shows.
-fn pseudo_localize(text: &str) -> String {
-    let characters = text.chars().count();
-    let target = (characters * 14).div_ceil(10);
-    let padding = "~".repeat(target.saturating_sub(characters + 2));
-    format!("[{text}{padding}]")
-}
-
 fn find_pattern<'a>(
     key: StringId,
     table: &'a UiStringTable,
@@ -121,14 +113,9 @@ pub(crate) fn localized_text(
     if key.is_empty() {
         return String::new();
     }
-    let text = match find_pattern(key, table, locale, reported) {
+    match find_pattern(key, table, locale, reported) {
         Some(pattern) => substitute_args(pattern, args),
         None => key.text().to_owned(),
-    };
-    if locale.pseudo_localized {
-        pseudo_localize(&text)
-    } else {
-        text
     }
 }
 

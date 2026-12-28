@@ -116,9 +116,6 @@ impl<'a> WorldEditor<'a> {
     pub fn scene_edits(&self) -> &SceneEditSet {
         self.runtime.scene_edits()
     }
-    pub fn source(&self) -> &EditSource {
-        self.source
-    }
 
     fn open_step(&mut self) -> &mut UndoStep {
         self.undo.open_step(self.source, self.runtime)

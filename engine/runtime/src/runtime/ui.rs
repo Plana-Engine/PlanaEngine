@@ -107,7 +107,6 @@ fn start_ui_world(
         let problem = problem.message;
         error!("UI language '{language}': {problem}; texts show their keys");
     }
-    ui.set_pseudo_localized(config.pseudo_localized);
     Ok(ui)
 }
 

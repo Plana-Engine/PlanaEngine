@@ -236,9 +236,9 @@ fn an_agent_plays_by_action_and_axis_name() {
     let resolved = map.resolve(&bindings, 1, id("Vehicle"), &frame, None);
     assert!(resolved.is_action_down(id("handbrake")));
     near(resolved.axis(id("throttle")), 0.4);
-    let told = resolved.inspect();
-    assert_eq!(told["active_context"].as_str(), Some("Vehicle"));
-    near(told["axes"]["throttle"].as_f32().expect("a number"), 0.4);
+    let last = resolved.inspect();
+    assert_eq!(last["active_context"].as_str(), Some("Vehicle"));
+    near(last["axes"]["throttle"].as_f32().expect("a number"), 0.4);
 
     let unknown = bindings
         .press_action(id("Default"), id("teleport"), &mut frame)
