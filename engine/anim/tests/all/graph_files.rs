@@ -200,6 +200,19 @@ fn every_situation_needs_a_clip_and_aiming_does_once_a_clip_is_for_it() {
 }
 
 #[test]
+fn an_old_graph_names_the_script_that_groups_its_clips() {
+    for old in [
+        r#"{"Clips": ["a"]}"#,
+        r#"{"ClipCosts": {"a": 2}}"#,
+        r#"{"TurnClipMinDeg": 90}"#,
+    ] {
+        let error = parse(&format!(r#"{{"MotionMatching": {old}}}"#)).unwrap_err();
+        let error = error.to_string();
+        assert!(error.contains("migrate_scenes.py"), "{old}: {error}");
+    }
+}
+
+#[test]
 fn a_graph_reads_its_turn_around() {
     const TURN: &str =
         r#"{"TurnAround": {"Clips": ["a"], "RunClips": ["b", "c"], "DurationSec": 0.4}}"#;

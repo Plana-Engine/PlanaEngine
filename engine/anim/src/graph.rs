@@ -548,6 +548,23 @@ fn read_motion_clips(clips: &Reader) -> Result<Vec<MotionClip>> {
 }
 
 fn read_motion_matching(reader: &Reader) -> Result<MotionMatchingDescription> {
+    let is_old = |key: &&&str| {
+        reader.has(key) && (**key != "Clips" || reader.find(key).is_some_and(Json::is_array))
+    };
+    let old_keys = [
+        "Clips",
+        "ClipCosts",
+        "AimClips",
+        "TurnClips",
+        "TurnClipMinDeg",
+    ];
+    if let Some(key) = old_keys.iter().find(is_old) {
+        return Err(reader.error(
+            key,
+            "each clip now has its Situations and Cost in Clips; run \
+             scripts/content/migrate_scenes.py on the graph",
+        ));
+    }
     Ok(MotionMatchingDescription {
         clips: reader
             .object("Clips", read_motion_clips)?

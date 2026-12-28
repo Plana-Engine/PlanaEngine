@@ -57,6 +57,28 @@ class MigrateScenesTest(unittest.TestCase):
             migrated = json.loads(scene.read_text(encoding="utf-8"))
         self.assertEqual(migrated["Entities"][0]["Components"], {"Animator": {}})
 
+    def test_groups_the_clips_of_a_motion_matching_graph_by_situation(self):
+        old = {
+            "Clips": ["a/anim_walk", "a/anim_turn", "a/anim_strafe"],
+            "TurnClips": ["a/anim_turn"],
+            "TurnClipMinDeg": 90,
+            "AimClips": ["a/anim_strafe"],
+            "ClipCosts": {"a/anim_turn": 2, "a/anim_walk": 0},
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory) / "old.animgraph.json"
+            graph.write_text(json.dumps({"MotionMatching": old}), encoding="utf-8")
+            self.assertTrue(migrate_scenes.migrate(graph, Path(directory) / "backups"))
+            self.assertFalse(migrate_scenes.migrate(graph, Path(directory) / "backups"))
+            migrated = json.loads(graph.read_text(encoding="utf-8"))["MotionMatching"]
+        turns = ["Start", "Turn", "TurnBack"]
+        clips = {
+            "a/anim_walk": {},
+            "a/anim_turn": {"Situations": turns, "AimSituations": turns, "Cost": 2},
+            "a/anim_strafe": {"AimSituations": ["Stand", "Start", "Go", "Turn", "TurnBack", "Stop"]},
+        }
+        self.assertEqual(migrated, {"Clips": clips})
+
     def test_a_cylinder_collider_becomes_a_capsule_a_hull_or_a_box(self):
         mesh = {"MeshAssetPath": "game://models/barrel.glb/mesh_0"}
         cylinder = {"Shape": "Cylinder", "RadiusM": 0.3, "CylinderHalfHeightM": 0.4, "Surface": "Wood"}
