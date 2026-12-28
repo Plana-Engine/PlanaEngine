@@ -4,7 +4,7 @@ use plana_core::json_object;
 use plana_core::schema_upgrade::SchemaUpgradeStep;
 use plana_world::audio_clock::AudioClock;
 use plana_world::player_settings::{
-    GraphicsQuality, GraphicsSettings, PlayerSettings, SoundSettings,
+    GraphicsQuality, GraphicsSettings, HeadphoneSound, PlayerSettings, SoundSettings,
 };
 
 use crate::parse;
@@ -22,7 +22,7 @@ fn settings_read_back_what_they_wrote_and_hold_only_changed_volumes() {
         },
         sound: SoundSettings {
             music_volume: 0.25,
-            headphones: true,
+            headphones: HeadphoneSound::On,
             ..SoundSettings::default()
         },
     };
@@ -30,14 +30,26 @@ fn settings_read_back_what_they_wrote_and_hold_only_changed_volumes() {
     assert_eq!(
         written,
         parse(
-            r#"{"SchemaVersion": 1, "Graphics": {"Quality": "Medium"},
-                "Sound": {"MusicVolume": 0.25, "Headphones": true}}"#
+            r#"{"SchemaVersion": 2, "Graphics": {"Quality": "Medium"},
+                "Sound": {"MusicVolume": 0.25, "Headphones": "On"}}"#
         )
     );
     assert_eq!(PlayerSettings::from_json(written).unwrap(), settings);
     let untouched = PlayerSettings::default();
     assert!(!untouched.to_json().contains("Sound"));
     assert_eq!(read("{}", "{}"), Some(untouched));
+}
+
+#[test]
+fn headphones_switched_on_or_off_before_there_was_automatic_stay_so() {
+    for (before, now) in [("true", HeadphoneSound::On), ("false", HeadphoneSound::Off)] {
+        let old = read("{}", &format!(r#"{{"Headphones": {before}}}"#)).unwrap();
+        assert_eq!(old.sound.headphones, now);
+    }
+    assert_eq!(
+        read("{}", "{}").unwrap().sound.headphones,
+        HeadphoneSound::Automatic
+    );
 }
 
 #[test]

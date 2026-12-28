@@ -270,7 +270,7 @@ struct GpuMaterialData {
     f32 WindFlutterM = 0.0f;
     // How much of the light on one side of a leaf shines out of the other.
     f32 Translucency = 0.0f;
-    u32 CustomMaskBindlessIndex = InvalidBindlessIndex; // the material's custom_mask_texture
+    u32 CustomMaskBindlessIndex = InvalidBindlessIndex; // the material's CustomMaskTexture
     // The materials that this one mixes, by their places in the material table.
     Array<u32, 4> LayerMaterials = {
         InvalidBindlessIndex,
@@ -589,7 +589,7 @@ struct GpuLocalLight {
 
 struct GpuDecal {
     Vec4 RightAndTexture = {1.0f, 0.0f, 0.0f, 0.0f};
-    Vec4 UpAndBanks = {0.0f, 1.0f, 0.0f, 0.0f}; // w: bindless index + 1 of asset::RiverBanks heights; 0 for others
+    Vec4 UpAndBanks = {0.0f, 1.0f, 0.0f, 0.0f}; // w: bindless index + 1 of RiverBanks heights; 0 for others
     Vec4 Forward = {0.0f, 0.0f, -1.0f, 0.0f};
     Vec4 CenterAndWetness = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 ColorAndOpacity = {1.0f, 1.0f, 1.0f, 1.0f};

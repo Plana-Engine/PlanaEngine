@@ -37,7 +37,7 @@ Gameplay ai.perceive
 Gameplay gameplay.step_camera_rigs
     <- showcase.turn_page (reads Camera)
 Gameplay gameplay.step_interactions
-    <- showcase.offer_sliding_actions (before in showcase.offer_sliding_actions)
+    <- showcase.offer_next_sound (before in showcase.offer_next_sound)
 Gameplay showcase.act_hero
     <- showcase.film_bench (after in showcase.act_hero)
     <- showcase.update_roster (after in showcase.act_hero)
@@ -82,6 +82,9 @@ Gameplay showcase.notice_sequence_ends
     <- showcase.press_stage_buttons (after in showcase.notice_sequence_ends)
 Gameplay showcase.offer_door_actions
     <- gameplay.find_interaction_offers (after in showcase.offer_door_actions)
+Gameplay showcase.offer_next_sound
+    <- showcase.offer_sliding_actions (after in showcase.offer_next_sound)
+    <- showcase.ring_bells (reads HeadphoneSwitch)
 Gameplay showcase.offer_sliding_actions
     <- showcase.offer_door_actions (after in showcase.offer_sliding_actions)
 Gameplay showcase.pick_up_keys
@@ -97,6 +100,7 @@ Gameplay showcase.reach_goals_by_use
 Gameplay showcase.read_memos
     <- gameplay.step_interactions (reads InteractionMessage)
 Gameplay showcase.restart_after_catch
+Gameplay showcase.ring_bells
 Gameplay showcase.save_checkpoint
     <- showcase.catch_player (reads PlayerCaughtMessage)
     <- showcase.reach_exit (reads ExitReachedMessage)
@@ -137,6 +141,8 @@ Gameplay showcase.update_workbench
     <- showcase.turn_page (after in showcase.update_workbench)
 Gameplay showcase.use_doors
     <- showcase.pick_up_keys (reads KeyRing)
+Gameplay showcase.use_headphone_switches
+    <- gameplay.step_interactions (reads InteractionMessage)
 Gameplay weather.update
     <- showcase.choose_weather (before in showcase.choose_weather)
     <- showcase.light_toon_stage (reads Environment)

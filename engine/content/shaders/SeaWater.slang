@@ -1,7 +1,7 @@
 import SurfaceMaterial;
 import WaterSurface;
 
-// The sea of a SeaComponent. The base color of the material is the color of deep water.
+// The sea of a Sea. The base color of the material is the color of deep water.
 public struct CustomSurface : ISurfaceMaterial {
     public __init() {}
 
