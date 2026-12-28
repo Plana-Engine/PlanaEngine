@@ -197,7 +197,7 @@ impl World {
             .collect()
     }
 
-    /// Every request no system has taken yet, in the form of a replay's `repeated_changes`.
+    /// Every request no system has taken yet, as its name and fields.
     pub fn waiting_requests_to_json(&self) -> Json {
         let entries = |queue: &&dyn AnyQueue| {
             let name = queue.info().name;
