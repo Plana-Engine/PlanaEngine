@@ -291,6 +291,24 @@ impl Json {
         out
     }
 
+    /// Where a number is that no file can hold, such as "Transform.Position[1]".
+    pub fn find_not_finite(&self) -> Option<String> {
+        let joined = |place: String, inner: String| match inner.chars().next() {
+            None | Some('[') => place + &inner,
+            Some(_) => format!("{place}.{inner}"),
+        };
+        match self {
+            Json::Number(value) if !value.is_finite() => Some(String::new()),
+            Json::Array(elements) => elements.iter().enumerate().find_map(|(index, element)| {
+                Some(joined(format!("[{index}]"), element.find_not_finite()?))
+            }),
+            Json::Object(members) => members
+                .iter()
+                .find_map(|(key, member)| Some(joined(key.clone(), member.find_not_finite()?))),
+            _ => None,
+        }
+    }
+
     fn is_scalar(&self) -> bool {
         !self.is_object() && !self.is_array()
     }

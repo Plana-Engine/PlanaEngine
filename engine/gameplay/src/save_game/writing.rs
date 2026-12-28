@@ -1,3 +1,4 @@
+use plana_core::bail;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -49,6 +50,7 @@ fn write_save(world: &World, scene: &str, scope: SaveScope) -> Result<Json> {
         "Scene": scene,
         "GameResources": world.game_resources_to_json(filter),
     };
+    check_finite(&root, "the game")?;
     if let Some(state) = world.resource::<GameState>()
         && let Some(current) = state.current
     {
@@ -63,7 +65,7 @@ fn write_save(world: &World, scene: &str, scope: SaveScope) -> Result<Json> {
     let entities: Vec<_> = saved
         .iter()
         .map(|&entity| entity_to_json(world, entity, filter))
-        .collect();
+        .collect::<Result<_>>()?;
     let players: Vec<_> = world
         .query::<&Player>()
         .iter()
@@ -83,7 +85,15 @@ fn write_save(world: &World, scene: &str, scope: SaveScope) -> Result<Json> {
     Ok(root)
 }
 
-fn entity_to_json(world: &World, entity: EntityId, filter: FieldFilter) -> Json {
+/// Such a number becomes null in the file, and then the whole save could not be read again.
+fn check_finite(saved: &Json, owner: &str) -> Result<()> {
+    if let Some(place) = saved.find_not_finite() {
+        bail!("save: {place} of {owner} is not a finite number, so nothing was saved");
+    }
+    Ok(())
+}
+
+fn entity_to_json(world: &World, entity: EntityId, filter: FieldFilter) -> Result<Json> {
     let mut entry = world.entity_to_json(entity, filter);
     for pool in world.pools_of(entity) {
         if pool.info().saved_in_game
@@ -97,7 +107,8 @@ fn entity_to_json(world: &World, entity: EntityId, filter: FieldFilter) -> Json 
     if world.is_spawned_at_runtime(entity) {
         entry.set("SpawnedAtRuntime", true);
     }
-    entry
+    check_finite(&entry, &format!("'{}'", world.name_of(entity)))?;
+    Ok(entry)
 }
 
 fn player_to_json(player: &Player, controlled: Uuid) -> Json {
