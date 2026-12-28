@@ -222,6 +222,12 @@ impl MadeMaterial {
         object_of(&self.key, mesh, placement)
     }
 
+    pub fn cover(&self, scene: &mut RenderScene) {
+        for object in &mut scene.objects {
+            object.material = Some(StringId::new(&self.key));
+        }
+    }
+
     pub fn solid_box(&self, center: WorldPosition, size: Vec3) -> SceneObject {
         solid_box(center, size, &self.key)
     }

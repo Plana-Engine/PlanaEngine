@@ -7,8 +7,7 @@ use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_library::JsonDocument as _;
-use plana_core::json_object;
-use plana_particles::effect::{EffectLibrary, SCHEMA_VERSION};
+use plana_particles::effect::EffectLibrary;
 use plana_particles::simulation::{Instances, Simulation};
 use plana_particles::{Effect, patch};
 use plana_render_extract::{ParticleEngine, ParticleInstances};
@@ -192,8 +191,16 @@ impl Runtime {
         self.edit_effect(path, &patch::revert(before, after, &current))
     }
 
-    /// Writes a new effect file that holds one emitter with its starting values.
-    pub fn create_effect(&mut self, path: &str) -> Result<()> {
+    /// The files that a new effect can be copied from, those of the game first.
+    pub fn list_effects(&self) -> Vec<String> {
+        let folders = ["game://particles", "engine://particles"].into_iter();
+        folders
+            .flat_map(|folder| self.files.list_files(folder, EFFECT_SUFFIX, true))
+            .collect()
+    }
+
+    /// Writes a new effect file that starts as a copy of a finished one.
+    pub fn create_effect(&mut self, path: &str, copy_of: &str) -> Result<()> {
         if !is_effect_file(path) {
             bail!("a particle effect's file ends in {EFFECT_SUFFIX}");
         }
@@ -201,14 +208,13 @@ impl Runtime {
             let message = format!("'{path}' already exists; pick another name");
             return Err(Error::new(ErrorCode::Refused, message));
         }
-        let empty = json_object! {
-            "SchemaVersion": SCHEMA_VERSION, "Emitters": Json::array(),
-        };
-        let one_emitter = json_object! {
-            "Emitters": json_object! { "Emitter": Json::object() },
-        };
-        let made = patch::patch(&empty, &one_emitter)?;
-        self.files.write(path, &made.to_canonical_text())
+        if !is_effect_file(copy_of) || !self.files.exists(copy_of) {
+            let effects = self.list_effects().join(", ");
+            let message = format!("no effect '{copy_of}' to copy; there are: {effects}");
+            return Err(Error::new(ErrorCode::NotFound, message));
+        }
+        let finished = self.read_effect(copy_of)?.root;
+        self.files.write(path, &finished.to_canonical_text())
     }
 
     pub fn save_effect(&mut self, path: &str, target: &str) -> Result<()> {

@@ -33,7 +33,6 @@ ENGINE = "plana.exe"
 PROGRAM_FILES = [ENGINE, "plana_dylib.dll", "plana_cooker.exe", "plana_player.exe"]
 # What compiling to SPIR-V needs of the 180 MB of a Slang release.
 SLANG_FILES = ["slangc.exe", "slang.dll", "slang-compiler.dll", "slang-glslang.dll"]
-UNRELEASED_GAMES = {"horror_sample"}  # They stay in the repository only.
 GAMES_FOR_ALL = {"template_3d"}  # The start of a new game. The launcher downloads every other one when the user asks.
 GAMES_WITH_LEVELS = {"showcase"}  # Every scene of theirs is a product with a pack of its own.
 # The launcher gets it by itself for a game with code of its own (tools/launcher/src/my_games.rs).
@@ -88,8 +87,7 @@ def files_below(folder: Path) -> list[Path]:
 
 def read_released_games(root: Path) -> list[dict]:
     projects = sorted(root.glob("games/*/plana_project.json"))
-    games = [json.loads(path.read_text(encoding="utf-8")) for path in projects]
-    return [game for game in games if game["Name"] not in UNRELEASED_GAMES]
+    return [json.loads(path.read_text(encoding="utf-8")) for path in projects]
 
 
 def game_product(game: dict) -> dict:

@@ -8,7 +8,6 @@ use rayon::prelude::*;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::skeleton::Skeleton;
-use plana_core::error::Result;
 use plana_core::files::Files;
 use plana_core::math::{DVec3, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
@@ -67,13 +66,6 @@ pub(crate) struct Shared {
 impl Service for AnimationEngine {
     const SERVICE_NAME: &'static str = "AnimationEngine";
     type Key = AnimationKey;
-    type Saved = ();
-    fn capture(&self) -> Result<()> {
-        Ok(())
-    }
-    fn restore(&mut self, (): &()) -> Result<()> {
-        Ok(())
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -584,6 +576,11 @@ impl<'a> Character<'a> {
         if !self.needs_pose {
             return;
         }
+        let skeleton_before = self
+            .cache
+            .bound
+            .as_ref()
+            .map(|bound| bound.skeleton.clone());
         let Some(bound) = bind_skeleton(
             self.mesh,
             self.cache,
@@ -592,6 +589,12 @@ impl<'a> Character<'a> {
         ) else {
             return;
         };
+        let is_other_skeleton =
+            skeleton_before.is_some_and(|before| !Arc::ptr_eq(&before, &bound.skeleton));
+        if is_other_skeleton || !self.run.fits_joints(bound.skeleton.joints.len()) {
+            self.run.forget_poses();
+            *self.mesh_run = SkinnedMeshRuntime::default();
+        }
         self.mesh_run.avatar.clone_from(&bound.avatar);
         if self.is_driven() {
             self.run.current_time_sec = self.run.external_time_sec;

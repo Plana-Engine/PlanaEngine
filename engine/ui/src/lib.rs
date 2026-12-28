@@ -45,24 +45,6 @@ plana_world::write_key! {
     pub UiKey;
 }
 
-/// A service whose loss changes nothing that a player sees.
-macro_rules! service {
-    ($type:ty, $name:literal) => {
-        impl plana_world::world::Service for $type {
-            const SERVICE_NAME: &'static str = $name;
-            type Key = $crate::UiKey;
-            type Saved = ();
-            fn capture(&self) -> plana_core::error::Result<()> {
-                Ok(())
-            }
-            fn restore(&mut self, (): &()) -> plana_core::error::Result<()> {
-                Ok(())
-            }
-        }
-    };
-}
-use service;
-
 /// Returns the names of the components that a screen file may hold.
 pub fn register_types(world: &mut World) -> Vec<&'static str> {
     macro_rules! register {

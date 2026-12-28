@@ -24,12 +24,15 @@ use plana_render::settings::{
     AntiAliasingMode, GiSettings, ScreenReflectionQuality, SkyAtmosphereSettings,
 };
 use plana_render::{Picture, Renderer};
+use tempfile::TempDir;
 
 use crate::is_near;
 use crate::pictures::{
-    assert_no_complaints, engine_assets, logged_with, made_texture, mean_difference, open_renderer,
+    MadeMaterial, assert_no_complaints, engine_and_game_assets, engine_assets, logged_with,
+    made_texture, mean_difference, open_renderer,
 };
 
+use crate::shader_files::paint;
 const SIZE: (u32, u32) = (64, 48);
 /// Of the probes that `two_rooms` makes.
 const FRAMES_TO_SETTLE: u32 = 30;
@@ -294,6 +297,39 @@ fn a_settled_picture_has_the_light_of_a_long_wait() {
     let left = mean_difference(&settled, &later);
     let change = mean_difference(&bright, &later);
     assert!(left < change * 0.15, "{left} is left of {change}");
+    assert_no_complaints();
+}
+
+#[test]
+fn a_picture_with_changed_surface_code_keeps_the_light_that_was_gathered() {
+    const CODE: &str = "game://shaders/KeepsLight.slang";
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    let game = TempDir::new().unwrap();
+    std::fs::create_dir(game.path().join("shaders")).unwrap();
+    let file = game.path().join("shaders/KeepsLight.slang");
+    std::fs::write(&file, paint("float4(0.8, 0.0, 0.0, 1.0)")).unwrap();
+    rooms.assets = engine_and_game_assets(game.path());
+    let code = Some(CODE.to_owned());
+    let painted = MadeMaterial::with_code(&rooms.assets, MaterialRecord::default(), code);
+    let mut scene = with_probes_as_in_games(two_rooms(LIT_ROOM_X));
+    painted.cover(&mut scene);
+    let red = rooms.draw_settled(&scene);
+
+    std::fs::write(&file, paint("float4(0.0, 0.8, 0.0, 1.0)")).unwrap();
+    rooms.renderer.reload_surface_code(CODE.to_owned());
+    let files = rooms.assets.files();
+    rooms.renderer.finish_passes(files.as_ref()).unwrap();
+    assert!(rooms.renderer.take_reloaded_shaders().unwrap().is_ok());
+    let frames = rooms.settle(&scene);
+    assert!(frames < rooms.renderer.count_settle_frames(&scene));
+    let green = rooms.draw(&scene, 1);
+    assert!(mean_difference(&red, &green) > 0.05);
+
+    rooms.renderer.forget_light_probes();
+    let gathered_anew = rooms.draw_settled(&scene);
+    assert!(mean_difference(&green, &gathered_anew) < 0.002);
     assert_no_complaints();
 }
 

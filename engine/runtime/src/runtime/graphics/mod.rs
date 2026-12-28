@@ -47,6 +47,7 @@ pub(super) struct Graphics {
     scene_generation: u64,
 }
 
+const SHADER_FOLDER: &str = "shader://";
 const ANY_SHADER: &str = "shader://PbrLit.slang";
 const ANY_COOKED_SHADER: &str = "shader://cooked/PbrLit.spv";
 
@@ -292,7 +293,7 @@ impl Runtime {
             graphics.scene_generation = generation;
             graphics.renderer.mark_assets_unused();
         }
-        if let Err(error) = self.draw_and_show(scene) {
+        if let Err(error) = self.draw(scene).and_then(|()| self.show_picture()) {
             return self.reopen_graphics(error);
         }
         if is_first_of_scene {
@@ -306,13 +307,28 @@ impl Runtime {
         if self.graphics.is_none() || self.is_minimized() {
             return Ok(());
         }
-        self.draw_and_show(RenderScene::default())
+        self.draw_ui_into_picture()
+            .and_then(|()| self.show_picture())
             .or_else(|error| self.reopen_graphics(error))
     }
 
-    fn draw_and_show(&mut self, scene: RenderScene) -> Result<()> {
+    fn draw_ui_into_picture(&mut self) -> Result<()> {
+        let size = self.picture_size();
+        let Some(graphics) = &mut self.graphics else {
+            return Ok(());
+        };
+        let ui = &mut self.ui;
+        let videos = ui.videos.pictures();
+        ui.textures
+            .upload(&mut graphics.renderer, &mut ui.world, videos)?;
+        graphics.pictures += 1;
+        graphics
+            .renderer
+            .draw_ui_alone(ui.world.draw_list_mut(), size)
+    }
+
+    fn show_picture(&mut self) -> Result<()> {
         let size = (self.platform.window_width(), self.platform.window_height());
-        self.draw(scene)?;
         let Some(graphics) = &mut self.graphics else {
             return Ok(());
         };
@@ -402,7 +418,8 @@ impl Runtime {
         {
             let name = file.file_name();
             if let Some(name) = name.to_str().filter(|name| is_shader_file(name)) {
-                self.content.watch(&self.files, &format!("shader://{name}"));
+                self.content
+                    .watch(&self.files, &format!("{SHADER_FOLDER}{name}"));
             }
         }
     }
@@ -414,9 +431,14 @@ impl Runtime {
     }
 
     /// The pictures change once the shaders are built, which `take_in_reloaded_shaders` tells.
-    pub(super) fn reload_shaders(&mut self) {
-        if let Some(graphics) = &mut self.graphics {
+    pub(super) fn reload_shader(&mut self, path: String) {
+        let Some(graphics) = &mut self.graphics else {
+            return;
+        };
+        if path.starts_with(SHADER_FOLDER) {
             graphics.renderer.reload_shaders();
+        } else {
+            graphics.renderer.reload_surface_code(path);
         }
     }
 
@@ -434,7 +456,7 @@ impl Runtime {
             return false;
         };
         self.content
-            .report_reload("shaders", "shader://", &reloaded);
+            .report_reload("shaders", SHADER_FOLDER, &reloaded);
         self.watch_shaders();
         reloaded.is_ok()
     }

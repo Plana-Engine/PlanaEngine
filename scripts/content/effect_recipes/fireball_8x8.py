@@ -1,0 +1,29 @@
+"""The fireball of an explosion: it bursts open, rolls upwards and cools into its own dark smoke."""
+
+from effect_kit.puff import Fire, Puff
+
+CONTENT = "engine/content"
+RECIPE = Puff(
+    seed=5,
+    cells=160,
+    length_sec=1.9,
+    start_radius=0.13,
+    lumpiness=0.3,
+    buoyancy=0.4,
+    cooling_per_sec=0.8,
+    stir_speed=0.35,
+    stir_force=1.4,
+    start_swells=(2.5, 20),
+    start_falloff=-1.3,
+    stir_swells=(4, 18),
+    vorticity_boost=2.0,
+    density_loss_per_sec=0.1,
+    thin_smoke_loss_per_sec=0.1,
+    extinction=150.0,
+    opacity_extinction_share=0.4,
+    scatter_forward=0.35,
+    many_times_scattered=((0.34, 0.45, 1.0), (0.14, 0.13, 3.0)),
+    viewer_light_tilt_deg=0.0,
+    made_for_overlap=False,
+    fire=Fire(burning_sec=1.9, lift=0.5, swelling_per_sec=8.0, swelling_sec=0.16),
+)

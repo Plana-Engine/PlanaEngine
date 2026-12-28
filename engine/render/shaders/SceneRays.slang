@@ -1,4 +1,4 @@
-// Traces the ray scene. The mask of a ray is made of the RayMask values of the meshes it can hit.
+// Traces the ray scene. The mask of a ray is made of the RAY_MASK values of the meshes it can hit.
 uint LoadIndex(GpuSceneGlobals Globals, uint Index) {
     return Rays.Indices[Index];
 }

@@ -299,8 +299,8 @@ impl Runtime {
         let (shaders, changes): (Vec<_>, Vec<_>) = changes
             .into_iter()
             .partition(|change| is_shader_file(&change.content_path));
-        if !shaders.is_empty() {
-            self.reload_shaders();
+        for change in shaders {
+            self.reload_shader(change.content_path);
         }
         let mut reloaded = u32::from(self.take_in_reloaded_shaders());
         for change in changes {

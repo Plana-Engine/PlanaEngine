@@ -20,7 +20,7 @@ use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use crate::magic_showcase::{film_shots, spell_cast, timed_effects};
 use crate::material_showcase::aged_units;
 use crate::sequence_showcase::stage;
-use crate::sound_showcase::speakers;
+use crate::sound_showcase::{headphone_switch, speakers};
 use crate::toon_showcase::toon_stage;
 use crate::ui_showcase::{
     bag, report, roster, roster_stage, scan, schedule, settings_form, storage, ui_pages, workbench,
@@ -61,6 +61,7 @@ impl Game for Showcase {
         ai_showcase::register_types(types);
         stage::register_types(types);
         speakers::register_types(types);
+        headphone_switch::register_types(types);
         escape_showcase::register_types(types);
     }
 
@@ -89,6 +90,7 @@ impl Game for Showcase {
         ai_showcase::add_systems(systems);
         stage::add_systems(systems);
         speakers::add_systems(systems);
+        headphone_switch::add_systems(systems);
         escape_showcase::add_systems(systems);
     }
 }
