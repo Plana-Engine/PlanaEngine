@@ -70,7 +70,7 @@ pub fn show_first_person_models(
             .edit_root::<FirstPersonModel>(move |model| model.weapon = weapon);
         commands.spawn_prefab(model, options);
         screens.send(OpenScreenRequest {
-            path: UiScreenPath::from_text("game://ui/crosshair.ui.json"),
+            path: UiScreenPath::new("game://ui/crosshair.ui.json"),
         });
     }
 }

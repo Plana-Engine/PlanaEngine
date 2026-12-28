@@ -134,7 +134,7 @@ pub fn register_types(types: &mut GameTypes) {
 pub fn add_systems(systems: &mut GameSystems) {
     systems.add_interaction_rule(offer_sliding_actions);
     systems
+        .during_state(PlayState::Playing)
         .add(SystemStage::Gameplay, slide_parts)
-        .after(use_doors)
-        .only_in(PlayState::Playing);
+        .after(use_doors);
 }
