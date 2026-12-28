@@ -71,7 +71,7 @@
 - `ViewCamera.Views`의 첫 자리는 줄 전체, 나머지는 칸을 기준으로 한 자리입니다.
 - 스캔은 `python scripts/content/material_library.py --game games/showcase --pick <재질>/<변형>`으로 넣고, 칠한 색처럼 이 레벨에만 있는 재질은 `games/showcase/content/materials/material_showcase/`에 둡니다.
 - 건물 모델을 고치면 `python scripts/content/bake_surface_aging.py --game games/showcase`로 때와 녹의 자리를 다시 굽습니다(약 20초).
-  재질은 `custom_mask_texture`로 읽습니다.
+  재질은 `CustomMaskTexture`로 읽습니다.
 - 스캔과 하늘은 Poly Haven의 CC0이며 각 폴더의 `README.md`나 `LICENSE.txt`에 적혀 있습니다.
 
 ## Toon Showcase
@@ -198,14 +198,14 @@
 
 ## 구성
 
-- `QuitAction`이 `showcase.quit`을 받아 게임을 끝냅니다.
+- `quit_action.rs`가 `showcase.quit`을 받아 게임을 끝냅니다.
 - `ViewCamera`가 카메라에 적어 둔 자리 사이를 옮겨 다닙니다: 재질과 날씨 레벨이 함께 씁니다.
 - `toon_showcase/ToonStage`가 카툰 레벨의 빛, 카메라, 화면을 맡습니다.
 - `LevelVariants`가 한 레벨의 씬(낮, 밤)을 고르는 단추를 띄우고 씬을 바꿉니다.
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.
 - 화면 하나가 프리팹 하나(`games/showcase/content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.
-- 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Roster`(캐릭터창), `RosterStage`(그 카메라와 표정과 인사), `Workbench`.
-- `magic_showcase/`에서 `SpellCast`가 마법 한 번을, `TimedEffects`가 빛과 조각의 시간차 동작을, `FilmShots`가 카메라 컷과 되풀이를 맡습니다.
+- 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Roster`(캐릭터창), `roster_stage.rs`(그 카메라와 표정과 인사), `Workbench`.
+- `magic_showcase/`에서 `spell_cast.rs`가 마법 한 번을, `timed_effects.rs`가 빛과 조각의 시간차 동작을, `film_shots.rs`가 카메라 컷과 되풀이를 맡습니다.
 - 폰트(`games/showcase/content/fonts/`)는 모두 SIL OFL 1.1, 아이콘은 Phosphor(MIT), 모델은 Poly Haven과 VRoid의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.
 
 ## Water Showcase
