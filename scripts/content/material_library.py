@@ -11,13 +11,13 @@
 The last one puts only the picked materials into a game's content/materials/library/, to be committed with the game; its
 build cooks them. The rest writes a showroom, all of it gitignored (AGENTS.md rule `local-only-content`):
   downloads/material_library/                    the downloaded files, checked against the sha256 below and reused
-  content/local/material_library/<scan>/         README.md, maps.glb and one .material.json per variant
-  content/cooked/                                keys engine://material_library/<scan>/<variant>
-  content/local/scenes/material_library/         the showroom under three lights, one Shot_<scan> camera per scan
+  engine/content/local/material_library/<scan>/         README.md, maps.glb and one .material.json per variant
+  engine/content/cooked/                                keys engine://material_library/<scan>/<variant>
+  engine/content/local/scenes/material_library/         the showroom under three lights, one Shot_<scan> camera per scan
 
-content/shaders/LayeredSurface.slang makes the variants; content/shaders/CeramicTile.slang needs no scan at all.
-The scans come from Poly Haven, which publishes under CC0 1.0. `tile_m` is the size of one repeat in meters: a surface W
-meters wide takes a MaterialOverride UvScale of W / tile_m.
+engine/content/shaders/LayeredSurface.slang makes the variants; engine/content/shaders/CeramicTile.slang needs no scan
+at all. The scans come from Poly Haven, which publishes under CC0 1.0. `tile_m` is the size of one repeat in meters: a
+surface W meters wide takes a MaterialOverride UvScale of W / tile_m.
 """
 
 import argparse

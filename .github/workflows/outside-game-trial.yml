@@ -61,7 +61,7 @@ jobs:
 
       - name: Cook the content
         run: |
-          foreach ($content in @('content') + (Get-ChildItem games/*/content -Directory).FullName) {
+          foreach ($content in @('engine/content') + (Get-ChildItem games/*/content -Directory).FullName) {
             target/release/plana_cooker.exe --content $content > "$env:RUNNER_TEMP/cook.log"
             if ($LASTEXITCODE) { Get-Content "$env:RUNNER_TEMP/cook.log" -Tail 50; exit 1 }
           }

@@ -64,7 +64,7 @@ fn cooked_engine_content() -> &'static Path {
 }
 
 fn content() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../content")
 }
 
 pub fn engine_files() -> FileSystem {

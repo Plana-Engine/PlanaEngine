@@ -65,7 +65,7 @@ fn cook_characters() {
             "models/ual_mannequin/ual_mannequin.glb",
             "models/mpfb2_human/mpfb2_human.glb",
         ];
-        cook_files(&repository().join("content"), "engine://", &files);
+        cook_files(&repository().join("engine/content"), "engine://", &files);
     });
 }
 
@@ -93,7 +93,7 @@ pub fn game_config(game: &str, outputs: &Path) -> RuntimeConfig {
         hot_reload: false,
         ..RuntimeConfig::default()
     };
-    config.files.content_root = Some(repository().join("content"));
+    config.files.content_root = Some(repository().join("engine/content"));
     config.files.game_content_root = Some(folder.join("content"));
     config.files.save_folder = Some(outputs.join("save"));
     config.files.capture_folder = Some(outputs.join("capture"));

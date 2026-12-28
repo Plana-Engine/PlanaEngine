@@ -17,7 +17,7 @@ use plana_cli::options::DevelopmentOptions;
 use plana_core::logging::capture;
 use plana_runtime::config::{HeadlessClock, InputRecording, RuntimeConfig};
 
-const SURFACE_CODE: &str = include_str!("../../../../content/shaders/CeramicTile.slang");
+const SURFACE_CODE: &str = include_str!("../../../../engine/content/shaders/CeramicTile.slang");
 
 fn parse(arguments: &str) -> DevelopmentOptions {
     let arguments = std::iter::once("plana").chain(arguments.split_whitespace());

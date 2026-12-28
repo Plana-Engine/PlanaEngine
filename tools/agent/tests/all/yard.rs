@@ -203,7 +203,7 @@ impl Yard {
             hot_reload: false,
             ..RuntimeConfig::default()
         };
-        let engine_content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let engine_content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/content");
         config.files.content_root = Some(engine_content);
         config.files.game_content_root = folder("game");
         config.files.save_folder = folder("save");

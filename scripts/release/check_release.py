@@ -110,7 +110,7 @@ def check_build(root: Path, bin_folder: Path, work: Path) -> None:
     for name in ["plana", "plana_cooker", "plana_player"]:
         link(bin_folder / name, programs / f"{name}.exe")
     games = package_game.find_games(root / "games")
-    for content in [root / "content", *(game / "content" for game in games.values())]:
+    for content in [root / "engine/content", *(game / "content" for game in games.values())]:
         run([bin_folder / "plana_cooker", "--content", content], root)
     slang = work / "slang"
     for file in [slang / "LICENSE", *(slang / "bin" / name for name in build_release.SLANG_FILES)]:
@@ -149,10 +149,13 @@ def check_game_package(root: Path, name: str, game: Path, cooker: Path, work: Pa
     build = work / "build"
     for file in [f"plana_{name}", "licenses/Libraries.txt", "shaders/cooked/shader.spv"]:
         write_stand_in(build / file)
-    for cooked in ["content/cooked", f"games/{name}/content/cooked"]:
-        for file in build_release.files_below(root / cooked):
-            link(file, build / cooked / file.relative_to(root / cooked))
-    contents = ["--engine-content", root / "content"]
+    for source, cooked in [
+        ("engine/content/cooked", "content/cooked"),
+        (f"games/{name}/content/cooked", f"games/{name}/content/cooked"),
+    ]:
+        for file in build_release.files_below(root / source):
+            link(file, build / cooked / file.relative_to(root / source))
+    contents = ["--engine-content", root / "engine/content"]
     run([cooker, "--package", game, *contents, "--input", build, "--output", work / "game"], work)
     shutil.rmtree(work)
     print(f"the package of {name} is complete")

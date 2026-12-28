@@ -204,7 +204,7 @@ impl Yard {
             },
             ..RuntimeConfig::default()
         };
-        let engine_content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+        let engine_content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../engine/content");
         config.files.content_root = Some(engine_content.into());
         config.files.game_content_root = Some(folder.path().join("game"));
         config.files.save_folder = Some(folder.path().join("save"));

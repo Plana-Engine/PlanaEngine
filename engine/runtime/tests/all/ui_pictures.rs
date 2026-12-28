@@ -63,7 +63,7 @@ const TEXTS: &str = r#"{
 fn open(size: (u32, u32)) -> Option<Play> {
     let disk = Disk::with_menu();
     const FONT: &str = "fonts/pretendard/Pretendard-SemiBold.otf";
-    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../content");
     disk.write(
         &format!("engine/{FONT}"),
         std::fs::read(content.join(FONT)).unwrap(),

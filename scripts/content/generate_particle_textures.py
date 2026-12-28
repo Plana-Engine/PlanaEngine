@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the engine's particle textures into content/particles/textures/ (self-made, CC0-equivalent).
+"""Generates the engine's particle textures into engine/content/particles/textures/ (self-made, CC0-equivalent).
 
 The engine cooks every PNG there to the texture key engine://particles/textures/<name>, which a
 `.particle.json` names in its render module: `"Texture": "engine://particles/textures/smoke_puff_4x4.png"`.
@@ -32,7 +32,7 @@ from no_arguments import refuse_arguments  # noqa: E402
 from png_writer import write_png  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUTPUT_DIRECTORY = os.path.join(REPO_ROOT, "content", "particles", "textures")
+OUTPUT_DIRECTORY = os.path.join(REPO_ROOT, "engine", "content", "particles", "textures")
 
 
 def _lattice(seed, x, y):

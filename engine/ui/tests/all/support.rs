@@ -61,7 +61,7 @@ pub fn frame() -> UiFrame {
 }
 
 fn content() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../content")
 }
 
 #[derive(Default)]

@@ -126,7 +126,7 @@ fn every_wrong_json_file_is_named_with_its_field_and_the_right_ones_are_not() {
     let texts = json_object! { "shop.coins": "동전 {count}개" };
     write(&disk.game(), "localization/ko.json", &texts);
     let mut config = disk.config();
-    let engine_content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let engine_content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../content");
     config.files.content_root = Some(engine_content);
     // So that the wrong tuning file does not stop the start.
     config.hot_reload = true;

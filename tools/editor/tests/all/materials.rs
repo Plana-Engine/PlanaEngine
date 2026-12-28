@@ -134,7 +134,7 @@ fn a_characters_bones_are_listed_and_another_joint_is_picked() {
     let mut yard = yard_with_cooker();
     let source = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../content/models/ual_mannequin/ual_mannequin.glb"
+        "/../../engine/content/models/ual_mannequin/ual_mannequin.glb"
     );
     let import = json_object! { "SourcePath": source, "Target": "game://models/dummy" };
     yard.run("asset_import", import);

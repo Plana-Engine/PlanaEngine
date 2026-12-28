@@ -16,7 +16,7 @@ const TICKS_PER_SEC: u32 = 60;
 
 fn prefab(weather: &str) -> Weather {
     let name = format!("prefabs/weather/{weather}.prefab.json");
-    let on_disk = format!("{}/../../content/{name}", env!("CARGO_MANIFEST_DIR"));
+    let on_disk = format!("{}/../content/{name}", env!("CARGO_MANIFEST_DIR"));
     let path = PrefabPath::from_text(format!("engine://{name}"));
     let files = MemoryFiles::default();
     files.set(

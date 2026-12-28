@@ -19,7 +19,7 @@ const STYLES: &str = r#"{
   "TextStyles": {"item": {"Color": "gray", "SizePixels": 18}},
   "PanelStyles": {"gray": {"BackgroundColor": "gray"}, "dark": {"BackgroundColor": "dark"}}
 }"#;
-const FONT: &[u8] = include_bytes!("../../../content/fonts/pretendard/Pretendard-SemiBold.otf");
+const FONT: &[u8] = include_bytes!("../../content/fonts/pretendard/Pretendard-SemiBold.otf");
 const SCREEN: &str = r#"{"Node": {"Width": "100%", "Height": "100%", "FlexWrap": "Wrap"}}"#;
 const COLUMN: &str =
     r#"{"Node": {"Width": "180px", "FlexDirection": "Column", "Padding.Top": "4px"}}"#;

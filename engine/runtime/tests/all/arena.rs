@@ -191,7 +191,7 @@ fn write_content(root: &Path) {
 }
 
 pub fn engine_content() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../content")
 }
 /// Cooks a model of the engine's content into this game.
 pub fn cook_model(game: &Path, name: &str, key: &str) {

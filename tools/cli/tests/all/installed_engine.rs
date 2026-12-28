@@ -61,7 +61,7 @@ impl InstalledEngine {
         for (part, place) in [
             (repository.join("games"), "games"),
             (repository.join("engine/render/shaders"), "shaders"),
-            (repository.join("content"), "content"),
+            (repository.join("engine/content"), "content"),
         ] {
             symlink(part, root.join(place)).unwrap();
         }

@@ -51,7 +51,7 @@ use tempfile::TempDir;
 
 /// The engine's `content` folder.
 fn content() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/content")
 }
 
 /// A folder that is both the engine's and the game's content.

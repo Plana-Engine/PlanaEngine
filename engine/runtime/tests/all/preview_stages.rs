@@ -19,7 +19,7 @@ const LID: u8 = 41;
 
 /// Copies the prefabs that the stages are made of.
 pub fn add_stage_prefabs(disk: &Disk) {
-    let stages = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/editor/prefabs");
+    let stages = Path::new(env!("CARGO_MANIFEST_DIR")).join("../content/editor/prefabs");
     let copies = disk.folder.path().join("engine/editor/prefabs");
     for folder in ["preview_stage", "prefab_thumbnail", "particle_preview"] {
         std::fs::create_dir_all(copies.join(folder)).unwrap();

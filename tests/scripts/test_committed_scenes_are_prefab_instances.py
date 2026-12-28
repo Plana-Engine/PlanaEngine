@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 REPOSITORY = Path(os.path.dirname(os.path.abspath(__file__))).parent.parent
-SCENE_FOLDERS = ["content", "tests", "games"]
+SCENE_FOLDERS = ["engine/content", "tests", "games"]
 
 
 def committed_scenes() -> list[Path]:
@@ -20,7 +20,7 @@ def committed_scenes() -> list[Path]:
     for folder in SCENE_FOLDERS:
         for path in sorted((REPOSITORY / folder).rglob("*.scene.json")):
             relative = path.relative_to(REPOSITORY).as_posix()
-            if relative.startswith("content/local/") or "/build/" in f"/{relative}":
+            if relative.startswith("engine/content/local/") or "/build/" in f"/{relative}":
                 continue  # Local-only content is never committed (AGENTS.md rule `local-only-content`).
             scenes.append(path)
     return scenes

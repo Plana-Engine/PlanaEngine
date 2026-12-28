@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Draws the engine's input prompt icons (key caps, mouse buttons, gamepad buttons) into content/ui/input_prompts.
+"""Draws the engine's input prompt icons (key caps, mouse buttons, gamepad buttons) into
+engine/content/ui/input_prompts.
 
 The engine draws its own icons instead of shipping a third-party pack. Run it again after changing a shape:
     python3 scripts/content/generate_input_prompt_icons.py
-Needs Pillow. Labels use the engine's own font (content/fonts/pretendard). Every icon is 128x128 RGBA, drawn at 4x and
-scaled down so edges stay smooth.
+Needs Pillow. Labels use the engine's own font (engine/content/fonts/pretendard). Every icon is 128x128 RGBA, drawn at
+4x and scaled down so edges stay smooth.
 """
 
 from __future__ import annotations
@@ -19,8 +20,8 @@ sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pyc
 from no_arguments import refuse_arguments  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OUTPUT_FOLDER = REPO_ROOT / "content" / "ui" / "input_prompts"
-FONT_PATH = REPO_ROOT / "content" / "fonts" / "pretendard" / "Pretendard-SemiBold.otf"
+OUTPUT_FOLDER = REPO_ROOT / "engine/content" / "ui" / "input_prompts"
+FONT_PATH = REPO_ROOT / "engine/content" / "fonts" / "pretendard" / "Pretendard-SemiBold.otf"
 
 SIZE = 128
 SCALE = 4

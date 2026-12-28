@@ -92,7 +92,7 @@ class SceneTest(unittest.TestCase):
         for stage in particle_preview.STAGES:
             for kind in ("camera", "stage"):
                 path = os.path.join(
-                    ROOT, "content", "editor", "prefabs", "particle_preview", f"{stage}_{kind}.prefab.json"
+                    ROOT, "engine", "content", "editor", "prefabs", "particle_preview", f"{stage}_{kind}.prefab.json"
                 )
                 self.assertTrue(os.path.isfile(path), path)
 

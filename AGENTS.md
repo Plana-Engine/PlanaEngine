@@ -89,7 +89,7 @@ Hold every change against these; cite rules by slug.
 - **Unsafe** (`unsafe-in-one-place`): Denied for the whole workspace.
   Where it cannot be avoided, one small file allows it and says for each use why it is sound.
 - **Comments** say only what the code cannot, and never compare with the C++ code.
-- **Local-Only Content** (`local-only-content`): Non-redistributable assets and their derivatives stay in gitignored paths (`content/local/`, `downloads/`, `scratch/`, ...), licenses beside them: never commit, upload or reference them; tests that need them `SKIP`.
+- **Local-Only Content** (`local-only-content`): Non-redistributable assets and their derivatives stay in gitignored paths (`engine/content/local/`, `downloads/`, `scratch/`, ...), licenses beside them: never commit, upload or reference them; tests that need them `SKIP`.
 - **Workflow** (`workflow`):
   - Pull requests to `main` wait until the move is done; after that they target it, ready for review (draft only when unfinished or waiting on another).
     Regression fixes say `Fixes-regression-from: #N`; pure reformatting commits go in `.git-blame-ignore-revs`.
