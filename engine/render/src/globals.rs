@@ -81,6 +81,7 @@ impl FrameView {
             near_plane: camera.near_plane_m,
             far_plane: camera.far_plane_m,
             orthographic: u32::from(camera.is_orthographic()),
+            padding0: [0; 1],
         }
     }
 }

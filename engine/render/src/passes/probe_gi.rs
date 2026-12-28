@@ -120,6 +120,7 @@ fn constants_of(scene: &RenderScene, total_probes: u32, frame: u64) -> GiPushCon
         fast_history_weight: post.advanced.gi_fast_history_weight,
         ray_rotation: ray_rotation(frame),
         exposure: (-post.camera_exposure_ev100).exp2(),
+        padding0: [0; 1],
     }
 }
 

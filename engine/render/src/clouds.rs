@@ -38,6 +38,8 @@ pub fn clouds_of(scene: &RenderScene, to_sun: Vec3, towers: Option<u32>) -> GpuC
             place_in_pattern(camera.x, travel.x),
             place_in_pattern(camera.z, travel.z),
         ],
+        padding0: [0; 1],
+        padding1: [0; 2],
     }
 }
 
