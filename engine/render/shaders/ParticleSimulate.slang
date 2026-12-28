@@ -16,6 +16,7 @@ struct ParticleSimulateBindings {
     RWStructuredBuffer<uint2> SortKey;
     RWStructuredBuffer<GpuInstanceData> Instance;
     RWStructuredBuffer<uint> RayInstances;
+    StructuredBuffer<GpuParticleMeshLod> MeshLod;
     RWStructuredBuffer<GpuParticleRibbonSegment> Ribbon;
 };
 [[vk::binding(0, 3)]] ParameterBlock<ParticleSimulateBindings> Pass;
@@ -662,6 +663,18 @@ float4x4 ParticleModel(float3x3 Rotation, float Scale, float3 Position) {
         float4(0.0, 0.0, 0.0, 1.0));
 }
 
+// The coarsest level that strays from the full mesh by no more than a pixel, as `select_lod` finds it for objects.
+uint ChooseMeshLod(GpuParticleEmitter Emitter, float Size, float DistanceM) {
+    const float AllowedErrorM = (Push.PixelSlope * DistanceM + Push.PixelOffsetM) / Size;
+    uint Level = 0u;
+    while (Level + 1u < Emitter.MeshLodCount &&
+           Pass.MeshLod[Emitter.FirstMeshLod + (Level + 1u) * Emitter.InstancesPerParticle].SimplifyErrorM <=
+               AllowedErrorM) {
+        ++Level;
+    }
+    return Level;
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
@@ -715,6 +728,7 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         AxisAngleRotation(Axis, Angle - State.SizeBlendAndRotation.w * DeltaSec),
         Size,
         Position - Velocity * DeltaSec + CameraMove);
+    float NearestM = 1e9;
     for (uint Part = 0u; Part < PerParticle; ++Part) {
         GpuInstanceData Instance = Pass.Instance[First + Part];
         float4 LocalSphere = Instance.BoundingSphere;
@@ -723,6 +737,16 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         Instance.BoundingSphere = float4(mul(Model, float4(LocalSphere.xyz, 1.0)).xyz, LocalSphere.w * Size);
         Instance.TintColor = float4(max(Color.rgb, float3(0.0, 0.0, 0.0)), 1.0);
         Pass.Instance[First + Part] = Instance;
+        NearestM = min(NearestM, max(length(Instance.BoundingSphere.xyz) - Instance.BoundingSphere.w, 0.0));
+    }
+    // One level for all parts, as they are one mesh for rays.
+    const uint Level = ChooseMeshLod(Emitter, Size, NearestM);
+    const uint FirstLod = Emitter.FirstMeshLod + Level * PerParticle;
+    for (uint Part = 0u; Part < PerParticle; ++Part) {
+        const GpuParticleMeshLod Lod = Pass.MeshLod[FirstLod + Part];
+        Pass.Instance[First + Part].FirstIndex = Lod.FirstIndex;
+        Pass.Instance[First + Part].IndexCount = Lod.IndexCount;
+        Pass.Instance[First + Part].Flags |= Level << InstanceLodLevelShift;
     }
     if (PerParticle > 0u && Push.HasRayInstances != 0u) {
         // Rays do not meet the particle until its transform is written.
@@ -731,6 +755,9 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
             Pass.RayInstances[FirstWord + Word] =
                 asuint(Model[Word / 4u][Word % 4u]);
         }
+        const GpuParticleMeshLod Lod = Pass.MeshLod[FirstLod];
+        Pass.RayInstances[FirstWord + 14u] = Lod.RayMeshAddressLow;
+        Pass.RayInstances[FirstWord + 15u] = Lod.RayMeshAddressHigh;
     }
 }
 
