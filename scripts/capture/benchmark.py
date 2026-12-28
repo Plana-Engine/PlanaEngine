@@ -288,16 +288,16 @@ def describe_change(before_rounds, after_rounds):
         (before, *before_ends), (after, *after_ends) = (
             middle(rounds, group, name) for rounds in (before_rounds, after_rounds)
         )
-        if (before, before_ends) == (after, after_ends):
+        sides = [
+            f"{value:.{digits}f} ({least:.{digits}f} to {most:.{digits}f})"
+            for value, (least, most) in ((before, before_ends), (after, after_ends))
+        ]
+        if sides[0] == sides[1]:
             change = "same"
         elif before_ends[0] <= after_ends[1] and after_ends[0] <= before_ends[1]:
             change = "noise"
         else:
             change = f"{(after / before - 1) * 100:+.1f}%" if before else "new"
-        sides = [
-            f"{value:.{digits}f} ({least:.{digits}f} to {most:.{digits}f})"
-            for value, (least, most) in ((before, before_ends), (after, after_ends))
-        ]
         return f"  {name}: {sides[0]} -> {sides[1]}  {change}"
 
     def names_of(rounds, group):
