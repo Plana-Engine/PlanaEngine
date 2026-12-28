@@ -59,15 +59,15 @@ impl Game for ButtonGame {
 /// Its button covers the left half of the game's picture.
 fn start_screen() -> Json {
     let node = json_object! {
-        "PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "50%", "Height": "100%",
+        "position_type": "Absolute", "left": "0px", "top": "0px", "width": "50%", "height": "100%",
     };
     let button = json_object! {
         "Node": node,
-        "Button": json_object! { "Style": "button" },
-        "UiAction": json_object! { "Name": "menu.start" },
+        "Button": json_object! { "style": "button" },
+        "UiAction": json_object! { "name": "menu.start" },
     };
-    let entity = json_object! { "Name": "start", "Components": button };
-    json_object! { "SchemaVersion": 5, "Screen": "start", "Entities": Json::Array(vec![entity]) }
+    let entity = json_object! { "name": "start", "components": button };
+    json_object! { "schema_version": 5, "screen": "start", "entities": Json::Array(vec![entity]) }
 }
 
 impl Yard {
@@ -132,14 +132,14 @@ fn the_input_of_an_agent_plays_the_game_and_leaves_the_editor_alone() {
     let row = yard.outliner_row(1);
     let keys = |key: &str| Json::Array(vec![key.into()]);
     for input in [
-        json_object! { "Keys": keys("Delete") },
+        json_object! { "keys": keys("Delete") },
         json_object! {
-            "Keys": keys("MouseLeft"),
-            "Pointer": Json::Array(vec![f64::from(row.x).into(), f64::from(row.y).into()]),
+            "keys": keys("MouseLeft"),
+            "pointer": Json::Array(vec![f64::from(row.x).into(), f64::from(row.y).into()]),
         },
-        json_object! { "Keys": keys("F8") },
+        json_object! { "keys": keys("F8") },
     ] {
-        let params = json_object! { "Frames": 2, "Inputs": Json::Array(vec![input]) };
+        let params = json_object! { "frames": 2, "inputs": Json::Array(vec![input]) };
         yard.run_as_ai("sim_step", params).unwrap();
         yard.find(POST);
         assert_eq!(yard.selected(), [POST]);

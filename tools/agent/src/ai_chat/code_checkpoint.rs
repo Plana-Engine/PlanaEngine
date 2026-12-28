@@ -288,61 +288,61 @@ impl CodeCheckpoint {
     fn to_json(&self) -> Json {
         let with_hash = |mut file: Json, hash: &Option<String>| {
             if let Some(hash) = hash {
-                file.set("Hash", hash);
+                file.set("hash", hash);
             }
             file
         };
         let kept = self.kept.iter();
-        let kept = kept.map(|kept| with_hash(json_object! {"Path": &kept.path}, &kept.hash));
+        let kept = kept.map(|kept| with_hash(json_object! {"path": &kept.path}, &kept.hash));
         let changed = self.changed.iter().map(|changed| {
             let file = json_object! {
-                "Path": &changed.path,
-                "Before": changed.before.name(),
+                "path": &changed.path,
+                "before": changed.before.name(),
             };
             match &changed.after {
                 FileAfter::Known(hash) => with_hash(file, hash),
                 FileAfter::Unreadable => {
                     let mut file = file;
-                    file.set("Unreadable", true);
+                    file.set("unreadable", true);
                     file
                 }
             }
         });
         json_object! {
-            "Repository": path_text(&self.repository),
-            "Storage": path_text(&self.storage),
-            "HeadBefore": &self.head_before,
-            "HeadMoved": self.head_moved,
-            "Finished": self.is_finished,
-            "IgnoredBefore": self.ignored_before.iter().collect::<Vec<_>>(),
-            "Kept": kept.collect::<Vec<_>>(),
-            "Changed": changed.collect::<Vec<_>>(),
+            "repository": path_text(&self.repository),
+            "storage": path_text(&self.storage),
+            "head_before": &self.head_before,
+            "head_moved": self.head_moved,
+            "finished": self.is_finished,
+            "ignored_before": self.ignored_before.iter().collect::<Vec<_>>(),
+            "kept": kept.collect::<Vec<_>>(),
+            "changed": changed.collect::<Vec<_>>(),
         }
     }
 
     fn from_json(checkpoint: &JsonObjectReader) -> Result<Self> {
-        let ignored: Vec<String> = checkpoint.required("IgnoredBefore")?;
+        let ignored: Vec<String> = checkpoint.required("ignored_before")?;
         Ok(Self {
-            repository: checkpoint.required::<String>("Repository")?.into(),
-            storage: checkpoint.required::<String>("Storage")?.into(),
-            head_before: checkpoint.required("HeadBefore")?,
-            head_moved: checkpoint.required("HeadMoved")?,
-            is_finished: checkpoint.required("Finished")?,
+            repository: checkpoint.required::<String>("repository")?.into(),
+            storage: checkpoint.required::<String>("storage")?.into(),
+            head_before: checkpoint.required("head_before")?,
+            head_moved: checkpoint.required("head_moved")?,
+            is_finished: checkpoint.required("finished")?,
             ignored_before: ignored.into_iter().collect(),
-            kept: checkpoint.array("Kept", |kept| {
+            kept: checkpoint.array("kept", |kept| {
                 Ok(KeptFile {
-                    path: kept.required("Path")?,
-                    hash: kept.get("Hash")?,
+                    path: kept.required("path")?,
+                    hash: kept.get("hash")?,
                 })
             })?,
-            changed: checkpoint.array("Changed", |changed| {
+            changed: checkpoint.array("changed", |changed| {
                 Ok(ChangedFile {
-                    path: changed.required("Path")?,
-                    before: changed.required("Before")?,
-                    after: if changed.get("Unreadable")?.unwrap_or(false) {
+                    path: changed.required("path")?,
+                    before: changed.required("before")?,
+                    after: if changed.get("unreadable")?.unwrap_or(false) {
                         FileAfter::Unreadable
                     } else {
-                        FileAfter::Known(changed.get("Hash")?)
+                        FileAfter::Known(changed.get("hash")?)
                     },
                 })
             })?,
@@ -359,7 +359,7 @@ pub fn read_checkpoints(folder: &Path) -> Result<Vec<CodeCheckpoint>> {
     let file = checkpoints_file(folder);
     match read_json_file(&file) {
         Ok(json) => read_object(&json, path_text(&file), |list| {
-            list.array("Checkpoints", CodeCheckpoint::from_json)
+            list.array("checkpoints", CodeCheckpoint::from_json)
         }),
         Err(error) if error.code == ErrorCode::NotFound => Ok(Vec::new()),
         Err(error) => Err(error),
@@ -368,7 +368,7 @@ pub fn read_checkpoints(folder: &Path) -> Result<Vec<CodeCheckpoint>> {
 
 pub fn write_checkpoints(folder: &Path, checkpoints: &[CodeCheckpoint]) -> Result<()> {
     let list: Vec<Json> = checkpoints.iter().map(CodeCheckpoint::to_json).collect();
-    let json = json_object! {"Checkpoints": list};
+    let json = json_object! {"checkpoints": list};
     let text = json.to_canonical_text();
     write_file_atomic(&checkpoints_file(folder), text.as_bytes())
 }

@@ -59,7 +59,7 @@ fn a_search_goes_through_every_category_until_one_is_picked() {
     yard.open_project_settings();
     assert_eq!(yard.labels_in(LIST)[0], "render");
     assert_eq!(yard.row_in(LIST, "render").note, "");
-    yard.search_settings("AutoExposureEnabled");
+    yard.search_settings("auto_exposure_enabled");
     assert_eq!(yard.labels_in(LIST)[0], "Rendering: render");
     yard.click_at(yard.place_in(LIST, "Auto Exposure Enabled", 0.46), &[]);
     assert_ne!(yard.has_auto_exposure(), start);
@@ -98,7 +98,7 @@ fn unsaved_values_are_discarded_with_a_button() {
     );
     yard.run(
         "tuning_patch",
-        json_object! { "Domain": "render", "Patch": json_object! { "AutoExposureEnabled": !start } },
+        json_object! { "domain": "render", "patch": json_object! { "auto_exposure_enabled": !start } },
     );
     yard.search_settings("auto exposure enabled");
     let discard = "Discard: back to the file's values";
@@ -130,7 +130,7 @@ fn an_edit_replaces_the_keys_of_one_device() {
     use KeyCode::{Enter, GamepadEast, GamepadSouth, KeyJ, Space};
     let names = |names: &[&str]| Json::Array(names.iter().map(|name| (*name).into()).collect());
     let jump = KeyRow {
-        path: ["Contexts", "Default", "Actions", "jump"]
+        path: ["contexts", "Default", "actions", "jump"]
             .map(str::to_owned)
             .into(),
         current: names(&["Space", "GamepadSouth", "KeyJ"]),
@@ -150,13 +150,13 @@ fn an_edit_replaces_the_keys_of_one_device() {
     assert_eq!(replaced, names(&["Space", "GamepadSouth", "GamepadEast"]));
 
     let context = json_object! {
-        "Move": json_object! { "Forward": names(&["KeyJ"]) },
-        "Actions": json_object! { "jump": jump.current.clone(), "duck": names(&["KeyJ"]) },
+        "move": json_object! { "forward": names(&["KeyJ"]) },
+        "actions": json_object! { "jump": jump.current.clone(), "duck": names(&["KeyJ"]) },
     };
-    let bindings = json_object! { "Contexts": json_object! { "Default": context } };
+    let bindings = json_object! { "contexts": json_object! { "Default": context } };
     assert_eq!(
         list_key_uses(&bindings, &jump.path, KeyJ),
-        "duck, Move/Forward"
+        "duck, move/forward"
     );
     assert_eq!(list_key_uses(&bindings, &jump.path, Space), "");
 }

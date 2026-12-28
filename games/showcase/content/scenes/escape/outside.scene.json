@@ -1,458 +1,458 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "outside",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "outside",
+  "entities": [
     {
-      "Name": "Level",
-      "Components": {
+      "name": "Level",
+      "components": {
         "Transform": {},
         "Prefab": {
-          "Path": "game://prefabs/escape_showcase/outside_level.prefab.json"
+          "path": "game://prefabs/escape_showcase/outside_level.prefab.json"
         }
       }
     },
     {
-      "Name": "NightLights",
-      "Components": {
+      "name": "NightLights",
+      "components": {
         "Transform": {},
         "Prefab": {
-          "Path": "game://prefabs/particle_showcase/campfire_night.prefab.json"
+          "path": "game://prefabs/particle_showcase/campfire_night.prefab.json"
         }
       }
     },
     {
-      "Name": "PlayerCamera",
-      "Components": {
+      "name": "PlayerCamera",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/player_camera.prefab.json"
+          "path": "game://prefabs/play/player_camera.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 1.6, 5.6]
+          "position": [0.0, 1.6, 5.6]
         }
       }
     },
     {
-      "Name": "PlayerStart",
-      "Components": {
+      "name": "PlayerStart",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/player_start.prefab.json"
+          "path": "game://prefabs/play/player_start.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 0.0, 5.6]
+          "position": [0.0, 0.0, 5.6]
         }
       }
     },
     {
-      "Name": "Floor",
-      "Components": {
+      "name": "Floor",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/escape_showcase/yard_floor.prefab.json"
+          "path": "game://prefabs/escape_showcase/yard_floor.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 0.0, -0.5]
+          "position": [0.0, 0.0, -0.5]
         }
       }
     },
     {
-      "Name": "BuildingWall",
-      "Components": {
+      "name": "BuildingWall",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [-8.0, 0.0, 8.0]
+          "position": [-8.0, 0.0, 8.0]
         }
       }
     },
     {
-      "Name": "BuildingWall2",
-      "Components": {
+      "name": "BuildingWall2",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [-4.0, 0.0, 8.0]
+          "position": [-4.0, 0.0, 8.0]
         }
       }
     },
     {
-      "Name": "BuildingWall3",
-      "Components": {
+      "name": "BuildingWall3",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_1m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_1m.prefab.json"
         },
         "Transform": {
-          "Position": [-1.5, 0.0, 8.0]
+          "position": [-1.5, 0.0, 8.0]
         }
       }
     },
     {
-      "Name": "BuildingWall4",
-      "Components": {
+      "name": "BuildingWall4",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_beside_door.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_beside_door.prefab.json"
         },
         "Transform": {
-          "Position": [-0.76, 0.0, 8.0]
+          "position": [-0.76, 0.0, 8.0]
         }
       }
     },
     {
-      "Name": "BuildingWall5",
-      "Components": {
+      "name": "BuildingWall5",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_over_door.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_over_door.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 0.0, 8.0]
+          "position": [0.0, 0.0, 8.0]
         }
       }
     },
     {
-      "Name": "BuildingWall6",
-      "Components": {
+      "name": "BuildingWall6",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_beside_door.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_beside_door.prefab.json"
         },
         "Transform": {
-          "Position": [0.76, 0.0, 8.0]
+          "position": [0.76, 0.0, 8.0]
         }
       }
     },
     {
-      "Name": "BuildingWall7",
-      "Components": {
+      "name": "BuildingWall7",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [3.0, 0.0, 8.0]
+          "position": [3.0, 0.0, 8.0]
         }
       }
     },
     {
-      "Name": "BuildingWall8",
-      "Components": {
+      "name": "BuildingWall8",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [7.0, 0.0, 8.0]
+          "position": [7.0, 0.0, 8.0]
         }
       }
     },
     {
-      "Name": "BuildingWall9",
-      "Components": {
+      "name": "BuildingWall9",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_1m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_1m.prefab.json"
         },
         "Transform": {
-          "Position": [9.5, 0.0, 8.0]
+          "position": [9.5, 0.0, 8.0]
         }
       }
     },
     {
-      "Name": "YardWall",
-      "Components": {
+      "name": "YardWall",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [-8.0, 0.0, -10.0]
+          "position": [-8.0, 0.0, -10.0]
         }
       }
     },
     {
-      "Name": "YardWall2",
-      "Components": {
+      "name": "YardWall2",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [-4.0, 0.0, -10.0]
+          "position": [-4.0, 0.0, -10.0]
         }
       }
     },
     {
-      "Name": "YardWall3",
-      "Components": {
+      "name": "YardWall3",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 0.0, -10.0]
+          "position": [0.0, 0.0, -10.0]
         }
       }
     },
     {
-      "Name": "YardWall4",
-      "Components": {
+      "name": "YardWall4",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [4.0, 0.0, -10.0]
+          "position": [4.0, 0.0, -10.0]
         }
       }
     },
     {
-      "Name": "YardWall5",
-      "Components": {
+      "name": "YardWall5",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [8.0, 0.0, -10.0]
+          "position": [8.0, 0.0, -10.0]
         }
       }
     },
     {
-      "Name": "YardWall6",
-      "Components": {
+      "name": "YardWall6",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [-10.0, 0.0, -8.0],
-          "Rotation": [0.0, 90.0, 0.0]
+          "position": [-10.0, 0.0, -8.0],
+          "rotation": [0.0, 90.0, 0.0]
         }
       }
     },
     {
-      "Name": "YardWall7",
-      "Components": {
+      "name": "YardWall7",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [-10.0, 0.0, -4.0],
-          "Rotation": [0.0, 90.0, 0.0]
+          "position": [-10.0, 0.0, -4.0],
+          "rotation": [0.0, 90.0, 0.0]
         }
       }
     },
     {
-      "Name": "YardWall8",
-      "Components": {
+      "name": "YardWall8",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [-10.0, 0.0, 0.0],
-          "Rotation": [0.0, 90.0, 0.0]
+          "position": [-10.0, 0.0, 0.0],
+          "rotation": [0.0, 90.0, 0.0]
         }
       }
     },
     {
-      "Name": "YardWall9",
-      "Components": {
+      "name": "YardWall9",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [-10.0, 0.0, 4.0],
-          "Rotation": [0.0, 90.0, 0.0]
+          "position": [-10.0, 0.0, 4.0],
+          "rotation": [0.0, 90.0, 0.0]
         }
       }
     },
     {
-      "Name": "YardWall10",
-      "Components": {
+      "name": "YardWall10",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
         },
         "Transform": {
-          "Position": [-10.0, 0.0, 7.0],
-          "Rotation": [0.0, 90.0, 0.0]
+          "position": [-10.0, 0.0, 7.0],
+          "rotation": [0.0, 90.0, 0.0]
         }
       }
     },
     {
-      "Name": "YardWall11",
-      "Components": {
+      "name": "YardWall11",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [10.0, 0.0, -8.0],
-          "Rotation": [0.0, 90.0, 0.0]
+          "position": [10.0, 0.0, -8.0],
+          "rotation": [0.0, 90.0, 0.0]
         }
       }
     },
     {
-      "Name": "YardWall12",
-      "Components": {
+      "name": "YardWall12",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [10.0, 0.0, -4.0],
-          "Rotation": [0.0, 90.0, 0.0]
+          "position": [10.0, 0.0, -4.0],
+          "rotation": [0.0, 90.0, 0.0]
         }
       }
     },
     {
-      "Name": "YardWall13",
-      "Components": {
+      "name": "YardWall13",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [10.0, 0.0, 0.0],
-          "Rotation": [0.0, 90.0, 0.0]
+          "position": [10.0, 0.0, 0.0],
+          "rotation": [0.0, 90.0, 0.0]
         }
       }
     },
     {
-      "Name": "YardWall14",
-      "Components": {
+      "name": "YardWall14",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
         },
         "Transform": {
-          "Position": [10.0, 0.0, 4.0],
-          "Rotation": [0.0, 90.0, 0.0]
+          "position": [10.0, 0.0, 4.0],
+          "rotation": [0.0, 90.0, 0.0]
         }
       }
     },
     {
-      "Name": "YardWall15",
-      "Components": {
+      "name": "YardWall15",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
         },
         "Transform": {
-          "Position": [10.0, 0.0, 7.0],
-          "Rotation": [0.0, 90.0, 0.0]
+          "position": [10.0, 0.0, 7.0],
+          "rotation": [0.0, 90.0, 0.0]
         }
       }
     },
     {
-      "Name": "Porch",
-      "Components": {
+      "name": "Porch",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
         },
         "Transform": {
-          "Position": [-1.0, 0.0, 9.0],
-          "Rotation": [0.0, 90.0, 0.0]
+          "position": [-1.0, 0.0, 9.0],
+          "rotation": [0.0, 90.0, 0.0]
         }
       }
     },
     {
-      "Name": "Porch2",
-      "Components": {
+      "name": "Porch2",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
         },
         "Transform": {
-          "Position": [1.0, 0.0, 9.0],
-          "Rotation": [0.0, 90.0, 0.0]
+          "position": [1.0, 0.0, 9.0],
+          "rotation": [0.0, 90.0, 0.0]
         }
       }
     },
     {
-      "Name": "Porch3",
-      "Components": {
+      "name": "Porch3",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
+          "path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 0.0, 10.0]
+          "position": [0.0, 0.0, 10.0]
         }
       }
     },
     {
-      "Name": "Campfire",
-      "Components": {
+      "name": "Campfire",
+      "components": {
         "Prefab": {
-          "Path": "engine://prefabs/campfire/campfire.prefab.json"
+          "path": "engine://prefabs/campfire/campfire.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 0.0, 0.6]
+          "position": [0.0, 0.0, 0.6]
         }
       }
     },
     {
-      "Name": "OakBarrel",
-      "Components": {
+      "name": "OakBarrel",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/props/oak_barrel.prefab.json"
+          "path": "game://prefabs/props/oak_barrel.prefab.json"
         },
         "Transform": {
-          "Position": [-1.7, 0.0, -0.5],
-          "Rotation": [0.0, 25.0, 0.0]
+          "position": [-1.7, 0.0, -0.5],
+          "rotation": [0.0, 25.0, 0.0]
         }
       }
     },
     {
-      "Name": "Barrier1",
-      "Components": {
+      "name": "Barrier1",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/escape_showcase/barrier.prefab.json"
+          "path": "game://prefabs/escape_showcase/barrier.prefab.json"
         },
         "Transform": {
-          "Position": [-3.3, 0.0, -2.4],
-          "Rotation": [0.0, 12.0, 0.0]
+          "position": [-3.3, 0.0, -2.4],
+          "rotation": [0.0, 12.0, 0.0]
         }
       }
     },
     {
-      "Name": "Barrier2",
-      "Components": {
+      "name": "Barrier2",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/escape_showcase/barrier.prefab.json"
+          "path": "game://prefabs/escape_showcase/barrier.prefab.json"
         },
         "Transform": {
-          "Position": [3.3, 0.0, -2.8],
-          "Rotation": [0.0, -14.0, 0.0]
+          "position": [3.3, 0.0, -2.8],
+          "rotation": [0.0, -14.0, 0.0]
         }
       }
     },
     {
-      "Name": "Car",
-      "Components": {
+      "name": "Car",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/escape_showcase/car.prefab.json"
+          "path": "game://prefabs/escape_showcase/car.prefab.json"
         },
         "Transform": {
-          "Position": [5.6, 0.0, -5.4],
-          "Rotation": [0.0, 35.0, 0.0]
+          "position": [5.6, 0.0, -5.4],
+          "rotation": [0.0, 35.0, 0.0]
         }
       }
     },
     {
-      "Name": "ExitSign",
-      "Components": {
+      "name": "ExitSign",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/escape_showcase/exit_sign.prefab.json"
+          "path": "game://prefabs/escape_showcase/exit_sign.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 2.5, 7.86],
-          "Rotation": [0.0, 180.0, 0.0]
+          "position": [0.0, 2.5, 7.86],
+          "rotation": [0.0, 180.0, 0.0]
         }
       }
     },
     {
-      "Name": "ReturnZone",
-      "Components": {
+      "name": "ReturnZone",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/escape_showcase/return_zone.prefab.json"
+          "path": "game://prefabs/escape_showcase/return_zone.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 0.0, 9.0]
+          "position": [0.0, 0.0, 9.0]
         }
       }
     },
     {
-      "Name": "PorchLamp",
-      "Components": {
+      "name": "PorchLamp",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/play/lamp.prefab.json"
+          "path": "game://prefabs/play/lamp.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 4.0, 9.0]
+          "position": [0.0, 4.0, 9.0]
         }
       }
     }

@@ -47,7 +47,7 @@ fn a_cooked_terrain_keeps_the_heights_and_layers_of_its_images() {
     let folder = ContentFolder::new();
     let input = folder.write(
         "hills.terrain.json",
-        r#"{"CellSizeM": 1.0, "LowestM": -2, "HighestM": 12}"#,
+        r#"{"cell_size_m": 1.0, "lowest_m": -2, "highest_m": 12}"#,
     );
     folder.write("hills.terrain.heights.png", heights_png());
     folder.write("hills.terrain.layers.png", layers_png(65, 129));
@@ -87,5 +87,5 @@ fn images_that_do_not_make_a_terrain_are_refused() {
     assert!(make_terrain(&hills, &with_8_bits, None).is_err());
     let of_another_size = layers_png(129, 65);
     assert!(make_terrain(&hills, &heights_png(), Some(&of_another_size)).is_err());
-    assert!(parse_description(br#"{"CellSizeM": 1.0, "LowestM": 0}"#).is_err());
+    assert!(parse_description(br#"{"cell_size_m": 1.0, "lowest_m": 0}"#).is_err());
 }

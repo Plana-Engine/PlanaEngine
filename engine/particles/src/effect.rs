@@ -100,7 +100,7 @@ pub struct ConeVelocity {
     /// How far from the effect's forward a particle may start; 180 is every way
     #[field(required, range(0.0, 180.0))]
     pub half_angle_deg: Degrees,
-    /// No particle starts closer to forward than this; near HalfAngleDeg it makes a flat ring
+    /// No particle starts closer to forward than this; near half_angle_deg it makes a flat ring
     #[field(range(0.0, 180.0))]
     pub inner_half_angle_deg: Degrees,
     /// Starting speed in meters per second
@@ -293,7 +293,7 @@ pub struct Sprite {
     #[field(at_least = 0.0)]
     pub emissive_nits: f32,
     /// How much the camera's exposure changes the glow: 1 is real light, white at night; lower keeps a fire's colors
-    /// at night, with EmissiveNits set for a sunny day
+    /// at night, with emissive_nits set for a sunny day
     #[field(default = 1.0, range(0.0, 1.0))]
     pub exposure_weight: f32,
     pub texture: Option<TexturePath>,
@@ -307,7 +307,7 @@ pub struct Sprite {
     pub uv_scroll: Vec2,
     /// A texture whose alpha stays still while the main one moves
     pub alpha_mask: Option<TexturePath>,
-    /// The parts of the texture that glow, on the same frames: EmissiveNits lights only these
+    /// The parts of the texture that glow, on the same frames: emissive_nits lights only these
     pub emission_texture: Option<TexturePath>,
     /// Only with BlendMode Distortion: the bend, as a fraction of the view height
     #[field(range(0.0, MAX_REFRACTION_STRENGTH))]
@@ -332,7 +332,7 @@ pub struct Ribbon {
     #[field(at_least = 0.0)]
     pub emissive_nits: f32,
     /// How much the camera's exposure changes the glow: 1 is real light, white at night; lower keeps a fire's colors
-    /// at night, with EmissiveNits set for a sunny day
+    /// at night, with emissive_nits set for a sunny day
     #[field(default = 1.0, range(0.0, 1.0))]
     pub exposure_weight: f32,
     pub texture: Option<TexturePath>,
@@ -354,7 +354,7 @@ pub struct Light {
     /// Light in lumens before the color dims it
     #[field(default = 1000.0, required, at_least = 0.0)]
     pub intensity_lm: f32,
-    /// How much the camera's exposure changes the light: 1 is real light; lower dims it at night, with IntensityLm set
+    /// How much the camera's exposure changes the light: 1 is real light; lower dims it at night, with intensity_lm set
     /// for a sunny day
     #[field(default = 1.0, range(0.0, 1.0))]
     pub exposure_weight: f32,
@@ -494,7 +494,7 @@ impl JsonDocument for Effect {
     }
     fn inspect(&self, out: &mut Json) {
         let names: Vec<_> = self.emitters.iter().map(|each| &*each.name).collect();
-        out.set("Emitters", names);
+        out.set("emitters", names);
     }
 }
 

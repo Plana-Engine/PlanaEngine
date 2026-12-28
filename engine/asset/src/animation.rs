@@ -76,11 +76,11 @@ impl AnimationClip {
         }
         if let Some(meta) = container.chunk(chunk::JSON_METADATA).filter(has_content) {
             read_metadata(meta, |meta| {
-                clip.clip_name = meta.get_or_default("ClipName")?;
+                clip.clip_name = meta.get_or_default("clip_name")?;
                 clip.source_avatar_path = meta
-                    .get("SourceAvatar")?
+                    .get("source_avatar")?
                     .filter(|path: &String| !path.is_empty());
-                clip.source_hips_height_m = meta.get_or("SourceHipsHeightM", 0.0_f32)?.max(0.0);
+                clip.source_hips_height_m = meta.get_or("source_hips_height_m", 0.0_f32)?.max(0.0);
                 Ok(())
             })?;
         }

@@ -1,281 +1,281 @@
 {
-  "SchemaVersion": 5,
-  "CancelAction": "showcase.quit",
-  "InputMode": "menu",
-  "Screen": "weather_showcase",
-  "Entities": [
+  "schema_version": 5,
+  "cancel_action": "showcase.quit",
+  "input_mode": "menu",
+  "screen": "weather_showcase",
+  "entities": [
     {
-      "Name": "weather_showcase",
-      "Components": {
+      "name": "weather_showcase",
+      "components": {
         "Node": {
-          "Height": "100%",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "100%"
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         }
       }
     },
     {
-      "Name": "title_block",
-      "Components": {
+      "name": "title_block",
+      "components": {
         "ChildOf": {
-          "Parent": "weather_showcase"
+          "parent": "weather_showcase"
         },
         "Node": {
-          "AlignItems": "FlexStart",
-          "FlexDirection": "Column",
-          "Left": "60px",
-          "PositionType": "Absolute",
-          "Top": "46px"
+          "align_items": "FlexStart",
+          "flex_direction": "Column",
+          "left": "60px",
+          "position_type": "Absolute",
+          "top": "46px"
         },
         "UiAnimation": {
-          "Keys": [
+          "keys": [
             {
-              "Easing": "EaseOut",
-              "Opacity": 0.0,
-              "TimeSec": 0,
-              "TranslationPixels": [-240, 0]
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0,
+              "translation_pixels": [-240, 0]
             },
             {
-              "TimeSec": 0.3
+              "time_sec": 0.3
             }
           ]
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "WeatherPicker.Changes",
-              "To": "UiAnimation.ReplayTrigger"
+              "from": "WeatherPicker.changes",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         },
         "UiTransform": {
-          "Rotation": -6
+          "rotation": -6
         }
       }
     },
     {
-      "Name": "title_band",
-      "Components": {
+      "name": "title_band",
+      "components": {
         "ChildOf": {
-          "Parent": "title_block"
+          "parent": "title_block"
         },
         "Node": {
-          "AlignItems": "Center",
-          "Height": "132px",
-          "Padding.Left": "34px",
-          "Padding.Right": "34px"
+          "align_items": "Center",
+          "height": "132px",
+          "padding.left": "34px",
+          "padding.right": "34px"
         },
         "Panel": {
-          "Style": "black"
+          "style": "black"
         }
       }
     },
     {
-      "Name": "title",
-      "Components": {
+      "name": "title",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "title_band"
+          "parent": "title_band"
         },
         "Text": {
-          "Key": "weather.rain",
-          "Style": "material_title"
+          "key": "weather.rain",
+          "style": "material_title"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "WeatherPicker.TitleKey",
-              "To": "Text.Key"
+              "from": "WeatherPicker.title_key",
+              "to": "Text.key"
             }
           ]
         }
       }
     },
     {
-      "Name": "note_band",
-      "Components": {
+      "name": "note_band",
+      "components": {
         "ChildOf": {
-          "Parent": "title_block"
+          "parent": "title_block"
         },
         "Node": {
-          "AlignItems": "Center",
-          "Height": "46px",
-          "Margin.Left": "34px",
-          "Padding.Left": "22px",
-          "Padding.Right": "22px"
+          "align_items": "Center",
+          "height": "46px",
+          "margin.left": "34px",
+          "padding.left": "22px",
+          "padding.right": "22px"
         },
         "Panel": {
-          "Style": "red"
+          "style": "red"
         }
       }
     },
     {
-      "Name": "note",
-      "Components": {
+      "name": "note",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "note_band"
+          "parent": "note_band"
         },
         "Text": {
-          "Key": "weather.rain.note",
-          "Style": "material_note"
+          "key": "weather.rain.note",
+          "style": "material_note"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "WeatherPicker.NoteKey",
-              "To": "Text.Key"
+              "from": "WeatherPicker.note_key",
+              "to": "Text.key"
             }
           ]
         }
       }
     },
     {
-      "Name": "leave",
-      "Components": {
+      "name": "leave",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "material_view"
+          "style": "material_view"
         },
         "ChildOf": {
-          "Parent": "weather_showcase"
+          "parent": "weather_showcase"
         },
         "Node": {
-          "AlignItems": "Center",
-          "Height": "56px",
-          "Padding.Left": "26px",
-          "Padding.Right": "26px",
-          "PositionType": "Absolute",
-          "Right": "48px",
-          "Top": "44px"
+          "align_items": "Center",
+          "height": "56px",
+          "padding.left": "26px",
+          "padding.right": "26px",
+          "position_type": "Absolute",
+          "right": "48px",
+          "top": "44px"
         },
         "UiAction": {
-          "Name": "showcase.quit"
+          "name": "showcase.quit"
         },
         "UiTransition": {
-          "DurationSec": 0.12
+          "duration_sec": 0.12
         }
       }
     },
     {
-      "Name": "leave_text",
-      "Components": {
+      "name": "leave_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "leave"
+          "parent": "leave"
         },
         "Text": {
-          "Key": "weather_showcase.leave_text",
-          "Style": "material_view"
+          "key": "weather_showcase.leave_text",
+          "style": "material_view"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "bar",
-      "Components": {
+      "name": "bar",
+      "components": {
         "ChildOf": {
-          "Parent": "weather_showcase"
+          "parent": "weather_showcase"
         },
         "Node": {
-          "Bottom": "0px",
-          "Height": "176px",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Width": "100%"
+          "bottom": "0px",
+          "height": "176px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "width": "100%"
         },
         "Panel": {
-          "Style": "material_bar"
+          "style": "material_bar"
         }
       }
     },
     {
-      "Name": "weather_head",
-      "Components": {
+      "name": "weather_head",
+      "components": {
         "ChildOf": {
-          "Parent": "bar"
+          "parent": "bar"
         },
         "Node": {
-          "Left": "64px",
-          "PositionType": "Absolute",
-          "Top": "42px"
+          "left": "64px",
+          "position_type": "Absolute",
+          "top": "42px"
         },
         "Text": {
-          "Key": "weather_showcase.weather_head",
-          "Style": "material_head"
+          "key": "weather_showcase.weather_head",
+          "style": "material_head"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "weathers",
-      "Components": {
+      "name": "weathers",
+      "components": {
         "ChildOf": {
-          "Parent": "bar"
+          "parent": "bar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "ColumnGap": "6px",
-          "Height": "72px",
-          "Left": "140px",
-          "PositionType": "Absolute",
-          "Top": "20px"
+          "align_items": "Center",
+          "column_gap": "6px",
+          "height": "72px",
+          "left": "140px",
+          "position_type": "Absolute",
+          "top": "20px"
         },
         "UiList": {
-          "From": "WeatherPicker.Weathers",
-          "Template": "game://ui/weather_showcase/weather_tab.ui.json"
+          "from": "WeatherPicker.weathers",
+          "template": "game://ui/weather_showcase/weather_tab.ui.json"
         }
       }
     },
     {
-      "Name": "view_head",
-      "Components": {
+      "name": "view_head",
+      "components": {
         "ChildOf": {
-          "Parent": "bar"
+          "parent": "bar"
         },
         "Node": {
-          "Left": "64px",
-          "PositionType": "Absolute",
-          "Top": "116px"
+          "left": "64px",
+          "position_type": "Absolute",
+          "top": "116px"
         },
         "Text": {
-          "Key": "weather_showcase.view_head",
-          "Style": "material_head"
+          "key": "weather_showcase.view_head",
+          "style": "material_head"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "views",
-      "Components": {
+      "name": "views",
+      "components": {
         "ChildOf": {
-          "Parent": "bar"
+          "parent": "bar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "ColumnGap": "6px",
-          "Height": "52px",
-          "Left": "140px",
-          "PositionType": "Absolute",
-          "Top": "104px"
+          "align_items": "Center",
+          "column_gap": "6px",
+          "height": "52px",
+          "left": "140px",
+          "position_type": "Absolute",
+          "top": "104px"
         },
         "UiList": {
-          "From": "ViewCamera.Views",
-          "Template": "game://ui/view_tab.ui.json"
+          "from": "ViewCamera.views",
+          "template": "game://ui/view_tab.ui.json"
         }
       }
     }

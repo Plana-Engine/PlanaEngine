@@ -78,12 +78,12 @@ fn edits_by_name_add_and_remove_it() {
 fn a_loaded_scene_has_it_and_a_saved_one_does_not() {
     let mut world = World::new(1);
     let scene = format!(
-        r#"{{"SchemaVersion": 5, "Entities": [{{"Name": "Camera", "Components": {LENS}}}]}}"#
+        r#"{{"schema_version": 5, "entities": [{{"name": "Camera", "components": {LENS}}}]}}"#
     );
     load_scene(&mut world, &parse(&scene)).unwrap();
     assert!(has_focus(&world, world.find_by_name("Camera").unwrap()));
     let saved = scene_to_json(&world);
-    assert!(!saved["Entities"][0]["Components"].contains("DepthOfFieldRuntime"));
+    assert!(!saved["entities"][0]["components"].contains("DepthOfFieldRuntime"));
     let mut reloaded = World::new(1);
     load_scene(&mut reloaded, &saved).unwrap();
     assert!(has_focus(
@@ -95,7 +95,7 @@ fn a_loaded_scene_has_it_and_a_saved_one_does_not() {
 #[test]
 fn a_spawned_prefab_has_it() {
     let lens = format!(
-        r#"{{"SchemaVersion": 5, "Entities": [{{"Name": "Lens", "Components": {LENS}}}]}}"#
+        r#"{{"schema_version": 5, "entities": [{{"name": "Lens", "components": {LENS}}}]}}"#
     );
     let mut content = Content::new(&[("lens", &parse(&lens))]);
     let path = PrefabPath::new("game://prefabs/lens.prefab.json");
@@ -150,7 +150,7 @@ fn the_interpolation_record_comes_and_goes_with_the_global_transform() {
 
 #[test]
 fn a_scene_file_that_holds_a_runtime_only_component_does_not_load() {
-    let scene = r#"{"SchemaVersion": 5, "Entities": [{"Name": "Made", "Components": {"RuntimeSpawned": {}}}]}"#;
+    let scene = r#"{"schema_version": 5, "entities": [{"name": "Made", "components": {"RuntimeSpawned": {}}}]}"#;
     let error = message(load_scene(&mut World::new(1), &parse(scene)));
     assert!(
         error.contains("runtime-only component RuntimeSpawned")

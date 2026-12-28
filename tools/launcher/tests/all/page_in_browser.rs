@@ -205,11 +205,11 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         .map(|(state, context)| page_json(state, *context))
         .collect();
     let report = draw_page(&browser, &Json::from(pages));
-    assert_eq!(report["Errors"], Json::array());
-    assert_eq!(report["UnknownNames"], Json::array());
-    assert_eq!(report["Actions"], Json::from(vec!["loaded", "drawn"]));
+    assert_eq!(report["errors"], Json::array());
+    assert_eq!(report["unknown_names"], Json::array());
+    assert_eq!(report["actions"], Json::from(vec!["loaded", "drawn"]));
 
-    let drawn = report["Drawn"].elements();
+    let drawn = report["drawn"].elements();
     assert_eq!(drawn.len(), shown.len());
     let without_button = [
         LauncherPhase::Installing,

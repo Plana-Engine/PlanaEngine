@@ -342,10 +342,10 @@ impl Shared {
             .ok()?;
         let text = |key: &str| Some(json[key].as_str()?.to_owned());
         let installed = Installed {
-            version: text("Version")?,
-            program: text("Program")?,
-            script: text("Script").filter(|script| !script.is_empty()),
-            arguments: strings_of(&json["Arguments"]),
+            version: text("version")?,
+            program: text("program")?,
+            script: text("script").filter(|script| !script.is_empty()),
+            arguments: strings_of(&json["arguments"]),
         };
         let exists = |path: &String| self.folder.join(path).is_file();
         let is_complete =
@@ -356,10 +356,10 @@ impl Shared {
     /// Writes down what is complete, and deletes the other versions.
     fn finish(&self, id: &str, installed: &Installed) -> Result<()> {
         let json = json_object! {
-            "Version": &installed.version,
-            "Program": &installed.program,
-            "Script": installed.script.clone().unwrap_or_default(),
-            "Arguments": installed.arguments.clone(),
+            "version": &installed.version,
+            "program": &installed.program,
+            "script": installed.script.clone().unwrap_or_default(),
+            "arguments": installed.arguments.clone(),
         };
         write_file_atomic(
             &self.installed_file(id),

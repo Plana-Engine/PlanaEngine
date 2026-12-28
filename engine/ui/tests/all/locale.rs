@@ -43,12 +43,12 @@ impl Locale {
         let mut test = TestUi::with(&TABLES, |config| config.default_language = "ko".to_owned());
         test.ui.set_language(language).unwrap();
         let root =
-            test.spawn(r#"{"Node": {"FlexDirection": "Column", "AlignItems": "FlexStart"}}"#);
+            test.spawn(r#"{"Node": {"flex_direction": "Column", "align_items": "FlexStart"}}"#);
         Self { test, root }
     }
     fn add(&mut self, key: &str) -> EntityId {
         let components =
-            format!(r#"{{"Node": {{}}, "Text": {{"Key": "{key}", "Style": "body"}}}}"#);
+            format!(r#"{{"Node": {{}}, "Text": {{"key": "{key}", "style": "body"}}}}"#);
         self.test.spawn_in(self.root, &components)
     }
     fn set_file(&self, path: &str, text: &str) {
@@ -81,7 +81,7 @@ fn a_new_language_changes_every_text_and_the_default_one_fills_its_gaps() {
     let mut locale = Locale::new("ko");
     let [start, quit, title, ammo] =
         ["menu.start", "menu.quit", "game.title", "hud.ammo"].map(|key| locale.add(key));
-    let args = r#"{"Text": {"Args": {"ammo": 12}}}"#;
+    let args = r#"{"Text": {"args": {"ammo": 12}}}"#;
     locale.test.set(ammo, args);
     locale.test.update();
     let shown =
@@ -96,8 +96,8 @@ fn a_new_language_changes_every_text_and_the_default_one_fills_its_gaps() {
     assert_eq!(shown(&locale), english);
     assert!(locale.text(title).glyphs.len() > korean_letters);
     let inspected = locale.test.ui.inspect();
-    assert_eq!(inspected["Language"].as_str(), Some("en"));
-    assert_eq!(inspected["DefaultLanguage"].as_str(), Some("ko"));
+    assert_eq!(inspected["language"].as_str(), Some("en"));
+    assert_eq!(inspected["default_language"].as_str(), Some("ko"));
 
     locale.test.ui.set_language("ko").unwrap();
     locale.test.update();
@@ -204,7 +204,7 @@ fn pseudo_localization_makes_every_string_longer_and_puts_it_in_brackets() {
     let mut locale = Locale::new("en");
     let title = locale.add("game.title");
     let ammo = locale.add("hud.ammo");
-    let args = r#"{"Text": {"Args": {"ammo": 7}}}"#;
+    let args = r#"{"Text": {"args": {"ammo": 7}}}"#;
     locale.test.set(ammo, args);
     let korean = locale.add("menu.quit");
     locale.test.update();
@@ -212,7 +212,7 @@ fn pseudo_localization_makes_every_string_longer_and_puts_it_in_brackets() {
 
     locale.test.ui.set_pseudo_localized(true);
     assert_eq!(
-        &locale.test.ui.inspect()["PseudoLocalized"],
+        &locale.test.ui.inspect()["pseudo_localized"],
         &Json::Bool(true)
     );
     locale.test.update();

@@ -1,74 +1,74 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "bench",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "bench",
+  "entities": [
     {
-      "Name": "Bench",
-      "Components": {
+      "name": "Bench",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [1.0, 0.23, 0.2],
-          "LocalOffsetM": [0.0, 0.23, 0.0],
-          "Surface": "Wood"
+          "half_extents_m": [1.0, 0.23, 0.2],
+          "local_offset_m": [0.0, 0.23, 0.0],
+          "surface": "Wood"
         }
       }
     },
     {
-      "Name": "Seat",
-      "Components": {
+      "name": "Seat",
+      "components": {
         "ChildOf": {
-          "Parent": "Bench"
+          "parent": "Bench"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [0.5, 0.03, 0.04, 1.0],
-          "UvScale": [4.0, 1.0]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.5, 0.03, 0.04, 1.0],
+          "uv_scale": [4.0, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.44, 0.0],
-          "Scale": [2.0, 0.07, 0.42]
+          "position": [0.0, 0.44, 0.0],
+          "scale": [2.0, 0.07, 0.42]
         }
       }
     },
     {
-      "Name": "Leg",
-      "Components": {
+      "name": "Leg",
+      "components": {
         "ChildOf": {
-          "Parent": "Bench"
+          "parent": "Bench"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "UvScale": [0.36, 0.4]
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "uv_scale": [0.36, 0.4]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [-0.85, 0.2, 0.0],
-          "Scale": [0.06, 0.4, 0.36]
+          "position": [-0.85, 0.2, 0.0],
+          "scale": [0.06, 0.4, 0.36]
         }
       }
     },
     {
-      "Name": "Leg_2",
-      "Components": {
+      "name": "Leg_2",
+      "components": {
         "ChildOf": {
-          "Parent": "Bench"
+          "parent": "Bench"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "UvScale": [0.36, 0.4]
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "uv_scale": [0.36, 0.4]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.85, 0.2, 0.0],
-          "Scale": [0.06, 0.4, 0.36]
+          "position": [0.85, 0.2, 0.0],
+          "scale": [0.06, 0.4, 0.36]
         }
       }
     }

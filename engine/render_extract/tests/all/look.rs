@@ -53,19 +53,19 @@ fn check_reaches_settings<T: Reflect>(index: usize, apply: fn(&T, &mut PostProce
 fn every_look_field_reaches_the_render_settings() {
     for (index, field) in PostProcess::info().fields.iter().enumerate() {
         // ColorLutCache reads the file this one names.
-        if field.key != "LutPath" {
+        if field.key != "lut_path" {
             check_reaches_settings(index, PostProcess::apply_to);
         }
     }
     // These set the scene's lights, decals and meshes.
     let of_scene = [
-        "SunShadowMapResolution",
-        "SunShadowCascadeSplitBlend",
-        "LocalShadowMaxLights",
-        "LocalShadowAtlasResolution",
-        "MaxDecals",
-        "MeshLodDistanceScale",
-        "ForceMeshLod",
+        "sun_shadow_map_resolution",
+        "sun_shadow_cascade_split_blend",
+        "local_shadow_max_lights",
+        "local_shadow_atlas_resolution",
+        "max_decals",
+        "mesh_lod_distance_scale",
+        "force_mesh_lod",
     ];
     for (index, field) in RenderTuning::info().fields.iter().enumerate() {
         if !of_scene.contains(&field.key) {

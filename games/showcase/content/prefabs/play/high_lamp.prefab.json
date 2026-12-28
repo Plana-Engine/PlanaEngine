@@ -1,14 +1,14 @@
 {
-  "SchemaVersion": 5,
-  "BasePrefab": "game://prefabs/play/lamp.prefab.json",
-  "RequiredGameModule": "showcase",
-  "Entities": [
+  "schema_version": 5,
+  "base_prefab": "game://prefabs/play/lamp.prefab.json",
+  "required_game_module": "showcase",
+  "entities": [
     {
-      "Name": "Light",
-      "Components": {
+      "name": "Light",
+      "components": {
         "PointLight": {
-          "IntensityLm": 3600,
-          "RangeM": 14
+          "intensity_lm": 3600,
+          "range_m": 14
         }
       }
     }

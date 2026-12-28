@@ -10,9 +10,9 @@ use plana_world::components::{Mesh, Transform};
 use crate::{Game, assert_near};
 
 const FLOATING_BALL_KG: f32 = 30.0;
-const SPLASH: &str = r#"{"SchemaVersion": 5, "Entities": [
-    {"Uuid": "5b0f7a3c-1d2e-4f60-8a91-0c3d5e7f9b24", "Name": "Splash", "Components": {
-        "Transform": {}, "Mesh": {"MeshAssetPath": "engine://primitives/box"}}}]}"#;
+const SPLASH: &str = r#"{"schema_version": 5, "entities": [
+    {"uuid": "5b0f7a3c-1d2e-4f60-8a91-0c3d5e7f9b24", "name": "Splash", "components": {
+        "Transform": {}, "Mesh": {"mesh_asset_path": "engine://primitives/box"}}}]}"#;
 
 /// Water 30 m deep whose splashes are meshes.
 fn pool(min_drop_speed_mps: f32) -> Game {

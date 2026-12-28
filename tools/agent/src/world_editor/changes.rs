@@ -44,7 +44,7 @@ impl EntityChanges {
         let sets = |component| self.components.contains(component);
         self.look_at.is_some()
             || sets("Transform")
-            || sets("Mesh")
+            || sets("mesh")
             || sets("ChildOf")
             || self.loses_parent()
     }
@@ -55,19 +55,19 @@ impl EntityChanges {
 
 /// The parent that `components` name, when they name one.
 fn parent_in(components: &Json) -> Option<Uuid> {
-    let parent = components["ChildOf"]["Parent"].as_str()?;
+    let parent = components["ChildOf"]["parent"].as_str()?;
     Uuid::parse(parent)
 }
 
 pub(super) fn sets_no_parent(components: &Json) -> bool {
-    let parent = components["ChildOf"].get("Parent");
+    let parent = components["ChildOf"].get("parent");
     parent.is_none_or(|parent| parent.as_str().is_some_and(str::is_empty))
         || (parent.is_some_and(Json::is_string) && parent_in(components).is_none())
 }
 
 /// The parent the entity has once the components are applied.
 fn parent_after(world: &World, entity: Option<EntityId>, components: &Json) -> Option<Uuid> {
-    if components["ChildOf"].contains("Parent") {
+    if components["ChildOf"].contains("parent") {
         return parent_in(components);
     }
     let child_of = world.get::<ChildOf>(entity?)?;
@@ -99,8 +99,8 @@ fn check_parenting(world: &World, entity: Option<EntityId>, changes: &EntityChan
     };
     if changes.look_at.is_some() {
         bail!(
-            "LookAt cannot aim an entity with a ChildOf parent (its rotation is relative to the parent); set \
-             Transform.Rotation in the parent's space instead"
+            "look_at cannot aim an entity with a ChildOf parent (its rotation is relative to the parent); set \
+             Transform.rotation in the parent's space instead"
         );
     }
     let present = entity.and_then(|entity| world.find_root_only(entity));
@@ -151,7 +151,7 @@ fn with_kept_place(
         return Ok(changes);
     }
     if changes.components.contains("Transform") {
-        bail!("KeepWorldTransform writes Transform itself; give only one of them");
+        bail!("keep_world_transform writes Transform itself; give only one of them");
     }
     let parent = if loses_parent {
         None
@@ -178,9 +178,9 @@ fn with_kept_place(
         local.scale = place.scale / parent.scale;
     }
     let transform = json_object! {
-        "Position": local.position.to_json(FieldFilter::Editable),
-        "Rotation": local.rotation.to_json(FieldFilter::Editable),
-        "Scale": local.scale.to_json(FieldFilter::Editable),
+        "position": local.position.to_json(FieldFilter::Editable),
+        "rotation": local.rotation.to_json(FieldFilter::Editable),
+        "scale": local.scale.to_json(FieldFilter::Editable),
     };
     if changes.components.is_null() {
         changes.components = Json::object();
@@ -275,7 +275,7 @@ impl WorldEditor<'_> {
             let mut turned = place.cloned().unwrap_or_default();
             turned.look_at(target, Vec3::Y);
             let rotation = turned.rotation.to_json(FieldFilter::Editable);
-            let components = json_object! { "Transform": json_object! { "Rotation": rotation } };
+            let components = json_object! { "Transform": json_object! { "rotation": rotation } };
             self.apply_fields(entity, &components)?;
         }
         Ok(())
@@ -290,7 +290,7 @@ impl WorldEditor<'_> {
             step.record_component_removed(self.runtime, entity, component);
         }
         if changes.look_at.is_some() {
-            step.record_fields(self.runtime, entity, "Transform", &["Rotation"]);
+            step.record_fields(self.runtime, entity, "Transform", &["rotation"]);
         }
     }
 
@@ -329,7 +329,7 @@ impl WorldEditor<'_> {
         let uuid = self.world().entities().expect_uuid(entity);
         if let Some(edits) = self.scene_edits().find(uuid) {
             let fields = if edits.is_spawned() {
-                edits.spawned_entry["Components"].get(component)
+                edits.spawned_entry["components"].get(component)
             } else {
                 edits.changed_fields.get(component)
             };
@@ -355,9 +355,9 @@ impl WorldEditor<'_> {
         if !components.is_null() {
             world.check_components_json(entity, components, FieldFilter::Editable)?;
         }
-        if changes.look_at.is_some() && components["Transform"].contains("Rotation") {
+        if changes.look_at.is_some() && components["Transform"].contains("rotation") {
             bail!(
-                "LookAt and Transform.Rotation both set the entity's rotation; give only one of them"
+                "look_at and Transform.rotation both set the entity's rotation; give only one of them"
             );
         }
         world.check_components_removable(&changes.remove_components)?;

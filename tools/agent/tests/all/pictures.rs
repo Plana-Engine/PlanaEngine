@@ -29,36 +29,36 @@ const SPARKS: &str = "game://particles/sparks.particle.json";
 
 fn crate_with(mesh: &str) -> String {
     format!(
-        r#"{{"SchemaVersion": 5, "Entities": [
-            {{"Uuid": "018f3a10-0000-4000-8000-0000000000a1", "Name": "Crate", "Components": {{
+        r#"{{"schema_version": 5, "entities": [
+            {{"uuid": "018f3a10-0000-4000-8000-0000000000a1", "name": "Crate", "components": {{
                 "Transform": {{}}{mesh}}}}},
-            {{"Uuid": "018f3a10-0000-4000-8000-0000000000a2", "Name": "Lid", "Components": {{
-                "Transform": {{"Position": [0, 1, 0]}}{mesh},
-                "ChildOf": {{"Parent": "018f3a10-0000-4000-8000-0000000000a1"}}}}}}]}}"#
+            {{"uuid": "018f3a10-0000-4000-8000-0000000000a2", "name": "Lid", "components": {{
+                "Transform": {{"position": [0, 1, 0]}}{mesh},
+                "ChildOf": {{"parent": "018f3a10-0000-4000-8000-0000000000a1"}}}}}}]}}"#
     )
 }
 
 fn files() -> Vec<(&'static str, String)> {
-    let mesh = |path: &str| format!(r#", "Mesh": {{"MeshAssetPath": "{path}"}}"#);
-    let stage = r#"{"SchemaVersion": 5, "SceneName": "stage", "Entities": [
-        {"Name": "Eye", "Components": {
-            "Transform": {"Position": [0, 1, 5]}, "Camera": {"IsActive": true}, "Projection": {"FovYDeg": 50}}},
-        {"Name": "Sun", "Components": {
-            "Transform": {"Rotation": [-45, 30, 0]}, "DirectionalLight": {}}},
-        {"Name": "Ball", "Components": {
-            "Transform": {"Position": [0.4, 1, 0]}, "Mesh": {"MeshAssetPath": "engine://primitives/sphere"}}}]}"#;
-    let sparks = r#"{"SchemaVersion": 1, "Emitters": [{
-        "Name": "sparks", "MaxParticles": 64, "Spawn": {"RatePerSec": 60},
-        "Init": [{"Type": "Lifetime", "Sec": 0.5}, {"Type": "Size", "M": 0.2}],
-        "Render": {"Type": "Sprite", "BlendMode": "Additive", "EmissiveNits": 500}}]}"#;
-    let glow = sparks.replace(r#""M": 0.2"#, r#""M": 1"#);
+    let mesh = |path: &str| format!(r#", "Mesh": {{"mesh_asset_path": "{path}"}}"#);
+    let stage = r#"{"schema_version": 5, "scene_name": "stage", "entities": [
+        {"name": "Eye", "components": {
+            "Transform": {"position": [0, 1, 5]}, "Camera": {"is_active": true}, "Projection": {"fov_y_deg": 50}}},
+        {"name": "Sun", "components": {
+            "Transform": {"rotation": [-45, 30, 0]}, "DirectionalLight": {}}},
+        {"name": "Ball", "components": {
+            "Transform": {"position": [0.4, 1, 0]}, "Mesh": {"mesh_asset_path": "engine://primitives/sphere"}}}]}"#;
+    let sparks = r#"{"schema_version": 1, "emitters": [{
+        "name": "sparks", "max_particles": 64, "spawn": {"rate_per_sec": 60},
+        "init": [{"type": "Lifetime", "sec": 0.5}, {"type": "Size", "m": 0.2}],
+        "render": {"type": "Sprite", "blend_mode": "Additive", "emissive_nits": 500}}]}"#;
+    let glow = sparks.replace(r#""m": 0.2"#, r#""m": 1"#);
     let glow = glow.replace("500}", "20000}");
     let with_glow = stage.replace(
-        r#"{"Name": "Ball","#,
-        r#"{"Name": "Glow", "Components": {
-            "Transform": {"Position": [-0.8, 1, 0]},
-            "ParticleEffect": {"EffectPath": "game://particles/glow.particle.json"}}},
-        {"Name": "Ball","#,
+        r#"{"name": "Ball","#,
+        r#"{"name": "Glow", "components": {
+            "Transform": {"position": [-0.8, 1, 0]},
+            "ParticleEffect": {"effect_path": "game://particles/glow.particle.json"}}},
+        {"name": "Ball","#,
     );
     vec![
         ("scenes/stage.scene.json", stage.to_owned()),
@@ -138,11 +138,11 @@ fn an_engine_without_a_renderer_refuses_pictures() {
     let path = "capture/x.png";
     let calls = [
         ("render_capture", json_object! {}),
-        ("render_turnaround", json_object! { "Path": path }),
-        ("render_record", json_object! { "Path": path }),
+        ("render_turnaround", json_object! { "path": path }),
+        ("render_record", json_object! { "path": path }),
         (
             "prefab_thumbnail",
-            json_object! { "Prefab": CRATE, "Path": path },
+            json_object! { "prefab": CRATE, "path": path },
         ),
     ];
     for (command, params) in calls {
@@ -156,28 +156,28 @@ fn an_engine_without_a_renderer_refuses_pictures() {
 fn the_renderer_tells_what_it_draws_and_on_what() {
     let mut without = TestEngine::new();
     for part in ["render", "rhi"] {
-        let state = without.call("engine_state", json_object! { "Part": part });
+        let state = without.call("engine_state", json_object! { "part": part });
         assert_eq!(state.unwrap(), Json::Null, "{part}");
     }
     let Some(mut studio) = Studio::open(SCENE, (192, 128)) else {
         return;
     };
     studio.frames(3);
-    let render = studio.run("engine_state", json_object! { "Part": "render" });
-    assert_eq!(render["Width"].as_u64(), Some(192));
-    assert_eq!(render["Pictures"].as_u64(), Some(3));
-    assert_eq!(render["Instances"].as_u64(), Some(1), "the ball");
-    assert!(render["Triangles"].as_u64() > Some(100));
-    assert_eq!(render["LocalLights"].as_u64(), Some(0));
-    let card = studio.run("engine_state", json_object! { "Part": "rhi" });
-    assert_ne!(card.str_or("Name", ""), "");
+    let render = studio.run("engine_state", json_object! { "part": "render" });
+    assert_eq!(render["width"].as_u64(), Some(192));
+    assert_eq!(render["pictures"].as_u64(), Some(3));
+    assert_eq!(render["instances"].as_u64(), Some(1), "the ball");
+    assert!(render["triangles"].as_u64() > Some(100));
+    assert_eq!(render["local_lights"].as_u64(), Some(0));
+    let card = studio.run("engine_state", json_object! { "part": "rhi" });
+    assert_ne!(card.str_or("name", ""), "");
     let performance = studio.run("perf_inspect", Json::object());
-    let memory = &performance["Memory"];
-    let used = memory["GpuUsedMb"].as_f64().unwrap();
+    let memory = &performance["memory"];
+    let used = memory["gpu_used_mb"].as_f64().unwrap();
     assert!(used > 1.0, "{used}");
-    assert!(memory["GpuReservedMb"].as_f64() >= Some(used));
-    let parts = memory["GpuParts"].elements().iter();
-    let sum: f64 = parts.map(|part| part["Mb"].as_f64().unwrap()).sum();
+    assert!(memory["gpu_reserved_mb"].as_f64() >= Some(used));
+    let parts = memory["gpu_parts"].elements().iter();
+    let sum: f64 = parts.map(|part| part["mb"].as_f64().unwrap()).sum();
     assert!((sum - used).abs() < 2.0, "{sum} of {used}");
 }
 
@@ -186,14 +186,14 @@ fn a_long_step_draws_its_last_frames_with_all_that_happened() {
     let play = |scene: &str, frames_of_steps: &[u32]| {
         let mut studio = Studio::open(scene, (192, 128))?;
         for &frames in frames_of_steps {
-            studio.run("sim_step", json_object! { "Frames": frames });
+            studio.run("sim_step", json_object! { "frames": frames });
         }
         studio.run(
             "render_capture",
-            json_object! { "Path": "capture/after.png" },
+            json_object! { "path": "capture/after.png" },
         );
-        let render = studio.run("engine_state", json_object! { "Part": "render" });
-        let pictures = render["Pictures"].as_u64().unwrap();
+        let render = studio.run("engine_state", json_object! { "part": "render" });
+        let pictures = render["pictures"].as_u64().unwrap();
         Some((studio.picture("after.png"), pictures))
     };
     let glow = "game://scenes/glow.scene.json";
@@ -215,14 +215,14 @@ fn a_capture_from_another_place_leaves_the_camera_and_the_mode_alone() {
     studio.frames(3);
     let view = |x: f64, y: f64, z: f64, to_x: f64| {
         json_object! {
-            "Position": vec![Json::from(x), y.into(), z.into()],
-            "LookAt": vec![Json::from(to_x), 1.0.into(), 0.0.into()],
+            "position": vec![Json::from(x), y.into(), z.into()],
+            "look_at": vec![Json::from(to_x), 1.0.into(), 0.0.into()],
         }
     };
     let capture = |studio: &mut Studio, name: &str, view: Option<Json>| {
-        let mut params = json_object! { "Path": format!("capture/{name}.png") };
+        let mut params = json_object! { "path": format!("capture/{name}.png") };
         if let Some(view) = view {
-            params.set("View", view);
+            params.set("view", view);
         }
         studio.run("render_capture", params);
         studio.picture(&format!("{name}.png"))
@@ -240,38 +240,38 @@ fn a_capture_from_another_place_leaves_the_camera_and_the_mode_alone() {
 
     let metadata = read_png_metadata(&studio.file("side.png")).unwrap();
     let metadata = Json::parse(metadata.unwrap().as_bytes()).unwrap();
-    assert_eq!(metadata["View"].to_compact_text(), side.to_compact_text());
-    assert_near(&metadata["DrawnCamera"]["Position"][0], 6.0, 1e-9);
-    let params = json_object! { "Path": "capture/side.png", "LoadScene": false };
+    assert_eq!(metadata["view"].to_compact_text(), side.to_compact_text());
+    assert_near(&metadata["drawn_camera"]["position"][0], 6.0, 1e-9);
+    let params = json_object! { "path": "capture/side.png", "load_scene": false };
     let restored = studio.run("capture_restore", params);
-    let mut warnings = restored["Warnings"].elements().iter();
-    assert!(warnings.any(|warning| warning.as_str().unwrap().contains("LookAt")));
+    let mut warnings = restored["warnings"].elements().iter();
+    assert!(warnings.any(|warning| warning.as_str().unwrap().contains("look_at")));
 
     let compare = json_object! {
-        "Before": "capture/camera.png", "After": "capture/again.png", "Path": "capture/sheet.png",
+        "before": "capture/camera.png", "after": "capture/again.png", "path": "capture/sheet.png",
     };
     let compared = studio.run("capture_compare", compare);
-    let warning = compared.str_or("Warning", "");
+    let warning = compared.str_or("warning", "");
     assert!(warning.starts_with("no visible change"), "{warning}");
 
-    let params = json_object! { "VisualizationMode": "BaseColor", "IncludeBase64": true };
+    let params = json_object! { "visualization_mode": "BaseColor", "include_base64": true };
     let shown = studio.run("render_capture", params);
-    assert_eq!(shown["VisualizationMode"].as_str(), Some("BaseColor"));
-    assert_eq!(shown.get("Path"), Some(&Json::Null));
-    assert!(shown.str_or("PngBase64", "").starts_with("iVBORw0KGgo"));
-    assert_eq!(shown["CenterPixelRgba"].elements().len(), 4);
+    assert_eq!(shown["visualization_mode"].as_str(), Some("BaseColor"));
+    assert_eq!(shown.get("path"), Some(&Json::Null));
+    assert!(shown.str_or("png_base64", "").starts_with("iVBORw0KGgo"));
+    assert_eq!(shown["center_pixel_rgba"].elements().len(), 4);
     let shown = studio.run("render_capture", Json::object());
-    assert_eq!(shown["VisualizationMode"].as_str(), Some("Lit"));
-    let luminance = shown["MeanLuminance"].as_f64().unwrap();
+    assert_eq!(shown["visualization_mode"].as_str(), Some("Lit"));
+    let luminance = shown["mean_luminance"].as_f64().unwrap();
     assert!(luminance > 0.0 && luminance < 1.0, "{luminance}");
 
-    let nowhere = json_object! { "View": view(1.0, 1.0, 0.0, 1.0) };
+    let nowhere = json_object! { "view": view(1.0, 1.0, 0.0, 1.0) };
     let refused = studio.refusal("render_capture", nowhere);
     assert!(refused.contains("same point"), "{refused}");
-    let position = json_object! { "Position": vec![Json::from(1), 1.into(), 1.into()] };
-    let refused = studio.refusal("render_capture", json_object! { "View": position });
-    assert!(refused.contains("LookAt"), "{refused}");
-    let unknown = json_object! { "VisualizationMode": "Pretty" };
+    let position = json_object! { "position": vec![Json::from(1), 1.into(), 1.into()] };
+    let refused = studio.refusal("render_capture", json_object! { "view": position });
+    assert!(refused.contains("look_at"), "{refused}");
+    let unknown = json_object! { "visualization_mode": "Pretty" };
     let refused = studio.refusal("render_capture", unknown);
     assert!(refused.contains("WorldNormal"), "{refused}");
 }
@@ -288,26 +288,26 @@ fn a_turnaround_shows_the_open_prefab_from_six_sides() {
     };
     let camera = studio.camera();
     *shows_cameras(&mut studio) = true;
-    let params = |uuid: &str| json_object! { "Path": "capture/crate.png", "Uuid": uuid };
+    let params = |uuid: &str| json_object! { "path": "capture/crate.png", "uuid": uuid };
     let sheet = studio.run("render_turnaround", params(""));
-    let views = sheet["Views"].elements();
+    let views = sheet["views"].elements();
     assert_eq!(views.len(), 6);
-    assert_eq!(views[1]["Name"].as_str(), Some("front"));
-    assert!(views[1]["Position"][2].as_f64().unwrap() < -1.0);
-    assert_near(&sheet["BoundsMax"][1], 1.5, 1e-6);
+    assert_eq!(views[1]["name"].as_str(), Some("front"));
+    assert!(views[1]["position"][2].as_f64().unwrap() < -1.0);
+    assert_near(&sheet["bounds_max"][1], 1.5, 1e-6);
     let picture = studio.picture("crate.png");
     assert_eq!((picture.width, picture.height), (384, 256));
     assert_eq!(studio.camera(), camera);
     assert!(*shows_cameras(&mut studio));
 
-    let outside = json_object! { "Path": "../crate.png" };
+    let outside = json_object! { "path": "../crate.png" };
     studio.refusal("render_turnaround", outside);
     let stranger = Uuid::new_random().to_string();
     let refused = studio.refusal("render_turnaround", params(&stranger));
     assert!(refused.contains("no alive entity"), "{refused}");
-    studio.run("scene_load", json_object! { "Path": SCENE });
+    studio.run("scene_load", json_object! { "path": SCENE });
     let refused = studio.refusal("render_turnaround", params(""));
-    assert!(refused.contains("'Uuid'"), "{refused}");
+    assert!(refused.contains("'uuid'"), "{refused}");
 }
 
 #[test]
@@ -318,13 +318,13 @@ fn a_thumbnail_frames_a_prefab_and_leaves_the_world_as_it_was() {
     let (camera, entities) = (studio.camera(), studio.entities());
     let params = |prefab: &str| {
         json_object! {
-            "Prefab": format!("game://prefabs/{prefab}.prefab.json"),
-            "Path": format!("capture/thumbnails/{prefab}.png"),
+            "prefab": format!("game://prefabs/{prefab}.prefab.json"),
+            "path": format!("capture/thumbnails/{prefab}.png"),
         }
     };
     let framed = studio.run("prefab_thumbnail", params("crate"));
-    assert_near(&framed["BoundsMin"][1], -0.5, 1e-6);
-    assert_near(&framed["BoundsMax"][1], 1.5, 1e-6);
+    assert_near(&framed["bounds_min"][1], -0.5, 1e-6);
+    assert_near(&framed["bounds_max"][1], 1.5, 1e-6);
     let picture = studio.picture("thumbnails/crate.png");
     assert_eq!((picture.width, picture.height), (128, 128));
     let pixels = picture.rgba8.as_chunks::<4>().0;
@@ -332,14 +332,14 @@ fn a_thumbnail_frames_a_prefab_and_leaves_the_world_as_it_was() {
 
     // A box of 1 m stands for what has no mesh, or none that can be read.
     let bare = studio.run("prefab_thumbnail", params("bare"));
-    assert_near(&bare["BoundsMax"][1], 0.5, 1e-6);
+    assert_near(&bare["bounds_max"][1], 0.5, 1e-6);
     let unreadable = studio.run("prefab_thumbnail", params("unreadable"));
-    assert_near(&unreadable["BoundsMin"][1], -0.5, 1e-6);
+    assert_near(&unreadable["bounds_min"][1], -0.5, 1e-6);
 
     std::fs::create_dir_all(studio.file("taken.png")).unwrap();
-    let to = |path: &str| json_object! { "Prefab": CRATE, "Path": path };
+    let to = |path: &str| json_object! { "prefab": CRATE, "path": path };
     for refused in [
-        json_object! { "Prefab": CRATE },
+        json_object! { "prefab": CRATE },
         to("../crate.png"),
         to("capture/taken.png"),
         to("game://crate.png"),
@@ -373,15 +373,15 @@ fn a_recording_shows_an_effect_over_time_on_one_sheet() {
     };
     studio.0.commands.runtime_mut().set_paused(true);
     let params = json_object! {
-        "Path": "capture/sparks.png", "DurationSec": 1.0, "FramesPerSec": 20, "StillCount": 4,
+        "path": "capture/sparks.png", "duration_sec": 1.0, "frames_per_sec": 20, "still_count": 4,
     };
     let recorded = studio.run("render_record", params);
-    assert_eq!(recorded["Frames"].as_u32(), Some(20));
-    assert!(recorded["VideoPath"].is_null());
-    let stills = recorded["Stills"].elements();
+    assert_eq!(recorded["frames"].as_u32(), Some(20));
+    assert!(recorded["video_path"].is_null());
+    let stills = recorded["stills"].elements();
     assert_eq!(stills.len(), 4);
-    assert_near(&stills[3]["AtSec"], 0.95, 1e-9);
-    assert_near(&recorded["Sound"]["SilentSec"], 1.0, 1e-9);
+    assert_near(&stills[3]["at_sec"], 0.95, 1e-9);
+    assert_near(&recorded["sound"]["silent_sec"], 1.0, 1e-9);
     assert!(studio.0.commands.runtime().is_paused());
     let sheet = studio.picture("sparks.png");
     assert_eq!((sheet.width, sheet.height), (640, 360));
@@ -391,7 +391,7 @@ fn a_recording_shows_an_effect_over_time_on_one_sheet() {
     commands
         .start_recording("capture/queued.png", recording(6, 2))
         .unwrap();
-    let other = json_object! { "Path": "capture/other.png" };
+    let other = json_object! { "path": "capture/other.png" };
     let refused = studio.refusal("render_record", other);
     assert!(refused.contains("still running"), "{refused}");
     assert!(!studio.file("queued.png").exists());
@@ -415,8 +415,8 @@ fn a_recording_shows_an_effect_over_time_on_one_sheet() {
     assert!(commands.take_ended_recording().is_none());
     studio.frames(1);
     let ended = studio.0.commands.take_ended_recording().unwrap().unwrap();
-    assert_eq!(ended["Frames"].as_u32(), Some(13));
-    assert_eq!(ended["Stills"].elements().len(), 2);
+    assert_eq!(ended["frames"].as_u32(), Some(13));
+    assert_eq!(ended["stills"].elements().len(), 2);
     assert_eq!(studio.picture("open_end.png").height, 180);
 
     let commands = &mut studio.0.commands;
@@ -460,19 +460,19 @@ fn a_video_has_the_pictures_the_sound_and_the_moments() {
     studio.frames(1);
     play_tone(&mut studio);
     let has_ffmpeg = find_executable_on_path("ffmpeg").is_some();
-    let video = json_object! { "Path": "capture/tone.mp4", "DurationSec": 1.0, "StillCount": 2 };
+    let video = json_object! { "path": "capture/tone.mp4", "duration_sec": 1.0, "still_count": 2 };
     if !has_ffmpeg {
         let refused = studio.refusal("render_record", video.clone());
         assert!(refused.contains("ffmpeg"), "{refused}");
     }
-    let sheet = json_object! { "Path": "capture/tone.png", "DurationSec": 1.0, "StillCount": 2 };
+    let sheet = json_object! { "path": "capture/tone.png", "duration_sec": 1.0, "still_count": 2 };
     let heard = studio.run("render_record", if has_ffmpeg { video } else { sheet });
-    let sound = &heard["Sound"];
-    assert_near(&sound["PeakDb"], -6.0, 0.5);
-    assert_near(&sound["Balance"], -1.0, 0.02);
-    assert_near(&sound["SilentSec"], 0.5, 0.26);
-    assert!(sound["MiddleShare"].as_f64().unwrap() > 0.5);
-    assert_eq!(sound["Levels"].elements().len(), 4);
+    let sound = &heard["sound"];
+    assert_near(&sound["peak_db"], -6.0, 0.5);
+    assert_near(&sound["balance"], -1.0, 0.02);
+    assert_near(&sound["silent_sec"], 0.5, 0.26);
+    assert!(sound["middle_share"].as_f64().unwrap() > 0.5);
+    assert_eq!(sound["levels"].elements().len(), 4);
     if !has_ffmpeg {
         return;
     }
@@ -482,14 +482,14 @@ fn a_video_has_the_pictures_the_sound_and_the_moments() {
     assert!(has(b"mp4a") && has(b"avc1"));
     let mut left = std::fs::read_dir(studio.file("")).unwrap().count();
     assert_eq!(left, 2, "the video and its sheet");
-    let moment = json_object! { "Path": "capture/tone.mp4", "AtSec": 0.2 };
+    let moment = json_object! { "path": "capture/tone.mp4", "at_sec": 0.2 };
     let read = studio.run("capture_read", moment);
-    assert_near(&read["Metadata"]["AtSec"], 0.2, 1e-9);
-    assert!(read["Metadata"]["DrawnCamera"].is_object());
+    assert_near(&read["metadata"]["at_sec"], 0.2, 1e-9);
+    assert!(read["metadata"]["drawn_camera"].is_object());
 
     // A folder where the video should go.
     std::fs::create_dir_all(studio.file("taken.mp4/inside")).unwrap();
-    let taken = json_object! { "Path": "capture/taken.mp4", "DurationSec": 0.1, "StillCount": 1 };
+    let taken = json_object! { "path": "capture/taken.mp4", "duration_sec": 0.1, "still_count": 1 };
     let refused = studio.refusal("render_record", taken);
     assert!(refused.contains("ffmpeg could not write"), "{refused}");
     left = std::fs::read_dir(studio.file("")).unwrap().count();

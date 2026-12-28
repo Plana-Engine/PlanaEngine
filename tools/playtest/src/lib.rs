@@ -115,7 +115,7 @@ pub fn game_config(game: &str, outputs: &Path) -> RuntimeConfig {
             mode: PlatformMode::Headless,
             ..PlatformConfig::default()
         },
-        scene: Some(project.str_or("DefaultScene", "").into()),
+        scene: Some(project.str_or("default_scene", "").into()),
         hot_reload: false,
         ..RuntimeConfig::default()
     };

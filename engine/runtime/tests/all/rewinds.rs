@@ -179,9 +179,9 @@ fn a_rewind_runs_with_the_tuning_of_its_time_and_ends_with_the_live_one() {
         play.watch();
         assert_eq!(play.speed(), 33.0);
         let recorded = play.build_replay().unwrap();
-        let changes = recorded["ReplayedChanges"].elements();
+        let changes = recorded["replayed_changes"].elements();
         assert_eq!(changes.len(), 1);
-        assert_eq!(changes[0]["Tick"].as_u64(), Some(200));
+        assert_eq!(changes[0]["tick"].as_u64(), Some(200));
 
         let mut twice = rewinding();
         twice.rewind_to(100.0 * TICK_SEC).unwrap();
@@ -194,7 +194,7 @@ fn a_rewind_runs_with_the_tuning_of_its_time_and_ends_with_the_live_one() {
         assert_eq!(stopped.speed(), 33.0);
 
         let mut changed = rewinding();
-        let stagger = json_object! { "StaggerMps": 0.5 };
+        let stagger = json_object! { "stagger_mps": 0.5 };
         changed.patch_tuning("hero", &stagger).unwrap();
         changed.watch();
         assert_eq!(changed.speed(), 33.0);
@@ -264,7 +264,7 @@ fn move_ball(play: &mut Play, x: f64) {
     let (world, edits) = play.runtime.world_and_edits();
     let mut place = world.get_mut::<Transform>(ball).unwrap();
     place.edit(|place| place.position = WorldPosition::new(x, 0.0, 0.0));
-    edits.record_fields(world, ball, "Transform", &["Position"]);
+    edits.record_fields(world, ball, "Transform", &["position"]);
     teleport_to_edited_transform(world, ball);
 }
 fn ball_at(play: &Play) -> WorldPosition {
@@ -303,7 +303,7 @@ fn a_body_that_was_moved_later_stays_there_in_the_rewound_world() {
 fn a_rewind_to_a_keyframe_keeps_the_settings_of_the_player() {
     let mut play = Play::new();
     play.walk(0, 300);
-    let volume = json_object! { "MasterVolume": 0.25 };
+    let volume = json_object! { "master_volume": 0.25 };
     play.send_recorded_request("SoundSettingsRequest", &volume)
         .unwrap();
     play.walk(300, 10);

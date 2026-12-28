@@ -1,36 +1,36 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "wall_4m",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "wall_4m",
+  "entities": [
     {
-      "Name": "Wall",
-      "Components": {
+      "name": "Wall",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [2.0, 1.5, 0.1],
-          "LocalOffsetM": [0.0, 1.5, 0.0],
-          "Surface": "Concrete"
+          "half_extents_m": [2.0, 1.5, 0.1],
+          "local_offset_m": [0.0, 1.5, 0.0],
+          "surface": "Concrete"
         }
       }
     },
     {
-      "Name": "Body",
-      "Components": {
+      "name": "Body",
+      "components": {
         "ChildOf": {
-          "Parent": "Wall"
+          "parent": "Wall"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/play/tile.material.json",
-          "ShaderParams": [0, 0.12, 0.05, 0],
-          "UvScale": [4.0, 3.0]
+          "material_asset_path": "game://materials/play/tile.material.json",
+          "shader_params": [0, 0.12, 0.05, 0],
+          "uv_scale": [4.0, 3.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 1.5, 0.0],
-          "Scale": [4.0, 3.0, 0.2]
+          "position": [0.0, 1.5, 0.0],
+          "scale": [4.0, 3.0, 0.2]
         }
       }
     }

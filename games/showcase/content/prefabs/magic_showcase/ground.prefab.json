@@ -1,15 +1,15 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "ground",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "ground",
+  "entities": [
     {
-      "Name": "Ground",
-      "Components": {
+      "name": "Ground",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [14, 0.5, 16],
-          "Shape": "Box"
+          "half_extents_m": [14, 0.5, 16],
+          "shape": "Box"
         }
       }
     }

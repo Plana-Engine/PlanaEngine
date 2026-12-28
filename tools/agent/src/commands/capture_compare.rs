@@ -26,7 +26,7 @@ pub fn commands() -> Vec<EditorCommand> {
         "capture_compare",
         "See what an edit changed: writes one PNG with the changed part of two render_capture PNGs, before, after and \
          difference (4x, red = changed). Refuses captures that differ in more than the edit (scene, game time, \
-         camera, image size, visualization mode) and says how to take 'After' again. To judge an edit, look at the \
+         camera, image size, visualization mode) and says how to take 'after' again. To judge an edit, look at the \
          PNG; the numbers only say how much changed, not whether it is better",
         compare,
     )]
@@ -74,7 +74,7 @@ fn compare(commands: &mut EditorCommands, params: Compare) -> Result<Json> {
     if !unlike.is_empty() {
         return Err(refused(format!(
             "the two captures were not taken under the same conditions, so their difference would not show the edit \
-             alone. Capture 'After' again with these the same (before vs after):\n- {}",
+             alone. Capture 'after' again with these the same (before vs after):\n- {}",
             unlike.join("\n- ")
         )));
     }
@@ -88,31 +88,31 @@ fn compare(commands: &mut EditorCommands, params: Compare) -> Result<Json> {
     save_png(&output, &sheet, None)?;
 
     let mut answer = json_object! {
-        "Path": path_text(&output),
-        "Width": sheet.width,
-        "Height": sheet.height,
-        "Order": if is_side_by_side {
+        "path": path_text(&output),
+        "width": sheet.width,
+        "height": sheet.height,
+        "order": if is_side_by_side {
             "left to right: before, after, difference"
         } else {
             "top to bottom: before, after, difference"
         },
-        "ShownPart": json_object! {
-            "X": shown.x, "Y": shown.y, "Width": shown.width, "Height": shown.height,
+        "shown_part": json_object! {
+            "x": shown.x, "y": shown.y, "width": shown.width, "height": shown.height,
         },
-        "ChangedPixelRatio": change.pixels as f64 / pixels_of(&before.picture).len() as f64,
-        "LargestChannelDifference": change.largest,
-        "Rmse": measure_rmse(&before.picture, &after.picture),
-        "Ssim": measure_ssim(&before.picture, &after.picture),
-        "ChangedSettings": list_changed_settings(&before.metadata, &after.metadata),
+        "changed_pixel_ratio": change.pixels as f64 / pixels_of(&before.picture).len() as f64,
+        "largest_channel_difference": change.largest,
+        "rmse": measure_rmse(&before.picture, &after.picture),
+        "ssim": measure_ssim(&before.picture, &after.picture),
+        "changed_settings": list_changed_settings(&before.metadata, &after.metadata),
     };
     if change.largest == 0 {
         answer.set(
-            "Warning",
+            "warning",
             "no visible change: the edit did not reach this picture (not applied, hidden or out of view)",
         );
     } else if change.pixels == 0 {
         answer.set(
-            "Warning",
+            "warning",
             format!(
                 "no visible change: the pictures differ by at most {} of 255 a channel, which two captures of one \
                  moment can too; make the edit stronger to see whether it is the cause",
@@ -124,7 +124,7 @@ fn compare(commands: &mut EditorCommands, params: Compare) -> Result<Json> {
 }
 
 /// What must be the same for a difference between the two pictures to come from the edit alone. Each line says how to
-/// capture 'After' again.
+/// capture 'after' again.
 fn find_unlike_conditions(before: &Capture, after: &Capture) -> Vec<String> {
     let mut unlike = Vec::new();
     let size = |capture: &Capture| format!("{}x{}", capture.picture.width, capture.picture.height);
@@ -139,15 +139,19 @@ fn find_unlike_conditions(before: &Capture, after: &Capture) -> Vec<String> {
         }
     };
     let mode = |metadata: &Json| {
-        let render = &metadata["Tuning"]["render"];
-        render["VisualizationMode"].clone()
+        let render = &metadata["tuning"]["render"];
+        render["visualization_mode"].clone()
     };
-    check_same("Scene", &before["Scene"], &after["Scene"]);
-    check_same("FixedTickHz", &before["FixedTickHz"], &after["FixedTickHz"]);
-    check_same("VisualizationMode", &mode(before), &mode(after));
+    check_same("scene", &before["scene"], &after["scene"]);
+    check_same(
+        "fixed_tick_hz",
+        &before["fixed_tick_hz"],
+        &after["fixed_tick_hz"],
+    );
+    check_same("visualization_mode", &mode(before), &mode(after));
     let time = find_unlike_time(before, after);
     if time.is_none() {
-        check_same("Sequences", &before["Sequences"], &after["Sequences"]);
+        check_same("sequences", &before["sequences"], &after["sequences"]);
     }
     unlike.extend(time);
     unlike.extend(find_unlike_camera(before, after));
@@ -155,19 +159,19 @@ fn find_unlike_conditions(before: &Capture, after: &Capture) -> Vec<String> {
 }
 
 fn find_unlike_time(before: &Json, after: &Json) -> Option<String> {
-    let time_sec = |metadata: &Json| metadata["TimeSec"].as_f64();
+    let time_sec = |metadata: &Json| metadata["time_sec"].as_f64();
     let (Some(before_sec), Some(after_sec)) = (time_sec(before), time_sec(after)) else {
         return Some(
-            "TimeSec: a capture does not say its game time; take it again with render_capture"
+            "time_sec: a capture does not say its game time; take it again with render_capture"
                 .to_owned(),
         );
     };
-    let tick_hz = before["FixedTickHz"].as_f64().unwrap_or(60.0).max(1.0);
+    let tick_hz = before["fixed_tick_hz"].as_f64().unwrap_or(60.0).max(1.0);
     let ticks = (before_sec * tick_hz).round();
     ((before_sec - after_sec).abs() > 0.5 / tick_hz).then(|| {
         format!(
-            "TimeSec: {before_sec:.3} vs {after_sec:.3} s of game time; sim_stop (keeps your edits), then sim_step \
-             Frames={ticks}, then render_capture"
+            "time_sec: {before_sec:.3} vs {after_sec:.3} s of game time; sim_stop (keeps your edits), then sim_step \
+             frames={ticks}, then render_capture"
         )
     })
 }
@@ -175,26 +179,26 @@ fn find_unlike_time(before: &Json, after: &Json) -> Option<String> {
 fn find_unlike_camera(before: &Json, after: &Json) -> Option<String> {
     /// Far under what one pixel of an image can show.
     const TOLERANCE: f64 = 1e-4;
-    let (from, to) = (&before["DrawnCamera"], &after["DrawnCamera"]);
+    let (from, to) = (&before["drawn_camera"], &after["drawn_camera"]);
     if !from.is_object() || !to.is_object() {
         return Some(
             "camera: a capture does not say where it was drawn from; take it again with render_capture"
                 .to_owned(),
         );
     }
-    let view = before.get("View");
-    if view.is_some() == after.contains("View") && is_nearly_equal(from, to, TOLERANCE) {
+    let view = before.get("view");
+    if view.is_some() == after.contains("view") && is_nearly_equal(from, to, TOLERANCE) {
         return None;
     }
     Some(match view {
         Some(view) => format!(
-            "camera: pass render_capture the same View: {}",
+            "camera: pass render_capture the same view: {}",
             view.to_compact_text()
         ),
         None => format!(
-            "camera: drawn from {} vs {}; pass both captures the same View to hold it still",
-            from["Position"].to_compact_text(),
-            to["Position"].to_compact_text()
+            "camera: drawn from {} vs {}; pass both captures the same view to hold it still",
+            from["position"].to_compact_text(),
+            to["position"].to_compact_text()
         ),
     })
 }
@@ -221,11 +225,11 @@ fn is_nearly_equal(a: &Json, b: &Json, tolerance: f64) -> bool {
 /// Not a reason to refuse: these may be the edit itself.
 fn list_changed_settings(before: &Json, after: &Json) -> Json {
     let mut changed = Json::object();
-    for part in ["Tuning", "Build"] {
+    for part in ["tuning", "build"] {
         list_changed_values(part, &before[part], &after[part], &mut changed);
     }
     for component in ["Exposure", "DepthOfField"] {
-        let of_camera = |metadata: &'_ Json| metadata["Camera"]["Components"][component].clone();
+        let of_camera = |metadata: &'_ Json| metadata["camera"]["components"][component].clone();
         let path = format!("camera.{component}");
         list_changed_values(&path, &of_camera(before), &of_camera(after), &mut changed);
     }
@@ -240,7 +244,7 @@ fn list_changed_values(path: &str, before: &Json, after: &Json, changed: &mut Js
     } else if before != after {
         changed.set(
             path,
-            json_object! { "Before": before.clone(), "After": after.clone() },
+            json_object! { "before": before.clone(), "after": after.clone() },
         );
     }
 }

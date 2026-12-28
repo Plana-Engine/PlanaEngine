@@ -1,250 +1,250 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "film",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "film",
+  "entities": [
     {
-      "Name": "Film",
-      "Components": {
+      "name": "Film",
+      "components": {
         "Transform": {},
         "FilmLoop": {
-          "EndSec": 11.65,
-          "Scene": "game://scenes/magic.scene.json",
-          "Screen": "game://ui/magic_showcase/film.ui.json"
+          "end_sec": 11.65,
+          "scene": "game://scenes/magic.scene.json",
+          "screen": "game://ui/magic_showcase/film.ui.json"
         }
       }
     },
     {
-      "Name": "RimLight",
-      "Components": {
+      "name": "RimLight",
+      "components": {
         "ChildOf": {
-          "Parent": "Film"
+          "parent": "Film"
         },
         "LightPulse": {
-          "DelaySec": 3.0,
-          "FallSec": 1.0,
-          "HoldSec": 60.0,
-          "PeakLm": 250.0,
-          "RiseSec": 0.1
+          "delay_sec": 3.0,
+          "fall_sec": 1.0,
+          "hold_sec": 60.0,
+          "peak_lm": 250.0,
+          "rise_sec": 0.1
         },
         "PointLight": {
-          "CastShadows": false,
-          "Color": [0.45, 0.66, 1.0],
-          "IntensityLm": 0.0,
-          "RangeM": 6.0,
-          "VolumetricScale": 0.0
+          "cast_shadows": false,
+          "color": [0.45, 0.66, 1.0],
+          "intensity_lm": 0.0,
+          "range_m": 6.0,
+          "volumetric_scale": 0.0
         },
         "Transform": {
-          "Position": [-2.6, 3.0, -1.9],
-          "Rotation": [0, 0, 0],
-          "Scale": [1, 1, 1]
+          "position": [-2.6, 3.0, -1.9],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
     {
-      "Name": "FilmCamera",
-      "Components": {
+      "name": "FilmCamera",
+      "components": {
         "Camera": {},
         "ChildOf": {
-          "Parent": "Film"
+          "parent": "Film"
         },
         "DepthOfField": {
-          "ApertureFStop": 4.0,
-          "FocusDistanceM": 6.0,
-          "SensorHeightMm": 24.0
+          "aperture_f_stop": 4.0,
+          "focus_distance_m": 6.0,
+          "sensor_height_mm": 24.0
         },
         "Exposure": {
-          "Ev100": 5.2
+          "ev100": 5.2
         },
         "PostProcess": {
-          "Ao.Enabled": true,
-          "Bloom.Enabled": true,
-          "Bloom.IntensityScale": 0.07,
-          "Bloom.MipCount": 6,
-          "ColorGrading.Contrast": 1.08,
-          "ColorGrading.Enabled": true,
-          "ColorGrading.HighlightTint": [1.03, 1.0, 0.98],
-          "ColorGrading.Saturation": 0.98,
-          "ColorGrading.ShadowTint": [0.84, 0.95, 1.16],
-          "MotionBlur.Enabled": true,
-          "MotionBlur.MaxRadiusPixels": 20.0,
-          "MotionBlur.ShutterFraction": 0.18
+          "ao.enabled": true,
+          "bloom.enabled": true,
+          "bloom.intensity_scale": 0.07,
+          "bloom.mip_count": 6,
+          "color_grading.contrast": 1.08,
+          "color_grading.enabled": true,
+          "color_grading.highlight_tint": [1.03, 1.0, 0.98],
+          "color_grading.saturation": 0.98,
+          "color_grading.shadow_tint": [0.84, 0.95, 1.16],
+          "motion_blur.enabled": true,
+          "motion_blur.max_radius_pixels": 20.0,
+          "motion_blur.shutter_fraction": 0.18
         },
         "Projection": {
-          "FarPlaneM": 400.0,
-          "FovYDeg": 40.0,
-          "NearPlaneM": 0.05
+          "far_plane_m": 400.0,
+          "fov_y_deg": 40.0,
+          "near_plane_m": 0.05
         },
         "Tag": {
-          "Tag": "PlayerCamera"
+          "tag": "PlayerCamera"
         },
         "Transform": {
-          "Position": [1.2, 0.5, 5.6],
-          "Rotation": [0, 0, 0],
-          "Scale": [1, 1, 1]
+          "position": [1.2, 0.5, 5.6],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
     {
-      "Name": "ShotWide",
-      "Components": {
+      "name": "ShotWide",
+      "components": {
         "CameraShot": {
-          "ApertureFStop": 4.0,
-          "Camera": "FilmCamera",
-          "DurationSec": 5.2,
-          "FocusDistanceM": 7.4,
-          "FovFromDeg": 34,
-          "FovToDeg": 34,
-          "FromM": [1.9, 0.55, 7.6],
-          "LookFromM": [-0.2, 2.5, -14],
-          "LookToM": [-0.1, 2.7, -14],
-          "StartSec": 0.0,
-          "ToM": [1.45, 0.62, 6.3]
+          "aperture_f_stop": 4.0,
+          "camera": "FilmCamera",
+          "duration_sec": 5.2,
+          "focus_distance_m": 7.4,
+          "fov_from_deg": 34,
+          "fov_to_deg": 34,
+          "from_m": [1.9, 0.55, 7.6],
+          "look_from_m": [-0.2, 2.5, -14],
+          "look_to_m": [-0.1, 2.7, -14],
+          "start_sec": 0.0,
+          "to_m": [1.45, 0.62, 6.3]
         },
         "ChildOf": {
-          "Parent": "Film"
+          "parent": "Film"
         },
         "Transform": {
-          "Position": [0, 0, 0],
-          "Rotation": [0, 0, 0],
-          "Scale": [1, 1, 1]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
     {
-      "Name": "ShotCast",
-      "Components": {
+      "name": "ShotCast",
+      "components": {
         "CameraShot": {
-          "ApertureFStop": 4.0,
-          "Camera": "FilmCamera",
-          "DurationSec": 1.8,
-          "FocusDistanceM": 3.2,
-          "FovFromDeg": 37,
-          "FovToDeg": 33,
-          "FromM": [2.1, 1.02, -2.7],
-          "LookFromM": [0.16, 1.4, 0.1],
-          "LookToM": [0.22, 1.42, 0.2],
-          "StartSec": 3.0,
-          "ToM": [1.55, 1.16, -2.25]
+          "aperture_f_stop": 4.0,
+          "camera": "FilmCamera",
+          "duration_sec": 1.8,
+          "focus_distance_m": 3.2,
+          "fov_from_deg": 37,
+          "fov_to_deg": 33,
+          "from_m": [2.1, 1.02, -2.7],
+          "look_from_m": [0.16, 1.4, 0.1],
+          "look_to_m": [0.22, 1.42, 0.2],
+          "start_sec": 3.0,
+          "to_m": [1.55, 1.16, -2.25]
         },
         "ChildOf": {
-          "Parent": "Film"
+          "parent": "Film"
         },
         "Transform": {
-          "Position": [0, 0, 0],
-          "Rotation": [0, 0, 0],
-          "Scale": [1, 1, 1]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
     {
-      "Name": "ShotFlight",
-      "Components": {
+      "name": "ShotFlight",
+      "components": {
         "CameraShot": {
-          "ApertureFStop": 5.6,
-          "Camera": "FilmCamera",
-          "DurationSec": 0.67,
-          "Eased": false,
-          "FocusDistanceM": 12.0,
-          "FovFromDeg": 38,
-          "FovToDeg": 44,
-          "FromM": [5.6, 1.0, -4.9],
-          "LookFromM": [0, 1.9, -4.0],
-          "LookToM": [0, 4.8, -27.6],
-          "ShakeFallSec": 0.35,
-          "ShakeM": 0.05,
-          "ShakeStartSec": 5.507,
-          "StartSec": 4.79,
-          "ToM": [6.0, 1.8, -17.8]
+          "aperture_f_stop": 5.6,
+          "camera": "FilmCamera",
+          "duration_sec": 0.67,
+          "eased": false,
+          "focus_distance_m": 12.0,
+          "fov_from_deg": 38,
+          "fov_to_deg": 44,
+          "from_m": [5.6, 1.0, -4.9],
+          "look_from_m": [0, 1.9, -4.0],
+          "look_to_m": [0, 4.8, -27.6],
+          "shake_fall_sec": 0.35,
+          "shake_m": 0.05,
+          "shake_start_sec": 5.507,
+          "start_sec": 4.79,
+          "to_m": [6.0, 1.8, -17.8]
         },
         "ChildOf": {
-          "Parent": "Film"
+          "parent": "Film"
         },
         "Transform": {
-          "Position": [0, 0, 0],
-          "Rotation": [0, 0, 0],
-          "Scale": [1, 1, 1]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
     {
-      "Name": "ShotHit",
-      "Components": {
+      "name": "ShotHit",
+      "components": {
         "CameraShot": {
-          "ApertureFStop": 5.6,
-          "Camera": "FilmCamera",
-          "DurationSec": 1.1,
-          "FocusDistanceM": 12.0,
-          "FovFromDeg": 47,
-          "FovToDeg": 48,
-          "FromM": [4.5, 1.25, -38.2],
-          "LookFromM": [-0.3, 4.7, -26.5],
-          "LookToM": [-0.4, 5.0, -26.5],
-          "ShakeFallSec": 0.35,
-          "ShakeM": 0.07,
-          "ShakeStartSec": 5.657,
-          "StartSec": 5.47,
-          "ToM": [4.75, 1.35, -39.0]
+          "aperture_f_stop": 5.6,
+          "camera": "FilmCamera",
+          "duration_sec": 1.1,
+          "focus_distance_m": 12.0,
+          "fov_from_deg": 47,
+          "fov_to_deg": 48,
+          "from_m": [4.5, 1.25, -38.2],
+          "look_from_m": [-0.3, 4.7, -26.5],
+          "look_to_m": [-0.4, 5.0, -26.5],
+          "shake_fall_sec": 0.35,
+          "shake_m": 0.07,
+          "shake_start_sec": 5.657,
+          "start_sec": 5.47,
+          "to_m": [4.75, 1.35, -39.0]
         },
         "ChildOf": {
-          "Parent": "Film"
+          "parent": "Film"
         },
         "Transform": {
-          "Position": [0, 0, 0],
-          "Rotation": [0, 0, 0],
-          "Scale": [1, 1, 1]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
     {
-      "Name": "ShotFall",
-      "Components": {
+      "name": "ShotFall",
+      "components": {
         "CameraShot": {
-          "ApertureFStop": 5.6,
-          "Camera": "FilmCamera",
-          "DurationSec": 1.58,
-          "FocusDistanceM": 16.0,
-          "FovFromDeg": 36,
-          "FovToDeg": 34,
-          "FromM": [-5.6, 2.6, -13.4],
-          "LookFromM": [0, 3.3, -28],
-          "LookToM": [0, 2.1, -28],
-          "StartSec": 6.57,
-          "ToM": [-5.0, 2.3, -14.6]
+          "aperture_f_stop": 5.6,
+          "camera": "FilmCamera",
+          "duration_sec": 1.58,
+          "focus_distance_m": 16.0,
+          "fov_from_deg": 36,
+          "fov_to_deg": 34,
+          "from_m": [-5.6, 2.6, -13.4],
+          "look_from_m": [0, 3.3, -28],
+          "look_to_m": [0, 2.1, -28],
+          "start_sec": 6.57,
+          "to_m": [-5.0, 2.3, -14.6]
         },
         "ChildOf": {
-          "Parent": "Film"
+          "parent": "Film"
         },
         "Transform": {
-          "Position": [0, 0, 0],
-          "Rotation": [0, 0, 0],
-          "Scale": [1, 1, 1]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
     {
-      "Name": "ShotAftermath",
-      "Components": {
+      "name": "ShotAftermath",
+      "components": {
         "CameraShot": {
-          "ApertureFStop": 5.6,
-          "Camera": "FilmCamera",
-          "DurationSec": 3.5,
-          "FocusDistanceM": 24.0,
-          "FovFromDeg": 30,
-          "FovToDeg": 28,
-          "FromM": [1.1, 1.3, 5.4],
-          "LookFromM": [0, 2.4, -20],
-          "LookToM": [0, 1.0, -27],
-          "StartSec": 8.15,
-          "ToM": [0.4, 8.2, -3.0]
+          "aperture_f_stop": 5.6,
+          "camera": "FilmCamera",
+          "duration_sec": 3.5,
+          "focus_distance_m": 24.0,
+          "fov_from_deg": 30,
+          "fov_to_deg": 28,
+          "from_m": [1.1, 1.3, 5.4],
+          "look_from_m": [0, 2.4, -20],
+          "look_to_m": [0, 1.0, -27],
+          "start_sec": 8.15,
+          "to_m": [0.4, 8.2, -3.0]
         },
         "ChildOf": {
-          "Parent": "Film"
+          "parent": "Film"
         },
         "Transform": {
-          "Position": [0, 0, 0],
-          "Rotation": [0, 0, 0],
-          "Scale": [1, 1, 1]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     }

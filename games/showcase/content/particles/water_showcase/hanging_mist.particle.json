@@ -1,80 +1,80 @@
 {
-  "SchemaVersion": 1,
-  "Emitters": [
+  "schema_version": 1,
+  "emitters": [
     {
-      "Name": "haze",
-      "MaxParticles": 96,
-      "Init": [
+      "name": "haze",
+      "max_particles": 96,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [3.0, 5.0]
+          "type": "Lifetime",
+          "sec": {
+            "random": [3.0, 5.0]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.9
+          "type": "SpawnSphere",
+          "radius_m": 0.9
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 80,
-          "SpeedMps": {
-            "Random": [0.13999999999999999, 0.35]
+          "type": "ConeVelocity",
+          "half_angle_deg": 80,
+          "speed_mps": {
+            "random": [0.13999999999999999, 0.35]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [1.54, 2.8600000000000003]
+          "type": "Size",
+          "m": {
+            "random": [1.54, 2.8600000000000003]
           }
         },
         {
-          "Type": "Rotation",
-          "AngleDeg": {
-            "Random": [0, 360]
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
           },
-          "SpeedDegPerSec": {
-            "Random": [-12, 12]
+          "speed_deg_per_sec": {
+            "random": [-12, 12]
           }
         },
         {
-          "Type": "Color",
-          "Color": [0.85, 0.9, 0.92, 0.01]
+          "type": "Color",
+          "color": [0.85, 0.9, 0.92, 0.01]
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "Lighting": "Lit",
-        "SortPriority": 3,
-        "Texture": "game://particles/water_showcase/textures/mist.png"
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "lighting": "Lit",
+        "sort_priority": 3,
+        "texture": "game://particles/water_showcase/textures/mist.png"
       },
-      "Spawn": {
-        "RatePerSec": 5
+      "spawn": {
+        "rate_per_sec": 5
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Drag",
-          "PerSec": 0.8
+          "type": "Drag",
+          "per_sec": 0.8
         },
         {
-          "Type": "Turbulence",
-          "ScaleM": 0.6,
-          "StrengthMps2": 0.5
+          "type": "Turbulence",
+          "scale_m": 0.6,
+          "strength_mps2": 0.5
         },
         {
-          "Type": "SizeOverLife",
-          "Scale": {
-            "OverLife": [
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
               [0, 0.45],
               [1, 1.6]
             ]
           }
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [1, 1, 1, 0]

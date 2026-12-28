@@ -83,25 +83,25 @@ fn each_command_says_whether_it_reads_edits_or_drives() {
     known.sort_unstable();
     assert_eq!(edits, known);
 
-    let line = json!({ "Origin": [0.0, 0.0, 0.0], "Length": 1.0 });
+    let line = json!({ "origin": [0.0, 0.0, 0.0], "length": 1.0 });
     for (name, params) in [
         ("world_query", json!({})),
-        ("engine_state", json!({ "Part": "world" })),
+        ("engine_state", json!({ "part": "world" })),
         (
             "world_query",
-            json!({ "IncludeResources": true, "Limit": 0 }),
+            json!({ "include_resources": true, "limit": 0 }),
         ),
         (
             "tuning_patch",
-            json!({ "Domain": "spring_bone", "Patch": { "ReferenceRateHz": 28.0 } }),
+            json!({ "domain": "spring_bone", "patch": { "reference_rate_hz": 28.0 } }),
         ),
-        ("debug_draw", json!({ "Axes": line })),
-        ("sim_step", json!({ "Frames": 5 })),
+        ("debug_draw", json!({ "axes": line })),
+        ("sim_step", json!({ "frames": 5 })),
     ] {
         yard.run(name, params);
         assert!(!yard.has_edits(), "{name}");
     }
-    yard.patch(POST, json!({ "Tag": { "Tag": "edited" } }));
+    yard.patch(POST, json!({ "Tag": { "tag": "edited" } }));
     assert!(yard.has_edits());
 }
 
@@ -115,25 +115,25 @@ fn parameters_that_the_schema_does_not_have_are_refused() {
     for (name, params, told) in [
         (
             "world_query",
-            json!({ "WithComponent": ["Transform"] }),
-            &["'WithComponent'", "WithComponents"][..],
+            json!({ "with_component": ["Transform"] }),
+            &["'with_component'", "with_components"][..],
         ),
         (
             "sim_step",
-            json!({ "Frames": 1, "Observe": { "Entity": true } }),
-            &["Observe", "Entity"],
+            json!({ "frames": 1, "observe": { "entity": true } }),
+            &["observe", "entity"],
         ),
-        ("sim_step", json!({ "Frames": "1" }), &["Frames"]),
-        ("sim_set_speed", json!({ "Speed": 9.0 }), &["Speed"]),
+        ("sim_step", json!({ "frames": "1" }), &["frames"]),
+        ("sim_set_speed", json!({ "speed": 9.0 }), &["speed"]),
         (
             "tuning_patch",
-            json!({ "Domain": "render", "ExposureCompensationEv": 1.0 }),
-            &["ExposureCompensationEv"],
+            json!({ "domain": "render", "exposure_compensation_ev": 1.0 }),
+            &["exposure_compensation_ev"],
         ),
         (
             "tuning_patch",
-            json!({ "Domain": "render", "Patch": { "NoSuchField": 1.0 } }),
-            &["NoSuchField"],
+            json!({ "domain": "render", "patch": { "no_such_field": 1.0 } }),
+            &["no_such_field"],
         ),
     ] {
         let refused = yard.refusal(name, params);
@@ -141,7 +141,7 @@ fn parameters_that_the_schema_does_not_have_are_refused() {
             assert!(refused.contains(part), "{refused}");
         }
     }
-    yard.run("world_query", json!({ "WithComponents": ["Transform"] }));
+    yard.run("world_query", json!({ "with_components": ["Transform"] }));
 }
 
 #[test]
@@ -150,7 +150,7 @@ fn edit_commands_name_the_components_that_may_be_set() {
     for command in list(&mut yard) {
         if command.name == "entity_spawn" || command.name == "entity_patch" {
             let schema = to_value(&command.input_schema);
-            let components = &schema["properties"]["Components"]["properties"];
+            let components = &schema["properties"]["components"]["properties"];
             assert_eq!(components["PointLight"], json!({ "type": "object" }));
             assert_eq!(components["GlobalTransform"], Value::Null);
         }
@@ -162,13 +162,13 @@ fn the_engine_tells_who_ran_a_command_and_counts_them() {
     let mut yard = Yard::plain();
     let other = EditSource::agent("other");
     let turn = yard.commands_mut().begin_undo_group(&agent(), Vec::new());
-    yard.run("entity_spawn", json!({ "Name": "ByPerson" }));
-    yard.run_as(&other, "entity_spawn", json!({ "Name": "ByOther" }));
+    yard.run("entity_spawn", json!({ "name": "ByPerson" }));
+    yard.run_as(&other, "entity_spawn", json!({ "name": "ByOther" }));
     yard.commands_mut().end_undo_group(&agent());
     assert!(!yard.commands().undo_stack().has_step_of(turn));
 
     let turn = yard.commands_mut().begin_undo_group(&agent(), Vec::new());
-    yard.agent_runs("entity_spawn", json!({ "Name": "ByChat" }));
+    yard.agent_runs("entity_spawn", json!({ "name": "ByChat" }));
     yard.commands_mut().end_undo_group(&agent());
     assert!(yard.commands().undo_stack().has_step_of(turn));
     yard.agent_runs("edit_undo", json!({}));
@@ -179,8 +179,8 @@ fn the_engine_tells_who_ran_a_command_and_counts_them() {
     // A command that does not exist did not run.
     yard.refusal_as(&other, "no_such_command", json!({}));
     let counts = to_value(&yard.commands().inspect());
-    assert_eq!(counts["CommandsRun"], 4);
-    assert_eq!(counts["CommandsFailed"], 0);
+    assert_eq!(counts["commands_run"], 4);
+    assert_eq!(counts["commands_failed"], 0);
 }
 
 #[test]
@@ -188,27 +188,27 @@ fn the_same_commands_make_the_same_world() {
     let run = || {
         let mut yard = Yard::with_mover();
         let lamp = json!({
-            "Name": "Lamp", "Uuid": "018f3a10-0000-4000-8000-0000000000d1",
-            "Components": {
-                "Transform": { "Position": [3.0, 0.0, 0.0] },
+            "name": "Lamp", "uuid": "018f3a10-0000-4000-8000-0000000000d1",
+            "components": {
+                "Transform": { "position": [3.0, 0.0, 0.0] },
                 "RigidBody": {
-                    "GravityScale": 0.0, "InitialAngularVelocityRadPerSec": [0.0, 1.5, 0.0],
+                    "gravity_scale": 0.0, "initial_angular_velocity_rad_per_sec": [0.0, 1.5, 0.0],
                 },
-                "Collider": { "Shape": "Sphere", "RadiusM": 0.25 },
+                "Collider": { "shape": "Sphere", "radius_m": 0.25 },
             },
         });
         yard.agent_runs("entity_spawn", lamp);
-        let walk = json!([{ "MoveAxis": [0.5, 1.0], "Repeat": 20 }]);
-        yard.agent_runs("sim_step", json!({ "Frames": 20, "Inputs": walk }));
-        let back = json!({ "RigidBody": { "InitialLinearVelocityMps": [0.0, 0.0, -3.0] } });
+        let walk = json!([{ "move_axis": [0.5, 1.0], "repeat": 20 }]);
+        yard.agent_runs("sim_step", json!({ "frames": 20, "inputs": walk }));
+        let back = json!({ "RigidBody": { "initial_linear_velocity_mps": [0.0, 0.0, -3.0] } });
         yard.agent_runs(
             "entity_patch",
-            json!({ "Uuid": "Mover", "Components": back }),
+            json!({ "uuid": "Mover", "components": back }),
         );
-        yard.agent_runs("sim_step", json!({ "Frames": 25 }));
-        let turned = json!({ "Uuid": "Post", "LookAt": [1.0, 2.0, 3.0] });
+        yard.agent_runs("sim_step", json!({ "frames": 25 }));
+        let turned = json!({ "uuid": "Post", "look_at": [1.0, 2.0, 3.0] });
         yard.agent_runs("entity_patch", turned);
-        yard.agent_runs("sim_step", json!({ "Frames": 15 }));
+        yard.agent_runs("sim_step", json!({ "frames": 15 }));
         (
             yard.agent_runs("world_query", json!({})),
             yard.runtime().tick(),
@@ -222,12 +222,12 @@ fn a_scene_path_leads_to_the_content_folders_only() {
     let mut yard = Yard::plain();
     yard.run(
         "scene_save",
-        json!({ "Path": "game://scenes/copy.scene.json" }),
+        json!({ "path": "game://scenes/copy.scene.json" }),
     );
     assert!(yard.file_of("game://scenes/copy.scene.json").exists());
     yard.run(
         "scene_load",
-        json!({ "Path": "game://scenes/copy.scene.json" }),
+        json!({ "path": "game://scenes/copy.scene.json" }),
     );
 
     let outside = yard.folder.path().join("outside.scene.json");
@@ -239,9 +239,9 @@ fn a_scene_path_leads_to_the_content_folders_only() {
         "//server/share/outside.scene.json",
         "file://outside.scene.json",
     ] {
-        yard.refusal("scene_save", json!({ "Path": path }));
+        yard.refusal("scene_save", json!({ "path": path }));
     }
     assert!(!outside.exists());
     std::fs::copy(yard.file_of(YARD), &outside).unwrap();
-    yard.refusal("scene_load", json!({ "Path": outside_text }));
+    yard.refusal("scene_load", json!({ "path": outside_text }));
 }

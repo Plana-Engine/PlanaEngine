@@ -22,29 +22,29 @@ const NOBODY: &str = "018f3a10-0000-4000-8000-0000000000b9";
 #[test]
 fn a_target_is_a_uuid_or_the_name_of_one_entity() {
     let mut yard = Yard::plain();
-    yard.refusal("entity_patch", json!({ "Name": "Post" }));
-    yard.refusal("entity_inspect", json!({ "Name": "Post" }));
-    let refused = yard.refusal("entity_patch", json!({ "EntityId": 1, "Name": "x" }));
-    assert!(refused.contains("EntityId"), "{refused}");
-    yard.run("entity_patch", json!({ "Uuid": POST, "Name": "Found" }));
+    yard.refusal("entity_patch", json!({ "name": "Post" }));
+    yard.refusal("entity_inspect", json!({ "name": "Post" }));
+    let refused = yard.refusal("entity_patch", json!({ "entity_id": 1, "name": "x" }));
+    assert!(refused.contains("entity_id"), "{refused}");
+    yard.run("entity_patch", json!({ "uuid": POST, "name": "Found" }));
     assert_eq!(yard.uuid_of("Found"), POST);
 
-    yard.run("entity_inspect", json!({ "Uuid": "Found" }));
-    let refused = yard.refusal("entity_inspect", json!({ "Uuid": "Nobody" }));
+    yard.run("entity_inspect", json!({ "uuid": "Found" }));
+    let refused = yard.refusal("entity_inspect", json!({ "uuid": "Nobody" }));
     let told = "'Nobody' is neither a uuid nor the name of an entity";
     assert!(refused.contains(told), "{refused}");
-    yard.run("entity_spawn", json!({ "Name": "Found" }));
-    let refused = yard.refusal("entity_despawn", json!({ "Uuid": "Found" }));
+    yard.run("entity_spawn", json!({ "name": "Found" }));
+    let refused = yard.refusal("entity_despawn", json!({ "uuid": "Found" }));
     assert!(
         refused.contains("2 entities are named 'Found'"),
         "{refused}"
     );
     assert!(refused.contains(POST), "{refused}");
     for gone in [NOBODY, ""] {
-        let refused = yard.refusal("entity_inspect", json!({ "Uuid": gone }));
+        let refused = yard.refusal("entity_inspect", json!({ "uuid": gone }));
         assert_ne!(refused, "");
     }
-    let refused = yard.refusal("entity_inspect", json!({ "Uuid": NOBODY }));
+    let refused = yard.refusal("entity_inspect", json!({ "uuid": NOBODY }));
     assert!(refused.contains("no alive entity"), "{refused}");
 }
 
@@ -52,7 +52,7 @@ fn a_target_is_a_uuid_or_the_name_of_one_entity() {
 fn a_new_entity_gets_a_random_uuid_and_not_the_next_one_of_the_game() {
     let spawn = || {
         let mut yard = Yard::plain();
-        let made = yard.make("entity_spawn", json!({ "Name": "Crate" }));
+        let made = yard.make("entity_spawn", json!({ "name": "Crate" }));
         let seed = yard.world().entities().seed();
         assert_ne!(uuid(&made), Uuid::from_seed(seed, 1));
         made
@@ -63,10 +63,10 @@ fn a_new_entity_gets_a_random_uuid_and_not_the_next_one_of_the_game() {
 #[test]
 fn a_uuid_is_well_formed_and_free() {
     let mut yard = Yard::plain();
-    let refused = yard.refusal("entity_spawn", json!({ "Uuid": "not-a-uuid" }));
-    let told = "invalid 'Uuid' format (expected non-zero 8-4-4-4-12 hex)";
+    let refused = yard.refusal("entity_spawn", json!({ "uuid": "not-a-uuid" }));
+    let told = "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)";
     assert_eq!(refused, told);
-    let taken = json!({ "Uuid": POST, "Components": { "Tag": { "Tag": "second" } } });
+    let taken = json!({ "uuid": POST, "components": { "Tag": { "tag": "second" } } });
     let refused = yard.refusal("entity_spawn", taken);
     let told = format!("an entity with uuid {POST} already exists; use entity_patch to change it");
     assert_eq!(refused, told);
@@ -78,8 +78,8 @@ fn an_edit_moves_a_body_that_only_physics_moves() {
     let mut body = drifting([0.0; 3]);
     body["Transform"] = json!({});
     let mut yard = Yard::of_scene(
-        &json!({ "SchemaVersion": 5, "SceneName": "yard", "Entities": [
-        { "Uuid": MOVER, "Name": "Ball", "Components": body },
+        &json!({ "schema_version": 5, "scene_name": "yard", "entities": [
+        { "uuid": MOVER, "name": "Ball", "components": body },
     ] }),
     );
     yard.step(2);
@@ -98,19 +98,19 @@ fn an_edit_moves_a_body_that_only_physics_moves() {
 fn a_patch_with_one_mistake_changes_nothing() {
     let mut yard = Yard::plain();
     let before = yard.capture();
-    let half_right = json!({ "Uuid": POST, "Name": "Changed", "Components": {
-        "Transform": { "Position": [99.0, 99.0, 99.0] },
-        "Projection": { "FovYDeg": "not_a_number" },
+    let half_right = json!({ "uuid": POST, "name": "Changed", "components": {
+        "Transform": { "position": [99.0, 99.0, 99.0] },
+        "Projection": { "fov_y_deg": "not_a_number" },
     } });
     yard.refusal("entity_patch", half_right);
     let refused = yard.refusal(
         "entity_patch",
-        json!({ "Uuid": POST, "Name": "Changed", "RemoveComponents": ["NoSuchComponent"] }),
+        json!({ "uuid": POST, "name": "Changed", "remove_components": ["NoSuchComponent"] }),
     );
     assert_eq!(refused, "unknown component type 'NoSuchComponent'");
     let refused = yard.refusal(
         "entity_patch",
-        json!({ "Uuid": POST, "Name": "Changed", "RemoveComponents": ["RigidBodyRuntime"] }),
+        json!({ "uuid": POST, "name": "Changed", "remove_components": ["RigidBodyRuntime"] }),
     );
     let told = "RigidBodyRuntime is engine state only its module adds or removes";
     assert_eq!(refused, told);
@@ -122,23 +122,23 @@ fn an_entity_under_a_parent_takes_no_derived_or_broken_place() {
     let mut yard = Yard::plain();
     yard.patch(
         LAMP,
-        json!({ "Transform": { "Position": [0.0, 2.0, 0.0] } }),
+        json!({ "Transform": { "position": [0.0, 2.0, 0.0] } }),
     );
     yard.refusal(
         "entity_patch",
-        json!({ "Uuid": LAMP, "LookAt": [0.0, 0.0, 10.0] }),
+        json!({ "uuid": LAMP, "look_at": [0.0, 0.0, 10.0] }),
     );
 
     // It aims from where the entity stands, not from the origin.
-    let mut looking = json!({ "Uuid": POST, "LookAt": [5.0, 0.0, 10.0] });
-    looking["Components"] = at(5.0);
+    let mut looking = json!({ "uuid": POST, "look_at": [5.0, 0.0, 10.0] });
+    looking["components"] = at(5.0);
     yard.run("entity_patch", looking);
     let post = yard.world().expect::<Transform>(yard.entity(POST));
     let facing = post.forward();
     assert!((facing - Vec3::new(0.0, 0.0, 1.0)).length() < 1e-4);
 
     let mut refusal = |uuid, components| {
-        let params = json!({ "Uuid": uuid, "Components": components });
+        let params = json!({ "uuid": uuid, "components": components });
         yard.refusal("entity_patch", params)
     };
     let refused = refusal(LAMP, json!({ "RigidBody": {} }));
@@ -157,12 +157,12 @@ fn an_entity_looks_at_a_point_or_has_a_rotation() {
     let mut yard = Yard::plain();
     let both = |uuid| {
         json!({
-            "Uuid": uuid, "LookAt": [0.0, 0.0, 5.0],
-            "Components": { "Transform": { "Rotation": [0.0, 90.0, 0.0] } },
+            "uuid": uuid, "look_at": [0.0, 0.0, 5.0],
+            "components": { "Transform": { "rotation": [0.0, 90.0, 0.0] } },
         })
     };
     let told =
-        "LookAt and Transform.Rotation both set the entity's rotation; give only one of them";
+        "look_at and Transform.rotation both set the entity's rotation; give only one of them";
     assert_eq!(yard.refusal("entity_spawn", both(FENCE)), told);
     assert_eq!(yard.refusal("entity_patch", both(POST)), told);
 }
@@ -184,12 +184,12 @@ fn assert_position(value: &Value, expected: [f64; 3]) {
     }
 }
 fn spawn_at(yard: &mut Yard, transform: &Value) -> String {
-    let params = json!({ "Components": { "Transform": transform } });
+    let params = json!({ "components": { "Transform": transform } });
     yard.make("entity_spawn", params)
 }
 /// At (1, 0, 2), turned to the left.
 fn spawn_anchor(yard: &mut Yard) -> String {
-    let place = json!({ "Position": [1.0, 0.0, 2.0], "Rotation": YAW_LEFT });
+    let place = json!({ "position": [1.0, 0.0, 2.0], "rotation": YAW_LEFT });
     spawn_at(yard, &place)
 }
 
@@ -198,20 +198,20 @@ fn points_are_placed_in_the_space_of_an_anchor() {
     let mut yard = Yard::plain();
     let anchor = spawn_anchor(&mut yard);
     let points = json!([
-        { "Position": [0.0, 0.0, -2.0] },
-        { "Position": [1.0, 0.5, 0.0] },
-        { "Position": [0.0, 0.0, 0.0], "Rotation": YAW_LEFT },
+        { "position": [0.0, 0.0, -2.0] },
+        { "position": [1.0, 0.5, 0.0] },
+        { "position": [0.0, 0.0, 0.0], "rotation": YAW_LEFT },
     ]);
-    let params = json!({ "Uuid": anchor, "Points": points });
+    let params = json!({ "uuid": anchor, "points": points });
     let answer = yard.run("entity_local_to_world", params);
-    assert_eq!(answer["Anchor"]["Uuid"], anchor);
-    let points = answer["Points"].as_array().unwrap();
+    assert_eq!(answer["anchor"]["uuid"], anchor);
+    let points = answer["points"].as_array().unwrap();
     assert_eq!(points.len(), 3);
-    assert_position(&points[0]["Position"], [-1.0, 0.0, 2.0]);
+    assert_position(&points[0]["position"], [-1.0, 0.0, 2.0]);
     let yaw_left = quat_of(&json!(YAW_LEFT));
-    assert!((quat_of(&points[0]["Rotation"]).dot(yaw_left).abs() - 1.0).abs() < 1e-5);
-    assert_position(&points[1]["Position"], [1.0, 0.5, 1.0]);
-    let front = quat_of(&points[2]["Rotation"]) * Vec3::NEG_Z;
+    assert!((quat_of(&points[0]["rotation"]).dot(yaw_left).abs() - 1.0).abs() < 1e-5);
+    assert_position(&points[1]["position"], [1.0, 0.5, 1.0]);
+    let front = quat_of(&points[2]["rotation"]) * Vec3::NEG_Z;
     assert!((front - Vec3::new(0.0, 0.0, 1.0)).length() < 1e-5);
 
     // The answer goes into entity_spawn as it is.
@@ -229,35 +229,35 @@ fn points_are_placed_in_the_space_of_an_anchor() {
 fn the_front_tilts_with_the_anchor_and_does_not_stretch_with_its_scale() {
     let mut yard = Yard::plain();
     let place = json!({
-        "Position": [0.0, 3.0, 0.0], "Rotation": [-30.0, 0.0, 0.0], "Scale": [2.0, 2.0, 2.0],
+        "position": [0.0, 3.0, 0.0], "rotation": [-30.0, 0.0, 0.0], "scale": [2.0, 2.0, 2.0],
     });
     let camera = spawn_at(&mut yard, &place);
-    let params = json!({ "Uuid": camera, "Points": [{ "Position": [0.0, 0.0, -2.0] }] });
+    let params = json!({ "uuid": camera, "points": [{ "position": [0.0, 0.0, -2.0] }] });
     let answer = yard.run("entity_local_to_world", params);
     let expected = [0.0, 3.0 - 1.0, -2.0 * 0.866_025_4];
-    assert_position(&answer["Points"][0]["Position"], expected);
+    assert_position(&answer["points"][0]["position"], expected);
 }
 
 #[test]
 fn points_without_a_usable_anchor_or_rotation_are_refused() {
     let mut yard = Yard::plain();
     let anchor = spawn_anchor(&mut yard);
-    let bare = yard.make("entity_spawn", json!({ "Name": "Bare" }));
-    let front = json!([{ "Position": [0.0, 0.0, -1.0] }]);
-    let no_turn = json!([{ "Position": [0.0, 0.0, 0.0], "Rotation": [1.0, 0.0, 0.0, 0.0] }]);
+    let bare = yard.make("entity_spawn", json!({ "name": "Bare" }));
+    let front = json!([{ "position": [0.0, 0.0, -1.0] }]);
+    let no_turn = json!([{ "position": [0.0, 0.0, 0.0], "rotation": [1.0, 0.0, 0.0, 0.0] }]);
     for (params, told) in [
         (
-            json!({ "Uuid": NOBODY, "Points": front }),
+            json!({ "uuid": NOBODY, "points": front }),
             "no alive entity",
         ),
-        (json!({ "Uuid": bare, "Points": front }), "no Transform"),
-        (json!({ "Name": "Bare", "Points": front }), "Name"),
-        (json!({ "Uuid": anchor, "Points": [] }), "Points"),
+        (json!({ "uuid": bare, "points": front }), "no Transform"),
+        (json!({ "name": "Bare", "points": front }), "name"),
+        (json!({ "uuid": anchor, "points": [] }), "points"),
         (
-            json!({ "Uuid": anchor, "Points": [{ "Position": [0.0, 1.0] }] }),
-            "Position",
+            json!({ "uuid": anchor, "points": [{ "position": [0.0, 1.0] }] }),
+            "position",
         ),
-        (json!({ "Uuid": anchor, "Points": no_turn }), "Rotation"),
+        (json!({ "uuid": anchor, "points": no_turn }), "rotation"),
     ] {
         let refused = yard.refusal("entity_local_to_world", params);
         assert!(refused.contains(told), "{refused}");
@@ -294,9 +294,9 @@ fn distance_to_mesh(mesh: &PrimitiveMesh, scale: Vec3, from: Vec3, to: Vec3) -> 
 #[track_caller]
 fn assert_collides_where_drawn(path: &str, scale: Vec3) {
     const START_M: f32 = 10.0;
-    let mut yard = Yard::of_scene(&json!({ "SchemaVersion": 5, "Entities": [] }));
+    let mut yard = Yard::of_scene(&json!({ "schema_version": 5, "entities": [] }));
     let spawned = json!({
-        "Primitive": path, "Components": { "Transform": { "Scale": [scale.x, scale.y, scale.z] } },
+        "primitive": path, "components": { "Transform": { "scale": [scale.x, scale.y, scale.z] } },
     });
     let spawned = yard.make("entity_spawn", spawned);
     yard.step(1);
@@ -353,7 +353,7 @@ fn the_fields_that_are_given_go_over_those_of_the_primitive() {
     let mut yard = Yard::plain();
     for path in [CONE_MESH_PATH, CYLINDER_MESH_PATH] {
         let metal = json!({
-            "Primitive": path, "Components": { "Collider": { "Surface": "Metal" } },
+            "primitive": path, "components": { "Collider": { "surface": "Metal" } },
         });
         let metal = yard.make("entity_spawn", metal);
         let collider = yard.world().expect::<Collider>(yard.entity(&metal));
@@ -364,8 +364,8 @@ fn the_fields_that_are_given_go_over_those_of_the_primitive() {
 
     // A Collider needs an entity without a parent.
     let part = json!({
-        "Primitive": SPHERE_MESH_PATH,
-        "Components": { "Transform": {}, "ChildOf": { "Parent": POST } },
+        "primitive": SPHERE_MESH_PATH,
+        "components": { "Transform": {}, "ChildOf": { "parent": POST } },
     });
     let part = yard.make("entity_spawn", part);
     let part = yard.entity(&part);
@@ -373,7 +373,7 @@ fn the_fields_that_are_given_go_over_those_of_the_primitive() {
     assert_eq!(mesh.mesh_asset_path.as_deref(), Some(SPHERE_MESH_PATH));
     assert!(!yard.world().has::<Collider>(part));
 
-    let torus = json!({ "Primitive": "engine://primitives/torus" });
+    let torus = json!({ "primitive": "engine://primitives/torus" });
     let refused = yard.refusal("entity_spawn", torus);
     assert!(refused.contains(CAPSULE_MESH_PATH), "{refused}");
 }
@@ -381,12 +381,12 @@ fn the_fields_that_are_given_go_over_those_of_the_primitive() {
 #[test]
 fn components_that_are_no_object_are_refused() {
     let mut yard = Yard::with_prefabs();
-    let odd = json!({ "Primitive": CONE_MESH_PATH, "Components": -1 });
+    let odd = json!({ "primitive": CONE_MESH_PATH, "components": -1 });
     let refused = yard.refusal("entity_spawn", odd.clone());
     assert!(refused.contains("must be a JSON object"), "{refused}");
 
     // An open prefab puts every new entity under its root.
-    yard.run("scene_load", json!({ "Path": yard::LAMP }));
+    yard.run("scene_load", json!({ "path": yard::LAMP }));
     let refused = yard.refusal("entity_spawn", odd);
     assert!(refused.contains("must be a JSON object"), "{refused}");
 }
@@ -394,11 +394,11 @@ fn components_that_are_no_object_are_refused() {
 #[test]
 fn a_despawn_names_everything_that_went() {
     let mut yard = Yard::plain();
-    let gone = yard.run("entity_despawn", json!({ "Uuid": POST }));
-    assert_eq!(gone["DespawnedUuids"], json!([POST, LAMP]));
-    let refused = yard.refusal("entity_duplicate", json!({ "Uuid": POST }));
+    let gone = yard.run("entity_despawn", json!({ "uuid": POST }));
+    assert_eq!(gone["despawned_uuids"], json!([POST, LAMP]));
+    let refused = yard.refusal("entity_duplicate", json!({ "uuid": POST }));
     assert!(refused.contains("no alive entity"), "{refused}");
     let undone = yard.undo();
-    assert_eq!(count(&undone["RevivedUuids"]), 2);
-    assert!(text(&undone["Summary"]).contains("2 entities"), "{undone}");
+    assert_eq!(count(&undone["revived_uuids"]), 2);
+    assert!(text(&undone["summary"]).contains("2 entities"), "{undone}");
 }

@@ -61,13 +61,13 @@ pub fn uuid(text: &str) -> Uuid {
     Uuid::parse(text).unwrap()
 }
 pub fn at(x: f64) -> Value {
-    json!({ "Transform": { "Position": [x, 0.0, 0.0] } })
+    json!({ "Transform": { "position": [x, 0.0, 0.0] } })
 }
 pub fn at_height(y: f64) -> Value {
-    json!({ "Transform": { "Position": [0.0, y, 0.0] } })
+    json!({ "Transform": { "position": [0.0, y, 0.0] } })
 }
 pub fn child_of(parent: &str) -> Value {
-    json!({ "ChildOf": { "Parent": parent } })
+    json!({ "ChildOf": { "parent": parent } })
 }
 
 pub fn lamp_prefab() -> Value {
@@ -76,34 +76,34 @@ pub fn lamp_prefab() -> Value {
 /// The Lamp root, which a Bulb at this height is under.
 pub fn lamp_prefab_with(bulb_height: Option<f64>) -> Value {
     let mut entities = vec![json!({
-        "Uuid": LAMP_ROOT, "Name": "Lamp",
-        "Components": { "Transform": {}, "Mesh": { "MeshAssetPath": "engine://primitives/box" } },
+        "uuid": LAMP_ROOT, "name": "Lamp",
+        "components": { "Transform": {}, "Mesh": { "mesh_asset_path": "engine://primitives/box" } },
     })];
     if let Some(height) = bulb_height {
         let mut components = at_height(height);
-        components["ChildOf"] = json!({ "Parent": LAMP_ROOT });
-        entities.push(json!({ "Uuid": BULB, "Name": "Bulb", "Components": components }));
+        components["ChildOf"] = json!({ "parent": LAMP_ROOT });
+        entities.push(json!({ "uuid": BULB, "name": "Bulb", "components": components }));
     }
-    json!({ "SchemaVersion": 5, "Entities": entities })
+    json!({ "schema_version": 5, "entities": entities })
 }
 /// A Post and two lamps of the prefab.
 pub fn yard_of_prefabs() -> Value {
     let lamp = |uuid, x| {
         let mut components = at(x);
-        components["Prefab"] = json!({ "Path": LAMP });
-        json!({ "Uuid": uuid, "Name": "Lamp", "Components": components })
+        components["Prefab"] = json!({ "path": LAMP });
+        json!({ "uuid": uuid, "name": "Lamp", "components": components })
     };
-    let post = json!({ "Uuid": POST, "Name": "Post", "Components": { "Transform": {} } });
+    let post = json!({ "uuid": POST, "name": "Post", "components": { "Transform": {} } });
     let entities = [post, lamp(FIRST_LAMP, 2.0), lamp(SECOND_LAMP, 4.0)];
-    json!({ "SchemaVersion": 5, "SceneName": "yard", "Entities": entities })
+    json!({ "schema_version": 5, "scene_name": "yard", "entities": entities })
 }
 /// A Post with one Lamp under it.
 fn plain_yard() -> Value {
-    json!({ "SchemaVersion": 5, "SceneName": "yard", "Entities": [
-        { "Uuid": POST, "Name": "Post", "Components": { "Transform": {} } },
-        { "Uuid": FIRST_LAMP, "Name": "Lamp", "Components": {
-            "Transform": { "Position": [0.0, 2.0, 0.0] }, "PointLight": {},
-            "ChildOf": { "Parent": POST },
+    json!({ "schema_version": 5, "scene_name": "yard", "entities": [
+        { "uuid": POST, "name": "Post", "components": { "Transform": {} } },
+        { "uuid": FIRST_LAMP, "name": "Lamp", "components": {
+            "Transform": { "position": [0.0, 2.0, 0.0] }, "PointLight": {},
+            "ChildOf": { "parent": POST },
         } },
     ] })
 }
@@ -112,20 +112,20 @@ fn plain_yard() -> Value {
 pub fn drifting(velocity: [f64; 3]) -> Value {
     json!({
         "RigidBody": {
-            "GravityScale": 0.0, "InitialLinearVelocityMps": velocity, "LinearDampingPerSec": 0.0,
+            "gravity_scale": 0.0, "initial_linear_velocity_mps": velocity, "linear_damping_per_sec": 0.0,
         },
-        "Collider": { "Shape": "Sphere", "RadiusM": 0.25 },
+        "Collider": { "shape": "Sphere", "radius_m": 0.25 },
     })
 }
 /// A Mover that drifts along X, and a Post.
 fn yard_with_mover() -> Value {
     let mut mover = drifting([1.0, 0.0, 0.0]);
     mover["Transform"] = json!({});
-    json!({ "SchemaVersion": 5, "SceneName": "yard", "Entities": [
-        { "Uuid": MOVER, "Name": "Mover", "Components": mover },
+    json!({ "schema_version": 5, "scene_name": "yard", "entities": [
+        { "uuid": MOVER, "name": "Mover", "components": mover },
         {
-            "Uuid": POST, "Name": "Post",
-            "Components": { "Transform": { "Position": [0.0, 0.0, 5.0] } },
+            "uuid": POST, "name": "Post",
+            "components": { "Transform": { "position": [0.0, 0.0, 5.0] } },
         },
     ] })
 }
@@ -285,11 +285,11 @@ impl Yard {
     }
     #[track_caller]
     pub fn undo_cleanly(&mut self) {
-        assert_eq!(self.undo()["Problems"], json!([]));
+        assert_eq!(self.undo()["problems"], json!([]));
     }
     #[track_caller]
     pub fn redo_cleanly(&mut self) {
-        assert_eq!(self.redo()["Problems"], json!([]));
+        assert_eq!(self.redo()["problems"], json!([]));
     }
     pub fn redo(&mut self) -> Value {
         self.run("edit_redo", json!({}))
@@ -298,7 +298,7 @@ impl Yard {
     pub fn patch(&mut self, uuid: &str, components: Value) -> Value {
         self.run(
             "entity_patch",
-            json!({ "Uuid": uuid, "Components": components }),
+            json!({ "uuid": uuid, "components": components }),
         )
     }
     #[track_caller]
@@ -307,14 +307,14 @@ impl Yard {
     }
     #[track_caller]
     pub fn agent_moves(&mut self, uuid: &str, x: f64) {
-        let params = json!({ "Uuid": uuid, "Components": at(x) });
+        let params = json!({ "uuid": uuid, "components": at(x) });
         self.agent_runs("entity_patch", params);
     }
     /// The uuid of the entity, or of the root when the command makes several.
     #[track_caller]
     pub fn make(&mut self, name: &str, params: Value) -> String {
         let made = self.run(name, params);
-        let uuid = made.pointer("/EntityUuids/0").unwrap_or(&made["Uuid"]);
+        let uuid = made.pointer("/entity_uuids/0").unwrap_or(&made["uuid"]);
         text(uuid).to_owned()
     }
     #[track_caller]
@@ -353,7 +353,7 @@ impl Yard {
     }
     #[track_caller]
     pub fn stop(&mut self) {
-        assert_eq!(self.run("sim_stop", json!({}))["Stopped"], true);
+        assert_eq!(self.run("sim_stop", json!({}))["stopped"], true);
     }
     /// As a system of the game would.
     pub fn game_moves(&mut self, uuid: &str, x: f64) {
@@ -449,8 +449,8 @@ impl Yard {
             entities[uuid] = to_value(&world.entity_to_json(entity, FieldFilter::Saved));
         }
         json!({
-            "Entities": entities,
-            "SceneEdits": to_value(&self.runtime().scene_edits().to_json()),
+            "entities": entities,
+            "scene_edits": to_value(&self.runtime().scene_edits().to_json()),
             "spring_bone": self.tuning("spring_bone"),
         })
     }
@@ -481,8 +481,8 @@ impl Yard {
     #[track_caller]
     pub fn read_entity(&self, path: &str, name: &str) -> Value {
         let file = self.read(path);
-        let mut entities = file["Entities"].as_array().unwrap().iter();
-        let found = entities.find(|entity| entity["Name"] == name);
+        let mut entities = file["entities"].as_array().unwrap().iter();
+        let found = entities.find(|entity| entity["name"] == name);
         found.cloned().unwrap_or_default()
     }
 }

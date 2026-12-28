@@ -235,20 +235,20 @@ impl EffectInstance {
         let emitters: Vec<_> = states
             .map(|(emitter, state)| {
                 json_object! {
-                    "Name": emitter.name.as_str(),
-                    "LiveParticles": state.live_particles,
-                    "SpawnedTotal": state.spawned_total,
+                    "name": emitter.name.as_str(),
+                    "live_particles": state.live_particles,
+                    "spawned_total": state.spawned_total,
                 }
             })
             .collect();
         json_object! {
-            "EntityUuid": self.entity.to_string(),
-            "EffectPath": self.effect_path.as_deref(),
-            "Detached": self.is_detached(),
-            "LiveParticles": self.live_particle_count(),
-            "SpawnedTotal": self.spawned_total(),
-            "AgeSec": self.age_sec,
-            "Emitters": emitters,
+            "entity_uuid": self.entity.to_string(),
+            "effect_path": self.effect_path.as_deref(),
+            "detached": self.is_detached(),
+            "live_particles": self.live_particle_count(),
+            "spawned_total": self.spawned_total(),
+            "age_sec": self.age_sec,
+            "emitters": emitters,
         }
     }
 }
@@ -503,7 +503,7 @@ impl Simulation {
             ended.extend(same[..too_many].iter().map(|oldest| oldest.entity));
             if too_many > 0 && self.overfull_effects.insert(effect.path.clone()) {
                 log::warn!(
-                    "{}: more than MaxInstances {} Once or Repeat effects at a time; the oldest end early",
+                    "{}: more than max_instances {} Once or Repeat effects at a time; the oldest end early",
                     effect.path,
                     effect.max_instances
                 );
@@ -550,10 +550,10 @@ impl Simulation {
         let playing = instances.by_entity.values().map(EffectInstance::inspect);
         let steps = instances.frame_steps.iter();
         json_object! {
-            "LiveParticles": instances.live_particle_count(),
-            "FrameDeltaSec": steps.map(|step| step.delta_sec).sum::<f32>(),
-            "Instances": playing.collect::<Vec<_>>(),
-            "Effects": self.effects.inspect(),
+            "live_particles": instances.live_particle_count(),
+            "frame_delta_sec": steps.map(|step| step.delta_sec).sum::<f32>(),
+            "instances": playing.collect::<Vec<_>>(),
+            "effects": self.effects.inspect(),
         }
     }
 }

@@ -500,7 +500,7 @@ fn the_limbs_of_a_ragdoll_stop_a_walker_only_when_their_layer_says_so() {
         fall.start(Vec3::ZERO);
         fall.stage.step(120);
         let layers = [
-            br#"{"Layers": {"ragdoll": {"CollidesWith": ["#,
+            br#"{"layers": {"ragdoll": {"collides_with": ["#,
             collides_with,
             b"]}}}",
         ];
@@ -537,7 +537,7 @@ fn the_limbs_of_a_ragdoll_stop_a_walker_only_when_their_layer_says_so() {
 fn layers_changed_again_after_a_restore_apply_to_the_limbs_it_put_back() {
     let mut fall = Fall::new();
     let collide_with = |fall: &mut Fall, layers: &str| {
-        let layers = format!(r#"{{"Layers": {{"ragdoll": {{"CollidesWith": [{layers}]}}}}}}"#);
+        let layers = format!(r#"{{"layers": {{"ragdoll": {{"collides_with": [{layers}]}}}}}}"#);
         let layers = Json::parse(layers.as_bytes()).unwrap();
         let world = &mut fall.stage.world;
         world.patch_tuning("physics_layers", &layers).unwrap();

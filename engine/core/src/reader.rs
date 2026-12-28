@@ -4,9 +4,9 @@
 //! use plana_core::json::Json;
 //! use plana_core::reader::read_object;
 //!
-//! let file = Json::parse(br#"{"Clip": "walk"}"#)?;
+//! let file = Json::parse(br#"{"clip": "walk"}"#)?;
 //! let (clip, weight) = read_object(&file, "blend", |blend| {
-//!     Ok((blend.required::<String>("Clip")?, blend.get_or("Weight", 1.0_f32)?))
+//!     Ok((blend.required::<String>("clip")?, blend.get_or("weight", 1.0_f32)?))
 //! })?;
 //! assert_eq!((clip.as_str(), weight), ("walk", 1.0));
 //! # Ok::<(), plana_core::error::Error>(())

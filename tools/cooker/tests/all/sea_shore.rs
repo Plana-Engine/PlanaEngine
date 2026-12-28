@@ -86,6 +86,6 @@ fn a_terrain_no_wave_gets_to_is_refused() {
         ..DESCRIPTION
     };
     assert!(bake_sea_shore(&seaward, &beach()).is_err());
-    let incomplete = br#"{"Terrain": "game://models/beach.gltf", "CellSizeM": 0.5}"#;
+    let incomplete = br#"{"terrain": "game://models/beach.gltf", "cell_size_m": 0.5}"#;
     assert!(parse_description(incomplete).is_err());
 }
