@@ -1,7 +1,7 @@
 use plana_anim::clip_channels::precise_loop_time_sec;
 use plana_anim::components::{
-    AnimationActionRequest, AnimationClipPlayer, AnimationExternalDriveRequest,
-    AnimationGraphPlayer, Animator, LeaderPose, SkinnedMesh, SpringBone,
+    AnimationClipPlayer, AnimationExternalDriveRequest, AnimationGraphPlayer,
+    AnimationMontageRequest, Animator, LeaderPose, MontageSlot, SkinnedMesh, SpringBone,
 };
 use plana_anim::runtime::{SkinnedMeshRuntime, SpringBoneRuntime};
 use plana_anim::shown_pose::ShownPoses;
@@ -149,9 +149,10 @@ fn a_character_driven_by_a_timeline_shows_its_clip_alone() {
     let standing = stage.spawn_with_graph("Standing", HUMAN, BLEND_SPACE_GRAPH);
     stage.ticks(10);
     let target = stage.world.entities().make_ref(rolling);
-    stage.world.send_request(AnimationActionRequest {
+    stage.world.send_request(AnimationMontageRequest {
         target,
-        state_name: Some(StringId::new("Rolling")),
+        montage: Some(StringId::new("Rolling")),
+        slot: MontageSlot::FullBody,
     });
     stage.ticks(3);
     for tick in 0..5 {

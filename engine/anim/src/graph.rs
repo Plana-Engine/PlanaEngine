@@ -90,7 +90,7 @@ pub struct LandingPhase {
     pub hard_landings: Vec<HardLanding>,
 }
 
-/// A graph state that plays as an action in place of the landing clip after a fast fall. The last that fits wins.
+/// A graph state that plays as a montage in place of the landing clip after a fast fall. The last that fits wins.
 #[derive(Clone, Debug)]
 pub struct HardLanding {
     pub state: StringId,
@@ -336,7 +336,7 @@ fn read_graph(reader: &Reader) -> Result<AnimationGraph> {
             reader,
             &format!("States.{}.OnFinish", name.text()),
             next.is_none_or(|next| next != *name && states.contains_key(&next)),
-            "must be another state of this graph (leave it out to end the action; Looping repeats the clip)",
+            "must be another state of this graph (leave it out to end the montage; Looping repeats the clip)",
         )?;
         let hard_landings = state.landing.iter().flat_map(|land| &land.hard_landings);
         check(

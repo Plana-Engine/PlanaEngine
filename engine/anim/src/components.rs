@@ -60,7 +60,7 @@ pub struct Animator {
     #[field(default = 0.05)]
     pub transition_half_life_sec: f32,
     /// Upper-body masked/additive layer: a clip path, or an upper body layer of the graph player's graph
-    pub upper_body_action: Option<StringId>,
+    pub upper_body_layer: Option<StringId>,
     /// Upper-body layer blend weight [0..1]
     pub upper_body_weight: f32,
     /// Advance animation time on fixed ticks
@@ -81,13 +81,13 @@ pub struct AnimationClipPlayer {
     pub extract_root_motion: bool,
 }
 
-/// The Animator plays an animation graph (locomotion blend space or motion matching, states, actions)
+/// The Animator plays an animation graph (locomotion blend space or motion matching, states, montages)
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(SkinnedMesh, Animator), conflicts_with(AnimationClipPlayer))]
 pub struct AnimationGraphPlayer {
     /// Animation graph file (*.animgraph.json), e.g. engine://animation_graphs/humanoid_blend_space.animgraph.json
     pub graph: Option<AnimationGraphPath>,
-    /// Graph state kept while grounded (empty = locomotion blend space); actions, jumps and ragdoll play over it
+    /// Graph state kept while grounded (empty = locomotion blend space); montages, jumps and ragdoll play over it
     pub custom_state_name: Option<StringId>,
     /// Clip played for CustomStateName when the graph has no state of that name
     pub override_clip_path: Option<AnimationClipPath>,
@@ -256,28 +256,40 @@ pub struct SpringBone {
     pub anchor_inertia_scale: f32,
 }
 
-/// Plays a graph state once on Target (a roll, a hit reaction), then follows its OnFinish
-#[derive(Clone, Debug, Reflect)]
-pub struct AnimationActionRequest {
-    /// Entity with an Animator
-    pub target: EntityRef,
-    /// Graph state name
-    pub state_name: Option<StringId>,
+/// The part of the body that a montage moves. Each slot plays one montage at a time, and both can play at once.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, NamedEnum)]
+pub enum MontageSlot {
+    /// In place of the walk, on an entity with an AnimationGraphPlayer
+    #[default]
+    FullBody,
+    /// Over what the legs do, and over the UpperBodyLayer of the Animator
+    UpperBody,
 }
-impl Request for AnimationActionRequest {}
 
-/// Plays an upper-body layer once on Target over its Animator's UpperBodyAction
+/// Plays a clip or an entry of the animation graph once on Target (a roll, an attack, a hit reaction). The entry says
+/// how it plays: whether it loops, moves the entity or goes on to another. There is no montage asset.
 #[derive(Clone, Debug, Reflect)]
-pub struct AnimationUpperBodyActionRequest {
+pub struct AnimationMontageRequest {
     /// Entity with an Animator
     pub target: EntityRef,
-    /// Graph upper-body layer name or clip path
-    pub action_name: Option<StringId>,
-    /// Layer weight
-    #[field(default = 1.0, range(0.0, 1.0))]
-    pub weight: f32,
+    /// A state of the graph for the slot FullBody, an upper body layer of it for UpperBody, or a clip path for both;
+    /// empty ends what the slot plays
+    pub montage: Option<StringId>,
+    /// The part of the body that it moves
+    pub slot: MontageSlot,
 }
-impl Request for AnimationUpperBodyActionRequest {}
+impl Request for AnimationMontageRequest {}
+
+impl AnimationMontageRequest {
+    /// Plays a clip that the graph does not name. It does not move the entity.
+    pub fn clip(target: EntityRef, clip: &AnimationClipPath, slot: MontageSlot) -> Self {
+        Self {
+            target,
+            montage: Some(StringId::new(clip.as_str())),
+            slot,
+        }
+    }
+}
 
 /// Plays the clip at its time on the target for this tick instead of its Animator (an external clock)
 #[derive(Clone, Debug, Reflect)]

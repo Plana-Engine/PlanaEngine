@@ -93,9 +93,9 @@ impl AnimationEngine {
         }
         if let (true, Some(run)) = (world.has::<Animator>(entity), run) {
             let layer = json_object! {
-                "Action": run.target_upper_body_action.map_or("", StringId::text),
+                "Layer": run.target_upper_body_layer.map_or("", StringId::text),
                 "Weight": run.target_upper_body_weight,
-                "OneShot": run.upper_body_action_name.is_some(),
+                "IsMontage": run.upper_body_montage.is_some(),
                 "TimeSec": run.upper_body_time_sec,
             };
             out.set("UpperBodyLayer", layer);

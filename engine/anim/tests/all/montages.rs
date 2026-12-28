@@ -1,8 +1,8 @@
 use std::f32::consts::FRAC_PI_2;
 
 use plana_anim::components::{
-    AnimationActionRequest, AnimationClipPlayer, AnimationGraphPlayer, AnimationNotifyMessage,
-    AnimationUpperBodyActionRequest, Animator, FootPlacementRuntime, Posture, SkinnedMesh,
+    AnimationClipPlayer, AnimationGraphPlayer, AnimationMontageRequest, AnimationNotifyMessage,
+    Animator, FootPlacementRuntime, MontageSlot, Posture, SkinnedMesh,
 };
 use plana_anim::engine::AnimationEngine;
 use plana_anim::runtime::AnimatorRuntime;
@@ -36,20 +36,19 @@ fn heroine() -> (Stage, EntityId) {
     (stage, heroine)
 }
 
-fn ask(stage: &mut Stage, entity: EntityId, state: &str) {
-    let request = AnimationActionRequest {
+fn ask_in(stage: &mut Stage, entity: EntityId, slot: MontageSlot, montage: &str) {
+    let request = AnimationMontageRequest {
         target: stage.world.entities().make_ref(entity),
-        state_name: StringId::named(state),
+        montage: StringId::named(montage),
+        slot,
     };
     stage.world.send_request(request);
 }
-fn ask_upper_body(stage: &mut Stage, entity: EntityId, action: &str) {
-    let request = AnimationUpperBodyActionRequest {
-        target: stage.world.entities().make_ref(entity),
-        action_name: StringId::named(action),
-        ..AnimationUpperBodyActionRequest::default()
-    };
-    stage.world.send_request(request);
+fn ask(stage: &mut Stage, entity: EntityId, state: &str) {
+    ask_in(stage, entity, MontageSlot::FullBody, state);
+}
+fn ask_upper_body(stage: &mut Stage, entity: EntityId, layer: &str) {
+    ask_in(stage, entity, MontageSlot::UpperBody, layer);
 }
 
 fn walk(stage: &mut Stage, entity: EntityId) {
@@ -88,7 +87,7 @@ fn ticks_with_root_motion(stage: &mut Stage, entity: EntityId, count: usize) {
 }
 
 #[test]
-fn a_one_shot_action_goes_on_to_its_next_state_and_ends_with_the_last_clip() {
+fn a_montage_goes_on_to_its_next_state_and_ends_with_the_last_clip() {
     let (mut stage, heroine) = heroine();
     let chain = json_object! {"States": json_object! {
         "Rolling": json_object! {"OnFinish": "GetUpBack"},
@@ -99,11 +98,11 @@ fn a_one_shot_action_goes_on_to_its_next_state_and_ends_with_the_last_clip() {
     let mut played = Vec::new();
     for _ in 0..600 {
         stage.ticks(1);
-        let action = stage.action(heroine);
-        if played.last() != Some(&action) {
-            played.push(action);
+        let montage = stage.montage(heroine);
+        if played.last() != Some(&montage) {
+            played.push(montage);
         }
-        if action.is_none() {
+        if montage.is_none() {
             break;
         }
     }
@@ -113,7 +112,7 @@ fn a_one_shot_action_goes_on_to_its_next_state_and_ends_with_the_last_clip() {
 }
 
 #[test]
-fn a_one_shot_action_whose_clip_did_not_load_still_ends() {
+fn a_montage_whose_clip_did_not_load_still_ends() {
     let (mut stage, heroine) = heroine();
     let missing = json_object! {"States": json_object! {
         "Rolling": json_object! {"Clip": "engine://test_graph/missing_clip"},
@@ -121,13 +120,13 @@ fn a_one_shot_action_whose_clip_did_not_load_still_ends() {
     stage.patch_graph(BLEND_SPACE_GRAPH, &missing);
     stage.ticks(4);
     ask(&mut stage, heroine, ROLL);
-    let finished = count_events(&mut stage, 10, ["StateFinished:Rolling"]);
+    let finished = count_events(&mut stage, 10, ["FullBodyFinished:Rolling"]);
     assert_eq!(finished, [1]);
-    assert!(stage.action(heroine).is_none());
+    assert!(stage.montage(heroine).is_none());
 }
 
 #[test]
-fn an_upper_body_action_whose_clip_did_not_load_still_ends() {
+fn an_upper_body_montage_whose_clip_did_not_load_still_ends() {
     let (mut stage, heroine) = heroine();
     let missing = json_object! {"UpperBodyLayers": json_object! {
         "HitRecoil": json_object! {"Clip": "engine://test_graph/missing_clip"},
@@ -137,11 +136,11 @@ fn an_upper_body_action_whose_clip_did_not_load_still_ends() {
     ask_upper_body(&mut stage, heroine, "HitRecoil");
     let finished = count_events(&mut stage, 60, ["UpperBodyFinished:HitRecoil"]);
     assert_eq!(finished, [1]);
-    assert!(stage.run(heroine).upper_body_action_name.is_none());
+    assert!(stage.run(heroine).upper_body_montage.is_none());
 }
 
 #[test]
-fn an_action_plays_a_clip_loaded_before_it_and_one_that_the_graph_lacks_is_ignored() {
+fn a_montage_plays_a_clip_loaded_before_it_and_one_that_the_graph_lacks_is_ignored() {
     let (mut stage, heroine) = heroine();
     stage.ticks(4);
     let clips_alive = |stage: &Stage| stage.assets.inspect()["AliveAnimations"].as_u64();
@@ -149,14 +148,14 @@ fn an_action_plays_a_clip_loaded_before_it_and_one_that_the_graph_lacks_is_ignor
     assert!(loaded_before > Some(0));
     ask(&mut stage, heroine, ROLL);
     stage.ticks(2);
-    assert_eq!(stage.action(heroine), Some(ROLL));
+    assert_eq!(stage.montage(heroine), Some(ROLL));
     assert_eq!(clips_alive(&stage), loaded_before);
 
     ask(&mut stage, heroine, "Roling");
     ask_upper_body(&mut stage, heroine, "HitRecol");
     stage.ticks(1);
-    assert_eq!(stage.action(heroine), Some(ROLL));
-    assert!(stage.run(heroine).upper_body_action_name.is_none());
+    assert_eq!(stage.montage(heroine), Some(ROLL));
+    assert!(stage.run(heroine).upper_body_montage.is_none());
 
     let clip = AnimationClipPath::from_text(format!("{HUMAN}/anim_RunFwd"));
     let player = stage
@@ -166,13 +165,80 @@ fn an_action_plays_a_clip_loaded_before_it_and_one_that_the_graph_lacks_is_ignor
     player.override_clip_path = Some(clip);
     ask(&mut stage, heroine, "Roling");
     stage.ticks(1);
-    assert_ne!(stage.action(heroine), Some("Roling"));
+    assert_ne!(stage.montage(heroine), Some("Roling"));
 
     stage.world.remove::<AnimationGraphPlayer>(heroine);
     stage.world.insert(heroine, AnimationClipPlayer::default());
     ask(&mut stage, heroine, "Landing");
     stage.ticks(1);
-    assert_ne!(stage.action(heroine), Some("Landing"));
+    assert_ne!(stage.montage(heroine), Some("Landing"));
+}
+
+#[test]
+fn a_montage_can_be_a_clip_that_the_graph_does_not_name() {
+    let (mut stage, heroine) = heroine();
+    stage.ticks(4);
+    let clip = AnimationClipPath::from_text(format!("{HUMAN}/anim_HitAdditive"));
+    for (slot, event) in [
+        (MontageSlot::FullBody, "FullBodyFinished"),
+        (MontageSlot::UpperBody, "UpperBodyFinished"),
+    ] {
+        let target = stage.world.entities().make_ref(heroine);
+        let request = AnimationMontageRequest::clip(target, &clip, slot);
+        stage.world.send_request(request);
+        stage.ticks(3);
+        let run = stage.run(heroine);
+        let playing = [run.full_body_montage, run.upper_body_montage];
+        let montage = StringId::named(clip.as_str());
+        assert_eq!(
+            playing,
+            match slot {
+                MontageSlot::FullBody => [montage, None],
+                MontageSlot::UpperBody => [None, montage],
+            }
+        );
+        let finished = format!("{event}:{}", clip.as_str());
+        assert_eq!(count_events(&mut stage, 240, [&finished]), [1]);
+        let run = stage.run(heroine);
+        assert_eq!([run.full_body_montage, run.upper_body_montage], [None; 2]);
+        assert_eq!(run.active_state, Posture::Grounded);
+    }
+}
+
+#[test]
+fn the_last_montage_of_a_slot_counts_and_the_other_slot_plays_on() {
+    let (mut stage, heroine) = heroine();
+    stage.ticks(4);
+    ask(&mut stage, heroine, "GetUpBack");
+    ask_upper_body(&mut stage, heroine, "Wave");
+    ask_upper_body(&mut stage, heroine, "HitRecoil");
+    ask(&mut stage, heroine, ROLL);
+    stage.ticks(2);
+    let run = stage.run(heroine);
+    assert_eq!(run.full_body_montage, StringId::named(ROLL));
+    assert_eq!(run.upper_body_montage, StringId::named("HitRecoil"));
+
+    ask_upper_body(&mut stage, heroine, "");
+    stage.ticks(1);
+    assert_eq!(stage.montage(heroine), Some(ROLL));
+    assert!(stage.run(heroine).upper_body_montage.is_none());
+}
+
+#[test]
+fn a_montage_in_the_slot_of_the_other_kind_is_told_where_it_belongs() {
+    let (mut stage, heroine) = heroine();
+    stage.ticks(4);
+    for (slot, montage, hint) in [
+        (MontageSlot::FullBody, "Wave", "for the slot UpperBody"),
+        (MontageSlot::UpperBody, ROLL, "for the slot FullBody"),
+    ] {
+        ask_in(&mut stage, heroine, slot, montage);
+        let ((), lines) = capture(|| stage.ticks(1));
+        let is_told = |(_, line): &(_, String)| line.contains(montage) && line.contains(hint);
+        assert!(lines.iter().any(is_told), "{lines:?}");
+    }
+    let run = stage.run(heroine);
+    assert_eq!([run.full_body_montage, run.upper_body_montage], [None; 2]);
 }
 
 #[test]
@@ -186,54 +252,54 @@ fn a_roll_with_root_motion_moves_the_entity_and_leaves_the_hips_above_it() {
 
     stage.ticks(36);
     assert_eq!(stage.run(heroine).active_state, Posture::Grounded);
-    assert!(stage.action(heroine).is_none());
+    assert!(stage.montage(heroine).is_none());
     let player: &AnimationGraphPlayer = stage.world.expect(heroine);
     assert!(player.custom_state_name.is_none());
 }
 
 #[test]
-fn an_action_begun_on_the_ground_ends_with_it_and_one_asked_for_in_the_air_plays_there() {
+fn a_montage_begun_on_the_ground_ends_with_it_and_one_asked_for_in_the_air_plays_there() {
     let (mut stage, heroine) = heroine();
     stage.ticks(4);
     ask(&mut stage, heroine, ROLL);
     stage.ticks(2);
-    assert_eq!(stage.action(heroine), Some(ROLL));
+    assert_eq!(stage.montage(heroine), Some(ROLL));
     stage.steer(heroine, |input| {
         input.posture = Posture::Jumping;
         input.on_ground = false;
     });
     stage.ticks(2);
     assert_eq!(stage.run(heroine).active_state, Posture::Jumping);
-    assert!(stage.action(heroine).is_none());
+    assert!(stage.montage(heroine).is_none());
 
     ask(&mut stage, heroine, ROLL);
     stage.ticks(4);
-    assert_eq!(stage.action(heroine), Some(ROLL));
-    assert!(stage.run(heroine).action_in_air);
+    assert_eq!(stage.montage(heroine), Some(ROLL));
+    assert!(stage.run(heroine).full_body_montage_in_air);
 }
 
 #[test]
-fn an_upper_body_action_runs_once_and_can_be_asked_for_again() {
+fn an_upper_body_montage_runs_once_and_can_be_asked_for_again() {
     let (mut stage, heroine) = heroine();
     stage.ticks(4);
     for _ in 0..2 {
         ask_upper_body(&mut stage, heroine, "HitRecoil");
         stage.ticks(3);
         let run = stage.run(heroine);
-        assert_eq!(run.upper_body_action_name, StringId::named("HitRecoil"));
-        assert_eq!(run.target_upper_body_action, StringId::named("HitRecoil"));
+        assert_eq!(run.upper_body_montage, StringId::named("HitRecoil"));
+        assert_eq!(run.target_upper_body_layer, StringId::named("HitRecoil"));
         assert!(run.upper_body_time_sec > 0.02);
         stage.ticks(60);
         let run = stage.run(heroine);
-        assert!(run.upper_body_action_name.is_none());
+        assert!(run.upper_body_montage.is_none());
         assert_eq!(run.upper_body_time_sec, 0.0);
         let animator: &Animator = stage.world.expect(heroine);
-        assert!(animator.upper_body_action.is_none());
+        assert!(animator.upper_body_layer.is_none());
     }
 }
 
 #[test]
-fn upper_body_actions_move_the_arms_and_the_chest_and_leave_the_feet() {
+fn upper_body_layers_move_the_arms_and_the_chest_and_leave_the_feet() {
     let (mut stage, heroine) = heroine();
     stage.ticks(1);
     walk(&mut stage, heroine);
@@ -246,9 +312,9 @@ fn upper_body_actions_move_the_arms_and_the_chest_and_leave_the_feet() {
             extract_rotation(&chest),
         )
     };
-    let show_action_at = |stage: &mut Stage, action: &str, time_sec: f32| {
+    let show_layer_at = |stage: &mut Stage, layer: &str, time_sec: f32| {
         let animator = stage.world.get_mut::<Animator>(heroine).unwrap();
-        animator.upper_body_action = StringId::named(action);
+        animator.upper_body_layer = StringId::named(layer);
         animator.upper_body_weight = 1.0;
         stage.tick(0.0);
         assert_eq!(stage.run(heroine).upper_body_time_sec, 0.0);
@@ -260,12 +326,12 @@ fn upper_body_actions_move_the_arms_and_the_chest_and_leave_the_feet() {
         stage.tick(0.0);
     };
     let (foot, hand, chest) = shown(&stage);
-    show_action_at(&mut stage, "Wave", 0.25);
+    show_layer_at(&mut stage, "Wave", 0.25);
     let (waving_foot, waving_hand, _) = shown(&stage);
     assert!(distance(foot, waving_foot) < 1e-4);
     assert!(distance(hand, waving_hand) > 0.15);
 
-    show_action_at(&mut stage, "HitRecoil", 0.12);
+    show_layer_at(&mut stage, "HitRecoil", 0.12);
     let (hit_foot, _, hit_chest) = shown(&stage);
     assert!(distance(foot, hit_foot) < 1e-4);
     assert!(chest.dot(hit_chest).abs() < 0.999);
@@ -509,7 +575,7 @@ fn a_graph_can_be_changed_while_it_plays() {
 }
 
 #[test]
-fn a_clip_plays_on_when_an_action_ends_that_never_ran() {
+fn a_clip_plays_on_when_a_montage_ends_that_never_ran() {
     let mut stage = Stage::new();
     let entity = stage.spawn_with_graph("Extra", HUMAN, BLEND_SPACE_GRAPH);
     stage.world.remove::<AnimationGraphPlayer>(entity);
