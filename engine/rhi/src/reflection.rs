@@ -34,10 +34,6 @@ pub enum BindingKind {
         /// Set for a table of textures.
         count: Option<std::num::NonZeroU32>,
     },
-    /// A texture that a compute shader writes and does not read.
-    WrittenTexture {
-        format: wgpu::TextureFormat,
-    },
     Buffer {
         writable: bool,
     },
@@ -127,25 +123,10 @@ fn read_block(block: &Json) -> Result<Vec<Binding>> {
         if place != Some(bindings.len()) {
             bail!("Field {name} must hold exactly one texture, buffer or sampler.");
         }
-        let is_written = field["type"].str_or("access", "") == "write";
-        let kind = if is_written {
-            let format = read_texel_format(field.str_or("format", ""));
-            format.map(|format| BindingKind::WrittenTexture { format })
-        } else {
-            read_kind(&name, &field["type"])
-        };
-        let kind = kind.context(&name)?;
+        let kind = read_kind(&name, &field["type"]).context(&name)?;
         bindings.push(Binding { name, kind });
     }
     Ok(bindings)
-}
-
-fn read_texel_format(name: &str) -> Result<wgpu::TextureFormat> {
-    Ok(match name {
-        "rgba16f" => wgpu::TextureFormat::Rgba16Float,
-        "r32f" => wgpu::TextureFormat::R32Float,
-        other => bail!("shaders cannot write a texture of the format '{other}'"),
-    })
 }
 
 fn read_kind(name: &str, kind: &Json) -> Result<BindingKind> {

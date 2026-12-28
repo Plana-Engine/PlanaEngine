@@ -11,13 +11,6 @@ struct ScreenReflectionsBindings {
     Texture2D Recent;
     Texture2D HitDistance;
     Texture2D Depth;
-#ifdef REFLECTIONS_LIST_RAYS
-    [format("rgba16f")] WTexture2D<float4> TracedColor;
-    [format("r32f")] WTexture2D<float> TracedDistance;
-    RWStructuredBuffer<uint> RayPixels;
-    // The groups of the dispatch that traces the rays, then the number of rays.
-    RWStructuredBuffer<uint> RayListSize;
-#endif
 };
 [[vk::binding(0, 3)]] ParameterBlock<ScreenReflectionsBindings> Pass;
 
@@ -205,41 +198,24 @@ float SameLobeShare(float4 TapNormalRoughness, float4 CenterNormalRoughness) {
            saturate(1.0 - abs(TapNormalRoughness.a - CenterNormalRoughness.a) * 4.0);
 }
 
-// Where the GPU traces rays, the pixels of a block take turns on a rough surface, one each frame: the rougher it is,
-// the less its reflection changes from pixel to pixel. A block is two pixels wide above the first roughness and four
-// above the second.
+// Where the GPU traces rays, the pixels of a two by two block take turns on a surface rougher than this, one each
+// frame. So rough a reflection changes little from pixel to pixel.
 static const float SharedRayRoughness = 0.4;
-static const float WidelySharedRayRoughness = 0.6;
-
-// Whether the ray of `Candidate` also serves a pixel at `Position`, which holds where both show the same surface.
-bool ServesPixel(uint2 Candidate, float3 Position, float3 ViewNormal, float4 NormalRoughness) {
-    const float2 Uv = DepthPixelUv((float2(Candidate) + 0.5) * Push.OutputInverseResolution);
-    if (any(Uv > 1.0)) {
-        return false;
-    }
-    const float3 CandidatePosition = ScreenViewFromUv(Uv, ViewDepthFromDevice(SampleDeviceDepth(Uv)));
-    const float4 CandidateNormalRoughness = SampleNormalRoughness(Uv);
-    const float Share = SamePlaneShare(CandidatePosition, Position, ViewNormal) *
-                        SameLobeShare(CandidateNormalRoughness, NormalRoughness);
-    return Share > 0.5 && CandidateNormalRoughness.a < Push.MaxRoughness;
-}
 
 // The pixel whose ray this frame serves `Pixel`. A pixel whose neighbour shows another surface, as on a thin bar or at
 // an edge, traces for itself.
 uint2 FindRayPixel(uint2 Pixel, float3 Position, float3 ViewNormal, float4 NormalRoughness) {
     const uint2 Order[4] = { uint2(0u, 0u), uint2(1u, 1u), uint2(1u, 0u), uint2(0u, 1u) };
-    if (NormalRoughness.a <= SharedRayRoughness) {
+    const uint2 Candidate = (Pixel & ~1u) + Order[Push.NoiseFrame & 3u];
+    if (NormalRoughness.a <= SharedRayRoughness || all(Candidate == Pixel)) {
         return Pixel;
     }
-    const uint2 InPair = Order[Push.NoiseFrame & 3u];
-    if (NormalRoughness.a > WidelySharedRayRoughness) {
-        const uint2 Candidate = (Pixel & ~3u) + Order[(Push.NoiseFrame >> 2u) & 3u] + InPair * 2u;
-        if (all(Candidate == Pixel) || ServesPixel(Candidate, Position, ViewNormal, NormalRoughness)) {
-            return Candidate;
-        }
-    }
-    const uint2 Candidate = (Pixel & ~1u) + InPair;
-    return ServesPixel(Candidate, Position, ViewNormal, NormalRoughness) ? Candidate : Pixel;
+    const float2 Uv = DepthPixelUv((float2(Candidate) + 0.5) * Push.OutputInverseResolution);
+    const float3 CandidatePosition = ScreenViewFromUv(Uv, ViewDepthFromDevice(SampleDeviceDepth(Uv)));
+    const float4 CandidateNormalRoughness = SampleNormalRoughness(Uv);
+    const float Share = SamePlaneShare(CandidatePosition, Position, ViewNormal) *
+                        SameLobeShare(CandidateNormalRoughness, NormalRoughness);
+    return (Share > 0.5 && CandidateNormalRoughness.a < Push.MaxRoughness) ? Candidate : Pixel;
 }
 
 // `Sparse` leaves out the pixels whose neighbour traces for them.
@@ -444,14 +420,7 @@ float2 FindSurfaceInHistory(float2 HistoryUv, float ViewZ) {
 AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
     const float2 Uv = (float2(int2(Input.Position.xy)) + 0.5) * Push.OutputInverseResolution;
     const float2 CenterUv = DepthPixelUv(Uv);
-    const float CenterDepth = SampleDeviceDepth(CenterUv);
-    const float CenterZ = ViewDepthFromDevice(CenterDepth);
-    if (CenterDepth >= 1.0) {
-        AccumulatedReflection OfSky;
-        OfSky.Color = float4(0.0, 0.0, 0.0, 0.0);
-        OfSky.RecentAndDepth = float4(0.0, 0.0, 0.0, CenterZ);
-        return OfSky;
-    }
+    const float CenterZ = ViewDepthFromDevice(SampleDeviceDepth(CenterUv));
     const float4 CenterNormalRoughness = SampleNormalRoughness(CenterUv);
     // A mirror has no noise, so it takes neither neighbours nor history.
     const float Spread = saturate(CenterNormalRoughness.a * 4.0);

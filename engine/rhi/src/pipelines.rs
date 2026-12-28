@@ -183,7 +183,6 @@ impl Fallbacks {
             }
             BindingKind::Sampler
             | BindingKind::ComparisonSampler
-            | BindingKind::WrittenTexture { .. }
             | BindingKind::AccelerationStructure => return None,
         };
         Some(wgpu::BindingResource::TextureView(view))
@@ -334,14 +333,6 @@ fn layout_entry(place: u32, kind: BindingKind, stages: ShaderStages) -> wgpu::Bi
                 multisampled: false,
             };
             (texture, count)
-        }
-        BindingKind::WrittenTexture { format } => {
-            let texture = wgpu::BindingType::StorageTexture {
-                access: wgpu::StorageTextureAccess::WriteOnly,
-                format,
-                view_dimension: TextureViewDimension::D2,
-            };
-            (texture, None)
         }
         BindingKind::Buffer { writable } => {
             let buffer = wgpu::BindingType::Buffer {
