@@ -5,7 +5,7 @@ use std::hint::black_box;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use plana_core::logging::{Context, in_context};
 use plana_platform::crash::{
@@ -143,7 +143,20 @@ fn started_after(crashed: u32, folder: &Path) {
 fn run_probe(folder: &Path, mode: &str) -> FinishedProcess {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command.args(PROBE).env(FOLDER, folder).env(MODE, mode);
-    run(command, &AtomicBool::new(false), || ()).unwrap()
+    let start = Instant::now();
+    run(command, &AtomicBool::new(false), || {
+        if start.elapsed() > Duration::from_secs(60) {
+            let texts = std::fs::read_dir(folder)
+                .unwrap()
+                .flatten()
+                .filter(|file| file.path().extension().is_some_and(|found| found == "txt"));
+            let texts: Vec<_> = texts
+                .map(|file| std::fs::read_to_string(file.path()))
+                .collect();
+            panic!("the program that crashed ('{mode}') does not end: {texts:?}");
+        }
+    })
+    .unwrap()
 }
 
 /// The text of the one report in the folder.
