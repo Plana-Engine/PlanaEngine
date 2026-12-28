@@ -7,6 +7,7 @@ mod quality;
 mod stick;
 mod variants;
 
+use plana_anim::runtime::AnimatorRuntime;
 use plana_asset::humanoid::BoneId;
 use plana_core::angle::Radians;
 use plana_core::input::KeyCode;
@@ -49,6 +50,36 @@ fn a_teleported_motion_matching_player_stands_on_its_capsule() {
     start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M - 10.0], 0.0);
     let off = session.bone(BoneId::Hips).offset_from(session.at());
     assert!(off.x.hypot(off.z) < 0.15, "{off:?}");
+}
+
+#[test]
+fn a_clip_that_starts_over_goes_on_with_the_same_part_of_the_step() {
+    const STEPS_SEC: f32 = 2.0 / 3.0;
+    let mut session = follow_session();
+    start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M], 0.0);
+    let running = Held {
+        keys: &[KeyCode::LeftShift],
+        ..Held::FORWARD
+    };
+    session.hold(150, running);
+    let playing = |session: &Session| {
+        let run = session.get::<AnimatorRuntime>(session.player);
+        run.motion_matching.playing.unwrap()
+    };
+    let mut before = playing(&session);
+    let mut times_started_over = 0;
+    for _ in 0..120 {
+        session.hold(1, running);
+        let now = playing(&session);
+        assert_eq!(now.clip, before.clip);
+        let back_sec = before.time_sec + 1.0 / 60.0 - now.time_sec;
+        if back_sec > 0.1 {
+            times_started_over += 1;
+            assert!((back_sec - STEPS_SEC).abs() < 0.01, "{back_sec}");
+        }
+        before = now;
+    }
+    assert!(times_started_over > 1);
 }
 
 #[test]

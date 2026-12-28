@@ -551,12 +551,18 @@ impl Search<'_> {
     }
 
     fn jump_to(&self, frame: usize, motion: &mut MotionMatchingState) {
-        let target = &self.matching.database.frames[frame];
+        let frames = &self.matching.database.frames;
+        let target = &frames[frame];
+        // The search compared the poses of whole frames, but the clip plays between them, or on past its last one.
+        let past_frame_sec = (self.playing.clip.zip(self.playing.frame))
+            .map_or(0.0, |(at, compared)| {
+                at.time_sec - frames[compared].time_sec
+            });
         motion.jump_pending = true;
         motion.jump_from = self.playing.clip;
         motion.playing = Some(ClipMoment {
             clip: target.clip,
-            time_sec: target.time_sec,
+            time_sec: (target.time_sec + past_frame_sec).max(0.0),
         });
         motion.jump_count += u32::from(self.playing.clip.is_some());
     }
