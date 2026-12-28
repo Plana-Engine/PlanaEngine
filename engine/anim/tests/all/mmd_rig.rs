@@ -1,5 +1,8 @@
 use std::f32::consts::PI;
 
+use plana_anim::components::{
+    AnimationGraphPlayer, AnimationRagdollPoseRequest, Posture, RagdollLimbPose,
+};
 use plana_anim::mmd_rig_solver::{
     MmdSolveScratch, MmdSolveStats, find_appends_above_humanoid_bones, sample_mmd_ik_enabled,
     solve_mmd_rig,
@@ -10,9 +13,15 @@ use plana_asset::format::{AnimationChannelRecord, Interpolation, TargetProperty}
 use plana_asset::humanoid::{Avatar, BoneId};
 use plana_asset::mmd_rig::{Append, IkChain, IkLink, MmdRig};
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{Quat, Vec3};
+use plana_core::math::{Quat, Vec3, WorldPosition};
 
-use crate::{distance, model_matrices, position, skeleton};
+use plana_world::entity::EntityId;
+
+use crate::stage::{MadeCharacter, Stage, avatar_of};
+use crate::{
+    HIPS, LEFT_FOOT, LEFT_THIGH, RIGHT_FOOT, RIGHT_THIGH, TICK_SEC, distance, leg_skeleton,
+    model_matrices, position, skeleton,
+};
 
 const ROOT: u32 = 0;
 const HIP: u32 = 1;
@@ -192,4 +201,111 @@ fn the_ik_keys_of_a_clip_hold_until_the_next_key() {
     assert_eq!(enabled_at(&clip, 1.5), [false]);
     clip.channels.clear();
     assert_eq!(enabled_at(&clip, 1.5), [true]);
+}
+
+/// The joints of the mesh in [`spawn_mmd_legs`].
+const LEFT_MESH_THIGH: u32 = 9;
+const RIGHT_MESH_THIGH: u32 = 12;
+
+/// Legs as MMD models have them: bones that copy the turns of the leg carry its mesh.
+fn spawn_mmd_legs(stage: &mut Stage) -> EntityId {
+    let mut legs = leg_skeleton();
+    let mut appends = Vec::new();
+    for (thigh, mesh_thigh) in [
+        (LEFT_THIGH, LEFT_MESH_THIGH),
+        (RIGHT_THIGH, RIGHT_MESH_THIGH),
+    ] {
+        for step in 0..3 {
+            let mut copy = legs.joints[(thigh + step) as usize].clone();
+            copy.name.push_str("Mesh");
+            if step > 0 {
+                copy.parent = Some(mesh_thigh + step - 1);
+            }
+            legs.joints.push(copy);
+            appends.push(Append {
+                rotation: true,
+                ..append(mesh_thigh + step, thigh + step, 1.0)
+            });
+        }
+    }
+    legs.mmd_rig = MmdRig {
+        evaluation_order: (0..legs.joints.len() as u32).collect(),
+        ik_chains: Vec::new(),
+        appends,
+    };
+    let bones = [
+        (BoneId::Hips, HIPS),
+        (BoneId::LeftUpperLeg, LEFT_THIGH),
+        (BoneId::LeftLowerLeg, LEFT_THIGH + 1),
+        (BoneId::LeftFoot, LEFT_FOOT),
+        (BoneId::RightUpperLeg, RIGHT_THIGH),
+        (BoneId::RightLowerLeg, RIGHT_THIGH + 1),
+        (BoneId::RightFoot, RIGHT_FOOT),
+    ];
+    let entity = stage.spawn_made(&MadeCharacter {
+        name: "mmd_legs",
+        avatar: Some(avatar_of(&legs, &bones)),
+        skeleton: legs,
+    });
+    let player = AnimationGraphPlayer::default();
+    stage.world.insert(entity, player);
+    entity
+}
+
+#[test]
+fn the_mesh_of_an_mmd_leg_goes_with_the_foot_that_the_foot_lock_moves() {
+    const RUN_MPS: f32 = 4.0;
+    let legs = leg_skeleton();
+    let standing = model_matrices(&legs, &bind_pose(&legs));
+    let mut stage = Stage::without_content();
+    let entity = spawn_mmd_legs(&mut stage);
+    for tick in 0..30_u8 {
+        let z = f64::from(-RUN_MPS * TICK_SEC * f32::from(tick));
+        stage.place(entity, WorldPosition::new(0.0, 0.0, z), 0.0);
+        stage.ticks(1);
+    }
+    let shown = stage.model_matrices(entity);
+    for (foot, mesh_foot) in [
+        (LEFT_FOOT, LEFT_MESH_THIGH + 2),
+        (RIGHT_FOOT, RIGHT_MESH_THIGH + 2),
+    ] {
+        let foot_m = position(shown, foot);
+        assert!(distance(foot_m, position(&standing, foot)) > 0.02);
+        assert!(distance(foot_m, position(shown, mesh_foot)) < 1e-4);
+    }
+}
+
+#[test]
+fn the_mesh_of_an_mmd_leg_goes_with_the_limb_of_a_ragdoll() {
+    let mut stage = Stage::without_content();
+    let entity = spawn_mmd_legs(&mut stage);
+    stage.ticks(2);
+    let standing = stage.model_matrices(entity).to_vec();
+    let turn = Quat::from_axis_angle(Vec3::X, 0.8);
+    stage.steer(entity, |input| input.posture = Posture::Ragdoll);
+    for _ in 0..3 {
+        let thigh_m = position(&standing, LEFT_THIGH);
+        stage.world.send_request(AnimationRagdollPoseRequest {
+            target: stage.world.entities().make_ref(entity),
+            limbs: vec![RagdollLimbPose {
+                joint: LEFT_THIGH,
+                position: WorldPosition::default().translated(thigh_m),
+                rotation: turn,
+            }],
+        });
+        stage.ticks(1);
+    }
+    let shown = stage.model_matrices(entity);
+    let foot_m = position(shown, LEFT_FOOT);
+    assert!(distance(foot_m, position(&standing, LEFT_FOOT)) > 0.3);
+    assert!(distance(foot_m, position(shown, LEFT_MESH_THIGH + 2)) < 1e-4);
+
+    // The way back to standing starts from the pose that the ragdoll showed.
+    stage.steer(entity, |input| input.posture = Posture::Grounded);
+    for _ in 0..20 {
+        stage.ticks(1);
+        let shown = stage.model_matrices(entity);
+        let foot_m = position(shown, LEFT_FOOT);
+        assert!(distance(foot_m, position(shown, LEFT_MESH_THIGH + 2)) < 1e-4);
+    }
 }
