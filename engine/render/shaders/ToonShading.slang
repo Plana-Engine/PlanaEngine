@@ -267,6 +267,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     if (IsFabric) {
         ShadeFabric(Globals, S, Control, N, NdotL, RampLit, FabricSmoothness, Diffuse, SurfaceColor);
     }
+    if (Instance.Fabric == FabricStocking) {
+        Diffuse *= ShadeStockingFold(S);
+    }
 
     if (Role == PartRoleHair && HasFaceFrame && Globals.GetHairFineStrandStrength() > 0.0) {
         FineStrand = EvaluateFineStrand(Instance, S, N, FaceForward, FaceRight) * Globals.GetHairFineStrandStrength();

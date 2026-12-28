@@ -30,10 +30,19 @@ void ShadeFabric(GpuSceneGlobals Globals, ToonSurface S, ToonControlSample Contr
 
 // How much more a fold turns the cloth toward the light; below 0 where it lies in shade.
 float ShadeFold(ToonSurface S, uint Fabric, float FabricSmoothness) {
+    if (Fabric == FabricStocking) {
+        return 0.0;
+    }
     const float Turn = dot(S.FoldSlope, S.L);
     // Rough cloth takes no bright patches from its folds, only shade.
-    const float RoughBrightening = (Fabric == FabricKnit || Fabric == FabricStocking) ? 0.2 : 0.6;
+    const float RoughBrightening = (Fabric == FabricKnit) ? 0.2 : 0.6;
     return Turn * ((Turn > 0.0) ? lerp(RoughBrightening, 1.0, FabricSmoothness) : 1.0) - 0.35 * S.FoldDepth;
+}
+
+// The creases of a stocking are so fine that the hard step of the ramp tears them into blots. The thread lies denser in
+// them, so they are softly darker.
+float ShadeStockingFold(ToonSurface S) {
+    return clamp(1.0 + 0.9 * dot(S.FoldSlope, S.L) - 0.7 * S.FoldDepth, 0.3, 1.3);
 }
 
 // Glossy cloth shines softly along its folds, in its own color.

@@ -907,9 +907,8 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         Surface.Emissive = Emissive;
         Surface.FoldSlope = Folds.N - N;
         Surface.FoldDepth = Folds.Depth;
-        // The other parts of the look keep the plain cloth, as a rim along every fold would look like glass. A stocking
-        // has nothing but its sheen to show folds.
-        Surface.N = (Instance.Fabric == FabricStocking) ? normalize(lerp(N, Folds.N, 0.6)) : N;
+        // The other parts of the look keep the plain cloth, as a rim along every fold would look like glass.
+        Surface.N = N;
         Surface.GeomN = GeomN;
         Surface.T = T;
         Surface.B = B;
