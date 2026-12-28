@@ -371,3 +371,33 @@ fn the_check_refuses_what_does_not_open() {
         "the check passes a screen that cannot open"
     );
 }
+
+const TOAST: &str = r#"{"schema_version": 5, "screen": "toast", "input_mode": "game", "entities": [
+    {"name": "toast", "components": {"Node": {"width": "200px", "height": "50px"}}}]}"#;
+
+fn menu_with_two_buttons() -> String {
+    r#"{"schema_version": 5, "screen": "pause", "input_mode": "menu", "entities": [
+        {"name": "first", "components": {
+          "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
+          "Button": {"style": "button"}}},
+        {"name": "second", "components": {
+          "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "100px"},
+          "Button": {"style": "button"}}}]}"#
+        .to_owned()
+}
+
+#[test]
+fn a_screen_that_takes_no_input_leaves_the_focus_to_the_menu_under_it() {
+    let mut test = TestUi::new();
+    test.load(&menu_with_two_buttons());
+    test.update();
+    for _ in 0..2 {
+        test.key(|input| input.down_pressed = true);
+    }
+    assert_eq!(test.focused().as_deref(), Some("second"));
+    test.ui
+        .open_screen("game://ui/toast.ui.json", &json(TOAST), None)
+        .unwrap();
+    test.update();
+    assert_eq!(test.focused().as_deref(), Some("second"));
+}

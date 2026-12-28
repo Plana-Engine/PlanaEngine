@@ -366,3 +366,41 @@ fn a_clip_without_keys_changes_nothing() {
     );
     assert_eq!(clip.test.commands(), []);
 }
+
+#[test]
+fn a_transition_goes_on_while_its_target_moves_every_frame() {
+    let mut test = TestUi::new();
+    let node = test.spawn(
+        r#"{"Node": {"width": "100px", "height": "100px"}, "UiTransform": {},
+            "UiTransition": {"duration_sec": 0.2, "easing": "Linear"}}"#,
+    );
+    test.update();
+    for step in 1..=60 {
+        let x = step * 2;
+        test.set(
+            node,
+            &format!(r#"{{"UiTransform": {{"translation_pixels": [{x}, 0]}}}}"#),
+        );
+        test.update();
+    }
+    let transition: &UiTransitionRuntime = test.get(node);
+    let shown = transition.run.unwrap().shown.translation_pixels.x;
+    // The target went from 0 to 120 in a second, five times as long as the transition takes.
+    assert!(shown > 40.0, "still at {shown}");
+}
+
+#[test]
+fn a_clip_starts_when_its_node_shows() {
+    let mut test = TestUi::new();
+    let node = test.spawn(
+        r#"{"Node": {"width": "100px", "height": "100px"}, "Visibility": {"value": "Hidden"},
+            "UiAnimation": {"keys": [{"time_sec": 0}, {"time_sec": 1, "translation_pixels": [100, 0]}]}}"#,
+    );
+    test.update();
+    test.update_after(5.0);
+    test.set(node, r#"{"Visibility": {"value": "Inherited"}}"#);
+    test.update_after(0.0);
+    assert!(test.placed(node).shown);
+    let clip: &UiAnimationRuntime = test.get(node);
+    assert_eq!(clip.run.unwrap().pose.translation_pixels, Vec2::ZERO);
+}

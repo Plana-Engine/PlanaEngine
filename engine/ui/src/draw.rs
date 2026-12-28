@@ -15,10 +15,10 @@ use plana_world::world::params::{Res, ResMut, Srv, SrvMut};
 use rustc_hash::FxHashMap;
 
 use crate::components::{
-    Checkbox, DrawingNode, GlobalZIndex, ImageNode, NodeRuntime, Panel, ScrollPosition, Slider,
-    TextInput, TextInputRuntime, TextLayout, TextRuntime, TextureNode, UiAnimationPose,
-    UiAnimationRuntime, UiCaretStop, UiOpacity, UiRadialFill, UiTransform, UiTransitionRuntime,
-    UiTransitionValues, VideoNode, ZIndex,
+    Checkbox, DrawingNode, GlobalZIndex, ImageNode, Node, NodeRuntime, Panel, ScrollPosition,
+    Slider, TextInput, TextInputRuntime, TextLayout, TextRuntime, TextureNode, UiAnimationPose,
+    UiAnimationRuntime, UiCaretStop, UiOpacity, UiOverflow, UiRadialFill, UiTransform,
+    UiTransitionRuntime, UiTransitionValues, VideoNode, ZIndex,
 };
 use crate::controls::{ScrollBar, SliderTrack};
 use crate::focus::{UiDrag, UiScrollBarDrag};
@@ -30,6 +30,36 @@ use crate::text_input::find_caret_stop;
 
 fn fade(opacity: f32) -> Vec4 {
     Vec4::new(1.0, 1.0, 1.0, opacity)
+}
+
+/// The part of the display that is left to a node and what is in it.
+#[derive(Clone, Copy)]
+struct Clip {
+    min: Vec2,
+    max: Vec2,
+}
+
+impl Clip {
+    fn whole(display: UiViewport) -> Self {
+        Self {
+            min: Vec2::ZERO,
+            max: Vec2::new(display.width_pixels as f32, display.height_pixels as f32),
+        }
+    }
+
+    /// What a node leaves to its children.
+    fn inside(mut self, node: &Node, placed: &NodeRuntime) -> Self {
+        let view = placed.inside_border().moved_by(&placed.draw_transform());
+        if node.overflow_x != UiOverflow::Visible {
+            self.min.x = self.min.x.max(view.min_pixels.x);
+            self.max.x = self.max.x.min(view.max_pixels().x);
+        }
+        if node.overflow_y != UiOverflow::Visible {
+            self.min.y = self.min.y.max(view.min_pixels.y);
+            self.max.y = self.max.y.min(view.max_pixels().y);
+        }
+        self
+    }
 }
 
 /// Where a node is drawn after its own and its parents' moves.
@@ -94,8 +124,8 @@ impl PanelColors {
 /// `None` when nothing of the node is in view.
 fn find_scissor(placed: &NodeRuntime) -> Option<UiScissor> {
     let (min, max) = (placed.clip_min_pixels, placed.clip_max_pixels);
-    let box_min = placed.position_pixels;
-    let box_max = box_min + placed.size_pixels;
+    let drawn = placed.drawn_area();
+    let (box_min, box_max) = (drawn.min_pixels, drawn.max_pixels());
     let is_hidden = |min, max, box_min, box_max| max <= min || box_max < min || box_min > max;
     if is_hidden(min.x, max.x, box_min.x, box_max.x)
         || is_hidden(min.y, max.y, box_min.y, box_max.y)
@@ -141,6 +171,7 @@ type Transform<'w> = (
 pub(crate) struct DrawParams<'w> {
     entities: &'w Entities,
     parents: Query<'w, &'static ChildOf>,
+    nodes: Query<'w, &'static Node>,
     moves: Query<'w, Transform<'static>>,
     z_indexes: Query<'w, &'static ZIndex>,
     global_z_indexes: Query<'w, &'static GlobalZIndex>,
@@ -662,7 +693,7 @@ struct Walk<'a, 'w, 'q, 'n> {
 }
 
 impl<'w> Walk<'_, 'w, '_, '_> {
-    /// Whether the node waits until the rest of its screen is drawn.
+    /// Whether the node waits until the rest of its screen is drawn. What it is in does not clip it then.
     fn defer(&mut self, entity: EntityId, parent: &DrawPlace) -> bool {
         let mut parent = *parent;
         let z_index = if let Some(global) = self.params.global_z_indexes.get(entity) {
@@ -681,7 +712,7 @@ impl<'w> Walk<'_, 'w, '_, '_> {
         true
     }
 
-    fn draw(&mut self, entity: EntityId, parent: &DrawPlace) {
+    fn draw(&mut self, entity: EntityId, parent: &DrawPlace, clip: Clip) {
         let Some(stored) = self.nodes.get_mut(entity) else {
             return;
         };
@@ -690,6 +721,8 @@ impl<'w> Walk<'_, 'w, '_, '_> {
         stored.draw_scale = place.scale;
         stored.draw_rotation = place.rotation;
         stored.draw_opacity = place.opacity;
+        stored.clip_min_pixels = clip.min;
+        stored.clip_max_pixels = clip.max;
         if stored.shown {
             stored.stack_index = self.next_index;
             self.next_index += 1;
@@ -698,10 +731,12 @@ impl<'w> Walk<'_, 'w, '_, '_> {
         if let Some(mut painter) = self.painter(entity, &node, place) {
             painter.draw_node();
         }
+        let inside = self.params.nodes.get(entity);
+        let inside = inside.map_or(clip, |own| clip.inside(own, &node));
         let tree = self.tree;
         for child in tree.children(entity) {
             if !self.defer(*child, &place) {
-                self.draw(*child, &place);
+                self.draw(*child, &place, inside);
             }
         }
         if let Some(mut painter) = self.painter(entity, &node, place) {
@@ -716,9 +751,8 @@ impl<'w> Walk<'_, 'w, '_, '_> {
         node: &'p NodeRuntime,
         place: DrawPlace,
     ) -> Option<Painter<'p, 'w>> {
-        let is_visible = node.shown && place.opacity > 0.0;
         Some(Painter {
-            scissor: find_scissor(node).filter(|_| is_visible)?,
+            scissor: find_scissor(node).filter(|_| node.is_visible())?,
             params: self.params,
             pictures: self.pictures,
             out: self.out,
@@ -729,16 +763,17 @@ impl<'w> Walk<'_, 'w, '_, '_> {
     }
 
     fn draw_screen(&mut self, roots: &[EntityId]) {
+        let display = Clip::whole(*self.params.display);
         for root in roots {
             if !self.defer(*root, &DrawPlace::UNMOVED) {
-                self.draw(*root, &DrawPlace::UNMOVED);
+                self.draw(*root, &DrawPlace::UNMOVED, display);
             }
         }
         while !self.deferred.is_empty() {
             let mut round = std::mem::take(&mut self.deferred);
             round.sort_by_key(|node| node.z_index);
             for node in round {
-                self.draw(node.entity, &node.parent);
+                self.draw(node.entity, &node.parent, display);
             }
         }
     }
