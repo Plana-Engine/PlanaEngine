@@ -548,18 +548,8 @@ impl AiChat {
     }
 
     fn connect_if_wanted(&mut self, cx: &mut EditorContext) {
-        if !std::mem::take(&mut self.wants_to_connect) || self.chat.is_running() {
-            return;
-        }
-        // An installed engine starts an agent only for a person who asks for the chat, but a new person is asked
-        // which one to use.
-        if self.repository().is_some() {
+        if std::mem::take(&mut self.wants_to_connect) && !self.chat.is_running() {
             self.start_chat(cx);
-        } else if let Some(agent) = self.agent()
-            && agent.registry_id.is_some()
-            && self.find_program(agent).is_none()
-        {
-            self.ask_which_agent(cx);
         }
     }
 
