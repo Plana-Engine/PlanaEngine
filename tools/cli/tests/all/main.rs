@@ -1,6 +1,8 @@
 mod agents;
 mod editing;
 mod film;
+#[cfg(unix)]
+mod installed_engine;
 mod new_game;
 mod thumbnails;
 
