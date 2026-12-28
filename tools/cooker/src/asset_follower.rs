@@ -3,40 +3,11 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use memchr::memmem;
-
 use crate::files::{cooked_path_of, load_manifest, manifest_path_in};
+use plana_asset::named_assets::find_asset_names;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_platform::disk::read_file;
-
-pub struct AssetName<'a> {
-    pub name: String,
-    /// The text in front of the name.
-    pub before: &'a [u8],
-}
-
-fn is_name_character(letter: u8) -> bool {
-    letter.is_ascii_alphanumeric() || b"_-./".contains(&letter)
-}
-
-/// The names in the text that begin with the root ("engine://" or "game://").
-pub fn find_asset_names<'a>(text: &'a [u8], root: &str) -> Vec<AssetName<'a>> {
-    memmem::find_iter(text, root)
-        .map(|start| {
-            let rest = &text[start + root.len()..];
-            let tail = rest.iter().take_while(|&&letter| is_name_character(letter));
-            let name = root
-                .chars()
-                .chain(tail.map(|&letter| char::from(letter)))
-                .collect();
-            AssetName {
-                name,
-                before: &text[..start],
-            }
-        })
-        .collect()
-}
 
 pub struct ContentFolder {
     /// What the names of its files begin with.
