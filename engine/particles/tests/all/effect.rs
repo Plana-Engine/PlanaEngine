@@ -550,3 +550,15 @@ fn a_hollow_cone_an_emission_texture_and_a_light_read_their_values() {
     assert!(!read.cast_shadows);
     check_refused(&format!("{{{cone}, {light}}}"), "Emitters[0].Init[0]");
 }
+
+#[test]
+fn an_effect_gives_light_when_it_glows_or_adds_its_color() {
+    for (render, gives_light) in [
+        (r#""BlendMode": "Additive""#, true),
+        (r#""EmissiveNits": 10.0"#, true),
+        (r#""EmissiveNits": 0.0"#, false),
+    ] {
+        let root = one_emitter(&format!(r#"{{"Render": {{"Type": "Sprite", {render}}}}}"#));
+        assert_eq!(parse(&root).gives_light(), gives_light, "{render}");
+    }
+}

@@ -134,3 +134,21 @@ fn a_refused_batch_changes_nothing() {
     assert_eq!(world.expect::<GlobalTransform>(entity).position.x, 2.0);
     assert!(!world.is_shown(entity));
 }
+
+#[test]
+fn only_engine_state_is_restored_as_engine_state() {
+    let mut world = World::new(1);
+    let entity = world.spawn("Box");
+    world.insert(entity, Transform::default());
+    for (name, told) in [
+        ("Transform", "'Transform' is not"),
+        ("Nothing", "'Nothing' is not"),
+    ] {
+        let state = parse(&format!(r#"{{"{name}": {{}}}}"#));
+        fails(
+            world.restore_engine_state_json(entity, &state),
+            ErrorCode::InvalidData,
+            told,
+        );
+    }
+}
