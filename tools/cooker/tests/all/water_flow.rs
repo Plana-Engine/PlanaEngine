@@ -1,5 +1,7 @@
 use std::fs;
+use std::mem::offset_of;
 
+use plana_asset::format::{ContainerHeader, SCHEMA_VERSION};
 use plana_asset::mesh::Mesh;
 use plana_asset::water_flow::{WaterFlowMap, WaterFlowSample};
 use plana_cooker::water_flow::{
@@ -132,6 +134,12 @@ fn a_water_file_is_baked_over_a_cooked_terrain_model() {
     let surface_entry = &manifest["Assets"][&first.surface_mesh_key];
     let surface_file = surface_entry["CookedPath"].as_str().unwrap();
     fs::remove_file(folder.path(surface_file)).unwrap();
+    assert!(cook().fresh.is_some());
+
+    let mut of_an_older_engine = bytes;
+    let version = offset_of!(ContainerHeader, schema_version);
+    of_an_older_engine[version..][..4].copy_from_slice(&(SCHEMA_VERSION - 1).to_le_bytes());
+    fs::write(folder.path(&first.cooked_path), of_an_older_engine).unwrap();
     assert!(cook().fresh.is_some());
 }
 
