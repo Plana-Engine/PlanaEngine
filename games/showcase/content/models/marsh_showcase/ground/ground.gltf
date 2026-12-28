@@ -92,7 +92,8 @@
     {
       "name": "brown_mud_03",
       "normalTexture": {
-        "index": 4
+        "index": 4,
+        "scale": 0.55
       },
       "occlusionTexture": {
         "index": 3

@@ -20,6 +20,7 @@ use crate::bodies::{Simulation, groups_of};
 use crate::components::{BodyMotionKind, CollisionMessage, PhysicsKey};
 use crate::contacts::ContactCollector;
 use crate::convert::{position_of, vector};
+use crate::ground_marks::GroundMarks;
 use crate::layers::{LayerMask, Layers, PhysicsLayersParams};
 use crate::shapes::ShapeBuilder;
 
@@ -66,6 +67,7 @@ impl PhysicsWorld {
         crate::systems::register(world);
         crate::systems::add(scheduler);
         world.set_resource(self);
+        world.set_resource(GroundMarks::default());
     }
 
     /// Removes every body, as for a new scene.

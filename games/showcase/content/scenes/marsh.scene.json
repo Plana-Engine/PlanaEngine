@@ -188,6 +188,17 @@
       }
     },
     {
+      "Name": "SnowAreaLeft",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/snow_area.prefab.json"
+        },
+        "Transform": {
+          "Position": [-5.0, 0.256, 6.5]
+        }
+      }
+    },
+    {
       "Name": "MudArea",
       "Components": {
         "Prefab": {

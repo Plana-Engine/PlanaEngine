@@ -20,7 +20,7 @@
             {
               "MaterialAssetPath": "game://models/marsh_showcase/ground/ground.gltf/mat_1",
               "MudDepthM": 0.075,
-              "TileSizeM": 1.4
+              "TileSizeM": 2.3
             },
             {
               "MaterialAssetPath": "game://models/marsh_showcase/ground/ground.gltf/mat_2",

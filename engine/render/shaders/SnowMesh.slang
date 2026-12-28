@@ -85,10 +85,15 @@ SnowPoint SnowAt(GpuSceneGlobals Globals, float2 XzM, float CellM) {
     const float SnowM = lerp(SnowSurfaceHeightM(Globals, CameraRelative, Fullness, CellM), HiddenM, Rim);
     float3 Normal = Ground.Normal;
     if (Fullness > 0.0 && Fullness < 1.0) {
-        const float2 East = XzM + float2(CellM, 0.0);
-        const float2 South = XzM + float2(0.0, CellM);
-        const float2 Climb = float2(FullnessAt(Globals, East, SampleTerrain(East)),
-                                    FullnessAt(Globals, South, SampleTerrain(South))) - Fullness;
+        const float2 AsideM[2] = { float2(CellM, 0.0), float2(0.0, CellM) };
+        float2 Climb;
+        [unroll]
+        for (uint Axis = 0u; Axis < 2u; ++Axis) {
+            const float2 Ahead = XzM + AsideM[Axis];
+            const float2 Behind = XzM - AsideM[Axis];
+            Climb[Axis] = 0.5 * (FullnessAt(Globals, Ahead, SampleTerrain(Ahead)) -
+                                 FullnessAt(Globals, Behind, SampleTerrain(Behind)));
+        }
         const float2 Slope = Climb * (Globals.SnowDepthM / CellM);
         Normal = normalize(Normal - float3(Slope.x, 0.0, Slope.y));
     }

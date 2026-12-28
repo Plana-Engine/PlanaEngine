@@ -28,6 +28,24 @@ float GroundNoise(float2 WrappedXzM, float CellM, uint Salt) {
     return lerp(lerp(Corners[0], Corners[1], S.x), lerp(Corners[2], Corners[3], S.x), S.y);
 }
 
+// Smooth swells around 0, mostly between -0.5 and 0.5. Unlike `GroundNoise` its slopes show no grid.
+float GroundSwell(float2 WrappedXzM, float CellM, uint Salt) {
+    const int CellsPerPeriod = int(float(WorldPatternPeriodM) / CellM + 0.5);
+    const float2 Position = WrappedXzM / CellM;
+    const int2 Cell = int2(floor(Position));
+    const float2 F = Position - float2(Cell);
+    const float2 S = F * F * F * (F * (F * 6.0 - 15.0) + 10.0);
+    float Corners[4];
+    [unroll]
+    for (int Index = 0; Index < 4; ++Index) {
+        const int2 Corner = int2(Index & 1, Index >> 1);
+        const int2 Tiled = (((Cell + Corner) % CellsPerPeriod) + CellsPerPeriod) % CellsPerPeriod;
+        const float Turn = Hash01(HashCell(Tiled, Salt)) * (2.0 * Pi);
+        Corners[Index] = dot(float2(cos(Turn), sin(Turn)), F - float2(Corner));
+    }
+    return lerp(lerp(Corners[0], Corners[1], S.x), lerp(Corners[2], Corners[3], S.x), S.y);
+}
+
 #include "GroundMarks.slang"
 
 // Rings that drops make on standing water: the slope along x and z. Each cell gets a drop at its own time and place.
@@ -92,8 +110,10 @@ float HoldOnSlope(float NormalY) {
 }
 
 float3 SnowReliefNormal(float2 WrappedXzM, float3 GeomN, float PixelM) {
-    static const float3 CellsM = float3(0.5, 0.0625, 0.0078125);
-    static const float3 HeightsM = float3(0.035, 0.0035, 0.0006);
+    static const float3 CellsM = float3(1.0, 0.125, 0.0078125);
+    static const float3 HeightsM = float3(0.05, 0.006, 0.0007);
+    // The wind smoothed some patches and left others rough.
+    const float Rough = saturate(0.5 + 1.4 * GroundSwell(WrappedXzM, 2.0, 43u));
     float2 Slope = float2(0.0, 0.0);
     [unroll]
     for (uint Octave = 0u; Octave < 3u; ++Octave) {
@@ -101,10 +121,10 @@ float3 SnowReliefNormal(float2 WrappedXzM, float3 GeomN, float PixelM) {
         const float Visible = saturate(2.0 - 2.0 * PixelM / CellM);
         if (Visible > 0.0) {
             const float StepM = CellM * 0.2;
-            const float Here = GroundNoise(WrappedXzM, CellM, 40u + Octave);
-            const float2 Rise = float2(GroundNoise(WrappedXzM + float2(StepM, 0.0), CellM, 40u + Octave),
-                                       GroundNoise(WrappedXzM + float2(0.0, StepM), CellM, 40u + Octave)) - Here;
-            Slope += Rise / StepM * (HeightsM[Octave] * Visible);
+            const float Here = GroundSwell(WrappedXzM, CellM, 40u + Octave);
+            const float2 Rise = float2(GroundSwell(WrappedXzM + float2(StepM, 0.0), CellM, 40u + Octave),
+                                       GroundSwell(WrappedXzM + float2(0.0, StepM), CellM, 40u + Octave)) - Here;
+            Slope += Rise / StepM * (HeightsM[Octave] * Visible * (Octave == 1u ? Rough : 1.0));
         }
     }
     return normalize(GeomN - float3(Slope.x, 0.0, Slope.y));
@@ -237,7 +257,10 @@ WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, flo
 float SnowFullness(GpuSceneGlobals Globals, float3 P, float2 WrappedXzM, float NormalY, float SnowHold) {
     const float Open = SampleSkyOpenness(Globals, P + float3(0.0, 0.16, 0.0), 0.35);
     const float Held = 1.35 * Globals.SnowCover * SnowHold * HoldOnSlope(NormalY) * smoothstep(0.2, 0.8, Open);
-    return smoothstep(0.0, 0.6, Held - BareGround(WrappedXzM));
+    // Without the finest patches of `BareGround`, which the cells of the mesh cannot show.
+    const float Bare = GroundNoise(WrappedXzM, 2.0, 4u) * 0.55 +
+                       GroundNoise(WrappedXzM, 0.5, 5u) * 0.25 + GroundNoise(WrappedXzM, 0.125, 6u) * 0.12 + 0.04;
+    return smoothstep(0.0, 0.6, Held - Bare);
 }
 
 // How far the top of the snow lies above the ground at P, for the mesh of the snow. Below 0 where there is none.
