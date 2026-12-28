@@ -22,6 +22,16 @@ void ComputeMain(uint3 Id : SV_DispatchThreadID) { Pass.Out[Id.x] = Shared(Pass.
     std::fs::write(folder.join("Shared.slang"), imported).unwrap();
 }
 
+/// A build is kept only when what it imports was not saved just now.
+fn age_import(folder: &std::path::Path) {
+    let imported = std::fs::File::options()
+        .write(true)
+        .open(folder.join("Shared.slang"))
+        .unwrap();
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_mins(1);
+    imported.set_modified(long_ago).unwrap();
+}
+
 #[test]
 fn a_shader_is_built_again_when_a_file_it_imports_changes() {
     let folder = tempfile::tempdir().unwrap();
@@ -131,12 +141,7 @@ fn a_shader_that_was_written_just_now_is_built_only_once() {
         return;
     };
     write_shader(folder.path(), "public uint Shared(uint A) { return A; }");
-    let imported = std::fs::File::options()
-        .write(true)
-        .open(folder.path().join("Shared.slang"))
-        .unwrap();
-    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_mins(1);
-    imported.set_modified(long_ago).unwrap();
+    age_import(folder.path());
     let times_of_builds = || {
         let files = std::fs::read_dir(folder.path().join("cache")).unwrap();
         files
@@ -147,4 +152,28 @@ fn a_shader_that_was_written_just_now_is_built_only_once() {
     let first = times_of_builds();
     compiler.build(&"Small".into()).unwrap();
     assert_eq!(first, times_of_builds());
+}
+
+#[test]
+fn surface_code_is_built_with_the_shaders_of_its_own_engine() {
+    let folder = tempfile::tempdir().unwrap();
+    let engines = [("old", "+"), ("new", "*")].map(|(name, operator)| {
+        let shaders = folder.path().join(name);
+        std::fs::create_dir(&shaders).unwrap();
+        let shared = format!("public uint Shared(uint A) {{ return A {operator} 7u; }}");
+        write_shader(&shaders, &shared);
+        age_import(&shaders);
+        shaders
+    });
+    let code = std::fs::read_to_string(engines[0].join("Small.slang")).unwrap();
+    let mut built = Vec::new();
+    for shaders in &engines {
+        let Some(mut compiler) = compiler_for(shaders) else {
+            return;
+        };
+        compiler.cache_folder = folder.path().join("cache");
+        let name = compiler.write_code("game://River.slang", &code).unwrap();
+        built.push(compiler.build(&name).unwrap().spirv);
+    }
+    assert!(built[0] != built[1]);
 }
