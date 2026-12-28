@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <format>
 #include <optional>
 #include <span>
@@ -225,9 +226,12 @@ f32 LowestAnkleHeightM(const EvaluationWorkItem& Item) noexcept {
 
 FootLockParams FootLockParamsOf(const CachedHumanoidJoints& Joints) noexcept {
     constexpr f32 ContactMarginM = 0.035f;
+    constexpr f32 SwingSoleHeightM = 0.04f;
+    const f32 StandingJointHeightM = Joints.LeftToes >= 0 ? Joints.BallHeightM : Joints.AnkleHeightM;
     return FootLockParams{
         .BallContactHeightM = Joints.BallHeightM + ContactMarginM,
         .ContactHeightM = Joints.AnkleHeightM + ContactMarginM,
+        .SwingClearanceM = std::max(FootLockParams{}.SwingClearanceM, StandingJointHeightM + SwingSoleHeightM),
     };
 }
 

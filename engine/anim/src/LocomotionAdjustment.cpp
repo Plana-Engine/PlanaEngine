@@ -273,7 +273,7 @@ void AdvanceSettlingStep(
     if (Foot.SettleProgress <= 0.0f) {
         const f32 DistanceM = glm::length(PlanarOffset(Foot.LockWorld, Animated.World));
         Foot.SettleDurationSec = Settings.SettleBaseSec + (Settings.SettleSecPerM * DistanceM);
-        Foot.SettleHeightM = Settings.SwingClearanceM;
+        Foot.SettleHeightM = Settings.SettleLiftM;
     }
     Foot.SettleProgress = std::min(1.0f, Foot.SettleProgress + (Frame.DeltaSec / Foot.SettleDurationSec));
     const core::Vec3 PreviousOffsetM = Foot.ReleaseOffsetM;
