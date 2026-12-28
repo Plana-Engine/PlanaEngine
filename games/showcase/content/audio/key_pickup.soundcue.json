@@ -1,0 +1,5 @@
+{
+  "SchemaVersion": 1,
+  "MaxDistanceM": 8.0,
+  "Sounds": ["game://audio/key_pickup.wav"]
+}

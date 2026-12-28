@@ -22,7 +22,7 @@ pub(crate) struct EarFilter {
     pub taps: [f32; TAPS],
 }
 
-/// Head-related filters measured around a head: scripts/content/generate_headphone_filters.py makes the file.
+/// Head-related filters measured around a head; LICENSE.txt beside the file says how they were made.
 pub struct HeadphoneFilters {
     elevation_count: usize,
     azimuth_count: usize,

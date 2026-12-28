@@ -23,3 +23,8 @@ fn a_replay_of_the_water_is_the_same_at_every_frame_rate() {
 fn a_replay_of_the_weather_is_the_same_at_every_frame_rate() {
     check("weather");
 }
+
+#[test]
+fn a_replay_of_the_escape_is_the_same_at_every_frame_rate() {
+    check("escape");
+}

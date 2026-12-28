@@ -24,7 +24,7 @@ def judge(before, after, instances=1):
 
 class BenchmarkTests(unittest.TestCase):
     def test_each_measurement_gets_the_answers_around_its_own_commands(self):
-        for name in ("pbr", "toon", "horror"):
+        for name in ("pbr", "toon", "escape"):
             for bench in benchmark.benchmarks_of(name, 7):
                 requests = benchmark.requests_of(bench)
                 results = benchmark.results_of(bench, requests)

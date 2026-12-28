@@ -1,0 +1,378 @@
+{
+  "SchemaVersion": 1,
+  "Scene": "game://scenes/ai.scene.json",
+  "Title": "소리를 들려주고 눈에 띈 뒤 옷장에 숨어 따돌리고 길 막기",
+  "FailIf": [
+    {
+      "Tool": "engine_state",
+      "Equals": "Caught",
+      "Path": "/GameState",
+      "Params": {
+        "Part": "game"
+      }
+    }
+  ],
+  "Goal": [
+    {
+      "Tool": "world_query",
+      "Equals": true,
+      "Path": "/Resources/Goals/AllReached",
+      "Params": {
+        "IncludeResources": true,
+        "Limit": 0
+      }
+    }
+  ],
+  "Steps": [
+    {
+      "Do": "Step",
+      "DurationSec": 0.1
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [2, 0, 7.2],
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": ["KeyW"]
+      }
+    },
+    {
+      "Do": "WaitUntil",
+      "MaxSec": 30,
+      "Check": {
+        "Tool": "world_query",
+        "AtMost": -1,
+        "Path": "/Entities/0/Components/Transform/Position/2",
+        "Params": {
+          "Name": "Chaser"
+        }
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.25
+    },
+    {
+      "Do": "LookAt",
+      "Position": [2, 1.1, 6]
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05,
+      "Input": {
+        "Actions": ["interact"]
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 1.0
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [3, 0, 4],
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": ["KeyW"]
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [2, 0, 3],
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "Do": "WaitUntil",
+      "MaxSec": 10,
+      "Check": {
+        "Tool": "world_query",
+        "Equals": "chase",
+        "Path": "/Entities/0/Components/BehaviorRuntime/State",
+        "Params": {
+          "Name": "ChaserController"
+        }
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-2.2, 0, 3.6],
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "Do": "WaitUntil",
+      "MaxSec": 10,
+      "Check": {
+        "Tool": "world_query",
+        "AtLeast": 0.4,
+        "Path": "/Entities/0/Components/Transform/Position/2",
+        "Params": {
+          "Name": "Chaser"
+        }
+      }
+    },
+    {
+      "Do": "WaitUntil",
+      "MaxSec": 10,
+      "Check": {
+        "Tool": "world_query",
+        "AtMost": 1,
+        "Path": "/Entities/0/Components/Transform/Position/0",
+        "Params": {
+          "Name": "Chaser"
+        }
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-4, 0, 1.5],
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [-4, 0, -1.8],
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "Do": "WaitUntil",
+      "MaxSec": 10,
+      "Check": {
+        "Tool": "world_query",
+        "AtMost": -3,
+        "Path": "/Entities/0/Components/Transform/Position/0",
+        "Params": {
+          "Name": "Chaser"
+        }
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [6, 0, -2.4],
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [6, 0, -4.5],
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [5.2, 0, -4.5],
+      "WithinM": 0.2,
+      "Input": {
+        "Keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.25
+    },
+    {
+      "Do": "LookAt",
+      "Position": [4.1, 1.1, -4.5]
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05,
+      "Input": {
+        "Actions": ["interact"]
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 1.0
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [3.7, 0, -4.5],
+      "WithinM": 0.15,
+      "Input": {
+        "Keys": ["KeyW"]
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.25
+    },
+    {
+      "Do": "LookAt",
+      "Position": [4.7, 1.1, -5.0]
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05,
+      "Input": {
+        "Actions": ["interact"]
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 1.0
+    },
+    {
+      "Do": "WaitUntil",
+      "MaxSec": 20,
+      "Check": {
+        "Tool": "world_query",
+        "Equals": "search",
+        "Path": "/Entities/0/Components/BehaviorRuntime/State",
+        "Params": {
+          "Name": "ChaserController"
+        }
+      }
+    },
+    {
+      "Do": "WaitUntil",
+      "MaxSec": 40,
+      "Check": {
+        "Tool": "world_query",
+        "Equals": "patrol",
+        "Path": "/Entities/0/Components/BehaviorRuntime/State",
+        "Params": {
+          "Name": "ChaserController"
+        }
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.25
+    },
+    {
+      "Do": "LookAt",
+      "Position": [4.1, 1.1, -4.5]
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05,
+      "Input": {
+        "Actions": ["interact"]
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 1.0
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [6, 0, -4.5],
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": ["KeyW"]
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [6, 0, -2.4],
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": ["KeyW"]
+      }
+    },
+    {
+      "Do": "WaitUntil",
+      "MaxSec": 30,
+      "Check": {
+        "Tool": "world_query",
+        "AtMost": -3,
+        "Path": "/Entities/0/Components/Transform/Position/0",
+        "Params": {
+          "Name": "Chaser"
+        }
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [4, 0, -1.2],
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": ["KeyW"]
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [4, 0, 1.4],
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": ["KeyW"]
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "MaxSec": 15,
+      "Position": [5.7, 0, 1.5],
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": ["KeyW"]
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.25
+    },
+    {
+      "Do": "LookAt",
+      "Position": [5.8, 0.8, 0.35]
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05,
+      "Input": {
+        "Actions": ["interact"]
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 1.5
+    }
+  ]
+}

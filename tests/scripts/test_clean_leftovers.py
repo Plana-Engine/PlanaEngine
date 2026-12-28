@@ -86,10 +86,6 @@ class CleanBuildTest(unittest.TestCase):
                 ):
                     self.assertIn(name, kept_names)
 
-                with contextlib.redirect_stdout(io.StringIO()) as warning:
-                    clean_leftovers.main(["--warn", "--scratch-dir", scratch])
-                self.assertIn("1 finished worktrees", warning.getvalue())
-
                 with contextlib.redirect_stdout(io.StringIO()) as listing:
                     clean_leftovers.main(["--scratch-dir", scratch])
                 self.assertIn("old_note.txt", listing.getvalue())

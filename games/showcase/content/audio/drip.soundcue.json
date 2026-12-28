@@ -1,0 +1,7 @@
+{
+  "SchemaVersion": 1,
+  "Category": "Ambience",
+  "MaxDistanceM": 12.0,
+  "Sounds": ["game://audio/drip.wav"],
+  "VolumeVariationDb": 4.0
+}

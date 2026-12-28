@@ -1,0 +1,442 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "shelf",
+  "Entities": [
+    {
+      "Name": "Shelf",
+      "Components": {
+        "Transform": {},
+        "Collider": {
+          "HalfExtentsM": [0.6, 1.0, 0.2],
+          "LocalOffsetM": [0.0, 1.0, 0.0],
+          "Surface": "Wood"
+        }
+      }
+    },
+    {
+      "Name": "Post",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.4, 2.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [-0.58, 1.0, 0.0],
+          "Scale": [0.05, 2.0, 0.4]
+        }
+      }
+    },
+    {
+      "Name": "Post_2",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [0.4, 2.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.58, 1.0, 0.0],
+          "Scale": [0.05, 2.0, 0.4]
+        }
+      }
+    },
+    {
+      "Name": "Board",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [1.12, 0.4]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.0, 0.15, 0.0],
+          "Scale": [1.12, 0.035, 0.4]
+        }
+      }
+    },
+    {
+      "Name": "Board_2",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [1.12, 0.4]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.0, 0.65, 0.0],
+          "Scale": [1.12, 0.035, 0.4]
+        }
+      }
+    },
+    {
+      "Name": "Board_3",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [1.12, 0.4]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.0, 1.15, 0.0],
+          "Scale": [1.12, 0.035, 0.4]
+        }
+      }
+    },
+    {
+      "Name": "Board_4",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [1.12, 0.4]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.0, 1.65, 0.0],
+          "Scale": [1.12, 0.035, 0.4]
+        }
+      }
+    },
+    {
+      "Name": "Box",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.5, 0.34, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [-0.4188, 0.2503, 0.0],
+          "Scale": [0.1625, 0.1606, 0.2475]
+        }
+      }
+    },
+    {
+      "Name": "Box_2",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.55, 0.42, 0.28, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [-0.2467, 0.2949, 0.0],
+          "Scale": [0.1236, 0.2499, 0.2347]
+        }
+      }
+    },
+    {
+      "Name": "Box_3",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.55, 0.42, 0.28, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [-0.0344, 0.2677, 0.0],
+          "Scale": [0.2166, 0.1953, 0.2207]
+        }
+      }
+    },
+    {
+      "Name": "Box_4",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.1, 0.2, 0.19, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.2649, 0.2426, 0.0],
+          "Scale": [0.2897, 0.1451, 0.2769]
+        }
+      }
+    },
+    {
+      "Name": "Box_5",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.1, 0.2, 0.19, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [-0.4226, 0.771, 0.0],
+          "Scale": [0.1548, 0.202, 0.2752]
+        }
+      }
+    },
+    {
+      "Name": "Box_6",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.5, 0.34, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [-0.202, 0.8072, 0.0],
+          "Scale": [0.2291, 0.2743, 0.2607]
+        }
+      }
+    },
+    {
+      "Name": "Box_7",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.75, 0.55, 0.1, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.0425, 0.8345, 0.0],
+          "Scale": [0.1704, 0.3289, 0.2981]
+        }
+      }
+    },
+    {
+      "Name": "Box_8",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.1, 0.2, 0.19, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.2924, 0.7692, 0.0],
+          "Scale": [0.1213, 0.1984, 0.2846]
+        }
+      }
+    },
+    {
+      "Name": "Box_9",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.6, 0.08, 0.05, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [-0.3942, 1.2814, 0.0],
+          "Scale": [0.2115, 0.2228, 0.2719]
+        }
+      }
+    },
+    {
+      "Name": "Box_10",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.55, 0.42, 0.28, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [-0.1424, 1.266, 0.0],
+          "Scale": [0.162, 0.1919, 0.2957]
+        }
+      }
+    },
+    {
+      "Name": "Box_11",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.6, 0.08, 0.05, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.0796, 1.268, 0.0],
+          "Scale": [0.2327, 0.1961, 0.2642]
+        }
+      }
+    },
+    {
+      "Name": "Box_12",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.62, 0.5, 0.34, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.3591, 1.3074, 0.0],
+          "Scale": [0.1461, 0.2748, 0.208]
+        }
+      }
+    },
+    {
+      "Name": "Box_13",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.75, 0.55, 0.1, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [-0.4003, 1.7584, 0.0],
+          "Scale": [0.1994, 0.1767, 0.2523]
+        }
+      }
+    },
+    {
+      "Name": "Box_14",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.55, 0.42, 0.28, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [-0.1383, 1.8304, 0.0],
+          "Scale": [0.2205, 0.3209, 0.2121]
+        }
+      }
+    },
+    {
+      "Name": "Box_15",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.55, 0.42, 0.28, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.1478, 1.7982, 0.0],
+          "Scale": [0.1699, 0.2564, 0.3035]
+        }
+      }
+    },
+    {
+      "Name": "Box_16",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Shelf"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.55, 0.42, 0.28, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.3619, 1.7859, 0.0],
+          "Scale": [0.152, 0.2318, 0.2051]
+        }
+      }
+    }
+  ]
+}
