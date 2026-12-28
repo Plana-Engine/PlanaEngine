@@ -73,8 +73,8 @@ pub struct FieldFlags {
 pub trait FieldValue: Sized {
     const KIND: FieldKind;
     const ELEMENT_KIND: FieldKind = FieldKind::I32;
-    /// How an `Option` of it writes `None`: as an empty text, which is no value of this type, or as null.
-    const NONE_IS_EMPTY_TEXT: bool = false;
+    /// How an `Option` of it writes `None`: as this text, which is no value of this type, or as null.
+    const NONE_TEXT: Option<&str> = None;
     fn to_json(&self, filter: FieldFilter) -> Json;
     /// `filter` says which fields of a value inside this one may be named.
     fn from_json(value: &Json, filter: FieldFilter) -> Result<Self>;
@@ -604,7 +604,7 @@ impl FieldValue for String {
 
 impl FieldValue for StringId {
     const KIND: FieldKind = FieldKind::StringId;
-    const NONE_IS_EMPTY_TEXT: bool = true;
+    const NONE_TEXT: Option<&str> = Some("");
     fn to_json(&self, _: FieldFilter) -> Json {
         Json::from(self.text())
     }
@@ -796,24 +796,25 @@ impl<T: FieldValue + Default> FieldValue for Option<T> {
     fn to_json(&self, filter: FieldFilter) -> Json {
         match self {
             Some(value) => value.to_json(filter),
-            None if T::NONE_IS_EMPTY_TEXT => Json::from(""),
-            None => Json::Null,
+            None => T::NONE_TEXT.map_or(Json::Null, Json::from),
         }
     }
     fn from_json(value: &Json, filter: FieldFilter) -> Result<Self> {
-        if value.is_null() || (T::NONE_IS_EMPTY_TEXT && value.as_str() == Some("")) {
+        if value.is_null() || (T::NONE_TEXT.is_some() && value.as_str() == T::NONE_TEXT) {
             Ok(None)
         } else {
             T::from_json(value, filter).map(Some)
         }
     }
     fn schema() -> Json {
-        if T::NONE_IS_EMPTY_TEXT {
+        if T::NONE_TEXT.is_some() {
             return T::schema();
         }
         json_object! { "anyOf": vec![T::schema(), json_object! { "type": "null" }] }
     }
     fn value_when_set() -> Option<Json> {
-        (!T::NONE_IS_EMPTY_TEXT).then(|| T::default().to_json(FieldFilter::Saved))
+        T::NONE_TEXT
+            .is_none()
+            .then(|| T::default().to_json(FieldFilter::Saved))
     }
 }

@@ -78,7 +78,7 @@ fn mark_unsaved(cx: &EditorContext, row: &mut FieldRow) {
 
 pub(crate) fn component_of(world: &World, entity: EntityId, name: &'static str) -> FieldOwner {
     FieldOwner::Component {
-        entity: world.entities().uuid(entity).unwrap_or_default(),
+        entity: world.entities().expect_uuid(entity),
         name,
     }
 }

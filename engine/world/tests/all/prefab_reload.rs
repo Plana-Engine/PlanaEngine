@@ -88,7 +88,7 @@ fn only_what_the_file_changed_is_patched_in_every_instance() {
         assert_eq!(world.expect::<Name>(new_shade).name, "Glass");
         assert!(world.expect::<Mesh>(new_shade).cast_shadows);
         assert_eq!(
-            world.expect::<ChildOf>(new_switch).parent.id,
+            world.expect::<ChildOf>(new_switch).parent.unwrap().id,
             id_of(world, root)
         );
     }

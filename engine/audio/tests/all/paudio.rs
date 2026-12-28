@@ -37,7 +37,7 @@ static COOKED: LazyLock<Vec<u8>> = LazyLock::new(|| {
         channels: 2,
         samples: SOURCE.as_flattened().to_vec(),
     };
-    let cooked = cook_audio_data(&audio, Uuid::default(), DEFAULT_BITRATE_KBPS).unwrap();
+    let cooked = cook_audio_data(&audio, Uuid::NIL, DEFAULT_BITRATE_KBPS).unwrap();
     assert_eq!(cooked.total_frames, FRAMES as u64);
     cooked.cooked.bytes
 });
@@ -157,7 +157,7 @@ fn damage(change: impl FnOnce(&mut AudioHeader, &mut u32)) -> Vec<u8> {
             payload: container.payload(packets).unwrap(),
         },
     ];
-    plana_asset::format::serialize_container(AssetKind::Audio, Uuid::default(), &chunks)
+    plana_asset::format::serialize_container(AssetKind::Audio, Uuid::NIL, &chunks)
         .unwrap()
         .bytes
 }

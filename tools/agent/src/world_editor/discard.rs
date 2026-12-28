@@ -92,7 +92,7 @@ impl WorldEditor<'_> {
             let entity = world.entities().find_by_uuid(uuid);
             if let Some(entity) = entity.filter(|_| edited.is_spawned()) {
                 for member in world.with_descendants(&[entity]) {
-                    let member = world.entities().uuid(member).unwrap_or_default();
+                    let member = world.entities().expect_uuid(member);
                     add(&mut discarded, member);
                 }
                 for part in world.prefab_instance_members(entity) {
@@ -102,12 +102,13 @@ impl WorldEditor<'_> {
             let Some(in_file) = saved.entities().find_by_uuid(uuid) else {
                 continue;
             };
-            if let Some(child_of) = saved.get::<ChildOf>(in_file) {
-                add_if_despawned(&mut discarded, child_of.parent.id);
+            let child_of = saved.get::<ChildOf>(in_file);
+            if let Some(parent) = child_of.and_then(|child_of| child_of.parent) {
+                add_if_despawned(&mut discarded, parent.id);
             }
             if edited.is_despawned() || edited.replaces_file_entry {
                 for member in saved.with_descendants(&[in_file]) {
-                    let member = saved.entities().uuid(member).unwrap_or_default();
+                    let member = saved.entities().expect_uuid(member);
                     add_if_despawned(&mut discarded, member);
                 }
             }
@@ -119,7 +120,7 @@ impl WorldEditor<'_> {
     fn place_new_instances(&self, saved: &mut World, discarded: &[Uuid]) -> Result<()> {
         let world = self.world();
         for (root, instance) in &world.query::<(EntityId, &Prefab)>() {
-            let uuid = world.entities().uuid(root).unwrap_or_default();
+            let uuid = world.entities().expect_uuid(root);
             let is_spawned = self.scene_edits().find(uuid);
             let is_new = is_spawned.is_some_and(EntityEdits::is_spawned)
                 && saved.entities().find_by_uuid(uuid).is_none();

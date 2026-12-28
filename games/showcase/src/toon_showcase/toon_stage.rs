@@ -106,7 +106,7 @@ pub struct ToonStage {
     #[field(transient)]
     pub placed: bool,
     #[field(transient)]
-    pub filmed: EntityRef,
+    pub filmed: Option<EntityRef>,
     #[field(default = 1.0, transient)]
     pub view_scale: f32,
     #[field(transient)]
@@ -318,7 +318,7 @@ impl ToonStage {
         } else {
             1.0
         };
-        self.filmed = entities.make_ref(character);
+        self.filmed = entities.find_ref(character);
     }
 }
 

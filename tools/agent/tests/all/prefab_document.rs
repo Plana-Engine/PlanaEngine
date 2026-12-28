@@ -43,7 +43,7 @@ fn a_prefab_opens_by_itself_on_a_stage_that_a_save_leaves_out() {
     let handle = json!({ "Name": "Handle", "Components": at_height(2.0) });
     let handle = yard.make("entity_spawn", handle);
     let parent = yard.world().expect::<ChildOf>(yard.entity(&handle)).parent;
-    assert_eq!(parent.id, uuid(LAMP_ROOT));
+    assert_eq!(parent.unwrap().id, uuid(LAMP_ROOT));
 
     yard.save();
     assert_eq!(count(&yard.read(LAMP)["Entities"]), 3);

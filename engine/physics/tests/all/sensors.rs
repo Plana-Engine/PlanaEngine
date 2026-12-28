@@ -39,7 +39,7 @@ fn watch(stage: &mut Stage, sensor: EntityId, ticks: usize) -> Events {
 
 fn inside_of(stage: &Stage, sensor: EntityId) -> Vec<EntityId> {
     let inside = &stage.world.expect::<SensorRuntime>(sensor).inside;
-    inside.iter().map(|other| other.entity).collect()
+    inside.iter().filter_map(|other| other.entity).collect()
 }
 
 fn teleport(stage: &mut Stage, entity: EntityId, at: [f64; 3]) {

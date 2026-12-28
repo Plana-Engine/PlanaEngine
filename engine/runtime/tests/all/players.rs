@@ -78,7 +78,7 @@ fn a_person_who_comes_back_steers_the_same_entity_again() {
     let joined = join_player(&mut world, BEN, None);
     let hero = world.spawn("Hero");
     let controlled = world.entities().make_ref(hero);
-    world.get_mut::<Player>(joined).unwrap().controlled = controlled;
+    world.get_mut::<Player>(joined).unwrap().controlled = Some(controlled);
 
     disconnect_player(&mut world, BEN);
     assert!(!player(&world, joined).connected);

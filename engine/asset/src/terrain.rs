@@ -17,7 +17,8 @@ pub const LAYER_COUNT: usize = MAX_MATERIAL_LAYERS;
 #[derive(Clone, Debug, Default)]
 pub struct Terrain {
     pub logical_path: String,
-    pub content_hash: Uuid,
+    /// `None` for one that was not read from a cooked file.
+    pub content_hash: Option<Uuid>,
     pub header: TerrainHeader,
     /// From `header.lowest_m` at 0 to `header.highest_m` at 65535.
     pub heights: Vec<u16>,
@@ -84,7 +85,7 @@ impl Terrain {
         let sample_count = u64::from(header.sample_count_x) * u64::from(header.sample_count_z);
         let terrain = Self {
             logical_path: logical_path.to_owned(),
-            content_hash: container.content_hash(),
+            content_hash: Some(container.content_hash()),
             header,
             heights: container.array(chunk::TERRAIN_HEIGHTS, sample_count)?,
             layer_weights_rgba8: container.array(chunk::TERRAIN_LAYERS, sample_count)?,

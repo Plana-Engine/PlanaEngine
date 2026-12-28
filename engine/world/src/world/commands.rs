@@ -110,10 +110,7 @@ impl<'w, W> Commands<'w, W> {
     }
 
     pub fn despawn(&self, target: impl Into<Target>) {
-        self.queue
-            .borrow_mut()
-            .despawns
-            .push(checked(target.into()));
+        self.queue.borrow_mut().despawns.push(target.into());
     }
 
     pub fn insert<T: Component<Key = Open> + GameReadable, Place>(
@@ -142,25 +139,13 @@ impl<'w, W> Commands<'w, W> {
         apply: impl FnOnce(&mut World, EntityId) + 'static,
     ) {
         let edit = Edit {
-            target: checked(target),
+            target,
             component: T::NAME,
             adds,
             apply: Box::new(apply),
         };
         self.queue.borrow_mut().edits.push(edit);
     }
-}
-
-fn checked(target: Target) -> Target {
-    if let Target::Id(entity) = target
-        && !entity.is_valid()
-    {
-        log::error!(
-            "Commands: despawn/insert/remove got an entity id that names none and does nothing. \
-                 Entities::resolve finds no entity for a prefab spawned in this tick: pass the EntityRef itself"
-        );
-    }
-    target
 }
 
 impl World {
@@ -255,7 +240,7 @@ impl World {
                     .into_iter()
                     .for_each(|edit| (edit.apply)(self, entity)),
                 Err(errors) => {
-                    let uuid = self.entities.uuid(entity).unwrap_or_default();
+                    let uuid = self.entities.expect_uuid(entity);
                     log::error!(
                         "Component edits on entity {uuid} refused, nothing changed: {errors}"
                     );

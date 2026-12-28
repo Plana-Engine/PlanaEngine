@@ -11,7 +11,7 @@ use plana_core::reflect::Reflect as _;
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_world::components::ChildOf;
-use plana_world::entity::EntityRef;
+use plana_world::entity::{EntityId, EntityRef};
 use plana_world::scene::{SCHEMA_VERSION, hot_reload_scene, load_scene};
 use plana_world::world::World;
 
@@ -45,10 +45,9 @@ fn merge_scenes(open: &[Rc<ScreenFile>]) -> Json {
     scene
 }
 
-fn find_entity(ui: &World, entry: &Json) -> EntityRef {
-    let uuid = Uuid::parse(entry.str_or("Uuid", ""));
-    let entity = uuid.and_then(|uuid| ui.entities().find_by_uuid(uuid));
-    entity.map_or_else(EntityRef::default, |entity| ui.entities().make_ref(entity))
+fn find_entity(ui: &World, entry: &Json) -> Option<EntityId> {
+    ui.entities()
+        .find_by_uuid(Uuid::parse(entry.str_or("Uuid", ""))?)
 }
 
 fn make_layer(ui: &World, screen: &ScreenFile) -> UiScreenLayer {
@@ -58,13 +57,19 @@ fn make_layer(ui: &World, screen: &ScreenFile) -> UiScreenLayer {
         path: screen.path.clone(),
         input_mode: screen.input_mode,
         cancel_action: screen.cancel_action,
-        roots: roots.map(|root| find_entity(ui, root)).collect(),
-        saved_focus: EntityRef::default(),
+        roots: roots
+            .filter_map(|root| ui.entities().find_ref(find_entity(ui, root)?))
+            .collect(),
+        saved_focus: None,
     }
 }
 
 /// A screen that gets covered keeps its focus, and gets it back once it is on top again.
-fn move_focus_to_top(before: &[UiScreenLayer], after: &mut [UiScreenLayer], focus: &mut EntityRef) {
+fn move_focus_to_top(
+    before: &[UiScreenLayer],
+    after: &mut [UiScreenLayer],
+    focus: &mut Option<EntityRef>,
+) {
     for layer in after.iter_mut() {
         if let Some(kept) = before.iter().find(|kept| kept.path == layer.path) {
             layer.saved_focus = kept.saved_focus;
@@ -77,9 +82,7 @@ fn move_focus_to_top(before: &[UiScreenLayer], after: &mut [UiScreenLayer], focu
     if let Some(covered) = after.iter_mut().find(|layer| Some(&layer.path) == old_top) {
         covered.saved_focus = *focus;
     }
-    *focus = after
-        .last()
-        .map_or_else(EntityRef::default, |top| top.saved_focus);
+    *focus = after.last().and_then(|top| top.saved_focus);
 }
 
 impl Screens {
@@ -114,7 +117,7 @@ impl Screens {
 
         let mut layers: Vec<_> = next.iter().map(|screen| make_layer(ui, screen)).collect();
         let entries = scene["Entities"].elements().iter().enumerate();
-        let order = entries.map(|(place, entry)| (find_entity(ui, entry).entity, place));
+        let order = entries.filter_map(|(place, entry)| Some((find_entity(ui, entry)?, place)));
         let order = FileOrder(order.collect());
         if let Some(focus) = ui.resource::<InputFocus>() {
             let mut focused = focus.focused;

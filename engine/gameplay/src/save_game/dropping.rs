@@ -4,7 +4,6 @@ use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, TypeInfo};
 use plana_core::string_id::StringId;
-use plana_world::entity::EntityId;
 use plana_world::pool::AnyPool;
 use plana_world::world::World;
 
@@ -44,8 +43,7 @@ pub(super) fn drop_unknown(root: &mut Json, world: &World) -> Vec<String> {
                     let pool = world
                         .pool_by_name(name)
                         .ok_or_else(|| Error::new(ErrorCode::NotFound, name))?;
-                    pool.patched(EntityId::default(), fields, FieldFilter::All)
-                        .map(|_| ())
+                    pool.patched(None, fields, FieldFilter::All).map(|_| ())
                 },
             );
         }

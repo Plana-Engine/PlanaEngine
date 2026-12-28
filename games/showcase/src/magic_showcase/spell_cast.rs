@@ -27,9 +27,9 @@ pub struct SpellCaster {
     pub cast: PrefabPath,
     pub bolt: PrefabPath,
     pub impact: PrefabPath,
-    pub target: EntityRef,
+    pub target: Option<EntityRef>,
     /// Character whose hands follow the cast through its HandIk
-    pub body: EntityRef,
+    pub body: Option<EntityRef>,
     pub first_cast_sec: f32,
     /// From the start of the cast until the bolt leaves
     #[field(default = 1.0)]

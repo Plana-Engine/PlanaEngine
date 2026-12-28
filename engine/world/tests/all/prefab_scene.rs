@@ -95,7 +95,7 @@ fn loading_brings_in_each_instance_and_saving_writes_only_its_root() {
     assert!(content.world.has::<Mesh>(root));
     let of_first = barrel(&mut content, FIRST).unwrap();
     assert_eq!(
-        content.world.expect::<ChildOf>(of_first).parent.id,
+        content.world.expect::<ChildOf>(of_first).parent.unwrap().id,
         uuid(FIRST)
     );
 
@@ -207,7 +207,7 @@ fn a_scene_sets_the_links_of_an_instance_root_and_nothing_else() {
             .world
             .expect::<DepthOfField>(content.find(FIRST).unwrap());
         assert_eq!(
-            (lens.focus_target.id, lens.aperture_f_stop),
+            (lens.focus_target.unwrap().id, lens.aperture_f_stop),
             (uuid(TARGET), 4.0)
         );
     };
@@ -245,10 +245,10 @@ fn instance_edits_a_scene_cannot_hold_are_taken_out_and_made_again() {
     let world = &mut content.world;
     let mut edits = SceneEditSet::default();
     let lens = world.get_mut::<DepthOfField>(watcher).unwrap();
-    lens.focus_target = EntityRef {
+    lens.focus_target = Some(EntityRef {
         id: uuid(TARGET),
         ..EntityRef::default()
-    };
+    });
     lens.aperture_f_stop = 8.0;
     edits.record_fields(
         world,
@@ -335,7 +335,7 @@ fn hot_reload_puts_back_the_prefabs_own_link_when_the_scene_drops_it() {
         .aperture_f_stop = 9.0;
     hot_reload_scene(&mut content.world, &unlinked, Some(&linked)).unwrap();
     let lens = content.world.expect::<DepthOfField>(watcher);
-    assert!(!lens.focus_target.is_set() && lens.aperture_f_stop == 9.0);
+    assert!(lens.focus_target.is_none() && lens.aperture_f_stop == 9.0);
 }
 
 #[test]

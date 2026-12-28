@@ -61,7 +61,12 @@ impl Watch {
     }
 
     fn steer(&mut self, controlled: EntityRef) {
-        (self.scene.world).insert(self.controller, AiController { controlled });
+        (self.scene.world).insert(
+            self.controller,
+            AiController {
+                controlled: Some(controlled),
+            },
+        );
     }
 
     fn move_target(&mut self, z: f64) {

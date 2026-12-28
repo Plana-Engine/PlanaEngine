@@ -17,7 +17,8 @@ pub struct Mip {
 #[derive(Clone, Debug)]
 pub struct Texture {
     pub logical_path: String,
-    pub content_hash: Uuid,
+    /// `None` for one that was not read from a cooked file.
+    pub content_hash: Option<Uuid>,
     pub header: TextureHeader,
     pub mips: Vec<Mip>,
 }
@@ -65,7 +66,7 @@ impl Texture {
         }
         Ok(Self {
             logical_path: logical_path.to_owned(),
-            content_hash: container.content_hash(),
+            content_hash: Some(container.content_hash()),
             header,
             mips,
         })

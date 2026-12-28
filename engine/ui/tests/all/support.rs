@@ -147,7 +147,12 @@ impl TestUi {
     }
     pub fn move_into(&mut self, entity: EntityId, parent: EntityId) {
         let parent = self.world().entities().make_ref(parent);
-        self.world().insert(entity, ChildOf { parent });
+        self.world().insert(
+            entity,
+            ChildOf {
+                parent: Some(parent),
+            },
+        );
     }
     /// Changes these fields.
     #[track_caller]

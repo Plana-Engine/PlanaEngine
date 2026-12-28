@@ -15,7 +15,7 @@ impl WorldEditor<'_> {
         }
         let world = self.world();
         let name_of = |other| match world.name_of(other) {
-            "" => world.entities().uuid(other).unwrap_or_default().to_string(),
+            "" => world.entities().expect_uuid(other).to_string(),
             name => name.to_owned(),
         };
         let placement = check_placement(world, runtime.assets(), entity);

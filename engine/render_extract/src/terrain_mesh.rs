@@ -9,7 +9,6 @@ use plana_asset::mesh::Mesh;
 use plana_asset::terrain::{TILE_CELLS, Terrain};
 use plana_asset::texture::{Mip, Texture};
 use plana_core::math::Vec3;
-use plana_core::uuid::Uuid;
 use plana_physics::terrain::TerrainLayer;
 
 const TILE_CORNERS: u32 = TILE_CELLS + 1;
@@ -238,7 +237,7 @@ pub fn make_weights_texture(terrain: &Terrain) -> Texture {
     }
     Texture {
         logical_path: String::new(),
-        content_hash: Uuid::default(),
+        content_hash: None,
         header: TextureHeader {
             width: terrain.header.sample_count_x,
             height: terrain.header.sample_count_z,

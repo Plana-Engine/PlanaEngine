@@ -252,7 +252,7 @@ fn a_players_character_stops_when_the_state_that_moved_it_ends() {
     session.world.insert(
         player,
         Player {
-            controlled,
+            controlled: Some(controlled),
             ..Player::default()
         },
     );

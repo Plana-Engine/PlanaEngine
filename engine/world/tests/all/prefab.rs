@@ -281,7 +281,10 @@ fn a_spawn_command_brings_the_whole_instance_in() {
     assert_eq!(world.expect::<Projection>(entity).near_plane_m, 0.5);
     assert_eq!(world.expect::<Tag>(entity).tag, "Spawned");
     let barrel = world.find_by_name("Barrel").unwrap();
-    assert!(world.expect::<ChildOf>(barrel).parent.id == root.id && !world.has::<Prefab>(barrel));
+    assert!(
+        world.expect::<ChildOf>(barrel).parent.unwrap().id == root.id
+            && !world.has::<Prefab>(barrel)
+    );
     let sight = world
         .expect::<GlobalTransform>(world.find_by_name("Sight").unwrap())
         .position;
@@ -388,7 +391,7 @@ fn a_spawn_with_a_parent_attaches_the_root_or_spawns_nothing() {
     let under = |parent: EntityRef, options: SpawnOptions| PendingSpawn {
         options: {
             let mut options = options;
-            options.parent = parent;
+            options.parent = Some(parent);
             options
         },
         ..pending(ROOT)
@@ -418,7 +421,10 @@ fn a_spawn_with_a_parent_attaches_the_root_or_spawns_nothing() {
         .spawn_prefab_now(under(link_to(&world, holster), options))
         .unwrap();
     let root = world.entities().find_by_uuid(uuid(ROOT)).unwrap();
-    assert_eq!(world.expect::<ChildOf>(root).parent.id, uuid(OUTSIDE));
+    assert_eq!(
+        world.expect::<ChildOf>(root).parent.unwrap().id,
+        uuid(OUTSIDE)
+    );
     assert_eq!(world.expect::<Transform>(root).position.y, 0.1);
     world.despawn(holster);
     assert_eq!(world.entities().count(), 0);
@@ -493,7 +499,7 @@ fn a_link_inside_an_instance_is_live() {
     let sight = world.find_by_name("Sight").unwrap();
     let barrel = world.find_by_name("Barrel").unwrap();
     assert_eq!(
-        world.expect::<DepthOfField>(sight).focus_target.id,
+        world.expect::<DepthOfField>(sight).focus_target.unwrap().id,
         id_of(&world, barrel)
     );
 }

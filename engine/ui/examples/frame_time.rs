@@ -59,7 +59,12 @@ impl Scene {
         world.patch_components_json(entity, &components, FieldFilter::All)?;
         if let Some(parent) = parent {
             let parent = world.entities().make_ref(parent);
-            world.insert(entity, ChildOf { parent });
+            world.insert(
+                entity,
+                ChildOf {
+                    parent: Some(parent),
+                },
+            );
         }
         Ok(entity)
     }

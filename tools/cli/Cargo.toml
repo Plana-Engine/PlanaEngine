@@ -29,6 +29,7 @@ plana_runtime.workspace = true
 
 [dev-dependencies]
 plana_world.workspace = true
+template_3d = { path = "../../games/template_3d" }
 tempfile.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]

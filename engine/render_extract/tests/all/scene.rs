@@ -60,7 +60,12 @@ fn a_mesh_is_drawn_with_its_material_override_and_a_hidden_parent_hides_it() {
         .insert(shown, visibility(VisibilityMode::Visible));
     for child in [child, shown] {
         let parent = stage.world.entities().make_ref(parent);
-        stage.world.insert(child, ChildOf { parent });
+        stage.world.insert(
+            child,
+            ChildOf {
+                parent: Some(parent),
+            },
+        );
     }
     stage.tick();
 

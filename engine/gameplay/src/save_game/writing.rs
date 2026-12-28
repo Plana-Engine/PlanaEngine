@@ -3,6 +3,7 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
 use plana_core::schema_upgrade::current_schema_version;
+use plana_core::uuid::Uuid;
 use plana_world::NamedEnum;
 use plana_world::entity::EntityId;
 use plana_world::query::With;
@@ -68,7 +69,8 @@ fn write_save(world: &World, scene: &str, scope: SaveScope) -> Result<Json> {
         .iter()
         .filter_map(|player| {
             let controlled = world.entities().resolve(&player.controlled)?;
-            saved.contains(&controlled).then(|| player_to_json(player))
+            let is_saved = saved.contains(&controlled);
+            is_saved.then(|| player_to_json(player, world.entities().expect_uuid(controlled)))
         })
         .collect();
     if !entities.is_empty() {
@@ -98,9 +100,9 @@ fn entity_to_json(world: &World, entity: EntityId, filter: FieldFilter) -> Json 
     entry
 }
 
-fn player_to_json(player: &Player) -> Json {
-    let mut entry = json_object! { "Controlled": player.controlled.id.to_string() };
-    if player.person.is_valid() {
+fn player_to_json(player: &Player, controlled: Uuid) -> Json {
+    let mut entry = json_object! { "Controlled": controlled.to_string() };
+    if player.person.0 != Uuid::NIL {
         entry.set("Person", player.person.to_string());
     }
     if let Some(slot) = player.slot {

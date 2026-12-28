@@ -44,11 +44,11 @@ pub struct Perceivable {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = AiKey, runtime_of = Perception)]
 pub struct PerceptionRuntime {
-    pub seen: EntityRef,
+    pub seen: Option<EntityRef>,
     // Stays where it saw something last.
     pub seen_position: WorldPosition,
     pub heard_level_fraction: f32,
-    pub heard_source: EntityRef,
+    pub heard_source: Option<EntityRef>,
     pub heard_position: WorldPosition,
 }
 
@@ -56,7 +56,7 @@ pub struct PerceptionRuntime {
 #[derive(Clone, Debug, Reflect)]
 pub struct NoiseRequest {
     /// What made it; may be empty
-    pub source: EntityRef,
+    pub source: Option<EntityRef>,
     /// Where it was
     pub position: WorldPosition,
     /// How far away it can be heard
@@ -143,15 +143,13 @@ pub(crate) fn perceive(
             physics: &physics,
         };
         let seen = head.find_seen(&targets);
-        perception.seen =
-            seen.map_or_else(EntityRef::default, |seen| entities.make_ref(seen.entity));
+        perception.seen = seen.and_then(|seen| entities.find_ref(seen.entity));
         if let Some(seen) = seen {
             perception.seen_position = seen.origin;
         }
         let loudest = head.find_loudest(&noises, entities);
         perception.heard_level_fraction = loudest.map_or(0.0, |(level, _)| level);
-        perception.heard_source =
-            loudest.map_or_else(EntityRef::default, |(_, noise)| noise.source);
+        perception.heard_source = loudest.and_then(|(_, noise)| noise.source);
         if let Some((_, noise)) = loudest {
             perception.heard_position = noise.position;
         }

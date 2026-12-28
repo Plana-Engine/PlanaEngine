@@ -143,7 +143,7 @@ fn tower() -> World {
     world.insert(
         lens,
         DepthOfField {
-            focus_target,
+            focus_target: Some(focus_target),
             ..DepthOfField::default()
         },
     );
@@ -182,7 +182,7 @@ fn save_as_prefab_refuses_links_out_of_the_selection() {
     world.insert(
         lens,
         DepthOfField {
-            focus_target,
+            focus_target: Some(focus_target),
             ..DepthOfField::default()
         },
     );
@@ -192,7 +192,8 @@ fn save_as_prefab_refuses_links_out_of_the_selection() {
         ErrorCode::InvalidData,
         "outside the selection",
     );
-    let gone = plana_world::entity::EntityId::default();
+    let gone = world.spawn("Gone");
+    world.despawn(gone);
     fails(
         build_prefab_from_entities(&world, gone),
         ErrorCode::NotFound,

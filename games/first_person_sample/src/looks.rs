@@ -30,7 +30,7 @@ impl FirstPersonViews<'_> {
     }
     fn character_of(&self, camera: &FirstPersonCamera) -> Option<EntityId> {
         self.players
-            .followed(&camera.target, camera.follow_player_slot)
+            .followed(camera.target, camera.follow_player_slot)
             .filter(|_| camera.enabled)
     }
 }
@@ -51,7 +51,7 @@ pub fn show_first_person_models(
             .and_then(|holder| entities.resolve(&holder.equipped));
         let camera = entities.make_ref(camera_entity);
         let mut is_shown = false;
-        for (entity, model, _) in models.iter().filter(|(_, _, on)| on.parent == camera) {
+        for (entity, model, _) in models.iter().filter(|(_, _, on)| on.parent == Some(camera)) {
             if weapon.is_some() && entities.resolve(&model.weapon) == weapon {
                 is_shown = true;
             } else {
@@ -101,7 +101,7 @@ pub fn show_impacts(
     commands: Commands,
 ) {
     for ball in &mut balls {
-        if ball.showed_impact || !ball.first_hit.is_set() {
+        if ball.showed_impact || ball.first_hit.is_none() {
             continue;
         }
         ball.showed_impact = true;

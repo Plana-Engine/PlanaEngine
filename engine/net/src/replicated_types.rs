@@ -7,7 +7,7 @@ use plana_world::components::Transform;
 use plana_world::world::World;
 
 /// Bumped whenever the layout of a packet changes.
-const PROTOCOL_VERSION: u32 = 4;
+const PROTOCOL_VERSION: u32 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupKind {

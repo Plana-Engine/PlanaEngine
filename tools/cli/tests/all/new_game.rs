@@ -95,6 +95,7 @@ fn a_new_game_takes_no_folder_with_files_and_no_bad_name() {
         "struct",
         "core",
         "con",
+        "plana",
         "plana_core",
         "template_3d",
     ] {

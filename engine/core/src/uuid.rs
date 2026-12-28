@@ -9,16 +9,19 @@ thread_local! {
     static REPEATED: Cell<Option<u64>> = const { Cell::new(None) };
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// `Uuid::NIL` as text.
+pub const NIL_TEXT: &str = "00000000-0000-0000-0000-000000000000";
+
+/// Names something. Where there may be nothing to name it is an `Option`, so it has no default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Uuid {
     pub high: u64,
     pub low: u64,
 }
 
 impl Uuid {
-    pub fn is_valid(self) -> bool {
-        self != Self::default()
-    }
+    /// How files write that a link names nothing. Nothing has this UUID.
+    pub const NIL: Self = Self { high: 0, low: 0 };
 
     /// Marks the 128 bits as an RFC 9562 UUID: version 4 is random, version 5 comes from a name.
     fn with_version(version: u64, high: u64, low: u64) -> Self {
@@ -61,8 +64,15 @@ impl Uuid {
         Self::with_version(4, word(), word())
     }
 
-    /// 32 hex digits, or the same with dashes as 8-4-4-4-12.
+    /// 32 hex digits, or the same with dashes as 8-4-4-4-12. `None` for the nil one too.
     pub fn parse(text: &str) -> Option<Self> {
+        Self::read_bits(text).filter(|&uuid| uuid != Self::NIL)
+    }
+    /// Whether the text has the form of a UUID, also of the nil one, so that it is no name.
+    pub fn is_written_as(text: &str) -> bool {
+        Self::read_bits(text).is_some()
+    }
+    fn read_bits(text: &str) -> Option<Self> {
         const DASHES: [usize; 4] = [8, 13, 18, 23];
         let bytes = text.as_bytes();
         let digits = match bytes.len() {

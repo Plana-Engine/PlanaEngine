@@ -3143,6 +3143,7 @@ dependencies = [
  "plana_runtime",
  "plana_world",
  "tempfile",
+ "template_3d",
 ]
 
 [[package]]

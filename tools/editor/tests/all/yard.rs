@@ -508,7 +508,7 @@ impl Yard {
     }
     pub fn parent_of(&self, uuid: &str) -> Option<String> {
         let child_of = self.world().get::<ChildOf>(self.find(uuid))?;
-        Some(child_of.parent.id.to_string())
+        Some(child_of.parent.unwrap().id.to_string())
     }
     pub fn count_entities(&self) -> usize {
         self.world().query::<&Name>().into_iter().count()

@@ -84,7 +84,7 @@ fn add_player_at(world: &mut World, x: f64, z: f64) -> EntityId {
     world.insert(
         player,
         Player {
-            controlled,
+            controlled: Some(controlled),
             ..Player::default()
         },
     );

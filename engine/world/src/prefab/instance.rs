@@ -87,7 +87,7 @@ pub struct SpawnOptions {
     pub rotation: Option<Quat>,
     pub scale: Option<Vec3>,
     pub name: String,
-    pub parent: EntityRef,
+    pub parent: Option<EntityRef>,
     root_setters: Vec<RootSetter>,
 }
 
@@ -101,7 +101,7 @@ impl SpawnOptions {
     /// Placed relative to the parent, which takes it along when it moves or despawns.
     pub fn under(parent: EntityRef) -> Self {
         Self {
-            parent,
+            parent: Some(parent),
             ..Self::default()
         }
     }
@@ -229,9 +229,10 @@ impl World {
             ..
         } = spawn;
         template.check_uuids_free(self, root_uuid, 0)?;
-        let parent = options.parent.id;
-        self.check_parent_of_new(parent, template.height)
-            .map_err(|error| invalid(error, &format!("prefab '{path}': parent {parent}")))?;
+        if let Some(EntityRef { id: parent, .. }) = options.parent {
+            self.check_parent_of_new(parent, template.height)
+                .map_err(|error| invalid(error, &format!("prefab '{path}': parent {parent}")))?;
+        }
 
         let entities = template.instance_entities(self, root_uuid);
         let root_name = Some(&*options.name).filter(|name| !name.is_empty());
@@ -267,7 +268,7 @@ impl World {
         }
         self.check_rules_after(Some(root), &Json::Null, &[])
             .context("root")?;
-        if options.parent.is_set() {
+        if options.parent.is_some() {
             if let Some(root_only) = self.find_root_only(root) {
                 bail!(
                     "its root holds {root_only}, which only a root of the world may have, so it cannot get a parent"
@@ -287,7 +288,7 @@ impl World {
         let message = format!(
             "{root_only} only works on an entity without a parent, and instance '{}' ({}) of prefab '{}' has one",
             self.name_of(root),
-            self.entities().uuid(root).unwrap_or_default(),
+            self.entities().expect_uuid(root),
             prefab.as_str()
         );
         Error::new(ErrorCode::Refused, message)
@@ -304,7 +305,7 @@ impl World {
         };
         let mut instances = self.query::<(EntityId, &Prefab, &ChildOf)>().into_iter();
         let parented = instances
-            .find(|(_, marker, child_of)| marker.path == *prefab && child_of.parent.is_set());
+            .find(|(_, marker, child_of)| marker.path == *prefab && child_of.parent.is_some());
         parented.map_or(Ok(()), |(root, ..)| {
             Err(self.refuse_as_parented(root, prefab, root_only))
         })
@@ -320,13 +321,13 @@ impl World {
             bail!("entity has no Prefab component")
         };
         let path = marker.path.clone();
-        let root_uuid = self.entities().uuid(root).unwrap_or_default();
+        let root_uuid = self.entities().expect_uuid(root);
         let template = self.load_prefab(&path)?;
         template.check_uuids_free(self, root_uuid, 1)?;
         if let Some(root_only) = self.find_root_only_in(&template.root().components)
             && self
                 .get::<ChildOf>(root)
-                .is_some_and(|child_of| child_of.parent.is_set())
+                .is_some_and(|child_of| child_of.parent.is_some())
         {
             return Err(self.refuse_as_parented(root, &path, root_only));
         }

@@ -274,7 +274,7 @@ impl UndoStep {
         fields: &[&str],
     ) {
         let now = read_component(&runtime.world, entity, component);
-        let uuid = runtime.world.entities().uuid(entity).unwrap_or_default();
+        let uuid = runtime.world.entities().expect_uuid(entity);
         self.record_scene_edits(runtime, uuid);
         let edits = &self.scene_edits[&uuid];
         let in_scene = read_scene_fields(runtime.find_saved_scene(), uuid, component, edits);
@@ -331,7 +331,7 @@ impl UndoStep {
 
     pub(crate) fn record_despawned(&mut self, runtime: &Runtime, entity: EntityId) {
         let world = &runtime.world;
-        let uuid = world.entities().uuid(entity).unwrap_or_default();
+        let uuid = world.entities().expect_uuid(entity);
         let record = self.touch(runtime, uuid);
         if !matches!(record.done, Done::Edited) {
             return;
