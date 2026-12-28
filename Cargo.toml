@@ -1,7 +1,5 @@
 [workspace]
 resolver = "3"
-# Each game by its name: checkouts in which a deleted game was played keep its cooked files, and Cargo refuses such a
-# folder. `plana --new-game` adds a name to both lists.
 members = [
     "engine/ai",
     "engine/anim",
@@ -23,10 +21,8 @@ members = [
     "engine/ui",
     "engine/water",
     "engine/world",
-    "games/first_person_sample",
-    "games/showcase",
-    "games/template_3d",
-    "games/third_person_sample",
+    # Only folders with code: a deleted game leaves its cooked files behind, and Cargo refuses a folder without a crate.
+    "games/*/src/..",
     "tools/agent",
     "tools/cli",
     "tools/cooker",
@@ -37,15 +33,7 @@ members = [
     "tests/repository",
 ]
 # What `cargo build` makes: all that a person needs to play the games and to edit them.
-default-members = [
-    "games/first_person_sample",
-    "games/showcase",
-    "games/template_3d",
-    "games/third_person_sample",
-    "tools/cli",
-    "tools/cooker",
-    "engine/launch",
-]
+default-members = ["games/*/src/..", "tools/cli", "tools/cooker", "engine/launch"]
 
 [workspace.package]
 version = "0.1.0"

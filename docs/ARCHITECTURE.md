@@ -672,7 +672,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 빌드 후 Editor (Windows) | `run_plana.bat`, 게임은 `run_plana.bat <이름>` |
 | 게임 플레이하기 | `cargo build` 뒤 `target/debug/plana --game <이름>` |
 | 게임을 Editor로 열기 | `target/debug/plana --game <이름> --editor` |
-| 새 게임 | `plana --new-game <폴더>` (저장소 안은 `games/<이름>`이고 루트 `Cargo.toml`의 두 목록에도 이름이 들어감, 지울 때 함께 지움) |
+| 새 게임 | `plana --new-game <폴더>` (저장소 안은 `games/<이름>`) |
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `plana --game <이름> --package <폴더>` (저장소에서는 `cargo-about` 필요) |
 | 게임 JSON과 로컬 전용 씬 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |

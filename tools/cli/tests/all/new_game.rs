@@ -141,8 +141,6 @@ fn sources() -> tempfile::TempDir {
         fs::copy(template().join(&file), copy).unwrap();
     }
     fs::create_dir_all(folder.path().join("engine/render")).unwrap();
-    let manifest = template().join("../../Cargo.toml");
-    fs::copy(manifest, folder.path().join("Cargo.toml")).unwrap();
     let lock = "[[package]]\nname = \"serde\"\n";
     fs::write(folder.path().join("Cargo.lock"), lock).unwrap();
     folder
@@ -169,12 +167,6 @@ fn a_new_game_in_the_sources_of_the_engine_is_a_crate_of_their_workspace() {
     let project = GameProject::read(&game).unwrap();
     assert_eq!(project.display_name, "The \"Last\" 경주");
     assert_names_no_template(&game);
-    let workspace = fs::read_to_string(sources.path().join("Cargo.toml")).unwrap();
-    for game in ["arena", "template_3d"] {
-        let entry = format!("\"games/{game}\",");
-        let entries = workspace.lines().filter(|line| line.trim() == entry);
-        assert_eq!(entries.count(), 2, "{workspace}");
-    }
 
     let order = fs::read_to_string(game.join("tests/system_order.txt")).unwrap();
     let systems = order.lines().filter(|line| !line.starts_with(' '));

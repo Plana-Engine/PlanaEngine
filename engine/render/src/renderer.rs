@@ -416,8 +416,8 @@ impl Renderer {
     pub fn draw_window(&mut self, tools: &UiDrawList, size: (u32, u32)) -> Result<()> {
         const BACKGROUND: wgpu::Color = wgpu::Color {
             r: 0.09,
-            // 0.1 lies halfway between two of the 255 steps, and graphics cards round it differently.
-            g: 0.102,
+            // A whole step of 255: graphics cards round 0.1, which lies between two, differently.
+            g: 26.0 / 255.0,
             b: 0.12,
             a: 1.0,
         };
