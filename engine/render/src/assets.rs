@@ -180,7 +180,7 @@ impl GpuAssets {
             .inspect_err(|error| log::warn!("The panorama of the sky is not shown: {error}"))
             .ok()?;
         self.budget.upload_count += 1;
-        let place = self.textures.add(&texture);
+        let place = self.textures.add(&texture)?;
         self.sky_panorama = Some((panorama.clone(), place));
         Some(place)
     }
