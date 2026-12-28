@@ -14,20 +14,20 @@ pub fn commands() -> Vec<EditorCommand> {
         EditorCommand::query(
             "log_read",
             "Read the engine's recent log lines (newest kept: 2000). Default: warnings and errors only. Pass \
-             AfterSequence = the LastSequence of your previous read to get only new lines; check this after changing \
+             after_sequence = the last_sequence of your previous read to get only new lines; check this after changing \
              the game or rebuilding, since problems often show only in the log. A line logged inside a scheduled \
-             system also has System (its name) and Tick (the simulation tick). Contains filters by text (Message, \
-             Category or System); Category keeps one category (the module that logged: Render, Physics, the name of \
-             the game ...). MinLevels in the reply is the lowest kept level: Default, and the categories with one of \
+             system also has system (its name) and tick (the simulation tick). Contains filters by text (message, \
+             category or system); category keeps one category (the module that logged: Render, Physics, the name of \
+             the game ...). min_levels in the reply is the lowest kept level: Default, and the categories with one of \
              their own (log_set_level changes it)",
             read,
         ),
         EditorCommand::control(
             "log_set_level",
-            "Set the lowest log level the engine keeps, for one category (\"Physics\") or, without Category, for all. \
+            "Set the lowest log level the engine keeps, for one category (\"Physics\") or, without category, for all. \
              Lines below it are never made, so log_read cannot show them. Every category starts at info; use debug on \
              one category while chasing a problem, then set it back to info. Live only (the person sets start values \
-             with --log-level). log_read's MinLevels shows the current levels",
+             with --log-level). log_read's min_levels shows the current levels",
             set_level,
         ),
     ]
@@ -85,7 +85,7 @@ impl From<KeptLevel> for Level {
 
 #[derive(Clone, Debug, Reflect)]
 struct Read {
-    /// Only lines after this one: LastSequence of the last answer
+    /// Only lines after this one: last_sequence of the last answer
     after_sequence: u64,
     /// Most lines to return
     #[field(default = 50, range(1.0, 500.0))]
@@ -113,13 +113,13 @@ fn read(commands: &EditorCommands, params: Read) -> Result<Json> {
     let lines: Vec<_> = found.entries[omitted..].iter().map(line_to_json).collect();
     let since = |level| history.count_after(params.after_sequence, level);
     Ok(json_object! {
-        "Lines": lines,
-        "LastSequence": found.last_sequence,
-        "Omitted": omitted,
-        "Dropped": found.evicted,
-        "WarningsSince": since(Level::Warn),
-        "ErrorsSince": since(Level::Error),
-        "MinLevels": min_levels(),
+        "lines": lines,
+        "last_sequence": found.last_sequence,
+        "omitted": omitted,
+        "dropped": found.evicted,
+        "warnings_since": since(Level::Warn),
+        "errors_since": since(Level::Error),
+        "min_levels": min_levels(),
     })
 }
 
@@ -140,7 +140,7 @@ fn set_level(commands: &mut EditorCommands, params: SetLevel) -> Result<Json> {
         Some(category) => logging::set_category_level(category, level),
         None => logging::set_level(level),
     }
-    Ok(json_object! { "MinLevels": min_levels() })
+    Ok(json_object! { "min_levels": min_levels() })
 }
 
 /// The engine, the game and the libraries that already logged something.
@@ -166,7 +166,7 @@ fn check_category(commands: &EditorCommands, category: Option<&str>) -> Result<(
 fn min_levels() -> Json {
     let text = |level: LevelFilter| level.as_str().to_ascii_lowercase();
     let (default, of_categories) = logging::levels();
-    let mut levels = json_object! { "Default": text(default) };
+    let mut levels = json_object! { "default": text(default) };
     for (category, level) in of_categories {
         levels.set(&category, text(level));
     }
@@ -175,17 +175,17 @@ fn min_levels() -> Json {
 
 fn line_to_json(entry: &HistoryEntry) -> Json {
     let mut line = json_object! {
-        "Sequence": entry.sequence,
-        "Level": entry.level.as_str(),
-        "Category": &entry.category,
-        "Message": &entry.text,
+        "sequence": entry.sequence,
+        "level": entry.level.as_str(),
+        "category": &entry.category,
+        "message": &entry.text,
     };
     if !entry.source.is_empty() {
-        line.set("Source", &entry.source);
+        line.set("source", &entry.source);
     }
     if !entry.context.system.is_empty() {
-        line.set("System", entry.context.system);
-        line.set("Tick", entry.context.tick);
+        line.set("system", entry.context.system);
+        line.set("tick", entry.context.tick);
     }
     line
 }

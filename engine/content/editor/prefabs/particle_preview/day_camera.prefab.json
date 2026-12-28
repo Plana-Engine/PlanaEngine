@@ -1,23 +1,23 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "day_camera",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "day_camera",
+  "entities": [
     {
-      "Name": "DayCamera",
-      "Components": {
+      "name": "DayCamera",
+      "components": {
         "Camera": {},
         "Transform": {},
         "Exposure": {
-          "Ev100": 14.0
+          "ev100": 14.0
         },
         "PostProcess": {
-          "Bloom.Enabled": true,
-          "Bloom.IntensityScale": 0.08
+          "bloom.enabled": true,
+          "bloom.intensity_scale": 0.08
         },
         "Projection": {
-          "FarPlaneM": 300.0,
-          "FovYDeg": 40.0,
-          "NearPlaneM": 0.05
+          "far_plane_m": 300.0,
+          "fov_y_deg": 40.0,
+          "near_plane_m": 0.05
         }
       }
     }

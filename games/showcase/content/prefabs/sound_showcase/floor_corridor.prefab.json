@@ -1,37 +1,37 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "floor_corridor",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "floor_corridor",
+  "entities": [
     {
-      "Name": "Floor",
-      "Components": {
+      "name": "Floor",
+      "components": {
         "NavigationSurface": {},
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [8.1, 0.1, 1.6],
-          "LocalOffsetM": [0, -0.1, 0],
-          "Surface": "Wood"
+          "half_extents_m": [8.1, 0.1, 1.6],
+          "local_offset_m": [0, -0.1, 0],
+          "surface": "Wood"
         }
       }
     },
     {
-      "Name": "Slab",
-      "Components": {
+      "name": "Slab",
+      "components": {
         "ChildOf": {
-          "Parent": "Floor"
+          "parent": "Floor"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.6, 0.5, 0.42, 1.0],
-          "UvScale": [6.48, 1.28]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.6, 0.5, 0.42, 1.0],
+          "uv_scale": [6.48, 1.28]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, -0.1, 0.0],
-          "Scale": [16.2, 0.2, 3.2]
+          "position": [0.0, -0.1, 0.0],
+          "scale": [16.2, 0.2, 3.2]
         }
       }
     }

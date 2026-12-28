@@ -11,7 +11,7 @@ use plana_world::{Component, Reflect};
 
 use crate::play::PlayState;
 
-/// Showcase: the character is heard (NoiseRequest) while it moves at MinSpeedMps or faster
+/// Showcase: the character is heard (NoiseRequest) while it moves at min_speed_mps or faster
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct RunningNoise {
     #[field(default = 3.0, at_least = 0.0)]

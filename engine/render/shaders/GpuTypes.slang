@@ -287,7 +287,7 @@ struct GpuMaterialData {
     f32 WindFlutterM = 0.0f;
     // How much of the light on one side of a leaf shines out of the other.
     f32 Translucency = 0.0f;
-    u32 CustomMaskBindlessIndex = InvalidBindlessIndex; // the material's CustomMaskTexture
+    u32 CustomMaskBindlessIndex = InvalidBindlessIndex; // the material's custom_mask_texture
     // The materials that this one mixes, by their places in the material table.
     Array<u32, 4> LayerMaterials = {
         InvalidBindlessIndex,

@@ -5,7 +5,7 @@ use super::WeatherKey;
 
 /// The weather of the whole scene; one per scene. Clouds, sunlight, fog, rain, snow, wind and wet or snowy ground
 /// follow by themselves. Start from a prefab in engine://prefabs/weather/ (rain, storm, snow and more) and change any
-/// value, also while the game runs: rain with SnowPerHourMm 3 is sleet, a clear sky with PuddleFillRatio 1 is the
+/// value, also while the game runs: rain with snow_per_hour_mm 3 is sleet, a clear sky with puddle_fill_ratio 1 is the
 /// street after the rain
 #[derive(Clone, Debug, PartialEq, Reflect, Component)]
 pub struct Weather {

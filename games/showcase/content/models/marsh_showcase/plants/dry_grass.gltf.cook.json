@@ -1,10 +1,10 @@
 {
-  "Materials": [
+  "materials": [
     {
-      "Match": "*",
-      "Translucency": 0.45,
-      "WindBend": 0.7,
-      "WindFlutterM": 0.006
+      "match": "*",
+      "translucency": 0.45,
+      "wind_bend": 0.7,
+      "wind_flutter_m": 0.006
     }
   ]
 }

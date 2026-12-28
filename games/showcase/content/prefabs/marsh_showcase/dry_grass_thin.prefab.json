@@ -1,26 +1,26 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "dry_grass_thin",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "dry_grass_thin",
+  "entities": [
     {
-      "Name": "DryGrassThin",
-      "Components": {
+      "name": "DryGrassThin",
+      "components": {
         "Transform": {},
         "GroundCover": {
-          "BrushCue": "engine://audio/ground/plant_rustle.soundcue.json",
-          "ClumpSizeM": 1.8,
-          "FullDensityDistanceM": 10.0,
-          "LayerDensityScale": [1, 0.05, 0.7, 0],
-          "MaxScale": 1.9,
-          "MinScale": 1.0,
-          "Seed": 4,
-          "SizeM": [100, 100],
-          "SpacingM": 0.95,
-          "ViewDistanceM": 36.0
+          "brush_cue": "engine://audio/ground/plant_rustle.soundcue.json",
+          "clump_size_m": 1.8,
+          "full_density_distance_m": 10.0,
+          "layer_density_scale": [1, 0.05, 0.7, 0],
+          "max_scale": 1.9,
+          "min_scale": 1.0,
+          "seed": 4,
+          "size_m": [100, 100],
+          "spacing_m": 0.95,
+          "view_distance_m": 36.0
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/marsh_showcase/plants/dry_grass.gltf/mesh_tuft_b"
+          "mesh_asset_path": "game://models/marsh_showcase/plants/dry_grass.gltf/mesh_tuft_b"
         }
       }
     }

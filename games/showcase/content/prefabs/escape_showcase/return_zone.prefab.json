@@ -1,21 +1,21 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "return_zone",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "return_zone",
+  "entities": [
     {
-      "Name": "ReturnZone",
-      "Components": {
+      "name": "ReturnZone",
+      "components": {
         "Sensor": {},
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [0.6, 1.2, 0.4],
-          "LocalOffsetM": [0, 1.2, 0],
-          "Surface": "Concrete"
+          "half_extents_m": [0.6, 1.2, 0.4],
+          "local_offset_m": [0, 1.2, 0],
+          "surface": "Concrete"
         },
         "ExitZone": {
-          "Goal": "start_again",
-          "Scene": "game://scenes/escape.scene.json"
+          "goal": "start_again",
+          "scene": "game://scenes/escape.scene.json"
         }
       }
     }

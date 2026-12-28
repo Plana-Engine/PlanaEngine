@@ -31,19 +31,28 @@ pub fn matches_search(text: &str, search: &str) -> bool {
     search.split(' ').all(|word| text.contains(word))
 }
 
-/// "UI Scale" for "UIScale": the last capital of a run starts the next word.
+/// "Base Height" for "base_height" and "Point Light" for "PointLight"; in "UIScale" the last capital of a run starts
+/// the next word.
 pub fn space_words(name: &str) -> String {
     let letters: Vec<char> = name.chars().collect();
     let is_capital = |place: usize| letters.get(place).map(char::is_ascii_uppercase);
     let mut spaced = String::with_capacity(name.len() + 4);
     for (place, letter) in letters.iter().enumerate() {
+        if *letter == '_' {
+            spaced.push(' ');
+            continue;
+        }
         let starts_word = place > 0
             && letter.is_ascii_uppercase()
             && (is_capital(place - 1) == Some(false) || is_capital(place + 1) == Some(false));
         if starts_word {
             spaced.push(' ');
         }
-        spaced.push(*letter);
+        if place == 0 || matches!(letters[place - 1], '_' | '.') {
+            spaced.push(letter.to_ascii_uppercase());
+        } else {
+            spaced.push(*letter);
+        }
     }
     spaced
 }

@@ -127,7 +127,7 @@ fn check_target(target: &str, kind: ImportKind) -> Result<()> {
     let folders = kind.folders();
     let refuse = |why: &str| {
         bail!(
-            "Target '{target}' {why}: give 'game://<folder>/<name>' without an extension, the folder one of {} for {} \
+            "target '{target}' {why}: give 'game://<folder>/<name>' without an extension, the folder one of {} for {} \
              files and the name of lower-case letters, digits, '_' and '-'",
             folders.join(", "),
             kind.name()
@@ -221,7 +221,7 @@ pub(crate) fn wait_for<T>(mut look: impl FnMut() -> Option<T>) -> T {
 fn list_fbx_textures(cooker: &Path, fbx: &Path) -> Result<Vec<PathBuf>> {
     let mut cook = CookProcess::list_fbx_textures(cooker, fbx)?;
     let report = wait_for(|| cook.take_report())?;
-    for name in report["Missing"].elements() {
+    for name in report["missing"].elements() {
         warn!(
             "'{}' names the image '{}', which is neither beside it nor in it: put the image beside the .fbx and \
              import again, or export the .fbx with its textures embedded",
@@ -229,7 +229,7 @@ fn list_fbx_textures(cooker: &Path, fbx: &Path) -> Result<Vec<PathBuf>> {
             name.as_str().unwrap_or_default()
         );
     }
-    let found = report["Found"].elements().iter();
+    let found = report["found"].elements().iter();
     Ok(found.filter_map(Json::as_str).map(PathBuf::from).collect())
 }
 
@@ -237,25 +237,25 @@ fn list_fbx_textures(cooker: &Path, fbx: &Path) -> Result<Vec<PathBuf>> {
 pub fn model_components(key: &str, model: &CookedModel) -> Json {
     let mut components = json_object! {
         "Transform": Json::object(),
-        "Mesh": json_object! { "MeshAssetPath": key },
+        "Mesh": json_object! { "mesh_asset_path": key },
     };
     let Some(skeleton) = &model.skeleton_path else {
         components.set(
             "Collider",
-            json_object! { "Shape": "StaticTriangleMesh", "MeshAssetPath": key },
+            json_object! { "shape": "StaticTriangleMesh", "mesh_asset_path": key },
         );
         return components;
     };
     // The skeleton leads to the humanoid avatar cooked with it.
     components.set(
         "SkinnedMesh",
-        json_object! { "SkeletonAssetPath": skeleton.as_str() },
+        json_object! { "skeleton_asset_path": skeleton.as_str() },
     );
     components.set("Animator", Json::object());
     if let Some(clip) = model.animation_paths.first() {
         components.set(
             "AnimationClipPlayer",
-            json_object! { "ClipAssetPath": clip.as_str() },
+            json_object! { "clip_asset_path": clip.as_str() },
         );
     }
     components
@@ -360,7 +360,7 @@ impl Plan {
     fn make(runtime: &Runtime, source: &Path, target: Option<&str>) -> Result<Self> {
         let shown = path_text(source);
         if !source.is_absolute() || !source.is_file() {
-            let message = format!("'{shown}' is not a file (SourcePath must be an absolute path)");
+            let message = format!("'{shown}' is not a file (source_path must be an absolute path)");
             return Err(Error::new(ErrorCode::NotFound, message));
         }
         let extension = lower_extension(source);
@@ -441,7 +441,7 @@ impl Plan {
         let taken: Vec<_> = taken.map(|copy| path_text(&copy.to)).collect();
         if !taken.is_empty() && !replaces {
             let message = format!(
-                "{} already exists; pick another Target name, or replace it",
+                "{} already exists; pick another target name, or replace it",
                 quoted(taken)
             );
             return Err(Error::new(ErrorCode::Refused, message));
@@ -464,13 +464,13 @@ fn copy_file(copy: &Copy) -> Result<()> {
 }
 
 fn warn_of_missing_bones(key: &str, report: &Json) {
-    for humanoid in report["Humanoids"].elements() {
-        let missing = humanoid["MissingRequiredBones"].elements().iter();
+    for humanoid in report["humanoids"].elements() {
+        let missing = humanoid["missing_required_bones"].elements().iter();
         let missing: Vec<_> = missing.filter_map(Json::as_str).collect();
         if !missing.is_empty() {
             warn!(
                 "'{key}' has no bone found for {}, so humanoid clips do not play right on it. If it is a person, name \
-                 its bones with humanoid_set_bones, or in {key}{SIDECAR_SUFFIX}: {{\"HumanoidBones\": {{\"leftHand\": \
+                 its bones with humanoid_set_bones, or in {key}{SIDECAR_SUFFIX}: {{\"humanoid_bones\": {{\"leftHand\": \
                  \"<joint>\"}}}}",
                 missing.join(", ")
             );
@@ -526,18 +526,18 @@ impl AssetImport {
         let plan = &self.plan;
         let copied = plan.copies.iter().map(|copy| path_text(&copy.to));
         let mut answer = json_object! {
-            "Kind": plan.kind.name(),
-            "Asset": plan.key.as_str(),
-            "Files": copied.collect::<Vec<_>>(),
+            "kind": plan.kind.name(),
+            "asset": plan.key.as_str(),
+            "files": copied.collect::<Vec<_>>(),
         };
         // A file of motion alone has nothing to place in a scene.
-        let has_mesh = report["MeshesCooked"].as_u64().unwrap_or_default() > 0;
+        let has_mesh = report["meshes_cooked"].as_u64().unwrap_or_default() > 0;
         if let Some(prefab) = plan.prefab_path.as_deref().filter(|_| has_mesh) {
             write_model_prefab(runtime, prefab, &plan.key, &mut self.rollback)?;
-            answer.set("Prefab", prefab);
+            answer.set("prefab", prefab);
         }
         warn_of_missing_bones(&plan.key, &report);
-        answer.set("Cooked", report);
+        answer.set("cooked", report);
         self.rollback.is_done = true;
         info!("Imported '{}' as {}", path_text(&plan.source), plan.key);
         Ok(answer)
@@ -557,9 +557,9 @@ fn write_model_prefab(
     }
     let model = runtime.assets().cooked_model(key).unwrap_or_default();
     let name = last_name(path).trim_end_matches(PREFAB_SUFFIX);
-    let root = json_object! { "Name": name, "Components": model_components(key, &model) };
+    let root = json_object! { "name": name, "components": model_components(key, &model) };
     let prefab = json_object! {
-        "SchemaVersion": SCHEMA_VERSION, "SceneName": name, "Entities": vec![root],
+        "schema_version": SCHEMA_VERSION, "scene_name": name, "entities": vec![root],
     };
     if let Some(file) = files.resolve_mounted_write_path(path) {
         rollback.note(&file)?;

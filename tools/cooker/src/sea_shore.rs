@@ -363,22 +363,22 @@ pub fn parse_description(text: &[u8]) -> Result<SeaShoreDescription> {
     let is_positive = |value: f32| value.is_finite() && value > 0.0;
     read_object(&root, "sea shore", |shore| {
         let description = SeaShoreDescription {
-            terrain: shore.required("Terrain")?,
-            cell_size_m: shore.required("CellSizeM")?,
-            wave_direction_xz: shore.required("WaveDirectionXz")?,
-            lowest_level_m: shore.required("LowestLevelM")?,
-            highest_level_m: shore.required("HighestLevelM")?,
-            level_step_m: shore.get_or("LevelStepM", 0.5)?,
+            terrain: shore.required("terrain")?,
+            cell_size_m: shore.required("cell_size_m")?,
+            wave_direction_xz: shore.required("wave_direction_xz")?,
+            lowest_level_m: shore.required("lowest_level_m")?,
+            highest_level_m: shore.required("highest_level_m")?,
+            level_step_m: shore.get_or("level_step_m", 0.5)?,
         };
         if !(is_positive(description.cell_size_m) && is_positive(description.level_step_m)) {
-            return Err(shore.error("CellSizeM", "and LevelStepM must be above 0"));
+            return Err(shore.error("cell_size_m", "and level_step_m must be above 0"));
         }
         if !is_positive(description.wave_direction_xz.length()) {
-            return Err(shore.error("WaveDirectionXz", "must point somewhere"));
+            return Err(shore.error("wave_direction_xz", "must point somewhere"));
         }
         let (lowest, highest) = (description.lowest_level_m, description.highest_level_m);
         if !(lowest.is_finite() && highest.is_finite() && highest >= lowest) {
-            return Err(shore.error("HighestLevelM", "must not be below LowestLevelM"));
+            return Err(shore.error("highest_level_m", "must not be below lowest_level_m"));
         }
         Ok(SeaShoreDescription {
             wave_direction_xz: description.wave_direction_xz.normalize(),
@@ -398,7 +398,7 @@ pub fn bake_sea_shore(
         .ceil();
     const MOST_LEVEL_STEPS: f32 = 63.0;
     if level_steps > MOST_LEVEL_STEPS {
-        bail!("there are more than 64 levels; raise LevelStepM");
+        bail!("there are more than 64 levels; raise level_step_m");
     }
     let grounds = &terrain.ground_heights_m;
     let lowest_ground_m = grounds.iter().flatten().copied().fold(f32::MAX, f32::min);
@@ -436,7 +436,7 @@ pub fn bake_sea_shore(
         .fold(f32::MAX, f32::min);
     if earliest_shore_sec == f32::MAX {
         bail!(
-            "no wave gets to a shore; check WaveDirectionXz, the levels and that the terrain reaches into the sea"
+            "no wave gets to a shore; check wave_direction_xz, the levels and that the terrain reaches into the sea"
         );
     }
     map.arrivals = levels.concat();

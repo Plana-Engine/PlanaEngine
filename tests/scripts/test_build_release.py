@@ -16,11 +16,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "releas
 import build_release  # noqa: E402
 
 GAME = {
-    "Name": "sample",
-    "DisplayName": "Sample",
-    "Description": "",
-    "DefaultLanguage": "ko",
-    "DefaultScene": "game://a.scene.json",
+    "name": "sample",
+    "display_name": "Sample",
+    "description": "",
+    "default_language": "ko",
+    "default_scene": "game://a.scene.json",
 }
 
 
@@ -46,7 +46,7 @@ class BuildReleaseTest(unittest.TestCase):
         write(self.root / "games/sample/content/a.scene.json", "{}")
         write(self.root / "games/sample/plana_project.json", json.dumps(GAME))
         for name in build_release.GAMES_FOR_ALL:
-            blank = GAME | {"Name": name}
+            blank = GAME | {"name": name}
             write(self.root / f"games/{name}/plana_project.json", json.dumps(blank))
             write(self.root / f"games/{name}/content/a.scene.json", "{}")
         git(self.root, "init")
@@ -144,7 +144,7 @@ class BuildReleaseTest(unittest.TestCase):
             self.assertEqual(archive.getnames(), paths["sample"])
 
     def test_every_level_is_a_product(self) -> None:
-        game = GAME | {"Name": "showcase", "DisplayName": "Showcase"}
+        game = GAME | {"name": "showcase", "display_name": "Showcase"}
         texts = {"level.ui": "UI", "level.ui.note": "Screens", "level.toon": "Toon", "level.toon.note": "Anime"}
         write(self.root / "games/showcase/content/localization/ko.json", json.dumps(texts))
         found = build_release.game_products(self.root, game, ["toon", "ui"])
@@ -156,7 +156,7 @@ class BuildReleaseTest(unittest.TestCase):
         self.assertEqual(toon["packs"], ["showcase_program", "showcase", "showcase_toon"])
 
     def test_a_level_brings_only_its_own_files_and_the_shared_ones(self) -> None:
-        game = GAME | {"Name": "showcase"}
+        game = GAME | {"name": "showcase"}
         folder = "games/showcase/content"
         own = {level: [f"scenes/{level}.scene.json", f"cooked/{level}.passet"] for level in ["ui", "toon"]}
         write(self.root / "games/showcase/plana_project.json", json.dumps(game))

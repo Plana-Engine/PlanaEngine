@@ -28,16 +28,16 @@ const INSTRUCTIONS: &str = "PlanaEngine axis convention: right-handed, +Y up, un
     local -Z axis; its right is local +X and its up is local +Y. To place something in front of, beside or above an \
     entity, entity_local_to_world turns the offset into world values. Rotations are degrees [pitch, yaw, roll] about \
     x, y, z (right-hand rule, applied yaw, then pitch, then roll): yaw +90 turns -Z toward -X (a left turn), pitch \
-    +30 tilts -Z up. LookAt turns local -Z toward the target. Positions are [x, y, z] in meters. A \
-    SpotLight shines along its entity's local -Z (aim it with LookAt); a PointLight lights every direction within \
-    RangeM, and a RectLight is a glowing rectangle of SizeM that shines along local -Z, or both ways with TwoSided. \
-    When a light comes out of a glowing mesh (bulb, sign), set its SourceMesh to that entity: the mesh then glows by \
+    +30 tilts -Z up. look_at turns local -Z toward the target. Positions are [x, y, z] in meters. A \
+    SpotLight shines along its entity's local -Z (aim it with look_at); a PointLight lights every direction within \
+    range_m, and a RectLight is a glowing rectangle of size_m that shines along local -Z, or both ways with two_sided. \
+    When a light comes out of a glowing mesh (bulb, sign), set its source_mesh to that entity: the mesh then glows by \
     the light's lumens and does not block it. Light units are physical (lux / lumens / nits): \
-    DirectionalLight.IlluminanceLux (direct sun ~ 100000, moonlight ~ 0.3), PointLight / SpotLight / \
-    RectLight.IntensityLm (60 W bulb ~ 800, stage moving head ~ 30000; a spot's cone never changes its brightness), \
-    Environment.SkyLuminanceNits. Overall image brightness is the active camera's Exposure.Ev100 (sunny day ~ 14.5, \
+    DirectionalLight.illuminance_lux (direct sun ~ 100000, moonlight ~ 0.3), PointLight / SpotLight / \
+    RectLight.intensity_lm (60 W bulb ~ 800, stage moving head ~ 30000; a spot's cone never changes its brightness), \
+    Environment.sky_luminance_nits. Overall image brightness is the active camera's Exposure.ev100 (sunny day ~ 14.5, \
     indoor ~ 8, night stage ~ 5; higher = darker): keep lights at real-world values and change the exposure, not the \
-    lights, to brighten or darken a shot. The active camera is the Camera with IsActive and the highest order; its \
+    lights, to brighten or darken a shot. The active camera is the Camera with is_active and the highest order; its \
     lens is in Projection, Exposure and DepthOfField. Each tool description ends with its kind: [query] only reads; \
     [edit] changes the world and scene_save keeps exactly the changed fields; [control] drives the engine (stepping, \
     timeline, tuning, files, undo). Save only when the user asks. To make or polish a prefab, open it by itself with \
@@ -186,20 +186,20 @@ fn add_new_problems(commands: &EditorCommands, answer: &mut Json, log_seen: &Ato
     let problems = new_problems(commands.history(), log_seen.load(Ordering::Relaxed));
     log_seen.store(problems.last_sequence, Ordering::Relaxed);
     if answer.is_object() && !problems.lines.is_empty() {
-        let told = json_object! { "Lines": problems.lines, "Omitted": problems.omitted };
-        answer.set("NewLogProblems", told);
+        let told = json_object! { "lines": problems.lines, "omitted": problems.omitted };
+        answer.set("new_log_problems", told);
     }
 }
 
 /// The picture goes beside the text and not into it: some clients pass that text to the model.
 fn take_picture(answer: &mut Json) -> Option<String> {
-    let capture = if answer.contains("Observe") {
-        answer.get_mut("Observe")?.get_mut("Capture")?
+    let capture = if answer.contains("observe") {
+        answer.get_mut("observe")?.get_mut("capture")?
     } else {
         answer
     };
-    let png = capture["PngBase64"].as_str()?.to_owned();
-    capture.remove("PngBase64");
+    let png = capture["png_base64"].as_str()?.to_owned();
+    capture.remove("png_base64");
     Some(png)
 }
 

@@ -418,9 +418,9 @@ impl Runtime {
             .resource::<Multiplayer>()
             .copied()
             .unwrap_or_default();
-        described.set("GameState", shown.state.name());
+        described.set("game_state", shown.state.name());
         if let Some(reason) = shown.end_reason {
-            described.set("EndReason", reason.text());
+            described.set("end_reason", reason.text());
         }
         described
     }

@@ -49,7 +49,7 @@ impl EditorContext<'_> {
 
     pub fn set_paused(&mut self, paused: bool) {
         self.desk.person_plays = !paused;
-        self.run("sim_set_paused", &json_object! { "Paused": paused });
+        self.run("sim_set_paused", &json_object! { "paused": paused });
     }
 
     pub(crate) fn toggle_pause(&mut self) {
@@ -103,7 +103,7 @@ impl EditorContext<'_> {
         } else {
             "editor.status.stopped"
         });
-        let skipped = stopped["SkippedEditEntities"].elements().len();
+        let skipped = stopped["skipped_edit_entities"].elements().len();
         if skipped > 0 {
             let note = self.text_with("editor.status.restore_skipped", [("count", skipped.into())]);
             self.add_status(&format!("; {note}"));
@@ -170,6 +170,6 @@ impl EditorContext<'_> {
         }
     }
     pub(crate) fn set_play_speed(&mut self, speed: f64) {
-        self.run("sim_set_speed", &json_object! { "Speed": speed });
+        self.run("sim_set_speed", &json_object! { "speed": speed });
     }
 }

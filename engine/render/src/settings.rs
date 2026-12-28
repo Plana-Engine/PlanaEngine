@@ -365,7 +365,7 @@ pub struct AmbientOcclusionSettings {
 #[derive(Clone, Copy, Debug, PartialEq, Reflect)]
 pub struct ScreenReflectionSettings {
     /// Screen-space reflections of Lit PBR surfaces: Off, Low (half resolution, 16 steps), Medium (half resolution,
-    /// 32 steps), High (full resolution, 48 steps). Runs only with AntiAliasing Taa; where a ray misses, reflection
+    /// 32 steps), High (full resolution, 48 steps). Runs only with anti_aliasing Taa; where a ray misses, reflection
     /// probes and the sky IBL stay
     #[field(default = ScreenReflectionQuality::Off)]
     pub quality: ScreenReflectionQuality,

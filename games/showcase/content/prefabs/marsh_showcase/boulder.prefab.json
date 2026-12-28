@@ -1,19 +1,19 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "boulder",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "boulder",
+  "entities": [
     {
-      "Name": "Boulder",
-      "Components": {
+      "name": "Boulder",
+      "components": {
         "Transform": {},
         "Collider": {
-          "MeshAssetPath": "game://models/boulder_01/boulder_01.glb",
-          "Shape": "StaticTriangleMesh",
-          "Surface": "Concrete"
+          "mesh_asset_path": "game://models/boulder_01/boulder_01.glb",
+          "shape": "StaticTriangleMesh",
+          "surface": "Concrete"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/boulder_01/boulder_01.glb"
+          "mesh_asset_path": "game://models/boulder_01/boulder_01.glb"
         }
       }
     }

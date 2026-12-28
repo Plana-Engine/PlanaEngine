@@ -17,13 +17,13 @@ struct Room {
 }
 
 fn problems(answer: &Value) -> Vec<&str> {
-    let told = answer.get("PlacementProblems").and_then(Value::as_array);
+    let told = answer.get("placement_problems").and_then(Value::as_array);
     told.into_iter().flatten().map(text).collect()
 }
 
 impl Room {
     fn new() -> Self {
-        let empty = json!({ "SchemaVersion": 5, "Entities": [] });
+        let empty = json!({ "schema_version": 5, "entities": [] });
         Self {
             yard: Yard::of_scene(&empty),
             source: agent(),
@@ -35,7 +35,7 @@ impl Room {
         room
     }
     fn spawn_shape(&mut self, shape: &str, name: &str, components: Value) -> Value {
-        let params = json!({ "Name": name, "Primitive": shape, "Components": components });
+        let params = json!({ "name": name, "primitive": shape, "components": components });
         self.yard.run_as(&self.source, "entity_spawn", params)
     }
     fn spawn(&mut self, name: &str, position: [f64; 3], size_m: [f64; 3]) -> Value {
@@ -49,7 +49,7 @@ impl Room {
         size_m: [f64; 3],
     ) -> Value {
         let mut components = placed(position, size_m);
-        components["ChildOf"] = json!({ "Parent": parent });
+        components["ChildOf"] = json!({ "parent": parent });
         self.spawn_shape(BOX, name, components)
     }
     #[track_caller]
@@ -65,7 +65,7 @@ impl Room {
 const NONE: [&str; 0] = [];
 
 fn placed(position: [f64; 3], size_m: [f64; 3]) -> Value {
-    json!({ "Transform": { "Position": position, "Scale": size_m } })
+    json!({ "Transform": { "position": position, "scale": size_m } })
 }
 
 #[test]
@@ -85,18 +85,18 @@ fn a_thing_that_touches_nothing_is_told_how_high_it_floats() {
     let chair = room.spawn("Chair", [0.0, 0.62, 0.0], ONE);
     assert_eq!(problems(&chair), ["floats 0.12 m above 'Floor'"]);
 
-    let uuid = text(&chair["Uuid"]);
+    let uuid = text(&chair["uuid"]);
     let mut patch = |mut changes: Value| {
-        changes["Uuid"] = json!(uuid);
+        changes["uuid"] = json!(uuid);
         room.yard.agent_runs("entity_patch", changes)
     };
-    assert_eq!(problems(&patch(json!({ "Name": "Stool" }))), NONE);
+    assert_eq!(problems(&patch(json!({ "name": "Stool" }))), NONE);
     for (position, told) in [
         ([0.0, 0.5, 0.0], None),
         ([0.0, 1.5, 0.0], Some("floats 1.00 m above 'Floor'")),
         ([20.0, 0.5, 0.0], Some("floats, with nothing below it")),
     ] {
-        let moved = json!({ "Components": { "Transform": { "Position": position } } });
+        let moved = json!({ "components": { "Transform": { "position": position } } });
         assert_eq!(problems(&patch(moved)), Vec::from_iter(told));
     }
 }
@@ -130,7 +130,7 @@ fn a_thing_sunk_into_a_floor_without_thickness_is_told_the_way_up() {
     assert_eq!(problems(&ground), NONE);
     room.fits("Crate", [0.0, 0.5, 0.0], ONE);
     let mut turned = placed([3.0, 0.2, 0.0], ONE);
-    turned["Transform"]["Rotation"] = json!([0.0, 30.0, 0.0]);
+    turned["Transform"]["rotation"] = json!([0.0, 30.0, 0.0]);
     let buried = room.spawn_shape(BOX, "Buried", turned);
     let up = "overlaps 'Ground'; moving it by [0.00, 0.30, 0.00] takes it out";
     assert_eq!(problems(&buried), [up]);
@@ -139,7 +139,7 @@ fn a_thing_sunk_into_a_floor_without_thickness_is_told_the_way_up() {
 #[test]
 fn only_the_drawn_shape_counts_and_not_the_empty_room_under_a_desk() {
     let mut room = Room::with_floor();
-    let desk = json!({ "Name": "Desk", "Components": { "Transform": {} } });
+    let desk = json!({ "name": "Desk", "components": { "Transform": {} } });
     let desk = room.yard.agent_runs("entity_spawn", desk);
     assert_eq!(problems(&desk), NONE);
     // 1.6 m wide, 0.75 m high: a board on four legs.
@@ -161,7 +161,7 @@ fn a_thing_that_falls_by_itself_does_not_float() {
     let mut room = Room::with_floor();
     let mut body = |x, motion| {
         let mut components = placed([x, 1.0, 0.0], ONE);
-        components["RigidBody"] = json!({ "MotionKind": motion });
+        components["RigidBody"] = json!({ "motion_kind": motion });
         problems(&room.spawn_shape(BOX, motion, components)).len()
     };
     assert_eq!(body(0.0, "Dynamic"), 0);
@@ -217,9 +217,9 @@ fn a_thing_on_a_terrain_may_stand_on_a_slope_but_not_float_or_be_buried() {
     };
     let _terrain = room.yard.runtime().assets().add_made(PATH, slope);
     // Its middle is 16 m high and it rises 0.5 m per meter along +X.
-    let hill = json!({ "Name": "Hill", "Components": {
-        "Transform": { "Position": [0.0, -16.0, 0.0] }, "Terrain": {},
-        "Collider": { "Shape": "Terrain", "TerrainAssetPath": PATH },
+    let hill = json!({ "name": "Hill", "components": {
+        "Transform": { "position": [0.0, -16.0, 0.0] }, "Terrain": {},
+        "Collider": { "shape": "Terrain", "terrain_asset_path": PATH },
     } });
     let hill = room.yard.agent_runs("entity_spawn", hill);
     assert_eq!(problems(&hill), NONE);

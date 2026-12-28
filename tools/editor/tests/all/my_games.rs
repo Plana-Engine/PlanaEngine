@@ -14,7 +14,7 @@ const SCRIPT: &str = r#"#!/bin/sh
 echo "$*" >> "FOLDER/started.txt"
 case "$*" in
     --new-game*bad*) echo "[ERROR][Cli] the name is bad" >&2; exit 1 ;;
-    --new-game*) mkdir -p "$2"; echo '{"DefaultScene": "game://scenes/a.scene.json"}' > "$2/plana_project.json" ;;
+    --new-game*) mkdir -p "$2"; echo '{"default_scene": "game://scenes/a.scene.json"}' > "$2/plana_project.json" ;;
     *--takes-over*) mkdir -p "$(dirname MARK)"; touch MARK ;;
 esac
 "#;

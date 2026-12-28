@@ -12,9 +12,9 @@ fn parse(text: &str) -> Result<SoundCue> {
 #[test]
 fn a_cue_reads_what_it_says_and_has_defaults_for_the_rest() {
     let full = parse(
-        r#"{"SchemaVersion": 1, "Sounds": ["game://audio/a.wav", "game://audio/b.wav"], "VolumeDb": -3,
-            "VolumeVariationDb": 2, "MinDistanceM": 0.5, "MaxDistanceM": 12, "OccludedVolumeDb": -20,
-            "OccludedLowPassHz": 600, "Category": "Ambience", "Priority": "High", "MaxVoices": 3}"#,
+        r#"{"schema_version": 1, "sounds": ["game://audio/a.wav", "game://audio/b.wav"], "volume_db": -3,
+            "volume_variation_db": 2, "min_distance_m": 0.5, "max_distance_m": 12, "occluded_volume_db": -20,
+            "occluded_low_pass_hz": 600, "category": "Ambience", "priority": "High", "max_voices": 3}"#,
     )
     .unwrap();
     assert_eq!(full.sounds.len(), 2);
@@ -28,7 +28,7 @@ fn a_cue_reads_what_it_says_and_has_defaults_for_the_rest() {
     assert_eq!(full.priority, SoundPriority::High);
     assert_eq!(full.max_voices, 3);
 
-    let plain = parse(r#"{"SchemaVersion": 1, "Sounds": ["engine://audio/blip.wav"]}"#).unwrap();
+    let plain = parse(r#"{"schema_version": 1, "sounds": ["engine://audio/blip.wav"]}"#).unwrap();
     assert_eq!((plain.volume_db, plain.volume_variation_db), (0.0, 0.0));
     assert_eq!(plain.attenuation.min_distance_m, 1.0);
     assert_eq!(plain.attenuation.max_distance_m, 30.0);
@@ -41,18 +41,18 @@ fn a_cue_reads_what_it_says_and_has_defaults_for_the_rest() {
 
 #[test]
 fn a_cue_refuses_a_file_it_could_not_play_as_written() {
-    assert!(parse(r#"{"Sounds": ["game://audio/a.wav"]}"#).is_err());
-    assert!(parse(r#"{"SchemaVersion": 1, "Sounds": []}"#).is_err());
-    assert!(parse(r#"{"SchemaVersion": 1, "Sounds": ["audio/a.wav"]}"#).is_err());
+    assert!(parse(r#"{"sounds": ["game://audio/a.wav"]}"#).is_err());
+    assert!(parse(r#"{"schema_version": 1, "sounds": []}"#).is_err());
+    assert!(parse(r#"{"schema_version": 1, "sounds": ["audio/a.wav"]}"#).is_err());
     for wrong in [
-        r#""Volume": 1"#,
-        r#""MaxVoices": 0"#,
-        r#""Category": "Noise""#,
-        r#""VolumeVariationDb": -1"#,
-        r#""OccludedLowPassHz": 5"#,
-        r#""MinDistanceM": 5, "MaxDistanceM": 5"#,
+        r#""volume": 1"#,
+        r#""max_voices": 0"#,
+        r#""category": "Noise""#,
+        r#""volume_variation_db": -1"#,
+        r#""occluded_low_pass_hz": 5"#,
+        r#""min_distance_m": 5, "max_distance_m": 5"#,
     ] {
-        let text = format!(r#"{{"SchemaVersion": 1, "Sounds": ["game://audio/a.wav"], {wrong}}}"#);
+        let text = format!(r#"{{"schema_version": 1, "sounds": ["game://audio/a.wav"], {wrong}}}"#);
         assert!(parse(&text).is_err(), "{wrong}");
     }
 }

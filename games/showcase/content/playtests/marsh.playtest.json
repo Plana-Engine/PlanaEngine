@@ -1,62 +1,62 @@
 {
-  "SchemaVersion": 1,
-  "Scene": "game://scenes/marsh.scene.json",
-  "Title": "눈밭과 진흙 도랑을 지나 갈대밭에 들어가고 자국 남기기",
-  "Goal": [
+  "schema_version": 1,
+  "scene": "game://scenes/marsh.scene.json",
+  "title": "눈밭과 진흙 도랑을 지나 갈대밭에 들어가고 자국 남기기",
+  "goal": [
     {
-      "Tool": "world_query",
-      "Equals": true,
-      "Path": "/Resources/Goals/AllReached",
-      "Params": {
-        "IncludeResources": true,
-        "Limit": 0
+      "tool": "world_query",
+      "equals": true,
+      "path": "/resources/Goals/all_reached",
+      "params": {
+        "include_resources": true,
+        "limit": 0
       }
     }
   ],
-  "Steps": [
+  "steps": [
     {
-      "Do": "Step",
-      "DurationSec": 0.5
+      "do": "Step",
+      "duration_sec": 0.5
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 25,
-      "Position": [4.0, 0, 7.0],
-      "WithinM": 0.4,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 25,
+      "position": [4.0, 0, 7.0],
+      "within_m": 0.4,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 25,
-      "Position": [1.2, 0, 2.2],
-      "WithinM": 0.4,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 25,
+      "position": [1.2, 0, 2.2],
+      "within_m": 0.4,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 25,
-      "Position": [0.0, 0, -1.5],
-      "WithinM": 0.4,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 25,
+      "position": [0.0, 0, -1.5],
+      "within_m": 0.4,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "MoveTo",
-      "MaxSec": 25,
-      "Position": [0.2, 0, -8.0],
-      "WithinM": 0.4,
-      "Input": {
-        "Keys": ["KeyW"]
+      "do": "MoveTo",
+      "max_sec": 25,
+      "position": [0.2, 0, -8.0],
+      "within_m": 0.4,
+      "input": {
+        "keys": ["KeyW"]
       }
     },
     {
-      "Do": "Step",
-      "DurationSec": 0.5
+      "do": "Step",
+      "duration_sec": 0.5
     }
   ]
 }

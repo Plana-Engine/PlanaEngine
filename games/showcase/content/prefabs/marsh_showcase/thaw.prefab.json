@@ -1,20 +1,20 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "thaw",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "thaw",
+  "entities": [
     {
-      "Name": "Thaw",
-      "Components": {
+      "name": "Thaw",
+      "components": {
         "Transform": {},
         "Weather": {
-          "ChangeSec": 12.0,
-          "CloudCoverRatio": 1.0,
-          "CloudTransmittanceRatio": 0.5,
-          "FogDensityPerM": 0.012,
-          "RainPerHourMm": 7.0,
-          "SnowDepthM": 0.12,
-          "WindSpeedMps": 3.0
+          "change_sec": 12.0,
+          "cloud_cover_ratio": 1.0,
+          "cloud_transmittance_ratio": 0.5,
+          "fog_density_per_m": 0.012,
+          "rain_per_hour_mm": 7.0,
+          "snow_depth_m": 0.12,
+          "wind_speed_mps": 3.0
         }
       }
     }

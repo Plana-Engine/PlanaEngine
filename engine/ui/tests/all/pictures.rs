@@ -13,10 +13,10 @@ use plana_world::world::World;
 
 use crate::support::{TestUi, assert_vec_near, at, frame, id};
 
-const VIDEO_SCREEN: &str = r#"{"SchemaVersion": 5, "Screen": "tutorial", "Entities": [
-    {"Name": "clip", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "640px", "Height": "360px"},
-      "VideoNode": {"Video": "game://videos/tutorial.mp4", "Loop": true, "FinishedAction": "tutorial.done"}}}]}"#;
+const VIDEO_SCREEN: &str = r#"{"schema_version": 5, "screen": "tutorial", "entities": [
+    {"name": "clip", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "640px", "height": "360px"},
+      "VideoNode": {"video": "game://videos/tutorial.mp4", "loop": true, "finished_action": "tutorial.done"}}}]}"#;
 
 #[test]
 fn a_video_node_shows_its_video_with_the_pictures_it_is_given() {
@@ -72,8 +72,8 @@ fn an_input_prompt_shows_the_picture_of_its_action_for_the_device_in_use() {
     let mut test = TestUi::new();
     test.game = Some(World::new(0));
     test.load(
-        r#"{"SchemaVersion": 5, "Screen": "prompt", "Entities": [{"Name": "prompt", "Components": {
-          "Node": {"Width": "48px", "Height": "48px"}, "ImageNode": {}, "InputPrompt": {"Action": "interact"}}}]}"#,
+        r#"{"schema_version": 5, "screen": "prompt", "entities": [{"name": "prompt", "components": {
+          "Node": {"width": "48px", "height": "48px"}, "ImageNode": {}, "InputPrompt": {"action": "interact"}}}]}"#,
     );
     let shown = |test: &TestUi| test.of::<ImageNode>("prompt").image.clone();
     test.update();
@@ -103,16 +103,16 @@ struct Prompt {
     open: bool,
 }
 
-const ANCHORED_SCREEN: &str = r#"{"SchemaVersion": 5, "Screen": "prompt", "Entities": [
-    {"Name": "prompt", "Components": {
-      "Node": {"PositionType": "Absolute", "Width": "100px", "Height": "40px"},
-      "Panel": {"Style": "panel"},
-      "UiWorldAnchor": {"MaxDistanceM": 10.0},
-      "UiBind": {"Bindings": [{"To": "UiWorldAnchor.Position", "From": "Prompt.Position"}]}}},
-    {"Name": "icon", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "10px", "Top": "10px", "Width": "20px", "Height": "20px"},
-      "Panel": {"Style": "button"},
-      "ChildOf": {"Parent": "prompt"}}}]}"#;
+const ANCHORED_SCREEN: &str = r#"{"schema_version": 5, "screen": "prompt", "entities": [
+    {"name": "prompt", "components": {
+      "Node": {"position_type": "Absolute", "width": "100px", "height": "40px"},
+      "Panel": {"style": "panel"},
+      "UiWorldAnchor": {"max_distance_m": 10.0},
+      "UiBind": {"bindings": [{"to": "UiWorldAnchor.position", "from": "Prompt.position"}]}}},
+    {"name": "icon", "components": {
+      "Node": {"position_type": "Absolute", "left": "10px", "top": "10px", "width": "20px", "height": "20px"},
+      "Panel": {"style": "button"},
+      "ChildOf": {"parent": "prompt"}}}]}"#;
 
 /// Looks down -Z and sees 90 degrees from top to bottom on a 16:9 display.
 fn camera_at(position: WorldPosition) -> UiCamera {
@@ -187,7 +187,7 @@ fn an_anchored_node_hides_behind_the_camera_and_past_its_distance() {
     assert!(!anchored.show(None, [0.0, 0.0, -5.0]).shown);
 
     let prompt = anchored.0.entity("prompt");
-    let endless = r#"{"UiWorldAnchor": {"MaxDistanceM": 0}}"#;
+    let endless = r#"{"UiWorldAnchor": {"max_distance_m": 0}}"#;
     anchored.0.set(prompt, endless);
     assert!(anchored.is_shown_at(-500.0));
 }
@@ -195,7 +195,7 @@ fn an_anchored_node_hides_behind_the_camera_and_past_its_distance() {
 #[test]
 fn an_anchor_binds_only_a_position() {
     let mut anchored = Anchored::new();
-    let screen = ANCHORED_SCREEN.replace("Prompt.Position", "Prompt.Open");
+    let screen = ANCHORED_SCREEN.replace("Prompt.position", "Prompt.open");
     let error = anchored.0.load_error(&screen);
-    assert!(error.contains("UiWorldAnchor.Position"), "{error}");
+    assert!(error.contains("UiWorldAnchor.position"), "{error}");
 }

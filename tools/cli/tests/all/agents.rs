@@ -71,7 +71,7 @@ fn a_window_for_an_agent_plays_the_same_game_each_time() {
 
 #[test]
 fn the_exit_code_says_whether_the_requests_succeeded() {
-    let step = request(1, "sim_step", json_object! { "Frames": 3 });
+    let step = request(1, "sim_step", json_object! { "frames": 3 });
     let state = request(2, "engine_state", Json::object());
     let done = output(&["--rpc", &step, "--rpc", &state]);
     assert_eq!(done.status.code(), Some(0), "{done:?}");
@@ -156,8 +156,8 @@ fn it_serves_a_port_until_an_agent_quits_it() {
         let answer = Json::parse(answer.as_bytes()).unwrap();
         assert!(answer.get("result").is_some(), "{answer:?}");
     };
-    ask("agent.auth", json_object! { "Token": token });
-    ask("sim_step", json_object! { "Frames": 2 });
+    ask("agent.auth", json_object! { "token": token });
+    ask("sim_step", json_object! { "frames": 2 });
     ask("engine_quit", Json::object());
     assert!(engine.wait().unwrap().success());
     rest.join().unwrap();

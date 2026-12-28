@@ -230,9 +230,9 @@ impl SoundPlayer {
 
     pub fn inspect(&self) -> Json {
         json_object! {
-            "Playing": self.voices.len(),
-            "Max": MAX_VOICES,
-            "RequestsOverLimit": self.limited_count,
+            "playing": self.voices.len(),
+            "max": MAX_VOICES,
+            "requests_over_limit": self.limited_count,
         }
     }
 

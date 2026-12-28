@@ -91,8 +91,8 @@ fn a_turn_ends_when_its_player_lets_go_or_its_clips_go_away() {
     assert!(!mannequin.step(0.0).turn_around.is_turning());
 
     start_turn(&mut mannequin);
-    let without_clips = json_object! {"TurnAround": json_object! {
-        "Clips": Json::array(), "RunClips": Json::array(),
+    let without_clips = json_object! {"turn_around": json_object! {
+        "clips": Json::array(), "run_clips": Json::array(),
     }};
     mannequin
         .stage

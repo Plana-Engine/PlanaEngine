@@ -24,12 +24,12 @@ fn the_program_knows_every_action_of_the_page() {
     actions.extend(words_after(PAGE, "data-confirm=\""));
     assert!(actions.len() > 15, "{actions:?}");
     for action in actions {
-        let named = r#""Product": "ui", "Folder": "/a", "Name": "a", "DisplayName": "A""#;
-        let message = format!(r#"{{"Action": "{action}", {named}}}"#);
+        let named = r#""product": "ui", "folder": "/a", "name": "a", "display_name": "A""#;
+        let message = format!(r#"{{"action": "{action}", {named}}}"#);
         assert!(PageAction::parse(&message).is_ok(), "{action}");
     }
-    let get = PageAction::parse(r#"{"Action": "get", "Product": "ui"}"#);
+    let get = PageAction::parse(r#"{"action": "get", "product": "ui"}"#);
     assert_eq!(get, Ok(PageAction::Get("ui".to_owned())));
-    assert!(PageAction::parse(r#"{"Action": "get"}"#).is_err());
-    assert!(PageAction::parse(r#"{"Action": "dance"}"#).is_err());
+    assert!(PageAction::parse(r#"{"action": "get"}"#).is_err());
+    assert!(PageAction::parse(r#"{"action": "dance"}"#).is_err());
 }

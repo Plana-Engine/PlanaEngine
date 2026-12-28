@@ -1,39 +1,39 @@
 {
-  "SchemaVersion": 5,
-  "InputMode": "game",
-  "PreviewItem": "item.red_key",
-  "Screen": "key_item",
-  "Entities": [
+  "schema_version": 5,
+  "input_mode": "game",
+  "preview_item": "item.red_key",
+  "screen": "key_item",
+  "entities": [
     {
-      "Name": "key_row",
-      "Components": {
+      "name": "key_row",
+      "components": {
         "Node": {
-          "Padding.Bottom": "9px",
-          "Padding.Left": "22px",
-          "Padding.Right": "22px",
-          "Padding.Top": "6px"
+          "padding.bottom": "9px",
+          "padding.left": "22px",
+          "padding.right": "22px",
+          "padding.top": "6px"
         },
         "Panel": {
-          "Style": "yellow"
+          "style": "yellow"
         }
       }
     },
     {
-      "Name": "key_text",
-      "Components": {
+      "name": "key_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "key_row"
+          "parent": "key_row"
         },
         "Text": {
-          "Key": "item.red_key",
-          "Style": "play_key"
+          "key": "item.red_key",
+          "style": "play_key"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item",
-              "To": "Text.Key"
+              "from": "item",
+              "to": "Text.key"
             }
           ]
         }

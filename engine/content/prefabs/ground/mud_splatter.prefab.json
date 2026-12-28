@@ -1,16 +1,16 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "mud_splatter",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "mud_splatter",
+  "entities": [
     {
-      "Name": "MudSplatter",
-      "Components": {
+      "name": "MudSplatter",
+      "components": {
         "ParticleEffect": {
-          "EffectPath": "engine://particles/ground/mud_splatter.particle.json",
-          "Playback": "Once"
+          "effect_path": "engine://particles/ground/mud_splatter.particle.json",
+          "playback": "Once"
         },
         "Transform": {
-          "Rotation": [90, 0, 0]
+          "rotation": [90, 0, 0]
         }
       }
     }

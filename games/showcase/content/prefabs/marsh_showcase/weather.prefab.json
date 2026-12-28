@@ -1,26 +1,26 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "weather",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "weather",
+  "entities": [
     {
-      "Name": "Weather",
-      "Components": {
+      "name": "Weather",
+      "components": {
         "Transform": {},
         "Weather": {
-          "ChangeSec": 12.0,
-          "CloudCoverRatio": 0.35,
-          "CloudTransmittanceRatio": 0.6,
-          "FogDensityPerM": 0.006,
-          "GroundWetnessRatio": 0.75,
-          "PuddleFillRatio": 0.35,
-          "SnowCoverRatio": 1.0,
-          "SnowDepthM": 0.12,
-          "WindSpeedMps": 1.0
+          "change_sec": 12.0,
+          "cloud_cover_ratio": 0.35,
+          "cloud_transmittance_ratio": 0.6,
+          "fog_density_per_m": 0.006,
+          "ground_wetness_ratio": 0.75,
+          "puddle_fill_ratio": 0.35,
+          "snow_cover_ratio": 1.0,
+          "snow_depth_m": 0.12,
+          "wind_speed_mps": 1.0
         },
         "WeatherCycle": {
-          "EachSec": 75.0,
-          "Weathers": ["game://prefabs/marsh_showcase/clear_after_snow.prefab.json", "game://prefabs/marsh_showcase/snowfall.prefab.json", "game://prefabs/marsh_showcase/thaw.prefab.json"]
+          "each_sec": 75.0,
+          "weathers": ["game://prefabs/marsh_showcase/clear_after_snow.prefab.json", "game://prefabs/marsh_showcase/snowfall.prefab.json", "game://prefabs/marsh_showcase/thaw.prefab.json"]
         }
       }
     }

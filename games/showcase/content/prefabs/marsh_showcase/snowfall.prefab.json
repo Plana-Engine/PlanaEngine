@@ -1,24 +1,24 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "snowfall",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "snowfall",
+  "entities": [
     {
-      "Name": "Snowfall",
-      "Components": {
+      "name": "Snowfall",
+      "components": {
         "Transform": {},
         "Weather": {
-          "ChangeSec": 12.0,
-          "CloudColor": [0.82, 1.0, 1.32],
-          "CloudCoverRatio": 1.0,
-          "CloudTransmittanceRatio": 0.62,
-          "FogDensityPerM": 0.012,
-          "GroundWetnessRatio": 0.75,
-          "PuddleFillRatio": 0.35,
-          "SnowCoverRatio": 1.0,
-          "SnowDepthM": 0.12,
-          "SnowPerHourMm": 3.0,
-          "WindSpeedMps": 1.5
+          "change_sec": 12.0,
+          "cloud_color": [0.82, 1.0, 1.32],
+          "cloud_cover_ratio": 1.0,
+          "cloud_transmittance_ratio": 0.62,
+          "fog_density_per_m": 0.012,
+          "ground_wetness_ratio": 0.75,
+          "puddle_fill_ratio": 0.35,
+          "snow_cover_ratio": 1.0,
+          "snow_depth_m": 0.12,
+          "snow_per_hour_mm": 3.0,
+          "wind_speed_mps": 1.5
         }
       }
     }

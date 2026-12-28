@@ -296,7 +296,7 @@ impl LocalLights<'_, '_, '_> {
             }
             Err(error) => {
                 let name = self.frame.name_of(light.entity);
-                let problem = format!("Light '{name}' ignores its SourceMesh: {error}");
+                let problem = format!("Light '{name}' ignores its source_mesh: {error}");
                 self.reader.problems.report(problem);
                 NO_GLOW
             }

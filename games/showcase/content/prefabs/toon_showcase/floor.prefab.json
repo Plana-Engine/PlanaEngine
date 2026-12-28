@@ -1,14 +1,14 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "floor",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "floor",
+  "entities": [
     {
-      "Name": "Floor",
-      "Components": {
+      "name": "Floor",
+      "components": {
         "Transform": {},
         "Mesh": {
-          "MeshAssetPath": "game://models/star_chart_floor/star_chart_floor.glb/mesh_star_chart_floor"
+          "mesh_asset_path": "game://models/star_chart_floor/star_chart_floor.glb/mesh_star_chart_floor"
         }
       }
     }

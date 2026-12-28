@@ -87,7 +87,7 @@ impl EffectRows<'_, '_> {
     /// `values` holds the modules by their types, and may hold other values too.
     fn add_modules(&mut self, emitter: &str, list: &str, values: &Json) {
         for (name, module) in values.members() {
-            let path = ["Emitters", emitter, list, name];
+            let path = ["emitters", emitter, list, name];
             if find_section(&part(&path), module).is_none() {
                 continue;
             }
@@ -106,31 +106,31 @@ impl EffectRows<'_, '_> {
             self.rows
                 .add_opener(Level::Section, format!("Emitter/{name}"), name.to_owned());
         if self.effect.emitter_names().count() > 1 {
-            self.rows.offer_removal(self.owner(&["Emitters", name]));
+            self.rows.offer_removal(self.owner(&["emitters", name]));
         }
         if !is_open {
             return;
         }
-        self.add_values(&["Emitters", name]);
+        self.add_values(&["emitters", name]);
         if self
             .rows
             .add_group(format!("{name}/spawn"), "Spawn".to_owned(), false)
         {
-            self.add_values(&["Emitters", name, "Spawn"]);
+            self.add_values(&["emitters", name, "spawn"]);
         }
-        self.add_modules(name, "Init", &emitter["Init"]);
-        self.add_modules(name, "Update", &emitter["Update"]);
-        let render = &emitter["Render"];
-        let label = format!("Render: {}", render.str_or("Type", ""));
+        self.add_modules(name, "init", &emitter["init"]);
+        self.add_modules(name, "update", &emitter["update"]);
+        let render = &emitter["render"];
+        let label = format!("Render: {}", render.str_or("type", ""));
         if self.rows.add_group(format!("{name}/render"), label, false) {
-            self.add_values(&["Emitters", name, "Render"]);
+            self.add_values(&["emitters", name, "render"]);
         }
-        self.add_modules(name, "Render", render);
+        self.add_modules(name, "render", render);
         let label = self
             .cx
             .text_with("editor.effect.add_module", [("name", name.into())]);
         self.rows
-            .add_button(self.owner(&["Emitters", name]), FieldButton::Add, label);
+            .add_button(self.owner(&["emitters", name]), FieldButton::Add, label);
     }
 }
 

@@ -1,30 +1,30 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "ground",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "ground",
+  "entities": [
     {
-      "Name": "Ground",
-      "Components": {
+      "name": "Ground",
+      "components": {
         "Transform": {},
         "Collider": {
-          "Shape": "Terrain",
-          "Surface": "Dirt",
-          "TerrainAssetPath": "game://terrains/marsh.terrain.json"
+          "shape": "Terrain",
+          "surface": "Dirt",
+          "terrain_asset_path": "game://terrains/marsh.terrain.json"
         },
         "Terrain": {
-          "Layers": [
+          "layers": [
             {
-              "MaterialAssetPath": "game://models/marsh_showcase/ground/ground.gltf/mat_0"
+              "material_asset_path": "game://models/marsh_showcase/ground/ground.gltf/mat_0"
             },
             {
-              "MaterialAssetPath": "game://models/marsh_showcase/ground/ground.gltf/mat_1",
-              "MudDepthM": 0.075,
-              "TileSizeM": 2.0
+              "material_asset_path": "game://models/marsh_showcase/ground/ground.gltf/mat_1",
+              "mud_depth_m": 0.075,
+              "tile_size_m": 2.0
             },
             {
-              "MaterialAssetPath": "game://models/marsh_showcase/ground/ground.gltf/mat_2",
-              "TileSizeM": 1.3
+              "material_asset_path": "game://models/marsh_showcase/ground/ground.gltf/mat_2",
+              "tile_size_m": 1.3
             }
           ]
         }

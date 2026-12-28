@@ -1,17 +1,17 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "oak_barrel",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "oak_barrel",
+  "entities": [
     {
-      "Name": "OakBarrel",
-      "Components": {
+      "name": "OakBarrel",
+      "components": {
         "Transform": {},
         "Collider": {
-          "MeshAssetPath": "game://models/oak_barrel/oak_barrel.glb/mesh_oak_barrel",
-          "Shape": "ConvexHull"
+          "mesh_asset_path": "game://models/oak_barrel/oak_barrel.glb/mesh_oak_barrel",
+          "shape": "ConvexHull"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/oak_barrel/oak_barrel.glb/mesh_oak_barrel"
+          "mesh_asset_path": "game://models/oak_barrel/oak_barrel.glb/mesh_oak_barrel"
         }
       }
     }

@@ -174,7 +174,7 @@ def write_terrain():
         sys.exit(f"the ground reaches from {height.min():.2f} to {height.max():.2f} m, beyond the range of the image")
     Image.fromarray(levels.astype(np.uint16)).save(f"{TERRAIN}.terrain.heights.png")
     Image.fromarray(np.round(shares * 255.0).astype(np.uint8), "RGBA").save(f"{TERRAIN}.terrain.layers.png")
-    description = {"CellSizeM": CELL_M, "LowestM": LOWEST_M, "HighestM": HIGHEST_M}
+    description = {"cell_size_m": CELL_M, "lowest_m": LOWEST_M, "highest_m": HIGHEST_M}
     write_canonical(pathlib.Path(f"{TERRAIN}.terrain.json"), description)
 
 
@@ -439,12 +439,12 @@ def write_plants():
             gltf.add_mesh(mesh, part)
             print(f"{mesh}: {len(part.triangles)} triangles")
         gltf.write(directory / f"{name}.gltf")
-    soft = {"Match": "*", "Translucency": 0.45}
+    soft = {"match": "*", "translucency": 0.45}
     write_canonical(
-        directory / "reeds.gltf.cook.json", {"Materials": [soft | {"WindBend": 0.06, "WindFlutterM": 0.012}]}
+        directory / "reeds.gltf.cook.json", {"materials": [soft | {"wind_bend": 0.06, "wind_flutter_m": 0.012}]}
     )
     write_canonical(
-        directory / "dry_grass.gltf.cook.json", {"Materials": [soft | {"WindBend": 0.7, "WindFlutterM": 0.006}]}
+        directory / "dry_grass.gltf.cook.json", {"materials": [soft | {"wind_bend": 0.7, "wind_flutter_m": 0.006}]}
     )
 
 
