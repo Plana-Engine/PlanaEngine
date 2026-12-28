@@ -25,7 +25,7 @@
         {
           "Type": "Size",
           "M": {
-            "Random": [0.012, 0.034]
+            "Random": [0.01, 0.028]
           }
         },
         {
@@ -39,13 +39,13 @@
         },
         {
           "Type": "Color",
-          "Color": [2.6, 2.7, 2.85, 1]
+          "Color": [0.88, 0.91, 0.96, 1]
         }
       ],
       "Render": {
         "Type": "Sprite",
         "Lighting": "Lit",
-        "Texture": "engine://particles/textures/debris_chunk.png"
+        "Texture": "engine://particles/textures/soft_circle.png"
       },
       "Spawn": {
         "BurstCount": 18

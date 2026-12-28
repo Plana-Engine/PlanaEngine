@@ -88,10 +88,17 @@ float SnowMarkHeightM(GpuSceneGlobals Globals, float3 P, float CellM) {
     if (Reach <= 0.0) {
         return 0.0;
     }
-    // Walls steeper than the cells can show, or crumbs smaller than them, would throw shadows with teeth.
-    const float WidthTexels = 1.5 * CellM / GroundMarkCellM;
-    const float4 Marks = LoadMarks(Globals, P.xz, WidthTexels);
-    return Reach * (Marks.y - Marks.x);
+    // Blurred to the size of the cells: a wall between two of them would throw shadows with teeth.
+    const float StepM = 0.9 * CellM;
+    float HeightM = 0.0;
+    [unroll]
+    for (int Tap = 0; Tap < 9; ++Tap) {
+        const int2 Side = int2(Tap % 3, Tap / 3) - 1;
+        const float Weight = float((2 - abs(Side.x)) * (2 - abs(Side.y))) / 16.0;
+        const float4 Marks = LoadMarks(Globals, P.xz + float2(Side) * StepM, 0.0);
+        HeightM += Weight * (Marks.y - Marks.x);
+    }
+    return Reach * HeightM;
 }
 
 MarkedGround EvaluateGroundMarks(GpuSceneGlobals Globals, float3 P, float2 WrappedXzM, float PixelM) {
