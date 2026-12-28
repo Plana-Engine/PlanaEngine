@@ -211,6 +211,12 @@ if [ "$1" = about ]; then
     echo licenses > "$last"
     exit 0
 fi
+echo "   Compiling plana_core" >&2
+if [ -f "ROOT/broken" ]; then
+    echo "error: the first cause" >&2
+    for line in $(seq 100); do echo "warning: $line" >&2; done
+    exit 101
+fi
 mkdir -p target/release
 cd target/release
 cp "ROOT/cook.sh" plana_cooker
@@ -271,9 +277,24 @@ fn a_game_of_the_checkout_is_packaged_from_a_new_release_build() {
     assert_eq!(read("built.txt"), "");
     fs::write(root.join("no_about"), "").unwrap();
     let (is_done, log) = package("out");
-    assert!(!is_done && log.contains("cargo install"), "{log}");
+    let release = fs::read_to_string(repository.join(".github/workflows/release.yml")).unwrap();
+    let (_, version) = release.split_once("CARGO_ABOUT_VERSION: \"").unwrap();
+    let (version, _) = version.split_once('"').unwrap();
+    let advice = format!("cargo install --locked --features cli cargo-about@{version})");
+    assert!(!is_done && log.contains(&advice), "{log}");
     assert!(!read("built.txt").contains("build "), "{log}");
     fs::remove_file(root.join("no_about")).unwrap();
+
+    fs::write(root.join("broken"), "").unwrap();
+    let (is_done, log) = package("out");
+    let (progress, failure) = log.split_once("[ERROR]").unwrap();
+    assert!(
+        !is_done && progress.contains("Compiling plana_core"),
+        "{log}"
+    );
+    assert!(failure.contains("error: the first cause"), "{log}");
+    assert!(!failure.contains("Compiling plana_core"), "{log}");
+    fs::remove_file(root.join("broken")).unwrap();
 
     let (is_done, log) = package("out");
     assert!(is_done, "{log}");

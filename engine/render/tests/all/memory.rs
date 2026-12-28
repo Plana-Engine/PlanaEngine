@@ -2,7 +2,7 @@
 
 use plana_asset::asset_manager::AssetManager;
 use plana_core::asset_path::TexturePath;
-use plana_core::math::Vec3;
+use plana_core::math::{Vec3, WorldPosition};
 use plana_render::scene::RenderScene;
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
@@ -45,6 +45,10 @@ fn an_effect_takes_memory_once_a_scene_uses_it_and_leaves_no_trace_when_it_ends(
         ("motion blur", 8, |scene| {
             scene.post_process.motion_blur.enabled = true;
             scene.post_process.motion_blur.shutter_fraction = 0.5;
+            let ball = &mut scene.objects[1];
+            let mut previous = ball.placement;
+            previous.position = WorldPosition::new(-0.25, 0.5, 0.0);
+            ball.previous_placement = Some(previous);
         }),
         ("occlusion", 1, |scene| {
             scene.post_process.ambient_occlusion.enabled = true;

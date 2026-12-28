@@ -28,6 +28,8 @@ How the source is read:
   root drift is removed (in place), and the seam residual is spread over the clip so it loops exactly.
 - Jump phases: "hold_hips_height_from_sec" (takeoff) and "hips_height_line" (air) take out the hips rise, which the
   character controller's jump arc already makes.
+- Getting up: an entry with "rest_on_ground": true puts the lowest part of the body on the ground in every frame.
+- Speed: an entry with "speed" plays the take that many times as fast.
 - Mirror: a spec entry with "mirror": true also writes <name>Mirror, the clip mirrored left-right (motion matching
   takes, so turns and strides exist both ways).
 
@@ -815,6 +817,16 @@ class Mannequin:
             (a, b): v_sub(positions[index[node_b]], positions[index[node_a]])
             for (a, node_a), (b, node_b) in zip(TORSO_NODES, TORSO_NODES[1:], strict=False)
         }
+        self.arm_offset: dict[str, Vector] = {}
+        for side, suffix in (("left", "l"), ("right", "r")):
+            shoulder, upper, lower, hand = (f"{side}{part}" for part in ARM_PARTS)
+            clavicle, upperarm, lowerarm, wrist = (
+                positions[index[f"{part}_{suffix}"]] for part in ("clavicle", "upperarm", "lowerarm", "hand")
+            )
+            self.arm_offset[shoulder] = v_sub(clavicle, positions[index["spine_03"]])
+            self.arm_offset[upper] = v_sub(upperarm, clavicle)
+            for start, end, bones in ((upperarm, lowerarm, (upper, lower)), (lowerarm, wrist, (lower, hand))):
+                self.arm_offset[bones[1]] = v_scale(self.segment_direction[bones], v_length(v_sub(end, start)))
         self.foot_correction: dict[str, Quat] = {}
         for side, suffix in (("left", "l"), ("right", "r")):
             swing = q_identity()
@@ -1189,6 +1201,103 @@ def ground_feet(
                 move_ankle(locals_[frame], side, leg, [0.0, lift, 0.0])
 
 
+# How far the skin of the mannequin lies around its joints.
+LYING_RADII_M = {"hips": 0.11, "chest": 0.12, "upperChest": 0.12, "head": 0.10}
+KNEE_RADIUS_M = 0.06
+HAND_RADIUS_M = 0.03
+HAND_LENGTH_M = 0.18
+
+
+def pose_torso_and_arms(
+    hips: Vector, pose: dict[str, Quat], mannequin: Mannequin
+) -> tuple[dict[str, Vector], dict[str, Quat]]:
+    """Positions and world rotations of the hips, the torso and the arms."""
+    offsets = {"spine": mannequin.pelvis_to_spine, **mannequin.arm_offset}
+    offsets.update(
+        {child: mannequin.segment_offset[(parent, child)] for parent, child in itertools.pairwise(TORSO_BONES)}
+    )
+    positions, world = {"hips": hips}, {"hips": pose["hips"]}
+    for bone in HUMANOID_ORDER:
+        parent = HUMANOID_PARENT[bone]
+        if parent and bone in offsets:
+            positions[bone] = v_add(positions[parent], q_rotate(world[parent], offsets[bone]))
+            world[bone] = q_normalize(q_multiply(world[parent], pose[bone]))
+    return positions, world
+
+
+def rest_on_ground(hips: list[Vector], locals_: list[dict[str, Quat]], mannequin: Mannequin, fps: float) -> None:
+    """Puts whatever part of the body is lowest on the ground in every frame, and bends the arms so that no hand is
+    below it: somebody who gets up touches the ground all the time, with the body, the knees or the feet."""
+    smooth_sec = 0.1
+    lowest = []
+    for position, pose in zip(hips, locals_, strict=True):
+        joints, _ = pose_torso_and_arms(position, pose, mannequin)
+        heights = [joints[bone][1] - radius_m for bone, radius_m in LYING_RADII_M.items()]
+        for side in ("left", "right"):
+            hip, thigh, shin, foot, _ = leg_segments(position, pose, mannequin, side)
+            knee = v_add(hip, thigh)
+            ankle = v_add(knee, shin)
+            heights += [
+                knee[1] - KNEE_RADIUS_M,
+                ankle[1] - mannequin.ankle_height_m,
+                ankle[1] + foot[1] - mannequin.ball_height_m[side],
+            ]
+        lowest.append(min(heights))
+    reach = round(smooth_sec * fps)
+    for frame, (position, pose) in enumerate(zip(hips, locals_, strict=True)):
+        window = lowest[max(0, frame - reach) : frame + reach + 1]
+        position[1] -= sum(window) / len(window)
+        for side in ("left", "right"):
+            lift_hand(position, pose, side, mannequin)
+    for side in ("left", "right"):
+        lift_fingers(hips, locals_, side, mannequin, fps)
+
+
+def lift_hand(hips: Vector, pose: dict[str, Quat], side: str, mannequin: Mannequin) -> None:
+    joints, world = pose_torso_and_arms(hips, pose, mannequin)
+    shoulder, upper, lower, hand = (f"{side}{part}" for part in ARM_PARTS)
+    if joints[hand][1] >= HAND_RADIUS_M:
+        return
+    target = [joints[hand][0], HAND_RADIUS_M, joints[hand][2]]
+    old_upper, old_lower = v_sub(joints[lower], joints[upper]), v_sub(joints[hand], joints[lower])
+    elbow_side = v_add(v_normalize(old_upper), [0.0, 0.5, 0.0])
+    new_upper, new_lower = bend_leg(v_sub(target, joints[upper]), v_length(old_upper), v_length(old_lower), elbow_side)
+    turns = [
+        q_shortest_arc(v_normalize(old), v_normalize(new))
+        for old, new in ((old_upper, new_upper), (old_lower, new_lower))
+    ]
+    upper_world, lower_world = (
+        q_normalize(q_multiply(turn, world[bone])) for turn, bone in zip(turns, (upper, lower), strict=True)
+    )
+    pose[upper] = q_normalize(q_multiply(q_conj(world[shoulder]), upper_world))
+    pose[lower] = q_normalize(q_multiply(q_conj(upper_world), lower_world))
+    pose[hand] = q_normalize(q_multiply(q_conj(lower_world), world[hand]))
+
+
+def lift_fingers(
+    hips: list[Vector], locals_: list[dict[str, Quat]], side: str, mannequin: Mannequin, fps: float
+) -> None:
+    """Bends the wrist so that the hand lies on the ground instead of pointing into it."""
+    lower, hand = f"{side}LowerArm", f"{side}Hand"
+    posed = [pose_torso_and_arms(position, pose, mannequin) for position, pose in zip(hips, locals_, strict=True)]
+    points = [q_rotate(world[hand], mannequin.segment_direction[(lower, hand)]) for _, world in posed]
+    reach = round(0.3 * fps)
+    turns = []
+    for frame, (joints, world) in enumerate(posed):
+        lowest = (HAND_RADIUS_M - joints[hand][1]) / HAND_LENGTH_M
+        turn = q_identity()
+        if points[frame][1] < lowest:
+            # A hand that hangs straight down points nowhere along the ground: its neighbors say where.
+            window = points[max(0, frame - reach) : frame + reach + 1]
+            heading = v_normalize([sum(point[0] for point in window), 0.0, sum(point[2] for point in window)])
+            along_ground = v_scale(heading, math.sqrt(1.0 - lowest**2))
+            turn = q_shortest_arc(points[frame], [along_ground[0], lowest, along_ground[2]])
+        # In the space of the forearm, where the turns of neighboring frames are alike.
+        turns.append(q_multiply(q_conj(world[lower]), q_multiply(turn, world[lower])))
+    for turn, pose in zip(smooth_rotations(turns, 0.06 * fps), locals_, strict=True):
+        pose[hand] = q_normalize(q_multiply(turn, pose[hand]))
+
+
 def bend_leg(
     to_ankle: Vector, upper_length: float, lower_length: float, knee_direction: Vector
 ) -> tuple[Vector, Vector]:
@@ -1511,6 +1620,8 @@ def build_clip(motion: HumanoidMotion, clip_source: dict, mannequin: Mannequin) 
             position[1] += clip_source["hips_offset_m"]
     if clip_source.get("ground_feet", False):
         ground_feet(poses.hips, poses.rotations, mannequin, motion.fps, velocity)
+    if clip_source.get("rest_on_ground", False):
+        rest_on_ground(poses.hips, poses.rotations, mannequin, motion.fps)
     if clip_source.get("relax_stance", False):
         relax_stance(poses.hips, poses.rotations, mannequin, motion.fps)
     to_normalized = STANDING_HIPS_NORMALIZED / mannequin.pelvis_height_m
@@ -1526,7 +1637,7 @@ def build_clip(motion: HumanoidMotion, clip_source: dict, mannequin: Mannequin) 
         "name": clip_source["name"],
         "source": clip_source["source_label"],
         "license": clip_source["license"],
-        "fps": motion.fps,
+        "fps": motion.fps * clip_source.get("speed", 1.0),
         "loop": loop,
         "speed_mps": round(math.hypot(velocity[0], velocity[2]), 4),
         "velocity_mps": [round(velocity[0], 4), round(velocity[2], 4)],

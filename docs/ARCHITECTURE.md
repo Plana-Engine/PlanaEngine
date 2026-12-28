@@ -525,7 +525,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **실행 파일**: 만드는 동안에는 프로그램 `plana` 하나가 `--game <이름>`으로 게임의 라이브러리를 열고, 플레이어는 `plana --package`가 만든 패키지를 받습니다: `plana_player`에 게임의 이름을 붙인 프로그램, 엔진과 게임의 라이브러리, `Data/`.
   저장소 안의 게임이면 엔진과 게임을 지금 소스로 release 빌드해 넣습니다.
   플레이어의 프로그램은 `plana_launch`만 링크해 `agent`·`editor`·Slang이 없고, 입력 기록과 Hot Reload도 하지 않습니다.
-- **엔진 밖의 게임**: 엔진을 설치해 쓰는 사람의 게임은 아무 데나 있는 폴더이고, `--game`에 그 경로를 줍니다(이름만 주면 `games/`의 게임).
+- **엔진 밖의 게임**: 엔진의 샘플이 아닌 게임은 모두 엔진 폴더 밖의 폴더이고, `--game`에 그 경로를 줍니다(이름만 주면 `games/`의 게임).
   엔진 업데이트는 그 폴더를 건드리지 않습니다.
   만들기(`--new-game`), 코드 넣기(`--add-code`), 패키징(`--package`)은 `plana`에만 있고, 런처와 Editor의 버튼은 `plana`를 부릅니다.
   코드가 없는 게임은 `template_3d`의 라이브러리로 움직이므로 컴파일러가 필요 없습니다.
@@ -670,16 +670,17 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 빌드·테스트·포맷은 [AGENTS.md](../AGENTS.md) 2절에 있습니다.
 옵션과 예시는 각 스크립트의 머리 주석과 `--help`(`plana`, `plana_cooker`)가 원본입니다.
 `.ps1`은 `powershell -ExecutionPolicy Bypass -File`로, `.py`는 `python`으로 실행합니다.
-Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 있어야 합니다(`run_plana.bat`은 스스로 찾음).
+Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 있어야 합니다(`run_plana.bat`, 패키징, Editor 안의 다시 빌드는 스스로 찾음).
 
 | 하려는 일 | 명령 |
 | --- | --- |
 | 빌드 후 Editor (Windows) | `run_plana.bat`, 게임은 `run_plana.bat <이름>` |
 | 게임 플레이하기 | `cargo build` 뒤 `target/debug/plana --game <이름>` |
 | 게임을 Editor로 열기 | `target/debug/plana --game <이름> --editor` |
-| 새 게임 | `plana --new-game <폴더>` (저장소 안은 `games/<이름>`) |
+| 새 게임 | `plana --new-game <폴더>` (엔진 폴더 밖만 됨, `games/`에는 엔진의 샘플만 둠) |
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `plana --game <이름> --package <폴더>` (저장소에서는 `cargo-about` 필요) |
-| 게임 JSON과 로컬 전용 씬 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
+| 게임 JSON 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
+| 로컬 전용 씬 검사 (`engine/content/local/`) | `plana --content-check` |
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
 | 변경 전후 성능과 GPU 메모리 비교 | `cargo build --release` 뒤 `scripts/capture/benchmark.py --before <커밋>` |

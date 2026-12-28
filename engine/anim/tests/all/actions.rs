@@ -447,6 +447,68 @@ fn root_motion_walks_where_the_clip_turned_to_and_starts_over_for_a_new_avatar()
     assert!(distance(moved(&stage, start), back) < 0.06);
 }
 
+/// The entity takes a step of its root motion one tick later than the pose that belongs to it.
+#[test]
+fn the_shown_body_is_where_its_clip_has_it_before_the_entity_took_the_step() {
+    let hips = skeleton(&[("Hips", None, Vec3::new(0.0, 0.94, 0.0))]);
+    let walker = MadeCharacter {
+        name: "walker",
+        avatar: Some(avatar_of(&hips, &[(BoneId::Hips, 0)])),
+        skeleton: hips,
+    };
+    let walk = AnimationClip {
+        duration_sec: 1.0,
+        keyframe_times: vec![0.0, 1.0],
+        keyframe_values: vec![0.0, 0.94, 0.0, 0.0, 0.94, -3.0],
+        channels: vec![AnimationChannelRecord {
+            target_joint_index: 0,
+            target_property: TargetProperty::Translation,
+            interpolation: Interpolation::Linear,
+            sample_count: 2,
+            ..AnimationChannelRecord::default()
+        }],
+        ..AnimationClip::default()
+    };
+    let mut stage = Stage::new();
+    let entity = stage.spawn_made(&walker);
+    let start = WorldPosition::new(30.0, 0.0, 30.0);
+    stage.place(entity, start, 0.0);
+    play_with_root_motion(&mut stage, entity, walk);
+    for _ in 0..40 {
+        let stands = stage.world.expect::<Transform>(entity).position;
+        ticks_with_root_motion(&mut stage, entity, 1);
+        let shown = stands.offset_from(start).as_vec3() + stage.bone_position(entity, BoneId::Hips);
+        assert_near(shown.z, -3.0 * stage.run(entity).current_time_sec, 0.002);
+    }
+}
+
+#[test]
+fn a_body_that_gets_up_neither_hovers_nor_sinks_into_the_ground() {
+    for (state, model) in [
+        ("GetUpFront", HUMAN),
+        ("GetUpBack", HUMAN),
+        ("GetUpFront", VROID),
+    ] {
+        let mut stage = Stage::new();
+        let fallen = stage.spawn_with_graph("Fallen", model, BLEND_SPACE_GRAPH);
+        stage.ticks(4);
+        ask(&mut stage, fallen, state);
+        ticks_with_root_motion(&mut stage, fallen, 30);
+        for _ in 30..120 {
+            ticks_with_root_motion(&mut stage, fallen, 1);
+            assert_eq!(stage.action(fallen), Some(state));
+            let joints = stage.model_matrices(fallen).iter().skip(1);
+            let lowest_m = joints
+                .map(|joint| joint.w_axis.y)
+                .fold(f32::INFINITY, f32::min);
+            assert!(
+                (-0.04..0.1).contains(&lowest_m),
+                "{state} of {model}: {lowest_m} m"
+            );
+        }
+    }
+}
+
 #[test]
 fn dropping_what_can_be_made_again_keeps_the_pose() {
     let shown_after_a_drop = |drops: bool| {

@@ -131,6 +131,11 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         installed: None,
         ..in_phase(LauncherPhase::Checking)
     };
+    let later_check = LauncherState {
+        phase: LauncherPhase::Checking,
+        latest: None,
+        ..ready.clone()
+    };
     let downloading = LauncherState {
         download: DownloadProgress {
             done_bytes: 1,
@@ -190,6 +195,7 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         (ready.clone(), old_graphics),
         (ready.clone(), with_games),
         (ready, uninstaller),
+        (later_check, launcher),
     ];
     let phases = LauncherPhase::ALL.iter().map(|(_, phase)| *phase);
     shown.extend(phases.map(|phase| (in_phase(phase), launcher)));
@@ -228,4 +234,6 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
     assert_eq!(drawn[13]["game-list"], Json::from("별편집플레이패키징"));
     assert_eq!(drawn[1]["install-folder"], Json::from("/engine"));
     assert_eq!(drawn[1]["main-button"], Json::from("설치"));
+    assert_eq!(drawn[3]["main-button"], Json::from("확인하는 중"));
+    assert_eq!(drawn[15]["main-button"], Json::from("에디터 열기"));
 }
