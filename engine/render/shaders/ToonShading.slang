@@ -127,7 +127,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         N = normalize(lerp(N, S.GeomN, 0.85 * FabricSmoothness));
     }
 
-    float NdotL = dot(N, S.L);
+    const float FoldLight = ShadeFold(S, Instance.Fabric, FabricSmoothness);
+    float NdotL = dot(N, S.L) + FoldLight;
     float BaseRampU = saturate(NdotL * 0.5 + 0.5 + Material.ShadingShift * 0.5);
     if (ActiveVisualizationMode(Globals) == VisualizationMode::ToonFaceSdf && Role == PartRoleFace) {
         DebugColor = float3(0.0, 0.0, BaseRampU);
@@ -208,6 +209,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     }
     // A hard shade edge reads as gloss, so rough cloth gets a wide one.
     RampLit = lerp(RampLit, smoothstep(0.15, 0.85, FormRampU), RoughFabric) * EffectiveShadow;
+    // A shallow fold in the light gives a tone between light and shade.
+    RampLit *= 1.0 - 0.45 * smoothstep(0.08, 0.45, -FoldLight);
     float3 RampTint = lerp(SampleToonShadowTint(Globals, Role, SecondaryRampU), float3(1.0, 1.0, 1.0), RampLit);
     if (Material.RampBindlessIndex != 0xFFFFFFFFu) {
         float3 CustomPrimary =
@@ -369,6 +372,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         const float Peak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
         Ambient *= lerp(float3(1.0, 1.0, 1.0), RampTint, 0.6 * smoothstep(0.02, 0.2, Peak));
     }
+    // The side of a fold that turns away stays visible where the whole cloth lies in shade.
+    const float InFold = smoothstep(0.05, 0.4, -FoldLight);
+    Ambient *= lerp(float3(1.0, 1.0, 1.0), min(RampTint, float3(0.68, 0.68, 0.70)), InFold);
 
     // Light that reaches the shade comes from the sky, so the shade takes the sky's color at the light's own
     // brightness.
