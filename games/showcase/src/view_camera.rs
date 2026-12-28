@@ -5,6 +5,7 @@ use plana_core::angle::Degrees;
 use plana_core::asset_path::UiScreenPath;
 use plana_core::math::{Vec3, WorldPosition, rotation_facing, smoothing_blend};
 use plana_core::string_id::StringId;
+use plana_gameplay::camera_rig::step_camera_rigs;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::{OpenScreenRequest, UiActionMessage};
 use plana_world::components::{Camera, DepthOfField, Projection, Transform};
@@ -149,6 +150,6 @@ pub fn add_systems(systems: &mut GameSystems) {
     systems.add(SystemStage::Gameplay, choose_view);
     systems
         .add(SystemStage::Gameplay, film_view)
-        .after("gameplay.step_camera_rigs")
+        .after(step_camera_rigs)
         .after(choose_unit);
 }

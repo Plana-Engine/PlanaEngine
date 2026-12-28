@@ -52,6 +52,9 @@ pub(super) struct Keyframe {
     local_players: u32,
     world: Snapshot,
     open_screens: Vec<String>,
+    /// The scene with the edits that the world has.
+    scene: Rc<EditedScene>,
+    scene_edit_records: u64,
     /// Then no particle that was alive is left. A rewind to an earlier time would lack those, as only the GPU had them.
     particles_gone_at_sec: f64,
 }
@@ -165,8 +168,16 @@ pub(super) struct RunningReplay {
     /// Until then many ticks run in each frame.
     fast_until_tick: u64,
     end_tick: u64,
-    /// Set for a rewind: the tuning as people had it. The replayed ticks run with the values of their time.
-    live_tuning: Option<Json>,
+    /// The tuning as people had it. The replayed ticks run with the values of their time.
+    live_tuning: Json,
+    /// `None` when a recording is watched.
+    rewind: Option<RewindOrigin>,
+}
+
+/// The scene with the edits that the world had where a rewind starts to replay.
+enum RewindOrigin {
+    RecordedStart,
+    Keyframe(Rc<EditedScene>),
 }
 
 impl RunningReplay {
@@ -188,6 +199,8 @@ pub(super) struct EndedReplay {
     end_tick: u64,
     /// `None` when it was stopped before its end.
     result: Option<Json>,
+    /// Set while the end of a watched recording still shows with the tuning of its time.
+    live_tuning: Option<Json>,
 }
 
 #[derive(Default)]
@@ -209,7 +222,7 @@ impl Replay {
         self.running().is_some_and(RunningReplay::is_catching_up)
     }
     fn is_rewinding(&self) -> bool {
-        self.running().is_some_and(|run| run.live_tuning.is_some())
+        self.running().is_some_and(|run| run.rewind.is_some())
     }
     pub fn check_not_playing(&self, before: &str) -> Result<()> {
         if self.running().is_some() && !self.is_rewinding() {
@@ -220,8 +233,9 @@ impl Replay {
     }
     pub fn live_tuning_mut(&mut self) -> Option<&mut Json> {
         match self {
-            Self::Running(running) => running.live_tuning.as_mut(),
-            _ => None,
+            Self::Running(running) => Some(&mut running.live_tuning),
+            Self::Ended(ended) => ended.live_tuning.as_mut(),
+            Self::None => None,
         }
     }
 }
@@ -303,6 +317,11 @@ impl Runtime {
         if self.replay.is_rewinding() {
             return refused("a rewind is replaying its ticks; start the replay after it");
         }
+        if self.is_in_multiplayer_game() {
+            return refused(
+                "other machines play along; leave the multiplayer game to watch a replay",
+            );
+        }
         let recorded = Rc::new(PlayRecording::from_json(recording)?);
         let tick_sec = self.config.tick_sec();
         if recorded.tick_sec.to_bits() != tick_sec.to_bits() {
@@ -317,6 +336,7 @@ impl Runtime {
                 self.config.tick_hz
             );
         }
+        let live_tuning = self.live_tuning();
         let warnings = self.restore_recorded_start(&recorded)?;
         let tick_count = recorded.ticks.tick_count();
         let watched_ticks = watch_last_sec.map_or(tick_count, |sec| {
@@ -333,7 +353,8 @@ impl Runtime {
             next_change: 0,
             fast_until_tick,
             end_tick: tick_count,
-            live_tuning: None,
+            live_tuning,
+            rewind: None,
         });
         let start_tick = self.simulation.tick;
         Ok(StartedReplay {
@@ -351,6 +372,7 @@ impl Runtime {
         self.simulation.paused = false;
         self.simulation.pending_steps = 0;
         self.save_slots_are_recorded = true;
+        self.put_settings_of_file();
         if is_from_start {
             // The requests that waited when the recording began are part of its start, also when no tick is replayed.
             self.repeat_due_changes(|_| true);
@@ -421,6 +443,7 @@ impl Runtime {
             self.local_persons = live_persons;
         })
         .context("replay file: StartScene with StartInstanceEdits")?;
+        self.sequence_preview = None;
         release_sounds(&mut self.world, Release::AllSounds);
         self.platform
             .set_local_player_count(start.local_players as usize);
@@ -437,7 +460,12 @@ impl Runtime {
                 warnings.push(format!("tuning '{name}' was not restored: {problem}"));
             }
         }
-        self.restore_screens(&start.ui_screens)?;
+        if let Err(error) = self.restore_screens(&start.ui_screens) {
+            warnings.push(format!(
+                "the UI screens were not restored: {}",
+                error.message
+            ));
+        }
         if let Some(state) = self.world.resource_mut::<GameState>() {
             state.go_on_in(start.game_state, start.game_pause);
         }
@@ -449,13 +477,25 @@ impl Runtime {
     }
 
     pub fn stop_replay(&mut self) {
-        if let Replay::Running(running) = std::mem::take(&mut self.replay) {
-            self.replay = Replay::Ended(EndedReplay {
-                next_tick: running.next_tick,
-                end_tick: running.end_tick,
-                result: None,
-            });
-            self.restore_live_tuning(&running.live_tuning.unwrap_or_else(Json::object));
+        let live_tuning = match std::mem::take(&mut self.replay) {
+            Replay::None => None,
+            Replay::Running(running) => {
+                self.replay = Replay::Ended(EndedReplay {
+                    next_tick: running.next_tick,
+                    end_tick: running.end_tick,
+                    result: None,
+                    live_tuning: None,
+                });
+                Some(running.live_tuning)
+            }
+            Replay::Ended(mut ended) => {
+                let live_tuning = ended.live_tuning.take();
+                self.replay = Replay::Ended(ended);
+                live_tuning
+            }
+        };
+        if let Some(live_tuning) = live_tuning {
+            self.restore_live_tuning(&live_tuning);
         }
     }
 
@@ -525,19 +565,23 @@ impl Runtime {
         if !self.replay.running().is_some_and(is_done) {
             return;
         }
-        let Replay::Running(mut running) = std::mem::take(&mut self.replay) else {
+        let Replay::Running(running) = std::mem::take(&mut self.replay) else {
             return;
         };
         self.simulation.paused = true;
         self.simulation.pending_steps = 0;
-        let result = match running.live_tuning.take() {
-            Some(live_tuning) => self.finish_rewind(&running, &live_tuning),
-            None => self.compare_with_recording(&running.recorded),
+        let (result, live_tuning) = match &running.rewind {
+            Some(origin) => (self.finish_rewind(&running, origin), None),
+            None => (
+                self.compare_with_recording(&running.recorded),
+                Some(running.live_tuning),
+            ),
         };
         self.replay = Replay::Ended(EndedReplay {
             next_tick: running.next_tick,
             end_tick: running.end_tick,
             result: Some(result),
+            live_tuning,
         });
     }
 
@@ -577,7 +621,7 @@ impl Runtime {
     pub fn inspect_replay(&self) -> Json {
         let (phase, tick, tick_count, result) = match &self.replay {
             Replay::None => ("idle", 0, 0, None),
-            Replay::Running(run) if run.live_tuning.is_some() => {
+            Replay::Running(run) if run.rewind.is_some() => {
                 ("rewinding", run.next_tick, run.end_tick, None)
             }
             Replay::Running(run) => ("playing", run.next_tick, run.end_tick, None),

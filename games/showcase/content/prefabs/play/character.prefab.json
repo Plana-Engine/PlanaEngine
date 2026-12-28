@@ -14,7 +14,7 @@
         "RunningNoise": {},
         "Saved": {},
         "Transform": {},
-        "CharacterController": {
+        "CharacterMovement": {
           "SprintSpeedMps": 4.5,
           "WalkSpeedMps": 2.0
         },

@@ -15,7 +15,7 @@ use plana_world::scheduler::Scheduler;
 use plana_world::world::{Entities, Service, World};
 use rapier3d_f64::prelude::{Collider, PhysicsWorld as RapierWorld};
 
-use crate::bodies::Simulation;
+use crate::bodies::{Simulation, groups_of};
 use crate::components::{BodyMotionKind, CollisionMessage, PhysicsKey};
 use crate::contacts::ContactCollector;
 use crate::convert::{position_of, vector};
@@ -94,6 +94,16 @@ impl PhysicsWorld {
         if self.layer_params != *params {
             self.layer_params = params.clone();
             self.layers = Layers::new(params);
+            // Characters and limbs are not made again for a change, as bodies are.
+            for (_, collider) in self.simulation.rapier.colliders.iter_mut() {
+                let layer = collider
+                    .collision_groups()
+                    .memberships
+                    .bits()
+                    .trailing_zeros() as u8;
+                let groups = groups_of(&self.layers, layer, collider.is_sensor());
+                collider.set_collision_groups(groups);
+            }
         }
     }
 

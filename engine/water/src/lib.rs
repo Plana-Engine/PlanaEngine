@@ -28,7 +28,7 @@ use components::{
 use contacts::{WaterContacts, record_contacts};
 use files::{WaterFiles, load_flows};
 use float_bodies::float_bodies;
-use move_seas::move_seas;
+pub use move_seas::move_seas;
 use spray::{WaterSpraySources, raise_spray};
 
 write_key! {

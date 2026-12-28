@@ -24,7 +24,7 @@ pub enum CharacterMovementState {
 /// Capsule character movement: wall sliding, steps, slope limit
 #[derive(Clone, Debug, PartialEq, Reflect, Component)]
 #[component(requires(Transform), root_only)]
-pub struct CharacterController {
+pub struct CharacterMovement {
     #[field(default = true)]
     pub enabled: bool,
     #[field(default = 0.35, range(0.08, 2.0), step = 0.01)]
@@ -88,7 +88,7 @@ pub struct CharacterController {
 
 /// Where the game or an AI asks a character to move this tick (physics reads it; none: it stands still)
 #[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(CharacterController))]
+#[component(requires(CharacterMovement))]
 pub struct CharacterMoveInput {
     #[field(transient, replicated(owner, precision = 0.01))]
     pub move_input: Vec2,
@@ -115,13 +115,13 @@ impl CharacterMoveInput {
 
 /// While present, physics leaves the character alone and other gameplay logic moves its Transform
 #[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(CharacterController))]
+#[component(requires(CharacterMovement))]
 pub struct CharacterExternalControl {}
 
 /// Character movement physics produced (runtime only, added by physics): state, velocity, ground, timers
 #[derive(Clone, Debug, Reflect, Component)]
-#[component(key = PhysicsKey, runtime_of = CharacterController)]
-pub struct CharacterControllerRuntime {
+#[component(key = PhysicsKey, runtime_of = CharacterMovement)]
+pub struct CharacterMovementRuntime {
     #[field(replicated(owner, precision = 0.01))]
     pub state: CharacterMovementState,
     #[field(replicated(owner, precision = 0.01))]
@@ -149,7 +149,7 @@ pub struct CharacterControllerRuntime {
     pub blocked_velocity_mps: Vec3,
 }
 
-impl CharacterControllerRuntime {
+impl CharacterMovementRuntime {
     /// The velocity it moves with over the ground, without what carries it.
     pub fn move_velocity_mps(&self) -> Vec3 {
         self.velocity_mps - self.ground_velocity_mps
@@ -157,7 +157,7 @@ impl CharacterControllerRuntime {
 }
 
 pub fn ground_move_limits_of(
-    character: &CharacterController,
+    character: &CharacterMovement,
     input: &CharacterMoveInput,
 ) -> GroundMoveLimits {
     let response = if input.facing_yaw_rad.is_some() {

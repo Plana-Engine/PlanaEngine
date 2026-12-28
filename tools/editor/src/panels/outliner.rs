@@ -10,7 +10,7 @@ use plana_core::string_id::StringId;
 use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_core::uuid::Uuid;
 use plana_gameplay::player_spawn::PlayerStart;
-use plana_physics::character::CharacterController;
+use plana_physics::character::CharacterMovement;
 use plana_ui::resources::UiRequestedAction;
 use plana_ui::values::UiLength;
 use plana_world::components::{
@@ -130,7 +130,7 @@ fn pick_kind_icon(world: &World, entity: EntityId, has_children: bool) -> &'stat
         "editor.icon.entity_light"
     } else if world.has::<PlayerStart>(entity) {
         "editor.icon.entity_player_start"
-    } else if world.has::<SkinnedMesh>(entity) || world.has::<CharacterController>(entity) {
+    } else if world.has::<SkinnedMesh>(entity) || world.has::<CharacterMovement>(entity) {
         "editor.icon.entity_character"
     } else if world.has::<ParticleEffect>(entity) {
         "editor.icon.entity_particles"

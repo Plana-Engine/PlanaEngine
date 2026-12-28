@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 
 use plana_core::math::{Vec3, WorldPosition};
-use plana_physics::character::{CharacterController, CharacterControllerRuntime};
+use plana_physics::character::{CharacterMovement, CharacterMovementRuntime};
 use plana_physics::components::{BodyMotionKind, RigidBody};
 use plana_physics::physics_world::{BodyBounds, PhysicsWorld};
 use plana_physics::ragdoll::RagdollRuntime;
@@ -54,8 +54,8 @@ impl WaterContacts {
 
 type Walker = (
     EntityId,
-    &'static CharacterController,
-    &'static CharacterControllerRuntime,
+    &'static CharacterMovement,
+    &'static CharacterMovementRuntime,
     &'static GlobalTransform,
 );
 
@@ -109,8 +109,8 @@ impl MovingBody {
     }
 
     fn of_character(
-        character: &CharacterController,
-        motion: &CharacterControllerRuntime,
+        character: &CharacterMovement,
+        motion: &CharacterMovementRuntime,
         feet: &GlobalTransform,
     ) -> Self {
         let cylinder_half_height_m = if motion.using_crouch_shape {

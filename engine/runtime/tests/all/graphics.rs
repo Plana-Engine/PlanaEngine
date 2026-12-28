@@ -6,12 +6,13 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use plana_asset::material::Material;
-use plana_core::asset_path::{MaterialPath, MeshPath};
+use plana_core::asset_path::{ColorLutPath, MaterialPath, MeshPath};
 use plana_core::error::{Error, ErrorCode};
 use plana_core::math::{Vec4, WorldPosition};
 use plana_platform::file_system::FileSystem;
 use plana_platform::platform::{PlatformMode, WindowPlacement};
 use plana_render::Picture;
+use plana_render_extract::PostProcess;
 use plana_rhi::find_shader_compiler;
 use plana_runtime::config::{GraphicsMode, HeadlessClock, RuntimeConfig};
 use plana_runtime::runtime::{FrameRecording, Runtime};
@@ -309,6 +310,48 @@ fn surface_code_of_the_game_is_drawn_and_so_is_its_next_version() {
     assert_eq!(play.file_problems().len(), 1);
     let [red, _, blue] = middle(&mut play);
     assert!(blue > red, "the last code that worked still draws");
+}
+
+#[test]
+fn a_changed_color_table_colors_the_next_picture() {
+    const TABLE: &str = "game/looks/night.cube";
+    let of_one_color = |color: &str| format!("LUT_3D_SIZE 2\n{}", format!("{color}\n").repeat(8));
+    let disk = Disk::new();
+    disk.write(TABLE, of_one_color("1 0 0"));
+    let play = open_with(disk, PlatformMode::Headless, |config| {
+        config.hot_reload = true;
+    });
+    let Some(mut play) = play else {
+        return;
+    };
+    let eye = play.world.find_by_name("Eye").unwrap();
+    let mut look = PostProcess {
+        lut_path: Some(ColorLutPath::new("game://looks/night.cube")),
+        ..PostProcess::default()
+    };
+    look.color_grading.enabled = true;
+    play.world.insert(eye, look);
+    play.frames(1);
+    let middle = |play: &mut Play| color(&play.draw_picture(true).unwrap(), 0.5, 0.5);
+    let [red, _, blue] = middle(&mut play);
+    assert!(red.saturating_sub(blue) > 100, "red {red}, blue {blue}");
+
+    // From the next frame on the file is watched.
+    play.frames(1);
+    play.disk.write(TABLE, of_one_color("0 0 1"));
+    play.frames(1);
+    let [red, _, blue] = middle(&mut play);
+    assert!(blue.saturating_sub(red) > 100, "red {red}, blue {blue}");
+    assert!(play.file_problems().is_empty());
+
+    play.disk.write(TABLE, "LUT_3D_SIZE 2\n0 0 0\n");
+    play.frames(1);
+    assert_eq!(play.file_problems().len(), 1);
+    let [red, _, blue] = middle(&mut play);
+    assert!(
+        blue.saturating_sub(red) > 100,
+        "the last table that worked is still used"
+    );
 }
 
 #[test]

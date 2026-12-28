@@ -23,7 +23,7 @@ use plana_gameplay::player_spawn::PlayerSpawns;
 use plana_gameplay::save_game::{
     LoadGameRequest, SaveGameRequest, SaveSlotOperation, SaveSlotResultMessage,
 };
-use plana_physics::character::CharacterControllerRuntime;
+use plana_physics::character::CharacterMovementRuntime;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_playtest::multiplayer::{ANN, BEN, GameMachine, GameTable};
 use plana_runtime::config::{HeadlessClock, RuntimeConfig};
@@ -204,7 +204,7 @@ impl Disk {
         };
         let place = || json_object! { "Transform": Json::object() };
         let mut hero = place();
-        hero.set("CharacterController", Json::object());
+        hero.set("CharacterMovement", Json::object());
         hero.set("CharacterMoveInput", Json::object());
         hero.set("Interactor", json_object! { "ProbeMode": "Proximity" });
         let mut enemy = place();
@@ -294,7 +294,7 @@ fn two_machines_play_one_game_each_steering_its_own_character() {
     let host = &table.host;
     let seen_walk = host
         .world
-        .expect::<CharacterControllerRuntime>(host.character_of(BEN));
+        .expect::<CharacterMovementRuntime>(host.character_of(BEN));
     assert!(seen_walk.speed_over_ground_mps > 1.0);
     assert!(seen_walk.is_grounded);
     table.guest.stick = Vec2::ZERO;
@@ -716,4 +716,16 @@ fn a_joined_machine_that_saves_or_loads_is_told_that_the_host_does_it() {
         assert_eq!(answer.slot, slot);
         assert!(answer.error.unwrap().contains("host"));
     }
+}
+
+#[test]
+fn no_replay_starts_in_a_game_of_several_machines() {
+    let disk = Disk::new();
+    let mut table = disk.table();
+    table.wait_for_both_characters();
+    let recording = table.host.build_replay().unwrap();
+    let error = table.host.start_replay(&recording, None).err().unwrap();
+    assert!(error.message.contains("leave the multiplayer game"));
+    table.frames(10);
+    assert_eq!(enemies(&table.host), enemies(&table.guest));
 }

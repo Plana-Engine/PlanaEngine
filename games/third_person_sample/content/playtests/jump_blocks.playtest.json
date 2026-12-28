@@ -6,7 +6,7 @@
     {
       "Tool": "world_query",
       "Equals": true,
-      "Path": "/Entities/0/Components/CharacterControllerRuntime/IsGrounded",
+      "Path": "/Entities/0/Components/CharacterMovementRuntime/IsGrounded",
       "Params": {
         "Name": "PlayerMannequin"
       }

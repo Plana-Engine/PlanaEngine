@@ -34,11 +34,11 @@ SIDECAR_SOURCES = (".gltf", ".glb", ".vrm", ".fbx", ".png", ".jpg", ".jpeg", ".t
 ROOT = Path(__file__).resolve().parents[2]
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
 
-RENAMED_COMPONENTS = {"UiClip": "UiAnimation"}
+RENAMED_COMPONENTS = {"CharacterController": "CharacterMovement", "UiClip": "UiAnimation"}
 
 # {component: {old JSON key at any depth: new key, or None when the field was removed}}
 RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
-    "CharacterController": {
+    "CharacterMovement": {
         "CrouchCapsuleHalfHeightM": "CrouchCylinderHalfHeightM",
         "StandingCapsuleHalfHeightM": "StandingCylinderHalfHeightM",
     },

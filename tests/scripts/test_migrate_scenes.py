@@ -32,6 +32,7 @@ class MigrateScenesTest(unittest.TestCase):
 
     def test_renames_components_and_the_fields_inside_their_lists(self):
         old = {
+            "CharacterController": {"CrouchCapsuleHalfHeightM": 0.3},
             "UiClip": {"play_count": 1},
             "Interactable": {"actions": [{"action": "take", "one_taker_per_tick": True}]},
         }
@@ -40,7 +41,11 @@ class MigrateScenesTest(unittest.TestCase):
             scene.write_text(json.dumps({"Entities": [{"Components": old}]}), encoding="utf-8")
             self.assertTrue(migrate_scenes.migrate(scene, Path(directory) / "backups"))
             migrated = json.loads(scene.read_text(encoding="utf-8"))
-        expected = {"UiAnimation": {"ReplayTrigger": 1}, "Interactable": {"Actions": [{"Action": "take"}]}}
+        expected = {
+            "CharacterMovement": {"CrouchCylinderHalfHeightM": 0.3},
+            "UiAnimation": {"ReplayTrigger": 1},
+            "Interactable": {"Actions": [{"Action": "take"}]},
+        }
         self.assertEqual(migrated["Entities"][0]["Components"], expected)
 
     def test_drops_removed_components(self):

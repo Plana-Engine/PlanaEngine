@@ -9,7 +9,7 @@ use plana_world::query::Query;
 use plana_world::world::Entities;
 
 use crate::bodies::Simulation;
-use crate::character::{CharacterControllerRuntime, CharacterMovementState};
+use crate::character::{CharacterMovementRuntime, CharacterMovementState};
 use crate::limbs::{ActiveRagdoll, RagdollMotion};
 use crate::physics_world::PhysicsWorld;
 use crate::queries::{Physics, PhysicsQueryFilter, Raycast};
@@ -26,7 +26,7 @@ struct StandingSpot {
 pub(crate) struct RagdollBodies<'a, 'w> {
     pub transforms: &'a mut Query<'w, &'static mut Transform>,
     pub ragdolls: &'a mut Query<'w, &'static mut RagdollRuntime>,
-    pub characters: &'a mut Query<'w, &'static mut CharacterControllerRuntime>,
+    pub characters: &'a mut Query<'w, &'static mut CharacterMovementRuntime>,
 }
 
 impl PhysicsWorld {
@@ -286,7 +286,7 @@ impl Simulation {
     }
 }
 
-fn stand(character: &mut CharacterControllerRuntime, state: CharacterMovementState) {
+fn stand(character: &mut CharacterMovementRuntime, state: CharacterMovementState) {
     character.state = state;
     character.velocity_mps = Vec3::ZERO;
     character.speed_over_ground_mps = 0.0;

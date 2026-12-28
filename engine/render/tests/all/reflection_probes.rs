@@ -1,4 +1,4 @@
-use plana_asset::format::MaterialRecord;
+use plana_asset::format::{MaterialRecord, PartRole, ShadingModel};
 use plana_core::math::{Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_render::Renderer;
@@ -347,5 +347,59 @@ fn a_probe_shows_the_light_that_gi_brings_into_the_room() {
     let wall = luma_of_center(Vec3::Z, 1);
     println!("wall {wall}, its reflection {mirrored}");
     assert!(wall > 0.1 && mirrored > wall * 0.8 && mirrored < wall * 1.2);
+    assert_no_complaints();
+}
+
+#[test]
+fn a_probe_draws_toon_surfaces_by_the_settings_of_the_scene() {
+    const MIRROR: &str = "engine://test/mirror";
+    const TOON: &str = "engine://test/toon_wall";
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let mirror = MaterialRecord {
+        metallic: 1.0,
+        roughness: 0.0,
+        ..MaterialRecord::default()
+    };
+    let toon = MaterialRecord {
+        shading_model: ShadingModel::Toon,
+        part_role: PartRole::Cloth,
+        ..MaterialRecord::default()
+    };
+    let _in_use = [
+        add_material(&assets, MIRROR, mirror),
+        add_material(&assets, TOON, toon),
+    ];
+    let mut scene = closed_room(true);
+    scene.environment.sky_intensity = 0.0;
+    scene.local_lights = vec![lamp(WorldPosition::new(0.0, 2.5, 0.0), 4.0)];
+    for wall in &mut scene.objects {
+        wall.material = Some(StringId::new(TOON));
+    }
+    let mut ball = solid_box([0.0, 1.5, -1.5], [1.0; 3]);
+    ball.shape = ObjectShape::Builtin {
+        mesh: BuiltinMesh::Sphere,
+        checker: false,
+    };
+    ball.material = Some(StringId::new(MIRROR));
+    ball.tint_color = Vec4::splat(1.0);
+    scene.objects.push(ball);
+    scene.camera.world_origin = WorldPosition::new(0.0, 1.5, 2.0);
+    // How much of its light the wall behind the camera keeps, seen directly and in the ball.
+    let mut luma_with = |direct_scale, forward| {
+        scene.toon.shading.light.direct_scale = direct_scale;
+        scene.camera.forward = forward;
+        scene.reflection_probes[0].recapture_serial += 1;
+        for _ in 0..10 {
+            renderer.draw(&scene, &assets, SIZE).unwrap();
+        }
+        mean_luma(&renderer.read_picture().unwrap(), 156..164, 116..124)
+    };
+    let [wall, reflection] =
+        [Vec3::Z, Vec3::NEG_Z].map(|forward| luma_with(0.2, forward) / luma_with(1.0, forward));
+    println!("the wall keeps {wall}, its reflection {reflection}");
+    assert!(wall < 0.8 && (reflection - wall).abs() < 0.1);
     assert_no_complaints();
 }

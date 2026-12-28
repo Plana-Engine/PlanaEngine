@@ -15,7 +15,7 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{DVec3, Vec2};
 use plana_core::reflect::NamedEnum;
-use plana_physics::character::CharacterController;
+use plana_physics::character::CharacterMovement;
 use plana_world::components::ANIMATION_WRITE;
 
 use super::body::{Body, TRACED_BONES};
@@ -402,19 +402,19 @@ impl Recorder {
             "Metrics": values,
             "WorstMoments": moments,
         };
-        let controller = self.session.get::<CharacterController>(self.session.player);
+        let movement = self.session.get::<CharacterMovement>(self.session.player);
         let trace = json_object! {
             "TickSec": TICK_SEC,
             "Bones": Json::Array(TRACED_BONES.map(|bone| bone.name().into()).to_vec()),
             "Controller": json_object! {
-                "WalkSpeedMps": controller.walk_speed_mps,
-                "SprintSpeedMps": controller.sprint_speed_mps,
-                "GroundAccelerationMps2": controller.ground_acceleration_mps2,
-                "GroundFullSpeedSec": controller.ground_full_speed_sec,
-                "GroundDecelerationMps2": controller.ground_deceleration_mps2,
-                "TurnSpeedDegPerSec": controller.turn_speed_deg_per_sec,
-                "GroundTurnFrictionPerSec": controller.ground_turn_friction_per_sec,
-                "FaceBeforeAccelerating": controller.face_before_accelerating,
+                "WalkSpeedMps": movement.walk_speed_mps,
+                "SprintSpeedMps": movement.sprint_speed_mps,
+                "GroundAccelerationMps2": movement.ground_acceleration_mps2,
+                "GroundFullSpeedSec": movement.ground_full_speed_sec,
+                "GroundDecelerationMps2": movement.ground_deceleration_mps2,
+                "TurnSpeedDegPerSec": movement.turn_speed_deg_per_sec,
+                "GroundTurnFrictionPerSec": movement.ground_turn_friction_per_sec,
+                "FaceBeforeAccelerating": movement.face_before_accelerating,
             },
             "Scenarios": Json::Array(self.traces.unwrap_or_default()),
         };

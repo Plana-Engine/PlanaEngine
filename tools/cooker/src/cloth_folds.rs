@@ -57,8 +57,8 @@ impl Garment {
             let sum: f32 = skin.weights.iter().copied().map(f32::from).sum();
             ClothCorner {
                 position_m: Vec3::from(shape.position),
-                normal: Vec3::from(shape.normal).normalize_or_zero(),
-                tangent: Vec4::from(shape.tangent),
+                normal: shape.normal.direction(),
+                tangent: Vec4::from(shape.tangent.direction_and_side()),
                 uv: Vec2::from(shape.uv0),
                 joints: skin.joints,
                 weights: skin.weights.map(|weight| f32::from(weight) / sum.max(1.0)),

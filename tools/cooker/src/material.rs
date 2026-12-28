@@ -17,6 +17,7 @@ use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
 use plana_core::reflect::NamedEnum;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file};
+use plana_platform::file_system::{FileSystem, FileSystemConfig};
 
 const INSTANCE_SCHEMA_VERSION: u32 = 1;
 const MAX_PARENT_DEPTH: usize = 16;
@@ -140,15 +141,21 @@ fn apply_material_json(document: &Json, error_path: &str, material: &mut Materia
     Ok(())
 }
 
-fn engine_content_root_for(content_root: &Path) -> PathBuf {
+/// `content_root` is the engine's own, or that of a game in the engine's `games/` or outside the engine.
+fn find_engine_file(content_root: &Path, relative: &str) -> PathBuf {
     let games = content_root.parent().and_then(Path::parent);
-    match games
-        .filter(|games| games.file_name().is_some_and(|name| name == "games"))
-        .and_then(Path::parent)
-    {
-        Some(engine) => engine.join("content"),
-        None => content_root.to_owned(),
+    let games = games.filter(|games| games.file_name().is_some_and(|name| name == "games"));
+    if let Some(engine) = games.and_then(Path::parent) {
+        return engine.join("engine/content").join(relative);
     }
+    let is_game = content_root.with_file_name("plana_project.json").is_file();
+    let of_this_engine = is_game.then(|| {
+        let files = FileSystem::open(&FileSystemConfig::default());
+        files.find_mounted_loose_file(&format!("engine://{relative}"))
+    });
+    of_this_engine
+        .flatten()
+        .unwrap_or_else(|| content_root.join(relative))
 }
 
 fn resolve_parent_path(child: &Path, reference: &str) -> Result<PathBuf> {
@@ -176,12 +183,11 @@ fn resolve_parent_path(child: &Path, reference: &str) -> Result<PathBuf> {
                 ),
             ));
         };
-        let root = if engine_path.is_some() {
-            engine_content_root_for(content_root)
+        return Ok(if engine_path.is_some() {
+            find_engine_file(content_root, relative)
         } else {
-            content_root.to_owned()
-        };
-        return Ok(root.join(relative));
+            content_root.join(relative)
+        });
     }
     if Path::new(reference)
         .components()

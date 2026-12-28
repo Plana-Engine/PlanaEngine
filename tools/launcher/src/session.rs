@@ -233,12 +233,12 @@ impl LauncherSession {
 
     pub fn check_for_update(&mut self) {
         self.start_job(LauncherPhase::Checking, |shared, stop| {
-            let newest = &shared.fetch_latest(stop)?.launcher;
+            let latest = shared.fetch_latest(stop)?;
             // An old launcher still installs and starts the engine, so failing to replace it stops nothing.
-            if let Err(error) = shared.update_launcher(newest, stop) {
+            if let Err(error) = shared.update_launcher(&latest.launcher, stop) {
                 log::warn!("the launcher could not update itself: {error}");
             }
-            Ok(())
+            shared.record_products_again(&latest)
         });
     }
 
@@ -473,6 +473,19 @@ impl Shared {
         }
         state.latest = Some(latest.clone());
         Ok(latest)
+    }
+
+    /// A launcher older than the installed release recorded its products without the fields it did not know.
+    fn record_products_again(&self, latest: &ReleaseManifest) -> Result<()> {
+        let installed = self.installation.read_installed()?;
+        let is_incomplete = installed.as_ref().is_some_and(|installed| {
+            installed.version == latest.version && installed.products != latest.products
+        });
+        let products = list_chosen_products(installed.as_ref(), latest);
+        if is_incomplete && list_missing_packs(installed.as_ref(), latest, &products).is_empty() {
+            self.installation.finish_update(latest, &products)?;
+        }
+        Ok(())
     }
 
     fn update_launcher(&self, newest: &ReleaseAsset, stop: &AtomicBool) -> Result<()> {

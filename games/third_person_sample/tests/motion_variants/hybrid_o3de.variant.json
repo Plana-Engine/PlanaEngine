@@ -8,7 +8,7 @@
     "Animator": {
       "TransitionHalfLifeSec": 0.1
     },
-    "CharacterController": {
+    "CharacterMovement": {
       "FaceBeforeAccelerating": true,
       "GroundAccelerationMps2": 3.0,
       "GroundDecelerationMps2": 3.0,

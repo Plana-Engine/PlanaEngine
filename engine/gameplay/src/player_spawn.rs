@@ -104,7 +104,7 @@ impl PlayerSpawns<'_> {
     }
 }
 
-pub(crate) fn end_player_joins(mut players: Query<&mut PlayerRuntime>) {
+pub fn end_player_joins(mut players: Query<&mut PlayerRuntime>) {
     for player in &mut players {
         player.joining = false;
     }

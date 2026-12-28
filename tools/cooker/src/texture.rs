@@ -2,6 +2,7 @@
 
 use std::io::Cursor;
 use std::path::Path;
+use std::sync::LazyLock;
 
 use half::f16;
 use image::codecs::hdr::HdrDecoder;
@@ -12,6 +13,7 @@ use rustbcx::bc7decomp::ColorRgba;
 use rustbcx::bc7e::{Bc7e, CompressBlockParams};
 use rustbcx::rgbcx::{self, BC4_USE_MODE8_FLAG};
 
+use crate::compression_cache::CompressionCache;
 use crate::files::{self, CookedFile};
 use crate::format::{self, AssetKind, Chunk, Cooked, PixelFormat, TextureHeader, chunk};
 use crate::ies;
@@ -19,6 +21,7 @@ use crate::sidecar::parse_image_cook_sidecar;
 use plana_asset::source_files::lower_extension;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::hash::mix_bits;
 use plana_core::math::{Vec3, Vec4};
 use plana_core::srgb;
 use plana_core::uuid::Uuid;
@@ -118,8 +121,8 @@ fn to_half(value: f32) -> f16 {
     f16::from_f32(value.clamp(f16::MIN.into(), f16::MAX.into()))
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct Size {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Size {
     pub width: u32,
     pub height: u32,
 }
@@ -375,6 +378,74 @@ pub(crate) fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Ve
     blocks.into_flattened()
 }
 
+/// Names everything that goes into the compressed blocks of the images.
+fn hash_compression_input(mips: &[EncodedMip], format: PixelFormat) -> Uuid {
+    /// The version of the compressor, and what this build makes of a small picture, which other settings change.
+    static COMPRESSOR: LazyLock<String> = LazyLock::new(|| {
+        let mut packages = include_str!("../../../Cargo.lock").split("[[package]]");
+        let version = packages.find(|package| package.contains("name = \"rustbcx\""));
+        let size = Size {
+            width: 64,
+            height: 64,
+        };
+        let picture: Vec<u8> = (0..size.width * size.height)
+            .flat_map(|texel| {
+                let (x, y) = (texel % size.width, texel / size.width);
+                let noise = mix_bits(texel.into()).to_le_bytes();
+                match (x / 16 + y / 16) % 4 {
+                    0 => [x * 4, y * 4, 255 - x * 4, 255].map(|value| value as u8),
+                    1 => [noise[0], noise[1], noise[2], noise[3]],
+                    2 => [if x % 5 == 0 { 255 } else { 0 }, 40, 40, 255],
+                    _ => [200, noise[0] / 8, 90, (y * 4) as u8],
+                }
+            })
+            .collect();
+        let blocks = [PixelFormat::Bc7Unorm, PixelFormat::Bc5Unorm]
+            .map(|format| format::content_hash(&encode_blocks(&picture, size, format)));
+        format!("{version:?} {blocks:?}")
+    });
+    let mut input = format!("{} {format:?}", *COMPRESSOR);
+    for EncodedMip { size, bytes } in mips {
+        let pixels = format::content_hash(bytes);
+        input += &format!(" {}x{} {pixels}", size.width, size.height);
+    }
+    format::content_hash(input.as_bytes())
+}
+
+/// The images in RGBA8 as blocks of 4 x 4 texels, taken from the cache when it has them.
+pub fn compress_mips(
+    mips: &[EncodedMip],
+    format: PixelFormat,
+    cache: Option<&CompressionCache>,
+) -> Vec<EncodedMip> {
+    let input = hash_compression_input(mips, format);
+    let known = cache.and_then(|cache| cache.find(input));
+    let blocks = known.unwrap_or_else(|| {
+        let mips = mips.iter();
+        let blocks: Vec<Vec<u8>> = mips
+            .map(|mip| encode_blocks(&mip.bytes, mip.size, format))
+            .collect();
+        let blocks = blocks.concat();
+        if let Some(Err(error)) = cache.map(|cache| cache.keep(input, &blocks)) {
+            log::warn!("The next package compresses this texture again: {error}");
+        }
+        blocks
+    });
+    let mut rest = blocks.as_slice();
+    let mut compressed = Vec::new();
+    for EncodedMip { size, .. } in mips {
+        let [width, height] = [size.width, size.height].map(|texels| texels as usize);
+        let block_count = width.div_ceil(BLOCK_TEXELS) * height.div_ceil(BLOCK_TEXELS);
+        let (of_mip, after) = rest.split_at(block_count * BLOCK_BYTES);
+        compressed.push(EncodedMip {
+            size: *size,
+            bytes: of_mip.to_vec(),
+        });
+        rest = after;
+    }
+    compressed
+}
+
 /// Packs separate glTF occlusion (R) and metallic-roughness (G = roughness, B = metallic) images into one linear RGBA8
 /// image. A missing image leaves its channels at one, so that the material's factors multiply cleanly.
 pub fn combine_orm_images(
@@ -445,9 +516,10 @@ fn pixel_format(
     }
 }
 
-struct EncodedMip {
-    size: Size,
-    bytes: Vec<u8>,
+#[derive(Debug, PartialEq, Eq)]
+pub struct EncodedMip {
+    pub size: Size,
+    pub bytes: Vec<u8>,
 }
 
 fn encode_hdr_mips(image: &DecodedImage, mip_levels: u32) -> Vec<EncodedMip> {
@@ -498,16 +570,18 @@ fn encode_rgba8_mips(
         let next = size.next_mip();
         let next_pixels = (level < mip_levels)
             .then(|| downsample_rgba8(&pixels, size, next, is_srgb, is_normal_map));
-        let bytes = if is_block_format(format) {
-            encode_blocks(&pixels, size, format)
-        } else {
-            pixels
-        };
-        mips.push(EncodedMip { size, bytes });
+        mips.push(EncodedMip {
+            size,
+            bytes: pixels,
+        });
         pixels = next_pixels.unwrap_or_default();
         size = next;
     }
-    Ok(mips)
+    Ok(if is_block_format(format) {
+        compress_mips(&mips, format, CompressionCache::of_this_person())
+    } else {
+        mips
+    })
 }
 
 pub struct CookedTexture {

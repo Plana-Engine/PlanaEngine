@@ -177,7 +177,7 @@ fn apply_settings(settings: &SoundSettings, engine: &mut AudioEngine) {
 }
 
 /// Mixes the sound of this tick.
-fn mix_sounds(
+pub(crate) fn mix_sounds(
     mut audio: SrvMut<Audio>,
     mut clock: ResMut<AudioClock>,
     settings: Res<SoundSettings>,
@@ -221,7 +221,7 @@ pub(crate) fn add_sounds(
         .in_pause(WhilePaused::RunsInAnyPause);
     systems
         .add_with(&RUNTIME_WRITE, SystemStage::Animation, play_weather_sounds)
-        .after("runtime.play_sounds")
+        .after(play_sounds)
         .in_pause(WhilePaused::RunsInAnyPause);
 }
 

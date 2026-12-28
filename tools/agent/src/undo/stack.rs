@@ -72,7 +72,7 @@ impl UndoStack {
             .open_group_of(source)
             .expect("an edit is recorded only inside its source's open group");
         if !source.is_agent() {
-            self.move_open_step_to_top(group, runtime);
+            self.raise_open_step(source, runtime);
         }
         let goes_on = self
             .steps
@@ -91,10 +91,13 @@ impl UndoStack {
         self.steps.push(step);
     }
 
-    /// Puts a step the person is still making on top again, over what an agent changed elsewhere meanwhile.
-    fn move_open_step_to_top(&mut self, group: u64, runtime: &Runtime) {
-        let Some(place) = self.steps.iter().position(|step| step.group == group) else {
-            return;
+    /// Puts the step that the source is still making on top again, over what an agent changed elsewhere meanwhile.
+    /// Returns whether it is on top now.
+    pub(crate) fn raise_open_step(&mut self, source: &EditSource, runtime: &Runtime) -> bool {
+        let group = self.open_group_of(source);
+        let place = (self.steps.iter()).rposition(|step| Some(step.group) == group);
+        let Some(place) = place else {
+            return false;
         };
         let (mine, later) = (&self.steps[place], &self.steps[place + 1..]);
         let is_separate = later.iter().all(|step| {
@@ -104,9 +107,11 @@ impl UndoStack {
         });
         let is_scene_as_then = mine.scene_generation == runtime.scene_generation()
             && mine.file_revision == runtime.scene_edits().file_revision();
-        if is_separate && is_scene_as_then {
+        let can_be_newest = later.is_empty() || is_separate && is_scene_as_then;
+        if can_be_newest {
             self.steps[place..].rotate_left(1);
         }
+        can_be_newest
     }
 
     fn drop_redo(&mut self, by: &EditSource) {

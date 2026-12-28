@@ -3,8 +3,6 @@ module SceneBindings;
 
 import PbrCommon;
 
-public static const uint TableTextureCount = 4096u;
-
 public struct TableBindings {
     public SamplerState LinearClamp;
     public SamplerState MaterialSampler;
@@ -131,7 +129,7 @@ public struct LightingBindings {
 
 public struct RayBindings {
     public RaytracingAccelerationStructure Tlas;
-    public StructuredBuffer<uint> Vertices;
+    public StructuredBuffer<GpuMeshVertex> Vertices;
     public StructuredBuffer<uint> Indices;
 };
 [[vk::binding(0, 4)]] public ParameterBlock<RayBindings> Rays;

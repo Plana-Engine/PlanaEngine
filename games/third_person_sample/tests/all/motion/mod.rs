@@ -12,7 +12,7 @@ use plana_core::angle::Radians;
 use plana_core::input::KeyCode;
 use plana_core::json_object;
 use plana_core::math::{Vec2, Vec3, Vec4, WorldPosition, yaw_rad_of};
-use plana_physics::character::{CharacterController, CharacterMoveInput};
+use plana_physics::character::{CharacterMoveInput, CharacterMovement};
 use plana_playtest::Held;
 use plana_render_extract::{FrameRequest, RenderExtractor};
 use plana_world::components::Transform;
@@ -57,7 +57,7 @@ fn a_motion_matching_player_of_any_size_moves_as_fast_as_its_game_asks() {
         let mut session = follow_session();
         let player = session.player;
         let world = session.world_and_edits().0;
-        let character = world.get_mut::<CharacterController>(player).unwrap();
+        let character = world.get_mut::<CharacterMovement>(player).unwrap();
         character.walk_speed_mps = walk_mps;
         character.sprint_speed_mps = sprint_mps;
         world.get_mut::<Transform>(player).unwrap().edit(|place| {

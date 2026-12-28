@@ -1,5 +1,7 @@
 use std::fs;
+use std::mem::offset_of;
 
+use plana_asset::format::{ContainerHeader, SCHEMA_VERSION};
 use plana_asset::mesh::Mesh;
 use plana_asset::water_flow::{WaterFlowMap, WaterFlowSample};
 use plana_cooker::water_flow::{
@@ -12,7 +14,7 @@ use plana_core::math::{Vec2, Vec3};
 use crate::{ContentFolder, assert_near, quad, run_cooker, triangles_model};
 
 /// A channel 3 m wide that falls from z = 0 to z = 10, closed at its head and on both sides, with a block in the middle.
-fn channel() -> Vec<Vec3> {
+pub fn channel() -> Vec<Vec3> {
     let plate = |[low_x, low_z]: [f32; 2], [high_x, high_z]: [f32; 2], height_m| {
         quad([
             Vec3::new(low_x, height_m, low_z),
@@ -38,7 +40,7 @@ fn channel() -> Vec<Vec3> {
 }
 
 /// A cooked model faces the other way than its glTF, so the head of the channel is at -Z.
-const CHANNEL_WATER: &str = r#"{"Terrain": "game://models/channel", "CellSizeM": 0.25,
+pub const CHANNEL_WATER: &str = r#"{"Terrain": "game://models/channel", "CellSizeM": 0.25,
     "Sources": [{"PositionXzM": [-2.0, -1.5], "RadiusM": 0.8, "FlowCubicMPerSec": 0.6}]}"#;
 
 fn sample(map: &WaterFlowMap, x: f32, z: f32) -> Option<WaterFlowSample> {
@@ -105,7 +107,12 @@ fn a_water_file_is_baked_over_a_cooked_terrain_model() {
         [] as [plana_asset::format::StaticVertex; 0]
     );
     assert_eq!(surface.extra_vertices.len(), surface.vertices.len());
-    assert!(surface.vertices.iter().all(|vertex| vertex.normal[1] > 0.0));
+    assert!(
+        surface
+            .vertices
+            .iter()
+            .all(|vertex| vertex.normal.direction().y > 0.0)
+    );
     // No corner runs up the channel faster than an eddy.
     assert!(
         surface
@@ -128,6 +135,12 @@ fn a_water_file_is_baked_over_a_cooked_terrain_model() {
     let surface_entry = &manifest["Assets"][&first.surface_mesh_key];
     let surface_file = surface_entry["CookedPath"].as_str().unwrap();
     fs::remove_file(folder.path(surface_file)).unwrap();
+    assert!(cook().fresh.is_some());
+
+    let mut of_an_older_engine = bytes;
+    let version = offset_of!(ContainerHeader, schema_version);
+    of_an_older_engine[version..][..4].copy_from_slice(&(SCHEMA_VERSION - 1).to_le_bytes());
+    fs::write(folder.path(&first.cooked_path), of_an_older_engine).unwrap();
     assert!(cook().fresh.is_some());
 }
 

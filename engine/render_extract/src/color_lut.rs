@@ -96,38 +96,47 @@ pub struct ColorLutCache {
 
 impl ColorLutCache {
     /// `changed_files` counts how often content on disk was replaced. A file that cannot be used is logged once and
-    /// leaves the colors as they are.
+    /// leaves the colors as they are, or as the file had them before.
     pub fn read(
         &mut self,
         files: &dyn Files,
         path: &ColorLutPath,
         changed_files: u64,
     ) -> Option<ColorLut> {
-        if self.path.as_ref() != Some(path) || changed_files != self.changed_files {
+        let is_another = self.path.as_ref() != Some(path);
+        if is_another {
             self.path = Some(path.clone());
+            self.lut = None;
+        }
+        if is_another || changed_files != self.changed_files {
             self.changed_files = changed_files;
-            self.lut = self.load(files, path).unwrap_or_else(|error| {
-                log::error!("{path:?}: {error}");
-                None
-            });
+            match self.load(files, path) {
+                Ok(lut) => self.lut = Some(lut),
+                Err(error) => log::error!("{path:?}: {error}"),
+            }
         }
         self.lut.clone()
     }
 
-    fn load(&mut self, files: &dyn Files, path: &ColorLutPath) -> Result<Option<ColorLut>> {
+    /// The file that was read last.
+    pub fn path(&self) -> Option<&ColorLutPath> {
+        self.path.as_ref()
+    }
+
+    fn load(&mut self, files: &dyn Files, path: &ColorLutPath) -> Result<ColorLut> {
         let bytes = files.read(path.as_str()).context("color grading LUT")?;
         let (size, strip) = parse_cube_lut(&String::from_utf8_lossy(&bytes))?;
         if let Some(lut) = &self.lut
             && lut.size == size
             && *lut.strip_rgba8 == *strip
         {
-            return Ok(self.lut.clone());
+            return Ok(lut.clone());
         }
         self.revision += 1;
-        Ok(Some(ColorLut {
+        Ok(ColorLut {
             size,
             revision: self.revision,
             strip_rgba8: Arc::from(strip),
-        }))
+        })
     }
 }

@@ -37,17 +37,18 @@ pub(super) fn content_text(block: &Json) -> String {
     }
 }
 
+/// The value that says the most of what a tool gets.
+fn main_input(input: &Json) -> Option<&str> {
+    let values = ["command", "file_path", "path"].map(|key| text(input, key));
+    values.into_iter().find(|value| !value.is_empty())
+}
+
 pub(super) fn tool_input(tool_call: &Json) -> String {
     let input = &tool_call["rawInput"];
-    if input.is_null() {
-        return String::new();
-    }
-    let mut main = ["command", "file_path", "path"].map(|key| text(input, key));
-    main.sort_by_key(|value| value.is_empty());
-    if main[0].is_empty() {
-        input.to_compact_text()
-    } else {
-        main[0].to_owned()
+    match main_input(input) {
+        Some(main) => main.to_owned(),
+        None if input.is_null() => String::new(),
+        None => input.to_compact_text(),
     }
 }
 
@@ -84,16 +85,14 @@ pub(super) fn describe_tool_call(tool_call: &Json) -> String {
         .collect();
     if !content.iter().any(is_diff) {
         let input = &tool_call["rawInput"];
-        let main = tool_input(tool_call);
-        // Without a main value it is the whole input already.
-        let is_whole = main.starts_with('{');
-        let rest = input.members().iter().filter_map(|(name, value)| {
-            let value = shown(value);
-            (!is_whole && value != main).then(|| format!("{name}: {value}"))
-        });
-        let rest: Vec<_> = rest.collect();
-        parts.push(main);
-        parts.extend(rest);
+        parts.push(tool_input(tool_call));
+        if let Some(main) = main_input(input) {
+            let rest = input.members().iter().filter_map(|(name, value)| {
+                let value = shown(value);
+                (value != main).then(|| format!("{name}: {value}"))
+            });
+            parts.extend(rest);
+        }
     }
     join_lines(parts)
 }

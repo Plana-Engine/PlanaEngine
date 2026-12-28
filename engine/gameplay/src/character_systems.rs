@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use log::warn;
+use plana_anim::apply_ragdoll_poses;
 use plana_anim::components::{
     AnimationGraphPlayer, AnimationRagdollPoseRequest, Animator, FootPlacementRuntime,
     LocomotionInputRuntime, Posture, RagdollLimbPose,
@@ -17,7 +18,7 @@ use plana_asset::humanoid::BoneId;
 use plana_core::angle::Radians;
 use plana_core::math::{Quat, Vec2, Vec3, Vec4, WorldPosition, yaw_forward, yaw_rad_of};
 use plana_physics::character::{
-    CharacterController, CharacterControllerRuntime, CharacterExternalControl, CharacterMoveInput,
+    CharacterExternalControl, CharacterMoveInput, CharacterMovement, CharacterMovementRuntime,
     CharacterMovementState, ground_move_limits_of,
 };
 use plana_physics::components::PHYSICS_WRITE;
@@ -55,25 +56,25 @@ pub fn add_character_systems(systems: &mut Scheduler) {
             write_locomotion_input,
         )
         .named("gameplay.locomotion_input")
-        .before("anim.ragdoll_pose");
+        .before(apply_ragdoll_poses);
     systems
         .add(SystemStage::Physics, send_ragdoll_poses)
         .named("gameplay.ragdoll_poses")
-        .before("anim.ragdoll_pose");
+        .before(apply_ragdoll_poses);
     systems
         .add_with(&GAMEPLAY_WRITE, SystemStage::Physics, place_feet)
         .named("gameplay.foot_placement")
-        .after("gameplay.locomotion_input")
-        .before("anim.ragdoll_pose");
+        .after(write_locomotion_input)
+        .before(apply_ragdoll_poses);
 }
 
-fn move_by_root_motion(
+pub fn move_by_root_motion(
     entities: &Entities,
     mut animated: Query<(
         EntityId,
         &AnimatorRuntime,
         &mut Transform,
-        Option<&CharacterController>,
+        Option<&CharacterMovement>,
     )>,
     mut turns: Sender<CharacterAnimationTurnRequest>,
     mut moves: Sender<CharacterRootMotionRequest>,
@@ -117,7 +118,7 @@ fn start_ragdolls(
         &Transform,
         &Ragdoll,
         Option<&RagdollRuntime>,
-        Option<&CharacterControllerRuntime>,
+        Option<&CharacterMovementRuntime>,
     )>,
 ) {
     let mut impulses: BTreeMap<EntityId, Vec3> = BTreeMap::new();
@@ -155,7 +156,7 @@ fn start_ragdolls(
 
 /// The posture, and whether the feet stand on the ground.
 fn posture_of(
-    character: Option<&CharacterControllerRuntime>,
+    character: Option<&CharacterMovementRuntime>,
     ragdoll: Option<&RagdollRuntime>,
     is_held: bool,
 ) -> (Posture, bool) {
@@ -190,8 +191,8 @@ fn posture_of(
 }
 
 type Mover = (
-    &'static CharacterController,
-    &'static CharacterControllerRuntime,
+    &'static CharacterMovement,
+    &'static CharacterMovementRuntime,
     Option<&'static CharacterMoveInput>,
     Option<&'static CharacterExternalControl>,
 );
@@ -204,7 +205,7 @@ fn write_locomotion_input(
         Option<&RagdollRuntime>,
     )>,
     movers: Query<Mover>,
-    characters: Query<&CharacterController>,
+    characters: Query<&CharacterMovement>,
 ) {
     for (entity, transform, input, ragdoll) in &mut animated {
         let Some((character, run, asked, held)) = movers.get(entity) else {

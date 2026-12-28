@@ -87,6 +87,8 @@ impl Runtime {
         if self.play_start.is_none() {
             self.play_start = Some(PlayStart {
                 scene: self.scene.path.clone(),
+                scene_name: self.world.scene_name.clone(),
+                required_game_module: self.world.required_game_module.clone(),
                 tick: self.simulation.tick,
                 scene_edits: SceneEditSet::default(),
             });

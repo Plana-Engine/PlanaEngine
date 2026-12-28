@@ -1,5 +1,5 @@
 use plana_asset::humanoid::BoneId;
-use plana_physics::character::CharacterController;
+use plana_physics::character::CharacterMovement;
 
 use crate::course::build_course;
 use crate::session::Session;
@@ -17,9 +17,9 @@ fn on_course() -> Session {
 fn low_ledges_are_walked_onto_and_a_high_one_blocks() {
     let mut session = on_course();
     const WALK_TO_LEDGE_M: f64 = 3.5;
-    let controller = session.get::<CharacterController>(session.player);
-    let walk_mps = f64::from(controller.walk_speed_mps);
-    let speed_up_sec = walk_mps / f64::from(controller.ground_acceleration_mps2);
+    let movement = session.get::<CharacterMovement>(session.player);
+    let walk_mps = f64::from(movement.walk_speed_mps);
+    let speed_up_sec = walk_mps / f64::from(movement.ground_acceleration_mps2);
     let walk_sec = speed_up_sec + (WALK_TO_LEDGE_M - 0.5 * walk_mps * speed_up_sec) / walk_mps;
     for (x, height_m) in [(-23.0, 0.3), (-25.0, 0.45), (-27.0, 0.6)] {
         session.place_player(x, 0.05, LEDGE_START_Z_M + 2.5, 0.0);

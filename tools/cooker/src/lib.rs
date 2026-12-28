@@ -6,6 +6,7 @@ pub mod axes;
 pub mod body_shapes;
 pub mod capsule_fit;
 pub mod cloth_folds;
+pub mod compression_cache;
 pub mod content;
 pub mod face_landmarks;
 pub mod face_shade;

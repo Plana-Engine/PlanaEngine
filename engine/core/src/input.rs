@@ -159,8 +159,9 @@ impl KeyCode {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct KeySet(u128);
 
+const _: () = assert!(KeyCode::ALL.len() <= u128::BITS as usize);
+
 impl KeySet {
-    /// The number of every key is below 128.
     fn bit(key: KeyCode) -> u128 {
         1 << key as u8
     }

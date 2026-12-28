@@ -259,7 +259,8 @@ fn write_nodes(nodes: &FbxNodes, glb: &mut GlbWriter) {
     );
 }
 
-pub fn convert_to_glb(file: &Path) -> Result<Vec<u8>> {
+/// With the image files that it read.
+pub fn convert_to_glb(file: &Path) -> Result<(Vec<u8>, Vec<PathBuf>)> {
     let scene = load_scene(file)?;
     if scene.nodes.len() < 2 {
         bail!("'{}' is empty", path_text(file));
@@ -278,7 +279,7 @@ pub fn convert_to_glb(file: &Path) -> Result<Vec<u8>> {
     fbx_materials::write_materials(&scene, file, &mut glb);
     fbx_meshes::write_meshes(&nodes, &mut glb);
     fbx_animations::write_animations(&nodes, file, &mut glb);
-    Ok(glb.finish())
+    Ok((glb.finish(), find_texture_files(&scene, file).found))
 }
 
 /// The image file, when it is on this disk.
@@ -313,7 +314,10 @@ pub struct FbxTextureFiles {
 
 /// The image files the FBX names and does not embed. Copied into textures/ beside the FBX, they are found again there.
 pub fn list_texture_files(file: &Path) -> Result<FbxTextureFiles> {
-    let scene = load_scene(file)?;
+    Ok(find_texture_files(&load_scene(file)?, file))
+}
+
+fn find_texture_files(scene: &SceneRoot, file: &Path) -> FbxTextureFiles {
     let mut files = FbxTextureFiles::default();
     for texture in &scene.texture_files {
         if !texture.content.is_empty() {
@@ -325,5 +329,5 @@ pub fn list_texture_files(file: &Path) -> Result<FbxTextureFiles> {
             Some(_) => {}
         }
     }
-    Ok(files)
+    files
 }

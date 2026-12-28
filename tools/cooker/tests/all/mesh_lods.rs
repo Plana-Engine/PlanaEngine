@@ -1,16 +1,15 @@
 use std::collections::BTreeSet;
 
-use plana_asset::format::{
-    LodSlice, MAX_MESH_LODS, MorphDelta, SkinnedVertex, StaticVertex, chunk, vertex_flag,
-};
-use plana_cooker::mesh::RawMesh;
+use plana_asset::format::{LodSlice, MAX_MESH_LODS, MorphDelta, SkinnedVertex, vertex_flag};
+use plana_asset::mesh::Mesh;
+use plana_cooker::mesh::{RawMesh, RawVertex};
 
-use crate::{cook_mesh, read_chunk};
+use crate::cook_mesh;
 
 const SIDE: u32 = 17;
 
 /// A grid of vertices, `make` gets the column and the row.
-fn grid(side: u32, make: impl Fn(f32, f32) -> StaticVertex) -> RawMesh {
+fn grid(side: u32, make: impl Fn(f32, f32) -> RawVertex) -> RawMesh {
     let mut mesh = RawMesh::default();
     for row in 0..side {
         for column in 0..side {
@@ -29,16 +28,16 @@ fn grid(side: u32, make: impl Fn(f32, f32) -> StaticVertex) -> RawMesh {
 fn flat_grid() -> RawMesh {
     grid(SIDE, |column, row| {
         let (x, z) = (column / (SIDE - 1) as f32, row / (SIDE - 1) as f32);
-        StaticVertex {
+        RawVertex {
             position: [x, 0.0, z],
             uv0: [x, z],
-            ..StaticVertex::default()
+            ..RawVertex::default()
         }
     })
 }
 
 /// Hills across the square.
-fn wave(vertex: &StaticVertex, per_meter: f32) -> f32 {
+fn wave(vertex: &RawVertex, per_meter: f32) -> f32 {
     (vertex.position[0] * per_meter).sin() * (vertex.position[2] * per_meter).sin()
 }
 
@@ -91,8 +90,8 @@ fn levels_keep_every_vertex_that_a_morph_target_moves() {
     face.morph_names = vec!["smile".to_owned()];
     face.default_morph_weights = vec![0.0];
     // Four columns of vertices move, so the three columns of squares between them stay whole.
-    let moves = |vertex: &StaticVertex| vertex.position[0] > 0.2 && vertex.position[0] < 0.5;
-    let delta = |vertex: &StaticVertex| MorphDelta {
+    let moves = |vertex: &RawVertex| vertex.position[0] > 0.2 && vertex.position[0] < 0.5;
+    let delta = |vertex: &RawVertex| MorphDelta {
         position: [0.0, if moves(vertex) { 0.1 } else { 0.0 }, 0.0],
         ..MorphDelta::default()
     };
@@ -106,24 +105,24 @@ fn levels_keep_every_vertex_that_a_morph_target_moves() {
 fn coarse_levels_of_a_character_use_its_first_vertices() {
     const SIDE: u32 = 33;
     // A bumpy cloth. The joint of each vertex is its row, so a vertex that lost its bones is found.
-    let mut cloth = grid(SIDE, |column, row| StaticVertex {
+    let mut cloth = grid(SIDE, |column, row| RawVertex {
         position: [column, 0.1 * ((row * 7.0 + column * 3.0) % 5.0), row],
-        ..StaticVertex::default()
+        ..RawVertex::default()
     });
     cloth.vertex_flags = vertex_flag::HAS_SKINNING;
-    let skin = |vertex: &StaticVertex| SkinnedVertex {
+    let skin = |vertex: &RawVertex| SkinnedVertex {
         joints: [vertex.position[2] as u16, 0, 0, 0],
         ..SkinnedVertex::default()
     };
     cloth.skin_vertices = cloth.vertices.iter().map(skin).collect();
     let (cooked, submesh) = cook_mesh(&cloth);
 
-    let indices: Vec<u32> = read_chunk(&cooked, chunk::INDEX_U32);
+    let cooked = Mesh::read("", &cooked).unwrap();
     assert!(submesh.lod_count > 1);
     let vertices_of = |level: u32| -> BTreeSet<u32> {
         let lod = submesh.lods[level as usize];
         let first = lod.first_index as usize;
-        let used = &indices[first..first + lod.index_count as usize];
+        let used = &cooked.indices[first..first + lod.index_count as usize];
         used.iter().copied().collect()
     };
     let finest = vertices_of(0);
@@ -132,10 +131,8 @@ fn coarse_levels_of_a_character_use_its_first_vertices() {
     assert!(coarsest.len() < finest.len());
     assert_eq!(coarsest, (0..coarsest.len() as u32).collect());
 
-    let vertices: Vec<StaticVertex> = read_chunk(&cooked, chunk::VERTEX_BASE);
-    let skins: Vec<SkinnedVertex> = read_chunk(&cooked, chunk::VERTEX_SKIN);
-    assert_eq!(vertices.len(), skins.len());
-    for (vertex, skin) in vertices.iter().zip(&skins) {
+    assert_eq!(cooked.vertices.len(), cooked.skin_vertices.len());
+    for (vertex, skin) in cooked.vertices.iter().zip(&cooked.skin_vertices) {
         assert_eq!(vertex.position[2], f32::from(skin.joints[0]));
     }
 }

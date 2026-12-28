@@ -1,6 +1,6 @@
 use plana_ai::perception::NoiseRequest;
 use plana_gameplay::game::{GameSystems, GameTypes};
-use plana_physics::character::CharacterControllerRuntime;
+use plana_physics::character::CharacterMovementRuntime;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
@@ -25,7 +25,7 @@ fn make_running_noise(
     characters: Query<(
         EntityId,
         &RunningNoise,
-        &CharacterControllerRuntime,
+        &CharacterMovementRuntime,
         &Transform,
     )>,
     mut noises: Sender<NoiseRequest>,
