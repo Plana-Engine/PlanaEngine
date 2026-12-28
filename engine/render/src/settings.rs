@@ -362,7 +362,7 @@ pub struct AmbientOcclusionSettings {
     pub falloff_range_fraction: f32,
     #[field(default = 1.6, range(0.5, 8.0))]
     pub power_exponent: f32,
-    #[field(default = 4, range(1, 4), advanced)]
+    #[field(default = 2, range(1, 4), advanced)]
     pub slice_count: u32,
     #[field(default = 4, range(1, 8), advanced)]
     pub steps_per_slice: u32,
