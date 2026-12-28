@@ -9,6 +9,9 @@ use plana_cooker::used_assets::EDITOR_CONTENT_PREFIX;
 
 use crate::content;
 
+/// Folders whose files the Editor lists; no asset is loaded by these names.
+const LISTED_FOLDERS: [&str; 1] = ["engine://particles"];
+
 fn engine_code() -> Vec<(String, PathBuf)> {
     let engine = content().join("..");
     let mut code = Vec::new();
@@ -44,6 +47,7 @@ fn cooked_asset_names(code: &str, sources: &[String]) -> Vec<String> {
     let names = names.into_iter().map(|found| found.name);
     names
         .filter(|name| name != "engine://" && !name.starts_with(EDITOR_CONTENT_PREFIX))
+        .filter(|name| !LISTED_FOLDERS.contains(&name.as_str()))
         .filter(|name| sources.iter().any(|source| source.starts_with(name)))
         .collect()
 }
@@ -56,7 +60,7 @@ fn engine_code_names_cooked_assets_only_in_the_list_that_packages_take() {
     assert_eq!(find(whole).len(), 1);
     let start = r#"format!("engine://particles/textures/{name}.png")"#;
     assert_eq!(find(start).len(), 1);
-    let others = r#""engine://", "engine://ui/default_styles.json", "engine://editor/icons/", // engine://particles/"#;
+    let others = r#""engine://", "engine://ui/default_styles.json", "engine://editor/icons/", "engine://particles", // engine://particles/"#;
     assert_eq!(find(others).len(), 0);
 
     let mut wrong = Vec::new();
