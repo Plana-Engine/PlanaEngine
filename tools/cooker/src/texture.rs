@@ -510,6 +510,13 @@ fn encode_rgba8_mips(
     Ok(mips)
 }
 
+fn is_opaque(pixels: &Pixels) -> bool {
+    match pixels {
+        Pixels::Rgba8(bytes) => bytes.as_chunks::<4>().0.iter().all(|texel| texel[3] == 255),
+        Pixels::Rgba32F(_) => false,
+    }
+}
+
 pub struct CookedTexture {
     pub cooked: Cooked,
     pub width: u32,
@@ -559,7 +566,8 @@ pub fn cook_decoded_texture(
         is_cubemap: 0,
         is_normal_map: is_normal_map.into(),
         is_srgb: is_srgb.into(),
-        reserved: [0; 3],
+        is_opaque: is_opaque(&image.pixels).into(),
+        reserved: [0; 2],
     };
     let mips = if is_hdr {
         encode_hdr_mips(image, mip_levels)

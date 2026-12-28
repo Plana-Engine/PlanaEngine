@@ -304,7 +304,8 @@ impl Patterns {
             is_cubemap: 0,
             is_normal_map: 0,
             is_srgb: u8::from(format == PixelFormat::Rgba8Srgb),
-            reserved: [0; 3],
+            is_opaque: 0,
+            reserved: [0; 2],
         };
         let chunks = [
             Chunk::new(chunk::TEXTURE_HEADER, bytemuck::bytes_of(&header)),

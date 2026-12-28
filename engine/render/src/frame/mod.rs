@@ -116,7 +116,11 @@ fn surface_draws<'a>(
 
 impl Frame<'_> {
     pub fn draw(mut self, purpose: FramePurpose) -> Result<DrawnFrame> {
-        let shows_scene = purpose != FramePurpose::Light && !self.scene.ui.hides_scene();
+        let ui_hides_scene = self
+            .scene
+            .ui
+            .hides_scene(|texture| self.ui_textures.is_opaque(texture));
+        let shows_scene = purpose != FramePurpose::Light && !ui_hides_scene;
         let content = self.gather()?;
         let mut shared = self.share(&content)?;
         self.lap("sky light");

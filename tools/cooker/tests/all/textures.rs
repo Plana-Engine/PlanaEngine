@@ -230,6 +230,34 @@ fn blocks_decode_to_the_image_that_they_were_made_from() {
 }
 
 #[test]
+fn a_texture_knows_whether_something_shows_through_it() {
+    let noise = |texel: u32| [texel * 37, texel * 91, texel * 13].map(|value| value as u8);
+    let mut texels: Vec<[u8; 4]> = (0..64)
+        .map(|texel| {
+            let [red, green, blue] = noise(texel);
+            [red, green, blue, 255]
+        })
+        .collect();
+    let cook = |texels: &[[u8; 4]]| {
+        let image = DecodedImage {
+            width: 8,
+            height: 8,
+            pixels: Pixels::Rgba8(texels.as_flattened().to_vec()),
+        };
+        cook_compressed(&image, TextureSemantic::BaseColorSrgb)
+    };
+    let (header, blocks) = cook(&texels);
+    assert_eq!(header.is_opaque, 1);
+    for block in blocks.as_chunks::<16>().0 {
+        let mut decoded = [[0; 4]; 16];
+        assert!(unpack_bc7(block, &mut decoded));
+        assert!(decoded.iter().all(|texel| texel[3] == 255));
+    }
+    texels[63][3] = 254;
+    assert_eq!(cook(&texels).0.is_opaque, 0);
+}
+
+#[test]
 fn an_image_that_is_no_whole_number_of_blocks_stays_uncompressed() {
     for (width, height, expected) in [
         (8, 4, PixelFormat::Bc7Srgb),

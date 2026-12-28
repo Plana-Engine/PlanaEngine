@@ -225,7 +225,7 @@ impl Renderer {
         if self.targets.size != size {
             self.targets = Targets::new(&self.gpu, size);
             let display = &self.targets.post_process.display().texture;
-            self.ui_textures.set(SCENE_PICTURE, display);
+            self.ui_textures.set(SCENE_PICTURE, display, false);
         }
         if self.passes.update(&self.gpu, manager.files().as_ref())? {
             self.start_anew();

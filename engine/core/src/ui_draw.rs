@@ -236,8 +236,8 @@ pub struct UiDrawList {
 }
 
 impl UiDrawCommand {
-    /// Whether nothing under this rect shows. A texture may have holes, so a rect with one never counts.
-    fn hides_display(&self, list: &UiDrawList) -> bool {
+    /// Whether nothing under this rect shows.
+    fn hides_display(&self, list: &UiDrawList, is_opaque_texture: impl Fn(u32) -> bool) -> bool {
         let UiShape::Rect(rect) = &self.shape else {
             return false;
         };
@@ -250,13 +250,13 @@ impl UiDrawCommand {
         let fills_display = rect.min.x.max(rect.min.y) <= 0.0
             && end.x >= display.width as f32
             && end.y >= display.height as f32;
-        self.texture == NO_TEXTURE
-            && self.scissor == display
+        self.scissor == display
             && is_whole
             && fills_display
             && is_opaque(list.vertices[self.vertex_offset as usize].color)
             && (rect.gradient_direction == Vec2::ZERO || is_opaque(rect.gradient_end_color))
             && (rect.border_width <= 0.0 || is_opaque(rect.border_color))
+            && is_opaque_texture(self.texture)
     }
 }
 
@@ -271,11 +271,12 @@ impl UiDrawList {
     pub fn is_empty(&self) -> bool {
         self.commands.is_empty()
     }
-    /// Whether one plain rect, such as the page of a menu, leaves nothing of the scene under the UI to see.
-    pub fn hides_scene(&self) -> bool {
+    /// Whether one rect or image, such as the page of a menu, leaves nothing of the scene under the UI to see.
+    /// `is_opaque_texture` is also asked about `NO_TEXTURE`.
+    pub fn hides_scene(&self, is_opaque_texture: impl Fn(u32) -> bool) -> bool {
         self.commands
             .iter()
-            .any(|command| command.hides_display(self))
+            .any(|command| command.hides_display(self, &is_opaque_texture))
     }
     /// Empties it in the same memory.
     pub fn clear(&mut self) {

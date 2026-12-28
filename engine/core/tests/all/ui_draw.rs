@@ -257,7 +257,7 @@ fn a_color_packs_with_red_in_the_lowest_byte() {
 }
 
 #[test]
-fn only_an_opaque_plain_rect_over_the_whole_display_hides_the_scene() {
+fn only_an_opaque_rect_or_image_over_the_whole_display_hides_the_scene() {
     let hides = |change: fn(&mut UiRectDraw)| {
         let mut list = UiDrawList::new(320, 240);
         let mut page = UiRectDraw {
@@ -267,9 +267,10 @@ fn only_an_opaque_plain_rect_over_the_whole_display_hides_the_scene() {
         change(&mut page);
         list.add_rect(&UiRectDraw::default());
         list.add_rect(&page);
-        list.hides_scene()
+        list.hides_scene(|texture| [NO_TEXTURE, 4].contains(&texture))
     };
     assert!(hides(|_| {}));
+    assert!(hides(|page| page.texture = 4));
     assert!(hides(|page| {
         page.rect.border_width = 4.0;
         page.rect.border_color = 0xFF00_0000;
@@ -288,5 +289,5 @@ fn only_an_opaque_plain_rect_over_the_whole_display_hides_the_scene() {
     for change in not_hiding {
         assert!(!hides(change));
     }
-    assert!(!UiDrawList::new(320, 240).hides_scene());
+    assert!(!UiDrawList::new(320, 240).hides_scene(|_| true));
 }
