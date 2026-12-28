@@ -137,8 +137,12 @@ impl Runtime {
             let message = "the window is minimized, so nothing is drawn";
             return Err(Error::new(ErrorCode::Refused, message));
         }
-        if wait_for_assets && let Some(graphics) = &mut self.graphics {
-            graphics.renderer.finish_passes(&*self.files)?;
+        if wait_for_assets {
+            // An engine that only answers requests runs no frame between a saved file and its capture.
+            self.take_in_changed_files();
+            if let Some(graphics) = &mut self.graphics {
+                graphics.renderer.finish_passes(&*self.files)?;
+            }
         }
         let time = self
             .world
