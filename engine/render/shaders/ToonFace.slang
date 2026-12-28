@@ -24,8 +24,11 @@ FaceShade EvaluateFaceShade(GpuSceneGlobals Globals, GpuMaterialData Material, T
         // Where the edge moves fast with the light, the map changes slowly, and the same step in it is a wide blur.
         const float SdfPerM = max(abs(ddx(Sdf)) / max(length(ddx(S.CameraRelativePosition)), 1e-6),
                                   abs(ddy(Sdf)) / max(length(ddy(S.CameraRelativePosition)), 1e-6));
-        const float Soft = max(min(Globals.Toon.FaceSdfSoftnessRatio, SdfPerM * WidestSoftnessM * ModelScale), 1e-3);
-        float SdfLit = smoothstep(Threshold - Soft, Threshold + Soft, Sdf);
+        const float Softness = max(Globals.Toon.FaceSdfSoftnessRatio, 1e-3);
+        const float Soft = clamp(SdfPerM * WidestSoftnessM * ModelScale, 1e-3, Softness);
+        // The ramp turns dark at about 0.4 of the way from shade to light: that place stays where it is.
+        const float Edge = Threshold - 0.2 * Softness;
+        const float SdfLit = smoothstep(Edge - 0.8 * Soft, Edge + 1.2 * Soft, Sdf);
         // A face is one form, so its shade is one color: 0.3 is in the first shade of the ramp.
         Face.RampU = lerp(Face.RampU, lerp(0.3, 1.0, SdfLit), saturate(LhLength * 1.5));
         // With the light behind the head the whole face is far side, like the neck. The ears and the side of the
