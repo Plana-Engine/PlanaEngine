@@ -1,6 +1,6 @@
 //! Loads cooked assets in the background and swaps those whose cooked file changed.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
@@ -310,6 +310,17 @@ impl AssetManager {
         assets
             .map(|(key, asset)| (key.clone(), asset.path.clone()))
             .collect()
+    }
+    /// The files that the listed assets were cooked from. An installed engine has only the cooked ones.
+    pub fn list_sources(&self) -> BTreeSet<String> {
+        let state = self.state();
+        let is_model_part = |key: &str| {
+            let mut ends = key.rmatch_indices('/');
+            ends.any(|(end, _)| state.models.contains_key(&key[..end]))
+        };
+        let assets = state.cooked_assets.keys();
+        let files = assets.filter(|key| !is_model_part(key));
+        files.chain(state.models.keys()).cloned().collect()
     }
     pub fn cooked_kind(&self, key: &str) -> Option<AssetKind> {
         self.state().cooked_assets.get(key)?.kind

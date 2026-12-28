@@ -3,8 +3,10 @@
 mod rows;
 mod values;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use plana_asset::asset_manager::AssetManager;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -35,11 +37,16 @@ pub struct OpenEffect {
     next_look_sec: f64,
 }
 
-fn list_textures(files: &FileSystem) -> Arc<[String]> {
+fn list_textures(assets: &AssetManager, files: &FileSystem) -> Arc<[String]> {
     let folders = ["game://particles/textures", "engine://particles/textures"];
-    let textures = folders
-        .into_iter()
-        .flat_map(|folder| files.list_files(folder, ".png", true));
+    let sources = assets.list_sources();
+    let textures = folders.into_iter().flat_map(|folder| {
+        let mut textures = BTreeSet::from_iter(files.list_files(folder, ".png", true));
+        let is_inside =
+            |path: &&String| path.starts_with(&format!("{folder}/")) && path.ends_with(".png");
+        textures.extend(sources.iter().filter(is_inside).cloned());
+        textures
+    });
     textures.collect()
 }
 
@@ -183,7 +190,7 @@ impl EditorContext<'_> {
         if effect.next_look_sec <= self.desk.now_sec {
             const LOOK_INTERVAL_SEC: f64 = 2.0;
             effect.next_look_sec = self.desk.now_sec + LOOK_INTERVAL_SEC;
-            effect.textures = list_textures(runtime.files());
+            effect.textures = list_textures(runtime.assets(), runtime.files());
         }
         let emitters = &effect.root["Emitters"];
         if effect
