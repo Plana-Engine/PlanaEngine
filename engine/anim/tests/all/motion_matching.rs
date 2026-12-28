@@ -41,6 +41,22 @@ fn walk_speed_mps(time_sec: f32) -> f32 {
     }
 }
 
+/// What `entity_inspect` says of the last search fits together. Returns the frames of the database.
+fn check_shown_search(mannequin: &Mannequin) -> u64 {
+    let world = &mannequin.stage.world;
+    let engine: &AnimationEngine = world.service().unwrap();
+    let shown = engine.inspect_entity(world, mannequin.entity);
+    let matching = &shown["MotionMatching"];
+    let search = &matching["LastSearch"];
+    assert!(search["Best"]["Total"].as_f32() >= Some(0.0));
+    let closest = &search["Candidates"][0];
+    assert_eq!(closest["Cost"], search["Best"]);
+    let situation = search["Situation"]["Name"].as_str().unwrap();
+    let mut situations = closest["Situations"].elements().iter();
+    assert!(situations.any(|name| name.as_str() == Some(situation)));
+    matching["DatabaseFrames"].as_u64().unwrap()
+}
+
 /// Walks off, straight on, a quarter turn to the left, straight on, and stops.
 fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
     let mut mannequin = Mannequin::with_graph(graph);
@@ -135,18 +151,7 @@ fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
     let jumps = walk.state.jump_count + walk.state.source_switch_count;
     assert_eq!(run.pose_output.pose_jump_count, jumps);
     assert!(walk.state.current_frame.is_some() && !walk.state.jump_pending);
-    let world = &mannequin.stage.world;
-    let engine: &AnimationEngine = world.service().unwrap();
-    let shown = engine.inspect_entity(world, mannequin.entity);
-    let matching = &shown["MotionMatching"];
-    walk.database_frames = matching["DatabaseFrames"].as_u64().unwrap();
-    assert!(matching["LastSearch"]["Best"]["Total"].as_f32() >= Some(0.0));
-    let search = &matching["LastSearch"];
-    let closest = &search["Candidates"][0];
-    assert_eq!(closest["Cost"], search["Best"]);
-    let situation = search["Situation"]["Name"].as_str().unwrap();
-    let mut situations = closest["Situations"].elements().iter();
-    assert!(situations.any(|name| name.as_str() == Some(situation)));
+    walk.database_frames = check_shown_search(&mannequin);
     walk.foot_skate_mps = skate_mps / skating_ticks;
     walk.last_pose = mannequin.stage.model_matrices(mannequin.entity).to_vec();
     walk

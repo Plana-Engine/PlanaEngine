@@ -639,7 +639,7 @@ fn a_search_asks_for_a_gait_and_leaves_out_clips_and_their_ends() {
     };
     let by_speed = GaitQuery {
         run_speed_mps: 2.0,
-        ..by_feet.clone()
+        ..by_feet
     };
     let by_speed_or_flight = GaitQuery {
         flight_also_runs: true,

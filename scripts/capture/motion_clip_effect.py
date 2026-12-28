@@ -23,7 +23,7 @@ def _name(url):
 
 
 def with_clips(variant, names):
-    """Returns the variant with the named clips and their mirrors added to its motion matching search, for every situation."""
+    """Returns the variant with the named clips and their mirrors added to its search, for every situation."""
     graph = variant["PlayerComponents"]["AnimationGraphPlayer"]["Graph"]
     with open(
         os.path.join(motion_trace.ROOT, "engine", "content", graph.removeprefix("engine://")), encoding="utf-8"
