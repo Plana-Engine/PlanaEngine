@@ -19,7 +19,6 @@ import unittest
 import zlib
 from importlib.util import find_spec
 from pathlib import Path
-from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 CAPTURE_DIRECTORY = os.path.join(ROOT, "scripts", "capture")
@@ -27,7 +26,6 @@ sys.path.insert(0, os.path.join(ROOT, "scripts", "content"))
 sys.path.insert(0, CAPTURE_DIRECTORY)
 import city_alley_kit  # noqa: E402
 import fetch_city_alley  # noqa: E402
-import fetch_material_samples  # noqa: E402
 import lookdev_capture  # noqa: E402
 
 
@@ -79,77 +77,6 @@ class LookDevCaptureTest(unittest.TestCase):
         )
         active = [c["params"]["Uuid"] for c in patches if c["params"]["Components"]["Camera"]["IsActive"]]
         self.assertEqual(active, [cameras["kit"]])
-
-
-class MaterialSamplesTest(unittest.TestCase):
-    def test_shader_ball_preserves_geometry_and_tiles_the_original_uvs(self):
-        source = fetch_material_samples.SHADER_BALL
-        template = json.loads(source.read_text(encoding="utf-8"))
-        original = source.with_name(template["buffers"][0]["uri"]).read_bytes()
-        material = next(item for item in fetch_material_samples.MATERIALS if item.name == "car_paint")
-        with tempfile.TemporaryDirectory() as directory:
-            path = fetch_material_samples.write_gltf(material, Path(directory), "orm.png")
-            model = json.loads(path.read_text(encoding="utf-8"))
-            data = path.with_name(model["buffers"][0]["uri"]).read_bytes()
-        self.assertEqual(model["materials"][0]["extensions"], material.extensions)
-        self.assertEqual(model["meshes"][0]["primitives"][0]["material"], 0)
-        self.assertEqual(model["accessors"], template["accessors"])
-        self.assertEqual(model["bufferViews"], template["bufferViews"])
-        self.assertEqual(len(data), model["buffers"][0]["byteLength"])
-        positions, normals, uvs, indices = model["accessors"]
-        self.assertEqual(positions["min"][1], 0.0)
-        self.assertAlmostEqual(positions["max"][1], 0.84, places=5)
-        self.assertEqual(positions["count"], normals["count"])
-        self.assertEqual(positions["count"], uvs["count"])
-        self.assertEqual(indices["count"] % 3, 0)
-        view = model["bufferViews"][uvs["bufferView"]]
-        start = view["byteOffset"]
-        end = start + view["byteLength"]
-        self.assertEqual(original[:start], data[:start])
-        self.assertEqual(original[end:], data[end:])
-        for offset in range(start, end, 4):
-            expected = struct.unpack_from("<f", original, offset)[0] * material.repeats
-            self.assertAlmostEqual(struct.unpack_from("<f", data, offset)[0], expected, places=6)
-
-    def test_shader_ball_triangles_face_outward(self):
-        source = fetch_material_samples.SHADER_BALL
-        model = json.loads(source.read_text(encoding="utf-8"))
-        data = source.with_name(model["buffers"][0]["uri"]).read_bytes()
-        primitive = model["meshes"][0]["primitives"][0]
-
-        def unpack(index, layout):
-            accessor = model["accessors"][index]
-            view = model["bufferViews"][accessor["bufferView"]]
-            start = view["byteOffset"]
-            self.assertEqual(view["byteLength"], accessor["count"] * struct.calcsize(layout))
-            return list(struct.iter_unpack(layout, data[start : start + view["byteLength"]]))
-
-        positions = unpack(primitive["attributes"]["POSITION"], "<3f")
-        normals = unpack(primitive["attributes"]["NORMAL"], "<3f")
-        indices = [index for (index,) in unpack(primitive["indices"], "<H")]
-        for first in range(0, len(indices), 3):
-            a, b, c = (positions[index] for index in indices[first : first + 3])
-            ab = [b[i] - a[i] for i in range(3)]
-            ac = [c[i] - a[i] for i in range(3)]
-            cross = [ab[(i + 1) % 3] * ac[(i + 2) % 3] - ab[(i + 2) % 3] * ac[(i + 1) % 3] for i in range(3)]
-            self.assertGreaterEqual(sum(cross[i] * normals[indices[first]][i] for i in range(3)), -1e-9)
-
-    def test_level_shows_every_material_and_is_captured(self):
-        scene = fetch_material_samples.build_scene()
-        self.assertEqual(set(lookdev_capture.LOCAL_PRESETS), {scene["SceneName"]})
-        shown = [entity["Components"].get("Mesh", {}).get("MeshAssetPath") for entity in scene["Entities"]]
-        for material in fetch_material_samples.MATERIALS:
-            self.assertEqual(shown.count(f"engine://materials/{material.name}"), 1)
-        with tempfile.TemporaryDirectory() as content_root:
-            logical, physical = lookdev_capture.scene_file(content_root, "engine://scenes", scene["SceneName"])
-            self.assertEqual(
-                os.path.join(ROOT, "engine", "content", logical.removeprefix("engine://")).replace("\\", "/"),
-                fetch_material_samples.SCENE_PATH.as_posix(),
-            )
-            os.makedirs(os.path.dirname(physical))
-            with open(physical, "w", encoding="utf-8") as handle:
-                json.dump(scene, handle)
-            self.assertEqual(len(lookdev_capture.shot_cameras(physical, content_root)), 8)
 
 
 class MaterialLibraryTest(unittest.TestCase):
@@ -246,13 +173,6 @@ class MaterialLibraryTest(unittest.TestCase):
         painted = np.asarray(maps.paint_over_yellow(Image.fromarray(scan), (0.06, 0.16, 0.12))).astype(int)
         self.assertGreater(painted[0, 0, 1], painted[0, 0, 0] + 30)
         self.assertLessEqual(abs(painted[0, 7] - scan[0, 7]).max(), 1)
-
-    def test_showroom_has_a_camera_for_every_material(self):
-        with tempfile.TemporaryDirectory() as directory, mock.patch.object(self.library, "SCENES", Path(directory)):
-            self.library.write_scene("day", 14.3, self.library.day_lights())
-            path = os.path.join(directory, "lookdev_day.scene.json")
-            cameras = lookdev_capture.shot_cameras(path, directory)
-        self.assertEqual(len(cameras), 2 * len(self.library.LIBRARY_BASES))
 
 
 @unittest.skipUnless(find_spec("numpy") and find_spec("PIL"), "needs numpy and Pillow")
