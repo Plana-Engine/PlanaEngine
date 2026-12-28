@@ -257,7 +257,7 @@ def paint_ear(random, width, height):
 
     middle = lambda y: 0.5 + 0.05 * math.sin(y * 3.0)  # noqa: E731
     stroke([(middle(y), y) for y in np.linspace(0.06, 1.0, 20)], 4, 90)
-    for _ in range(190):
+    for _ in range(180):
         start = random.uniform(0.07, 0.93)
         side = random.choice([-1, 1])
         # Thin at both ends, or the small pictures of the far ears are plain bars.
@@ -271,13 +271,15 @@ def paint_ear(random, width, height):
             branch.append((x, start - length * (t - 0.75 * t * t)))
         stroke(branch, 2, tone)
         for x, y in branch[2:]:
-            for _ in range(5):
+            for _ in range(4):
                 away = random.uniform(-0.05, 0.05), random.uniform(-0.012, 0.03)
                 stroke([(x, y), (x + away[0], y + away[1])], 2, int(np.clip(tone + random.uniform(-40, 40), 0, 255)))
-    alpha = np.asarray(picture.resize((width, height), Image.LANCZOS), float) / 255.0
+    # Hairs thinner than a texel would break into dots up close.
+    soft = picture.filter(ImageFilter.GaussianBlur(1.3))
+    alpha = np.asarray(soft.resize((width, height), Image.LANCZOS), float) / 255.0
     tone = np.asarray(shade.resize((width, height), Image.LANCZOS), float) / 255.0
-    color = np.array([0.56, 0.46, 0.35])[None, None] * (0.62 + 0.8 * tone)[..., None]
-    return color, np.clip(alpha * 1.5, 0.0, 1.0)
+    color = np.array([0.52, 0.41, 0.30])[None, None] * (0.3 + 1.25 * tone)[..., None]
+    return color, np.clip(alpha * 1.1, 0.0, 1.0)
 
 
 def write_plant_textures(directory):
@@ -392,7 +394,7 @@ def reed(random, root, height):
             ear = points[-1] + np.array([0.0, -0.05, 0.0]) + np.array([0.0, length, 0.0]) * t[:, None] + hang
             facing = np.cross(aside, [0.0, 1.0, 0.0])
             normals = np.tile(facing * 0.6 + np.array([0.0, 0.8, 0.0]), (rows, 1))
-            parts.append(ribbon(ear, np.tile(aside, (rows, 1)), normals, np.full(rows, 0.04), box))
+            parts.append(ribbon(ear, np.tile(aside, (rows, 1)), normals, np.full(rows, 0.03), box))
     return join(parts)
 
 

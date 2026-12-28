@@ -203,7 +203,8 @@ WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, flo
     }
     if (IsWet) {
         static const float RainedOnWetness = 0.92;
-        const float Upward = saturate(GeomN.y * 0.6 + 0.4);
+        // The film of water runs off a slope.
+        const float Upward = saturate(GeomN.y * 0.6 + 0.4) * lerp(1.0, 0.7, smoothstep(0.003, 0.05, 1.0 - GeomN.y));
         Out.Wetness = max(Out.Wetness, Globals.GroundWetness * Open * RainedOnWetness * Upward);
         float Standing = 0.0;
         if (Globals.PuddleFill > 0.0 && GeomN.y > 0.98 && Open > 0.6) {
