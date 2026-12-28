@@ -84,14 +84,14 @@ impl GameFolder {
     }
 
     /// The library of a game that nobody builds here: one of the engine's, or the template's, which plays every game
-    /// without code of its own.
-    pub fn library_of_engine(&self) -> PathBuf {
+    /// without code of its own. `programs`: the folder of the engine's programs.
+    pub fn library_of_engine(&self, programs: &Path) -> PathBuf {
         let name = if self.is_outside {
             TEMPLATE
         } else {
             &self.project.name
         };
-        executable_folder().join(library_file_name(name))
+        programs.join(library_file_name(name))
     }
 
     /// Builds first what changed in a game outside. `takes_old_code`: when that fails, the last code that was built
@@ -108,7 +108,7 @@ impl GameFolder {
             }
             library
         } else {
-            self.library_of_engine()
+            self.library_of_engine(&executable_folder())
         };
         if !self.is_outside {
             check_is_built(&self.project.name, &library)?;

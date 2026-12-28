@@ -1,0 +1,15 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "player_start",
+  "Entities": [
+    {
+      "Name": "PlayerStart",
+      "Components": {
+        "GameStart": {},
+        "PlayerStart": {},
+        "Transform": {}
+      }
+    }
+  ]
+}

@@ -23,7 +23,6 @@ Worktrees go next to the repository; outputs go to the gitignored scratch/ at th
 at any time.
 
   python scripts/dev/clean_leftovers.py               # list leftovers and kept items, with sizes
-  python scripts/dev/clean_leftovers.py --warn        # one warning line when leftovers pile up (launcher)
   python scripts/dev/clean_leftovers.py --remove-finished-worktrees   # remove merged worktrees and their branches
   python scripts/dev/clean_leftovers.py --remove-empty-dirs   # remove empty folders that git does not ignore
 
@@ -43,7 +42,6 @@ from collections.abc import Iterator
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 # Git-ignored folders that hold files made by a person or an agent, which nothing makes again.
 LOCAL_ONLY_FOLDERS = ("downloads", "engine/content/local", "games/*/content/local")
-WARN_BYTES = 5 * 1024**3
 DAY_SEC = 24 * 3600
 
 
@@ -329,16 +327,6 @@ def report_removed_folders(removed: list[str]) -> None:
         print(f"  {os.path.relpath(path, REPO_ROOT)}")
 
 
-def warn_about_leftovers(leftovers: list[dict]) -> None:
-    total = total_size(leftovers)
-    stale_trees = sum(1 for item in leftovers if item.get("worktree"))
-    if stale_trees or total >= WARN_BYTES:
-        print(
-            f"worktrees and scratch/ have {format_size(total)} of leftovers "
-            f"({stale_trees} finished worktrees); run: python scripts/dev/clean_leftovers.py"
-        )
-
-
 def report_leftovers(leftovers: list[dict], kept: list[dict]) -> None:
     def print_items(items: list[dict]) -> None:
         for item in items:
@@ -356,7 +344,6 @@ def report_leftovers(leftovers: list[dict], kept: list[dict]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--warn", action="store_true", help="print one warning line when leftovers pile up")
     parser.add_argument(
         "--remove-finished-worktrees",
         action="store_true",
@@ -380,10 +367,7 @@ def main(argv: list[str] | None = None) -> int:
         args.output_days,
         time.time(),
     )
-    if args.warn:
-        warn_about_leftovers(leftovers)
-    else:
-        report_leftovers(leftovers, kept)
+    report_leftovers(leftovers, kept)
     return 0
 
 

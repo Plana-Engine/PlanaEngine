@@ -34,10 +34,10 @@ rustc-hash.workspace = true
 
 [dev-dependencies]
 bytemuck.workspace = true
-horror_sample = { path = "../../games/horror_sample" }
 plana_cooker.workspace = true
 plana_pictures.workspace = true
 plana_playtest.workspace = true
+showcase = { path = "../../games/showcase" }
 tempfile.workspace = true
 which = "8"
 

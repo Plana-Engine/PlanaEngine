@@ -125,12 +125,12 @@ fn the_exit_code_says_how_a_run_ended() {
 fn an_unknown_game_is_answered_with_the_closest_one() {
     let mut plana = Command::new(env!("CARGO_BIN_EXE_plana"));
     let answer = plana
-        .args(["--game", "horor_sample", "--frames", "1"])
+        .args(["--game", "third_person_sampel", "--frames", "1"])
         .output()
         .unwrap();
     assert_eq!(answer.status.code(), Some(2));
     let log = String::from_utf8([answer.stdout, answer.stderr].concat()).unwrap();
-    assert!(log.contains("horror_sample"), "{log}");
+    assert!(log.contains("third_person_sample"), "{log}");
 }
 
 #[test]

@@ -12,7 +12,6 @@ fn the_bindings_file_of_a_game_replaces_the_defaults_and_is_written_the_same() {
     let games = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../games"));
     for game in [
         "first_person_sample",
-        "horror_sample",
         "showcase",
         "template_3d",
         "third_person_sample",

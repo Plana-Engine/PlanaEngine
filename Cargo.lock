@@ -1005,7 +1005,6 @@ dependencies = [
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
- "plana_launch",
  "plana_physics",
  "plana_platform",
  "plana_playtest",
@@ -1610,7 +1609,6 @@ dependencies = [
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
- "plana_launch",
  "plana_physics",
  "plana_platform",
  "plana_playtest",
@@ -3129,6 +3127,7 @@ name = "plana"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "find-msvc-tools",
  "log",
  "memchr",
  "plana_agent",
@@ -3155,7 +3154,6 @@ dependencies = [
  "first_person_sample",
  "flate2",
  "getrandom 0.4.4",
- "horror_sample",
  "http",
  "http-body-util",
  "hyper",
@@ -3179,6 +3177,7 @@ dependencies = [
  "plana_world",
  "rmcp",
  "serde_json",
+ "showcase",
  "tar",
  "tempfile",
  "third_person_sample",
@@ -3336,7 +3335,6 @@ dependencies = [
 name = "plana_editor"
 version = "0.1.0"
 dependencies = [
- "horror_sample",
  "log",
  "plana_agent",
  "plana_anim",
@@ -3355,6 +3353,7 @@ dependencies = [
  "plana_ui",
  "plana_world",
  "rayon",
+ "showcase",
  "tempfile",
 ]
 
@@ -3487,7 +3486,6 @@ name = "plana_playtest"
 version = "0.1.0"
 dependencies = [
  "first_person_sample",
- "horror_sample",
  "log",
  "plana_asset",
  "plana_cooker",
@@ -3573,7 +3571,6 @@ name = "plana_runtime"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
- "horror_sample",
  "libc",
  "libloading",
  "log",
@@ -3601,6 +3598,7 @@ dependencies = [
  "rav1d",
  "rayon",
  "rustc-hash 2.1.5",
+ "showcase",
  "tempfile",
  "which",
 ]
@@ -4552,15 +4550,19 @@ name = "showcase"
 version = "0.1.0"
 dependencies = [
  "log",
+ "plana_ai",
  "plana_anim",
  "plana_asset",
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
- "plana_launch",
  "plana_physics",
+ "plana_platform",
  "plana_playtest",
+ "plana_runtime",
+ "plana_ui",
  "plana_world",
+ "rayon",
 ]
 
 [[package]]
@@ -5097,7 +5099,6 @@ dependencies = [
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
- "plana_launch",
  "plana_physics",
  "plana_playtest",
  "plana_world",
@@ -5133,7 +5134,6 @@ dependencies = [
  "plana_core",
  "plana_dylib",
  "plana_gameplay",
- "plana_launch",
  "plana_physics",
  "plana_platform",
  "plana_playtest",
