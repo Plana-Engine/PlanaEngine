@@ -2,9 +2,7 @@ name: CI
 
 on:
   push:
-    # The Rust engine is made on the claude/ branches; when it is main they leave this list, and Mutation compares
-    # with main.
-    branches: ["main", "claude/rust-engine", "claude/rust-engine-*"]
+    branches: ["main"]
   # Draft pull requests run no CI (see Detect changes); marking one ready for review starts the pull request run.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -29,7 +27,7 @@ env:
   GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
   GIT_HTTP_LOW_SPEED_TIME: '60'
 
-# One run per PR (or per ref for push). A new push to a PR or a claude/ branch cancels its older run. A main push run
+# One run per PR (or per ref for push). A new push to a PR cancels its older run. A main push run
 # that is already running is not cancelled, but GitHub keeps only one pending run per group: when several PRs merge while
 # a main run is in progress, only the newest waiting push runs. The tip of main is always tested.
 # The nightly run has its own group, so a waiting main push never replaces it.
@@ -39,7 +37,7 @@ env:
 # removed entry's old run ended (a queue timeout removes the entry but leaves its run going).
 concurrency:
   group: ci-${{ github.event_name == 'schedule' && 'nightly' || (github.event_name == 'merge_group' || github.event_name == 'push' && github.run_attempt != '1') && github.run_id || github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/claude/rust-engine-') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # One required check: branch protection requires only "CI" (the last job), which passes when every other required
 # job succeeded or was skipped.
@@ -482,7 +480,7 @@ jobs:
 
       - name: Mutate the changed lines
         run: |
-          base=$(git merge-base HEAD origin/claude/rust-engine)
+          base=$(git merge-base HEAD origin/main)
           if [ "$base" = "$(git rev-parse HEAD)" ]; then
             base=$(git rev-list -1 --before='24 hours ago' HEAD)
           fi
