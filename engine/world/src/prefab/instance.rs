@@ -150,7 +150,7 @@ pub fn is_instance_root_component(component: &str) -> bool {
 
 /// The scene places an instance's root, not the prefab.
 pub(crate) fn erase_placement(transform: &mut Json) {
-    ["Position", "Rotation", "Scale"]
+    ["position", "rotation", "scale"]
         .iter()
         .for_each(|key| transform.remove(key));
 }

@@ -1,28 +1,28 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "third_person_sample",
-  "SceneName": "player_camera",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "third_person_sample",
+  "scene_name": "player_camera",
+  "entities": [
     {
-      "Name": "PlayerCamera",
-      "Components": {
+      "name": "PlayerCamera",
+      "components": {
         "Camera": {},
         "Exposure": {},
         "FollowLag": {},
         "Transform": {},
         "PostProcess": {
-          "ExposureCompensationEv": 1.0
+          "exposure_compensation_ev": 1.0
         },
         "Projection": {
-          "FarPlaneM": 600.0,
-          "FovYDeg": 58.0,
-          "NearPlaneM": 0.1
+          "far_plane_m": 600.0,
+          "fov_y_deg": 58.0,
+          "near_plane_m": 0.1
         },
         "Tag": {
-          "Tag": "PlayerCamera"
+          "tag": "PlayerCamera"
         },
         "ThirdPersonCamera": {
-          "StartPitchDeg": -15.0
+          "start_pitch_deg": -15.0
         }
       }
     }

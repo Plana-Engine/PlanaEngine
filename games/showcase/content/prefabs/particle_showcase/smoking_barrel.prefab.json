@@ -1,86 +1,86 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "smoking_barrel",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "smoking_barrel",
+  "entities": [
     {
-      "Name": "SmokingBarrel",
-      "Components": {
+      "name": "SmokingBarrel",
+      "components": {
         "Transform": {}
       }
     },
     {
-      "Name": "OpenBarrel",
-      "Components": {
+      "name": "OpenBarrel",
+      "components": {
         "ChildOf": {
-          "Parent": "SmokingBarrel"
+          "parent": "SmokingBarrel"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/steel_barrel/steel_barrel.glb/mesh_open"
+          "mesh_asset_path": "game://models/steel_barrel/steel_barrel.glb/mesh_open"
         },
         "Transform": {
-          "Position": [0, 0, 0],
-          "Rotation": [0, 20, 0]
+          "position": [0, 0, 0],
+          "rotation": [0, 20, 0]
         }
       }
     },
     {
-      "Name": "Barrel_2",
-      "Components": {
+      "name": "Barrel_2",
+      "components": {
         "ChildOf": {
-          "Parent": "SmokingBarrel"
+          "parent": "SmokingBarrel"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/steel_barrel/steel_barrel.glb/mesh_closed"
+          "mesh_asset_path": "game://models/steel_barrel/steel_barrel.glb/mesh_closed"
         },
         "Transform": {
-          "Position": [-0.95, 0, -0.35],
-          "Rotation": [0, 140, 0]
+          "position": [-0.95, 0, -0.35],
+          "rotation": [0, 140, 0]
         }
       }
     },
     {
-      "Name": "Barrel_3",
-      "Components": {
+      "name": "Barrel_3",
+      "components": {
         "ChildOf": {
-          "Parent": "SmokingBarrel"
+          "parent": "SmokingBarrel"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/steel_barrel/steel_barrel.glb/mesh_closed"
+          "mesh_asset_path": "game://models/steel_barrel/steel_barrel.glb/mesh_closed"
         },
         "Transform": {
-          "Position": [0.75, 0, -0.75],
-          "Rotation": [0, 250, 0]
+          "position": [0.75, 0, -0.75],
+          "rotation": [0, 250, 0]
         }
       }
     },
     {
-      "Name": "Barrel_4",
-      "Components": {
+      "name": "Barrel_4",
+      "components": {
         "ChildOf": {
-          "Parent": "SmokingBarrel"
+          "parent": "SmokingBarrel"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/steel_barrel/steel_barrel.glb/mesh_closed"
+          "mesh_asset_path": "game://models/steel_barrel/steel_barrel.glb/mesh_closed"
         },
         "Transform": {
-          "Position": [1.7, 0.3, 0.45],
-          "Rotation": [90, 35, 0]
+          "position": [1.7, 0.3, 0.45],
+          "rotation": [90, 35, 0]
         }
       }
     },
     {
-      "Name": "Smoke",
-      "Components": {
+      "name": "Smoke",
+      "components": {
         "ChildOf": {
-          "Parent": "SmokingBarrel"
+          "parent": "SmokingBarrel"
         },
         "ParticleEffect": {
-          "EffectPath": "engine://particles/smoke_column.particle.json"
+          "effect_path": "engine://particles/smoke_column.particle.json"
         },
         "Transform": {
-          "Position": [0, 0.72, 0],
-          "Rotation": [90, 0, 0]
+          "position": [0, 0.72, 0],
+          "rotation": [90, 0, 0]
         }
       }
     }

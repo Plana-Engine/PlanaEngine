@@ -21,14 +21,14 @@ fn a_manifest_that_does_not_load_says_why() {
     assert_fails(
         load(
             "cooked/old.json",
-            r#"{"SchemaVersion": 1, "Assets": {}, "Models": {}}"#,
+            r#"{"schema_version": 1, "assets": {}, "models": {}}"#,
         ),
-        "asset manifest 'cooked/old.json' is SchemaVersion 1 (expected ",
+        "asset manifest 'cooked/old.json' is schema_version 1 (expected ",
     );
     assert_fails(
         load(
             "cooked/broken.json",
-            r#"{"SchemaVersion": 3, "Assets": 3, "Models": {}}"#,
+            r#"{"schema_version": 3, "assets": 3, "models": {}}"#,
         ),
         "malformed asset manifest 'cooked/broken.json': ",
     );
@@ -38,19 +38,19 @@ const KIT: &str = "engine://models/kit";
 
 fn kit_manifest() -> Json {
     let text = br#"{
-        "SchemaVersion": 3,
-        "Assets": {
-            "engine://models/kit/mesh0": {"CookedPath": "cooked/mesh0.passet", "ContentHash": "h", "Kind": "Mesh"},
+        "schema_version": 3,
+        "assets": {
+            "engine://models/kit/mesh0": {"cooked_path": "cooked/mesh0.passet", "content_hash": "h", "kind": "Mesh"},
             "engine://models/kit/avatar": "cooked/kit.avatar.json"
         },
-        "Models": {
+        "models": {
             "engine://models/kit": {
-                "Skeleton": "engine://models/kit/skeleton",
-                "Animations": ["engine://models/kit/anim_Idle"],
-                "Nodes": [
-                    {"Name": "Body", "Mesh": "engine://models/kit/mesh0",
-                     "Matrix": [1,0,0,0, 0,1,0,0, 0,0,1,0, 2,3,4,1], "Materials": ["engine://models/kit/mat0"]},
-                    {"Name": "Hat", "Mesh": "engine://models/kit/mesh1", "Skeleton": "engine://models/kit/skeleton_b"}
+                "skeleton": "engine://models/kit/skeleton",
+                "animations": ["engine://models/kit/anim_Idle"],
+                "nodes": [
+                    {"name": "Body", "mesh": "engine://models/kit/mesh0",
+                     "matrix": [1,0,0,0, 0,1,0,0, 0,0,1,0, 2,3,4,1], "materials": ["engine://models/kit/mat0"]},
+                    {"name": "Hat", "mesh": "engine://models/kit/mesh1", "skeleton": "engine://models/kit/skeleton_b"}
                 ]
             }
         }
@@ -59,10 +59,10 @@ fn kit_manifest() -> Json {
 }
 
 fn kit_of(manifest: &mut Json) -> &mut Json {
-    &mut manifest["Models"][KIT]
+    &mut manifest["models"][KIT]
 }
 fn body_of(manifest: &mut Json) -> &mut Json {
-    &mut kit_of(manifest)["Nodes"][0]
+    &mut kit_of(manifest)["nodes"][0]
 }
 
 #[test]
@@ -103,23 +103,23 @@ fn a_manifest_lists_assets_and_models_and_a_malformed_one_changes_nothing() {
     assert_eq!(hat.local_to_model, Mat4::IDENTITY);
 
     let changes: [(&str, fn(&mut Json)); 10] = [
-        ("SchemaVersion", |all| all.set("SchemaVersion", 1)),
-        ("SchemaVersion", |all| all.set("SchemaVersion", "2")),
-        ("Matrix", |all| body_of(all).set("Matrix", vec![1, 0, 0])),
-        ("Colour", |all| body_of(all).set("Colour", "red")),
-        ("Mesh", |all| body_of(all).set("Mesh", "models/kit/mesh0")),
-        ("Nodes", |all| kit_of(all).set("Nodes", 3)),
-        ("Nodes", |all| kit_of(all).remove("Nodes")),
-        ("CookedPath", |all| {
-            let mesh = &mut all["Assets"]["engine://models/kit/mesh0"];
-            mesh.set("CookedPath", 7);
+        ("schema_version", |all| all.set("schema_version", 1)),
+        ("schema_version", |all| all.set("schema_version", "2")),
+        ("matrix", |all| body_of(all).set("matrix", vec![1, 0, 0])),
+        ("colour", |all| body_of(all).set("colour", "red")),
+        ("mesh", |all| body_of(all).set("mesh", "models/kit/mesh0")),
+        ("nodes", |all| kit_of(all).set("nodes", 3)),
+        ("nodes", |all| kit_of(all).remove("nodes")),
+        ("cooked_path", |all| {
+            let mesh = &mut all["assets"]["engine://models/kit/mesh0"];
+            mesh.set("cooked_path", 7);
         }),
-        ("CookedPath", |all| {
-            let kind_only = json_object! {"Kind": "Mesh"};
-            all["Assets"].set("engine://models/kit/mesh2", kind_only);
+        ("cooked_path", |all| {
+            let kind_only = json_object! {"kind": "Mesh"};
+            all["assets"].set("engine://models/kit/mesh2", kind_only);
         }),
         ("models/kit", |all| {
-            all["Assets"].set("models/kit", "cooked/kit.passet");
+            all["assets"].set("models/kit", "cooked/kit.passet");
         }),
     ];
     for (named, change) in changes {
@@ -135,7 +135,7 @@ fn a_manifest_lists_assets_and_models_and_a_malformed_one_changes_nothing() {
     assert!(Arc::ptr_eq(&assets.cooked_model(KIT).unwrap(), &kit));
 
     let mut recooked = kit_manifest();
-    kit_of(&mut recooked).set("Skeleton", "engine://models/kit/skeleton_v2");
+    kit_of(&mut recooked).set("skeleton", "engine://models/kit/skeleton_v2");
     cooked.files.set(MANIFEST, recooked.to_compact_text());
     assets.load_manifest(MANIFEST).unwrap();
     let new = assets.cooked_model(KIT).unwrap();
@@ -153,8 +153,8 @@ fn a_manifest_lists_assets_and_models_and_a_malformed_one_changes_nothing() {
 fn cooked_paths_stand_in_the_content_root_of_their_manifest() {
     let cooked = Cooked::new();
     let manifest = json_object! {
-        "SchemaVersion": 3,
-        "Assets": json_object! {"game://rock": "cooked/rock.passet"},
+        "schema_version": 3,
+        "assets": json_object! {"game://rock": "cooked/rock.passet"},
     };
     let path = "game://cooked/asset_manifest.json";
     cooked.files.set(path, manifest.to_compact_text());

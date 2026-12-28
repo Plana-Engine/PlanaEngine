@@ -117,9 +117,9 @@ fn interaction_actions(game: &World) -> &InteractionActionNames {
 }
 
 fn check_input_prompts(screen: &Json, bindings: &InputBindingsParams) -> Result<()> {
-    for entity in screen["Entities"].elements() {
-        let prompt = &entity["Components"][InputPrompt::NAME];
-        if let Some(action) = StringId::named(prompt.str_or("Action", "")) {
+    for entity in screen["entities"].elements() {
+        let prompt = &entity["components"][InputPrompt::NAME];
+        if let Some(action) = StringId::named(prompt.str_or("action", "")) {
             bindings
                 .check_action_name(action)
                 .context("'InputPrompt'")?;

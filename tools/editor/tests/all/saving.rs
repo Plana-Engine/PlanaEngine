@@ -27,9 +27,9 @@ impl Yard {
 fn save_writes_the_open_scene_whoever_opened_it() {
     let mut yard = Yard::with_files(&[(YARD, &yard()), (PARK, &yard())], |_| {});
     let before = yard.read(YARD);
-    yard.run_as_ai("scene_load", json_object! { "Path": PARK })
+    yard.run_as_ai("scene_load", json_object! { "path": PARK })
         .unwrap();
-    yard.run_as_ai("entity_despawn", json_object! { "Uuid": FIRST_LAMP })
+    yard.run_as_ai("entity_despawn", json_object! { "uuid": FIRST_LAMP })
         .unwrap();
     yard.save();
     assert_eq!(yard.read(YARD), before);
@@ -73,7 +73,7 @@ fn closing_an_unsaved_new_scene_asks_for_its_file() {
     let start = || {
         let mut yard = Yard::new();
         yard.run_by_name("empty scene");
-        yard.run("entity_spawn", json_object! { "Name": "Bench" });
+        yard.run("entity_spawn", json_object! { "name": "Bench" });
         yard.close_window();
         yard.click("dialog_confirm");
         assert!(yard.shows("dialog_field"));
@@ -98,7 +98,7 @@ fn a_taken_file_is_replaced_only_when_the_dialog_said_so() {
     let mut yard = Yard::with_files(&[(YARD, &yard()), (PARK, &yard())], |_| {});
     let before = yard.read(PARK);
     yard.run_by_name("empty scene");
-    yard.run("entity_spawn", json_object! { "Name": "Bench" });
+    yard.run("entity_spawn", json_object! { "name": "Bench" });
     yard.save();
     yard.answer("park");
     assert_eq!(yard.dialog().confirm, "Replace");
@@ -111,13 +111,13 @@ fn a_taken_file_is_replaced_only_when_the_dialog_said_so() {
 #[test]
 fn save_writes_a_setting_that_an_agent_changed() {
     let mut yard = Yard::with_toon_kit(&yard());
-    let patch = json_object! { "ExposureAdaptationPerSec": 0.5 };
-    let params = json_object! { "Domain": "render", "Patch": patch };
+    let patch = json_object! { "exposure_adaptation_per_sec": 0.5 };
+    let params = json_object! { "domain": "render", "patch": patch };
     yard.run_as_ai("tuning_patch", params).unwrap();
     yard.save();
     assert!(yard.unsaved().is_empty());
     let written = yard.read("game://tuning/render.json");
-    assert!(written.contains("ExposureAdaptationPerSec"), "{written}");
+    assert!(written.contains("exposure_adaptation_per_sec"), "{written}");
 }
 
 #[test]
@@ -125,21 +125,21 @@ fn undo_after_an_effect_is_saved_under_another_name_leaves_the_first_file_alone(
     const FIRE: &str = "game://particles/fire.particle.json";
     const BLAZE: &str = "game://particles/blaze.particle.json";
     let fire = r#"{
-        "SchemaVersion": 1,
-        "Emitters": [{
-            "Name": "flames",
-            "Spawn": { "RatePerSec": 40.0 },
-            "Init": [{ "Type": "Lifetime", "Sec": 0.5 }, { "Type": "Size", "M": 0.2 }],
-            "Render": { "Type": "Sprite" }
+        "schema_version": 1,
+        "emitters": [{
+            "name": "flames",
+            "spawn": { "rate_per_sec": 40.0 },
+            "init": [{ "type": "Lifetime", "sec": 0.5 }, { "type": "Size", "m": 0.2 }],
+            "render": { "type": "Sprite" }
         }]
     }"#;
     let fire = Json::parse(fire.as_bytes()).unwrap();
     let mut yard = Yard::with_files(&[(YARD, &yard()), (FIRE, &fire)], |_| {});
     let before = yard.read(FIRE);
     yard.open(FIRE);
-    let spawn = json_object! { "Spawn": json_object! { "RatePerSec": 90.0 } };
-    let patch = json_object! { "Emitters": json_object! { "flames": spawn } };
-    yard.run("particle_patch", json_object! { "Patch": patch });
+    let spawn = json_object! { "spawn": json_object! { "rate_per_sec": 90.0 } };
+    let patch = json_object! { "emitters": json_object! { "flames": spawn } };
+    yard.run("particle_patch", json_object! { "patch": patch });
     yard.run_by_name("save scene as");
     yard.answer("blaze");
     assert_eq!(yard.scene_path(), Some(BLAZE));
@@ -157,7 +157,7 @@ fn the_selected_entity_becomes_an_instance_of_a_new_prefab() {
     let mut yard = Yard::new();
     yard.run(
         "entity_patch",
-        json_object! { "Uuid": POST, "Name": "My Probe" },
+        json_object! { "uuid": POST, "name": "My Probe" },
     );
     yard.select(&[POST]);
     yard.run_by_name("make prefab");
@@ -190,8 +190,8 @@ fn a_variant_is_made_of_the_prefab_of_the_selected_instance() {
     assert!(!yard.shows("dialog_box"));
     let variant = yard.read("game://prefabs/lamp_variant.prefab.json");
     let variant = Json::parse(variant.as_bytes()).unwrap();
-    assert_eq!(variant["BasePrefab"].as_str(), Some(LAMP));
-    assert_eq!(variant["Entities"].elements(), []);
+    assert_eq!(variant["base_prefab"].as_str(), Some(LAMP));
+    assert_eq!(variant["entities"].elements(), []);
 }
 
 #[test]

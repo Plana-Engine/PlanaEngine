@@ -48,8 +48,8 @@ fn a_ragdoll_is_drawn_with_the_bounds_of_its_state() {
 #[test]
 fn layers_of_the_project_collide_when_either_side_names_the_pair() {
     let mut stage = Stage::new();
-    let layers = br#"{"Layers": {"enemy_hitbox": {"CollidesWith": []},
-        "projectile": {"CollidesWith": ["default", "enemy_hitbox"]}}}"#;
+    let layers = br#"{"layers": {"enemy_hitbox": {"collides_with": []},
+        "projectile": {"collides_with": ["default", "enemy_hitbox"]}}}"#;
     let layers = Json::parse(layers).unwrap();
     stage.world.patch_tuning("physics_layers", &layers).unwrap();
     let on = |collider: Collider, layer| Collider {

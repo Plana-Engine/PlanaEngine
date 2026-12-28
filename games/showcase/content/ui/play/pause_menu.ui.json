@@ -1,128 +1,128 @@
 {
-  "SchemaVersion": 5,
-  "CancelAction": "play.resume",
-  "InputMode": "menu",
-  "Screen": "pause_menu",
-  "Entities": [
+  "schema_version": 5,
+  "cancel_action": "play.resume",
+  "input_mode": "menu",
+  "screen": "pause_menu",
+  "entities": [
     {
-      "Name": "pause_root",
-      "Components": {
+      "name": "pause_root",
+      "components": {
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Column",
-          "Height": "100%",
-          "JustifyContent": "Center",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "RowGap": "14px",
-          "Top": "0px",
-          "Width": "100%"
+          "align_items": "Center",
+          "flex_direction": "Column",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "row_gap": "14px",
+          "top": "0px",
+          "width": "100%"
         },
         "Panel": {
-          "Style": "play_scrim"
+          "style": "play_scrim"
         }
       }
     },
     {
-      "Name": "pause_band",
-      "Components": {
+      "name": "pause_band",
+      "components": {
         "ChildOf": {
-          "Parent": "pause_root"
+          "parent": "pause_root"
         },
         "Node": {
-          "Margin.Bottom": "26px",
-          "Padding.Bottom": "10px",
-          "Padding.Left": "44px",
-          "Padding.Right": "44px",
-          "Padding.Top": "6px"
+          "margin.bottom": "26px",
+          "padding.bottom": "10px",
+          "padding.left": "44px",
+          "padding.right": "44px",
+          "padding.top": "6px"
         },
         "Panel": {
-          "Style": "yellow"
+          "style": "yellow"
         }
       }
     },
     {
-      "Name": "pause_title",
-      "Components": {
+      "name": "pause_title",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "pause_band"
+          "parent": "pause_band"
         },
         "Text": {
-          "Key": "pause_menu.title",
-          "Style": "play_title"
+          "key": "pause_menu.title",
+          "style": "play_title"
         }
       }
     },
     {
-      "Name": "resume",
-      "Components": {
+      "name": "resume",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "poster_button"
+          "style": "poster_button"
         },
         "ChildOf": {
-          "Parent": "pause_root"
+          "parent": "pause_root"
         },
         "Node": {
-          "AlignItems": "Center",
-          "Height": "76px",
-          "JustifyContent": "Center",
-          "Width": "380px"
+          "align_items": "Center",
+          "height": "76px",
+          "justify_content": "Center",
+          "width": "380px"
         },
         "UiAction": {
-          "Name": "play.resume"
+          "name": "play.resume"
         },
         "UiTransition": {
-          "DurationSec": 0.12
+          "duration_sec": 0.12
         }
       }
     },
     {
-      "Name": "resume_text",
-      "Components": {
+      "name": "resume_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "resume"
+          "parent": "resume"
         },
         "Text": {
-          "Key": "pause_menu.resume"
+          "key": "pause_menu.resume"
         }
       }
     },
     {
-      "Name": "quit",
-      "Components": {
+      "name": "quit",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "poster_button"
+          "style": "poster_button"
         },
         "ChildOf": {
-          "Parent": "pause_root"
+          "parent": "pause_root"
         },
         "Node": {
-          "AlignItems": "Center",
-          "Height": "76px",
-          "JustifyContent": "Center",
-          "Width": "380px"
+          "align_items": "Center",
+          "height": "76px",
+          "justify_content": "Center",
+          "width": "380px"
         },
         "UiAction": {
-          "Name": "play.quit"
+          "name": "play.quit"
         },
         "UiTransition": {
-          "DurationSec": 0.12
+          "duration_sec": 0.12
         }
       }
     },
     {
-      "Name": "quit_text",
-      "Components": {
+      "name": "quit_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "quit"
+          "parent": "quit"
         },
         "Text": {
-          "Key": "pause_menu.quit"
+          "key": "pause_menu.quit"
         }
       }
     }

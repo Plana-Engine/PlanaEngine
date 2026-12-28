@@ -117,7 +117,7 @@ pub struct InteractionActionItem {
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractionUserItem {
     pub user: EntityRef,
-    /// False while the action still runs; true for one that StaysOccupied and is completed
+    /// False while the action still runs; true for one that stays_occupied and is completed
     pub stays: bool,
 }
 
@@ -308,7 +308,7 @@ pub struct Interactor {
     /// Input action that cycles among multiple options on the focused target
     #[field(default = Some(StringId::new("interact_next")))]
     pub cycle_input_action: Option<StringId>,
-    /// Accessibility option turning Hold timed actions into Toggle while keeping DurationSec
+    /// Accessibility option turning Hold timed actions into Toggle while keeping duration_sec
     pub toggle_sustained_interactions: bool,
     /// True cancels active sustained progress when simulation pauses; false freezes it
     pub cancel_on_pause: bool,

@@ -142,14 +142,14 @@ fn it_tells_the_readers_of_a_tuning_only_when_the_values_changed() {
     world.register_tuning::<DrawParams>(TuningOwner::Engine);
     let revision = |world: &World| world.tuning_revision::<DrawParams>();
     world
-        .patch_tuning("draw", &json_object! { "Cameras": true })
+        .patch_tuning("draw", &json_object! { "cameras": true })
         .unwrap();
     let saved = world.capture_snapshot().unwrap();
     let kept = revision(&world);
     world.restore_snapshot(&saved).unwrap();
     assert_eq!(revision(&world), kept);
     world
-        .patch_tuning("draw", &json_object! { "Cameras": false })
+        .patch_tuning("draw", &json_object! { "cameras": false })
         .unwrap();
     let edited = revision(&world);
     world.restore_snapshot(&saved).unwrap();
@@ -167,14 +167,14 @@ fn a_field_of_a_game_resource_is_found_by_its_names() {
         points: 7,
         log: vec!["first".to_owned(), "second".to_owned()],
     });
-    let points = world.find_game_field("Score", "Points").unwrap();
-    assert_eq!(points.info().key, "Points");
+    let points = world.find_game_field("Score", "points").unwrap();
+    assert_eq!(points.info().key, "points");
     assert_eq!(points.read(), Json::from(7));
-    let log = world.find_game_field("Score", "Log").unwrap();
+    let log = world.find_game_field("Score", "log").unwrap();
     assert_eq!(log.element_count(), 2);
     assert_eq!(log.read_element(1), Json::from("second"));
-    assert!(world.find_game_field("Score", "points").is_none());
-    assert!(world.find_game_field("Later", "Points").is_none());
+    assert!(world.find_game_field("Score", "Points").is_none());
+    assert!(world.find_game_field("Later", "points").is_none());
 }
 
 thread_local! {

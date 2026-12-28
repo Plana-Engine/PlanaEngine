@@ -429,7 +429,7 @@ pub(crate) fn check_entity_bindings(
         return Ok(());
     };
     let bindings = bind
-        .get("Bindings")
+        .get("bindings")
         .map(|bindings| Vec::<UiBinding>::from_json(bindings, FieldFilter::All))
         .transpose()
         .map_err(|error| error.context("UiBind"))?;

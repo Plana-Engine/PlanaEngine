@@ -483,8 +483,8 @@ impl Outliner {
             self.before_hiding.insert(uuid, now);
             VisibilityMode::Hidden
         };
-        let mut params = json_object! { "Uuid": uuid.to_string() };
-        params["Components"].set(Visibility::NAME, json_object! { "Value": value.name() });
+        let mut params = json_object! { "uuid": uuid.to_string() };
+        params["components"].set(Visibility::NAME, json_object! { "value": value.name() });
         if let Err(error) = cx.invoke("entity_patch", &params) {
             let reason = [("reason", error.message.into())];
             cx.show_error(cx.text_with("editor.status.visibility_failed", reason));

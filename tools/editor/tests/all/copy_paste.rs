@@ -16,7 +16,7 @@ fn group() -> Yard {
     let lamp = json_object! {
         "Transform": Json::object(),
         "PointLight": Json::object(),
-        "ChildOf": json_object! { "Parent": GROUP },
+        "ChildOf": json_object! { "parent": GROUP },
     };
     let root = json_object! { "Transform": Json::object() };
     let entities = vec![entity(GROUP, "group", root), entity(LAMP, "lamp", lamp)];
@@ -68,7 +68,7 @@ fn a_cut_entity_comes_back_under_the_same_name() {
 fn a_clipboard_without_entities_is_not_pasted() {
     let mut yard = group();
     let before = yard.count_entities();
-    for text in ["a sentence", "5", "{}", r#"{"Entities": 5}"#] {
+    for text in ["a sentence", "5", "{}", r#"{"entities": 5}"#] {
         let platform = yard.commands.runtime_mut().platform();
         platform.set_clipboard_text(text);
         yard.press(KeyCode::KeyV, &CTRL);
@@ -111,7 +111,7 @@ fn deleting_an_entity_says_that_a_field_still_names_it() {
             "lamp",
             json_object! {
             "Transform": Json::object(),
-            "RectLight": json_object! { "SourceMesh": GROUP },
+            "RectLight": json_object! { "source_mesh": GROUP },
             },
         ),
     ]));

@@ -1,6 +1,6 @@
 {
-  "SchemaVersion": 1,
-  "AlphaMode": "Blend",
-  "BaseColor": [0.7, 0.85, 0.85, 0.12],
-  "Roughness": 0.05
+  "schema_version": 1,
+  "alpha_mode": "Blend",
+  "base_color": [0.7, 0.85, 0.85, 0.12],
+  "roughness": 0.05
 }

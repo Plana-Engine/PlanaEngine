@@ -688,8 +688,8 @@ impl Session {
     pub fn describe(&self) -> Json {
         let players = self.players.iter().map(|player| {
             json_object! {
-                "Person": player.person.to_string(),
-                "Peer": player.peer,
+                "person": player.person.to_string(),
+                "peer": player.peer,
             }
         });
         let peer_of = |connection| match &self.role {
@@ -700,24 +700,24 @@ impl Session {
         let connections = listed.iter().filter_map(|connection| {
             let stats = self.connections.get(*connection)?.stats();
             Some(json_object! {
-                "Peer": peer_of(connection).unwrap_or(HOST_PEER),
-                "Address": self.connections.describe_address(*connection),
-                "RoundTripSec": stats.round_trip.map(|round_trip| round_trip.smoothed_sec),
-                "SentBytes": stats.sent_bytes,
-                "ReceivedBytes": stats.received_bytes,
-                "LostPackets": stats.lost_packets,
+                "peer": peer_of(connection).unwrap_or(HOST_PEER),
+                "address": self.connections.describe_address(*connection),
+                "round_trip_sec": stats.round_trip.map(|round_trip| round_trip.smoothed_sec),
+                "sent_bytes": stats.sent_bytes,
+                "received_bytes": stats.received_bytes,
+                "lost_packets": stats.lost_packets,
             })
         });
         let mut described = json_object! {
-            "Role": if self.is_host() { "Host" } else { "Client" },
-            "State": self.state().name(),
-            "LocalPeer": self.local_peer(),
-            "Scene": self.scene.as_ref().map(|scene| scene.path.as_str()),
-            "Players": players.collect::<Vec<_>>(),
-            "Connections": connections.collect::<Vec<_>>(),
+            "role": if self.is_host() { "Host" } else { "Client" },
+            "state": self.state().name(),
+            "local_peer": self.local_peer(),
+            "scene": self.scene.as_ref().map(|scene| scene.path.as_str()),
+            "players": players.collect::<Vec<_>>(),
+            "connections": connections.collect::<Vec<_>>(),
         };
         if let Some(reason) = self.close_reason {
-            described.set("CloseReason", reason.name());
+            described.set("close_reason", reason.name());
         }
         described
     }

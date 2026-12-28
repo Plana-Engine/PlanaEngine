@@ -1,97 +1,97 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "humanoid_showcase",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "humanoid_showcase",
+  "entities": [
     {
-      "Name": "ShowcaseCamera",
-      "Components": {
+      "name": "ShowcaseCamera",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/humanoid_showcase/showcase_camera.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/showcase_camera.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 1.48, -3.35],
-          "Rotation": [-9.0, 180.0, 0.0]
+          "position": [0.0, 1.48, -3.35],
+          "rotation": [-9.0, 180.0, 0.0]
         }
       }
     },
     {
-      "Name": "SunAndIblSky",
-      "Components": {
+      "name": "SunAndIblSky",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/humanoid_showcase/sun_and_ibl_sky.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/sun_and_ibl_sky.prefab.json"
         },
         "Transform": {
-          "Rotation": [-46.0426, -138.5035, 0.0]
+          "rotation": [-46.0426, -138.5035, 0.0]
         }
       }
     },
     {
-      "Name": "PlazaFloor",
-      "Components": {
+      "name": "PlazaFloor",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/humanoid_showcase/plaza_floor.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/plaza_floor.prefab.json"
         },
         "Transform": {
-          "Scale": [120.0, 1.0, 120.0]
+          "scale": [120.0, 1.0, 120.0]
         }
       }
     },
     {
-      "Name": "IkFootStepBlock",
-      "Components": {
+      "name": "IkFootStepBlock",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/humanoid_showcase/ik_foot_step_block.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/ik_foot_step_block.prefab.json"
         },
         "Transform": {
-          "Position": [-1.08, 0.1, 0.05],
-          "Scale": [0.46, 0.2, 0.58]
+          "position": [-1.08, 0.1, 0.05],
+          "scale": [0.46, 0.2, 0.58]
         }
       }
     },
     {
-      "Name": "IkSlopeRamp",
-      "Components": {
+      "name": "IkSlopeRamp",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/humanoid_showcase/ik_slope_ramp.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/ik_slope_ramp.prefab.json"
         },
         "Transform": {
-          "Position": [3.2, 0.22, 1.0],
-          "Rotation": [14.0, 0.0, 0.0],
-          "Scale": [1.8, 0.3, 3.2]
+          "position": [3.2, 0.22, 1.0],
+          "rotation": [14.0, 0.0, 0.0],
+          "scale": [1.8, 0.3, 3.2]
         }
       }
     },
     {
-      "Name": "LookAtBeacon",
-      "Components": {
+      "name": "LookAtBeacon",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/humanoid_showcase/look_at_beacon.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/look_at_beacon.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 1.48, -1.55],
-          "Scale": [0.14, 0.14, 0.14]
+          "position": [0.0, 1.48, -1.55],
+          "scale": [0.14, 0.14, 0.14]
         }
       }
     },
     {
-      "Name": "VrmHeroine",
-      "Components": {
+      "name": "VrmHeroine",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/humanoid_showcase/vrm_heroine.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/vrm_heroine.prefab.json"
         },
         "Transform": {
-          "Position": [0.82, 0.0, 0.0]
+          "position": [0.82, 0.0, 0.0]
         }
       }
     },
     {
-      "Name": "Mannequin",
-      "Components": {
+      "name": "Mannequin",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/humanoid_showcase/mannequin.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/mannequin.prefab.json"
         },
         "Transform": {
-          "Position": [-0.8, 0.2, 0.05]
+          "position": [-0.8, 0.2, 0.05]
         }
       }
     }

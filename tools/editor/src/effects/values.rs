@@ -32,7 +32,7 @@ fn describe_section(section: &'static Section) -> EffectSection {
     let schema = section.info.json_schema();
     let mut fields = Vec::new();
     if section.kind == SectionKind::Render {
-        let mut info = FieldInfo::of::<RenderKind>("Type");
+        let mut info = FieldInfo::of::<RenderKind>("type");
         info.description = "What each particle is drawn as";
         fields.push(EffectField {
             info,
@@ -56,7 +56,7 @@ fn describe_section(section: &'static Section) -> EffectSection {
         }
         let is_path = field.kind == FieldKind::String;
         EffectField {
-            is_texture: is_path && (field.key.ends_with("Texture") || field.key == "AlphaMask"),
+            is_texture: is_path && (field.key.ends_with("texture") || field.key == "alpha_mask"),
             info,
             shape,
         }
@@ -68,16 +68,16 @@ fn describe_section(section: &'static Section) -> EffectSection {
 pub(super) fn find_section(path: &[String], values: &Json) -> Option<&'static EffectSection> {
     let path: Vec<&str> = path.iter().map(String::as_str).collect();
     let (kind, name) = match path[..] {
-        ["Emitters", _] => (SectionKind::Emitter, "Emitter"),
-        ["Emitters", _, "Spawn"] => (SectionKind::Spawn, "Spawn"),
-        ["Emitters", _, "Init", module] => (SectionKind::Init, module),
-        ["Emitters", _, "Update", module] => (SectionKind::Update, module),
-        ["Emitters", _, "Render"] => (SectionKind::Render, values.str_or("Type", "")),
-        ["Emitters", _, "Render", option] => (SectionKind::RenderOption, option),
+        ["emitters", _] => (SectionKind::Emitter, "Emitter"),
+        ["emitters", _, "spawn"] => (SectionKind::Spawn, "Spawn"),
+        ["emitters", _, "init", module] => (SectionKind::Init, module),
+        ["emitters", _, "update", module] => (SectionKind::Update, module),
+        ["emitters", _, "render"] => (SectionKind::Render, values.str_or("type", "")),
+        ["emitters", _, "render", option] => (SectionKind::RenderOption, option),
         _ => return None,
     };
     let is_wanted =
-        |known: &&EffectSection| known.section.kind == kind && known.section.info.name == name;
+        |known: &&EffectSection| known.section.kind == kind && known.section.name == name;
     SECTIONS.iter().find(is_wanted)
 }
 

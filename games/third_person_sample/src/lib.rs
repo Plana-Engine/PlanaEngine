@@ -34,7 +34,7 @@ impl Game for ThirdPersonSample {
     }
 }
 
-/// Third-person sample: a player's character below MinHeightM (off the level) starts again at a PlayerStart
+/// Third-person sample: a player's character below min_height_m (off the level) starts again at a PlayerStart
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct FallRespawn {
     #[field(default = -20.0)]

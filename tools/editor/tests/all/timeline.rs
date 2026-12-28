@@ -136,14 +136,14 @@ fn a_cutscene_is_scrubbed_and_played_before_the_play() {
     const CAMERA: &str = "018f3a10-0000-4000-8000-0000000000c1";
     let camera = json_object! {
         "Transform": crate::yard::place(9.0, 9.0, 9.0),
-        "Camera": json_object! { "IsActive": false, "Order": 1 },
-        "Projection": json_object! { "FovYDeg": 45.0 },
+        "Camera": json_object! { "is_active": false, "order": 1 },
+        "Projection": json_object! { "fov_y_deg": 45.0 },
     };
     let player = json_object! {
         "Transform": Json::object(),
         "SequencePlayer": json_object! {
-            "Sequence": CUTSCENE,
-            "Bindings": json_object! { "Camera": "ShotCamera" },
+            "sequence": CUTSCENE,
+            "bindings": json_object! { "Camera": "ShotCamera" },
         },
     };
     let shot = scene(vec![
@@ -151,9 +151,9 @@ fn a_cutscene_is_scrubbed_and_played_before_the_play() {
         entity("018f3a10-0000-4000-8000-0000000000c2", "Cutscene", player),
     ]);
     let sequence = Json::parse(
-        r#"{"SchemaVersion": 1, "Tracks": [{"Name": "Camera", "Type": "Camera", "Keys": [
-            {"TimeSec": 0.0, "Position": [0, 0, 0], "FovYDeg": 20},
-            {"TimeSec": 2.0, "Position": [2, 0, 0], "FovYDeg": 60}]}]}"#
+        r#"{"schema_version": 1, "tracks": [{"name": "Camera", "type": "Camera", "keys": [
+            {"time_sec": 0.0, "position": [0, 0, 0], "fov_y_deg": 20},
+            {"time_sec": 2.0, "position": [2, 0, 0], "fov_y_deg": 60}]}]}"#
             .as_bytes(),
     )
     .unwrap();

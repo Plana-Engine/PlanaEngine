@@ -1,15 +1,15 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "player_start",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "player_start",
+  "entities": [
     {
-      "Name": "PlayerStart",
-      "Components": {
+      "name": "PlayerStart",
+      "components": {
         "PlayerStart": {},
         "Transform": {},
         "InitialGameState": {
-          "State": "Playing"
+          "state": "Playing"
         }
       }
     }

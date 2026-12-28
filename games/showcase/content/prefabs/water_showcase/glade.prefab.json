@@ -1,679 +1,679 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "glade",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "glade",
+  "entities": [
     {
-      "Name": "Glade",
-      "Components": {
+      "name": "Glade",
+      "components": {
         "Transform": {},
         "Collider": {
-          "MeshAssetPath": "game://models/water_showcase/stream_terrain.glb/mesh_stream_terrain",
-          "Shape": "StaticTriangleMesh"
+          "mesh_asset_path": "game://models/water_showcase/stream_terrain.glb/mesh_stream_terrain",
+          "shape": "StaticTriangleMesh"
         }
       }
     },
     {
-      "Name": "RockFace010",
-      "Components": {
+      "name": "RockFace010",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_face_01.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_face_01.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_face_01.glb/mesh_rock_face_01_0"
+          "mesh_asset_path": "game://models/water_showcase/rock_face_01.glb/mesh_rock_face_01_0"
         }
       }
     },
     {
-      "Name": "RockFace011",
-      "Components": {
+      "name": "RockFace011",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_face_01.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_face_01.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_face_01.glb/mesh_rock_face_01_1"
+          "mesh_asset_path": "game://models/water_showcase/rock_face_01.glb/mesh_rock_face_01_1"
         }
       }
     },
     {
-      "Name": "RockFace012",
-      "Components": {
+      "name": "RockFace012",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_face_01.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_face_01.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_face_01.glb/mesh_rock_face_01_2"
+          "mesh_asset_path": "game://models/water_showcase/rock_face_01.glb/mesh_rock_face_01_2"
         }
       }
     },
     {
-      "Name": "RockFace013",
-      "Components": {
+      "name": "RockFace013",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_face_01.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_face_01.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_face_01.glb/mesh_rock_face_01_3"
+          "mesh_asset_path": "game://models/water_showcase/rock_face_01.glb/mesh_rock_face_01_3"
         }
       }
     },
     {
-      "Name": "RockFace020",
-      "Components": {
+      "name": "RockFace020",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_face_02.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_face_02.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_face_02.glb/mesh_rock_face_02_0"
+          "mesh_asset_path": "game://models/water_showcase/rock_face_02.glb/mesh_rock_face_02_0"
         }
       }
     },
     {
-      "Name": "RockFace021",
-      "Components": {
+      "name": "RockFace021",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_face_02.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_face_02.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_face_02.glb/mesh_rock_face_02_1"
+          "mesh_asset_path": "game://models/water_showcase/rock_face_02.glb/mesh_rock_face_02_1"
         }
       }
     },
     {
-      "Name": "RockMossSet010",
-      "Components": {
+      "name": "RockMossSet010",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_01.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_01.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_0"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_0"
         }
       }
     },
     {
-      "Name": "RockMossSet011",
-      "Components": {
+      "name": "RockMossSet011",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_01.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_01.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_1"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_1"
         }
       }
     },
     {
-      "Name": "RockMossSet012",
-      "Components": {
+      "name": "RockMossSet012",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_01.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_01.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_2"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_2"
         }
       }
     },
     {
-      "Name": "RockMossSet013",
-      "Components": {
+      "name": "RockMossSet013",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_01.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_01.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_3"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_3"
         }
       }
     },
     {
-      "Name": "RockMossSet014",
-      "Components": {
+      "name": "RockMossSet014",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_01.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_01.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_4"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_4"
         }
       }
     },
     {
-      "Name": "RockMossSet015",
-      "Components": {
+      "name": "RockMossSet015",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_01.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_01.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_5"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_5"
         }
       }
     },
     {
-      "Name": "RockMossSet016",
-      "Components": {
+      "name": "RockMossSet016",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_01.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_01.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_6"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_6"
         }
       }
     },
     {
-      "Name": "RockMossSet017",
-      "Components": {
+      "name": "RockMossSet017",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_01.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_01.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_7"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_7"
         }
       }
     },
     {
-      "Name": "RockMossSet020",
-      "Components": {
+      "name": "RockMossSet020",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_02.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_02.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_0"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_0"
         }
       }
     },
     {
-      "Name": "RockMossSet021",
-      "Components": {
+      "name": "RockMossSet021",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_02.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_02.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_1"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_1"
         }
       }
     },
     {
-      "Name": "RockMossSet022",
-      "Components": {
+      "name": "RockMossSet022",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_02.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_02.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_2"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_2"
         }
       }
     },
     {
-      "Name": "RockMossSet023",
-      "Components": {
+      "name": "RockMossSet023",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_02.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_02.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_3"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_3"
         }
       }
     },
     {
-      "Name": "RockMossSet024",
-      "Components": {
+      "name": "RockMossSet024",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_02.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_02.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_4"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_4"
         }
       }
     },
     {
-      "Name": "RockMossSet025",
-      "Components": {
+      "name": "RockMossSet025",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_02.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_02.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_5"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_5"
         }
       }
     },
     {
-      "Name": "RockMossSet026",
-      "Components": {
+      "name": "RockMossSet026",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_02.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_02.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_6"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_6"
         }
       }
     },
     {
-      "Name": "RockMossSet027",
-      "Components": {
+      "name": "RockMossSet027",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_02.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_02.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_7"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_7"
         }
       }
     },
     {
-      "Name": "RockMossSet028",
-      "Components": {
+      "name": "RockMossSet028",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_02.material.json",
-          "ShaderParams": [0.3, 0.95, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/rock_moss_set_02.material.json",
+          "shader_params": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_8"
+          "mesh_asset_path": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_8"
         }
       }
     },
     {
-      "Name": "StreamBed",
-      "Components": {
+      "name": "StreamBed",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/pebbles.material.json",
-          "ShaderParams": [-1.0, 1.25, 0.4375, 0]
+          "material_asset_path": "game://materials/water_showcase/pebbles.material.json",
+          "shader_params": [-1.0, 1.25, 0.4375, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/stream_bed.glb/mesh_stream_bed"
+          "mesh_asset_path": "game://models/water_showcase/stream_bed.glb/mesh_stream_bed"
         }
       }
     },
     {
-      "Name": "MossGround",
-      "Components": {
+      "name": "MossGround",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/water_showcase/forest.material.json",
-          "ShaderParams": [1.12, 0.8, 0, 0]
+          "material_asset_path": "game://materials/water_showcase/forest.material.json",
+          "shader_params": [1.12, 0.8, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/moss_ground.glb/mesh_moss_ground"
+          "mesh_asset_path": "game://models/water_showcase/moss_ground.glb/mesh_moss_ground"
         }
       }
     },
     {
-      "Name": "Plants0",
-      "Components": {
+      "name": "Plants0",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_0"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_0"
         }
       }
     },
     {
-      "Name": "Plants1",
-      "Components": {
+      "name": "Plants1",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_1"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_1"
         }
       }
     },
     {
-      "Name": "Plants2",
-      "Components": {
+      "name": "Plants2",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_2"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_2"
         }
       }
     },
     {
-      "Name": "Plants3",
-      "Components": {
+      "name": "Plants3",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_3"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_3"
         }
       }
     },
     {
-      "Name": "Plants4",
-      "Components": {
+      "name": "Plants4",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_4"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_4"
         }
       }
     },
     {
-      "Name": "Plants5",
-      "Components": {
+      "name": "Plants5",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_5"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_5"
         }
       }
     },
     {
-      "Name": "Plants6",
-      "Components": {
+      "name": "Plants6",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_6"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_6"
         }
       }
     },
     {
-      "Name": "Plants7",
-      "Components": {
+      "name": "Plants7",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_7"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_7"
         }
       }
     },
     {
-      "Name": "Plants8",
-      "Components": {
+      "name": "Plants8",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_8"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_8"
         }
       }
     },
     {
-      "Name": "Plants9",
-      "Components": {
+      "name": "Plants9",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_9"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_9"
         }
       }
     },
     {
-      "Name": "Plants10",
-      "Components": {
+      "name": "Plants10",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_10"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_10"
         }
       }
     },
     {
-      "Name": "Plants11",
-      "Components": {
+      "name": "Plants11",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_11"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_11"
         }
       }
     },
     {
-      "Name": "Plants12",
-      "Components": {
+      "name": "Plants12",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_12"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_12"
         }
       }
     },
     {
-      "Name": "Plants13",
-      "Components": {
+      "name": "Plants13",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_13"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_13"
         }
       }
     },
     {
-      "Name": "Plants14",
-      "Components": {
+      "name": "Plants14",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_14"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_14"
         }
       }
     },
     {
-      "Name": "Plants15",
-      "Components": {
+      "name": "Plants15",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_15"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_15"
         }
       }
     },
     {
-      "Name": "Plants16",
-      "Components": {
+      "name": "Plants16",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_16"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_16"
         }
       }
     },
     {
-      "Name": "Plants17",
-      "Components": {
+      "name": "Plants17",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_17"
+          "mesh_asset_path": "game://models/water_showcase/plants.glb/mesh_plants_17"
         }
       }
     },
     {
-      "Name": "Canopy0",
-      "Components": {
+      "name": "Canopy0",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/canopy.glb/mesh_canopy_0"
+          "mesh_asset_path": "game://models/water_showcase/canopy.glb/mesh_canopy_0"
         }
       }
     },
     {
-      "Name": "Canopy1",
-      "Components": {
+      "name": "Canopy1",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/canopy.glb/mesh_canopy_1"
+          "mesh_asset_path": "game://models/water_showcase/canopy.glb/mesh_canopy_1"
         }
       }
     },
     {
-      "Name": "Canopy2",
-      "Components": {
+      "name": "Canopy2",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/canopy.glb/mesh_canopy_2"
+          "mesh_asset_path": "game://models/water_showcase/canopy.glb/mesh_canopy_2"
         }
       }
     },
     {
-      "Name": "Canopy3",
-      "Components": {
+      "name": "Canopy3",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Glade"
+          "parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/canopy.glb/mesh_canopy_3"
+          "mesh_asset_path": "game://models/water_showcase/canopy.glb/mesh_canopy_3"
         }
       }
     }

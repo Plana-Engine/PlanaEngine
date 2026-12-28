@@ -13,45 +13,45 @@ use crate::graphics::open;
 use crate::preview_stages::add_stage_prefabs;
 
 /// Smoke that lives for 5 to 7 seconds.
-const SMOKE: &str = r#"{"SchemaVersion": 1, "Emitters": [{
-  "Name": "smoke",
-  "Spawn": {"RatePerSec": 20.0},
-  "Init": [
-    {"Type": "Lifetime", "Sec": {"Random": [5.0, 7.0]}},
-    {"Type": "ConeVelocity", "HalfAngleDeg": 30.0, "SpeedMps": {"Random": [0.1, 0.4]}},
-    {"Type": "Size", "M": 0.3}
+const SMOKE: &str = r#"{"schema_version": 1, "emitters": [{
+  "name": "smoke",
+  "spawn": {"rate_per_sec": 20.0},
+  "init": [
+    {"type": "Lifetime", "sec": {"random": [5.0, 7.0]}},
+    {"type": "ConeVelocity", "half_angle_deg": 30.0, "speed_mps": {"random": [0.1, 0.4]}},
+    {"type": "Size", "m": 0.3}
   ],
-  "Update": [{"Type": "ColorOverLife", "Color": {"Gradient": [[0.0, [1.0, 1.0, 1.0, 0.8]], [1.0, [1.0, 1.0, 1.0, 0.0]]]}}],
-  "Render": {"Type": "Sprite", "Lighting": "Lit"}
+  "update": [{"type": "ColorOverLife", "color": {"gradient": [[0.0, [1.0, 1.0, 1.0, 0.8]], [1.0, [1.0, 1.0, 1.0, 0.0]]]}}],
+  "render": {"type": "Sprite", "lighting": "Lit"}
 }]}"#;
 
 /// Boxes that burst out again and again.
-const BOXES: &str = r#"{"SchemaVersion": 1, "Emitters": [{
-  "Name": "boxes",
-  "Spawn": {"BurstCount": 30, "BurstIntervalSec": 1.5},
-  "Init": [
-    {"Type": "Lifetime", "Sec": {"Random": [1.6, 2.2]}},
-    {"Type": "ConeVelocity", "HalfAngleDeg": 25.0, "SpeedMps": {"Random": [2.0, 4.0]}},
-    {"Type": "Size", "M": {"Random": [0.06, 0.15]}},
-    {"Type": "Rotation", "AngleDeg": {"Random": [0.0, 360.0]}, "SpeedDegPerSec": 360.0}
+const BOXES: &str = r#"{"schema_version": 1, "emitters": [{
+  "name": "boxes",
+  "spawn": {"burst_count": 30, "burst_interval_sec": 1.5},
+  "init": [
+    {"type": "Lifetime", "sec": {"random": [1.6, 2.2]}},
+    {"type": "ConeVelocity", "half_angle_deg": 25.0, "speed_mps": {"random": [2.0, 4.0]}},
+    {"type": "Size", "m": {"random": [0.06, 0.15]}},
+    {"type": "Rotation", "angle_deg": {"random": [0.0, 360.0]}, "speed_deg_per_sec": 360.0}
   ],
-  "Update": [{"Type": "Acceleration", "Mps2": [0.0, -6.0, 0.0]}],
-  "Render": {"Type": "Mesh", "Mesh": "engine://primitives/box"}
+  "update": [{"type": "Acceleration", "mps2": [0.0, -6.0, 0.0]}],
+  "render": {"type": "Mesh", "mesh": "engine://primitives/box"}
 }]}"#;
 
-const RIBBON: &str = r#"{"SchemaVersion": 1, "Emitters": [{
-  "Name": "ribbon",
-  "Spawn": {"RatePerSec": 40.0},
-  "Init": [
-    {"Type": "Lifetime", "Sec": 1.3},
-    {"Type": "ConeVelocity", "HalfAngleDeg": 0.0, "SpeedMps": 3.0},
-    {"Type": "Size", "M": 0.14}
+const RIBBON: &str = r#"{"schema_version": 1, "emitters": [{
+  "name": "ribbon",
+  "spawn": {"rate_per_sec": 40.0},
+  "init": [
+    {"type": "Lifetime", "sec": 1.3},
+    {"type": "ConeVelocity", "half_angle_deg": 0.0, "speed_mps": 3.0},
+    {"type": "Size", "m": 0.14}
   ],
-  "Update": [
-    {"Type": "Acceleration", "Mps2": [1.0, -4.0, 0.0]},
-    {"Type": "ColorOverLife", "Color": {"Gradient": [[0.0, [1.0, 1.0, 1.0, 0.8]], [1.0, [1.0, 1.0, 1.0, 0.0]]]}}
+  "update": [
+    {"type": "Acceleration", "mps2": [1.0, -4.0, 0.0]},
+    {"type": "ColorOverLife", "color": {"gradient": [[0.0, [1.0, 1.0, 1.0, 0.8]], [1.0, [1.0, 1.0, 1.0, 0.0]]]}}
   ],
-  "Render": {"Type": "Ribbon", "BlendMode": "Additive", "EmissiveNits": 3000.0}
+  "render": {"type": "Ribbon", "blend_mode": "Additive", "emissive_nits": 3000.0}
 }]}"#;
 
 const SCENE: &str = "game://scenes/effects.scene.json";
@@ -62,9 +62,9 @@ fn three_effects() -> Disk {
     add_stage_prefabs(&disk);
     let stage = |uuid: &str, prefab: &str, z: f64| {
         format!(
-            r#"{{"Name": "{prefab}", "Uuid": "{uuid}", "Components": {{
-              "Prefab": {{"Path": "engine://editor/prefabs/particle_preview/{prefab}.prefab.json"}},
-              "Transform": {{"Position": [0.0, {}, {z}]}}}}}}"#,
+            r#"{{"name": "{prefab}", "uuid": "{uuid}", "components": {{
+              "Prefab": {{"path": "engine://editor/prefabs/particle_preview/{prefab}.prefab.json"}},
+              "Transform": {{"position": [0.0, {}, {z}]}}}}}}"#,
             if z > 0.0 { 1.0 } else { 0.0 }
         )
     };
@@ -79,14 +79,14 @@ fn three_effects() -> Disk {
         disk.write(&format!("game/particles/{name}.particle.json"), text);
         let x = 1.2 * (number as f64 - 1.0);
         entities.push(format!(
-            r#"{{"Name": "{name}", "Uuid": "00000000-0000-4000-8000-00000000001{number}", "Components": {{
-              "ParticleEffect": {{"EffectPath": "game://particles/{name}.particle.json"}},
-              "Transform": {{"Position": [{x}, 0.4, 0.0], "Rotation": [90.0, 0.0, 0.0]}}}}}}"#
+            r#"{{"name": "{name}", "uuid": "00000000-0000-4000-8000-00000000001{number}", "components": {{
+              "ParticleEffect": {{"effect_path": "game://particles/{name}.particle.json"}},
+              "Transform": {{"position": [{x}, 0.4, 0.0], "rotation": [90.0, 0.0, 0.0]}}}}}}"#
         ));
     }
     let entities = entities.join(",");
     let scene =
-        format!(r#"{{"SchemaVersion": 5, "SceneName": "effects", "Entities": [{entities}]}}"#);
+        format!(r#"{{"schema_version": 5, "scene_name": "effects", "entities": [{entities}]}}"#);
     disk.write("game/scenes/effects.scene.json", &scene);
     disk
 }
@@ -180,7 +180,7 @@ fn a_rewind_from_a_keyframe_spawns_what_was_spawned_at_first() {
 #[test]
 fn an_effect_far_from_the_camera_is_not_drawn() {
     let mut play = Play::on(three_effects(), |_| {});
-    let near_only = SMOKE.replacen('{', "{\"CullDistanceM\": 150.0, ", 1);
+    let near_only = SMOKE.replacen('{', "{\"cull_distance_m\": 150.0, ", 1);
     play.disk
         .write("game/particles/smoke.particle.json", near_only);
     play.load_scene(SCENE).unwrap();

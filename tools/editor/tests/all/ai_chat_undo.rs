@@ -45,8 +45,8 @@ pub fn commit_all(folder: &Path) {
 
 fn move_to(yard: &mut Yard, source: &EditSource, uuid: &str, x: f64) {
     let params = json_object! {
-        "Uuid": uuid,
-        "Components": json_object! { "Transform": place(x, 0.0, 0.0) },
+        "uuid": uuid,
+        "components": json_object! { "Transform": place(x, 0.0, 0.0) },
     };
     yard.commands
         .invoke("entity_patch", &params, source)
@@ -128,9 +128,9 @@ fn undoing_a_reply_keeps_what_the_person_edited_during_and_after_it() {
 #[test]
 fn the_undo_button_names_the_files_and_tells_the_ai() {
     let agent = json_object! {
-        "Id": "claude",
-        "DisplayName": "Test Agent",
-        "Commands": plana_core::json::Json::Array(vec![vec![FAKE_AGENT, "--system-prompt"].into()]),
+        "id": "claude",
+        "display_name": "Test Agent",
+        "commands": plana_core::json::Json::Array(vec![vec![FAKE_AGENT, "--system-prompt"].into()]),
     };
     let mut chat = ChatYard::with(vec![agent], |folder, options| {
         let repository = folder.join("repository");

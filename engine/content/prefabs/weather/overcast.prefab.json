@@ -1,15 +1,15 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "overcast",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "overcast",
+  "entities": [
     {
-      "Name": "Weather",
-      "Components": {
+      "name": "Weather",
+      "components": {
         "Transform": {},
         "Weather": {
-          "CloudCoverRatio": 1.0,
-          "CloudTransmittanceRatio": 0.5,
-          "WindSpeedMps": 1.0
+          "cloud_cover_ratio": 1.0,
+          "cloud_transmittance_ratio": 0.5,
+          "wind_speed_mps": 1.0
         }
       }
     }

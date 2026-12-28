@@ -391,9 +391,9 @@ impl EditorCommands {
 
     pub fn inspect(&self) -> Json {
         json_object! {
-            "CommandsRun": self.commands_run,
-            "CommandsFailed": self.commands_failed,
-            "QuitRequested": self.quit_requested,
+            "commands_run": self.commands_run,
+            "commands_failed": self.commands_failed,
+            "quit_requested": self.quit_requested,
         }
     }
 }

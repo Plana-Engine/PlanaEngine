@@ -1,19 +1,19 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "outside_level",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "outside_level",
+  "entities": [
     {
-      "Name": "Level",
-      "Components": {
+      "name": "Level",
+      "components": {
         "Transform": {},
         "EscapeClock": {
-          "Running": false
+          "running": false
         },
         "PlayLevel": {
-          "Name": "escape_outside",
-          "Goals": ["start_again"],
-          "HasPauseMenu": true
+          "name": "escape_outside",
+          "goals": ["start_again"],
+          "has_pause_menu": true
         }
       }
     }

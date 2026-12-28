@@ -515,5 +515,5 @@ fn mpfb2_bone_names_give_an_avatar_with_blinks_and_a_sidecar_can_move_bones() {
     assert_eq!(moved.missing_required_bones(), ["leftHand"]);
 
     let refused = build(&[(BoneId::LeftHand, "NoSuchBone")]);
-    assert_fails(refused, "HumanoidBones.leftHand names 'NoSuchBone'");
+    assert_fails(refused, "humanoid_bones.leftHand names 'NoSuchBone'");
 }

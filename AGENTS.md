@@ -79,7 +79,7 @@ Hold every change against these; cite rules by slug.
 ## 4. What a Module Finds Ready
 
 - Data: `#[derive(Reflect)]` for what is saved, edited or inspected, `#[derive(NamedEnum)]` for closed sets (`#[named_enum(snake_case)]` for those that commands take), `#[derive(Component)]` for components.
-  JSON keys follow from the field names: `half_extents_m` is `HalfExtentsM` (`json-keys-from-names`).
+  A JSON key is the field name, `half_extents_m`; names of types and enum values stay as in code, `Transform`, `Capsule` (`json-keys-from-names`).
   Default values are left out; renames go in `scripts/content/migrate_scenes.py`.
 - Systems (`scheduled-systems`): All per-tick logic is a function added to the `Scheduler`; its parameters say what it reads and writes.
   Follow [the doors example](games/showcase/src/interaction_showcase/doors.rs): `Query<(&A, &mut B), With<C>>`, `Res`, `Messages`, `Sender`, and `#[derive(SystemParam)]` to bundle them.

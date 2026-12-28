@@ -1,145 +1,145 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "red_key_memo",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "red_key_memo",
+  "entities": [
     {
-      "Name": "MemoItem",
-      "Components": {
+      "name": "MemoItem",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [0.17, 0.03, 0.2],
-          "LocalOffsetM": [0, 0.03, 0],
-          "Surface": "Wood"
+          "half_extents_m": [0.17, 0.03, 0.2],
+          "local_offset_m": [0, 0.03, 0],
+          "surface": "Wood"
         },
         "GoalOnUse": {
-          "Goal": "read_memo"
+          "goal": "read_memo"
         },
         "Interactable": {
-          "Actions": [
+          "actions": [
             {
-              "Action": "read",
-              "Prompt": "prompt.read_memo"
+              "action": "read",
+              "prompt": "prompt.read_memo"
             }
           ]
         },
         "Memo": {
-          "Memo": "red_key_note",
-          "ReadSound": "game://audio/paper.soundcue.json"
+          "memo": "red_key_note",
+          "read_sound": "game://audio/paper.soundcue.json"
         }
       }
     },
     {
-      "Name": "Sheet",
-      "Components": {
+      "name": "Sheet",
+      "components": {
         "ChildOf": {
-          "Parent": "MemoItem"
+          "parent": "MemoItem"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [0.92, 0.9, 0.8, 1.0]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.92, 0.9, 0.8, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.004, 0.0],
-          "Scale": [0.21, 0.006, 0.297]
+          "position": [0.0, 0.004, 0.0],
+          "scale": [0.21, 0.006, 0.297]
         }
       }
     },
     {
-      "Name": "Line0",
-      "Components": {
+      "name": "Line0",
+      "components": {
         "ChildOf": {
-          "Parent": "MemoItem"
+          "parent": "MemoItem"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [0.05, 0.06, 0.12, 1.0]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.05, 0.06, 0.12, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [-0.01, 0.0075, -0.09],
-          "Scale": [0.15, 0.002, 0.006]
+          "position": [-0.01, 0.0075, -0.09],
+          "scale": [0.15, 0.002, 0.006]
         }
       }
     },
     {
-      "Name": "Line1",
-      "Components": {
+      "name": "Line1",
+      "components": {
         "ChildOf": {
-          "Parent": "MemoItem"
+          "parent": "MemoItem"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [0.05, 0.06, 0.12, 1.0]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.05, 0.06, 0.12, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [-0.01, 0.0075, -0.055],
-          "Scale": [0.15, 0.002, 0.006]
+          "position": [-0.01, 0.0075, -0.055],
+          "scale": [0.15, 0.002, 0.006]
         }
       }
     },
     {
-      "Name": "Line2",
-      "Components": {
+      "name": "Line2",
+      "components": {
         "ChildOf": {
-          "Parent": "MemoItem"
+          "parent": "MemoItem"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [0.05, 0.06, 0.12, 1.0]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.05, 0.06, 0.12, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [-0.01, 0.0075, -0.02],
-          "Scale": [0.15, 0.002, 0.006]
+          "position": [-0.01, 0.0075, -0.02],
+          "scale": [0.15, 0.002, 0.006]
         }
       }
     },
     {
-      "Name": "Line3",
-      "Components": {
+      "name": "Line3",
+      "components": {
         "ChildOf": {
-          "Parent": "MemoItem"
+          "parent": "MemoItem"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [0.05, 0.06, 0.12, 1.0]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.05, 0.06, 0.12, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [-0.01, 0.0075, 0.015],
-          "Scale": [0.15, 0.002, 0.006]
+          "position": [-0.01, 0.0075, 0.015],
+          "scale": [0.15, 0.002, 0.006]
         }
       }
     },
     {
-      "Name": "Line4",
-      "Components": {
+      "name": "Line4",
+      "components": {
         "ChildOf": {
-          "Parent": "MemoItem"
+          "parent": "MemoItem"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [0.05, 0.06, 0.12, 1.0]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.05, 0.06, 0.12, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [-0.04, 0.0075, 0.05],
-          "Scale": [0.09, 0.002, 0.006]
+          "position": [-0.04, 0.0075, 0.05],
+          "scale": [0.09, 0.002, 0.006]
         }
       }
     }

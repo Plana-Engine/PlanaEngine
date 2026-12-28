@@ -75,6 +75,7 @@ pub struct UiPanelImage {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, NamedEnum)]
+#[named_enum(snake_case)]
 pub enum UiButtonState {
     Normal,
     Hovered,
@@ -154,14 +155,14 @@ pub struct UiStyles {
 }
 
 const SECTIONS: [&str; 8] = [
-    "Palette",
-    "TextStyles",
-    "PanelStyles",
-    "ButtonStyles",
-    "CheckboxStyles",
-    "SliderStyles",
-    "TextInputStyles",
-    "ScrollBarStyles",
+    "palette",
+    "text_styles",
+    "panel_styles",
+    "button_styles",
+    "checkbox_styles",
+    "slider_styles",
+    "text_input_styles",
+    "scroll_bar_styles",
 ];
 
 impl UiStyles {
@@ -188,48 +189,48 @@ impl UiStyles {
             ..Self::default()
         };
         styles.texts = read_section(texts, &previous.texts, wrong, |name, style| {
-            read_object(style, format!("TextStyles.{name}"), |reader| {
+            read_object(style, format!("text_styles.{name}"), |reader| {
                 styles.read_text(reader)
             })
         });
         styles.panels = read_section(panels, &previous.panels, wrong, |name, style| {
-            read_object(style, format!("PanelStyles.{name}"), |reader| {
+            read_object(style, format!("panel_styles.{name}"), |reader| {
                 styles.read_panel(reader)
             })
         });
         styles.buttons = read_section(buttons, &previous.buttons, wrong, |name, style| {
-            read_object(style, format!("ButtonStyles.{name}"), |reader| {
+            read_object(style, format!("button_styles.{name}"), |reader| {
                 styles.read_button(reader)
             })
         });
         styles.checkboxes = read_section(checkboxes, &previous.checkboxes, wrong, |name, style| {
             read_object(style, format!("CheckboxStyles.{name}"), |reader| {
                 Ok(UiCheckboxStyle {
-                    box_panel: styles.panel_name(reader, "Box")?,
-                    check: styles.panel_name(reader, "Check")?,
-                    box_size_pixels: size(reader, "BoxSizePixels", 32.0)?,
-                    check_inset_pixels: size(reader, "CheckInsetPixels", 6.0)?,
-                    corner_radius_pixels: size(reader, "CornerRadiusPixels", 0.0)?,
-                    border_pixels: size(reader, "BorderPixels", 0.0)?,
+                    box_panel: styles.panel_name(reader, "box")?,
+                    check: styles.panel_name(reader, "check")?,
+                    box_size_pixels: size(reader, "box_size_pixels", 32.0)?,
+                    check_inset_pixels: size(reader, "check_inset_pixels", 6.0)?,
+                    corner_radius_pixels: size(reader, "corner_radius_pixels", 0.0)?,
+                    border_pixels: size(reader, "border_pixels", 0.0)?,
                 })
             })
         });
         styles.sliders = read_section(sliders, &previous.sliders, wrong, |name, style| {
             read_object(style, format!("SliderStyles.{name}"), |reader| {
                 Ok(UiSliderStyle {
-                    track: styles.panel_name(reader, "Track")?,
-                    fill: styles.panel_name(reader, "Fill")?,
-                    thumb: styles.panel_name(reader, "Thumb")?,
-                    track_thickness_pixels: size(reader, "TrackThicknessPixels", 8.0)?,
+                    track: styles.panel_name(reader, "track")?,
+                    fill: styles.panel_name(reader, "fill")?,
+                    thumb: styles.panel_name(reader, "thumb")?,
+                    track_thickness_pixels: size(reader, "track_thickness_pixels", 8.0)?,
                     thumb_size_pixels: {
-                        let thumb = reader.get_or("ThumbSizePixels", Vec2::splat(24.0))?;
+                        let thumb = reader.get_or("thumb_size_pixels", Vec2::splat(24.0))?;
                         if thumb.x < 0.0 || thumb.y < 0.0 {
-                            return Err(reader.error("ThumbSizePixels", NOT_A_SIZE));
+                            return Err(reader.error("thumb_size_pixels", NOT_A_SIZE));
                         }
                         thumb
                     },
-                    corner_radius_pixels: size(reader, "CornerRadiusPixels", 0.0)?,
-                    border_pixels: size(reader, "BorderPixels", 0.0)?,
+                    corner_radius_pixels: size(reader, "corner_radius_pixels", 0.0)?,
+                    border_pixels: size(reader, "border_pixels", 0.0)?,
                 })
             })
         });
@@ -237,23 +238,23 @@ impl UiStyles {
             read_section(text_inputs, &previous.text_inputs, wrong, |name, style| {
                 read_object(style, format!("TextInputStyles.{name}"), |reader| {
                     Ok(UiTextInputStyle {
-                        caret: styles.panel_name(reader, "Caret")?,
-                        selection: styles.panel_name(reader, "Selection")?,
-                        placeholder: styles.text_name(reader, "Placeholder")?,
-                        caret_width_pixels: size(reader, "CaretWidthPixels", 2.0)?,
+                        caret: styles.panel_name(reader, "caret")?,
+                        selection: styles.panel_name(reader, "selection")?,
+                        placeholder: styles.text_name(reader, "placeholder")?,
+                        caret_width_pixels: size(reader, "caret_width_pixels", 2.0)?,
                     })
                 })
             });
         styles.scroll_bars =
             read_section(scroll_bars, &previous.scroll_bars, wrong, |name, style| {
-                read_object(style, format!("ScrollBarStyles.{name}"), |reader| {
+                read_object(style, format!("scroll_bar_styles.{name}"), |reader| {
                     Ok(UiScrollBarStyle {
-                        track: styles.panel_name(reader, "Track")?,
-                        thumb: styles.panel_name(reader, "Thumb")?,
-                        thumb_dragged: styles.panel_name(reader, "ThumbDragged")?,
-                        width_pixels: size(reader, "WidthPixels", 8.0)?,
-                        min_thumb_pixels: size(reader, "MinThumbPixels", 24.0)?,
-                        corner_radius_pixels: size(reader, "CornerRadiusPixels", 0.0)?,
+                        track: styles.panel_name(reader, "track")?,
+                        thumb: styles.panel_name(reader, "thumb")?,
+                        thumb_dragged: styles.panel_name(reader, "thumb_dragged")?,
+                        width_pixels: size(reader, "width_pixels", 8.0)?,
+                        min_thumb_pixels: size(reader, "min_thumb_pixels", 24.0)?,
+                        corner_radius_pixels: size(reader, "corner_radius_pixels", 0.0)?,
                     })
                 })
             });
@@ -286,57 +287,57 @@ impl UiStyles {
 
     fn read_text(&self, reader: &JsonObjectReader) -> Result<UiTextStyle> {
         let default = UiTextStyle::default();
-        let outline_color = self.color(reader, "OutlineColor")?;
+        let outline_color = self.color(reader, "outline_color")?;
         let style = UiTextStyle {
-            font: reader.get_or("Font", default.font)?,
-            size_pixels: reader.get_or("SizePixels", default.size_pixels)?,
-            line_height_factor: reader.get_or("LineHeightFactor", default.line_height_factor)?,
+            font: reader.get_or("font", default.font)?,
+            size_pixels: reader.get_or("size_pixels", default.size_pixels)?,
+            line_height_factor: reader.get_or("line_height_factor", default.line_height_factor)?,
             color: self
-                .color(reader, "Color")?
-                .ok_or_else(|| reader.error("Color", "is required"))?,
+                .color(reader, "color")?
+                .ok_or_else(|| reader.error("color", "is required"))?,
             outline_color: outline_color.unwrap_or(default.outline_color),
-            outline_pixels: reader.get_or("OutlinePixels", default.outline_pixels)?,
+            outline_pixels: reader.get_or("outline_pixels", default.outline_pixels)?,
         };
         if style.size_pixels <= 0.0 || style.line_height_factor <= 0.0 {
-            return Err(reader.error("SizePixels", "and LineHeightFactor must be above 0"));
+            return Err(reader.error("size_pixels", "and line_height_factor must be above 0"));
         }
         if outline_color.is_some() != (style.outline_pixels > 0.0) {
-            return Err(reader.error("OutlinePixels", "above 0 goes with an OutlineColor"));
+            return Err(reader.error("outline_pixels", "above 0 goes with an outline_color"));
         }
         if style.outline_pixels > style.size_pixels * MAX_OUTLINE_PER_SIZE {
-            return Err(reader.error("OutlinePixels", "is at most a seventh of SizePixels"));
+            return Err(reader.error("outline_pixels", "is at most a seventh of size_pixels"));
         }
         Ok(style)
     }
 
     fn read_panel(&self, reader: &JsonObjectReader) -> Result<UiPanelStyle> {
-        let color = self.color(reader, "BackgroundColor")?;
-        let end_color = self.color(reader, "BackgroundEndColor")?;
-        let direction: Option<Vec2> = reader.get("BackgroundDirection")?;
+        let color = self.color(reader, "background_color")?;
+        let end_color = self.color(reader, "background_end_color")?;
+        let direction: Option<Vec2> = reader.get("background_direction")?;
         if end_color.is_some() && color.is_none() {
-            return Err(reader.error("BackgroundEndColor", "goes with a BackgroundColor"));
+            return Err(reader.error("background_end_color", "goes with a background_color"));
         }
         if direction.is_some() && end_color.is_none() {
-            return Err(reader.error("BackgroundDirection", "goes with a BackgroundEndColor"));
+            return Err(reader.error("background_direction", "goes with a background_end_color"));
         }
         if direction == Some(Vec2::ZERO) {
             return Err(reader.error(
-                "BackgroundDirection",
+                "background_direction",
                 "points somewhere: [0, 1] is down, [1, 0] is right",
             ));
         }
-        let border_color = self.color(reader, "BorderColor")?;
-        let path: String = reader.get_or_default("Image")?;
-        let slice_pixels: Option<Vec4> = reader.get("SlicePixels")?;
-        let image_color = self.color(reader, "ImageColor")?;
+        let border_color = self.color(reader, "border_color")?;
+        let path: String = reader.get_or_default("image")?;
+        let slice_pixels: Option<Vec4> = reader.get("slice_pixels")?;
+        let image_color = self.color(reader, "image_color")?;
         if slice_pixels.is_some_and(|sides| sides.to_array().iter().any(|side| *side < 0.0)) {
             return Err(reader.error(
-                "SlicePixels",
+                "slice_pixels",
                 "are [left, top, right, bottom], none below 0",
             ));
         }
         if path.is_empty() && (slice_pixels.is_some() || image_color.is_some()) {
-            return Err(reader.error("Image", "is required with SlicePixels and ImageColor"));
+            return Err(reader.error("image", "is required with slice_pixels and image_color"));
         }
         Ok(UiPanelStyle {
             background: color.map(|color| UiBackground {
@@ -360,15 +361,15 @@ impl UiStyles {
         for (look, &(name, _)) in style.looks.iter_mut().zip(UiButtonState::ALL) {
             let read = reader.object(name, |look| {
                 Ok(UiButtonLook {
-                    panel: self.panel_name(look, "Panel")?,
-                    text: self.text_name(look, "Text")?,
+                    panel: self.panel_name(look, "panel")?,
+                    text: self.text_name(look, "text")?,
                 })
             })?;
             *look = read.ok_or_else(|| {
                 reader.error(name, "is required (normal, hovered, pressed and disabled)")
             })?;
         }
-        style.click_sound = reader.get("ClickSound")?;
+        style.click_sound = reader.get("click_sound")?;
         Ok(style)
     }
 }

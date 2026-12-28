@@ -1,24 +1,24 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "level",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "level",
+  "entities": [
     {
-      "Name": "Level",
-      "Components": {
+      "name": "Level",
+      "components": {
         "Transform": {},
         "EscapeClock": {
-          "Running": true
+          "running": true
         },
         "GiVolume": {
-          "HalfExtentsM": [8.2, 1.6, 8.2],
-          "ProbeSpacingM": 1.0
+          "half_extents_m": [8.2, 1.6, 8.2],
+          "probe_spacing_m": 1.0
         },
         "PlayLevel": {
-          "Name": "escape",
-          "Goals": ["take_key", "unlock_door", "leave"],
-          "HasPauseMenu": true,
-          "SavesOnKey": true
+          "name": "escape",
+          "goals": ["take_key", "unlock_door", "leave"],
+          "has_pause_menu": true,
+          "saves_on_key": true
         }
       }
     }

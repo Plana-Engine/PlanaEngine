@@ -35,7 +35,7 @@ impl CookProcess {
     }
 
     /// Cooks what changed in a content folder that an engine is using, whose keys start with `key_start`. Reports the keys of the sources:
-    /// `{"Cooked": [keys], "Failed": {key: error}, "Deleted": [keys]}`.
+    /// `{"cooked": [keys], "failed": {key: error}, "deleted": [keys]}`.
     pub fn start_changed(cooker: &Path, content: &Path, key_start: &str) -> Result<Self> {
         let mut command = Command::new(cooker);
         command.arg("--content").arg(content);
@@ -43,7 +43,7 @@ impl CookProcess {
         Self::run(command, path_text(content))
     }
 
-    /// Reports the image files an .fbx needs beside it: `{"Found": [paths], "Missing": [names]}`.
+    /// Reports the image files an .fbx needs beside it: `{"found": [paths], "missing": [names]}`.
     pub fn list_fbx_textures(cooker: &Path, fbx: &Path) -> Result<Self> {
         let mut command = Command::new(cooker);
         command.arg("--input").arg(fbx).arg("--list-textures");
@@ -82,7 +82,7 @@ impl CookProcess {
         }
         let text = self.process.take_output_lines().join("\n");
         let report = Json::parse(text.as_bytes()).context("plana_cooker's report is not JSON")?;
-        for warning in report["Warnings"].elements() {
+        for warning in report["warnings"].elements() {
             let warning = warning.as_str().unwrap_or_default();
             log::warn!("Cooking '{}': {warning}", self.cooked);
         }

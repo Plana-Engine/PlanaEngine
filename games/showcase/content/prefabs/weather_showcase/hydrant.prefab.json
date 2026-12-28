@@ -1,14 +1,14 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "hydrant",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "hydrant",
+  "entities": [
     {
-      "Name": "Hydrant",
-      "Components": {
+      "name": "Hydrant",
+      "components": {
         "Transform": {},
         "Mesh": {
-          "MeshAssetPath": "game://models/weather_showcase/hydrant/hydrant.glb"
+          "mesh_asset_path": "game://models/weather_showcase/hydrant/hydrant.glb"
         }
       }
     }

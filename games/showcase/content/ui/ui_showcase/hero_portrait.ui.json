@@ -1,111 +1,111 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "hero_portrait",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "hero_portrait",
+  "entities": [
     {
-      "Name": "hero_portrait",
-      "Components": {
+      "name": "hero_portrait",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "hero_round"
+          "style": "hero_round"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [48, 48, 48, 48],
-          "Height": "96px",
-          "JustifyContent": "Center",
-          "Width": "96px"
+          "align_items": "Center",
+          "border_radius_pixels": [48, 48, 48, 48],
+          "height": "96px",
+          "justify_content": "Center",
+          "width": "96px"
         },
         "UiAction": {
-          "Name": "ui_showcase.select_hero"
+          "name": "ui_showcase.select_hero"
         },
         "UiTransition": {
-          "DurationSec": 0.12
+          "duration_sec": 0.12
         }
       }
     },
     {
-      "Name": "face",
-      "Components": {
+      "name": "face",
+      "components": {
         "ChildOf": {
-          "Parent": "hero_portrait"
+          "parent": "hero_portrait"
         },
         "ImageNode": {
-          "Image": "game://ui/ui_showcase/heroes/mora.png"
+          "image": "game://ui/ui_showcase/heroes/mora.png"
         },
         "Node": {
-          "Height": "74px",
-          "Width": "74px"
+          "height": "74px",
+          "width": "74px"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Portrait",
-              "To": "ImageNode.Image"
+              "from": "item.portrait",
+              "to": "ImageNode.image"
             }
           ]
         }
       }
     },
     {
-      "Name": "veil",
-      "Components": {
+      "name": "veil",
+      "components": {
         "Visibility": {},
         "ChildOf": {
-          "Parent": "hero_portrait"
+          "parent": "hero_portrait"
         },
         "ImageNode": {
-          "Image": "game://ui/ui_showcase/hero/veil.png"
+          "image": "game://ui/ui_showcase/hero/veil.png"
         },
         "Node": {
-          "Height": "74px",
-          "Left": "11px",
-          "PositionType": "Absolute",
-          "Top": "11px",
-          "Width": "74px"
+          "height": "74px",
+          "left": "11px",
+          "position_type": "Absolute",
+          "top": "11px",
+          "width": "74px"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Other",
-              "To": "Visibility.Value"
+              "from": "item.other",
+              "to": "Visibility.value"
             }
           ]
         }
       }
     },
     {
-      "Name": "ring",
-      "Components": {
+      "name": "ring",
+      "components": {
         "Visibility": {},
         "ChildOf": {
-          "Parent": "hero_portrait"
+          "parent": "hero_portrait"
         },
         "ImageNode": {
-          "Image": "game://ui/ui_showcase/hero/portrait_ring.png"
+          "image": "game://ui/ui_showcase/hero/portrait_ring.png"
         },
         "Node": {
-          "Height": "92px",
-          "Left": "2px",
-          "PositionType": "Absolute",
-          "Top": "2px",
-          "Width": "92px"
+          "height": "92px",
+          "left": "2px",
+          "position_type": "Absolute",
+          "top": "2px",
+          "width": "92px"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Current",
-              "To": "Visibility.Value"
+              "from": "item.current",
+              "to": "Visibility.value"
             }
           ]
         }
       }
     }
   ],
-  "PreviewItem": {
-    "Current": true,
-    "NameKey": "hero.mora",
-    "Other": false,
-    "Portrait": "game://ui/ui_showcase/heroes/mora.png"
+  "preview_item": {
+    "current": true,
+    "name_key": "hero.mora",
+    "other": false,
+    "portrait": "game://ui/ui_showcase/heroes/mora.png"
   }
 }
