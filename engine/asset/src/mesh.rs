@@ -12,7 +12,8 @@ use plana_core::uuid::Uuid;
 #[derive(Clone, Debug, Default)]
 pub struct Mesh {
     pub logical_path: String,
-    pub content_hash: Uuid,
+    /// `None` for one that was not read from a cooked file.
+    pub content_hash: Option<Uuid>,
     pub header: MeshHeader,
     pub submeshes: Vec<SubmeshRecord>,
     pub material_paths: Vec<String>,
@@ -38,7 +39,7 @@ impl Mesh {
         let has = |flag| header.vertex_flags & flag != 0;
         let mut mesh = Self {
             logical_path: logical_path.to_owned(),
-            content_hash: container.content_hash(),
+            content_hash: Some(container.content_hash()),
             header,
             submeshes: container.array(chunk::SUBMESH_TABLE, header.submesh_count.into())?,
             vertices: container.array(chunk::VERTEX_BASE, vertex_count)?,

@@ -92,7 +92,7 @@ impl Disk {
         let disk = Self::new();
         let styles = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../content/ui/default_styles.json"
+            "/../content/ui/default_styles.json"
         );
         let styles = std::fs::read_to_string(styles).unwrap();
         disk.write("engine/ui/default_styles.json", styles);

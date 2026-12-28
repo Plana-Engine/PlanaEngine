@@ -97,7 +97,7 @@ impl World {
         let mut report = String::new();
         for entity in self.entities.all() {
             if let Err(errors) = self.check_rules(&self.component_names(entity)) {
-                let uuid = self.entities.uuid(entity).unwrap_or_default();
+                let uuid = self.entities.expect_uuid(entity);
                 join_to(
                     &mut report,
                     "\n",
@@ -142,9 +142,6 @@ impl World {
 
     /// Whether the entity can hang under the parent.
     pub fn check_parent(&self, entity: EntityId, parent: Uuid) -> Result<()> {
-        if !parent.is_valid() {
-            return Ok(());
-        }
         check_depth(
             self.count_ancestors(self.entities.uuid(entity), parent)?,
             self.subtree_height(entity),
@@ -158,8 +155,8 @@ impl World {
 
     fn count_ancestors(&self, entity: Option<Uuid>, parent: Uuid) -> Result<u32> {
         let mut ancestors = 0;
-        let mut current = parent;
-        while current.is_valid() {
+        let mut next = Some(parent);
+        while let Some(current) = next {
             if Some(current) == entity {
                 bail!("ChildOf.Parent would make the entity its own ancestor (cycle)");
             }
@@ -172,9 +169,8 @@ impl World {
             let Some(ancestor) = self.entities.find_by_uuid(current) else {
                 bail!("ChildOf.Parent '{current}' is not an alive entity");
             };
-            current = self
-                .get::<ChildOf>(ancestor)
-                .map_or(Uuid::default(), |next| next.parent.id);
+            let link = self.get::<ChildOf>(ancestor);
+            next = link.and_then(|link| link.parent).map(|parent| parent.id);
         }
         Ok(ancestors)
     }
@@ -186,7 +182,7 @@ impl World {
             let children = self
                 .query::<(EntityId, &ChildOf)>()
                 .into_iter()
-                .filter(|(_, link)| level.contains(&link.parent.id));
+                .filter(|(_, link)| link.parent.is_some_and(|parent| level.contains(&parent.id)));
             level = children
                 .filter_map(|(child, _)| self.entities.uuid(child))
                 .collect();

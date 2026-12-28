@@ -63,11 +63,11 @@ pub fn fire_projectiles(
         launcher.cooldown_remaining_sec = launcher.fire_interval_sec;
         for model in models
             .iter()
-            .filter(|model| model.weapon == holder.equipped)
+            .filter(|model| Some(model.weapon) == holder.equipped)
         {
-            bursts.send(ParticleBurstRequest {
-                effect: model.muzzle_flash,
-            });
+            if let Some(effect) = model.muzzle_flash {
+                bursts.send(ParticleBurstRequest { effect });
+            }
         }
     }
 }
@@ -175,8 +175,8 @@ pub fn record_projectile_hits(
             let Some(ball) = balls.get_mut(ball) else {
                 continue;
             };
-            if !ball.first_hit.is_set() {
-                ball.first_hit = entities.make_ref(other);
+            if ball.first_hit.is_none() {
+                ball.first_hit = entities.find_ref(other);
                 ball.hit_position = contact.contact_point;
                 ball.hit_normal = -side.normal_to_other;
             }

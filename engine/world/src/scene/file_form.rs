@@ -9,7 +9,7 @@ use crate::world::World;
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::reader::JsonObjectReader;
-use plana_core::uuid::Uuid;
+use plana_core::uuid::{NIL_TEXT, Uuid};
 
 fn entries_of(document: &mut Json) -> &mut [Json] {
     match document.get_mut("Entities") {
@@ -80,7 +80,7 @@ pub fn to_file_form(source: &World, document: &mut Json, name_prefix: &str) {
             entry.str_or("Name", "").to_owned(),
             entry.str_or("Uuid", "").to_owned(),
         );
-        if counts.get(&name) != Some(&1) || uuid.is_empty() || Uuid::parse(&name).is_some() {
+        if counts.get(&name) != Some(&1) || uuid.is_empty() || Uuid::is_written_as(&name) {
             continue;
         }
         if uuid == uuid_from_name(name_prefix, &name) {
@@ -120,7 +120,7 @@ pub fn resolve_file_names(source: &World, document: &mut Json, name_prefix: &str
         };
         let mut problem = None;
         change_links(source, components, |component, label, text| {
-            if problem.is_some() || text.is_empty() || Uuid::parse(text).is_some() {
+            if problem.is_some() || text.is_empty() || Uuid::is_written_as(text) {
                 return None;
             }
             let uuid = uuid_of.get(text).cloned();
@@ -157,7 +157,7 @@ pub fn clear_runtime_links(world: &World, components: &mut Json) {
 
 fn clear_links(value: &mut Json, uuids: &BTreeSet<String>) {
     match value {
-        Json::String(text) if uuids.contains(text) => *text = Uuid::default().to_string(),
+        Json::String(text) if uuids.contains(text) => NIL_TEXT.clone_into(text),
         Json::Array(elements) => elements
             .iter_mut()
             .for_each(|element| clear_links(element, uuids)),

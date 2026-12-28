@@ -25,7 +25,9 @@ def _name(url):
 def with_clips(variant, names):
     """Returns the variant with the named clips and their mirrors added to its motion matching search."""
     graph = variant["PlayerComponents"]["AnimationGraphPlayer"]["Graph"]
-    with open(os.path.join(motion_trace.ROOT, "content", graph.removeprefix("engine://")), encoding="utf-8") as handle:
+    with open(
+        os.path.join(motion_trace.ROOT, "engine", "content", graph.removeprefix("engine://")), encoding="utf-8"
+    ) as handle:
         settings = json.load(handle).get("MotionMatching")
     if settings is None:
         raise ValueError(f"{graph} does not search clips by motion matching")

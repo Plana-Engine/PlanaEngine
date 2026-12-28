@@ -24,7 +24,7 @@ pub const DEFAULT_PERSON: PersonId = PersonId(Uuid {
 });
 
 /// What the world was made from when the recording began.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct RecordedStart {
     pub tick: u64,
     /// `None` for a scene made empty.
@@ -69,7 +69,7 @@ pub struct AtTick<T> {
     pub what: T,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct PlayRecording {
     pub start: RecordedStart,
     pub ticks: InputLog,

@@ -98,7 +98,7 @@ impl DrawnScene {
             println!("SKIP: the Slang compiler is not here");
             return None;
         }
-        cook("content");
+        cook("engine/content");
         logging::start();
         let errors = Arc::new(Mutex::new(Vec::new()));
         let kept = errors.clone();
@@ -122,7 +122,7 @@ impl DrawnScene {
         config.platform.window.width = width;
         config.platform.window.height = height;
         config.files.executable_folder = repository().join("target/debug");
-        config.files.content_root = Some(repository().join("content"));
+        config.files.content_root = Some(repository().join("engine/content"));
         config.files.game_content_root = Some(game_content.to_owned());
         config.files.save_folder = Some(outputs.path().join("save"));
         config.files.capture_folder = Some(outputs.path().join("capture"));

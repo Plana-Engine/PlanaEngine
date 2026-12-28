@@ -314,7 +314,7 @@ impl Panel for Details {
             let values = [("name", title.into()), ("count", count.into())];
             title = cx.text_with("editor.details.several_selected", values);
         }
-        let uuid = world.entities().uuid(entity).unwrap_or_default();
+        let uuid = world.entities().expect_uuid(entity);
         if cx.runtime().scene_edits().find(uuid).is_some() {
             title.push_str(UNSAVED_MARK);
         }

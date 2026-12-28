@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds what engine://particles/explosion.particle.json draws, into content/:
+"""Builds what engine://particles/explosion.particle.json draws, into engine/content/:
 - particles/textures/fireball_*.png and smoke_folds_8x8.png, from Unity Labs' simulated explosions (CC0 1.0)
 - particles/textures/dirt_eruption_*.png and smoke_streamers_*.png, made by this script
 - decals/scorch_mark.png and models/explosion_debris/, made by this script
@@ -41,7 +41,7 @@ from downloads_directory import downloads_directory  # noqa: E402
 from no_arguments import refuse_arguments  # noqa: E402
 
 DOWNLOADS = downloads_directory() / "unity_labs_vfx"
-TEXTURES = ROOT / "content" / "particles" / "textures"
+TEXTURES = ROOT / "engine/content" / "particles" / "textures"
 SITE = "https://unity3d.com/files/labs/downloads/vfx/assets01"
 GRID = 8
 CURVE_KEYS = 8  # ParticleCurveMaxKeys
@@ -388,7 +388,7 @@ def build_scorch_mark(size=1024):
     ash = np.clip(1.0 - radius / (0.08 + 0.3 * blotches), 0.0, 1.0) * np.clip(fine + 1.5 * blotches - 0.9, 0.0, 1.0)
     brightness = 0.006 + 0.05 * ash
     color = to_srgb8(np.stack([brightness, brightness * 0.95, brightness * 0.9], axis=2))
-    path = ROOT / "content" / "decals" / "scorch_mark.png"
+    path = ROOT / "engine/content" / "decals" / "scorch_mark.png"
     Image.fromarray(np.dstack([color, np.round(alpha * 255.0).astype(np.uint8)])).save(path, compress_level=9)
     print(path.relative_to(ROOT))
 
@@ -623,7 +623,7 @@ def build_asphalt_break(directory):
 def build_debris():
     """Three chunks, engine://models/explosion_debris/explosion_debris.gltf/mesh_0..2: a lump, a slab and a shard."""
     generator = np.random.default_rng(3)
-    directory = ROOT / "content" / "models" / "explosion_debris"
+    directory = ROOT / "engine/content" / "models" / "explosion_debris"
     directory.mkdir(parents=True, exist_ok=True)
     build_asphalt_break(directory)
     binary = b""

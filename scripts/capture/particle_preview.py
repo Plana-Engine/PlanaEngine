@@ -20,12 +20,13 @@ plays once and the clip loops until --seconds is filled. --once / --looping over
 
 One effect is made and changed in the engine, not here: scene_load opens it by itself, particle_patch changes it while
 it plays, render_record shows it over time. This script puts candidates, or a candidate and a reference, side by side:
-1. Copy the closest content/particles/*.particle.json to scratch/fx/ for each candidate. Drafts never go to
-   content/. particle_inspect with IncludeSchema lists every value and its range.
+1. Copy the closest engine/content/particles/*.particle.json to scratch/fx/ for each candidate. Drafts never go to
+   engine/content/. particle_inspect with IncludeSchema lists every value and its range.
 2. Preview them, look at sheet.jpg, change one or two things, preview again. If it does not fit the picture, change the
    camera (--distance, --target-height), not the effect.
 3. Show the user 2 or 3 candidates that go in different directions, side by side, and let them pick.
-4. Move the picked file to content/particles/ (of the game, if only that game uses it) and point the prefab at it.
+4. Move the picked file to engine/content/particles/ (of the game, if only that game uses it) and point the prefab
+   at it.
 
 Needs a built plana (cargo build --release) and ffmpeg on PATH. Standard library only.
 """
@@ -54,7 +55,7 @@ def read_effect(source):
     """Returns the parsed effect JSON of a file path or an engine:// path."""
     path = source
     if source.startswith("engine://"):
-        path = os.path.join(ROOT, "content", source[len("engine://") :])
+        path = os.path.join(ROOT, "engine", "content", source[len("engine://") :])
     with open(path, encoding="utf-8") as handle:
         return json.load(handle)
 

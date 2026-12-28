@@ -2,9 +2,9 @@
 """Generates the look-dev reference kit (CC0, fully procedural, standard library only).
 
 Output (deterministic, re-runnable):
-  content/models/lookdev_kit/lookdev_kit.gltf + .bin
+  engine/content/models/lookdev_kit/lookdev_kit.gltf + .bin
 
-One prop for the look-dev scenes (content/scenes/lookdev_*.scene.json): a dark pedestal with an
+One prop for the look-dev scenes (engine/content/scenes/lookdev_*.scene.json): a dark pedestal with an
 18% gray diffuse ball and a chrome ball on top and a 24-patch color chart on its front face. Origin = pedestal base
 center on the floor, chart facing +Z. Every material is plain glTF PBR (no textures), so the kit shows how the
 lighting, exposure and tone mapping treat known albedos:
@@ -24,7 +24,7 @@ from gltf_kit import MeshBuilder, add_box, add_sphere, pbr, write_gltf  # noqa: 
 from no_arguments import refuse_arguments  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-MODEL_DIRECTORY = os.path.join(ROOT, "content", "models", "lookdev_kit")
+MODEL_DIRECTORY = os.path.join(ROOT, "engine", "content", "models", "lookdev_kit")
 
 PEDESTAL_SIZE = (0.42, 1.0, 0.26)
 BALL_RADIUS = 0.1

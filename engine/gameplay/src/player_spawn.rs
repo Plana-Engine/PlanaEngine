@@ -63,7 +63,7 @@ impl PlayerSpawns<'_> {
         let taken: Vec<_> = self
             .players
             .iter()
-            .filter_map(|(_, player, _)| self.character_position(&player.controlled))
+            .filter_map(|(_, player, _)| self.character_position(player.controlled?))
             .collect();
         let is_free = |start: &&Transform| {
             taken
@@ -81,12 +81,12 @@ impl PlayerSpawns<'_> {
     }
 
     /// The character of a player who joined in this tick is still a queued spawn.
-    fn character_position(&self, character: &EntityRef) -> Option<WorldPosition> {
-        if let Some(entity) = self.entities.resolve(character) {
+    fn character_position(&self, character: EntityRef) -> Option<WorldPosition> {
+        if let Some(entity) = self.entities.resolve(&character) {
             return self.placed.get(entity).map(|place| place.position);
         }
         self.commands
-            .find_pending_spawn(character)
+            .find_pending_spawn(&character)
             .map(|spawn| spawn.position)
     }
 
@@ -99,7 +99,7 @@ impl PlayerSpawns<'_> {
         });
         let character = options.map(|options| self.commands.spawn_prefab(prefab, options));
         if let Some(player) = self.get_mut(player) {
-            player.controlled = character.unwrap_or_default();
+            player.controlled = character;
         }
     }
 }

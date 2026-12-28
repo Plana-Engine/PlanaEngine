@@ -17,7 +17,7 @@ import author_gait_clips as gaits  # noqa: E402
 import author_jump_clips as jumps  # noqa: E402
 from retarget_humanoid_clips import Mannequin, leg_segments, v_add  # noqa: E402
 
-MANNEQUIN_GLB = REPO_ROOT / "content" / "models" / "mpfb2_human" / "mpfb2_human.glb"
+MANNEQUIN_GLB = REPO_ROOT / "engine/content" / "models" / "mpfb2_human" / "mpfb2_human.glb"
 
 
 class GaitClips(unittest.TestCase):

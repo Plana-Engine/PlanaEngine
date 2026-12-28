@@ -478,6 +478,9 @@ pub fn make_world(
         game.register_types(&mut GameTypes::new(&mut world));
         game.add_systems(&mut GameSystems::new(&mut systems, &world, game.name()));
     }
-    systems.build().context("the system schedule is invalid")?;
+    systems
+        .build()
+        .and_then(|()| systems.check_components(&world))
+        .context("the system schedule is invalid")?;
     Ok((world, systems))
 }

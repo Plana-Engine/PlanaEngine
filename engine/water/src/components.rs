@@ -98,7 +98,7 @@ pub struct SeaRuntime {
     pub tick_before: Option<Arc<SeaSurface>>,
     /// The first of the scene.
     #[field(skip)]
-    pub beach: EntityRef,
+    pub beach: Option<EntityRef>,
 }
 
 /// What appears where a body drops into this water

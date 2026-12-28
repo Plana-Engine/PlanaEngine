@@ -33,7 +33,7 @@ fn what_stands_in_a_river_is_dark_up_to_the_water() {
     const FLOW: &str = "game://water/still";
     const SIZE: (u32, u32) = (320, 240);
     let content = tempfile::tempdir().unwrap();
-    let flow = pack(&still_river(), Uuid::default()).unwrap();
+    let flow = pack(&still_river(), Uuid::NIL).unwrap();
     let cooked = content.path().join("cooked");
     write_cooked_asset(&cooked, FLOW, AssetKind::WaterFlow, &flow, true).unwrap();
     let scene = DrawnScene::open_in(

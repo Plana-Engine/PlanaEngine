@@ -34,7 +34,12 @@ fn the_chaser_patrols_to_where_the_points_of_a_moved_group_stand() {
     for &(point, _) in &points {
         let mut place = hotel.world.get_mut::<Transform>(point).unwrap();
         place.edit(|place| place.position.x -= 100.0);
-        hotel.world.insert(point, ChildOf { parent });
+        hotel.world.insert(
+            point,
+            ChildOf {
+                parent: Some(parent),
+            },
+        );
     }
     hotel.take_office_key();
     let walk = hotel.get::<NavigationAgentRuntime>(hotel.named("Chaser"));

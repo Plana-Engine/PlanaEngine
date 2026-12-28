@@ -18,7 +18,8 @@ const HAIR: &str = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_2";
 const PAINT: &str = "engine://models/toon_test_kit/paint.material.json";
 
 fn copy_kit(to: &Path) {
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/models/toon_test_kit");
+    let from =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/content/models/toon_test_kit");
     std::fs::create_dir_all(to).unwrap();
     for file in std::fs::read_dir(from).unwrap() {
         let file = file.unwrap();

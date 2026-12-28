@@ -655,7 +655,7 @@ impl<'a> Chunk<'a> {
 }
 
 /// A cooked file: its bytes and the hash of its content that names it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Cooked {
     pub hash: Uuid,
     pub bytes: Vec<u8>,

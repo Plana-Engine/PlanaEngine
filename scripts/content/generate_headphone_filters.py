@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Makes content/audio/headphones/ku100.filters, the head-related filters headphone sound is placed with, from the
-SADIE II measurements of a Neumann KU 100 dummy head (University of York, Apache-2.0).
+"""Makes engine/content/audio/headphones/ku100.filters, the head-related filters headphone sound is placed with, from
+the SADIE II measurements of a Neumann KU 100 dummy head (University of York, Apache-2.0).
 
     python3 scripts/content/generate_headphone_filters.py <sadie_d1.sofa>
 Needs h5py and numpy. The measurement file (36 MB) is not committed; Valve keeps a copy of it at
@@ -22,7 +22,7 @@ import h5py
 import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OUTPUT_PATH = REPO_ROOT / "content" / "audio" / "headphones" / "ku100.filters"
+OUTPUT_PATH = REPO_ROOT / "engine/content" / "audio" / "headphones" / "ku100.filters"
 
 SAMPLE_RATE_HZ = 48000
 TAP_COUNT = 64

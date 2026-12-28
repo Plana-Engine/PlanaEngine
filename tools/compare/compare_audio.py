@@ -12,7 +12,7 @@ from pathlib import Path
 
 from engines import ROOT, RUST
 
-FILTERS = ROOT / "content/audio/headphones/ku100.filters"
+FILTERS = ROOT / "engine/content/audio/headphones/ku100.filters"
 TICKS = 150
 # The C++ mixer reaches a new volume by adding small steps, which rounds.
 LARGEST_DIFFERENCE = 5e-4
@@ -92,7 +92,7 @@ def main() -> None:
     out = options.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
 
-    sounds = [path for path in ROOT.glob("content/audio/**/*.wav") if path.stat().st_size > 0]
+    sounds = [path for path in ROOT.glob("engine/content/audio/**/*.wav") if path.stat().st_size > 0]
     for manifest in options.cpp_content.resolve().glob("games/*/content/cooked/asset_manifest.json"):
         assets = json.loads(manifest.read_text())["Assets"].values()
         cooked = [asset["CookedPath"] for asset in assets if isinstance(asset, dict) and asset["Kind"] == "Audio"]

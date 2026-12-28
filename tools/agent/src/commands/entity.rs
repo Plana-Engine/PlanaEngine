@@ -9,7 +9,8 @@ use plana_core::math::{Quat, WorldPosition};
 use plana_core::reflect::{FieldFilter, FieldValue, Reflect};
 use plana_core::uuid::Uuid;
 use plana_world::components::{GlobalTransform, Name};
-use plana_world::entity::EntityId;
+use plana_world::entity::{EntityId, EntityRef};
+use plana_world::links::find_links_to;
 use plana_world::prefab::authoring::{EntityCopies, find_instance_of};
 use plana_world::prefab::{PendingSpawn, SpawnOptions};
 use plana_world::world::World;
@@ -80,7 +81,8 @@ pub fn commands(world: &World) -> Vec<EditorCommand> {
         EditorCommand::edit(
             "entity_despawn",
             "Despawn an entity with its children (entities whose ChildOf chain leads to it); returns every removed \
-             uuid in DespawnedUuids",
+             uuid in DespawnedUuids. BrokenLinks is there only when fields of other entities still name one of \
+             them: the entity (Uuid, Name) and the Field of each, to point elsewhere or clear if that was not meant",
             despawn,
         ),
         EditorCommand::edit(
@@ -124,7 +126,7 @@ fn uuids(world: &World, entities: &[EntityId]) -> Vec<String> {
     uuids.collect()
 }
 fn uuid_text(world: &World, entity: EntityId) -> String {
-    let uuid = world.entities().uuid(entity).unwrap_or_default();
+    let uuid = world.entities().expect_uuid(entity);
     uuid.to_string()
 }
 
@@ -141,7 +143,7 @@ fn read_new_uuid(text: &str) -> Result<Uuid> {
     if text.is_empty() {
         return Ok(Uuid::new_random());
     }
-    match Uuid::parse(text).filter(|uuid| uuid.is_valid()) {
+    match Uuid::parse(text) {
         Some(uuid) => Ok(uuid),
         None => bail!("invalid 'Uuid' format (expected non-zero 8-4-4-4-12 hex)"),
     }
@@ -343,8 +345,21 @@ fn despawn(editor: &mut WorldEditor, params: Target) -> Result<Json> {
     let entity = find_target(editor.world(), &params.uuid)?;
     let uuid = uuid_text(editor.world(), entity);
     let removed = editor.despawn(entity)?;
+    let world = editor.world();
+    let broken = find_links_to(world, &removed).into_iter().map(|link| {
+        json_object! {
+            "Uuid": uuid_text(world, link.entity),
+            "Name": world.name_of(link.entity),
+            "Field": link.field,
+        }
+    });
+    let broken: Vec<_> = broken.collect();
     let removed: Vec<_> = removed.iter().map(Uuid::to_string).collect();
-    Ok(json_object! { "Uuid": uuid, "DespawnedUuids": removed })
+    let mut answer = json_object! { "Uuid": uuid, "DespawnedUuids": removed };
+    if !broken.is_empty() {
+        answer.set("BrokenLinks", broken);
+    }
+    Ok(answer)
 }
 
 #[derive(Clone, Debug, Reflect)]
@@ -370,7 +385,7 @@ fn spawn_prefab(editor: &mut WorldEditor, params: SpawnPrefab) -> Result<Json> {
         let world = editor.world();
         let parent = read_link(world, &Json::from(params.parent.as_str()));
         let parent = parent.map_err(|error| error.context("Parent"))?;
-        options.parent.id = parent.unwrap_or_default();
+        options.parent = parent.map(EntityRef::to);
     }
     let uuid = read_new_uuid(&params.uuid)?;
     let spawn = PendingSpawn {

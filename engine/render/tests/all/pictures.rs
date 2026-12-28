@@ -10,7 +10,6 @@ use plana_asset::material::Material;
 use plana_asset::texture::{Mip, Texture};
 use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
-use plana_core::uuid::Uuid;
 use plana_platform::file_system::{Access, FileSystem};
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
@@ -65,7 +64,7 @@ fn cooked_engine_content() -> &'static Path {
 }
 
 fn content() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../content")
 }
 
 pub fn engine_files() -> FileSystem {
@@ -282,7 +281,7 @@ pub fn made_texture(width: u32, height: u32, mips: Vec<Vec<u8>>) -> Texture {
         header,
         mips: mips.collect(),
         logical_path: String::new(),
-        content_hash: Uuid::default(),
+        content_hash: None,
     }
 }
 

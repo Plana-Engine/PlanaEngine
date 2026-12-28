@@ -41,7 +41,7 @@ pub fn update(
         if delta_sec > 0.0 {
             weather.travel(delta_sec);
             weather.change_ground(&tuning, share_of_left, delta_sec);
-            let id = entities.uuid(entity).unwrap_or_default();
+            let id = entities.expect_uuid(entity);
             weather.change_lightning(random.stream(id, 0), delta_sec);
         }
     }

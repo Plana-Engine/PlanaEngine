@@ -5,7 +5,7 @@ use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, TypeInfo};
-use plana_core::uuid::Uuid;
+use plana_core::uuid::{NIL_TEXT, Uuid};
 use plana_world::entity::EntityId;
 use plana_world::links::{parse_link, visit_links, visit_links_of};
 use plana_world::world::World;
@@ -85,16 +85,16 @@ pub fn read_link(world: &World, asked: &Json) -> Result<Option<Uuid>> {
             "expected an entity: its name, its uuid, {{Uuid}} as world_query shows it, or null for none"
         );
     };
-    match Uuid::parse(text) {
-        Some(uuid) => Ok(uuid.is_valid().then_some(uuid)),
-        None => find_only_entity_named(world, text).map(Some),
+    if Uuid::is_written_as(text) {
+        return Ok(Uuid::parse(text));
     }
+    find_only_entity_named(world, text).map(Some)
 }
 
 /// Writes the link as the world reads it.
 fn resolve_link(world: &World, link: &mut Json) -> Result<()> {
-    let uuid = read_link(world, link)?.unwrap_or_default();
-    *link = Json::from(uuid.to_string());
+    let uuid = read_link(world, link)?;
+    *link = Json::from(uuid.map_or_else(|| NIL_TEXT.to_owned(), |uuid| uuid.to_string()));
     Ok(())
 }
 

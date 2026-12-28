@@ -6,11 +6,11 @@ for checking how a shader or lighting change looks on real surfaces.
     python scripts/capture/lookdev_capture.py --label samples --presets material_samples
 
 Output, all of it gitignored (AGENTS.md rule `local-only-content`):
-  downloads/material_samples/                  the downloaded files, checked against the sha256 below and reused
-  content/local/materials/<name>/              glTF of one sample (Blender Manual shader ball), its maps, README.md
-  content/local/skies/<name>/                  README.md of one sky
-  content/cooked/                              keys engine://materials/<name> and engine://skies/<name>
-  content/local/scenes/material_samples/material_samples.scene.json
+  downloads/material_samples/               the downloaded files, checked against the sha256 below and reused
+  engine/content/local/materials/<name>/    glTF of one sample (Blender Manual shader ball), its maps, README.md
+  engine/content/local/skies/<name>/        README.md of one sky
+  engine/content/cooked/                    keys engine://materials/<name> and engine://skies/<name>
+  engine/content/local/scenes/material_samples/material_samples.scene.json
 
 Every material comes from Poly Haven or ambientCG; both publish under CC0 1.0. To add one, append it to MATERIALS.
 Every sky comes from Poly Haven, also CC0 1.0.

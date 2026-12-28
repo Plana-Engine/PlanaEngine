@@ -34,9 +34,6 @@ fn a_parent_is_refused_when_the_subtree_would_end_too_deep() {
     let deep = |place: usize| id_of(&world, deep[place]);
 
     world.check_parent(leaf, deep(max - 1)).unwrap();
-    world
-        .check_parent(EntityId::default(), deep(max - 1))
-        .unwrap();
     world.check_parent(branch[0], deep(max - 4)).unwrap();
     fails(
         world.check_parent(branch[0], deep(max - 3)),
@@ -51,7 +48,6 @@ fn a_parent_is_refused_in_a_cycle_too_deep_or_not_alive() {
     let mut world = World::new(1);
     let chain = spawn_chain(&mut world, "Chain", MAX_PARENT_DEPTH + 1);
     let leaf = world.spawn("Leaf");
-    world.check_parent(leaf, Uuid::default()).unwrap();
     fails(
         world.check_parent(chain[0], id_of(&world, chain[2])),
         ErrorCode::InvalidData,

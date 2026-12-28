@@ -18,9 +18,7 @@ pub use gpu_timer::{GpuTimer, GpuTimes, PassTime};
 pub use pipelines::{
     BindResource, ComputePipeline, GroupLayout, Pipeline, RenderPipeline, RenderRecipe, ShaderEntry,
 };
-pub use rays::{
-    MeshBuffers, RayInstance, RayMesh, RayMeshBuild, RayMeshMotion, RayScene, RayTriangles,
-};
+pub use rays::{MeshBuffers, RayInstance, RayMesh, RayMeshMotion, RayScene, RayTriangles};
 pub use readback::Readback;
 pub use shaders::{ReadShaderFile, ShaderCompiler, ShaderName, ShaderSource, find_shader_compiler};
 pub use surface::{VSync, Window, WindowPicture, WindowSurface};

@@ -124,7 +124,7 @@ fn a_uuid_comes_from_the_name_and_a_link_may_be_a_name() {
         uuid("e1dec2c7-2bcb-5693-9859-a75c67bec62f")
     );
     assert_eq!(id_of(&world, find("Desk")), Uuid::from_name("Desk"));
-    let parent_of = |name| world.expect::<ChildOf>(find(name)).parent.id;
+    let parent_of = |name| world.expect::<ChildOf>(find(name)).parent.unwrap().id;
     assert_eq!(
         (parent_of("Desk"), parent_of("Chair")),
         (Uuid::from_name("Lobby"), uuid(KEEPER))
@@ -167,6 +167,16 @@ fn a_uuid_comes_from_the_name_and_a_link_may_be_a_name() {
             .all(|entry| !entry.contains("Uuid"))
     );
     assert_eq!(parent(&scoped), "root");
+}
+
+#[test]
+fn a_link_written_as_the_nil_uuid_is_none_and_no_name() {
+    let mut world = World::new(1);
+    let entities = r#"[{"Name": "Lamp", "Components": {
+        "ChildOf": {"Parent": "00000000-0000-0000-0000-000000000000"}, "Transform": {}}}]"#;
+    load_scene(&mut world, &scene_of(entities)).unwrap();
+    let lamp = world.find_by_name("Lamp").unwrap();
+    assert!(world.expect::<ChildOf>(lamp).parent.is_none());
 }
 
 #[test]

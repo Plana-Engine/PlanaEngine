@@ -19,7 +19,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "content"))
 import retarget_humanoid_clips as retarget  # noqa: E402
 
-MANNEQUIN_GLB = REPO_ROOT / "content" / "models" / "mpfb2_human" / "mpfb2_human.glb"
+MANNEQUIN_GLB = REPO_ROOT / "engine/content" / "models" / "mpfb2_human" / "mpfb2_human.glb"
 
 SKELETON = [
     ("Hips", None, (0.0, 90.0, 0.0)),

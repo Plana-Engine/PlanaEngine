@@ -170,7 +170,7 @@ pub(crate) fn use_doors(
             });
         }
         requests.noises.send(NoiseRequest {
-            source: interaction.interactor,
+            source: Some(interaction.interactor),
             position: place.position,
             range_m: door.noise_range_m,
         });

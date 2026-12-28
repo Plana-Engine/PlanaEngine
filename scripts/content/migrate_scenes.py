@@ -2,13 +2,13 @@
 """Rewrite old scenes, prefabs and other content files to the current format, after saving a backup, and rename old
 .cook.json files to <file>.cook.json (hero.cook.json to hero.glb.cook.json).
 
-CI never sees the gitignored scenes under content/local/, so a format change cannot update them in its own commit.
-scripts/dev/smoke_scenes.py calls this on each local scene that no
+CI never sees the gitignored scenes under engine/content/local/, so a format change cannot update them in its own
+commit. scripts/dev/smoke_scenes.py calls this on each local scene that no
 longer loads. This is the only scene migrator: a change that renames or removes a reflected field, or changes the scene
 format in another way, adds its step here in the same commit. A step is deleted once every committed file has passed it
 and no uncommitted old file is left.
 
-    python scripts/content/migrate_scenes.py content/local
+    python scripts/content/migrate_scenes.py engine/content/local
     python scripts/content/migrate_scenes.py path/to/file.scene.json
 
 The same keys in the Editor's own settings: pass it the editor_preferences.json of the person.
@@ -389,9 +389,9 @@ def name_files_with_extension(value: object, contents: list[tuple[Path, str]]) -
 
 def contents_of(path: Path) -> list[tuple[Path, str]]:
     """The content folders the paths in the file name: the engine's, and the game's that holds the file."""
-    found = [(ROOT / "content", "engine://")]
+    found = [(ROOT / "engine/content", "engine://")]
     for folder in path.resolve().parents:
-        if folder.name == "content" and folder != ROOT / "content":
+        if folder.name == "content" and folder != ROOT / "engine/content":
             found.append((folder, "game://"))
             break
     return found

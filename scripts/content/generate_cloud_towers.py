@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds the cloud towers that stand near the horizon of a sky with SkyAtmosphere (self-made, no outside source).
-Writes content/skies/cloud_towers.png, a strip that wraps around the camera and starts at the horizon:
+Writes engine/content/skies/cloud_towers.png, a strip that wraps around the camera and starts at the horizon:
 
 - red and green: which way the surface faces, to the right and up (0.5 = toward the viewer),
 - blue: how open a place is to the sky, dark in the folds and at the feet,
@@ -24,7 +24,7 @@ import numpy as np
 from png_writer import write_png
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUTPUT_PATH = os.path.join(REPO_ROOT, "content", "skies", "cloud_towers.png")
+OUTPUT_PATH = os.path.join(REPO_ROOT, "engine", "content", "skies", "cloud_towers.png")
 
 # CloudTowersWidth and CloudTowersHeight in engine/render/shaders/GpuTypes.slang.
 WIDTH = 4096

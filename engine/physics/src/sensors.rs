@@ -30,7 +30,7 @@ pub(crate) fn update_sensors(physics: &PhysicsWorld, entities: &Entities, mut wo
         let found = Physics::new(entities, physics).find_inside(entity, layers);
         let sensor = entities.make_ref(entity);
         for &other in &runtime.inside {
-            if found.binary_search(&other.entity).is_err() {
+            if !(other.entity).is_some_and(|other| found.binary_search(&other).is_ok()) {
                 world.exited.write(SensorExitedMessage { sensor, other });
             }
         }

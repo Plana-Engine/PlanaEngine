@@ -41,7 +41,6 @@ impl GameLibrary {
             copies,
             engine: EngineFiles::of([folder.join(library_file_name(ENGINE_DYLIB))]),
         };
-        check_engine_build(built)?;
         let game = library.load_built()?;
         Ok((library, game))
     }
@@ -54,16 +53,23 @@ impl GameLibrary {
     }
 
     fn load_built(&self) -> Result<Box<dyn Game>> {
-        // The system finds no difference in layout when it loads a library.
+        let number = NEXT_COPY.fetch_add(1, Ordering::Relaxed);
+        let folder = format!("{}_{number}", std::process::id());
+        let copy = copy_library(&self.built, &self.copies.join(folder))?;
+        // The system finds no difference in layout when it loads a library. Asked after the copy, as a build may run.
         if self.engine.have_changed() {
             return Err(Error::new(
                 ErrorCode::Refused,
                 "the engine was built again too, so the program has to restart to run the new game code",
             ));
         }
-        let number = NEXT_COPY.fetch_add(1, Ordering::Relaxed);
-        let folder = format!("{}_{number}", std::process::id());
-        let copy = copy_library(&self.built, &self.copies.join(folder))?;
+        check_engine_build(&copy)?;
+        // An installed engine has the name of its build instead, as its files keep no order when they are unpacked.
+        if ENGINE_BUILD.is_empty() && self.engine.is_older(&self.built) {
+            let game = path_text(&self.built);
+            let message = format!("'{game}' is built for an older engine; run cargo build");
+            return Err(Error::new(ErrorCode::Refused, message));
+        }
         create_game(&copy).context("game library")
     }
 }
@@ -135,7 +141,7 @@ fn copy_library(built: &Path, folder: &Path) -> Result<PathBuf> {
 #[allow(unsafe_code)]
 fn create_game(file: &Path) -> Result<Box<dyn Game>> {
     // SAFETY: A library made with `game_library!` runs nothing when it loads and has this function with this type.
-    // `EngineFiles` makes sure that it was built against the engine that runs.
+    // `load_built` has made sure that it was built for the engine that runs.
     unsafe {
         let library = libloading::Library::new(file).map_err(|error| {
             let reason = error

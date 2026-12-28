@@ -172,7 +172,8 @@ fn cooked_shaders_draw_the_same_without_a_compiler() {
         if !renderer.has_assets_left() {
             break;
         }
-        assert!(started.elapsed() < Duration::from_secs(60));
+        // Only ends a wait without end: a slow machine that runs many tests needs more than a minute.
+        assert!(started.elapsed() < Duration::from_mins(10));
         std::thread::sleep(Duration::from_millis(5));
     }
     renderer.forget_last_frame();

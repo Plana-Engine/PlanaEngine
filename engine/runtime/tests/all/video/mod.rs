@@ -49,6 +49,6 @@ fn cooked_with_size(width: u32, height: u32) -> Vec<u8> {
             Chunk::new(entry.chunk_id, payload)
         })
         .collect();
-    let cooked = serialize_container(AssetKind::Video, Uuid::default(), &chunks);
+    let cooked = serialize_container(AssetKind::Video, Uuid::NIL, &chunks);
     cooked.unwrap().bytes
 }

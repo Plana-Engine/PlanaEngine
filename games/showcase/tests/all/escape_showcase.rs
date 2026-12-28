@@ -128,7 +128,12 @@ fn the_chaser_patrols_to_where_the_points_of_a_moved_group_stand() {
     for &(point, _) in &points {
         let mut place = play.world.get_mut::<Transform>(point).unwrap();
         place.edit(|place| place.position.x -= 100.0);
-        play.world.insert(point, ChildOf { parent });
+        play.world.insert(
+            point,
+            ChildOf {
+                parent: Some(parent),
+            },
+        );
     }
     play.use_from(AT_KEY, "RedKey", RED_KEY);
     play.ticks(2);

@@ -180,7 +180,7 @@ pub struct PreviousGlobalTransformRuntime {
 pub struct ChildOf {
     /// Parent entity UUID
     #[field(replicated)]
-    pub parent: EntityRef,
+    pub parent: Option<EntityRef>,
 }
 
 /// Hangs this child on a bone socket (or joint) of its ChildOf parent; its Transform is the offset from it
@@ -223,7 +223,7 @@ pub struct FollowLag {
 pub struct FollowLagRuntime {
     pub behind_m: Vec3,
     pub previous_behind_m: Vec3,
-    pub followed: EntityRef,
+    pub followed: Option<EntityRef>,
     /// Where the entity would be without the lag
     pub followed_point: WorldPosition,
     /// Sum of the teleport and camera cut serials; the lag starts over when it changes
@@ -387,7 +387,7 @@ pub struct DepthOfField {
     #[field(default = 24.0, range(4.0, 100.0), step = 0.5)]
     pub sensor_height_mm: f32,
     /// Entity kept in focus (humanoids: face center); unset = FocusDistanceM
-    pub focus_target: EntityRef,
+    pub focus_target: Option<EntityRef>,
     /// Exponential focus-pull rate in 1/s (0 = snap each frame; ~4..10 = cinematic rack focus)
     #[field(at_least = 0.0, step = 0.1)]
     pub focus_smoothing_per_sec: f32,
@@ -470,7 +470,7 @@ pub struct PointLight {
     pub volumetric_scale: f32,
     /// Entity whose glowing mesh this light comes out of (bulb, sign): its glow follows the lumens and the color, and
     /// the light is counted once
-    pub source_mesh: EntityRef,
+    pub source_mesh: Option<EntityRef>,
 }
 
 /// Cone light shining along the entity's forward (local -Z)
@@ -508,7 +508,7 @@ pub struct SpotLight {
     pub ies_profile_path: Option<LightProfilePath>,
     /// Entity whose glowing mesh this light comes out of (bulb, sign): its glow follows the lumens and the color, and
     /// the light is counted once
-    pub source_mesh: EntityRef,
+    pub source_mesh: Option<EntityRef>,
 }
 
 /// Makes this entity's light flicker like a flame; only what is drawn changes, not the light's values
@@ -551,7 +551,7 @@ pub struct RectLight {
     pub volumetric_scale: f32,
     /// Entity whose glowing mesh this light comes out of (bulb, sign): its glow follows the lumens and the color, and
     /// the light is counted once
-    pub source_mesh: EntityRef,
+    pub source_mesh: Option<EntityRef>,
 }
 
 /// Texture projected along the entity's forward (local -Z) onto the surfaces inside a box

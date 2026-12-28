@@ -132,8 +132,8 @@ impl<T: LoadedAsset> FollowedAsset<T> {
 /// The skeletons and avatars that a retarget rig joins.
 #[derive(Clone, Debug)]
 struct RigKey {
-    source_skeleton: Uuid,
-    target_skeleton: Uuid,
+    source_skeleton: Option<Uuid>,
+    target_skeleton: Option<Uuid>,
     source_avatar: Arc<Avatar>,
     target_avatar: Arc<Avatar>,
 }
@@ -246,7 +246,7 @@ impl ClipSlot {
         let Some(source) = source.cloned() else {
             return ClipRef::without(self.source_skeleton.has_failed());
         };
-        if source.content_hash.is_valid() && source.content_hash == target.skeleton.content_hash {
+        if source.content_hash.is_some() && source.content_hash == target.skeleton.content_hash {
             return ClipRef::Own(clip);
         }
         // The avatar finds its joints once its skeleton is loaded.

@@ -11,7 +11,7 @@ use plana_world::components::{
     Camera, DepthOfField, DepthOfFieldRuntime, Mesh, Projection, ProjectionKind, Transform,
 };
 use plana_world::debug_draw::DebugDrawParams;
-use plana_world::entity::{EntityId, EntityRef};
+use plana_world::entity::EntityId;
 
 use crate::is_near;
 use crate::stage::{Stage, objects_of};
@@ -37,7 +37,7 @@ fn a_lens_follows_the_face_of_its_target() {
         ..BoneMapping::default()
     };
     let lens = DepthOfField {
-        focus_target: stage.world.entities().make_ref(hero),
+        focus_target: Some(stage.world.entities().make_ref(hero)),
         aperture_f_stop: 4.0,
         sensor_height_mm: 36.0,
         ..DepthOfField::default()
@@ -72,7 +72,7 @@ fn a_lens_follows_the_face_of_its_target() {
     assert!((focus_m(&stage.draw()) - 7.5).abs() < 0.03);
 
     let without_target = DepthOfField {
-        focus_target: EntityRef::default(),
+        focus_target: None,
         focus_distance_m: 1.25,
         ..lens
     };

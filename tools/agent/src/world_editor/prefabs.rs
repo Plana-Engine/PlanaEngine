@@ -90,7 +90,7 @@ impl WorldEditor<'_> {
         }
         let file = self.find_new_prefab_file(path)?;
         let world = self.world();
-        let uuid_of = |entity| world.entities().uuid(entity).unwrap_or_default();
+        let uuid_of = |entity| world.entities().expect_uuid(entity);
         let root_uuid = uuid_of(root);
         let selected: Vec<_> = selection.iter().map(|&entity| uuid_of(entity)).collect();
         let spawn = PendingSpawn {
@@ -142,7 +142,7 @@ impl WorldEditor<'_> {
         }
         self.check_not_playing("the entities")?;
         let entities = self.world().entities();
-        let root_uuid = entities.uuid(root).unwrap_or_default();
+        let root_uuid = entities.expect_uuid(root);
         let parts = self.world().prefab_instance_members(root);
         for part in parts.iter().chain([&root_uuid]) {
             if let Some(part) = entities.find_by_uuid(*part) {

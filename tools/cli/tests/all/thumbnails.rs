@@ -70,7 +70,7 @@ fn open_editor(folder: &Path) -> Option<(EditorCommands, RunningEditor)> {
     let program = Path::new(env!("CARGO_BIN_EXE_plana"));
     config.files.executable_folder = program.parent().unwrap().into();
     config.graphics.mode = GraphicsMode::Required;
-    let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+    let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../engine/content");
     config.files.content_root = Some(content.into());
     config.files.game_content_root = Some(folder.join("game"));
     config.files.capture_folder = Some(folder.join("captures"));

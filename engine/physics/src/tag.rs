@@ -14,17 +14,13 @@ pub(crate) struct Tag {
 
 impl Tag {
     pub fn to_bits(self) -> u128 {
-        let entity = u64::from(self.entity.generation) << 32 | u64::from(self.entity.index);
-        (self.surface as u128) << 64 | u128::from(entity)
+        (self.surface as u128) << 64 | u128::from(self.entity.to_bits())
     }
     pub fn of(collider: &Collider) -> Self {
         let bits = collider.user_data;
         let (_, surface) = SurfaceType::ALL[(bits >> 64) as usize];
         Self {
-            entity: EntityId {
-                index: bits as u32,
-                generation: (bits >> 32) as u32,
-            },
+            entity: EntityId::from_bits(bits as u64).expect("a collider made with a tag"),
             surface,
         }
     }

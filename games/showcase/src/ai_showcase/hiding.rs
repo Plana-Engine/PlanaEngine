@@ -35,7 +35,7 @@ pub struct HidingSpot {
     #[field(default = 1.8, at_least = 0.0)]
     pub front_m: f32,
     #[field(transient, read_only)]
-    pub seen_inside_by: EntityRef,
+    pub seen_inside_by: Option<EntityRef>,
 }
 
 impl HidingSpot {
@@ -61,7 +61,7 @@ fn search_hiding_spots(
             character.is_some_and(|character| perceivables.get(character).is_some())
         };
         if !sensor.inside.iter().any(is_hiding) {
-            spot.seen_inside_by = EntityRef::default();
+            spot.seen_inside_by = None;
             continue;
         }
         let spot_door = entities.resolve(&spot.door);
@@ -72,20 +72,17 @@ fn search_hiding_spots(
             goals.send(ReachGoalRequest::of("hide"));
         }
 
-        let sees_into = |body: &EntityRef| {
-            let senses = entities
-                .resolve(body)
-                .and_then(|body| Some(bodies.get(body)?.1));
-            senses.is_some_and(|senses| {
-                entities.resolve(&senses.seen).is_some() && sensor.inside.contains(&senses.seen)
-            })
+        let sees_into = |steers: &AiController| {
+            let (_, senses) = bodies.get(entities.resolve(&steers.controlled)?)?;
+            let seen = (senses.seen).filter(|seen| entities.resolve(seen).is_some())?;
+            Some(sensor.inside.contains(&seen))
         };
         let seeing = chasers
             .iter()
-            .find(|(_, steers, ..)| sees_into(&steers.controlled))
-            .map(|(controller, ..)| entities.make_ref(controller));
-        if let Some(chaser) = seeing {
-            spot.seen_inside_by = chaser;
+            .find(|(_, steers, ..)| sees_into(steers) == Some(true))
+            .and_then(|(controller, ..)| entities.find_ref(controller));
+        if seeing.is_some() {
+            spot.seen_inside_by = seeing;
         }
 
         let hunter = entities.resolve(&spot.seen_inside_by);
@@ -95,8 +92,8 @@ fn search_hiding_spots(
         };
         let body = entities.resolve(&steers.controlled);
         let door = entities.resolve(&spot.door);
-        let (Some((body, _)), Some(door)) = (
-            body.and_then(|body| bodies.get(body)),
+        let (Some((body, (from, _))), Some(door)) = (
+            body.and_then(|body| Some((body, bodies.get(body)?))),
             door.and_then(|door| doors.get(door)),
         ) else {
             continue;
@@ -106,10 +103,10 @@ fn search_hiding_spots(
             let ahead_m = if door.open { 0.0 } else { spot.front_m };
             chaser.last_known_position = place.position.translated(place.forward() * ahead_m);
         }
-        let distance_m = horizontal_distance_m(body.position, place.position);
+        let distance_m = horizontal_distance_m(from.position, place.position);
         if !door.open && spot.is_opened_by(ChaserState::of(behavior.state), distance_m) {
             interactions.send(InteractRequest {
-                interactor: steers.controlled,
+                interactor: entities.make_ref(body),
                 target: spot.door,
                 action: Some(StringId::new(OPEN)),
                 ..InteractRequest::default()

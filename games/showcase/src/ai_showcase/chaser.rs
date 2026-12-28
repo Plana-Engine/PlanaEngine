@@ -53,7 +53,7 @@ pub struct ChaserStart {}
 /// Showcase: a stop of the chaser's patrol and the stop after it
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct ChaserPatrolPoint {
-    pub next: EntityRef,
+    pub next: Option<EntityRef>,
 }
 
 /// Showcase: a chaser: patrols, chases what it sees and searches where it lost it or heard something
@@ -84,7 +84,7 @@ pub struct Chaser {
     #[field(default = GameTimer::once(2.0))]
     pub restart_timer: GameTimer,
     #[field(transient, read_only)]
-    pub patrol_stop: EntityRef,
+    pub patrol_stop: Option<EntityRef>,
     #[field(transient, read_only)]
     pub last_known_position: WorldPosition,
     /// The spot walked to now: 0 = LastKnownPosition, then 1 to 4 around it, again from 1
@@ -224,7 +224,7 @@ fn spawn_chaser(
     commands.spawn_prefab(
         &PrefabPath::from_text("game://prefabs/ai_showcase/chaser_controller.prefab.json"),
         SpawnOptions::default()
-            .edit_root::<AiController>(move |controller| controller.controlled = body)
+            .edit_root::<AiController>(move |controller| controller.controlled = Some(body))
             .edit_root::<Chaser>(move |chaser| chaser.waits_for_reveal = waits_for_reveal),
     );
 }
@@ -238,18 +238,18 @@ fn update_patrol_stop(
     walk: Option<&NavigationAgentRuntime>,
 ) -> Option<WorldPosition> {
     let distance_m = |place: &GlobalTransform| from.distance_to(place.position);
-    let point_of = |stop: &EntityRef| entities.resolve(stop).and_then(|stop| points.get(stop));
-    let mut stop = point_of(&chaser.patrol_stop).or_else(|| {
+    let point_of = |stop: Option<EntityRef>| points.get(entities.resolve(&stop)?);
+    let mut stop = point_of(chaser.patrol_stop).or_else(|| {
         points
             .iter()
             .min_by(|(.., a), (.., b)| distance_m(a).total_cmp(&distance_m(b)))
     })?;
     if chaser.has_walk_ended_at(walk, stop.2.position)
-        && let Some(next) = point_of(&stop.1.next)
+        && let Some(next) = point_of(stop.1.next)
     {
         stop = next;
     }
-    chaser.patrol_stop = entities.make_ref(stop.0);
+    chaser.patrol_stop = entities.find_ref(stop.0);
     Some(stop.2.position)
 }
 
@@ -270,8 +270,10 @@ fn steer_chaser(
         .first()
         .is_some_and(|reveal| reveal.started && !reveal.is_running());
     for (steers, chaser, behavior) in &mut chasers {
-        let body = entities.resolve(&steers.controlled);
-        let Some((place, input, walk, senses)) = body.and_then(|body| bodies.get_mut(body)) else {
+        let Some(body) = entities.resolve(&steers.controlled) else {
+            continue;
+        };
+        let Some((place, input, walk, senses)) = bodies.get_mut(body) else {
             continue;
         };
         chaser.waits_for_reveal &= !has_reveal_ended;
@@ -308,7 +310,7 @@ fn steer_chaser(
         });
         if !walks_there {
             walks.send(NavigationMoveRequest {
-                agent: steers.controlled,
+                agent: entities.make_ref(body),
                 destination,
             });
         }
@@ -355,7 +357,7 @@ pub(crate) fn open_doors_for_chaser(
         let shuts_hiding_spot = hiding_spots.iter().any(|spot| spot.door == target);
         if !door.open && door.can_operate(None) && !shuts_hiding_spot {
             interactions.send(InteractRequest {
-                interactor: steers.controlled,
+                interactor: entities.make_ref(body),
                 target,
                 action: Some(StringId::new(OPEN)),
                 ..InteractRequest::default()
@@ -374,8 +376,10 @@ fn catch_player(
     mut catches: MessageWriter<PlayerCaughtMessage>,
 ) {
     for (steers, chaser) in &chasers {
-        let body = entities.resolve(&steers.controlled);
-        let Some((from, senses)) = body.and_then(|body| bodies.get(body)) else {
+        let Some(body) = entities.resolve(&steers.controlled) else {
+            continue;
+        };
+        let Some((from, senses)) = bodies.get(body) else {
             continue;
         };
         let nearest = players
@@ -393,7 +397,7 @@ fn catch_player(
             && chaser.is_catching(from.position, position)
         {
             catches.write(PlayerCaughtMessage {
-                chaser: steers.controlled,
+                chaser: entities.make_ref(body),
                 character: entities.make_ref(character),
             });
         }

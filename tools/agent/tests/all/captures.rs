@@ -21,6 +21,12 @@ const SCENE: &str = "engine://scenes/capture.scene.json";
 const CAMERA: &str = "018f3a10-0000-4000-8000-0000000000d1";
 const SHOT: &str = "engine://sequences/held_shot.sequence.json";
 
+fn find_camera(engine: &TestEngine) -> EntityId {
+    let entities = engine.commands.runtime().world.entities();
+    let camera = entities.find_by_uuid(Uuid::parse(CAMERA).unwrap());
+    camera.unwrap()
+}
+
 struct Stage {
     engine: TestEngine,
     camera: EntityId,
@@ -52,12 +58,10 @@ impl Stage {
             config.scene = Some(SCENE.to_owned());
         });
         engine.commands.step_frame().unwrap();
-        let mut stage = Self {
+        Self {
+            camera: find_camera(&engine),
             engine,
-            camera: EntityId::default(),
-        };
-        stage.find_camera();
-        stage
+        }
     }
 
     fn call(&mut self, name: &str, params: Json) -> Json {
@@ -70,9 +74,7 @@ impl Stage {
     }
     /// Again after the scene was loaded.
     fn find_camera(&mut self) {
-        let world = &self.engine.commands.runtime().world;
-        let uuid = Uuid::parse(CAMERA).unwrap();
-        self.camera = world.entities().find_by_uuid(uuid).unwrap();
+        self.camera = find_camera(&self.engine);
     }
     fn camera_position(&self) -> WorldPosition {
         let world = &self.engine.commands.runtime().world;

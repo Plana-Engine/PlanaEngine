@@ -132,7 +132,7 @@ pub fn restore_players(world: &mut World, saved: &[SavedPlayer], local: &LocalPe
         let Some(person) = person else { continue };
         let entity = find_or_spawn_player(world, person, player.slot);
         if let Some(restored) = world.get_mut::<Player>(entity) {
-            restored.controlled = EntityRef::to(player.controlled);
+            restored.controlled = Some(EntityRef::to(player.controlled));
         }
     }
 }

@@ -428,7 +428,7 @@ def variant_key(variant, tests_exe):
     settings = {name: value for name, value in variant.items() if name != "Title"}
     digest = hashlib.sha256(json.dumps(settings, sort_keys=True).encode())
     graph = settings.get("PlayerComponents", {}).get("AnimationGraphPlayer", {}).get("Graph", "")
-    graph_file = os.path.join(ROOT, "content", graph.removeprefix("engine://"))
+    graph_file = os.path.join(ROOT, "engine", "content", graph.removeprefix("engine://"))
     for path in (graph_file, tests_exe):
         if os.path.isfile(path):
             with open(path, "rb") as handle:

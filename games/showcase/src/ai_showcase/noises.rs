@@ -33,7 +33,7 @@ fn make_running_noise(
     for (entity, noise, character, place) in &characters {
         if character.speed_over_ground_mps >= noise.min_speed_mps {
             noises.send(NoiseRequest {
-                source: entities.make_ref(entity),
+                source: entities.find_ref(entity),
                 position: place.position,
                 range_m: noise.range_m,
             });

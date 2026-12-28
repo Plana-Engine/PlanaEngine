@@ -11,7 +11,6 @@ use plana_core::schema_upgrade::{SchemaUpgradeStep, upgrade_schema_version};
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_world::NamedEnum;
-use plana_world::entity::EntityId;
 use plana_world::world::World;
 
 use super::dropping::drop_unknown;
@@ -97,9 +96,7 @@ pub(super) fn has_state(world: &World, state: StringId) -> bool {
 
 fn read_uuid(reader: &JsonObjectReader, key: &str) -> Result<Uuid> {
     let text: String = reader.required(key)?;
-    Uuid::parse(&text)
-        .filter(|uuid| uuid.is_valid())
-        .ok_or_else(|| reader.error(key, format!("'{text}' is not a Uuid")))
+    Uuid::parse(&text).ok_or_else(|| reader.error(key, format!("'{text}' is not a Uuid")))
 }
 
 fn read_entity(reader: &JsonObjectReader, world: &World, scope: SaveScope) -> Result<SavedEntity> {
@@ -121,7 +118,7 @@ fn read_entity(reader: &JsonObjectReader, world: &World, scope: SaveScope) -> Re
             .pool_by_name(name)
             .filter(|&pool| scope.keeps_engine_state(pool));
         if let Some(pool) = pool {
-            pool.patched(EntityId::default(), fields, FieldFilter::All)
+            pool.patched(None, fields, FieldFilter::All)
                 .map_err(|error| reader.error("Components", error))?;
             entity.engine_state.set(name, fields.clone());
         } else {

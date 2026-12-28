@@ -1,12 +1,15 @@
 // Draws levels of the games as examples/levels.rs does with the Rust engine: compare_levels.py calls both.
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "plana/core/Json.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
@@ -135,6 +138,31 @@ void TurnOffEffects(render::RenderScene& Scene, const core::Json& Level) {
     }
 }
 
+// The middle of what each pass took on the graphics card, over all frames that were drawn.
+class PassTimes {
+public:
+    void Add(const render::Renderer& Renderer) {
+        std::map<std::string, f64> Frame;
+        for (const rhi::GpuPassTiming& Timing : Renderer.GetDevice().GetLastGpuPassTimings()) {
+            Frame[Timing.Name] += Timing.DurationMs;
+        }
+        Frame["(frame)"] = Renderer.GetDevice().GetLastGpuFrameTimeMs();
+        for (const auto& [Name, Ms] : Frame) {
+            Passes[Name].push_back(Ms);
+        }
+    }
+
+    void Print() {
+        for (auto& [Name, All] : Passes) {
+            std::ranges::sort(All);
+            std::printf("  pass %s: %.2f ms\n", Name.c_str(), All[All.size() / 2]);
+        }
+    }
+
+private:
+    std::map<std::string, std::vector<f64>> Passes;
+};
+
 void Draw(const std::string& Root, const std::string& Name, const core::Json& Level, const std::string& Out) {
     const auto Started = std::chrono::steady_clock::now();
     const std::string GameName = Text(Level["game"]);
@@ -164,6 +192,7 @@ void Draw(const std::string& Root, const std::string& Name, const core::Json& Le
         .Assets = &Engine.GetAssetManager(),
     }));
     const auto Extract = [&] { return Engine.BuildWorldRenderScene({.CommitMotionHistory = true, .WaitForAssets = true}); };
+    PassTimes Times;
     const auto DrawFrames = [&](u32 Tick, u32 FrameCount) {
         render::RenderScene Scene = Extract();
         PlaceCamera(Scene, Level, Width, Height, Tick);
@@ -171,6 +200,7 @@ void Draw(const std::string& Root, const std::string& Name, const core::Json& Le
         for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
             Renderer.SetRenderScene(Scene);
             Check(Renderer.RenderFrame(true));
+            Times.Add(Renderer);
         }
     };
     const auto Save = [&](const std::string& Picture) {
@@ -196,7 +226,15 @@ void Draw(const std::string& Root, const std::string& Name, const core::Json& Le
     // The first one has things that moved since the frame before.
     (void)Extract();
     DrawFrames(Ticks, *Level["frames"].AsU32());
+    if (Level["settled"].AsBool().value_or(false)) {
+        const auto Settling = std::chrono::steady_clock::now();
+        Check(Renderer.RenderUntilSettled());
+        Check(Renderer.RenderFrame(true));
+        const std::chrono::duration<double> Took = std::chrono::steady_clock::now() - Settling;
+        std::printf("  settled in %.1f s\n", Took.count());
+    }
     Save(Name);
+    Times.Print();
     Renderer.Shutdown();
     Engine.Shutdown();
     const std::chrono::duration<double> Took = std::chrono::steady_clock::now() - Started;

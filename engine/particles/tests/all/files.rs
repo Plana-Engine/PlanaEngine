@@ -21,7 +21,7 @@ fn collect(folder: &Path, found: &mut Vec<PathBuf>) {
 fn every_effect_of_the_engine_and_its_games_reads() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut paths = Vec::new();
-    collect(&root.join("content"), &mut paths);
+    collect(&root.join("engine/content"), &mut paths);
     collect(&root.join("games"), &mut paths);
     assert!(paths.len() > 20, "{}", paths.len());
     for path in paths {

@@ -329,7 +329,7 @@ fn preview_sequence(commands: &mut EditorCommands, params: PreviewSequence) -> R
     const MOST_FRAMES: u32 = 600;
     let runtime = commands.runtime_mut();
     let entity = find_target(&runtime.world, &params.uuid)?;
-    let player = runtime.world.entities().uuid(entity).unwrap_or_default();
+    let player = runtime.world.entities().expect_uuid(entity);
     runtime.preview_sequence(player, Some(params.time_sec), params.playing)?;
     let find = move |runtime: &Runtime| runtime.world.entities().find_by_uuid(player);
     let is_shown = move |runtime: &Runtime| {

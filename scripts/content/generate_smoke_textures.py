@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Simulates a puff of smoke and bakes it into a flipbook for a particle's "SixWayLight" (self-made, no outside
-source). Writes three PNGs to content/particles/textures/, 64 frames in an 8 x 8 grid each:
+source). Writes three PNGs to engine/content/particles/textures/, 64 frames in an 8 x 8 grid each:
 
 - <kind>_positive.png: light from the right, above and the viewer in red, green, blue; opacity in alpha.
 - <kind>_negative.png: light from the left, below and behind in red, green, blue.
@@ -27,7 +27,7 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter, shift, zoom
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUTPUT_DIRECTORY = os.path.join(REPO_ROOT, "content", "particles", "textures")
+OUTPUT_DIRECTORY = os.path.join(REPO_ROOT, "engine", "content", "particles", "textures")
 
 GRID_SIDE = 8
 FRAMES = GRID_SIDE * GRID_SIDE

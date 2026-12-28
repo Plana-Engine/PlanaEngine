@@ -136,7 +136,7 @@ impl<'a> WorldEditor<'a> {
     }
 
     fn check_not_dragged(&self, entity: EntityId) -> Result<()> {
-        let uuid = self.world().entities().uuid(entity).unwrap_or_default();
+        let uuid = self.world().entities().expect_uuid(entity);
         let uuid = uuid.to_string();
         let shown = format!("entity '{}' ({uuid})", self.world().name_of(entity));
         self.check_not_held(&uuid, &shown)
@@ -164,7 +164,7 @@ impl<'a> WorldEditor<'a> {
     fn record_spawned(&mut self, entity: EntityId) {
         let step = self.undo.open_step(self.source, self.runtime);
         let world = &self.runtime.world;
-        let uuid = world.entities().uuid(entity).unwrap_or_default();
+        let uuid = world.entities().expect_uuid(entity);
         step.record_spawned(self.runtime, uuid, world.is_spawned_at_runtime(entity));
         if !is_instance_part(world, entity) {
             let (world, edits) = self.runtime.world_and_edits();
@@ -198,7 +198,7 @@ impl<'a> WorldEditor<'a> {
         if let Some(root) = self.runtime.find_open_prefab_root()
             && changes::sets_no_parent(&components)
         {
-            let root = self.world().entities().uuid(root).unwrap_or_default();
+            let root = self.world().entities().expect_uuid(root);
             components.set("ChildOf", json_object! { "Parent": root.to_string() });
         }
         if let Some(mesh_path) = primitive {
@@ -243,7 +243,7 @@ impl<'a> WorldEditor<'a> {
                  a scene to place instances",
             ));
         }
-        if look_at_point.is_some() && spawn.options.parent.is_set() {
+        if look_at_point.is_some() && spawn.options.parent.is_some() {
             return Err(Error::invalid(
                 "LookAt cannot be combined with Parent: the root's rotation is relative to its parent",
             ));
@@ -404,10 +404,9 @@ fn find_entity(world: &World, uuid: Uuid) -> Result<EntityId> {
 /// The place, name and parent that an instance takes over from the entity it replaces.
 fn options_like(world: &World, entity: EntityId) -> SpawnOptions {
     let place = world.get::<Transform>(entity);
-    let parent = world.get::<ChildOf>(entity);
-    let mut options =
-        SpawnOptions::under(parent.map(|child_of| child_of.parent).unwrap_or_default())
-            .with_name(world.name_of(entity));
+    let child_of = world.get::<ChildOf>(entity);
+    let mut options = SpawnOptions::default().with_name(world.name_of(entity));
+    options.parent = child_of.and_then(|child_of| child_of.parent);
     if let Some(place) = place {
         options.position = place.position;
         options = options

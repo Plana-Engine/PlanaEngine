@@ -1,8 +1,10 @@
 //! Finds the links to entities in the JSON of components.
 
+use crate::components::ChildOf;
+use crate::entity::EntityId;
 use crate::world::World;
 use plana_core::json::Json;
-use plana_core::reflect::{FieldInfo, FieldKind, TypeInfo};
+use plana_core::reflect::{FieldFilter, FieldInfo, FieldKind, Reflect as _, TypeInfo};
 use plana_core::uuid::Uuid;
 
 /// A link field, a list of links or a map of links.
@@ -19,7 +21,7 @@ pub fn is_link_field(source: &World, component: &str, key: &str) -> bool {
 
 /// The UUID that a link names, unless it is unset.
 pub fn parse_link(text: &str) -> Option<Uuid> {
-    Uuid::parse(text).filter(|id| id.is_valid())
+    Uuid::parse(text)
 }
 
 /// Calls `visit` with the label (`field`, `field[2]`, `field.key`) of every link, and with what stands there.
@@ -60,6 +62,40 @@ pub fn visit_links(
             });
         }
     }
+}
+
+/// A saved field of a living entity that names an entity.
+pub struct FoundLink {
+    pub entity: EntityId,
+    /// `Component.Field`, with the place in a list or map: `SequencePlayer.Bindings.Performer`.
+    pub field: String,
+}
+
+/// The saved links to any of `targets`, by component and entity. Without `ChildOf`: children go with their parent.
+pub fn find_links_to(world: &World, targets: &[Uuid]) -> Vec<FoundLink> {
+    let mut found = Vec::new();
+    for info in world.component_types() {
+        let can_break = !info.runtime_only && info.name != ChildOf::NAME;
+        if !can_break || !info.fields.iter().any(holds_links) {
+            continue;
+        }
+        let Some(pool) = world.pool_by_name(info.name) else {
+            continue;
+        };
+        for entity in pool.members().iter() {
+            let mut fields = pool
+                .read_json(entity, FieldFilter::Saved)
+                .unwrap_or_default();
+            visit_links_of(info, &mut fields, |label, link| {
+                let target = link.as_str().and_then(parse_link);
+                if target.is_some_and(|target| targets.contains(&target)) {
+                    let field = format!("{}.{label}", info.name);
+                    found.push(FoundLink { entity, field });
+                }
+            });
+        }
+    }
+    found
 }
 
 /// Calls `change` with the component, the label and the text of every link in `{component name: fields}`, and writes

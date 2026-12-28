@@ -255,7 +255,7 @@ fn f1_shows_and_hides_the_help() {
 
 #[test]
 fn the_help_of_every_language_names_only_keys_that_the_editor_has() {
-    let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content/");
+    let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../engine/content/");
     let topics = LANGUAGES.map(|(language, _)| {
         let file = help_file(language).replace("engine://", content);
         let text = fs::read_to_string(file).unwrap();

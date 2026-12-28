@@ -60,7 +60,7 @@ fn an_editor_takes_the_place_of_the_one_before_it() {
     before.wait().unwrap();
     let mark = take_over_mark(before.id());
 
-    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/content");
     let mut editor = Command::new(env!("CARGO_BIN_EXE_plana"));
     // Without a screen and without pictures.
     editor.env("SDL_VIDEODRIVER", "dummy");

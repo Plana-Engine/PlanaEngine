@@ -99,14 +99,14 @@ def package_games(games: dict[str, Path], output: Path) -> None:
     build_programs(list(games))
     build_tools()
     copy_shader_files()
-    contents = [REPO_ROOT / "content", *(game / "content" for game in games.values())]
+    contents = [REPO_ROOT / "engine/content", *(game / "content" for game in games.values())]
     for content in contents:
-        cooked = BUILD / content.relative_to(REPO_ROOT) / "cooked"
+        cooked = BUILD / content.relative_to(REPO_ROOT / "engine" if content == contents[0] else REPO_ROOT) / "cooked"
         run([tool("plana_cooker"), "--content", content, "--output", cooked, "--compress-textures"])
     for name, game in games.items():
         cook_shaders(game)
         write_licenses(game)
-        contents = ["--engine-content", REPO_ROOT / "content"]
+        contents = ["--engine-content", REPO_ROOT / "engine/content"]
         run([tool("plana_cooker"), "--package", game, *contents, "--input", BUILD, "--output", output / name])
         # Everything that its content names is there.
         run([output / name / f"plana_{name}{'.exe' if WINDOWS else ''}", "--content-check"])

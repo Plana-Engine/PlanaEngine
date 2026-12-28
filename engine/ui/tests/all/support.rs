@@ -61,7 +61,7 @@ pub fn frame() -> UiFrame {
 }
 
 fn content() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../content")
 }
 
 #[derive(Default)]
@@ -147,7 +147,12 @@ impl TestUi {
     }
     pub fn move_into(&mut self, entity: EntityId, parent: EntityId) {
         let parent = self.world().entities().make_ref(parent);
-        self.world().insert(entity, ChildOf { parent });
+        self.world().insert(
+            entity,
+            ChildOf {
+                parent: Some(parent),
+            },
+        );
     }
     /// Changes these fields.
     #[track_caller]

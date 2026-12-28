@@ -140,7 +140,7 @@ impl<K: PathKind> AssetPath<K> {
 
 impl<K: PathKind> FieldValue for AssetPath<K> {
     const KIND: FieldKind = FieldKind::String;
-    const NONE_IS_EMPTY_TEXT: bool = true;
+    const NONE_TEXT: Option<&str> = Some("");
     fn to_json(&self, _: FieldFilter) -> Json {
         Json::from(self.as_str())
     }

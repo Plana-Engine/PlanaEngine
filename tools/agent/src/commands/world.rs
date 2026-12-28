@@ -191,7 +191,7 @@ fn query(commands: &EditorCommands, params: Query) -> Result<Json> {
 
     let matches = |&entity: &EntityId| {
         let name = world.name_of(entity);
-        let uuid = world.entities().uuid(entity).unwrap_or_default();
+        let uuid = world.entities().expect_uuid(entity);
         (params.uuid.is_empty() || uuid.to_string() == params.uuid)
             && (params.name.is_empty() || name == params.name)
             && name.contains(&params.name_contains)
@@ -206,7 +206,7 @@ fn query(commands: &EditorCommands, params: Query) -> Result<Json> {
     let describe = |&entity: &EntityId| {
         if shown.is_empty() {
             return json_object! {
-                "Uuid": world.entities().uuid(entity).unwrap_or_default().to_string(),
+                "Uuid": world.entities().expect_uuid(entity).to_string(),
                 "Name": world.name_of(entity),
                 "Tag": tag_of(world, entity),
             };
@@ -271,7 +271,7 @@ fn inspect_entity(commands: &EditorCommands, params: Target) -> Result<Json> {
     let world = &runtime.world;
     let entity = find_target(world, &params.uuid)?;
     let mut answer = json_object! {
-        "Uuid": world.entities().uuid(entity).unwrap_or_default().to_string(),
+        "Uuid": world.entities().expect_uuid(entity).to_string(),
         "Name": world.name_of(entity),
     };
     for (part, inner) in runtime.inspect_entity(entity).members() {
