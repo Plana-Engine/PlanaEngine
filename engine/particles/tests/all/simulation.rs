@@ -495,3 +495,58 @@ fn a_once_effect_without_an_end_is_told() {
     assert_eq!(warnings_of(ParticlePlayback::Repeat), 1);
     assert_eq!(warnings_of(ParticlePlayback::Continuous), 0);
 }
+
+#[test]
+fn particles_fill_the_path_of_an_effect_but_not_a_jump_or_a_way_without_them() {
+    let mut stage = Stage::playing(&one_emitter(
+        r#"{"spawn": {"rate_per_sec": 120.0}, "init": [{"type": "Lifetime", "sec": 5.0}]}"#,
+    ));
+    stage.add(ParticlePlayback::Continuous);
+    let place = |x| WorldPosition::new(x, 0.0, 0.0);
+    let way = |stage: &Stage| {
+        let [spawn] = stage.spawns() else {
+            panic!("{:?}", stage.spawns())
+        };
+        [spawn.previous_origin.x, spawn.origin.x]
+    };
+    stage.advance(2);
+    stage.sources[0].origin = place(1.0);
+    stage.advance(1);
+    assert_eq!(way(&stage), [0.0, 1.0]);
+
+    stage.sources[0].origin = place(10.0);
+    stage.sources[0].teleport_serial += 1;
+    stage.advance(1);
+    assert_eq!(way(&stage), [10.0, 10.0]);
+
+    stage.sources[0].emitting = false;
+    stage.advance(1);
+    stage.sources[0].origin = place(20.0);
+    stage.advance(1);
+    stage.sources[0].emitting = true;
+    stage.advance(1);
+    assert_eq!(way(&stage), [20.0, 20.0]);
+
+    let source = stage.sources.remove(0);
+    stage.advance(1);
+    stage.sources.push(Source {
+        origin: place(30.0),
+        ..source
+    });
+    stage.advance(1);
+    assert_eq!(way(&stage), [30.0, 30.0]);
+}
+
+#[test]
+fn an_entity_can_play_an_effect_again_while_its_last_particles_are_still_there() {
+    let mut stage = Stage::playing(&burst_only());
+    let once = stage.add(ParticlePlayback::Once);
+    let again = stage.sources[0].clone();
+    stage.advance(2);
+    assert!(!stage.is_alive(once));
+    stage.advance(1);
+    assert!(stage.only().is_detached());
+    stage.sources.push(again);
+    stage.advance(1);
+    assert_eq!(stage.spawns()[0].count, 12);
+}

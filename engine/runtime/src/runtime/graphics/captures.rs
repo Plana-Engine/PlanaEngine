@@ -260,12 +260,9 @@ impl Runtime {
         replaced
     }
 
-    fn set_viewer_camera(&mut self, camera: ViewerCamera) {
+    fn set_viewer_camera(&mut self, mut camera: ViewerCamera) {
         let shown = self.viewer_camera_mut();
-        let cut_serial = shown.cut_serial.wrapping_add(1);
-        *shown = ViewerCamera {
-            cut_serial,
-            ..camera
-        };
+        camera.cut_serial = shown.cut_serial.wrapping_add(1);
+        *shown = camera;
     }
 }

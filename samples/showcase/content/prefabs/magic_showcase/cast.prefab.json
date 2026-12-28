@@ -12,7 +12,7 @@
         },
         "ParticleEffect": {
           "effect_path": "game://particles/magic_showcase/cast.particle.json",
-          "playback": "Once"
+          "playback": "OnceThenDespawn"
         }
       }
     },
@@ -24,7 +24,7 @@
         },
         "ParticleEffect": {
           "effect_path": "game://particles/magic_showcase/seal_band.particle.json",
-          "playback": "Once"
+          "playback": "OnceThenDespawn"
         },
         "Transform": {
           "position": [0, 0.03, 0.02]
@@ -39,7 +39,7 @@
         },
         "ParticleEffect": {
           "effect_path": "game://particles/magic_showcase/seal_orbit.particle.json",
-          "playback": "Once"
+          "playback": "OnceThenDespawn"
         },
         "Transform": {
           "position": [0, 0.03, 0.16]
@@ -54,7 +54,7 @@
         },
         "ParticleEffect": {
           "effect_path": "game://particles/magic_showcase/seal_lattice.particle.json",
-          "playback": "Once"
+          "playback": "OnceThenDespawn"
         },
         "Transform": {
           "position": [0, 0, -0.52]
@@ -69,7 +69,7 @@
         },
         "ParticleEffect": {
           "effect_path": "game://particles/magic_showcase/seal_heart.particle.json",
-          "playback": "Once"
+          "playback": "OnceThenDespawn"
         },
         "Transform": {
           "position": [0, 0, -0.95]
@@ -95,7 +95,7 @@
         },
         "ParticleEffect": {
           "effect_path": "game://particles/magic_showcase/seal_floor.particle.json",
-          "playback": "Once"
+          "playback": "OnceThenDespawn"
         },
         "Transform": {
           "position": [0, -1.245, 0.55],
@@ -321,7 +321,7 @@
         },
         "ParticleEffect": {
           "effect_path": "game://particles/magic_showcase/discharge.particle.json",
-          "playback": "Once"
+          "playback": "OnceThenDespawn"
         },
         "Transform": {
           "position": [0, 0, -1.5],

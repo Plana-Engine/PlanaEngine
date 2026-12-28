@@ -40,13 +40,26 @@ type Cameras<'w> = Query<
 >;
 
 pub fn choose_active_camera(world: &World) -> ActiveCameraChoice {
-    choose_camera(world.entities(), &world.query())
+    choose_active_camera_of(world, |_| true)
 }
 
-fn choose_camera(entities: &Entities, cameras: &Cameras) -> ActiveCameraChoice {
+pub fn choose_active_camera_of(
+    world: &World,
+    counts: impl Fn(EntityId) -> bool,
+) -> ActiveCameraChoice {
+    choose_camera(world.entities(), &world.query(), counts)
+}
+
+fn choose_camera(
+    entities: &Entities,
+    cameras: &Cameras,
+    counts: impl Fn(EntityId) -> bool,
+) -> ActiveCameraChoice {
     let mut choice = ActiveCameraChoice::default();
     let mut best_order = 0;
-    for (entity, _, camera, _) in cameras.iter().filter(|(_, _, camera, _)| camera.is_active) {
+    let cameras =
+        (cameras.iter()).filter(|(entity, _, camera, _)| camera.is_active && counts(*entity));
+    for (entity, _, camera, _) in cameras {
         match choice.entity {
             Some(best) if camera.order == best_order => {
                 choice.ambiguous = true;
@@ -73,7 +86,7 @@ fn pick_active_camera(
     cameras: &Cameras,
     previous: Option<EntityId>,
 ) -> Option<EntityId> {
-    let choice = choose_camera(entities, cameras);
+    let choice = choose_camera(entities, cameras, |_| true);
     if choice.ambiguous && choice.entity != previous {
         let name = choice
             .entity

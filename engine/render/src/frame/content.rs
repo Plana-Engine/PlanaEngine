@@ -223,7 +223,7 @@ impl Frame<'_> {
             scene,
             &instances.deform,
         )?;
-        let folds = &self.assets.cloth_folds;
+        let folds = &mut self.assets.cloth_folds;
         world
             .mix_cloth_folds
             .record(gpu, &mut self.encoder, folds)?;

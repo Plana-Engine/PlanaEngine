@@ -655,12 +655,13 @@ pub struct ParticleEffect {
     /// Content path of the .particle.json effect file
     pub effect_path: Option<ParticleEffectPath>,
     /// Continuous: emits while visible. Once: plays the effect once (a burst, then each emitter's duration) and
-    /// despawns the entity. Repeat: plays it once, then again after its last particle has died
+    /// removes this component. OnceThenDespawn: the same, then despawns the entity, for one made only for the effect.
+    /// Repeat: plays it once, then again after its last particle has died
     #[field(default = ParticlePlayback::Continuous)]
     pub playback: ParticlePlayback,
 }
 
-/// Fixed-tick time a Once or Repeat particle effect has played (written by render_extract.particles_step)
+/// Fixed-tick time a particle effect with an end has played (written by render_extract.particles_step)
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = RenderExtractKey, runtime_of = ParticleEffect)]
 pub struct ParticleEffectRuntime {

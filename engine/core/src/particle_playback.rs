@@ -5,5 +5,6 @@ pub enum ParticlePlayback {
     #[default]
     Continuous,
     Once,
+    OnceThenDespawn,
     Repeat,
 }

@@ -118,6 +118,9 @@ pub struct EffectInstance {
     /// One for each of the effect's emitters.
     pub states: Vec<EmitterState>,
     pub origin: WorldPosition,
+    /// Where the last frame left it, so that a fast effect fills its path. As `origin` after a jump.
+    previous_origin: WorldPosition,
+    teleport_serial: u32,
     pub axis: Vec3,
     pub age_sec: f32,
     /// Since the entity is gone or no longer plays it.
@@ -135,6 +138,8 @@ impl EffectInstance {
             effect: None,
             states: Vec::new(),
             origin: source.origin,
+            previous_origin: source.origin,
+            teleport_serial: source.teleport_serial,
             axis: source.axis,
             age_sec: 0.0,
             detached_for_sec: None,
@@ -163,7 +168,7 @@ impl EffectInstance {
         lifetimes.fold(0.0, f32::max)
     }
 
-    /// When a `Once` effect has emitted everything.
+    /// When an effect that plays once has emitted everything.
     fn emission_end_sec(&self) -> f32 {
         let ends = self.emitters().iter().map(|emitter| {
             let spawn = &emitter.spawn;
@@ -226,6 +231,11 @@ impl EffectInstance {
             count: state.step_spawn_count,
             seed: spawn_seed(self.entity, &emitter.name, state.spawned_total),
             origin: self.origin,
+            previous_origin: if emitter.moves_with_effect {
+                self.origin
+            } else {
+                self.previous_origin
+            },
             axis: self.axis,
         })
     }
@@ -274,6 +284,7 @@ pub struct SpawnBatch {
     pub count: u32,
     pub seed: u32,
     pub origin: WorldPosition,
+    pub previous_origin: WorldPosition,
     pub axis: Vec3,
 }
 
@@ -316,6 +327,7 @@ impl Instances {
         self.by_entity.retain(|_, instance| {
             instance.advance(step.delta_sec);
             step.spawns.extend(instance.spawns());
+            instance.previous_origin = instance.origin;
             instance
                 .detached_for_sec
                 .is_none_or(|for_sec| for_sec < instance.longest_lifetime_sec())
@@ -347,6 +359,8 @@ pub struct Source {
     pub entity: Uuid,
     pub effect_path: Option<ParticleEffectPath>,
     pub origin: WorldPosition,
+    /// Changes when it jumps to a place without passing what lies between.
+    pub teleport_serial: u32,
     pub axis: Vec3,
     pub emitting: bool,
     pub playback: ParticlePlayback,
@@ -360,6 +374,7 @@ impl Source {
             entity,
             effect_path: None,
             origin: WorldPosition::default(),
+            teleport_serial: 0,
             axis: Vec3::NEG_Z,
             emitting: true,
             playback: ParticlePlayback::Continuous,
@@ -369,7 +384,7 @@ impl Source {
     }
 }
 
-/// A `Once` or `Repeat` effect that is still going.
+/// An effect with an end that is still going.
 struct Playing {
     effect: Arc<Effect>,
     entity: Uuid,
@@ -387,8 +402,8 @@ pub struct Simulation {
 }
 
 impl Simulation {
-    /// Makes the instances follow their entities; an instance without one is detached. Returns the entities to despawn:
-    /// their `Once` effect is over, or too many play.
+    /// Makes the instances follow their entities; an instance without one is detached. Returns the entities whose
+    /// effect is over: it has played once, or too many play.
     pub fn step(
         &mut self,
         instances: &mut Instances,
@@ -397,8 +412,11 @@ impl Simulation {
         tick_sec: f32,
         paused: bool,
     ) -> BTreeSet<Uuid> {
-        for instance in instances.by_entity.values_mut() {
-            instance.detached_for_sec.get_or_insert(0.0);
+        let followed: BTreeSet<Uuid> = sources.iter().map(|source| source.entity).collect();
+        for (entity, instance) in &mut instances.by_entity {
+            if !followed.contains(entity) {
+                instance.detached_for_sec.get_or_insert(0.0);
+            }
         }
         let mut ended = BTreeSet::new();
         let mut playing = Vec::new();
@@ -447,11 +465,20 @@ impl Simulation {
             is_new = true;
             *instance = EffectInstance::new(source);
         }
-        instance.detached_for_sec = None;
+        // Its last particles were still there when the entity began to play it again.
+        let has_come_back = instance.detached_for_sec.take().is_some();
+        if has_come_back || instance.teleport_serial != source.teleport_serial {
+            instance.teleport_serial = source.teleport_serial;
+            instance.previous_origin = source.origin;
+        }
         instance.emitting = source.emitting;
         instance.playback = source.playback;
         instance.origin = source.origin;
         instance.axis = source.axis;
+        if has_come_back && source.playback != ParticlePlayback::Continuous {
+            is_new = true;
+            instance.restart();
+        }
         let has_restarted = self.use_current_effect(instance, files);
         if is_new || has_restarted {
             source.played_sec = 0.0;
@@ -511,7 +538,7 @@ impl Simulation {
             ended.extend(same[..too_many].iter().map(|oldest| oldest.entity));
             if too_many > 0 && self.overfull_effects.insert(effect.path.clone()) {
                 log::warn!(
-                    "{}: more than max_instances {} Once or Repeat effects at a time; the oldest end early",
+                    "{}: more than max_instances {} effects with an end at a time; the oldest end early",
                     effect.path,
                     effect.max_instances
                 );

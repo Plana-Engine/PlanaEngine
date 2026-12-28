@@ -7,8 +7,6 @@ use plana_core::asset_path::SoundPath;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{FloatExt, Quat, Vec3, WorldPosition};
-use plana_core::string_id::StringId;
-use plana_physics::layers::DEFAULT_LAYER;
 use plana_physics::queries::{Physics, PhysicsQueryFilter, Raycast};
 use plana_world::Resource;
 use plana_world::components::RuntimeKey;
@@ -92,7 +90,7 @@ impl Default for WeatherSounds {
 fn measure_openness(physics: &Physics, listener: WorldPosition) -> f32 {
     const SIDES: usize = 8;
     const SIDE_SLOPE: f32 = 0.8;
-    let layers = physics.world().layer_mask([StringId::new(DEFAULT_LAYER)]);
+    let layers = physics.world().wall_layers();
     let is_open = |direction: Vec3| {
         let ray = Raycast {
             origin: listener,

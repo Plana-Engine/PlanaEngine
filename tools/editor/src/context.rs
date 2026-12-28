@@ -14,6 +14,7 @@ use plana_core::uuid::Uuid;
 use plana_runtime::runtime::Runtime;
 use plana_ui::values::UiLength;
 use plana_world::components::{ChildOf, Name};
+use plana_world::entity::EntityId;
 use plana_world::world::World;
 
 use crate::commands::run_action;
@@ -156,6 +157,11 @@ impl EditorContext<'_> {
     }
     pub fn world(&self) -> &World {
         &self.commands.runtime().world
+    }
+
+    /// The floor, the lights and the camera that an open prefab or effect is shown with belong to no file.
+    pub fn is_of_preview_stage(&self, entity: EntityId) -> bool {
+        self.runtime().is_preview_stage_shown() && self.world().is_spawned_at_runtime(entity)
     }
 
     pub fn later(&mut self, task: impl FnOnce(&mut EditorContext, &mut Panels) + 'static) {

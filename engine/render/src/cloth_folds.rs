@@ -63,7 +63,8 @@ struct MixedFolds {
     index: u32,
     /// The garment and how much of each example.
     made_from: Option<(Arc<Garment>, Vec<f32>)>,
-    is_up_to_date: bool,
+    /// Its texture shows them.
+    is_drawn: bool,
 }
 
 /// What the shader needs of a garment, by the places in the table of textures.
@@ -239,32 +240,37 @@ impl ClothFoldTable {
                 target,
                 tile_count,
                 made_from: None,
-                is_up_to_date: false,
+                is_drawn: false,
             });
         }
-        let is_up_to_date = shows_this(&self.mixed[place]);
+        let is_up_to_date = self.mixed[place].is_drawn && shows_this(&self.mixed[place]);
         self.mixed.swap(self.used, place);
         let mixed = &mut self.mixed[self.used];
         self.used += 1;
-        mixed.is_up_to_date = is_up_to_date;
         if !is_up_to_date {
+            mixed.is_drawn = false;
             mixed.made_from = Some((garment, weights));
         }
         Some(shown(mixed.index))
     }
 
-    /// The folds of this frame that changed.
-    pub fn changed(&self) -> impl Iterator<Item = FoldMix<'_>> {
+    /// The folds of this frame that are still to be drawn.
+    pub fn undrawn(&self) -> impl Iterator<Item = FoldMix<'_>> {
         let used = self.mixed[..self.used].iter();
-        used.filter(|mixed| !mixed.is_up_to_date)
-            .filter_map(|mixed| {
-                let (garment, weights) = mixed.made_from.as_ref()?;
-                Some(FoldMix {
-                    garment,
-                    weights,
-                    target: &mixed.target.view,
-                })
+        used.filter(|mixed| !mixed.is_drawn).filter_map(|mixed| {
+            let (garment, weights) = mixed.made_from.as_ref()?;
+            Some(FoldMix {
+                garment,
+                weights,
+                target: &mixed.target.view,
             })
+        })
+    }
+
+    pub fn note_drawn(&mut self) {
+        for mixed in &mut self.mixed[..self.used] {
+            mixed.is_drawn = true;
+        }
     }
 
     /// As `MeshCache::free_unused`.

@@ -22,9 +22,11 @@ VisualizationMode ActiveVisualizationMode(GpuSceneGlobals Globals) {
 }
 
 #include "LocalLighting.slang"
+#include "PointShadows.slang"
 #include "Decals.slang"
 #include "WeatherSurface.slang"
 #include "ReflectionProbes.slang"
+#include "FogBeforeSurface.slang"
 #include "ProbeGi.slang"
 #include "ClothFolds.slang"
 #include "ToonShading.slang"

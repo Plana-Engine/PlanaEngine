@@ -50,12 +50,12 @@ pub struct Spawn {
     /// Particles spawned each second while the effect emits
     #[field(at_least = 0.0)]
     pub rate_per_sec: f32,
-    /// Particles spawned at once when a Once effect starts, and at each burst interval
+    /// Particles spawned at once when an effect with an end starts, and at each burst interval
     pub burst_count: u32,
     /// Seconds between repeated bursts; 0 does not repeat
     #[field(at_least = 0.0)]
     pub burst_interval_sec: f32,
-    /// How long a Once effect keeps emitting
+    /// How long an effect that plays once keeps emitting
     #[field(at_least = 0.0)]
     pub duration_sec: f32,
 }
@@ -490,7 +490,7 @@ impl Effect {
         self.emitters.iter().any(Emitter::gives_light)
     }
 
-    /// Only an effect that ends can be played `Once` or on `Repeat`.
+    /// Only an effect that ends can be played otherwise than on and on.
     pub fn check_playback(&self, playback: ParticlePlayback) -> Result<()> {
         let endless = self.emitters.iter().find(|it| it.spawn.has_no_end());
         match endless.filter(|_| playback != ParticlePlayback::Continuous) {

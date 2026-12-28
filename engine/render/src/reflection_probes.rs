@@ -2,6 +2,7 @@
 //! it when it was captured, so it is captured again when that light has changed.
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 use plana_core::math::{Vec3, WorldPosition};
 
@@ -59,6 +60,96 @@ struct LightAround {
     objects: usize,
     local_lights: usize,
     has_gi: bool,
+}
+
+/// A lamp that shines into the box of a probe.
+#[derive(Clone, Copy, Debug, Default)]
+struct Lamp {
+    position: WorldPosition,
+    /// Without the exposure.
+    light: Vec3,
+    range_m: f32,
+}
+
+impl Lamp {
+    fn differs_by(&self, other: &Self) -> f32 {
+        let moved_m = self.position.distance_to(other.position) as f32;
+        let moved = (moved_m / self.range_m).min(1.0) * self.light.max_element();
+        moved.max((self.light - other.light).abs().max_element())
+    }
+}
+
+/// Tells when lamps have clearly changed. A flame flickers around the same light, which is no change.
+#[derive(Debug, Default)]
+struct LampWatch {
+    /// By the entity, as they were when the probes were last to be captured.
+    noted: HashMap<u64, Lamp>,
+    /// As they are on average, over the last second or so since then.
+    usual: HashMap<u64, Lamp>,
+    frames_since_noted: u32,
+}
+
+impl LampWatch {
+    fn note(&mut self, scene: &RenderScene) {
+        self.noted = lamps_around_probes(scene);
+        self.usual.clone_from(&self.noted);
+        self.frames_since_noted = 0;
+    }
+
+    fn have_changed(&mut self, scene: &RenderScene) -> bool {
+        const AVERAGE_FRAMES: f32 = 60.0;
+        const SMALLEST_SEEN_SHARE: f32 = 0.1;
+        let current = lamps_around_probes(scene);
+        let usual = current.iter().map(|(&entity, now)| {
+            let before = self.usual.get(&entity).unwrap_or(now);
+            let step = now.position.offset_from(before.position).as_vec3() / AVERAGE_FRAMES;
+            let average = Lamp {
+                position: before.position.translated(step),
+                light: before.light.lerp(now.light, 1.0 / AVERAGE_FRAMES),
+                range_m: now.range_m,
+            };
+            (entity, average)
+        });
+        self.usual = usual.collect();
+        self.frames_since_noted = self.frames_since_noted.saturating_add(1);
+        if self.frames_since_noted < MOST_FRAMES_BETWEEN_CAPTURES {
+            return false;
+        }
+
+        let sum = |lamps: &HashMap<u64, Lamp>| -> f32 {
+            lamps.values().map(|lamp| lamp.light.max_element()).sum()
+        };
+        let new_or_different = self.usual.iter().map(|(entity, usual)| {
+            let noted = self.noted.get(entity);
+            noted.map_or(usual.light.max_element(), |noted| usual.differs_by(noted))
+        });
+        let is_gone = |entity: &u64| !self.usual.contains_key(entity);
+        let gone = self.noted.iter().filter(|(entity, _)| is_gone(entity));
+        let gone = gone.map(|(_, lamp)| lamp.light.max_element());
+        let change: f32 = new_or_different.chain(gone).sum();
+        change > SMALLEST_SEEN_SHARE * sum(&self.usual).max(sum(&self.noted))
+    }
+}
+
+/// Without the lights of particle effects, which belong to no entity and are soon over.
+fn lamps_around_probes(scene: &RenderScene) -> HashMap<u64, Lamp> {
+    let camera_ev100 = scene.post_process.camera_exposure_ev100;
+    let lamps = scene.local_lights.iter().filter(|light| {
+        light.entity_id != 0
+            && scene.reflection_probes.iter().any(|probe| {
+                let from_center = light.position.offset_from(probe.position).as_vec3();
+                distance_to_box(from_center, probe) < light.range_m
+            })
+    });
+    let lamps = lamps.map(|light| {
+        let lamp = Lamp {
+            position: light.position,
+            light: light.color * light.intensity * camera_ev100.exp2(),
+            range_m: light.range_m,
+        };
+        (light.entity_id, lamp)
+    });
+    lamps.collect()
 }
 
 /// The light of the GI volumes that captures show too.
@@ -125,6 +216,7 @@ pub struct ProbePlan {
 pub struct ProbeSchedule {
     slots: [Slot; MAX_REFLECTION_PROBES],
     light: Option<LightAround>,
+    lamps: LampWatch,
     light_revision: u64,
     quiet_frames: u32,
     gi_settle_step: u32,
@@ -215,8 +307,10 @@ impl ProbeSchedule {
             has_gi: around.gi.is_some(),
         };
         let starts_over = around.gi.is_some_and(|gi| gi.starts_over);
-        if around.has_new_assets || starts_over || self.light != Some(light) {
+        let lamps_changed = self.lamps.have_changed(scene);
+        if around.has_new_assets || starts_over || lamps_changed || self.light != Some(light) {
             self.light = Some(light);
+            self.lamps.note(scene);
             self.light_revision += 1;
             self.quiet_frames = 0;
             self.gi_settle_step = 0;

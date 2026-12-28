@@ -6,6 +6,10 @@ static const float NearFadeDistanceM = 0.25;
 static const float FlatFadeDistanceM = 0.01;
 
 #include "FogVolume.slang"
+#include "LocalLighting.slang"
+#include "PointShadows.slang"
+#include "SkyLight.slang"
+#include "FogBeforeSurface.slang"
 
 #include "SixWayLight.slang"
 #include "SpriteAxes.slang"

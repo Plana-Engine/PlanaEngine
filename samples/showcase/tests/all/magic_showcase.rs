@@ -48,6 +48,7 @@ fn the_bolt_breaks_the_statue_and_the_film_starts_over_until_the_player_quits() 
         bolts: 0,
     };
     assert_eq!(broken, all_loose);
+    assert_eq!(Film::run_until(&mut level, 11.0), all_loose);
 
     Film::run_until(&mut level, 11.6);
     level.ticks(10);

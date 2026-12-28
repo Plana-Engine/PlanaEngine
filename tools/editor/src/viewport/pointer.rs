@@ -134,15 +134,9 @@ impl EditorContext<'_> {
     /// The entities drawn under the pointer, the nearest first.
     fn find_clickable(&mut self, view: &ViewportView, pointer: Vec2) -> Vec<EntityId> {
         let surfaces = self.find_surfaces(&view.ray_through(pointer));
-        let runtime = self.runtime();
-        // The floor and the lights that a prefab or an effect is shown with belong to no file.
-        let has_stage =
-            runtime.find_open_prefab_root().is_some() || runtime.find_open_effect().is_some();
-        let world = self.world();
         let mut hits: Vec<EntityId> = Vec::new();
         for SurfaceHit { entity, .. } in surfaces {
-            let is_of_stage = has_stage && world.is_spawned_at_runtime(entity);
-            if !is_of_stage && !hits.contains(&entity) {
+            if !self.is_of_preview_stage(entity) && !hits.contains(&entity) {
                 hits.push(entity);
             }
         }
