@@ -160,7 +160,8 @@ pub fn outside_build(game: &Path, profile: OutsideProfile) -> Result<Command> {
     if !rust.is_dir() || !sdk.is_dir() {
         return Err(Error::new(
             ErrorCode::NotFound,
-            "the game has code of its own, and the tools to build it are not installed; the launcher installs them",
+            "the game has code of its own, and the tools to build it are not installed; the launcher installs them, and \
+             for an engine built from source scripts/release/make_code_tools.py makes them",
         ));
     }
     let engine = path_text(&engine);
