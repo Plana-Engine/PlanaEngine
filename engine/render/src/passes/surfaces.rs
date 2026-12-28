@@ -20,7 +20,7 @@ use crate::gpu_types::{
 use crate::instances::{Instances, SingleDraw};
 use crate::settings::VisualizationMode;
 use crate::surface_pipelines::{
-    DEPTH_FORMAT, HDR_FORMAT, LIT_TARGETS, NORMAL_ROUGHNESS_FORMAT, REACTIVE_FORMAT,
+    DEPTH_FORMAT, HDR_FORMAT, LIT_TARGETS, MadeCode, NORMAL_ROUGHNESS_FORMAT, REACTIVE_FORMAT,
     SidedPipelines, SurfaceCode, SurfaceShaders, SurfaceUse, VELOCITY_FORMAT, depth_state,
 };
 
@@ -191,6 +191,16 @@ impl Surfaces {
     pub fn read_code_again(&self, files: &dyn Files) -> Vec<SurfaceCode> {
         self.shaders.read_code_again(files)
     }
+
+    pub fn replace_code(&mut self, made: Vec<MadeCode>) {
+        if let Some(Ok(debug_views)) = &mut self.debug_views {
+            for (path, _) in &made {
+                debug_views.shaders.forget_code(path);
+            }
+        }
+        self.shaders.replace_code(made);
+    }
+
     /// The content paths of the surface code in use.
     pub fn code_paths(&self) -> impl Iterator<Item = &str> {
         self.shaders.code_paths()
