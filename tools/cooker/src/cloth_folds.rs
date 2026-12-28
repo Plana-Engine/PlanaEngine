@@ -826,11 +826,12 @@ pub fn cook_cloth_folds(
     });
     let mesh = WrinkleMesh::new(&cloth.input, &rig.pose(FoldPose::Rest), look.settings);
     let chains = fold_chains(parts);
+    let rest = mesh.fold_rest_pose(&rig.pose(FoldPose::Rest));
     let folds = chains
         .par_iter()
         .flat_map_iter(|chain| {
             let poses: Vec<_> = chain.iter().map(|&pose| rig.pose(pose)).collect();
-            mesh.solve_chain(&poses)
+            mesh.solve_chain(&rest, &poses)
         })
         .collect::<Vec<_>>();
     let artist = FoldArtist {

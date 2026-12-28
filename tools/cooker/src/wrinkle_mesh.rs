@@ -1,9 +1,9 @@
 //! Folds cloth by a wrinkle mesh (Müller and Chentanez 2010): a fine copy of a garment is held near where the bones
 //! put it and relaxed to its lengths at rest.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use plana_core::math::{Quat, Vec3, safe_normalize, shortest_arc_rotation};
+use plana_core::math::{Quat, Vec3, Vec3A, safe_normalize, shortest_arc_rotation};
 use rand_mt::Mt;
 
 #[derive(Clone, Copy, Debug)]
@@ -45,18 +45,10 @@ pub struct Folds {
     pub depths_m: Vec<f32>,
 }
 
+/// Holds two points at a distance: the ends of an edge, or the far corners of the two triangles beside one.
 #[derive(Clone, Copy, Debug)]
-struct Edge {
-    ends: [usize; 2],
-    length_m: f32,
-    shortest_m: f32,
-    fold: Option<Hinge>,
-}
-
-/// The far corners of the two triangles of an edge.
-#[derive(Clone, Copy, Debug)]
-struct Hinge {
-    corners: [usize; 2],
+struct Spring {
+    ends: [u32; 2],
     length_m: f32,
     shortest_m: f32,
 }
@@ -64,11 +56,28 @@ struct Hinge {
 #[derive(Default)]
 struct Level {
     input: WrinkleInput,
-    edges: Vec<Edge>,
+    edges: Vec<Spring>,
+    /// Across the edges.
+    folds: Vec<Spring>,
+    /// Edges with a triangle on one side only.
+    borders: HashSet<[u32; 2]>,
     /// The ends of the edge that each point halves, for the points that are new in this level.
-    parents: Vec<[usize; 2]>,
+    parents: Vec<[u32; 2]>,
     neighbor_counts: Vec<f32>,
     mean_edge_m: f32,
+}
+
+/// The part of the cloth that has to be relaxed.
+struct Region {
+    edges: Vec<Spring>,
+    folds: Vec<Spring>,
+    points: Vec<usize>,
+}
+
+/// A pose with its folds.
+pub struct FoldedCloth {
+    skinned: Skinned,
+    points_m: Vec<Vec3>,
 }
 
 /// Where the bones put the points.
@@ -84,41 +93,38 @@ pub struct WrinkleMesh {
     settings: WrinkleSettings,
     coarser: Vec<Level>,
     finest: Level,
+    /// Around each point of the finest mesh at rest.
+    areas_m2: Vec<f32>,
 }
 
-fn find_edges(triangles: &[[usize; 3]], positions_m: &[Vec3]) -> Vec<Edge> {
-    let mut corners_of_edge: HashMap<[usize; 2], Vec<usize>> = HashMap::new();
-    let mut ends_in_order = Vec::new();
+fn ends_of([a, b]: [usize; 2]) -> [u32; 2] {
+    [a.min(b) as u32, a.max(b) as u32]
+}
+
+/// The far corners of the triangles at each edge.
+fn find_edges(triangles: &[[usize; 3]]) -> BTreeMap<[u32; 2], Vec<usize>> {
+    let mut corners_of_edge: BTreeMap<_, Vec<usize>> = BTreeMap::new();
     for &[a, b, c] in triangles {
-        for (from, to, far) in [(a, b, c), (b, c, a), (c, a, b)] {
-            let ends = [from.min(to), from.max(to)];
-            let corners = corners_of_edge.entry(ends).or_insert_with(|| {
-                ends_in_order.push(ends);
-                Vec::with_capacity(2)
-            });
-            corners.push(far);
+        for (ends, far) in [([a, b], c), ([b, c], a), ([c, a], b)] {
+            corners_of_edge.entry(ends_of(ends)).or_default().push(far);
         }
     }
-    let length_m = |[a, b]: [usize; 2]| positions_m[a].distance(positions_m[b]);
-    ends_in_order
-        .into_iter()
-        .map(|ends| {
-            let fold = match corners_of_edge[&ends][..] {
-                [first, second, ..] => Some(Hinge {
-                    corners: [first, second],
-                    length_m: length_m([first, second]),
-                    shortest_m: length_m([first, second]),
-                }),
-                _ => None,
-            };
-            Edge {
-                ends,
-                length_m: length_m(ends),
-                shortest_m: length_m(ends),
-                fold,
-            }
-        })
-        .collect()
+    corners_of_edge
+}
+
+/// Orders springs so that those of a run share no point. One after another in the order of the mesh, they would push
+/// the cloth to one side; in a run each finds its points where the last run left them.
+fn order_in_runs(springs: &mut [Spring], point_count: usize) {
+    let mut runs_at_point = vec![0u64; point_count];
+    springs.sort_by_cached_key(|spring| {
+        let [a, b] = spring.ends.map(|end| end as usize);
+        let run = (runs_at_point[a] | runs_at_point[b])
+            .trailing_ones()
+            .min(63);
+        runs_at_point[a] |= 1 << run;
+        runs_at_point[b] |= 1 << run;
+        run
+    });
 }
 
 fn find_normals(triangles: &[[usize; 3]], positions_m: &[Vec3]) -> Vec<Vec3> {
@@ -158,17 +164,21 @@ fn mix_weights(a: &[(usize, f32)], b: &[(usize, f32)]) -> Vec<(usize, f32)> {
     mixed
 }
 
-fn split(input: &WrinkleInput, edges: &[Edge]) -> Level {
+fn split(level: &Level) -> Level {
+    let input = &level.input;
+    let mut parents: Vec<_> = level.edges.iter().map(|edge| edge.ends).collect();
+    // Neighbors get numbers close to each other, and so lie close in memory.
+    parents.sort_unstable();
     let first = input.positions_m.len();
     let mut finer = input.clone();
-    let mut middles = HashMap::with_capacity(edges.len());
-    for (index, edge) in edges.iter().enumerate() {
-        let [a, b] = edge.ends;
-        middles.insert(edge.ends, first + index);
-        finer.positions_m.push(if edge.fold.is_some() {
-            point_between(input, edge.ends)
-        } else {
+    let mut middles = HashMap::with_capacity(parents.len());
+    for (index, &ends) in parents.iter().enumerate() {
+        let [a, b] = ends.map(|end| end as usize);
+        middles.insert(ends, first + index);
+        finer.positions_m.push(if level.borders.contains(&ends) {
             input.positions_m[a].midpoint(input.positions_m[b])
+        } else {
+            point_between(input, [a, b])
         });
         let normal = (input.normals[a] + input.normals[b]).normalize_or_zero();
         finer.normals.push(normal);
@@ -176,7 +186,7 @@ fn split(input: &WrinkleInput, edges: &[Edge]) -> Level {
             .weights
             .push(mix_weights(&input.weights[a], &input.weights[b]));
     }
-    let middle_of = |a: usize, b: usize| middles[&[a.min(b), a.max(b)]];
+    let middle_of = |a: usize, b: usize| middles[&ends_of([a, b])];
     finer.triangles = input
         .triangles
         .iter()
@@ -185,7 +195,6 @@ fn split(input: &WrinkleInput, edges: &[Edge]) -> Level {
             [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
         })
         .collect();
-    let parents = edges.iter().map(|edge| edge.ends).collect();
     Level::new(finer, parents)
 }
 
@@ -205,22 +214,38 @@ pub fn split_shares(levels: usize) -> Vec<[Vec3; 3]> {
 }
 
 impl Level {
-    fn new(input: WrinkleInput, parents: Vec<[usize; 2]>) -> Self {
-        let mut edges = find_edges(&input.triangles, &input.positions_m);
-        // Relaxed one after another in the order of the mesh, the edges would push the cloth to one side.
-        let mut random = Mt::new(3);
-        for index in (1..edges.len()).rev() {
-            edges.swap(index, random.next_u32() as usize % (index + 1));
+    fn new(input: WrinkleInput, parents: Vec<[u32; 2]>) -> Self {
+        let spring = |ends: [u32; 2]| {
+            let [a, b] = ends.map(|end| input.positions_m[end as usize]);
+            Spring {
+                ends,
+                length_m: a.distance(b),
+                shortest_m: a.distance(b),
+            }
+        };
+        let (mut edges, mut folds, mut borders) = (Vec::new(), Vec::new(), HashSet::new());
+        for (ends, corners) in find_edges(&input.triangles) {
+            edges.push(spring(ends));
+            if let [first, second, ..] = corners[..] {
+                folds.push(spring([first as u32, second as u32]));
+            } else {
+                borders.insert(ends);
+            }
         }
-        let mut neighbor_counts = vec![0.0; input.positions_m.len()];
+        let point_count = input.positions_m.len();
+        order_in_runs(&mut edges, point_count);
+        order_in_runs(&mut folds, point_count);
+        let mut neighbor_counts = vec![0.0; point_count];
         for end in edges.iter().flat_map(|edge| edge.ends) {
-            neighbor_counts[end] += 1.0;
+            neighbor_counts[end as usize] += 1.0;
         }
         let mean_edge_m =
             edges.iter().map(|edge| edge.length_m).sum::<f32>() / edges.len().max(1) as f32;
         Self {
             input,
             edges,
+            folds,
+            borders,
             parents,
             neighbor_counts,
             mean_edge_m,
@@ -259,51 +284,104 @@ impl Level {
     /// Cloth hangs smooth in this pose: what it presses together is no fold.
     fn allow_shortening_of(&mut self, moves: &[JointMove]) {
         let points_m = self.skin(moves).positions_m;
-        let length_m = |[a, b]: [usize; 2]| points_m[a].distance(points_m[b]);
-        for edge in &mut self.edges {
-            edge.shortest_m = edge.shortest_m.min(length_m(edge.ends));
-            if let Some(fold) = &mut edge.fold {
-                fold.shortest_m = fold.shortest_m.min(length_m(fold.corners));
-            }
+        for spring in self.edges.iter_mut().chain(&mut self.folds) {
+            let [a, b] = spring.ends.map(|end| points_m[end as usize]);
+            spring.shortest_m = spring.shortest_m.min(a.distance(b));
         }
+    }
+
+    /// `coarser_away_m`: how far the folds of the level before moved its points, none for the first one.
+    fn start(&self, skinned: &Skinned, coarser_away_m: &[Vec3], random: &mut Mt) -> Vec<Vec3> {
+        /// Perfectly even cloth would only shrink.
+        const UNEVENNESS: f32 = 0.3;
+        let away = |point: usize| coarser_away_m.get(point).copied().unwrap_or_default();
+        let between = self.parents.iter().map(|ends| {
+            let [a, b] = ends.map(|end| away(end as usize));
+            a.midpoint(b)
+        });
+        let old_count = skinned.positions_m.len() - self.parents.len();
+        let away_m = (0..old_count).map(away).chain(between);
+        let places = skinned.positions_m.iter().zip(&skinned.normals);
+        places
+            .zip(away_m)
+            .map(|((&place, &normal), away)| {
+                let height = random.next_u32() as f32 / u32::MAX as f32 - 0.6;
+                place + away + normal * (UNEVENNESS * self.mean_edge_m * height)
+            })
+            .collect()
     }
 
     fn relax(
         &self,
         points_m: &mut [Vec3],
         skinned: &Skinned,
+        region: &Region,
         settings: &WrinkleSettings,
         steps: usize,
     ) {
         const STRETCHED_FOLD_STIFFNESS: f32 = 0.2;
         // Bending gets stiffer with a finer mesh, so that the folds stay as wide.
         let stiffness = settings.bending / (settings.bending + self.mean_edge_m.powi(4));
+        let aligned =
+            |vectors: &[Vec3]| -> Vec<Vec3A> { vectors.iter().map(|&v| v.into()).collect() };
+        let places = aligned(&skinned.positions_m);
+        let normals = aligned(&skinned.normals);
+        let mut moving = aligned(points_m);
         for _ in 0..steps {
-            for edge in &self.edges {
-                let shortest_m = edge.shortest_m * settings.slack;
-                pull_together(points_m, edge.ends, |length_m| {
-                    if length_m > edge.length_m {
-                        length_m - edge.length_m
-                    } else {
-                        (length_m - shortest_m).min(0.0)
-                    }
-                });
+            for edge in &region.edges {
+                pull_together(&mut moving, edge, settings.slack, 1.0, 1.0);
             }
-            for fold in self.edges.iter().filter_map(|edge| edge.fold) {
-                let shortest_m = fold.shortest_m * settings.slack;
-                pull_together(points_m, fold.corners, |length_m| {
-                    let excess_m = if length_m > fold.length_m {
-                        STRETCHED_FOLD_STIFFNESS * (length_m - fold.length_m)
-                    } else {
-                        (length_m - shortest_m).min(0.0)
-                    };
-                    stiffness * excess_m
-                });
+            for fold in &region.folds {
+                pull_together(
+                    &mut moving,
+                    fold,
+                    settings.slack,
+                    STRETCHED_FOLD_STIFFNESS,
+                    stiffness,
+                );
             }
-            let places = skinned.positions_m.iter().zip(&skinned.normals);
-            for (point, (&place, &normal)) in points_m.iter_mut().zip(places) {
-                *point = hold(*point, place, normal, settings);
+            for &point in &region.points {
+                moving[point] = hold(moving[point], places[point], normals[point], settings);
             }
+        }
+        for (point, moved) in points_m.iter_mut().zip(moving) {
+            *point = moved.into();
+        }
+    }
+
+    /// The cloth that one pose moves to another place than the other does, and what is around it.
+    fn region_between(&self, from: &Skinned, to: &Skinned) -> Region {
+        const MOVED_M: f32 = 1e-5;
+        /// Folds pull at the cloth beside them.
+        const ROUNDS: usize = 15;
+        let places = from.positions_m.iter().zip(&to.positions_m);
+        let mut moves: Vec<bool> = places.map(|(a, b)| a.distance(*b) > MOVED_M).collect();
+        let is_near = |moves: &[bool], spring: &Spring| {
+            let [a, b] = spring.ends;
+            moves[a as usize] || moves[b as usize]
+        };
+        for _ in 0..ROUNDS {
+            let last = moves.clone();
+            for edge in self.edges.iter().filter(|edge| is_near(&last, edge)) {
+                edge.ends.iter().for_each(|&end| moves[end as usize] = true);
+            }
+        }
+        let near = |springs: &[Spring]| {
+            let near = springs.iter().filter(|spring| is_near(&moves, spring));
+            near.copied().collect()
+        };
+        Region {
+            edges: near(&self.edges),
+            folds: near(&self.folds),
+            points: (0..moves.len()).filter(|&point| moves[point]).collect(),
+        }
+    }
+
+    fn everywhere(&self) -> Region {
+        Region {
+            edges: self.edges.clone(),
+            folds: self.folds.clone(),
+            points: (0..self.input.positions_m.len()).collect(),
         }
     }
 
@@ -313,7 +391,7 @@ impl Level {
     {
         let mut sums = vec![T::default(); values.len()];
         for edge in &self.edges {
-            let [a, b] = edge.ends;
+            let [a, b] = edge.ends.map(|end| end as usize);
             sums[a] += values[b];
             sums[b] += values[a];
         }
@@ -340,12 +418,16 @@ impl Level {
     }
 
     /// Where the bones squash the cloth flat, folds have no room: there it gets the mean of the normals around.
-    fn smooth_squashed_cloth(&self, normals: &mut [Vec3], skinned: &Skinned) {
+    fn smooth_squashed_cloth(
+        &self,
+        normals: &mut [Vec3],
+        skinned: &Skinned,
+        rest_areas_m2: &[f32],
+    ) {
         const ROUNDS: usize = 60;
         const SQUASHED: f32 = 0.45;
         const FREE: f32 = 0.8;
         let areas_m2 = self.areas_around(&skinned.positions_m);
-        let rest_areas_m2 = self.areas_around(&self.input.positions_m);
         let mut means = normals.to_vec();
         for _ in 0..ROUNDS {
             self.average_neighbors(&mut means);
@@ -353,17 +435,17 @@ impl Level {
                 .iter_mut()
                 .for_each(|mean| *mean = mean.normalize_or_zero());
         }
-        let shares = areas_m2.iter().zip(&rest_areas_m2);
+        let shares = areas_m2.iter().zip(rest_areas_m2);
         for ((normal, mean), (area_m2, rest_m2)) in normals.iter_mut().zip(means).zip(shares) {
             let share = smoothstep(SQUASHED, FREE, area_m2 / (rest_m2 + 1e-12));
             *normal = mean.lerp(*normal, share).normalize_or_zero();
         }
     }
 
-    fn measure_folds(&self, points_m: &[Vec3], skinned: &Skinned) -> Folds {
+    fn measure_folds(&self, points_m: &[Vec3], skinned: &Skinned, rest_areas_m2: &[f32]) -> Folds {
         const DEPTH_ROUNDS: usize = 12;
         let mut normals = find_normals(&self.input.triangles, points_m);
-        self.smooth_squashed_cloth(&mut normals, skinned);
+        self.smooth_squashed_cloth(&mut normals, skinned, rest_areas_m2);
         let mut means_m = points_m.to_vec();
         for _ in 0..DEPTH_ROUNDS {
             self.average_neighbors(&mut means_m);
@@ -388,19 +470,26 @@ pub fn smoothstep(low: f32, high: f32, value: f32) -> f32 {
     share * share * (3.0 - 2.0 * share)
 }
 
-/// Moves both points toward each other by the part of the way between them that `excess_of` its length is.
-fn pull_together(points_m: &mut [Vec3], [a, b]: [usize; 2], excess_of: impl Fn(f32) -> f32) {
+/// Moves both points toward the length of the spring. Up to `slack` it pushes back only when shorter than ever.
+fn pull_together(
+    points_m: &mut [Vec3A],
+    spring: &Spring,
+    slack: f32,
+    stretched_stiffness: f32,
+    stiffness: f32,
+) {
+    let [a, b] = spring.ends.map(|end| end as usize);
     let between = points_m[b] - points_m[a];
     let length_m = between.length();
-    if length_m > 1e-9 {
-        let step = between * (0.5 * excess_of(length_m) / length_m);
-        points_m[a] += step;
-        points_m[b] -= step;
-    }
+    let too_long_m = (length_m - spring.length_m).max(0.0) * stretched_stiffness;
+    let too_short_m = (length_m - spring.shortest_m * slack).min(0.0);
+    let step = between * (0.5 * stiffness * (too_long_m + too_short_m) / length_m.max(1e-9));
+    points_m[a] += step;
+    points_m[b] -= step;
 }
 
 /// Pulls a point back to its skinned place and keeps it near.
-fn hold(point: Vec3, place: Vec3, normal: Vec3, settings: &WrinkleSettings) -> Vec3 {
+fn hold(point: Vec3A, place: Vec3A, normal: Vec3A, settings: &WrinkleSettings) -> Vec3A {
     /// Any farther, and it would sink into the body.
     const DEEPEST_M: f32 = 0.004;
     let away = point - place;
@@ -434,11 +523,11 @@ fn mean_turn(weights: &[(usize, f32)], moves: &[JointMove]) -> Quat {
 impl WrinkleMesh {
     /// `smooth_pose` is the one in which the cloth hangs smooth.
     pub fn new(input: &WrinkleInput, smooth_pose: &[JointMove], settings: WrinkleSettings) -> Self {
-        let edges = find_edges(&input.triangles, &input.positions_m);
+        let whole = Level::new(input.clone(), Vec::new());
         // Too coarse for any fold.
-        let first = split(input, &edges);
+        let first = split(&whole);
         let split_again = |level: &Level| {
-            let mut finer = split(&level.input, &level.edges);
+            let mut finer = split(level);
             finer.allow_shortening_of(smooth_pose);
             finer
         };
@@ -451,6 +540,7 @@ impl WrinkleMesh {
         Self {
             settings,
             coarser,
+            areas_m2: finest.areas_around(&finest.input.positions_m),
             finest,
         }
     }
@@ -468,67 +558,71 @@ impl WrinkleMesh {
         }
     }
 
-    /// Each pose is solved from the folds of the one before it.
-    pub fn solve_chain(&self, poses: &[Vec<JointMove>]) -> Vec<Folds> {
-        let Some((first, others)) = poses.split_first() else {
-            return Vec::new();
-        };
+    pub fn fold_rest_pose(&self, pose: &[JointMove]) -> FoldedCloth {
+        let skinned = self.finest.skin(pose);
+        let mut points_m = self.start_folds(pose, &skinned);
+        let everywhere = self.finest.everywhere();
+        let steps = self.settings.steps;
+        self.finest
+            .relax(&mut points_m, &skinned, &everywhere, &self.settings, steps);
+        FoldedCloth { skinned, points_m }
+    }
+
+    pub fn measure(&self, cloth: &FoldedCloth) -> Folds {
+        self.finest
+            .measure_folds(&cloth.points_m, &cloth.skinned, &self.areas_m2)
+    }
+
+    /// Each pose is solved from the folds of the one before it. Cloth that lies as in the rest pose keeps its folds.
+    pub fn solve_chain(&self, rest: &FoldedCloth, poses: &[Vec<JointMove>]) -> Vec<Folds> {
         let finest = &self.finest;
-        let mut random = Mt::new(3);
-        let mut away_m = Vec::new();
-        for level in &self.coarser {
-            let skinned = level.skin(first);
-            let points_m = self.fold(level, &skinned, &away_m, &mut random);
-            let places = points_m.iter().zip(&skinned.positions_m);
-            away_m = places.map(|(point, place)| point - place).collect();
-        }
-        let mut skinned = finest.skin(first);
-        let mut points_m = self.fold(finest, &skinned, &away_m, &mut random);
-        let mut solved = vec![finest.measure_folds(&points_m, &skinned)];
-        for pose in others {
-            let next = finest.skin(pose);
-            for (index, point) in points_m.iter_mut().enumerate() {
-                let away = skinned.turns[index].inverse() * (*point - skinned.positions_m[index]);
-                *point = next.positions_m[index] + next.turns[index] * away;
-            }
-            finest.relax(
-                &mut points_m,
-                &next,
-                &self.settings,
-                self.settings.steps / 2,
-            );
-            solved.push(finest.measure_folds(&points_m, &next));
-            skinned = next;
+        let mut last: Option<FoldedCloth> = None;
+        let mut solved = Vec::new();
+        for pose in poses {
+            let skinned = finest.skin(pose);
+            let before = last.as_ref().unwrap_or(rest);
+            let region = finest.region_between(&before.skinned, &skinned);
+            let mut points_m = before.points_m.clone();
+            let steps = if last.is_none() {
+                let started_m = self.start_folds(pose, &skinned);
+                for &point in &region.points {
+                    points_m[point] = started_m[point];
+                }
+                self.settings.steps
+            } else {
+                for &point in &region.points {
+                    let away_m = points_m[point] - before.skinned.positions_m[point];
+                    let away_m = before.skinned.turns[point].inverse() * away_m;
+                    points_m[point] = skinned.positions_m[point] + skinned.turns[point] * away_m;
+                }
+                self.settings.steps / 2
+            };
+            finest.relax(&mut points_m, &skinned, &region, &self.settings, steps);
+            let cloth = FoldedCloth { skinned, points_m };
+            solved.push(self.measure(&cloth));
+            last = Some(cloth);
         }
         solved
     }
 
-    /// `coarser_away_m`: how far the folds of the level before moved its points, none for the first one.
-    fn fold(
-        &self,
-        level: &Level,
-        skinned: &Skinned,
-        coarser_away_m: &[Vec3],
-        random: &mut Mt,
-    ) -> Vec<Vec3> {
-        /// Perfectly even cloth would only shrink.
-        const UNEVENNESS: f32 = 0.3;
-        let away = |point: usize| coarser_away_m.get(point).copied().unwrap_or_default();
-        let between = level
-            .parents
-            .iter()
-            .map(|&[a, b]| away(a).midpoint(away(b)));
-        let old_count = skinned.positions_m.len() - level.parents.len();
-        let away_m = (0..old_count).map(away).chain(between);
-        let places = skinned.positions_m.iter().zip(&skinned.normals);
-        let mut points_m: Vec<Vec3> = places
-            .zip(away_m)
-            .map(|((&place, &normal), away)| {
-                let height = random.next_u32() as f32 / u32::MAX as f32 - 0.6;
-                place + away + normal * (UNEVENNESS * level.mean_edge_m * height)
-            })
-            .collect();
-        level.relax(&mut points_m, skinned, &self.settings, self.settings.steps);
-        points_m
+    /// The finest mesh with the wide folds that the coarser ones find.
+    fn start_folds(&self, pose: &[JointMove], skinned: &Skinned) -> Vec<Vec3> {
+        let mut random = Mt::new(3);
+        let mut away_m = Vec::new();
+        for level in &self.coarser {
+            let skinned = level.skin(pose);
+            let mut points_m = level.start(&skinned, &away_m, &mut random);
+            let steps = self.settings.steps;
+            level.relax(
+                &mut points_m,
+                &skinned,
+                &level.everywhere(),
+                &self.settings,
+                steps,
+            );
+            let places = points_m.iter().zip(&skinned.positions_m);
+            away_m = places.map(|(point, place)| point - place).collect();
+        }
+        self.finest.start(skinned, &away_m, &mut random)
     }
 }
