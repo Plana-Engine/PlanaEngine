@@ -256,7 +256,7 @@ fn a_changed_model_and_texture_are_cooked_and_swapped_while_the_game_runs() {
 
     // A file the cooker refuses keeps the old asset, and a later good one is taken.
     write(&session.file("materials/paint.tga"), [1, 2, 3]);
-    session.step_until(|engine| !engine.file_problems().is_empty());
+    session.step_until(|engine| engine.file_problems().contains_key(PAINT));
     let problem = &session.engine.file_problems()[PAINT];
     assert!(problem.contains("not a whole PNG"), "{problem}");
     assert_eq!(red_of_paint(&session.engine), Some(90));
