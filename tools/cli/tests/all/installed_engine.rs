@@ -26,6 +26,7 @@ if [ "$1" = --package ]; then
     mkdir -p "$8/Data"
     cp "$6/plana_star" "$8"
 fi
+test ! -f "$2/wrong.png"
 "#;
 const PLAYER: &str = "#!/bin/sh\necho \"$*\" > played.txt\n";
 
@@ -121,6 +122,10 @@ fn a_game_without_code_plays_without_a_compiler() {
     engine.succeed(&["--game", "./star", "--add-code"]);
     let reason = "the launcher installs them";
     engine.fail(&["--game", "./star", "--frames", "2"], reason);
+    let template = library_file_name("template_3d");
+    fs::remove_file(engine.path("engine").join(template)).unwrap();
+    let play = ["--game", "template_3d", "--frames", "2"];
+    engine.fail(&play, "'template_3d' is not built");
 }
 
 #[test]
@@ -132,7 +137,7 @@ fn the_code_of_a_game_is_built_when_the_game_opens() {
     assert_eq!(engine.read("engine/built.txt"), "");
     let star = engine.path("star").join("content");
     let cooked = format!("--content {}\n", star.display());
-    assert!(engine.read("engine/cooked.txt").contains(&cooked));
+    assert_eq!(engine.read("engine/cooked.txt"), cooked);
 
     engine.succeed(&["--game", "./star", "--add-code"]);
     engine.succeed(&["--game", "./star", "--frames", "2"]);
@@ -142,6 +147,16 @@ fn the_code_of_a_game_is_built_when_the_game_opens() {
     assert_ne!(exit, Some(0));
     assert!(log.contains("error: broken code"), "{log}");
     assert!(!log.contains("before it"), "{log}");
+}
+
+#[test]
+fn a_wrong_asset_of_a_game_fails_its_check() {
+    let engine = InstalledEngine::new().with_tools();
+    engine.succeed(&["--new-game", "star"]);
+    engine.succeed(&["--game", "./star", "--content-check"]);
+    fs::write(engine.path("star/content/wrong.png"), "").unwrap();
+    let check = ["--game", "./star", "--content-check"];
+    engine.fail(&check, "Some assets are wrong");
 }
 
 #[test]
@@ -158,6 +173,10 @@ fn a_package_is_made_in_a_new_folder_outside_the_game() {
     assert_eq!(engine.read("engine/cooked.txt"), "");
 
     engine.succeed(&["--game", "./star", "--add-code"]);
+    let libstd = format!("libstd-1{}", std::env::consts::DLL_SUFFIX);
+    for file in [&libstd, "std-notes.txt"] {
+        fs::write(engine.path("engine").join(file), "").unwrap();
+    }
     engine.succeed(&package("out"));
     assert_eq!(
         engine.read("engine/built.txt"),
@@ -167,7 +186,7 @@ fn a_package_is_made_in_a_new_folder_outside_the_game() {
     let mut files: Vec<_> = files.map(|file| file.unwrap().file_name()).collect();
     files.sort();
     let [star, dylib] = ["star", "plana_dylib"].map(library_file_name);
-    let expected = ["Data", &dylib, &star, "plana_star", "played.txt"];
+    let expected = ["Data", &dylib, &star, &libstd, "plana_star", "played.txt"];
     assert_eq!(files, expected);
     assert!(engine.path("out/Data/plana_project.json").is_file());
     assert_eq!(engine.read("out/played.txt"), "--content-check\n");

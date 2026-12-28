@@ -62,6 +62,7 @@ fn what_no_option_says_comes_from_the_project() {
     let config = options.runtime_config(Some(&project()), Headless).unwrap();
     assert_eq!(config.scene.unwrap(), "game://scenes/pond.scene.json");
     assert_eq!(config.platform.window.title, "Pond");
+    assert_eq!(config.files.game_name, "pond");
     assert_eq!(config.tick_hz, 30);
     assert_eq!(config.ui.languages, ["ko", "en"]);
     assert_eq!(config.ui.default_language, "en");
