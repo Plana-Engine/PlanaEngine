@@ -78,12 +78,14 @@ fn update_hud(
         return;
     }
 
-    hud.prompt_disabled = focus.selected_availability == InteractionAvailability::Disabled;
-    hud.prompt = if hud.prompt_disabled && !focus.disabled_reason.is_empty() {
-        focus.disabled_reason.clone()
-    } else {
-        focus.prompt.clone()
-    };
+    if let Some(option) = focus.selected() {
+        hud.prompt_disabled = option.availability == InteractionAvailability::Disabled;
+        hud.prompt = if hud.prompt_disabled {
+            option.disabled_reason.clone()
+        } else {
+            option.prompt.clone()
+        };
+    }
     hud.prompt_shown = !hud.prompt.is_empty();
     if let Some((place, collider)) = places.get(focused) {
         // The middle of the collider: a door's leaf, not its hinge.

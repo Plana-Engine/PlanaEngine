@@ -50,6 +50,7 @@
       "ToonControl": "boots_control.png"
     },
     {
+      "Fabric": "Leather",
       "FabricSheen": true,
       "Match": "Coat_CLOTH",
       "Role": "Cloth",

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::body_shapes::{BodyPoint, measure_body_shapes};
+use crate::cloth_folds::{Garment, cook_cloth_folds};
 use crate::files::{
     self, cooked_file_name, manifest_asset_entry, manifest_path_in, update_manifest,
     write_cooked_file,
@@ -129,6 +130,8 @@ pub struct GltfCookJob<'a> {
     pub default_material: String,
     pub meshes: Vec<CookedGltfMesh>,
     pub body_points: Vec<BodyPoint>,
+    /// By the key of their material.
+    pub garments: BTreeMap<String, Garment>,
     /// For each root joint, what stands above it: its non-joint ancestors and the turn to the engine's forward.
     pub root_ancestors: BTreeMap<usize, Mat4>,
     pub avatar: Option<Avatar>,
@@ -136,6 +139,10 @@ pub struct GltfCookJob<'a> {
     /// This model's own manifest entries. The manifest is read only when they are written into it, so that what another
     /// cook wrote meanwhile stays.
     cooked_assets: Json,
+}
+
+pub fn cloth_folds_key(material: &str) -> String {
+    format!("{material}_folds")
 }
 
 pub fn decompose_trs(matrix: &Mat4) -> (Vec3, Quat, Vec3) {
@@ -519,8 +526,19 @@ impl GltfCookJob<'_> {
             return Ok(());
         }
         let skeleton = self.build_skeleton()?;
-        self.cook_avatar(&skeleton)?;
+        let avatar = self.cook_avatar(&skeleton)?;
+        self.cook_garments(&skeleton, &avatar)?;
         self.save_skeleton(&skeleton)
+    }
+
+    fn cook_garments(&mut self, skeleton: &Skeleton, avatar: &Avatar) -> Result<()> {
+        for (material, garment) in std::mem::take(&mut self.garments) {
+            let key = cloth_folds_key(&material);
+            let cooked = cook_cloth_folds(&garment, skeleton, avatar, Uuid::from_name(&key))
+                .context(format_args!("folds of '{material}'"))?;
+            self.save(&key, AssetKind::ClothFolds, &cooked)?;
+        }
+        Ok(())
     }
 
     fn append_model_node(&mut self, index: usize) {
@@ -702,6 +720,7 @@ pub fn cook_gltf_file(
         default_material: String::new(),
         meshes: Vec::new(),
         body_points: Vec::new(),
+        garments: BTreeMap::new(),
         root_ancestors: BTreeMap::new(),
         avatar: None,
         cooked_assets: Json::object(),

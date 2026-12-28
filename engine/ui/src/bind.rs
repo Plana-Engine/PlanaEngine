@@ -201,6 +201,7 @@ impl BoundNodes<'_> {
         }
     }
 
+    #[expect(clippy::too_many_lines)]
     fn write(&mut self, entity: EntityId, target: &UiBindTarget, value: &Json) {
         use UiBindTarget as To;
         let transform = |transforms| Query::get_mut(transforms, entity);

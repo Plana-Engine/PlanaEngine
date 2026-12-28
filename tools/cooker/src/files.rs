@@ -7,7 +7,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use crate::format::{AssetKind, ContainerHeader, Cooked, MANIFEST_SCHEMA_VERSION};
+use crate::format::{AssetKind, ContainerHeader, Cooked, MANIFEST_SCHEMA_VERSION, SCHEMA_VERSION};
 use plana_asset::manifest::check_asset_key;
 use plana_asset::source_files::SIDECAR_SUFFIX;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -320,6 +320,8 @@ pub fn find_cooked_path_made_from(
         .read_exact(&mut header)
         .ok()?;
     let header: ContainerHeader = bytemuck::pod_read_unaligned(&header);
-    (header.kind == kind as u8 && header.source_hash == [source_hash.high, source_hash.low])
-        .then_some(cooked_path)
+    let is_same = header.schema_version == SCHEMA_VERSION
+        && header.kind == kind as u8
+        && header.source_hash == [source_hash.high, source_hash.low];
+    is_same.then_some(cooked_path)
 }

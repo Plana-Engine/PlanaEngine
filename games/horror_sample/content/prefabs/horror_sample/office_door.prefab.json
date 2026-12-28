@@ -27,7 +27,6 @@
             },
             {
               "Action": "close",
-              "Availability": "Hidden",
               "Prompt": "prompt.close_door"
             }
           ]

@@ -1,7 +1,7 @@
 //! The foam of a settled river and the mesh it is drawn with.
 
-use crate::format::{ExtraVertex, StaticVertex, WaterFlowCell, vertex_flag};
-use crate::mesh::RawMesh;
+use crate::format::{ExtraVertex, WaterFlowCell, vertex_flag};
+use crate::mesh::{RawMesh, RawVertex};
 use plana_asset::water_flow::WaterFlowMap;
 use plana_core::math::{Vec2, Vec3, safe_normalize};
 
@@ -271,11 +271,11 @@ pub fn make_water_surface_mesh(map: &WaterFlowMap) -> RawMesh {
                 corner.height_m,
                 map.header.min_z_m + z as f32 * map.header.cell_size_m,
             ];
-            mesh.vertices.push(StaticVertex {
+            mesh.vertices.push(RawVertex {
                 position,
                 normal: [0.0; 3],
                 uv0: [position[0], position[2]],
-                ..StaticVertex::default()
+                ..RawVertex::default()
             });
             let foam = (corner.foam.clamp(0.0, 1.0) * 255.0).round() as u32;
             mesh.extra_vertices.push(ExtraVertex {

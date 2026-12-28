@@ -3,7 +3,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use plana_asset::animation::AnimationClip;
-use plana_asset::format::StaticVertex;
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
 use plana_asset::skeleton::Skeleton;
@@ -15,7 +14,7 @@ use plana_cooker::audio::{
 use plana_cooker::glb_writer::GlbWriter;
 use plana_cooker::gltf_cook::GltfCookSummary;
 use plana_cooker::material::cook_material_data;
-use plana_cooker::mesh::{RawMesh, Submesh, cook_mesh_data};
+use plana_cooker::mesh::{RawMesh, RawVertex, Submesh, cook_mesh_data};
 use plana_cooker::skeleton::cook_skeleton_data;
 use plana_cooker::texture::{
     DecodedImage, Pixels, TextureSemantic, cook_decoded_texture, cook_image_file, decode_image,
@@ -24,7 +23,7 @@ use plana_cooker::vmd::{VmdCookOptions, cook_vmd_file};
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json_object;
 use plana_core::logging::{self, Level};
-use plana_core::math::Mat4;
+use plana_core::math::{Mat4, Vec3};
 use plana_core::uuid::Uuid;
 
 use crate::{ContentFolder, assert_fails};
@@ -396,8 +395,10 @@ fn a_mesh_without_uvs_still_gets_unit_tangents_along_its_surface() {
     let mesh = folder.load::<Mesh>("engine://models/triangle/mesh_0");
     assert_eq!(mesh.vertices.len(), 3);
     for vertex in &mesh.vertices {
-        assert_eq!(vertex.normal, [0.0, 0.0, -1.0]);
-        assert_eq!(vertex.tangent, [-1.0, 0.0, 0.0, 1.0]);
+        assert!(vertex.normal.direction().dot(Vec3::NEG_Z) > 0.99999);
+        let [x, y, z, side] = vertex.tangent.direction_and_side();
+        assert!(Vec3::new(x, y, z).dot(Vec3::NEG_X) > 0.99999);
+        assert_eq!(side, 1.0);
     }
 }
 
@@ -448,7 +449,7 @@ fn empty_or_broken_data_is_refused() {
     let empty_mesh = cook_mesh_data(&RawMesh::default(), source);
     assert_fails_as(empty_mesh, InvalidData, "empty vertices");
     let mesh = |last_index, index_count| RawMesh {
-        vertices: vec![StaticVertex::default(); 3],
+        vertices: vec![RawVertex::default(); 3],
         indices: vec![0, 1, last_index],
         submeshes: vec![Submesh {
             index_count,

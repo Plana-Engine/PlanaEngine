@@ -15,6 +15,7 @@ use plana_world::components::GlobalTransform;
 use plana_world::query::Query;
 use plana_world::world::params::Res;
 
+use crate::extractor::HistoryUse;
 use crate::frame::{Frame, Shown, each_visible, placement_of};
 use crate::meshes::ObjectMaker;
 
@@ -30,11 +31,29 @@ pub(crate) struct Water<'w> {
 }
 
 impl Water<'_> {
-    pub fn extract_contacts(&self, scene: &mut RenderScene) {
-        let Some(contacts) = &self.contacts else {
+    /// The steps that no picture of the game had yet. `drawn_tick` is the last step of those pictures.
+    pub fn extract_contacts(
+        &self,
+        history: HistoryUse,
+        drawn_tick: &mut u64,
+        scene: &mut RenderScene,
+    ) {
+        let steps = self
+            .contacts
+            .as_ref()
+            .map(|contacts| &contacts.recent_steps);
+        let Some((steps, last)) = steps.and_then(|steps| Some((steps, steps.back()?.tick))) else {
             return;
         };
-        let steps = contacts.recent_steps.iter().map(|step| WaterStep {
+        if last < *drawn_tick {
+            // Another scene, or an earlier moment of this one.
+            *drawn_tick = 0;
+        }
+        let first_new = steps.partition_point(|step| step.tick <= *drawn_tick);
+        if history == HistoryUse::Record {
+            *drawn_tick = last;
+        }
+        let steps = steps.range(first_new..).map(|step| WaterStep {
             tick: step.tick,
             delta_sec: step.delta_sec,
             contacts: step

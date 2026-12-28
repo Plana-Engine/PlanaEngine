@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::format::{MaterialRecord, TextureSlot};
 use crate::texture::TextureSemantic;
+use plana_asset::cloth_folds::Fabric;
 use plana_asset::humanoid::BoneId;
 use plana_asset::material_rule::{apply_material_rule, is_material_rule_field};
 use plana_core::error::{Result, ResultContext};
@@ -53,6 +54,8 @@ pub struct MaterialRule {
     /// Image files beside the model, only for the slots of `SIDECAR_TEXTURES`.
     pub texture_files: BTreeMap<TextureSlot, String>,
     pub look_fields: Json,
+    /// Gives the garment folds that follow the pose.
+    pub fabric: Option<Fabric>,
 }
 
 impl MaterialRule {
@@ -108,6 +111,7 @@ fn read_rule(rule: &JsonObjectReader) -> Result<MaterialRule> {
         pattern,
         texture_files,
         look_fields,
+        fabric: rule.get("Fabric")?,
     })
 }
 

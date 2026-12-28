@@ -1,10 +1,11 @@
 use std::f32::consts::PI;
 
-use plana_asset::format::{SkinnedVertex, StaticVertex};
+use plana_asset::format::SkinnedVertex;
 use plana_asset::humanoid::{Avatar, BoneId};
 use plana_asset::skeleton::{Joint, Skeleton};
 use plana_asset::spring_bones::{Spring, SpringJoint};
 use plana_cooker::body_shapes::{BodyPoint, append_body_points, measure_body_shapes};
+use plana_cooker::mesh::RawVertex;
 use plana_core::math::{Mat4, Vec3};
 
 use crate::assert_near;
@@ -122,9 +123,9 @@ fn a_thigh_that_is_skinned_to_a_helper_joint_under_the_hips_is_found() {
 #[test]
 fn a_vertex_around_which_the_alpha_cutout_leaves_nothing_is_not_measured() {
     let corners = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
-    let vertices = corners.map(|[x, y]| StaticVertex {
+    let vertices = corners.map(|[x, y]| RawVertex {
         position: [x, y, 0.0],
-        ..StaticVertex::default()
+        ..RawVertex::default()
     });
     let skin = [SkinnedVertex::default(); 4];
     let mut points = Vec::new();

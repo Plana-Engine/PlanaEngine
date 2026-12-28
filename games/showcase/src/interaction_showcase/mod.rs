@@ -7,7 +7,11 @@ pub mod sliding_parts;
 
 use plana_gameplay::game::{GameSystems, GameTypes};
 
+/// Of what does something of its own when it is used: speakers and the buttons of the stage.
+pub const PRESS: &str = "press";
+
 pub fn register_types(types: &mut GameTypes) {
+    types.interaction_action(PRESS);
     keys::register_types(types);
     doors::register_types(types);
     sliding_parts::register_types(types);

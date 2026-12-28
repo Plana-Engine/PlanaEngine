@@ -5,6 +5,7 @@ pub mod audio;
 pub mod axes;
 pub mod body_shapes;
 pub mod capsule_fit;
+pub mod cloth_folds;
 pub mod compression_cache;
 pub mod content;
 pub mod face_landmarks;
@@ -42,6 +43,7 @@ pub mod vrm;
 pub mod water_flow;
 pub mod water_simulation;
 pub mod water_surface;
+pub mod wrinkle_mesh;
 
 pub use plana_asset::{format, humanoid, material_rule};
 pub use plana_core::srgb;

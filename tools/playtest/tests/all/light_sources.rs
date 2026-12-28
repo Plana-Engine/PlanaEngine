@@ -3,13 +3,15 @@
 use std::f32::consts::PI;
 
 use plana_asset::format::{
-    LodSlice, MaterialRecord, MeshEmission, MeshHeader, StaticVertex, SubmeshRecord,
+    LodSlice, MaterialRecord, MeshEmission, MeshHeader, OctahedralNormal, StaticVertex,
+    SubmeshRecord,
 };
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::math::Vec3;
 use plana_playtest::drawn::DrawnScene;
 use plana_world::components::{PointLight, RectLight};
 use tempfile::TempDir;
@@ -29,7 +31,7 @@ fn square_lumens() -> f64 {
 fn glowing_square() -> (Mesh, Material) {
     let corner = |[x, y]: [f32; 2]| StaticVertex {
         position: [x, y, 0.0],
-        normal: [0.0, 0.0, 1.0],
+        normal: OctahedralNormal::new(Vec3::Z),
         ..StaticVertex::default()
     };
     let bounding_sphere = [0.0, 0.0, 0.0, 0.71];

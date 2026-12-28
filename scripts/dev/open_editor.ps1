@@ -132,10 +132,18 @@ function Confirm-PreviousBuild {
     return [Console]::ReadKey($true).Key -eq [ConsoleKey]::Y
 }
 
+# The installer of NASM does not add its folder to PATH; the build of the video decoder reads $env:NASM as well.
+function Find-Nasm {
+    if (Get-Command nasm -ErrorAction SilentlyContinue) { return }
+    $Installed = "$env:ProgramFiles\NASM\nasm.exe", "$env:LOCALAPPDATA\bin\NASM\nasm.exe" | Where-Object { Test-Path $_ }
+    if ($Installed) { $env:NASM = @($Installed)[0] }
+}
+
 # cargo finds out what changed and builds only that.
 function Invoke-Build {
     Write-Host "[빌드] 바뀐 코드를 빌드합니다..." -ForegroundColor Yellow
     Unlock-BuiltFiles
+    Find-Nasm
     Push-Location $RepoRoot
     try { & cargo build | Out-Host } finally { Pop-Location }
     if ($LASTEXITCODE -eq 0) { return $true }

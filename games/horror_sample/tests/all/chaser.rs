@@ -329,7 +329,6 @@ fn a_key_taken_with_the_chaser_at_hand_does_not_load_into_the_same_catch() {
             interactor: entities.make_ref(character),
             target: entities.make_ref(key),
             action: Some(StringId::new("take")),
-            ..InteractRequest::default()
         };
         hotel.world.send_request(request);
         hotel.ticks(1);

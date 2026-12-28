@@ -33,6 +33,9 @@ pub fn cook_material_data(material: &Material, source_hash: Uuid) -> Result<Cook
     if let Some(shader) = &material.custom_shader {
         meta.set("CustomShaderPath", shader);
     }
+    if let Some(folds) = &material.cloth_folds {
+        meta.set("ClothFoldsPath", folds);
+    }
     let meta = meta.to_compact_text();
     let chunks = [
         Chunk::new(chunk::MATERIAL_HEADER, bytemuck::bytes_of(&material.record)),

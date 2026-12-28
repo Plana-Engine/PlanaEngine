@@ -167,6 +167,7 @@ fn write_third_party_notices(to: &Path, mut notices: Vec<ThirdPartyNotice>) -> R
     write_file_atomic(to, &text)
 }
 
+#[expect(clippy::too_many_lines)]
 pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> {
     let (build, out) = (options.build, options.output);
     if out.exists() && !is_empty(out).unwrap_or(false) {

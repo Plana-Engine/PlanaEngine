@@ -348,7 +348,7 @@ impl BlockRowEncoder<'_> {
 const BLOCK_TEXELS: usize = 4;
 const BLOCK_BYTES: usize = 16;
 
-fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Vec<u8> {
+pub(crate) fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Vec<u8> {
     let blocks_per_row = (size.width as usize).div_ceil(BLOCK_TEXELS);
     let row_count = (size.height as usize).div_ceil(BLOCK_TEXELS);
     let mut blocks = vec![[0; BLOCK_BYTES]; blocks_per_row * row_count];
