@@ -639,6 +639,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 빌드·테스트·포맷은 [AGENTS.md](../AGENTS.md) 2절에 있습니다.
 옵션과 예시는 각 스크립트의 머리 주석과 `--help`(`plana`, `plana_cooker`)가 원본입니다.
 `.ps1`은 `powershell -ExecutionPolicy Bypass -File`로, `.py`는 `python`으로 실행합니다.
+Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 있어야 합니다(`run_plana.bat`은 스스로 찾음).
 
 | 하려는 일 | 명령 |
 | --- | --- |
