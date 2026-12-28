@@ -2,7 +2,7 @@
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
 레벨 하나가 씬 하나이고, 런처나 에디터에서 고른 레벨이 바로 열립니다.
-지금 있는 레벨은 상호작용, AI, 연출, 소리, 짧은 탈출 게임, UI, 재질, 날씨, 연기, 폭발, 모닥불, 마법, 물, 카툰 렌더링이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
+지금 있는 레벨은 상호작용, AI, 연출, 소리, 짧은 탈출 게임, 겨울 습지, UI, 재질, 날씨, 연기, 폭발, 모닥불, 마법, 물, 카툰 렌더링이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
 장르 예제(`first_person_sample`, `third_person_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
 `run_plana.bat showcase`은 빌드하고 Editor로 열고, `cargo build` 뒤에 `target\debug\plana --game showcase`를 실행하면 바로 플레이합니다.
 
@@ -26,7 +26,7 @@
 
 ## 걸어 다니는 레벨
 
-상호작용, AI, 연출, 소리 레벨은 방 하나씩이고, 탈출 레벨은 그 기능을 모두 섞은 짧은 게임입니다.
+상호작용, AI, 연출, 소리 레벨은 방 하나씩이고, 탈출 레벨은 그 기능을 모두 섞은 짧은 게임이며, 습지는 3인칭으로 걷는 야외입니다.
 왼쪽 위에 할 일이 나오고, 하고 나면 노랗게 바뀝니다.
 
 | 입력 | 동작 |
@@ -42,6 +42,7 @@
 | `ai` | 순찰하고, 보고, 듣고, 쫓고, 길이 막히면 돌아가는 적; 머리 위에 지금 생각이 나옵니다 | `ai_showcase/` |
 | `sequence` | 무대 위의 컷신, 스크린의 영상 | `sequence_showcase/` |
 | `sound` | 방마다 다른 잔향, 소리의 방향과 거리 | `sound_showcase/` |
+| `marsh` | 눈과 진흙에 남는 자국, 몸에 밀리는 갈대, 땅에 따라 바뀌는 발소리, 눈이 오고 녹는 날씨 | `marsh_showcase/` |
 | `escape` | 열쇠, 문, 체크포인트, 잡힌 뒤 다시 하기, 다음 씬으로 나가기 | `escape_showcase/` |
 
 - 문은 `Door`이고 `RequiredKey`를 적으면 그 열쇠가 있어야 열립니다.
@@ -50,6 +51,9 @@
 - 적의 판단은 `content/behaviors/chaser.behavior.json`에 있고, 빠르기와 시야는 `chaser_controller.prefab.json`의 값입니다.
 - 소리 레벨의 방은 `ReverbZone`의 값만 서로 다릅니다.
 - 열쇠를 집을 때마다 `Checkpoint`가 저장되고, 잡히면 그 자리에서 다시 시작합니다.
+- 습지의 자국과 갈대에는 레벨 코드가 없습니다: `weather.prefab.json`의 `SnowDepthM`, `ground.prefab.json`의 `MudDepthM`, 갈대의 `GroundCover`가 전부입니다.
+  날씨는 갬, 눈, 해빙을 돌며, 눈이 오면 발자국이 메워지고 녹으면 진흙 자국에 물이 고입니다.
+  지형, 갈대, 마른 풀은 `python scripts/content/generate_marsh.py`로 다시 만듭니다.
 - 추적자, 문, 열쇠, 메모처럼 여러 레벨이 쓰는 코드는 그 기능을 보여 주는 레벨의 폴더에 있습니다.
 
 ## Material Showcase

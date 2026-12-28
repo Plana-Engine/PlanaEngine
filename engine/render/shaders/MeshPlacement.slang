@@ -77,13 +77,15 @@ float WavePhase(float2 Waves, float2 WrappedXzM) {
     return dot(Waves, WrappedXzM) * (2.0 * Pi / float(WorldPatternPeriodM));
 }
 
-float2 LoadPlantLean(int2 Cell, bool IsBefore) {
+// Now and in the last frame.
+float4 LoadPlantLean(int2 Cell) {
     const GpuPlantLean Lean = Scene.PlantLeans[uint(Cell.y) * PlantLeanCells + uint(Cell.x)];
-    return IsBefore ? Lean.Before : Lean.Now;
+    return float4(Lean.Now, Lean.Before);
 }
 
-// How far bodies that go through the plants push one with this root aside, from 0 upright to 1 on the ground.
-float2 LeanFromBodies(GpuSceneGlobals Globals, float3 CameraRelativeRoot, bool IsBefore) {
+// How far bodies that go through the plants pushed one with this root aside so long ago, from 0 upright to 1 on the
+// ground.
+float2 LeanFromBodies(GpuSceneGlobals Globals, float3 CameraRelativeRoot, bool IsBefore, float DelaySec) {
     if (Globals.HasPlantLean == 0u) {
         return float2(0.0, 0.0);
     }
@@ -93,19 +95,28 @@ float2 LeanFromBodies(GpuSceneGlobals Globals, float3 CameraRelativeRoot, bool I
         return float2(0.0, 0.0);
     }
     const float2 F = At - float2(Cell);
-    return lerp(
-        lerp(LoadPlantLean(Cell, IsBefore), LoadPlantLean(Cell + int2(1, 0), IsBefore), F.x),
-        lerp(LoadPlantLean(Cell + int2(0, 1), IsBefore), LoadPlantLean(Cell + int2(1, 1), IsBefore), F.x), F.y);
+    const float4 Lean = lerp(lerp(LoadPlantLean(Cell), LoadPlantLean(Cell + int2(1, 0)), F.x),
+                             lerp(LoadPlantLean(Cell + int2(0, 1)), LoadPlantLean(Cell + int2(1, 1)), F.x), F.y);
+    const float FrameSec = max(Globals.WindSec.x - Globals.WindSec.y, 0.0);
+    const float2 PerSec = FrameSec > 0.0 ? (Lean.xy - Lean.zw) / max(FrameSec, 0.004) : float2(0.0, 0.0);
+    const float2 Late = (IsBefore ? Lean.zw : Lean.xy) - PerSec * DelaySec;
+    return Late / max(length(Late), 1.0);
 }
 
-// How the wind and the bodies around it take hold of one plant.
+// How the wind and the bodies around it take hold of one plant, at a height above its root.
 public struct WindHold {
     float2 Push;
     float2 Lean;
     float LeafPhase;
 };
 
-public WindHold HoldPlantInWind(GpuSceneGlobals Globals, WindMoment Wind, float3 CameraRelativeRoot) {
+public WindHold HoldPlantInWind(GpuSceneGlobals Globals, WindMoment Wind, float3 CameraRelativeRoot, float HeightM) {
+    // What is high up, such as a heavy ear, follows its stalk late.
+    static const float DelaySecPerM = 0.09;
+    static const float LongestDelaySec = 0.4;
+    const float DelaySec = clamp(HeightM * DelaySecPerM, 0.0, LongestDelaySec);
+    Wind.TimeSec -= DelaySec;
+    Wind.TravelM -= Wind.VelocityMps * DelaySec;
     const float2 RootXz = CameraRelativeRoot.xz + Globals.PatternOriginAndTime.xz;
     float Gust = 0.0;
     [unroll]
@@ -116,7 +127,7 @@ public WindHold HoldPlantInWind(GpuSceneGlobals Globals, WindMoment Wind, float3
     const float Sway = SwayShare * sin(2.0 * Pi * SwayHz * Wind.TimeSec + PlantPhase);
     WindHold Hold;
     Hold.Push = Wind.VelocityMps / ReferenceWindMps * max(1.0 + Wind.Gustiness * Gust + Sway, 0.0);
-    Hold.Lean = LeanFromBodies(Globals, CameraRelativeRoot, Wind.IsBefore);
+    Hold.Lean = LeanFromBodies(Globals, CameraRelativeRoot, Wind.IsBefore, DelaySec);
     Hold.LeafPhase = 2.0 * Pi * FlutterHz * Wind.TimeSec + PlantPhase;
     return Hold;
 }

@@ -1,0 +1,168 @@
+{
+  "SchemaVersion": 1,
+  "Emitters": [
+    {
+      "Name": "lumps",
+      "MaxParticles": 9,
+      "Init": [
+        {
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [
+              0.3,
+              0.5
+            ]
+          }
+        },
+        {
+          "Type": "SpawnSphere",
+          "RadiusM": 0.05
+        },
+        {
+          "Type": "ConeVelocity",
+          "HalfAngleDeg": 60,
+          "SpeedMps": {
+            "Random": [
+              0.6,
+              1.6
+            ]
+          }
+        },
+        {
+          "Type": "Size",
+          "M": {
+            "Random": [
+              0.005,
+              0.014
+            ]
+          }
+        },
+        {
+          "Type": "Rotation",
+          "AngleDeg": {
+            "Random": [
+              0,
+              360
+            ]
+          },
+          "SpeedDegPerSec": {
+            "Random": [
+              -120,
+              120
+            ]
+          }
+        },
+        {
+          "Type": "Color",
+          "Color": [
+            0.075,
+            0.055,
+            0.038,
+            1
+          ]
+        }
+      ],
+      "Render": {
+        "Type": "Sprite",
+        "Lighting": "Lit",
+        "Texture": "engine://particles/textures/debris_chunk.png"
+      },
+      "Spawn": {
+        "BurstCount": 9
+      },
+      "Update": [
+        {
+          "Type": "Acceleration",
+          "Mps2": [
+            0,
+            -9.81,
+            0
+          ]
+        },
+        {
+          "Type": "DepthCollision",
+          "Bounce": 0.05,
+          "Friction": 0.8,
+          "LifetimeLoss": 0.6,
+          "SurfaceThicknessM": 0.3
+        }
+      ]
+    },
+    {
+      "Name": "drops",
+      "MaxParticles": 22,
+      "Init": [
+        {
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [
+              0.25,
+              0.5
+            ]
+          }
+        },
+        {
+          "Type": "SpawnSphere",
+          "RadiusM": 0.06
+        },
+        {
+          "Type": "ConeVelocity",
+          "HalfAngleDeg": 65,
+          "SpeedMps": {
+            "Random": [
+              0.7,
+              2.0
+            ]
+          }
+        },
+        {
+          "Type": "Size",
+          "M": {
+            "Random": [
+              0.002,
+              0.006
+            ]
+          }
+        },
+        {
+          "Type": "Color",
+          "Color": [
+            0.11,
+            0.085,
+            0.06,
+            0.85
+          ]
+        }
+      ],
+      "Render": {
+        "Type": "Sprite",
+        "Lighting": "Lit",
+        "VelocityStretchSec": 0.012
+      },
+      "Spawn": {
+        "BurstCount": 22
+      },
+      "Update": [
+        {
+          "Type": "Acceleration",
+          "Mps2": [
+            0,
+            -9.81,
+            0
+          ]
+        },
+        {
+          "Type": "Drag",
+          "PerSec": 0.6
+        },
+        {
+          "Type": "DepthCollision",
+          "Bounce": 0.05,
+          "Friction": 0.8,
+          "LifetimeLoss": 0.6,
+          "SurfaceThicknessM": 0.3
+        }
+      ]
+    }
+  ]
+}

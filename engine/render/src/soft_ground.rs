@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use plana_asset::terrain::Terrain;
-use plana_core::math::{FloatExt, Vec2, Vec3, WorldPosition};
+use plana_core::math::{FloatExt, Vec2, Vec3, Vec4, WorldPosition};
 
 use crate::gpu_types::{GpuPlantLean, GpuSceneGlobals, PLANT_LEAN_CELL_M, PLANT_LEAN_CELLS};
 use crate::scene::Placement;
@@ -55,6 +55,8 @@ pub struct PlantPush {
 #[derive(Clone, Debug)]
 pub struct SnowGround {
     pub terrain: Arc<Terrain>,
+    /// 1 for each layer of mud, where snow melts.
+    pub mud_layers: Vec4,
     pub placement: Placement,
 }
 
@@ -151,4 +153,13 @@ impl PlantLeans {
         globals.has_plant_lean = 1;
         globals.plant_lean_corner = self.corner.to_array();
     }
+}
+
+/// Snow and mud on somebody's feet and legs, each from 0 to 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Coating {
+    pub snow: f32,
+    pub mud: f32,
+    /// How far up from the object's place they reach.
+    pub height_m: f32,
 }

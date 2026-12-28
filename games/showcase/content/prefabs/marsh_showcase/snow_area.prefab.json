@@ -1,0 +1,17 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "snow_area",
+  "Entities": [
+    {
+      "Name": "SnowArea",
+      "Components": {
+        "Transform": {},
+        "GoalArea": {
+          "Goal": "walk_in_snow",
+          "HalfExtentsM": [4, 2, 4]
+        }
+      }
+    }
+  ]
+}

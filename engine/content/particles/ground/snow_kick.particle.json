@@ -1,0 +1,291 @@
+{
+  "SchemaVersion": 1,
+  "Emitters": [
+    {
+      "Name": "clumps",
+      "MaxParticles": 14,
+      "Init": [
+        {
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [
+              0.35,
+              0.6
+            ]
+          }
+        },
+        {
+          "Type": "SpawnSphere",
+          "RadiusM": 0.06
+        },
+        {
+          "Type": "ConeVelocity",
+          "HalfAngleDeg": 55,
+          "SpeedMps": {
+            "Random": [
+              0.6,
+              1.7
+            ]
+          }
+        },
+        {
+          "Type": "Size",
+          "M": {
+            "Random": [
+              0.006,
+              0.02
+            ]
+          }
+        },
+        {
+          "Type": "Rotation",
+          "AngleDeg": {
+            "Random": [
+              0,
+              360
+            ]
+          },
+          "SpeedDegPerSec": {
+            "Random": [
+              -120,
+              120
+            ]
+          }
+        },
+        {
+          "Type": "Color",
+          "Color": [
+            0.86,
+            0.89,
+            0.94,
+            1
+          ]
+        }
+      ],
+      "Render": {
+        "Type": "Sprite",
+        "Lighting": "Lit",
+        "Texture": "engine://particles/textures/debris_chunk.png"
+      },
+      "Spawn": {
+        "BurstCount": 14
+      },
+      "Update": [
+        {
+          "Type": "Acceleration",
+          "Mps2": [
+            0,
+            -9.81,
+            0
+          ]
+        },
+        {
+          "Type": "DepthCollision",
+          "Bounce": 0.05,
+          "Friction": 0.8,
+          "LifetimeLoss": 0.6,
+          "SurfaceThicknessM": 0.3
+        }
+      ]
+    },
+    {
+      "Name": "grains",
+      "MaxParticles": 34,
+      "Init": [
+        {
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [
+              0.3,
+              0.65
+            ]
+          }
+        },
+        {
+          "Type": "SpawnSphere",
+          "RadiusM": 0.07
+        },
+        {
+          "Type": "ConeVelocity",
+          "HalfAngleDeg": 60,
+          "SpeedMps": {
+            "Random": [
+              0.5,
+              1.9
+            ]
+          }
+        },
+        {
+          "Type": "Size",
+          "M": {
+            "Random": [
+              0.002,
+              0.006
+            ]
+          }
+        },
+        {
+          "Type": "Color",
+          "Color": [
+            0.88,
+            0.91,
+            0.96,
+            0.9
+          ]
+        }
+      ],
+      "Render": {
+        "Type": "Sprite",
+        "Lighting": "Lit"
+      },
+      "Spawn": {
+        "BurstCount": 34
+      },
+      "Update": [
+        {
+          "Type": "Acceleration",
+          "Mps2": [
+            0,
+            -9.81,
+            0
+          ]
+        },
+        {
+          "Type": "Drag",
+          "PerSec": 1.5
+        },
+        {
+          "Type": "DepthCollision",
+          "Bounce": 0.05,
+          "Friction": 0.8,
+          "LifetimeLoss": 0.6,
+          "SurfaceThicknessM": 0.3
+        }
+      ]
+    },
+    {
+      "Name": "powder",
+      "MaxParticles": 5,
+      "Init": [
+        {
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [
+              0.5,
+              0.9
+            ]
+          }
+        },
+        {
+          "Type": "SpawnSphere",
+          "RadiusM": 0.07
+        },
+        {
+          "Type": "ConeVelocity",
+          "HalfAngleDeg": 70,
+          "SpeedMps": {
+            "Random": [
+              0.15,
+              0.5
+            ]
+          }
+        },
+        {
+          "Type": "Size",
+          "M": {
+            "Random": [
+              0.12,
+              0.22
+            ]
+          }
+        },
+        {
+          "Type": "Rotation",
+          "AngleDeg": {
+            "Random": [
+              0,
+              360
+            ]
+          },
+          "SpeedDegPerSec": {
+            "Random": [
+              -120,
+              120
+            ]
+          }
+        },
+        {
+          "Type": "Color",
+          "Color": [
+            0.88,
+            0.91,
+            0.96,
+            0.16
+          ]
+        }
+      ],
+      "Render": {
+        "Type": "Sprite",
+        "Lighting": "Lit",
+        "Texture": "engine://particles/textures/soft_circle.png"
+      },
+      "Spawn": {
+        "BurstCount": 5
+      },
+      "Update": [
+        {
+          "Type": "Acceleration",
+          "Mps2": [
+            0,
+            -0.5,
+            0
+          ]
+        },
+        {
+          "Type": "Drag",
+          "PerSec": 2.5
+        },
+        {
+          "Type": "SizeOverLife",
+          "Scale": {
+            "OverLife": [
+              [
+                0,
+                0.6
+              ],
+              [
+                1,
+                1.8
+              ]
+            ]
+          }
+        },
+        {
+          "Type": "ColorOverLife",
+          "Color": {
+            "Gradient": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

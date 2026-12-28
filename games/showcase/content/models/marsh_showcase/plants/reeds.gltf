@@ -1,0 +1,234 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "generate_marsh.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0,
+        1
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0,
+      "name": "reeds_a"
+    },
+    {
+      "mesh": 1,
+      "name": "reeds_b"
+    }
+  ],
+  "meshes": [
+    {
+      "name": "reeds_a",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 0
+        }
+      ]
+    },
+    {
+      "name": "reeds_b",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 4,
+            "NORMAL": 5,
+            "TEXCOORD_0": 6
+          },
+          "indices": 7,
+          "material": 0
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "reeds",
+      "normalTexture": {
+        "index": 1
+      },
+      "occlusionTexture": {
+        "index": 0
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 2
+        },
+        "metallicRoughnessTexture": {
+          "index": 0
+        }
+      },
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.4,
+      "doubleSided": true
+    }
+  ],
+  "images": [
+    {
+      "uri": "plants_orm.png"
+    },
+    {
+      "uri": "plants_normal.jpg"
+    },
+    {
+      "uri": "plants_color.png"
+    }
+  ],
+  "samplers": [
+    {
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "textures": [
+    {
+      "source": 0,
+      "sampler": 0
+    },
+    {
+      "source": 1,
+      "sampler": 0
+    },
+    {
+      "source": 2,
+      "sampler": 0
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 602,
+      "type": "VEC3",
+      "min": [
+        -0.40317949652671814,
+        -0.03999999910593033,
+        -0.37286585569381714
+      ],
+      "max": [
+        0.39721089601516724,
+        1.8576550483703613,
+        0.3830474615097046
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 602,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 602,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5125,
+      "count": 1500,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 4,
+      "componentType": 5126,
+      "count": 432,
+      "type": "VEC3",
+      "min": [
+        -0.327930748462677,
+        -0.03999999910593033,
+        -0.45126330852508545
+      ],
+      "max": [
+        0.39945852756500244,
+        1.7027230262756348,
+        0.5217859148979187
+      ]
+    },
+    {
+      "bufferView": 5,
+      "componentType": 5126,
+      "count": 432,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 6,
+      "componentType": 5126,
+      "count": 432,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 7,
+      "componentType": 5125,
+      "count": 1080,
+      "type": "SCALAR"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 7224,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 7224,
+      "byteLength": 7224,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 14448,
+      "byteLength": 4816,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 19264,
+      "byteLength": 6000,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 25264,
+      "byteLength": 5184,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 30448,
+      "byteLength": 5184,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 35632,
+      "byteLength": 3456,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 39088,
+      "byteLength": 4320,
+      "target": 34963
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 43408,
+      "uri": "reeds.bin"
+    }
+  ]
+}

@@ -352,6 +352,8 @@ struct GpuInstanceData {
     // Fades folds out that are too far away to be seen.
     f32 ClothFoldStrength = 1.0f;
     u32 Fabric = 0;
+    // Snow and mud on the feet and legs, from 0 to 1, and how far up from the origin of the model they reach.
+    Vec3 Coating = {0.0f, 0.0f, 0.0f};
 };
 
 struct GpuClouds {

@@ -113,6 +113,7 @@ fn terrain_layers_keep_their_order_and_get_tile_sizes_that_repeat_evenly() {
     let layer = |path: &'static str, tile_size_m| TerrainLayer {
         material_asset_path: MaterialPath::new(path),
         tile_size_m,
+        mud_depth_m: 0.0,
     };
     let layers = [
         layer("game://materials/grass", 3.0),

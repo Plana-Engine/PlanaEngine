@@ -1,0 +1,18 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "level",
+  "Entities": [
+    {
+      "Name": "Level",
+      "Components": {
+        "Transform": {},
+        "PlayLevel": {
+          "Name": "marsh",
+          "Character": "game://prefabs/marsh_showcase/character.prefab.json",
+          "Goals": ["walk_in_snow", "walk_in_mud", "walk_in_reeds"]
+        }
+      }
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 // Up to four ground materials mixed over a terrain. The engine makes its material: custom_texture holds how much of
-// each layer lies where, custom_params the size of one repeat of each layer in meters.
+// each layer lies where, custom_params the size of one repeat of each layer in meters, ShaderParams 1 for layers of mud,
+// where snow melts.
 //
 // The layers lie in world space, from above on flat ground and from the side on slopes. The alpha of a layer's base
 // color is its height, 0 low to 1 high: where two layers meet, the higher parts of one stick out of the other.
@@ -188,6 +189,7 @@ public struct CustomSurface : ISurfaceMaterial {
         Out.Roughness = Mixed.Roughness;
         Out.Ao = Mixed.Ao;
         Out.DielectricF0 = Mixed.DielectricF0;
+        Out.SnowHold = 1.0 - saturate(dot(Shares / dot(Shares, float4(1.0, 1.0, 1.0, 1.0)), Input.ShaderParams));
         return Out;
     }
 };

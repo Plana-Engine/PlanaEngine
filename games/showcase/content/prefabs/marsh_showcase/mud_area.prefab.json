@@ -1,0 +1,17 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "mud_area",
+  "Entities": [
+    {
+      "Name": "MudArea",
+      "Components": {
+        "Transform": {},
+        "GoalArea": {
+          "Goal": "walk_in_mud",
+          "HalfExtentsM": [2.2, 2, 2.2]
+        }
+      }
+    }
+  ]
+}

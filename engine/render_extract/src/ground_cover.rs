@@ -72,6 +72,40 @@ fn random_stance(random: &mut RandomStream, max_tilt: Degrees) -> Quat {
     Quat::from_axis_angle(tilt_axis, tilt_rad) * Quat::from_axis_angle(Vec3::Y, yaw_rad)
 }
 
+/// What the copies of a group have in common.
+struct Clump {
+    /// From a copy, on the XZ plane.
+    to_middle: Vec2,
+    scale: f32,
+    lean: Quat,
+}
+
+impl Clump {
+    const MOST_SCALE: f32 = 1.1;
+
+    /// The one whose middle is closest, of one in each square of a grid.
+    fn around(place: Vec2, size_m: f32, seed: u32) -> Self {
+        const LEAST_SCALE: f32 = 0.7;
+        const MAX_LEAN: Degrees = Degrees(9.0);
+        let cell = (place / size_m).floor();
+        let neighbors = (-1..=1).flat_map(|z| (-1..=1).map(move |x| Vec2::new(x as f32, z as f32)));
+        let clumps = neighbors.map(|step| {
+            let cell = cell + step;
+            let key = |axis: f32| (axis as i64).cast_unsigned();
+            let mut random = RandomStream::from_keys(&[u64::from(seed), key(cell.x), key(cell.y), 1]);
+            let middle = (cell + Vec2::new(random.next_f32(), random.next_f32())) * size_m;
+            (middle - place, random)
+        });
+        let closest = clumps.min_by(|a, b| a.0.length_squared().total_cmp(&b.0.length_squared()));
+        let (to_middle, mut random) = closest.expect("a grid has neighbors");
+        Self {
+            to_middle,
+            scale: random.next_f32_in(LEAST_SCALE, Self::MOST_SCALE),
+            lean: random_stance(&mut random, MAX_LEAN),
+        }
+    }
+}
+
 impl GroundUnderCover<'_> {
     /// Moves a copy from the XZ plane onto the terrain; none where nothing grows. Beside the terrain it stays.
     /// `grows_below` is a random number from 0 to 1.
@@ -126,12 +160,21 @@ fn fill_patch(
         let in_patch = (evenly_spread_point(index, start) + shift * jitter)
             .max(Vec2::ZERO)
             .min(Vec2::splat(1.0));
-        let place = corner + in_patch * grid.patch_size_m;
+        let mut place = corner + in_patch * grid.patch_size_m;
+        let mut scale = random.next_f32_in(cover.min_scale, cover.max_scale);
+        let mut rotation = random_stance(&mut random, cover.max_tilt_deg);
+        if let Some(size_m) = cover.clump_size_m {
+            const PULLED_SHARE: f32 = 0.28;
+            let clump = Clump::around(place, size_m, cover.seed);
+            place += clump.to_middle * PULLED_SHARE;
+            scale *= clump.scale;
+            rotation = clump.lean * rotation;
+        }
         let rank = (index as f32 + 0.5) / count as f32;
         let copy = MeshCopy {
             position: Vec3::new(place.x, 0.0, place.y),
-            scale: random.next_f32_in(cover.min_scale, cover.max_scale),
-            rotation: random_stance(&mut random, cover.max_tilt_deg),
+            scale,
+            rotation,
             visible_distance_m: view_distance_m.lerp(full_density_distance_m, rank),
         };
         let grows_below = random.next_f32();
@@ -153,7 +196,7 @@ fn fill_patch(
         copies: first as u32..out.copies.len() as u32,
         center: (low + high) * 0.5,
         radius_m: (high - low).length() * 0.5,
-        max_scale: cover.min_scale.max(cover.max_scale),
+        max_scale: cover.min_scale.max(cover.max_scale) * Clump::MOST_SCALE,
     });
 }
 

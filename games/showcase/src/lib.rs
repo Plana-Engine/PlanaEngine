@@ -5,6 +5,7 @@ pub mod escape_showcase;
 pub mod interaction_showcase;
 pub mod level_variants;
 pub mod magic_showcase;
+pub mod marsh_showcase;
 pub mod material_showcase;
 pub mod play;
 pub mod quit_action;
@@ -62,6 +63,7 @@ impl Game for Showcase {
         stage::register_types(types);
         speakers::register_types(types);
         escape_showcase::register_types(types);
+        marsh_showcase::register_types(types);
     }
 
     fn add_systems(&self, systems: &mut GameSystems) {
@@ -90,5 +92,6 @@ impl Game for Showcase {
         stage::add_systems(systems);
         speakers::add_systems(systems);
         escape_showcase::add_systems(systems);
+        marsh_showcase::add_systems(systems);
     }
 }

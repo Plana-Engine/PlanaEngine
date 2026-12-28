@@ -1,0 +1,11 @@
+{
+  "SchemaVersion": 1,
+  "MaxDistanceM": 22.0,
+  "Sounds": [
+    "engine://audio/ground/mud_step_1.wav",
+    "engine://audio/ground/mud_step_2.wav",
+    "engine://audio/ground/mud_step_3.wav",
+    "engine://audio/ground/mud_step_4.wav"
+  ],
+  "VolumeVariationDb": 3.0
+}

@@ -1,0 +1,38 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "character",
+  "Entities": [
+    {
+      "Name": "Character",
+      "Components": {
+        "CharacterMoveInput": {},
+        "Interactor": {},
+        "Saved": {},
+        "Transform": {},
+        "AnimationGraphPlayer": {
+          "Graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+        },
+        "Animator": {
+          "TransitionHalfLifeSec": 0.05
+        },
+        "CharacterMovement": {
+          "GroundAccelerationMps2": 12.0,
+          "GroundDecelerationMps2": 13.0,
+          "SprintSpeedMps": 4.2,
+          "WalkSpeedMps": 1.6
+        },
+        "FootstepSound": {
+          "Cue": "game://audio/footstep.soundcue.json"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_Mannequin"
+        },
+        "SkinnedMesh": {
+          "AvatarAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "SkeletonAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+        }
+      }
+    }
+  ]
+}

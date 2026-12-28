@@ -8,7 +8,7 @@ use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
 use plana_asset::terrain::Terrain as TerrainAsset;
 use plana_asset::texture::Texture;
-use plana_core::math::{Mat4, Vec2, Vec3};
+use plana_core::math::{Mat4, Vec2, Vec3, Vec4};
 use plana_core::string_id::StringId;
 use plana_physics::components::{Collider, ColliderShapeKind};
 use plana_physics::terrain::{GroundCover, Terrain, TerrainLayer};
@@ -92,8 +92,10 @@ impl Terrains<'_> {
                 .update(make.assets, path.as_str(), &terrain.layers, &name);
 
             let place = frame.drawn_at(entity, place);
+            let is_mud = |layer: usize| terrain.layers.get(layer).is_some_and(TerrainLayer::is_mud);
+            let mud_layers = Vec4::from([0, 1, 2, 3].map(|layer| f32::from(is_mud(layer))));
             if let Some(ground) = &placed.drawn.shown {
-                lay_snow(make, entity_id, ground, &place);
+                lay_snow(make, entity_id, ground, mud_layers, &place);
             }
             for (part, (path, _)) in (0..).zip(&placed.drawn.tiles) {
                 let shape = ObjectShape::Cooked(*path);
@@ -101,6 +103,7 @@ impl Terrains<'_> {
                     cast_shadows: terrain.cast_shadows,
                     lod_distance_scale: make.detail.lod_distance_scale,
                     forced_lod: make.detail.forced_lod,
+                    shader_params: mud_layers,
                     ..SceneObject::new(entity_id, shape, placement_of(&place))
                 };
                 make.motion.track(&mut object, part);
@@ -144,7 +147,13 @@ impl Terrains<'_> {
 }
 
 /// Snow with a depth lies on the terrain that is above or below the camera.
-fn lay_snow(make: &mut ObjectMaker, entity_id: u64, ground: &Arc<TerrainAsset>, place: &GlobalTransform) {
+fn lay_snow(
+    make: &mut ObjectMaker,
+    entity_id: u64,
+    ground: &Arc<TerrainAsset>,
+    mud_layers: Vec4,
+    place: &GlobalTransform,
+) {
     let scene = &mut *make.scene;
     let has_snow = scene.weather.snow_cover > 0.0 && scene.weather.snow_depth_m > 0.0;
     let camera = place.inverse_transform_point3(scene.camera.world_origin);
@@ -155,6 +164,7 @@ fn lay_snow(make: &mut ObjectMaker, entity_id: u64, ground: &Arc<TerrainAsset>, 
     let placement = placement_of(place);
     scene.snow_ground = Some(SnowGround {
         terrain: ground.clone(),
+        mud_layers,
         placement,
     });
     scene.objects.push(SceneObject {

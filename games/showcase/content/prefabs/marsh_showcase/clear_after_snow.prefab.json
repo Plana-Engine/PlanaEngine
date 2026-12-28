@@ -1,0 +1,24 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "clear_after_snow",
+  "Entities": [
+    {
+      "Name": "ClearAfterSnow",
+      "Components": {
+        "Transform": {},
+        "Weather": {
+          "ChangeSec": 12.0,
+          "CloudCoverRatio": 0.35,
+          "CloudTransmittanceRatio": 0.6,
+          "FogDensityPerM": 0.006,
+          "GroundWetnessRatio": 0.75,
+          "PuddleFillRatio": 0.35,
+          "SnowCoverRatio": 1.0,
+          "SnowDepthM": 0.12,
+          "WindSpeedMps": 1.0
+        }
+      }
+    }
+  ]
+}

@@ -14,7 +14,7 @@ use plana_core::string_id::StringId;
 use plana_core::ui_draw::UiDrawList;
 
 use crate::camera::Camera;
-use crate::soft_ground::{GroundMarks, PlantPush, SnowGround};
+use crate::soft_ground::{Coating, GroundMarks, PlantPush, SnowGround};
 use crate::settings::{
     DecalSettings, EnvironmentSettings, LocalLightSettings, PostProcessSettings, ToonSettings,
     VolumetricSettings, WeatherSettings, Wind,
@@ -202,6 +202,7 @@ pub struct SceneObject {
     /// Objects with the same value are parts of one character; none means the object stands alone.
     pub character_id: Option<u64>,
     pub face: Option<FaceFrame>,
+    pub coating: Coating,
 }
 
 impl SceneObject {
@@ -228,6 +229,7 @@ impl SceneObject {
             copies: None,
             character_id: None,
             face: None,
+            coating: Coating::default(),
         }
     }
 

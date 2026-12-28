@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use plana_asset::terrain::Terrain;
 use plana_core::error::Result;
-use plana_core::math::{Vec3, WorldPosition};
+use plana_core::math::{Vec3, Vec4, WorldPosition};
 use plana_rhi::wgpu;
 use plana_rhi::{ComputePipeline, Gpu, ShaderEntry};
 
@@ -62,16 +62,24 @@ pub fn grid_radius_m() -> f32 {
 
 pub struct SnowMesh {
     lay_snow: ComputePipeline,
-    heights: Option<(Arc<Terrain>, wgpu::TextureView)>,
+    heights: Option<(Arc<Terrain>, Vec4, wgpu::TextureView)>,
 }
 
-fn upload_heights(gpu: &Gpu, terrain: &Terrain) -> wgpu::TextureView {
+fn upload_heights(gpu: &Gpu, ground: &SnowGround) -> wgpu::TextureView {
+    let terrain = &ground.terrain;
     let size = (terrain.header.sample_count_x, terrain.header.sample_count_z);
     let samples = (0..size.1).flat_map(|z| (0..size.0).map(move |x| (x, z)));
-    let heights: Vec<_> = samples.map(|(x, z)| terrain.height_m(x, z)).collect();
-    let texels: &[u8] = bytemuck::cast_slice(&heights);
-    let format = wgpu::TextureFormat::R32Float;
-    let texture = create_texture(gpu, "heights below the snow", size, format, &[texels]);
+    let texels: Vec<_> = samples
+        .zip(&terrain.layer_weights_rgba8)
+        .map(|((x, z), weights)| {
+            let weights = weights.to_le_bytes().map(|weight| f32::from(weight) / 255.0);
+            let mud = Vec4::from(weights).dot(ground.mud_layers);
+            [terrain.height_m(x, z), 1.0 - mud]
+        })
+        .collect();
+    let texels: &[u8] = bytemuck::cast_slice(&texels);
+    let format = wgpu::TextureFormat::Rg32Float;
+    let texture = create_texture(gpu, "ground below the snow", size, format, &[texels]);
     texture.create_view(&wgpu::TextureViewDescriptor::default())
 }
 
@@ -96,6 +104,7 @@ impl SnowMesh {
         vertex_base: Option<(u32, u32)>,
         geometry: &Geometry,
         moved_vertices: &wgpu::Buffer,
+        globals: &wgpu::Buffer,
     ) -> Result<()> {
         let (Some(ground), Some((output_vertex_base, deformed_vertex_base))) =
             (&scene.snow_ground, vertex_base)
@@ -104,9 +113,11 @@ impl SnowMesh {
             return Ok(());
         };
         let terrain = &ground.terrain;
-        let is_known = |(known, _): &(Arc<Terrain>, _)| Arc::ptr_eq(known, terrain);
+        let is_known = |(known, mud_layers, _): &(Arc<Terrain>, Vec4, _)| {
+            Arc::ptr_eq(known, terrain) && *mud_layers == ground.mud_layers
+        };
         if !self.heights.as_ref().is_some_and(is_known) {
-            self.heights = Some((Arc::clone(terrain), upload_heights(gpu, terrain)));
+            self.heights = Some((Arc::clone(terrain), ground.mud_layers, upload_heights(gpu, ground)));
         }
         let center = grid_center(ground, camera);
         let constants = SnowMeshPushConstants {
@@ -118,8 +129,9 @@ impl SnowMesh {
             terrain_cell_m: terrain.header.cell_size_m,
             ..Default::default()
         };
-        let heights = self.heights.as_ref().map(|(_, view)| view);
+        let heights = self.heights.as_ref().map(|(_, _, view)| view);
         let own = [
+            ("Globals", globals.into()),
             ("TerrainHeights", heights.into()),
             ("Vertex", (&geometry.vertices.buffer).into()),
             ("DeformedVertex", moved_vertices.into()),

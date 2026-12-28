@@ -88,7 +88,8 @@ float SnowMarkHeightM(GpuSceneGlobals Globals, float3 P, float2 WrappedXzM, floa
     if (Reach <= 0.0) {
         return 0.0;
     }
-    const float WidthTexels = max(0.5 * CellM / GroundMarkCellM - 1.0, 0.0);
+    // Walls steeper than the cells can show would stand as teeth.
+    const float WidthTexels = 0.6 * CellM / GroundMarkCellM;
     const float4 Marks = LoadMarks(Globals, Crumbled(P.xz, WrappedXzM, CellM), WidthTexels);
     return Reach * (Marks.y - Marks.x);
 }
@@ -127,9 +128,10 @@ MarkedGround EvaluateGroundMarks(GpuSceneGlobals Globals, float3 P, float2 Wrapp
         Out.MudSlope += Climb * (Loose.y * ClodsVisible * Reach);
     }
     // Walls that lean over would turn their normals under the ground.
-    static const float SteepestSlope = 1.8;
-    Out.SnowSlope *= min(SteepestSlope / max(length(Out.SnowSlope), 1e-4), 1.0);
-    Out.MudSlope *= min(SteepestSlope / max(length(Out.MudSlope), 1e-4), 1.0);
+    static const float SteepestSnow = 1.8;
+    static const float SteepestMud = 0.9;
+    Out.SnowSlope *= min(SteepestSnow / max(length(Out.SnowSlope), 1e-4), 1.0);
+    Out.MudSlope *= min(SteepestMud / max(length(Out.MudSlope), 1e-4), 1.0);
 
     // Light reaches the bottom of a deep and narrow mark from less of the sky.
     Out.SnowDepthM = Here.x * Reach;

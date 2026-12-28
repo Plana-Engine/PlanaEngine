@@ -102,12 +102,13 @@ PbrVertexOutput EvaluatePbrVertex(
     float HandednessSign = LocalTangent.w * ModelDirections.MirrorSign;
 
     if (MovesInWind(Material)) {
+        const float HeightM = CameraRelativePosition.y - Root.Position.y;
         CameraRelativePosition.xyz = BendInWind(
             CameraRelativePosition.xyz, Root.Position, N, Material,
-            HoldPlantInWind(Globals, CurrentWind(Globals), Root.Position));
+            HoldPlantInWind(Globals, CurrentWind(Globals), Root.Position, HeightM));
         PreviousCameraRelativePosition.xyz = BendInWind(
             PreviousCameraRelativePosition.xyz, Root.PreviousPosition, N, Material,
-            HoldPlantInWind(Globals, PreviousWind(Globals), Root.Position));
+            HoldPlantInWind(Globals, PreviousWind(Globals), Root.Position, HeightM));
     }
 
     float4 VColor = float4(1.0, 1.0, 1.0, 1.0);
@@ -637,6 +638,7 @@ struct MaterialSurface {
     float Roughness;
     float Ao;
     float3 DielectricF0;
+    float SnowHold;
     PixelFootprint Footprint;
 };
 
@@ -718,6 +720,7 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     Surface.Ao = saturate(EvaluationOutput.Ao);
     TransparentReactive = saturate(EvaluationOutput.Reactive);
     Surface.DielectricF0 = saturate(EvaluationOutput.DielectricF0);
+    Surface.SnowHold = EvaluationOutput.SnowHold;
 
     if (IsCutOut(Material, TableTexture(Material.AlbedoBindlessIndex), Surface.AlbedoUv,
                  Surface.BaseColor.a)) {
@@ -730,6 +733,7 @@ struct SurfaceDecals {
     DecalBlend Blend;
     float WetDarkening;
     float WaterCoverage;
+    float Snow; // share of the surface under snow that lies still
 };
 
 // Large where no wave of the sea has been lately.
@@ -751,15 +755,45 @@ float SinceWetBySeaSec(GpuSceneGlobals Globals, float3 CameraRelativePosition) {
     return UnderWaves ? Water.SinceWetSec : 1000.0;
 }
 
-// How a surface takes part in what lies on the ground.
-struct GroundRole {
-    bool KeepsSnow; // not for what moves by itself
-    bool IsSnow;
-};
+GroundRole GroundRoleOf(GpuInstanceData Instance, GpuMaterialData Material) {
+    GroundRole Role;
+    Role.IsSnow = (Instance.Flags & InstanceFlagSnow) != 0u;
+    Role.KeepsSnow = Role.IsSnow || (Instance.Flags & (InstanceFlagDeformed | InstanceFlagParticle)) == 0u;
+    Role.Sways = MovesInWind(Material);
+    return Role;
+}
 
-GroundRole GroundRoleOf(GpuInstanceData Instance) {
-    const bool IsSnow = (Instance.Flags & InstanceFlagSnow) != 0u;
-    return { IsSnow || (Instance.Flags & (InstanceFlagDeformed | InstanceFlagParticle)) == 0u, IsSnow };
+// The far wall of a mark is not seen: a normal that leans away from the viewer finds no light.
+float3 FaceViewer(float3 N, float3 V) {
+    static const float LeastCos = 0.08;
+    return normalize(N + V * max(LeastCos - dot(N, V), 0.0));
+}
+
+// Snow and mud that stick to feet and legs, in patches that move with the skin.
+void ApplyCoating(inout MaterialSurface Surface, GpuInstanceData Instance, PbrVertexOutput Input) {
+    static const float3 MudColor = float3(0.085, 0.062, 0.044);
+    static const float MudRoughness = 0.6;
+    if (max(Instance.Coating.x, Instance.Coating.y) <= 0.0) {
+        return;
+    }
+    const float AboveM = Input.CameraRelativePosition.y - mul(Instance.CameraRelativeModel, float4(0.0, 0.0, 0.0, 1.0)).y;
+    const float Up = AboveM / Instance.Coating.z;
+    if (Up >= 1.5) {
+        return;
+    }
+    const float2 Place = 2.0 * Input.Uv0;
+    const float Patches = 0.6 * GroundNoise(Place, 0.0625, 95u) + 0.4 * GroundNoise(Place, 0.015625, 96u);
+    const float2 Held = Instance.Coating.xy * (1.0 - smoothstep(0.2, 1.5, Up)) * float2(1.0, 1.25);
+    const float2 Share = smoothstep(Patches - 0.1, Patches + 0.1, Held) * step(1e-3, Held);
+    const float3 Colors[2] = { MudColor, FreshSnowColor };
+    const float2 Roughnesses = float2(MudRoughness, FreshSnowRoughness);
+    [unroll]
+    for (uint Layer = 0u; Layer < 2u; ++Layer) {
+        const float Covered = Layer == 0u ? Share.y : Share.x;
+        Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, Colors[Layer], Covered);
+        Surface.Roughness = lerp(Surface.Roughness, Roughnesses[Layer], Covered);
+        Surface.Metallic *= 1.0 - Covered;
+    }
 }
 
 // Decals, then the weather on top of them.
@@ -768,10 +802,12 @@ SurfaceDecals ApplyDecals(
     PbrVertexOutput Input,
     GpuSceneGlobals Globals,
     GpuMaterialData Material,
-    GroundRole Role,
+    GpuInstanceData Instance,
     float3 PositionDx,
     float3 PositionDy
 ) {
+    const GroundRole Role = GroundRoleOf(Instance, Material);
+    ApplyCoating(Surface, Instance, Input);
     SurfaceDecals Decals;
     Decals.Blend = NoDecals();
     Decals.WetDarkening = 1.0;
@@ -794,13 +830,17 @@ SurfaceDecals ApplyDecals(
     }
     WeatheredSurface Weathered;
     Weathered.Snow = 0.0;
+    Decals.Snow = 0.0;
     float Soaked = 1.0;
-    const bool IsMarked = Globals.HasGroundMarks != 0u && Role.KeepsSnow;
+    const bool IsMarked = Globals.HasGroundMarks != 0u && Role.TakesMarks();
     if ((max(Globals.GroundWetness, Globals.SnowCover) > 0.0 || IsMarked) && !SeesThrough) {
         const float PixelM = max(length(PositionDx), length(PositionDy));
         Weathered = EvaluateWeatheredSurface(Globals, Input.CameraRelativePosition, Surface.Frame.GeomN, Surface.N,
-                                             PixelM, Role.KeepsSnow, Role.IsSnow);
-        Surface.N = normalize(Surface.N - float3(Weathered.MudSlope.x, 0.0, Weathered.MudSlope.y));
+                                             PixelM, Surface.SnowHold, Role);
+        if (any(Weathered.MudSlope != 0.0)) {
+            const float3 Pressed = Surface.N - float3(Weathered.MudSlope.x, 0.0, Weathered.MudSlope.y);
+            Surface.N = FaceViewer(normalize(Pressed), Surface.V);
+        }
         Surface.Ao *= Weathered.MudAo;
         if (Weathered.Wetness > Decals.Blend.Wetness) {
             Decals.Blend.Wetness = Weathered.Wetness;
@@ -827,11 +867,12 @@ SurfaceDecals ApplyDecals(
     }
     if (Weathered.Snow > 0.0) {
         const float Snow = Weathered.Snow;
+        Decals.Snow = Role.Sways ? 0.0 : Snow;
         Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, Weathered.SnowColor, Snow);
         Surface.Roughness = lerp(Surface.Roughness, Weathered.SnowRoughness, Snow);
         Surface.Metallic *= 1.0 - Snow;
         Surface.Ao = lerp(Surface.Ao, Weathered.SnowAo, Snow);
-        Surface.N = normalize(lerp(Surface.N, Weathered.SnowNormal, Snow));
+        Surface.N = FaceViewer(normalize(lerp(Surface.N, Weathered.SnowNormal, Snow)), Surface.V);
         Decals.WaterCoverage *= 1.0 - Snow;
         Decals.WetDarkening = lerp(Decals.WetDarkening, 1.0, Snow);
         Decals.Blend.Color = lerp(Decals.Blend.Color, Weathered.SnowColor, Snow);
@@ -861,7 +902,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         EvaluateMaterialSurface<TSurface>(Input, IsFrontFace, Globals, Instance, Material, SurfaceShader);
     float3 SurfaceBaseColor = Evaluated.BaseColor.rgb;
     const SurfaceDecals AppliedDecals =
-        ApplyDecals(Evaluated, Input, Globals, Material, GroundRoleOf(Instance), PositionDx, PositionDy);
+        ApplyDecals(Evaluated, Input, Globals, Material, Instance, PositionDx, PositionDy);
     const DecalBlend Decals = AppliedDecals.Blend;
     const float WetDarkening = AppliedDecals.WetDarkening;
     const float WaterCoverage = AppliedDecals.WaterCoverage;
@@ -984,6 +1025,12 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
                       ScreenOcclusion.y
                 : 0.0;
         float3 DirectLighting = EvaluatePbrDirectLight(Surface, L, SunRadiance * Shadow);
+        if (AppliedDecals.Snow > 0.0 && Shadow > 0.0) {
+            const float PixelM = max(length(PositionDx), length(PositionDy));
+            const float2 WrappedXzM = (Input.CameraRelativePosition + Globals.PatternOriginAndTime.xyz).xz;
+            DirectLighting += SunRadiance * (Shadow * AppliedDecals.Snow * saturate(dot(GeomN, L)) *
+                                             SnowSparkle(WrappedXzM, GeomN, normalize(V + L), PixelM));
+        }
         DirectLighting += EvaluateLeafSunlight(Globals, Input.CameraRelativePosition, GeomN, Surface,
                                                Material.Translucency, L, SunRadiance);
 
@@ -1243,7 +1290,7 @@ PrepassSurface EvaluatePrepassSurface<TSurface : ISurfaceMaterial>(
     if (Material.GetClearcoatFactor() > 0.0) {
         return PrepassSurface(Surface.Frame.GeomN, Material.GetClearcoatRoughness(), false, false);
     }
-    ApplyDecals(Surface, Input, Globals, Material, GroundRoleOf(Instance), PositionDx, PositionDy);
+    ApplyDecals(Surface, Input, Globals, Material, Instance, PositionDx, PositionDy);
     return PrepassSurface(Surface.N, Surface.Roughness, false, false);
 }
 

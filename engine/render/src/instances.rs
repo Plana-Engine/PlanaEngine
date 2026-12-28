@@ -32,7 +32,7 @@ use crate::scene::{
     EyeLook, FaceFrame, MeshCopies, MeshCopyGroup, ObjectShape, RenderScene, SceneObject,
     ShadingOverride,
 };
-use crate::settings::{ToonShadingParams, Wind};
+use crate::settings::ToonShadingParams;
 use crate::transparent_order::{Transparent, TransparentItem};
 
 /// Rounded down to what the caster maps can tell apart.
@@ -147,16 +147,23 @@ impl Bounds {
     }
 }
 
-/// How far the wind can carry the top of a mesh that is this high.
-fn wind_reach_m(material: &GpuMaterialData, wind: &Wind, height_m: f32) -> f32 {
+/// How far the wind, and bodies that push plants, can carry the top of a mesh that is this high.
+fn wind_reach_m(material: &GpuMaterialData, scene: &RenderScene, height_m: f32) -> f32 {
     const REFERENCE_WIND_MPS: f32 = 10.0;
     const SWAY_SHARE: f32 = 0.25;
     if material.wind_bend <= 0.0 && material.wind_flutter_m <= 0.0 {
         return 0.0;
     }
+    let wind = &scene.wind;
     let push =
         wind.velocity_mps.length() / REFERENCE_WIND_MPS * (1.0 + wind.gustiness + SWAY_SHARE);
-    (push * material.wind_bend * height_m * height_m).min(height_m) + push * material.wind_flutter_m
+    let is_pushed = material.wind_bend > 0.0 && !scene.plant_pushes.is_empty();
+    let bend_m = if is_pushed {
+        height_m
+    } else {
+        (push * material.wind_bend * height_m * height_m).min(height_m)
+    };
+    bend_m + push * material.wind_flutter_m
 }
 
 /// From the camera to the nearest place of what lies in the bounds.
@@ -697,7 +704,7 @@ impl Filler<'_> {
         } else {
             (part.center.length() + part.radius_m) * world_scale
         };
-        bounds.radius_m += wind_reach_m(&material, &scene.wind, height_m);
+        bounds.radius_m += wind_reach_m(&material, scene, height_m);
 
         let shading = PartShading::new(object, &material);
         let mut flags = object_flags(object)
@@ -727,6 +734,7 @@ impl Filler<'_> {
             tint_color: object.tint_color.to_array(),
             shader_params: object.shader_params.to_array(),
             uv_scale: object.uv_scale.to_array(),
+            coating: [object.coating.snow, object.coating.mud, object.coating.height_m],
             emission_scale: object.emission_scale.to_array(),
             first_index: lod.first_index,
             index_count: lod.index_count,

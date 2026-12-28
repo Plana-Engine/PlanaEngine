@@ -1,0 +1,17 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "reeds_area",
+  "Entities": [
+    {
+      "Name": "ReedsArea",
+      "Components": {
+        "Transform": {},
+        "GoalArea": {
+          "Goal": "walk_in_reeds",
+          "HalfExtentsM": [4, 2, 2.5]
+        }
+      }
+    }
+  ]
+}

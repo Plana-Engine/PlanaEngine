@@ -1,0 +1,36 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "dry_grass_thin",
+  "Entities": [
+    {
+      "Name": "DryGrassThin",
+      "Components": {
+        "Transform": {},
+        "GroundCover": {
+          "FullDensityDistanceM": 10.0,
+          "LayerDensityScale": [
+            1,
+            0.05,
+            0.7,
+            0
+          ],
+          "MaxScale": 1.9,
+          "MinScale": 1.0,
+          "Seed": 4,
+          "SizeM": [
+            100,
+            100
+          ],
+          "SpacingM": 0.95,
+          "ViewDistanceM": 36.0,
+          "BrushCue": "engine://audio/ground/plant_rustle.soundcue.json",
+          "ClumpSizeM": 1.8
+        },
+        "Mesh": {
+          "MeshAssetPath": "game://models/marsh_showcase/plants/dry_grass.gltf/mesh_tuft_b"
+        }
+      }
+    }
+  ]
+}

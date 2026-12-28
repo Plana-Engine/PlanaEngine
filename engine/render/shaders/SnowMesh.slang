@@ -7,7 +7,9 @@ static const uint GroupSize = 64u;
 static const uint VerticesPerSide = SnowGridCells + 1u;
 
 struct SnowMeshBindings {
-    Texture2D TerrainHeights; // in meters
+    // Not from `Scene`, which also holds the vertices that are written here.
+    StructuredBuffer<GpuSceneGlobals> Globals;
+    Texture2D<float2> TerrainHeights; // in meters, and how well snow lies there
     RWStructuredBuffer<GpuMeshVertex> Vertex;
     RWStructuredBuffer<GpuDeformedVertex> DeformedVertex;
 };
@@ -15,8 +17,12 @@ struct SnowMeshBindings {
 
 [[vk::push_constant]] ConstantBuffer<SnowMeshPushConstants> Push;
 
+float2 LoadSample(int2 Sample) {
+    return Pass.TerrainHeights.Load(int3(clamp(Sample, int2(0, 0), int2(Push.SampleCounts) - 1), 0));
+}
+
 float LoadHeight(int2 Sample) {
-    return Pass.TerrainHeights.Load(int3(clamp(Sample, int2(0, 0), int2(Push.SampleCounts) - 1), 0)).r;
+    return LoadSample(Sample).x;
 }
 
 // As `Terrain::corner_normal`.
@@ -28,6 +34,7 @@ float3 LoadNormal(int2 Sample) {
 
 struct TerrainPoint {
     float HeightM;
+    float SnowHold;
     float3 Normal;
     bool IsBeside;
 };
@@ -42,7 +49,10 @@ TerrainPoint SampleTerrain(float2 XzM) {
     const int2 Side = Corner + (F.x > F.y ? int2(1, 0) : int2(0, 1));
     const float3 Weights = float3(1.0 - max(F.x, F.y), abs(F.x - F.y), min(F.x, F.y));
     TerrainPoint Out;
-    Out.HeightM = dot(Weights, float3(LoadHeight(Corner), LoadHeight(Side), LoadHeight(Corner + 1)));
+    const float2 Mixed =
+        Weights.x * LoadSample(Corner) + Weights.y * LoadSample(Side) + Weights.z * LoadSample(Corner + 1);
+    Out.HeightM = Mixed.x;
+    Out.SnowHold = Mixed.y;
     Out.Normal = normalize(Weights.x * LoadNormal(Corner) + Weights.y * LoadNormal(Side) +
                            Weights.z * LoadNormal(Corner + 1));
     Out.IsBeside = any(At < 0.0) || any(At > Size);
@@ -54,19 +64,35 @@ struct SnowPoint {
     float3 Normal;
 };
 
+float FullnessAt(GpuSceneGlobals Globals, float2 XzM, TerrainPoint Ground) {
+    const float3 P = mul(Push.TerrainToCamera, float4(XzM.x, Ground.HeightM, XzM.y, 1.0)).xyz;
+    const float3 Up = normalize(mul(float3x3(Push.TerrainToCamera), Ground.Normal));
+    const float2 WrappedXzM = (P + Globals.PatternOriginAndTime.xyz).xz;
+    return SnowFullness(Globals, P, WrappedXzM, Up.y, Ground.SnowHold);
+}
+
 SnowPoint SnowAt(GpuSceneGlobals Globals, float2 XzM, float CellM) {
     const TerrainPoint Ground = SampleTerrain(XzM);
     const float3 Position = float3(XzM.x, Ground.HeightM, XzM.y);
     const float3 CameraRelative = mul(Push.TerrainToCamera, float4(Position, 1.0)).xyz;
-    const float3 Up = normalize(mul(float3x3(Push.TerrainToCamera), Ground.Normal));
     // The rim of the grid goes under the ground, where the terrain shows the same snow without its depth.
     static const float RimStart = 0.7;
     static const float HiddenM = -0.06;
     const float ReachM = 0.5 * float(SnowGridCells) * SnowGridCellM * float(1u << (SnowGridLevels - 1u));
     const float2 FromCenter = abs(XzM - Push.GridCenterM) / ReachM;
     const float Rim = Ground.IsBeside ? 1.0 : smoothstep(RimStart, 1.0, max(FromCenter.x, FromCenter.y));
-    const float SnowM = lerp(SnowSurfaceHeightM(Globals, CameraRelative, Up, CellM), HiddenM, Rim);
-    return { Position + float3(0.0, SnowM, 0.0), Ground.Normal };
+    const float Fullness = FullnessAt(Globals, XzM, Ground);
+    const float SnowM = lerp(SnowSurfaceHeightM(Globals, CameraRelative, Fullness, CellM), HiddenM, Rim);
+    float3 Normal = Ground.Normal;
+    if (Fullness > 0.0 && Fullness < 1.0) {
+        const float2 East = XzM + float2(CellM, 0.0);
+        const float2 South = XzM + float2(0.0, CellM);
+        const float2 Climb = float2(FullnessAt(Globals, East, SampleTerrain(East)),
+                                    FullnessAt(Globals, South, SampleTerrain(South))) - Fullness;
+        const float2 Slope = Climb * (Globals.SnowDepthM / CellM);
+        Normal = normalize(Normal - float3(Slope.x, 0.0, Slope.y));
+    }
+    return { Position + float3(0.0, SnowM, 0.0), Normal };
 }
 
 [shader("compute")]
@@ -76,7 +102,7 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (Vertex >= SnowGridLevels * VerticesPerSide * VerticesPerSide) {
         return;
     }
-    const GpuSceneGlobals Globals = Scene.Globals[0];
+    const GpuSceneGlobals Globals = Pass.Globals[0];
     const uint Level = Vertex / (VerticesPerSide * VerticesPerSide);
     const uint InLevel = Vertex % (VerticesPerSide * VerticesPerSide);
     const int2 Place = int2(InLevel % VerticesPerSide, InLevel / VerticesPerSide);

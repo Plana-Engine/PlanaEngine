@@ -1,0 +1,213 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "marsh",
+  "Entities": [
+    {
+      "Name": "Level",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/level.prefab.json"
+        },
+        "Transform": {
+          "Position": [0, 0.0, 0]
+        }
+      }
+    },
+    {
+      "Name": "Sky",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/sky.prefab.json"
+        },
+        "Transform": {
+          "Position": [0, 0.0, 0],
+          "Rotation": [-15, 62, 0]
+        }
+      }
+    },
+    {
+      "Name": "Weather",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/weather.prefab.json"
+        },
+        "Transform": {
+          "Position": [0, 0.0, 0]
+        }
+      }
+    },
+    {
+      "Name": "Ground",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/ground.prefab.json"
+        },
+        "Transform": {
+          "Position": [0, 0.0, 0]
+        }
+      }
+    },
+    {
+      "Name": "PlayerCamera",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/player_camera.prefab.json"
+        },
+        "Transform": {
+          "Position": [0.4, 2.521, 14.5]
+        }
+      }
+    },
+    {
+      "Name": "PlayerStart",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/player_start.prefab.json"
+        },
+        "Transform": {
+          "Position": [0.6, 0.685, 11.0]
+        }
+      }
+    },
+    {
+      "Name": "Reeds",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/reeds.prefab.json"
+        },
+        "Transform": {
+          "Position": [0, 0.0, -13]
+        }
+      }
+    },
+    {
+      "Name": "ReedsThin",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/reeds_thin.prefab.json"
+        },
+        "Transform": {
+          "Position": [0, 0.0, -13]
+        }
+      }
+    },
+    {
+      "Name": "DryGrass",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/dry_grass.prefab.json"
+        },
+        "Transform": {
+          "Position": [0, 0.0, 0]
+        }
+      }
+    },
+    {
+      "Name": "DryGrassThin",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/dry_grass_thin.prefab.json"
+        },
+        "Transform": {
+          "Position": [0, 0.0, 0]
+        }
+      }
+    },
+    {
+      "Name": "FallenTrunk",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/fallen_trunk.prefab.json"
+        },
+        "Transform": {
+          "Position": [4.6, -0.371, 0.6],
+          "Rotation": [0, 28, 0]
+        }
+      }
+    },
+    {
+      "Name": "Stump",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/stump.prefab.json"
+        },
+        "Transform": {
+          "Position": [-3.6, 0.415, 4.4],
+          "Rotation": [0, 40, 0]
+        }
+      }
+    },
+    {
+      "Name": "Boulder1",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/boulder.prefab.json"
+        },
+        "Transform": {
+          "Position": [-6.4, 0.067, -0.6],
+          "Rotation": [0, 15, 0],
+          "Scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "Name": "Boulder2",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/boulder.prefab.json"
+        },
+        "Transform": {
+          "Position": [7.8, 0.041, 6.5],
+          "Rotation": [0, 200, 0],
+          "Scale": [0.7, 0.7, 0.7]
+        }
+      }
+    },
+    {
+      "Name": "Barrel",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/barrel.prefab.json"
+        },
+        "Transform": {
+          "Position": [3.1, 0.73, 8.6],
+          "Rotation": [0, 20, 90]
+        }
+      }
+    },
+    {
+      "Name": "SnowArea",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/snow_area.prefab.json"
+        },
+        "Transform": {
+          "Position": [5.0, 0.256, 6.5]
+        }
+      }
+    },
+    {
+      "Name": "MudArea",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/mud_area.prefab.json"
+        },
+        "Transform": {
+          "Position": [0, -0.362, -1.53]
+        }
+      }
+    },
+    {
+      "Name": "ReedsArea",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/marsh_showcase/reeds_area.prefab.json"
+        },
+        "Transform": {
+          "Position": [0, 0.289, -8.03]
+        }
+      }
+    }
+  ]
+}

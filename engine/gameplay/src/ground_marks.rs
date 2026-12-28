@@ -10,14 +10,14 @@ use plana_physics::ground_marks::{
 };
 use plana_physics::movers::{Movers, MovingBody};
 use plana_physics::terrain::GroundCover;
-use plana_world::components::GlobalTransform;
+use plana_world::components::{GlobalTransform, SoundPlayRequest};
 use plana_world::prefab::SpawnOptions;
 use plana_world::query::Query;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
-use plana_world::world::commands::Commands;
-use plana_world::world::params::{Res, ResMut};
+use plana_world::world::{Commands, Entities};
+use plana_world::world::params::{Res, ResMut, Sender};
 
 const SNOW_KICK: &str = "engine://prefabs/ground/snow_kick.prefab.json";
 const MUD_SPLATTER: &str = "engine://prefabs/ground/mud_splatter.prefab.json";
@@ -59,6 +59,16 @@ impl Kick {
     }
 }
 
+/// None on most ways, as one rustle lasts longer than a way.
+fn rustle_volume_db(way: &PlantPush) -> Option<f32> {
+    const WAYS_PER_RUSTLE: u32 = 3;
+    const LEAST_SPEED_MPS: f32 = 0.4;
+    const FULL_SPEED_MPS: f32 = 4.0;
+    let speed_mps = way.velocity_mps.length();
+    let is_heard = way.ways_before % WAYS_PER_RUSTLE == 1 && speed_mps > LEAST_SPEED_MPS;
+    is_heard.then(|| 20.0 * (speed_mps / FULL_SPEED_MPS).min(1.0).log10())
+}
+
 /// Left and right; none without a humanoid pose.
 fn feet_of(body: &MovingBody, place: &GlobalTransform, poses: &ShownPoses) -> Option<[FootPose; 2]> {
     const REFERENCE_HEIGHT_M: f32 = 1.72;
@@ -94,6 +104,8 @@ pub fn leave_ground_marks(
     places: Query<&GlobalTransform>,
     plants: Query<&GroundCover>,
     mut marks: ResMut<GroundMarks>,
+    entities: &Entities,
+    mut sounds: Sender<SoundPlayRequest>,
     commands: Commands,
 ) {
     if time.delta_sec <= 0.0 {
@@ -102,6 +114,7 @@ pub fn leave_ground_marks(
     let marks = &mut *marks;
     let tick = time.tick;
     marks.forget_old(tick);
+    marks.shed_coatings(time.delta_sec);
     let has_plants = plants.iter().next().is_some();
     let can_be_soft = grounds.can_be_soft();
     if !has_plants && !can_be_soft {
@@ -116,7 +129,7 @@ pub fn leave_ground_marks(
         };
         let bottom = body.bottom();
         if has_plants {
-            marks.push_plants(PlantPush {
+            let new_way = marks.push_plants(PlantPush {
                 mover,
                 from: bottom,
                 to: bottom,
@@ -124,7 +137,19 @@ pub fn leave_ground_marks(
                 half_width_m: body.half_width_m,
                 height_m: 2.0 * body.half_height_m,
                 tick,
+                ways_before: 0,
             });
+            if let Some(way) = new_way
+                && let Some(volume_db) = rustle_volume_db(way)
+                && let Some(plants) = grounds.plants_at(bottom)
+                && let Some(cue) = &plants.brush_cue
+            {
+                sounds.send(SoundPlayRequest {
+                    cue: cue.clone(),
+                    emitter: Some(entities.make_ref(body.entity)),
+                    volume_db,
+                });
+            }
         }
         if !can_be_soft {
             continue;
@@ -143,6 +168,7 @@ pub fn leave_ground_marks(
                 };
                 let mover = Mover { part, ..mover };
                 if marks.follow_foot(mover, foot, &ground, &time) {
+                    marks.coat(body.entity, &ground);
                     let at = WorldPosition::new(foot.toes.x, ground.position.y, foot.toes.z);
                     kicks.extend(Kick::of(&ground, at, speed_mps));
                 }

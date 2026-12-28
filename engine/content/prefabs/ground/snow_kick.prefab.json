@@ -1,0 +1,22 @@
+{
+  "SchemaVersion": 5,
+  "SceneName": "snow_kick",
+  "Entities": [
+    {
+      "Name": "SnowKick",
+      "Components": {
+        "ParticleEffect": {
+          "EffectPath": "engine://particles/ground/snow_kick.particle.json",
+          "Playback": "Once"
+        },
+        "Transform": {
+          "Rotation": [
+            90,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  ]
+}

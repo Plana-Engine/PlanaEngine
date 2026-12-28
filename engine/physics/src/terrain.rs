@@ -3,7 +3,7 @@
 use crate::components::Collider;
 use crate::ground_marks::GroundMarks;
 use plana_core::angle::Degrees;
-use plana_core::asset_path::MaterialPath;
+use plana_core::asset_path::{MaterialPath, SoundCuePath};
 use plana_core::math::{Vec2, Vec4};
 use plana_world::components::Mesh;
 use plana_world::world::World;
@@ -52,6 +52,13 @@ pub struct GroundCover {
     /// Share of the density on each of the terrain's four layers, 0 to 1
     #[field(default = Vec4::splat(1.0), range(0.0, 1.0))]
     pub layer_density_scale: Vec4,
+    /// Width of the groups in which the copies grow: closer together, of one height and leaning one way, as reeds do.
+    /// Without it they stand evenly
+    #[field(at_least = 0.1)]
+    pub clump_size_m: Option<f32>,
+    /// Heard where somebody brushes through it, louder the faster they are; none for what does not rustle, such as
+    /// pebbles
+    pub brush_cue: Option<SoundCuePath>,
 }
 
 /// A ground material of a Terrain
@@ -66,6 +73,13 @@ pub struct TerrainLayer {
     /// How deep feet sink into it when it is soaked: 0 is firm ground, 0.08 a muddy path. Dry, it hardly gives way
     #[field(range(0.0, 0.5))]
     pub mud_depth_m: f32,
+}
+
+impl TerrainLayer {
+    /// Snow melts on it.
+    pub fn is_mud(&self) -> bool {
+        self.mud_depth_m > 0.0
+    }
 }
 
 /// The look of hills and plains, centered on the entity. Their form is the terrain of the entity's Collider, whose

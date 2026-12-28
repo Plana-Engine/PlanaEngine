@@ -246,6 +246,7 @@ impl Frame<'_> {
             content.snow_vertices,
             &self.assets.geometry,
             &world.deform.moved.buffer,
+            &self.buffers.globals.buffer,
         )?;
         Ok(shared)
     }

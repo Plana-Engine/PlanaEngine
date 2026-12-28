@@ -1,0 +1,26 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "snowfall",
+  "Entities": [
+    {
+      "Name": "Snowfall",
+      "Components": {
+        "Transform": {},
+        "Weather": {
+          "ChangeSec": 12.0,
+          "CloudColor": [0.82, 1.0, 1.32],
+          "CloudCoverRatio": 1.0,
+          "CloudTransmittanceRatio": 0.62,
+          "FogDensityPerM": 0.012,
+          "GroundWetnessRatio": 0.75,
+          "PuddleFillRatio": 0.35,
+          "SnowCoverRatio": 1.0,
+          "SnowDepthM": 0.12,
+          "SnowPerHourMm": 3.0,
+          "WindSpeedMps": 1.5
+        }
+      }
+    }
+  ]
+}

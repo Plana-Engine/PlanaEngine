@@ -6,6 +6,7 @@ mod content;
 mod escape_showcase;
 mod interaction_showcase;
 mod magic_showcase;
+mod marsh_showcase;
 mod material_showcase;
 mod on_foot;
 mod replays;

@@ -1,0 +1,21 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "boulder",
+  "Entities": [
+    {
+      "Name": "Boulder",
+      "Components": {
+        "Transform": {},
+        "Collider": {
+          "MeshAssetPath": "game://models/boulder_01/boulder_01.glb",
+          "Shape": "StaticTriangleMesh",
+          "Surface": "Concrete"
+        },
+        "Mesh": {
+          "MeshAssetPath": "game://models/boulder_01/boulder_01.glb"
+        }
+      }
+    }
+  ]
+}

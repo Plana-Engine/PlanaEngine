@@ -6,6 +6,7 @@
     "PuddleDrySec": 40.0,
     "PuddleFillSec": 25.0,
     "SnowCoverSec": 30.0,
+    "SnowMarkFillSec": 60.0,
     "SnowMeltSec": 25.0
   }
 }

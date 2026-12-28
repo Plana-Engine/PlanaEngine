@@ -87,16 +87,16 @@ float BareGround(float2 WrappedXzM) {
            GroundNoise(WrappedXzM, 0.03125, 6u) * 0.15;
 }
 
-float SnowHold(float NormalY) {
+float HoldOnSlope(float NormalY) {
     return smoothstep(0.35, 0.8, NormalY);
 }
 
 float3 SnowReliefNormal(float2 WrappedXzM, float3 GeomN, float PixelM) {
-    static const float2 CellsM = float2(0.5, 0.0625);
-    static const float2 HeightsM = float2(0.045, 0.0035);
+    static const float3 CellsM = float3(0.5, 0.0625, 0.0078125);
+    static const float3 HeightsM = float3(0.035, 0.0035, 0.0006);
     float2 Slope = float2(0.0, 0.0);
     [unroll]
-    for (uint Octave = 0u; Octave < 2u; ++Octave) {
+    for (uint Octave = 0u; Octave < 3u; ++Octave) {
         const float CellM = CellsM[Octave];
         const float Visible = saturate(2.0 - 2.0 * PixelM / CellM);
         if (Visible > 0.0) {
@@ -110,14 +110,49 @@ float3 SnowReliefNormal(float2 WrappedXzM, float3 GeomN, float PixelM) {
     return normalize(GeomN - float3(Slope.x, 0.0, Slope.y));
 }
 
-// What the weather and those who walked there leave on a surface at P. KeepsSnow is false for what moves by itself,
-// such as a character; it does not stand in the rain long enough to soak either. IsSnow: the surface is the top of the
-// snow itself.
+// Flat crystals on snow that mirror the sun: how bright they shine as a share of the sun's light on them. They stay at
+// their places, and with the distance fewer and larger ones stand for all.
+float SnowSparkle(float2 WrappedXzM, float3 N, float3 H, float PixelM) {
+    static const float CrystalM = 0.004;
+    static const float LargestVisiblePixelM = 0.03;
+    static const float Brightness = 1.6;
+    const float Visible = saturate(2.0 - 2.0 * PixelM / LargestVisiblePixelM);
+    if (Visible <= 0.0) {
+        return 0.0;
+    }
+    const float Size = max(log2(1.2 * PixelM / CrystalM), 0.0);
+    float Sum = 0.0;
+    [unroll]
+    for (uint Step = 0u; Step < 2u; ++Step) {
+        const float Level = floor(Size) + float(Step);
+        const float2 Place = WrappedXzM / (CrystalM * exp2(Level));
+        const int2 Cell = int2(floor(Place));
+        const uint Hash = HashCell(Cell, 90u + uint(Level));
+        const float3 Tilt = float3(Hash01(Hash), Hash01(HashCell(Cell, Hash)), Hash01(HashCell(Cell, Hash + 1u))) - 0.5;
+        const float Mirrors = smoothstep(0.996, 0.9995, dot(normalize(N + 1.5 * Tilt), H));
+        const float Round = 1.0 - smoothstep(0.15, 0.42, length(Place - float2(Cell) - 0.5));
+        Sum += Mirrors * Round * abs(1.0 - float(Step) - frac(Size));
+    }
+    return Sum * Brightness * Visible;
+}
+
+// How a surface takes part in what lies on the ground.
+struct GroundRole {
+    bool KeepsSnow; // not for what moves by itself; that does not stand in the rain long enough to soak either
+    bool IsSnow; // the top of the snow itself
+    bool Sways; // in the wind, as plants do
+
+    bool TakesMarks() { // of feet and bodies
+        return KeepsSnow && !Sways;
+    }
+};
+
+// What the weather and those who walked there leave on a surface at P.
 WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, float3 GeomN, float3 N, float PixelM,
-                                          bool KeepsSnow, bool IsSnow) {
+                                          float SnowHold, GroundRole Role) {
     WeatheredSurface Out;
     Out.Wetness = 0.0;
-    Out.Soaked = KeepsSnow ? 0.5 : 0.2;
+    Out.Soaked = Role.KeepsSnow ? 0.5 : 0.2;
     Out.WaterNormal = float3(0.0, 1.0, 0.0);
     Out.Snow = 0.0;
     Out.SnowNormal = N;
@@ -127,10 +162,10 @@ WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, flo
     Out.MudSlope = float2(0.0, 0.0);
     Out.MudAo = 1.0;
     const bool IsWet = Globals.GroundWetness > 0.0;
-    const bool IsSnowy = IsSnow || (Globals.SnowCover > 0.0 && KeepsSnow && GeomN.y > 0.2);
+    const bool IsSnowy = Role.IsSnow || (Globals.SnowCover > 0.0 && Role.KeepsSnow && GeomN.y > 0.2);
     MarkedGround Marks = MarkedGround::Untouched();
     const float2 WrappedXzM = (P + Globals.PatternOriginAndTime.xyz).xz;
-    if (KeepsSnow && GeomN.y > 0.5) {
+    if (Role.TakesMarks() && GeomN.y > 0.5) {
         Marks = EvaluateGroundMarks(Globals, P, WrappedXzM, PixelM);
         Out.MudSlope = Marks.MudSlope;
         Out.MudAo = Marks.MudAo;
@@ -142,7 +177,7 @@ WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, flo
     }
     // From a little outside the surface, so that a wall does not count as its own roof.
     const float Open =
-        IsSnow ? 1.0 : SampleSkyOpenness(Globals, P + GeomN * 0.12 + float3(0.0, 0.04, 0.0), 0.35);
+        Role.IsSnow ? 1.0 : SampleSkyOpenness(Globals, P + GeomN * 0.12 + float3(0.0, 0.04, 0.0), 0.35);
     if (Open <= 0.0) {
         return Out;
     }
@@ -175,14 +210,17 @@ WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, flo
     }
     if (IsSnowy) {
         // Snow holds on what faces up, first in the hollows and last on the steep parts.
-        const float Upward = SnowHold(lerp(GeomN.y, N.y, 0.35));
-        const float Bare = BareGround(WrappedXzM);
-        Out.Snow = IsSnow ? 1.0
+        const float Upward = SnowHold * HoldOnSlope(lerp(GeomN.y, N.y, 0.35));
+        // Fine patches would slide over a leaf that sways.
+        const float Bare = Role.Sways ? GroundNoise(WrappedXzM, 2.0, 4u) * 0.5 + 0.25 : BareGround(WrappedXzM);
+        Out.Snow = Role.IsSnow ? 1.0
                           : smoothstep(0.0, 0.18, Globals.SnowCover * Upward * 1.25 - Bare) *
                                 smoothstep(0.3, 0.7, Open + 0.6 * (0.5 - Bare));
+        static const float DustOnLeaves = 0.28;
+        Out.Snow *= Role.Sways ? DustOnLeaves : 1.0;
         // Feet reach the ground through thin snow.
         const float LeftM = Globals.SnowDepthM - Marks.SnowDepthM + 0.004 * (Bare - 0.5);
-        Out.Snow *= !IsSnow && Marks.SnowDepthM > 0.0 ? smoothstep(0.001, 0.008, LeftM) : 1.0;
+        Out.Snow *= !Role.IsSnow && Marks.SnowDepthM > 0.0 ? smoothstep(0.001, 0.008, LeftM) : 1.0;
         if (Out.Snow > 0.0) {
             Out.SnowNormal = SnowReliefNormal(WrappedXzM, GeomN, PixelM);
             Out.SnowNormal = normalize(Out.SnowNormal - float3(Marks.SnowSlope.x, 0.0, Marks.SnowSlope.y));
@@ -195,18 +233,22 @@ WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, flo
     return Out;
 }
 
-// How far the top of the snow lies above the ground at P, for the mesh of the snow. Below 0 where there is none.
-float SnowSurfaceHeightM(GpuSceneGlobals Globals, float3 P, float3 GeomN, float CellM) {
-    static const float HiddenM = -0.04;
-    const float2 WrappedXzM = (P + Globals.PatternOriginAndTime.xyz).xz;
+// From 0 to 1, how much of its full depth the snow has at P. It gets thin toward what does not hold it.
+float SnowFullness(GpuSceneGlobals Globals, float3 P, float2 WrappedXzM, float NormalY, float SnowHold) {
     const float Open = SampleSkyOpenness(Globals, P + float3(0.0, 0.16, 0.0), 0.35);
-    const float Held = 1.35 * Globals.SnowCover * SnowHold(GeomN.y) * smoothstep(0.2, 0.8, Open);
-    const float Lies = smoothstep(0.0, 0.35, Held - BareGround(WrappedXzM));
-    if (Lies <= 0.0) {
+    const float Held = 1.35 * Globals.SnowCover * SnowHold * HoldOnSlope(NormalY) * smoothstep(0.2, 0.8, Open);
+    return smoothstep(0.0, 0.6, Held - BareGround(WrappedXzM));
+}
+
+// How far the top of the snow lies above the ground at P, for the mesh of the snow. Below 0 where there is none.
+float SnowSurfaceHeightM(GpuSceneGlobals Globals, float3 P, float Fullness, float CellM) {
+    static const float HiddenM = -0.04;
+    if (Fullness <= 0.0) {
         return HiddenM;
     }
+    const float2 WrappedXzM = (P + Globals.PatternOriginAndTime.xyz).xz;
     const float HeightM = Globals.SnowDepthM + SnowMarkHeightM(Globals, P, WrappedXzM, CellM);
-    return lerp(HiddenM, HeightM, Lies * smoothstep(0.001, 0.008, HeightM));
+    return lerp(HiddenM, HeightM, Fullness * smoothstep(0.001, 0.008, HeightM));
 }
 
 struct DropsOnGlass {

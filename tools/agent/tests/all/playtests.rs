@@ -123,6 +123,12 @@ fn the_ai_level_is_played_to_its_end() {
 }
 
 #[test]
+fn the_marsh_is_played_to_its_end() {
+    plana_playtest::cook_files_of("showcase", &["terrains/marsh.terrain.json"]);
+    assert_level_is_played_to_its_end("marsh");
+}
+
+#[test]
 fn the_sequence_level_is_played_to_its_end() {
     if find_executable_on_path("ffmpeg").is_none() {
         println!("SKIP: ffmpeg, which cooks the video of the level, is not on PATH");

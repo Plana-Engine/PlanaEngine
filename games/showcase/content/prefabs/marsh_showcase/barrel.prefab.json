@@ -1,0 +1,26 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "barrel",
+  "Entities": [
+    {
+      "Name": "Barrel",
+      "Components": {
+        "Transform": {},
+        "Collider": {
+          "MeshAssetPath": "game://models/steel_barrel/steel_barrel.glb",
+          "Shape": "ConvexHull",
+          "Surface": "Metal"
+        },
+        "Mesh": {
+          "MeshAssetPath": "game://models/steel_barrel/steel_barrel.glb"
+        },
+        "RigidBody": {
+          "AngularDampingPerSec": 0.2,
+          "LinearDampingPerSec": 0.1,
+          "MassKg": 22.0
+        }
+      }
+    }
+  ]
+}
