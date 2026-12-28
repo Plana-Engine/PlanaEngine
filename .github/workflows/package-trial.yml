@@ -1,0 +1,53 @@
+name: Package trial (temporary)
+
+on:
+  push:
+    branches: ["claude/project-thread-ecxk5n"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          choco install nasm --yes --no-progress
+          echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
+          scripts/ci/install_slang.sh "$RUNNER_TEMP/slang"
+      - shell: bash
+        run: |
+          (cd "$RUNNER_TEMP" && cargo install --locked --features cli cargo-about@0.9.3)
+          cargo build --locked --release
+      - name: New game, then packages while the program is running from the folder that is built
+        shell: bash
+        run: |
+          set -ex
+          target/release/plana --new-game games/arena --display-name "The Arena"
+          cargo build --release
+          echo "// changed" >> tools/cli/src/main.rs
+          echo "// changed" >> engine/dylib/src/lib.rs
+          for game in arena third_person_sample; do
+            time target/release/plana --game $game --package "$RUNNER_TEMP/packages/$game"
+            ls -la "$RUNNER_TEMP/packages/$game" "$RUNNER_TEMP/packages/$game/Data"
+            du -sm "$RUNNER_TEMP/packages/$game"
+          done
+          if target/release/plana --game arena --package target/out; then exit 1; fi
+          cargo test --release -p arena
+      - shell: pwsh
+        run: |
+          foreach ($program in Get-ChildItem "$env:RUNNER_TEMP/packages/*/plana_*.exe") {
+            $bytes = [IO.File]::ReadAllBytes($program)
+            $header = [BitConverter]::ToInt32($bytes, 0x3c)
+            "$program subsystem $([BitConverter]::ToInt16($bytes, $header + 0x5c)) (2 = no console)"
+            Add-Type -AssemblyName System.Drawing
+            "icon: $([System.Drawing.Icon]::ExtractAssociatedIcon($program).Size)"
+            "UTF-8: $([Text.Encoding]::ASCII.GetString($bytes).Contains('<activeCodePage'))"
+          }
