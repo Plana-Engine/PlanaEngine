@@ -2,7 +2,7 @@
   "SchemaVersion": 5,
   "BasePrefab": "game://prefabs/sound_showcase/speakertiled.prefab.json",
   "RequiredGameModule": "showcase",
-  "SceneName": "bell_behind",
+  "SceneName": "bells_behind",
   "Entities": [
     {
       "Name": "SpeakerTiled",

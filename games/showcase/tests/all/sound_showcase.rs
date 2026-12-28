@@ -74,14 +74,14 @@ fn the_headphone_switch_rings_in_front_and_behind_with_each_kind_of_sound() {
         play.ticks(2);
         assert_eq!(play.shown::<SoundSettings>().headphones, chosen);
         assert_eq!(headphones(&play), is_on);
-        // Facing east, the bell in front is heard on the left and the one behind on the right.
+        // Facing east, the bells in front are heard on the left and those behind on the right.
         play.look_toward(Vec3::X);
         let mut rings = BTreeMap::new();
         for _ in 0..8 * SEC {
             play.ticks(1);
             let state = play.world.service::<Audio>().unwrap().engine.inspect();
             for stream in state["Streams"].elements() {
-                if stream["Name"].as_str() == Some("game://audio/bell.wav") {
+                if stream["Name"].as_str() == Some("game://audio/sleigh_bells.wav") {
                     let is_right = stream["Pan"].as_f32().unwrap() > 0.0;
                     rings.insert(stream["Handle"].as_u64().unwrap(), is_right);
                 }

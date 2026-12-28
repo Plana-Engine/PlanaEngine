@@ -1,4 +1,4 @@
-//! The same bell in front of and behind whoever stands between, with and without the sound for headphones.
+//! The same bells in front of and behind whoever stands between, with and without the sound for headphones.
 
 use plana_core::asset_path::SoundCuePath;
 use plana_gameplay::game::{GameSystems, GameTypes};
@@ -15,16 +15,16 @@ use plana_world::{Component, Reflect};
 
 use crate::play::PlayState;
 
-/// Showcase: each use sets the next kind of headphone sound, then rings a bell here and behind the listener in turn
+/// Showcase: each use sets the next kind of headphone sound, then rings bells here and behind the listener in turn
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct HeadphoneSwitch {
     pub cue: Option<SoundCuePath>,
-    /// Where the bell rings behind the listener
+    /// Where the bells ring behind the listener
     pub behind: Option<EntityRef>,
     /// Time for the setting to take effect
     #[field(default = 0.3, at_least = 0.0)]
     pub first_ring_sec: f32,
-    #[field(default = 1.8, at_least = 0.0)]
+    #[field(default = 1.6, at_least = 0.0)]
     pub ring_interval_sec: f32,
     /// Here and behind count as two
     #[field(default = 4)]

@@ -12,7 +12,7 @@
           "Goal": "compare_headphones"
         },
         "HeadphoneSwitch": {
-          "Cue": "game://audio/bell.soundcue.json"
+          "Cue": "game://audio/sleigh_bells.soundcue.json"
         },
         "Interactable": {
           "MaxDistanceM": 2.5,
