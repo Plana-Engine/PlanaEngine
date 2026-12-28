@@ -1,4 +1,6 @@
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
+use std::{env, io};
 
 use plana_core::logging::{self, Context, History, Level, LevelFilter};
 
@@ -130,4 +132,28 @@ fn a_level_is_read_from_its_name() {
         ["Warning", "error", "loud"].map(logging::parse_level),
         [Some(Level::Warn), Some(Level::Error), None]
     );
+}
+
+#[test]
+fn a_program_goes_on_when_nobody_reads_its_log_any_more() {
+    const NAME: &str = "logging::a_program_goes_on_when_nobody_reads_its_log_any_more";
+    const IS_READER_GONE: &str = "PLANA_TEST_LOG_READER_IS_GONE";
+    if env::var_os(IS_READER_GONE).is_some() {
+        logging::start();
+        // Until the other end of the pipe is closed.
+        io::stdin().read_line(&mut String::new()).unwrap();
+        log::error!(target: "plana_pipe_test", "nobody reads this");
+        return;
+    }
+    let mut child = Command::new(env::current_exe().unwrap())
+        .args(["--exact", NAME, "--nocapture"])
+        .env(IS_READER_GONE, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stderr.take());
+    drop(child.stdin.take());
+    assert!(child.wait().unwrap().success());
 }

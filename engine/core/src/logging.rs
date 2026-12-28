@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, VecDeque};
+use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, Once, PoisonError, RwLock};
@@ -95,7 +96,8 @@ impl Log for Logger {
             context: CONTEXT.get(),
         };
         if self.console.load(Ordering::Relaxed) {
-            eprintln!("[{}][{category}] {text}", message.level);
+            // Whoever started the program may have stopped listening.
+            _ = writeln!(io::stderr(), "[{}][{category}] {text}", message.level);
         }
         // Copied, so that a listener may log or stop listening.
         let listeners: Vec<Listener> = lock(&self.listeners)
