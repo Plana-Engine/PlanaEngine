@@ -9,9 +9,9 @@ use rayon::prelude::*;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::skeleton::Skeleton;
 use plana_core::error::Result;
+use plana_core::files::Files;
 use plana_core::math::{DVec3, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
-use plana_platform::files::Files;
 use plana_world::SystemParam;
 use plana_world::components::{
     AnimationKey, BoneSocket, ChildOf, GlobalTransform, GlobalVisibility,

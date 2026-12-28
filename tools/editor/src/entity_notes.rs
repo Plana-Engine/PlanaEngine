@@ -2,10 +2,10 @@
 
 use plana_anim::components::SkinnedMesh;
 use plana_asset::builtin_primitives::is_builtin_asset_path;
+use plana_core::files::Files as _;
 use plana_core::reflect::{FieldFilter, FieldKind};
 use plana_physics::components::Collider;
 use plana_physics::layers::PhysicsLayersParams;
-use plana_platform::files::Files as _;
 use plana_world::components::{Camera, DirectionalLight, Environment, Mesh, Projection, SpotLight};
 use plana_world::entity::EntityId;
 use plana_world::world_systems::choose_active_camera;

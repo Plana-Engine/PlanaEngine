@@ -3,8 +3,8 @@
 use plana_core::asset_path::ColorLutPath;
 use plana_core::bail;
 use plana_core::error::{Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::math::Vec3;
-use plana_platform::files::Files;
 use plana_render::settings::ColorLut;
 use std::sync::Arc;
 

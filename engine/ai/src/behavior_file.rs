@@ -3,9 +3,9 @@
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::json_library::JsonDocument;
 use plana_core::reader::read_object;
 use plana_core::string_id::StringId;
-use plana_platform::json_library::JsonDocument;
 use plana_world::NamedEnum;
 
 use crate::behavior::{BehaviorCondition, BehaviorDescription, BehaviorTransition};

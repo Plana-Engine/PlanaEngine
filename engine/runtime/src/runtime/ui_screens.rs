@@ -2,9 +2,9 @@
 
 use log::error;
 use plana_core::error::{Error, Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_gameplay::ui::{CloseScreenRequest, OpenScreenRequest};
-use plana_platform::files::Files;
 use plana_ui::{UiPurpose, list_string_tables, list_style_files};
 
 use super::Runtime;

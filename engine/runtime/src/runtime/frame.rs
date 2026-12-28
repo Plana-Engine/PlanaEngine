@@ -2,9 +2,9 @@ use std::time::{Duration, Instant};
 
 use log::{error, info, warn};
 use plana_core::error::{Result, ResultContext};
+use plana_core::input::InputFrame;
 use plana_core::reflect::NamedEnum;
 use plana_gameplay::game_state::GameState;
-use plana_platform::input::InputFrame;
 use plana_world::system::{Stage, SystemStage};
 use plana_world::time::FrameTime;
 

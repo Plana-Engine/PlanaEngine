@@ -1,8 +1,8 @@
 //! What the keys do with the selected entities, and what the status bar says when they cannot.
 
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_platform::input::KeyCode;
 use plana_world::components::PointLight;
 
 use crate::yard::{Yard, entity, scene};

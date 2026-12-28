@@ -4,12 +4,12 @@ use std::rc::Rc;
 use plana_core::angle::{Degrees, Radians};
 use plana_core::asset_path::MaterialPath;
 use plana_core::error::Result;
+use plana_core::files::Files;
 use plana_core::math::Vec2;
 use plana_core::uuid::Uuid;
 use plana_particles::effect::{BlendMode, Emitter, Facing, Light, Lighting, Render, Sprite};
 use plana_particles::simulation::{EffectInstance, EmitterState, Instances, Simulation, Source};
 use plana_particles::values::{OverLife, Range};
-use plana_platform::files::Files;
 use plana_render::scene::{
     LocalLight, LocalLightShape, ParticleCollision, ParticleCurveKey, ParticleDissolve,
     ParticleEmitter, ParticleFlipbook, ParticleShape, ParticleSpawn, ParticleStep, RenderScene,

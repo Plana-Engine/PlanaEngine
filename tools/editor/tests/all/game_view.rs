@@ -1,6 +1,7 @@
 //! Who gets the mouse and the keys: the game in the 3D Viewport, or the Editor around it.
 
 use plana_core::asset_path::UiScreenPath;
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
@@ -8,7 +9,6 @@ use plana_core::string_id::StringId;
 use plana_editor::play::PlayState;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::ui::{OpenScreenRequest, UiActionMessage};
-use plana_platform::input::KeyCode;
 use plana_world::system::SystemStage::Gameplay;
 use plana_world::world::params::{Messages, ResMut, Sender};
 use plana_world::{Reflect, Resource};

@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use plana_anim::components::SkinnedMesh;
+use plana_core::input::{InputFrame, KeyCode, KeySet};
 use plana_core::json_object;
 use plana_core::reflect::NamedEnum as _;
 use plana_core::string_id::StringId;
@@ -10,7 +11,6 @@ use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_core::uuid::Uuid;
 use plana_gameplay::player_spawn::PlayerStart;
 use plana_physics::character::CharacterController;
-use plana_platform::input::{InputFrame, KeyCode, KeySet};
 use plana_ui::resources::UiRequestedAction;
 use plana_ui::values::UiLength;
 use plana_world::components::{

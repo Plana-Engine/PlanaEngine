@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use plana_core::asset_path::PrefabPath;
+use plana_core::files::MemoryFiles;
 use plana_core::math::WorldPosition;
 use plana_core::random::RandomStream;
 use plana_core::uuid::Uuid;
@@ -11,7 +12,6 @@ use plana_net::loopback::{LoopbackNetwork, LoopbackOptions, LoopbackTransport};
 use plana_net::replicated_types::ReplicatedTypes;
 use plana_net::replication::WorldReplication;
 use plana_net::{ConnectionId, Connections, NetAddress};
-use plana_platform::files::MemoryFiles;
 use plana_world::components::{Replicated, Transform};
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::prefab::SpawnOptions;

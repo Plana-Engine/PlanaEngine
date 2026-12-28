@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use plana_core::asset_path::PrefabPath;
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::files::Files;
 use plana_platform::file_system::FileSystem;
-use plana_platform::files::Files;
 use plana_runtime::runtime::Runtime;
 
 /// The bytes of a file; `None` where there was no file.

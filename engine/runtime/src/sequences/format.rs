@@ -8,11 +8,11 @@ use plana_core::asset_path::{AnimationClipPath, PrefabPath, SoundPath};
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::json_library::JsonDocument;
 use plana_core::json_object;
 use plana_core::math::{Quat, Vec3, quat_from_pitch_yaw_roll_deg};
 use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::string_id::StringId;
-use plana_platform::json_library::JsonDocument;
 use plana_world::NamedEnum;
 
 const SCHEMA_VERSION: i32 = 1;

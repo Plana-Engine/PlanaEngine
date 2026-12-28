@@ -134,7 +134,7 @@ fn reads_wav_files_of_other_formats() {
     let signal = signal(TICK_FRAMES * 6);
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("signal.wav");
-    plana_audio::write_wav_pcm16(&path, &signal).unwrap();
+    std::fs::write(&path, plana_audio::encode_wav_pcm16(&signal).unwrap()).unwrap();
     let pcm16 = Arc::new(Sound::parse(std::fs::read(&path).unwrap()).unwrap());
     assert_eq!(pcm16.frame_count(), TICK * 6);
     let mut engine = AudioEngine::new(None);

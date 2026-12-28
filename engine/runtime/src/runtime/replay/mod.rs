@@ -4,6 +4,7 @@
 //! one before the time wanted and replays only the ticks after it. A keyframe also holds the edits made before it,
 //! which a replay from the start of the scene, the way back when no keyframe fits, leaves out.
 
+mod differences;
 mod record;
 mod rewind;
 
@@ -25,6 +26,8 @@ use plana_world::prefab::authoring::EditedScene;
 use plana_world::world::Snapshot;
 use plana_world::world::World;
 
+pub use differences::{StateDifference, find_state_differences};
+
 use super::Runtime;
 use crate::input_log::ActionSpan;
 use crate::players::LocalPersons;
@@ -33,6 +36,8 @@ use crate::sounds::{Release, release_sounds};
 
 const MAX_RECORDING_SEC: f64 = 3600.0;
 const MAX_UNREPLAYABLE_CHANGES: usize = 64;
+/// One cause often changes many fields.
+const MAX_NAMED_DIFFERENCES: usize = 10;
 const CATCH_UP_TICKS_PER_FRAME: u64 = 600;
 /// Past this many every other one is dropped and the spacing doubles, so a long play keeps a bounded count.
 const MAX_KEYFRAMES: usize = 32;
@@ -537,7 +542,7 @@ impl Runtime {
     }
 
     fn compare_with_recording(&self, recorded: &PlayRecording) -> Json {
-        let actual = self.simulation_state_hash();
+        let (actual, state) = self.simulation_state();
         let expected = recorded.end_state_hash.as_ref();
         let matches = expected.map(|expected| *expected == actual);
         let tick = self.simulation.tick;
@@ -546,12 +551,26 @@ impl Runtime {
             Some(true) => "matches the recording",
             Some(false) => "differs from the recording",
         };
-        info!("Replay finished at tick {tick}: state {outcome}");
+        let (count, differences) = match &recorded.end_state {
+            Some(recorded) if matches == Some(false) => {
+                find_state_differences(recorded, &state, MAX_NAMED_DIFFERENCES)
+            }
+            _ => (0, Vec::new()),
+        };
+        match differences.first() {
+            Some(first) => warn!(
+                "Replay finished at tick {tick}: state {outcome} in {count} fields; the first is {first}"
+            ),
+            None => info!("Replay finished at tick {tick}: state {outcome}"),
+        }
+        let differences = differences.iter().map(StateDifference::to_json);
         json_object! {
             "EndTick": tick,
             "ExpectedStateHash": expected.cloned().unwrap_or_default(),
             "ActualStateHash": actual,
             "Matches": matches,
+            "DifferentFields": count,
+            "Differences": differences.collect::<Vec<_>>(),
         }
     }
 

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use plana_core::error::{Error, ErrorCode, Result};
-use plana_platform::files::Files;
+use plana_core::files::Files;
 
 pub type SharedFiles = Arc<dyn Files + Send + Sync>;
 

@@ -464,51 +464,51 @@
       "MovingSpeedMps": 1.0,
       "HardLandings": [
         {
-          "State": "LandMedium",
-          "MinFallSpeedMps": 8.0
-        },
-        {
-          "State": "LandHeavy",
-          "MinFallSpeedMps": 10.5
-        },
-        {
-          "State": "LandRun",
           "MinFallSpeedMps": 8.0,
-          "MinSpeedMps": 2.5
+          "State": "LandMedium"
         },
         {
-          "State": "LandRunHeavy",
           "MinFallSpeedMps": 10.5,
-          "MinSpeedMps": 2.5
+          "State": "LandHeavy"
+        },
+        {
+          "MinFallSpeedMps": 8.0,
+          "MinSpeedMps": 2.5,
+          "State": "LandRun"
+        },
+        {
+          "MinFallSpeedMps": 10.5,
+          "MinSpeedMps": 2.5,
+          "State": "LandRunHeavy"
         }
       ]
-    },
-    "Rolling": {
-      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_RollRootMotion",
-      "ExtractRootMotion": true,
-      "Looping": false
-    },
-    "LandMedium": {
-      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_LandMedium_k100056_00",
-      "EnterHalfLifeSec": 0.05,
-      "ExtractRootMotion": true
     },
     "LandHeavy": {
       "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_LandHeavy_k100056_00",
       "EnterHalfLifeSec": 0.05,
       "ExtractRootMotion": true
     },
-    "LandRun": {
-      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_LandRun_k700928_00",
-      "MovingClips": ["engine://models/mpfb2_human/mpfb2_human.glb/anim_LandRun_k700928_00", "engine://models/mpfb2_human/mpfb2_human.glb/anim_LandRun_k700928_00Mirror"],
+    "LandMedium": {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_LandMedium_k100056_00",
       "EnterHalfLifeSec": 0.05,
       "ExtractRootMotion": true
     },
+    "LandRun": {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_LandRun_k700928_00",
+      "EnterHalfLifeSec": 0.05,
+      "ExtractRootMotion": true,
+      "MovingClips": ["engine://models/mpfb2_human/mpfb2_human.glb/anim_LandRun_k700928_00", "engine://models/mpfb2_human/mpfb2_human.glb/anim_LandRun_k700928_00Mirror"]
+    },
     "LandRunHeavy": {
       "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_LandRunHeavy_k700928_00",
-      "MovingClips": ["engine://models/mpfb2_human/mpfb2_human.glb/anim_LandRunHeavy_k700928_00", "engine://models/mpfb2_human/mpfb2_human.glb/anim_LandRunHeavy_k700928_00Mirror"],
       "EnterHalfLifeSec": 0.05,
-      "ExtractRootMotion": true
+      "ExtractRootMotion": true,
+      "MovingClips": ["engine://models/mpfb2_human/mpfb2_human.glb/anim_LandRunHeavy_k700928_00", "engine://models/mpfb2_human/mpfb2_human.glb/anim_LandRunHeavy_k700928_00Mirror"]
+    },
+    "Rolling": {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_RollRootMotion",
+      "ExtractRootMotion": true,
+      "Looping": false
     }
   },
   "UpperBodyLayers": {

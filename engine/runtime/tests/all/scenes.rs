@@ -5,8 +5,8 @@ use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
 use plana_core::string_id::StringId;
 use plana_gameplay::game_state::SceneLoadRequest;
-use plana_platform::input_actions::{InputBindingsParams, UI_INPUT_CONTEXT};
 use plana_runtime::runtime::Runtime;
+use plana_world::input::actions::{InputBindingsParams, UI_INPUT_CONTEXT};
 use plana_world::scene::SCHEMA_VERSION;
 
 use crate::arena::{

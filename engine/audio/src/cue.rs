@@ -2,9 +2,9 @@ use plana_core::asset_path::SoundPath;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::json_library::{JsonDocument, JsonLibrary};
 use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::NamedEnum;
-use plana_platform::json_library::{JsonDocument, JsonLibrary};
 
 use crate::spatial::{MIN_ATTENUATION_DISTANCE_M, SpatialAttenuation};
 

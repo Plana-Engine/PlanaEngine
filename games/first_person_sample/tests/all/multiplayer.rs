@@ -1,8 +1,8 @@
 use first_person_sample::{FirstPersonSample, Projectile};
 use plana_anim::components::LeaderPose;
+use plana_core::input::KeyCode;
 use plana_core::math::Vec2;
 use plana_core::person_id::PersonId;
-use plana_platform::input::KeyCode;
 use plana_playtest::multiplayer::{ANN, BEN, GameMachine, GameTable};
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;

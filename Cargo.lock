@@ -3195,7 +3195,6 @@ dependencies = [
  "navmesh-rs",
  "plana_core",
  "plana_physics",
- "plana_platform",
  "plana_world",
  "rayon",
 ]
@@ -3208,7 +3207,6 @@ dependencies = [
  "plana_asset",
  "plana_cooker",
  "plana_core",
- "plana_platform",
  "plana_world",
  "rayon",
 ]
@@ -3220,7 +3218,6 @@ dependencies = [
  "bytemuck",
  "log",
  "plana_core",
- "plana_platform",
  "rayon",
  "tempfile",
 ]
@@ -3236,7 +3233,6 @@ dependencies = [
  "plana_asset",
  "plana_cooker",
  "plana_core",
- "plana_platform",
  "tempfile",
 ]
 
@@ -3371,7 +3367,6 @@ dependencies = [
  "plana_asset",
  "plana_core",
  "plana_physics",
- "plana_platform",
  "plana_world",
 ]
 
@@ -3417,9 +3412,9 @@ version = "0.1.0"
 dependencies = [
  "log",
  "plana_core",
- "plana_platform",
  "plana_world",
  "rustc-hash 2.1.5",
+ "sha2 0.11.3",
  "socket2",
 ]
 
@@ -3429,7 +3424,6 @@ version = "0.1.0"
 dependencies = [
  "log",
  "plana_core",
- "plana_platform",
 ]
 
 [[package]]
@@ -3471,6 +3465,7 @@ dependencies = [
  "memory-stats",
  "notify",
  "plana_core",
+ "plana_world",
  "process-wrap",
  "raw-window-handle",
  "rustix",
@@ -3542,7 +3537,6 @@ dependencies = [
  "plana_core",
  "plana_particles",
  "plana_physics",
- "plana_platform",
  "plana_render",
  "plana_water",
  "plana_world",
@@ -3618,7 +3612,6 @@ dependencies = [
  "log",
  "parley",
  "plana_core",
- "plana_platform",
  "plana_world",
  "rustc-hash 2.1.5",
  "skrifa",
@@ -3635,7 +3628,6 @@ dependencies = [
  "plana_cooker",
  "plana_core",
  "plana_physics",
- "plana_platform",
  "plana_world",
  "rayon",
  "tempfile",

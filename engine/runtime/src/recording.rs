@@ -82,6 +82,8 @@ pub struct PlayRecording {
     /// By path, as 16 hexadecimal digits.
     pub prefab_hashes: Json,
     pub end_state_hash: Option<String>,
+    /// What the hash was made of, to name what a replay ends with instead.
+    pub end_state: Option<Json>,
 }
 
 pub fn unreplayable_changes_to_json(changes: &[AtTick<String>]) -> Json {
@@ -207,6 +209,7 @@ impl PlayRecording {
             "TickCount": self.ticks.tick_count(),
             "GameModule": self.game.as_deref().unwrap_or_default(),
             "EndStateHash": self.end_state_hash.as_deref().unwrap_or_default(),
+            "EndState": self.end_state.clone().unwrap_or(Json::Null),
             "UnreplayableChanges": unreplayable_changes_to_json(&self.unreplayable_changes),
             "ReplayedChanges": Json::Array(replayed.map(AtTick::to_json).collect()),
             "Ticks": self.ticks.to_json(self.tick_sec),
@@ -260,6 +263,10 @@ impl PlayRecording {
                 end_state_hash: reader
                     .get::<String>("EndStateHash")?
                     .filter(|hash| !hash.is_empty()),
+                end_state: reader
+                    .find("EndState")
+                    .filter(|state| state.is_object())
+                    .cloned(),
             })
         })
     }

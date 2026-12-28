@@ -1,7 +1,7 @@
 use plana_core::angle::Degrees;
 use plana_core::asset_path::PrefabPath;
+use plana_core::files::MemoryFiles;
 use plana_core::json::Json;
-use plana_platform::files::MemoryFiles;
 use plana_world::components::{Environment, RUNTIME_WRITE};
 use plana_world::entity::EntityId;
 use plana_world::scheduler::Scheduler;

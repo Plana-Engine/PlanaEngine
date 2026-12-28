@@ -3,9 +3,9 @@
 use plana_core::engine_assets::DEFAULT_PARTICLE_TEXTURE;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
+use plana_core::json_library::JsonDocument;
 use plana_core::reflect::NamedEnum;
 use plana_core::{bail, json_object};
-use plana_platform::json_library::JsonDocument;
 
 use crate::effect::{Effect, RenderKind};
 use crate::sections::{self, SectionKind};

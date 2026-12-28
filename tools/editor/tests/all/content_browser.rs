@@ -2,10 +2,10 @@ use std::fs;
 use std::thread::sleep;
 use std::time::Duration;
 
+use plana_core::input::KeyCode;
 use plana_core::math::Vec2;
 use plana_editor::panels::EditorContent;
 use plana_editor::shortcuts::ShortcutCommand;
-use plana_platform::input::KeyCode;
 
 use crate::yard::{LAMP, POST, YARD, Yard};
 

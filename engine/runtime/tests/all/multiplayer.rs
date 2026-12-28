@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use plana_core::asset_path::{PrefabPath, ScenePath};
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec2, Vec3};
@@ -20,7 +21,6 @@ use plana_gameplay::save_game::{
     LoadGameRequest, SaveGameRequest, SaveSlotOperation, SaveSlotResultMessage,
 };
 use plana_physics::character::CharacterControllerRuntime;
-use plana_platform::input::KeyCode;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_playtest::multiplayer::{ANN, BEN, GameMachine, GameTable};
 use plana_runtime::config::{HeadlessClock, RuntimeConfig};
