@@ -292,33 +292,33 @@ impl AudioEngine {
             .map(|(handle, stream)| {
                 let category_gain = self.category_gains[stream.category as usize];
                 json_object! {
-                    "Handle": handle.0,
-                    "Name": stream.name.as_str(),
-                    "Category": stream.category.name(),
-                    "Source": stream.sound.format(),
-                    "Playing": self.plays_now(stream),
-                    "CursorFrames": stream.cursor(),
-                    "LengthFrames": stream.sound.frame_count(),
-                    "Gain": stream.mix.gain * category_gain,
-                    "Pan": stream.mix.direction.x,
-                    "LowPassHz": stream.low_pass.as_ref().map_or(0.0, LowPass::cutoff_hz),
-                    "ThroughEffects": stream.to_effects,
-                    "Looping": stream.is_looping,
+                    "handle": handle.0,
+                    "name": stream.name.as_str(),
+                    "category": stream.category.name(),
+                    "source": stream.sound.format(),
+                    "playing": self.plays_now(stream),
+                    "cursor_frames": stream.cursor(),
+                    "length_frames": stream.sound.frame_count(),
+                    "gain": stream.mix.gain * category_gain,
+                    "pan": stream.mix.direction.x,
+                    "low_pass_hz": stream.low_pass.as_ref().map_or(0.0, LowPass::cutoff_hz),
+                    "through_effects": stream.to_effects,
+                    "looping": stream.is_looping,
                 }
             })
             .collect();
         json_object! {
-            "Headphones": self.headphones && self.headphone_filters.is_some(),
-            "Codec": opus::version(),
-            "Output": self.inspect_output(),
-            "EffectsReverb": json_object! {
-                "DecaySec": self.room.decay_sec(),
-                "WetGain": self.room.wet_gain(),
+            "headphones": self.headphones && self.headphone_filters.is_some(),
+            "codec": opus::version(),
+            "output": self.inspect_output(),
+            "effects_reverb": json_object! {
+                "decay_sec": self.room.decay_sec(),
+                "wet_gain": self.room.wet_gain(),
             },
-            "SampleRate": AUDIO_SAMPLE_RATE_HZ,
-            "Channels": CHANNELS as u64,
-            "ClockFrames": self.clock_frames,
-            "Streams": streams,
+            "sample_rate": AUDIO_SAMPLE_RATE_HZ,
+            "channels": CHANNELS as u64,
+            "clock_frames": self.clock_frames,
+            "streams": streams,
         }
     }
 
@@ -329,14 +329,14 @@ impl AudioEngine {
         };
         let buffered = output.buffered_frames();
         json_object! {
-            "CapacityFrames": output.capacity_frames,
-            "BufferedFrames": buffered,
-            "PlayedFrames": output.queued_total_frames.saturating_sub(buffered),
-            "Underruns": output.underruns,
-            "OverflowFrames": output.overflow_frames,
-            "IsHeadphones": output.is_headphones(),
-            "Suspended": output.is_suspended,
-            "RefillFrames": output.refill_frames,
+            "capacity_frames": output.capacity_frames,
+            "buffered_frames": buffered,
+            "played_frames": output.queued_total_frames.saturating_sub(buffered),
+            "underruns": output.underruns,
+            "overflow_frames": output.overflow_frames,
+            "is_headphones": output.is_headphones(),
+            "suspended": output.is_suspended,
+            "refill_frames": output.refill_frames,
         }
     }
 }

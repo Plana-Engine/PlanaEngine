@@ -288,15 +288,15 @@ fn global_visibility_is_not_saved_and_not_written_by_name() {
     world.sync_transforms();
     let saved = world.entity_to_json(lamp, FieldFilter::Saved);
     assert_eq!(
-        saved["Components"]["Visibility"].str_or("Value", ""),
+        saved["components"]["Visibility"].str_or("value", ""),
         "Hidden"
     );
-    assert!(!saved["Components"].contains("GlobalVisibility"));
+    assert!(!saved["components"].contains("GlobalVisibility"));
     assert!(
         patch(
             &mut world,
             lamp,
-            r#"{"GlobalVisibility": {"Visible": true}}"#
+            r#"{"GlobalVisibility": {"visible": true}}"#
         )
         .is_err()
     );

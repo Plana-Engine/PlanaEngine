@@ -64,21 +64,21 @@ pub(super) fn find_authored_root(world: &World) -> Option<EntityId> {
 }
 
 fn record_place(world: &World, entity: EntityId, edits: &mut SceneEditSet) {
-    edits.record_fields(world, entity, "ChildOf", &["Parent"]);
+    edits.record_fields(world, entity, "ChildOf", &["parent"]);
     edits.record_fields(
         world,
         entity,
         "Transform",
-        &["Position", "Rotation", "Scale"],
+        &["position", "rotation", "scale"],
     );
 }
 
 fn components_of(file: &Json, uuid: Uuid) -> &Json {
-    let entries = file["Entities"].elements();
+    let entries = file["entities"].elements();
     let entry = entries
         .iter()
         .find(|entry| uuid_of_entry(entry) == Some(uuid));
-    entry.map_or(&Json::Null, |entry| &entry["Components"])
+    entry.map_or(&Json::Null, |entry| &entry["components"])
 }
 
 /// Someone changed in the file what the person has changed here too; the next save writes over it.

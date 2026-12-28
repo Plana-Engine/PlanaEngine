@@ -1,332 +1,332 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "unit_wet",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "unit_wet",
+  "entities": [
     {
-      "Name": "Unit",
-      "Components": {
+      "name": "Unit",
+      "components": {
         "Transform": {},
         "AgedUnit": {
-          "Name": "wet",
-          "Aging": [0.8, 0, 0],
-          "LabelOffsetM": [0.1, 3.2, 0.3],
-          "Order": 1
+          "name": "wet",
+          "aging": [0.8, 0, 0],
+          "label_offset_m": [0.1, 3.2, 0.3],
+          "order": 1
         }
       }
     },
     {
-      "Name": "Brick",
-      "Components": {
+      "name": "Brick",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/brickwork.material.json",
-          "ShaderParams": [0, 0, 0, 37.0]
+          "material_asset_path": "game://materials/material_showcase/brickwork.material.json",
+          "shader_params": [0, 0, 0, 37.0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/unit_brick/unit_brick.glb"
+          "mesh_asset_path": "game://models/material_showcase/unit_brick/unit_brick.glb"
         },
         "Transform": {
-          "Rotation": [0, 180, 0]
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "Plaster",
-      "Components": {
+      "name": "Plaster",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/plaster_cream.material.json",
-          "ShaderParams": [0, 0, 0, 37.0]
+          "material_asset_path": "game://materials/material_showcase/plaster_cream.material.json",
+          "shader_params": [0, 0, 0, 37.0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/unit_plaster/unit_plaster.glb"
+          "mesh_asset_path": "game://models/material_showcase/unit_plaster/unit_plaster.glb"
         },
         "Transform": {
-          "Rotation": [0, 180, 0]
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "Concrete",
-      "Components": {
+      "name": "Concrete",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/paving.material.json",
-          "ShaderParams": [0, 0, 0, 37.0]
+          "material_asset_path": "game://materials/material_showcase/paving.material.json",
+          "shader_params": [0, 0, 0, 37.0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/unit_concrete/unit_concrete.glb"
+          "mesh_asset_path": "game://models/material_showcase/unit_concrete/unit_concrete.glb"
         },
         "Transform": {
-          "Rotation": [0, 180, 0]
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "Metal",
-      "Components": {
+      "name": "Metal",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/metal_green.material.json",
-          "ShaderParams": [0, 0, 0, 37.0]
+          "material_asset_path": "game://materials/material_showcase/metal_green.material.json",
+          "shader_params": [0, 0, 0, 37.0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/unit_metal/unit_metal.glb"
+          "mesh_asset_path": "game://models/material_showcase/unit_metal/unit_metal.glb"
         },
         "Transform": {
-          "Rotation": [0, 180, 0]
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "Steel",
-      "Components": {
+      "name": "Steel",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "ShaderParams": [0, 0, 0, 37.0]
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "shader_params": [0, 0, 0, 37.0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/unit_steel/unit_steel.glb"
+          "mesh_asset_path": "game://models/material_showcase/unit_steel/unit_steel.glb"
         },
         "Transform": {
-          "Rotation": [0, 180, 0]
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "Iron",
-      "Components": {
+      "name": "Iron",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron.material.json",
-          "ShaderParams": [0, 0, 0, 37.0]
+          "material_asset_path": "game://materials/material_showcase/iron.material.json",
+          "shader_params": [0, 0, 0, 37.0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/unit_iron/unit_iron.glb"
+          "mesh_asset_path": "game://models/material_showcase/unit_iron/unit_iron.glb"
         },
         "Transform": {
-          "Rotation": [0, 180, 0]
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "Zinc",
-      "Components": {
+      "name": "Zinc",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/zinc.material.json",
-          "ShaderParams": [0, 0, 0, 37.0]
+          "material_asset_path": "game://materials/material_showcase/zinc.material.json",
+          "shader_params": [0, 0, 0, 37.0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/unit_zinc/unit_zinc.glb"
+          "mesh_asset_path": "game://models/material_showcase/unit_zinc/unit_zinc.glb"
         },
         "Transform": {
-          "Rotation": [0, 180, 0]
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "Wood",
-      "Components": {
+      "name": "Wood",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "ShaderParams": [0, 0, 0, 37.0]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "shader_params": [0, 0, 0, 37.0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/unit_wood/unit_wood.glb"
+          "mesh_asset_path": "game://models/material_showcase/unit_wood/unit_wood.glb"
         },
         "Transform": {
-          "Rotation": [0, 180, 0]
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "LampGlow",
-      "Components": {
+      "name": "LampGlow",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/lamp_glow.material.json"
+          "material_asset_path": "game://materials/material_showcase/lamp_glow.material.json"
         },
         "Mesh": {
-          "CastShadows": false,
-          "MeshAssetPath": "engine://primitives/sphere"
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/sphere"
         },
         "Transform": {
-          "Position": [0.75, 2.985, 0.44],
-          "Scale": [0.075, 0.075, 0.075]
+          "position": [0.75, 2.985, 0.44],
+          "scale": [0.075, 0.075, 0.075]
         }
       }
     },
     {
-      "Name": "LampLight",
-      "Components": {
+      "name": "LampLight",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "SpotLight": {
-          "CastShadows": true,
-          "Color": [1.0, 0.74, 0.44],
-          "InnerConeDeg": 38.0,
-          "IntensityLm": 14000.0,
-          "OuterConeDeg": 72.0,
-          "RangeM": 9.0,
-          "VolumetricScale": 0.0
+          "cast_shadows": true,
+          "color": [1.0, 0.74, 0.44],
+          "inner_cone_deg": 38.0,
+          "intensity_lm": 14000.0,
+          "outer_cone_deg": 72.0,
+          "range_m": 9.0,
+          "volumetric_scale": 0.0
         },
         "Transform": {
-          "Position": [0.75, 2.96, 0.44],
-          "Rotation": [-90, 0, 0]
+          "position": [0.75, 2.96, 0.44],
+          "rotation": [-90, 0, 0]
         }
       }
     },
     {
-      "Name": "WeedGrass1",
-      "Components": {
+      "name": "WeedGrass1",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/plants.material.json"
+          "material_asset_path": "game://materials/material_showcase/plants.material.json"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/weed_grass/weed_grass.glb"
+          "mesh_asset_path": "game://models/material_showcase/weed_grass/weed_grass.glb"
         },
         "Transform": {
-          "Position": [-0.3, 0, 0.075],
-          "Rotation": [0, 360, 0],
-          "Scale": [1.2400000000000002, 1.2400000000000002, 1.2400000000000002]
+          "position": [-0.3, 0, 0.075],
+          "rotation": [0, 360, 0],
+          "scale": [1.2400000000000002, 1.2400000000000002, 1.2400000000000002]
         }
       }
     },
     {
-      "Name": "WeedLow1",
-      "Components": {
+      "name": "WeedLow1",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/plants.material.json"
+          "material_asset_path": "game://materials/material_showcase/plants.material.json"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/weed_low/weed_low.glb"
+          "mesh_asset_path": "game://models/material_showcase/weed_low/weed_low.glb"
         },
         "Transform": {
-          "Position": [-1.9, -0.01, 2.4],
-          "Rotation": [0, 270, 0],
-          "Scale": [0.9299999999999999, 0.9299999999999999, 0.9299999999999999]
+          "position": [-1.9, -0.01, 2.4],
+          "rotation": [0, 270, 0],
+          "scale": [0.9299999999999999, 0.9299999999999999, 0.9299999999999999]
         }
       }
     },
     {
-      "Name": "WeedGrass2",
-      "Components": {
+      "name": "WeedGrass2",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/plants.material.json"
+          "material_asset_path": "game://materials/material_showcase/plants.material.json"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/weed_grass/weed_grass.glb"
+          "mesh_asset_path": "game://models/material_showcase/weed_grass/weed_grass.glb"
         },
         "Transform": {
-          "Position": [1.4, -0.118, 3.645],
-          "Rotation": [0, 180, 0],
-          "Scale": [0.9299999999999999, 0.9299999999999999, 0.9299999999999999]
+          "position": [1.4, -0.118, 3.645],
+          "rotation": [0, 180, 0],
+          "scale": [0.9299999999999999, 0.9299999999999999, 0.9299999999999999]
         }
       }
     },
     {
-      "Name": "DryLeaves1",
-      "Components": {
+      "name": "DryLeaves1",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/plants.material.json"
+          "material_asset_path": "game://materials/material_showcase/plants.material.json"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/dry_leaves/dry_leaves.glb"
+          "mesh_asset_path": "game://models/material_showcase/dry_leaves/dry_leaves.glb"
         },
         "Transform": {
-          "Position": [0.9, -0.118, 3.8],
-          "Rotation": [0, 350, 0],
-          "Scale": [1.265, 1.265, 1.265]
+          "position": [0.9, -0.118, 3.8],
+          "rotation": [0, 350, 0],
+          "scale": [1.265, 1.265, 1.265]
         }
       }
     },
     {
-      "Name": "WeedLeaf1",
-      "Components": {
+      "name": "WeedLeaf1",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/plants.material.json"
+          "material_asset_path": "game://materials/material_showcase/plants.material.json"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/weed_leaf/weed_leaf.glb"
+          "mesh_asset_path": "game://models/material_showcase/weed_leaf/weed_leaf.glb"
         },
         "Transform": {
-          "Position": [1.36, 0, 0.09],
-          "Rotation": [0, 180, 0],
-          "Scale": [1.085, 1.085, 1.085]
+          "position": [1.36, 0, 0.09],
+          "rotation": [0, 180, 0],
+          "scale": [1.085, 1.085, 1.085]
         }
       }
     },
     {
-      "Name": "Puddle1",
-      "Components": {
+      "name": "Puddle1",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "Decal": {
-          "BaseColorTexturePath": "game://materials/material_showcase/puddle.png",
-          "Opacity": 0.0,
-          "SizeM": [4.6, 2.3, 0.3],
-          "WetnessRatio": 1.0
+          "base_color_texture_path": "game://materials/material_showcase/puddle.png",
+          "opacity": 0.0,
+          "size_m": [4.6, 2.3, 0.3],
+          "wetness_ratio": 1.0
         },
         "Transform": {
-          "Position": [-0.3, -0.14, 5.0],
-          "Rotation": [-90, 0, 0]
+          "position": [-0.3, -0.14, 5.0],
+          "rotation": [-90, 0, 0]
         }
       }
     },
     {
-      "Name": "Puddle2",
-      "Components": {
+      "name": "Puddle2",
+      "components": {
         "ChildOf": {
-          "Parent": "Unit"
+          "parent": "Unit"
         },
         "Decal": {
-          "BaseColorTexturePath": "game://materials/material_showcase/puddle.png",
-          "Opacity": 0.0,
-          "SizeM": [2.6, 1.9, 0.3],
-          "WetnessRatio": 1.0
+          "base_color_texture_path": "game://materials/material_showcase/puddle.png",
+          "opacity": 0.0,
+          "size_m": [2.6, 1.9, 0.3],
+          "wetness_ratio": 1.0
         },
         "Transform": {
-          "Position": [1.5, -0.14, 6.9],
-          "Rotation": [-90, 70, 0]
+          "position": [1.5, -0.14, 6.9],
+          "rotation": [-90, 70, 0]
         }
       }
     }

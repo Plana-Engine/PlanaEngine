@@ -29,20 +29,20 @@ const MISSING_AGENT: &str = "plana_no_such_agent_command";
 
 fn agent(id: &str, name: &str, command: &[&str]) -> Json {
     json_object! {
-        "Id": id,
-        "DisplayName": name,
-        "Commands": Json::Array(vec![command.to_vec().into()]),
-        "SetupHint": "Install the test agent.",
+        "id": id,
+        "display_name": name,
+        "commands": Json::Array(vec![command.to_vec().into()]),
+        "setup_hint": "Install the test agent.",
     }
 }
 /// It is offered by the registry too.
 fn downloaded_agent() -> Json {
     let mut agent = agent("claude", "Test Agent", &[MISSING_AGENT]);
-    agent.set("RegistryId", "ready");
+    agent.set("registry_id", "ready");
     agent
 }
 pub fn write_agents(yard: &Path, agents: Vec<Json>) {
-    let agents = json_object! { "Agents": Json::Array(agents) };
+    let agents = json_object! { "agents": Json::Array(agents) };
     let folder = yard.join("ai_chat");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("agents.json"), agents.to_canonical_text()).unwrap();
@@ -175,7 +175,7 @@ impl ChatYard {
         Json::parse(&fs::read(file).unwrap()).unwrap()
     }
     fn saved_session(&self) -> String {
-        self.saved_chat().str_or("SessionId", "").to_owned()
+        self.saved_chat().str_or("session_id", "").to_owned()
     }
 }
 
@@ -186,7 +186,7 @@ pub fn two_agents() -> Vec<Json> {
     ]
 }
 fn save_chat(folder: &Path, session: &str) {
-    let chat = json_object! { "Agent": "claude", "SessionId": session };
+    let chat = json_object! { "agent": "claude", "session_id": session };
     fs::write(folder.join("session.json"), chat.to_canonical_text()).unwrap();
 }
 
@@ -313,7 +313,7 @@ fn after_a_crash_the_conversation_and_the_unsaved_edits_go_on() {
         });
     };
     let mut yard = Yard::with_options(keep_edits);
-    yard.run("entity_spawn", json_object! { "Name": "Kept" });
+    yard.run("entity_spawn", json_object! { "name": "Kept" });
     yard.commands
         .keep_unsaved_edits(Instant::now() + Duration::from_mins(1));
     let kept = fs::read(edits(yard.folder.path())).expect("the edits are kept");
@@ -472,7 +472,7 @@ fn an_agent_is_picked_from_a_list_and_gets_nothing_of_the_others_conversation() 
     assert_eq!(chat.view().agent, "Second Agent");
     assert_eq!(chat.rows_with("hello"), []);
     chat.wait_until(ChatYard::has_choices);
-    assert_eq!(chat.saved_chat().str_or("Agent", ""), "codex");
+    assert_eq!(chat.saved_chat().str_or("agent", ""), "codex");
     assert_eq!(chat.saved_session(), "");
 }
 
@@ -481,7 +481,7 @@ fn an_agent_that_is_picked_from_the_list_is_downloaded_without_another_question(
     let internet = FakeInternet::default();
     internet.has_program.store(true, Ordering::Relaxed);
     let mut missing = downloaded_agent();
-    missing.set("Id", "codex");
+    missing.set("id", "codex");
     let first = agent("claude", "First Agent", &[FAKE_AGENT]);
     let mut chat = ChatYard::with(vec![first, missing], |_, options| {
         options.agent_source = Arc::new(internet);
@@ -538,7 +538,7 @@ fn a_picked_mode_is_kept_for_the_next_chat() {
     chat.0.click("chat_mode");
     chat.pick_in_dialog("Accept");
     chat.wait_until(|chat| chat.view().mode == "Accept edits");
-    assert_eq!(chat.saved_chat().str_or("Mode", ""), "acceptEdits");
+    assert_eq!(chat.saved_chat().str_or("mode", ""), "acceptEdits");
     chat.0.click("chat_new");
     chat.wait_until(|chat| chat.is_connected() && chat.view().mode == "Accept edits");
 }
@@ -715,8 +715,8 @@ fn the_ai_is_told_what_is_open_what_is_selected_and_what_the_person_did() {
     assert!(told.contains("simulation=paused"), "{told}");
 
     let moved = json_object! {
-        "Uuid": POST,
-        "Components": json_object! { "Transform": place(3.0, 0.0, 0.0) },
+        "uuid": POST,
+        "components": json_object! { "Transform": place(3.0, 0.0, 0.0) },
     };
     let agent = EditSource::agent("ai_chat");
     chat.0
@@ -735,7 +735,7 @@ fn the_ai_is_told_what_is_open_what_is_selected_and_what_the_person_did() {
     );
     let log_note = "[Plana Editor] log: ";
     let after = told.split_once(log_note).expect("the error is told").1;
-    let told_after = &after[after.find("AfterSequence=").unwrap()..];
+    let told_after = &after[after.find("after_sequence=").unwrap()..];
     let told_after = told_after.lines().next().unwrap().to_owned();
 
     let runtime = chat.0.commands.runtime_mut();
@@ -752,7 +752,7 @@ fn the_ai_is_told_what_is_open_what_is_selected_and_what_the_person_did() {
     assert!(!told.contains(&told_after), "{told}");
 
     const CAMPFIRE: &str = "engine://particles/campfire.particle.json";
-    chat.0.run("scene_load", json_object! { "Path": CAMPFIRE });
+    chat.0.run("scene_load", json_object! { "path": CAMPFIRE });
     chat.0.step(2);
     chat.0.click_at(chat.0.outliner_row(0), &[]);
     chat.say_and_wait("in the effect");

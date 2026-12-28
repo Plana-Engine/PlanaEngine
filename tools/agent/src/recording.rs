@@ -22,14 +22,14 @@ const MAX_ENTITIES_IN_MOMENT: usize = 256;
 
 /// What of the capture metadata changes from frame to frame.
 const MOMENT_KEYS: &[&str] = &[
-    "Scene",
-    "Frame",
-    "SimTick",
-    "SimPaused",
-    "TimeSec",
-    "DrawnCamera",
-    "Camera",
-    "Sequences",
+    "scene",
+    "frame",
+    "sim_tick",
+    "sim_paused",
+    "time_sec",
+    "drawn_camera",
+    "camera",
+    "sequences",
 ];
 
 #[derive(Clone, Copy)]
@@ -88,9 +88,9 @@ impl RecordingMetadata {
         self.last_frame = runtime.capture_metadata();
         let times = runtime.frame_times();
         let mut moment = json_object! {
-            "AtSec": at_sec,
-            "FrameMs": times.frames.last_ms,
-            "TickMs": times.ticks.last_ms,
+            "at_sec": at_sec,
+            "frame_ms": times.frames.last_ms,
+            "tick_ms": times.ticks.last_ms,
         };
         for key in MOMENT_KEYS {
             moment.set(key, self.last_frame[key].clone());
@@ -106,14 +106,14 @@ impl RecordingMetadata {
         self.log_lines_left_out += read.evicted + read.entries.len().saturating_sub(room) as u64;
         for entry in read.entries.iter().take(room) {
             let mut line = json_object! {
-                "AtSec": at_sec,
-                "Level": entry.level.as_str(),
-                "Category": &entry.category,
-                "Message": &entry.text,
+                "at_sec": at_sec,
+                "level": entry.level.as_str(),
+                "category": &entry.category,
+                "message": &entry.text,
             };
             if !entry.context.system.is_empty() {
-                line.set("System", entry.context.system);
-                line.set("Tick", entry.context.tick);
+                line.set("system", entry.context.system);
+                line.set("tick", entry.context.tick);
             }
             self.log.push(line);
         }
@@ -149,10 +149,10 @@ impl RecordingMetadata {
                 continue;
             }
             moved.push(json_object! {
-                "Uuid": uuid.to_string(),
-                "Name": world.name_of(entity),
-                "Position": place.position.to_json(FieldFilter::All),
-                "Rotation": place.rotation.to_json(FieldFilter::All),
+                "uuid": uuid.to_string(),
+                "name": world.name_of(entity),
+                "position": place.position.to_json(FieldFilter::All),
+                "rotation": place.rotation.to_json(FieldFilter::All),
             });
         }
         let gone: Vec<_> = self
@@ -162,12 +162,12 @@ impl RecordingMetadata {
             .map(Uuid::to_string)
             .collect();
         self.places = now;
-        moment.set("Entities", moved);
+        moment.set("entities", moved);
         if !gone.is_empty() {
-            moment.set("EntitiesGone", gone);
+            moment.set("entities_gone", gone);
         }
         if left_out > 0 {
-            moment.set("EntitiesLeftOut", left_out);
+            moment.set("entities_left_out", left_out);
         }
     }
 
@@ -175,28 +175,28 @@ impl RecordingMetadata {
     pub fn build(self, runtime: &Runtime) -> Json {
         let input = self.input_to_json(runtime);
         let mut recording = json_object! {
-            "FramesPerSec": self.frames_per_sec,
-            "Frames": self.frames,
-            "Input": input,
-            "Moments": self.moments,
-            "Log": self.log,
-            "LogLinesLeftOut": self.log_lines_left_out,
+            "frames_per_sec": self.frames_per_sec,
+            "frames": self.frames,
+            "input": input,
+            "moments": self.moments,
+            "log": self.log,
+            "log_lines_left_out": self.log_lines_left_out,
         };
         match runtime.build_replay() {
-            Ok(replay) => recording.set("Replay", replay),
-            Err(error) => recording.set("NoReplay", error.message),
+            Ok(replay) => recording.set("replay", replay),
+            Err(error) => recording.set("no_replay", error.message),
         }
         let mut metadata = self.last_frame;
-        metadata.set("Recording", recording);
+        metadata.set("recording", recording);
         metadata
     }
 
-    /// In game time, like TimeSec of a moment; what ended before the recording began is left out.
+    /// In game time, like time_sec of a moment; what ended before the recording began is left out.
     fn input_to_json(&self, runtime: &Runtime) -> Vec<Json> {
         let start = self
             .moments
             .first()
-            .and_then(|moment| moment["TimeSec"].as_f64());
+            .and_then(|moment| moment["time_sec"].as_f64());
         let start_sec = start.unwrap_or_default();
         let inputs = runtime.recorded_play().inputs;
         inputs
@@ -204,9 +204,9 @@ impl RecordingMetadata {
             .filter(|span| span.end_sec >= start_sec)
             .map(|span| {
                 json_object! {
-                    "Action": span.action.text(),
-                    "StartTimeSec": span.start_sec,
-                    "EndTimeSec": span.end_sec,
+                    "action": span.action.text(),
+                    "start_time_sec": span.start_sec,
+                    "end_time_sec": span.end_sec,
                 }
             })
             .collect()

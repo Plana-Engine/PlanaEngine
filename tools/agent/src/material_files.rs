@@ -13,7 +13,7 @@ use plana_runtime::runtime::Runtime;
 
 use crate::cook_sidecar::{read_object_file, sidecar_path};
 
-const RULES: &str = "Materials";
+const RULES: &str = "materials";
 
 /// What `material_save` wrote, and where.
 pub struct SavedLook {
@@ -75,7 +75,7 @@ pub fn check_material_can_be_saved(runtime: &Runtime, path: &str, source_name: &
 /// material and others too.
 fn find_own_last_rule(rules: &[Json], source_name: &str) -> Option<usize> {
     for (index, rule) in rules.iter().enumerate().rev() {
-        if rule["Name"].as_str()?.eq_ignore_ascii_case(source_name) {
+        if rule["name"].as_str()?.eq_ignore_ascii_case(source_name) {
             return Some(index);
         }
     }
@@ -94,7 +94,7 @@ fn set_rule_fields(sidecar: &mut Json, source_name: &str, changed: &Json) -> Res
     }
     let own = find_own_last_rule(rules.elements(), source_name).unwrap_or_else(|| {
         let mut rule = Json::object();
-        rule.set("Name", source_name);
+        rule.set("name", source_name);
         rules.push(rule);
         rules.elements().len() - 1
     });

@@ -119,9 +119,9 @@ impl ChatFolder {
     pub(super) fn write_chat(&self, chat: &SavedChat) {
         let text = |id: &Option<String>| id.clone().unwrap_or_default();
         let json = json_object! {
-            "Agent": text(&chat.agent),
-            "SessionId": text(&chat.session),
-            "Mode": text(&chat.mode),
+            "agent": text(&chat.agent),
+            "session_id": text(&chat.session),
+            "mode": text(&chat.mode),
         };
         let file = SavedChat::file(&self.path);
         if let Err(error) = write_file_atomic(&file, json.to_canonical_text().as_bytes()) {
@@ -149,9 +149,9 @@ impl SavedChat {
             text.map(str::to_owned)
         };
         Self {
-            agent: text("Agent"),
-            session: text("SessionId"),
-            mode: text("Mode"),
+            agent: text("agent"),
+            session: text("session_id"),
+            mode: text("mode"),
         }
     }
 }
@@ -165,10 +165,10 @@ pub(super) fn read_picked_agent(file: &Path) -> Option<String> {
             }
         })
         .ok()?;
-    picked["Agent"].as_str().map(str::to_owned)
+    picked["agent"].as_str().map(str::to_owned)
 }
 pub(super) fn write_picked_agent(file: &Path, id: &str) {
-    let json = json_object! { "Agent": id };
+    let json = json_object! { "agent": id };
     if let Err(error) = write_file_atomic(file, json.to_canonical_text().as_bytes()) {
         warn!("Other engines do not learn which AI was picked: {error}");
     }

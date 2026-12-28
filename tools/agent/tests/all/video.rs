@@ -36,7 +36,7 @@ fn open(video: &[u8]) -> Option<(TestEngine, String)> {
 }
 
 fn picture(answer: &Json) -> Picture {
-    let png = STANDARD.decode(answer["PngBase64"].as_str().unwrap());
+    let png = STANDARD.decode(answer["png_base64"].as_str().unwrap());
     decode_png(&png.unwrap()).unwrap()
 }
 
@@ -44,11 +44,11 @@ fn picture(answer: &Json) -> Picture {
 #[track_caller]
 fn assert_colors(answer: &Json, expected: &[[u8; 3]]) {
     let sheet = picture(answer);
-    let [width, height] = ["CellWidth", "CellHeight"].map(|key| answer[key].as_u32().unwrap());
-    let stills = answer["Stills"].elements();
+    let [width, height] = ["cell_width", "cell_height"].map(|key| answer[key].as_u32().unwrap());
+    let stills = answer["stills"].elements();
     assert_eq!(stills.len(), expected.len(), "{stills:?}");
     for (still, expected) in stills.iter().zip(expected) {
-        let [column, row] = ["Column", "Row"].map(|key| still[key].as_u32().unwrap());
+        let [column, row] = ["column", "row"].map(|key| still[key].as_u32().unwrap());
         let (x, y) = (column * width + width / 2, row * height + height / 2);
         let pixel = sheet.rgba8.as_chunks::<4>().0[(y * sheet.width + x) as usize];
         let is_near = |(value, expected): (&u8, &u8)| value.abs_diff(*expected) < 40;
@@ -64,14 +64,14 @@ fn an_agent_sees_stills_of_a_video_and_a_part_of_it_closer() {
     let Some((mut engine, path)) = open(THREE_COLORS) else {
         return;
     };
-    let whole = json_object! { "Path": path.clone(), "StillCount": 6 };
+    let whole = json_object! { "path": path.clone(), "still_count": 6 };
     let whole = engine.call("video_read", whole).unwrap();
     assert_colors(&whole, &[RED, RED, GREEN, GREEN, BLUE, BLUE]);
-    assert!((whole["DurationSec"].as_f64().unwrap() - 3.0).abs() < 0.05);
-    assert!((whole["Stills"].elements()[1]["AtSec"].as_f64().unwrap() - 0.75).abs() < 0.05);
+    assert!((whole["duration_sec"].as_f64().unwrap() - 3.0).abs() < 0.05);
+    assert!((whole["stills"].elements()[1]["at_sec"].as_f64().unwrap() - 0.75).abs() < 0.05);
     assert_eq!(picture(&whole).width, 3 * 320);
 
-    let part = json_object! { "Path": path, "FromSec": 1.0, "ToSec": 2.0, "StillCount": 1 };
+    let part = json_object! { "path": path, "from_sec": 1.0, "to_sec": 2.0, "still_count": 1 };
     let part = engine.call("video_read", part).unwrap();
     assert_colors(&part, &[GREEN]);
     assert_eq!((picture(&part).width, picture(&part).height), (320, 160));
@@ -82,7 +82,7 @@ fn a_video_of_a_phone_held_upright_stands_upright() {
     let Some((mut engine, path)) = open(UPRIGHT) else {
         return;
     };
-    let seen = json_object! { "Path": path, "StillCount": 1 };
+    let seen = json_object! { "path": path, "still_count": 1 };
     let seen = engine.call("video_read", seen).unwrap();
     assert_colors(&seen, &[GREEN]);
     assert_eq!((picture(&seen).width, picture(&seen).height), (160, 320));
@@ -94,12 +94,12 @@ fn what_is_not_a_video_is_refused_with_the_reason() {
         return;
     };
     let mut refusal = |params: Json| engine.call("video_read", params).unwrap_err().message;
-    let broken = refusal(json_object! { "Path": path.clone() });
+    let broken = refusal(json_object! { "path": path.clone() });
     assert!(broken.contains("a film.mp4"), "{broken}");
-    let missing = refusal(json_object! { "Path": "capture/none.mp4" });
+    let missing = refusal(json_object! { "path": "capture/none.mp4" });
     assert!(missing.contains("capture/none.mp4"), "{missing}");
 
     std::fs::write(&path, THREE_COLORS).unwrap();
-    let late = refusal(json_object! { "Path": path, "FromSec": 5.0 });
+    let late = refusal(json_object! { "path": path, "from_sec": 5.0 });
     assert!(late.contains("s long"), "{late}");
 }

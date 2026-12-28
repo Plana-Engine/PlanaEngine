@@ -1,55 +1,55 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "back",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "back",
+  "entities": [
     {
-      "Name": "Back",
-      "Components": {
+      "name": "Back",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [0.55, 1.08, 0.025],
-          "LocalOffsetM": [0.0, 1.08, 0.475],
-          "Surface": "Wood"
+          "half_extents_m": [0.55, 1.08, 0.025],
+          "local_offset_m": [0.0, 1.08, 0.475],
+          "surface": "Wood"
         }
       }
     },
     {
-      "Name": "Board",
-      "Components": {
+      "name": "Board",
+      "components": {
         "ChildOf": {
-          "Parent": "Back"
+          "parent": "Back"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.36, 0.2, 0.12, 1.0],
-          "UvScale": [1.1, 2.16]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.36, 0.2, 0.12, 1.0],
+          "uv_scale": [1.1, 2.16]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 1.08, 0.475],
-          "Scale": [1.1, 2.16, 0.05]
+          "position": [0.0, 1.08, 0.475],
+          "scale": [1.1, 2.16, 0.05]
         }
       }
     },
     {
-      "Name": "Rail",
-      "Components": {
+      "name": "Rail",
+      "components": {
         "ChildOf": {
-          "Parent": "Back"
+          "parent": "Back"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json"
+          "material_asset_path": "game://materials/material_showcase/steel.material.json"
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/cylinder"
+          "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Transform": {
-          "Position": [0.0, 1.95, 0.05],
-          "Rotation": [0.0, 0.0, 90.0],
-          "Scale": [0.03, 1.04, 0.03]
+          "position": [0.0, 1.95, 0.05],
+          "rotation": [0.0, 0.0, 90.0],
+          "scale": [0.03, 1.04, 0.03]
         }
       }
     }

@@ -1,36 +1,36 @@
 {
-  "SchemaVersion": 1,
-  "LocomotionBlendSpace2d": [
+  "schema_version": 1,
+  "locomotion_blend_space_2d": [
     {
-      "Clip": "game://models/toon_2a7/toon_2a7.vrm/anim_Presence",
-      "Velocity": [0.0, 0.0]
+      "clip": "game://models/toon_2a7/toon_2a7.vrm/anim_Presence",
+      "velocity": [0.0, 0.0]
     }
   ],
-  "States": {
+  "states": {
     "Greeting": {
-      "Clip": "game://models/toon_2a7/toon_2a7.vrm/anim_Greeting",
-      "EnterHalfLifeSec": 0.12,
-      "Looping": false
+      "clip": "game://models/toon_2a7/toon_2a7.vrm/anim_Greeting",
+      "enter_half_life_sec": 0.12,
+      "looping": false
     },
     "hand_on_hip": {
-      "Clip": "game://models/toon_2a7/toon_2a7.vrm/anim_Presence",
-      "EnterHalfLifeSec": 0.12,
-      "Looping": true
+      "clip": "game://models/toon_2a7/toon_2a7.vrm/anim_Presence",
+      "enter_half_life_sec": 0.12,
+      "looping": true
     },
     "relaxed": {
-      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_Idle",
-      "EnterHalfLifeSec": 0.12,
-      "Looping": true
+      "clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_Idle",
+      "enter_half_life_sec": 0.12,
+      "looping": true
     },
     "run": {
-      "Clip": "game://models/toon_2a7/toon_2a7.vrm/anim_Run",
-      "EnterHalfLifeSec": 0.12,
-      "Looping": true
+      "clip": "game://models/toon_2a7/toon_2a7.vrm/anim_Run",
+      "enter_half_life_sec": 0.12,
+      "looping": true
     },
     "walk": {
-      "Clip": "game://models/toon_2a7/toon_2a7.vrm/anim_Walk",
-      "EnterHalfLifeSec": 0.12,
-      "Looping": true
+      "clip": "game://models/toon_2a7/toon_2a7.vrm/anim_Walk",
+      "enter_half_life_sec": 0.12,
+      "looping": true
     }
   }
 }

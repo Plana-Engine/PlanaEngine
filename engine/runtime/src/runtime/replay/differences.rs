@@ -10,7 +10,7 @@ use plana_core::json_object;
 pub struct StateDifference {
     /// Name and Uuid; `None` for a resource of the game.
     pub entity: Option<(String, String)>,
-    /// The component or resource and the field in it, as `Transform.Position[0]`; empty for the whole entity.
+    /// The component or resource and the field in it, as `Transform.position[0]`; empty for the whole entity.
     pub field: String,
     /// `None` where the play did not have it; for a whole entity the names of its components.
     pub recorded: Option<Json>,
@@ -21,11 +21,11 @@ impl StateDifference {
     pub(super) fn to_json(&self) -> Json {
         let value = |value: &Option<Json>| value.clone().unwrap_or(Json::Null);
         let mut json = json_object! {
-            "Field": &*self.field, "Recorded": value(&self.recorded), "Replayed": value(&self.replayed),
+            "field": &*self.field, "recorded": value(&self.recorded), "replayed": value(&self.replayed),
         };
         if let Some((name, uuid)) = &self.entity {
-            json.set("Entity", name.as_str());
-            json.set("Uuid", uuid.as_str());
+            json.set("entity", name.as_str());
+            json.set("uuid", uuid.as_str());
         }
         json
     }
@@ -59,9 +59,9 @@ pub fn find_state_differences(
 ) -> (usize, Vec<StateDifference>) {
     let mut found = Vec::new();
     let mut in_both = Vec::new();
-    let (before, after) = (&recorded["Entities"], &replayed["Entities"]);
+    let (before, after) = (&recorded["entities"], &replayed["entities"]);
     for (uuid, entity) in keys_of_both(before, after) {
-        let owner = (entity.str_or("Name", "").to_owned(), uuid.clone());
+        let owner = (entity.str_or("name", "").to_owned(), uuid.clone());
         let (left, right) = (before.get(uuid), after.get(uuid));
         if let (Some(left), Some(right)) = (left, right) {
             in_both.push((owner, left, right));
@@ -76,14 +76,14 @@ pub fn find_state_differences(
     }
     for (owner, left, right) in in_both {
         let start = found.len();
-        for (key, field) in [("PoseHash", "PoseHash"), ("Components", "")] {
+        for (key, field) in [("pose_hash", "pose_hash"), ("components", "")] {
             compare(field, left.get(key), right.get(key), &mut found);
         }
         for difference in &mut found[start..] {
             difference.entity = Some(owner.clone());
         }
     }
-    let resources = "Resources";
+    let resources = "resources";
     compare(
         "",
         recorded.get(resources),
@@ -96,7 +96,7 @@ pub fn find_state_differences(
 }
 
 fn component_names(entity: &Json) -> Json {
-    let names = entity["Components"].members().keys();
+    let names = entity["components"].members().keys();
     names.map(String::as_str).collect::<Vec<_>>().into()
 }
 

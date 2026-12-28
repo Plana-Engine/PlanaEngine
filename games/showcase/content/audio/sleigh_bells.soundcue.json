@@ -1,5 +1,5 @@
 {
-  "SchemaVersion": 1,
-  "MaxDistanceM": 30,
-  "Sounds": ["game://audio/sleigh_bells.wav"]
+  "schema_version": 1,
+  "max_distance_m": 30,
+  "sounds": ["game://audio/sleigh_bells.wav"]
 }

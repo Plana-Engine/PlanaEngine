@@ -124,9 +124,9 @@ impl<T: JsonDocument> JsonLibrary<T> {
             .iter()
             .map(|(path, entry)| {
                 let mut shown =
-                    json_object! { "Path": path.as_str(), "Loaded": entry.loaded.is_some() };
+                    json_object! { "path": path.as_str(), "loaded": entry.loaded.is_some() };
                 if let Some(error) = &entry.error {
-                    shown.set("Error", error);
+                    shown.set("error", error);
                 }
                 if let Some(document) = &entry.loaded {
                     document.inspect(&mut shown);

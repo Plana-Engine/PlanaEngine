@@ -1,26 +1,26 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "night_view",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "night_view",
+  "entities": [
     {
-      "Name": "NightView",
-      "Components": {
+      "name": "NightView",
+      "components": {
         "Camera": {},
         "FreeFlyCamera": {},
         "Transform": {},
         "Exposure": {
-          "Ev100": 3.4
+          "ev100": 3.4
         },
         "PostProcess": {
-          "Ao.Enabled": true,
-          "Bloom.Enabled": true,
-          "Bloom.IntensityScale": 0.06
+          "ao.enabled": true,
+          "bloom.enabled": true,
+          "bloom.intensity_scale": 0.06
         },
         "Projection": {
-          "FarPlaneM": 400.0,
-          "FovYDeg": 42.0,
-          "NearPlaneM": 0.05
+          "far_plane_m": 400.0,
+          "fov_y_deg": 42.0,
+          "near_plane_m": 0.05
         }
       }
     }

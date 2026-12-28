@@ -125,7 +125,7 @@ impl ChatYard {
     }
     fn move_post(&mut self, x: f64) {
         let components = json_object! { "Transform": place(x, 0.0, 0.0) };
-        let params = json_object! { "Uuid": POST, "Components": components };
+        let params = json_object! { "uuid": POST, "components": components };
         self.0.run("entity_patch", params);
         self.0.step(1);
     }
@@ -208,7 +208,7 @@ fn a_new_engine_takes_the_editors_place_and_goes_on_where_the_game_was() {
     assert!(!kept.exists());
 
     write_program(&chat.checkout(), "third");
-    chat.ask_as_ai(json_object! { "Fresh": true });
+    chat.ask_as_ai(json_object! { "fresh": true });
     let next = chat.wait_for_next_editor();
     let fresh = format!("{passed_on} --scene {YARD} --after-restart {process}");
     assert_eq!(next, fresh);
@@ -224,7 +224,7 @@ fn a_game_that_cannot_go_on_offers_its_unsaved_edits() {
     chat.wait_for_next_editor();
     let kept = chat.0.folder.path().join("ai_chat/fast_restart.json");
     let text = fs::read_to_string(&kept).unwrap();
-    let broken = text.replace("\"SchemaVersion\"", "\"OtherVersion\"");
+    let broken = text.replace("\"schema_version\"", "\"OtherVersion\"");
     assert_ne!(broken, text);
     fs::write(kept, broken).unwrap();
 

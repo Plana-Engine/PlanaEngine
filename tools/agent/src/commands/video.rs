@@ -24,8 +24,8 @@ pub fn commands() -> Vec<EditorCommand> {
     vec![EditorCommand::query(
         "video_read",
         "See a video file, one that a person attached or a recording: one picture with stills spread evenly over the \
-         time from FromSec to ToSec, row by row, and the second of each. Look at the whole video first, then at the \
-         part that matters: a shorter time shows motion, fewer stills are larger (StillCount=1 is the full picture). \
+         time from from_sec to to_sec, row by row, and the second of each. Look at the whole video first, then at the \
+         part that matters: a shorter time shows motion, fewer stills are larger (still_count=1 is the full picture). \
          The sound is not read",
         read,
     )]
@@ -67,7 +67,7 @@ fn read_stills(file: &Path, params: &Read) -> Result<Json> {
     let from_sec = params.from_sec;
     if from_sec >= to_sec {
         return Err(Error::invalid(format!(
-            "FromSec {from_sec} is not before ToSec {to_sec}; the video is {duration_sec} s long"
+            "from_sec {from_sec} is not before to_sec {to_sec}; the video is {duration_sec} s long"
         )));
     }
 
@@ -90,10 +90,10 @@ fn read_stills(file: &Path, params: &Read) -> Result<Json> {
     }
     sheet.cut_empty_rows();
     Ok(json_object! {
-        "DurationSec": duration_sec,
-        "CellWidth": sheet.cell.0,
-        "CellHeight": sheet.cell.1,
-        "Stills": sheet.stills,
-        "PngBase64": STANDARD.encode(encode_png(&sheet.picture, None)?),
+        "duration_sec": duration_sec,
+        "cell_width": sheet.cell.0,
+        "cell_height": sheet.cell.1,
+        "stills": sheet.stills,
+        "png_base64": STANDARD.encode(encode_png(&sheet.picture, None)?),
     })
 }

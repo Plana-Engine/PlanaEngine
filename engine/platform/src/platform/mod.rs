@@ -590,14 +590,14 @@ impl Platform {
 
     pub fn inspect(&self) -> Json {
         json_object! {
-            "Mode": self.config.mode.name(),
-            "GamepadConnected": self.window.as_deref().is_some_and(|window| window.gamepads.any_connected()),
-            "Width": self.state.width,
-            "Height": self.state.height,
-            "Maximized": self.window.as_deref().map_or(self.config.window.maximized, Window::is_maximized),
-            "LastPolledTick": self.last_polled_tick,
-            "QuitRequested": self.state.quit_requested,
-            "MouseLocked": self.is_mouse_locked(),
+            "mode": self.config.mode.name(),
+            "gamepad_connected": self.window.as_deref().is_some_and(|window| window.gamepads.any_connected()),
+            "width": self.state.width,
+            "height": self.state.height,
+            "maximized": self.window.as_deref().map_or(self.config.window.maximized, Window::is_maximized),
+            "last_polled_tick": self.last_polled_tick,
+            "quit_requested": self.state.quit_requested,
+            "mouse_locked": self.is_mouse_locked(),
         }
     }
 }

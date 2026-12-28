@@ -17,20 +17,20 @@ struct Profile {
     name: String,
 }
 
-const NAME_ENTRY: &str = r#"{"SchemaVersion": 5, "Screen": "name_entry", "InputMode": "menu", "Entities": [
-    {"Name": "name", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "60px",
-               "OverflowX": "Scroll"},
-      "Panel": {}, "Button": {"Style": "text_input"},
-      "TextInput": {"Style": "text_input", "MaxCharacters": 20},
-      "ScrollPosition": {}, "UiAction": {"Name": "profile.name"},
-      "UiBind": {"Bindings": [{"To": "TextInput.Text", "From": "Profile.Name"}]}}},
-    {"Name": "value", "Components": {
-      "Node": {"FlexShrinkFactor": 0}, "Text": {"Key": "placeholder", "Style": "body"},
-      "TextLayout": {"LineBreak": "NoWrap"}, "ChildOf": {"Parent": "name"}}},
-    {"Name": "ok", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "300px", "Width": "400px", "Height": "60px"},
-      "Button": {"Style": "button"}}}]}"#;
+const NAME_ENTRY: &str = r#"{"schema_version": 5, "screen": "name_entry", "input_mode": "menu", "entities": [
+    {"name": "name", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
+               "overflow_x": "Scroll"},
+      "Panel": {}, "Button": {"style": "text_input"},
+      "TextInput": {"style": "text_input", "max_characters": 20},
+      "ScrollPosition": {}, "UiAction": {"name": "profile.name"},
+      "UiBind": {"bindings": [{"to": "TextInput.text", "from": "Profile.name"}]}}},
+    {"name": "value", "components": {
+      "Node": {"flex_shrink_factor": 0}, "Text": {"key": "placeholder", "style": "body"},
+      "TextLayout": {"line_break": "NoWrap"}, "ChildOf": {"parent": "name"}}},
+    {"name": "ok", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px"},
+      "Button": {"style": "button"}}}]}"#;
 
 const ON_NOTHING: Vec2 = Vec2::new(900.0, 500.0);
 
@@ -235,7 +235,7 @@ fn a_click_on_something_else_leaves_the_field() {
 
 #[test]
 fn the_end_of_editing_gives_up_the_focus_on_a_screen_over_the_game() {
-    let mut field = Field::on(&json(&replaced(NAME_ENTRY, r#""InputMode": "menu","#, "")));
+    let mut field = Field::on(&json(&replaced(NAME_ENTRY, r#""input_mode": "menu","#, "")));
     field.click("name");
     assert!(field.state().editing);
     field.press(UiEditKey::Cancel);
@@ -567,7 +567,7 @@ fn confirm_starts_the_editing_of_a_focused_field_and_navigation_waits_for_its_en
 #[test]
 fn a_long_text_scrolls_to_keep_the_caret_in_view() {
     let mut field = Field::edited();
-    field.typed(&"W".repeat(20));
+    field.typed(&"w".repeat(20));
     field.test.update();
     let scrolled = |field: &Field| {
         let scroll: &ScrollPosition = field.test.get(field.entity);
@@ -586,18 +586,18 @@ fn a_field_needs_a_scrolling_box_and_a_text_on_one_line() {
     let mut test = Field::new().test;
     for (old, new, reason) in [
         (
-            r#""OverflowX": "Scroll""#,
-            r#""OverflowX": "Clip""#,
-            "OverflowX",
+            r#""overflow_x": "Scroll""#,
+            r#""overflow_x": "Clip""#,
+            "overflow_x",
         ),
-        (r#""TextLayout": {"LineBreak": "NoWrap"},"#, "", "NoWrap"),
+        (r#""TextLayout": {"line_break": "NoWrap"},"#, "", "NoWrap"),
         (
-            r#"{"Style": "text_input", "Max"#,
-            r#"{"Style": "nope", "Max"#,
+            r#"{"style": "text_input", "max"#,
+            r#"{"style": "nope", "max"#,
             "nope",
         ),
         (r#""ScrollPosition": {},"#, "", "ScrollPosition"),
-        (r#"{"FlexShrinkFactor": 0}"#, "{}", "FlexShrinkFactor"),
+        (r#"{"flex_shrink_factor": 0}"#, "{}", "flex_shrink_factor"),
     ] {
         let error = test.load_error(&replaced(NAME_ENTRY, old, new));
         assert!(error.contains(reason), "{error}");
@@ -607,25 +607,25 @@ fn a_field_needs_a_scrolling_box_and_a_text_on_one_line() {
 /// Three fields in a row and one elsewhere.
 fn make_size_entry() -> Json {
     let mut screen = json(
-        r#"{"SchemaVersion": 5, "Screen": "size", "Entities": [{"Name": "row", "Components": {
-            "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "600px", "Height": "60px"}}}]}"#,
+        r#"{"schema_version": 5, "screen": "size", "entities": [{"name": "row", "components": {
+            "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "600px", "height": "60px"}}}]}"#,
     );
     for name in ["name", "y", "z", "elsewhere"] {
         let place = if name == "elsewhere" {
-            r#""Node": {"Width": "100px", "Height": "60px", "OverflowX": "Scroll", "Margin.Top": "200px"}"#
+            r#""Node": {"width": "100px", "height": "60px", "overflow_x": "Scroll", "margin.top": "200px"}"#
         } else {
-            r#""Node": {"Width": "100px", "Height": "60px", "OverflowX": "Scroll"}, "ChildOf": {"Parent": "row"}"#
+            r#""Node": {"width": "100px", "height": "60px", "overflow_x": "Scroll"}, "ChildOf": {"parent": "row"}"#
         };
-        let entities = &mut screen["Entities"];
+        let entities = &mut screen["entities"];
         entities.push(json(&format!(
-            r#"{{"Name": "{name}", "Components": {{{place}, "Panel": {{}}, "Button": {{"Style": "text_input"}},
-                "TextInput": {{"Style": "text_input"}}, "ScrollPosition": {{}},
-                "UiAction": {{"Name": "profile.name"}}}}}}"#
+            r#"{{"name": "{name}", "components": {{{place}, "Panel": {{}}, "Button": {{"style": "text_input"}},
+                "TextInput": {{"style": "text_input"}}, "ScrollPosition": {{}},
+                "UiAction": {{"name": "profile.name"}}}}}}"#
         )));
         entities.push(json(&format!(
-            r#"{{"Name": "{name}_value", "Components": {{"Node": {{"FlexShrinkFactor": 0}},
-                "Text": {{"Key": "placeholder", "Style": "body"}}, "TextLayout": {{"LineBreak": "NoWrap"}},
-                "ChildOf": {{"Parent": "{name}"}}}}}}"#
+            r#"{{"name": "{name}_value", "components": {{"Node": {{"flex_shrink_factor": 0}},
+                "Text": {{"key": "placeholder", "style": "body"}}, "TextLayout": {{"line_break": "NoWrap"}},
+                "ChildOf": {{"parent": "{name}"}}}}}}"#
         )));
     }
     screen
@@ -687,7 +687,7 @@ fn a_field_of_many_lines_starts_new_ones_and_moves_between_them() {
     assert_eq!(field.text(), "one");
 
     field.change(|input| input.multi_line = true);
-    let tall = r#"{"Node": {"Height": "300px"}}"#;
+    let tall = r#"{"Node": {"height": "300px"}}"#;
     field.test.set(field.entity, tall);
     field.press(UiEditKey::NewLine);
     field.typed("two");

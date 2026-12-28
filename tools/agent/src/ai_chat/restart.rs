@@ -111,14 +111,14 @@ impl RestartNote {
     pub fn write(&self, file: &Path) -> Result<()> {
         let person_messages = self.person_messages.iter().map(|message| {
             let files = message.files.iter().map(|file| path_text(file));
-            json_object! {"Text": &message.text, "Files": files.collect::<Vec<_>>()}
+            json_object! {"text": &message.text, "files": files.collect::<Vec<_>>()}
         });
         let json = json_object! {
-            "ScenePath": self.scene.clone(),
-            "FastRestartPath": self.fast_restart.as_deref().map(path_text),
-            "BuildSec": self.build_sec,
-            "LaunchedUnixMs": self.launched_unix_ms,
-            "PersonMessages": person_messages.collect::<Vec<_>>(),
+            "scene_path": self.scene.clone(),
+            "fast_restart_path": self.fast_restart.as_deref().map(path_text),
+            "build_sec": self.build_sec,
+            "launched_unix_ms": self.launched_unix_ms,
+            "person_messages": person_messages.collect::<Vec<_>>(),
         };
         write_file_atomic(file, json.to_canonical_text().as_bytes())
     }
@@ -133,16 +133,16 @@ impl RestartNote {
         let json = read?;
         let note = read_object(&json, path_text(file), |note| {
             Ok(Self {
-                scene: note.get_nullable("ScenePath")?,
+                scene: note.get_nullable("scene_path")?,
                 fast_restart: note
-                    .get_nullable::<String>("FastRestartPath")?
+                    .get_nullable::<String>("fast_restart_path")?
                     .map(PathBuf::from),
-                build_sec: note.get_or("BuildSec", 0.0)?,
-                launched_unix_ms: note.get_or("LaunchedUnixMs", 0)?,
-                person_messages: note.array("PersonMessages", |message| {
-                    let files = message.get_or("Files", Vec::<String>::new())?;
+                build_sec: note.get_or("build_sec", 0.0)?,
+                launched_unix_ms: note.get_or("launched_unix_ms", 0)?,
+                person_messages: note.array("person_messages", |message| {
+                    let files = message.get_or("files", Vec::<String>::new())?;
                     Ok(PersonMessage {
-                        text: message.get_or("Text", String::new())?,
+                        text: message.get_or("text", String::new())?,
                         files: files.into_iter().map(PathBuf::from).collect(),
                     })
                 })?,

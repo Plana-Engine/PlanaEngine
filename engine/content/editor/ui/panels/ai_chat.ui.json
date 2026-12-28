@@ -1,875 +1,875 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "editor_ai_chat",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "editor_ai_chat",
+  "entities": [
     {
-      "Name": "page_ai_chat",
-      "Components": {
+      "name": "page_ai_chat",
+      "components": {
         "Node": {
-          "FlexDirection": "Column",
-          "FlexGrowFactor": 1,
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "6px"
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "6px"
         },
         "TabPage": {
-          "Name": "ai_chat"
+          "name": "ai_chat"
         }
       }
     },
     {
-      "Name": "chat_toolbar",
-      "Components": {
+      "name": "chat_toolbar",
+      "components": {
         "ChildOf": {
-          "Parent": "page_ai_chat"
+          "parent": "page_ai_chat"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "FlexWrap": "Wrap"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "flex_wrap": "Wrap"
         }
       }
     },
     {
-      "Name": "chat_new",
-      "Components": {
+      "name": "chat_new",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tool"
+          "style": "editor_tool"
         },
         "ChildOf": {
-          "Parent": "chat_toolbar"
+          "parent": "chat_toolbar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Bottom": "2px",
-          "Margin.Left": "4px",
-          "Margin.Top": "2px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.bottom": "2px",
+          "margin.left": "4px",
+          "margin.top": "2px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.chat_new"
+          "name": "editor.chat_new"
         }
       }
     },
     {
-      "Name": "chat_new_text",
-      "Components": {
+      "name": "chat_new_text",
+      "components": {
         "ChildOf": {
-          "Parent": "chat_new"
+          "parent": "chat_new"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.chat.new"
+          "key": "editor.chat.new"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "chat_undo",
-      "Components": {
+      "name": "chat_undo",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tool"
+          "style": "editor_tool"
         },
         "ChildOf": {
-          "Parent": "chat_toolbar"
+          "parent": "chat_toolbar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Bottom": "2px",
-          "Margin.Left": "4px",
-          "Margin.Top": "2px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.bottom": "2px",
+          "margin.left": "4px",
+          "margin.top": "2px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.chat_undo"
+          "name": "editor.chat_undo"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.UndoDisabled",
-              "To": "Button.Disabled"
+              "from": "EditorChat.undo_disabled",
+              "to": "Button.disabled"
             }
           ]
         }
       }
     },
     {
-      "Name": "chat_undo_text",
-      "Components": {
+      "name": "chat_undo_text",
+      "components": {
         "ChildOf": {
-          "Parent": "chat_undo"
+          "parent": "chat_undo"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.chat.undo"
+          "key": "editor.chat.undo"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "chat_undo_tip",
-      "Components": {
+      "name": "chat_undo_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "chat_undo"
+          "parent": "chat_undo"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "MaxWidth": "420px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "24px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "max_width": "420px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "24px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         },
         "Text": {
-          "Key": "editor.text"
+          "key": "editor.text"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.UndoTip",
-              "To": "Text.Args.text"
+              "from": "EditorChat.undo_tip",
+              "to": "Text.args.text"
             }
           ]
         }
       }
     },
     {
-      "Name": "chat_agent",
-      "Components": {
+      "name": "chat_agent",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tool"
+          "style": "editor_tool"
         },
         "ChildOf": {
-          "Parent": "chat_toolbar"
+          "parent": "chat_toolbar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Bottom": "2px",
-          "Margin.Left": "4px",
-          "Margin.Top": "2px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.bottom": "2px",
+          "margin.left": "4px",
+          "margin.top": "2px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.chat_agent"
+          "name": "editor.chat_agent"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.ShowAgent",
-              "To": "Visibility.Value"
+              "from": "EditorChat.show_agent",
+              "to": "Visibility.value"
             }
           ]
         },
         "Visibility": {
-          "Value": "Hidden"
+          "value": "Hidden"
         }
       }
     },
     {
-      "Name": "chat_agent_text",
-      "Components": {
+      "name": "chat_agent_text",
+      "components": {
         "ChildOf": {
-          "Parent": "chat_agent"
+          "parent": "chat_agent"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.text"
+          "key": "editor.text"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.Agent",
-              "To": "Text.Args.text"
+              "from": "EditorChat.agent",
+              "to": "Text.args.text"
             }
           ]
         }
       }
     },
     {
-      "Name": "chat_agent_tip",
-      "Components": {
+      "name": "chat_agent_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "chat_agent"
+          "parent": "chat_agent"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "MaxWidth": "420px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "24px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "max_width": "420px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "24px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         },
         "Text": {
-          "Key": "editor.chat.agent_tip"
+          "key": "editor.chat.agent_tip"
         }
       }
     },
     {
-      "Name": "chat_mode",
-      "Components": {
+      "name": "chat_mode",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tool"
+          "style": "editor_tool"
         },
         "ChildOf": {
-          "Parent": "chat_toolbar"
+          "parent": "chat_toolbar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Bottom": "2px",
-          "Margin.Left": "4px",
-          "Margin.Top": "2px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.bottom": "2px",
+          "margin.left": "4px",
+          "margin.top": "2px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.chat_mode"
+          "name": "editor.chat_mode"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.ShowMode",
-              "To": "Visibility.Value"
+              "from": "EditorChat.show_mode",
+              "to": "Visibility.value"
             }
           ]
         },
         "Visibility": {
-          "Value": "Hidden"
+          "value": "Hidden"
         }
       }
     },
     {
-      "Name": "chat_mode_text",
-      "Components": {
+      "name": "chat_mode_text",
+      "components": {
         "ChildOf": {
-          "Parent": "chat_mode"
+          "parent": "chat_mode"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.text"
+          "key": "editor.text"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.Mode",
-              "To": "Text.Args.text"
+              "from": "EditorChat.mode",
+              "to": "Text.args.text"
             }
           ]
         }
       }
     },
     {
-      "Name": "chat_mode_tip",
-      "Components": {
+      "name": "chat_mode_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "chat_mode"
+          "parent": "chat_mode"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "MaxWidth": "420px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "24px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "max_width": "420px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "24px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         },
         "Text": {
-          "Key": "editor.chat.mode_tip"
+          "key": "editor.chat.mode_tip"
         }
       }
     },
     {
-      "Name": "chat_button",
-      "Components": {
+      "name": "chat_button",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tool"
+          "style": "editor_tool"
         },
         "ChildOf": {
-          "Parent": "chat_toolbar"
+          "parent": "chat_toolbar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Bottom": "2px",
-          "Margin.Left": "4px",
-          "Margin.Top": "2px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.bottom": "2px",
+          "margin.left": "4px",
+          "margin.top": "2px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.chat_button"
+          "name": "editor.chat_button"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.ButtonDisabled",
-              "To": "Button.Disabled"
+              "from": "EditorChat.button_disabled",
+              "to": "Button.disabled"
             }
           ]
         }
       }
     },
     {
-      "Name": "chat_button_text",
-      "Components": {
+      "name": "chat_button_text",
+      "components": {
         "ChildOf": {
-          "Parent": "chat_button"
+          "parent": "chat_button"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.chat.connect"
+          "key": "editor.chat.connect"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.Button",
-              "To": "Text.Key"
+              "from": "EditorChat.button",
+              "to": "Text.key"
             }
           ]
         }
       }
     },
     {
-      "Name": "chat_button_tip",
-      "Components": {
+      "name": "chat_button_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "chat_button"
+          "parent": "chat_button"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "MaxWidth": "420px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "24px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "max_width": "420px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "24px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         },
         "Text": {
-          "Key": "editor.chat.connect_tip"
+          "key": "editor.chat.connect_tip"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.ButtonTip",
-              "To": "Text.Key"
+              "from": "EditorChat.button_tip",
+              "to": "Text.key"
             }
           ]
         }
       }
     },
     {
-      "Name": "chat_status",
-      "Components": {
+      "name": "chat_status",
+      "components": {
         "ChildOf": {
-          "Parent": "chat_toolbar"
+          "parent": "chat_toolbar"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Margin.Left": "8px"
+          "flex_shrink_factor": 0,
+          "margin.left": "8px"
         },
         "Text": {
-          "Key": "editor.chat.working",
-          "Style": "editor_body"
+          "key": "editor.chat.working",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.Status",
-              "To": "Text.Key"
+              "from": "EditorChat.status",
+              "to": "Text.key"
             },
             {
-              "From": "EditorChat.StatusText",
-              "To": "Text.Args.text"
+              "from": "EditorChat.status_text",
+              "to": "Text.args.text"
             },
             {
-              "From": "EditorChat.StatusStyle",
-              "To": "Text.Style"
+              "from": "EditorChat.status_style",
+              "to": "Text.style"
             }
           ]
         }
       }
     },
     {
-      "Name": "chat_context",
-      "Components": {
+      "name": "chat_context",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_item"
+          "style": "editor_item"
         },
         "ChildOf": {
-          "Parent": "chat_toolbar"
+          "parent": "chat_toolbar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Bottom": "2px",
-          "Margin.Left": "4px",
-          "Margin.Top": "2px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.bottom": "2px",
+          "margin.left": "4px",
+          "margin.top": "2px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.ShowContext",
-              "To": "Visibility.Value"
+              "from": "EditorChat.show_context",
+              "to": "Visibility.value"
             }
           ]
         },
         "Visibility": {
-          "Value": "Hidden"
+          "value": "Hidden"
         }
       }
     },
     {
-      "Name": "chat_context_text",
-      "Components": {
+      "name": "chat_context_text",
+      "components": {
         "ChildOf": {
-          "Parent": "chat_context"
+          "parent": "chat_context"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.chat.context"
+          "key": "editor.chat.context"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.ContextPercent",
-              "To": "Text.Args.percent"
+              "from": "EditorChat.context_percent",
+              "to": "Text.args.percent"
             }
           ]
         }
       }
     },
     {
-      "Name": "chat_context_tip",
-      "Components": {
+      "name": "chat_context_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "chat_context"
+          "parent": "chat_context"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "MaxWidth": "420px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "24px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "max_width": "420px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "24px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         },
         "Text": {
-          "Key": "editor.chat.context_tip"
+          "key": "editor.chat.context_tip"
         }
       }
     },
     {
-      "Name": "chat_log",
-      "Components": {
+      "name": "chat_log",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_item"
+          "style": "editor_item"
         },
         "ChildOf": {
-          "Parent": "chat_toolbar"
+          "parent": "chat_toolbar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Bottom": "2px",
-          "Margin.Left": "4px",
-          "Margin.Top": "2px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.bottom": "2px",
+          "margin.left": "4px",
+          "margin.top": "2px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.chat_log"
+          "name": "editor.chat_log"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.ShowLog",
-              "To": "Visibility.Value"
+              "from": "EditorChat.show_log",
+              "to": "Visibility.value"
             }
           ]
         },
         "Visibility": {
-          "Value": "Hidden"
+          "value": "Hidden"
         }
       }
     },
     {
-      "Name": "chat_log_text",
-      "Components": {
+      "name": "chat_log_text",
+      "components": {
         "ChildOf": {
-          "Parent": "chat_log"
+          "parent": "chat_log"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.chat.log",
-          "Style": "editor_body"
+          "key": "editor.chat.log",
+          "style": "editor_body"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChat.LogStyle",
-              "To": "Text.Style"
+              "from": "EditorChat.log_style",
+              "to": "Text.style"
             },
             {
-              "From": "EditorChat.LogErrors",
-              "To": "Text.Args.errors"
+              "from": "EditorChat.log_errors",
+              "to": "Text.args.errors"
             },
             {
-              "From": "EditorChat.LogWarnings",
-              "To": "Text.Args.warnings"
+              "from": "EditorChat.log_warnings",
+              "to": "Text.args.warnings"
             }
           ]
         }
       }
     },
     {
-      "Name": "chat_log_tip",
-      "Components": {
+      "name": "chat_log_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "chat_log"
+          "parent": "chat_log"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Left": "0px",
-          "MaxWidth": "420px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute",
-          "Top": "24px"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "left": "0px",
+          "max_width": "420px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute",
+          "top": "24px"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         },
         "Text": {
-          "Key": "editor.chat.log_tip"
+          "key": "editor.chat.log_tip"
         }
       }
     },
     {
-      "Name": "chat_separator",
-      "Components": {
+      "name": "chat_separator",
+      "components": {
         "ChildOf": {
-          "Parent": "page_ai_chat"
+          "parent": "page_ai_chat"
         },
         "Node": {
-          "FlexShrinkFactor": 0,
-          "Height": "1px",
-          "Margin.Bottom": "2px",
-          "Margin.Top": "2px"
+          "flex_shrink_factor": 0,
+          "height": "1px",
+          "margin.bottom": "2px",
+          "margin.top": "2px"
         },
         "Panel": {
-          "Style": "editor_separator"
+          "style": "editor_separator"
         }
       }
     },
     {
-      "Name": "chat_rows",
-      "Components": {
+      "name": "chat_rows",
+      "components": {
         "ChildOf": {
-          "Parent": "page_ai_chat"
+          "parent": "page_ai_chat"
         },
         "Node": {
-          "FlexBasis": "0px",
-          "FlexDirection": "Column",
-          "FlexGrowFactor": 1,
-          "FlexShrinkFactor": 1,
-          "OverflowX": "Clip",
-          "OverflowY": "Scroll"
+          "flex_basis": "0px",
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll"
         },
         "ScrollPosition": {
-          "Bar": "editor_scroll_bar"
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
-          "From": "EditorChat.Rows",
-          "ItemTemplates": ["engine://editor/ui/chat_rows/message.ui.json", "engine://editor/ui/chat_rows/detail.ui.json", "engine://editor/ui/chat_rows/detail_open.ui.json", "engine://editor/ui/chat_rows/choice.ui.json"],
-          "Template": "engine://editor/ui/chat_rows/line.ui.json"
+          "from": "EditorChat.rows",
+          "item_templates": ["engine://editor/ui/chat_rows/message.ui.json", "engine://editor/ui/chat_rows/detail.ui.json", "engine://editor/ui/chat_rows/detail_open.ui.json", "engine://editor/ui/chat_rows/choice.ui.json"],
+          "template": "engine://editor/ui/chat_rows/line.ui.json"
         }
       }
     },
     {
-      "Name": "chat_files",
-      "Components": {
+      "name": "chat_files",
+      "components": {
         "ChildOf": {
-          "Parent": "page_ai_chat"
+          "parent": "page_ai_chat"
         },
         "Node": {
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "FlexWrap": "Wrap"
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "flex_wrap": "Wrap"
         },
         "UiList": {
-          "From": "EditorChat.Files",
-          "Template": "engine://editor/ui/chat_rows/file.ui.json"
+          "from": "EditorChat.files",
+          "template": "engine://editor/ui/chat_rows/file.ui.json"
         }
       }
     },
     {
-      "Name": "chat_input_row",
-      "Components": {
+      "name": "chat_input_row",
+      "components": {
         "ChildOf": {
-          "Parent": "page_ai_chat"
+          "parent": "page_ai_chat"
         },
         "Node": {
-          "AlignItems": "FlexEnd",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Margin.Top": "4px"
+          "align_items": "FlexEnd",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "margin.top": "4px"
         }
       }
     },
     {
-      "Name": "chat_attach",
-      "Components": {
+      "name": "chat_attach",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tool"
+          "style": "editor_tool"
         },
         "ChildOf": {
-          "Parent": "chat_input_row"
+          "parent": "chat_input_row"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexShrinkFactor": 0,
-          "Height": "28px",
-          "JustifyContent": "Center",
-          "Margin.Right": "4px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "28px",
+          "justify_content": "Center",
+          "margin.right": "4px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.chat_attach"
+          "name": "editor.chat_attach"
         }
       }
     },
     {
-      "Name": "chat_attach_text",
-      "Components": {
+      "name": "chat_attach_text",
+      "components": {
         "ChildOf": {
-          "Parent": "chat_attach"
+          "parent": "chat_attach"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.chat.attach"
+          "key": "editor.chat.attach"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "chat_attach_tip",
-      "Components": {
+      "name": "chat_attach_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "chat_attach"
+          "parent": "chat_attach"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Bottom": "32px",
-          "Left": "0px",
-          "MaxWidth": "420px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "bottom": "32px",
+          "left": "0px",
+          "max_width": "420px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         },
         "Text": {
-          "Key": "editor.chat.attach_tip"
+          "key": "editor.chat.attach_tip"
         }
       }
     },
     {
-      "Name": "chat_input",
-      "Components": {
+      "name": "chat_input",
+      "components": {
         "Panel": {},
         "ScrollPosition": {},
         "Button": {
-          "Style": "editor_field"
+          "style": "editor_field"
         },
         "ChildOf": {
-          "Parent": "chat_input_row"
+          "parent": "chat_input_row"
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [3, 3, 3, 3],
-          "FlexBasis": "0px",
-          "FlexDirection": "Column",
-          "FlexGrowFactor": 1,
-          "FlexShrinkFactor": 1,
-          "MaxHeight": "120px",
-          "MinHeight": "28px",
-          "OverflowX": "Clip",
-          "OverflowY": "Scroll",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "6px",
-          "Padding.Right": "6px",
-          "Padding.Top": "4px"
+          "border_pixels": 1,
+          "border_radius_pixels": [3, 3, 3, 3],
+          "flex_basis": "0px",
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "max_height": "120px",
+          "min_height": "28px",
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll",
+          "padding.bottom": "4px",
+          "padding.left": "6px",
+          "padding.right": "6px",
+          "padding.top": "4px"
         },
         "TextInput": {
-          "ClearOnSubmit": true,
-          "MaxCharacters": 16384,
-          "MultiLine": true,
-          "Style": "editor_field"
+          "clear_on_submit": true,
+          "max_characters": 16384,
+          "multi_line": true,
+          "style": "editor_field"
         },
         "UiAction": {
-          "Name": "editor.chat_input"
+          "name": "editor.chat_input"
         }
       }
     },
     {
-      "Name": "chat_input_text",
-      "Components": {
+      "name": "chat_input_text",
+      "components": {
         "ChildOf": {
-          "Parent": "chat_input"
+          "parent": "chat_input"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.chat.input_hint"
+          "key": "editor.chat.input_hint"
         }
       }
     }

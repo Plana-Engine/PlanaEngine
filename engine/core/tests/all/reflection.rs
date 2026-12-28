@@ -133,16 +133,16 @@ fn patch(probe: &mut FlagProbe, text: &str, filter: FieldFilter) -> Result<()> {
 #[test]
 fn a_patch_may_not_write_every_field() {
     let mut probe = FlagProbe::default();
-    let telemetry = patch(&mut probe, r#"{"Telemetry": 3}"#, FieldFilter::Editable);
+    let telemetry = patch(&mut probe, r#"{"telemetry": 3}"#, FieldFilter::Editable);
     let error = telemetry.unwrap_err();
     assert_eq!(
         (error.code, &*error.message),
         (
             ErrorCode::Refused,
-            "FlagProbe.Telemetry: read-only runtime field"
+            "FlagProbe.telemetry: read-only runtime field"
         )
     );
-    for name in ["InMemory", "Telemetry"] {
+    for name in ["in_memory", "telemetry"] {
         let error = message(patch(
             &mut probe,
             &format!(r#"{{"{name}": 3}}"#),
@@ -165,13 +165,13 @@ fn a_refused_patch_names_the_place_and_changes_nothing() {
     let mut probe = FlagProbe::default();
     let before = Reflect::to_json(&probe, FieldFilter::All);
     for (text, expected) in [
-        (r#"{"Block": {"Count": "many"}}"#, "FlagProbe.Block"),
-        (r#"{"Tunable": 4, "Weight": 2.0}"#, "FlagProbe.Weight"),
-        (r#"{"State": "ajar"}"#, "FlagProbe.State"),
-        (r#"{"Tunabel": 1}"#, "Tunabel"),
-        (r#"{"Limbs": {"Arm": {"LengthM": -1.0}}}"#, "Arm"),
-        (r#"{"Parts": [{"Count": 1}, {"Count": true}]}"#, "1"),
-        (r#"{"DelaySec": -1.0}"#, "FlagProbe.DelaySec"),
+        (r#"{"block": {"count": "many"}}"#, "FlagProbe.block"),
+        (r#"{"tunable": 4, "weight": 2.0}"#, "FlagProbe.weight"),
+        (r#"{"state": "ajar"}"#, "FlagProbe.state"),
+        (r#"{"tunabel": 1}"#, "tunabel"),
+        (r#"{"limbs": {"arm": {"length_m": -1.0}}}"#, "arm"),
+        (r#"{"parts": [{"count": 1}, {"count": true}]}"#, "1"),
+        (r#"{"delay_sec": -1.0}"#, "FlagProbe.delay_sec"),
     ] {
         let error = message(patch(&mut probe, text, FieldFilter::All));
         assert!(
@@ -186,8 +186,8 @@ fn a_refused_patch_names_the_place_and_changes_nothing() {
 fn a_patch_of_a_struct_keeps_what_it_does_not_name_only_when_the_field_says_so() {
     let mut probe = FlagProbe::default();
     for text in [
-        r#"{"Block": {"Count": 5}, "Kept": {"Count": 5}, "DelaySec": 2.0}"#,
-        r#"{"Block": {"LengthM": 3.0}, "Kept": {"LengthM": 3.0}, "DelaySec": null}"#,
+        r#"{"block": {"count": 5}, "kept": {"count": 5}, "delay_sec": 2.0}"#,
+        r#"{"block": {"length_m": 3.0}, "kept": {"length_m": 3.0}, "delay_sec": null}"#,
     ] {
         patch(&mut probe, text, FieldFilter::All).unwrap();
     }
@@ -202,7 +202,7 @@ fn a_patch_of_a_struct_keeps_what_it_does_not_name_only_when_the_field_says_so()
 fn the_saved_form_leaves_transient_fields_out() {
     let saved = Reflect::to_json(&FlagProbe::default(), FieldFilter::Saved);
     assert!(
-        saved.contains("Tunable") && !saved.contains("InMemory") && !saved.contains("Telemetry")
+        saved.contains("tunable") && !saved.contains("in_memory") && !saved.contains("telemetry")
     );
 }
 
@@ -215,14 +215,14 @@ struct Whole {
 
 #[test]
 fn a_whole_value_needs_its_required_fields() {
-    let read = read_whole::<Whole>(&json_object! { "Name": "door" }, FieldFilter::Saved).unwrap();
+    let read = read_whole::<Whole>(&json_object! { "name": "door" }, FieldFilter::Saved).unwrap();
     assert_eq!((&*read.name, read.size), ("door", 0));
     assert!(
         message(read_whole::<Whole>(
-            &json_object! { "Size": 2 },
+            &json_object! { "size": 2 },
             FieldFilter::Saved
         ))
-        .contains("Name")
+        .contains("name")
     );
 }
 
@@ -231,11 +231,11 @@ fn the_schema_says_what_a_field_takes() {
     let info: &TypeInfo = FlagProbe::info();
     let schema = info.json_schema();
     let property = |name| &schema["properties"][name];
-    assert_eq!(property("Telemetry")["readOnly"].as_bool(), Some(true));
-    assert_eq!(property("InMemory")["x_transient"].as_bool(), Some(true));
-    assert_eq!(property("Weight")["maximum"].as_f64(), Some(1.0));
+    assert_eq!(property("telemetry")["readOnly"].as_bool(), Some(true));
+    assert_eq!(property("in_memory")["x_transient"].as_bool(), Some(true));
+    assert_eq!(property("weight")["maximum"].as_f64(), Some(1.0));
     assert_eq!(
-        property("State")["enum"].to_compact_text(),
+        property("state")["enum"].to_compact_text(),
         r#"["shut","half_open"]"#
     );
 }
@@ -259,17 +259,17 @@ struct Cart {
 
 #[test]
 fn a_file_cannot_set_a_transient_field_of_a_value_inside_another() {
-    const SPINNING: &str = r#"{"SpinRadPerSec": 3.0}"#;
+    const SPINNING: &str = r#"{"spin_rad_per_sec": 3.0}"#;
     for text in [
-        format!(r#"{{"Front": {SPINNING}}}"#),
-        format!(r#"{{"Kept": {SPINNING}}}"#),
-        format!(r#"{{"Others": [{SPINNING}]}}"#),
-        format!(r#"{{"Spare": {SPINNING}}}"#),
-        format!(r#"{{"ByName": {{"Left": {SPINNING}}}}}"#),
+        format!(r#"{{"front": {SPINNING}}}"#),
+        format!(r#"{{"kept": {SPINNING}}}"#),
+        format!(r#"{{"others": [{SPINNING}]}}"#),
+        format!(r#"{{"spare": {SPINNING}}}"#),
+        format!(r#"{{"by_name": {{"left": {SPINNING}}}}}"#),
     ] {
         let error = message(Cart::default().patch(&parse(&text), FieldFilter::Saved));
         assert!(
-            error.contains("SpinRadPerSec: transient field"),
+            error.contains("spin_rad_per_sec: transient field"),
             "{text}: {error}"
         );
         Cart::default()
@@ -281,23 +281,23 @@ fn a_file_cannot_set_a_transient_field_of_a_value_inside_another() {
 #[test]
 fn a_name_map_is_replaced_whole_and_names_the_entry_it_refuses() {
     type Limbs = BTreeMap<StringId, BlockProbe>;
-    let limbs: Limbs = read(parse(r#"{"arm": {"LengthM": 0.5}, "leg": {}}"#));
+    let limbs: Limbs = read(parse(r#"{"arm": {"length_m": 0.5}, "leg": {}}"#));
     assert_eq!(
         (limbs.len(), limbs[&StringId::new("arm")].length_m),
         (2, 0.5)
     );
     let expected =
-        parse(r#"{"arm": {"Count": 0, "LengthM": 0.5}, "leg": {"Count": 0, "LengthM": 1.0}}"#);
+        parse(r#"{"arm": {"count": 0, "length_m": 0.5}, "leg": {"count": 0, "length_m": 1.0}}"#);
     assert_eq!(FieldValue::to_json(&limbs, FieldFilter::Saved), expected);
     assert!(refusal::<Limbs>(Json::array()).contains("object"));
     assert!(refusal::<Limbs>(parse(r#"{"": {}}"#)).contains("name cannot be empty"));
-    assert!(refusal::<Limbs>(parse(r#"{"Tail": {"LengthM": -2.0}}"#)).contains("Tail"));
+    assert!(refusal::<Limbs>(parse(r#"{"tail": {"length_m": -2.0}}"#)).contains("tail"));
 
     let mut probe = FlagProbe {
         limbs,
         ..FlagProbe::default()
     };
-    patch(&mut probe, r#"{"Limbs": {"tail": {}}}"#, FieldFilter::All).unwrap();
+    patch(&mut probe, r#"{"limbs": {"tail": {}}}"#, FieldFilter::All).unwrap();
     assert_eq!(
         probe
             .limbs
@@ -306,7 +306,7 @@ fn a_name_map_is_replaced_whole_and_names_the_entry_it_refuses() {
             .collect::<Vec<_>>(),
         ["tail"]
     );
-    patch(&mut probe, r#"{"Limbs": {}}"#, FieldFilter::All).unwrap();
+    patch(&mut probe, r#"{"limbs": {}}"#, FieldFilter::All).unwrap();
     assert!(probe.limbs.is_empty());
 }
 
@@ -320,15 +320,15 @@ struct Body {
 fn a_name_map_that_keeps_unnamed_entries_changes_only_the_named_ones() {
     let mut body = Body::default();
     for text in [
-        r#"{"arm": {"LengthM": 0.5}}"#,
-        r#"{"leg": {"LengthM": 2.0}}"#,
+        r#"{"arm": {"length_m": 0.5}}"#,
+        r#"{"leg": {"length_m": 2.0}}"#,
     ] {
-        body.patch(&json_object! { "Limbs": parse(text) }, FieldFilter::All)
+        body.patch(&json_object! { "limbs": parse(text) }, FieldFilter::All)
             .unwrap();
     }
     assert!(
         body.patch(
-            &parse(r#"{"Limbs": {"tail": {"LengthM": -1.0}}}"#),
+            &parse(r#"{"limbs": {"tail": {"length_m": -1.0}}}"#),
             FieldFilter::All
         )
         .is_err()
@@ -340,7 +340,7 @@ fn a_name_map_that_keeps_unnamed_entries_changes_only_the_named_ones() {
             .fold(0.0, |sum, length| sum + length),
         2.5
     );
-    body.patch(&parse(r#"{"Limbs": {"arm": {}}}"#), FieldFilter::All)
+    body.patch(&parse(r#"{"limbs": {"arm": {}}}"#), FieldFilter::All)
         .unwrap();
     assert_eq!(
         (body.limbs.len(), body.limbs[&StringId::new("arm")].length_m),
@@ -371,7 +371,7 @@ struct Lists {
 #[test]
 fn a_list_is_refused_whole_and_its_schema_describes_the_elements() {
     let mut lists = Lists::default();
-    let text = r#"{"Counts": [1, 2, 3], "PointsM": [[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]], "Names": ["door", "locked"]}"#;
+    let text = r#"{"counts": [1, 2, 3], "points_m": [[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]], "names": ["door", "locked"]}"#;
     lists.patch(&parse(text), FieldFilter::All).unwrap();
     assert_eq!(
         (&*lists.counts, lists.points_m[1]),
@@ -384,28 +384,28 @@ fn a_list_is_refused_whole_and_its_schema_describes_the_elements() {
     }
     for (bad, expected) in [
         (
-            r#"{"Names": ["ok", 7]}"#,
-            "Lists.Names: element 1: expected string",
+            r#"{"names": ["ok", 7]}"#,
+            "Lists.names: element 1: expected string",
         ),
         (
-            r#"{"Names": "not a list"}"#,
-            "Lists.Names: expected an array",
+            r#"{"names": "not a list"}"#,
+            "Lists.names: expected an array",
         ),
         (
-            r#"{"Counts": [1, 11]}"#,
-            "Lists.Counts: value 11 is out of range: allowed values are 10 or less",
+            r#"{"counts": [1, 11]}"#,
+            "Lists.counts: value 11 is out of range: allowed values are 10 or less",
         ),
         (
-            r#"{"PointsM": [[0.0, -1.0, 0.0]]}"#,
-            "Lists.PointsM: value -1.0 is out of range: allowed values are 0 or more",
+            r#"{"points_m": [[0.0, -1.0, 0.0]]}"#,
+            "Lists.points_m: value -1.0 is out of range: allowed values are 0 or more",
         ),
         (
-            r#"{"NearM": 0.9}"#,
-            "Lists.NearM: value 0.9 is out of range: allowed range is 0.01 to 0.85",
+            r#"{"near_m": 0.9}"#,
+            "Lists.near_m: value 0.9 is out of range: allowed range is 0.01 to 0.85",
         ),
         (
-            r#"{"Shape": "Cone"}"#,
-            "Lists.Shape: unknown name 'Cone' (known: Box, Sphere)",
+            r#"{"shape": "Cone"}"#,
+            "Lists.shape: unknown name 'Cone' (known: Box, Sphere)",
         ),
     ] {
         assert_eq!(
@@ -417,20 +417,20 @@ fn a_list_is_refused_whole_and_its_schema_describes_the_elements() {
 
     let schema = Lists::info().json_schema();
     let property = |name| &schema["properties"][name];
-    assert_eq!(property("Names")["items"]["type"].as_str(), Some("string"));
-    assert_eq!(property("Counts")["items"]["maximum"].as_f64(), Some(10.0));
-    assert_eq!(property("PointsM")["items"]["maxItems"].as_i32(), Some(3));
+    assert_eq!(property("names")["items"]["type"].as_str(), Some("string"));
+    assert_eq!(property("counts")["items"]["maximum"].as_f64(), Some(10.0));
+    assert_eq!(property("points_m")["items"]["maxItems"].as_i32(), Some(3));
     assert_eq!(
-        property("PointsM")["items"]["items"]["minimum"].as_f64(),
+        property("points_m")["items"]["items"]["minimum"].as_f64(),
         Some(0.0)
     );
     assert_eq!(
-        property("Shape")["anyOf"][0]["enum"].to_compact_text(),
+        property("shape")["anyOf"][0]["enum"].to_compact_text(),
         r#"["Box","Sphere"]"#
     );
-    assert_eq!(property("Shape")["anyOf"][1]["type"].as_str(), Some("null"));
-    assert_eq!(property("Color")["x_linear_color"].as_bool(), Some(true));
-    assert!(property("NearM")["x_linear_color"].is_null());
+    assert_eq!(property("shape")["anyOf"][1]["type"].as_str(), Some("null"));
+    assert_eq!(property("color")["x_linear_color"].as_bool(), Some(true));
+    assert!(property("near_m")["x_linear_color"].is_null());
 }
 
 #[test]
@@ -482,7 +482,7 @@ struct Look {
 fn a_flattened_struct_gives_its_fields_to_the_outer_one() {
     let mut look = Look::default();
     look.patch(
-        &parse(r#"{"Bloom.Strength": 0.25, "Between": -1, "Glare.Seen": 3, "Last": 4}"#),
+        &parse(r#"{"bloom.strength": 0.25, "between": -1, "glare.seen": 3, "last": 4}"#),
         FieldFilter::All,
     )
     .unwrap();
@@ -491,12 +491,12 @@ fn a_flattened_struct_gives_its_fields_to_the_outer_one() {
     assert_eq!(
         Reflect::to_json(&look, FieldFilter::Saved),
         parse(
-            r#"{"First": false, "Bloom.Strength": 0.25, "Between": -1, "Glare.Strength": 0.5, "Last": 4}"#
+            r#"{"first": false, "bloom.strength": 0.25, "between": -1, "glare.strength": 0.5, "last": 4}"#
         )
     );
     assert_eq!(
-        message(look.patch(&parse(r#"{"Glare.Strength": 2}"#), FieldFilter::All)),
-        "Look.Glare.Strength: value 2 is out of range: allowed range is 0 to 1"
+        message(look.patch(&parse(r#"{"glare.strength": 2}"#), FieldFilter::All)),
+        "Look.glare.strength: value 2 is out of range: allowed range is 0 to 1"
     );
 }
 
@@ -526,7 +526,7 @@ fn an_override_has_the_meaning_and_limits_of_the_field_it_replaces() {
         let accepted = overrides.patch(&patch, FieldFilter::All).is_ok();
         (accepted, overrides.saturation)
     };
-    assert_eq!(set(r#"{"Saturation": 3.0}"#), (false, None));
-    assert_eq!(set(r#"{"Saturation": 0.5}"#), (true, Some(0.5)));
-    assert_eq!(set(r#"{"Saturation": null}"#), (true, None));
+    assert_eq!(set(r#"{"saturation": 3.0}"#), (false, None));
+    assert_eq!(set(r#"{"saturation": 0.5}"#), (true, Some(0.5)));
+    assert_eq!(set(r#"{"saturation": null}"#), (true, None));
 }

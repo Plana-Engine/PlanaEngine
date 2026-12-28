@@ -12,15 +12,15 @@ use plana_world::{Component, Reflect};
 
 use crate::{Content, fails, id_of, message, parse, prefab_path, uuid};
 
-const TURRET: &str = r#"{"SchemaVersion": 5, "Entities": [
-    {"Uuid": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "Name": "Turret", "Components": {
-        "Transform": {"Position": [0.0, 5.0, 0.0]}, "Mesh": {"MeshAssetPath": "engine://primitives/box"}}},
-    {"Uuid": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e", "Name": "Barrel", "Components": {
-        "Transform": {"Position": [0.0, 1.0, 0.0]},
-        "ChildOf": {"Parent": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"}}}]}"#;
-const SPOTTER: &str = r#"{"SchemaVersion": 5, "Entities": [
-    {"Uuid": "4e5f6a7b-8c9d-4eaf-8b01-3c4d5e6f7081", "Name": "Spotter", "Components": {
-        "Transform": {}, "Camera": {}, "DepthOfField": {"ApertureFStop": 4.0}}}]}"#;
+const TURRET: &str = r#"{"schema_version": 5, "entities": [
+    {"uuid": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "name": "Turret", "components": {
+        "Transform": {"position": [0.0, 5.0, 0.0]}, "Mesh": {"mesh_asset_path": "engine://primitives/box"}}},
+    {"uuid": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e", "name": "Barrel", "components": {
+        "Transform": {"position": [0.0, 1.0, 0.0]},
+        "ChildOf": {"parent": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"}}}]}"#;
+const SPOTTER: &str = r#"{"schema_version": 5, "entities": [
+    {"uuid": "4e5f6a7b-8c9d-4eaf-8b01-3c4d5e6f7081", "name": "Spotter", "components": {
+        "Transform": {}, "Camera": {}, "DepthOfField": {"aperture_f_stop": 4.0}}}]}"#;
 const BARREL: &str = "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e";
 const FIRST: &str = "2c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f";
 const SECOND: &str = "3d4e5f6a-7b8c-4d9e-9fa0-2b3c4d5e6f70";
@@ -35,31 +35,31 @@ fn turrets() -> Content {
     Content::new(&[("turret", &parse(TURRET)), ("spotter", &parse(SPOTTER))])
 }
 fn scene_of(entities: &[Json]) -> Json {
-    json_object! { "SchemaVersion": 5, "SceneName": "Yard", "Entities": Json::Array(entities.to_vec()) }
+    json_object! { "schema_version": 5, "scene_name": "Yard", "entities": Json::Array(entities.to_vec()) }
 }
 fn turret(id: &str, name: &str, x: f64) -> Json {
     parse(&format!(
-        r#"{{"Uuid": "{id}", "Name": "{name}", "Components": {{
-            "Transform": {{"Position": [{x:?}, 0.0, 0.0]}},
-            "Prefab": {{"Path": "game://prefabs/turret.prefab.json"}}}}}}"#
+        r#"{{"uuid": "{id}", "name": "{name}", "components": {{
+            "Transform": {{"position": [{x:?}, 0.0, 0.0]}},
+            "Prefab": {{"path": "game://prefabs/turret.prefab.json"}}}}}}"#
     ))
 }
 fn spotter(lens: Option<&str>) -> Json {
     let mut entry = parse(&format!(
-        r#"{{"Uuid": "{FIRST}", "Name": "SpotterA", "Components": {{
-            "Transform": {{"Position": [1.0, 0.0, 0.0]}},
-            "Prefab": {{"Path": "game://prefabs/spotter.prefab.json"}}}}}}"#
+        r#"{{"uuid": "{FIRST}", "name": "SpotterA", "components": {{
+            "Transform": {{"position": [1.0, 0.0, 0.0]}},
+            "Prefab": {{"path": "game://prefabs/spotter.prefab.json"}}}}}}"#
     ));
     if let Some(lens) = lens {
-        entry["Components"].set("DepthOfField", parse(lens));
+        entry["components"].set("DepthOfField", parse(lens));
     }
     entry
 }
 fn target() -> Json {
-    json_object! { "Uuid": TARGET, "Name": "Target", "Components": parse(r#"{"Transform": {}}"#) }
+    json_object! { "uuid": TARGET, "name": "Target", "components": parse(r#"{"Transform": {}}"#) }
 }
 fn focus() -> String {
-    format!(r#"{{"FocusTarget": "{TARGET}"}}"#)
+    format!(r#"{{"focus_target": "{TARGET}"}}"#)
 }
 fn barrel(content: &mut Content, root: &str) -> Option<EntityId> {
     let template = content.world.load_prefab(&prefab_path("turret")).unwrap();
@@ -70,11 +70,11 @@ fn barrel(content: &mut Content, root: &str) -> Option<EntityId> {
 }
 fn saved(content: &Content, name: &str) -> Json {
     let scene = scene_to_json(&content.world);
-    let entry = scene["Entities"]
+    let entry = scene["entities"]
         .elements()
         .iter()
-        .find(|entry| entry.str_or("Name", "") == name);
-    entry.unwrap()["Components"].clone()
+        .find(|entry| entry.str_or("name", "") == name);
+    entry.unwrap()["components"].clone()
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn loading_brings_in_each_instance_and_saving_writes_only_its_root() {
     );
 
     let scene = scene_to_json(&content.world);
-    assert_eq!(scene["Entities"].elements().len(), 1);
+    assert_eq!(scene["entities"].elements().len(), 1);
     let components = saved(&content, "TurretA");
     assert!(
         components.contains("Prefab")
@@ -119,12 +119,12 @@ fn an_instance_root_with_values_of_its_own_does_not_load() {
         .spawn_with_uuid("Keeper", uuid(SECOND))
         .unwrap();
     let mut entry = turret(FIRST, "TurretA", 0.0);
-    entry["Components"].set("Mesh", json_object! { "CastShadows": false });
+    entry["components"].set("Mesh", json_object! { "cast_shadows": false });
     let error = load_scene(&mut content.world, &scene_of(&[entry])).unwrap_err();
     assert_eq!(error.code, ErrorCode::InvalidData);
     assert!(
         error.message.contains("holds only reference fields")
-            && error.message.contains("Mesh.CastShadows")
+            && error.message.contains("Mesh.cast_shadows")
     );
     assert!(
         content.world.entities().count() == 1 && content.world.find_by_name("Keeper").is_some()
@@ -151,7 +151,7 @@ fn a_scene_keeps_only_a_filled_link_list_of_an_instance_root() {
     );
     assert_eq!(
         saved(&content, "SpotterA")["GuardList"].to_compact_text(),
-        r#"{"Guards":["Target"]}"#
+        r#"{"guards":["Target"]}"#
     );
     let scene = scene_to_json(&content.world);
     load_scene(&mut content.world, &scene).unwrap();
@@ -166,13 +166,13 @@ fn a_scene_keeps_only_a_filled_link_list_of_an_instance_root() {
 fn a_scene_with_a_missing_prefab_loads_and_keeps_the_place() {
     let mut content = turrets();
     let mut entry = turret(FIRST, "TurretA", 6.0);
-    entry["Components"]["Prefab"].set("Path", "game://prefabs/missing.prefab.json");
+    entry["components"]["Prefab"].set("path", "game://prefabs/missing.prefab.json");
     let (loaded, lines) = capture(|| load_scene(&mut content.world, &scene_of(&[entry.clone()])));
     loaded.unwrap();
     assert!(!lines.is_empty() && content.world.entities().count() == 1);
     assert_eq!(
         &saved(&content, "TurretA")["Prefab"],
-        &entry["Components"]["Prefab"]
+        &entry["components"]["Prefab"]
     );
     let root = content.find(FIRST).unwrap();
     assert_eq!(content.world.expect::<Transform>(root).position.x, 6.0);
@@ -214,7 +214,7 @@ fn a_scene_sets_the_links_of_an_instance_root_and_nothing_else() {
     load_scene(&mut content.world, &scene).unwrap();
     check(&content);
     let lens = saved(&content, "SpotterA")["DepthOfField"].to_compact_text();
-    assert_eq!(lens, r#"{"FocusTarget":"Target"}"#);
+    assert_eq!(lens, r#"{"focus_target":"Target"}"#);
     load_scene(&mut content.world, &scene_of(&[spotter(None)])).unwrap();
     assert!(!saved(&content, "SpotterA").contains("DepthOfField"));
 
@@ -230,8 +230,8 @@ fn a_scene_sets_the_links_of_an_instance_root_and_nothing_else() {
             &scene_of(&[target(), spotter(Some(lens))]),
         ))
     };
-    let overriding = format!(r#"{{"FocusTarget": "{TARGET}", "ApertureFStop": 1.4}}"#);
-    assert!(refusal(&overriding).contains("DepthOfField.ApertureFStop"));
+    let overriding = format!(r#"{{"focus_target": "{TARGET}", "aperture_f_stop": 1.4}}"#);
+    assert!(refusal(&overriding).contains("DepthOfField.aperture_f_stop"));
     assert!(refusal("{}").contains("must name the reference fields"));
 }
 
@@ -254,13 +254,13 @@ fn instance_edits_a_scene_cannot_hold_are_taken_out_and_made_again() {
         world,
         watcher,
         "DepthOfField",
-        &["FocusTarget", "ApertureFStop"],
+        &["focus_target", "aperture_f_stop"],
     );
     world
         .get_mut::<Transform>(moved)
         .unwrap()
         .edit(|place| place.position.y = 2.5);
-    edits.record_fields(world, moved, "Transform", &["Position"]);
+    edits.record_fields(world, moved, "Transform", &["position"]);
     edits.record_component_removed(world, moved, "ChildOf");
 
     let taken = take_instance_edits(world, &*content.files, &mut edits);
@@ -270,15 +270,15 @@ fn instance_edits_a_scene_cannot_hold_are_taken_out_and_made_again() {
             of_watcher.len(),
             of_watcher["DepthOfField"].to_compact_text()
         ),
-        (1, r#"{"ApertureFStop":8.0}"#.into())
+        (1, r#"{"aperture_f_stop":8.0}"#.into())
     );
     let moved = id_of(world, moved);
     let of_barrel = taken.find(moved).unwrap();
-    assert!(of_barrel.changed_fields["Transform"].contains("Position"));
+    assert!(of_barrel.changed_fields["Transform"].contains("position"));
     assert!(of_barrel.removed_components.iter().eq(["ChildOf"]));
     assert_eq!(edits.iter().count(), 1);
     assert!(
-        edits.find(uuid(FIRST)).unwrap().changed_fields["DepthOfField"].contains("FocusTarget")
+        edits.find(uuid(FIRST)).unwrap().changed_fields["DepthOfField"].contains("focus_target")
     );
 
     let mut again = turrets();
@@ -300,7 +300,7 @@ fn instance_edits_a_scene_cannot_hold_are_taken_out_and_made_again() {
 fn hot_reload_follows_an_entity_to_another_prefab_or_to_none() {
     let mut content = turrets();
     let mut plain = turret(FIRST, "Thing", 1.0);
-    plain["Components"].remove("Prefab");
+    plain["components"].remove("Prefab");
     let [plain, as_turret, as_spotter] =
         [plain, turret(FIRST, "Thing", 1.0), spotter(None)].map(|entry| scene_of(&[entry]));
     let has = |content: &Content| {

@@ -480,7 +480,7 @@ fn push_spaces(count: usize, out: &mut String) {
 }
 
 fn lead_rank(key: &str) -> usize {
-    const LEAD_KEYS: [&str; 5] = ["SchemaVersion", "Name", "Type", "Do", "Tool"];
+    const LEAD_KEYS: [&str; 5] = ["schema_version", "name", "type", "do", "tool"];
     LEAD_KEYS
         .iter()
         .position(|lead| *lead == key)

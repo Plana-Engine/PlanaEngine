@@ -210,7 +210,7 @@ fn locomotion_lines_show_the_move_input_and_both_motion_matching_paths_ahead() {
     const PLAYING: Vec4 = Vec4::new(1.0, 0.6, 0.15, 1.0);
     let mut session = follow_session();
     session
-        .patch_tuning("debug_draw", &json_object! {"Locomotion": true})
+        .patch_tuning("debug_draw", &json_object! {"locomotion": true})
         .unwrap();
     session.ticks(30);
     draw_a_tick(&mut session, Vec2::ZERO);

@@ -1,82 +1,82 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "editor_chat_file",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "editor_chat_file",
+  "entities": [
     {
-      "Name": "file",
-      "Components": {
+      "name": "file",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tool"
+          "style": "editor_tool"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Right": "4px",
-          "Margin.Top": "4px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.right": "4px",
+          "margin.top": "4px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.chat_detach"
+          "name": "editor.chat_detach"
         }
       }
     },
     {
-      "Name": "file_name",
-      "Components": {
+      "name": "file_name",
+      "components": {
         "ChildOf": {
-          "Parent": "file"
+          "parent": "file"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.chat.file"
+          "key": "editor.chat.file"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Name",
-              "To": "Text.Args.name"
+              "from": "item.name",
+              "to": "Text.args.name"
             }
           ]
         }
       }
     },
     {
-      "Name": "file_tip",
-      "Components": {
+      "name": "file_tip",
+      "components": {
         "Tooltip": {},
         "ChildOf": {
-          "Parent": "file"
+          "parent": "file"
         },
         "GlobalZIndex": {
-          "Value": 100
+          "value": 100
         },
         "Node": {
-          "BorderPixels": 1,
-          "BorderRadiusPixels": [5, 5, 5, 5],
-          "Bottom": "24px",
-          "Left": "0px",
-          "MaxWidth": "420px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "4px",
-          "PositionType": "Absolute"
+          "border_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
+          "bottom": "24px",
+          "left": "0px",
+          "max_width": "420px",
+          "padding.bottom": "4px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "4px",
+          "position_type": "Absolute"
         },
         "Panel": {
-          "Style": "editor_popup"
+          "style": "editor_popup"
         },
         "Text": {
-          "Key": "editor.chat.detach_tip"
+          "key": "editor.chat.detach_tip"
         }
       }
     }

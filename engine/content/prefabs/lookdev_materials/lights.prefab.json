@@ -1,52 +1,52 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "lights",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "lights",
+  "entities": [
     {
-      "Name": "Lights",
-      "Components": {
+      "name": "Lights",
+      "components": {
         "Transform": {}
       }
     },
     {
-      "Name": "SunAndSky",
-      "Components": {
+      "name": "SunAndSky",
+      "components": {
         "ChildOf": {
-          "Parent": "Lights"
+          "parent": "Lights"
         },
         "DirectionalLight": {
-          "Color": [1.0, 0.93, 0.82],
-          "ContactShadowLengthM": 0.15,
-          "IlluminanceLux": 60000.0,
-          "ShadowMaxDistanceM": 40.0,
-          "ShadowNormalBiasM": 0.012
+          "color": [1.0, 0.93, 0.82],
+          "contact_shadow_length_m": 0.15,
+          "illuminance_lux": 60000.0,
+          "shadow_max_distance_m": 40.0,
+          "shadow_normal_bias_m": 0.012
         },
         "Environment": {
-          "GroundColor": [0.2, 0.18, 0.17],
-          "SkyHorizonColor": [0.62, 0.76, 0.94],
-          "SkyLuminanceNits": 20000.0,
-          "SkyZenithColor": [0.12, 0.3, 0.7]
+          "ground_color": [0.2, 0.18, 0.17],
+          "sky_horizon_color": [0.62, 0.76, 0.94],
+          "sky_luminance_nits": 20000.0,
+          "sky_zenith_color": [0.12, 0.3, 0.7]
         },
         "Tag": {
-          "Tag": "Environment"
+          "tag": "Environment"
         },
         "Transform": {
-          "Rotation": [-38.3865, -153.435, 0.0]
+          "rotation": [-38.3865, -153.435, 0.0]
         }
       }
     },
     {
-      "Name": "CourtyardProbe",
-      "Components": {
+      "name": "CourtyardProbe",
+      "components": {
         "ChildOf": {
-          "Parent": "Lights"
+          "parent": "Lights"
         },
         "ReflectionProbe": {
-          "BlendDistanceM": 0.5,
-          "HalfExtentsM": [2.0, 1.3, 1.6]
+          "blend_distance_m": 0.5,
+          "half_extents_m": [2.0, 1.3, 1.6]
         },
         "Transform": {
-          "Position": [0.0, 1.2, 0.0]
+          "position": [0.0, 1.2, 0.0]
         }
       }
     }

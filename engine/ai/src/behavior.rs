@@ -63,7 +63,7 @@ impl Service for BehaviorService {
     type Key = AiKey;
 }
 
-/// An NPC's controller: the entity it steers now (like Player.Controlled); it keeps the decisions, the controlled entity
+/// An NPC's controller: the entity it steers now (like Player.controlled); it keeps the decisions, the controlled entity
 /// its senses and legs.
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct AiController {

@@ -159,13 +159,13 @@ impl Film {
         self.sheet.cut_empty_rows();
         save_png(&self.sheet_file, &self.sheet.picture, Some(&metadata))?;
         let report = json_object! {
-            "SheetPath": path_text(&self.sheet_file),
-            "DurationSec": duration_sec,
-            "Frames": self.frames,
-            "CellWidth": self.sheet.cell.0,
-            "CellHeight": self.sheet.cell.1,
-            "Stills": self.sheet.stills,
-            "Sound": SoundSummary::of(&sound).to_json(),
+            "sheet_path": path_text(&self.sheet_file),
+            "duration_sec": duration_sec,
+            "frames": self.frames,
+            "cell_width": self.sheet.cell.0,
+            "cell_height": self.sheet.cell.1,
+            "stills": self.sheet.stills,
+            "sound": SoundSummary::of(&sound).to_json(),
         };
         let Some(video) = self.video else {
             return Ok(State::Ended(Ok(report)));
@@ -189,7 +189,7 @@ impl Writing {
         }
         append_mp4_metadata(&self.file, &self.metadata)?;
         let mut report = std::mem::take(&mut self.report);
-        report.set("VideoPath", path_text(&self.file));
+        report.set("video_path", path_text(&self.file));
         Ok(Some(report))
     }
 }
@@ -330,8 +330,8 @@ impl EditorCommands {
     fn end_recording(&mut self, ended: Result<Json>) {
         match &ended {
             Ok(report) => {
-                let file = report.str_or("VideoPath", report.str_or("SheetPath", ""));
-                let frames = report["Frames"].as_u64().unwrap_or_default();
+                let file = report.str_or("video_path", report.str_or("sheet_path", ""));
+                let frames = report["frames"].as_u64().unwrap_or_default();
                 info!("Recorded {frames} frames to '{file}'");
             }
             Err(error) => warn!("Recording failed: {}", error.message),

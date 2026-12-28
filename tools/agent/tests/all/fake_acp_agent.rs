@@ -95,7 +95,7 @@ fn say(kind: &str, text: &str) {
 }
 fn call_tool(id: &str, title: &str, status: &str, output: &str) {
     let call = json_object! {
-        "toolCallId": id, "title": title, "status": "pending", "rawInput": json_object! {"Id": id},
+        "toolCallId": id, "title": title, "status": "pending", "rawInput": json_object! {"id": id},
     };
     update("tool_call", call);
     let result = json_object! {"toolCallId": id, "status": status, "rawOutput": output};
@@ -283,7 +283,7 @@ impl FakeAgent {
                 "echo",
                 "mcp__plana__world_query",
                 "completed",
-                "{\"EntityCount\": 3}",
+                "{\"entity_count\": 3}",
             );
             end_turn(id, "end_turn");
         }

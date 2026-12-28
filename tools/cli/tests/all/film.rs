@@ -47,7 +47,7 @@ fn drawing_without_a_window_is_asked_for() {
 fn a_film_has_every_frame_and_its_sound() {
     let folder = TempDir::new().unwrap();
     let movie = folder.path().join("films/first");
-    let steps = request(1, "sim_step", json_object! { "Frames": 2 });
+    let steps = request(1, "sim_step", json_object! { "frames": 2 });
     let mut arguments: Vec<_> = "--frames 3 --frame-rate 30 --width 160 --height 90 --rpc"
         .split(' ')
         .collect();
@@ -64,10 +64,10 @@ fn a_film_has_every_frame_and_its_sound() {
 
     let told = std::fs::read(movie.join("movie.json")).unwrap();
     let told = Json::parse(&told).unwrap();
-    assert_eq!(told["FrameCount"].as_u64(), Some(3));
-    assert_eq!(told["FrameRate"].as_f64(), Some(30.0));
-    assert_eq!(told["AudioFrameCount"].as_u64(), Some(48_000 / 10));
-    let first = &told["CaptureMetadata"]["Frame"];
+    assert_eq!(told["frame_count"].as_u64(), Some(3));
+    assert_eq!(told["frame_rate"].as_f64(), Some(30.0));
+    assert_eq!(told["audio_frame_count"].as_u64(), Some(48_000 / 10));
+    let first = &told["capture_metadata"]["frame"];
     assert_eq!(
         first.as_u64(),
         Some(3),

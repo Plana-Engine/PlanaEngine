@@ -28,7 +28,7 @@ pub fn library() -> Disk {
     cook_model(&disk.game(), "explosion_debris", DEBRIS);
     cook_model(&disk.game(), "lookdev_kit", KIT);
     let drawn = |mesh: &str| {
-        let mesh = json_object! { "MeshAssetPath": mesh };
+        let mesh = json_object! { "mesh_asset_path": mesh };
         json_object! { "Transform": at(0.0), "Mesh": mesh }
     };
     let sphere = file(
@@ -36,7 +36,7 @@ pub fn library() -> Disk {
         vec![entity(21, "Sphere", drawn(&format!("{KIT}/mesh_Pedestal")))],
     );
     write(&disk.game(), "prefabs/sphere.prefab.json", &sphere);
-    let prefab = json_object! { "Path": "game://prefabs/sphere.prefab.json" };
+    let prefab = json_object! { "path": "game://prefabs/sphere.prefab.json" };
     let placed = json_object! { "Transform": at(0.0), "Prefab": prefab };
     let entities = vec![
         entity(20, "Sphere", placed),
@@ -93,7 +93,7 @@ impl Play {
 fn no_tick_runs_until_everything_a_scene_names_has_loaded() {
     let mut play = play(LIBRARY, |_| {});
     let report = |play: &Play| play.inspect_part("runtime").unwrap();
-    assert_eq!(&report(&play)["GraphicsActive"], &Json::Bool(false));
+    assert_eq!(&report(&play)["graphics_active"], &Json::Bool(false));
     let mut waited = 0;
     play.frames_while(|play| {
         let waits = play.stage() == SceneStage::AwaitsFirstTick;
@@ -106,10 +106,10 @@ fn no_tick_runs_until_everything_a_scene_names_has_loaded() {
     // A model stands for its meshes, their materials and textures.
     assert!(progress.assets > 5, "{progress:?}");
     assert_eq!(progress.assets, progress.loaded_assets);
-    let loading = report(&play)["SceneLoading"].clone();
-    assert_eq!(loading["Assets"].as_usize(), Some(progress.assets));
+    let loading = report(&play)["scene_loading"].clone();
+    assert_eq!(loading["assets"].as_usize(), Some(progress.assets));
     let alive = play.assets().inspect();
-    for kind in ["AliveMeshes", "AliveMaterials", "AliveTextures"] {
+    for kind in ["alive_meshes", "alive_materials", "alive_textures"] {
         assert!(alive[kind].as_usize().unwrap() > 0, "{kind}");
     }
 
@@ -159,7 +159,9 @@ fn the_loading_screen_shows_between_ticks_only() {
     play.frames_until_shown();
     assert!(!play.shows_loading_screen());
 
-    play.set_loading_screen(&json_object! { "ShowAfterSec": 0.0, "MinShownSec": MIN_SHOWN_SEC });
+    play.set_loading_screen(
+        &json_object! { "show_after_sec": 0.0, "min_shown_sec": MIN_SHOWN_SEC },
+    );
     play.load_scene(LIBRARY).unwrap();
     let loaded = Instant::now();
     play.frames(1);
@@ -177,7 +179,7 @@ fn the_loading_screen_shows_between_ticks_only() {
 fn a_game_without_a_loading_screen_keeps_its_last_picture() {
     for screen in ["", "game://ui/none.ui.json"] {
         let mut play = play(LIBRARY, |_| {});
-        play.set_loading_screen(&json_object! { "ShowAfterSec": 0.0, "Screen": screen });
+        play.set_loading_screen(&json_object! { "show_after_sec": 0.0, "screen": screen });
         play.frames_while(|play| {
             assert_eq!(play.open_screens(), [""; 0]);
             play.stage() != SceneStage::Shown
@@ -206,7 +208,7 @@ fn a_play_that_began_with_a_loading_screen_replays_to_the_same_end() {
     let mut play = play(LIBRARY, |config| {
         config.input_recording = InputRecording::Input;
     });
-    play.set_loading_screen(&json_object! { "ShowAfterSec": 0.0 });
+    play.set_loading_screen(&json_object! { "show_after_sec": 0.0 });
     play.load_scene(ARENA).unwrap();
     play.run_ticks(90);
     let recording = play.build_replay().unwrap();
@@ -221,7 +223,7 @@ fn a_new_scene_drops_the_assets_that_nothing_holds_once_it_is_shown() {
     let mut play = play(ARENA, |config| config.headless_clock = clock);
     play.frames(1);
     let load = |play: &Play, path: &str| play.assets().load_now::<MeshAsset>(path);
-    let alive = |play: &Play| play.assets().inspect()["AliveMeshes"].as_u64().unwrap();
+    let alive = |play: &Play| play.assets().inspect()["alive_meshes"].as_u64().unwrap();
     let before = alive(&play);
     let kept = load(&play, &format!("{KIT}/mesh_Pedestal"));
     let dropped = load(&play, &format!("{KIT}/mesh_GrayBall"));

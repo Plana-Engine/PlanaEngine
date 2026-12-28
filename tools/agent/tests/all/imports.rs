@@ -73,7 +73,7 @@ impl TestEngine {
         let source = source.to_str().unwrap();
         self.call(
             "asset_import",
-            json_object! { "SourcePath": source, "Target": target },
+            json_object! { "source_path": source, "target": target },
         )
     }
     fn refusal(&mut self, source: &Path, target: &str) -> Error {
@@ -99,7 +99,7 @@ fn what_cannot_be_taken_is_refused_and_nothing_is_written() {
         "game://local/blip",
     ] {
         let refused = engine.refusal(&sound, target);
-        assert!(refused.message.contains("Target"), "{target}: {refused}");
+        assert!(refused.message.contains("target"), "{target}: {refused}");
     }
     let relative = engine.refusal(Path::new("relative.wav"), "");
     assert!(relative.message.contains("absolute"), "{relative}");

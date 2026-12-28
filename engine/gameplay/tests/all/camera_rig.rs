@@ -145,15 +145,15 @@ fn a_spring_arm_rig_sets_the_field_of_view_and_arm_length_of_its_own_fields() {
     assert_near(shot.fov().into(), 58.0, 1e-4);
     assert_near(shot.third_run().current_arm_length_m.into(), 3.6, 1e-4);
 
-    let changed = json_object! { "FovDeg": 75.0, "ArmLengthM": 5.0 };
+    let changed = json_object! { "fov_deg": 75.0, "arm_length_m": 5.0 };
     shot.patch(&json_object! { "ThirdPersonCamera": changed });
     shot.ticks(1);
     assert_near(shot.fov().into(), 75.0, 1e-4);
     shot.ticks(60);
     assert_near(shot.third_run().current_arm_length_m.into(), 5.0, 0.01);
 
-    shot.refuses("ThirdPersonCamera", "PitchMinDeg", 10.0);
-    shot.refuses("ThirdPersonCamera", "PitchMaxDeg", -5.0);
+    shot.refuses("ThirdPersonCamera", "pitch_min_deg", 10.0);
+    shot.refuses("ThirdPersonCamera", "pitch_max_deg", -5.0);
 }
 
 #[test]
@@ -164,7 +164,7 @@ fn a_first_person_rig_keeps_its_own_field_of_view_and_pitch_limits() {
     assert_near(shot.fov().into(), 75.0, 1e-4);
     assert_near(shot.first_run().pitch_deg.0.into(), -85.0, 1e-4);
 
-    let changed = json_object! { "FovDeg": 50.0, "PitchMinDeg": -30.0 };
+    let changed = json_object! { "fov_deg": 50.0, "pitch_min_deg": -30.0 };
     shot.patch(&json_object! { "FirstPersonCamera": changed });
     shot.aim(0.0, -89.0);
     shot.ticks(1);
@@ -326,7 +326,7 @@ fn a_fixed_angle_rig_keeps_its_angle_and_distance_and_ignores_look_input() {
     shot.session.look(50.0, 20.0);
     assert_direction(shot.forward(), Vec3::NEG_Y);
 
-    let side = json_object! { "YawDeg": 90.0, "PitchDeg": 0.0 };
+    let side = json_object! { "yaw_deg": 90.0, "pitch_deg": 0.0 };
     shot.patch(&json_object! { "FixedAngleCamera": side });
     shot.session
         .edit_place(shot.target, |place| place.position.x = 8.0);
@@ -337,7 +337,7 @@ fn a_fixed_angle_rig_keeps_its_angle_and_distance_and_ignores_look_input() {
             .distance_to(WorldPosition::new(18.0, 1.0, 3.0))
             < 1e-4
     );
-    shot.refuses("FixedAngleCamera", "PitchDeg", 95.0);
+    shot.refuses("FixedAngleCamera", "pitch_deg", 95.0);
 }
 
 const SPEED_MPS: f64 = 3.0;
@@ -463,17 +463,17 @@ fn a_rig_that_follows_somebody_takes_the_mouse_unless_the_context_says_otherwise
     let world = &mut shot.session.world;
     assert!(wants_mouse_lock(world));
     let report = inspect_camera_rigs(world);
-    assert_eq!(report["ActiveRigs"].as_i64(), Some(1));
+    assert_eq!(report["active_rigs"].as_i64(), Some(1));
 
-    let free = json_object! { "Default": json_object! { "MouseMode": "Free" } };
+    let free = json_object! { "Default": json_object! { "mouse_mode": "Free" } };
     world
-        .patch_tuning("input_bindings", &json_object! { "Contexts": free })
+        .patch_tuning("input_bindings", &json_object! { "contexts": free })
         .unwrap();
     assert!(!wants_mouse_lock(world));
     let rig = world.get_mut::<FirstPersonCamera>(shot.camera).unwrap();
     rig.enabled = false;
     let report = inspect_camera_rigs(world);
-    assert_eq!(report["ActiveRigs"].as_i64(), Some(0));
+    assert_eq!(report["active_rigs"].as_i64(), Some(0));
 }
 
 #[test]

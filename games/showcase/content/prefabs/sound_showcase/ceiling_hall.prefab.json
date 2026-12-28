@@ -1,76 +1,76 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "ceiling_hall",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "ceiling_hall",
+  "entities": [
     {
-      "Name": "Ceiling",
-      "Components": {
+      "name": "Ceiling",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [4.1, 0.1, 5.1],
-          "LocalOffsetM": [0, 0.1, 0],
-          "Surface": "Concrete"
+          "half_extents_m": [4.1, 0.1, 5.1],
+          "local_offset_m": [0, 0.1, 0],
+          "surface": "Concrete"
         }
       }
     },
     {
-      "Name": "Slab",
-      "Components": {
+      "name": "Slab",
+      "components": {
         "ChildOf": {
-          "Parent": "Ceiling"
+          "parent": "Ceiling"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [0.8, 0.78, 0.74, 1.0],
-          "UvScale": [3.28, 4.08]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.8, 0.78, 0.74, 1.0],
+          "uv_scale": [3.28, 4.08]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.1, 0.0],
-          "Scale": [8.2, 0.2, 10.2]
+          "position": [0.0, 0.1, 0.0],
+          "scale": [8.2, 0.2, 10.2]
         }
       }
     },
     {
-      "Name": "Beam",
-      "Components": {
+      "name": "Beam",
+      "components": {
         "ChildOf": {
-          "Parent": "Ceiling"
+          "parent": "Ceiling"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.42, 0.27, 0.17, 1.0],
-          "UvScale": [10.2, 0.18]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.42, 0.27, 0.17, 1.0],
+          "uv_scale": [10.2, 0.18]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [-1.3667, -0.09, 0.0],
-          "Scale": [0.18, 0.18, 10.2]
+          "position": [-1.3667, -0.09, 0.0],
+          "scale": [0.18, 0.18, 10.2]
         }
       }
     },
     {
-      "Name": "Beam_2",
-      "Components": {
+      "name": "Beam_2",
+      "components": {
         "ChildOf": {
-          "Parent": "Ceiling"
+          "parent": "Ceiling"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.42, 0.27, 0.17, 1.0],
-          "UvScale": [10.2, 0.18]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.42, 0.27, 0.17, 1.0],
+          "uv_scale": [10.2, 0.18]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [1.3667, -0.09, 0.0],
-          "Scale": [0.18, 0.18, 10.2]
+          "position": [1.3667, -0.09, 0.0],
+          "scale": [0.18, 0.18, 10.2]
         }
       }
     }

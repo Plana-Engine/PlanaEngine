@@ -15,7 +15,7 @@ last reply: its world edits and the files it changed). Each line \"[Plana Editor
 a file that the person gave you with it: read it before you answer, and leave the file itself as it is; for the game, \
 copy or import it. See a video with video_read. Word, Excel, PowerPoint and HWPX files are ZIP archives of XML: unpack a copy elsewhere when no tool \
 of yours reads them. When the person says something just looked wrong, call \
-replay_save right away (the engine keeps the input since the scene started), then replay_play it with WatchLastSec \
+replay_save right away (the engine keeps the input since the scene started), then replay_play it with watch_last_sec \
 (e.g. 10) to see it again and inspect the paused end; replay_inspect tells whether it reproduced. Follow AGENTS.md. \
 Save the scene only when the person asks. Do not call engine_quit unless the person asks. Actions that need approval \
 show buttons to the person. This executable is running, so do not build it yourself (the link would fail): after \

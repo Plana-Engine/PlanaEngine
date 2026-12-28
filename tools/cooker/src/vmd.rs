@@ -940,8 +940,8 @@ impl Baker<'_> {
             rotation.push(time, &[turn.w, turn.x, turn.y, turn.z], false);
         }
         for (track, field) in [
-            (color, "DirectionalLight.Color"),
-            (rotation, "Transform.Rotation"),
+            (color, "DirectionalLight.color"),
+            (rotation, "Transform.rotation"),
         ] {
             let property = TargetProperty::EntityField;
             add_channel(

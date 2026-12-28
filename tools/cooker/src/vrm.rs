@@ -409,7 +409,7 @@ fn apply_bone_overrides(
         }
         let Some(joint) = skeleton.find_joint(&wanted.joint_name) else {
             bail!(
-                "HumanoidBones.{} names '{}', which is not a bone of the model",
+                "humanoid_bones.{} names '{}', which is not a bone of the model",
                 wanted.bone.vrm_name(),
                 wanted.joint_name
             );

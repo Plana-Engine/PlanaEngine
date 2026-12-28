@@ -105,31 +105,31 @@ pub fn parse_description(text: &[u8]) -> Result<WaterFlowDescription> {
     read_object(&root, "water flow", |flow| {
         let usual = WaterFlowDescription::default();
         let description = WaterFlowDescription {
-            terrain: flow.required("Terrain")?,
-            cell_size_m: flow.required("CellSizeM")?,
-            manning_roughness: flow.get_or("ManningRoughness", usual.manning_roughness)?,
-            max_duration_sec: flow.get_or("MaxDurationSec", usual.max_duration_sec)?,
-            sources: flow.array("Sources", |item| {
+            terrain: flow.required("terrain")?,
+            cell_size_m: flow.required("cell_size_m")?,
+            manning_roughness: flow.get_or("manning_roughness", usual.manning_roughness)?,
+            max_duration_sec: flow.get_or("max_duration_sec", usual.max_duration_sec)?,
+            sources: flow.array("sources", |item| {
                 let source = WaterSource {
-                    position_xz_m: item.required("PositionXzM")?,
-                    radius_m: item.required("RadiusM")?,
-                    flow_cubic_m_per_sec: item.required("FlowCubicMPerSec")?,
+                    position_xz_m: item.required("position_xz_m")?,
+                    radius_m: item.required("radius_m")?,
+                    flow_cubic_m_per_sec: item.required("flow_cubic_m_per_sec")?,
                 };
                 if !(is_positive(source.radius_m) && is_positive(source.flow_cubic_m_per_sec)) {
-                    return Err(item.error("FlowCubicMPerSec", "and RadiusM must be above 0"));
+                    return Err(item.error("flow_cubic_m_per_sec", "and radius_m must be above 0"));
                 }
                 Ok(source)
             })?,
         };
         if description.sources.is_empty() {
-            return Err(flow.error("Sources", "needs at least one place where water rises"));
+            return Err(flow.error("sources", "needs at least one place where water rises"));
         }
         if !(is_positive(description.cell_size_m) && is_positive(description.max_duration_sec)) {
-            return Err(flow.error("CellSizeM", "and MaxDurationSec must be above 0"));
+            return Err(flow.error("cell_size_m", "and max_duration_sec must be above 0"));
         }
         let roughness = description.manning_roughness;
         if !(roughness.is_finite() && roughness >= 0.0) {
-            return Err(flow.error("ManningRoughness", "must not be negative"));
+            return Err(flow.error("manning_roughness", "must not be negative"));
         }
         Ok(description)
     })

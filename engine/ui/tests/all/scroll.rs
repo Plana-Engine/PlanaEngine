@@ -11,10 +11,10 @@ use plana_world::entity::EntityId;
 use crate::support::{FRAME, ICON, TestUi, at, frame, id, json, pointer};
 
 const STYLES: &str = r#"{
-  "Palette": {"gray": [0.5, 0.5, 0.5, 1], "dark": [0.1, 0.1, 0.1, 1]},
-  "PanelStyles": {
-    "gray": {"BackgroundColor": "gray"},
-    "framed": {"BackgroundColor": "dark", "Image": "game://ui/frame.png", "SlicePixels": [12, 12, 12, 12]}}
+  "palette": {"gray": [0.5, 0.5, 0.5, 1], "dark": [0.1, 0.1, 0.1, 1]},
+  "panel_styles": {
+    "gray": {"background_color": "gray"},
+    "framed": {"background_color": "dark", "image": "game://ui/frame.png", "slice_pixels": [12, 12, 12, 12]}}
 }"#;
 
 struct ScrollList {
@@ -27,24 +27,24 @@ struct ScrollList {
 fn make_list(overflow: &str) -> ScrollList {
     let mut test = TestUi::with_styles(STYLES);
     let root = test.spawn(
-        r#"{"Node": {"Width": "100%", "Height": "100%", "Padding.Left": "100px", "Padding.Top": "100px",
-            "AlignItems": "FlexStart"}}"#,
+        r#"{"Node": {"width": "100%", "height": "100%", "padding.left": "100px", "padding.top": "100px",
+            "align_items": "FlexStart"}}"#,
     );
     let list = test.spawn_in(
         root,
         &format!(
-            r#"{{"Node": {{"Width": "200px", "Height": "300px", "FlexShrinkFactor": 0, "FlexDirection": "Column",
-                "BorderPixels": 10, "OverflowY": "{overflow}"}}}}"#
+            r#"{{"Node": {{"width": "200px", "height": "300px", "flex_shrink_factor": 0, "flex_direction": "Column",
+                "border_pixels": 10, "overflow_y": "{overflow}"}}}}"#
         ),
     );
-    let row = r#"{"Node": {"Width": "180px", "Height": "50px", "FlexShrinkFactor": 0}, "Panel": {"Style": "gray"}}"#;
+    let row = r#"{"Node": {"width": "180px", "height": "50px", "flex_shrink_factor": 0}, "Panel": {"style": "gray"}}"#;
     let rows = (0..10).map(|_| test.spawn_in(list, row)).collect();
     ScrollList { test, list, rows }
 }
 
 impl ScrollList {
     fn scroll_to(&mut self, x: f32, y: f32) {
-        let position = format!(r#"{{"ScrollPosition": {{"OffsetPixels": [{x}, {y}]}}}}"#);
+        let position = format!(r#"{{"ScrollPosition": {{"offset_pixels": [{x}, {y}]}}}}"#);
         self.test.set(self.list, &position);
         self.test.update();
     }
@@ -80,20 +80,20 @@ fn a_scrolling_node_moves_its_children_and_stays_inside_their_extent() {
 fn the_wheel_scrolls_a_list_only_when_no_button_outside_of_it_covers_it() {
     let mut test = TestUi::new();
     test.load(
-        r#"{"SchemaVersion": 5, "Screen": "covered", "InputMode": "menu", "Entities": [
-        {"Name": "list", "Components": {
-          "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "200px", "Height": "100px",
-                   "FlexDirection": "Column", "OverflowY": "Scroll"},
+        r#"{"schema_version": 5, "screen": "covered", "input_mode": "menu", "entities": [
+        {"name": "list", "components": {
+          "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "200px", "height": "100px",
+                   "flex_direction": "Column", "overflow_y": "Scroll"},
           "ScrollPosition": {}}},
-        {"Name": "row", "Components": {
-          "Node": {"Width": "200px", "Height": "900px", "FlexShrinkFactor": 0.0},
-          "Button": {"Style": "row"},
-          "ChildOf": {"Parent": "list"}}},
-        {"Name": "dialog", "Components": {
-          "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "100%", "Height": "100%",
-                   "Display": "None"},
-          "Button": {"Style": "row"},
-          "GlobalZIndex": {"Value": 1}}}]}"#,
+        {"name": "row", "components": {
+          "Node": {"width": "200px", "height": "900px", "flex_shrink_factor": 0.0},
+          "Button": {"style": "row"},
+          "ChildOf": {"parent": "list"}}},
+        {"name": "dialog", "components": {
+          "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "100%", "height": "100%",
+                   "display": "None"},
+          "Button": {"style": "row"},
+          "GlobalZIndex": {"value": 1}}}]}"#,
     );
     let wheel_down = UiInput {
         wheel_steps: -1.0,
@@ -106,7 +106,7 @@ fn the_wheel_scrolls_a_list_only_when_no_button_outside_of_it_covers_it() {
     assert!(scrolled > 0.0);
 
     let dialog = test.entity("dialog");
-    test.set(dialog, r#"{"Node": {"Display": "Flex"}}"#);
+    test.set(dialog, r#"{"Node": {"display": "Flex"}}"#);
     test.update();
     assert!(!test.input(wheel_down).wheel_used);
     assert_eq!(offset(&test), scrolled);
@@ -158,9 +158,9 @@ fn nested_clips_leave_what_both_boxes_show() {
     let row = list.rows[0];
     list.test.set(
         row,
-        r#"{"Node": {"Width": "300px", "Height": "30px", "OverflowX": "Clip", "OverflowY": "Clip"}}"#,
+        r#"{"Node": {"width": "300px", "height": "30px", "overflow_x": "Clip", "overflow_y": "Clip"}}"#,
     );
-    let leaf = r#"{"Node": {"Width": "400px", "Height": "100px", "FlexShrinkFactor": 0}}"#;
+    let leaf = r#"{"Node": {"width": "400px", "height": "100px", "flex_shrink_factor": 0}}"#;
     let leaf = list.test.spawn_in(row, leaf);
     list.test.update();
     let leaf = list.test.placed(leaf);
@@ -170,7 +170,7 @@ fn nested_clips_leave_what_both_boxes_show() {
 
 fn image_node(path: &str) -> String {
     format!(
-        r#"{{"Node": {{"Width": "64px", "Height": "64px"}}, "ImageNode": {{"Image": "game://ui/{path}"}}}}"#
+        r#"{{"Node": {{"width": "64px", "height": "64px"}}, "ImageNode": {{"image": "game://ui/{path}"}}}}"#
     )
 }
 
@@ -189,7 +189,7 @@ fn an_image_is_drawn_over_the_box_once_it_is_loaded() {
     let count = |path: &str| asked.iter().filter(|asked| *asked == path).count();
     assert_eq!(count("game://ui/icon.png"), 1);
     assert_eq!(count("game://ui/missing.png"), 2);
-    assert_eq!(test.ui.inspect()["Images"].as_u64(), Some(1));
+    assert_eq!(test.ui.inspect()["images"].as_u64(), Some(1));
 }
 
 #[test]
@@ -209,7 +209,7 @@ fn a_new_image_revision_looks_the_images_up_again() {
 #[test]
 fn a_panel_image_is_drawn_in_nine_slices_over_the_fill() {
     let mut test = TestUi::with_styles(STYLES);
-    test.spawn(r#"{"Node": {"Width": "300px", "Height": "120px"}, "Panel": {"Style": "framed"}}"#);
+    test.spawn(r#"{"Node": {"width": "300px", "height": "120px"}, "Panel": {"style": "framed"}}"#);
     test.update();
     assert_eq!(test.commands().len(), 2);
     assert!(matches!(test.commands()[0].shape, UiShape::Rect(_)));
@@ -222,12 +222,12 @@ fn a_panel_image_is_drawn_in_nine_slices_over_the_fill() {
 #[test]
 fn a_panel_style_reads_its_image() {
     let read = |panel: &str| {
-        let mut file = String::from(r#"{"Palette": {"gold": [1, 0.8, 0, 1]}, "PanelStyles": "#);
+        let mut file = String::from(r#"{"palette": {"gold": [1, 0.8, 0, 1]}, "panel_styles": "#);
         write!(file, r#"{{"framed": {panel}}}}}"#).unwrap();
         UiStyles::read(&[json(&file)], &UiStyles::default())
     };
     let (styles, problems) = read(
-        r#"{"Image": "game://ui/frame.png", "SlicePixels": [4, 5, 6, 7], "ImageColor": "gold"}"#,
+        r#"{"image": "game://ui/frame.png", "slice_pixels": [4, 5, 6, 7], "image_color": "gold"}"#,
     );
     assert_eq!(problems, []);
     let image = styles.panels[&id("framed")].image.as_ref().unwrap();
@@ -235,9 +235,9 @@ fn a_panel_style_reads_its_image() {
     assert_eq!(image.slice_pixels, Vec4::new(4.0, 5.0, 6.0, 7.0));
     assert_eq!(image.color, Vec4::new(1.0, 0.8, 0.0, 1.0));
     for wrong in [
-        r#"{"Image": "game://ui/frame.png", "SlicePixels": [4, -1, 6, 7]}"#,
-        r#"{"SlicePixels": [4, 4, 4, 4]}"#,
-        r#"{"Image": "game://ui/frame.png", "ImageColor": "silver"}"#,
+        r#"{"image": "game://ui/frame.png", "slice_pixels": [4, -1, 6, 7]}"#,
+        r#"{"slice_pixels": [4, 4, 4, 4]}"#,
+        r#"{"image": "game://ui/frame.png", "image_color": "silver"}"#,
     ] {
         assert_eq!(read(wrong).1.len(), 1, "{wrong}");
     }
@@ -247,12 +247,12 @@ fn a_panel_style_reads_its_image() {
 fn only_the_nodes_in_view_are_drawn() {
     let mut test = TestUi::new();
     let list = test.spawn(
-        r#"{"Node": {"Width": "600px", "Height": "800px", "FlexDirection": "Column", "OverflowY": "Scroll"},
-            "ScrollPosition": {"OffsetPixels": [0, 4000]}}"#,
+        r#"{"Node": {"width": "600px", "height": "800px", "flex_direction": "Column", "overflow_y": "Scroll"},
+            "ScrollPosition": {"offset_pixels": [0, 4000]}}"#,
     );
     for _ in 0..999 {
         let row =
-            r#"{"Node": {"Height": "40px", "FlexShrinkFactor": 0}, "Panel": {"Style": "panel"}}"#;
+            r#"{"Node": {"height": "40px", "flex_shrink_factor": 0}, "Panel": {"style": "panel"}}"#;
         test.spawn_in(list, row);
     }
     test.update();

@@ -107,9 +107,9 @@ impl StillSheet {
         };
         draw_part(still, from, &mut self.picture, to);
         self.stills.push(json_object! {
-            "AtSec": at_sec,
-            "Column": column,
-            "Row": row,
+            "at_sec": at_sec,
+            "column": column,
+            "row": row,
         });
     }
 

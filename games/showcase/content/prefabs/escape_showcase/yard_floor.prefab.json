@@ -1,36 +1,36 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "yard_floor",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "yard_floor",
+  "entities": [
     {
-      "Name": "Floor",
-      "Components": {
+      "name": "Floor",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [10.1, 0.1, 9.1],
-          "LocalOffsetM": [0, -0.1, 0],
-          "Surface": "Concrete"
+          "half_extents_m": [10.1, 0.1, 9.1],
+          "local_offset_m": [0, -0.1, 0],
+          "surface": "Concrete"
         }
       }
     },
     {
-      "Name": "Slab",
-      "Components": {
+      "name": "Slab",
+      "components": {
         "ChildOf": {
-          "Parent": "Floor"
+          "parent": "Floor"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/asphalt/clean.material.json",
-          "ShaderParams": [0.25, 0.2, 0.1, 0],
-          "UvScale": [7.07, 6.37]
+          "material_asset_path": "game://materials/library/asphalt/clean.material.json",
+          "shader_params": [0.25, 0.2, 0.1, 0],
+          "uv_scale": [7.07, 6.37]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, -0.1, 0.0],
-          "Scale": [20.2, 0.2, 18.2]
+          "position": [0.0, -0.1, 0.0],
+          "scale": [20.2, 0.2, 18.2]
         }
       }
     }

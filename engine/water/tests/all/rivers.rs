@@ -43,8 +43,8 @@ fn cook_channel() -> ContentFolder {
         triangles_model(&channel()),
         "game://models/channel",
     );
-    let water = r#"{"Terrain": "game://models/channel", "CellSizeM": 0.25,
-        "Sources": [{"PositionXzM": [-2.0, -1.5], "RadiusM": 0.8, "FlowCubicMPerSec": 0.6}]}"#;
+    let water = r#"{"terrain": "game://models/channel", "cell_size_m": 0.25,
+        "sources": [{"position_xz_m": [-2.0, -1.5], "radius_m": 0.8, "flow_cubic_m_per_sec": 0.6}]}"#;
     content.cook("channel.water.json", water, "game://water/channel");
     content
 }

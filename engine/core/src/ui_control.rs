@@ -20,7 +20,7 @@ pub enum UiTextEdit {
     PastedNoText,
 }
 
-/// What the player set a UI control to. In JSON `"Pressed"`, or the kind with its value: `{"Checked": true}`.
+/// What the player set a UI control to. In JSON `"Pressed"`, or the kind with its value: `{"checked": true}`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum UiControlValue {
     /// A button, a tab or a drop target: it has no value.
@@ -50,10 +50,10 @@ impl FieldValue for UiControlValue {
     fn to_json(&self, filter: FieldFilter) -> Json {
         match self {
             Self::Pressed => "Pressed".into(),
-            Self::Checked(checked) => json_object! { "Checked": *checked },
-            Self::Slider(value) => json_object! { "Slider": *value },
-            Self::Option(option) => json_object! { "Option": *option },
-            Self::TextEdit(edit) => json_object! { "TextEdit": edit.to_json(filter) },
+            Self::Checked(checked) => json_object! { "checked": *checked },
+            Self::Slider(value) => json_object! { "slider": *value },
+            Self::Option(option) => json_object! { "option": *option },
+            Self::TextEdit(edit) => json_object! { "text_edit": edit.to_json(filter) },
         }
     }
     fn from_json(value: &Json, filter: FieldFilter) -> Result<Self> {
@@ -63,16 +63,16 @@ impl FieldValue for UiControlValue {
         let mut members = value.members().iter();
         let (Some((kind, value)), None) = (members.next(), members.next()) else {
             bail!(
-                "expected \"Pressed\" or one kind of control with its value ({{\"Checked\": true}})"
+                "expected \"Pressed\" or one kind of control with its value ({{\"checked\": true}})"
             );
         };
         let read = match kind.as_str() {
-            "Checked" => bool::from_json(value, filter).map(Self::Checked),
-            "Slider" => f32::from_json(value, filter).map(Self::Slider),
-            "Option" => u32::from_json(value, filter).map(Self::Option),
-            "TextEdit" => UiTextEdit::from_json(value, filter).map(Self::TextEdit),
+            "checked" => bool::from_json(value, filter).map(Self::Checked),
+            "slider" => f32::from_json(value, filter).map(Self::Slider),
+            "option" => u32::from_json(value, filter).map(Self::Option),
+            "text_edit" => UiTextEdit::from_json(value, filter).map(Self::TextEdit),
             _ => {
-                let known = ["Pressed", "Checked", "Slider", "Option", "TextEdit"];
+                let known = ["Pressed", "checked", "slider", "option", "text_edit"];
                 bail!("{}", describe_unknown_name("control value", kind, &known));
             }
         };
@@ -87,10 +87,10 @@ impl FieldValue for UiControlValue {
         };
         json_object! { "anyOf": vec![
             json_object! { "type": "string", "enum": vec!["Pressed"] },
-            kind("Checked", bool::schema()),
-            kind("Slider", f32::schema()),
-            kind("Option", u32::schema()),
-            kind("TextEdit", UiTextEdit::schema()),
+            kind("checked", bool::schema()),
+            kind("slider", f32::schema()),
+            kind("option", u32::schema()),
+            kind("text_edit", UiTextEdit::schema()),
         ] }
     }
 }

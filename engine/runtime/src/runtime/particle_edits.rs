@@ -39,9 +39,9 @@ impl OpenEffect {
     }
     fn shown(&self) -> Json {
         let mut shown = self.root.clone();
-        let emitters = self.root["Emitters"].elements().iter();
+        let emitters = self.root["emitters"].elements().iter();
         let emitters = emitters.filter(|emitter| !self.hidden_emitters.contains(name_of(emitter)));
-        shown.set("Emitters", emitters.cloned().collect::<Vec<_>>());
+        shown.set("emitters", emitters.cloned().collect::<Vec<_>>());
         shown
     }
 }
@@ -60,10 +60,10 @@ pub(super) fn parse_effect(path: &str, text: &[u8]) -> Result<Json> {
 }
 
 fn name_of(emitter: &Json) -> &str {
-    emitter.str_or("Name", "")
+    emitter.str_or("name", "")
 }
 fn has_emitter(root: &Json, name: &str) -> bool {
-    let mut emitters = root["Emitters"].elements().iter();
+    let mut emitters = root["emitters"].elements().iter();
     emitters.any(|emitter| name_of(emitter) == name)
 }
 
@@ -173,7 +173,7 @@ impl Runtime {
         let open = self.open_effect(path)?;
         open.root = root.clone();
         open.hidden_emitters.retain(|name| has_emitter(root, name));
-        if open.hidden_emitters.len() == root["Emitters"].elements().len() {
+        if open.hidden_emitters.len() == root["emitters"].elements().len() {
             open.hidden_emitters.clear();
         }
         self.show_open_effect(path)
@@ -280,7 +280,7 @@ impl Runtime {
             return Err(Error::new(ErrorCode::NotFound, message));
         }
         let hidden: BTreeSet<String> = names.iter().cloned().collect();
-        if !hidden.is_empty() && hidden.len() == open.root["Emitters"].elements().len() {
+        if !hidden.is_empty() && hidden.len() == open.root["emitters"].elements().len() {
             bail!("at least one emitter has to stay shown");
         }
         open.hidden_emitters = hidden;

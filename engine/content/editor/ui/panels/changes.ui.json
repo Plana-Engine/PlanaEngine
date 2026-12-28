@@ -1,179 +1,179 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "editor_changes",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "editor_changes",
+  "entities": [
     {
-      "Name": "page_changes",
-      "Components": {
+      "name": "page_changes",
+      "components": {
         "Node": {
-          "FlexDirection": "Column",
-          "FlexGrowFactor": 1,
-          "Padding.Left": "8px",
-          "Padding.Right": "8px",
-          "Padding.Top": "6px"
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "6px"
         },
         "TabPage": {
-          "Name": "changes"
+          "name": "changes"
         }
       }
     },
     {
-      "Name": "changes_bar",
-      "Components": {
+      "name": "changes_bar",
+      "components": {
         "ChildOf": {
-          "Parent": "page_changes"
+          "parent": "page_changes"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "FlexShrinkFactor": 0,
-          "Height": "26px"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "26px"
         }
       }
     },
     {
-      "Name": "changes_note",
-      "Components": {
+      "name": "changes_note",
+      "components": {
         "ChildOf": {
-          "Parent": "changes_bar"
+          "parent": "changes_bar"
         },
         "Node": {
-          "FlexBasis": "0px",
-          "FlexGrowFactor": 1,
-          "OverflowX": "Clip"
+          "flex_basis": "0px",
+          "flex_grow_factor": 1,
+          "overflow_x": "Clip"
         },
         "Text": {
-          "Key": "editor.text",
-          "Style": "editor_muted"
+          "key": "editor.text",
+          "style": "editor_muted"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChanges.Note",
-              "To": "Text.Args.text"
+              "from": "EditorChanges.note",
+              "to": "Text.args.text"
             }
           ]
         }
       }
     },
     {
-      "Name": "changes_save_all",
-      "Components": {
+      "name": "changes_save_all",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tool"
+          "style": "editor_tool"
         },
         "ChildOf": {
-          "Parent": "changes_bar"
+          "parent": "changes_bar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Left": "4px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.left": "4px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.save"
+          "name": "editor.save"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChanges.None",
-              "To": "Button.Disabled"
+              "from": "EditorChanges.none",
+              "to": "Button.disabled"
             }
           ]
         }
       }
     },
     {
-      "Name": "changes_save_all_text",
-      "Components": {
+      "name": "changes_save_all_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "changes_save_all"
+          "parent": "changes_save_all"
         },
         "Text": {
-          "Key": "editor.changes.save_all"
+          "key": "editor.changes.save_all"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "changes_discard_all",
-      "Components": {
+      "name": "changes_discard_all",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tool"
+          "style": "editor_tool"
         },
         "ChildOf": {
-          "Parent": "changes_bar"
+          "parent": "changes_bar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexShrinkFactor": 0,
-          "Height": "20px",
-          "JustifyContent": "Center",
-          "Margin.Left": "4px",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin.left": "4px",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.changes_discard_all"
+          "name": "editor.changes_discard_all"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "EditorChanges.None",
-              "To": "Button.Disabled"
+              "from": "EditorChanges.none",
+              "to": "Button.disabled"
             }
           ]
         }
       }
     },
     {
-      "Name": "changes_discard_all_text",
-      "Components": {
+      "name": "changes_discard_all_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "changes_discard_all"
+          "parent": "changes_discard_all"
         },
         "Text": {
-          "Key": "editor.changes.discard_all"
+          "key": "editor.changes.discard_all"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "changes_rows",
-      "Components": {
+      "name": "changes_rows",
+      "components": {
         "ChildOf": {
-          "Parent": "page_changes"
+          "parent": "page_changes"
         },
         "Node": {
-          "FlexDirection": "Column",
-          "FlexGrowFactor": 1,
-          "FlexShrinkFactor": 1,
-          "OverflowX": "Clip",
-          "OverflowY": "Scroll"
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll"
         },
         "ScrollPosition": {
-          "Bar": "editor_scroll_bar"
+          "bar": "editor_scroll_bar"
         },
         "UiList": {
-          "From": "EditorChanges.Rows",
-          "Template": "engine://editor/ui/changes_row.ui.json"
+          "from": "EditorChanges.rows",
+          "template": "engine://editor/ui/changes_row.ui.json"
         }
       }
     }

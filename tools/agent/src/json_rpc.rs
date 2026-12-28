@@ -82,7 +82,7 @@ pub fn run_requests(
 fn says_success(answer: &Json) -> bool {
     answer
         .get("result")
-        .is_some_and(|result| result["Passed"].as_bool() != Some(false))
+        .is_some_and(|result| result["passed"].as_bool() != Some(false))
 }
 
 /// Also answers a request without an id, whose failure would stay unseen otherwise.

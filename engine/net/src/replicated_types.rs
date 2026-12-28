@@ -177,9 +177,9 @@ fn transform_part(info: &TypeInfo, field: &FieldInfo) -> Option<TransformPart> {
         return None;
     }
     match field.key {
-        "Position" => Some(TransformPart::Position),
-        "Rotation" => Some(TransformPart::Rotation),
-        "TeleportSerial" => Some(TransformPart::TeleportSerial),
+        "position" => Some(TransformPart::Position),
+        "rotation" => Some(TransformPart::Rotation),
+        "teleport_serial" => Some(TransformPart::TeleportSerial),
         _ => None,
     }
 }
