@@ -236,6 +236,65 @@ fn failures_say_what_went_wrong() {
     assert_eq!(error.code, ErrorCode::IoFailed);
 }
 
+/// Nobody can read the file until this is dropped.
+struct UnreadableFile {
+    #[cfg(windows)]
+    _held: std::fs::File,
+    #[cfg(unix)]
+    file: PathBuf,
+}
+
+impl UnreadableFile {
+    #[cfg(windows)]
+    fn new(file: PathBuf) -> Self {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let mut alone = std::fs::OpenOptions::new();
+        let held = alone.read(true).share_mode(0).open(file).unwrap();
+        Self { _held: held }
+    }
+    #[cfg(unix)]
+    fn new(file: PathBuf) -> Self {
+        set_mode(&file, 0o000);
+        Self { file }
+    }
+}
+
+#[cfg(unix)]
+fn set_mode(file: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(file, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[cfg(unix)]
+impl Drop for UnreadableFile {
+    fn drop(&mut self) {
+        set_mode(&self.file, 0o600);
+    }
+}
+
+#[test]
+fn a_file_that_cannot_be_read_is_left_as_it_is() {
+    let repository = Repository::new();
+    let mut reply = repository.begin_reply();
+    repository.write("new.txt", "n");
+    reply.finish().unwrap();
+    let unreadable = UnreadableFile::new(repository.folder().join("new.txt"));
+    let undo = reply.undo();
+    assert!(undo.restored.is_empty() && undo.skipped.is_empty());
+    assert_eq!(undo.problems.len(), 1);
+
+    reply.finish().unwrap();
+    let storage = repository.storage();
+    write_checkpoints(&storage, std::slice::from_ref(&reply)).unwrap();
+    assert_eq!(read_checkpoints(&storage).unwrap(), [reply.clone()]);
+    assert_eq!(reply.undo().problems.len(), 1);
+    drop(unreadable);
+    let undo = reply.undo();
+    assert!(undo.restored.is_empty() && undo.skipped.is_empty());
+    assert_eq!(undo.problems.len(), 1);
+    assert_eq!(repository.read("new.txt"), "n");
+}
+
 #[test]
 fn source_files_need_a_build() {
     for (path, needs_build) in [

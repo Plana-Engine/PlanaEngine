@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::fmt;
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
@@ -31,11 +32,18 @@ use crate::ui_textures::{SCENE_PICTURE, UiTextures};
 use crate::wind::BlowingWind;
 
 /// Rows from the top, 4 bytes for each pixel.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Picture {
     pub width: u32,
     pub height: u32,
     pub rgba8: Vec<u8>,
+}
+
+/// Without the pixels: a failed comparison of two pictures would log millions of numbers.
+impl fmt::Debug for Picture {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Picture({} x {})", self.width, self.height)
+    }
 }
 
 /// What the next frame of the same view goes on from.
@@ -408,7 +416,8 @@ impl Renderer {
     pub fn draw_window(&mut self, tools: &UiDrawList, size: (u32, u32)) -> Result<()> {
         const BACKGROUND: wgpu::Color = wgpu::Color {
             r: 0.09,
-            g: 0.10,
+            // 0.1 lies halfway between two of the 255 steps, and graphics cards round it differently.
+            g: 0.102,
             b: 0.12,
             a: 1.0,
         };

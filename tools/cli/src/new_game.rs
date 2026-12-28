@@ -131,9 +131,10 @@ pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> 
     let display_name = display_name.unwrap_or(&name);
     let games = template.parent().map(real_path);
     let is_in_workspace = has_own_code(template) && folder.parent().map(real_path) == games;
-    if is_in_workspace {
-        let workspace = games.as_deref().and_then(Path::parent);
-        if let Some(problem) = explain_taken_name(workspace.unwrap_or(template), &name)? {
+    let workspace = games.as_deref().and_then(Path::parent);
+    let workspace = workspace.filter(|_| is_in_workspace);
+    if let Some(workspace) = workspace {
+        if let Some(problem) = explain_taken_name(workspace, &name)? {
             return Err(Error::invalid(format!("'{name}' {problem}")));
         }
         copy_template(template, &folder, &name, display_name)
@@ -146,6 +147,9 @@ pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> 
         )
     }
     .context("the template was not copied")?;
+    if let Some(workspace) = workspace {
+        add_to_workspace(workspace, &name)?;
+    }
 
     let mut project = read_project(template)?;
     project.set("Name", &*name);
@@ -169,6 +173,21 @@ fn read_project(game: &Path) -> Result<Json> {
 
 fn write(file: &Path, text: &str) -> Result<()> {
     write_file_atomic(file, text.as_bytes())
+}
+
+/// Names the game wherever the workspace names the template.
+fn add_to_workspace(workspace: &Path, name: &str) -> Result<()> {
+    let file = workspace.join("Cargo.toml");
+    let manifest = read_file(&file)?;
+    let template = format!("\"games/{TEMPLATE}\",");
+    let mut text = String::new();
+    for line in String::from_utf8_lossy(&manifest).split_inclusive('\n') {
+        text += line;
+        if line.trim() == template {
+            text += &line.replace(TEMPLATE, name);
+        }
+    }
+    write(&file, &text)
 }
 
 /// Without what the cooker makes and what may not be handed on.
