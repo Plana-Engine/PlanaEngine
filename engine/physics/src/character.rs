@@ -86,7 +86,8 @@ pub struct CharacterMovement {
     pub turn_follows_animation_blend: f32,
 }
 
-/// Where the game or an AI asks a character to move this tick (physics reads it; none: it stands still)
+/// Where the game or an AI asks a character to move this tick, in the stage Input or PrePhysics. MoveInput and Crouch
+/// are forgotten before the next one, so whoever moves it asks in every tick
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(CharacterMovement))]
 pub struct CharacterMoveInput {

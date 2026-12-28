@@ -7,13 +7,15 @@ use plana_anim::pose::bind_pose;
 use plana_anim::shown_pose::ShownPoses;
 use plana_asset::humanoid::BoneId;
 use plana_asset::skeleton::Joint;
+use plana_core::angle::Radians;
 use plana_core::asset_path::{AnimationClipPath, AnimationGraphPath, AvatarPath, SkeletonPath};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging::capture;
-use plana_core::math::{Mat4, Vec3, WorldPosition};
+use plana_core::math::{Mat4, Vec2, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::components::{GAMEPLAY_WRITE, Transform};
+use plana_world::entity::EntityId;
 
 use crate::mannequin::Mannequin;
 use crate::stage::{
@@ -443,5 +445,42 @@ fn a_character_whose_first_pose_comes_from_motion_matching_stands_with_its_feet_
         let foot_m = |bone| stage.bone_position(entity, bone);
         let apart_m = distance(foot_m(BoneId::LeftFoot), foot_m(BoneId::RightFoot));
         assert!(apart_m < 0.3, "{model}: {apart_m} m");
+    }
+}
+
+/// Walks one way while it is asked to go on looking ahead.
+pub(crate) fn walk_facing_ahead(
+    stage: &mut Stage,
+    entity: EntityId,
+    velocity: Vec2,
+    input_way: Vec2,
+) {
+    stage.steer(entity, |input| {
+        input.local_facing_yaw_rad = Some(Radians(0.0));
+        input.local_move_velocity_xz_mps = velocity;
+        input.locomotion_speed_mps = velocity.length();
+        input.asked_speed_mps = velocity.length();
+        input.local_move_input = input_way;
+    });
+}
+
+#[test]
+fn a_character_that_strafes_plays_the_strafe_clip_of_the_blend_space() {
+    let mut stage = Stage::new();
+    let hero = stage.spawn_with_graph("Hero", HUMAN, BLEND_SPACE_GRAPH);
+    let graph = stage.graph(BLEND_SPACE_GRAPH);
+    for (clip, way) in [
+        ("anim_StrafeRight", Vec2::new(1.0, 0.0)),
+        ("anim_WalkBack", Vec2::new(0.0, 1.0)),
+    ] {
+        let mut samples = graph.locomotion_samples.iter();
+        let index = samples
+            .position(|sample| sample.clip_path.as_str().ends_with(clip))
+            .unwrap();
+        let velocity = graph.locomotion_samples[index].velocity;
+        walk_facing_ahead(&mut stage, hero, velocity, way);
+        stage.ticks(60);
+        let weights = &stage.run(hero).blend_weights;
+        assert!(weights[index] > 0.8, "{clip}: {weights:?}");
     }
 }

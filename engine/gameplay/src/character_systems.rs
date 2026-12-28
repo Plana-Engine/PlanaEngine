@@ -39,8 +39,12 @@ use plana_world::world::Entities;
 use plana_world::world::params::{Res, ResMut, Sender, SrvMut, Taker};
 
 use crate::kinematic_mover::step_kinematic_movers;
+use crate::player_character_input::forget_last_move_input;
 
 pub fn add_character_systems(systems: &mut Scheduler) {
+    systems
+        .add(SystemStage::Input, forget_last_move_input)
+        .before_writers_of::<CharacterMoveInput>();
     systems
         .add(SystemStage::PrePhysics, move_by_root_motion)
         .named("gameplay.root_motion_handoff")
@@ -215,6 +219,11 @@ fn write_locomotion_input(
             continue;
         };
         if !character.enabled {
+            *input = LocomotionInputRuntime {
+                ground_travel_m: input.ground_travel_m,
+                ..LocomotionInputRuntime::default()
+            };
+            (input.posture, input.on_ground) = posture_of(None, ragdoll, false);
             continue;
         }
         let to_local = |world: Vec3| transform.rotation.inverse() * world;
