@@ -35,7 +35,7 @@ pub struct Perception {
 /// Lets Perception entities see the entity
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Perceivable {
-    /// Height above the entity's origin of the point an observer looks at
+    /// Height above the entity's origin of its middle, which no wall may hide; it is taken to be twice as tall
     #[field(default = 1.0)]
     pub center_height_m: f32,
 }
@@ -183,13 +183,36 @@ impl Head<'_> {
             if target.entity == self.entity || distance_m <= 0.0 || !is_nearer {
                 continue;
             }
-            let direction = (offset / distance_m).as_vec3();
-            if direction.dot(self.forward) >= cos_half_angle && self.has_clear_view(target) {
+            if self.cos_off_forward(target) >= cos_half_angle && self.has_clear_view(target) {
                 nearest_m = distance_m;
                 nearest = Some(*target);
             }
         }
         nearest
+    }
+
+    /// How far aside the part of the target is that lies nearest to the middle of the view: up close, or with a low
+    /// target, its center can be far below eyes that look right at it.
+    fn cos_off_forward(&self, target: &SightTarget) -> f32 {
+        let feet = target.origin.offset_from(self.position).as_vec3();
+        let to_center = target.center.offset_from(target.origin).as_vec3();
+        let head = feet + 2.0 * to_center;
+        let cos_at = |height: f32| {
+            let point = Vec3::new(feet.x, height, feet.z);
+            point.normalize_or(self.forward).dot(self.forward)
+        };
+        let (low, high) = (feet.y.min(head.y), feet.y.max(head.y));
+        let ahead = feet.x * self.forward.x + feet.z * self.forward.z;
+        let beside_squared = feet.x * feet.x + feet.z * feet.z;
+        let straight_on = if ahead > 0.0 {
+            self.forward.y * beside_squared / ahead
+        } else {
+            low
+        };
+        [low, high, straight_on.clamp(low, high)]
+            .into_iter()
+            .map(cos_at)
+            .fold(-1.0, f32::max)
     }
 
     fn has_clear_view(&self, target: &SightTarget) -> bool {

@@ -131,6 +131,10 @@ impl InteractorRuntime {
             action: ask.action,
             reason,
         });
+    }
+
+    /// Before the events of a tick, so that each of those is announced and sent at least once.
+    fn forget_old_events(&mut self) {
         let surplus = self.events.len().saturating_sub(KEPT_EVENTS);
         self.events.drain(..surplus);
     }
@@ -712,6 +716,9 @@ pub(super) fn step_interactions(
         if focus.announced_event.is_none() {
             focus.announced_event = Some(focus.events.last().map_or(0, |event| event.serial));
         }
+        if is_host {
+            focus.forget_old_events();
+        }
         let is_steered_here = !world.steering.is_elsewhere(entity);
         if is_steered_here {
             let asked_before = focus
@@ -722,6 +729,7 @@ pub(super) fn step_interactions(
                 focus.stop(InteractionCancelReason::Canceled);
             }
             if released.contains(&entity) {
+                focus.stop(InteractionCancelReason::Canceled);
                 focus.ask(InteractionAskItem::default());
             }
             world.choose(&actor, focus);

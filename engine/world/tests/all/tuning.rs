@@ -183,7 +183,7 @@ fn an_old_file_is_upgraded_before_it_applies() {
         .to_compact_text();
     assert_eq!(
         values,
-        r#"{"contexts":{"Default":{"flashlight":["KeyF"]}}}"#
+        r#"{"contexts":{"Default":{"flashlight":["KeyF"],"jump":["Space"]}}}"#
     );
 }
 

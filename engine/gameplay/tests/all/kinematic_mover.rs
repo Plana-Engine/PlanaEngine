@@ -165,3 +165,15 @@ fn placed_elsewhere_it_moves_from_its_new_place() {
     run.ticks(1);
     run.stands_at(6.0, 0.0, 0.0, 1e-6);
 }
+
+#[test]
+fn asked_for_the_same_move_every_tick_it_arrives_as_soon() {
+    let mut run = Door::new();
+    run.ticks(1);
+    for _ in 0..10 {
+        run.ask(UP, Quat::IDENTITY);
+        run.ticks(1);
+    }
+    run.stands_at(1.0, 2.0, 0.0, 1e-6);
+    assert_eq!(run.reached, 1);
+}
