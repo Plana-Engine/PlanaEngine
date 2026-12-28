@@ -3,29 +3,29 @@
   "Emitters": [
     {
       "Name": "clumps",
-      "MaxParticles": 14,
+      "MaxParticles": 18,
       "Init": [
         {
           "Type": "Lifetime",
           "Sec": {
-            "Random": [0.35, 0.6]
+            "Random": [0.4, 0.7]
           }
         },
         {
           "Type": "SpawnSphere",
-          "RadiusM": 0.06
+          "RadiusM": 0.07
         },
         {
           "Type": "ConeVelocity",
-          "HalfAngleDeg": 55,
+          "HalfAngleDeg": 50,
           "SpeedMps": {
-            "Random": [0.6, 1.7]
+            "Random": [0.9, 2.3]
           }
         },
         {
           "Type": "Size",
           "M": {
-            "Random": [0.006, 0.02]
+            "Random": [0.012, 0.034]
           }
         },
         {
@@ -48,7 +48,7 @@
         "Texture": "engine://particles/textures/debris_chunk.png"
       },
       "Spawn": {
-        "BurstCount": 14
+        "BurstCount": 18
       },
       "Update": [
         {
@@ -66,29 +66,29 @@
     },
     {
       "Name": "grains",
-      "MaxParticles": 34,
+      "MaxParticles": 48,
       "Init": [
         {
           "Type": "Lifetime",
           "Sec": {
-            "Random": [0.3, 0.65]
+            "Random": [0.35, 0.7]
           }
         },
         {
           "Type": "SpawnSphere",
-          "RadiusM": 0.07
+          "RadiusM": 0.08
         },
         {
           "Type": "ConeVelocity",
-          "HalfAngleDeg": 60,
+          "HalfAngleDeg": 55,
           "SpeedMps": {
-            "Random": [0.5, 1.9]
+            "Random": [0.8, 2.5]
           }
         },
         {
           "Type": "Size",
           "M": {
-            "Random": [0.002, 0.006]
+            "Random": [0.004, 0.009]
           }
         },
         {
@@ -101,7 +101,7 @@
         "Lighting": "Lit"
       },
       "Spawn": {
-        "BurstCount": 34
+        "BurstCount": 48
       },
       "Update": [
         {
@@ -123,29 +123,29 @@
     },
     {
       "Name": "powder",
-      "MaxParticles": 5,
+      "MaxParticles": 7,
       "Init": [
         {
           "Type": "Lifetime",
           "Sec": {
-            "Random": [0.5, 0.9]
+            "Random": [0.6, 1.1]
           }
         },
         {
           "Type": "SpawnSphere",
-          "RadiusM": 0.07
+          "RadiusM": 0.08
         },
         {
           "Type": "ConeVelocity",
-          "HalfAngleDeg": 70,
+          "HalfAngleDeg": 65,
           "SpeedMps": {
-            "Random": [0.15, 0.5]
+            "Random": [0.3, 0.9]
           }
         },
         {
           "Type": "Size",
           "M": {
-            "Random": [0.12, 0.22]
+            "Random": [0.14, 0.26]
           }
         },
         {
@@ -159,7 +159,7 @@
         },
         {
           "Type": "Color",
-          "Color": [0.88, 0.91, 0.96, 0.16]
+          "Color": [0.88, 0.91, 0.96, 0.3]
         }
       ],
       "Render": {
@@ -168,7 +168,7 @@
         "Texture": "engine://particles/textures/soft_circle.png"
       },
       "Spawn": {
-        "BurstCount": 5
+        "BurstCount": 7
       },
       "Update": [
         {

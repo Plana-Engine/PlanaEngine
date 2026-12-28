@@ -111,7 +111,7 @@ float HoldOnSlope(float NormalY) {
 
 float3 SnowReliefNormal(float2 WrappedXzM, float3 GeomN, float PixelM) {
     static const float3 CellsM = float3(1.0, 0.125, 0.0078125);
-    static const float3 HeightsM = float3(0.05, 0.006, 0.0007);
+    static const float3 HeightsM = float3(0.05, 0.004, 0.0004);
     // The wind smoothed some patches and left others rough.
     const float Rough = saturate(0.5 + 1.4 * GroundSwell(WrappedXzM, 2.0, 43u));
     float2 Slope = float2(0.0, 0.0);
@@ -215,7 +215,7 @@ WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, flo
         }
         if (Marks.MudDepthM > 0.0) {
             // Water gathers in the marks first, and rises in them as it rains on.
-            const float DryDepthM = lerp(0.055, 0.012, max(Globals.PuddleFill, 0.35 * Globals.GroundWetness));
+            const float DryDepthM = lerp(0.055, 0.028, max(Globals.PuddleFill, 0.35 * Globals.GroundWetness));
             Standing = max(Standing, Globals.GroundWetness * Open *
                                          smoothstep(DryDepthM - 0.004, DryDepthM + 0.002, -Marks.MudHeightM));
         }

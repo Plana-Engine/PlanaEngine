@@ -109,7 +109,7 @@
     {
       "bufferView": 0,
       "componentType": 5126,
-      "count": 602,
+      "count": 492,
       "type": "VEC3",
       "min": [
         -0.40317949652671814,
@@ -125,25 +125,25 @@
     {
       "bufferView": 1,
       "componentType": 5126,
-      "count": 602,
+      "count": 492,
       "type": "VEC3"
     },
     {
       "bufferView": 2,
       "componentType": 5126,
-      "count": 602,
+      "count": 492,
       "type": "VEC2"
     },
     {
       "bufferView": 3,
       "componentType": 5125,
-      "count": 1500,
+      "count": 1170,
       "type": "SCALAR"
     },
     {
       "bufferView": 4,
       "componentType": 5126,
-      "count": 432,
+      "count": 366,
       "type": "VEC3",
       "min": [
         -0.327930748462677,
@@ -159,19 +159,19 @@
     {
       "bufferView": 5,
       "componentType": 5126,
-      "count": 432,
+      "count": 366,
       "type": "VEC3"
     },
     {
       "bufferView": 6,
       "componentType": 5126,
-      "count": 432,
+      "count": 366,
       "type": "VEC2"
     },
     {
       "bufferView": 7,
       "componentType": 5125,
-      "count": 1080,
+      "count": 882,
       "type": "SCALAR"
     }
   ],
@@ -179,55 +179,55 @@
     {
       "buffer": 0,
       "byteOffset": 0,
-      "byteLength": 7224,
+      "byteLength": 5904,
       "target": 34962
     },
     {
       "buffer": 0,
-      "byteOffset": 7224,
-      "byteLength": 7224,
+      "byteOffset": 5904,
+      "byteLength": 5904,
       "target": 34962
     },
     {
       "buffer": 0,
-      "byteOffset": 14448,
-      "byteLength": 4816,
+      "byteOffset": 11808,
+      "byteLength": 3936,
       "target": 34962
     },
     {
       "buffer": 0,
-      "byteOffset": 19264,
-      "byteLength": 6000,
+      "byteOffset": 15744,
+      "byteLength": 4680,
       "target": 34963
     },
     {
       "buffer": 0,
-      "byteOffset": 25264,
-      "byteLength": 5184,
+      "byteOffset": 20424,
+      "byteLength": 4392,
       "target": 34962
     },
     {
       "buffer": 0,
-      "byteOffset": 30448,
-      "byteLength": 5184,
+      "byteOffset": 24816,
+      "byteLength": 4392,
       "target": 34962
     },
     {
       "buffer": 0,
-      "byteOffset": 35632,
-      "byteLength": 3456,
+      "byteOffset": 29208,
+      "byteLength": 2928,
       "target": 34962
     },
     {
       "buffer": 0,
-      "byteOffset": 39088,
-      "byteLength": 4320,
+      "byteOffset": 32136,
+      "byteLength": 3528,
       "target": 34963
     }
   ],
   "buffers": [
     {
-      "byteLength": 43408,
+      "byteLength": 35664,
       "uri": "reeds.bin"
     }
   ]

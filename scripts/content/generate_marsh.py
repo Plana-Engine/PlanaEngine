@@ -370,7 +370,8 @@ def reed(random, root, height):
     if is_broken:
         # Snapped by the snow: the upper part hangs down.
         points[4:] = points[3] + (points[4:] - points[3]) * [0.2, -0.55, 0.2] + ahead * np.arange(1, 4)[:, None] * 0.16
-    parts = [stalk(points, np.linspace(0.0042, 0.0016, 7))]
+    bends = slice(None) if is_broken else slice(None, None, 2)
+    parts = [stalk(points[bends], np.linspace(0.0042, 0.0016, 7)[bends])]
     first = random.uniform(0, math.tau)
     for leaf in range(int(random.integers(4, 7))):
         share = 0.22 + 0.62 * (leaf + random.uniform(0, 0.8)) / 6.0
@@ -385,7 +386,7 @@ def reed(random, root, height):
         length = random.uniform(0.20, 0.29)
         for turn in (0.0, math.pi / 2):
             aside = np.array([math.cos(heading + turn), 0.0, math.sin(heading + turn)])
-            rows = 4
+            rows = 3
             t = np.linspace(0.0, 1.0, rows)
             hang = ahead * (0.30 * length * t**2)[:, None]
             ear = points[-1] + np.array([0.0, -0.05, 0.0]) + np.array([0.0, length, 0.0]) * t[:, None] + hang

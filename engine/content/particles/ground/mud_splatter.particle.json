@@ -3,29 +3,29 @@
   "Emitters": [
     {
       "Name": "lumps",
-      "MaxParticles": 9,
+      "MaxParticles": 11,
       "Init": [
         {
           "Type": "Lifetime",
           "Sec": {
-            "Random": [0.3, 0.5]
+            "Random": [0.35, 0.6]
           }
         },
         {
           "Type": "SpawnSphere",
-          "RadiusM": 0.05
+          "RadiusM": 0.06
         },
         {
           "Type": "ConeVelocity",
-          "HalfAngleDeg": 60,
+          "HalfAngleDeg": 55,
           "SpeedMps": {
-            "Random": [0.6, 1.6]
+            "Random": [0.8, 2.1]
           }
         },
         {
           "Type": "Size",
           "M": {
-            "Random": [0.005, 0.014]
+            "Random": [0.008, 0.022]
           }
         },
         {
@@ -48,7 +48,7 @@
         "Texture": "engine://particles/textures/debris_chunk.png"
       },
       "Spawn": {
-        "BurstCount": 9
+        "BurstCount": 11
       },
       "Update": [
         {
@@ -66,29 +66,29 @@
     },
     {
       "Name": "drops",
-      "MaxParticles": 22,
+      "MaxParticles": 28,
       "Init": [
         {
           "Type": "Lifetime",
           "Sec": {
-            "Random": [0.25, 0.5]
+            "Random": [0.3, 0.6]
           }
         },
         {
           "Type": "SpawnSphere",
-          "RadiusM": 0.06
+          "RadiusM": 0.07
         },
         {
           "Type": "ConeVelocity",
-          "HalfAngleDeg": 65,
+          "HalfAngleDeg": 60,
           "SpeedMps": {
-            "Random": [0.7, 2.0]
+            "Random": [0.9, 2.5]
           }
         },
         {
           "Type": "Size",
           "M": {
-            "Random": [0.002, 0.006]
+            "Random": [0.003, 0.008]
           }
         },
         {
@@ -102,7 +102,7 @@
         "VelocityStretchSec": 0.012
       },
       "Spawn": {
-        "BurstCount": 22
+        "BurstCount": 28
       },
       "Update": [
         {
