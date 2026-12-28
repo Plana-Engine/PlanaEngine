@@ -986,12 +986,14 @@
   "States": {
     "GetUpBack": {
       "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_GetUpBack",
-      "ExtractRootMotion": false,
+      "EnterHalfLifeSec": 0.1,
+      "ExtractRootMotion": true,
       "Looping": false
     },
     "GetUpFront": {
       "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_GetUpFront",
-      "ExtractRootMotion": false,
+      "EnterHalfLifeSec": 0.1,
+      "ExtractRootMotion": true,
       "Looping": false
     },
     "Jumping": {
