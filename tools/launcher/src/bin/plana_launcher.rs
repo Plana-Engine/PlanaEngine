@@ -126,7 +126,11 @@ mod launcher {
                 open_in_shell(package.as_path());
             }
             let state = self.session.state();
-            if state.is_launcher_new && state.phase != LauncherPhase::Checking {
+            // The new one opens a window, which must not cover what the person started meanwhile.
+            if state.is_launcher_new
+                && state.phase != LauncherPhase::Checking
+                && !state.is_engine_running
+            {
                 self.after_closing = Some(AfterClosing::StartNewLauncher);
                 return ControlFlow::Break(());
             }

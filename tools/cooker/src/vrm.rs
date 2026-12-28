@@ -515,7 +515,7 @@ fn map_explicit_bones(
     }
 }
 
-pub fn find_bound_mesh(bind: &RawMorphBind, node_to_mesh: &[Option<usize>]) -> Option<usize> {
+fn find_bound_mesh(bind: &RawMorphBind, node_to_mesh: &[Option<usize>]) -> Option<usize> {
     match bind.owner {
         MorphOwner::Mesh(mesh) => Some(mesh),
         MorphOwner::Node(node) => *node_to_mesh.get(node)?,

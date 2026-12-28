@@ -776,7 +776,6 @@ impl ResolvedInputActions {
 /// Turns the frames of one player into actions.
 #[derive(Default)]
 pub struct InputActionMap {
-    last_resolved: ResolvedInputActions,
     /// With the revision of the bindings it was made from.
     known_names: Option<(u64, Arc<InputNameCatalog>)>,
     reported_missing_context: StringId,
@@ -843,11 +842,6 @@ impl InputActionMap {
                     .map(|(name, axis)| (*name, curve.axis(axis, frame))),
             );
         }
-        self.last_resolved = resolved.clone();
         resolved
-    }
-
-    pub fn last_resolved(&self) -> &ResolvedInputActions {
-        &self.last_resolved
     }
 }

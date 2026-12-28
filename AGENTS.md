@@ -83,6 +83,7 @@ Hold every change against these; cite rules by slug.
   Default values are left out; renames go in `scripts/content/migrate_scenes.py`.
 - Systems (`scheduled-systems`): All per-tick logic is a function added to the `Scheduler`; its parameters say what it reads and writes.
   Follow [the doors example](games/showcase/src/interaction_showcase/doors.rs): `Query<(&A, &mut B), With<C>>`, `Res`, `Messages`, `Sender`, and `#[derive(SystemParam)]` to bundle them.
+  [The showcase README](games/showcase/README.md) lists which level's code shows which feature.
 - Log lines: `log::info!`, `warn!`, `error!`; the crate's name is the category.
   `plana_core::logging::capture` gives a test the lines.
 - Threads: `rayon`.
@@ -96,5 +97,6 @@ Hold every change against these; cite rules by slug.
 - `headless-builds`: Everything builds and runs without a window and without a GPU.
 - `tuning-single-source`: Shared values are a tuning (defaults in code, changes in `tuning/<name>.json`); per-kind values are component fields in prefabs; no profiles.
 - `source-conventions`: Foreign axis and unit conversion only in the cooker's `axes.rs`.
-- `game-projects`: Games live in `games/<name>/` with no engine edits; content paths start with `engine://` or `game://`.
+- `game-projects`: `games/` holds only the engine's samples, named in the root `Cargo.toml`; every other game lies outside the repository (`plana --new-game <folder>`).
+  A game needs no engine edits; its content paths start with `engine://` or `game://`.
 - `tests-with-every-change`: Tests in the crate's `tests/all/`, one test program per crate.

@@ -266,6 +266,15 @@ function getMessage() {
   return { text: "", isFailure: false };
 }
 
+function getStartButton(product) {
+  if (state.IsEngineRunning) {
+    return { label: "실행 중", run: null };
+  }
+  return product?.IsGame
+    ? { label: "플레이", run: () => send("start", { Product: product.Name }) }
+    : { label: "에디터 열기", run: () => send("edit", { Product: product?.Name }) };
+}
+
 // What the big button says and does, or null while nothing can be pressed.
 function getMainButton() {
   if (state.Phase === "Uninstalling") {
@@ -286,7 +295,8 @@ function getMainButton() {
   }
   switch (state.Phase) {
     case "Checking":
-      return { label: "확인하는 중", run: null };
+      // Without a network the answer takes a while, so what is here starts before it.
+      return isInstalled(product) ? getStartButton(product) : { label: "확인하는 중", run: null };
     case "NotInstalled":
       return { label: "이어서 설치", run: () => send("update") };
     case "UpdateAvailable":
@@ -296,12 +306,7 @@ function getMainButton() {
     case "Uninstalled":
       return { label: "닫기", run: () => send("close") };
     case "Ready":
-      if (state.IsEngineRunning) {
-        return { label: "실행 중", run: null };
-      }
-      return product?.IsGame
-        ? { label: "플레이", run: () => send("start", { Product: product.Name }) }
-        : { label: "에디터 열기", run: () => send("edit", { Product: product?.Name }) };
+      return getStartButton(product);
     default:
       return null;
   }
@@ -334,7 +339,7 @@ function drawMenu() {
   const isBusy = BUSY_PHASES.includes(state.Phase);
   const product = getSelectedProduct();
   byId("edit-button").hidden = !product?.IsGame || !isInstalled(product);
-  byId("edit-button").disabled = state.Phase !== "Ready" || state.IsEngineRunning;
+  byId("edit-button").disabled = !["Checking", "Ready"].includes(state.Phase) || state.IsEngineRunning;
   // The Editor's button removes the whole engine: the games need it no less than it needs itself.
   byId("remove-button").hidden = !product?.IsInstalled || (product.IsGame && !product.IsRemovable);
   byId("remove-button").dataset.confirm = product?.IsGame ? "remove" : "uninstall";

@@ -18,6 +18,8 @@ use crate::disk::path_text;
 
 /// By default a broken network holds the caller for minutes.
 const TIMEOUT: Option<Duration> = Some(Duration::from_secs(15));
+/// For finding the server and again for reaching it: a network that leads nowhere shows in these.
+const CONNECT_TIMEOUT: Option<Duration> = Some(Duration::from_secs(5));
 
 fn stopped(what: &str) -> Error {
     Error::new(ErrorCode::Cancelled, format!("{what} was stopped"))
@@ -38,7 +40,8 @@ fn send(url: &str, range: Option<&str>) -> Result<Response<Body>> {
         .https_only(true)
         .user_agent("PlanaEngine")
         .tls_config(certificates)
-        .timeout_connect(TIMEOUT)
+        .timeout_resolve(CONNECT_TIMEOUT)
+        .timeout_connect(CONNECT_TIMEOUT)
         .timeout_per_read(TIMEOUT)
         .timeout_per_write(TIMEOUT)
         .build()

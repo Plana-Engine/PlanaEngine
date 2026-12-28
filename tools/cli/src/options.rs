@@ -89,8 +89,8 @@ pub struct DevelopmentOptions {
 /// What is done to the folder of a game instead of playing it.
 #[derive(Args, Clone, Debug, Default)]
 pub struct ProjectTask {
-    /// Only make a new game in this folder, whose name (snake_case) is the game's too. It needs no compiler: the
-    /// engine's template plays it until --add-code
+    /// Only make a new game in this folder outside the engine's, whose name (snake_case) is the game's too. It needs no
+    /// compiler: the engine's template plays it until --add-code
     #[arg(long, value_name = "DIR", conflicts_with = "game", help_heading = PROJECT)]
     pub new_game: Option<PathBuf>,
     /// The name that people see [default: that of the folder]

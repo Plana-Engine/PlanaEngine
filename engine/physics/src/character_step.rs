@@ -368,6 +368,11 @@ impl Mover<'_> {
         let moved_mps = end.offset_from(start).as_vec3() * (1.0 / self.delta_sec);
         let result = self.settle(&departure, moved_mps, footing.support, direction);
         store_results(runtime, &result);
+        // Looked at only while it does not get ahead: a look costs time.
+        let gets_ahead = runtime.speed_over_ground_mps > 0.5 * input.move_speed_mps * input_share;
+        runtime.is_way_closed = runtime.is_grounded
+            && !gets_ahead
+            && (self.simulation).is_way_closed(entity, direction, self.layers);
         runtime.is_launched =
             (intent.launch.is_some() || runtime.is_launched) && !runtime.is_grounded;
     }
