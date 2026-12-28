@@ -205,9 +205,9 @@ float SameLobeShare(float4 TapNormalRoughness, float4 CenterNormalRoughness) {
            saturate(1.0 - abs(TapNormalRoughness.a - CenterNormalRoughness.a) * 4.0);
 }
 
-// Where the GPU traces rays, the pixels of a block take turns on a rough surface, one each frame: the rougher it is, the
-// less its reflection changes from pixel to pixel. A block is two pixels wide above the first roughness and four above
-// the second.
+// Where the GPU traces rays, the pixels of a block take turns on a rough surface, one each frame: the rougher it is,
+// the less its reflection changes from pixel to pixel. A block is two pixels wide above the first roughness and four
+// above the second.
 static const float SharedRayRoughness = 0.4;
 static const float WidelySharedRayRoughness = 0.6;
 
