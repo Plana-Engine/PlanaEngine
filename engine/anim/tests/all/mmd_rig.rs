@@ -8,7 +8,7 @@ use plana_anim::pose::{JointTransform, bind_pose};
 use plana_asset::animation::AnimationClip;
 use plana_asset::format::{AnimationChannelRecord, Interpolation, TargetProperty};
 use plana_asset::humanoid::{Avatar, BoneId};
-use plana_asset::mmd_rig::{Append, IkChain, IkLink, MmdRig};
+use plana_asset::mmd_rig::{AngleLimits, Append, IkChain, IkLink, MmdRig};
 use plana_asset::skeleton::Skeleton;
 use plana_core::math::{Quat, Vec3};
 
@@ -53,7 +53,10 @@ fn leg() -> Skeleton {
             links: vec![
                 IkLink {
                     joint: KNEE,
-                    limits: Some((Vec3::new(0.0087, 0.0, 0.0), Vec3::new(PI, 0.0, 0.0))),
+                    limits: Some(AngleLimits::between(
+                        Vec3::new(0.0087, 0.0, 0.0),
+                        Vec3::new(PI, 0.0, 0.0),
+                    )),
                 },
                 IkLink {
                     joint: HIP,
@@ -192,4 +195,20 @@ fn the_ik_keys_of_a_clip_hold_until_the_next_key() {
     assert_eq!(enabled_at(&clip, 1.5), [false]);
     clip.channels.clear();
     assert_eq!(enabled_at(&clip, 1.5), [true]);
+}
+
+#[test]
+fn a_hinge_whose_limits_are_swapped_bends_like_one_in_order() {
+    let ordered = leg();
+    let mut swapped = leg();
+    let limits = AngleLimits::between(Vec3::new(PI, 0.0, 0.0), Vec3::new(0.0087, 0.0, 0.0));
+    swapped.mmd_rig.ik_chains[0].links[0].limits = Some(limits);
+    let bend = |leg: &Skeleton| {
+        let mut pose = bind_pose(leg);
+        let ik_bone = leg.mmd_rig.ik_chains[0].ik_joint as usize;
+        pose[ik_bone].translation = Vec3::new(0.05, 0.3, 0.12);
+        assert_eq!(solve(leg, true, &mut pose).ik_chains_solved, 1);
+        pose
+    };
+    assert_eq!(bend(&swapped), bend(&ordered));
 }
