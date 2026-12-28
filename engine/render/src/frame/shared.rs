@@ -13,6 +13,7 @@ use crate::pass_set::WorldPasses;
 use crate::passes::SharedGroups;
 use crate::passes::probe_gi::ProbeGi;
 use crate::passes::ray_scene::SceneRays;
+use crate::passes::sky_light::Sky;
 use crate::reflection_probes::AroundProbes;
 use crate::toon::fill_toon_globals;
 
@@ -139,15 +140,20 @@ impl Frame<'_> {
         let (gpu, scene, view) = (self.gpu, self.scene, self.view);
         let sky_textures = self.load_sky_textures();
         let world = &mut *self.world;
+        let sky = Sky::new(scene, view.to_sun, sky_textures);
+        if world.sky_light.is_settled() || sky.panorama().is_none() {
+            self.assets.free_sky_panorama();
+        }
+        let panorama = sky.panorama().filter(|_| !world.sky_light.shows(&sky));
+        let panorama_place = panorama.and_then(|panorama| self.assets.sky_panorama(gpu, panorama));
         let table = world.surfaces.lit_pipeline().shared_group(0)?;
         let table = self.assets.textures.group(gpu, table)?;
         world.sky_light.record(
             gpu,
             &mut self.encoder,
             &table,
-            scene,
-            view.to_sun,
-            sky_textures,
+            sky,
+            panorama_place,
             self.is_first,
         )?;
         world

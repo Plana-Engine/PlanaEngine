@@ -85,9 +85,6 @@ struct CachedTexture {
 struct Places {
     /// A place without a texture shows white.
     views: Vec<Option<wgpu::TextureView>>,
-    /// Of the texture in each place, counting all that ever came.
-    numbers: Vec<u64>,
-    last_number: u64,
     free: Vec<u32>,
     /// Made again only when a texture comes or goes or the sampler changes, as it holds thousands of them.
     group: Option<wgpu::BindGroup>,
@@ -97,15 +94,12 @@ impl Places {
     fn find_free(&mut self) -> u32 {
         self.free.pop().unwrap_or_else(|| {
             self.views.push(None);
-            self.numbers.push(0);
             self.views.len() as u32 - 1
         })
     }
 
     fn fill(&mut self, index: u32, texture: &wgpu::Texture) {
         self.views[index as usize] = Some(whole_view(texture));
-        self.last_number += 1;
-        self.numbers[index as usize] = self.last_number;
         self.group = None;
     }
 
@@ -144,8 +138,6 @@ impl TextureTable {
         Self {
             places: Places {
                 views: textures.iter().map(whole_view).map(Some).collect(),
-                numbers: vec![0; textures.len()],
-                last_number: 0,
                 free: Vec::new(),
                 group: None,
             },
@@ -234,11 +226,6 @@ impl TextureTable {
         cached.index
     }
 
-    /// Another one whenever another texture is in this place.
-    pub fn number_at(&self, index: u32) -> u64 {
-        self.places.numbers[index as usize]
-    }
-
     /// Marks a texture as drawn, as something that stays on the GPU uses it.
     pub fn keep(&mut self, path: &str) {
         if let Some(cached) = self.cached.get_mut(path) {
@@ -277,7 +264,7 @@ fn texture_format(format: PixelFormat) -> wgpu::TextureFormat {
     }
 }
 
-fn upload(gpu: &Gpu, texture: &Texture) -> Result<wgpu::Texture> {
+pub fn upload(gpu: &Gpu, texture: &Texture) -> Result<wgpu::Texture> {
     let header = &texture.header;
     let mips: Vec<_> = (0..header.mip_levels)
         .map_while(|level| {

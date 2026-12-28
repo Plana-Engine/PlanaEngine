@@ -256,21 +256,16 @@ impl Frame<'_> {
 
     pub(super) fn load_sky_textures(&mut self) -> SkyTextures {
         let environment = &self.scene.environment;
-        let mut load = |path: &str| {
-            self.assets
-                .texture(self.gpu, self.manager, path, Urgency::Now)
-        };
-        let mut textures = SkyTextures {
-            cloud_towers: None,
-            panorama: None,
-        };
+        let mut textures = SkyTextures::default();
         if environment.sky_atmosphere.is_none() {
-            if let Some(panorama) = &environment.sky_texture_path {
-                textures.panorama =
-                    load(panorama.as_str()).map(|index| (index, self.assets.texture_number(index)));
+            if let Some(path) = &environment.sky_texture_path {
+                let panorama = self.manager.load_now(path.as_str());
+                textures.panorama = Some(panorama).filter(|panorama| panorama.get().is_some());
             }
         } else if environment.cloud_cover > 0.0 {
-            textures.cloud_towers = load(CLOUD_TOWERS_TEXTURE);
+            textures.cloud_towers =
+                self.assets
+                    .texture(self.gpu, self.manager, CLOUD_TOWERS_TEXTURE, Urgency::Now);
         }
         textures
     }
