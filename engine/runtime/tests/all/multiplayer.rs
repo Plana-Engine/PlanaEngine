@@ -11,7 +11,10 @@ use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::game_state::SceneLoadRequest;
-use plana_gameplay::interaction::InteractionMessage;
+use plana_gameplay::interaction::{
+    InteractableRuntime, InteractionCanceledMessage, InteractionMessage, InteractionReleaseRequest,
+    InteractionStartedMessage,
+};
 use plana_gameplay::kinematic_mover::MoverMoveRequest;
 use plana_gameplay::multiplayer::{LeaveGameRequest, MultiplayerState};
 use plana_gameplay::player_character_input::apply_player_character_input;
@@ -26,7 +29,7 @@ use plana_playtest::multiplayer::{ANN, BEN, GameMachine, GameTable};
 use plana_runtime::config::{HeadlessClock, RuntimeConfig};
 use plana_runtime::runtime::SceneStage;
 use plana_world::components::Name;
-use plana_world::entity::EntityId;
+use plana_world::entity::{EntityId, EntityRef};
 use plana_world::prefab::SpawnOptions;
 use plana_world::query::Query;
 use plana_world::system::SystemStage::{Gameplay, Input};
@@ -71,6 +74,9 @@ struct Match {
     host_ticks: u32,
     own_ticks: u32,
     gates_opened: u32,
+    starts: Vec<EntityRef>,
+    uses: Vec<EntityRef>,
+    cancels: Vec<EntityRef>,
 }
 
 /// Test enemy that loses health all the time
@@ -89,6 +95,19 @@ fn count_host_ticks(mut game: ResMut<Match>) {
 }
 fn count_own_ticks(mut game: ResMut<Match>) {
     game.own_ticks += 1;
+}
+
+fn note_interactions(
+    started: Messages<InteractionStartedMessage>,
+    completed: Messages<InteractionMessage>,
+    canceled: Messages<InteractionCanceledMessage>,
+    mut game: ResMut<Match>,
+) {
+    let game = &mut *game;
+    game.starts.extend(started.iter().map(|one| one.interactor));
+    game.uses.extend(completed.iter().map(|one| one.interactor));
+    game.cancels
+        .extend(canceled.iter().map(|one| one.interactor));
 }
 
 /// Written as for a game of one machine.
@@ -113,6 +132,9 @@ fn open_gates(
     mut moves: Sender<MoverMoveRequest>,
 ) {
     for interaction in interactions.iter() {
+        if interaction.action.text() != "open" {
+            continue;
+        }
         game.gates_opened += 1;
         moves.send(MoverMoveRequest {
             mover: interaction.target,
@@ -146,6 +168,9 @@ impl Game for FieldGame {
         systems
             .add(Gameplay, open_gates)
             .after("field.count_own_ticks");
+        systems
+            .add(Gameplay, note_interactions)
+            .after("field.open_gates");
         systems.on_player_joined(spawn_heroes);
         systems.add(Input, apply_player_character_input);
     }
@@ -155,6 +180,22 @@ struct Disk(TempDir);
 
 impl Disk {
     fn new() -> Self {
+        Self::with_field(FIELD_SCENE)
+    }
+
+    /// Both characters stand in front of one thing.
+    fn with_thing(interactable: &str) -> Self {
+        let gate = r#""KinematicMover": {"MoveDurationSec": 0.2},
+                    "Interactable": {"Actions": [{"Action": "open"}]}"#;
+        let far_start = r#"{"Position": [-3.0, 0.0, 0.0]}"#;
+        assert!(FIELD_SCENE.contains(gate) && FIELD_SCENE.contains(far_start));
+        let scene = FIELD_SCENE
+            .replace(gate, &format!(r#""Interactable": {interactable}"#))
+            .replace(far_start, r#"{"Position": [3.0, 0.0, -3.0]}"#);
+        Self::with_field(&scene)
+    }
+
+    fn with_field(field: &str) -> Self {
         let disk = Self(tempfile::tempdir().unwrap());
         let one = |uuid: &str, name: &str, components: Json| {
             let entity = json_object! { "Uuid": uuid, "Name": name, "Components": components };
@@ -183,7 +224,7 @@ impl Disk {
                 "prefabs/spark.prefab.json",
                 one("33333333-3333-4333-8333-333333333333", "Spark", place()),
             ),
-            ("scenes/field.scene.json", FIELD_SCENE.to_owned()),
+            ("scenes/field.scene.json", field.to_owned()),
             ("scenes/arena.scene.json", FIELD_SCENE.to_owned()),
             ("tuning/input_bindings.json", bindings.to_owned()),
         ] {
@@ -316,6 +357,118 @@ fn rules_written_for_one_machine_give_one_game_on_all_of_them() {
         assert!(machine.place_named("Gate").y > 2.98);
         assert_eq!(game(machine).gates_opened, 1);
     }
+}
+
+const E: Option<KeyCode> = Some(KeyCode::KeyE);
+
+#[test]
+fn every_use_of_a_guest_reaches_the_host_once_however_fast_they_follow() {
+    let disk = Disk::with_thing(r#"{"Actions": [{"Action": "ring"}]}"#);
+    let mut table = disk.table();
+    table.wait_for_both_characters();
+    table.frames(40);
+    for frames_between in [1, 3] {
+        for _ in 0..60 {
+            table.guest.key = E;
+            table.frames(frames_between);
+            table.guest.key = None;
+            table.frames(frames_between);
+        }
+    }
+    table.frames(60);
+    for machine in [&table.host, &table.guest] {
+        let ben = machine.world.entities().make_ref(machine.character_of(BEN));
+        let game = game(machine);
+        assert_eq!(game.uses, vec![ben; 120]);
+        assert_eq!((game.starts.len(), game.cancels.len()), (120, 0));
+    }
+}
+
+/// Who used the thing on each machine, when each person holds the key from the frame on.
+fn hold_from(interactable: &str, ann_frame: u32, ben_frame: u32) -> GameTable {
+    let disk = Disk::with_thing(interactable);
+    let mut table = disk.table();
+    table.wait_for_both_characters();
+    table.frames(40);
+    for frame in 0..200 {
+        if frame == ann_frame {
+            table.host.key = E;
+        }
+        if frame == ben_frame {
+            table.guest.key = E;
+        }
+        table.frames(1);
+    }
+    table
+}
+
+const CHEST: &str =
+    r#"{"Actions": [{"Action": "search", "DurationSec": 1.0, "StaysOccupied": true}]}"#;
+const SEAT: &str = r#"{"Actions": [{"Action": "sit", "StaysOccupied": true}]}"#;
+
+#[test]
+fn who_starts_first_gets_it_on_every_machine() {
+    for (ann_frame, ben_frame, winner) in [(20, 0, BEN), (0, 20, ANN)] {
+        let table = hold_from(CHEST, ann_frame, ben_frame);
+        for machine in [&table.host, &table.guest] {
+            let entities = machine.world.entities();
+            let winner = entities.make_ref(machine.character_of(winner));
+            assert_eq!(game(machine).uses, [winner]);
+            let chest = machine.world.find_by_name("Gate").unwrap();
+            let users = &machine.world.expect::<InteractableRuntime>(chest).users;
+            assert!(users.len() == 1 && users[0].user == winner && users[0].stays);
+        }
+    }
+}
+
+#[test]
+fn when_both_sit_down_at_once_the_guest_only_starts_and_is_refused() {
+    let table = hold_from(SEAT, 0, 0);
+    let ann = |machine: &GameMachine| machine.world.entities().make_ref(machine.character_of(ANN));
+    assert_eq!(game(&table.host).uses, [ann(&table.host)]);
+    let guest = game(&table.guest);
+    assert_eq!(guest.uses, [ann(&table.guest)]);
+    assert_eq!((guest.starts.len(), guest.cancels.len()), (2, 1));
+    assert_ne!(guest.cancels, guest.uses);
+}
+
+#[test]
+fn a_guest_who_lets_go_or_leaves_frees_the_thing_and_one_who_stands_up_too() {
+    let users_of = |machine: &GameMachine| {
+        let thing = machine.world.find_by_name("Gate").unwrap();
+        let runtime = machine.world.expect::<InteractableRuntime>(thing);
+        runtime.users.len()
+    };
+    for leaves in [false, true] {
+        let disk = Disk::with_thing(CHEST);
+        let mut table = disk.table();
+        table.wait_for_both_characters();
+        table.frames(40);
+        table.guest.key = E;
+        table.frames(20);
+        assert_eq!(users_of(&table.host), 1);
+        table.guest.key = None;
+        if leaves {
+            table.end_guest();
+            table.frames_of_host(60);
+        } else {
+            table.frames(20);
+            assert_eq!(game(&table.guest).cancels.len(), 1);
+        }
+        assert_eq!(users_of(&table.host), 0);
+        assert_eq!(game(&table.host).cancels.len(), 1);
+        assert_eq!(game(&table.host).uses, []);
+    }
+
+    let mut table = hold_from(SEAT, 1000, 0);
+    assert_eq!(users_of(&table.host), 1);
+    let ben = table.guest.character_of(BEN);
+    let ben = table.guest.world.entities().make_ref(ben);
+    let world = &mut table.guest.world;
+    world.send_request(InteractionReleaseRequest { interactor: ben });
+    table.frames(20);
+    assert_eq!(users_of(&table.host), 0);
+    assert_eq!(users_of(&table.guest), 0);
 }
 
 #[test]

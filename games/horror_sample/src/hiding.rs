@@ -98,7 +98,6 @@ fn search_hiding_spots(
                 interactor: entities.make_ref(body),
                 target: spot.door,
                 action: Some(StringId::new(OPEN)),
-                ..InteractRequest::default()
             });
         }
     }

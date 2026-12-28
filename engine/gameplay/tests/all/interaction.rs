@@ -1,5 +1,3 @@
-use log::Level;
-use plana_core::angle::Degrees;
 use plana_core::asset_path::MeshPath;
 use plana_core::logging::capture;
 use plana_core::math::{Quat, Vec3, WorldPosition, quat_from_pitch_yaw_roll_deg};
@@ -8,16 +6,15 @@ use plana_core::uuid::Uuid;
 use plana_gameplay::camera_rig::FirstPersonCamera;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::interaction::{
-    InteractRequest, Interactable, InteractableRuntime, InteractionActionItem,
+    IN_USE_REASON, InteractRequest, Interactable, InteractableRuntime, InteractionActionItem,
     InteractionAvailability, InteractionCancelReason, InteractionCanceledMessage,
-    InteractionClaimSlotRequest, InteractionInputMode, InteractionMessage, InteractionOverrideItem,
-    InteractionProbeMode, InteractionReleaseSlotRequest, InteractionSlotItem, InteractionSlotPhase,
-    InteractionSlotStateItem, Interactor, InteractorOverrides, InteractorRuntime,
+    InteractionInputMode, InteractionMessage, InteractionOptionItem, InteractionProbeMode,
+    InteractionReleaseRequest, InteractionStartedMessage, Interactor, InteractorRuntime, Offers,
 };
 use plana_gameplay::player::{Player, PlayerInputs};
 use plana_physics::components::{BodyMotionKind, Collider, ColliderShapeKind, RigidBody, Sensor};
 use plana_platform::input_actions::{ActionState, ResolvedInputActions};
-use plana_world::components::{Camera, GlobalTransform, Transform};
+use plana_world::components::{Camera, ChildOf, Transform};
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
@@ -123,15 +120,9 @@ impl Room {
         target
     }
 
-    fn spawn_chair(
-        &mut self,
-        action: InteractionActionItem,
-        slot: InteractionSlotItem,
-    ) -> EntityId {
+    fn spawn_chair(&mut self, action: InteractionActionItem) -> EntityId {
         let size = Vec3::new(0.35, 0.5, 0.35);
-        let chair = self.spawn_target("Chair", [0.0, 0.5, 0.5], size, [action]);
-        self.interactable(chair).slots = vec![slot];
-        chair
+        self.spawn_target("Chair", [0.0, 0.5, 0.5], size, [action])
     }
 
     /// Of two, the one with the lower number goes first.
@@ -219,25 +210,14 @@ impl Room {
             interactor: self.reference(interactor),
             target: self.reference(target),
             action: Some(id(name)),
-            ..InteractRequest::default()
         };
         self.session.world.send_request(request);
     }
-    fn claim(&mut self, interactor: EntityId, target: EntityId, slot: &str) {
-        let request = InteractionClaimSlotRequest {
-            interactor: self.reference(interactor),
-            target: self.reference(target),
-            slot: Some(id(slot)),
-        };
-        self.session.world.send_request(request);
-    }
-    fn release(&mut self, interactor: EntityId, target: EntityId, slot: &str) {
-        let request = InteractionReleaseSlotRequest {
-            interactor: self.reference(interactor),
-            target: self.reference(target),
-            slot: Some(id(slot)),
-        };
-        self.session.world.send_request(request);
+    fn release(&mut self, interactor: EntityId) {
+        let interactor = self.reference(interactor);
+        self.session
+            .world
+            .send_request(InteractionReleaseRequest { interactor });
     }
 
     fn focus_of(&self, interactor: EntityId) -> &InteractorRuntime {
@@ -249,18 +229,20 @@ impl Room {
     fn focused(&self) -> Option<EntityId> {
         self.session.world.entities().resolve(&self.focus().focused)
     }
-    fn only_slot(&self, target: EntityId) -> &InteractionSlotStateItem {
-        let runtime: &InteractableRuntime = self.session.world.expect(target);
-        let [slot] = &runtime.slots[..] else {
-            panic!("one slot, not {:?}", runtime.slots);
-        };
-        slot
+    fn selected(&self) -> &InteractionOptionItem {
+        self.focus().selected().expect("something to do")
+    }
+    fn is_busy(&self) -> bool {
+        self.focus().in_progress().is_some()
     }
     #[track_caller]
-    fn assert_seat(&self, chair: EntityId, phase: InteractionSlotPhase, user: Option<EntityId>) {
-        let seat = self.only_slot(chair);
-        assert_eq!(seat.phase, phase);
-        assert_eq!(self.session.world.entities().resolve(&seat.user), user);
+    fn assert_used_by(&self, target: EntityId, user: impl Into<Option<EntityId>>) {
+        let runtime: &InteractableRuntime = self.session.world.expect(target);
+        let entities = self.session.world.entities();
+        let users: Vec<_> = (runtime.users.iter())
+            .map(|item| entities.resolve(&item.user).unwrap())
+            .collect();
+        assert_eq!(users, Vec::from_iter(user.into()));
     }
 }
 
@@ -269,8 +251,8 @@ fn an_interactor_focuses_what_its_player_looks_at_and_a_press_names_the_target_a
     let mut room = Room::new();
     room.step_quietly();
     assert_eq!(room.focused(), Some(room.door));
-    assert_eq!(room.focus().selected_action, Some(id("open")));
-    assert_eq!(room.focus().prompt, "prompt.open");
+    assert_eq!(room.selected().action, id("open"));
+    assert_eq!(room.selected().prompt, "prompt.open");
 
     room.press();
     let used = room.step();
@@ -288,29 +270,115 @@ fn an_interactor_focuses_what_its_player_looks_at_and_a_press_names_the_target_a
     room.press();
     room.step_quietly();
     assert_eq!(room.focused(), None);
-    assert_eq!(room.focus().prompt, "");
+    assert!(room.focus().selected().is_none());
+}
+
+/// Test: a target that a rule narrows for everybody
+#[derive(Clone, Debug, Reflect, Component)]
+struct Narrowed {
+    hidden: StringId,
+    disabled: StringId,
+    prompt: String,
+}
+fn narrow(mut offers: Offers<Narrowed>) {
+    for mut offer in offers.iter_mut() {
+        if offer.action() == offer.thing.hidden.text() {
+            offer.hide();
+        }
+        if offer.action() == offer.thing.disabled.text() {
+            offer.disable("prompt.bag_full");
+        }
+        if !offer.thing.prompt.is_empty() {
+            offer.set_prompt(&offer.thing.prompt);
+        }
+    }
+}
+
+/// Test: whoever has no card cannot unlock
+#[derive(Clone, Debug, Reflect, Component)]
+struct KeyCard {
+    has_card: bool,
+}
+fn ask_for_a_card(mut offers: Offers<Interactable>, cards: Query<&KeyCard>) {
+    for mut offer in offers.iter_mut() {
+        if offer.action() != "unlock" {
+            continue;
+        }
+        if cards.get(offer.user).is_some_and(|card| card.has_card) {
+            offer.set_prompt("prompt.swipe_card");
+        } else {
+            offer.disable("prompt.card_required");
+        }
+    }
+}
+
+struct RuleGame;
+impl Game for RuleGame {
+    fn name(&self) -> &'static str {
+        "rules"
+    }
+    fn register_types(&self, types: &mut GameTypes) {
+        types.component::<Narrowed>();
+        types.component::<KeyCard>();
+    }
+    fn add_systems(&self, systems: &mut GameSystems) {
+        systems.add_interaction_rule(narrow);
+        systems.add_interaction_rule(ask_for_a_card);
+    }
 }
 
 #[test]
-fn an_override_that_changes_only_the_prompt_leaves_a_disabled_action_disabled() {
-    let mut room = Room::new();
-    room.offer([InteractionActionItem {
-        availability: InteractionAvailability::Disabled,
-        ..action("open")
-    }]);
-    let overrides = InteractorOverrides {
-        target: Some(room.reference(room.door)),
-        overrides: vec![InteractionOverrideItem {
-            action: id("open"),
-            prompt: "prompt.jammed_door".into(),
-            ..InteractionOverrideItem::default()
-        }],
+fn a_rule_names_hides_and_disables_and_no_other_rule_allows_again() {
+    let mut room = Room::of(&RuleGame);
+    let door = room.door;
+    room.offer([action("open"), action("unlock"), action("knock")]);
+    let narrowed = Narrowed {
+        hidden: id("unlock"),
+        disabled: id("open"),
+        prompt: "prompt.jammed_door".into(),
     };
-    room.session.world.insert(room.character, overrides);
+    room.session.world.insert(door, narrowed);
     room.step_quietly();
-    assert_eq!(room.focus().prompt, "prompt.jammed_door");
+    let options: Vec<_> = (room.focus().options.iter())
+        .map(|option| (option.action, option.disabled_reason.as_str()))
+        .collect();
+    assert_eq!(
+        options,
+        [(id("open"), "prompt.bag_full"), (id("knock"), "")]
+    );
+    assert_eq!(room.selected().action, id("knock"));
+    assert_eq!(room.selected().prompt, "prompt.jammed_door");
+
+    room.offer([action("open")]);
     room.press();
     room.step_quietly();
+    assert_eq!(
+        room.selected().availability,
+        InteractionAvailability::Disabled
+    );
+    // The prompt stays on the screen in a pause.
+    room.session.paused_by_tools = true;
+    room.step_quietly();
+    assert_eq!(room.selected().disabled_reason, "prompt.bag_full");
+}
+
+#[test]
+fn a_rule_holds_for_an_npc_that_looks_at_nothing_and_the_log_says_where_it_stands() {
+    let mut room = Room::of(&RuleGame);
+    room.show_camera(false);
+    room.offer([action("unlock")]);
+    let (npc, door) = (room.spawn_npc(10, 0.0), room.door);
+    room.session.world.insert(npc, KeyCard { has_card: false });
+    room.ask(npc, door, "unlock");
+    let ((), logged) = capture(|| room.step_quietly());
+    let refusal = logged.iter().find(|(_, text)| text.contains("refused"));
+    let (_, refusal) = refusal.expect("the refusal is logged");
+    assert!(refusal.contains("prompt.card_required"), "{refusal}");
+    assert!(refusal.contains("interaction.rs:"), "{refusal}");
+
+    room.session.world.insert(npc, KeyCard { has_card: true });
+    room.ask(npc, door, "unlock");
+    assert_eq!(room.step().len(), 1);
 }
 
 #[test]
@@ -347,7 +415,7 @@ fn a_press_on_a_paused_tick_starts_nothing() {
 }
 
 #[test]
-fn the_options_of_a_target_sort_by_priority_and_can_be_cycled_hidden_or_disabled() {
+fn the_options_of_a_target_sort_by_priority_and_can_be_cycled() {
     let mut room = Room::new();
     room.offer([
         InteractionActionItem {
@@ -359,16 +427,11 @@ fn the_options_of_a_target_sort_by_priority_and_can_be_cycled_hidden_or_disabled
             priority: 10,
             ..action("take")
         },
-        InteractionActionItem {
-            availability: InteractionAvailability::Hidden,
-            priority: 100,
-            ..action("secret")
-        },
     ]);
     room.step_quietly();
     assert_eq!(room.focus().options.len(), 2);
-    assert_eq!(room.focus().selected_action, Some(id("take")));
-    assert_eq!(room.focus().prompt, "prompt.take");
+    assert_eq!(room.selected().action, id("take"));
+    assert_eq!(room.selected().prompt, "prompt.take");
 
     room.input(1, "interact_alternate", true);
     let used = room.step();
@@ -378,71 +441,12 @@ fn the_options_of_a_target_sort_by_priority_and_can_be_cycled_hidden_or_disabled
     // The one used last is selected, and the next one is the other.
     room.input(1, "interact_next", true);
     room.step_quietly();
-    assert_eq!(room.focus().selected_action, Some(id("take")));
-
-    let door = room.door;
-    let door = room.interactable(door);
-    door.set_availability(id("take"), InteractionAvailability::Disabled);
-    door.action_mut(id("take")).unwrap().disabled_reason = "prompt.bag_full".into();
-    door.set_availability(id("inspect"), InteractionAvailability::Hidden);
-    room.step_quietly();
-    assert_eq!(room.focus().options.len(), 1);
-    assert_eq!(
-        room.focus().selected_availability,
-        InteractionAvailability::Disabled
-    );
-    assert_eq!(room.focus().disabled_reason, "prompt.bag_full");
-    room.press();
-    room.step_quietly();
-}
-
-/// Test credential component
-#[derive(Clone, Debug, Reflect, Component)]
-struct KeyCard {
-    has_card: bool,
-}
-
-fn check_key_cards(mut users: Query<(&KeyCard, &InteractorRuntime, &mut InteractorOverrides)>) {
-    for (card, focus, given) in &mut users {
-        let override_item = if card.has_card {
-            InteractionOverrideItem {
-                availability: Some(InteractionAvailability::Available),
-                prompt: "prompt.swipe_card".into(),
-                ..InteractionOverrideItem::default()
-            }
-        } else {
-            InteractionOverrideItem {
-                availability: Some(InteractionAvailability::Disabled),
-                disabled_reason: "prompt.card_required".into(),
-                ..InteractionOverrideItem::default()
-            }
-        };
-        given.target = focus.candidate;
-        given.overrides = vec![InteractionOverrideItem {
-            action: id("unlock"),
-            ..override_item
-        }];
-    }
-}
-
-struct KeyCardGame;
-impl Game for KeyCardGame {
-    fn name(&self) -> &'static str {
-        "key_cards"
-    }
-    fn register_types(&self, types: &mut GameTypes) {
-        types.component::<KeyCard>();
-    }
-    fn add_systems(&self, systems: &mut GameSystems) {
-        systems
-            .add(SystemStage::Gameplay, check_key_cards)
-            .before("gameplay.step_interactions");
-    }
+    assert_eq!(room.selected().action, id("take"));
 }
 
 #[test]
-fn two_players_look_through_their_own_cameras_and_get_their_own_overrides() {
-    let mut room = Room::of(&KeyCardGame);
+fn two_players_look_through_their_own_cameras_and_are_judged_by_their_own_cards() {
+    let mut room = Room::of(&RuleGame);
     let world = &mut room.session.world;
     let rig = |follow_player_slot| FirstPersonCamera {
         follow_player_slot,
@@ -450,7 +454,6 @@ fn two_players_look_through_their_own_cameras_and_get_their_own_overrides() {
     };
     world.insert(room.camera, rig(1));
     world.insert(room.character, KeyCard { has_card: false });
-    world.insert(room.character, InteractorOverrides::default());
     room.offer([action("unlock")]);
 
     let second = room.session.spawn_at("Second", 10.0, 0.0, 2.0);
@@ -466,27 +469,19 @@ fn two_players_look_through_their_own_cameras_and_get_their_own_overrides() {
         },
     );
     world.insert(second, KeyCard { has_card: true });
-    world.insert(second, InteractorOverrides::default());
     world.insert(second_camera, Camera::default());
     world.insert(second_camera, rig(2));
     let size = Vec3::new(0.5, 1.0, 0.1);
     let second_door = room.spawn_target("SecondDoor", [10.0, 1.0, 0.0], size, [action("unlock")]);
 
     room.step_quietly();
-    let first = room.focus();
-    assert_eq!(first.focused, Some(room.reference(room.door)));
-    assert_eq!(first.disabled_reason, "prompt.card_required");
-    assert_eq!(
-        first.selected_availability,
-        InteractionAvailability::Disabled
-    );
+    assert_eq!(room.focused(), Some(room.door));
+    assert_eq!(room.selected().disabled_reason, "prompt.card_required");
     let other = room.focus_of(second);
     assert_eq!(other.focused, Some(room.reference(second_door)));
-    assert_eq!(other.prompt, "prompt.swipe_card");
-    assert_eq!(
-        other.selected_availability,
-        InteractionAvailability::Available
-    );
+    let option = other.selected().unwrap();
+    assert_eq!(option.prompt, "prompt.swipe_card");
+    assert_eq!(option.availability, InteractionAvailability::Available);
 
     room.input(1, "interact", true);
     room.input(2, "interact", true);
@@ -580,13 +575,6 @@ fn an_npc_starts_with_a_request_what_a_player_starts_with_a_press() {
     let mut room = Room::with_npcs_only();
     let npc = room.spawn_npc(10, 0.0);
     let door = room.door;
-    room.offer([
-        action("open"),
-        InteractionActionItem {
-            availability: InteractionAvailability::Hidden,
-            ..action("close")
-        },
-    ]);
     room.ask(npc, door, "close");
     room.step_quietly();
 
@@ -629,12 +617,12 @@ fn a_paused_hold_does_not_move_on_to_another_action_when_the_held_one_is_gone() 
     room.step_quietly();
     room.press();
     room.step_quietly();
-    assert!(room.focus().in_progress);
+    assert!(room.is_busy());
 
     room.session.paused_by_tools = true;
     room.offer([lock]);
     room.step_quietly();
-    assert_eq!(room.focus().selected_action, Some(id("search")));
+    assert_eq!(room.selected().action, id("search"));
 
     room.session.paused_by_tools = false;
     room.step_quietly();
@@ -670,12 +658,12 @@ fn the_press_that_stops_a_toggled_interaction_does_not_start_it_again() {
     room.press();
     for _ in 0..2 {
         room.step_quietly();
-        assert!(room.focus().in_progress);
+        assert!(room.is_busy());
     }
     room.press();
     room.step_quietly();
     assert_eq!(room.canceled(), [InteractionCancelReason::Canceled]);
-    assert!(!room.focus().in_progress);
+    assert!(!room.is_busy());
     assert_eq!(room.focused(), Some(room.door));
 }
 
@@ -686,10 +674,10 @@ fn a_hold_ends_on_release_keeps_its_target_while_looking_away_and_stands_still_i
     room.step_quietly();
     room.press();
     room.step_quietly();
-    assert!(room.focus().in_progress);
+    assert!(room.is_busy());
     room.step_quietly();
     assert_eq!(room.canceled(), [InteractionCancelReason::InputReleased]);
-    assert!(!room.focus().in_progress);
+    assert!(!room.is_busy());
 
     room.press();
     room.step_quietly();
@@ -699,13 +687,13 @@ fn a_hold_ends_on_release_keeps_its_target_while_looking_away_and_stands_still_i
     });
     room.hold();
     room.step_quietly();
-    assert!(room.focus().in_progress);
+    assert!(room.is_busy());
     assert_eq!(room.focused(), Some(room.door));
 
     let elapsed_sec = room.focus().elapsed_sec;
     room.session.paused_by_tools = true;
     room.step_quietly();
-    assert!(room.focus().in_progress);
+    assert!(room.is_busy());
     assert_eq!(room.focus().elapsed_sec, elapsed_sec);
     room.session.paused_by_tools = false;
 
@@ -722,137 +710,185 @@ fn a_hold_ends_on_release_keeps_its_target_while_looking_away_and_stands_still_i
 }
 
 #[test]
-fn the_lower_uuid_takes_a_once_per_tick_action_when_two_ask_on_the_same_tick() {
-    let mut room = Room::with_npcs_only();
-    let first = room.spawn_npc(10, -0.5);
-    let second = room.spawn_npc(20, 0.5);
-    let once = InteractionActionItem {
-        once_per_tick: true,
-        ..action("take")
-    };
-    let key = room.spawn_target("Key", [0.0, 0.8, 0.5], Vec3::splat(0.15), [once]);
-    room.ask(second, key, "take");
-    room.ask(first, key, "take");
-    let taken = room.step();
-    assert_eq!(taken.len(), 1);
-    assert_eq!(taken[0].interactor, room.reference(first));
+fn of_two_who_use_a_target_on_the_same_tick_the_lower_uuid_gets_it_unless_it_is_shared() {
+    for (shared, expected) in [(false, 1), (true, 2)] {
+        let mut room = Room::with_npcs_only();
+        let first = room.spawn_npc(10, -0.5);
+        let second = room.spawn_npc(20, 0.5);
+        let size = Vec3::splat(0.15);
+        let key = room.spawn_target("Key", [0.0, 0.8, 0.5], size, [action("take")]);
+        room.interactable(key).shared = shared;
+        room.ask(second, key, "take");
+        room.ask(first, key, "take");
+        let taken = room.step();
+        assert_eq!(taken.len(), expected);
+        assert_eq!(taken[0].interactor, room.reference(first));
+    }
 }
 
 fn sit() -> InteractionActionItem {
     InteractionActionItem {
-        slot: Some(id("seat")),
+        stays_occupied: true,
         ..action("sit")
     }
 }
-fn seat() -> InteractionSlotItem {
-    InteractionSlotItem {
-        slot: id("seat"),
-        hold_after_complete: true,
-        ..InteractionSlotItem::default()
-    }
-}
 
 #[test]
-fn a_seat_is_claimed_refuses_a_rival_is_occupied_and_is_free_once_its_user_is_gone() {
+fn a_seat_stays_occupied_until_its_user_leaves_it_or_is_gone() {
     let mut room = Room::with_npcs_only();
     let first = room.spawn_npc(10, -0.5);
     let second = room.spawn_npc(20, 0.5);
-    let chair = room.spawn_chair(sit(), seat());
-    room.step_quietly();
-    room.assert_seat(chair, InteractionSlotPhase::Free, None);
-
-    room.claim(first, chair, "seat");
-    room.ask(second, chair, "sit");
-    room.step_quietly();
-    room.assert_seat(chair, InteractionSlotPhase::Claimed, Some(first));
-
+    let chair = room.spawn_chair(sit());
     room.ask(first, chair, "sit");
-    let sat = room.step();
-    assert_eq!(sat.len(), 1);
-    assert_eq!(sat[0].slot, Some(id("seat")));
-    room.assert_seat(chair, InteractionSlotPhase::Occupied, Some(first));
-
-    room.session.world.despawn(first);
+    assert_eq!(room.step().len(), 1);
+    room.assert_used_by(chair, first);
+    // Neither somebody else nor the one who sits there can sit down again.
+    room.ask(second, chair, "sit");
+    room.ask(first, chair, "sit");
     room.step_quietly();
-    room.assert_seat(chair, InteractionSlotPhase::Free, None);
+    room.assert_used_by(chair, first);
 
+    room.release(first);
+    room.step_quietly();
+    room.assert_used_by(chair, None);
     room.ask(second, chair, "sit");
     assert_eq!(room.step().len(), 1);
-    room.assert_seat(chair, InteractionSlotPhase::Occupied, Some(second));
-    room.release(second, chair, "seat");
+    room.session.world.despawn(second);
     room.step_quietly();
-    room.assert_seat(chair, InteractionSlotPhase::Free, None);
+    room.assert_used_by(chair, None);
 }
 
 #[test]
-fn a_slot_has_its_place_on_the_target() {
-    let slot = InteractionSlotItem {
-        local_offset_m: Vec3::new(0.0, 0.0, 0.4),
-        local_yaw_deg: Degrees(180.0),
-        ..seat()
-    };
-    let chair = GlobalTransform {
-        position: WorldPosition::new(0.0, 0.5, 0.5),
-        ..GlobalTransform::default()
-    };
-    let away = slot
-        .position_on(&chair)
-        .distance_to(WorldPosition::new(0.0, 0.5, 0.9));
-    assert!(away < 1e-4);
-    let forward = slot.rotation_on(&chair) * Vec3::NEG_Z;
-    assert!((forward.z - 1.0).abs() < 1e-5);
-}
-
-#[test]
-fn a_finished_hold_takes_its_slot_again_when_that_was_released_half_way() {
-    let mut room = Room::with_npcs_only();
-    let npc = room.spawn_npc(10, 0.0);
-    let slow_sit = InteractionActionItem {
-        duration_sec: 0.2,
-        ..sit()
-    };
-    let chair = room.spawn_chair(slow_sit, seat());
-    room.step_quietly();
-    room.ask(npc, chair, "sit");
-    room.step_quietly();
-    room.release(npc, chair, "seat");
-    let completed: usize = (0..30).map(|_| room.step().len()).sum();
-    assert_eq!(completed, 1);
-    room.assert_seat(chair, InteractionSlotPhase::Occupied, Some(npc));
-}
-
-#[test]
-fn an_action_without_a_slot_leaves_an_unnamed_slot_to_its_holder() {
-    let mut room = Room::with_npcs_only();
-    let holder = room.spawn_npc(10, -0.5);
-    let reader = room.spawn_npc(20, 0.5);
-    let chair = room.spawn_chair(action("read"), InteractionSlotItem::default());
-    room.step_quietly();
-    room.claim(holder, chair, "");
-    room.step_quietly();
-    room.ask(reader, chair, "read");
-    assert_eq!(room.step().len(), 1);
-    room.assert_seat(chair, InteractionSlotPhase::Claimed, Some(holder));
-}
-
-#[test]
-fn a_claim_on_something_without_that_slot_says_why_it_is_dropped() {
+fn what_somebody_works_on_is_shown_as_in_use_and_is_free_afterwards() {
     let mut room = Room::new();
-    let npc = room.spawn_npc(10, 0.5);
-    let chair = room.spawn_chair(sit(), seat());
-    let rock = room.session.world.spawn("Rock");
-    let mut warning_of = |target, slot| {
-        room.claim(npc, target, slot);
+    let (npc, door) = (room.spawn_npc(10, 0.5), room.door);
+    room.offer([held("search", 0.1)]);
+    room.ask(npc, door, "search");
+    room.step_quietly();
+    room.assert_used_by(door, npc);
+    room.press();
+    room.step_quietly();
+    assert_eq!(room.selected().disabled_reason, IN_USE_REASON);
+    let completed: usize = (0..12).map(|_| room.step().len()).sum();
+    assert_eq!(completed, 1);
+    room.assert_used_by(door, None);
+    assert_eq!(
+        room.selected().availability,
+        InteractionAvailability::Available
+    );
+}
+
+#[test]
+fn a_player_among_several_seats_is_offered_a_free_one() {
+    let mut room = Room::with_npcs_only();
+    room.session.world.despawn(room.door);
+    room.interactor().probe_mode = InteractionProbeMode::Proximity;
+    let size = Vec3::new(0.3, 0.5, 0.3);
+    let near = room.spawn_target("Near", [0.0, 0.5, 1.0], size, [sit()]);
+    let far = room.spawn_target("Far", [0.9, 0.5, 0.8], size, [sit()]);
+    room.step_quietly();
+    assert_eq!(room.focused(), Some(near));
+    let npc = room.spawn_npc(10, 0.0);
+    room.ask(npc, near, "sit");
+    room.step();
+    room.step_quietly();
+    assert_eq!(room.focused(), Some(far));
+}
+
+#[test]
+fn every_start_has_one_end() {
+    let mut room = Room::new();
+    let started = |room: &Room| room.written::<InteractionStartedMessage>().len();
+    room.press();
+    let used = room.step();
+    assert_eq!((started(&room), used.len()), (1, 1));
+
+    room.offer([held("search", 0.1)]);
+    room.press();
+    room.step_quietly();
+    assert_eq!(started(&room), 1);
+    room.step_quietly();
+    assert_eq!(started(&room), 0);
+    assert_eq!(room.canceled(), [InteractionCancelReason::InputReleased]);
+    let door = room.door;
+    room.assert_used_by(door, None);
+}
+
+#[test]
+fn a_request_that_cannot_be_carried_out_says_why() {
+    let mut room = Room::new();
+    let (door, character) = (room.door, room.character);
+    let rock = room.session.spawn_at("Rock", 0.0, 0.0, 1.0);
+    let far = room.spawn_target("Far", [0.0, 1.0, -9.0], Vec3::splat(0.2), [action("open")]);
+    let mut log_of = |interactor, target, name| {
+        room.ask(interactor, target, name);
         let ((), logged) = capture(|| room.step_quietly());
-        logged
-            .into_iter()
-            .find(|(level, _)| *level == Level::Warn)
-            .map(|(_, text)| text)
+        let texts: Vec<_> = logged.into_iter().map(|(_, text)| text).collect();
+        texts.join(" ")
     };
-    assert_eq!(warning_of(chair, "seat"), None);
-    let misspelled = warning_of(chair, "saet").unwrap();
-    assert!(misspelled.contains("InteractionClaimSlotRequest") && misspelled.contains("'saet'"));
-    assert!(warning_of(rock, "seat").is_some());
+    assert!(log_of(rock, door, "open").contains("has no Interactor"));
+    assert!(log_of(character, rock, "open").contains("is not an Interactable"));
+    assert!(log_of(character, door, "opne").contains("does not offer it"));
+    assert!(log_of(character, far, "open").contains("out of reach"));
+
+    room.offer([held("search", 1.0), action("open")]);
+    room.ask(character, door, "search");
+    room.step_quietly();
+    room.ask(character, door, "open");
+    let ((), logged) = capture(|| room.step_quietly());
+    assert!(logged.iter().any(|(_, text)| text.contains("busy")));
+}
+
+#[test]
+fn the_seats_of_a_car_are_children_without_a_collider_and_the_one_looked_at_is_offered() {
+    let mut room = Room::new();
+    let car = room.door;
+    room.session.world.remove::<Interactable>(car);
+    let parent = Some(room.reference(car));
+    let mut add_seat = |name: &str, x: f64| {
+        let seat = room.session.spawn_at(name, x, 0.0, 0.0);
+        let interactable = Interactable {
+            actions: vec![sit()],
+            max_distance_m: 3.0,
+            ..Interactable::default()
+        };
+        room.session.world.insert(seat, interactable);
+        room.session.world.insert(seat, ChildOf { parent });
+        seat
+    };
+    let (left, right) = (add_seat("Left", -0.4), add_seat("Right", 0.4));
+    let camera = room.camera;
+    let mut look_at = |x: f64| {
+        room.session
+            .edit_place(camera, |place| place.position.x = x);
+        room.step_quietly();
+        room.focused()
+    };
+    assert_eq!(look_at(0.2), Some(right));
+    assert_eq!(look_at(-0.2), Some(left));
+
+    room.press();
+    assert_eq!(room.step().len(), 1);
+    room.assert_used_by(left, room.character);
+    room.assert_used_by(right, None);
+    // The left one is taken, by the player: the other one is still there to change over to.
+    room.step_quietly();
+    assert_eq!(room.focused(), Some(right));
+}
+
+#[test]
+fn a_switch_at_the_height_of_the_chest_is_as_near_as_one_at_the_feet() {
+    for height_m in [0.1, 0.5, 1.0] {
+        let mut room = Room::with_npcs_only();
+        room.session.world.despawn(room.door);
+        let place = [0.0, height_m, 0.3];
+        let switch = room.spawn_target("Switch", place, Vec3::splat(0.05), [action("press")]);
+        for (max_distance_m, uses) in [(1.6, 0), (1.7, 1)] {
+            room.interactable(switch).max_distance_m = max_distance_m;
+            room.ask(room.character, switch, "press");
+            assert_eq!(room.step().len(), uses, "{height_m} {max_distance_m}");
+        }
+    }
 }
 
 /// Test: names the last action completed

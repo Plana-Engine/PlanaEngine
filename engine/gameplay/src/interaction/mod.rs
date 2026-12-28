@@ -1,25 +1,39 @@
 //! Things a character can use: doors, switches, seats. An `Interactable` offers actions, an `Interactor` finds the
-//! target, and its player or an `InteractRequest` starts one of them.
+//! target, and its player or an `InteractRequest` starts one of them. A game adds
+//! - a rule (`GameSystems::add_interaction_rule`) where not everybody may do everything: it reads `Offers<Door>` and
+//!   hides, disables or renames actions, for the players' prompt and for the requests of NPCs alike;
+//! - a system that reads `InteractionMessage` and does what the action means.
+//!
+//! In a multiplayer game the machine that steers a character asks and the host decides. A game alone is its own host,
+//! so there both happen in the same tick.
 
-mod candidates;
+mod find;
+mod offers;
 mod step;
 mod target;
 
-use plana_core::angle::{Degrees, Radians};
+pub use offers::{Offer, Offers};
+
+use plana_core::bail;
 use plana_core::bits::{BitReader, BitWriter, Packed};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
-use plana_core::math::{Quat, Vec3, WorldPosition};
+use plana_core::math::Vec3;
 use plana_core::names::describe_unknown_name;
 use plana_core::string_id::StringId;
 use plana_platform::input_actions::InputBindingsParams;
-use plana_world::components::{GAMEPLAY_WRITE, GameplayKey, GlobalTransform};
+use plana_world::components::{GAMEPLAY_WRITE, GameplayKey};
 use plana_world::entity::EntityRef;
 use plana_world::scheduler::Scheduler;
-use plana_world::system::{SystemStage, WhilePaused};
+use plana_world::system::{System, SystemStage, WhilePaused};
+use plana_world::world::resources::NoOne;
 use plana_world::world::{Message, Request, World};
-use plana_world::{Component, NamedEnum, Reflect};
+use plana_world::{Component, NamedEnum, Reflect, Resource};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+/// The reason shown while somebody else uses the target; the engine has the text.
+pub const IN_USE_REASON: &str = "interaction.in_use";
+
+/// From the freest to the strictest, so that of several rules the strictest holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, NamedEnum)]
 pub enum InteractionAvailability {
     #[default]
     Available,
@@ -47,16 +61,6 @@ pub enum InteractionProbeMode {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-pub enum InteractionSlotPhase {
-    #[default]
-    Free,
-    /// Someone is on the way to it, or is using it for a timed action.
-    Claimed,
-    /// Someone sits in it until it is released.
-    Occupied,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
 pub enum InteractionCancelReason {
     InputReleased,
     #[default]
@@ -66,12 +70,25 @@ pub enum InteractionCancelReason {
     ConditionFailed,
     ControlLost,
     Paused,
+    /// The host did not let it start, e.g. because somebody else was faster.
+    Refused,
+}
+
+/// What the host tells every machine about an interaction.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+pub enum InteractionEventKind {
+    #[default]
+    Started,
+    Completed,
+    Canceled,
+    /// It never started; only the machine that asked had shown a start.
+    Refused,
 }
 
 /// One affordance an interactable offers to interactors
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractionActionItem {
-    /// Name of the world action performed on completion (open, close, take, read)
+    /// What it does (open, close, take, read): a name the game registered with GameTypes::interaction_action
     #[field(default = StringId::new("interact"))]
     pub action: StringId,
     /// Localization string-table key shown while this option is selected
@@ -79,10 +96,6 @@ pub struct InteractionActionItem {
     /// Player input action that triggers this option
     #[field(default = Some(StringId::new("interact")))]
     pub input_action: Option<StringId>,
-    /// Available, Disabled (shown with DisabledReason) or Hidden
-    pub availability: InteractionAvailability,
-    /// Localization string-table key shown when Availability is Disabled
-    pub disabled_reason: String,
     /// Higher priority options sort ahead and are selected first
     pub priority: i32,
     /// Zero completes at once; above zero runs over fixed ticks
@@ -90,174 +103,168 @@ pub struct InteractionActionItem {
     pub duration_sec: f32,
     /// Hold requires keeping the input down; Toggle runs after one press
     pub input_mode: InteractionInputMode,
-    /// When several interactors complete this action on the same tick, only the first gets it
-    pub once_per_tick: bool,
+    /// The user keeps the target after completing it (a seat, a turret) until an InteractionReleaseRequest
+    pub stays_occupied: bool,
     /// True rejects targets blocked by solid world geometry
     #[field(default = true)]
     pub requires_line_of_sight: bool,
-    /// Optional slot in the Interactable's Slots claimed and occupied by this action
-    pub slot: Option<StringId>,
 }
 
-/// One exclusive seat or station slot on an interactable
+/// Somebody who is using an interactable
 #[derive(Clone, Debug, Reflect)]
-pub struct InteractionSlotItem {
-    /// Slot identifier matched by actions and slot requests
-    pub slot: StringId,
-    /// Anchor offset in the interactable's local coordinates
-    pub local_offset_m: Vec3,
-    /// Anchor yaw relative to the interactable's forward direction
-    pub local_yaw_deg: Degrees,
-    /// True moves the slot to Occupied on completion until released; false frees it
-    pub hold_after_complete: bool,
-    /// Optional string-table key shown when another interactor holds this slot
-    pub busy_reason: String,
+pub struct InteractionUserItem {
+    pub user: EntityRef,
+    /// False while the action still runs; true for one that StaysOccupied and is completed
+    pub stays: bool,
 }
 
-impl InteractionSlotItem {
-    pub fn position_on(&self, target: &GlobalTransform) -> WorldPosition {
-        target.transform_point3(self.local_offset_m)
-    }
-    pub fn rotation_on(&self, target: &GlobalTransform) -> Quat {
-        let turn = Quat::from_axis_angle(Vec3::Y, Radians::from(self.local_yaw_deg).0);
-        (target.rotation * turn).normalize()
-    }
-}
-
-/// Live reservation state of one slot on an interactable
+/// What an interactor asks the host for; it is sent until the host has answered it
 #[derive(Clone, Debug, Reflect)]
-pub struct InteractionSlotStateItem {
-    pub slot: StringId,
-    pub phase: InteractionSlotPhase,
-    pub user: Option<EntityRef>,
-}
-
-impl InteractionSlotStateItem {
-    fn is_held_by(&self, interactor: EntityRef) -> bool {
-        self.phase != InteractionSlotPhase::Free && self.user == Some(interactor)
-    }
-    fn hold(&mut self, phase: InteractionSlotPhase, interactor: EntityRef) {
-        self.phase = phase;
-        self.user = Some(interactor);
-    }
-    fn free(&mut self) {
-        self.phase = InteractionSlotPhase::Free;
-        self.user = None;
-    }
-}
-
-impl Packed for InteractionSlotStateItem {
-    fn pack(&self, writer: &mut BitWriter, precision: f64) {
-        self.slot.pack(writer, precision);
-        self.phase.pack(writer, precision);
-        self.user.pack(writer, precision);
-    }
-    fn unpack(reader: &mut BitReader, precision: f64) -> Option<Self> {
-        Some(Self {
-            slot: Packed::unpack(reader, precision)?,
-            phase: Packed::unpack(reader, precision)?,
-            user: Packed::unpack(reader, precision)?,
-        })
-    }
-}
-
-/// Per-interactor availability and prompt override for one action on the candidate target
-#[derive(Clone, Debug, Reflect)]
-pub struct InteractionOverrideItem {
+pub struct InteractionAskItem {
+    pub serial: u32,
+    /// Unset = leave what the interactor occupies
+    pub target: Option<EntityRef>,
     pub action: StringId,
-    /// Empty = the action at every slot
-    pub slot: Option<StringId>,
-    pub availability: Option<InteractionAvailability>,
-    pub prompt: String,
-    pub disabled_reason: String,
+    pub duration_sec: f32,
+    /// Unset for a request: that runs to its end by itself
+    pub input_action: Option<StringId>,
+    pub toggles: bool,
+    /// Set once the interactor wants to stop
+    pub cancel: Option<InteractionCancelReason>,
 }
 
-/// Evaluated visible option on the focused interactable
+/// What became of an ask; every machine turns it into a message
+#[derive(Clone, Debug, Reflect)]
+pub struct InteractionEventItem {
+    pub serial: u32,
+    pub kind: InteractionEventKind,
+    pub target: EntityRef,
+    pub action: StringId,
+    pub reason: InteractionCancelReason,
+}
+
+macro_rules! packed_items {
+    ($($type:ident { $($field:ident)* })*) => { $(
+        impl Packed for $type {
+            fn pack(&self, writer: &mut BitWriter, precision: f64) {
+                $(self.$field.pack(writer, precision);)*
+            }
+            fn unpack(reader: &mut BitReader, precision: f64) -> Option<Self> {
+                Some(Self { $($field: Packed::unpack(reader, precision)?),* })
+            }
+        }
+    )* };
+}
+packed_items! {
+    InteractionUserItem { user stays }
+    InteractionAskItem { serial target action duration_sec input_action toggles cancel }
+    InteractionEventItem { serial kind target action reason }
+}
+
+/// An action of the focused interactable, after the rules of the game
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractionOptionItem {
     pub action: StringId,
-    pub slot: Option<StringId>,
     pub input_action: Option<StringId>,
+    /// String-table key of the action's name
     pub prompt: String,
+    /// String-table key of why it cannot be used now; empty while it can
     pub disabled_reason: String,
     pub availability: InteractionAvailability,
     pub priority: i32,
     #[field(at_least = 0.0)]
     pub duration_sec: f32,
-    pub input_mode: InteractionInputMode,
 }
 
-/// World object offering one or more interaction affordances and optional slots
+/// World object offering one or more interaction affordances. One character uses it at a time; several seats are several
+/// child entities, each with an Interactable of its own, which need no collider
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Interactable {
     /// Affordances this target offers
     pub actions: Vec<InteractionActionItem>,
-    /// Optional exclusive slots for multi-user contention or seating
-    pub slots: Vec<InteractionSlotItem>,
+    /// Several characters can use it at the same time
+    pub shared: bool,
     /// Farthest an interactor can stand from this target
     #[field(default = 2.0, at_least = 0.0)]
     pub max_distance_m: f32,
-    /// Off disables discovery, active progress and slot claims
+    /// Off disables discovery, active progress and occupancy
     #[field(default = true)]
     pub enabled: bool,
 }
 
 impl Interactable {
-    pub fn action_mut(&mut self, action: StringId) -> Option<&mut InteractionActionItem> {
-        self.actions.iter_mut().find(|item| item.action == action)
-    }
-    /// Of the action at every slot.
-    pub fn set_availability(&mut self, action: StringId, availability: InteractionAvailability) {
-        for item in self.actions.iter_mut().filter(|item| item.action == action) {
-            item.availability = availability;
-        }
-    }
-    pub fn slot(&self, slot: StringId) -> Option<&InteractionSlotItem> {
-        self.slots.iter().find(|item| item.slot == slot)
-    }
-
-    /// Fails unless every action's slot is one of the `slots` and its input action is in the bindings.
-    pub fn check_actions(&self, bindings: &InputBindingsParams) -> Result<()> {
+    /// Fails unless the game registered every action and has its input action in the bindings.
+    pub fn check_actions(
+        &self,
+        names: &InteractionActionNames,
+        bindings: &InputBindingsParams,
+    ) -> Result<()> {
         for item in &self.actions {
-            self.check_action(item, bindings)
-                .context(format!("'Interactable' action '{}'", item.action))?;
+            names.check(item.action)?;
+            if let Some(input_action) = item.input_action {
+                bindings
+                    .check_action_name(input_action)
+                    .context(format!("'Interactable' action '{}'", item.action))?;
+            }
         }
         Ok(())
     }
+}
 
-    fn check_action(
-        &self,
-        item: &InteractionActionItem,
-        bindings: &InputBindingsParams,
-    ) -> Result<()> {
-        if let Some(slot) = item.slot.filter(|&slot| self.slot(slot).is_none()) {
-            let slots: Vec<_> = self.slots.iter().map(|slot| slot.slot.text()).collect();
-            let message = describe_unknown_name("slot", slot.text(), &slots);
-            return Err(Error::new(ErrorCode::NotFound, message));
+/// The interaction actions of the game (GameTypes::interaction_action).
+#[derive(Clone, Debug, Default, Resource)]
+#[resource(key = NoOne)]
+pub struct InteractionActionNames(Vec<StringId>);
+
+impl InteractionActionNames {
+    fn check(&self, action: StringId) -> Result<()> {
+        if self.0.contains(&action) {
+            return Ok(());
         }
-        match item.input_action {
-            Some(input_action) => bindings.check_action_name(input_action),
-            None => Ok(()),
-        }
+        let known: Vec<_> = self.0.iter().map(|name| name.text()).collect();
+        let problem = describe_unknown_name("interaction action", action.text(), &known);
+        Err(Error::new(ErrorCode::NotFound, problem))
     }
 }
 
-/// Actions already taken this tick and live slot reservations of an Interactable (runtime only)
+pub(crate) fn add_interaction_action_name(world: &mut World, name: &str) -> Result<()> {
+    if name.is_empty() || name.contains([' ', '\t', '\n']) {
+        bail!("interaction action name '{name}' is empty or has spaces (\"open\")");
+    }
+    let Some(names) = world.resource_mut::<InteractionActionNames>() else {
+        bail!("the World has no InteractionActionNames (register_interaction_types)");
+    };
+    let id = StringId::new(name);
+    if !names.0.contains(&id) {
+        names.0.push(id);
+        names.0.sort_by_key(|name| name.text());
+    }
+    Ok(())
+}
+
+/// Who uses an Interactable now (runtime only)
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = GameplayKey, runtime_of = Interactable)]
 pub struct InteractableRuntime {
-    pub actions_taken_this_tick: Vec<StringId>,
+    /// The host decides it
     #[field(replicated)]
-    pub slots: Vec<InteractionSlotStateItem>,
+    pub users: Vec<InteractionUserItem>,
 }
 
 impl InteractableRuntime {
-    pub fn slot(&self, slot: StringId) -> Option<&InteractionSlotStateItem> {
-        self.slots.iter().find(|item| item.slot == slot)
+    pub fn is_used_by(&self, user: EntityRef) -> bool {
+        self.users.iter().any(|item| item.user == user)
     }
-    /// The slot an action uses; most actions use none.
-    fn slot_of_action(&mut self, slot: Option<StringId>) -> Option<&mut InteractionSlotStateItem> {
-        self.slots.iter_mut().find(|item| Some(item.slot) == slot)
+    fn is_used_by_others_than(&self, user: EntityRef) -> bool {
+        self.users.iter().any(|item| item.user != user)
+    }
+    fn is_occupied_by(&self, user: EntityRef) -> bool {
+        self.users
+            .iter()
+            .any(|item| item.user == user && item.stays)
+    }
+    fn free(&mut self, user: EntityRef) {
+        self.users.retain(|item| item.user != user);
     }
 }
 
@@ -272,7 +279,8 @@ pub struct Interactor {
     /// Sphere radius used for Camera and BodyForward sweeps
     #[field(default = 0.1, at_least = 0.0)]
     pub probe_radius_m: f32,
-    /// Local offset for BodyForward sweeps and line-of-sight rays
+    /// Local offset for BodyForward sweeps and line-of-sight rays; distances are measured from the body between its
+    /// origin and here
     #[field(default = Vec3::Y)]
     pub probe_offset_m: Vec3,
     /// Hysteresis score bonus keeping the current proximity target across close boundaries
@@ -289,123 +297,108 @@ pub struct Interactor {
     pub cancel_on_pause: bool,
 }
 
-/// Per-tick game overrides for the interactor's candidate target
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(Interactor))]
-pub struct InteractorOverrides {
-    #[field(transient)]
-    pub target: Option<EntityRef>,
-    #[field(transient)]
-    pub overrides: Vec<InteractionOverrideItem>,
-}
-
-/// Candidate, evaluated options, selection and sustained progress of an Interactor (runtime only)
+/// What an Interactor looks at and does (runtime only)
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = GameplayKey, runtime_of = Interactor)]
 pub struct InteractorRuntime {
-    #[field(replicated(owner))]
-    pub candidate: Option<EntityRef>,
+    /// The target its player could use now, or uses
     pub focused: Option<EntityRef>,
+    /// What the target offers this interactor, highest priority first
     pub options: Vec<InteractionOptionItem>,
     pub selected_index: u32,
-    pub selected_action: Option<StringId>,
-    pub selected_slot: Option<StringId>,
-    #[field(default = InteractionAvailability::Hidden)]
-    pub selected_availability: InteractionAvailability,
-    pub prompt: String,
-    pub disabled_reason: String,
-    pub in_progress: bool,
+    /// Why its last request did nothing; empty once one is carried out
+    pub last_refusal: String,
+    /// Of the action that takes time
     pub elapsed_sec: f32,
-    pub duration_sec: f32,
-    pub progress_fraction: f32,
-    pub active_player: Option<EntityRef>,
-    pub active_input_action: Option<StringId>,
-    pub active_toggle_mode: bool,
-    // The last completed interaction. In a multiplayer game the other machines learn of it here.
     #[field(replicated(owner))]
-    pub completed_count: u32,
-    #[field(replicated(owner))]
-    pub completed_target: Option<EntityRef>,
-    #[field(replicated(owner))]
-    pub completed_action: Option<StringId>,
-    #[field(replicated(owner))]
-    pub completed_slot: Option<StringId>,
-    // How many of them had their InteractionMessage on this machine; unset until the first tick here.
-    pub announced_count: Option<u32>,
+    pub asks: Vec<InteractionAskItem>,
+    /// The last ask the host is done with
+    #[field(replicated)]
+    pub answered_ask: u32,
+    /// The ask that runs on the host
+    pub started_ask: u32,
+    /// The last ones: a machine that misses a packet still hears of each
+    #[field(replicated)]
+    pub events: Vec<InteractionEventItem>,
+    /// The last one that had its message on this machine; unset until the first tick here
+    pub announced_event: Option<u32>,
 }
 
-/// Asks an interactor (NPC, script or UI) to perform an action on a target through engine validation
+impl InteractorRuntime {
+    /// What the player can do now, or why not: `None` with nothing in front of them.
+    pub fn selected(&self) -> Option<&InteractionOptionItem> {
+        self.options.get(self.selected_index as usize)
+    }
+    /// The action that takes time and runs now.
+    pub fn in_progress(&self) -> Option<&InteractionAskItem> {
+        self.asks.last().filter(|ask| {
+            ask.serial > self.answered_ask && ask.cancel.is_none() && ask.duration_sec > 0.0
+        })
+    }
+    /// From 0 to 1; 0 while nothing runs.
+    pub fn progress_fraction(&self) -> f32 {
+        self.in_progress()
+            .map_or(0.0, |ask| (self.elapsed_sec / ask.duration_sec).min(1.0))
+    }
+}
+
+/// Asks an interactor (NPC, script or UI) to do an action, by the same rules as a player's press
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractRequest {
-    /// Optional player entity initiating the interaction
-    pub player: Option<EntityRef>,
-    /// Uuid of the character performing the interaction
+    /// The character that does it
     pub interactor: EntityRef,
-    /// Uuid of the Interactable entity
+    /// The Interactable entity
     pub target: EntityRef,
-    /// Action identifier; empty selects the highest-priority Available option
+    /// Unset = the first action it can do
     pub action: Option<StringId>,
-    /// Optional slot identifier on the target
-    pub slot: Option<StringId>,
 }
 impl Request for InteractRequest {}
 
-/// Cancels an interactor's active sustained interaction
+/// Stops the action that an interactor is doing
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractionCancelRequest {
-    /// Uuid of the interactor to cancel
     pub interactor: EntityRef,
 }
 impl Request for InteractionCancelRequest {}
 
-/// Claims a free slot on an interactable while an interactor approaches it
+/// An interactor leaves what it occupies: it stands up from its seat
 #[derive(Clone, Debug, Reflect)]
-pub struct InteractionClaimSlotRequest {
-    /// Uuid of the interactor claiming the slot
+pub struct InteractionReleaseRequest {
     pub interactor: EntityRef,
-    /// Uuid of the Interactable entity
-    pub target: EntityRef,
-    /// Slot identifier; empty claims the first free slot
-    pub slot: Option<StringId>,
 }
-impl Request for InteractionClaimSlotRequest {}
+impl Request for InteractionReleaseRequest {}
 
-/// Releases claimed or occupied slot(s) held by an interactor on an interactable
+/// An interactor began an action: the moment for its animation and sound. One InteractionMessage or
+/// InteractionCanceledMessage follows
 #[derive(Clone, Debug, Reflect)]
-pub struct InteractionReleaseSlotRequest {
-    /// Uuid of the interactor releasing the slot
+pub struct InteractionStartedMessage {
+    /// The player who steers the character, if any
+    pub player: Option<EntityRef>,
     pub interactor: EntityRef,
-    /// Uuid of the Interactable entity
     pub target: EntityRef,
-    /// Slot identifier; empty releases every slot the interactor holds on Target
-    pub slot: Option<StringId>,
+    pub action: StringId,
 }
-impl Request for InteractionReleaseSlotRequest {}
+impl Message for InteractionStartedMessage {}
 
-/// An interactor completed a validated interaction affordance on a target
+/// An interactor completed an action: the moment for its effect
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractionMessage {
-    /// Uuid of the controlling player, if any
+    /// The player who steers the character, if any
     pub player: Option<EntityRef>,
-    /// Uuid of the character that interacted
     pub interactor: EntityRef,
-    /// Uuid of the interactable target
     pub target: EntityRef,
-    /// Action identifier that completed
     pub action: StringId,
-    /// Slot identifier used, if any
-    pub slot: Option<StringId>,
 }
 impl Message for InteractionMessage {}
 
-/// An active sustained interaction stopped before completion
+/// An action that began ended without its effect
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractionCanceledMessage {
+    /// The player who steers the character, if any
     pub player: Option<EntityRef>,
     pub interactor: EntityRef,
     pub target: EntityRef,
     pub action: StringId,
-    pub slot: Option<StringId>,
     pub reason: InteractionCancelReason,
 }
 impl Message for InteractionCanceledMessage {}
@@ -414,14 +407,15 @@ pub fn register_interaction_types(world: &mut World) {
     world.register::<Interactable>();
     world.register::<InteractableRuntime>();
     world.register::<Interactor>();
-    world.register::<InteractorOverrides>();
     world.register::<InteractorRuntime>();
     world.register_request::<InteractRequest>();
     world.register_request::<InteractionCancelRequest>();
-    world.register_request::<InteractionClaimSlotRequest>();
-    world.register_request::<InteractionReleaseSlotRequest>();
+    world.register_request::<InteractionReleaseRequest>();
+    world.register_message::<InteractionStartedMessage>();
     world.register_message::<InteractionMessage>();
     world.register_message::<InteractionCanceledMessage>();
+    world.set_resource(InteractionActionNames::default());
+    world.set_resource(offers::TickOffers::default());
 }
 
 pub fn add_interaction_systems(systems: &mut Scheduler) {
@@ -429,7 +423,7 @@ pub fn add_interaction_systems(systems: &mut Scheduler) {
         .add_with(
             &GAMEPLAY_WRITE,
             SystemStage::Gameplay,
-            candidates::find_interaction_candidates,
+            find::find_interaction_offers,
         )
         .in_pause(WhilePaused::RunsInAnyPause);
     systems
@@ -438,6 +432,13 @@ pub fn add_interaction_systems(systems: &mut Scheduler) {
             SystemStage::Gameplay,
             step::step_interactions,
         )
-        .after(candidates::find_interaction_candidates)
+        .after(find::find_interaction_offers)
+        .in_pause(WhilePaused::RunsInAnyPause);
+}
+
+/// A rule runs in a pause too, because the prompt stays on the screen.
+pub(crate) fn place_interaction_rule(rule: &mut System) {
+    rule.after(find::find_interaction_offers)
+        .before(step::step_interactions)
         .in_pause(WhilePaused::RunsInAnyPause);
 }

@@ -11,7 +11,7 @@ use plana_ai::behavior::{AiController, BehaviorRuntime};
 use plana_core::math::{Quat, Vec2, Vec3, WorldPosition, wrap_signed_rad, yaw_rad_of};
 use plana_gameplay::camera_rig::FirstPersonCamera;
 use plana_gameplay::game_state::GameState;
-use plana_gameplay::interaction::InteractorRuntime;
+use plana_gameplay::interaction::{InteractionOptionItem, InteractorRuntime};
 use plana_gameplay::player::Player;
 use plana_platform::input::KeyCode;
 use plana_playtest::{Held, Playtest};
@@ -128,6 +128,10 @@ impl Hotel {
 
     pub fn focus(&self) -> &InteractorRuntime {
         self.get(self.character())
+    }
+    /// The action that the interact key would start now.
+    pub fn offered(&self) -> &InteractionOptionItem {
+        self.focus().selected().expect("nothing in focus")
     }
     pub fn focused(&self) -> Option<EntityId> {
         self.world.entities().resolve(&self.focus().focused)

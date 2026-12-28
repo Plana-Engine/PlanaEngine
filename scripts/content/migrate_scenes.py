@@ -35,7 +35,7 @@ SIDECAR_SOURCES = (".gltf", ".glb", ".vrm", ".fbx", ".png", ".jpg", ".jpeg", ".t
 ROOT = Path(__file__).resolve().parents[2]
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
 
-RENAMED_COMPONENTS = {"InteractorAffordances": "InteractorOverrides", "UiClip": "UiAnimation"}
+RENAMED_COMPONENTS = {"UiClip": "UiAnimation"}
 
 # {component: {old JSON key at any depth: new key, or None when the field was removed}}
 RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
@@ -44,7 +44,14 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
         "StandingCapsuleHalfHeightM": "StandingCylinderHalfHeightM",
     },
     "Collider": {"HalfHeightM": "CylinderHalfHeightM"},
-    "Interactable": {"OneTakerPerTick": "OncePerTick"},
+    "Interactable": {
+        "Availability": None,
+        "DisabledReason": None,
+        "OncePerTick": None,
+        "OneTakerPerTick": None,
+        "Slot": None,
+        "Slots": None,
+    },
     "Interactor": {"CycleAction": "CycleInputAction"},
     "LightFlicker": {"SwingRatio": "BrightnessSwingRatio"},
     "LookAtIk": {"TargetWorld": "TargetWorldPosition"},
@@ -165,6 +172,8 @@ REMOVED_COMPONENTS = (
     "CrouchPose",
     "FootLock",
     "FootPlacement",
+    "InteractorAffordances",
+    "InteractorOverrides",
     "LandingAbsorption",
     "LocomotionLean",
     "StrideWarping",

@@ -17,7 +17,6 @@
           "Actions": [
             {
               "Action": "take",
-              "OncePerTick": true,
               "Prompt": "prompt.take_access_card"
             }
           ]
