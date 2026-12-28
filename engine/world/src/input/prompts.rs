@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use plana_core::NamedEnum;
 use plana_core::Reflect;
 use plana_core::asset_path::TexturePath;
+use plana_core::engine_assets::INPUT_PROMPT_IMAGE_FOLDER;
 use plana_core::string_id::StringId;
 
 use crate::input::actions::InputBindingsParams;
@@ -89,7 +90,7 @@ fn file_stem(key: KeyCode, prefix: &str) -> String {
 
 fn engine_image(key: KeyCode, folder: &str, prefix: &str) -> InputPromptImage {
     let image = TexturePath::from_text(format!(
-        "engine://ui/input_prompts/{folder}/{}.png",
+        "{INPUT_PROMPT_IMAGE_FOLDER}{folder}/{}.png",
         file_stem(key, prefix)
     ));
     InputPromptImage { key, image }

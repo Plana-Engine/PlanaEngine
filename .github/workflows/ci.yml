@@ -175,13 +175,6 @@ jobs:
           tar -xzf "$RUNNER_TEMP/deny.tar.gz" -C "$RUNNER_TEMP"
           "$RUNNER_TEMP/$name/cargo-deny" --workspace check
 
-      # Report only: lists copy-pasted blocks in the job summary and never fails.
-      - name: Report copy-pasted code (jscpd)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        timeout-minutes: 10
-        run: python3 -I scripts/ci/duplicate_report.py --summary "$GITHUB_STEP_SUMMARY"
-
       # The last step of every required job. One failure already decides a merge queue run, but the queue drops the pull
       # request only when the run ends, and until then the run holds its runners and every entry behind it waits. So the
       # first failure cancels the other jobs, and the `CI` job reports the failure at once. A pull request run goes on

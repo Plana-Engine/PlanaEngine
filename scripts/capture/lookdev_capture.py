@@ -17,7 +17,7 @@ The scenes are engine/content/scenes/lookdev_<preset>.scene.json, edited as JSON
 - The directional light of day points along the sun in its HDR sky.
 - A model that must not be committed: copy the scenes to engine/content/local/scenes/lookdev/, change the character's
   mesh, avatar and skeleton paths and the camera heights there, and pass --scene-dir.
-Two levels with scanned CC0 content are built by scripts/content/fetch_material_samples.py and fetch_city_alley.py.
+scripts/content/fetch_city_alley.py builds a level with scanned CC0 content.
 """
 
 import argparse
@@ -35,8 +35,6 @@ from entity_uuid import entity_uuid  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PRESETS = ("day", "night", "indoor", "materials")
-# The scene a script builds on this PC (fetch_material_samples.py), captured only when --presets names it.
-LOCAL_PRESETS = {"material_samples": "engine://local/scenes/material_samples/material_samples.scene.json"}
 VIEWS = (
     "Lit",
     "WorldNormal",
@@ -90,7 +88,7 @@ def split_list(text, allowed, what):
 def scene_file(content_root, scene_directory, preset):
     if not scene_directory.startswith("engine://"):
         sys.exit("--scene-dir must be an engine:// path (e.g. engine://scenes)")
-    logical = LOCAL_PRESETS.get(preset, f"{scene_directory.rstrip('/')}/lookdev_{preset}.scene.json")
+    logical = f"{scene_directory.rstrip('/')}/lookdev_{preset}.scene.json"
     return logical, os.path.join(content_root, logical[len("engine://") :])
 
 
@@ -173,7 +171,7 @@ def main():
         help="tuning_patch applied before capturing (repeatable)",
     )
     args = parser.parse_args()
-    args.presets = split_list(args.presets, (*PRESETS, *LOCAL_PRESETS), "preset")
+    args.presets = split_list(args.presets, PRESETS, "preset")
     args.shots = [shot.strip().lower() for shot in args.shots.split(",") if shot.strip()]
     args.views = split_list(args.views, VIEWS, "view")
     args.settle = max(1, args.settle)
