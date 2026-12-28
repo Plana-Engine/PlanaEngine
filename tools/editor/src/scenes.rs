@@ -9,7 +9,7 @@ use plana_core::json_object;
 
 use crate::content_kind::describe_file_name;
 use crate::context::{EditorContext, EditorTask};
-use crate::dialogs::{DialogChoice, DialogTile, SavePath, Unsaved};
+use crate::dialogs::{DialogChoice, DialogTile, NewParticleEffect, Picker, SavePath, Unsaved};
 use crate::entity_edits::read_uuids;
 use crate::names::SCENE_SUFFIX;
 use crate::other_games::Reopen;
@@ -46,39 +46,66 @@ impl EditorContext<'_> {
             .collect()
     }
 
+    /// The tile of a file, in the group of its owner.
+    fn make_file_choice(
+        &self,
+        path: &str,
+        name: String,
+        pick: impl FnOnce(&mut EditorContext) + 'static,
+    ) -> DialogChoice {
+        let group = if path.starts_with("engine://") {
+            "editor.dialog.group_engine"
+        } else {
+            "editor.dialog.group_game"
+        };
+        let picture = ThumbnailSource {
+            path: path.to_owned(),
+            other_game: None,
+            content_hash: hash_file(self.runtime().files().read_bytes(path)),
+        };
+        DialogChoice {
+            label: path.to_owned(),
+            detail: String::new(),
+            tile: Some(DialogTile {
+                group: self.text(group),
+                name,
+                picture,
+            }),
+            run: Box::new(move |cx, _| pick(cx)),
+        }
+    }
+
+    /// Asks which finished effect the new one starts from, then for its path.
+    pub(crate) fn ask_for_new_effect(&mut self) {
+        let effects = self.runtime().list_effects().into_iter();
+        let choices = effects.map(|copy_of| {
+            let name = describe_file_name(&copy_of).to_owned();
+            let pick = copy_of.clone();
+            self.make_file_choice(&copy_of, name, move |cx| {
+                cx.open_dialog(NewParticleEffect { copy_of: pick });
+            })
+        });
+        let choices = choices.collect();
+        self.open_dialog(Picker {
+            title: self.text("editor.dialog.pick_effect"),
+            confirm: "editor.dialog.pick",
+            choices,
+            clear: None,
+        });
+    }
+
     /// Those of the game first.
     pub(crate) fn list_scene_choices(&self) -> Vec<DialogChoice> {
-        let engine_group = self.text("editor.dialog.group_engine");
         let game_group = self.text("editor.dialog.group_game");
-        let files = self.runtime().files();
         let open = self.runtime().scene_path();
         let choices = self.list_scenes().into_iter().map(|path| {
-            let is_of_engine = path.starts_with("engine://");
             let mut name = describe_file_name(&path).to_owned();
             if open == Some(path.as_str()) {
                 name = self.text_with("editor.dialog.open_scene", [("name", name.into())]);
             }
-            let group = if is_of_engine {
-                &engine_group
-            } else {
-                &game_group
-            };
-            let picture = ThumbnailSource {
-                path: path.clone(),
-                other_game: None,
-                content_hash: hash_file(files.read_bytes(&path)),
-            };
-            let choice = DialogChoice {
-                label: path.clone(),
-                detail: String::new(),
-                tile: Some(DialogTile {
-                    group: group.clone(),
-                    name,
-                    picture,
-                }),
-                run: Box::new(move |cx, _| cx.pick_scene(&path)),
-            };
-            (is_of_engine, choice)
+            let pick = path.clone();
+            let choice = self.make_file_choice(&path, name, move |cx| cx.pick_scene(&pick));
+            (path.starts_with("engine://"), choice)
         });
         let (of_engine, mut all): (Vec<_>, Vec<_>) = choices.partition(|(is_engine, _)| *is_engine);
         all.extend(self.scenes_of_other_games().into_iter().map(|scene| {

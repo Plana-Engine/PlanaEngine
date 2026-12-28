@@ -638,6 +638,12 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   파일 읽기, `particle_patch`, AI가 보는 스키마, Editor의 Details가 모두 이것을 모은 `sections.rs`의 목록에서 나옵니다.
   Sprite, Ribbon, Mesh, Light는 `Render` enum이라, 한 렌더러의 값을 다른 렌더러에서 읽을 수 없습니다.
   후보 여러 개를 나란히 비교하는 순서는 `scripts/capture/particle_preview.py` 머리말에 있습니다.
+- **새 효과는 완성된 효과의 사본에서 시작**: `particle_create`는 복사할 효과(`CopyOf`)를 반드시 받고, Editor의 메뉴도 같은 명령을 씁니다.
+  빈 이미터에서 시작하면 이미 다듬어 둔 값(크기, 수명, 색, 조명)을 AI가 매번 다시 찾아야 하기 때문입니다.
+- **연기와 불 텍스처** (`scripts/content/make_effect_texture.py`): 텍스처 하나가 값만 적은 레시피 하나이고, 스크립트가 그 값으로 유체를 시뮬레이션해 스프라이트 시트로 굽습니다.
+  레시피는 연기와 화염구(`Puff`), 제자리에서 타며 반복되는 불꽃(`Flame`) 두 종류입니다.
+  결과 PNG를 커밋하므로 빌드, CI, 게임에는 Python 패키지가 필요 없고, 소스 없이 설치한 Editor에서는 쓸 수 없습니다.
+  `effect_recipes/`에 레시피가 없는 텍스처는 완성된 그림으로 두고 다시 만들지 않습니다.
 
 ---
 
@@ -687,6 +693,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 에셋 하나 쿠킹 | `plana_cooker --input <파일> --output engine/content/cooked --prefix engine://<content/ 아래 파일 경로>` |
 | 지형 굽기 | 게임 콘텐츠의 `<이름>.terrain.json`은 게임을 열 때 구움. 손으로는 `plana_cooker --input <이름>.terrain.json --output <쿠킹 폴더> --prefix game://<이름>.terrain.json` |
 | 레시피로 소품 모델 만들기 | `uv run --script scripts/content/make_model.py <레시피>` (`uv`는 `python -m pip install uv`) |
+| 레시피로 연기·불 텍스처 만들기 | `uv run --script scripts/content/make_effect_texture.py <레시피>` (`--draft`는 빠른 초안) |
 | 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임을 열 때 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>.water.json` |
 | 해안 굽기 | 게임 콘텐츠의 `<이름>.shore.json`은 게임을 열 때 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.shore.json --output <같은 폴더> --prefix game://water/<이름>.shore.json` |
 | UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임의 `--game`) |
