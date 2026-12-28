@@ -205,24 +205,41 @@ float SameLobeShare(float4 TapNormalRoughness, float4 CenterNormalRoughness) {
            saturate(1.0 - abs(TapNormalRoughness.a - CenterNormalRoughness.a) * 4.0);
 }
 
-// Where the GPU traces rays, the pixels of a two by two block take turns on a surface rougher than this, one each
-// frame. So rough a reflection changes little from pixel to pixel.
+// Where the GPU traces rays, the pixels of a block take turns on a rough surface, one each frame: the rougher it is, the
+// less its reflection changes from pixel to pixel. A block is two pixels wide above the first roughness and four above
+// the second.
 static const float SharedRayRoughness = 0.4;
+static const float WidelySharedRayRoughness = 0.6;
+
+// Whether the ray of `Candidate` also serves a pixel at `Position`, which holds where both show the same surface.
+bool ServesPixel(uint2 Candidate, float3 Position, float3 ViewNormal, float4 NormalRoughness) {
+    const float2 Uv = DepthPixelUv((float2(Candidate) + 0.5) * Push.OutputInverseResolution);
+    if (any(Uv > 1.0)) {
+        return false;
+    }
+    const float3 CandidatePosition = ScreenViewFromUv(Uv, ViewDepthFromDevice(SampleDeviceDepth(Uv)));
+    const float4 CandidateNormalRoughness = SampleNormalRoughness(Uv);
+    const float Share = SamePlaneShare(CandidatePosition, Position, ViewNormal) *
+                        SameLobeShare(CandidateNormalRoughness, NormalRoughness);
+    return Share > 0.5 && CandidateNormalRoughness.a < Push.MaxRoughness;
+}
 
 // The pixel whose ray this frame serves `Pixel`. A pixel whose neighbour shows another surface, as on a thin bar or at
 // an edge, traces for itself.
 uint2 FindRayPixel(uint2 Pixel, float3 Position, float3 ViewNormal, float4 NormalRoughness) {
     const uint2 Order[4] = { uint2(0u, 0u), uint2(1u, 1u), uint2(1u, 0u), uint2(0u, 1u) };
-    const uint2 Candidate = (Pixel & ~1u) + Order[Push.NoiseFrame & 3u];
-    if (NormalRoughness.a <= SharedRayRoughness || all(Candidate == Pixel)) {
+    if (NormalRoughness.a <= SharedRayRoughness) {
         return Pixel;
     }
-    const float2 Uv = DepthPixelUv((float2(Candidate) + 0.5) * Push.OutputInverseResolution);
-    const float3 CandidatePosition = ScreenViewFromUv(Uv, ViewDepthFromDevice(SampleDeviceDepth(Uv)));
-    const float4 CandidateNormalRoughness = SampleNormalRoughness(Uv);
-    const float Share = SamePlaneShare(CandidatePosition, Position, ViewNormal) *
-                        SameLobeShare(CandidateNormalRoughness, NormalRoughness);
-    return (Share > 0.5 && CandidateNormalRoughness.a < Push.MaxRoughness) ? Candidate : Pixel;
+    const uint2 InPair = Order[Push.NoiseFrame & 3u];
+    if (NormalRoughness.a > WidelySharedRayRoughness) {
+        const uint2 Candidate = (Pixel & ~3u) + Order[(Push.NoiseFrame >> 2u) & 3u] + InPair * 2u;
+        if (all(Candidate == Pixel) || ServesPixel(Candidate, Position, ViewNormal, NormalRoughness)) {
+            return Candidate;
+        }
+    }
+    const uint2 Candidate = (Pixel & ~1u) + InPair;
+    return ServesPixel(Candidate, Position, ViewNormal, NormalRoughness) ? Candidate : Pixel;
 }
 
 // `Sparse` leaves out the pixels whose neighbour traces for them.
