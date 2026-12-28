@@ -187,12 +187,6 @@
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1BrakeMirror": {
         "aim_situations": ["Go", "Stop"]
       },
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1Stop": {
-        "aim_situations": ["Go", "Turn"]
-      },
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1StopMirror": {
-        "aim_situations": ["Go", "Turn"]
-      },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1Stop": {
         "aim_situations": ["Turn"]
       },
@@ -218,10 +212,10 @@
         "aim_situations": ["Start", "Go", "Turn"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1Brake": {
-        "aim_situations": ["Turn", "Stop"]
+        "aim_situations": ["Stop"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1BrakeMirror": {
-        "aim_situations": ["Turn", "Stop"]
+        "aim_situations": ["Stop"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1Stop": {
         "aim_situations": ["Go"]
@@ -260,10 +254,10 @@
         "aim_situations": ["TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_F1": {
-        "aim_situations": ["Start", "Turn", "TurnBack"]
+        "aim_situations": ["Start", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_F1Mirror": {
-        "aim_situations": ["Start", "Turn", "TurnBack"]
+        "aim_situations": ["Start", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x23": {
         "aim_situations": ["Turn", "TurnBack"]
