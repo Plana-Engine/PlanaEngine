@@ -118,6 +118,6 @@ fn a_level_that_is_not_played_on_foot_has_no_character_and_no_hud() {
         config.scene = Some("game://scenes/campfire.scene.json".to_owned());
     });
     play.ticks(4);
-    assert_eq!(play.find("Character"), None);
+    assert_eq!(play.find("character"), None);
     assert_eq!(play.open_screens(), [""; 0]);
 }

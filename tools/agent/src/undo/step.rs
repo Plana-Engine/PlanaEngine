@@ -338,8 +338,8 @@ impl UndoStep {
         }
         let mut whole = world.entity_to_json(entity, FieldFilter::Saved);
         let live = world.entity_to_json(entity, FieldFilter::Editable);
-        let components = whole.entry_object("Components");
-        for (component, values) in live["Components"].members() {
+        let components = whole.entry_object("components");
+        for (component, values) in live["components"].members() {
             let Some(target) = components.get_mut(component) else {
                 continue;
             };
@@ -560,7 +560,7 @@ impl EntityBefore {
     fn list_changes(&self, world: &World, entity: Option<EntityId>, changes: &mut Vec<UndoChange>) {
         let name = entity.map(|entity| world.name_of(entity));
         let removed_name = match &self.done {
-            Done::Removed(removed) => removed.whole["Name"].as_str(),
+            Done::Removed(removed) => removed.whole["name"].as_str(),
             _ => None,
         };
         let shown_name = name.or(removed_name).filter(|name| !name.is_empty());

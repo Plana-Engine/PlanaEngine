@@ -1,94 +1,94 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "stage_flora",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "stage_flora",
+  "entities": [
     {
-      "Name": "StageFlora",
-      "Components": {
+      "name": "StageFlora",
+      "components": {
         "Transform": {}
       }
     },
     {
-      "Name": "Floor",
-      "Components": {
+      "name": "Floor",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "StageFlora"
+          "parent": "StageFlora"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/compass_floor/compass_floor.glb/mesh_compass_floor"
+          "mesh_asset_path": "game://models/compass_floor/compass_floor.glb/mesh_compass_floor"
         }
       }
     },
     {
-      "Name": "Backdrop",
-      "Components": {
+      "name": "Backdrop",
+      "components": {
         "ChildOf": {
-          "Parent": "StageFlora"
+          "parent": "StageFlora"
         },
         "Mesh": {
-          "CastShadows": false,
-          "MeshAssetPath": "game://models/backdrop_flora/backdrop_flora.glb/mesh_backdrop_flora"
+          "cast_shadows": false,
+          "mesh_asset_path": "game://models/backdrop_flora/backdrop_flora.glb/mesh_backdrop_flora"
         },
         "Transform": {
-          "Position": [0, -3.3, -12.0]
+          "position": [0, -3.3, -12.0]
         }
       }
     },
     {
-      "Name": "KeyLight",
-      "Components": {
+      "name": "KeyLight",
+      "components": {
         "ChildOf": {
-          "Parent": "StageFlora"
+          "parent": "StageFlora"
         },
         "SpotLight": {
-          "CastShadows": true,
-          "Color": [1.0, 0.94, 0.9],
-          "InnerConeDeg": 14.0,
-          "IntensityLm": 1850.0,
-          "OuterConeDeg": 30.0,
-          "RangeM": 9.0,
-          "ToonKeyLight": true,
-          "VolumetricScale": 0.0
+          "cast_shadows": true,
+          "color": [1.0, 0.94, 0.9],
+          "inner_cone_deg": 14.0,
+          "intensity_lm": 1850.0,
+          "outer_cone_deg": 30.0,
+          "range_m": 9.0,
+          "toon_key_light": true,
+          "volumetric_scale": 0.0
         },
         "Transform": {
-          "Position": [1.6, 2.7, 2.4],
-          "Rotation": [-29.771, 33.69, 0.0]
+          "position": [1.6, 2.7, 2.4],
+          "rotation": [-29.771, 33.69, 0.0]
         }
       }
     },
     {
-      "Name": "RimLight",
-      "Components": {
+      "name": "RimLight",
+      "components": {
         "ChildOf": {
-          "Parent": "StageFlora"
+          "parent": "StageFlora"
         },
         "SpotLight": {
-          "Color": [1.0, 0.86, 0.72],
-          "InnerConeDeg": 18.0,
-          "IntensityLm": 1100.0,
-          "OuterConeDeg": 34.0,
-          "RangeM": 8.0,
-          "VolumetricScale": 0.0
+          "color": [1.0, 0.86, 0.72],
+          "inner_cone_deg": 18.0,
+          "intensity_lm": 1100.0,
+          "outer_cone_deg": 34.0,
+          "range_m": 8.0,
+          "volumetric_scale": 0.0
         },
         "Transform": {
-          "Position": [-1.5, 2.2, -1.9],
-          "Rotation": [-22.445, -141.71, 0.0]
+          "position": [-1.5, 2.2, -1.9],
+          "rotation": [-22.445, -141.71, 0.0]
         }
       }
     },
     {
-      "Name": "Air",
-      "Components": {
+      "name": "Air",
+      "components": {
         "ChildOf": {
-          "Parent": "StageFlora"
+          "parent": "StageFlora"
         },
         "ParticleEffect": {
-          "EffectPath": "game://particles/air_flora.particle.json"
+          "effect_path": "game://particles/air_flora.particle.json"
         },
         "Transform": {
-          "Position": [0.3, 1.3, 0]
+          "position": [0.3, 1.3, 0]
         }
       }
     }

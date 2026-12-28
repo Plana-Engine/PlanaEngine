@@ -96,9 +96,9 @@ fn read_text(object: &Json, key: &str) -> String {
 
 fn describe_changes(changes: &Json) -> String {
     let changes = changes.elements().iter().map(|change| {
-        let mut text = read_text(change, "What");
-        if change.contains("Now") {
-            let [before, now] = ["InFile", "Now"].map(|key| read_text(change, key));
+        let mut text = read_text(change, "what");
+        if change.contains("now") {
+            let [before, now] = ["in_file", "now"].map(|key| read_text(change, key));
             text.push_str(&format!(" {before} \u{2192} {now}"));
         }
         text
@@ -109,7 +109,7 @@ fn describe_changes(changes: &Json) -> String {
 fn describe_editors(cx: &EditorContext, changes: &Json) -> String {
     let is_by = |who| {
         let mut changes = changes.elements().iter();
-        changes.any(|change| change["By"].as_str() == Some(who))
+        changes.any(|change| change["by"].as_str() == Some(who))
     };
     match (is_by("person"), is_by("agent")) {
         (true, true) => cx.text("editor.changes.you_and_ai"),
@@ -125,14 +125,14 @@ fn list_entities(cx: &mut EditorContext) -> Result<Vec<(Change, EditorReportItem
     let listed = cx
         .commands
         .invoke("scene_changes", &nothing, &EditSource::Person)?;
-    let entities = listed["Entities"].elements().iter();
+    let entities = listed["entities"].elements().iter();
     let rows = entities.filter_map(|entity| {
-        let uuid = read_text(entity, "Uuid");
+        let uuid = read_text(entity, "uuid");
         let kind = ChangeKind::Entity(Uuid::parse(&uuid)?);
-        let name = Some(read_text(entity, "Name")).filter(|name| !name.is_empty());
+        let name = Some(read_text(entity, "name")).filter(|name| !name.is_empty());
         let name = name.unwrap_or(uuid);
-        let changes = &entity["Changes"];
-        let is_in_file = entity["State"].as_str() == Some("changed");
+        let changes = &entity["changes"];
+        let is_in_file = entity["state"].as_str() == Some("changed");
         let row = EditorReportItem {
             label: name.clone(),
             value: describe_changes(changes),
@@ -176,14 +176,14 @@ fn save(cx: &mut EditorContext, change: &Change) -> Result<String> {
     let (command, params) = match change.kind {
         ChangeKind::Entity(uuid) => (
             "scene_save",
-            json_object! { "Uuids": vec![Json::from(uuid.to_string())] },
+            json_object! { "uuids": vec![Json::from(uuid.to_string())] },
         ),
-        ChangeKind::Tuning => ("tuning_save", json_object! { "Domain": name }),
-        ChangeKind::Material => ("material_save", json_object! { "Path": name }),
-        ChangeKind::ParticleEffect => ("particle_save", json_object! { "Path": name }),
+        ChangeKind::Tuning => ("tuning_save", json_object! { "domain": name }),
+        ChangeKind::Material => ("material_save", json_object! { "path": name }),
+        ChangeKind::ParticleEffect => ("particle_save", json_object! { "path": name }),
     };
     let saved = cx.invoke(command, &params)?;
-    let count = saved["EditedEntities"].as_u32().unwrap_or(1);
+    let count = saved["edited_entities"].as_u32().unwrap_or(1);
     Ok(cx.describe_saved(&name_with_others(cx, name, count), &saved))
 }
 
@@ -193,20 +193,20 @@ fn discard(cx: &mut EditorContext, change: &Change) -> Result<u32> {
     let (command, params) = match change.kind {
         ChangeKind::Entity(uuid) => (
             "scene_discard",
-            json_object! { "Uuids": vec![Json::from(uuid.to_string())] },
+            json_object! { "uuids": vec![Json::from(uuid.to_string())] },
         ),
-        ChangeKind::Tuning => ("tuning_reset", json_object! { "Domain": name }),
+        ChangeKind::Tuning => ("tuning_reset", json_object! { "domain": name }),
         ChangeKind::Material => match cx.runtime().saved_material_look(name).cloned() {
             Some(saved) => (
                 "material_patch",
-                json_object! { "Path": name, "Patch": saved },
+                json_object! { "path": name, "patch": saved },
             ),
-            None => ("material_reset", json_object! { "Path": name }),
+            None => ("material_reset", json_object! { "path": name }),
         },
-        ChangeKind::ParticleEffect => ("particle_reset", json_object! { "Path": name }),
+        ChangeKind::ParticleEffect => ("particle_reset", json_object! { "path": name }),
     };
     let discarded = cx.invoke(command, &params)?;
-    let count = discarded["DiscardedUuids"].elements().len();
+    let count = discarded["discarded_uuids"].elements().len();
     Ok(u32::try_from(count).unwrap_or(u32::MAX))
 }
 
@@ -219,7 +219,7 @@ fn discard_everything(cx: &mut EditorContext) -> Result<()> {
     cx.as_one_step(|cx| {
         let mut done = Ok(());
         if !uuids.is_empty() {
-            let params = json_object! { "Uuids": uuids };
+            let params = json_object! { "uuids": uuids };
             done = cx.invoke("scene_discard", &params).map(|_| ());
         }
         for change in find_other_changes(cx) {

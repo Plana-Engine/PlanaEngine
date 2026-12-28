@@ -279,7 +279,7 @@ impl EditorContext<'_> {
             FieldOwner::Material(path) => {
                 let mut patch = Json::object();
                 patch.set(value.field.key, changed.clone());
-                let params = json_object! { "Path": path.as_str(), "Patch": patch };
+                let params = json_object! { "path": path.as_str(), "patch": patch };
                 self.run("material_patch", &params);
             }
             FieldOwner::EffectPart { path, .. } => self.write_effect_value(path, value, changed),
@@ -290,7 +290,7 @@ impl EditorContext<'_> {
         let patch = make_tuning_patch(&live, path, value);
         self.run(
             "tuning_patch",
-            &json_object! { "Domain": name, "Patch": patch },
+            &json_object! { "domain": name, "patch": patch },
         );
     }
 
@@ -319,9 +319,9 @@ impl EditorContext<'_> {
                     continue;
                 }
                 let params = json_object! {
-                    "Uuid": entity.to_string(),
-                    "RemoveComponents": vec![name],
-                    "KeepWorldTransform": true,
+                    "uuid": entity.to_string(),
+                    "remove_components": vec![name],
+                    "keep_world_transform": true,
                 };
                 if cx.invoke("entity_patch", &params).is_ok() {
                     cx.say_with("editor.status.removed", [("name", name.into())]);
@@ -336,11 +336,11 @@ impl EditorContext<'_> {
                 self.edit_component(*entity, name, &Json::object());
             }
             (FieldOwner::Tuning(name), FieldButton::Reset) => {
-                self.run("tuning_reset", &json_object! { "Domain": *name });
+                self.run("tuning_reset", &json_object! { "domain": *name });
             }
             (FieldOwner::Tuning(name), _) => self.save_tuning(name),
             (FieldOwner::Material(path), FieldButton::Reset) => {
-                self.run("material_reset", &json_object! { "Path": path.as_str() });
+                self.run("material_reset", &json_object! { "path": path.as_str() });
             }
             (FieldOwner::Material(path), _) => self.save_material(path),
             (FieldOwner::EffectPart { path, .. }, button) => self.run_effect_button(path, button),
@@ -351,7 +351,7 @@ impl EditorContext<'_> {
     fn drop_on_field(&mut self, value: &FieldValue, dropped: &str) {
         let field = value.field;
         let is_taken = if dropped.contains("://") {
-            field.kind == FieldKind::String && field.key.ends_with("Path")
+            field.kind == FieldKind::String && field.key.ends_with("path")
         } else {
             field.kind == FieldKind::EntityRef
         };

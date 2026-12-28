@@ -228,7 +228,7 @@ fn failures_say_what_went_wrong() {
     assert!(error.message.starts_with("git status failed"), "{error}");
 
     assert_eq!(read_checkpoints(&plain).unwrap(), []);
-    std::fs::write(plain.join("checkpoints.json"), r#"{"Checkpoints": [{}]}"#).unwrap();
+    std::fs::write(plain.join("checkpoints.json"), r#"{"checkpoints": [{}]}"#).unwrap();
     let error = read_checkpoints(&plain).unwrap_err();
     assert!(error.message.contains("checkpoints.json"), "{error}");
     let occupied = repository.folder().join("level.txt");
@@ -312,7 +312,7 @@ fn only_what_a_persons_command_wrote_is_the_persons_file() {
     let mut engine = TestEngine::new();
     let path = "engine://scenes/yard.scene.json";
     let mut save = |source: &EditSource| {
-        let params = json_object! {"Path": path};
+        let params = json_object! {"path": path};
         engine
             .commands
             .invoke("scene_save", &params, source)

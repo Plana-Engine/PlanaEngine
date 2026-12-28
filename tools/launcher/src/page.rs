@@ -41,42 +41,42 @@ pub fn page_json(state: &LauncherState, context: PageContext) -> Json {
     let latest = state.latest.as_deref();
     let version_text = |version: Option<&Version>| version.map(ToString::to_string);
     let mut page = json_object! {
-        "Phase": state.phase.name(),
-        "IsOffline": state.is_offline,
-        "IsEngineRunning": state.is_engine_running,
-        "InstalledVersion": version_text(state.installed_version()),
-        "LatestVersion": version_text(latest.and_then(|latest| latest.version.as_ref())),
-        "DownloadedBytes": state.download.done_bytes,
-        "DownloadBytes": state.download.total_bytes,
-        "BytesPerSecond": state.download.bytes_per_second,
-        "KeptChangeCount": state.kept_change_count,
-        "Mode": context.mode.name(),
-        "InstallFolder": context.install_folder.display().to_string(),
-        "FreeBytes": context.free_bytes,
-        "Notice": context.notice,
-        "UnsupportedGraphics": context.unsupported_graphics,
-        "Products": Json::array(),
-        "MyGames": Json::array(),
+        "phase": state.phase.name(),
+        "is_offline": state.is_offline,
+        "is_engine_running": state.is_engine_running,
+        "installed_version": version_text(state.installed_version()),
+        "latest_version": version_text(latest.and_then(|latest| latest.version.as_ref())),
+        "downloaded_bytes": state.download.done_bytes,
+        "download_bytes": state.download.total_bytes,
+        "bytes_per_second": state.download.bytes_per_second,
+        "kept_change_count": state.kept_change_count,
+        "mode": context.mode.name(),
+        "install_folder": context.install_folder.display().to_string(),
+        "free_bytes": context.free_bytes,
+        "notice": context.notice,
+        "unsupported_graphics": context.unsupported_graphics,
+        "products": Json::array(),
+        "my_games": Json::array(),
     };
     for game in context.my_games {
-        page["MyGames"].push(json_object! {
-            "Folder": path_text(&game.folder),
-            "DisplayName": &game.display_name,
+        page["my_games"].push(json_object! {
+            "folder": path_text(&game.folder),
+            "display_name": &game.display_name,
         });
     }
     if let Some(failure) = &state.failure {
-        page.set("ErrorCode", failure.code.name());
-        page.set("ErrorMessage", &failure.message);
+        page.set("error_code", failure.code.name());
+        page.set("error_message", &failure.message);
     }
     if latest.is_some() {
         let size = measure_update(state, None);
-        page.set("UpdateDownloadBytes", size.download);
-        page.set("UpdateDiskBytes", size.disk);
+        page.set("update_download_bytes", size.download);
+        page.set("update_disk_bytes", size.disk);
     }
     if let Some(newest) = latest.or(installed) {
-        page.set("Title", &newest.title);
-        page.set("ReleaseDate", &newest.release_date);
-        page.set("Notes", newest.notes.clone());
+        page.set("title", &newest.title);
+        page.set("release_date", &newest.release_date);
+        page.set("notes", newest.notes.clone());
         // The code tools come by themselves with a game that needs them.
         let shown = newest.products.iter();
         for product in shown.filter(|product| product.name != CODE_TOOLS) {
@@ -85,15 +85,15 @@ pub fn page_json(state: &LauncherState, context: PageContext) -> Json {
                 Some(_) => UpdateSize::default(),
                 None => measure_update(state, Some(&product.name)),
             };
-            page["Products"].push(json_object! {
-                "Name": &product.name,
-                "DisplayName": &product.display_name,
-                "Description": &product.description,
-                "IsGame": product.is_game,
-                "IsInstalled": present.is_some(),
-                "IsRemovable": present.is_some_and(|present| !present.packs.is_empty()),
-                "DownloadBytes": size.download,
-                "DiskBytes": size.disk,
+            page["products"].push(json_object! {
+                "name": &product.name,
+                "display_name": &product.display_name,
+                "description": &product.description,
+                "is_game": product.is_game,
+                "is_installed": present.is_some(),
+                "is_removable": present.is_some_and(|present| !present.packs.is_empty()),
+                "download_bytes": size.download,
+                "disk_bytes": size.disk,
             });
         }
     }
@@ -165,9 +165,9 @@ impl PageAction {
             let text = message.get(key).and_then(Json::as_str).map(str::to_owned);
             text.ok_or_else(|| Error::invalid(format!("the page sends no {key}")))
         };
-        let product = || text("Product");
-        let game = || text("Folder").map(PathBuf::from);
-        Ok(match message.str_or("Action", "") {
+        let product = || text("product");
+        let game = || text("folder").map(PathBuf::from);
+        Ok(match message.str_or("action", "") {
             "loaded" => Self::Loaded,
             "drawn" => Self::Drawn,
             "minimize" => Self::Minimize,
@@ -182,7 +182,7 @@ impl PageAction {
             "uninstall" => Self::Uninstall,
             "start" => Self::Start(product()?),
             "edit" => Self::Edit(product()?),
-            "make_game" => Self::MakeGame(text("Name")?, text("DisplayName")?),
+            "make_game" => Self::MakeGame(text("name")?, text("display_name")?),
             "choose_game" => Self::ChooseGame,
             "edit_game" => Self::EditGame(game()?),
             "play_game" => Self::PlayGame(game()?),

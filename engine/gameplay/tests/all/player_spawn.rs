@@ -17,8 +17,8 @@ use plana_world::{Reflect, Resource};
 
 use crate::Session;
 
-const HERO: &str = r#"{"SchemaVersion": 5, "Entities": [
-    {"Uuid": "11111111-1111-4111-8111-111111111111", "Name": "Hero", "Components": {"Transform": {}}}]}"#;
+const HERO: &str = r#"{"schema_version": 5, "entities": [
+    {"uuid": "11111111-1111-4111-8111-111111111111", "name": "Hero", "components": {"Transform": {}}}]}"#;
 
 fn hero() -> PrefabPath {
     PrefabPath::from_text("game://prefabs/hero.prefab.json")

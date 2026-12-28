@@ -10,15 +10,15 @@ use crate::parse;
 
 const STEPS: [SchemaUpgradeStep; 2] = [
     |root| {
-        let Some(name) = root.get("Name").cloned() else {
+        let Some(name) = root.get("name").cloned() else {
             bail!("Name: missing")
         };
-        root.set("Title", name);
-        root.remove("Name");
+        root.set("title", name);
+        root.remove("name");
         Ok(())
     },
     |root| {
-        root.set("Volume", 1.0);
+        root.set("volume", 1.0);
         Ok(())
     },
 ];
@@ -29,10 +29,10 @@ fn a_file_goes_through_the_steps_from_its_version_up_to_the_current_one() {
         (current_schema_version(&STEPS), current_schema_version(&[])),
         (3, 1)
     );
-    let current = parse(r#"{"SchemaVersion": 3, "Title": "slot", "Volume": 1.0}"#);
+    let current = parse(r#"{"schema_version": 3, "title": "slot", "volume": 1.0}"#);
     for text in [
-        r#"{"SchemaVersion": 1, "Name": "slot"}"#,
-        r#"{"SchemaVersion": 2, "Title": "slot"}"#,
+        r#"{"schema_version": 1, "name": "slot"}"#,
+        r#"{"schema_version": 2, "title": "slot"}"#,
         &current.to_compact_text(),
     ] {
         let mut file = parse(text);
@@ -43,16 +43,16 @@ fn a_file_goes_through_the_steps_from_its_version_up_to_the_current_one() {
 
 #[test]
 fn a_file_that_cannot_be_upgraded_stays_as_it_was() {
-    let mut newer = json_object! { "SchemaVersion": 4 };
+    let mut newer = json_object! { "schema_version": 4 };
     assert_eq!(
         upgrade_schema_version(&mut newer, &STEPS).unwrap_err().code,
         ErrorCode::Unsupported
     );
     for text in [
-        r#"{"Title": "slot"}"#,
-        r#"{"SchemaVersion": 0}"#,
-        r#"{"SchemaVersion": "1"}"#,
-        r#"{"SchemaVersion": 1.5}"#,
+        r#"{"title": "slot"}"#,
+        r#"{"schema_version": 0}"#,
+        r#"{"schema_version": "1"}"#,
+        r#"{"schema_version": 1.5}"#,
         "[]",
     ] {
         assert_eq!(
@@ -62,14 +62,14 @@ fn a_file_that_cannot_be_upgraded_stays_as_it_was() {
             ErrorCode::InvalidData
         );
     }
-    let mut broken: Json = json_object! { "SchemaVersion": 1, "Title": "slot" };
+    let mut broken: Json = json_object! { "schema_version": 1, "title": "slot" };
     let before = broken.clone();
     let error = upgrade_schema_version(&mut broken, &STEPS).unwrap_err();
     assert_eq!(
         (error.code, &*error.message),
         (
             ErrorCode::InvalidData,
-            "SchemaVersion 1 -> 2: Name: missing"
+            "schema_version 1 -> 2: Name: missing"
         )
     );
     assert_eq!(broken, before);

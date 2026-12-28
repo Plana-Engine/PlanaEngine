@@ -227,7 +227,7 @@ impl Details {
                     continue;
                 };
                 let params = json_object! {
-                    "Uuid": uuid.to_string(), "Components": components.clone(),
+                    "uuid": uuid.to_string(), "components": components.clone(),
                 };
                 if cx.invoke("entity_patch", &params).is_ok() {
                     added = Some(components);

@@ -1,189 +1,189 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "hero_tab_button",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "hero_tab_button",
+  "entities": [
     {
-      "Name": "hero_tab_button",
-      "Components": {
+      "name": "hero_tab_button",
+      "components": {
         "Node": {
-          "Height": "84px",
-          "Width": "300px"
+          "height": "84px",
+          "width": "300px"
         }
       }
     },
     {
-      "Name": "press",
-      "Components": {
+      "name": "press",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "hero_plain"
+          "style": "hero_plain"
         },
         "ChildOf": {
-          "Parent": "hero_tab_button"
+          "parent": "hero_tab_button"
         },
         "Node": {
-          "Height": "84px",
-          "Width": "300px"
+          "height": "84px",
+          "width": "300px"
         },
         "UiAction": {
-          "Name": "ui_showcase.select_hero_tab"
+          "name": "ui_showcase.select_hero_tab"
         },
         "UiTransition": {
-          "DurationSec": 0.12
+          "duration_sec": 0.12
         }
       }
     },
     {
-      "Name": "here",
-      "Components": {
+      "name": "here",
+      "components": {
         "Visibility": {},
         "ChildOf": {
-          "Parent": "hero_tab_button"
+          "parent": "hero_tab_button"
         },
         "ImageNode": {
-          "Image": "game://ui/ui_showcase/hero/star_here.png"
+          "image": "game://ui/ui_showcase/hero/star_here.png"
         },
         "Node": {
-          "Height": "72px",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "6px",
-          "Width": "72px"
+          "height": "72px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "6px",
+          "width": "72px"
         },
         "UiAnimation": {
-          "Loop": true,
-          "Keys": [
+          "loop": true,
+          "keys": [
             {
-              "Easing": "EaseInOut",
-              "Opacity": 0.8,
-              "Scale": [0.94, 0.94],
-              "TimeSec": 0
+              "easing": "EaseInOut",
+              "opacity": 0.8,
+              "scale": [0.94, 0.94],
+              "time_sec": 0
             },
             {
-              "Easing": "EaseInOut",
-              "Scale": [1.04, 1.04],
-              "TimeSec": 1.6
+              "easing": "EaseInOut",
+              "scale": [1.04, 1.04],
+              "time_sec": 1.6
             },
             {
-              "Opacity": 0.8,
-              "Scale": [0.94, 0.94],
-              "TimeSec": 3.2
+              "opacity": 0.8,
+              "scale": [0.94, 0.94],
+              "time_sec": 3.2
             }
           ]
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Current",
-              "To": "Visibility.Value"
+              "from": "item.current",
+              "to": "Visibility.value"
             }
           ]
         }
       }
     },
     {
-      "Name": "there",
-      "Components": {
+      "name": "there",
+      "components": {
         "Visibility": {},
         "ChildOf": {
-          "Parent": "hero_tab_button"
+          "parent": "hero_tab_button"
         },
         "ImageNode": {
-          "Image": "game://ui/ui_showcase/hero/star_there.png"
+          "image": "game://ui/ui_showcase/hero/star_there.png"
         },
         "Node": {
-          "Height": "20px",
-          "Left": "26px",
-          "PositionType": "Absolute",
-          "Top": "32px",
-          "Width": "20px"
+          "height": "20px",
+          "left": "26px",
+          "position_type": "Absolute",
+          "top": "32px",
+          "width": "20px"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Other",
-              "To": "Visibility.Value"
+              "from": "item.other",
+              "to": "Visibility.value"
             }
           ]
         }
       }
     },
     {
-      "Name": "label_place",
-      "Components": {
+      "name": "label_place",
+      "components": {
         "ChildOf": {
-          "Parent": "hero_tab_button"
+          "parent": "hero_tab_button"
         },
         "Node": {
-          "AlignItems": "Center",
-          "Height": "84px",
-          "Left": "84px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "216px"
+          "align_items": "Center",
+          "height": "84px",
+          "left": "84px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "216px"
         }
       }
     },
     {
-      "Name": "label",
-      "Components": {
+      "name": "label",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "label_place"
+          "parent": "label_place"
         },
         "Text": {
-          "Key": "hero_tab.stats",
-          "Style": "hero_tab_on"
+          "key": "hero_tab.stats",
+          "style": "hero_tab_on"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.NameKey",
-              "To": "Text.Key"
+              "from": "item.name_key",
+              "to": "Text.key"
             },
             {
-              "From": "item.Current",
-              "To": "Node.Display"
+              "from": "item.current",
+              "to": "Node.display"
             }
           ]
         }
       }
     },
     {
-      "Name": "label_other",
-      "Components": {
+      "name": "label_other",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "label_place"
+          "parent": "label_place"
         },
         "Text": {
-          "Key": "hero_tab.stats",
-          "Style": "hero_tab"
+          "key": "hero_tab.stats",
+          "style": "hero_tab"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.NameKey",
-              "To": "Text.Key"
+              "from": "item.name_key",
+              "to": "Text.key"
             },
             {
-              "From": "item.Other",
-              "To": "Node.Display"
+              "from": "item.other",
+              "to": "Node.display"
             }
           ]
         }
       }
     }
   ],
-  "PreviewItem": {
-    "Current": true,
-    "NameKey": "hero_tab.stats",
-    "Other": false
+  "preview_item": {
+    "current": true,
+    "name_key": "hero_tab.stats",
+    "other": false
   }
 }

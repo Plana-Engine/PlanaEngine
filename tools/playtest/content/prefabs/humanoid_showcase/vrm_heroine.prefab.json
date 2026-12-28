@@ -1,38 +1,38 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "vrm_heroine",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "vrm_heroine",
+  "entities": [
     {
-      "Name": "VrmHeroine",
-      "Components": {
+      "name": "VrmHeroine",
+      "components": {
         "Animator": {},
         "CharacterMoveInput": {},
         "CharacterMovement": {},
         "Ragdoll": {},
         "Transform": {},
         "AnimationGraphPlayer": {
-          "Graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
         },
         "Expression": {
-          "AaWeight": 0.05,
-          "AutoBlinkEnabled": false,
-          "BlinkDurationSec": 0.14,
-          "BlinkIntervalSec": 3.8,
-          "RelaxedWeight": 0.25
+          "aa_weight": 0.05,
+          "auto_blink_enabled": false,
+          "blink_duration_sec": 0.14,
+          "blink_interval_sec": 3.8,
+          "relaxed_weight": 0.25
         },
         "HandIk": {
-          "Weight": 0.0
+          "weight": 0.0
         },
         "LookAtIk": {
-          "TargetWorldPosition": [0.0, 1.48, -1.55],
-          "Weight": 0.75
+          "target_world_position": [0.0, 1.48, -1.55],
+          "weight": 0.75
         },
         "Mesh": {
-          "MeshAssetPath": "engine://models/vroid_sample_a/vroid_sample_a.vrm"
+          "mesh_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm"
         },
         "SkinnedMesh": {
-          "AvatarAssetPath": "engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar",
-          "SkeletonAssetPath": "engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton"
+          "avatar_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar",
+          "skeleton_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton"
         }
       }
     }

@@ -18,23 +18,23 @@ use crate::panels::Panels;
 fn describe_spawn(cx: &EditorContext, path: &str, place: WorldPosition) -> (&'static str, Json) {
     let position = position_to_json(place);
     if path.ends_with(PREFAB_SUFFIX) {
-        let params = json_object! { "Path": path, "Position": position };
+        let params = json_object! { "path": path, "position": position };
         return ("prefab_spawn", params);
     }
     let components = if path.ends_with(PARTICLE_EFFECT_SUFFIX) {
         // Its particles start toward its forward, which points up here.
         let upward = Json::from(vec![90.0, 0.0, 0.0]);
         json_object! {
-            "Transform": json_object! { "Position": position, "Rotation": upward },
-            "ParticleEffect": json_object! { "EffectPath": path },
+            "Transform": json_object! { "position": position, "rotation": upward },
+            "ParticleEffect": json_object! { "effect_path": path },
         }
     } else {
         let model = cx.runtime().assets().cooked_model(path);
         let mut components = model_components(path, &model.unwrap_or_default());
-        components.set("Transform", json_object! { "Position": position });
+        components.set("Transform", json_object! { "position": position });
         components
     };
-    let params = json_object! { "Name": describe_file_name(path), "Components": components };
+    let params = json_object! { "name": describe_file_name(path), "components": components };
     ("entity_spawn", params)
 }
 
@@ -61,7 +61,7 @@ impl EditorContext<'_> {
         let Ok(spawned) = self.invoke(command, &params) else {
             return;
         };
-        let uuid = spawned["Uuid"].as_str().and_then(Uuid::parse);
+        let uuid = spawned["uuid"].as_str().and_then(Uuid::parse);
         self.select_uuids(uuid.as_slice());
         self.desk.picked_file = None;
         let WorldPosition { x, y, z } = place;

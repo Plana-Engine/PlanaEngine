@@ -102,9 +102,9 @@ pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> 
     .context("the template was not copied")?;
 
     let mut project = read_project(template)?;
-    project.set("Name", &*name);
-    project.set("DisplayName", display_name);
-    project.set("Description", "");
+    project.set("name", &*name);
+    project.set("display_name", display_name);
+    project.set("description", "");
     let agents = AGENTS.replace("{display_name}", display_name);
     write(&folder.join("AGENTS.md"), &agents)?;
     write(&folder.join(".gitignore"), IGNORED_BY_GIT)?;

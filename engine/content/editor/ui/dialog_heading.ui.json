@@ -1,45 +1,45 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "editor_dialog_heading",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "editor_dialog_heading",
+  "entities": [
     {
-      "Name": "heading",
-      "Components": {
+      "name": "heading",
+      "components": {
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [3, 3, 3, 3],
-          "FlexDirection": "Row",
-          "Height": "24px",
-          "Margin.Bottom": "8px",
-          "Padding.Left": "8px",
-          "Width": "864px"
+          "align_items": "Center",
+          "border_radius_pixels": [3, 3, 3, 3],
+          "flex_direction": "Row",
+          "height": "24px",
+          "margin.bottom": "8px",
+          "padding.left": "8px",
+          "width": "864px"
         },
         "Panel": {
-          "Style": "editor_header"
+          "style": "editor_header"
         }
       }
     },
     {
-      "Name": "label",
-      "Components": {
+      "name": "label",
+      "components": {
         "ChildOf": {
-          "Parent": "heading"
+          "parent": "heading"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.text",
-          "Style": "editor_strong"
+          "key": "editor.text",
+          "style": "editor_strong"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Name",
-              "To": "Text.Args.text"
+              "from": "item.name",
+              "to": "Text.args.text"
             }
           ]
         }

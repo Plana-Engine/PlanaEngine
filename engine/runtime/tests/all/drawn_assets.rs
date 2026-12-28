@@ -30,7 +30,7 @@ fn assets_there(play: &Play) -> [usize; 4] {
     let in_memory = play.assets().inspect();
     let count = |kind: &str| in_memory[kind].as_u64().unwrap() as usize;
     let gpu = play.gpu_asset_counts().unwrap();
-    let in_memory = [count("AliveMeshes"), count("AliveTextures")];
+    let in_memory = [count("alive_meshes"), count("alive_textures")];
     [in_memory[0], in_memory[1], gpu.meshes, gpu.textures]
 }
 
@@ -99,7 +99,7 @@ public struct CustomSurface : ISurfaceMaterial {{
 }};"
     );
     disk.write(&format!("game/shaders/{name}.slang"), code);
-    let material = json_object! { "CustomShader": format!("game://shaders/{name}.slang") };
+    let material = json_object! { "custom_shader": format!("game://shaders/{name}.slang") };
     let file = format!("materials/{name}.material.json");
     write(&disk.game(), &file, &material);
     let key = format!("game://{file}");
@@ -115,9 +115,9 @@ fn surface_code_is_ready_before_the_scene_shows_it() {
     let ball = |material: String, visibility: &str| {
         json_object! {
             "Transform": at(0.0),
-            "Mesh": json_object! { "MeshAssetPath": "engine://primitives/sphere" },
-            "MaterialOverride": json_object! { "MaterialAssetPath": material },
-            "Visibility": json_object! { "Value": visibility },
+            "Mesh": json_object! { "mesh_asset_path": "engine://primitives/sphere" },
+            "MaterialOverride": json_object! { "material_asset_path": material },
+            "Visibility": json_object! { "value": visibility },
         }
     };
     let green = write_glow(&disk, "green", "float3(0.0, 50000.0, 0.0)");
@@ -159,7 +159,7 @@ fn the_first_picture_of_a_scene_leaves_nothing_out() {
     let uploads = |play: &Play| play.gpu_asset_counts().unwrap().uploads;
     play.frames_until_shown();
     for show_after_sec in [0.0, 10.0] {
-        let screen = json_object! { "ShowAfterSec": show_after_sec, "MinShownSec": 0.0 };
+        let screen = json_object! { "show_after_sec": show_after_sec, "min_shown_sec": 0.0 };
         play.patch_tuning("loading_screen", &screen).unwrap();
         for scene in [LIBRARY, ARENA] {
             let before = uploads(&play);
@@ -178,7 +178,7 @@ fn the_first_picture_of_a_scene_leaves_nothing_out() {
 #[test]
 fn enemies_that_have_been_drawn_bring_nothing_new_to_the_gpu() {
     let disk = library();
-    let mesh = json_object! { "MeshAssetPath": format!("{KIT}/mesh_GrayBall") };
+    let mesh = json_object! { "mesh_asset_path": format!("{KIT}/mesh_GrayBall") };
     let enemy = json_object! { "Transform": at(0.0), "Mesh": mesh };
     let prefab = file(5, vec![entity(20, "Enemy", enemy)]);
     write(&disk.game(), "prefabs/enemy.prefab.json", &prefab);

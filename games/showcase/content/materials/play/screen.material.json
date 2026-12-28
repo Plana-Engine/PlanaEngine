@@ -1,6 +1,6 @@
 {
-  "SchemaVersion": 1,
-  "AlbedoTexture": "game://models/sequence_showcase/film_still.png",
-  "BaseColor": [1, 1, 1, 1],
-  "Roughness": 0.8
+  "schema_version": 1,
+  "albedo_texture": "game://models/sequence_showcase/film_still.png",
+  "base_color": [1, 1, 1, 1],
+  "roughness": 0.8
 }

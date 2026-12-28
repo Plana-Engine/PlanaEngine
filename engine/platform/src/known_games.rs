@@ -19,7 +19,7 @@ pub fn default_list_file() -> Option<PathBuf> {
 /// The newest first. Empty when nothing was opened yet.
 pub fn read_known_games(list_file: &Path) -> Vec<PathBuf> {
     let list = read_json_file(list_file).unwrap_or_default();
-    let folders = list.get("Folders").map_or(&[][..], Json::elements);
+    let folders = list.get("folders").map_or(&[][..], Json::elements);
     let folders = folders.iter().filter_map(Json::as_str);
     folders.map(PathBuf::from).collect()
 }
@@ -31,6 +31,6 @@ pub fn remember_game(list_file: &Path, game: &Path) -> Result<()> {
     folders.insert(0, game.to_owned());
     folders.truncate(LONGEST_LIST);
     let folders: Vec<_> = folders.iter().map(|folder| path_text(folder)).collect();
-    let list = json_object! { "Folders": folders };
+    let list = json_object! { "folders": folders };
     write_file_atomic(list_file, list.to_canonical_text().as_bytes())
 }

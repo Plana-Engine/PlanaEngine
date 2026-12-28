@@ -40,8 +40,8 @@ pub fn channel() -> Vec<Vec3> {
 }
 
 /// A cooked model faces the other way than its glTF, so the head of the channel is at -Z.
-pub const CHANNEL_WATER: &str = r#"{"Terrain": "game://models/channel", "CellSizeM": 0.25,
-    "Sources": [{"PositionXzM": [-2.0, -1.5], "RadiusM": 0.8, "FlowCubicMPerSec": 0.6}]}"#;
+pub const CHANNEL_WATER: &str = r#"{"terrain": "game://models/channel", "cell_size_m": 0.25,
+    "sources": [{"position_xz_m": [-2.0, -1.5], "radius_m": 0.8, "flow_cubic_m_per_sec": 0.6}]}"#;
 
 fn sample(map: &WaterFlowMap, x: f32, z: f32) -> Option<WaterFlowSample> {
     map.sample(Vec2::new(x, z))
@@ -132,8 +132,8 @@ fn a_water_file_is_baked_over_a_cooked_terrain_model() {
     assert_eq!(again.cooked_path, first.cooked_path);
 
     let manifest = folder.manifest();
-    let surface_entry = &manifest["Assets"][&first.surface_mesh_key];
-    let surface_file = surface_entry["CookedPath"].as_str().unwrap();
+    let surface_entry = &manifest["assets"][&first.surface_mesh_key];
+    let surface_file = surface_entry["cooked_path"].as_str().unwrap();
     fs::remove_file(folder.path(surface_file)).unwrap();
     assert!(cook().fresh.is_some());
 
@@ -146,18 +146,18 @@ fn a_water_file_is_baked_over_a_cooked_terrain_model() {
 
 #[test]
 fn a_water_file_with_a_mistake_is_refused() {
-    const SOURCE: &str = r#"{"PositionXzM": [0, 0], "RadiusM": 1, "FlowCubicMPerSec": 1}"#;
+    const SOURCE: &str = r#"{"position_xz_m": [0, 0], "radius_m": 1, "flow_cubic_m_per_sec": 1}"#;
     let parse = |fields: &str| {
-        parse_description(format!(r#"{{"Terrain": "game://a", {fields}}}"#).as_bytes())
+        parse_description(format!(r#"{{"terrain": "game://a", {fields}}}"#).as_bytes())
     };
-    parse(&format!(r#""CellSizeM": 0.1, "Sources": [{SOURCE}]"#)).unwrap();
+    parse(&format!(r#""cell_size_m": 0.1, "sources": [{SOURCE}]"#)).unwrap();
     assert!(parse_description(b"{").is_err());
-    assert!(parse(r#""CellSizeM": 0.1"#).is_err());
-    assert!(parse(&format!(r#""CellSizeM": 0, "Sources": [{SOURCE}]"#)).is_err());
-    let misspelled = format!(r#""CellSizeM": 0.1, "Speed": 1, "Sources": [{SOURCE}]"#);
+    assert!(parse(r#""cell_size_m": 0.1"#).is_err());
+    assert!(parse(&format!(r#""cell_size_m": 0, "sources": [{SOURCE}]"#)).is_err());
+    let misspelled = format!(r#""cell_size_m": 0.1, "speed": 1, "sources": [{SOURCE}]"#);
     assert!(parse(&misspelled).is_err());
-    let drain = SOURCE.replace(r#"PerSec": 1"#, r#"PerSec": -1"#);
-    assert!(parse(&format!(r#""CellSizeM": 0.1, "Sources": [{drain}]"#)).is_err());
+    let drain = SOURCE.replace(r#"_per_sec": 1"#, r#"_per_sec": -1"#);
+    assert!(parse(&format!(r#""cell_size_m": 0.1, "sources": [{drain}]"#)).is_err());
 }
 
 #[test]

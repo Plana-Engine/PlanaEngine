@@ -60,10 +60,10 @@ fn what_changes_in_the_game_is_shared_and_scenery_is_not() {
 #[test]
 fn sharing_a_part_of_a_spawned_prefab_shares_what_was_spawned_above_it() {
     let prefab = parse(
-        r#"{"SchemaVersion": 5, "Entities": [
-        {"Uuid": "11111111-1111-4111-8111-111111111111", "Name": "Cart", "Components": {"Transform": {}}},
-        {"Uuid": "22222222-2222-4222-8222-222222222222", "Name": "Axle", "Components": {
-            "Transform": {}, "ChildOf": {"Parent": "11111111-1111-4111-8111-111111111111"}}}]}"#,
+        r#"{"schema_version": 5, "entities": [
+        {"uuid": "11111111-1111-4111-8111-111111111111", "name": "Cart", "components": {"Transform": {}}},
+        {"uuid": "22222222-2222-4222-8222-222222222222", "name": "Axle", "components": {
+            "Transform": {}, "ChildOf": {"parent": "11111111-1111-4111-8111-111111111111"}}}]}"#,
     );
     let mut content = Content::new(&[("cart", &prefab)]);
     let world = &mut content.world;
@@ -103,7 +103,7 @@ fn a_despawned_entity_leaves_its_last_values_while_they_are_kept() {
     let points = last
         .values
         .iter()
-        .find(|value| value.field.key == "Points")
+        .find(|value| value.field.key == "points")
         .unwrap();
     let mut reader = BitReader::new(points.bits.bytes());
     let mut read = Health::default();
@@ -112,7 +112,7 @@ fn a_despawned_entity_leaves_its_last_values_while_they_are_kept() {
     assert!(
         last.values
             .iter()
-            .all(|value| value.field.key != "RecoveryPerSec")
+            .all(|value| value.field.key != "recovery_per_sec")
     );
 }
 
@@ -145,9 +145,9 @@ fn a_machine_that_joined_leaves_shared_entities_to_the_host() {
 fn a_machine_that_joined_gets_shared_prefabs_only_from_the_host() {
     let entity = |health: &str| {
         parse(&format!(
-            r#"{{"SchemaVersion": 5, "Entities": [
-            {{"Uuid": "11111111-1111-4111-8111-111111111111", "Name": "Made",
-              "Components": {{"Transform": {{}}{health}}}}}]}}"#
+            r#"{{"schema_version": 5, "entities": [
+            {{"uuid": "11111111-1111-4111-8111-111111111111", "name": "Made",
+              "components": {{"Transform": {{}}{health}}}}}]}}"#
         ))
     };
     let mut content = Content::new(&[

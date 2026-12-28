@@ -17,7 +17,7 @@ impl Texts {
     }
     fn over(mut test: TestUi, strings: &str) -> Self {
         let root = test.spawn(
-            r#"{"Node": {"Width": "100%", "Height": "100%", "FlexDirection": "Column", "AlignItems": "FlexStart"}}"#,
+            r#"{"Node": {"width": "100%", "height": "100%", "flex_direction": "Column", "align_items": "FlexStart"}}"#,
         );
         test.set_strings(strings);
         Self { test, root }
@@ -29,12 +29,12 @@ impl Texts {
         self.test.spawn_in(
             self.root,
             &format!(
-                r#"{{"Node": {node}, "Text": {{"Key": "{key}", "Style": "body"}}, "TextLayout": {layout}}}"#
+                r#"{{"Node": {node}, "Text": {{"key": "{key}", "style": "body"}}, "TextLayout": {layout}}}"#
             ),
         )
     }
     fn add_wide(&mut self, key: &str, width_pixels: f32, layout: &str) -> EntityId {
-        self.add_with(key, &format!(r#"{{"Width": "{width_pixels}px"}}"#), layout)
+        self.add_with(key, &format!(r#"{{"width": "{width_pixels}px"}}"#), layout)
     }
     /// Lays the texts out and returns this one.
     fn shown(&mut self, text: EntityId) -> TextRuntime {
@@ -57,7 +57,7 @@ fn a_text_fills_the_string_of_its_key_with_its_arguments() {
     let mut texts =
         Texts::new(r#"{"hud.ammo": "탄약 {ammo} / {max}", "hud.unknown": "{missing} 남음"}"#);
     let ammo = texts.add("hud.ammo");
-    let args = r#"{"Text": {"Args": {"ammo": 12, "max": 30}}}"#;
+    let args = r#"{"Text": {"args": {"ammo": 12, "max": 30}}}"#;
     texts.test.set(ammo, args);
     let unknown = texts.add("hud.unknown");
     let missing = texts.add("hud.not_in_table");
@@ -66,7 +66,7 @@ fn a_text_fills_the_string_of_its_key_with_its_arguments() {
     assert_eq!(texts.test.text(unknown).string, "{missing} 남음");
     assert_eq!(texts.test.text(missing).string, "hud.not_in_table");
 
-    let args = r#"{"Text": {"Args": {"ammo": 11, "max": 30}}}"#;
+    let args = r#"{"Text": {"args": {"ammo": 11, "max": 30}}}"#;
     texts.test.set(ammo, args);
     assert_eq!(texts.shown(ammo).string, "탄약 11 / 30");
 }
@@ -102,7 +102,7 @@ fn a_node_is_as_large_as_its_text_and_a_narrower_one_wraps_it() {
 #[test]
 fn an_absolute_text_with_a_max_width_is_as_tall_as_its_lines() {
     let mut texts = Texts::new(LONG);
-    let node = r#"{"PositionType": "Absolute", "MaxWidth": "256px", "Padding.Left": "8px", "Padding.Right": "8px"}"#;
+    let node = r#"{"position_type": "Absolute", "max_width": "256px", "padding.left": "8px", "padding.right": "8px"}"#;
     let tip = texts.add_with("long", node, "{}");
     let wrapped = texts.shown(tip);
     assert!(wrapped.line_count >= 3);
@@ -117,8 +117,8 @@ fn lines_break_at_spaces_or_letters_or_only_where_the_string_does() {
         r#"{"words": "alpha beta", "hangul": "가나다라마바사아자차카타", "lines": "첫 줄\n\n셋째 줄"}"#,
     );
     let by_word = texts.add_wide("words", 130.0, "{}");
-    let by_letter = texts.add_wide("words", 130.0, r#"{"LineBreak": "AnyCharacter"}"#);
-    let unbroken = texts.add_wide("words", 40.0, r#"{"LineBreak": "NoWrap"}"#);
+    let by_letter = texts.add_wide("words", 130.0, r#"{"line_break": "AnyCharacter"}"#);
+    let unbroken = texts.add_wide("words", 40.0, r#"{"line_break": "NoWrap"}"#);
     let hangul = texts.add_wide("hangul", 130.0, "{}");
     let lines = texts.add("lines");
     texts.test.update();
@@ -152,8 +152,8 @@ fn hangul_words_stay_whole_and_only_one_wider_than_the_line_is_cut() {
 fn lines_align_left_center_and_right() {
     let mut texts = Texts::new(r#"{"score": "점수 1,234"}"#);
     let left = texts.add_wide("score", 600.0, "{}");
-    let center = texts.add_wide("score", 600.0, r#"{"Justify": "Center"}"#);
-    let right = texts.add_wide("score", 600.0, r#"{"Justify": "Right"}"#);
+    let center = texts.add_wide("score", 600.0, r#"{"justify": "Center"}"#);
+    let right = texts.add_wide("score", 600.0, r#"{"justify": "Right"}"#);
     let left = texts.shown(left);
     let center = texts.shown(center);
     let right = texts.shown(right);
@@ -168,12 +168,12 @@ fn lines_align_left_center_and_right() {
 #[test]
 fn a_text_scales_with_its_size_and_the_display() {
     let test = TestUi::with_styles(
-        r#"{"Palette": {"ink": [1, 1, 1, 1]}, "TextStyles": {"big": {"SizePixels": 64, "Color": "ink"}}}"#,
+        r#"{"palette": {"ink": [1, 1, 1, 1]}, "text_styles": {"big": {"size_pixels": 64, "color": "ink"}}}"#,
     );
     let mut texts = Texts::over(test, r#"{"label": "체력"}"#);
     let label = texts.add("label");
     let width = texts.shown(label).size_pixels.x;
-    texts.test.set(label, r#"{"Text": {"Style": "big"}}"#);
+    texts.test.set(label, r#"{"Text": {"style": "big"}}"#);
     assert_near(texts.shown(label).size_pixels.x, width * 2.0);
 
     texts.test.update_at(960, 540);
@@ -185,15 +185,15 @@ fn a_text_scales_with_its_size_and_the_display() {
 #[test]
 fn letters_that_a_font_lacks_come_from_the_default_font() {
     let test = TestUi::with_styles(
-        r#"{"Palette": {"ink": [1, 1, 1, 1]},
-            "TextStyles": {"missing": {"SizePixels": 32, "Color": "ink", "Font": "engine://fonts/missing/Missing.otf"}}}"#,
+        r#"{"palette": {"ink": [1, 1, 1, 1]},
+            "text_styles": {"missing": {"size_pixels": 32, "color": "ink", "font": "engine://fonts/missing/Missing.otf"}}}"#,
     );
     let mut texts = Texts::over(test, r#"{"label": "Missing 폰트 42"}"#);
     let label = texts.add("label");
-    texts.test.set(label, r#"{"Text": {"Style": "missing"}}"#);
+    texts.test.set(label, r#"{"Text": {"style": "missing"}}"#);
     let shown = texts.shown(label);
     assert_eq!((shown.line_count, shown.glyphs.len()), (1, 11));
-    assert_eq!(texts.test.ui.inspect()["Fonts"].as_u64(), Some(2));
+    assert_eq!(texts.test.ui.inspect()["fonts"].as_u64(), Some(2));
 }
 
 #[test]
@@ -213,7 +213,7 @@ fn a_full_glyph_atlas_is_emptied_and_every_text_placed_again() {
             .test
             .set_strings(&format!(r#"{{"text": "{string}"}}"#));
         assert_eq!(texts.shown(label).glyphs.len(), 6);
-        let count = texts.test.ui.inspect()["AtlasGlyphs"].as_u64().unwrap();
+        let count = texts.test.ui.inspect()["atlas_glyphs"].as_u64().unwrap();
         was_emptied |= count < last_count;
         last_count = count;
         for glyph in &texts.test.text(label).glyphs {
@@ -285,7 +285,7 @@ fn a_text_shown_in_part_keeps_the_place_of_its_letters() {
     let mut texts = Texts::new(r#"{"line": "가나다라"}"#);
     let label = texts.add("line");
     let mut draw = |ratio: f32| -> Vec<UiVertex> {
-        let layout = format!(r#"{{"TextLayout": {{"VisibleRatio": {ratio}}}}}"#);
+        let layout = format!(r#"{{"TextLayout": {{"visible_ratio": {ratio}}}}}"#);
         texts.test.set(label, &layout);
         texts.test.update();
         texts.test.ui.draw_list().vertices.clone()
@@ -301,14 +301,14 @@ fn a_text_shown_in_part_keeps_the_place_of_its_letters() {
 #[test]
 fn large_text_takes_a_finer_glyph_and_is_as_wide_for_its_size() {
     let mut texts = Texts::new(r#"{"label": "가"}"#);
-    let styles = r#"{"Palette": {"ink": [1, 1, 1, 1]}, "TextStyles": {
-        "body": {"SizePixels": 32, "Color": "ink"}, "poster": {"SizePixels": 320, "Color": "ink"}}}"#;
+    let styles = r#"{"palette": {"ink": [1, 1, 1, 1]}, "text_styles": {
+        "body": {"size_pixels": 32, "color": "ink"}, "poster": {"size_pixels": 320, "color": "ink"}}}"#;
     let (styles, problems) = UiStyles::read(&[json(styles)], &UiStyles::default());
     assert_eq!(problems, []);
     texts.test.world().set_resource(styles);
     let small = texts.add("label");
     let large = texts.add("label");
-    texts.test.set(large, r#"{"Text": {"Style": "poster"}}"#);
+    texts.test.set(large, r#"{"Text": {"style": "poster"}}"#);
     let small = texts.shown(small).glyphs[0];
     let large = texts.shown(large).glyphs[0];
     assert!(large.uv_max.x - large.uv_min.x > (small.uv_max.x - small.uv_min.x) * 2.0);
@@ -321,7 +321,7 @@ fn large_text_takes_a_finer_glyph_and_is_as_wide_for_its_size() {
 fn a_text_lays_out_no_children_and_is_drawn_over_its_background() {
     let mut texts = Texts::new(r#"{"label": "확인"}"#);
     let label = texts.add("label");
-    let panel = r#"{"Node": {}, "Panel": {"Style": "panel"}}"#;
+    let panel = r#"{"Node": {}, "Panel": {"style": "panel"}}"#;
     texts.test.set(label, panel);
     texts.test.spawn_in(label, panel);
     texts.test.update();

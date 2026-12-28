@@ -73,23 +73,23 @@ fn stage_clip(duration_sec: f32) -> AnimationClip {
         (CUT_SEC, &after_cut),
         (4.0, &after_cut),
     ];
-    add_channel(&mut clip, TargetProperty::CameraOrbit, "camera", &keys);
+    add_channel(&mut clip, TargetProperty::CameraOrbit, "Camera", &keys);
     let field = TargetProperty::EntityField;
     let color: [(f32, &[f32]); 2] = [(0.0, &[1.0, 0.0, 0.0]), (4.0, &[0.0, 0.0, 1.0])];
-    add_channel(&mut clip, field, "DirectionalLight.Color", &color);
+    add_channel(&mut clip, field, "DirectionalLight.color", &color);
     let down = rotation_facing(Vec3::NEG_Y);
     let down = [down.w, down.x, down.y, down.z];
     let rotation: [(f32, &[f32]); 2] = [(0.0, &down), (4.0, &down)];
-    add_channel(&mut clip, field, "Transform.Rotation", &rotation);
+    add_channel(&mut clip, field, "Transform.rotation", &rotation);
     clip
 }
 
 /// The camera and the sun of the clip, plus `extra` tracks with a comma in front.
 fn stage_sequence(extra: &str) -> String {
     format!(
-        r#"{{"SchemaVersion": 1, "Tracks": [
-            {{"Name": "Camera", "Type": "Camera", "Clip": "{CLIP}"}},
-            {{"Name": "Sun", "Type": "Light", "Clip": "{CLIP}"}}{extra}]}}"#
+        r#"{{"schema_version": 1, "tracks": [
+            {{"name": "Camera", "type": "Camera", "clip": "{CLIP}"}},
+            {{"name": "Sun", "type": "Light", "clip": "{CLIP}"}}{extra}]}}"#
     )
 }
 
@@ -326,17 +326,17 @@ const MUSIC_SEC: f32 = 6.0;
 /// The stage with music that is longer than its clip.
 fn stage_with_music(offset_sec: f32) -> Stage {
     let music = format!(
-        r#", {{"Type": "Audio", "Sound": "game://sounds/music.wav", "OffsetSec": {offset_sec}}}"#
+        r#", {{"type": "Audio", "sound": "game://sounds/music.wav", "offset_sec": {offset_sec}}}"#
     );
     let stage = Stage::with(&stage_sequence(&music), true, 4.0);
     write_tone(&stage, "game/sounds/music.wav", MUSIC_SEC);
     stage
 }
 fn cursor(stage: &Stage) -> f32 {
-    number(&only_stream(stage), "CursorFrames")
+    number(&only_stream(stage), "cursor_frames")
 }
 fn hears_music(stage: &Stage) -> bool {
-    is_on(&only_stream(stage), "Playing")
+    is_on(&only_stream(stage), "playing")
 }
 
 #[test]
@@ -411,7 +411,7 @@ fn music_ends_with_the_player_and_one_that_does_not_load_is_not_ready() {
     stage.frames(1);
     assert_eq!(streams(&stage), []);
 
-    let missing = r#", {"Type": "Audio", "Sound": "game://sounds/missing.wav"}"#;
+    let missing = r#", {"type": "Audio", "sound": "game://sounds/missing.wav"}"#;
     let mut stage = Stage::with(&stage_sequence(missing), true, 4.0);
     stage.frames(5);
     assert!(stage.run().playing && !stage.run().audio_ready);
@@ -420,10 +420,10 @@ fn music_ends_with_the_player_and_one_that_does_not_load_is_not_ready() {
 
 #[test]
 fn a_sequence_whose_clip_does_not_load_still_ends_and_gives_the_input_back() {
-    let sequence = r#"{"SchemaVersion": 1, "LockPlayerInput": true, "Tracks": [
-        {"Name": "Camera", "Type": "Camera", "Keys": [
-            {"TimeSec": 0.0, "Position": [0, 2, 6]}, {"TimeSec": 0.5, "Position": [0, 2, 4]}]},
-        {"Name": "Actor", "Type": "Animation", "Clip": "engine://test_sequence/missing_clip"}]}"#;
+    let sequence = r#"{"schema_version": 1, "lock_player_input": true, "tracks": [
+        {"name": "Camera", "type": "Camera", "keys": [
+            {"time_sec": 0.0, "position": [0, 2, 6]}, {"time_sec": 0.5, "position": [0, 2, 4]}]},
+        {"name": "Actor", "type": "Animation", "clip": "engine://test_sequence/missing_clip"}]}"#;
     let mut stage = Stage::with(sequence, false, 4.0);
     stage.frames(1);
     stage.send(Some(0.0), false);
@@ -440,7 +440,7 @@ fn a_sequence_whose_clip_does_not_load_still_ends_and_gives_the_input_back() {
 #[test]
 fn a_track_animates_an_actor_even_in_a_pause() {
     const FOLDER: &str = "engine://test_sequence/";
-    let extra = format!(r#", {{"Name": "Dancer", "Type": "Animation", "Clip": "{FOLDER}dance"}}"#);
+    let extra = format!(r#", {{"name": "Dancer", "type": "Animation", "clip": "{FOLDER}dance"}}"#);
     let mut stage = Stage::with(&stage_sequence(&extra), true, 4.0);
     let hips = Joint {
         name: "hips".to_owned(),
@@ -513,9 +513,9 @@ fn a_track_animates_an_actor_even_in_a_pause() {
 
 #[test]
 fn a_shot_is_placed_from_where_the_player_stands() {
-    let sequence = r#"{"SchemaVersion": 1, "Tracks": [{"Name": "Camera", "Type": "Camera", "Keys": [
-        {"TimeSec": 0.0, "Position": [1, 2, 6], "Rotation": [-10, 0, 0]},
-        {"TimeSec": 5.0, "Position": [1, 2, 6], "Rotation": [-10, 0, 0]}]}]}"#;
+    let sequence = r#"{"schema_version": 1, "tracks": [{"name": "Camera", "type": "Camera", "keys": [
+        {"time_sec": 0.0, "position": [1, 2, 6], "rotation": [-10, 0, 0]},
+        {"time_sec": 5.0, "position": [1, 2, 6], "rotation": [-10, 0, 0]}]}]}"#;
     let mut stage = Stage::with(sequence, false, 4.0);
     let player = stage.player;
     let mut anchor = stage.world.get_mut::<Transform>(player).unwrap();
@@ -541,12 +541,12 @@ fn a_shot_is_placed_from_where_the_player_stands() {
 
 #[test]
 fn a_cutscene_takes_view_and_input_and_gives_both_back() {
-    let sequence = r#"{"SchemaVersion": 1, "LockPlayerInput": true, "Tracks": [
-        {"Name": "Shot", "Type": "Camera", "Keys": [
-            {"TimeSec": 0.0, "Position": [0, 2, 6], "Rotation": [-10, 0, 0], "FovYDeg": 40},
-            {"TimeSec": 0.5, "Position": [0, 2, 4], "Rotation": [-10, 0, 0], "FovYDeg": 50},
-            {"TimeSec": 0.5, "Position": [4, 2, 0], "Rotation": [0, 90, 0], "FovYDeg": 50},
-            {"TimeSec": 1.0, "Position": [4, 2, 0], "Rotation": [0, 90, 0]}]}]}"#;
+    let sequence = r#"{"schema_version": 1, "lock_player_input": true, "tracks": [
+        {"name": "Shot", "type": "Camera", "keys": [
+            {"time_sec": 0.0, "position": [0, 2, 6], "rotation": [-10, 0, 0], "fov_y_deg": 40},
+            {"time_sec": 0.5, "position": [0, 2, 4], "rotation": [-10, 0, 0], "fov_y_deg": 50},
+            {"time_sec": 0.5, "position": [4, 2, 0], "rotation": [0, 90, 0], "fov_y_deg": 50},
+            {"time_sec": 1.0, "position": [4, 2, 0], "rotation": [0, 90, 0]}]}]}"#;
     let mut stage = Stage::with(sequence, false, 4.0);
     let shot = stage.world.spawn("CutsceneCamera");
     stage.world.insert(shot, Transform::default());
@@ -594,8 +594,8 @@ fn a_cutscene_takes_view_and_input_and_gives_both_back() {
     assert_eq!(stage.move_of_player_1(), 1.0);
 }
 
-const SHOT: &str = r#"{"SchemaVersion": 1, "Tracks": [{"Name": "Shot", "Type": "Camera", "Keys": [
-    {"TimeSec": 0.0, "Position": [0, 2, 6]}, {"TimeSec": 1.0, "Position": [0, 2, 4]}]}]}"#;
+const SHOT: &str = r#"{"schema_version": 1, "tracks": [{"name": "Shot", "type": "Camera", "keys": [
+    {"time_sec": 0.0, "position": [0, 2, 6]}, {"time_sec": 1.0, "position": [0, 2, 4]}]}]}"#;
 
 fn named(play: &Play, name: &str) -> EntityId {
     play.world.find_by_name(name).unwrap()
@@ -615,22 +615,22 @@ fn play_with_cutscene(play_on_start: bool) -> Play {
     write_text(&play, "game://sequences/shot.sequence.json", SHOT);
     let mut scene = play.files().read_json(ARENA).unwrap();
     let entity = |name: &str, components: Json| {
-        json_object! { "Name": name, "Components": components }
+        json_object! { "name": name, "components": components }
     };
-    let camera = json_object! { "IsActive": false, "Order": 10 };
+    let camera = json_object! { "is_active": false, "order": 10 };
     let camera = json_object! {
         "Transform": Json::object(), "Camera": camera, "Projection": Json::object(),
     };
     let player = json_object! {
-        "Sequence": "game://sequences/shot.sequence.json",
-        "Bindings": json_object! { "Shot": "ShotCamera" },
-        "PlayOnStart": play_on_start,
+        "sequence": "game://sequences/shot.sequence.json",
+        "bindings": json_object! { "Shot": "ShotCamera" },
+        "play_on_start": play_on_start,
     };
     let player = json_object! { "Transform": Json::object(), "SequencePlayer": player };
-    let mut entities = scene["Entities"].elements().to_vec();
+    let mut entities = scene["entities"].elements().to_vec();
     entities.push(entity("ShotCamera", camera));
     entities.push(entity("Cutscene", player));
-    scene.set("Entities", Json::from(entities));
+    scene.set("entities", Json::from(entities));
     write_text(
         &play,
         "game://scenes/cutscene.scene.json",
@@ -707,9 +707,9 @@ fn a_sequence_file_written_after_it_was_asked_for_plays() {
     play.world.insert(player, Transform::default());
     play.world.insert(player, sequence);
     play.frames(3);
-    let camera_only = r#"{"SchemaVersion": 1, "Tracks": [
-        {"Name": "Camera", "Type": "Camera", "Keys": [
-            {"TimeSec": 0, "Position": [0, 1, 0]}, {"TimeSec": 5, "Position": [0, 2, 0]}]}]}"#;
+    let camera_only = r#"{"schema_version": 1, "tracks": [
+        {"name": "Camera", "type": "Camera", "keys": [
+            {"time_sec": 0, "position": [0, 1, 0]}, {"time_sec": 5, "position": [0, 2, 0]}]}]}"#;
     write_text(&play, LATE, camera_only);
     play.frames(30);
     assert!(cutscene(&play).started);
@@ -718,7 +718,7 @@ fn a_sequence_file_written_after_it_was_asked_for_plays() {
 #[test]
 fn a_rewind_into_a_cutscene_shows_what_it_showed_at_first() {
     let mut play = play_with_cutscene(false);
-    let long_shot = SHOT.replace("\"TimeSec\": 1.0", "\"TimeSec\": 10.0");
+    let long_shot = SHOT.replace("\"time_sec\": 1.0", "\"time_sec\": 10.0");
     write_text(&play, "game://sequences/shot.sequence.json", &long_shot);
     play.load_scene("game://scenes/cutscene.scene.json")
         .unwrap();

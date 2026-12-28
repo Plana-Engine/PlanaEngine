@@ -12,7 +12,7 @@ use plana_core::reader::JsonObjectReader;
 use plana_core::uuid::{NIL_TEXT, Uuid};
 
 fn entries_of(document: &mut Json) -> &mut [Json] {
-    match document.get_mut("Entities") {
+    match document.get_mut("entities") {
         Some(Json::Array(entries)) => entries,
         _ => &mut [],
     }
@@ -22,7 +22,7 @@ fn count_names(entries: &[Json]) -> BTreeMap<String, usize> {
     let mut counts = BTreeMap::new();
     for name in entries
         .iter()
-        .map(|entry| entry.str_or("Name", ""))
+        .map(|entry| entry.str_or("name", ""))
         .filter(|name| !name.is_empty())
     {
         *counts.entry(name.to_owned()).or_insert(0) += 1;
@@ -35,7 +35,7 @@ fn uuid_from_name(prefix: &str, name: &str) -> String {
     Uuid::from_name(&format!("{prefix}{name}")).to_string()
 }
 
-const REQUIRED_GAME_MODULE: &str = "RequiredGameModule";
+const REQUIRED_GAME_MODULE: &str = "required_game_module";
 
 /// Of the file of a scene or a prefab.
 pub(crate) fn required_game_module_of(file: &Json) -> Option<&str> {
@@ -50,7 +50,7 @@ pub(crate) fn read_required_game_module(file: &JsonObjectReader) -> Result<Optio
 
 pub fn drop_default_fields(source: &World, document: &mut Json) {
     for entry in entries_of(document) {
-        let Some(Json::Object(components)) = entry.get_mut("Components") else {
+        let Some(Json::Object(components)) = entry.get_mut("components") else {
             continue;
         };
         let is_instance = components.contains_key("Prefab");
@@ -77,20 +77,20 @@ pub fn to_file_form(source: &World, document: &mut Json, name_prefix: &str) {
     let mut name_of = BTreeMap::new();
     for entry in &mut *entries {
         let (name, uuid) = (
-            entry.str_or("Name", "").to_owned(),
-            entry.str_or("Uuid", "").to_owned(),
+            entry.str_or("name", "").to_owned(),
+            entry.str_or("uuid", "").to_owned(),
         );
         if counts.get(&name) != Some(&1) || uuid.is_empty() || Uuid::is_written_as(&name) {
             continue;
         }
         if uuid == uuid_from_name(name_prefix, &name) {
-            entry.remove("Uuid");
+            entry.remove("uuid");
         }
         name_of.insert(uuid, name);
     }
     for components in entries
         .iter_mut()
-        .filter_map(|entry| entry.get_mut("Components"))
+        .filter_map(|entry| entry.get_mut("components"))
     {
         change_links(source, components, |_, _, text| name_of.get(text).cloned());
     }
@@ -102,20 +102,20 @@ pub fn resolve_file_names(source: &World, document: &mut Json, name_prefix: &str
     let counts = count_names(entries);
     let mut uuid_of = BTreeMap::new();
     for entry in entries.iter_mut().filter(|entry| entry.is_object()) {
-        let name = entry.str_or("Name", "").to_owned();
+        let name = entry.str_or("name", "").to_owned();
         if counts.get(&name) != Some(&1) {
             continue;
         }
-        if !entry.contains("Uuid") {
-            entry.set("Uuid", uuid_from_name(name_prefix, &name));
+        if !entry.contains("uuid") {
+            entry.set("uuid", uuid_from_name(name_prefix, &name));
         }
-        if let Some(uuid) = entry["Uuid"].as_str() {
+        if let Some(uuid) = entry["uuid"].as_str() {
             uuid_of.insert(name, uuid.to_owned());
         }
     }
     for entry in entries {
-        let entry_name = entry.str_or("Name", "").to_owned();
-        let Some(components) = entry.get_mut("Components") else {
+        let entry_name = entry.str_or("name", "").to_owned();
+        let Some(components) = entry.get_mut("components") else {
             continue;
         };
         let mut problem = None;

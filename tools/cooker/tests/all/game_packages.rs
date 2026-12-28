@@ -30,16 +30,16 @@ fn write_all(folder: &ContentFolder, files: &[(&str, &str)]) {
 /// asset names other assets like the metadata of a real cooked file.
 fn write_cooked_assets(folder: &ContentFolder, content: &str, assets: &[(&str, &str)]) {
     let mut manifest = json_object! {
-        "SchemaVersion": MANIFEST_SCHEMA_VERSION, "Assets": Json::object(), "Models": Json::object(),
+        "schema_version": MANIFEST_SCHEMA_VERSION, "assets": Json::object(), "models": Json::object(),
     };
     for (index, (key, cooked_text)) in assets.iter().enumerate() {
         let cooked_path = format!("cooked/asset{index}.passet");
         folder.write(&format!("{content}/{cooked_path}"), cooked_text);
-        let entry = json_object! {"CookedPath": cooked_path, "Kind": "Mesh"};
-        manifest["Assets"].set(key, entry);
+        let entry = json_object! {"cooked_path": cooked_path, "kind": "Mesh"};
+        manifest["assets"].set(key, entry);
         if let Some(model) = key.strip_suffix("/mesh_0") {
-            let nodes = vec![json_object! {"Mesh": *key}];
-            manifest["Models"].set(model, json_object! {"Nodes": nodes});
+            let nodes = vec![json_object! {"mesh": *key}];
+            manifest["models"].set(model, json_object! {"nodes": nodes});
         }
     }
     let manifest_path = format!("{content}/cooked/asset_manifest.json");
@@ -60,7 +60,7 @@ fn shipping_build() -> ContentFolder {
             ("bin/licenses/glm.txt", "glm license\r\n"),
             (
                 "engine/content/scenes/menu.scene.json",
-                r#"{"Prefab": "engine://prefabs/door.prefab.json"}"#,
+                r#"{"prefab": "engine://prefabs/door.prefab.json"}"#,
             ),
             (
                 "engine/content/models/kit/LICENSE.txt",
@@ -79,7 +79,7 @@ fn shipping_build() -> ContentFolder {
                 "not redistributable",
             ),
             ("engine/content/editor/ui/shell.ui.json", "{}"),
-            ("games/demo/plana_project.json", r#"{"Name": "demo"}"#),
+            ("games/demo/plana_project.json", r#"{"name": "demo"}"#),
             (LEVEL, "{}"),
             ("games/demo/content/local/scenes/test.scene.json", "{}"),
             (DEMO_CODE, "fn demo() {}"),
@@ -209,7 +209,7 @@ fn a_game_whose_content_names_files_the_package_lacks_is_refused() {
         "engine://editor/prefabs/prefab_thumbnail/sun_and_sky.prefab.json",
     ] {
         let folder = shipping_build();
-        folder.write(LEVEL, format!(r#"{{"Prefab": "{prefab}"}}"#));
+        folder.write(LEVEL, format!(r#"{{"prefab": "{prefab}"}}"#));
         let error = assert_fails(package(&folder), "game://scenes/level.scene.json");
         assert_eq!(error.code, ErrorCode::Refused);
         assert_eq!(run_package(&folder, "package"), 1);
@@ -263,25 +263,25 @@ fn a_package_holds_the_cooked_engine_assets_that_the_game_names_and_what_those_n
     let pak = fs::read(folder.path("package/Data/demo.pak")).unwrap();
     let manifest = &pak[entry.offset_bytes as usize..][..entry.size_bytes as usize];
     let manifest = Json::parse(manifest).unwrap();
-    assert!(manifest["Assets"].members().keys().eq([BUTTON_ICON]));
+    assert!(manifest["assets"].members().keys().eq([BUTTON_ICON]));
 
     // A placed model, its materials, textures and skeleton, but none of its clips.
-    folder.write(LEVEL, r#"{"Model": "engine://models/hero"}"#);
+    folder.write(LEVEL, r#"{"model": "engine://models/hero"}"#);
     let hero = assets[..5].iter().map(|(key, _)| *key);
     assert_eq!(packed_assets(&folder, &assets), hero.collect::<Vec<_>>());
 
     // An engine file that names a clip.
     folder.write(
         "engine/content/graphs/walk.animgraph.json",
-        r#"{"Clip": "engine://models/hero/anim_Walk"}"#,
+        r#"{"clip": "engine://models/hero/anim_Walk"}"#,
     );
-    folder.write(LEVEL, r#"{"Graph": "engine://graphs/walk.animgraph.json"}"#);
+    folder.write(LEVEL, r#"{"graph": "engine://graphs/walk.animgraph.json"}"#);
     assert_eq!(packed_assets(&folder, &assets), [BUTTON_ICON, HERO_WALK]);
 
     folder.write(LEVEL, "{}");
     folder.write(
         "engine/content/prefabs/day/dawn_sky.prefab.json",
-        r#"{"Sky": "engine://skies/dawn"}"#,
+        r#"{"sky": "engine://skies/dawn"}"#,
     );
     for (code, expected) in [
         (
@@ -339,10 +339,10 @@ fn a_package_leaves_out_the_engine_files_that_need_an_asset_the_game_does_not_us
     write_cooked_assets(&folder, "bin/content", &[(HERO_MESH, ""), (DAWN, "")]);
     for (name, text) in [
         ("plain", "{}"),
-        ("hero", r#"{"Model": "engine://models/hero"}"#),
-        ("sky", r#"{"Sky": "engine://skies/dawn"}"#),
-        ("day", r#"{"Prefab": "engine://prefabs/sky.prefab.json"}"#),
-        ("typo", r#"{"Sky": "engine://skies/dwan"}"#),
+        ("hero", r#"{"model": "engine://models/hero"}"#),
+        ("sky", r#"{"sky": "engine://skies/dawn"}"#),
+        ("day", r#"{"prefab": "engine://prefabs/sky.prefab.json"}"#),
+        ("typo", r#"{"sky": "engine://skies/dwan"}"#),
     ] {
         folder.write(&format!("engine/content/prefabs/{name}.prefab.json"), text);
     }
@@ -356,9 +356,9 @@ fn a_package_leaves_out_the_engine_files_that_need_an_asset_the_game_does_not_us
     };
     // A name that nothing has stays, for --content-check to report.
     assert_eq!(packed_prefabs(), ["plain", "typo"]);
-    folder.write(LEVEL, r#"{"Prefab": "engine://prefabs/day.prefab.json"}"#);
+    folder.write(LEVEL, r#"{"prefab": "engine://prefabs/day.prefab.json"}"#);
     assert_eq!(packed_prefabs(), ["day", "plain", "sky", "typo"]);
-    folder.write(LEVEL, r#"{"Model": "engine://models/hero"}"#);
+    folder.write(LEVEL, r#"{"model": "engine://models/hero"}"#);
     assert_eq!(packed_prefabs(), ["hero", "plain", "typo"]);
 }
 
@@ -376,8 +376,8 @@ fn a_game_that_names_an_engine_asset_that_does_not_exist_is_not_packaged() {
                 ("engine/content/ui/not_cooked.png", ""),
                 (
                     LEVEL,
-                    r#"{"Model": "engine://models/hero", "Mesh": "engine://primitives/box",
-                        "Material": "engine://materials/grid"}"#,
+                    r#"{"model": "engine://models/hero", "mesh": "engine://primitives/box",
+                        "material": "engine://materials/grid"}"#,
                 ),
                 (
                     "games/demo/src/hero.rs",
@@ -408,12 +408,12 @@ fn a_game_that_names_an_engine_asset_that_does_not_exist_is_not_packaged() {
         ),
         (
             "content/scenes/level.scene.json",
-            r#"{"Mesh": "engine://models/hreo/mesh_0"}"#,
+            r#"{"mesh": "engine://models/hreo/mesh_0"}"#,
             "engine://models/hreo/mesh_0",
         ),
         (
             "content/scenes/level.scene.json",
-            r#"{"Image": "engine://ui/not_cooked.png"}"#,
+            r#"{"image": "engine://ui/not_cooked.png"}"#,
             "engine://ui/not_cooked.png",
         ),
     ] {
@@ -448,12 +448,12 @@ fn each_level_of_a_game_lists_the_files_that_nothing_else_uses() {
             ),
             (
                 "show/content/scenes/toon.scene.json",
-                r#"{"b": "game://models/rock/rock.glb", "Night": "game://scenes/toon/night.scene.json"}"#,
+                r#"{"b": "game://models/rock/rock.glb", "night": "game://scenes/toon/night.scene.json"}"#,
             ),
             ("show/content/scenes/toon/night.scene.json", "{}"),
             (
                 "show/content/prefabs/hero.prefab.json",
-                r#"{"Model": "game://models/hero/hero.glb"}"#,
+                r#"{"model": "game://models/hero/hero.glb"}"#,
             ),
             ("show/content/models/hero/hero.glb", ""),
             ("show/content/models/hero/LICENSE.txt", ""),
@@ -462,12 +462,12 @@ fn each_level_of_a_game_lists_the_files_that_nothing_else_uses() {
             ("show/content/ui/badge.png", ""),
             (
                 "show/content/ui/styles.json",
-                r#"{"Font": "game://fonts/title.ttf"}"#,
+                r#"{"font": "game://fonts/title.ttf"}"#,
             ),
             ("show/content/fonts/title.ttf", ""),
             (
                 "show/content/playtests/ui.playtest.json",
-                r#"{"Scene": "game://scenes/ui.scene.json"}"#,
+                r#"{"scene": "game://scenes/ui.scene.json"}"#,
             ),
             (
                 "show/src/toon_show/icons.rs",

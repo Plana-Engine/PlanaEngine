@@ -17,7 +17,7 @@ const FIFTH: &str = "018f3a10-0000-4000-8000-0000000000a5";
 fn make_groups() -> Yard {
     let root = || json_object! { "Transform": Json::object() };
     let under = |parent: &str| {
-        json_object! { "Transform": Json::object(), "ChildOf": json_object! { "Parent": parent } }
+        json_object! { "Transform": Json::object(), "ChildOf": json_object! { "parent": parent } }
     };
     Yard::with_scene(&scene(vec![
         entity(FIRST, "group_a", root()),
@@ -115,8 +115,8 @@ fn the_eye_hides_an_entity_and_brings_its_own_value_back() {
     yard.run(
         "entity_patch",
         json_object! {
-            "Uuid": POST,
-            "Components": json_object! { "Visibility": json_object! { "Value": "Visible" } },
+            "uuid": POST,
+            "components": json_object! { "Visibility": json_object! { "value": "Visible" } },
         },
     );
     yard.select(&[POST]);

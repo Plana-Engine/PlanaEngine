@@ -3,7 +3,7 @@ import WaterSurface;
 
 // The pool below the fall and the stream that leaves it. uv0: place in meters; uv1.x: meters from the foot of the fall.
 // Vertex color: rg flow in m/s (0.5 is still, 1 is 1 m/s), b foam. The custom texture holds the slopes of the ripples.
-// ShaderParams: x wave height, y amount of foam, z strength of the net of light on the bottom, w murkiness.
+// shader_params: x wave height, y amount of foam, z strength of the net of light on the bottom, w murkiness.
 public struct CustomSurface : ISurfaceMaterial {
     public __init() {}
 
