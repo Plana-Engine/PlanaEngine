@@ -286,6 +286,10 @@ fn a_bad_state_is_refused_with_its_key() {
         &["States.Roll.OnFinish"],
     );
     refuses(
+        r#"{"States": {"Roll": {"Clip": "engine://a/roll", "OnFinish": "Roll"}}}"#,
+        &["States.Roll.OnFinish"],
+    );
+    refuses(
         r#"{"States": {"Roll": {"Clip": "engine://a/roll", "EnterHalfLifeSec": -1}}}"#,
         &["States.Roll.EnterHalfLifeSec"],
     );
