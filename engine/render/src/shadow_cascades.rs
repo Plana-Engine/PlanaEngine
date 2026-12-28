@@ -11,7 +11,6 @@ pub struct ShadowCascades {
     /// Relative to the camera.
     pub view_projections: Vec<Mat4>,
     pub end_distances_m: [f32; MAX_SHADOW_CASCADES],
-    pub texels_m: [f32; MAX_SHADOW_CASCADES],
 }
 
 impl ShadowCascades {
@@ -35,13 +34,10 @@ impl ShadowCascades {
 
         let light = LightSpace::new(to_sun, camera.world_origin, far_m + 160.0);
         let mut start_m = near_m;
-        let mut texels_m = [0.0; MAX_SHADOW_CASCADES];
         let view_projections = end_distances_m[..count]
             .iter()
-            .zip(&mut texels_m)
-            .map(|(&end_m, texel_m)| {
+            .map(|&end_m| {
                 let ball = ball_around_slice(camera, start_m, end_m);
-                *texel_m = 2.0 * ball.radius_m / resolution.max(1) as f32;
                 start_m = end_m;
                 light.view_projection(camera, ball, resolution)
             })
@@ -49,7 +45,6 @@ impl ShadowCascades {
         Self {
             view_projections,
             end_distances_m,
-            texels_m,
         }
     }
 }
@@ -145,13 +140,5 @@ mod tests {
             cascades.end_distances_m[0]
         };
         assert!(first_end_m(1.0) < first_end_m(0.0) * 0.5);
-    }
-
-    #[test]
-    fn a_farther_cascade_has_larger_texels() {
-        let environment = EnvironmentSettings::default();
-        let cascades = ShadowCascades::new(&Camera::default(), Vec3::Y, &environment, 2048);
-        assert!(cascades.texels_m[0] > 0.0);
-        assert!(cascades.texels_m.is_sorted());
     }
 }

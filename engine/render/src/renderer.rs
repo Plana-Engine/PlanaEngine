@@ -27,7 +27,6 @@ use crate::passes::taa;
 use crate::passes::tone_mapping::DISPLAY_FORMAT;
 use crate::scene::RenderScene;
 use crate::settled_light::SettledLight;
-use crate::shadow_cascades::MAX_SHADOW_CASCADES;
 use crate::ui_textures::{SCENE_PICTURE, UiTextures};
 use crate::wind::BlowingWind;
 
@@ -365,7 +364,6 @@ impl Renderer {
             camera,
             previous_camera: camera.world_origin,
             picture_height: view.size.1,
-            sun_shadow_texels_m: [0.0; MAX_SHADOW_CASCADES],
             sight: Sight {
                 camera: Frustum::new(&view.view_projection),
                 to_sun: view.to_sun,

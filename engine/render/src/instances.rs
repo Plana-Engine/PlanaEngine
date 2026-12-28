@@ -33,7 +33,6 @@ use crate::scene::{
     ShadingOverride,
 };
 use crate::settings::ToonShadingParams;
-use crate::shadow_cascades::MAX_SHADOW_CASCADES;
 use crate::transparent_order::{Transparent, TransparentItem};
 
 /// Rounded down to what the caster maps can tell apart.
@@ -183,10 +182,6 @@ fn select_lod(levels: &[LodRange], allowed_error_m: f32) -> usize {
     coarser
         .take_while(|level| level.simplify_error_m <= allowed_error_m)
         .count()
-}
-
-fn triangles_of(level: &LodRange) -> [u32; 2] {
-    [level.first_index, level.index_count]
 }
 
 /// The copies that the camera is near enough to see, which come first in the group.
@@ -417,7 +412,6 @@ pub struct InstanceSource<'a> {
     pub camera: Camera,
     pub previous_camera: WorldPosition,
     pub picture_height: u32,
-    pub sun_shadow_texels_m: [f32; MAX_SHADOW_CASCADES],
     pub sight: Sight,
     pub manager: &'a AssetManager,
 }
@@ -492,7 +486,6 @@ impl Instances {
                 bounding_sphere: part.center.extend(part.radius_m).to_array(),
                 first_index: part.lods[0].first_index,
                 index_count: part.lods[0].index_count,
-                sun_shadow_triangles: [triangles_of(&part.lods[0]); MAX_SHADOW_CASCADES],
                 base_vertex: part.base_vertex as i32,
                 extra_vertex_base: part.extra_vertex_base,
                 material_index: part.material_index,
@@ -733,12 +726,6 @@ impl Filler<'_> {
             flags |= INSTANCE_FLAG_CASTER_NEEDS_FRAGMENT;
         }
 
-        // A shadow map cannot show more than its texels.
-        let sun_shadow_triangles = source.sun_shadow_texels_m.map(|texel_m| {
-            let level = select_lod(part.lods(), 0.5 * texel_m / world_scale).max(lod_level);
-            triangles_of(&part.lods[level])
-        });
-
         let sphere = bounds.sphere();
         let mut instance = GpuInstanceData {
             camera_relative_model: columns(&prepared.frame.model),
@@ -755,7 +742,6 @@ impl Filler<'_> {
             emission_scale: object.emission_scale.to_array(),
             first_index: lod.first_index,
             index_count: lod.index_count,
-            sun_shadow_triangles,
             base_vertex: part.base_vertex as i32,
             extra_vertex_base: part.extra_vertex_base,
             material_index: part.material_index,
