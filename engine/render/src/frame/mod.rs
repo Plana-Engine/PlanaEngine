@@ -121,7 +121,6 @@ impl Frame<'_> {
         if purpose != FramePurpose::Light || self.world.reflection_probes.is_capturing() {
             self.record_shadows(&content, &shared)?;
         }
-        self.lap("shadows");
         let built_ray_meshes = self.record_rays(&content, &mut shared)?;
         self.lap("rays");
         self.record_reflection_probes(&content, &shared)?;
