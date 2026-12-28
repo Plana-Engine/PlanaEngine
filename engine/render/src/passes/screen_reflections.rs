@@ -55,6 +55,8 @@ pub struct ScreenReflectionTargets {
     images: Option<Images>,
     /// The place in `accumulated` of the last frame, when it had reflections.
     newest: Option<usize>,
+    /// How many frames the newest one is made of.
+    frames: u32,
 }
 
 fn resolution_divisor(quality: ScreenReflectionQuality) -> u32 {
@@ -94,12 +96,14 @@ impl ScreenReflectionTargets {
             view_size,
             images: None,
             newest: None,
+            frames: 0,
         }
     }
 
     /// The next frame starts anew.
     pub fn forget(&mut self) {
         self.newest = None;
+        self.frames = 0;
     }
 
     pub fn newest(&self) -> Option<&wgpu::TextureView> {
@@ -126,7 +130,7 @@ fn constants_of(
     let output = output.texture.size();
     ScreenReflectionPushConstants {
         screen: view.screen_shape(),
-        has_history: 1,
+        history_frames: 1,
         step_count: step_count(settings.quality),
         noise_frame: view.temporal_frame % 64,
         max_roughness: if traces_rough_surfaces(settings.quality, through_scene) {
@@ -196,7 +200,7 @@ impl ScreenReflections {
             .is_none_or(|images| images.quality != quality)
         {
             targets.images = None;
-            targets.newest = None;
+            targets.forget();
         }
         let images = targets
             .images
@@ -218,7 +222,7 @@ impl ScreenReflections {
         let last = targets.newest.map(|index| &images.accumulated[index]);
         let current = targets.newest.map_or(0, |index| 1 - index);
         let constants = ScreenReflectionPushConstants {
-            has_history: u32::from(last.is_some()),
+            history_frames: targets.frames,
             ..constants
         };
         let reads = [
@@ -234,6 +238,7 @@ impl ScreenReflections {
         let into = [&color.view, &recent.view];
         draw_fullscreen_with(encoder, into, resolve, shared, &group, &constants);
         targets.newest = Some(current);
+        targets.frames = targets.frames.saturating_add(1);
         Ok(())
     }
 }

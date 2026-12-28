@@ -56,6 +56,8 @@ pub enum FramePurpose {
     Shown,
     /// Brings a later picture closer to its finished look.
     Settling,
+    /// The same once more, right after a frame of the same scene.
+    Repeating,
     /// Does so only for what light probes know, without drawing a picture.
     Light,
 }
@@ -115,11 +117,28 @@ fn surface_draws<'a>(
 impl Frame<'_> {
     pub fn draw(mut self, purpose: FramePurpose) -> Result<DrawnFrame> {
         let content = self.gather()?;
+        let settles_light = match purpose {
+            FramePurpose::Shown => false,
+            FramePurpose::Settling | FramePurpose::Repeating => content.has_gi(),
+            FramePurpose::Light => true,
+        };
+        if settles_light
+            && self.settled_light.frames == 0
+            && let Some(rays) = &mut self.world.rays
+        {
+            rays.probe_gi.gather_anew(self.scene);
+        }
         let mut shared = self.share(&content)?;
         self.lap("sky light");
-        // The shadow maps still hold the same scene while only the probes gather light, and rays do not read them.
-        if purpose != FramePurpose::Light || self.world.reflection_probes.is_capturing() {
-            self.record_shadows(&content, &shared)?;
+        // Further pictures of the same scene find the shadow maps as they were, and rays do not read them. The shadows
+        // around a captured reflection probe lie beside those of the view.
+        let needs_shadows = matches!(purpose, FramePurpose::Shown | FramePurpose::Settling)
+            || self.world.reflection_probes.is_capturing();
+        if needs_shadows || purpose != FramePurpose::Light {
+            self.record_culling(&content, &shared)?;
+        }
+        if needs_shadows {
+            self.record_shadows(&content, &shared);
         }
         let built_ray_meshes = self.record_rays(&content, &mut shared)?;
         self.lap("rays");
@@ -133,11 +152,6 @@ impl Frame<'_> {
         self.commands.push(self.encoder.finish());
         let commands = self.gpu.queue.submit(self.commands);
         self.timer.submitted();
-        let settles_light = match purpose {
-            FramePurpose::Shown => false,
-            FramePurpose::Settling => content.has_gi(),
-            FramePurpose::Light => true,
-        };
         if settles_light {
             let materials = self.assets.materials.revision;
             self.settled_light

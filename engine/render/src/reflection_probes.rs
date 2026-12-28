@@ -66,6 +66,8 @@ struct LightAround {
 pub struct GiAround {
     /// The probes of the volumes know nothing yet.
     pub starts_over: bool,
+    /// They hold all the light that they will get.
+    pub is_settled: bool,
     pub frames_per_update: u32,
 }
 
@@ -223,7 +225,11 @@ impl ProbeSchedule {
         self.quiet_frames += 1;
         // The light of the GI gathers over many frames, and captures follow it until it has settled.
         let step = around.gi.map_or(0, |gi| {
-            gi_settle_step(self.quiet_frames, gi.frames_per_update)
+            if gi.is_settled {
+                LAST_GI_SETTLE_STEP
+            } else {
+                gi_settle_step(self.quiet_frames, gi.frames_per_update)
+            }
         });
         if step != self.gi_settle_step {
             self.gi_settle_step = step;
@@ -277,12 +283,13 @@ impl ProbeSchedule {
     }
 }
 
+const LAST_GI_SETTLE_STEP: u32 = 5;
+
 /// Counts up while the light of the GI settles: after 8 updates of each of its probes, then after 16, 32, 64 and 128.
 fn gi_settle_step(quiet_frames: u32, frames_per_update: u32) -> u32 {
     const UPDATES_OF_FIRST_STEP: u32 = 8;
-    const LAST_STEP: u32 = 5;
     let rounds = quiet_frames / (UPDATES_OF_FIRST_STEP * frames_per_update.max(1));
-    rounds.bit_width().min(LAST_STEP)
+    rounds.bit_width().min(LAST_GI_SETTLE_STEP)
 }
 
 #[cfg(test)]

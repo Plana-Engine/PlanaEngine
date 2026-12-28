@@ -91,14 +91,26 @@ impl ProbeUpdate {
     }
 }
 
-/// Frames until about one percent of the light in the probes is from before the scene last changed.
-pub fn count_settle_frames(total_probes: u32, probes_per_frame: u32, history_weight: f32) -> u32 {
-    /// Old light also comes back from the walls: a probe gathers what surfaces reflect of the other probes' light.
-    const MID_GREY_REFLECTANCE: f32 = 0.5;
-    if total_probes == 0 || probes_per_frame == 0 {
+/// Updates in which a probe gathers nearly all light, also between white walls, where each of them brings only what one
+/// more reflection adds.
+const UPDATES_TO_SETTLE: u64 = 24;
+
+/// How much of its old light a probe keeps in an update. Until it has settled it is the mean of its updates, in which
+/// later ones count more: they already hold what the other probes have gathered.
+pub fn history_weight_of_update(updates_before: u64, settled_weight: f32) -> f32 {
+    /// Higher brings light sooner around many corners, but leaves more noise.
+    const LATE_UPDATES_COUNT: f32 = 16.0;
+    if updates_before >= UPDATES_TO_SETTLE {
+        return settled_weight;
+    }
+    let new = LATE_UPDATES_COUNT / (updates_before as f32 + LATE_UPDATES_COUNT);
+    settled_weight.min(1.0 - new)
+}
+
+/// Frames from when the probes begin to gather light anew until they have settled.
+pub fn count_settle_frames(total_probes: u32, probes_per_frame: u32) -> u32 {
+    if probes_per_frame == 0 {
         return 0;
     }
-    let kept = 1.0 - (1.0 - history_weight.clamp(0.0, 0.99)) * (1.0 - MID_GREY_REFLECTANCE);
-    let updates = (0.01_f32.ln() / kept.ln()).ceil() as u32;
-    updates * total_probes.div_ceil(probes_per_frame)
+    UPDATES_TO_SETTLE as u32 * total_probes.div_ceil(probes_per_frame)
 }

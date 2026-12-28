@@ -271,12 +271,14 @@ impl Frame<'_> {
         world
             .sea
             .prepare(gpu, scene, view, content.sea_vertices, &mut globals);
+        let has_all_light = self.settled_light.is_settled(content.needed_light_frames);
+        let gi = lit_gi(world, content).and_then(|gi| gi.around_reflection_probes(has_all_light));
         fill_toon_look(&mut globals, &scene.toon.shading, view.size.1);
         let around = AroundProbes {
             to_sun: view.to_sun,
             sky_changes: world.sky_light.changes,
             has_new_assets: self.assets.has_uploaded(),
-            gi: lit_gi(world, content).and_then(ProbeGi::around_reflection_probes),
+            gi,
         };
         let lights = &content.lights.lights_around_probe;
         world
