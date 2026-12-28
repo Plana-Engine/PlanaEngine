@@ -10,11 +10,7 @@
           "Playback": "Once"
         },
         "Transform": {
-          "Rotation": [
-            90,
-            0,
-            0
-          ]
+          "Rotation": [90, 0, 0]
         }
       }
     }

@@ -40,7 +40,8 @@ struct DrawnMarks {
 
 fn corner_around(center: WorldPosition) -> WorldPosition {
     const CELL_M: f64 = GROUND_MARK_CELL_M as f64;
-    let snap = |value: f64| ((value / CELL_M).floor() - 0.5 * f64::from(GROUND_MARK_CELLS)) * CELL_M;
+    let snap =
+        |value: f64| ((value / CELL_M).floor() - 0.5 * f64::from(GROUND_MARK_CELLS)) * CELL_M;
     WorldPosition::new(snap(center.x), center.y.floor(), snap(center.z))
 }
 

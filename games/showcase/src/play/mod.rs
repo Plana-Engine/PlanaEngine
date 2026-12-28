@@ -38,9 +38,8 @@ pub enum PlayState {
 /// The scene's camera rides on the character or follows it.
 fn spawn_players(mut spawns: PlayerSpawns, levels: Query<&PlayLevel>) {
     let own = levels.first().and_then(|level| level.character.clone());
-    let character = own.unwrap_or_else(|| {
-        PrefabPath::from_text("game://prefabs/play/character.prefab.json")
-    });
+    let character =
+        own.unwrap_or_else(|| PrefabPath::from_text("game://prefabs/play/character.prefab.json"));
     for player in spawns.joining() {
         spawns.spawn_at_start(player, &character);
     }

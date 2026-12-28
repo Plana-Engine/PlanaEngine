@@ -8,10 +8,7 @@
         {
           "Type": "Lifetime",
           "Sec": {
-            "Random": [
-              0.3,
-              0.5
-            ]
+            "Random": [0.3, 0.5]
           }
         },
         {
@@ -22,44 +19,27 @@
           "Type": "ConeVelocity",
           "HalfAngleDeg": 60,
           "SpeedMps": {
-            "Random": [
-              0.6,
-              1.6
-            ]
+            "Random": [0.6, 1.6]
           }
         },
         {
           "Type": "Size",
           "M": {
-            "Random": [
-              0.005,
-              0.014
-            ]
+            "Random": [0.005, 0.014]
           }
         },
         {
           "Type": "Rotation",
           "AngleDeg": {
-            "Random": [
-              0,
-              360
-            ]
+            "Random": [0, 360]
           },
           "SpeedDegPerSec": {
-            "Random": [
-              -120,
-              120
-            ]
+            "Random": [-120, 120]
           }
         },
         {
           "Type": "Color",
-          "Color": [
-            0.075,
-            0.055,
-            0.038,
-            1
-          ]
+          "Color": [0.075, 0.055, 0.038, 1]
         }
       ],
       "Render": {
@@ -73,11 +53,7 @@
       "Update": [
         {
           "Type": "Acceleration",
-          "Mps2": [
-            0,
-            -9.81,
-            0
-          ]
+          "Mps2": [0, -9.81, 0]
         },
         {
           "Type": "DepthCollision",
@@ -95,10 +71,7 @@
         {
           "Type": "Lifetime",
           "Sec": {
-            "Random": [
-              0.25,
-              0.5
-            ]
+            "Random": [0.25, 0.5]
           }
         },
         {
@@ -109,29 +82,18 @@
           "Type": "ConeVelocity",
           "HalfAngleDeg": 65,
           "SpeedMps": {
-            "Random": [
-              0.7,
-              2.0
-            ]
+            "Random": [0.7, 2.0]
           }
         },
         {
           "Type": "Size",
           "M": {
-            "Random": [
-              0.002,
-              0.006
-            ]
+            "Random": [0.002, 0.006]
           }
         },
         {
           "Type": "Color",
-          "Color": [
-            0.11,
-            0.085,
-            0.06,
-            0.85
-          ]
+          "Color": [0.11, 0.085, 0.06, 0.85]
         }
       ],
       "Render": {
@@ -145,11 +107,7 @@
       "Update": [
         {
           "Type": "Acceleration",
-          "Mps2": [
-            0,
-            -9.81,
-            0
-          ]
+          "Mps2": [0, -9.81, 0]
         },
         {
           "Type": "Drag",

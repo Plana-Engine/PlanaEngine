@@ -763,7 +763,7 @@ GroundRole GroundRoleOf(GpuInstanceData Instance, GpuMaterialData Material) {
     return Role;
 }
 
-// The far wall of a mark is not seen: a normal that leans away from the viewer finds no light.
+// What leans away from the viewer is not seen, and a normal that does so finds no light to mirror.
 float3 FaceViewer(float3 N, float3 V) {
     static const float LeastCos = 0.08;
     return normalize(N + V * max(LeastCos - dot(N, V), 0.0));
@@ -776,7 +776,8 @@ void ApplyCoating(inout MaterialSurface Surface, GpuInstanceData Instance, PbrVe
     if (max(Instance.Coating.x, Instance.Coating.y) <= 0.0) {
         return;
     }
-    const float AboveM = Input.CameraRelativePosition.y - mul(Instance.CameraRelativeModel, float4(0.0, 0.0, 0.0, 1.0)).y;
+    const float3 Feet = mul(Instance.CameraRelativeModel, float4(0.0, 0.0, 0.0, 1.0)).xyz;
+    const float AboveM = Input.CameraRelativePosition.y - Feet.y;
     const float Up = AboveM / Instance.Coating.z;
     if (Up >= 1.5) {
         return;
@@ -859,7 +860,7 @@ SurfaceDecals ApplyDecals(
     if (Decals.Blend.Wetness > 0.0) {
         const WetSurface Wet = WetTheSurface(Surface.N, Decals.Blend.WaterNormal, Surface.Roughness,
                                              Surface.Metallic, Decals.Blend.Wetness);
-        Surface.N = Wet.N;
+        Surface.N = FaceViewer(Wet.N, Surface.V);
         Surface.Roughness = Wet.Roughness;
         Surface.BaseColor.rgb *= Wet.Darkening;
         Decals.WetDarkening *= pow(Wet.Darkening, Soaked);

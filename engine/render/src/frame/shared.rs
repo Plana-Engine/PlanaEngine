@@ -229,10 +229,17 @@ impl Frame<'_> {
             ],
             rays: None,
         };
+        self.lay_sea_and_snow(content, &shared)?;
+        Ok(shared)
+    }
+
+    /// Moves the grids of the sea and of the snow to where they lie now.
+    fn lay_sea_and_snow(&mut self, content: &FrameContent, shared: &SharedGroups) -> Result<()> {
+        let (gpu, scene, view) = (self.gpu, self.scene, self.view);
         self.world.sea.record(
             gpu,
             &mut self.encoder,
-            &shared,
+            shared,
             &self.assets.geometry,
             &self.world.deform.moved.buffer,
         )?;
@@ -240,15 +247,14 @@ impl Frame<'_> {
         world.snow_mesh.record(
             gpu,
             &mut self.encoder,
-            &shared,
+            shared,
             scene,
             view.camera.world_origin,
             content.snow_vertices,
             &self.assets.geometry,
             &world.deform.moved.buffer,
             &self.buffers.globals.buffer,
-        )?;
-        Ok(shared)
+        )
     }
 
     /// The groups with the images of the view.

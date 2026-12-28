@@ -71,10 +71,19 @@ impl<'w> Waters<'w> {
         // The baked bottom is an average over each cell, so what lies on the real ground can be a little below it.
         const BOTTOM_TOLERANCE_M: f32 = 0.5;
         let rivers = (self.rivers.iter()).map(|(entity, river, place)| {
-            (entity, place, river_at(river, place.inverse_transform_point3(position)))
+            (
+                entity,
+                place,
+                river_at(river, place.inverse_transform_point3(position)),
+            )
         });
-        let pools = (self.pools.iter())
-            .map(|(entity, pool, place)| (entity, place, pool_at(pool, place.inverse_transform_point3(position))));
+        let pools = (self.pools.iter()).map(|(entity, pool, place)| {
+            (
+                entity,
+                place,
+                pool_at(pool, place.inverse_transform_point3(position)),
+            )
+        });
         let seas = (self.seas.iter()).map(|(entity, sea, moving, place)| {
             (entity, place, self.sea_at(sea, moving, place, position))
         });

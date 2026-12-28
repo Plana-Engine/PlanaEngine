@@ -5,9 +5,7 @@ use plana_asset::humanoid::BoneId;
 use plana_core::asset_path::PrefabPath;
 use plana_core::math::{Mat4, Vec3, WorldPosition};
 use plana_physics::components::PHYSICS_WRITE;
-use plana_physics::ground_marks::{
-    FootPose, GroundMarks, GroundUnder, Grounds, Mover, PlantPush,
-};
+use plana_physics::ground_marks::{FootPose, GroundMarks, GroundUnder, Grounds, Mover, PlantPush};
 use plana_physics::movers::{Movers, MovingBody};
 use plana_physics::terrain::GroundCover;
 use plana_world::components::{GlobalTransform, SoundPlayRequest};
@@ -16,8 +14,8 @@ use plana_world::query::Query;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
-use plana_world::world::{Commands, Entities};
 use plana_world::world::params::{Res, ResMut, Sender};
+use plana_world::world::{Commands, Entities};
 
 const SNOW_KICK: &str = "engine://prefabs/ground/snow_kick.prefab.json";
 const MUD_SPLATTER: &str = "engine://prefabs/ground/mud_splatter.prefab.json";
@@ -70,7 +68,11 @@ fn rustle_volume_db(way: &PlantPush) -> Option<f32> {
 }
 
 /// Left and right; none without a humanoid pose.
-fn feet_of(body: &MovingBody, place: &GlobalTransform, poses: &ShownPoses) -> Option<[FootPose; 2]> {
+fn feet_of(
+    body: &MovingBody,
+    place: &GlobalTransform,
+    poses: &ShownPoses,
+) -> Option<[FootPose; 2]> {
     const REFERENCE_HEIGHT_M: f32 = 1.72;
     const FOOT_LENGTH_M: f32 = 0.14;
     let avatar = poses.avatar(body.entity)?;
@@ -191,6 +193,9 @@ pub fn leave_ground_marks(
         kicks.extend(has_put_down.and_then(|at| Kick::of(&ground, at, speed_mps)));
     }
     for kick in kicks.into_iter().take(MOST_KICKS) {
-        commands.spawn_prefab(&PrefabPath::from_text(kick.prefab), SpawnOptions::at(kick.at));
+        commands.spawn_prefab(
+            &PrefabPath::from_text(kick.prefab),
+            SpawnOptions::at(kick.at),
+        );
     }
 }

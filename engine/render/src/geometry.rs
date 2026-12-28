@@ -12,9 +12,9 @@ use plana_core::math::Vec3;
 use plana_rhi::{Gpu, MeshBuffers, RayTracing, wgpu};
 
 use crate::arena::Arena;
-use crate::passes::snow_mesh;
 use crate::gpu_types::{SEA_GRID_CIRCLES, SEA_GRID_SPOKES};
 use crate::materials::BuiltinMaterial;
+use crate::passes::snow_mesh;
 use crate::scene::BuiltinMesh;
 
 pub const STATIC_VERTEX_BYTES: u64 = size_of::<StaticVertex>() as u64;

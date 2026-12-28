@@ -8,25 +8,17 @@
       "Components": {
         "Transform": {},
         "GroundCover": {
+          "BrushCue": "engine://audio/ground/plant_rustle.soundcue.json",
+          "ClumpSizeM": 2.2,
           "FullDensityDistanceM": 14.0,
-          "LayerDensityScale": [
-            0,
-            0.04,
-            1,
-            0
-          ],
+          "LayerDensityScale": [0, 0.04, 1, 0],
           "MaxScale": 1.15,
           "MinScale": 0.85,
           "Seed": 1,
-          "SizeM": [
-            90,
-            34
-          ],
+          "SizeM": [90, 34],
           "SlopeAlignWeight": 0.0,
           "SpacingM": 0.36,
-          "ViewDistanceM": 70.0,
-          "BrushCue": "engine://audio/ground/plant_rustle.soundcue.json",
-          "ClumpSizeM": 2.2
+          "ViewDistanceM": 70.0
         },
         "Mesh": {
           "MeshAssetPath": "game://models/marsh_showcase/plants/reeds.gltf/mesh_reeds_a"

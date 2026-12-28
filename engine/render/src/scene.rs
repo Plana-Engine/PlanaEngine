@@ -14,11 +14,11 @@ use plana_core::string_id::StringId;
 use plana_core::ui_draw::UiDrawList;
 
 use crate::camera::Camera;
-use crate::soft_ground::{Coating, GroundMarks, PlantPush, SnowGround};
 use crate::settings::{
     DecalSettings, EnvironmentSettings, LocalLightSettings, PostProcessSettings, ToonSettings,
     VolumetricSettings, WeatherSettings, Wind,
 };
+use crate::soft_ground::{Coating, GroundMarks, PlantPush, SnowGround};
 use crate::uploads::Urgency;
 
 /// A mesh that the engine makes itself, in the order of `BUILTIN_MESH_PATHS`.

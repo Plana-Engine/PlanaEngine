@@ -29,9 +29,8 @@ pub fn grid_indices() -> Vec<u32> {
         cells.map(move |(x, z)| (level, x, z))
     });
     const HOLE: std::ops::Range<u32> = SNOW_GRID_CELLS / 4..SNOW_GRID_CELLS - SNOW_GRID_CELLS / 4;
-    let is_drawn = |&(level, x, z): &(u32, u32, u32)| {
-        level == 0 || !(HOLE.contains(&x) && HOLE.contains(&z))
-    };
+    let is_drawn =
+        |&(level, x, z): &(u32, u32, u32)| level == 0 || !(HOLE.contains(&x) && HOLE.contains(&z));
     levels
         .filter(is_drawn)
         .flat_map(|(level, x, z)| {
@@ -45,10 +44,7 @@ pub fn grid_indices() -> Vec<u32> {
 /// Where the middle of the grids is on the terrain. It moves in steps, so that vertices do not swim over the ground.
 pub fn grid_center(ground: &SnowGround, camera: WorldPosition) -> Vec3 {
     const STEP_M: f32 = 2.0 * SNOW_GRID_CELL_M * (1 << (SNOW_GRID_LEVELS - 1)) as f32;
-    let to_terrain = ground
-        .placement
-        .camera_relative(camera)
-        .inverse();
+    let to_terrain = ground.placement.camera_relative(camera).inverse();
     let from = to_terrain.transform_point3(Vec3::ZERO);
     let snap = |value: f32| (value / STEP_M).round() * STEP_M;
     Vec3::new(snap(from.x), from.y, snap(from.z))
@@ -72,7 +68,9 @@ fn upload_heights(gpu: &Gpu, ground: &SnowGround) -> wgpu::TextureView {
     let texels: Vec<_> = samples
         .zip(&terrain.layer_weights_rgba8)
         .map(|((x, z), weights)| {
-            let weights = weights.to_le_bytes().map(|weight| f32::from(weight) / 255.0);
+            let weights = weights
+                .to_le_bytes()
+                .map(|weight| f32::from(weight) / 255.0);
             let mud = Vec4::from(weights).dot(ground.mud_layers);
             [terrain.height_m(x, z), 1.0 - mud]
         })
@@ -117,7 +115,11 @@ impl SnowMesh {
             Arc::ptr_eq(known, terrain) && *mud_layers == ground.mud_layers
         };
         if !self.heights.as_ref().is_some_and(is_known) {
-            self.heights = Some((Arc::clone(terrain), ground.mud_layers, upload_heights(gpu, ground)));
+            self.heights = Some((
+                Arc::clone(terrain),
+                ground.mud_layers,
+                upload_heights(gpu, ground),
+            ));
         }
         let center = grid_center(ground, camera);
         let constants = SnowMeshPushConstants {
@@ -127,7 +129,6 @@ impl SnowMesh {
             grid_center_m: [center.x, center.z],
             sample_counts: [terrain.header.sample_count_x, terrain.header.sample_count_z],
             terrain_cell_m: terrain.header.cell_size_m,
-            ..Default::default()
         };
         let heights = self.heights.as_ref().map(|(_, _, view)| view);
         let own = [

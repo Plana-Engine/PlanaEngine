@@ -4,11 +4,11 @@ use std::collections::VecDeque;
 
 use plana_core::math::{Vec3, WorldPosition};
 use plana_physics::movers::{Movers, MovingBody};
+use plana_world::Resource;
 use plana_world::prefab::SpawnOptions;
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
 use plana_world::world::commands::Commands;
-use plana_world::Resource;
 use plana_world::world::params::{Res, ResMut};
 
 use crate::WaterKey;

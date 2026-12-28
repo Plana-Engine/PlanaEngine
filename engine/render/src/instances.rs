@@ -22,9 +22,9 @@ use crate::gpu_types::{
     INSTANCE_FLAG_CUSTOM_SHADER, INSTANCE_FLAG_DEFORMED, INSTANCE_FLAG_DOUBLE_SIDED,
     INSTANCE_FLAG_HAIR_STENCIL, INSTANCE_FLAG_HAS_EXTRA, INSTANCE_FLAG_LIGHT_SOURCE,
     INSTANCE_FLAG_OUTLINE, INSTANCE_FLAG_OUTLINE_NORMAL, INSTANCE_FLAG_OVERRIDE_SHADING,
-    INSTANCE_FLAG_PARTICLE, INSTANCE_FLAG_SNOW, INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1, INSTANCE_LOD_LEVEL_SHIFT,
-    INSTANCE_OVERRIDE_MODEL_SHIFT, MATERIAL_FLAG_ALPHA_BLEND, MATERIAL_FLAG_ALPHA_MASK,
-    MATERIAL_FLAG_DOUBLE_SIDED, columns,
+    INSTANCE_FLAG_PARTICLE, INSTANCE_FLAG_SNOW, INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1,
+    INSTANCE_LOD_LEVEL_SHIFT, INSTANCE_OVERRIDE_MODEL_SHIFT, MATERIAL_FLAG_ALPHA_BLEND,
+    MATERIAL_FLAG_ALPHA_MASK, MATERIAL_FLAG_DOUBLE_SIDED, columns,
 };
 use crate::materials::{BuiltinMaterial, MaterialTable};
 use crate::passes::snow_mesh;
@@ -601,7 +601,7 @@ impl Filler<'_> {
                     Ok(mut part) => {
                         let header = &ground.terrain.header;
                         part.center = snow_mesh::grid_center(ground, source.camera.world_origin);
-                        part.center.y = 0.5 * (header.lowest_m + header.highest_m);
+                        part.center.y = f32::midpoint(header.lowest_m, header.highest_m);
                         part.radius_m = snow_mesh::grid_radius_m()
                             + 0.5 * (header.highest_m - header.lowest_m)
                             + source.scene.weather.snow_depth_m;
@@ -734,7 +734,11 @@ impl Filler<'_> {
             tint_color: object.tint_color.to_array(),
             shader_params: object.shader_params.to_array(),
             uv_scale: object.uv_scale.to_array(),
-            coating: [object.coating.snow, object.coating.mud, object.coating.height_m],
+            coating: [
+                object.coating.snow,
+                object.coating.mud,
+                object.coating.height_m,
+            ],
             emission_scale: object.emission_scale.to_array(),
             first_index: lod.first_index,
             index_count: lod.index_count,

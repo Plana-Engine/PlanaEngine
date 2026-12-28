@@ -92,7 +92,8 @@ impl Clump {
         let clumps = neighbors.map(|step| {
             let cell = cell + step;
             let key = |axis: f32| (axis as i64).cast_unsigned();
-            let mut random = RandomStream::from_keys(&[u64::from(seed), key(cell.x), key(cell.y), 1]);
+            let mut random =
+                RandomStream::from_keys(&[u64::from(seed), key(cell.x), key(cell.y), 1]);
             let middle = (cell + Vec2::new(random.next_f32(), random.next_f32())) * size_m;
             (middle - place, random)
         });

@@ -62,13 +62,55 @@ class ScannedModel:
 
 # In the order of the terrain's layers.
 GROUNDS = (
-    GroundScan("withered_grass", ("8bebfb639ef74f651bc445526c46c845beee52a86d831848b82eb2bbbf2d98ee", "5afc122862b4c91fa5fc4d4290e1b61d5abfdfa36a2ae05b754b5a8e32e9a110", "94107e39002fd6de0c9993107b50e5a4379db15144a90009e3d4da2d11ab94d3", "a49673e103a735d0ffecae1cd63d2bb7aba76316bab6dc50b12051537271cbee")),
-    GroundScan("brown_mud_03", ("6da4fbd6fc5d21044dcbdbd96e098fb464ed544b42c982e72ce8ccd1d53686c5", "b53758dbc93f1ab3ad2884ca07a217dd90450e6a70d055f34573573668812a2a", "5ccf63481d1e10893d389a55280c764034e218de173dd6a40610f1b111e06249", "f39d2cc8fe899517234efc62ae87cdda2535f8b8cff6c182f439baa9915482d6")),
-    GroundScan("brown_mud_leaves_01", ("c598c555f13cd5328409fd5e2a45496a26e319e52299e3959042f1449c2f1b06", "8dd5166ddcc293cefd331d491ce6b9162bc9202ddd999ac1e4141697560d38e0", "136cbc6870e1d4d818f739af077b0c0700536b7eb4663c3b68bdb112d1940c82", "8b0974a73980650d4c365734b823ecb37853511c7f0a7a39e10f4809bdcca888")),
+    GroundScan(
+        "withered_grass",
+        (
+            "8bebfb639ef74f651bc445526c46c845beee52a86d831848b82eb2bbbf2d98ee",
+            "5afc122862b4c91fa5fc4d4290e1b61d5abfdfa36a2ae05b754b5a8e32e9a110",
+            "94107e39002fd6de0c9993107b50e5a4379db15144a90009e3d4da2d11ab94d3",
+            "a49673e103a735d0ffecae1cd63d2bb7aba76316bab6dc50b12051537271cbee",
+        ),
+    ),
+    GroundScan(
+        "brown_mud_03",
+        (
+            "6da4fbd6fc5d21044dcbdbd96e098fb464ed544b42c982e72ce8ccd1d53686c5",
+            "b53758dbc93f1ab3ad2884ca07a217dd90450e6a70d055f34573573668812a2a",
+            "5ccf63481d1e10893d389a55280c764034e218de173dd6a40610f1b111e06249",
+            "f39d2cc8fe899517234efc62ae87cdda2535f8b8cff6c182f439baa9915482d6",
+        ),
+    ),
+    GroundScan(
+        "brown_mud_leaves_01",
+        (
+            "c598c555f13cd5328409fd5e2a45496a26e319e52299e3959042f1449c2f1b06",
+            "8dd5166ddcc293cefd331d491ce6b9162bc9202ddd999ac1e4141697560d38e0",
+            "136cbc6870e1d4d818f739af077b0c0700536b7eb4663c3b68bdb112d1940c82",
+            "8b0974a73980650d4c365734b823ecb37853511c7f0a7a39e10f4809bdcca888",
+        ),
+    ),
 )
 SCANNED_MODELS = (
-    ScannedModel("dead_tree_trunk_02", ("b486ab1f0c7f4972e0eec97b19de53b26a34d09f07da5f9c2a70f8621f9e574c", "2b1b7ca07d98396ddc1987e367dcff9734df16b62e997c14837512d134687ded", "fac23e81ab5639dcde93db605e5dd94c65e0aa2b1fb4a303f37de9afbb9af5b4", "9b26c29b89afced0ddb91dbe6f917e59038bed5ba6076dfceb8d1b4b00ca04f7", "ea15561ce36572ebd0db3c997f70d68a76d4bcbfef7efb4f91c8fd3b5f766e62")),
-    ScannedModel("tree_stump_01", ("9c66ba87d693f35eb404acaa96e0eeff831c295b61a0a903795584cbcc3527c9", "b4d9ca70b3c908c4a638fbd6a23ed96c84055bbbf14cf44b89e31ad59fa21e0a", "781ebe420ac4d84f2e44b9e9937a596e3d5d90711d978a1392f8bf3771b5bf31", "425117514b0386bb6df41cb64a61a624d2596472e05777483d4021b3285e3ceb", "d845cd6ab45288c546267d059ebe1f8a737e174330fe9375e5f99e753f2f95d8")),
+    ScannedModel(
+        "dead_tree_trunk_02",
+        (
+            "b486ab1f0c7f4972e0eec97b19de53b26a34d09f07da5f9c2a70f8621f9e574c",
+            "2b1b7ca07d98396ddc1987e367dcff9734df16b62e997c14837512d134687ded",
+            "fac23e81ab5639dcde93db605e5dd94c65e0aa2b1fb4a303f37de9afbb9af5b4",
+            "9b26c29b89afced0ddb91dbe6f917e59038bed5ba6076dfceb8d1b4b00ca04f7",
+            "ea15561ce36572ebd0db3c997f70d68a76d4bcbfef7efb4f91c8fd3b5f766e62",
+        ),
+    ),
+    ScannedModel(
+        "tree_stump_01",
+        (
+            "9c66ba87d693f35eb404acaa96e0eeff831c295b61a0a903795584cbcc3527c9",
+            "b4d9ca70b3c908c4a638fbd6a23ed96c84055bbbf14cf44b89e31ad59fa21e0a",
+            "781ebe420ac4d84f2e44b9e9937a596e3d5d90711d978a1392f8bf3771b5bf31",
+            "425117514b0386bb6df41cb64a61a624d2596472e05777483d4021b3285e3ceb",
+            "d845cd6ab45288c546267d059ebe1f8a737e174330fe9375e5f99e753f2f95d8",
+        ),
+    ),
 )
 
 
@@ -107,7 +149,11 @@ def make_ground():
 
     rim = smoothstep(34.0, 64.0, np.hypot(x, z) + 4.0 * broad)
     height = 0.45 * broad + 0.10 * rough + 0.035 * fine
-    height += 0.9 * smoothstep(5.0, 24.0, z - ditch_z) - (0.75 * ditch + 0.07 * path) * (1.0 - rim) + rim * (5.0 + 3.0 * broad)
+    height += (
+        0.9 * smoothstep(5.0, 24.0, z - ditch_z)
+        - (0.75 * ditch + 0.07 * path) * (1.0 - rim)
+        + rim * (5.0 + 3.0 * broad)
+    )
     # Tussocks stand out of the wet ground among the reeds.
     height += 0.08 * reeds * np.maximum(value_noise(x, z, 0.9, 4), 0.0)
 
@@ -276,9 +322,7 @@ def ribbon(points, sides, normals, half_widths, box):
     along = np.linspace(1.0, 0.0, rows)
     uvs = np.concatenate([place_in(box, np.zeros(rows), along), place_in(box, np.ones(rows), along)])
     left, right = np.arange(rows - 1), np.arange(rows - 1) + rows
-    triangles = np.concatenate(
-        [np.stack([left, right, right + 1], 1), np.stack([left, right + 1, left + 1], 1)]
-    )
+    triangles = np.concatenate([np.stack([left, right, right + 1], 1), np.stack([left, right + 1, left + 1], 1)])
     return Part(positions, np.concatenate([normals, normals]), uvs, triangles)
 
 
@@ -391,7 +435,9 @@ def write_plants():
             print(f"{mesh}: {len(part.triangles)} triangles")
         gltf.write(directory / f"{name}.gltf")
     soft = {"Match": "*", "Translucency": 0.45}
-    write_canonical(directory / "reeds.gltf.cook.json", {"Materials": [soft | {"WindBend": 0.06, "WindFlutterM": 0.012}]})
+    write_canonical(
+        directory / "reeds.gltf.cook.json", {"Materials": [soft | {"WindBend": 0.06, "WindFlutterM": 0.012}]}
+    )
     write_canonical(
         directory / "dry_grass.gltf.cook.json", {"Materials": [soft | {"WindBend": 0.7, "WindFlutterM": 0.006}]}
     )

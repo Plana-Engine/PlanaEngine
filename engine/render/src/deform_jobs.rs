@@ -6,9 +6,7 @@ use plana_asset::format::vertex_flag;
 use plana_asset::mesh::Mesh;
 
 use crate::geometry::MeshPart;
-use crate::gpu_types::{
-    GpuActiveMorphChannel, GpuDeformJob, GpuDeformJobSet,
-};
+use crate::gpu_types::{GpuActiveMorphChannel, GpuDeformJob, GpuDeformJobSet};
 use crate::passes::deform::GROUP_SIZE;
 use crate::scene::{MorphWeight, Poses, RenderScene, SceneObject};
 

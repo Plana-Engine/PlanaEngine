@@ -138,8 +138,7 @@ impl PlantLeans {
                     if hold > *now {
                         (*now, cell.now) = (hold, lean.to_array());
                     }
-                    let (hold, lean) =
-                        lean_of(push, (push.age_sec - delta_sec).max(0.0), from_way);
+                    let (hold, lean) = lean_of(push, (push.age_sec - delta_sec).max(0.0), from_way);
                     if hold > *before {
                         (*before, cell.before) = (hold, lean.to_array());
                     }

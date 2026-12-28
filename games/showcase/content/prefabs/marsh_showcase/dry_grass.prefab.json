@@ -8,22 +8,14 @@
       "Components": {
         "Transform": {},
         "GroundCover": {
-          "FullDensityDistanceM": 10.0,
-          "LayerDensityScale": [
-            1,
-            0.02,
-            0.5,
-            0
-          ],
-          "Seed": 3,
-          "SizeM": [
-            100,
-            100
-          ],
-          "SpacingM": 0.75,
-          "ViewDistanceM": 36.0,
           "BrushCue": "engine://audio/ground/plant_rustle.soundcue.json",
-          "ClumpSizeM": 1.4
+          "ClumpSizeM": 1.4,
+          "FullDensityDistanceM": 10.0,
+          "LayerDensityScale": [1, 0.02, 0.5, 0],
+          "Seed": 3,
+          "SizeM": [100, 100],
+          "SpacingM": 0.75,
+          "ViewDistanceM": 36.0
         },
         "Mesh": {
           "MeshAssetPath": "game://models/marsh_showcase/plants/dry_grass.gltf/mesh_tuft_a"

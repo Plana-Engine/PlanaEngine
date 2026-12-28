@@ -167,7 +167,8 @@ impl GroundMarks {
         self.newest_page.push(mark);
         self.made_count += 1;
         if self.newest_page.len() == Self::PAGE_MARKS {
-            self.full_pages.push_back(self.newest_page.drain(..).collect());
+            self.full_pages
+                .push_back(self.newest_page.drain(..).collect());
             if self.full_pages.len() * Self::PAGE_MARKS > Self::MAX_MARKS {
                 self.full_pages.pop_front();
             }
@@ -276,7 +277,9 @@ impl GroundMarks {
         let tick = time.tick;
         let last = self.feet.get(&mover).copied();
         let last = last.filter(|last| tick.abs_diff(last.tick) <= Self::TRAIL_TICKS);
-        let moved_m = last.map_or(Vec3::ZERO, |last| foot.ankle.offset_from(last.ankle).as_vec3());
+        let moved_m = last.map_or(Vec3::ZERO, |last| {
+            foot.ankle.offset_from(last.ankle).as_vec3()
+        });
         let speed_mps = Vec2::new(moved_m.x, moved_m.z).length() / time.delta_sec;
         let lifted_m = (foot.lowest_y() - ground.position.y) as f32;
         let was_planted = last.is_some_and(|last| last.is_planted);
@@ -291,7 +294,12 @@ impl GroundMarks {
         let is_put_down = is_planted && !was_planted && is_step;
         if is_put_down {
             let ahead = foot.toes.offset_from(foot.ankle).as_vec3();
-            self.add_footprint(ground, foot.is_left, Vec2::new(ahead.x, ahead.z), foot.scale);
+            self.add_footprint(
+                ground,
+                foot.is_left,
+                Vec2::new(ahead.x, ahead.z),
+                foot.scale,
+            );
         } else if !is_planted && lifted_m < ground.snow_depth_m {
             const HALF_WIDTH_M: f32 = 0.04;
             // Who walks through deep snow lifts the feet higher than on a floor.
@@ -376,10 +384,22 @@ impl GroundMarks {
             return None;
         }
         let ahead = Vec2::new(velocity_mps.x, velocity_mps.z).normalize_or_zero();
-        let aside_m = if is_left { -HALF_STANCE_M } else { HALF_STANCE_M };
+        let aside_m = if is_left {
+            -HALF_STANCE_M
+        } else {
+            HALF_STANCE_M
+        };
         let aside = Vec3::new(-ahead.y, 0.0, ahead.x) * aside_m;
         let position = ground.position.translated(aside);
-        self.add_footprint(&GroundUnder { position, ..*ground }, is_left, ahead, 1.0);
+        self.add_footprint(
+            &GroundUnder {
+                position,
+                ..*ground
+            },
+            is_left,
+            ahead,
+            1.0,
+        );
         Some(position)
     }
 
@@ -388,7 +408,8 @@ impl GroundMarks {
     pub fn push_plants(&mut self, mut push: PlantPush) -> Option<&PlantPush> {
         const STEP_M: f32 = 0.2;
         const JUMPED_M: f32 = 1.0;
-        let length_m = |from: WorldPosition, to: WorldPosition| to.offset_from(from).as_vec3().length();
+        let length_m =
+            |from: WorldPosition, to: WorldPosition| to.offset_from(from).as_vec3().length();
         let is_same = |kept: &&mut PlantPush| kept.mover == push.mover;
         if let Some(last) = self.plant_pushes.iter_mut().rev().find(is_same)
             && push.tick.abs_diff(last.tick) <= 1
@@ -520,14 +541,20 @@ impl Grounds<'_> {
         let ground = self.terrains.iter().find_map(sample);
         let share_of = |cover: &GroundCover, place: &GlobalTransform| {
             let in_cover = place.inverse_transform_point3(at);
-            let is_beside = in_cover.x.abs() > 0.5 * cover.size_m.x || in_cover.z.abs() > 0.5 * cover.size_m.y;
+            let is_beside =
+                in_cover.x.abs() > 0.5 * cover.size_m.x || in_cover.z.abs() > 0.5 * cover.size_m.y;
             if cover.brush_cue.is_none() || is_beside {
                 return 0.0;
             }
-            let weights = ground.as_ref().map_or([1.0, 0.0, 0.0, 0.0], |ground| ground.layer_weights);
+            let weights = ground
+                .as_ref()
+                .map_or([1.0, 0.0, 0.0, 0.0], |ground| ground.layer_weights);
             Vec4::from_array(weights).dot(cover.layer_density_scale)
         };
-        let shares = self.covers.iter().map(|(cover, place)| (share_of(cover, place), cover));
+        let shares = self
+            .covers
+            .iter()
+            .map(|(cover, place)| (share_of(cover, place), cover));
         let per_m2 = |(share, cover): &(f32, &GroundCover)| share / cover.spacing_m.powi(2);
         let densest = (shares.filter(|(share, _)| *share > LEAST_SHARE))
             .max_by(|a, b| per_m2(a).total_cmp(&per_m2(b)))?;
