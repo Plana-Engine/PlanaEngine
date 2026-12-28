@@ -53,7 +53,7 @@
   복도에 마주 선 두 스피커(`HeadphoneSwitch`)는 쓸 때마다 헤드폰 소리를 켜기, 끄기, 자동으로 바꾸고, 앞과 뒤에서 같은 방울을 번갈아 울립니다.
   앞뒤는 약 4kHz가 넘는 높은 소리에서만 구분되므로 종 대신 방울입니다.
 - 열쇠를 집을 때마다 `Checkpoint`가 저장되고, 잡히면 그 자리에서 다시 시작합니다.
-- 습지의 자국과 갈대에는 레벨 코드가 없습니다: `weather.prefab.json`의 `SnowDepthM`, `ground.prefab.json`의 `MudDepthM`, 갈대의 `GroundCover`가 전부입니다.
+- 습지의 자국과 갈대에는 레벨 코드가 없습니다: `weather.prefab.json`의 `snow_depth_m`, `ground.prefab.json`의 `mud_depth_m`, 갈대의 `GroundCover`가 전부입니다.
   날씨는 갬, 눈, 해빙을 돌며, 눈이 오면 발자국이 메워지고 녹으면 진흙 자국에 물이 고입니다.
   지형, 갈대, 마른 풀은 `python scripts/content/generate_marsh.py`로 다시 만듭니다.
 - 추적자, 문, 열쇠, 메모처럼 여러 레벨이 쓰는 코드는 그 기능을 보여 주는 레벨의 폴더에 있습니다.
