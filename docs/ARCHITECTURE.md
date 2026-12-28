@@ -668,7 +668,6 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `plana --game <이름> --package <폴더>` (저장소에서는 `cargo-about` 필요) |
 | 게임 JSON과 로컬 전용 씬 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
-| 게임 하나의 테스트 | `cargo test -p <게임>` (그 뒤 `plana`를 켜기 전에는 `cargo build`) |
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
 | 변경 전후 성능과 GPU 메모리 비교 | `cargo build --release` 뒤 `scripts/capture/benchmark.py --before <커밋>` |
 | 시스템과 렌더 패스별 시간, GPU 메모리 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
@@ -676,7 +675,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 파티클 후보 나란히 비교 | `scripts/capture/particle_preview.py` |
 | 오프라인 영상 → MP4 | `plana --scene <씬> --write-movie <폴더> --frames <N>`, `scripts/capture/encode_movie.py <폴더>` |
 | 실시간 창 녹화 (소리 포함) | `scripts/capture/record_realtime.ps1` |
-| 모션 품질 / 변형을 실제 모캡과 비교하며 다듬기 | `cargo test -p third_person_sample motion::quality -- --nocapture` / `scripts/capture/motion_variants.py measure <폴더>` |
+| 모션 품질 / 변형을 실제 모캡과 비교하며 다듬기 | `cargo test --workspace --test all motion::quality -- --nocapture` / `scripts/capture/motion_variants.py measure <폴더>` |
 | 빠진 동작의 모션 클립 찾아 심사하기 / 추가한 클립의 효과 재기 | `scripts/capture/motion_clips.py find` / `scripts/capture/motion_variants.py clips` |
 | 모든 샘플 플레이테스트 | `scripts/ci/playtests.py` |
 | 도구 한 번 호출 | `plana --game <이름> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"Path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
