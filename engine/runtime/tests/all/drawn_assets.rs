@@ -178,7 +178,7 @@ fn the_first_picture_of_a_scene_leaves_nothing_out() {
 #[test]
 fn enemies_that_have_been_drawn_bring_nothing_new_to_the_gpu() {
     let disk = library();
-    let mesh = json_object! { "MeshAssetPath": format!("{KIT}/mesh_1") };
+    let mesh = json_object! { "MeshAssetPath": format!("{KIT}/mesh_GrayBall") };
     let enemy = json_object! { "Transform": at(0.0), "Mesh": mesh };
     let prefab = file(5, vec![entity(20, "Enemy", enemy)]);
     write(&disk.game(), "prefabs/enemy.prefab.json", &prefab);

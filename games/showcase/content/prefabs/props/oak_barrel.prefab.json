@@ -7,11 +7,11 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "MeshAssetPath": "game://models/oak_barrel/oak_barrel.glb/mesh_0",
+          "MeshAssetPath": "game://models/oak_barrel/oak_barrel.glb/mesh_oak_barrel",
           "Shape": "ConvexHull"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/oak_barrel/oak_barrel.glb/mesh_0"
+          "MeshAssetPath": "game://models/oak_barrel/oak_barrel.glb/mesh_oak_barrel"
         }
       }
     }

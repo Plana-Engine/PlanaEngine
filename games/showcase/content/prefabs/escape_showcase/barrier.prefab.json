@@ -22,7 +22,7 @@
           "Parent": "Barrier"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_0"
+          "MeshAssetPath": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_barrier"
         }
       }
     }

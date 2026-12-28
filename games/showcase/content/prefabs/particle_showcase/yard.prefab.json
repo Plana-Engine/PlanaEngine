@@ -17,7 +17,7 @@
           "Parent": "Yard"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/asphalt_ground/asphalt_ground.glb/mesh_0"
+          "MeshAssetPath": "game://models/asphalt_ground/asphalt_ground.glb/mesh_ground"
         }
       }
     },
@@ -28,7 +28,7 @@
           "Parent": "Yard"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_0"
+          "MeshAssetPath": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_barrier"
         },
         "Transform": {
           "Position": [-3.4, 0, -2.6],
@@ -43,7 +43,7 @@
           "Parent": "Yard"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_0"
+          "MeshAssetPath": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_barrier"
         },
         "Transform": {
           "Position": [3.8, 0, -3.2],
@@ -58,7 +58,7 @@
           "Parent": "Yard"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/covered_car/covered_car.glb/mesh_0"
+          "MeshAssetPath": "game://models/covered_car/covered_car.glb/mesh_car"
         },
         "Transform": {
           "Position": [5.2956, 0, -6.5182],

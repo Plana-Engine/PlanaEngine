@@ -22,7 +22,7 @@
           "Parent": "Car"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/covered_car/covered_car.glb/mesh_0"
+          "MeshAssetPath": "game://models/covered_car/covered_car.glb/mesh_car"
         }
       }
     }

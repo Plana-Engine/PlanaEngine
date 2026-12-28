@@ -20,7 +20,7 @@
         },
         "Mesh": {
           "CastShadows": true,
-          "MeshAssetPath": "engine://models/campfire/campfire.gltf/mesh_0"
+          "MeshAssetPath": "engine://models/campfire/campfire.gltf/mesh_fire_pit"
         }
       }
     },
@@ -36,7 +36,7 @@
         },
         "Mesh": {
           "CastShadows": true,
-          "MeshAssetPath": "engine://models/campfire/campfire.gltf/mesh_1"
+          "MeshAssetPath": "engine://models/campfire/campfire.gltf/mesh_wood"
         }
       }
     },
@@ -52,7 +52,7 @@
         },
         "Mesh": {
           "CastShadows": false,
-          "MeshAssetPath": "engine://models/campfire/campfire.gltf/mesh_2"
+          "MeshAssetPath": "engine://models/campfire/campfire.gltf/mesh_coal"
         }
       }
     },

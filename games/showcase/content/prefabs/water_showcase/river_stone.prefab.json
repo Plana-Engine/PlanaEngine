@@ -15,7 +15,7 @@
           "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_02.material.json"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/river_stone.glb/mesh_0"
+          "MeshAssetPath": "game://models/water_showcase/river_stone.glb/mesh_river_stone"
         },
         "RigidBody": {
           "MassKg": 25
