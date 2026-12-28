@@ -110,7 +110,7 @@ impl PlayerView {
         -turn_rad.to_degrees() / self.sensitivity_deg_per_unit
     }
 
-    /// The `LookDelta` that makes the camera look along the direction.
+    /// The `look_delta` that makes the camera look along the direction.
     pub fn look_along(&self, direction: Vec3) -> Json {
         let wanted = safe_normalize(direction, self.forward);
         let down_rad = pitch_down_rad_of(wanted) - pitch_down_rad_of(self.forward);
@@ -118,7 +118,7 @@ impl PlayerView {
         Json::from(vec![self.turn_input(wanted), down])
     }
 
-    /// The `LookDelta` that turns the camera along the direction and leaves its pitch as it is.
+    /// The `look_delta` that turns the camera along the direction and leaves its pitch as it is.
     pub fn turn_along(&self, direction: Vec3) -> Json {
         let wanted = safe_normalize(direction, self.forward);
         Json::from(vec![self.turn_input(wanted), 0.0])

@@ -47,21 +47,21 @@ impl AnimationEngine {
             .resource::<SpringBoneTuning>()
             .is_some_and(|tuning| tuning.enabled);
         json_object! {
-            "StepsExecuted": state.steps_executed,
-            "TrackedEntities": world.query::<&AnimationCacheRuntime>().iter().count(),
-            "CachedRetargetPairs": self.shared.rigs.count(),
-            "LastEvaluatedEntities": step.evaluated_entities,
-            "LastThrottledEntities": step.throttled_entities,
-            "LastEvaluatedJoints": step.evaluated_joints,
-            "LastStepMs": step.duration_ms,
-            "AnimationGraphs": self.graphs.inspect(),
-            "SpringBones": json_object! {
-                "Enabled": is_enabled,
-                "TuningRevision": world.tuning_revision::<SpringBoneTuning>(),
-                "LastSimulatedEntities": step.spring_entities,
-                "LastSimulatedJoints": step.spring_joints,
-                "LastJointsOverBudget": step.spring_joints_over_budget,
-                "SimTimeSec": state.sim_time_sec,
+            "steps_executed": state.steps_executed,
+            "tracked_entities": world.query::<&AnimationCacheRuntime>().iter().count(),
+            "cached_retarget_pairs": self.shared.rigs.count(),
+            "last_evaluated_entities": step.evaluated_entities,
+            "last_throttled_entities": step.throttled_entities,
+            "last_evaluated_joints": step.evaluated_joints,
+            "last_step_ms": step.duration_ms,
+            "animation_graphs": self.graphs.inspect(),
+            "spring_bones": json_object! {
+                "enabled": is_enabled,
+                "tuning_revision": world.tuning_revision::<SpringBoneTuning>(),
+                "last_simulated_entities": step.spring_entities,
+                "last_simulated_joints": step.spring_joints,
+                "last_joints_over_budget": step.spring_joints_over_budget,
+                "sim_time_sec": state.sim_time_sec,
             },
         }
     }
@@ -69,22 +69,22 @@ impl AnimationEngine {
     pub fn inspect_entity(&self, world: &World, entity: EntityId) -> Json {
         let Some(uuid) = world.entities().uuid(entity) else {
             return json_object! {
-                "Alive": false,
+                "alive": false,
             };
         };
         let own_cache = world.get::<AnimationCacheRuntime>(entity);
         let mut out = json_object! {
-            "Uuid": uuid.to_string(),
-            "Name": world.name_of(entity),
-            "HasRuntimeState": own_cache.is_some(),
+            "uuid": uuid.to_string(),
+            "name": world.name_of(entity),
+            "has_runtime_state": own_cache.is_some(),
         };
         if let Some(leader) = own_cache.and_then(|cache| cache.leader.as_ref()) {
-            out.set("LeaderUuid", leader.id.to_string());
+            out.set("leader_uuid", leader.id.to_string());
             let name = world
                 .entities()
                 .resolve(leader)
                 .map_or("", |leader| world.name_of(leader));
-            out.set("LeaderName", name);
+            out.set("leader_name", name);
         }
         let owner = ShownPoses::of(world).owner(entity);
         let run = world.get::<AnimatorRuntime>(owner);
@@ -93,25 +93,25 @@ impl AnimationEngine {
         }
         if let (true, Some(run)) = (world.has::<Animator>(entity), run) {
             let layer = json_object! {
-                "Layer": run.target_upper_body_layer.map_or("", StringId::text),
-                "Weight": run.target_upper_body_weight,
-                "IsMontage": run.upper_body_montage.is_some(),
-                "TimeSec": run.upper_body_time_sec,
+                "layer": run.target_upper_body_layer.map_or("", StringId::text),
+                "weight": run.target_upper_body_weight,
+                "is_montage": run.upper_body_montage.is_some(),
+                "time_sec": run.upper_body_time_sec,
             };
-            out.set("UpperBodyLayer", layer);
+            out.set("upper_body_layer", layer);
         }
         let foot = world.get::<FootPlacementRuntime>(entity);
         let active_foot = foot.filter(|foot| foot.active);
         let look_at = world.get::<LookAtIk>(entity);
         let hand_ik = world.get::<HandIk>(entity);
         let ik = json_object! {
-            "FootPlacementActive": active_foot.is_some(),
-            "FootIkWeight": active_foot.map_or(0.0, |foot| foot.weight),
-            "PelvisHeightOffsetM": foot.map_or(0.0, |foot| foot.pelvis_height_offset_m),
-            "LookAtWeight": look_at.map_or(0.0, |look_at| look_at.weight),
-            "HandIkWeight": hand_ik.map_or(0.0, |hand_ik| hand_ik.weight),
+            "foot_placement_active": active_foot.is_some(),
+            "foot_ik_weight": active_foot.map_or(0.0, |foot| foot.weight),
+            "pelvis_height_offset_m": foot.map_or(0.0, |foot| foot.pelvis_height_offset_m),
+            "look_at_weight": look_at.map_or(0.0, |look_at| look_at.weight),
+            "hand_ik_weight": hand_ik.map_or(0.0, |hand_ik| hand_ik.weight),
         };
-        out.set("IkState", ik);
+        out.set("ik_state", ik);
         out
     }
 
@@ -126,21 +126,24 @@ impl AnimationEngine {
     ) {
         let poses = ShownPoses::of(world);
         let bound = cache.bound.as_ref();
-        out.set("ActiveState", run.active_state.name());
+        out.set("active_state", run.active_state.name());
         out.set(
-            "ActiveCustomState",
+            "active_custom_state",
             run.active_custom_state_name.map_or("", StringId::text),
         );
-        out.set("ActiveClip", cache.last_active_clip_path.as_str());
-        out.set("LandingClip", cache.last_landing_clip_path.as_str());
-        out.set("RagdollDriven", run.ragdoll_driven);
-        out.set("StateLocalTimeSec", run.state_local_time_sec);
-        out.set("SkeletonPath", cache.skeleton.path());
-        out.set("AvatarPath", bound.map_or("", |bound| &bound.avatar_path));
-        out.set("EvaluatedJointCount", poses.skinning_matrices(owner).len());
-        out.set("InertializationActive", run.inertialization.active);
-        out.set("Locomotion", locomotion_to_json(run));
-        out.set("PoseOutput", pose_output_to_json(run));
+        out.set("active_clip", cache.last_active_clip_path.as_str());
+        out.set("landing_clip", cache.last_landing_clip_path.as_str());
+        out.set("ragdoll_driven", run.ragdoll_driven);
+        out.set("state_local_time_sec", run.state_local_time_sec);
+        out.set("skeleton_path", cache.skeleton.path());
+        out.set("avatar_path", bound.map_or("", |bound| &bound.avatar_path));
+        out.set(
+            "evaluated_joint_count",
+            poses.skinning_matrices(owner).len(),
+        );
+        out.set("inertialization_active", run.inertialization.active);
+        out.set("locomotion", locomotion_to_json(run));
+        out.set("pose_output", pose_output_to_json(run));
 
         let graph_use = cache.graph_use.as_ref();
         let clips = graph_use.and_then(|graph_use| self.shared.clips_of(graph_use));
@@ -148,38 +151,38 @@ impl AnimationEngine {
         let graph = graph_use.map(|graph_use| &*graph_use.graph);
         let settings = graph.map(|graph| &graph.motion_matching);
         out.set(
-            "MotionMatching",
+            "motion_matching",
             motion_matching_to_json(run, settings.zip(database)),
         );
         let rig = json_object! {
-            "IkChainsSolved": cache.mmd_stats.ik_chains_solved,
-            "IkChainsDisabled": cache.mmd_stats.ik_chains_disabled,
-            "AppendsApplied": cache.mmd_stats.appends_applied,
-            "MaxIkErrorM": cache.mmd_stats.max_ik_error_m,
+            "ik_chains_solved": cache.mmd_stats.ik_chains_solved,
+            "ik_chains_disabled": cache.mmd_stats.ik_chains_disabled,
+            "appends_applied": cache.mmd_stats.appends_applied,
+            "max_ik_error_m": cache.mmd_stats.max_ik_error_m,
         };
-        out.set("MmdRig", rig);
+        out.set("mmd_rig", rig);
         out.set(
-            "BlendSpace2d",
+            "blend_space_2d",
             blend_space_to_json(graph, &cache.last_blend_weights),
         );
         if let Some(avatar) = bound.and_then(|bound| bound.avatar.as_deref()) {
             out.set(
-                "Avatar",
+                "avatar",
                 avatar_to_json(avatar, poses.model_matrices(entity)),
             );
         }
-        out.set("RetargetBindings", retarget_bindings_to_json(clips));
+        out.set("retarget_bindings", retarget_bindings_to_json(clips));
         let morphs = poses.morph_weights(owner).iter().map(|morph| {
             json_object! {
-                "Mesh": morph.mesh_path.as_str(),
-                "Name": morph.name.as_str(),
-                "Index": morph.index.map_or(-1, i64::from),
-                "Weight": morph.weight,
+                "mesh": morph.mesh_path.as_str(),
+                "name": morph.name.as_str(),
+                "index": morph.index.map_or(-1, i64::from),
+                "weight": morph.weight,
             }
         });
-        out.set("ActiveMorphs", array(morphs));
+        out.set("active_morphs", array(morphs));
         out.set(
-            "SpringBones",
+            "spring_bones",
             spring_bones_to_json(world, entity, owner, cache),
         );
     }
@@ -189,35 +192,35 @@ fn locomotion_to_json(run: &AnimatorRuntime) -> Json {
     let locomotion = &run.locomotion;
     let [left, right] = &locomotion.feet;
     json_object! {
-        "LeftFootLocked": left.phase == FootPhase::Locked,
-        "RightFootLocked": right.phase == FootPhase::Locked,
-        "LeanRad": vec2(locomotion.lean_rad),
-        "StrideRatio": locomotion.stride_ratio,
-        "VelocityMps": vec3(locomotion.last_velocity_mps.unwrap_or_default()),
+        "left_foot_locked": left.phase == FootPhase::Locked,
+        "right_foot_locked": right.phase == FootPhase::Locked,
+        "lean_rad": vec2(locomotion.lean_rad),
+        "stride_ratio": locomotion.stride_ratio,
+        "velocity_mps": vec3(locomotion.last_velocity_mps.unwrap_or_default()),
     }
 }
 
 fn pose_output_to_json(run: &AnimatorRuntime) -> Json {
     let output = &run.pose_output;
     json_object! {
-        "ClipSpeedMps": output.clip_speed_mps,
-        "ClipDirection": vec2(output.clip_direction),
-        "UsesClipContacts": output.uses_clip_contacts,
-        "ClipContacts": array(output.clip_contacts),
-        "PoseJumpCount": output.pose_jump_count,
-        "RecordedStrideScale": output.recorded_stride_scale,
+        "clip_speed_mps": output.clip_speed_mps,
+        "clip_direction": vec2(output.clip_direction),
+        "uses_clip_contacts": output.uses_clip_contacts,
+        "clip_contacts": array(output.clip_contacts),
+        "pose_jump_count": output.pose_jump_count,
+        "recorded_stride_scale": output.recorded_stride_scale,
     }
 }
 
 fn trajectory_to_json(trajectory: &Trajectory) -> Json {
     let points = |values: &[Vec2]| array(values.iter().map(|&value| vec2(value)));
     let mut out = json_object! {
-        "PositionsM": points(&trajectory.future.positions_m),
-        "Directions": points(&trajectory.future.directions),
+        "positions_m": points(&trajectory.future.positions_m),
+        "directions": points(&trajectory.future.directions),
     };
     if let Some(past) = &trajectory.past {
-        out.set("PastPositionsM", points(&past.positions_m));
-        out.set("PastDirections", points(&past.directions));
+        out.set("past_positions_m", points(&past.positions_m));
+        out.set("past_directions", points(&past.directions));
     }
     out
 }
@@ -227,25 +230,25 @@ fn cost_to_json(cost: Option<&CostBreakdown>) -> Json {
         return Json::Null;
     };
     json_object! {
-        "Total": cost.total(),
-        "FootPosition": cost.foot_position,
-        "FootVelocity": cost.foot_velocity,
-        "HipsVelocity": cost.hips_velocity,
-        "TrajectoryPosition": cost.trajectory_position,
-        "TrajectoryDirection": cost.trajectory_direction,
-        "PastTrajectoryPosition": cost.past_trajectory_position,
-        "PastTrajectoryDirection": cost.past_trajectory_direction,
-        "GaitMismatch": cost.gait_mismatch,
-        "ClipChoice": cost.clip_choice,
+        "total": cost.total(),
+        "foot_position": cost.foot_position,
+        "foot_velocity": cost.foot_velocity,
+        "hips_velocity": cost.hips_velocity,
+        "trajectory_position": cost.trajectory_position,
+        "trajectory_direction": cost.trajectory_direction,
+        "past_trajectory_position": cost.past_trajectory_position,
+        "past_trajectory_direction": cost.past_trajectory_direction,
+        "gait_mismatch": cost.gait_mismatch,
+        "clip_choice": cost.clip_choice,
     }
 }
 
 fn situation_to_json(state: &SituationState) -> Json {
     json_object! {
-        "Name": state.situation.name(),
-        "SpeedMps": state.speed_mps,
-        "AskedSpeedMps": state.asked_speed_mps,
-        "TurnDeg": state.turn_rad.to_degrees(),
+        "name": state.situation.name(),
+        "speed_mps": state.speed_mps,
+        "asked_speed_mps": state.asked_speed_mps,
+        "turn_deg": state.turn_rad.to_degrees(),
     }
 }
 
@@ -265,11 +268,11 @@ fn candidates_to_json(
         let names = |situations: &[Situation]| array(situations.iter().map(|one| one.name()));
         let cost = database.cost_breakdown(&search.query, result.frame, &gait);
         json_object! {
-            "Clip": clip.path.as_str(),
-            "TimeSec": frame.time_sec,
-            "Situations": names(&clip.situations),
-            "AimSituations": names(&clip.aim_situations),
-            "Cost": cost_to_json(cost.as_ref()),
+            "clip": clip.path.as_str(),
+            "time_sec": frame.time_sec,
+            "situations": names(&clip.situations),
+            "aim_situations": names(&clip.aim_situations),
+            "cost": cost_to_json(cost.as_ref()),
         }
     };
     let (played, left_out): (Vec<_>, Vec<_>) =
@@ -283,33 +286,33 @@ fn motion_matching_to_json(
 ) -> Json {
     let motion = &run.motion_matching;
     let mut last_search = json_object! {
-        "Current": cost_to_json(motion.current_breakdown.as_ref()),
-        "Best": cost_to_json(motion.best_breakdown.as_ref()),
+        "current": cost_to_json(motion.current_breakdown.as_ref()),
+        "best": cost_to_json(motion.best_breakdown.as_ref()),
     };
     if let Some(search) = &motion.last_search {
-        last_search.set("Situation", situation_to_json(&search.situation));
-        last_search.set("Trajectory", trajectory_to_json(&search.trajectory));
+        last_search.set("situation", situation_to_json(&search.situation));
+        last_search.set("trajectory", trajectory_to_json(&search.trajectory));
         if let Some((settings, database)) = matching {
             let [candidates, left_out] = candidates_to_json(search, settings, database);
-            last_search.set("Candidates", candidates);
-            last_search.set("NotForTheSituation", left_out);
+            last_search.set("candidates", candidates);
+            last_search.set("not_for_the_situation", left_out);
         }
     }
     json_object! {
-        "DatabaseFrames": matching.map_or(0, |(_, database)| database.frames.len()),
-        "Active": motion.playing.is_some(),
-        "ClipIndex": motion.playing.map_or(-1, |at| at.clip as i64),
-        "ClipTimeSec": motion.playing.map_or(0.0, |at| at.time_sec),
-        "LastCost": motion.last_cost,
-        "JumpCount": motion.jump_count,
-        "PlaysBlendSpace": motion.plays_blend_space,
-        "SteadyGaitSec": motion.steady_gait_sec,
-        "SourceSwitchCount": motion.source_switch_count,
-        "YawRateRadPerSec": run.trajectory.yaw_rate_rad_per_sec,
-        "Trajectory": trajectory_to_json(&run.trajectory.path),
-        "SinceSearchSec": motion.since_search_sec,
-        "Situation": situation_to_json(&motion.situation),
-        "LastSearch": last_search,
+        "database_frames": matching.map_or(0, |(_, database)| database.frames.len()),
+        "active": motion.playing.is_some(),
+        "clip_index": motion.playing.map_or(-1, |at| at.clip as i64),
+        "clip_time_sec": motion.playing.map_or(0.0, |at| at.time_sec),
+        "last_cost": motion.last_cost,
+        "jump_count": motion.jump_count,
+        "plays_blend_space": motion.plays_blend_space,
+        "steady_gait_sec": motion.steady_gait_sec,
+        "source_switch_count": motion.source_switch_count,
+        "yaw_rate_rad_per_sec": run.trajectory.yaw_rate_rad_per_sec,
+        "trajectory": trajectory_to_json(&run.trajectory.path),
+        "since_search_sec": motion.since_search_sec,
+        "situation": situation_to_json(&motion.situation),
+        "last_search": last_search,
     }
 }
 
@@ -317,8 +320,8 @@ fn blend_space_to_json(graph: Option<&AnimationGraph>, weights: &[f32]) -> Json 
     let samples = graph.map_or(&[][..], |graph| &graph.locomotion_samples);
     array(samples.iter().zip(weights).map(|(sample, &weight)| {
         json_object! {
-            "Clip": sample.clip_path.as_str(),
-            "Weight": weight,
+            "clip": sample.clip_path.as_str(),
+            "weight": weight,
         }
     }))
 }
@@ -331,19 +334,19 @@ fn avatar_to_json(avatar: &Avatar, model_matrices: &[Mat4]) -> Json {
             continue;
         };
         let mut mapped = json_object! {
-            "JointIndex": joint,
-            "JointName": mapping.joint_name.as_str(),
+            "joint_index": joint,
+            "joint_name": mapping.joint_name.as_str(),
         };
         if let Some(model) = model_matrices.get(joint as usize) {
-            mapped.set("ModelPositionM", vec3(model.w_axis.truncate()));
+            mapped.set("model_position_m", vec3(model.w_axis.truncate()));
         }
         bones.set(bone.vrm_name(), mapped);
     }
     json_object! {
-        "MappedBoneCount": avatar.mapped_bone_count(),
-        "ReferenceHipsHeightM": avatar.reference_hips_height_m,
-        "TotalHeightM": avatar.total_height_m,
-        "Bones": bones,
+        "mapped_bone_count": avatar.mapped_bone_count(),
+        "reference_hips_height_m": avatar.reference_hips_height_m,
+        "total_height_m": avatar.total_height_m,
+        "bones": bones,
     }
 }
 
@@ -352,9 +355,9 @@ fn retarget_bindings_to_json(clips: Option<&GraphClips>) -> Json {
     array(slots.filter_map(|(path, slot)| {
         let rig = slot.rig()?;
         Some(json_object! {
-            "Clip": path,
-            "SourceSkeleton": rig.source.logical_path.as_str(),
-            "LegLengthScale": rig.leg_length_scale,
+            "clip": path,
+            "source_skeleton": rig.source.logical_path.as_str(),
+            "leg_length_scale": rig.leg_length_scale,
         })
     }))
 }
@@ -378,19 +381,19 @@ fn spring_bones_to_json(
     let default = SpringBoneRuntime::default();
     let simulation = &world.get(owner).unwrap_or(&default).simulation;
     json_object! {
-        "HasComponent": component.is_some(),
-        "Enabled": is_enabled,
-        "AvatarSpringCount": springs.len(),
-        "AvatarJointCount": joint_count,
-        "ChainCount": rig.map_or(0, |rig| rig.chain_count),
-        "JointCount": rig.map_or(0, |rig| rig.sim_joints.len()),
-        "ColliderCount": rig.map_or(0, |rig| rig.colliders.len()),
-        "Simulating": simulation.initialized,
-        "LastSubsteps": simulation.last_substeps,
-        "ResetCount": simulation.reset_count,
-        "LastPenetrations": simulation.last_penetrations,
-        "LastAngleClamps": simulation.last_angle_clamps,
-        "LastMaxAngularSpeedRadPerS": simulation.last_max_angular_speed_rad_per_sec,
-        "TuningRevision": world.tuning_revision::<SpringBoneTuning>(),
+        "has_component": component.is_some(),
+        "enabled": is_enabled,
+        "avatar_spring_count": springs.len(),
+        "avatar_joint_count": joint_count,
+        "chain_count": rig.map_or(0, |rig| rig.chain_count),
+        "joint_count": rig.map_or(0, |rig| rig.sim_joints.len()),
+        "collider_count": rig.map_or(0, |rig| rig.colliders.len()),
+        "simulating": simulation.initialized,
+        "last_substeps": simulation.last_substeps,
+        "reset_count": simulation.reset_count,
+        "last_penetrations": simulation.last_penetrations,
+        "last_angle_clamps": simulation.last_angle_clamps,
+        "last_max_angular_speed_rad_per_s": simulation.last_max_angular_speed_rad_per_sec,
+        "tuning_revision": world.tuning_revision::<SpringBoneTuning>(),
     }
 }

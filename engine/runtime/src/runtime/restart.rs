@@ -146,8 +146,8 @@ impl Runtime {
         dropped.extend(self.restore_unsaved_effects(&run.unsaved_particle_effects));
         dropped.extend(self.restore_material_looks(&run.unsaved_materials));
         for request in run.waiting_requests.elements() {
-            let name = request.str_or("Request", "");
-            if let Err(error) = self.world.send_request_json(name, &request["Fields"]) {
+            let name = request.str_or("request", "");
+            if let Err(error) = self.world.send_request_json(name, &request["fields"]) {
                 dropped.push(format!("request {name}: {}", error.message));
             }
         }

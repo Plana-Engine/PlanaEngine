@@ -14,11 +14,11 @@ fn json(text: &str) -> Json {
 /// One emitter "burst" with those members, as JSON text, over the usual ones.
 fn one_emitter(members: &str) -> Json {
     let given = json(members);
-    let mut emitter = json(r#"{"Name": "burst", "Render": {"Type": "Sprite"}}"#);
+    let mut emitter = json(r#"{"name": "burst", "render": {"type": "Sprite"}}"#);
     for (key, value) in given.members() {
         emitter.set(key, value.clone());
     }
-    let mut effect = json(r#"{"SchemaVersion": 1}"#);
-    effect.set("Emitters", vec![emitter]);
+    let mut effect = json(r#"{"schema_version": 1}"#);
+    effect.set("emitters", vec![emitter]);
     effect
 }

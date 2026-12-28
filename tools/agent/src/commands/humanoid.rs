@@ -15,20 +15,20 @@ use crate::EditorCommands;
 use crate::command::EditorCommand;
 use crate::cook_sidecar::{read_object_file, sidecar_path};
 
-const BONES: &str = "HumanoidBones";
+const BONES: &str = "humanoid_bones";
 
 pub fn commands() -> Vec<EditorCommand> {
     vec![
         EditorCommand::query(
             "humanoid_inspect",
-            "Which bone of a cooked character model is which humanoid bone: Bones (VRM 1.0 name -> joint), \
-             MissingRequiredBones (humanoid clips do not play right without them) and SetInFile (the bones its \
+            "Which bone of a cooked character model is which humanoid bone: bones (VRM 1.0 name -> joint), \
+             missing_required_bones (humanoid clips do not play right without them) and set_in_file (the bones its \
              .cook.json names; the cooker found the rest by their names)",
             inspect,
         ),
         EditorCommand::control(
             "humanoid_set_bones",
-            "Correct which bone of a character model is which humanoid bone: writes bones into the \"HumanoidBones\" \
+            "Correct which bone of a character model is which humanoid bone: writes bones into the \"humanoid_bones\" \
              of the model's .cook.json and keeps the others there. A game's model is cooked again right away \
              (engine_state 'hot_reload' shows a failure), an engine model by the next build",
             set_bones,
@@ -90,20 +90,20 @@ fn inspect(commands: &EditorCommands, params: Inspect) -> Result<Json> {
         }
     }
     let mut answer = json_object! {
-        "Model": model.as_str(),
-        "Bones": bones,
-        "MissingRequiredBones": avatar.missing_required_bones(),
+        "model": model.as_str(),
+        "bones": bones,
+        "missing_required_bones": avatar.missing_required_bones(),
     };
     let files = runtime.files();
     if files.exists(&model) {
         let file = sidecar_path(&model);
         let set_in_file = bones_in_file(&read_object_file(files, &file)?, &file)?;
-        answer.set("File", file);
-        answer.set("SetInFile", set_in_file);
+        answer.set("file", file);
+        answer.set("set_in_file", set_in_file);
     }
     if params.include_joints {
         let joints = skeleton.joints.iter().map(|joint| joint.name.clone());
-        answer.set("Joints", joints.collect::<Vec<_>>());
+        answer.set("joints", joints.collect::<Vec<_>>());
     }
     Ok(answer)
 }
@@ -181,5 +181,5 @@ fn set_bones(commands: &mut EditorCommands, params: SetBones) -> Result<Json> {
         sidecar.set(BONES, set_in_file.clone());
     }
     files.write(&file, &sidecar.to_canonical_text())?;
-    Ok(json_object! { "Model": model, "File": file, "SetInFile": set_in_file })
+    Ok(json_object! { "model": model, "file": file, "set_in_file": set_in_file })
 }

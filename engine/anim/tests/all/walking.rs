@@ -30,8 +30,8 @@ const WALK_MPS: f32 = 1.6;
 fn a_change_of_state_does_not_pop_and_the_feet_of_a_walk_are_locked() {
     let walk_then_jump = |transition_half_life_sec| {
         let mut mannequin = Mannequin::new();
-        let at_once = json_object! {"States": json_object! {
-            "Jumping": json_object! {"EnterHalfLifeSec": 0.0},
+        let at_once = json_object! {"states": json_object! {
+            "Jumping": json_object! {"enter_half_life_sec": 0.0},
         }};
         mannequin.stage.patch_graph(BLEND_SPACE_GRAPH, &at_once);
         let animator = Animator {
@@ -116,10 +116,10 @@ fn fall_then_land(places_feet: bool, upper_body_half_life_sec: f32) -> Fall {
     const FALL_SPEED_MPS: f64 = 5.0;
     let mut mannequin = Mannequin::with_graph(MOTION_MATCHING_GRAPH);
     let patch = json_object! {
-        "MotionMatching": json_object! {
-            "UpperBodyPoseJumpHalfLifeSec": upper_body_half_life_sec,
+        "motion_matching": json_object! {
+            "upper_body_pose_jump_half_life_sec": upper_body_half_life_sec,
         },
-        "States": json_object! {"Jumping": json_object! {"EnterHalfLifeSec": 0.03}},
+        "states": json_object! {"Jumping": json_object! {"enter_half_life_sec": 0.03}},
     };
     mannequin.stage.patch_graph(MOTION_MATCHING_GRAPH, &patch);
     if places_feet {
@@ -179,12 +179,12 @@ fn a_fast_fall_ends_in_the_hard_landing_that_fits_speed_and_fall() {
         let mut mannequin = Mannequin::with_graph(MOTION_MATCHING_GRAPH);
         let hard = |state: &str, fall_mps: f32, speed_mps: f32| {
             json_object! {
-                "State": state, "MinFallSpeedMps": fall_mps, "MinSpeedMps": speed_mps,
+                "state": state, "min_fall_speed_mps": fall_mps, "min_speed_mps": speed_mps,
             }
         };
         let landings = Json::Array(vec![hard("GetUpBack", 8.0, 0.0), hard("Rolling", 8.0, 2.5)]);
         let patch = json_object! {
-            "States": json_object! {"Jumping": json_object! {"HardLandings": landings}},
+            "states": json_object! {"Jumping": json_object! {"hard_landings": landings}},
         };
         (mannequin.stage).patch_graph(MOTION_MATCHING_GRAPH, &patch);
         for height_ticks in (0..20_u8).rev() {
@@ -328,8 +328,8 @@ fn names_that_the_graph_lacks_are_reported_once_and_an_override_clip_plays() {
     world.get_mut::<Animator>(entity).unwrap().upper_body_layer = Some(layer);
     let ((), logs) = capture(|| mannequin.stage.ticks(2));
     for name in [
-        "CustomStateName 'RunOverride'",
-        "UpperBodyLayer 'aim_rifel'",
+        "custom_state_name 'RunOverride'",
+        "upper_body_layer 'aim_rifel'",
     ] {
         let about_it = |text: &&String| text.contains(name) && text.contains(BLEND_SPACE_GRAPH);
         let count = logs.iter().map(|(_, text)| text).filter(about_it).count();
@@ -344,7 +344,7 @@ fn names_that_the_graph_lacks_are_reported_once_and_an_override_clip_plays() {
     let world = &mannequin.stage.world;
     let engine: &AnimationEngine = world.service().unwrap();
     let shown = engine.inspect_entity(world, entity);
-    assert_eq!(shown["ActiveClip"].as_str(), Some(clip.as_str()));
+    assert_eq!(shown["active_clip"].as_str(), Some(clip.as_str()));
 }
 
 #[test]

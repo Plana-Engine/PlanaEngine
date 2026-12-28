@@ -43,7 +43,7 @@ impl FieldValue for UiBindSource {
     }
     fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
         let Some(text) = value.as_str() else {
-            bail!(r#"expected a source such as "InteractionPrompt.Text" or "item.Name""#);
+            bail!(r#"expected a source such as "InteractionPrompt.text" or "item.name""#);
         };
         let (resource, field) = match text.split_once('.') {
             Some((resource, field)) => (resource, Some(field)),
@@ -99,42 +99,42 @@ pub enum UiBindTarget {
 }
 
 static NAMED_TARGETS: [(UiBindTarget, &str); 28] = [
-    (UiBindTarget::TextKey, "Text.Key"),
-    (UiBindTarget::TextStyle, "Text.Style"),
-    (UiBindTarget::PanelStyle, "Panel.Style"),
-    (UiBindTarget::ButtonStyle, "Button.Style"),
-    (UiBindTarget::Image, "ImageNode.Image"),
-    (UiBindTarget::Visibility, "Visibility.Value"),
-    (UiBindTarget::WorldAnchor, "UiWorldAnchor.Position"),
-    (UiBindTarget::CheckboxChecked, "Checkbox.Checked"),
-    (UiBindTarget::SliderValue, "Slider.Value"),
-    (UiBindTarget::SliderEndless, "Slider.Endless"),
-    (UiBindTarget::DropdownSelected, "Dropdown.Selected"),
-    (UiBindTarget::TextInputText, "TextInput.Text"),
-    (UiBindTarget::NodeLeft, "Node.Left"),
-    (UiBindTarget::NodeTop, "Node.Top"),
-    (UiBindTarget::NodeWidth, "Node.Width"),
-    (UiBindTarget::NodeHeight, "Node.Height"),
-    (UiBindTarget::NodeDisplay, "Node.Display"),
-    (UiBindTarget::ButtonDisabled, "Button.Disabled"),
-    (UiBindTarget::DragPayload, "DragSource.Payload"),
-    (UiBindTarget::Texture, "TextureNode.Texture"),
-    (UiBindTarget::Drawing, "DrawingNode.Drawing"),
+    (UiBindTarget::TextKey, "Text.key"),
+    (UiBindTarget::TextStyle, "Text.style"),
+    (UiBindTarget::PanelStyle, "Panel.style"),
+    (UiBindTarget::ButtonStyle, "Button.style"),
+    (UiBindTarget::Image, "ImageNode.image"),
+    (UiBindTarget::Visibility, "Visibility.value"),
+    (UiBindTarget::WorldAnchor, "UiWorldAnchor.position"),
+    (UiBindTarget::CheckboxChecked, "Checkbox.checked"),
+    (UiBindTarget::SliderValue, "Slider.value"),
+    (UiBindTarget::SliderEndless, "Slider.endless"),
+    (UiBindTarget::DropdownSelected, "Dropdown.selected"),
+    (UiBindTarget::TextInputText, "TextInput.text"),
+    (UiBindTarget::NodeLeft, "Node.left"),
+    (UiBindTarget::NodeTop, "Node.top"),
+    (UiBindTarget::NodeWidth, "Node.width"),
+    (UiBindTarget::NodeHeight, "Node.height"),
+    (UiBindTarget::NodeDisplay, "Node.display"),
+    (UiBindTarget::ButtonDisabled, "Button.disabled"),
+    (UiBindTarget::DragPayload, "DragSource.payload"),
+    (UiBindTarget::Texture, "TextureNode.texture"),
+    (UiBindTarget::Drawing, "DrawingNode.drawing"),
     (
         UiBindTarget::TransformTranslation,
-        "UiTransform.TranslationPixels",
+        "UiTransform.translation_pixels",
     ),
-    (UiBindTarget::TransformScale, "UiTransform.Scale"),
-    (UiBindTarget::TransformRotation, "UiTransform.Rotation"),
-    (UiBindTarget::Opacity, "UiOpacity.Value"),
+    (UiBindTarget::TransformScale, "UiTransform.scale"),
+    (UiBindTarget::TransformRotation, "UiTransform.rotation"),
+    (UiBindTarget::Opacity, "UiOpacity.value"),
     (
         UiBindTarget::AnimationReplayTrigger,
-        "UiAnimation.ReplayTrigger",
+        "UiAnimation.replay_trigger",
     ),
-    (UiBindTarget::TextVisibleRatio, "TextLayout.VisibleRatio"),
-    (UiBindTarget::RadialFraction, "UiRadialFill.Fraction"),
+    (UiBindTarget::TextVisibleRatio, "TextLayout.visible_ratio"),
+    (UiBindTarget::RadialFraction, "UiRadialFill.fraction"),
 ];
-const TEXT_ARG_PREFIX: &str = "Text.Args.";
+const TEXT_ARG_PREFIX: &str = "Text.args.";
 
 impl std::fmt::Display for UiBindTarget {
     fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -174,19 +174,19 @@ pub struct UiBinding {
 impl FieldValue for UiBinding {
     const KIND: FieldKind = FieldKind::Object;
     fn to_json(&self, filter: FieldFilter) -> Json {
-        json_object! { "To": self.to.to_string(), "From": self.from.to_json(filter) }
+        json_object! { "to": self.to.to_string(), "from": self.from.to_json(filter) }
     }
     fn from_json(value: &Json, filter: FieldFilter) -> Result<Self> {
         let (Some(to), true, 2) = (
-            value["To"].as_str(),
-            value.contains("From"),
+            value["to"].as_str(),
+            value.contains("from"),
             value.members().len(),
         ) else {
-            bail!(r#"expected {{"To": "Text.Args.Ammo", "From": "PlayerAmmo.Current"}}"#);
+            bail!(r#"expected {{"to": "Text.args.ammo", "from": "PlayerAmmo.current"}}"#);
         };
         Ok(Self {
             to: to.parse()?,
-            from: UiBindSource::from_json(&value["From"], filter)?,
+            from: UiBindSource::from_json(&value["from"], filter)?,
         })
     }
 }

@@ -263,7 +263,7 @@ impl Runtime {
     pub fn inspect_hot_reload(&self) -> Json {
         let mut failed = Json::array();
         for (path, problem) in &self.content.problems {
-            failed.push(json_object! { "Path": path.as_str(), "Error": problem.as_str() });
+            failed.push(json_object! { "path": path.as_str(), "error": problem.as_str() });
         }
         let cooking_of = |key_start| {
             let mut recookers = self.content.recookers.iter();
@@ -271,9 +271,9 @@ impl Runtime {
             recooker.map_or(Json::Null, AssetRecooker::inspect)
         };
         json_object! {
-            "Failed": failed,
-            "AssetCooking": cooking_of("game://"),
-            "EngineAssetCooking": cooking_of("engine://"),
+            "failed": failed,
+            "asset_cooking": cooking_of("game://"),
+            "engine_asset_cooking": cooking_of("engine://"),
         }
     }
 

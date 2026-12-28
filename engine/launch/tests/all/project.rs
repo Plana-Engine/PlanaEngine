@@ -4,8 +4,8 @@ use plana_core::json::Json;
 use plana_launch::project::GameProject;
 
 const PROJECT: &str = r#"{
-    "SchemaVersion": 1, "Name": "pond", "DisplayName": "연못", "DefaultScene": "game://scenes/pond.scene.json",
-    "Languages": ["ko", "en"], "DefaultLanguage": "en", "FixedTickHz": 30
+    "schema_version": 1, "name": "pond", "display_name": "연못", "default_scene": "game://scenes/pond.scene.json",
+    "languages": ["ko", "en"], "default_language": "en", "fixed_tick_hz": 30
 }"#;
 
 #[test]
@@ -23,14 +23,14 @@ fn a_project_gives_the_game_its_start() {
 #[test]
 fn a_wrong_project_says_what_is_wrong() {
     for (right, wrong, problem) in [
-        ("\"Name\": \"pond\",", "", "Name"),
-        ("\"SchemaVersion\": 1", "\"SchemaVersion\": 7", "reads 1"),
+        ("\"name\": \"pond\",", "", "name"),
+        ("\"schema_version\": 1", "\"schema_version\": 7", "reads 1"),
         (
-            "\"DefaultLanguage\": \"en\"",
-            "\"DefaultLanguage\": \"fr\"",
-            "'fr' is not in 'Languages'",
+            "\"default_language\": \"en\"",
+            "\"default_language\": \"fr\"",
+            "'fr' is not in 'languages'",
         ),
-        ("FixedTickHz", "FixdTickHz", "FixdTickHz"),
+        ("fixed_tick_hz", "FixdTickHz", "FixdTickHz"),
     ] {
         let error = GameProject::parse(&PROJECT.replace(right, wrong)).unwrap_err();
         assert!(error.message.contains(problem), "{}", error.message);
@@ -49,7 +49,7 @@ fn every_game_has_a_project_with_the_name_of_its_folder() {
         let scene = project.default_scene.strip_prefix("game://").unwrap();
         let scene = std::fs::read(game.path().join("content").join(scene)).unwrap();
         let scene = Json::parse(&scene).unwrap();
-        assert_eq!(scene["RequiredGameModule"].as_str(), Some(&*project.name));
+        assert_eq!(scene["required_game_module"].as_str(), Some(&*project.name));
         count += 1;
     }
     assert!(count > 0);

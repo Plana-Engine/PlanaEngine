@@ -124,59 +124,12 @@ fn a_game_is_found_by_its_folder() {
     );
 }
 
-/// The sources of an engine whose only game is the template.
-fn sources() -> tempfile::TempDir {
-    let folder = tempfile::tempdir().unwrap();
-    for file in ["Cargo.toml", "README.md", "plana_project.json"]
-        .map(PathBuf::from)
-        .into_iter()
-        .chain(["src", "tests", "content/scenes"].iter().flat_map(|part| {
-            read_files(&template().join(part))
-                .into_iter()
-                .map(|(file, _)| file.strip_prefix(template()).unwrap().to_owned())
-        }))
-    {
-        let copy = folder.path().join("games/template_3d").join(&file);
-        fs::create_dir_all(copy.parent().unwrap()).unwrap();
-        fs::copy(template().join(&file), copy).unwrap();
-    }
-    fs::create_dir_all(folder.path().join("engine/render")).unwrap();
-    let lock = "[[package]]\nname = \"serde\"\n";
-    fs::write(folder.path().join("Cargo.lock"), lock).unwrap();
-    folder
-}
-
 #[test]
-fn a_new_game_in_the_sources_of_the_engine_is_a_crate_of_their_workspace() {
-    let sources = sources();
-    let games = sources.path().join("games");
-    let make = |name: &str| {
-        make_game(
-            &games.join("template_3d"),
-            &games.join(name),
-            Some("The \"Last\" 경주"),
-        )
-    };
-    make("arena").unwrap();
-    let game = games.join("arena");
-    let manifest = fs::read_to_string(game.join("Cargo.toml")).unwrap();
-    assert!(manifest.contains("name = \"arena\""));
-    let code = fs::read_to_string(game.join("src/lib.rs")).unwrap();
-    assert!(code.contains("pub struct Arena;"));
-    assert!(!game.join("AGENTS.md").exists());
-    let project = GameProject::read(&game).unwrap();
-    assert_eq!(project.display_name, "The \"Last\" 경주");
-    assert_names_no_template(&game);
-
-    let order = fs::read_to_string(game.join("tests/system_order.txt")).unwrap();
-    let systems = order.lines().filter(|line| !line.starts_with(' '));
-    let inputs: Vec<_> = systems.filter(|line| line.starts_with("Input ")).collect();
-    assert!(inputs.is_sorted(), "{inputs:?}");
-    assert!(inputs.contains(&"Input arena.spawn_players"));
-
-    for (name, reason) in [("serde", "a library"), ("render", "a part")] {
-        let error = make(name).unwrap_err();
-        assert!(error.message.contains(reason), "{}", error.message);
-        assert!(!games.join(name).exists());
+fn no_new_game_lies_in_the_engines_folder() {
+    for place in ["../arena", "../../arena"] {
+        let game = template().join(place);
+        let error = make(&game, None).unwrap_err();
+        assert!(error.message.contains("outside"), "{}", error.message);
+        assert!(!game.exists());
     }
 }

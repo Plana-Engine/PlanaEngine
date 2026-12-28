@@ -61,21 +61,21 @@ class LookDevCaptureTest(unittest.TestCase):
             {image["file"] for image in images if image["view"] == "Lit"},
             {"day_full.png", "day_kit.png", "night_full.png", "night_kit.png"},
         )
-        saved = [c for c in commands if c["method"] == "render_capture" and c["params"].get("Path")]
+        saved = [c for c in commands if c["method"] == "render_capture" and c["params"].get("path")]
         self.assertEqual(len(saved), len(images))
         self.assertEqual(sum(1 for c in commands if c["method"] == "render_capture"), len(images) * 3)
         self.assertEqual(
-            [c["params"]["Path"] for c in commands if c["method"] == "scene_load"],
+            [c["params"]["path"] for c in commands if c["method"] == "scene_load"],
             ["engine://scenes/lookdev_night.scene.json"],
         )
         self.assertEqual(commands[0]["method"], "tuning_patch")
-        index = next(i for i, c in enumerate(commands) if c["params"].get("Path") == "capture/day_kit.png")
+        index = next(i for i, c in enumerate(commands) if c["params"].get("path") == "capture/day_kit.png")
         patches = [c for c in commands[:index] if c["method"] == "entity_patch"][-4:]
         cameras = lookdev_capture.shot_cameras(
             os.path.join(ROOT, "engine", "content", "scenes", "lookdev_day.scene.json"),
             os.path.join(ROOT, "engine", "content"),
         )
-        active = [c["params"]["Uuid"] for c in patches if c["params"]["Components"]["Camera"]["IsActive"]]
+        active = [c["params"]["uuid"] for c in patches if c["params"]["components"]["Camera"]["is_active"]]
         self.assertEqual(active, [cameras["kit"]])
 
 
@@ -98,9 +98,9 @@ class MaterialLibraryTest(unittest.TestCase):
             materials = [self.library.material_of(base, variant, "game://library") for variant in base.variants]
             self.assertEqual(len({json.dumps(material) for material in materials}), len(materials), base.name)
             for material in materials:
-                shader = material["CustomShader"].removeprefix("engine://")
+                shader = material["custom_shader"].removeprefix("engine://")
                 self.assertTrue(os.path.isfile(os.path.join(ROOT, "engine", "content", shader)), shader)
-                self.assertEqual(material.get("AlbedoTexture"), materials[0].get("AlbedoTexture"))
+                self.assertEqual(material.get("albedo_texture"), materials[0].get("albedo_texture"))
 
     def test_a_game_gets_only_what_it_picks(self):
         picked = self.library.pick_variants("brick/wet, ceramic_tile,brick/worn")

@@ -531,7 +531,7 @@ pub fn inspect_camera_rigs(world: &World) -> Json {
         + following::<ThirdPersonCamera>(world, &players)
         + following::<FixedAngleCamera>(world, &players);
     json_object! {
-        "ActiveRigs": active as i64,
-        "WantsMouseLock": wants_mouse_lock(world),
+        "active_rigs": active as i64,
+        "wants_mouse_lock": wants_mouse_lock(world),
     }
 }

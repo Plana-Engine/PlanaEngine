@@ -1,18 +1,18 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "showcase_camera",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "showcase_camera",
+  "entities": [
     {
-      "Name": "ShowcaseCamera",
-      "Components": {
+      "name": "ShowcaseCamera",
+      "components": {
         "Camera": {},
         "Exposure": {},
         "FreeFlyCamera": {},
         "Transform": {},
         "Projection": {
-          "FarPlaneM": 600.0,
-          "FovYDeg": 46.0,
-          "NearPlaneM": 0.1
+          "far_plane_m": 600.0,
+          "fov_y_deg": 46.0,
+          "near_plane_m": 0.1
         }
       }
     }

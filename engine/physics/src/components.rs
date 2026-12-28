@@ -109,7 +109,7 @@ pub struct Collider {
     /// Named collision layer from physics_layers tuning
     #[field(default = StringId::new(DEFAULT_LAYER))]
     pub layer: StringId,
-    /// Box unscaled half-extents [hx, hy, hz] (multiplied by Transform.Scale)
+    /// Box unscaled half-extents [hx, hy, hz] (multiplied by Transform.scale)
     #[field(default = Vec3::splat(0.5), at_least = 0.0, step = 0.01)]
     pub half_extents_m: Vec3,
     /// Sphere or Capsule radius in meters

@@ -99,13 +99,13 @@ macro_rules! loaded_assets {
 }
 
 loaded_assets! {
-    meshes: Mesh = "mesh", "AliveMeshes";
-    textures: Texture = "texture", "AliveTextures";
-    materials: Material = "material", "AliveMaterials";
-    skeletons: Skeleton = "skeleton", "AliveSkeletons";
-    animations: AnimationClip = "animation", "AliveAnimations";
-    terrains: Terrain = "terrain", "AliveTerrains";
-    cloth_folds: ClothFolds = "cloth folds", "AliveClothFolds";
+    meshes: Mesh = "mesh", "alive_meshes";
+    textures: Texture = "texture", "alive_textures";
+    materials: Material = "material", "alive_materials";
+    skeletons: Skeleton = "skeleton", "alive_skeletons";
+    animations: AnimationClip = "animation", "alive_animations";
+    terrains: Terrain = "terrain", "alive_terrains";
+    cloth_folds: ClothFolds = "cloth folds", "alive_cloth_folds";
 }
 
 impl State {
@@ -414,11 +414,11 @@ impl AssetManager {
     pub fn inspect(&self) -> Json {
         let state = self.state();
         let mut report = json_object! {
-            "ManifestRoutes": state.cooked_assets.len(),
-            "ModelPrefabs": state.models.len(),
-            "PendingAsyncLoads": state.tables.count_loading(),
-            "CompletedAsyncLoads": self.counts.completed.load(Ordering::Relaxed),
-            "FailedLoads": self.counts.failed.load(Ordering::Relaxed),
+            "manifest_routes": state.cooked_assets.len(),
+            "model_prefabs": state.models.len(),
+            "pending_async_loads": state.tables.count_loading(),
+            "completed_async_loads": self.counts.completed.load(Ordering::Relaxed),
+            "failed_loads": self.counts.failed.load(Ordering::Relaxed),
         };
         state.tables.add_counts(&mut report);
         report

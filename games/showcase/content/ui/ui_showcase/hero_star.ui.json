@@ -1,63 +1,63 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "hero_star",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "hero_star",
+  "entities": [
     {
-      "Name": "hero_star",
-      "Components": {
+      "name": "hero_star",
+      "components": {
         "Node": {
-          "Height": "24px",
-          "Width": "24px"
+          "height": "24px",
+          "width": "24px"
         }
       }
     },
     {
-      "Name": "empty",
-      "Components": {
+      "name": "empty",
+      "components": {
         "ChildOf": {
-          "Parent": "hero_star"
+          "parent": "hero_star"
         },
         "ImageNode": {
-          "Image": "game://ui/ui_showcase/hero/star_rank_off.png"
+          "image": "game://ui/ui_showcase/hero/star_rank_off.png"
         },
         "Node": {
-          "Height": "24px",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "24px"
+          "height": "24px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "24px"
         }
       }
     },
     {
-      "Name": "lit",
-      "Components": {
+      "name": "lit",
+      "components": {
         "Visibility": {},
         "ChildOf": {
-          "Parent": "hero_star"
+          "parent": "hero_star"
         },
         "ImageNode": {
-          "Image": "game://ui/ui_showcase/hero/star_rank.png"
+          "image": "game://ui/ui_showcase/hero/star_rank.png"
         },
         "Node": {
-          "Height": "24px",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "24px"
+          "height": "24px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "24px"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Lit",
-              "To": "Visibility.Value"
+              "from": "item.lit",
+              "to": "Visibility.value"
             }
           ]
         }
       }
     }
   ],
-  "PreviewItem": {
-    "Lit": true
+  "preview_item": {
+    "lit": true
   }
 }

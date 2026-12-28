@@ -20,7 +20,7 @@ use plana_core::uuid::Uuid;
 type EntriesByUuid<'a> = BTreeMap<Uuid, &'a Json>;
 
 fn prefab_path_of(components: &Json) -> &str {
-    components["Prefab"].str_or("Path", "")
+    components["Prefab"].str_or("path", "")
 }
 
 /// A patch of its components would leave the old prefab's parts behind and bring in none of the new one's, so an
@@ -41,7 +41,7 @@ fn despawn_entities_of_changed_prefabs(
             .map_or("", |marker| marker.path.as_str());
         let changed_in_file = previous
             .get(&entry.uuid)
-            .is_none_or(|old| prefab_path_of(&old["Components"]) != new_path);
+            .is_none_or(|old| prefab_path_of(&old["components"]) != new_path);
         if changed_in_file && live_path != new_path {
             let members = world.with_descendants(&[entity]);
             despawned.extend(
@@ -123,7 +123,7 @@ fn patch_entity_from_entry(
     entry: &SceneEntry,
     previous: Option<&Json>,
 ) -> Result<()> {
-    if previous.is_none_or(|previous| previous.str_or("Name", "") != entry.name) {
+    if previous.is_none_or(|previous| previous.str_or("name", "") != entry.name) {
         if entry.name.is_empty() {
             world.remove::<Name>(entity);
         } else {
@@ -135,7 +135,7 @@ fn patch_entity_from_entry(
             );
         }
     }
-    let previous = previous.and_then(|previous| previous.get("Components"));
+    let previous = previous.and_then(|previous| previous.get("components"));
     let mut changed = previous.map_or_else(
         || entry.components.clone(),
         |old| find_changed_components(world, old, &entry.components),
@@ -174,7 +174,7 @@ pub fn hot_reload_scene(world: &mut World, file: &Json, previous: Option<&Json>)
     let scene = SceneFile::read(&root)?;
     load_scene(&mut staging_world(world), &root)?;
 
-    let previous_entries: EntriesByUuid = previous_root["Entities"]
+    let previous_entries: EntriesByUuid = previous_root["entities"]
         .elements()
         .iter()
         .filter_map(|entry| Some((uuid_of_entry(entry)?, entry)))

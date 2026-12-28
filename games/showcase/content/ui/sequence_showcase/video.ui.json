@@ -1,84 +1,84 @@
 {
-  "SchemaVersion": 5,
-  "CancelAction": "sequence_showcase.close_video",
-  "InputMode": "menu",
-  "Screen": "video",
-  "Entities": [
+  "schema_version": 5,
+  "cancel_action": "sequence_showcase.close_video",
+  "input_mode": "menu",
+  "screen": "video",
+  "entities": [
     {
-      "Name": "video_root",
-      "Components": {
+      "name": "video_root",
+      "components": {
         "Node": {
-          "AlignItems": "Center",
-          "Height": "100%",
-          "JustifyContent": "Center",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "100%"
+          "align_items": "Center",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         },
         "Panel": {
-          "Style": "black"
+          "style": "black"
         }
       }
     },
     {
-      "Name": "film",
-      "Components": {
+      "name": "film",
+      "components": {
         "ChildOf": {
-          "Parent": "video_root"
+          "parent": "video_root"
         },
         "Node": {
-          "Height": "100%",
-          "Width": "100%"
+          "height": "100%",
+          "width": "100%"
         },
         "VideoNode": {
-          "FinishedAction": "sequence_showcase.close_video",
-          "Video": "game://videos/magic_film.mp4"
+          "finished_action": "sequence_showcase.close_video",
+          "video": "game://videos/magic_film.mp4"
         }
       }
     },
     {
-      "Name": "skip",
-      "Components": {
+      "name": "skip",
+      "components": {
         "ChildOf": {
-          "Parent": "video_root"
+          "parent": "video_root"
         },
         "Node": {
-          "AlignItems": "Center",
-          "Bottom": "36px",
-          "ColumnGap": "12px",
-          "FlexDirection": "Row",
-          "PositionType": "Absolute",
-          "Right": "56px"
+          "align_items": "Center",
+          "bottom": "36px",
+          "column_gap": "12px",
+          "flex_direction": "Row",
+          "position_type": "Absolute",
+          "right": "56px"
         }
       }
     },
     {
-      "Name": "skip_key",
-      "Components": {
+      "name": "skip_key",
+      "components": {
         "ImageNode": {},
         "ChildOf": {
-          "Parent": "skip"
+          "parent": "skip"
         },
         "InputPrompt": {
-          "Action": "ui_cancel"
+          "action": "ui_cancel"
         },
         "Node": {
-          "Height": "40px",
-          "Width": "40px"
+          "height": "40px",
+          "width": "40px"
         }
       }
     },
     {
-      "Name": "skip_text",
-      "Components": {
+      "name": "skip_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "skip"
+          "parent": "skip"
         },
         "Text": {
-          "Key": "hud.skip",
-          "Style": "play_note"
+          "key": "hud.skip",
+          "style": "play_note"
         }
       }
     }

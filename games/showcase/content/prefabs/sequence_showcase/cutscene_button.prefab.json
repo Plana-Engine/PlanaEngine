@@ -1,103 +1,103 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "cutscene_button",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "cutscene_button",
+  "entities": [
     {
-      "Name": "CutsceneButton",
-      "Components": {
+      "name": "CutsceneButton",
+      "components": {
         "SequenceButton": {},
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [0.2, 0.52, 0.2],
-          "LocalOffsetM": [0.0, 0.52, 0.0],
-          "Surface": "Metal"
+          "half_extents_m": [0.2, 0.52, 0.2],
+          "local_offset_m": [0.0, 0.52, 0.0],
+          "surface": "Metal"
         },
         "Interactable": {
-          "MaxDistanceM": 2.5,
-          "Actions": [
+          "max_distance_m": 2.5,
+          "actions": [
             {
-              "Action": "press",
-              "Prompt": "prompt.play_cutscene"
+              "action": "press",
+              "prompt": "prompt.play_cutscene"
             }
           ]
         }
       }
     },
     {
-      "Name": "Post",
-      "Components": {
+      "name": "Post",
+      "components": {
         "ChildOf": {
-          "Parent": "CutsceneButton"
+          "parent": "CutsceneButton"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "TintColor": [0.6, 0.6, 0.6, 1.0],
-          "UvScale": [0.3, 0.96]
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.6, 0.6, 0.6, 1.0],
+          "uv_scale": [0.3, 0.96]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.48, 0.0],
-          "Scale": [0.3, 0.96, 0.3]
+          "position": [0.0, 0.48, 0.0],
+          "scale": [0.3, 0.96, 0.3]
         }
       }
     },
     {
-      "Name": "Foot",
-      "Components": {
+      "name": "Foot",
+      "components": {
         "ChildOf": {
-          "Parent": "CutsceneButton"
+          "parent": "CutsceneButton"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "UvScale": [0.42, 0.42]
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "uv_scale": [0.42, 0.42]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.02, 0.0],
-          "Scale": [0.42, 0.04, 0.42]
+          "position": [0.0, 0.02, 0.0],
+          "scale": [0.42, 0.04, 0.42]
         }
       }
     },
     {
-      "Name": "Head",
-      "Components": {
+      "name": "Head",
+      "components": {
         "ChildOf": {
-          "Parent": "CutsceneButton"
+          "parent": "CutsceneButton"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [1, 0.75, 0.3, 1.0],
-          "UvScale": [0.36, 0.36]
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [1, 0.75, 0.3, 1.0],
+          "uv_scale": [0.36, 0.36]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.98, 0.0],
-          "Scale": [0.36, 0.05, 0.36]
+          "position": [0.0, 0.98, 0.0],
+          "scale": [0.36, 0.05, 0.36]
         }
       }
     },
     {
-      "Name": "Button",
-      "Components": {
+      "name": "Button",
+      "components": {
         "ChildOf": {
-          "Parent": "CutsceneButton"
+          "parent": "CutsceneButton"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/play/glow_red.material.json"
+          "material_asset_path": "game://materials/play/glow_red.material.json"
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/cylinder"
+          "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Transform": {
-          "Position": [0.0, 1.02, 0.0],
-          "Scale": [0.17, 0.05, 0.17]
+          "position": [0.0, 1.02, 0.0],
+          "scale": [0.17, 0.05, 0.17]
         }
       }
     }

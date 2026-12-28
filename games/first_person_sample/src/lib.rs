@@ -88,7 +88,7 @@ pub struct ProjectileLauncher {
     /// Direction of the last shot
     #[field(transient, read_only, replicated(owner))]
     pub aim_direction: Vec3,
-    /// Shots that a ball was made for; it catches up with ShotsFired
+    /// Shots that a ball was made for; it catches up with shots_fired
     #[field(transient, read_only)]
     pub shots_launched: u32,
 }

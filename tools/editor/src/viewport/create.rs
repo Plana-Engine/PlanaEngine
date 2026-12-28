@@ -276,26 +276,26 @@ impl EditorContext<'_> {
         };
         let mut components = json_object! {
             "Transform": json_object! {
-                "Position": position_to_json(position),
-                "Rotation": vector_to_json(degrees),
+                "position": position_to_json(position),
+                "rotation": vector_to_json(degrees),
             },
         };
         if let Some(component) = kind.component {
             let mut fields = Json::object();
             if kind.is_camera() && used.is_some() {
-                fields.set("IsActive", false);
+                fields.set("is_active", false);
             }
             components.set(component, fields);
         }
         let name = self.world().make_unique_name(kind.name);
-        let mut params = json_object! { "Name": name.as_str(), "Components": components };
+        let mut params = json_object! { "name": name.as_str(), "components": components };
         if let Some(primitive) = kind.primitive {
-            params.set("Primitive", primitive);
+            params.set("primitive", primitive);
         }
         let Ok(spawned) = self.invoke("entity_spawn", &params) else {
             return;
         };
-        let uuid = spawned["Uuid"].as_str().and_then(Uuid::parse);
+        let uuid = spawned["uuid"].as_str().and_then(Uuid::parse);
         self.select_uuids(uuid.as_slice());
         self.say_with("editor.status.created", [("name", name.into())]);
         if let (Some(used), Some(SecondOne::Unused(note))) = (used_name, kind.second_one) {

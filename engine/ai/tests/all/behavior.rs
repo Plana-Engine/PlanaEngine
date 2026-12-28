@@ -13,14 +13,14 @@ use plana_world::time::{FixedTime, TimePause};
 use crate::Scene;
 
 pub const WATCHER: &str = r#"{
-    "SchemaVersion": 1,
-    "InitialState": "patrol",
-    "Transitions": [
-        {"From": "patrol", "To": "chase", "When": "SeesTarget"},
-        {"From": "chase", "To": "patrol", "When": "Event", "Event": "calm"},
-        {"From": "chase", "To": "search", "When": "NotSeenFor", "AfterSec": 0.5},
-        {"From": "search", "To": "chase", "When": "SeesTarget"},
-        {"From": "search", "To": "patrol", "When": "TimeInState", "AfterSec": 1.0}
+    "schema_version": 1,
+    "initial_state": "patrol",
+    "transitions": [
+        {"from": "patrol", "to": "chase", "when": "SeesTarget"},
+        {"from": "chase", "to": "patrol", "when": "Event", "event": "calm"},
+        {"from": "chase", "to": "search", "when": "NotSeenFor", "after_sec": 0.5},
+        {"from": "search", "to": "chase", "when": "SeesTarget"},
+        {"from": "search", "to": "patrol", "when": "TimeInState", "after_sec": 1.0}
     ]
 }"#;
 const TICKS_PER_SEC: usize = 60;

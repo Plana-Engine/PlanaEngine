@@ -1,14 +1,14 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "walker_controller",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "walker_controller",
+  "entities": [
     {
-      "Name": "WalkerController",
-      "Components": {
+      "name": "WalkerController",
+      "components": {
         "AiController": {},
         "Chaser": {
-          "PatrolSpeedMps": 1.2
+          "patrol_speed_mps": 1.2
         }
       }
     }

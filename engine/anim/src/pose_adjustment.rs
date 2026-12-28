@@ -21,6 +21,7 @@ use crate::locomotion_adjustment::{
     CrouchSettings, FootGround, FootLockSettings, LandingSettings, LeanSettings, Leg,
     LocomotionAdjustmentState, LocomotionFrame, LocomotionJoints, StrideWarpingSettings,
 };
+use crate::motion::MotionRoot;
 use crate::pose::{
     JointTransform, PoseEdit, compute_model_matrices, safe_inverse_scale, turn_joint,
 };
@@ -188,6 +189,19 @@ pub fn extract_root_motion(
     let pending = &mut item.run.pending_root_motion;
     pending.add_move(translation_m, delta.yaw_rad);
     hold_hips_over_root(item, has_length.then_some(start_yaw_rad));
+    if delta.yaw_rad == 0.0 && translation_m == Vec3::ZERO {
+        return;
+    }
+    // The entity takes this step in the next tick. Until then the pose shows it, so that a planted foot stands still.
+    let skeleton = &item.bound.skeleton;
+    let hips = item.bound.joints.hips.unwrap_or(skeleton.root_joint_index);
+    let pose = &mut item.mesh_run.local_poses;
+    compute_model_matrices(skeleton, pose, &mut scratch.model_matrices);
+    let step = MotionRoot {
+        position_m: translation_m,
+        yaw_rad: delta.yaw_rad,
+    };
+    step.apply_to(skeleton, hips, &scratch.model_matrices, pose);
 }
 
 /// With `additive_reference` the layer adds how far it is from that pose; without, it replaces the pose.

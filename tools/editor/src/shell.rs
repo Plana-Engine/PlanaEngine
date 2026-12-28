@@ -70,16 +70,16 @@ fn read_screen(files: &FileSystem, panels: &[PanelScreen]) -> Result<Json> {
     let mut entities = Vec::new();
     for panel in panels {
         let screen = files.read_json(panel.file).context(panel.file)?;
-        for entity in screen["Entities"].elements() {
+        for entity in screen["entities"].elements() {
             let mut entity = entity.clone();
-            let components = &mut entity["Components"];
+            let components = &mut entity["components"];
             if !components.contains(ChildOf::NAME) {
-                components.set(ChildOf::NAME, json_object! { "Parent": panel.parent });
+                components.set(ChildOf::NAME, json_object! { "parent": panel.parent });
             }
             entities.push(entity);
         }
     }
-    if let Json::Array(all) = &mut shell["Entities"] {
+    if let Json::Array(all) = &mut shell["entities"] {
         all.append(&mut entities);
     }
     Ok(shell)

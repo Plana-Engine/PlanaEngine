@@ -322,7 +322,7 @@ impl Runtime {
                 0.0
             };
             bail!(
-                "replay file: recorded at {recorded_hz} ticks a second, this game runs {} (FixedTickHz); replay it \
+                "replay file: recorded at {recorded_hz} ticks a second, this game runs {} (fixed_tick_hz); replay it \
                  in a game with the same tick rate (--tick-rate in development builds)",
                 self.config.tick_hz
             );
@@ -381,7 +381,7 @@ impl Runtime {
         }
         if !recorded.unreplayable_changes.is_empty() {
             warnings.push(format!(
-                "{} change(s) were made while recording (see UnreplayableChanges); the replay does not repeat them \
+                "{} change(s) were made while recording (see unreplayable_changes); the replay does not repeat them \
                  and may end differently",
                 recorded.unreplayable_changes.len()
             ));
@@ -389,22 +389,22 @@ impl Runtime {
         let save = match &start.save {
             None => None,
             Some(save) => {
-                let scope = if save.contains("Scope") {
+                let scope = if save.contains("scope") {
                     SaveScope::FastRestart
                 } else {
                     SaveScope::Game
                 };
                 let contents = save_game_from_json(save.clone(), &self.world, scope)
-                    .context("replay file: StartSave")?;
+                    .context("replay file: start_save")?;
                 let dropped = contents.dropped.iter();
-                warnings.extend(dropped.map(|dropped| format!("StartSave: {dropped}")));
+                warnings.extend(dropped.map(|dropped| format!("start_save: {dropped}")));
                 Some(contents)
             }
         };
         let kept_resources = self
             .world
             .read_game_resources(&start.kept_resources, FieldFilter::All)
-            .context("replay file: StartKeptResources")?;
+            .context("replay file: start_kept_resources")?;
         warnings.extend(find_changed_prefabs(
             &mut self.world,
             &recorded.prefab_hashes,
@@ -431,7 +431,7 @@ impl Runtime {
             self.local_players = live_players;
             self.local_persons = live_persons;
         })
-        .context("replay file: StartScene with StartInstanceEdits")?;
+        .context("replay file: start_scene with start_instance_edits")?;
         self.sequence_preview = None;
         release_sounds(&mut self.world, Release::AllSounds);
         self.platform
@@ -585,12 +585,12 @@ impl Runtime {
         }
         let differences = differences.iter().map(StateDifference::to_json);
         json_object! {
-            "EndTick": tick,
-            "ExpectedStateHash": expected.cloned().unwrap_or_default(),
-            "ActualStateHash": actual,
-            "Matches": matches,
-            "DifferentFields": count,
-            "Differences": differences.collect::<Vec<_>>(),
+            "end_tick": tick,
+            "expected_state_hash": expected.cloned().unwrap_or_default(),
+            "actual_state_hash": actual,
+            "matches": matches,
+            "different_fields": count,
+            "differences": differences.collect::<Vec<_>>(),
         }
     }
 
@@ -622,19 +622,19 @@ impl Runtime {
             .map(|recording| &recording.play);
         let recorded_ticks = play.map_or(0, |play| play.ticks.tick_count());
         let recording = json_object! {
-            "StartTick": play.map_or(self.simulation.tick, |play| play.start.tick),
-            "TickCount": recorded_ticks,
-            "DurationSec": recorded_ticks as f64 * self.config.tick_sec(),
-            "Full": play.is_some_and(|play| play.ticks.is_full()),
-            "UnreplayableChanges":
+            "start_tick": play.map_or(self.simulation.tick, |play| play.start.tick),
+            "tick_count": recorded_ticks,
+            "duration_sec": recorded_ticks as f64 * self.config.tick_sec(),
+            "full": play.is_some_and(|play| play.ticks.is_full()),
+            "unreplayable_changes":
                 unreplayable_changes_to_json(play.map_or(&[], |play| &play.unreplayable_changes)),
         };
         json_object! {
-            "Phase": phase,
-            "Tick": tick,
-            "TickCount": tick_count,
-            "Result": result.cloned().unwrap_or_else(Json::object),
-            "Recording": recording,
+            "phase": phase,
+            "tick": tick,
+            "tick_count": tick_count,
+            "result": result.cloned().unwrap_or_else(Json::object),
+            "recording": recording,
         }
     }
 }

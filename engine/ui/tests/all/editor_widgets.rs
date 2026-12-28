@@ -14,105 +14,105 @@ use plana_world::Resource;
 use crate::support::{TestUi, Watched, asked, at, id, pointer, read_labels, replaced};
 
 const EDITOR: &str = r#"{
-  "SchemaVersion": 5,
-  "Screen": "editor",
-  "Entities": [
-    {"Name": "bar", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "600px", "Height": "40px"}}},
-    {"Name": "scene_menu", "Components": {
-      "Node": {"Width": "100px", "Height": "40px"}, "Panel": {}, "Button": {"Style": "button"},
-      "Menu": {}, "ChildOf": {"Parent": "bar"}}},
-    {"Name": "scene_popup", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "100%", "Width": "200px",
-               "FlexDirection": "Column"},
-      "Panel": {"Style": "panel"}, "Popup": {}, "GlobalZIndex": {"Value": 1},
-      "ChildOf": {"Parent": "scene_menu"}}},
-    {"Name": "save", "Components": {
-      "Node": {"Height": "40px"}, "Button": {"Style": "row"}, "UiAction": {"Name": "editor.save"},
-      "ChildOf": {"Parent": "scene_popup"}}},
-    {"Name": "recent", "Components": {
-      "Node": {"Height": "40px"}, "Button": {"Style": "row"}, "Menu": {},
-      "ChildOf": {"Parent": "scene_popup"}}},
-    {"Name": "recent_popup", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100%", "Top": "0px", "Width": "200px",
-               "FlexDirection": "Column"},
-      "Panel": {"Style": "panel"}, "Popup": {}, "GlobalZIndex": {"Value": 2},
-      "ChildOf": {"Parent": "recent"}}},
-    {"Name": "open_a", "Components": {
-      "Node": {"Height": "40px"}, "Button": {"Style": "row"}, "UiAction": {"Name": "editor.open_a"},
-      "ChildOf": {"Parent": "recent_popup"}}},
-    {"Name": "view_menu", "Components": {
-      "Node": {"Width": "100px", "Height": "40px"}, "Panel": {}, "Button": {"Style": "button"},
-      "Menu": {}, "ChildOf": {"Parent": "bar"}}},
-    {"Name": "view_popup", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "100%", "Width": "200px",
-               "FlexDirection": "Column"},
-      "Panel": {"Style": "panel"}, "Popup": {}, "GlobalZIndex": {"Value": 1},
-      "ChildOf": {"Parent": "view_menu"}}},
-    {"Name": "grid", "Components": {
-      "Node": {"Height": "40px"}, "Button": {"Style": "row"}, "UiAction": {"Name": "editor.grid"},
-      "ChildOf": {"Parent": "view_popup"}}},
-    {"Name": "snap_item", "Components": {
-      "Node": {"Height": "40px"}, "ChildOf": {"Parent": "view_popup"}}},
-    {"Name": "snap", "Components": {
-      "Node": {"Height": "40px", "Width": "100%"}, "Button": {"Style": "row"}, "UiAction": {"Name": "editor.snap"},
-      "ChildOf": {"Parent": "snap_item"}}},
+  "schema_version": 5,
+  "screen": "editor",
+  "entities": [
+    {"name": "bar", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "600px", "height": "40px"}}},
+    {"name": "scene_menu", "components": {
+      "Node": {"width": "100px", "height": "40px"}, "Panel": {}, "Button": {"style": "button"},
+      "Menu": {}, "ChildOf": {"parent": "bar"}}},
+    {"name": "scene_popup", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px",
+               "flex_direction": "Column"},
+      "Panel": {"style": "panel"}, "Popup": {}, "GlobalZIndex": {"value": 1},
+      "ChildOf": {"parent": "scene_menu"}}},
+    {"name": "save", "components": {
+      "Node": {"height": "40px"}, "Button": {"style": "row"}, "UiAction": {"name": "editor.save"},
+      "ChildOf": {"parent": "scene_popup"}}},
+    {"name": "recent", "components": {
+      "Node": {"height": "40px"}, "Button": {"style": "row"}, "Menu": {},
+      "ChildOf": {"parent": "scene_popup"}}},
+    {"name": "recent_popup", "components": {
+      "Node": {"position_type": "Absolute", "left": "100%", "top": "0px", "width": "200px",
+               "flex_direction": "Column"},
+      "Panel": {"style": "panel"}, "Popup": {}, "GlobalZIndex": {"value": 2},
+      "ChildOf": {"parent": "recent"}}},
+    {"name": "open_a", "components": {
+      "Node": {"height": "40px"}, "Button": {"style": "row"}, "UiAction": {"name": "editor.open_a"},
+      "ChildOf": {"parent": "recent_popup"}}},
+    {"name": "view_menu", "components": {
+      "Node": {"width": "100px", "height": "40px"}, "Panel": {}, "Button": {"style": "button"},
+      "Menu": {}, "ChildOf": {"parent": "bar"}}},
+    {"name": "view_popup", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px",
+               "flex_direction": "Column"},
+      "Panel": {"style": "panel"}, "Popup": {}, "GlobalZIndex": {"value": 1},
+      "ChildOf": {"parent": "view_menu"}}},
+    {"name": "grid", "components": {
+      "Node": {"height": "40px"}, "Button": {"style": "row"}, "UiAction": {"name": "editor.grid"},
+      "ChildOf": {"parent": "view_popup"}}},
+    {"name": "snap_item", "components": {
+      "Node": {"height": "40px"}, "ChildOf": {"parent": "view_popup"}}},
+    {"name": "snap", "components": {
+      "Node": {"height": "40px", "width": "100%"}, "Button": {"style": "row"}, "UiAction": {"name": "editor.snap"},
+      "ChildOf": {"parent": "snap_item"}}},
 
-    {"Name": "play", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "1500px", "Top": "0px", "Width": "100px", "Height": "40px"},
-      "Panel": {}, "Button": {"Style": "button"}, "UiAction": {"Name": "editor.play"}}},
-    {"Name": "play_tip", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "100%", "Width": "200px", "Height": "40px"},
-      "Panel": {"Style": "panel"}, "Tooltip": {"DelaySec": 0}, "GlobalZIndex": {"Value": 1},
-      "ChildOf": {"Parent": "play"}}},
+    {"name": "play", "components": {
+      "Node": {"position_type": "Absolute", "left": "1500px", "top": "0px", "width": "100px", "height": "40px"},
+      "Panel": {}, "Button": {"style": "button"}, "UiAction": {"name": "editor.play"}}},
+    {"name": "play_tip", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px", "height": "40px"},
+      "Panel": {"style": "panel"}, "Tooltip": {"delay_sec": 0}, "GlobalZIndex": {"value": 1},
+      "ChildOf": {"parent": "play"}}},
 
-    {"Name": "tabs", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "200px", "Width": "400px", "Height": "300px",
-               "FlexDirection": "Column"},
-      "Tabs": {"Selected": "hierarchy"}}},
-    {"Name": "tab_row", "Components": {
-      "Node": {"Height": "40px"}, "ChildOf": {"Parent": "tabs"}}},
-    {"Name": "tab_hierarchy", "Components": {
-      "Node": {"Width": "100px"}, "Panel": {}, "Button": {"Style": "button"},
-      "TabButton": {"Page": "hierarchy"}, "ChildOf": {"Parent": "tab_row"}}},
-    {"Name": "tab_inspector", "Components": {
-      "Node": {"Width": "100px"}, "Panel": {}, "Button": {"Style": "button"},
-      "TabButton": {"Page": "inspector"}, "UiAction": {"Name": "editor.tab"},
-      "ChildOf": {"Parent": "tab_row"}}},
-    {"Name": "page_hierarchy", "Components": {
-      "Node": {"FlexGrowFactor": 1}, "TabPage": {"Name": "hierarchy"},
-      "ChildOf": {"Parent": "tabs"}}},
-    {"Name": "page_inspector", "Components": {
-      "Node": {"FlexGrowFactor": 1}, "TabPage": {"Name": "inspector"},
-      "ChildOf": {"Parent": "tabs"}}},
+    {"name": "tabs", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "200px", "width": "400px", "height": "300px",
+               "flex_direction": "Column"},
+      "Tabs": {"selected": "hierarchy"}}},
+    {"name": "tab_row", "components": {
+      "Node": {"height": "40px"}, "ChildOf": {"parent": "tabs"}}},
+    {"name": "tab_hierarchy", "components": {
+      "Node": {"width": "100px"}, "Panel": {}, "Button": {"style": "button"},
+      "TabButton": {"page": "hierarchy"}, "ChildOf": {"parent": "tab_row"}}},
+    {"name": "tab_inspector", "components": {
+      "Node": {"width": "100px"}, "Panel": {}, "Button": {"style": "button"},
+      "TabButton": {"page": "inspector"}, "UiAction": {"name": "editor.tab"},
+      "ChildOf": {"parent": "tab_row"}}},
+    {"name": "page_hierarchy", "components": {
+      "Node": {"flex_grow_factor": 1}, "TabPage": {"name": "hierarchy"},
+      "ChildOf": {"parent": "tabs"}}},
+    {"name": "page_inspector", "components": {
+      "Node": {"flex_grow_factor": 1}, "TabPage": {"name": "inspector"},
+      "ChildOf": {"parent": "tabs"}}},
 
-    {"Name": "panes", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "600px", "Width": "1000px", "Height": "200px"}}},
-    {"Name": "left_pane", "Components": {
-      "Node": {"Width": "300px"}, "ChildOf": {"Parent": "panes"}}},
-    {"Name": "left_splitter", "Components": {
-      "Node": {"Width": "8px"}, "Panel": {}, "Button": {"Style": "button"},
-      "Splitter": {"Target": "left_pane", "MinPixels": 64},
-      "ChildOf": {"Parent": "panes"}}},
-    {"Name": "middle_pane", "Components": {
-      "Node": {"FlexGrowFactor": 1}, "ChildOf": {"Parent": "panes"}}},
-    {"Name": "right_splitter", "Components": {
-      "Node": {"Width": "8px"}, "Panel": {}, "Button": {"Style": "button"},
-      "Splitter": {"Target": "right_pane"},
-      "ChildOf": {"Parent": "panes"}}},
-    {"Name": "right_pane", "Components": {
-      "Node": {"Width": "200px"}, "ChildOf": {"Parent": "panes"}}},
+    {"name": "panes", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "600px", "width": "1000px", "height": "200px"}}},
+    {"name": "left_pane", "components": {
+      "Node": {"width": "300px"}, "ChildOf": {"parent": "panes"}}},
+    {"name": "left_splitter", "components": {
+      "Node": {"width": "8px"}, "Panel": {}, "Button": {"style": "button"},
+      "Splitter": {"target": "left_pane", "min_pixels": 64},
+      "ChildOf": {"parent": "panes"}}},
+    {"name": "middle_pane", "components": {
+      "Node": {"flex_grow_factor": 1}, "ChildOf": {"parent": "panes"}}},
+    {"name": "right_splitter", "components": {
+      "Node": {"width": "8px"}, "Panel": {}, "Button": {"style": "button"},
+      "Splitter": {"target": "right_pane"},
+      "ChildOf": {"parent": "panes"}}},
+    {"name": "right_pane", "components": {
+      "Node": {"width": "200px"}, "ChildOf": {"parent": "panes"}}},
 
-    {"Name": "view", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "1200px", "Top": "600px", "Width": "320px", "Height": "180px"},
-      "TextureNode": {"Texture": "viewport"}, "DropTarget": {"Action": "editor.drop"}}},
-    {"Name": "graph", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "1600px", "Top": "600px", "Width": "100px", "Height": "40px"},
-      "DrawingNode": {"Drawing": "graph"}}},
-    {"Name": "asset", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "1200px", "Top": "100px", "Width": "200px", "Height": "40px"},
-      "Panel": {}, "Button": {"Style": "button"}, "UiAction": {"Name": "editor.pick"},
-      "DragSource": {"Payload": "engine://prefabs/crate.prefab.json"}}}
+    {"name": "view", "components": {
+      "Node": {"position_type": "Absolute", "left": "1200px", "top": "600px", "width": "320px", "height": "180px"},
+      "TextureNode": {"texture": "viewport"}, "DropTarget": {"action": "editor.drop"}}},
+    {"name": "graph", "components": {
+      "Node": {"position_type": "Absolute", "left": "1600px", "top": "600px", "width": "100px", "height": "40px"},
+      "DrawingNode": {"drawing": "graph"}}},
+    {"name": "asset", "components": {
+      "Node": {"position_type": "Absolute", "left": "1200px", "top": "100px", "width": "200px", "height": "40px"},
+      "Panel": {}, "Button": {"style": "button"}, "UiAction": {"name": "editor.pick"},
+      "DragSource": {"payload": "engine://prefabs/crate.prefab.json"}}}
   ]
 }"#;
 
@@ -205,7 +205,7 @@ impl Editor {
     }
     fn disable(&mut self, name: &str) {
         let button = self.0.entity(name);
-        self.0.set(button, r#"{"Button": {"Disabled": true}}"#);
+        self.0.set(button, r#"{"Button": {"disabled": true}}"#);
     }
 }
 
@@ -339,7 +339,7 @@ fn a_tooltip_shows_while_the_pointer_is_on_its_button_and_stays_on_the_display()
     assert_eq!(editor.placed("play_tip").position_pixels, at(1500.0, 40.0));
 
     let play = editor.0.entity("play");
-    editor.0.set(play, r#"{"Node": {"Left": "1820px"}}"#);
+    editor.0.set(play, r#"{"Node": {"left": "1820px"}}"#);
     editor.0.update();
     editor.point(at(1870.0, 20.0));
     assert!(editor.is_shown("play_tip"));
@@ -352,7 +352,7 @@ fn a_tooltip_shows_while_the_pointer_is_on_its_button_and_stays_on_the_display()
 fn a_tooltip_waits_for_the_pointer_to_rest_also_on_a_disabled_button() {
     let mut editor = Editor::new();
     let tip = editor.0.entity("play_tip");
-    editor.0.set(tip, r#"{"Tooltip": {"DelaySec": 0.4}}"#);
+    editor.0.set(tip, r#"{"Tooltip": {"delay_sec": 0.4}}"#);
     editor.disable("play");
     editor.point(ON_PLAY);
     assert!(!editor.is_shown("play_tip"));
@@ -563,37 +563,37 @@ fn these_controls_load_only_where_they_belong() {
         |test: &mut TestUi, old: &str, new: &str| test.load_error(&replaced(EDITOR, old, new));
     for (old, new, reason) in [
         (
-            r#""Menu": {}, "ChildOf": {"Parent": "bar"}}},
-    {"Name": "scene_popup""#,
-            r#""ChildOf": {"Parent": "bar"}}},
-    {"Name": "scene_popup""#,
+            r#""Menu": {}, "ChildOf": {"parent": "bar"}}},
+    {"name": "scene_popup""#,
+            r#""ChildOf": {"parent": "bar"}}},
+    {"name": "scene_popup""#,
             "Popup",
         ),
         (
-            r#""ChildOf": {"Parent": "play"}"#,
-            r#""ChildOf": {"Parent": "tab_row"}"#,
+            r#""ChildOf": {"parent": "play"}"#,
+            r#""ChildOf": {"parent": "tab_row"}"#,
             "Tooltip",
         ),
         (
-            r#""TabPage": {"Name": "inspector"},
-      "ChildOf": {"Parent": "tabs"}"#,
-            r#""TabPage": {"Name": "inspector"},
-      "ChildOf": {"Parent": "panes"}"#,
+            r#""TabPage": {"name": "inspector"},
+      "ChildOf": {"parent": "tabs"}"#,
+            r#""TabPage": {"name": "inspector"},
+      "ChildOf": {"parent": "panes"}"#,
             "TabPage",
         ),
         (
-            r#""Target": "left_pane""#,
-            r#""Target": "view""#,
+            r#""target": "left_pane""#,
+            r#""target": "view""#,
             "Splitter",
         ),
         (
-            r#""Target": "left_pane""#,
-            r#""Target": "nowhere""#,
+            r#""target": "left_pane""#,
+            r#""target": "nowhere""#,
             "nowhere",
         ),
         (
-            r#""Action": "editor.drop""#,
-            r#""Action": "editor.unknown""#,
+            r#""action": "editor.drop""#,
+            r#""action": "editor.unknown""#,
             "editor.unknown",
         ),
     ] {
@@ -615,60 +615,60 @@ struct HiddenLists {
 }
 
 const HIDDEN_LISTS: &str = r#"{
-  "SchemaVersion": 5,
-  "Screen": "hidden_lists",
-  "Entities": [
-    {"Name": "bar", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "400px", "Height": "40px"}}},
-    {"Name": "scene_menu", "Components": {
-      "Node": {"Width": "100px", "Height": "40px"}, "Panel": {}, "Button": {"Style": "button"},
-      "Menu": {}, "ChildOf": {"Parent": "bar"}}},
-    {"Name": "scene_popup", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "100%", "Width": "200px",
-               "FlexDirection": "Column"},
-      "Panel": {"Style": "panel"}, "Popup": {}, "GlobalZIndex": {"Value": 1},
-      "ChildOf": {"Parent": "scene_menu"}}},
-    {"Name": "menu_list", "Components": {
-      "Node": {"FlexDirection": "Column"},
-      "UiList": {"From": "HiddenLists.Menu", "Template": "game://ui/widget_row.ui.json"},
-      "ChildOf": {"Parent": "scene_popup"}}},
+  "schema_version": 5,
+  "screen": "hidden_lists",
+  "entities": [
+    {"name": "bar", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "400px", "height": "40px"}}},
+    {"name": "scene_menu", "components": {
+      "Node": {"width": "100px", "height": "40px"}, "Panel": {}, "Button": {"style": "button"},
+      "Menu": {}, "ChildOf": {"parent": "bar"}}},
+    {"name": "scene_popup", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px",
+               "flex_direction": "Column"},
+      "Panel": {"style": "panel"}, "Popup": {}, "GlobalZIndex": {"value": 1},
+      "ChildOf": {"parent": "scene_menu"}}},
+    {"name": "menu_list", "components": {
+      "Node": {"flex_direction": "Column"},
+      "UiList": {"from": "HiddenLists.menu", "template": "game://ui/widget_row.ui.json"},
+      "ChildOf": {"parent": "scene_popup"}}},
 
-    {"Name": "tabs", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "200px", "Width": "400px", "Height": "300px",
-               "FlexDirection": "Column"},
-      "Tabs": {"Selected": "hierarchy"}}},
-    {"Name": "tab_row", "Components": {
-      "Node": {"Height": "40px"}, "ChildOf": {"Parent": "tabs"}}},
-    {"Name": "tab_hierarchy", "Components": {
-      "Node": {"Width": "100px"}, "Panel": {}, "Button": {"Style": "button"},
-      "TabButton": {"Page": "hierarchy"}, "ChildOf": {"Parent": "tab_row"}}},
-    {"Name": "tab_inspector", "Components": {
-      "Node": {"Width": "100px"}, "Panel": {}, "Button": {"Style": "button"},
-      "TabButton": {"Page": "inspector"}, "ChildOf": {"Parent": "tab_row"}}},
-    {"Name": "page_hierarchy", "Components": {
-      "Node": {"FlexGrowFactor": 1}, "TabPage": {"Name": "hierarchy"},
-      "ChildOf": {"Parent": "tabs"}}},
-    {"Name": "page_inspector", "Components": {
-      "Node": {"FlexGrowFactor": 1, "FlexDirection": "Column"}, "TabPage": {"Name": "inspector"},
-      "ChildOf": {"Parent": "tabs"}}},
-    {"Name": "inspector_list", "Components": {
-      "Node": {"FlexDirection": "Column"},
-      "UiList": {"From": "HiddenLists.Tabs", "Template": "game://ui/widget_row.ui.json"},
-      "ChildOf": {"Parent": "page_inspector"}}},
+    {"name": "tabs", "components": {
+      "Node": {"position_type": "Absolute", "left": "0px", "top": "200px", "width": "400px", "height": "300px",
+               "flex_direction": "Column"},
+      "Tabs": {"selected": "hierarchy"}}},
+    {"name": "tab_row", "components": {
+      "Node": {"height": "40px"}, "ChildOf": {"parent": "tabs"}}},
+    {"name": "tab_hierarchy", "components": {
+      "Node": {"width": "100px"}, "Panel": {}, "Button": {"style": "button"},
+      "TabButton": {"page": "hierarchy"}, "ChildOf": {"parent": "tab_row"}}},
+    {"name": "tab_inspector", "components": {
+      "Node": {"width": "100px"}, "Panel": {}, "Button": {"style": "button"},
+      "TabButton": {"page": "inspector"}, "ChildOf": {"parent": "tab_row"}}},
+    {"name": "page_hierarchy", "components": {
+      "Node": {"flex_grow_factor": 1}, "TabPage": {"name": "hierarchy"},
+      "ChildOf": {"parent": "tabs"}}},
+    {"name": "page_inspector", "components": {
+      "Node": {"flex_grow_factor": 1, "flex_direction": "Column"}, "TabPage": {"name": "inspector"},
+      "ChildOf": {"parent": "tabs"}}},
+    {"name": "inspector_list", "components": {
+      "Node": {"flex_direction": "Column"},
+      "UiList": {"from": "HiddenLists.tabs", "template": "game://ui/widget_row.ui.json"},
+      "ChildOf": {"parent": "page_inspector"}}},
 
-    {"Name": "none_box", "Components": {
-      "Node": {"Display": "None", "FlexDirection": "Column"}}},
-    {"Name": "none_list", "Components": {
-      "Node": {"FlexDirection": "Column"},
-      "UiList": {"From": "HiddenLists.Undisplayed", "Template": "game://ui/widget_row.ui.json"},
-      "ChildOf": {"Parent": "none_box"}}}
+    {"name": "none_box", "components": {
+      "Node": {"display": "None", "flex_direction": "Column"}}},
+    {"name": "none_list", "components": {
+      "Node": {"flex_direction": "Column"},
+      "UiList": {"from": "HiddenLists.undisplayed", "template": "game://ui/widget_row.ui.json"},
+      "ChildOf": {"parent": "none_box"}}}
   ]
 }"#;
-const WIDGET_ROW: &str = r#"{"SchemaVersion": 5, "Screen": "widget_row", "Entities": [
-    {"Name": "row", "Components": {
-      "Node": {"Height": "24px"},
-      "Text": {"Key": "file", "Style": "body"},
-      "UiBind": {"Bindings": [{"To": "Text.Args.name", "From": "item.Label"}]}}}]}"#;
+const WIDGET_ROW: &str = r#"{"schema_version": 5, "screen": "widget_row", "entities": [
+    {"name": "row", "components": {
+      "Node": {"height": "24px"},
+      "Text": {"key": "file", "style": "body"},
+      "UiBind": {"bindings": [{"to": "Text.args.name", "from": "item.label"}]}}}]}"#;
 
 #[test]
 fn lists_on_other_pages_in_closed_menus_and_in_hidden_nodes_have_no_rows_and_read_nothing() {

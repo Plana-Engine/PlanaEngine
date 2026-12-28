@@ -67,7 +67,7 @@ fn a_cooked_sound_plays_back_with_its_clicks_on_the_same_frames() {
     let music = open(&mut engine, &COOKED);
     assert_eq!(engine.stream_length_frames(music), FRAMES as u64);
     assert_eq!(
-        engine.inspect()["Streams"][0]["Source"].as_str(),
+        engine.inspect()["streams"][0]["source"].as_str(),
         Some("paudio")
     );
     engine.play(music, 0);
@@ -126,8 +126,8 @@ fn a_sound_file_goes_through_the_cooker_into_the_mixer() {
     assert!((47990..=48010).contains(&summary.total_frames));
     let manifest = std::fs::read(cooked.join("asset_manifest.json")).unwrap();
     let manifest = Json::parse(&manifest).unwrap();
-    let entry = &&manifest["Assets"]["engine://music/tone.wav"];
-    assert_eq!(entry["Kind"].as_str(), Some("Audio"));
+    let entry = &&manifest["assets"]["engine://music/tone.wav"];
+    assert_eq!(entry["kind"].as_str(), Some("Audio"));
 
     let file = format!("{}.passet", summary.content_hash);
     let mut engine = AudioEngine::new(None);

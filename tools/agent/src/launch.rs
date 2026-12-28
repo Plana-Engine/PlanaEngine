@@ -46,7 +46,7 @@ pub enum FrameRun {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RunEnd {
     Done,
-    /// A request failed, or its result says `"Passed": false`.
+    /// A request failed, or its result says `"passed": false`.
     RequestFailed,
 }
 

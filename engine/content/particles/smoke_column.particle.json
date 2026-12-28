@@ -1,87 +1,87 @@
 {
-  "SchemaVersion": 1,
-  "Emitters": [
+  "schema_version": 1,
+  "emitters": [
     {
-      "Name": "mouth",
-      "MaxParticles": 96,
-      "Init": [
+      "name": "mouth",
+      "max_particles": 96,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [0.45, 0.7]
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.45, 0.7]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.165
+          "type": "SpawnSphere",
+          "radius_m": 0.165
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 3,
-          "SpeedMps": {
-            "Random": [0.4, 0.8]
+          "type": "ConeVelocity",
+          "half_angle_deg": 3,
+          "speed_mps": {
+            "random": [0.4, 0.8]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.3, 0.42]
+          "type": "Size",
+          "m": {
+            "random": [0.3, 0.42]
           }
         },
         {
-          "Type": "Rotation",
-          "AngleDeg": {
-            "Random": [0, 360]
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
           },
-          "SpeedDegPerSec": {
-            "Random": [-14, 14]
+          "speed_deg_per_sec": {
+            "random": [-14, 14]
           }
         },
         {
-          "Type": "Color",
-          "Color": {
-            "Random": [
+          "type": "Color",
+          "color": {
+            "random": [
               [6.138, 5.947, 5.627, 1],
               [6.778, 6.587, 6.266, 1]
             ]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "Flipbook": {
-          "Columns": 8,
-          "MotionTexture": "engine://particles/textures/smoke_billow_8x8_motion.png",
-          "Rows": 8,
-          "SkipFrames": 12
+      "render": {
+        "type": "Sprite",
+        "flipbook": {
+          "columns": 8,
+          "motion_texture": "engine://particles/textures/smoke_billow_8x8_motion.png",
+          "rows": 8,
+          "skip_frames": 12
         },
-        "SixWayLight": {
-          "NegativeTexture": "engine://particles/textures/smoke_billow_8x8_negative.png",
-          "PositiveTexture": "engine://particles/textures/smoke_billow_8x8_positive.png",
-          "SelfShadowScale": 7.5
+        "six_way_light": {
+          "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive.png",
+          "self_shadow_scale": 7.5
         }
       },
-      "Spawn": {
-        "RatePerSec": 120
+      "spawn": {
+        "rate_per_sec": 120
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Acceleration",
-          "Mps2": [0, 0.1, 0.05]
+          "type": "Acceleration",
+          "mps2": [0, 0.1, 0.05]
         },
         {
-          "Type": "Drag",
-          "PerSec": 0.12
+          "type": "Drag",
+          "per_sec": 0.12
         },
         {
-          "Type": "Turbulence",
-          "ScaleM": 1.15,
-          "StrengthMps2": 0.25
+          "type": "Turbulence",
+          "scale_m": 1.15,
+          "strength_mps2": 0.25
         },
         {
-          "Type": "SizeOverLife",
-          "Scale": {
-            "OverLife": [
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
               [0, 0.593],
               [0.06, 0.581],
               [0.2, 0.698],
@@ -92,9 +92,9 @@
           }
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [1.25, 1.25, 1.25, 0]
@@ -115,10 +115,10 @@
           }
         },
         {
-          "Type": "Dissolve",
-          "Texture": "engine://particles/textures/noise_perlin.png",
-          "Amount": {
-            "OverLife": [
+          "type": "Dissolve",
+          "texture": "engine://particles/textures/noise_perlin.png",
+          "amount": {
+            "over_life": [
               [0, 0.08],
               [1, 0.08]
             ]
@@ -127,86 +127,86 @@
       ]
     },
     {
-      "Name": "smoke",
-      "MaxParticles": 90,
-      "Init": [
+      "name": "smoke",
+      "max_particles": 90,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [4.6, 6]
+          "type": "Lifetime",
+          "sec": {
+            "random": [4.6, 6]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.12
+          "type": "SpawnSphere",
+          "radius_m": 0.12
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 9,
-          "SpeedMps": {
-            "Random": [1.7, 1.85]
+          "type": "ConeVelocity",
+          "half_angle_deg": 9,
+          "speed_mps": {
+            "random": [1.7, 1.85]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [1.8, 2.3]
+          "type": "Size",
+          "m": {
+            "random": [1.8, 2.3]
           }
         },
         {
-          "Type": "Rotation",
-          "AngleDeg": {
-            "Random": [0, 360]
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
           },
-          "SpeedDegPerSec": {
-            "Random": [-14, 14]
+          "speed_deg_per_sec": {
+            "random": [-14, 14]
           }
         },
         {
-          "Type": "Color",
-          "Color": {
-            "Random": [
+          "type": "Color",
+          "color": {
+            "random": [
               [7.764, 7.523, 7.118, 1],
               [8.574, 8.333, 7.927, 1]
             ]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "Flipbook": {
-          "Columns": 8,
-          "MotionTexture": "engine://particles/textures/smoke_billow_8x8_motion.png",
-          "Rows": 8,
-          "SkipFrames": 12
+      "render": {
+        "type": "Sprite",
+        "flipbook": {
+          "columns": 8,
+          "motion_texture": "engine://particles/textures/smoke_billow_8x8_motion.png",
+          "rows": 8,
+          "skip_frames": 12
         },
-        "SixWayLight": {
-          "NegativeTexture": "engine://particles/textures/smoke_billow_8x8_negative.png",
-          "PositiveTexture": "engine://particles/textures/smoke_billow_8x8_positive.png",
-          "SelfShadowScale": 7.28
+        "six_way_light": {
+          "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive.png",
+          "self_shadow_scale": 7.28
         }
       },
-      "Spawn": {
-        "RatePerSec": 6
+      "spawn": {
+        "rate_per_sec": 6
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Acceleration",
-          "Mps2": [0.28, 0.1, 0.05]
+          "type": "Acceleration",
+          "mps2": [0.28, 0.1, 0.05]
         },
         {
-          "Type": "Drag",
-          "PerSec": 0.12
+          "type": "Drag",
+          "per_sec": 0.12
         },
         {
-          "Type": "Turbulence",
-          "ScaleM": 1.15,
-          "StrengthMps2": 0.7
+          "type": "Turbulence",
+          "scale_m": 1.15,
+          "strength_mps2": 0.7
         },
         {
-          "Type": "SizeOverLife",
-          "Scale": {
-            "OverLife": [
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
               [0, 0.323],
               [0.06, 0.434],
               [0.12, 0.557],
@@ -219,9 +219,9 @@
           }
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.6, 0.6, 0.6, 0.174]
@@ -258,10 +258,10 @@
           }
         },
         {
-          "Type": "Dissolve",
-          "Texture": "engine://particles/textures/noise_perlin.png",
-          "Amount": {
-            "OverLife": [
+          "type": "Dissolve",
+          "texture": "engine://particles/textures/noise_perlin.png",
+          "amount": {
+            "over_life": [
               [0, 0],
               [0.15, 0.135],
               [0.3, 0.225],
@@ -274,86 +274,86 @@
       ]
     },
     {
-      "Name": "stem",
-      "MaxParticles": 20,
-      "Init": [
+      "name": "stem",
+      "max_particles": 20,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [1.5, 1.9]
+          "type": "Lifetime",
+          "sec": {
+            "random": [1.5, 1.9]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.14
+          "type": "SpawnSphere",
+          "radius_m": 0.14
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 5,
-          "SpeedMps": {
-            "Random": [1.7, 1.85]
+          "type": "ConeVelocity",
+          "half_angle_deg": 5,
+          "speed_mps": {
+            "random": [1.7, 1.85]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [1.8, 2.3]
+          "type": "Size",
+          "m": {
+            "random": [1.8, 2.3]
           }
         },
         {
-          "Type": "Rotation",
-          "AngleDeg": {
-            "Random": [0, 360]
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
           },
-          "SpeedDegPerSec": {
-            "Random": [-14, 14]
+          "speed_deg_per_sec": {
+            "random": [-14, 14]
           }
         },
         {
-          "Type": "Color",
-          "Color": {
-            "Random": [
+          "type": "Color",
+          "color": {
+            "random": [
               [7.764, 7.523, 7.118, 1],
               [8.574, 8.333, 7.927, 1]
             ]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "Flipbook": {
-          "Columns": 8,
-          "MotionTexture": "engine://particles/textures/smoke_billow_8x8_motion.png",
-          "Rows": 8,
-          "SkipFrames": 12
+      "render": {
+        "type": "Sprite",
+        "flipbook": {
+          "columns": 8,
+          "motion_texture": "engine://particles/textures/smoke_billow_8x8_motion.png",
+          "rows": 8,
+          "skip_frames": 12
         },
-        "SixWayLight": {
-          "NegativeTexture": "engine://particles/textures/smoke_billow_8x8_negative.png",
-          "PositiveTexture": "engine://particles/textures/smoke_billow_8x8_positive.png",
-          "SelfShadowScale": 7.28
+        "six_way_light": {
+          "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive.png",
+          "self_shadow_scale": 7.28
         }
       },
-      "Spawn": {
-        "RatePerSec": 8
+      "spawn": {
+        "rate_per_sec": 8
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Acceleration",
-          "Mps2": [0.28, 0.1, 0.05]
+          "type": "Acceleration",
+          "mps2": [0.28, 0.1, 0.05]
         },
         {
-          "Type": "Drag",
-          "PerSec": 0.12
+          "type": "Drag",
+          "per_sec": 0.12
         },
         {
-          "Type": "Turbulence",
-          "ScaleM": 1.15,
-          "StrengthMps2": 0.7
+          "type": "Turbulence",
+          "scale_m": 1.15,
+          "strength_mps2": 0.7
         },
         {
-          "Type": "SizeOverLife",
-          "Scale": {
-            "OverLife": [
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
               [0, 0.303],
               [0.06, 0.322],
               [0.2, 0.431],
@@ -365,9 +365,9 @@
           }
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.6, 0.6, 0.6, 0.136]
@@ -392,10 +392,10 @@
           }
         },
         {
-          "Type": "Dissolve",
-          "Texture": "engine://particles/textures/noise_perlin.png",
-          "Amount": {
-            "OverLife": [
+          "type": "Dissolve",
+          "texture": "engine://particles/textures/noise_perlin.png",
+          "amount": {
+            "over_life": [
               [0, 0],
               [0.468, 0.115],
               [1, 0.225]

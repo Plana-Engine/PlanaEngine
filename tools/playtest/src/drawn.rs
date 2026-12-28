@@ -18,7 +18,7 @@ use plana_world::entity::EntityId;
 use tempfile::TempDir;
 
 use crate::logged_errors::LoggedErrors;
-use crate::repository;
+use crate::{cook_on_every_core, repository};
 
 /// The whole content: `content` or `games/<name>/content`.
 fn cook(folder: &str) {
@@ -28,7 +28,7 @@ fn cook(folder: &str) {
         return;
     }
     let content = repository().join(folder).to_string_lossy().into_owned();
-    let failures = app::run(&["--content".to_owned(), content]);
+    let failures = cook_on_every_core(|| app::run(&["--content".to_owned(), content]));
     assert_eq!(failures, 0, "{folder} cooks");
     cooked.push(folder.to_owned());
 }

@@ -244,7 +244,7 @@ impl ProbeGi {
         for volume in &unlit {
             log::warn!(
                 "The GI volume at ({:.1}, {:.1}, {:.1}) is off: it needs {} probes, and all volumes together get \
-                 {GI_MAX_PROBES} probes and {GI_MAX_VOLUMES} volumes. A larger ProbeSpacingM needs fewer",
+                 {GI_MAX_PROBES} probes and {GI_MAX_VOLUMES} volumes. A larger probe_spacing_m needs fewer",
                 volume.position.x,
                 volume.position.y,
                 volume.position.z,

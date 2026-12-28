@@ -1,177 +1,177 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "blue_door",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "blue_door",
+  "entities": [
     {
-      "Name": "Door",
-      "Components": {
+      "name": "Door",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [0.5, 1.05, 0.03],
-          "LocalOffsetM": [0.5, 1.05, 0],
-          "Surface": "Wood"
+          "half_extents_m": [0.5, 1.05, 0.03],
+          "local_offset_m": [0.5, 1.05, 0],
+          "surface": "Wood"
         },
         "Door": {
-          "CloseSound": "game://audio/door_close.soundcue.json",
-          "LockedSound": "game://audio/door_locked.soundcue.json",
-          "OpenSound": "game://audio/door_open.soundcue.json",
-          "RequiredKey": "blue_key"
+          "close_sound": "game://audio/door_close.soundcue.json",
+          "locked_sound": "game://audio/door_locked.soundcue.json",
+          "open_sound": "game://audio/door_open.soundcue.json",
+          "required_key": "blue_key"
         },
         "Interactable": {
-          "MaxDistanceM": 2.5,
-          "Actions": [
+          "max_distance_m": 2.5,
+          "actions": [
             {
-              "Action": "open",
-              "Prompt": "prompt.open_door"
+              "action": "open",
+              "prompt": "prompt.open_door"
             },
             {
-              "Action": "close",
-              "Prompt": "prompt.close_door"
+              "action": "close",
+              "prompt": "prompt.close_door"
             }
           ]
         },
         "KinematicMover": {
-          "MoveDurationSec": 0.8
+          "move_duration_sec": 0.8
         },
         "RigidBody": {
-          "MotionKind": "Kinematic"
+          "motion_kind": "Kinematic"
         }
       }
     },
     {
-      "Name": "DoorLeaf",
-      "Components": {
+      "name": "DoorLeaf",
+      "components": {
         "ChildOf": {
-          "Parent": "Door"
+          "parent": "Door"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.03, 0.14, 0.5, 1.0],
-          "UvScale": [1.0, 2.0]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.03, 0.14, 0.5, 1.0],
+          "uv_scale": [1.0, 2.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.5, 1.05, 0.0],
-          "Scale": [0.99, 2.09, 0.05]
+          "position": [0.5, 1.05, 0.0],
+          "scale": [0.99, 2.09, 0.05]
         }
       }
     },
     {
-      "Name": "DoorPanelLow",
-      "Components": {
+      "name": "DoorPanelLow",
+      "components": {
         "ChildOf": {
-          "Parent": "Door"
+          "parent": "Door"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.021599999999999998, 0.1008, 0.36, 1.0],
-          "UvScale": [0.7, 0.8]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.021599999999999998, 0.1008, 0.36, 1.0],
+          "uv_scale": [0.7, 0.8]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.5, 0.55, 0.0],
-          "Scale": [0.66, 0.72, 0.07]
+          "position": [0.5, 0.55, 0.0],
+          "scale": [0.66, 0.72, 0.07]
         }
       }
     },
     {
-      "Name": "DoorPanelHigh",
-      "Components": {
+      "name": "DoorPanelHigh",
+      "components": {
         "ChildOf": {
-          "Parent": "Door"
+          "parent": "Door"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.021599999999999998, 0.1008, 0.36, 1.0],
-          "UvScale": [0.7, 0.8]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.021599999999999998, 0.1008, 0.36, 1.0],
+          "uv_scale": [0.7, 0.8]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.5, 1.5, 0.0],
-          "Scale": [0.66, 0.86, 0.07]
+          "position": [0.5, 1.5, 0.0],
+          "scale": [0.66, 0.86, 0.07]
         }
       }
     },
     {
-      "Name": "DoorPlateInner",
-      "Components": {
+      "name": "DoorPlateInner",
+      "components": {
         "ChildOf": {
-          "Parent": "Door"
+          "parent": "Door"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [0.9, 0.7, 0.35, 1.0]
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.9, 0.7, 0.35, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.92, 1.02, -0.032],
-          "Scale": [0.06, 0.2, 0.015]
+          "position": [0.92, 1.02, -0.032],
+          "scale": [0.06, 0.2, 0.015]
         }
       }
     },
     {
-      "Name": "DoorKnobInner",
-      "Components": {
+      "name": "DoorKnobInner",
+      "components": {
         "ChildOf": {
-          "Parent": "Door"
+          "parent": "Door"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [0.9, 0.7, 0.35, 1.0]
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.9, 0.7, 0.35, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/sphere"
+          "mesh_asset_path": "engine://primitives/sphere"
         },
         "Transform": {
-          "Position": [0.92, 1.03, -0.07],
-          "Scale": [0.06, 0.06, 0.06]
+          "position": [0.92, 1.03, -0.07],
+          "scale": [0.06, 0.06, 0.06]
         }
       }
     },
     {
-      "Name": "DoorPlateOuter",
-      "Components": {
+      "name": "DoorPlateOuter",
+      "components": {
         "ChildOf": {
-          "Parent": "Door"
+          "parent": "Door"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [0.9, 0.7, 0.35, 1.0]
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.9, 0.7, 0.35, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.92, 1.02, 0.032],
-          "Scale": [0.06, 0.2, 0.015]
+          "position": [0.92, 1.02, 0.032],
+          "scale": [0.06, 0.2, 0.015]
         }
       }
     },
     {
-      "Name": "DoorKnobOuter",
-      "Components": {
+      "name": "DoorKnobOuter",
+      "components": {
         "ChildOf": {
-          "Parent": "Door"
+          "parent": "Door"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [0.9, 0.7, 0.35, 1.0]
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.9, 0.7, 0.35, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/sphere"
+          "mesh_asset_path": "engine://primitives/sphere"
         },
         "Transform": {
-          "Position": [0.92, 1.03, 0.07],
-          "Scale": [0.06, 0.06, 0.06]
+          "position": [0.92, 1.03, 0.07],
+          "scale": [0.06, 0.06, 0.06]
         }
       }
     }

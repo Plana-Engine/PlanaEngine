@@ -144,6 +144,14 @@ jobs:
         name: Install the toolchain
         run: rustup toolchain install --no-self-update
 
+      # Built crates of others. Only main saves them: GitHub keeps 10 GB for the whole repository. The parts of the tests
+      # share one cache, saved by the part that needs the most of them.
+      - &cargo-cache
+        name: Restore built crates
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && (!matrix.part || matrix.part == 'rest') }}
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -214,13 +222,7 @@ jobs:
             libx11-dev libxcursor-dev libxi-dev libxtst-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev \
             libfontconfig1 fonts-wqy-microhei
 
-      # Built crates of others. Only main saves them: GitHub keeps 10 GB for the whole repository. The parts of the tests
-      # share one cache, saved by the part that needs the most of them.
-      - &cargo-cache
-        name: Restore built crates
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' && (!matrix.part || matrix.part == 'rest') }}
+      - *cargo-cache
 
       - &clippy
         name: Clippy

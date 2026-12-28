@@ -1,28 +1,28 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "third_person_sample",
-  "SceneName": "crate",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "third_person_sample",
+  "scene_name": "crate",
+  "entities": [
     {
-      "Name": "Crate",
-      "Components": {
+      "name": "Crate",
+      "components": {
         "Transform": {},
         "Collider": {
-          "Surface": "Wood"
+          "surface": "Wood"
         },
         "MaterialOverride": {
-          "TintColor": [0.95, 0.55, 0.18, 1.0]
+          "tint_color": [0.95, 0.55, 0.18, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "RigidBody": {
-          "AngularDampingPerSec": 0.15,
-          "LinearDampingPerSec": 0.08,
-          "MassKg": 18.0
+          "angular_damping_per_sec": 0.15,
+          "linear_damping_per_sec": 0.08,
+          "mass_kg": 18.0
         },
         "Tag": {
-          "Tag": "DynamicProp"
+          "tag": "DynamicProp"
         }
       }
     }

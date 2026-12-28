@@ -64,7 +64,7 @@ fn a_light_says_once_why_it_does_not_shine_from_a_mesh() {
         let is_it = |line: &str| line.contains(light) && line.contains(reason);
         lines.iter().filter(|(_, line)| is_it(line)).count()
     };
-    assert_eq!(count("", "ignores its SourceMesh"), 4);
+    assert_eq!(count("", "ignores its source_mesh"), 4);
     assert_eq!(count("", "another light already has this source"), 1);
     assert_eq!(
         count("Of stretched", "scaled differently along its axes"),

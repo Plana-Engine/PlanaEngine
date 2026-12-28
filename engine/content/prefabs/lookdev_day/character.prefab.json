@@ -1,27 +1,27 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "character",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "character",
+  "entities": [
     {
-      "Name": "Character",
-      "Components": {
+      "name": "Character",
+      "components": {
         "Animator": {},
         "Transform": {},
         "AnimationClipPlayer": {
-          "ClipAssetPath": "engine://models/mpfb2_human/mpfb2_human.glb/anim_Idle"
+          "clip_asset_path": "engine://models/mpfb2_human/mpfb2_human.glb/anim_Idle"
         },
         "Expression": {
-          "AutoBlinkEnabled": false
+          "auto_blink_enabled": false
         },
         "Mesh": {
-          "MeshAssetPath": "engine://models/vroid_sample_a/vroid_sample_a.vrm"
+          "mesh_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm"
         },
         "SkinnedMesh": {
-          "AvatarAssetPath": "engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar",
-          "SkeletonAssetPath": "engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton"
+          "avatar_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar",
+          "skeleton_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton"
         },
         "SpringBone": {
-          "WindScale": 0.0
+          "wind_scale": 0.0
         }
       }
     }

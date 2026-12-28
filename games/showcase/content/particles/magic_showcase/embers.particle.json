@@ -1,62 +1,62 @@
 {
-  "SchemaVersion": 1,
-  "Emitters": [
+  "schema_version": 1,
+  "emitters": [
     {
-      "Name": "blue",
-      "MaxParticles": 260,
-      "Init": [
+      "name": "blue",
+      "max_particles": 260,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [4, 7]
+          "type": "Lifetime",
+          "sec": {
+            "random": [4, 7]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 9
+          "type": "SpawnSphere",
+          "radius_m": 9
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 180,
-          "SpeedMps": {
-            "Random": [0.1, 0.4]
+          "type": "ConeVelocity",
+          "half_angle_deg": 180,
+          "speed_mps": {
+            "random": [0.1, 0.4]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.006, 0.016]
+          "type": "Size",
+          "m": {
+            "random": [0.006, 0.016]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 220,
-        "SortPriority": 2
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 220,
+        "sort_priority": 2
       },
-      "Spawn": {
-        "DurationSec": 7,
-        "RatePerSec": 30
+      "spawn": {
+        "duration_sec": 7,
+        "rate_per_sec": 30
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Acceleration",
-          "Mps2": [0, -0.1, 0]
+          "type": "Acceleration",
+          "mps2": [0, -0.1, 0]
         },
         {
-          "Type": "Drag",
-          "PerSec": 0.5
+          "type": "Drag",
+          "per_sec": 0.5
         },
         {
-          "Type": "Turbulence",
-          "ScaleM": 3,
-          "StrengthMps2": 0.8
+          "type": "Turbulence",
+          "scale_m": 3,
+          "strength_mps2": 0.8
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [0.38, 0.72, 1, 0]
@@ -79,61 +79,61 @@
       ]
     },
     {
-      "Name": "warm",
-      "MaxParticles": 160,
-      "Init": [
+      "name": "warm",
+      "max_particles": 160,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [4, 7]
+          "type": "Lifetime",
+          "sec": {
+            "random": [4, 7]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 9
+          "type": "SpawnSphere",
+          "radius_m": 9
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 180,
-          "SpeedMps": {
-            "Random": [0.1, 0.4]
+          "type": "ConeVelocity",
+          "half_angle_deg": 180,
+          "speed_mps": {
+            "random": [0.1, 0.4]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.006, 0.015]
+          "type": "Size",
+          "m": {
+            "random": [0.006, 0.015]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 200,
-        "SortPriority": 2
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 200,
+        "sort_priority": 2
       },
-      "Spawn": {
-        "DurationSec": 7,
-        "RatePerSec": 16
+      "spawn": {
+        "duration_sec": 7,
+        "rate_per_sec": 16
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Acceleration",
-          "Mps2": [0, -0.08, 0]
+          "type": "Acceleration",
+          "mps2": [0, -0.08, 0]
         },
         {
-          "Type": "Drag",
-          "PerSec": 0.5
+          "type": "Drag",
+          "per_sec": 0.5
         },
         {
-          "Type": "Turbulence",
-          "ScaleM": 3,
-          "StrengthMps2": 0.9
+          "type": "Turbulence",
+          "scale_m": 3,
+          "strength_mps2": 0.9
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [1, 0.42, 0.1, 0]

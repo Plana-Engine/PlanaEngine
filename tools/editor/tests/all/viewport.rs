@@ -20,7 +20,7 @@ const THIRD: &str = "018f3a10-0000-4000-8000-0000000000b3";
 const EYE: WorldPosition = WorldPosition::new(0.0, 1.5, 6.0);
 
 fn mesh(path: &str) -> Json {
-    json_object! { "MeshAssetPath": path }
+    json_object! { "mesh_asset_path": path }
 }
 fn box_at(uuid: &str, name: &str, at: Json) -> Json {
     let components = json_object! { "Transform": at, "Mesh": mesh("engine://primitives/box") };
@@ -139,9 +139,9 @@ fn a_click_passes_through_the_side_of_a_surface_that_is_not_drawn() {
     let click_through = |forward_turn_deg: f64, scale_x: f64| {
         let wall = json_object! {
             "Transform": json_object! {
-                "Position": Json::from(vec![0.0, 1.5, 3.0]),
-                "Rotation": Json::from(vec![forward_turn_deg, 0.0, 0.0]),
-                "Scale": Json::from(vec![scale_x, 1.0, 1.0]),
+                "position": Json::from(vec![0.0, 1.5, 3.0]),
+                "rotation": Json::from(vec![forward_turn_deg, 0.0, 0.0]),
+                "scale": Json::from(vec![scale_x, 1.0, 1.0]),
             },
             "Mesh": mesh("engine://primitives/plane"),
         };
@@ -256,15 +256,15 @@ fn grab_arrow_up(yard: &Yard, uuid: &str, up_m: f32) -> (Vec2, Vec2) {
 fn a_gizmo_drag_is_one_undo_step_that_an_agent_cannot_cut_into() {
     let parent = json_object! {
         "Transform": json_object! {
-            "Position": Json::from(vec![0.0, 1.5, 0.0]),
-            "Rotation": Json::from(vec![20.0, 40.0, 10.0]),
-            "Scale": Json::from(vec![2.0, 2.0, 2.0]),
+            "position": Json::from(vec![0.0, 1.5, 0.0]),
+            "rotation": Json::from(vec![20.0, 40.0, 10.0]),
+            "scale": Json::from(vec![2.0, 2.0, 2.0]),
         },
     };
     let child = json_object! {
-        "Transform": json_object! { "Scale": Json::from(vec![0.2, 0.2, 0.2]) },
+        "Transform": json_object! { "scale": Json::from(vec![0.2, 0.2, 0.2]) },
         "Mesh": mesh("engine://primitives/box"),
-        "ChildOf": json_object! { "Parent": LEFT },
+        "ChildOf": json_object! { "parent": LEFT },
     };
     let entities = [entity(LEFT, "parent", parent), entity(RIGHT, "box", child)];
     let mut yard = look_at(&scene(entities.into()));
@@ -278,8 +278,8 @@ fn a_gizmo_drag_is_one_undo_step_that_an_agent_cannot_cut_into() {
     yard.point((grab + raised) * 0.5, true, false, &[]);
     assert!(yard.place_of(RIGHT).y > start.y + 0.05);
     let patch = json_object! {
-        "Uuid": RIGHT,
-        "Components": json_object! { "Transform": place(0.0, 0.0, 0.0) },
+        "uuid": RIGHT,
+        "components": json_object! { "Transform": place(0.0, 0.0, 0.0) },
     };
     let agent = EditSource::Agent("mcp".to_owned());
     assert!(
@@ -308,7 +308,7 @@ fn escape_and_undo_take_a_gizmo_drag_back() {
         let mut yard = two_boxes();
         yard.run(
             "entity_patch",
-            json_object! { "Uuid": LEFT, "Name": "crate" },
+            json_object! { "uuid": LEFT, "name": "crate" },
         );
         yard.select(&[LEFT]);
         let start = yard.place_of(LEFT);
@@ -341,7 +341,7 @@ fn escape_takes_the_drag_back_and_not_what_an_agent_did_during_it() {
     let (grab, raised) = grab_arrow_up(&yard, LEFT, 0.5);
     yard.point(grab, true, true, &[]);
     yard.point(raised, true, false, &[]);
-    let renamed = json_object! { "Uuid": RIGHT, "Name": "crate" };
+    let renamed = json_object! { "uuid": RIGHT, "name": "crate" };
     let agent = EditSource::agent("chat");
     (yard.commands.invoke("entity_patch", &renamed, &agent)).unwrap();
     yard.mouse(
@@ -386,7 +386,7 @@ fn keys_and_toolbar_buttons_change_what_a_gizmo_drag_does() {
 fn several_selected_entities_move_together() {
     let child = json_object! {
         "Transform": Json::object(),
-        "ChildOf": json_object! { "Parent": RIGHT },
+        "ChildOf": json_object! { "parent": RIGHT },
     };
     let entities = [
         box_at(LEFT, "left", place(-1.5, 1.5, 0.0)),
@@ -533,7 +533,7 @@ fn f_looks_at_the_selected_entity_with_what_is_under_it() {
     let child = json_object! {
         "Transform": place(0.0, 0.0, 20.0),
         "Mesh": mesh("engine://primitives/box"),
-        "ChildOf": json_object! { "Parent": LEFT },
+        "ChildOf": json_object! { "parent": LEFT },
     };
     let group = json_object! { "Transform": place(10.0, 0.0, 0.0) };
     let entities = [entity(LEFT, "group", group), entity(RIGHT, "crate", child)];
@@ -557,7 +557,7 @@ fn a_selected_entity_without_a_mesh_is_marked() {
     let light = json_object! {
         "Transform": place(0.0, 2.0, 0.0),
         "PointLight": Json::object(),
-        "ChildOf": json_object! { "Parent": RIGHT },
+        "ChildOf": json_object! { "parent": RIGHT },
     };
     let entities = [
         box_at(LEFT, "crate", place(10.0, 0.0, 0.0)),
@@ -592,8 +592,8 @@ fn a_selected_entity_without_a_mesh_is_marked() {
 fn end_puts_the_selection_on_the_floor() {
     let floor = json_object! {
         "Transform": json_object! {
-            "Position": Json::from(vec![0.0, 0.0, 0.0]),
-            "Scale": Json::from(vec![10.0, 1.0, 10.0]),
+            "position": Json::from(vec![0.0, 0.0, 0.0]),
+            "scale": Json::from(vec![10.0, 1.0, 10.0]),
         },
         "Mesh": mesh("engine://primitives/box"),
     };
@@ -834,7 +834,7 @@ fn f6_hides_the_debug_lines_but_not_the_guides_and_brings_the_same_back() {
     assert!(has_guides(&yard));
     yard.press(KeyCode::F6, &[]);
     assert!(shown(&yard).physics_colliders && shown(&yard).humanoid_skeleton);
-    let patch = json_object! { "HumanoidSkeleton": false, "Locomotion": true };
+    let patch = json_object! { "humanoid_skeleton": false, "locomotion": true };
     let runtime = yard.commands.runtime_mut();
     runtime.patch_tuning("debug_draw", &patch).unwrap();
     for is_shown in [false, true] {

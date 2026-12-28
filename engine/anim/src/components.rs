@@ -77,7 +77,7 @@ pub struct AnimationClipPlayer {
     /// Wrap clip playback at duration boundary
     #[field(default = true)]
     pub looping: bool,
-    /// The clip moves and turns the entity (graph players: ExtractRootMotion of the state)
+    /// The clip moves and turns the entity (graph players: extract_root_motion of the state)
     pub extract_root_motion: bool,
 }
 
@@ -89,7 +89,7 @@ pub struct AnimationGraphPlayer {
     pub graph: Option<AnimationGraphPath>,
     /// Graph state kept while grounded (empty = locomotion blend space); montages, jumps and ragdoll play over it
     pub custom_state_name: Option<StringId>,
-    /// Clip played for CustomStateName when the graph has no state of that name
+    /// Clip played for custom_state_name when the graph has no state of that name
     pub override_clip_path: Option<AnimationClipPath>,
 }
 
@@ -130,7 +130,7 @@ pub struct LocomotionInputRuntime {
     pub local_move_velocity_xz_mps: Vec2,
     /// Local move input
     pub local_move_input: Vec2,
-    /// Speed that the move input asks for
+    /// Speed that the move input asks for, 0 in front of a wall
     pub asked_speed_mps: f32,
     /// Turn left to the asked facing; empty when the mover faces its move
     pub local_facing_yaw_rad: Option<Radians>,
@@ -262,7 +262,7 @@ pub enum MontageSlot {
     /// In place of the walk, on an entity with an AnimationGraphPlayer
     #[default]
     FullBody,
-    /// Over what the legs do, and over the UpperBodyLayer of the Animator
+    /// Over what the legs do, and over the upper_body_layer of the Animator
     UpperBody,
 }
 

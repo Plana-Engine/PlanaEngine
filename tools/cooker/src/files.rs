@@ -218,7 +218,7 @@ pub fn manifest_path_in(output: &Path) -> PathBuf {
 
 pub fn load_manifest(file: &Path) -> Result<Json> {
     let empty = json_object! {
-        "SchemaVersion": MANIFEST_SCHEMA_VERSION, "Assets": Json::object(), "Models": Json::object(),
+        "schema_version": MANIFEST_SCHEMA_VERSION, "assets": Json::object(), "models": Json::object(),
     };
     if !file.is_file() {
         return Ok(empty);
@@ -229,7 +229,7 @@ pub fn load_manifest(file: &Path) -> Result<Json> {
     ))?;
     // Another version may hold other keys, so it is read before the rest.
     let schema_version = read_object_allowing_unknown(&parsed, "asset manifest", |manifest| {
-        manifest.get_or("SchemaVersion", 0_u32)
+        manifest.get_or("schema_version", 0_u32)
     })?;
     if schema_version != MANIFEST_SCHEMA_VERSION {
         log::warn!(
@@ -240,8 +240,8 @@ pub fn load_manifest(file: &Path) -> Result<Json> {
         return Ok(empty);
     }
     read_object(&parsed, "asset manifest", |manifest| {
-        manifest.skip("SchemaVersion");
-        for table in ["Assets", "Models"] {
+        manifest.skip("schema_version");
+        for table in ["assets", "models"] {
             if manifest.find(table).is_some_and(|value| !value.is_object()) {
                 return Err(manifest.error(table, "must be an object"));
             }
@@ -249,7 +249,7 @@ pub fn load_manifest(file: &Path) -> Result<Json> {
         Ok(())
     })?;
     let mut manifest = parsed;
-    for table in ["Assets", "Models"] {
+    for table in ["assets", "models"] {
         manifest[table].members_mut();
     }
     Ok(manifest)
@@ -257,9 +257,9 @@ pub fn load_manifest(file: &Path) -> Result<Json> {
 
 pub fn manifest_asset_entry(content_hash: Uuid, kind: AssetKind) -> Json {
     json_object! {
-        "CookedPath": format!("cooked/{}", cooked_file_name(content_hash)),
-        "ContentHash": content_hash.to_string(),
-        "Kind": kind.name(),
+        "cooked_path": format!("cooked/{}", cooked_file_name(content_hash)),
+        "content_hash": content_hash.to_string(),
+        "kind": kind.name(),
     }
 }
 
@@ -267,12 +267,12 @@ pub fn manifest_asset_entry(content_hash: Uuid, kind: AssetKind) -> Json {
 pub fn cooked_path_of(manifest_asset: &Json) -> &str {
     manifest_asset
         .as_str()
-        .unwrap_or_else(|| manifest_asset.str_or("CookedPath", ""))
+        .unwrap_or_else(|| manifest_asset.str_or("cooked_path", ""))
 }
 
 /// The cooked path of every asset in the manifest.
 pub fn list_cooked_paths(manifest: &Json) -> BTreeSet<String> {
-    manifest["Assets"]
+    manifest["assets"]
         .members()
         .values()
         .map(|asset| cooked_path_of(asset).to_owned())
@@ -331,7 +331,7 @@ pub fn write_cooked_asset(
     let skipped_up_to_date =
         write_cooked_file(output, cooked, force).context("failed writing cooked file")?;
     update_manifest(output, |manifest| {
-        manifest["Assets"].set(key, manifest_asset_entry(cooked.hash, kind));
+        manifest["assets"].set(key, manifest_asset_entry(cooked.hash, kind));
     })?;
     Ok(CookedFile {
         skipped_up_to_date,
@@ -348,7 +348,7 @@ pub fn find_cooked_path_made_from(
     source_hash: Uuid,
 ) -> Option<String> {
     let manifest = load_manifest(&manifest_path_in(output)).ok()?;
-    let cooked_path = manifest["Assets"][key]["CookedPath"].as_str()?.to_owned();
+    let cooked_path = manifest["assets"][key]["cooked_path"].as_str()?.to_owned();
     let mut header = [0; size_of::<ContainerHeader>()];
     File::open(output.join(Path::new(&cooked_path).file_name()?))
         .ok()?

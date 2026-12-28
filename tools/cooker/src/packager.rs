@@ -34,9 +34,9 @@ pub struct GamePackageSummary {
 fn read_game_name(game: &Path) -> Result<String> {
     let file = game.join("plana_project.json");
     let project = read_json_file(&file)?;
-    let name = project.get("Name").and_then(Json::as_str);
+    let name = project.get("name").and_then(Json::as_str);
     name.map(str::to_owned)
-        .ok_or_else(|| Error::invalid(format!("{} has no 'Name'", path_text(&file))))
+        .ok_or_else(|| Error::invalid(format!("{} has no 'name'", path_text(&file))))
 }
 
 fn not_found(message: String) -> Error {
@@ -59,7 +59,7 @@ fn cooked_files(
     used_paths: &BTreeSet<String>,
 ) -> Result<PakSource> {
     let mut source = files::files_under(alias, folder, &[]);
-    for (key, asset) in manifest["Assets"].members() {
+    for (key, asset) in manifest["assets"].members() {
         let places = &mut source.placed_as;
         let place = places.entry(cooked_path_of(asset).to_owned());
         place.or_insert_with(|| key.clone());
@@ -81,9 +81,9 @@ fn write_engine_manifest(
     used_paths: &BTreeSet<String>,
 ) -> Result<()> {
     let of_the_editor = |key: &String| key.starts_with(EDITOR_CONTENT_PREFIX);
-    let assets = manifest["Assets"].members_mut();
+    let assets = manifest["assets"].members_mut();
     assets.retain(|key, asset| !of_the_editor(key) && used_paths.contains(cooked_path_of(asset)));
-    let models = manifest["Models"].members_mut();
+    let models = manifest["models"].members_mut();
     models.retain(|key, _| !of_the_editor(key));
     write_file_atomic(to, manifest.to_canonical_text().as_bytes())
 }

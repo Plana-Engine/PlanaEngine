@@ -127,7 +127,7 @@ fn the_swing_state_follows_the_spring_bone_component_and_is_never_saved() {
     assert!(simulation.initialized);
     let has_state = |stage: &Stage, filter| {
         let entity = stage.world.entity_to_json(heroine, filter);
-        entity["Components"].contains("SpringBoneRuntime")
+        entity["components"].contains("SpringBoneRuntime")
     };
     assert!(has_state(&stage, FieldFilter::All));
     assert!(!has_state(&stage, FieldFilter::Saved));
@@ -230,7 +230,7 @@ fn followers_show_the_pose_of_their_leader() {
                 .unwrap()
                 .inspect(world)
         };
-        inspected["TrackedEntities"].as_u64()
+        inspected["tracked_entities"].as_u64()
     };
     follow(&mut stage, follower, leader);
     stage.tick(TICK_SEC);

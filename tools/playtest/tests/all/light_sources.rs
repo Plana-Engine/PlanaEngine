@@ -80,10 +80,10 @@ fn list(values: [f64; 3]) -> Json {
     Json::from(values.map(Json::from).to_vec())
 }
 fn at(position: [f64; 3]) -> Json {
-    json_object! { "Position": list(position) }
+    json_object! { "position": list(position) }
 }
 fn square_at(position: [f64; 3]) -> Json {
-    json_object! { "Mesh": json_object! { "MeshAssetPath": SQUARE }, "Transform": at(position) }
+    json_object! { "Mesh": json_object! { "mesh_asset_path": SQUARE }, "Transform": at(position) }
 }
 
 /// What a field that points at this entity holds.
@@ -101,16 +101,16 @@ struct DarkRoom {
 }
 
 const ROOM: &str = r#"{
-  "SchemaVersion": 5, "SceneName": "room",
-  "Entities": [
-    {"Name": "Sky", "Components": {"Environment": {"SkyLuminanceNits": 0.0}}},
-    {"Name": "Sun", "Components": {"DirectionalLight": {"IlluminanceLux": 0.0}, "Transform": {}}},
-    {"Name": "Camera", "Components": {
-      "Camera": {}, "Exposure": {"Ev100": 4.0}, "Projection": {},
-      "Transform": {"Position": [0.0, 0.5, 1.5], "Rotation": [-60.0, 0.0, 0.0]}}},
-    {"Name": "Floor", "Components": {
-      "Mesh": {"MeshAssetPath": "engine://primitives/box"},
-      "Transform": {"Position": [0.0, -2.05, 0.0], "Scale": [40.0, 0.1, 40.0]}}}
+  "schema_version": 5, "scene_name": "room",
+  "entities": [
+    {"name": "Sky", "components": {"Environment": {"sky_luminance_nits": 0.0}}},
+    {"name": "Sun", "components": {"DirectionalLight": {"illuminance_lux": 0.0}, "Transform": {}}},
+    {"name": "Camera", "components": {
+      "Camera": {}, "Exposure": {"ev100": 4.0}, "Projection": {},
+      "Transform": {"position": [0.0, 0.5, 1.5], "rotation": [-60.0, 0.0, 0.0]}}},
+    {"name": "Floor", "components": {
+      "Mesh": {"mesh_asset_path": "engine://primitives/box"},
+      "Transform": {"position": [0.0, -2.05, 0.0], "scale": [40.0, 0.1, 40.0]}}}
   ]
 }"#;
 
@@ -121,7 +121,7 @@ impl DarkRoom {
         std::fs::write(content.path().join("scenes/room.scene.json"), ROOM).unwrap();
         let path = "game://scenes/room.scene.json";
         let mut scene = DrawnScene::open_in(content.path(), path, (320, 240))?;
-        scene.change_rendering(&json_object! { "AutoExposureEnabled": false });
+        scene.change_rendering(&json_object! { "auto_exposure_enabled": false });
         let (mesh, material) = glowing_square();
         let square = (
             scene.assets().add_made(SQUARE, mesh),
@@ -152,9 +152,9 @@ fn a_rectangle_lights_the_floor_below_it_as_its_form_factor_says() {
         return;
     };
     let rectangle = json_object! {
-        "IntensityLm": RECTANGLE_LM, "SizeM": vec![1.0, 1.0], "RangeM": 50.0,
+        "intensity_lm": RECTANGLE_LM, "size_m": vec![1.0, 1.0], "range_m": 50.0,
     };
-    let place = json_object! { "Rotation": list([-90.0, 0.0, 0.0]) };
+    let place = json_object! { "rotation": list([-90.0, 0.0, 0.0]) };
     let components = json_object! { "RectLight": rectangle, "Transform": place };
     let light = room.scene.add("Light", &components);
     let [from_rectangle, _] = room.floor_luma();
@@ -184,12 +184,13 @@ fn a_light_shines_through_its_source_and_sets_how_bright_it_glows() {
     };
     room.scene.add("Square", &square_at([0.0; 3]));
     let light =
-        json_object! { "IntensityLm": square_lumens(), "RangeM": 50.0, "CastShadows": true };
+        json_object! { "intensity_lm": square_lumens(), "range_m": 50.0, "cast_shadows": true };
     let light = json_object! { "PointLight": light, "Transform": at([0.0, 0.2, -0.3]) };
     room.scene.add("Light", &light);
     let [_, blocked] = room.floor_luma();
     let set_light = |room: &mut DarkRoom, source: Option<&str>, lumens: f64| {
-        let light = json_object! { "SourceMesh": link(&room.scene, source), "IntensityLm": lumens };
+        let light =
+            json_object! { "source_mesh": link(&room.scene, source), "intensity_lm": lumens };
         room.scene
             .change("Light", &json_object! { "PointLight": light });
     };
@@ -198,7 +199,7 @@ fn a_light_shines_through_its_source_and_sets_how_bright_it_glows() {
     assert!(through > blocked * 1.5 + 0.02, "{through} {blocked}");
 
     // Now the square fills the middle of the picture.
-    let before_it = json_object! { "Position": list([0.0, 0.0, 2.0]), "Rotation": list([0.0; 3]) };
+    let before_it = json_object! { "position": list([0.0, 0.0, 2.0]), "rotation": list([0.0; 3]) };
     room.scene
         .change("Camera", &json_object! { "Transform": before_it });
     let [glow, _] = room.floor_luma();
@@ -216,24 +217,24 @@ fn a_reflection_probe_leaves_out_the_glow_of_the_source_of_a_light() {
         return;
     };
     // Probes give no light under a sky of exactly 0 nits.
-    let sky = json_object! { "SkyLuminanceNits": 0.1 };
+    let sky = json_object! { "sky_luminance_nits": 0.1 };
     room.scene
         .change("Sky", &json_object! { "Environment": sky });
-    let probe = json_object! { "HalfExtentsM": list([20.0, 4.0, 20.0]) };
+    let probe = json_object! { "half_extents_m": list([20.0, 4.0, 20.0]) };
     let probe = json_object! { "ReflectionProbe": probe, "Transform": at([0.0, -1.0, 0.0]) };
     // The light does not reach the floor, so only the probe can bring the glow there.
-    let light = json_object! { "IntensityLm": square_lumens(), "RangeM": 1.0 };
+    let light = json_object! { "intensity_lm": square_lumens(), "range_m": 1.0 };
     let light = json_object! { "PointLight": light, "Transform": at([0.0, 0.0, -1.1]) };
     room.scene.add("Light", &light);
     let mut floor_with = |square_z: f64, source: Option<&str>| {
         let square = room.scene.add("Square", &square_at([0.0, 0.0, square_z]));
         // A new probe captures the room as it is now.
         let new_probe = room.scene.add("Probe", &probe);
-        let light = json_object! { "SourceMesh": link(&room.scene, source) };
+        let light = json_object! { "source_mesh": link(&room.scene, source) };
         room.scene
             .change("Light", &json_object! { "PointLight": light });
         let [luma, _] = room.floor_luma();
-        let light = json_object! { "SourceMesh": link(&room.scene, None) };
+        let light = json_object! { "source_mesh": link(&room.scene, None) };
         room.scene
             .change("Light", &json_object! { "PointLight": light });
         room.scene.world.despawn(square);
