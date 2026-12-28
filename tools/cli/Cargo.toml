@@ -32,6 +32,9 @@ plana_world.workspace = true
 template_3d = { path = "../../games/template_3d" }
 tempfile.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+find-msvc-tools = "0.1"
+
 [target.'cfg(windows)'.dev-dependencies]
 memchr.workspace = true
 

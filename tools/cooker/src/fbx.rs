@@ -264,6 +264,14 @@ pub fn convert_to_glb(file: &Path) -> Result<Vec<u8>> {
     if scene.nodes.len() < 2 {
         bail!("'{}' is empty", path_text(file));
     }
+    let is_root = |bone: &ufbx::Ref<Node>| bone.is_root;
+    if scene
+        .skin_clusters
+        .iter()
+        .any(|cluster| cluster.bone_node.as_ref().is_some_and(is_root))
+    {
+        bail!("'{}' has a skin that follows no bone", path_text(file));
+    }
     let nodes = FbxNodes::new(&scene);
     let mut glb = GlbWriter::default();
     write_nodes(&nodes, &mut glb);

@@ -46,7 +46,7 @@ concurrency:
 #   pull request   Lint, and Clippy on Linux, which also compiles every file
 #   merge queue    Lint, and Clippy and all tests on Linux and Windows, with the coverage of the changed lines
 #   push to main   Lint; the merge queue tested the same commit
-#   nightly        everything, the drawing tests on Windows too, and mutation testing
+#   nightly        everything, the drawing tests on Windows too, mutation testing and the memory check
 jobs:
   changes:
     name: Detect changes
@@ -487,10 +487,31 @@ jobs:
           fi
           python3 -I -B scripts/ci/mutation_changed_lines.py "$base"
 
+  memory:
+    name: Memory check (AddressSanitizer)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      DRAWING: 'true'
+      # Sanitizers need a nightly compiler.
+      TOOLCHAIN: nightly-2026-12-28
+    steps:
+      - *checkout
+      - *toolchain
+      - *linux-packages
+      - *slang
+
+      - name: Install the nightly toolchain
+        run: rustup toolchain install "$TOOLCHAIN" --profile minimal --no-self-update
+
+      - name: Test with AddressSanitizer
+        run: scripts/ci/memory_check.sh "$TOOLCHAIN"
+
   # The one required check of main (branch protection): passes when every job it needs succeeded or was skipped (a
-  # docs-only change skips the Windows and Linux jobs), and fails when any failed or was cancelled. Mutation is a
-  # nightly report and is not listed. In the merge queue it also runs when a failed job stopped the run, so that the
-  # queue always gets a failure to act on.
+  # docs-only change skips the Windows and Linux jobs), and fails when any failed or was cancelled. Mutation and the
+  # memory check are nightly reports and are not listed. In the merge queue it also runs when a failed job stopped the
+  # run, so that the queue always gets a failure to act on.
   ci-result:
     name: CI
     needs:
