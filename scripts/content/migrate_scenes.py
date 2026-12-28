@@ -248,7 +248,7 @@ def rename_values(scene: dict) -> None:
                     fields[key] = values[fields[key]]
 
 
-CURRENT_SCHEMA_VERSION = 5  # world::SceneSerializer::CurrentSchemaVersion
+CURRENT_SCHEMA_VERSION = 5  # SCHEMA_VERSION in engine/world/src/scene/mod.rs
 
 
 def check_schema_version(scene: dict) -> None:

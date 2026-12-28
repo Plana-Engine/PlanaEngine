@@ -9,9 +9,10 @@ use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 use rapier3d_f64::parry::bounding_volume::BoundingVolume;
 use rapier3d_f64::prelude::{
-    ActiveEvents, CoefficientCombineRule, ColliderBuilder, ColliderHandle, Group,
-    InteractionGroups, InteractionTestMode, PhysicsWorld as RapierWorld, QueryFilter,
-    RigidBodyActivation, RigidBodyBuilder, RigidBodyHandle, Vector,
+    ActiveEvents, CCDSolver, CoefficientCombineRule, ColliderBuilder, ColliderHandle,
+    CollisionPipeline, Group, InteractionGroups, InteractionTestMode, PhysicsPipeline,
+    PhysicsWorld as RapierWorld, QueryFilter, RigidBodyActivation, RigidBodyBuilder,
+    RigidBodyHandle, Vector,
 };
 
 use crate::components::{
@@ -80,15 +81,24 @@ pub struct Simulation {
 
 impl Clone for Simulation {
     fn clone(&self) -> Self {
-        // The rest of Rapier's world is scratch memory.
-        let mut rapier = RapierWorld::new();
-        rapier.integration_parameters = self.rapier.integration_parameters;
-        rapier.islands = self.rapier.islands.clone();
-        rapier.broad_phase = self.rapier.broad_phase.clone();
-        rapier.narrow_phase = self.rapier.narrow_phase.clone();
-        rapier.bodies = self.rapier.bodies.clone();
-        rapier.colliders = self.rapier.colliders.clone();
-        rapier.impulse_joints = self.rapier.impulse_joints.clone();
+        let from = &self.rapier;
+        // Names every field, so that a new one of Rapier does not compile until it is here.
+        let rapier = RapierWorld {
+            gravity: from.gravity,
+            integration_parameters: from.integration_parameters,
+            islands: from.islands.clone(),
+            broad_phase: from.broad_phase.clone(),
+            narrow_phase: from.narrow_phase.clone(),
+            bodies: from.bodies.clone(),
+            colliders: from.colliders.clone(),
+            impulse_joints: from.impulse_joints.clone(),
+            multibody_joints: from.multibody_joints.clone(),
+            soft_bodies: from.soft_bodies.clone(),
+            // Scratch memory.
+            physics_pipeline: PhysicsPipeline::new(),
+            collision_pipeline: CollisionPipeline::new(),
+            ccd_solver: CCDSolver::new(),
+        };
         Self {
             rapier,
             bodies: self.bodies.clone(),

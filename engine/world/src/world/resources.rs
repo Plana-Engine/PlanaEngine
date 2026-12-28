@@ -22,14 +22,13 @@ pub trait Resource: Clone + 'static {
     type Key;
 }
 
-/// An object that systems use and that is not world data, such as the physics engine. What a tick changes in it must be
-/// in `Saved`, or a rewind leaves it out; `()` says that nothing of it changes the result of a later tick.
+/// Handles, files that were read and scratch memory. No snapshot holds any of it, so what a later tick reads and
+/// cannot make again is a `Resource` or a component instead.
 pub trait Service: 'static {
     const SERVICE_NAME: &'static str;
     type Key;
-    type Saved: 'static;
-    fn capture(&self) -> Result<Self::Saved>;
-    fn restore(&mut self, saved: &Self::Saved) -> Result<()>;
+    /// The world is that of another time now: drops what was made from it.
+    fn after_restore(&mut self) {}
 }
 
 /// Nobody holds it: a resource with this key can only be read.
@@ -52,13 +51,9 @@ pub trait GameResource: Resource<Key = Open> + Reflect {
 
 pub(crate) trait AnyResource: Any {
     fn is_service(&self) -> bool;
-    fn capture(&self) -> Result<Kept>;
-    fn restore(&mut self, kept: &Kept) -> Result<()>;
-}
-/// What a snapshot has of a resource.
-pub(crate) enum Kept {
-    Data(Box<dyn AnyResource>),
-    Service(Box<dyn Any>),
+    /// `None` for a service.
+    fn copy(&self) -> Option<Box<dyn AnyResource>>;
+    fn after_restore(&mut self);
 }
 
 pub(crate) struct Data<T>(pub T);
@@ -68,36 +63,20 @@ impl<T: Resource> AnyResource for Data<T> {
     fn is_service(&self) -> bool {
         false
     }
-    fn capture(&self) -> Result<Kept> {
-        Ok(Kept::Data(Box::new(Self(self.0.clone()))))
+    fn copy(&self) -> Option<Box<dyn AnyResource>> {
+        Some(Box::new(Self(self.0.clone())))
     }
-    fn restore(&mut self, kept: &Kept) -> Result<()> {
-        if let Kept::Data(data) = kept {
-            let data: &dyn Any = &**data;
-            self.0.clone_from(
-                &data
-                    .downcast_ref::<Self>()
-                    .expect("a copy of the same resource")
-                    .0,
-            );
-        }
-        Ok(())
-    }
+    fn after_restore(&mut self) {}
 }
 impl<T: Service> AnyResource for Engine<T> {
     fn is_service(&self) -> bool {
         true
     }
-    fn capture(&self) -> Result<Kept> {
-        Ok(Kept::Service(Box::new(self.0.capture()?)))
+    fn copy(&self) -> Option<Box<dyn AnyResource>> {
+        None
     }
-    fn restore(&mut self, kept: &Kept) -> Result<()> {
-        match kept {
-            Kept::Service(saved) => self
-                .0
-                .restore(saved.downcast_ref().expect("the state of the same service")),
-            Kept::Data(_) => Ok(()),
-        }
+    fn after_restore(&mut self) {
+        self.0.after_restore();
     }
 }
 

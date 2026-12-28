@@ -3,19 +3,19 @@ use std::any::TypeId;
 use super::World;
 use super::entities::Entities;
 use super::events::AnyQueue;
-use super::resources::Kept;
+use super::resources::AnyResource;
 use crate::pool::AnyPool;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
 
-/// A copy of the entities (ids, generations, UUIDs, the free list), every component pool, every resource, every request
-/// and message queue and the state of every service. Not in it: the seed, the scene name.
+/// A copy of the entities (ids, generations, UUIDs, the free list), every component pool, every resource and every
+/// request and message queue. Not in it: the seed, the scene name, the services.
 /// Entities and UUIDs spawned after a restore come out the same again.
 pub struct Snapshot {
     entities: Entities,
     pools: Vec<Box<dyn AnyPool>>,
-    resources: Vec<(TypeId, Kept)>,
+    resources: Vec<(TypeId, Box<dyn AnyResource>)>,
     events: Vec<(TypeId, Box<dyn AnyQueue>)>,
 }
 
@@ -28,16 +28,12 @@ impl World {
         if !self.commands.borrow().is_empty() {
             return refused("the World has commands waiting; capture between ticks");
         }
-        let resource = |(id, _)| Some(self.resources.get(id)?.capture().map(|kept| (id, kept)));
+        let resource = |(id, _)| Some((id, self.resources.get(id)?.copy()?));
         let queue = |(id, _)| Some((id, self.events.get(id)?.clone_box()));
         Ok(Snapshot {
             entities: self.entities.clone(),
             pools: self.pools.iter().map(AnyPool::clone_full).collect(),
-            resources: self
-                .resources
-                .ids()
-                .filter_map(resource)
-                .collect::<Result<_>>()?,
+            resources: self.resources.ids().filter_map(resource).collect(),
             events: self.events.ids().filter_map(queue).collect(),
         })
     }
@@ -58,12 +54,6 @@ impl World {
             .any(|(pool, saved)| !std::ptr::eq(pool.info(), saved.info()))
         {
             return refused("the snapshot's component pools are in another order");
-        }
-        let is_gone = |&(id, ref kept): &(TypeId, Kept)| {
-            matches!(kept, Kept::Service(_)) && self.resources.get(id).is_none()
-        };
-        if saved.resources.iter().any(is_gone) {
-            return refused("an engine service of the snapshot is not in the World");
         }
 
         let all_tunings = |world: &Self| -> Vec<Json> {
@@ -92,7 +82,7 @@ impl World {
             }
         }
         self.commands.take();
-        self.restore_resources(saved)?;
+        self.restore_resources(saved);
         // Only a tuning the restore changed tells its readers to apply it again, as a tuning edit does.
         let tunings_after = all_tunings(self);
         for ((slot, before), after) in self
@@ -106,26 +96,17 @@ impl World {
         Ok(())
     }
 
-    fn restore_resources(&mut self, saved: &Snapshot) -> Result<()> {
+    fn restore_resources(&mut self, saved: &Snapshot) {
         for (id, _) in self.resources.ids().collect::<Vec<_>>() {
-            let is_kept = saved.resources.iter().any(|(saved_id, _)| *saved_id == id);
-            let is_data = self
-                .resources
-                .get(id)
-                .is_some_and(|resource| !resource.is_service());
-            if !is_kept && is_data {
-                self.resources.remove(id);
+            match self.resources.get_mut(id) {
+                Some(service) if service.is_service() => service.after_restore(),
+                _ => self.resources.remove(id),
             }
         }
-        for (id, kept) in &saved.resources {
-            if let Some(current) = self.resources.get_mut(*id) {
-                current.restore(kept)?;
-            } else if let Kept::Data(data) = kept
-                && let Kept::Data(copy) = data.capture()?
-            {
+        for (id, resource) in &saved.resources {
+            if let Some(copy) = resource.copy() {
                 self.resources.insert(*id, copy);
             }
         }
-        Ok(())
     }
 }

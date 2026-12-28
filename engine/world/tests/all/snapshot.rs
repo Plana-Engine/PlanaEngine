@@ -1,7 +1,6 @@
 use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
@@ -27,25 +26,16 @@ struct Later(u32);
 #[allow(dead_code)]
 struct Earlier(u32);
 
-/// Stands for a third-party library that keeps its own state.
-struct Library {
-    steps: u32,
-    refuses: bool,
+/// Stands for files that were read and what was made from the world.
+struct Cache {
+    files_read: u32,
+    made_from_world: Option<u32>,
 }
-impl Service for Library {
-    const SERVICE_NAME: &'static str = "Library";
+impl Service for Cache {
+    const SERVICE_NAME: &'static str = "Cache";
     type Key = Open;
-    type Saved = u32;
-    fn capture(&self) -> Result<u32> {
-        if self.refuses {
-            Err(Error::new(ErrorCode::Refused, "test"))
-        } else {
-            Ok(self.steps)
-        }
-    }
-    fn restore(&mut self, saved: &u32) -> Result<()> {
-        self.steps = *saved;
-        Ok(())
+    fn after_restore(&mut self) {
+        self.made_from_world = None;
     }
 }
 
@@ -122,18 +112,16 @@ fn it_puts_back_entities_components_resources_and_requests() {
 }
 
 #[test]
-fn it_holds_the_state_of_a_library() {
+fn a_service_is_not_in_it_and_drops_what_it_made_from_the_world() {
     let mut world = World::new(1);
-    world.set_service(Library {
-        steps: 3,
-        refuses: false,
-    });
     let saved = world.capture_snapshot().unwrap();
-    world.service_mut::<Library>().unwrap().steps = 9;
+    world.set_service(Cache {
+        files_read: 3,
+        made_from_world: Some(1),
+    });
     world.restore_snapshot(&saved).unwrap();
-    assert_eq!(world.service::<Library>().unwrap().steps, 3);
-    world.service_mut::<Library>().unwrap().refuses = true;
-    assert!(world.capture_snapshot().is_err());
+    let cache = world.service::<Cache>().unwrap();
+    assert_eq!((cache.files_read, cache.made_from_world), (3, None));
 }
 
 #[test]

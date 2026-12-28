@@ -1,4 +1,4 @@
-//! The physics service: the bodies of a world and what a tick does with them.
+//! The bodies of a world and what a tick does with them.
 
 use std::collections::BTreeSet;
 use std::slice::from_ref;
@@ -8,12 +8,12 @@ use std::time::{Duration, Instant};
 use log::warn;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::terrain::Terrain;
-use plana_core::error::Result;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::string_id::StringId;
+use plana_world::Resource;
 use plana_world::entity::EntityId;
 use plana_world::scheduler::Scheduler;
-use plana_world::world::{Entities, Service, World};
+use plana_world::world::{Entities, World};
 use rapier3d_f64::prelude::{Collider, PhysicsWorld as RapierWorld};
 
 use crate::bodies::{Simulation, groups_of};
@@ -33,6 +33,9 @@ pub struct BodyBounds {
     pub linear_velocity_mps: Vec3,
 }
 
+/// All of it is copied into a snapshot of the world, the bodies that Rapier has included.
+#[derive(Clone, Resource)]
+#[resource(key = PhysicsKey)]
 pub struct PhysicsWorld {
     assets: Option<Arc<AssetManager>>,
     layer_params: PhysicsLayersParams,
@@ -41,19 +44,6 @@ pub struct PhysicsWorld {
     pub(crate) warned_moved_by_others: BTreeSet<EntityId>,
     last_step: Duration,
     pub(crate) simulation: Simulation,
-}
-
-impl Service for PhysicsWorld {
-    const SERVICE_NAME: &'static str = "PhysicsWorld";
-    type Key = PhysicsKey;
-    type Saved = Simulation;
-    fn capture(&self) -> Result<Simulation> {
-        Ok(self.simulation.clone())
-    }
-    fn restore(&mut self, saved: &Simulation) -> Result<()> {
-        self.simulation = saved.clone();
-        Ok(())
-    }
 }
 
 impl PhysicsWorld {
@@ -71,11 +61,11 @@ impl PhysicsWorld {
         }
     }
 
-    /// Registers the components, tunings, requests and messages, adds the service and its systems.
+    /// Registers the components, tunings, requests and messages, adds itself and its systems.
     pub fn add_to(self, world: &mut World, scheduler: &mut Scheduler) {
         crate::systems::register(world);
         crate::systems::add(scheduler);
-        world.set_service(self);
+        world.set_resource(self);
     }
 
     /// Removes every body, as for a new scene.

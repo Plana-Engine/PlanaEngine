@@ -29,7 +29,7 @@ use super::scene_files::{SceneInFiles, find_authored_root, is_prefab_file};
 use crate::entity_bounds::measure_entities;
 use crate::players::{join_player, remove_local_player};
 use crate::preview_stage::{spawn_particle_stage, spawn_prefab_stage};
-use crate::sounds::{Release, release_sounds, restart_sound_randomness};
+use crate::sounds::{Release, release_sounds, restart_sound_state};
 
 /// The scene the world was made from, as its file was last read.
 #[derive(Default)]
@@ -263,7 +263,7 @@ impl Runtime {
         self.forget_derived_state();
         self.forget_what_was_shown();
         release_sounds(&mut self.world, Release::SoundsOfScene);
-        restart_sound_randomness(&mut self.world);
+        restart_sound_state(&mut self.world);
         if players_join {
             for slot in 0..self.local_players {
                 self.join_local_player(slot);
@@ -293,7 +293,7 @@ impl Runtime {
     fn forget_derived_state(&mut self) {
         let cooked = self.navigation_file(self.scene.path_or_empty());
         let cooked = self.files.exists(&cooked).then(|| self.files.read(&cooked));
-        if let Some(physics) = self.world.service_mut::<PhysicsWorld>() {
+        if let Some(physics) = self.world.resource_mut::<PhysicsWorld>() {
             physics.reset();
         }
         if let Some(animation) = self.world.service_mut::<AnimationEngine>() {

@@ -8,7 +8,7 @@ publish.workspace = true
 [dependencies]
 bytemuck.workspace = true
 log.workspace = true
-# Recast and Detour in Rust. Without `polyref64` the tiles are the same bytes as those of the C++ libraries.
+# Recast and Detour.
 navmesh-rs = { version = "0.2.6", default-features = false, features = ["std", "tilecache"] }
 plana_core.workspace = true
 plana_physics.workspace = true

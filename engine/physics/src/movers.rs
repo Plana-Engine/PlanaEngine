@@ -5,7 +5,7 @@ use plana_world::SystemParam;
 use plana_world::components::GlobalTransform;
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
-use plana_world::world::params::Srv;
+use plana_world::world::params::Res;
 
 use crate::character::{CharacterMovement, CharacterMovementRuntime};
 use crate::components::{BodyMotionKind, RigidBody};
@@ -21,7 +21,7 @@ type Walker = (
 
 #[derive(SystemParam)]
 pub struct Movers<'w> {
-    physics: Srv<'w, PhysicsWorld>,
+    physics: Res<'w, PhysicsWorld>,
     bodies: Query<'w, (EntityId, &'static RigidBody)>,
     ragdolls: Query<'w, (EntityId, &'static RagdollRuntime)>,
     characters: Query<'w, Walker>,

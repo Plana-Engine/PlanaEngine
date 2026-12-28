@@ -49,7 +49,7 @@ impl Fall {
             velocity_mps: self.character().velocity_mps,
             impulse_ns,
         };
-        let physics = self.stage.world.service_mut::<PhysicsWorld>();
+        let physics = self.stage.world.resource_mut::<PhysicsWorld>();
         physics.unwrap().start_ragdoll(&start);
     }
 
@@ -480,4 +480,26 @@ fn the_limbs_of_a_ragdoll_stop_a_walker_only_when_their_layer_says_so() {
         blocked_m < 3.0 || rise_m > 0.05,
         "{blocked_m} m, up {rise_m} m"
     );
+}
+
+#[test]
+fn layers_changed_again_after_a_restore_apply_to_the_limbs_it_put_back() {
+    let mut fall = Fall::new();
+    let collide_with = |fall: &mut Fall, layers: &str| {
+        let layers = format!(r#"{{"Layers": {{"ragdoll": {{"CollidesWith": [{layers}]}}}}}}"#);
+        let layers = Json::parse(layers.as_bytes()).unwrap();
+        let world = &mut fall.stage.world;
+        world.patch_tuning("physics_layers", &layers).unwrap();
+    };
+    collide_with(&mut fall, "");
+    fall.start(Vec3::ZERO);
+    fall.stage.step(2);
+    let saved = fall.stage.world.capture_snapshot().unwrap();
+    collide_with(&mut fall, r#""default""#);
+    fall.stage.step(1);
+    fall.stage.world.restore_snapshot(&saved).unwrap();
+    collide_with(&mut fall, r#""default""#);
+    fall.stage.step(60);
+    let height_m = fall.pelvis_height_m();
+    assert!(height_m > -0.5, "it fell through the floor to {height_m} m");
 }

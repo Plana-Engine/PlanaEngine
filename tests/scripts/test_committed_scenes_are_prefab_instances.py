@@ -20,7 +20,7 @@ def committed_scenes() -> list[Path]:
     for folder in SCENE_FOLDERS:
         for path in sorted((REPOSITORY / folder).rglob("*.scene.json")):
             relative = path.relative_to(REPOSITORY).as_posix()
-            if relative.startswith("engine/content/local/") or "/build/" in f"/{relative}":
+            if relative.startswith("engine/content/local/"):
                 continue  # Local-only content is never committed (AGENTS.md rule `local-only-content`).
             scenes.append(path)
     return scenes

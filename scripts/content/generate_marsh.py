@@ -107,11 +107,12 @@ def make_ground():
 
     rim = smoothstep(34.0, 64.0, np.hypot(x, z) + 4.0 * broad)
     height = 0.45 * broad + 0.10 * rough + 0.035 * fine
-    height += 0.9 * smoothstep(5.0, 24.0, z - ditch_z) - 0.75 * ditch - 0.07 * path + rim * (5.0 + 3.0 * broad)
+    height += 0.9 * smoothstep(5.0, 24.0, z - ditch_z) - (0.75 * ditch + 0.07 * path) * (1.0 - rim) + rim * (5.0 + 3.0 * broad)
     # Tussocks stand out of the wet ground among the reeds.
     height += 0.08 * reeds * np.maximum(value_noise(x, z, 0.9, 4), 0.0)
 
     mud = np.clip(np.maximum(ditch * 1.35 - 0.12, path * 1.1) + 0.12 * fine, 0.0, 1.0)
+    mud *= 1.0 - smoothstep(0.0, 0.35, rim + 0.1 * rough)  # The hills around are dry.
     litter = np.clip(reeds * 1.2 + 0.2 * rough * reeds, 0.0, 1.0) * (1.0 - mud)
     shares = np.stack([1.0 - mud - litter, mud, litter, np.zeros_like(mud)], axis=-1)
     return height, np.clip(shares, 0.0, 1.0)

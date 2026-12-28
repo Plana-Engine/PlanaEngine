@@ -4,7 +4,10 @@ use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_core::ui_draw::{NO_TEXTURE, UiVertex};
 use plana_world::entity::EntityId;
+use plana_world::world::Service;
 use rustc_hash::FxHashMap;
+
+use crate::UiKey;
 
 /// An image on the GPU.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,7 +54,10 @@ pub(crate) struct Pictures {
     image_revision: u64,
 }
 
-crate::service!(Pictures, "UiPictures");
+impl Service for Pictures {
+    const SERVICE_NAME: &'static str = "UiPictures";
+    type Key = UiKey;
+}
 
 impl Pictures {
     pub fn new(resolve_image: Option<UiImageResolver>) -> Self {

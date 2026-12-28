@@ -480,8 +480,8 @@ pub struct SpotLight {
     /// RGB light color
     #[field(default = Vec3::splat(1.0), linear_color, at_least = 0.0)]
     pub color: Vec3,
-    /// Lumens of an equivalent point light (cone angles do not change brightness, as in Unreal and Bevy); a fixture's
-    /// datasheet lumens convert with SpotLumensFromFixtureLumens
+    /// Lumens of an equivalent point light (cone angles do not change brightness, as in Unreal and Bevy); from a
+    /// fixture's datasheet lumens: 2 * lumens / (1 - cos(outer half-angle))
     #[field(default = 1000.0, at_least = 0.0, step = 10.0)]
     pub intensity_lm: f32,
     /// Distance in meters where the light fades to zero
