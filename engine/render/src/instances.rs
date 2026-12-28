@@ -747,6 +747,9 @@ impl Filler<'_> {
                 instance.index_count = 0;
             }
         }
+        if pose.is_some() && drawn.group.is_none() && source.sight.camera.sees(sphere) {
+            self.fold_cloth(object, part, &bounds, &mut instance);
+        }
         let is_sea = matches!(object.shape, ObjectShape::Sea);
         if is_sea {
             flags |= INSTANCE_FLAG_DEFORMED;
@@ -793,6 +796,42 @@ impl Filler<'_> {
         let is_seen = !scene.post_process.gpu_culling_enabled || source.sight.camera.sees(sphere);
         if is_single && is_seen {
             instances.singles.push(draw);
+        }
+    }
+
+    fn fold_cloth(
+        &mut self,
+        object: &SceneObject,
+        part: &MeshPart,
+        bounds: &Bounds,
+        instance: &mut GpuInstanceData,
+    ) {
+        /// A fold is about 2 cm wide.
+        const FOLDS_BLUR_FROM_M: f32 = 0.005;
+        const FOLDS_GONE_AT_M: f32 = 0.01;
+        let source = self.source;
+        let (Some(poses), Some(bones)) = (&source.scene.poses, object.bones) else {
+            return;
+        };
+        let shape = source.camera.view_shape();
+        let pixel_m = pixel_size_m(shape, source.picture_height, distance_to(bounds));
+        let strength =
+            ((FOLDS_GONE_AT_M - pixel_m) / (FOLDS_GONE_AT_M - FOLDS_BLUR_FROM_M)).min(1.0);
+        if strength <= 0.0 {
+            return;
+        }
+        let folds = self.assets.cloth_folds(
+            source.gpu,
+            source.manager,
+            part.material_index,
+            (poses, bones),
+            source.scene.urgency(),
+        );
+        if let Some(folds) = folds {
+            instance.cloth_folds_bindless_index = folds.texture;
+            instance.cloth_fold_places_bindless_index = folds.places;
+            instance.cloth_fold_strength = strength;
+            instance.fabric = folds.fabric as u32;
         }
     }
 
