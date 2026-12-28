@@ -38,8 +38,19 @@ float4 SampleNormalRoughness(float2 Uv) {
     return float4(Surface.Normal, Surface.Roughness);
 }
 
-bool IsLightSourceAt(float2 Uv) {
-    return LoadPrepassSurface(Uv).IsLightSource;
+// Whether the picture shows the glow of a light's mesh here. Temporal anti-aliasing spreads it over the pixels beside
+// the mesh too, where even a trace of it outshines everything else.
+bool HasGlowOfLight(float2 Uv) {
+    static const int GlowReachPixels = 2;
+    for (int Dy = -1; Dy <= 1; ++Dy) {
+        for (int Dx = -1; Dx <= 1; ++Dx) {
+            const float2 Offset = float2(float(Dx), float(Dy)) * float(GlowReachPixels);
+            if (LoadPrepassSurface(Uv + Offset * Push.Screen.InverseResolution).IsLightSource) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 float3 ScreenViewFromWorldDirection(GpuSceneGlobals Globals, float3 Direction) {
@@ -289,11 +300,12 @@ ReflectionOutput NoReflection() {
 }
 
 // The finished colour of the visible point `HitView`, taken from the last frame. Its alpha is 0 where the last frame
-// does not show the side that a ray along `RayDirection` hits, and falls off towards the edges of the picture.
+// does not show the side that a ray along `RayDirection` hits, and falls off towards the edges of the picture. It is 0
+// at the mesh of a light too: the picture shows its whole glow, and only a ray can tell how much the light leaves over.
 float4 SampleLastFrame(GpuSceneGlobals Globals, float3 HitView, float2 HitUv, float3 RayDirection) {
     const float3 HitNormal = ScreenViewFromWorldDirection(Globals, normalize(SampleNormalRoughness(HitUv).xyz));
     float2 PreviousUv;
-    if (dot(HitNormal, RayDirection) > 0.2 || !FindPreviousUv(Globals, HitView, PreviousUv)) {
+    if (dot(HitNormal, RayDirection) > 0.2 || !FindPreviousUv(Globals, HitView, PreviousUv) || HasGlowOfLight(HitUv)) {
         return float4(0.0, 0.0, 0.0, 0.0);
     }
     const float3 Color =
@@ -308,8 +320,7 @@ float4 SampleLastFrame(GpuSceneGlobals Globals, float3 HitView, float2 HitUv, fl
 
 ReflectionOutput SampleScreenHit(GpuSceneGlobals Globals, ReflectionRay Ray) {
     const RayHit Hit = TraceScreenRay(Ray.Start, Ray.Direction, Ray.Noise);
-    // The image shows the whole glow of a light's mesh; only a ray can tell how much of it the light leaves over.
-    if (!Hit.Hit || IsLightSourceAt(Hit.Uv)) {
+    if (!Hit.Hit) {
         return NoReflection();
     }
     const float3 HitView = ScreenViewFromUv(Hit.Uv, ViewDepthFromDevice(SampleDeviceDepth(Hit.Uv)));
