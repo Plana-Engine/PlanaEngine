@@ -48,7 +48,7 @@ fn mannequin_with_graph() -> Json {
 fn mannequin() -> Json {
     let part = |name: &str| format!("engine://models/ual_mannequin/ual_mannequin.glb/{name}");
     json_object! {
-        "Mesh": json_object! { "MeshAssetPath": part("mesh_0") },
+        "Mesh": json_object! { "MeshAssetPath": part("mesh_Mannequin") },
         "SkinnedMesh": json_object! {
             "AvatarAssetPath": part("avatar"), "SkeletonAssetPath": part("skeleton"),
         },

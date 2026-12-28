@@ -213,8 +213,7 @@ static const u32 GiMaxProbes = 16384u;
 static const u32 GiMaxProbesPerAxis = 64u;
 static const u32 GiAtlasProbesPerRow = 128u;
 
-static const u32 FogBeamMethodMask = 3u;
-static const u32 FogFlagXyJitter = 4u;
+static const u32 FogFlagXyJitter = 1u;
 
 enum class UiShapeKind : u32 {
     Triangles,
@@ -752,9 +751,9 @@ struct GpuFogParams {
     Vec4 LightScales = {1.0f, 1.0f, 0.0f, 0.0f};
     Vec4 AmbientAndJitter = {0.0f, 0.0f, 0.0f, 0.5f};
     u32 BeamCount = 0;
-    u32 BeamSteps = 24;
     u32 FrameIndex = 0;
     u32 Flags = 0;
+    u32 Reserved0 = 0;
     f32 HistoryClampScale = 1.25f;
     u32 BeamShadowSegments = 8;
     u32 BeamShadowTaps = 4;
@@ -976,7 +975,7 @@ struct ScreenOcclusionPushConstants {
 struct ScreenReflectionPushConstants {
     ScreenShape Screen;
     // What the pass reads from the frame before: the image for the trace, the reflections for the resolve.
-    u32 HasHistory = 0;
+    u32 HistoryFrames = 0;
     u32 StepCount = 32;
     u32 NoiseFrame = 0;
     f32 MaxRoughness = 0.5f;
@@ -1103,13 +1102,6 @@ struct SelectionOutlinePushConstants {
 struct ToneCurveSettings {
     f32 NeutralCompressionStartRatio;
     f32 NeutralDesaturationStrength;
-    f32 AgxPunchyExponent;
-    f32 AgxPunchySaturation;
-    f32 GtContrast;
-    f32 GtLinearStartRatio;
-    f32 GtLinearLengthFraction;
-    f32 GtToeExponent;
-    f32 GtPedestalFraction;
     f32 Gt7PaperWhiteNits;
     f32 Gt7ShoulderAlpha;
     f32 Gt7ToeEndRatio;

@@ -12,8 +12,8 @@ use plana_asset::mesh::Mesh;
 use plana_core::math::{Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_render::gi_volumes::{
-    GiVolumeLayout, MIN_CELL_SIZE_M, ProbeUpdate, count_settle_frames, round_rays_per_probe,
-    select_gi_volumes,
+    GiVolumeLayout, MIN_CELL_SIZE_M, ProbeUpdate, count_settle_frames, history_weight_of_update,
+    round_rays_per_probe, select_gi_volumes,
 };
 use plana_render::gpu_types::{GI_MAX_PROBES_PER_AXIS, GI_MAX_RAYS_PER_PROBE, GI_MAX_VOLUMES};
 use plana_render::scene::{
@@ -100,12 +100,17 @@ fn updates_walk_around_all_probes() {
 }
 
 #[test]
-fn old_light_is_gone_after_the_counted_frames() {
-    assert_eq!(count_settle_frames(0, 64, 0.95), 0);
-    assert_eq!(count_settle_frames(100, 0, 0.95), 0);
-    assert_eq!(count_settle_frames(100, 2048, 0.0), 7);
-    assert_eq!(count_settle_frames(100, 2048, 0.95), 182);
-    assert_eq!(count_settle_frames(1000, 300, 0.95), 728);
+fn a_probe_is_the_mean_of_its_updates_until_it_has_settled() {
+    let weights = [0, 16, 23, 24].map(|updates| history_weight_of_update(updates, 0.98));
+    assert_eq!(weights, [0.0, 0.5, 1.0 - 16.0 / 39.0, 0.98]);
+    assert_eq!(history_weight_of_update(16, 0.3), 0.3);
+}
+
+#[test]
+fn light_has_settled_after_some_updates_of_every_probe() {
+    let frames = [(0, 64), (100, 0), (100, 2048), (1000, 300)]
+        .map(|(probes, per_frame)| count_settle_frames(probes, per_frame));
+    assert_eq!(frames, [0, 0, 24, 96]);
 }
 
 pub fn solid_box(center: [f32; 3], size: [f32; 3]) -> SceneObject {
@@ -233,6 +238,15 @@ impl Rooms {
         self.renderer.read_picture().unwrap()
     }
 
+    fn settle(&mut self, scene: &RenderScene) -> u32 {
+        self.renderer.settle(scene, &self.assets, SIZE).unwrap()
+    }
+
+    fn draw_settled(&mut self, scene: &RenderScene) -> Picture {
+        self.settle(scene);
+        self.draw(scene, 1)
+    }
+
     /// With dark probes at the start, so that nothing is left of the scene before.
     fn ceiling_luma(&mut self, scene: RenderScene) -> f64 {
         self.ceiling_luma_after(scene, FRAMES_TO_SETTLE)
@@ -265,21 +279,20 @@ fn bounced_light_fills_a_room_and_none_goes_through_its_wall() {
 }
 
 #[test]
-fn a_settled_picture_keeps_nothing_of_a_lamp_that_was_dimmed() {
+fn a_settled_picture_has_the_light_of_a_long_wait() {
+    const LONG_WAIT_FRAMES: u32 = 300;
     let Some(mut rooms) = Rooms::open() else {
         return;
     };
-    let mut scene = two_rooms(LIT_ROOM_X);
-    let first = rooms.draw(&scene, 1);
-    let frames = rooms.renderer.count_settle_frames(&scene);
-    let before = rooms.draw(&scene, frames);
-    assert!(mean_difference(&first, &before) > 0.004);
-    // Less than what makes a probe follow faster.
+    // White walls, as the light goes back and forth between them for the longest time.
+    let mut scene = with_probes_as_in_games(two_rooms(LIT_ROOM_X));
+    let bright = rooms.draw_settled(&scene);
     scene.local_lights[0].intensity *= 0.6;
-    let settled = rooms.draw(&scene, frames);
-    let later = rooms.draw(&scene, frames);
+    let settled = rooms.draw_settled(&scene);
+    rooms.renderer.forget_light_probes();
+    let later = rooms.draw(&scene, LONG_WAIT_FRAMES);
     let left = mean_difference(&settled, &later);
-    let change = mean_difference(&before, &later);
+    let change = mean_difference(&bright, &later);
     assert!(left < change * 0.15, "{left} is left of {change}");
     assert_no_complaints();
 }
@@ -297,10 +310,7 @@ fn a_still_picture_waits_for_the_light_only_when_it_changed() {
             self.cut += 1;
             let mut scene = scene.clone();
             scene.camera_cut_key = self.cut;
-            let Rooms {
-                renderer, assets, ..
-            } = &mut self.rooms;
-            let frames = renderer.settle(&scene, assets, SIZE).unwrap();
+            let frames = self.rooms.settle(&scene);
             (self.rooms.draw(&scene, 1), frames + 1)
         }
 
@@ -326,7 +336,7 @@ fn a_still_picture_waits_for_the_light_only_when_it_changed() {
     let frames_for_light = still.rooms.renderer.count_settle_frames(&scene);
     assert!(first_frames >= frames_for_light);
     let (again, frames) = still.draw(&scene);
-    assert!(frames < frames_for_light / 2);
+    assert!(frames < frames_for_light);
     assert!(mean_difference(&first, &again) < 0.0005);
 
     let mut dimmed = scene.clone();
@@ -335,7 +345,7 @@ fn a_still_picture_waits_for_the_light_only_when_it_changed() {
     other_view.camera.world_origin.z += 0.7;
     other_view.camera.forward = Vec3::new(0.5, 1.0, -0.3).normalize();
     let (picture, frames) = still.draw(&other_view);
-    assert!(frames < frames_for_light / 2);
+    assert!(frames < frames_for_light);
     let expected = still.draw_all_frames(&other_view);
     assert!(mean_difference(&picture, &expected) < 0.002);
 
@@ -376,7 +386,7 @@ fn a_still_picture_waits_for_the_light_only_when_it_changed() {
     }
     still.draw(&cloudy);
     cloudy.weather.cloud_travel_m = Vec3::new(30.0, 0.0, -20.0);
-    assert!(still.draw(&cloudy).1 < frames_for_light / 2);
+    assert!(still.draw(&cloudy).1 < frames_for_light);
 
     // A frame between two pictures, as in the running game.
     still.draw(&scene);

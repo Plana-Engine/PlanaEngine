@@ -214,3 +214,13 @@ fn text_nested_so_deep_that_visiting_it_would_use_up_the_stack_is_refused() {
     assert!(message(Json::parse(&nested(257))).contains("256 levels"));
     assert!(message(Json::parse(&nested(300_000))).contains("256 levels"));
 }
+
+#[test]
+fn a_number_that_no_file_can_hold_is_found_with_its_place() {
+    let mut json = parse(r#"{"A": [1.0, {"B": 2.0}], "C": 3.0}"#);
+    assert_eq!(json.find_not_finite(), None);
+    json["A"][1]["B"] = Json::from(f64::NAN);
+    assert_eq!(json.find_not_finite().as_deref(), Some("A[1].B"));
+    json["A"][0] = Json::from(f32::INFINITY);
+    assert_eq!(json.find_not_finite().as_deref(), Some("A[0]"));
+}

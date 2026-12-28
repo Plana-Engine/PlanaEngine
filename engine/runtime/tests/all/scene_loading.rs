@@ -33,7 +33,7 @@ pub fn library() -> Disk {
     };
     let sphere = file(
         5,
-        vec![entity(21, "Sphere", drawn(&format!("{KIT}/mesh_0")))],
+        vec![entity(21, "Sphere", drawn(&format!("{KIT}/mesh_Pedestal")))],
     );
     write(&disk.game(), "prefabs/sphere.prefab.json", &sphere);
     let prefab = json_object! { "Path": "game://prefabs/sphere.prefab.json" };
@@ -223,8 +223,8 @@ fn a_new_scene_drops_the_assets_that_nothing_holds_once_it_is_shown() {
     let load = |play: &Play, path: &str| play.assets().load_now::<MeshAsset>(path);
     let alive = |play: &Play| play.assets().inspect()["AliveMeshes"].as_u64().unwrap();
     let before = alive(&play);
-    let kept = load(&play, &format!("{KIT}/mesh_0"));
-    let dropped = load(&play, &format!("{KIT}/mesh_1"));
+    let kept = load(&play, &format!("{KIT}/mesh_Pedestal"));
+    let dropped = load(&play, &format!("{KIT}/mesh_GrayBall"));
     assert_eq!(dropped.state(), LoadState::Ready);
     drop(dropped);
 

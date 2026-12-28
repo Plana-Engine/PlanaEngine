@@ -28,6 +28,7 @@
   ],
   "meshes": [
     {
+      "name": "lump",
       "primitives": [
         {
           "attributes": {
@@ -40,6 +41,7 @@
       ]
     },
     {
+      "name": "slab",
       "primitives": [
         {
           "attributes": {
@@ -52,6 +54,7 @@
       ]
     },
     {
+      "name": "shard",
       "primitives": [
         {
           "attributes": {

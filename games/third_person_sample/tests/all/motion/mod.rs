@@ -52,6 +52,28 @@ fn a_teleported_motion_matching_player_stands_on_its_capsule() {
 }
 
 #[test]
+fn the_hips_rise_with_a_player_that_runs_up_the_stairs() {
+    let mut session = follow_session();
+    start_at(&mut session, [-7.0, 0.05, 1.5], 0.0);
+    let mut heights_m = Vec::new();
+    while session.at().y < 1.1 {
+        session.hold(
+            1,
+            Held {
+                keys: &[KeyCode::LeftShift],
+                ..Held::FORWARD
+            },
+        );
+        let at = session.at();
+        if at.y > 0.2 {
+            heights_m.push(session.bone(BoneId::Hips).y - at.y);
+        }
+    }
+    let mean_m = heights_m.iter().sum::<f64>() / heights_m.len() as f64;
+    assert!(mean_m > 0.72, "{mean_m}");
+}
+
+#[test]
 fn a_motion_matching_player_of_any_size_moves_as_fast_as_its_game_asks() {
     for (size, walk_mps, sprint_mps) in [(1.0, 2.0, 6.0), (0.6, 1.25, 3.7), (1.5, 1.6, 5.0)] {
         let mut session = follow_session();

@@ -167,7 +167,7 @@ impl Renderer {
         self.draw_frame(scene, manager, size, FramePurpose::Shown)
     }
 
-    /// Frames until a picture shows nothing of what the scene looked like before.
+    /// Frames that `settle` draws at least before the finished picture.
     pub fn count_settle_frames(&self, scene: &RenderScene) -> u32 {
         self.light_settle_frames(scene).max(taa::JITTER_FRAMES)
     }
@@ -189,8 +189,8 @@ impl Renderer {
         manager: &AssetManager,
         size: (u32, u32),
     ) -> Result<u32> {
-        /// More make no picture smoother.
-        const SMOOTH_PICTURE_FRAMES: u32 = 32;
+        /// Each part of a pixel twice. More make no picture visibly smoother.
+        const SMOOTH_PICTURE_FRAMES: u32 = 2 * taa::JITTER_FRAMES;
         // The first frame draws everything, as it also moves the particles and the water.
         self.draw_frame(scene, manager, size, FramePurpose::Settling)?;
         self.end_frame(None)?;
@@ -207,7 +207,7 @@ impl Renderer {
         }
         let needed = self.count_settle_frames(scene).min(SMOOTH_PICTURE_FRAMES);
         for _ in picture_frames + 1..needed {
-            self.draw_frame(scene, manager, size, FramePurpose::Settling)?;
+            self.draw_frame(scene, manager, size, FramePurpose::Repeating)?;
             self.end_frame(None)?;
             frames += 1;
         }
@@ -225,7 +225,7 @@ impl Renderer {
         if self.targets.size != size {
             self.targets = Targets::new(&self.gpu, size);
             let display = &self.targets.post_process.display().texture;
-            self.ui_textures.set(SCENE_PICTURE, display);
+            self.ui_textures.set(SCENE_PICTURE, display, false);
         }
         if self.passes.update(&self.gpu, manager.files().as_ref())? {
             self.start_anew();
@@ -273,6 +273,8 @@ impl Renderer {
         self.waits_for_surface_code = drawn.waits_for_surface_code;
         if purpose != FramePurpose::Light {
             self.shows_tools = false;
+        }
+        if drawn.shows_scene {
             self.last_frame = Some(LastFrame {
                 view,
                 camera_cut_key: scene.camera_cut_key,

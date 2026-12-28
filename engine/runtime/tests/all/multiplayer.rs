@@ -590,7 +590,7 @@ fn a_machine_that_still_loads_the_scene_stays_in_the_game_and_catches_up() {
     cook_model(&game, "lookdev_kit", "game://models/kit.gltf");
     let furniture = json_object! {
         "Transform": Json::object(),
-        "Mesh": json_object! { "MeshAssetPath": "game://models/kit.gltf/mesh_0" },
+        "Mesh": json_object! { "MeshAssetPath": "game://models/kit.gltf/mesh_Pedestal" },
     };
     let mut yard = Json::parse(FIELD_SCENE.as_bytes()).unwrap();
     let mut entities = yard["Entities"].clone();

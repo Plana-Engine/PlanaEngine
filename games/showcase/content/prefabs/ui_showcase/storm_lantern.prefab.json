@@ -100,7 +100,7 @@
         },
         "Mesh": {
           "CastShadows": false,
-          "MeshAssetPath": "game://models/lantern_flame/lantern_flame.glb/mesh_0"
+          "MeshAssetPath": "game://models/lantern_flame/lantern_flame.glb/mesh_lantern_flame"
         },
         "PointLight": {
           "CastShadows": true,

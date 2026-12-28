@@ -13,13 +13,13 @@
         },
         "Collider": {
           "Enabled": false,
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_53",
+          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_piece_53",
           "OverrideFriction": 0.75,
           "OverrideRestitution": 0.08,
           "Shape": "ConvexHull"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_53"
+          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_piece_53"
         },
         "RigidBody": {
           "Enabled": false,
@@ -43,7 +43,7 @@
           "ShrinkSec": 0.04
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_213"
+          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_seam_53"
         },
         "Transform": {
           "Position": [0, 0, 0],
@@ -66,7 +66,7 @@
           "ShrinkSec": 0.5
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_134"
+          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_hot_53"
         },
         "Transform": {
           "Position": [0, 0, 0],

@@ -13,6 +13,7 @@ use crate::pass_set::WorldPasses;
 use crate::passes::SharedGroups;
 use crate::passes::probe_gi::ProbeGi;
 use crate::passes::ray_scene::SceneRays;
+use crate::passes::sky_light::Sky;
 use crate::reflection_probes::AroundProbes;
 use crate::toon::fill_toon_look;
 
@@ -94,10 +95,10 @@ impl Frame<'_> {
             reflections,
             ..
         } = &*self.targets;
-        let mut light = vec![
-            ("PrepassDepth", (&surfaces.depth.read_view).into()),
-            ("SceneBehindColor", (&surfaces.behind.view).into()),
-        ];
+        let mut light = vec![("PrepassDepth", (&surfaces.depth.read_view).into())];
+        if let Some(behind) = surfaces.behind.as_ref().filter(|_| content.looks_behind) {
+            light.push(("SceneBehindColor", (&behind.read_view).into()));
+        }
         let toon_passes = content.toon_passes;
         for (name, is_drawn, target) in [
             ("ToonHairDepth", toon_passes.hair_depth, &toon.hair),
@@ -107,10 +108,10 @@ impl Frame<'_> {
             let target = target.as_ref().filter(|_| is_drawn);
             light.push((name, target.map(|target| &target.read_view).into()));
         }
-        if content.traced.sun {
-            light.push(("SunVisibility", sun_visibility.finished().into()));
+        if let Some(own) = sun_visibility.as_ref().filter(|_| content.traced.sun) {
+            light.push(("SunVisibility", own.finished().into()));
         }
-        if content.has_occlusion {
+        if let Some(occlusion) = occlusion.as_ref().filter(|_| content.has_occlusion) {
             light.push(("ScreenOcclusion", (&occlusion.finished.read_view).into()));
         }
         if let Some(own) = rect_light_visibility
@@ -120,7 +121,7 @@ impl Frame<'_> {
             light.push(("RectLightDiffuse", own.diffuse().into()));
             light.push(("RectLightSpecular", own.specular().into()));
         }
-        if content.looks_up_gi() {
+        if let Some(gi_lookup) = gi_lookup.as_ref().filter(|_| content.looks_up_gi()) {
             light.push(("GiLookup", (&gi_lookup.read_view).into()));
         }
         if content.has_reflections {
@@ -139,20 +140,25 @@ impl Frame<'_> {
         let (gpu, scene, view) = (self.gpu, self.scene, self.view);
         let sky_textures = self.load_sky_textures();
         let world = &mut *self.world;
+        let sky = Sky::new(scene, view.to_sun, sky_textures);
+        if world.sky_light.is_settled() || sky.panorama().is_none() {
+            self.assets.free_sky_panorama();
+        }
+        let panorama = sky.panorama().filter(|_| !world.sky_light.shows(&sky));
+        let panorama_place = panorama.and_then(|panorama| self.assets.sky_panorama(gpu, panorama));
         let table = world.surfaces.lit_pipeline().shared_group(0)?;
         let table = self.assets.textures.group(gpu, table)?;
         world.sky_light.record(
             gpu,
             &mut self.encoder,
             &table,
-            scene,
-            view.to_sun,
-            sky_textures,
+            sky,
+            panorama_place,
             self.is_first,
         )?;
         world
             .sky_cover
-            .place(&scene.weather, view.camera.world_origin);
+            .place(gpu, &scene.weather, view.camera.world_origin);
         world.fog.prepare(gpu, scene, &view, &content.lights.beams);
         let camera = view.camera.world_origin;
         world
@@ -165,8 +171,14 @@ impl Frame<'_> {
         world
             .local_shadows
             .set_marks_characters(gpu, marks_characters);
+        let surfaces = &mut self.targets.surfaces;
+        if content.reads_normals() {
+            surfaces.prepare_normal_roughness(gpu, view.size);
+        }
+        if content.looks_behind {
+            surfaces.prepare_behind(gpu, view.size);
+        }
         if content.has_reflecting_glass() {
-            let surfaces = &mut self.targets.surfaces;
             surfaces.prepare_reflector_depth(gpu, view.size);
         }
         self.targets
@@ -259,12 +271,14 @@ impl Frame<'_> {
         world
             .sea
             .prepare(gpu, scene, view, content.sea_vertices, &mut globals);
+        let has_all_light = self.settled_light.is_settled(content.needed_light_frames);
+        let gi = lit_gi(world, content).and_then(|gi| gi.around_reflection_probes(has_all_light));
         fill_toon_look(&mut globals, &scene.toon.shading, view.size.1);
         let around = AroundProbes {
             to_sun: view.to_sun,
             sky_changes: world.sky_light.changes,
             has_new_assets: self.assets.has_uploaded(),
-            gi: lit_gi(world, content).and_then(ProbeGi::around_reflection_probes),
+            gi,
         };
         let lights = &content.lights.lights_around_probe;
         world

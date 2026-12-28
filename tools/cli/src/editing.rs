@@ -55,9 +55,9 @@ pub struct EditedProgram {
 
 impl EditOptions {
     /// Before anything that an Editor which still runs may hold.
-    pub fn wait_for_run_before(&self) -> RunBefore {
+    pub fn wait_for_run_before(&self, ends_by_itself: bool) -> RunBefore {
         const LONGEST_REPORT: Duration = Duration::from_secs(30);
-        if self.editor {
+        if self.editor && !ends_by_itself {
             set_crash_notice("The Editor stopped because of an error.".to_owned());
         }
         if let Some(process) = self.after_crash

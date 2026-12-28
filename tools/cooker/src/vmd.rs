@@ -443,6 +443,7 @@ struct ModelBinding {
     ik_bones_by_name: HashMap<Name, BoundBone>,
     morphs_by_name: HashMap<Name, TargetWeights>,
     morph_target_count: u32,
+    mesh_name: String,
 }
 
 fn hex_to_bytes(hex: &str) -> Name {
@@ -467,6 +468,11 @@ struct GltfNode {
     children: Vec<u32>,
 }
 
+struct MorphMesh {
+    name: String,
+    weights: Vec<f32>,
+}
+
 struct RigBone {
     node: Option<i64>,
     name_sjis: String,
@@ -483,7 +489,7 @@ struct RigMorph {
 struct BindModelSource {
     nodes: Vec<GltfNode>,
     skin_joints: Vec<Vec<u32>>,
-    mesh_weights: Vec<Vec<f32>>,
+    meshes: Vec<MorphMesh>,
     bones: Vec<RigBone>,
     morphs: Vec<RigMorph>,
 }
@@ -540,7 +546,12 @@ fn read_bind_model_source(gltf: &Json) -> Result<BindModelSource> {
             })
         })?;
         let skin_joints = gltf.array("skins", |skin| skin.get_or_default("joints"))?;
-        let mesh_weights = gltf.array("meshes", |mesh| mesh.get_or_default("weights"))?;
+        let meshes = gltf.array("meshes", |mesh| {
+            Ok(MorphMesh {
+                name: mesh.get_or_default("name")?,
+                weights: mesh.get_or_default("weights")?,
+            })
+        })?;
         let rig = gltf.object("extras", |extras| extras.object("mmd", read_rig_table))?;
         let Some(RigTable { bones, morphs }) = rig.flatten().flatten() else {
             bail!(
@@ -550,7 +561,7 @@ fn read_bind_model_source(gltf: &Json) -> Result<BindModelSource> {
         Ok(BindModelSource {
             nodes,
             skin_joints,
-            mesh_weights,
+            meshes,
             bones,
             morphs,
         })
@@ -598,10 +609,11 @@ fn bind_bones(
 }
 
 fn bind_morphs(source: &BindModelSource, binding: &mut ModelBinding) {
-    binding.morph_target_count = source
-        .mesh_weights
-        .first()
-        .map_or(0, |weights| weights.len() as u32);
+    // The converter puts everything into one mesh.
+    if let Some(mesh) = source.meshes.first() {
+        binding.mesh_name.clone_from(&mesh.name);
+        binding.morph_target_count = mesh.weights.len() as u32;
+    }
     for morph in &source.morphs {
         let name = hex_to_bytes(&morph.name_sjis);
         if name.is_empty() {
@@ -1017,8 +1029,8 @@ pub fn bake_vmd_motion(
         stats: VmdCookStats::default(),
     };
     baker.bake_bones();
-    // The converter puts everything into one mesh.
-    baker.bake_morphs(&files::cooked_mesh_key(model_prefix, 0));
+    let mesh_names = std::iter::once(binding.mesh_name.as_str());
+    baker.bake_morphs(&files::cooked_mesh_keys(model_prefix, mesh_names)[0]);
     baker.bake_camera();
     baker.bake_lights();
     baker.bake_ik();

@@ -39,7 +39,7 @@
         },
         "Mesh": {
           "CastShadows": false,
-          "MeshAssetPath": "game://models/water_showcase/pool.glb/mesh_0"
+          "MeshAssetPath": "game://models/water_showcase/pool.glb/mesh_pool"
         }
       }
     },

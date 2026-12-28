@@ -1,8 +1,9 @@
 //! The animations of a model: moves of its skeleton joints and weights of its morphs.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 use crate::animation::cook_animation_data;
+use crate::files::name_parts;
 use crate::format::{
     AnimationChannelRecord, AssetKind, Interpolation, MAX_MORPH_TARGETS, NO_TARGET_NAME,
     TargetProperty, channel_flag,
@@ -47,20 +48,6 @@ struct AncestorTransform {
     matrix: Mat4,
     rotation: Quat,
     scale: Vec3,
-}
-
-fn sanitize_clip_identifier(raw_name: &str, fallback_index: usize) -> String {
-    let keep = |character: char| match character {
-        ' ' | '.' => Some('_'),
-        '_' | '-' => Some(character),
-        _ => character.is_ascii_alphanumeric().then_some(character),
-    };
-    let identifier: String = raw_name.chars().filter_map(keep).collect();
-    if identifier.is_empty() {
-        format!("clip_{fallback_index}")
-    } else {
-        identifier
-    }
 }
 
 fn append_key_times(gltf: &Gltf, times: &Accessor, clip: &mut AnimationClip) {
@@ -148,17 +135,11 @@ fn find_channel_source<'a>(
 impl GltfCookJob<'_> {
     pub fn cook_animations(&mut self) -> Result<()> {
         let gltf = self.gltf;
-        let mut used_ids: HashMap<String, u32> = HashMap::new();
-        for (index, animation) in gltf.animations.iter().enumerate() {
-            let wanted_id = sanitize_clip_identifier(&animation.name, index);
-            let mut id = wanted_id.clone();
-            while used_ids.contains_key(&id) {
-                let copies = used_ids.entry(wanted_id.clone()).or_insert(0);
-                *copies += 1;
-                id = format!("{wanted_id}_{copies}");
-            }
-            used_ids.insert(id.clone(), 0);
-            self.cook_animation(animation, &id)?;
+        let names = gltf.animations.iter();
+        let names = names.map(|animation| animation.name.as_str());
+        let ids = name_parts(names, |index| format!("clip_{index}"));
+        for (animation, id) in gltf.animations.iter().zip(&ids) {
+            self.cook_animation(animation, id)?;
         }
         Ok(())
     }

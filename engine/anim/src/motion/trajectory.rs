@@ -134,16 +134,6 @@ impl Trajectory {
             && first.dot(last) >= min_cos * first.length() * last.length()
     }
 
-    /// Whether its way or its facing turns by `min_turn_deg` or more somewhere.
-    pub fn turns(&self, min_turn_deg: f32) -> bool {
-        let min_cos = min_turn_deg.to_radians().cos();
-        let forward = yaw_forward_xz(0.0);
-        let turned = |direction: &Vec2| direction.dot(forward) <= min_cos * direction.length();
-        let [_, before_last, last] = self.future.positions_m;
-        let last = last - before_last;
-        (last.length() > 0.0 && turned(&last)) || self.future.directions.iter().any(turned)
-    }
-
     pub fn end_speed_mps(&self) -> f32 {
         let [_, before_last, last] = self.future.positions_m;
         (last - before_last).length() / (TRAJECTORY_TIMES_SEC[2] - TRAJECTORY_TIMES_SEC[1])
