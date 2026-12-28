@@ -19,7 +19,7 @@ Search it instead of the Rust sources: `grep -n -A20 "export type CharacterMoveI
 
 - `content/scripts/*.luau`: all are loaded at the start, in the order of their names; the folder has no subfolders.
   A script gives others what it defines with `return { Lamp = Lamp }`, and they take it with `require("./lamps")`.
-- `content/tuning/<name in snake_case>.json`: other values for a `plana.tuning`: `{ "SchemaVersion": 1, "Values": { "BurnSec": 12 } }`.
+- `content/tuning/<name>.json`: other values for the `plana.tuning` of that name, such as `lamp_rules`: `{ "SchemaVersion": 1, "Values": { "BurnSec": 12 } }`.
 - `content/scenes`, `prefabs`, `ui`, `localization`, `playtests`: as in every game. Prefabs hold the components of scripts by their name: `"Lamp": { "BurnsForSec": 3 }`.
 - `tests/*.luau`: `test(name, function(play) ... end)` and `check(condition, message)`; each test plays the game from its start.
   Three more tests run by themselves: all JSON files are right, a replay is the same at every frame rate, and the order of the systems is clear.
@@ -30,7 +30,7 @@ Search it instead of the Rust sources: `grep -n -A20 "export type CharacterMoveI
 ```lua
 local Lamp = plana.component("Lamp", { BurnsForSec = 0, Owner = plana.entity_field() })  -- on entities
 local Round = plana.resource("Round", { LampsLit = 0 }, "Reset")                          -- one for the game
-local LampRules = plana.tuning("LampRules", { BurnSec = plana.field(20, { at_least = 1 }) }) -- balance, only read
+local LampRules = plana.tuning("lamp_rules", { BurnSec = plana.field(20, { at_least = 1 }) }) -- balance, only read
 local LampLit = plana.message("LampLit", { Lamp = plana.entity_field() })                 -- something happened
 ```
 

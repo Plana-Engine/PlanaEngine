@@ -6,7 +6,7 @@ declare plana: {
 	component: <T>(name: string, defaults: T) -> Component<T>,
 	--- One value for the whole game: "Reset" starts anew with every scene load, "Keep" stays.
 	resource: <T>(name: string, defaults: T, on_scene_load: "Reset" | "Keep") -> Resource<T>,
-	--- Balance values that a file game://tuning/<name in snake_case>.json can change without touching the script.
+	--- Balance values, named in snake_case; a file game://tuning/<name>.json can change them without touching the script.
 	tuning: <T>(name: string, defaults: T) -> Tuning<T>,
 	--- Something that happened, for every system that asks for it.
 	message: <T>(name: string, defaults: T) -> Message<T>,

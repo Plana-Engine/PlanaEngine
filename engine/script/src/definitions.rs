@@ -363,6 +363,13 @@ fn add_types(lua: &Lua, plana: &Table, definer: &Rc<Definer>) -> Result<()> {
 
     let own = definer.clone();
     let tuning = move |_: &Lua, (name, fields): (String, Table)| {
+        let is_snake_case = (name.bytes())
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
+        if !is_snake_case {
+            return Err(script_error(format!(
+                "a tuning has the name of its file, in snake_case, not '{name}'"
+            )));
+        }
         let of = own.make_type(&name, &fields)?;
         own.open()?.tunings.push(of);
         Ok(TypeRef {
