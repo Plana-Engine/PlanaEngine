@@ -3,7 +3,7 @@
 use crate::axes;
 use crate::body_shapes::append_body_points;
 use crate::face_landmarks::{FaceLandmarks, FacePoint, count_moved_points, find_face_landmarks};
-use crate::files::cooked_mesh_key;
+use crate::files::cooked_mesh_keys;
 use crate::format::{
     AssetKind, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission, MorphDelta, SkinnedVertex, vertex_flag,
 };
@@ -499,11 +499,16 @@ impl GltfCookJob<'_> {
     pub fn cook_meshes(&mut self) -> Result<()> {
         let count = self.gltf.meshes.len();
         self.meshes.resize_with(count, Default::default);
-        for index in 0..count {
+        let names = self.gltf.meshes.iter().map(|mesh| mesh.name.as_str());
+        for (index, key) in cooked_mesh_keys(&self.prefix, names)
+            .into_iter()
+            .enumerate()
+        {
             let mesh = self.read_mesh(index)?;
-            let Some(key) = self.meshes[index].logical_path.clone() else {
+            if mesh.vertices.is_empty() || mesh.indices.is_empty() {
                 continue;
-            };
+            }
+            self.meshes[index].logical_path = Some(key.clone());
             let cooked = cook_mesh_data(&mesh, Uuid::from_name(&key))?;
             if !self.garments.is_empty() {
                 let mesh = plana_asset::mesh::Mesh::read(&key, &cooked.bytes)?;
@@ -581,7 +586,6 @@ impl GltfCookJob<'_> {
         }
         mesh.morph_deltas = pack_morph_deltas(&work.primitive_morphs, work.morph_target_count);
 
-        self.meshes[index].logical_path = Some(cooked_mesh_key(&self.prefix, index));
         Ok(mesh)
     }
 

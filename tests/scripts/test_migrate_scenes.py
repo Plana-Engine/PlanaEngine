@@ -103,6 +103,27 @@ class MigrateScenesTest(unittest.TestCase):
         hair = {"Match": "Hair", "OutlineWidthScale": 0.6, "SpecularScale": 0.0}
         self.assertEqual(migrated, {"Materials": [hair, {"Match": "Skin", "Outline": True}]})
 
+    def test_gives_meshes_their_names_and_leaves_what_has_none(self):
+        meshes = [{"name": "Body"}, {"name": "left leg.001"}, {}, {"name": "Body"}]
+        with tempfile.TemporaryDirectory() as directory:
+            content = Path(directory) / "content"
+            content.mkdir()
+            (content / "hero.gltf").write_text(json.dumps({"meshes": meshes}), encoding="utf-8")
+            scene = content / "level.scene.json"
+            renamed = {
+                "game://hero.gltf/mesh_0": "game://hero.gltf/mesh_Body",
+                "game://hero.gltf/mesh_1": "game://hero.gltf/mesh_left_leg_001",
+                "game://hero.gltf/mesh_2": "game://hero.gltf/mesh_2",
+                "game://hero.gltf/mesh_3": "game://hero.gltf/mesh_Body_1",
+                "game://hero.gltf/mesh_4": "game://hero.gltf/mesh_4",
+                "game://other.glb/mesh_0": "game://other.glb/mesh_0",
+            }
+            scene.write_text(json.dumps({"Entities": [{"Paths": list(renamed)}]}), encoding="utf-8")
+            self.assertTrue(migrate_scenes.migrate(scene, Path(directory) / "backups"))
+            self.assertFalse(migrate_scenes.migrate(scene, Path(directory) / "backups"))
+            migrated = json.loads(scene.read_text(encoding="utf-8"))
+        self.assertEqual(migrated["Entities"][0]["Paths"], list(renamed.values()))
+
     def test_gives_cooked_asset_paths_their_file_extension(self):
         with tempfile.TemporaryDirectory() as directory:
             content = Path(directory) / "content"
@@ -126,7 +147,7 @@ class MigrateScenesTest(unittest.TestCase):
                 "game://materials/gold": "game://materials/gold.material.json",
                 "game://water/a/surface": "game://water/a.water.json/surface",
                 "engine://decals/painted_arrow": "engine://decals/painted_arrow.png",
-                "engine://models/campfire/mesh_1": "engine://models/campfire/campfire.gltf/mesh_1",
+                "engine://models/campfire/mesh_1": "engine://models/campfire/campfire.gltf/mesh_wood",
                 "engine://primitives/box": "engine://primitives/box",
                 "game://ui/unknown": "game://ui/unknown",
             }

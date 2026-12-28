@@ -237,6 +237,7 @@ pub struct Primitive {
 }
 
 pub struct Mesh {
+    pub name: String,
     pub primitives: Vec<Primitive>,
 }
 
@@ -1053,7 +1054,10 @@ fn read_mesh(object: Object) -> Result<Mesh> {
         .iter()
         .map(|primitive| read_primitive(Object::of(primitive)?))
         .collect::<Result<_>>()?;
-    Ok(Mesh { primitives })
+    Ok(Mesh {
+        name: object.name(),
+        primitives,
+    })
 }
 
 fn decompose(columns: [f32; 16]) -> Transform {
