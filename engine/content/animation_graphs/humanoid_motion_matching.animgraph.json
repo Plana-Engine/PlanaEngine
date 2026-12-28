@@ -254,10 +254,10 @@
         "AimSituations": ["TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev135_F1": {
-        "AimSituations": ["Turn", "TurnBack"]
+        "AimSituations": ["TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev135_F1Mirror": {
-        "AimSituations": ["Turn", "TurnBack"]
+        "AimSituations": ["TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_F1": {
         "AimSituations": ["Start", "Turn", "TurnBack"]
