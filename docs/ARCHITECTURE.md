@@ -378,7 +378,10 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   혼자, 다시 하기, 나중 접속이 모두 이 길입니다.
   플레이어는 `Player` 엔티티(사람 ID + 조종 대상), NPC는 `AiController` 엔티티가 몸을 조종합니다.
   카메라 리그는 `target`이 비어 있으면 자기 슬롯의 캐릭터를 따라가므로 리스폰 때 다시 잇지 않습니다.
-- **상호작용** (`interaction`): 엔진이 후보, 거리·가림, 점유, 지속 시간을 검증하고, 게임은 `InteractorOverrides`로 조건을 얹고 `InteractionMessage`로 결과를 받습니다.
+- **상호작용** (`interaction`): 엔진이 대상 찾기, 거리·가림, 점유, 지속 시간을 맡습니다.
+  게임은 `interaction_action`으로 행동 이름을 등록하고, 조건은 `add_interaction_rule`의 규칙 함수로 적고, `InteractionMessage`를 읽어 결과를 만듭니다.
+  규칙은 `Offers<Door>`가 주는 행동을 숨기거나, 이유와 함께 막거나, 안내 글과 걸리는 시간을 바꾸기만 하며, 플레이어의 안내와 NPC의 `InteractRequest`에 똑같이 적용됩니다.
+  대상은 한 번에 한 캐릭터만 쓰고, 여럿이 쓰면 `Shared`, 자리가 여럿이면 자식 엔티티마다 `Interactable`을 답니다.
 - **키 바인딩**: 엔진은 자유 카메라(`FreeCamera`)와 UI(`Ui`) 키만 정하고, 게임 키는 게임이 `game://tuning/input_bindings.json`에 적습니다.
   엔진 동작 이름은 `fly_`·`ui_`로 시작해 게임 동작 이름과 겹치지 않습니다.
   Editor에서 플레이 중 게임 화면이 입력을 잡고 있으면 `Esc`와 `F1`~`F12`까지 모두 게임 키이고, Editor는 정해 둔 몇 개의 키만 받습니다.
@@ -594,7 +597,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   표시에는 누가 정하는지(보통은 호스트, `owner`를 적으면 그 엔티티를 조종하는 PC)와 보낼 정밀도(`precision`)를 적습니다.
   위치는 틱 번호와 함께 보내 받는 쪽이 조금 늦게 이어 그리고, 물리 바디와 캐릭터는 그 위치를 따라가기만 합니다.
   호스트가 정하는 물체를 다른 PC의 캐릭터가 밀면, 호스트가 그 캐릭터의 막힌 속도(`BlockedVelocityMps`)로 대신 밉니다.
-  상호작용은 조종하는 PC가 거리를 검사해 끝내고, `InteractionMessage`는 모든 PC에 옵니다.
+  상호작용은 조종하는 PC가 대상을 골라 요청하고 호스트가 판정하며, `InteractionMessage`는 호스트가 허락한 뒤 모든 PC에 옵니다.
   그 밖에 다른 PC가 호스트의 물체에 하는 일은 캐릭터의 `owner` 필드로 알립니다(예: 1인칭 샘플의 발사).
 - **시스템은 어디서 도나**: 모든 PC에서 똑같이 돌고, 게임 코드는 혼자 하는 게임처럼 짭니다.
   결과의 주인은 엔진이 지킵니다: 들어온 PC가 나누는 엔티티를 만들거나 지우거나 컴포넌트를 붙이고 떼는 명령은 버리고, 다른 PC가 정하는 필드는 틱이 끝날 때 원래 값으로 되돌립니다.
@@ -639,6 +642,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 빌드·테스트·포맷은 [AGENTS.md](../AGENTS.md) 2절에 있습니다.
 옵션과 예시는 각 스크립트의 머리 주석과 `--help`(`plana`, `plana_cooker`)가 원본입니다.
 `.ps1`은 `powershell -ExecutionPolicy Bypass -File`로, `.py`는 `python`으로 실행합니다.
+Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 있어야 합니다(`run_plana.bat`은 스스로 찾음).
 
 | 하려는 일 | 명령 |
 | --- | --- |
@@ -649,7 +653,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `plana --game <이름> --package <폴더>` (저장소에서는 `cargo-about` 필요) |
 | 게임 JSON과 로컬 전용 씬 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
-| 게임 하나의 테스트 | `cargo test -p <게임>` |
+| 게임 하나의 테스트 | `cargo test -p <게임>` (그 뒤 `plana`를 켜기 전에는 `cargo build`) |
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
 | 시스템과 렌더 패스별 시간 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |

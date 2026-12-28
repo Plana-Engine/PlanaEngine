@@ -20,17 +20,19 @@ Gameplay ai.perceive
     <- horror_sample.make_running_noise (takes NoiseRequest)
     <- horror_sample.use_doors (takes NoiseRequest)
 Gameplay gameplay.step_interactions
-    <- horror_sample.evaluate_door_affordances (before in horror_sample.evaluate_door_affordances)
+    <- horror_sample.offer_drawer_actions (before in horror_sample.offer_drawer_actions)
 Gameplay horror_sample.catch_player
     <- ai.perceive (reads PerceptionRuntime)
 Gameplay horror_sample.end_round
     <- horror_sample.catch_player (reads PlayerCaughtMessage)
     <- horror_sample.reach_exit (reads PlayerEscapedMessage)
-Gameplay horror_sample.evaluate_door_affordances
-    <- gameplay.find_interaction_candidates (reads InteractorRuntime)
 Gameplay horror_sample.handle_settings_actions
 Gameplay horror_sample.make_running_noise
     <- gameplay.step_camera_rigs (reads Transform)
+Gameplay horror_sample.offer_door_actions
+    <- gameplay.find_interaction_offers (after in horror_sample.offer_door_actions)
+Gameplay horror_sample.offer_drawer_actions
+    <- horror_sample.offer_door_actions (after in horror_sample.offer_drawer_actions)
 Gameplay horror_sample.pick_up_keys
     <- gameplay.step_interactions (reads InteractionMessage)
 Gameplay horror_sample.reach_exit

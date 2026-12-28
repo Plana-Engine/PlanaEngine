@@ -384,7 +384,6 @@ fn locomotion_frame(item: &WorkItem) -> LocomotionFrame {
         uses_clip_contacts: run.pose_output.uses_clip_contacts,
         clip_contacts: run.pose_output.clip_contacts,
         foot_floor_m: [0.0; 2],
-        pose_jump_count: run.pose_output.pose_jump_count,
         plays_recorded_gait: run.pose_output.plays_recorded_gait,
     }
 }

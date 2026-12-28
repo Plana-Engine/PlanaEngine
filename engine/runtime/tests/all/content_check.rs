@@ -94,12 +94,12 @@ const WRONG_FILES: &[(&str, &str, &str)] = &[
     ),
     (
         "prefabs/chest.prefab.json",
-        r#"{"SchemaVersion": 5, "Entities": [{"Name": "Chest", "Components": {"Transform": {}, "Interactable": {"Actions": [{"Slot": "frnt"}], "Slots": [{"Slot": "front"}]}}}]}"#,
-        "unknown slot 'frnt' (known: front)",
+        r#"{"SchemaVersion": 5, "Entities": [{"Name": "Chest", "Components": {"Transform": {}, "Interactable": {"Actions": [{"Action": "opne"}]}}}]}"#,
+        "unknown interaction action 'opne' (known: open); a game adds",
     ),
     (
         "scenes/cellar.scene.json",
-        r#"{"SchemaVersion": 5, "Entities": [{"Name": "Lever", "Components": {"Transform": {}, "Interactable": {"Actions": [{"InputAction": "interct"}]}}}]}"#,
+        r#"{"SchemaVersion": 5, "Entities": [{"Name": "Lever", "Components": {"Transform": {}, "Interactable": {"Actions": [{"Action": "open", "InputAction": "interct"}]}}}]}"#,
         "unknown input action 'interct'",
     ),
     (

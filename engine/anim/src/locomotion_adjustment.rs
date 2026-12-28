@@ -46,10 +46,6 @@ pub struct FootLockSettings {
     pub pinned_reach_ratio: f32,
     pub pinned_hips_half_life_sec: f32,
     pub pin_stop_half_life_sec: f32,
-
-    pub min_stance_sec: f32,
-    pub pose_jump_hold_sec: f32,
-    pub pose_jump_hold_reach_m: f32,
 }
 
 impl Default for FootLockSettings {
@@ -79,9 +75,6 @@ impl Default for FootLockSettings {
             pinned_reach_ratio: 0.985,
             pinned_hips_half_life_sec: 0.05,
             pin_stop_half_life_sec: 0.025,
-            min_stance_sec: 0.1,
-            pose_jump_hold_sec: 0.1,
-            pose_jump_hold_reach_m: 0.08,
         }
     }
 }
@@ -214,7 +207,6 @@ pub struct LocomotionFrame {
     pub uses_clip_contacts: bool,
     pub clip_contacts: [bool; 2],
     pub foot_floor_m: [f32; 2],
-    pub pose_jump_count: u32,
     pub plays_recorded_gait: bool,
 }
 
@@ -230,7 +222,6 @@ impl Default for LocomotionFrame {
             uses_clip_contacts: false,
             clip_contacts: [false; 2],
             foot_floor_m: [0.0; 2],
-            pose_jump_count: 0,
             plays_recorded_gait: false,
         }
     }
@@ -334,10 +325,6 @@ pub struct FootLock {
     pub lock_position: WorldPosition,
     pub release_offset_m: Vec3,
     pub lift_m: f32,
-    locked_sec: f32,
-    lock_pose_jump_count: u32,
-    pose_jump_hold_sec: f32,
-    pose_jump_hold_reach_m: f32,
     lock_floor_y: f64,
     lock_height_m: f32,
     pin_velocity_mps: Vec3,
@@ -736,14 +723,12 @@ impl LocomotionAdjustmentState {
             let Some(leg) = leg else {
                 continue;
             };
-            let other_foot_planted = self.feet[1 - side].is_locked();
             let foot = &mut self.feet[side];
             let ankle = pose.model_position(leg.foot);
             let raised_thigh = pose.model_position(leg.thigh) + Vec3::Y * self.pinned_hips_drop_m;
             let animated = AnimatedFoot {
                 stands_in_clip: frame.clip_contacts[side],
                 body_standing,
-                other_foot_planted,
                 leg_reach_m: (raised_thigh - ankle).length(),
                 ..AnimatedFoot::measure(leg, frame, frame.foot_floor_m[side], foot, pose)
             };
@@ -821,7 +806,6 @@ fn landing_kick_mps(settings: &LandingSettings, fall_speed_mps: f32, velocity_mp
 struct AnimatedFoot {
     stands_in_clip: bool,
     body_standing: bool,
-    other_foot_planted: bool,
     has_ball: bool,
     leg_reach_m: f32,
     ankle: Vec3,
@@ -853,7 +837,6 @@ impl AnimatedFoot {
         Self {
             stands_in_clip: false,
             body_standing: false,
-            other_foot_planted: false,
             has_ball: leg.toes.is_some(),
             leg_reach_m: 0.0,
             ankle,
@@ -877,9 +860,8 @@ impl FootStep<'_> {
     fn advance(&mut self) {
         let (settings, delta_sec) = (self.settings, self.frame.delta_sec);
         let contact = self.touches_ground();
-        let mut held_off_ground = false;
         match self.foot.phase {
-            FootPhase::Locked => held_off_ground = self.keep_or_release_lock(contact),
+            FootPhase::Locked => self.keep_or_release_lock(contact),
             FootPhase::Free if contact => self.lock_where_shown(),
             _ => {}
         }
@@ -891,7 +873,7 @@ impl FootStep<'_> {
                 foot.lock_position = foot
                     .lock_position
                     .translated(foot.pin_velocity_mps * delta_sec);
-                self.damp_lift(held_off_ground);
+                self.damp_lift(false);
             }
             FootPhase::Free => {
                 decay_spring(
@@ -929,27 +911,10 @@ impl FootStep<'_> {
                 || animated.speed_mps <= settings.contact_speed_mps * speed_ratio)
     }
 
-    /// Returns true while the lock holds only because the pose just jumped, not because the foot touches the ground.
-    fn keep_or_release_lock(&mut self, contact: bool) -> bool {
+    fn keep_or_release_lock(&mut self, contact: bool) {
         let (settings, frame, animated) = (self.settings, self.frame, &self.animated);
         let foot = &mut *self.foot;
         let offset_m = level_offset(foot.lock_position, animated.position);
-        if frame.pose_jump_count != foot.lock_pose_jump_count {
-            foot.lock_pose_jump_count = frame.pose_jump_count;
-            let stance_left_sec = settings.min_stance_sec - foot.locked_sec;
-            (foot.pose_jump_hold_sec, foot.pose_jump_hold_reach_m) = if stance_left_sec > 0.0 {
-                (stance_left_sec, f32::INFINITY)
-            } else if animated.other_foot_planted {
-                (settings.pose_jump_hold_sec, settings.pose_jump_hold_reach_m)
-            } else {
-                (0.0, settings.pose_jump_hold_reach_m)
-            };
-        }
-        let held_after_jump =
-            foot.pose_jump_hold_sec > 1e-4 && offset_m.length() < foot.pose_jump_hold_reach_m;
-        foot.pose_jump_hold_sec = (foot.pose_jump_hold_sec - frame.delta_sec).max(0.0);
-        foot.locked_sec += frame.delta_sec;
-
         let unlock_distance_m = if animated.body_standing {
             f32::INFINITY
         } else if animated.stands_in_clip {
@@ -957,7 +922,7 @@ impl FootStep<'_> {
         } else {
             settings.unlock_distance_m
         };
-        let holds = contact || held_after_jump || animated.stands_in_clip;
+        let holds = contact || animated.stands_in_clip;
         if !holds || offset_m.length() > unlock_distance_m {
             foot.phase = FootPhase::Free;
             let mut release_m = foot.previous.map_or(offset_m, |previous| {
@@ -967,16 +932,12 @@ impl FootStep<'_> {
             release_m.y = (foot.lock_floor_y - animated.floor_y) as f32;
             foot.release_offset_m = release_m;
         }
-        !contact && held_after_jump
     }
 
     fn lock_where_shown(&mut self) {
         let animated = &self.animated;
         let foot = &mut *self.foot;
         foot.phase = FootPhase::Locked;
-        foot.locked_sec = 0.0;
-        foot.lock_pose_jump_count = self.frame.pose_jump_count;
-        foot.pose_jump_hold_sec = 0.0;
         (foot.lock_position, foot.pin_velocity_mps) = match &foot.previous {
             Some(previous) if animated.body_standing => {
                 (previous.shown, previous.shown_velocity_mps)
