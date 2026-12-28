@@ -31,7 +31,8 @@ pub(crate) fn atlas_em_pixels(em_pixels: f32, outline_pixels: f32) -> u16 {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct GlyphKey {
-    font: u64,
+    font_file: u64,
+    font_in_file: u32,
     glyph: u32,
     em_pixels: u16,
 }
@@ -105,7 +106,8 @@ impl GlyphAtlas {
         place: GlyphPlace,
     ) -> Result<Option<UiQuad>, AtlasFull> {
         let key = GlyphKey {
-            font: font.data.id(),
+            font_file: font.data.id(),
+            font_in_file: font.index,
             glyph: place.glyph,
             em_pixels: place.atlas_em_pixels,
         };
