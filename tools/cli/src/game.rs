@@ -111,7 +111,7 @@ impl GameFolder {
             self.library_of_engine()
         };
         if !self.is_outside {
-            check_built_with_engine(&self.project.name, &library)?;
+            check_is_built(&self.project.name, &library)?;
         }
         let (library, game) = GameLibrary::open(&library)?;
         Ok(OpenGame { library, game })
@@ -137,24 +137,13 @@ pub fn build_outside_game(game: &Path, profile: OutsideProfile) -> Result<()> {
     Ok(())
 }
 
-fn is_older(file: &Path, other: &Path) -> bool {
-    let time = |file| std::fs::metadata(file).and_then(|metadata| metadata.modified());
-    matches!((time(file), time(other)), (Ok(file), Ok(other)) if file < other)
-}
-
-fn check_built_with_engine(name: &str, library: &Path) -> Result<()> {
+fn check_is_built(name: &str, library: &Path) -> Result<()> {
     if !library.is_file() {
         let message = format!(
             "the game '{name}' is not built ('{}' is missing); run cargo build",
             path_text(library)
         );
         return Err(Error::new(ErrorCode::NotFound, message));
-    }
-    let engine = executable_folder().join(library_file_name("plana_dylib"));
-    if is_older(library, &engine) {
-        // Its calls lead to where the functions of the older engine were.
-        let message = format!("the game '{name}' is built for an older engine; run cargo build");
-        return Err(Error::new(ErrorCode::Refused, message));
     }
     Ok(())
 }
