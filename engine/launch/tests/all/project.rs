@@ -42,7 +42,8 @@ fn every_game_has_a_project_with_the_name_of_its_folder() {
     let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../games");
     let mut count = 0;
     let entries = games.read_dir().unwrap().map(Result::unwrap);
-    for game in entries.filter(|entry| entry.path().is_dir()) {
+    // A checkout keeps the cooked files of a deleted game.
+    for game in entries.filter(|entry| entry.path().join("Cargo.toml").is_file()) {
         let project = GameProject::read(&game.path()).unwrap();
         assert_eq!(*project.name, *game.file_name());
         let scene = project.default_scene.strip_prefix("game://").unwrap();

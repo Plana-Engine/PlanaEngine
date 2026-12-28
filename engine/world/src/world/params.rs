@@ -64,7 +64,7 @@ pub struct Res<'w, T>(&'w T);
 pub struct ResMut<'w, T>(&'w mut T);
 /// An engine service to read.
 pub struct Srv<'w, T>(&'w T);
-/// An engine service whose changes a snapshot holds.
+/// An engine service to change.
 pub struct SrvMut<'w, T>(&'w mut T);
 
 macro_rules! deref {
@@ -84,9 +84,9 @@ macro_rules! deref {
 }
 deref!(Res ResMut Srv SrvMut, mut ResMut SrvMut);
 /// For a parameter struct that is also made outside systems.
-impl<'w, T> From<&'w T> for Srv<'w, T> {
-    fn from(service: &'w T) -> Self {
-        Self(service)
+impl<'w, T> From<&'w T> for Res<'w, T> {
+    fn from(resource: &'w T) -> Self {
+        Self(resource)
     }
 }
 

@@ -49,7 +49,7 @@ fn assert_repeats(stage: &mut Stage, play_on: impl Fn(&mut Stage) -> Trace) {
     let first_time = play_on(stage);
     for is_empty in [false, false, true] {
         if is_empty {
-            stage.world.service_mut::<PhysicsWorld>().unwrap().reset();
+            stage.world.resource_mut::<PhysicsWorld>().unwrap().reset();
         }
         stage.world.restore_snapshot(&saved).unwrap();
         assert!(play_on(stage) == first_time, "a run went another way");

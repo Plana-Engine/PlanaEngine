@@ -100,9 +100,10 @@ fn every_shown_key_has_a_string_in_the_default_language() {
         ENGINE_CONTENT_LANGUAGE,
         engine_keys,
     );
-    for game in files::folders_in("games") {
-        let content = format!("games/{game}/content");
-        let project = files::read_json(&format!("games/{game}/plana_project.json"));
+    for project in files::list("games", &["plana_project.json"]) {
+        let game = project.trim_end_matches("/plana_project.json");
+        let content = format!("{game}/content");
+        let project = files::read_json(&project);
         let language = project.str_or("DefaultLanguage", ENGINE_CONTENT_LANGUAGE);
         let tables = read_tables(&content, "");
         let mut keys = tables.get(language).cloned().unwrap_or_default();

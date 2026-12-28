@@ -111,9 +111,14 @@ impl Renderer {
         self.settled_light = SettledLight::default();
     }
 
-    /// Takes in changed shaders of the engine and changed surface code. The next frames still draw with the old ones.
+    /// Takes in changed shaders of the engine. The next frames still draw with the old ones.
     pub fn reload_shaders(&mut self) {
         self.passes.reload();
+    }
+
+    /// The same for surface code at a content path. The light that was gathered stays, as rays do not run surface code.
+    pub fn reload_surface_code(&mut self, path: String) {
+        self.passes.reload_code(path);
     }
 
     /// Once after each reload: whether it worked. When it did not, everything is drawn as before.
