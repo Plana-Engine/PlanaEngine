@@ -618,25 +618,15 @@ impl GltfCookJob<'_> {
 }
 
 fn erase_assets_of_model(manifest: &mut Json, model_key: &str) {
-    let model = manifest["Models"][model_key].clone();
-    if model.is_null() {
-        return;
-    }
-    let assets = &mut manifest["Assets"];
-    assets.remove(model_key);
-    let nodes = model["Nodes"]
-        .elements()
-        .iter()
-        .flat_map(|node| [&node["Mesh"], &node["Skeleton"]]);
-    let own = [&model["Skeleton"], &model["Avatar"]];
-    for key in own
-        .into_iter()
-        .chain(nodes)
-        .chain(model["Animations"].elements())
-        .filter_map(Json::as_str)
-    {
-        assets.remove(key);
-    }
+    let models = manifest["Models"].clone();
+    let is_of_model = |key: &str| {
+        let part = key.strip_prefix(model_key);
+        let part = part.and_then(|part| part.strip_prefix('/'));
+        // A model of the folder below has a key of its own.
+        key == model_key || part.is_some_and(|part| !part.contains('/')) && !models.contains(key)
+    };
+    let assets = manifest["Assets"].members_mut();
+    assets.retain(|key, _| !is_of_model(key));
 }
 
 fn list_buffers_and_images(json: &Json, directory: &Path) -> Vec<String> {
@@ -663,10 +653,10 @@ pub fn cook_gltf_file(
         ));
     }
     let is_fbx = lower_extension(input) == ".fbx";
-    let bytes = if is_fbx {
+    let (bytes, images_of_fbx) = if is_fbx {
         fbx::convert_to_glb(input)?
     } else {
-        read_file(input)?
+        (read_file(input)?, Vec::new())
     };
     let parent = input
         .parent()
@@ -679,6 +669,8 @@ pub fn cook_gltf_file(
         log::warn!("VRM and morph metadata skipped: {error}");
         VrmMetadata::default()
     });
+    let mut companion_files = list_buffers_and_images(&json, &directory);
+    companion_files.extend(images_of_fbx.iter().map(|image| path_text(image)));
     let mut job = GltfCookJob {
         gltf: &gltf,
         json: &json,
@@ -689,7 +681,7 @@ pub fn cook_gltf_file(
         options,
         prefix,
         summary: GltfCookSummary {
-            companion_files: list_buffers_and_images(&json, &directory),
+            companion_files,
             ..GltfCookSummary::default()
         },
         sidecar: CookSidecar::default(),

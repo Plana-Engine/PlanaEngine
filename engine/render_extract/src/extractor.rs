@@ -32,6 +32,7 @@ use crate::sky::Sky;
 use crate::terrain::{DrawnTerrains, Terrains};
 use crate::viewer_camera::ViewerCamera;
 use crate::water::Water;
+use plana_core::asset_path::ColorLutPath;
 
 /// What a picture knows of the one before it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -102,6 +103,10 @@ impl RenderExtractor {
     /// The scene of the last request, once.
     pub fn take_scene(&mut self) -> Option<RenderScene> {
         self.scene.take()
+    }
+    /// The file whose colors the camera last had.
+    pub fn color_lut_path(&self) -> Option<&ColorLutPath> {
+        self.color_lut.path()
     }
     /// After it was drawn, so that the next one goes into the same memory.
     pub fn give_back(&mut self, scene: RenderScene) {

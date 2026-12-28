@@ -11,7 +11,8 @@ use plana_cooker::content::{ContentCook, ContentCookSummary, cook_content};
 use plana_core::error::Result;
 
 use crate::errors::Triangle;
-use crate::{ContentFolder, assert_fails};
+use crate::fbx::CHARACTER;
+use crate::{ContentFolder, assert_fails, content};
 
 const TRIANGLE_FBX: &str = r#"; FBX 7.4.0 project file
 FBXHeaderExtension:  {
@@ -168,6 +169,18 @@ fn a_change_cooks_exactly_what_reads_the_file() {
     ]);
     game.write("scenes/hall.scene.json", "{}");
     game.assert_cooks(&[]);
+}
+
+#[test]
+fn an_image_outside_the_folder_of_an_fbx_that_names_it_cooks_the_fbx_again() {
+    let game = Game::new();
+    game.write("people/walk/fbx/walk.fbx", CHARACTER);
+    let cloth = std::fs::read(content().join("particles/textures/leaf.png")).unwrap();
+    game.write("people/art/cloth.png", &cloth);
+    game.try_cook(false).1.unwrap();
+    game.assert_cooks(&[]);
+    game.write("people/art/cloth.png", cloth);
+    game.assert_cooks(&["people/art/cloth.png", "people/walk/fbx/walk.fbx"]);
 }
 
 #[test]
