@@ -10,6 +10,8 @@ use crate::pool::{Component, GameReadable, Open};
 use crate::prefab::{PendingSpawn, SpawnOptions};
 use plana_core::asset_path::PrefabPath;
 use plana_core::error::Result;
+use plana_core::json::Json;
+use plana_core::reflect::FieldFilter;
 use rustc_hash::FxHashMap;
 
 /// What a command acts on, looked up when the commands apply: the `EntityRef` of a prefab spawned in this tick works
@@ -130,6 +132,43 @@ impl<'w, W> Commands<'w, W> {
         W: Includes<T, Place>,
     {
         self.edit::<T>(target.into(), false, super::World::remove::<T>);
+    }
+
+    /// `insert` for who knows the component by name only. The fields were checked before.
+    pub(crate) fn insert_fields(
+        &self,
+        target: impl Into<Target>,
+        component: &'static str,
+        fields: Json,
+    ) {
+        self.queue.borrow_mut().edits.push(Edit {
+            target: target.into(),
+            component,
+            adds: true,
+            apply: Box::new(move |world, entity| {
+                let mut components = Json::object();
+                components.set(component, fields);
+                if let Err(error) =
+                    world.patch_components_json(entity, &components, FieldFilter::All)
+                {
+                    log::error!("{component} was not added: {error}");
+                }
+            }),
+        });
+    }
+
+    pub(crate) fn remove_named(&self, target: impl Into<Target>, component: &'static str) {
+        self.queue.borrow_mut().edits.push(Edit {
+            target: target.into(),
+            component,
+            adds: false,
+            apply: Box::new(move |world, entity| {
+                if let Err(error) = world.remove_components_by_name(entity, &[component.to_owned()])
+                {
+                    log::error!("{component} was not removed: {error}");
+                }
+            }),
+        });
     }
 
     fn edit<T: Component>(

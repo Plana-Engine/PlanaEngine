@@ -105,10 +105,17 @@ pub struct Members {
     /// The generation of each member of a block.
     generations: Vec<Vec<NonZeroU32>>,
     count: usize,
-    revision: u64,
+    pub(crate) revision: u64,
 }
 
 impl Members {
+    pub(crate) fn clear(&mut self) {
+        *self = Self {
+            revision: self.revision + 1,
+            ..Self::default()
+        };
+    }
+
     pub fn len(&self) -> usize {
         self.count
     }
@@ -145,7 +152,7 @@ impl Members {
     }
 
     /// The block, and the place in it.
-    fn find(&self, entity: EntityId) -> Option<(usize, usize)> {
+    pub(crate) fn find(&self, entity: EntityId) -> Option<(usize, usize)> {
         let (block, bit) = block_and_bit(entity);
         let mask = self.mask(block);
         let place = (mask & below(bit)).count_ones() as usize;
@@ -154,7 +161,7 @@ impl Members {
     }
 
     /// Where the value of a new member goes.
-    fn add(&mut self, entity: EntityId) -> (usize, usize) {
+    pub(crate) fn add(&mut self, entity: EntityId) -> (usize, usize) {
         let (block, bit) = block_and_bit(entity);
         if block >= self.masks.len() {
             self.masks.resize(block + 1, 0);
@@ -174,7 +181,7 @@ impl Members {
         (block, place)
     }
 
-    fn remove(&mut self, entity: EntityId) -> Option<(usize, usize)> {
+    pub(crate) fn remove(&mut self, entity: EntityId) -> Option<(usize, usize)> {
         let (block, place) = self.find(entity)?;
         self.masks[block] &= !(1 << block_and_bit(entity).1);
         if self.masks[block] == 0 {
@@ -315,6 +322,10 @@ pub trait AnyPool: Any {
     fn add_default_if_missing(&mut self, entity: EntityId);
     fn read_json(&self, entity: EntityId, filter: FieldFilter) -> Option<Json>;
     fn default_json(&self) -> Json;
+    /// The field at `index` of `info().fields`.
+    fn read_field(&self, entity: EntityId, index: usize) -> Option<Json>;
+    /// `false` when the entity has no such component.
+    fn write_field(&mut self, entity: EntityId, index: usize, value: &Json) -> Result<bool>;
     /// The entity's value, or the default one, with the patch applied; `store` takes it.
     fn patched(
         &self,
@@ -376,6 +387,18 @@ impl<T: Component> AnyPool for Pool<T> {
     }
     fn default_json(&self) -> Json {
         T::default().to_json(FieldFilter::Saved)
+    }
+    fn read_field(&self, entity: EntityId, index: usize) -> Option<Json> {
+        Some(self.get(entity)?.read_field(index, FieldFilter::All))
+    }
+    fn write_field(&mut self, entity: EntityId, index: usize, value: &Json) -> Result<bool> {
+        let Some(mut edited) = self.get(entity).cloned() else {
+            return Ok(false);
+        };
+        T::info().fields[index].check(value)?;
+        edited.write_field(index, value, FieldFilter::All)?;
+        self.insert(entity, edited);
+        Ok(true)
     }
     fn patched(
         &self,
@@ -444,10 +467,7 @@ impl<T: Component> AnyPool for Pool<T> {
         }
     }
     fn clear(&mut self) {
-        self.members = Members {
-            revision: self.members.revision + 1,
-            ..Members::default()
-        };
+        self.members.clear();
         self.values.clear();
     }
 }

@@ -1,9 +1,8 @@
-use std::any::TypeId;
-
 use super::World;
 use super::entities::Entities;
 use super::events::AnyQueue;
 use super::resources::Kept;
+use super::table::ItemId;
 use crate::pool::AnyPool;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
@@ -15,8 +14,8 @@ use plana_core::reflect::FieldFilter;
 pub struct Snapshot {
     entities: Entities,
     pools: Vec<Box<dyn AnyPool>>,
-    resources: Vec<(TypeId, Kept)>,
-    events: Vec<(TypeId, Box<dyn AnyQueue>)>,
+    resources: Vec<(ItemId, Kept)>,
+    events: Vec<(ItemId, Box<dyn AnyQueue>)>,
 }
 
 fn refused<T>(message: impl Into<String>) -> Result<T> {
@@ -59,7 +58,7 @@ impl World {
         {
             return refused("the snapshot's component pools are in another order");
         }
-        let is_gone = |&(id, ref kept): &(TypeId, Kept)| {
+        let is_gone = |&(id, ref kept): &(ItemId, Kept)| {
             matches!(kept, Kept::Service(_)) && self.resources.get(id).is_none()
         };
         if saved.resources.iter().any(is_gone) {

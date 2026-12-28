@@ -3,7 +3,7 @@
 //! An item is `&T`, `&mut T`, `Option` of either, `EntityId`, or a tuple of items. A second parameter filters:
 //! `Query<&Door, With<Locked>>`, `Without<Locked>`, or a tuple of filters.
 
-use std::any::{Any, TypeId};
+use std::any::Any;
 use std::cell::Cell;
 use std::marker::PhantomData;
 
@@ -11,6 +11,7 @@ use crate::entity::EntityId;
 use crate::pool::{BLOCK, Component, GameReadable, Members, OpenedBy, Pool, Walk, WalkMut};
 use crate::system::{Access, Accessed};
 use crate::world::params::{SystemParam, WorldParts};
+use crate::world::table::ItemId;
 use crate::world::{Entities, World};
 
 /// Goes through the entities 64 at a time, as the pools hold them. Blocks are entered, and the bits of a block asked for,
@@ -154,7 +155,7 @@ impl<T: Component> QueryData for &T {
         access.read(Accessed::Component(T::NAME));
     }
     fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Fetch<'w> {
-        let pool = parts.pools.read(TypeId::of::<T>(), T::NAME);
+        let pool = parts.pools.read(ItemId::of::<T>(), T::NAME);
         pool.and_then(|pool| (pool as &dyn Any).downcast_ref())
     }
     fn lend<'a>(fetch: &'a mut Self::Fetch<'_>) -> Self::Fetch<'a> {
@@ -196,7 +197,7 @@ impl<T: Component> QueryData for &mut T {
         access.write(Accessed::Component(T::NAME));
     }
     fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Fetch<'w> {
-        let pool = parts.pools.write(TypeId::of::<T>(), T::NAME);
+        let pool = parts.pools.write(ItemId::of::<T>(), T::NAME);
         pool.and_then(|pool| (pool as &mut dyn Any).downcast_mut())
     }
     fn lend<'a>(fetch: &'a mut Self::Fetch<'_>) -> Self::Fetch<'a> {

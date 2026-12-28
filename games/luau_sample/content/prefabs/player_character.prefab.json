@@ -1,0 +1,15 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "luau_sample",
+  "SceneName": "player_character",
+  "Entities": [
+    {
+      "Name": "PlayerCharacter",
+      "Components": {
+        "CharacterMoveInput": {},
+        "CharacterMovement": {},
+        "Transform": {}
+      }
+    }
+  ]
+}

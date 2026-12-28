@@ -8,11 +8,11 @@ pub mod resources;
 mod rules;
 pub mod sharing;
 mod snapshot;
-mod table;
+pub(crate) mod table;
 pub(crate) mod transform_sync;
 pub mod tuning;
 
-use std::any::{Any, TypeId};
+use std::any::Any;
 use std::cell::RefCell;
 
 pub use commands::{Commands, Target};
@@ -40,7 +40,7 @@ use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, Reflect as _, TypeInfo};
 use plana_core::uuid::Uuid;
 use rustc_hash::{FxHashMap, FxHashSet};
-use table::Table;
+use table::{ItemId, Table};
 
 crate::write_key! {
     /// Of the world module, which computes the global transforms.
@@ -63,10 +63,10 @@ pub struct World {
     /// For each pool, the pools of the engine state that comes and goes with its components.
     followers: Vec<Vec<usize>>,
     checked_revisions: Vec<u64>,
-    resources: Table<dyn resources::AnyResource>,
-    game_resources: Vec<resources::GameResourceSlot>,
-    tunings: Vec<tuning::TuningSlot>,
-    events: Table<dyn events::AnyQueue>,
+    pub(crate) resources: Table<dyn resources::AnyResource>,
+    pub(crate) game_resources: Vec<resources::GameResourceSlot>,
+    pub(crate) tunings: Vec<tuning::TuningSlot>,
+    pub(crate) events: Table<dyn events::AnyQueue>,
     commands: RefCell<CommandQueue>,
     /// The pools of the components that can make their entity one that all machines share.
     sharing_pools: Vec<usize>,
@@ -229,7 +229,7 @@ impl World {
         for reset in self
             .game_resources
             .iter()
-            .map(|slot| slot.reset)
+            .map(|slot| slot.reset.clone())
             .collect::<Vec<_>>()
         {
             reset(self);
@@ -275,7 +275,7 @@ impl World {
 
     /// The place of the component's pool; makes it when it is not there yet.
     pub fn register<T: Component>(&mut self) -> usize {
-        let id = TypeId::of::<T>();
+        let id = ItemId::of::<T>();
         if let Some(place) = self.pools.place(id) {
             return place;
         }
@@ -292,7 +292,7 @@ impl World {
         self.register::<T>()
     }
 
-    fn add_pool(&mut self, id: TypeId, pool: Box<dyn AnyPool>) -> usize {
+    pub(crate) fn add_pool(&mut self, id: ItemId, pool: Box<dyn AnyPool>) -> usize {
         let name = pool.info().name;
         let can_share = sharing::can_share(&*pool);
         let place = self.pools.insert(id, pool);
@@ -316,10 +316,10 @@ impl World {
     }
 
     pub(crate) fn pool<T: Component>(&self) -> Option<&Pool<T>> {
-        (self.pools.get(TypeId::of::<T>())? as &dyn Any).downcast_ref()
+        (self.pools.get(ItemId::of::<T>())? as &dyn Any).downcast_ref()
     }
     fn pool_mut<T: Component>(&mut self) -> Option<&mut Pool<T>> {
-        (self.pools.get_mut(TypeId::of::<T>())? as &mut dyn Any).downcast_mut()
+        (self.pools.get_mut(ItemId::of::<T>())? as &mut dyn Any).downcast_mut()
     }
 
     /// To read; a query that writes comes from `split`.
@@ -414,7 +414,7 @@ impl World {
         self.after_change(place, entity);
     }
     fn take_off<T: Component>(&mut self, entity: EntityId) {
-        if let Some(place) = self.pools.place(TypeId::of::<T>()) {
+        if let Some(place) = self.pools.place(ItemId::of::<T>()) {
             self.pools.at_mut(place).remove(entity);
             self.after_change(place, entity);
         }
@@ -423,7 +423,7 @@ impl World {
     /// Brings along what the engine keeps with a component that was added or removed.
     fn after_change(&mut self, place: usize, entity: EntityId) {
         self.match_followers(place, entity);
-        if self.pools.place(TypeId::of::<Transform>()) == Some(place) {
+        if self.pools.place(ItemId::of::<Transform>()) == Some(place) {
             self.match_global_transform(entity);
         }
     }
@@ -457,6 +457,16 @@ impl World {
                 }
             }
         }
+    }
+
+    pub(crate) fn place_of_pool(&self, name: &str) -> Option<usize> {
+        self.pools_by_name.get(name).copied()
+    }
+    pub(crate) fn pool_at(&self, place: usize) -> &dyn AnyPool {
+        self.pools.at(place)
+    }
+    pub(crate) fn pool_at_mut(&mut self, place: usize) -> &mut dyn AnyPool {
+        self.pools.at_mut(place)
     }
 
     pub fn pool_by_name(&self, name: &str) -> Option<&dyn AnyPool> {

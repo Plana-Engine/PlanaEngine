@@ -1,9 +1,11 @@
 //! What the world holds once: data of the engine and the game, and engine services.
 
-use std::any::{Any, TypeId};
+use std::any::Any;
+use std::rc::Rc;
 
 use super::World;
 use super::sharing::{PeerValue, unpack_checked};
+use super::table::ItemId;
 use crate::pool::Open;
 use plana_core::bail;
 use plana_core::bits::BitWriter;
@@ -106,15 +108,16 @@ pub type ResourceSetter = Box<dyn FnOnce(&mut World)>;
 pub(crate) struct GameResourceSlot {
     pub info: &'static TypeInfo,
     pub on_scene_load: OnSceneLoad,
-    pub to_json: fn(&World, FieldFilter) -> Json,
-    pub reset: fn(&mut World),
-    copy: fn(&World) -> ResourceSetter,
-    read: fn(&Json, FieldFilter) -> Result<ResourceSetter>,
-    read_field: fn(&World, usize) -> Json,
-    count_elements: fn(&World, usize) -> usize,
-    read_element: fn(&World, usize, usize) -> Json,
-    pub pack_field: fn(&World, usize, &mut BitWriter),
-    pub edit_from_peer: fn(&mut World, &[PeerValue]) -> Option<()>,
+    pub to_json: Box<dyn Fn(&World, FieldFilter) -> Json>,
+    pub reset: Rc<dyn Fn(&mut World)>,
+    pub copy: Box<dyn Fn(&World) -> ResourceSetter>,
+    pub read: Box<dyn Fn(&Json, FieldFilter) -> Result<ResourceSetter>>,
+    pub read_field: Box<dyn Fn(&World, usize) -> Json>,
+    pub write_field: Rc<dyn Fn(&mut World, usize, &Json) -> Result<()>>,
+    pub count_elements: Box<dyn Fn(&World, usize) -> usize>,
+    pub read_element: Box<dyn Fn(&World, usize, usize) -> Json>,
+    pub pack_field: Box<dyn Fn(&World, usize, &mut BitWriter)>,
+    pub edit_from_peer: Rc<dyn Fn(&mut World, &[PeerValue]) -> Option<()>>,
 }
 
 /// One field of a game resource, for who knows it by name only.
@@ -144,29 +147,29 @@ impl GameField<'_> {
 impl World {
     pub fn set_resource<T: Resource>(&mut self, value: T) {
         self.resources
-            .insert(TypeId::of::<Data<T>>(), Box::new(Data(value)));
+            .insert(ItemId::of::<Data<T>>(), Box::new(Data(value)));
     }
     pub fn resource<T: Resource>(&self) -> Option<&T> {
-        let found: &dyn Any = self.resources.get(TypeId::of::<Data<T>>())?;
+        let found: &dyn Any = self.resources.get(ItemId::of::<Data<T>>())?;
         found.downcast_ref::<Data<T>>().map(|data| &data.0)
     }
     pub fn resource_mut<T: Resource>(&mut self) -> Option<&mut T> {
-        let found: &mut dyn Any = self.resources.get_mut(TypeId::of::<Data<T>>())?;
+        let found: &mut dyn Any = self.resources.get_mut(ItemId::of::<Data<T>>())?;
         found.downcast_mut::<Data<T>>().map(|data| &mut data.0)
     }
     pub fn remove_resource<T: Resource>(&mut self) {
-        self.resources.remove(TypeId::of::<Data<T>>());
+        self.resources.remove(ItemId::of::<Data<T>>());
     }
     pub fn set_service<T: Service>(&mut self, service: T) {
         self.resources
-            .insert(TypeId::of::<Engine<T>>(), Box::new(Engine(service)));
+            .insert(ItemId::of::<Engine<T>>(), Box::new(Engine(service)));
     }
     pub fn service<T: Service>(&self) -> Option<&T> {
-        let found: &dyn Any = self.resources.get(TypeId::of::<Engine<T>>())?;
+        let found: &dyn Any = self.resources.get(ItemId::of::<Engine<T>>())?;
         found.downcast_ref::<Engine<T>>().map(|engine| &engine.0)
     }
     pub fn service_mut<T: Service>(&mut self) -> Option<&mut T> {
-        let found: &mut dyn Any = self.resources.get_mut(TypeId::of::<Engine<T>>())?;
+        let found: &mut dyn Any = self.resources.get_mut(ItemId::of::<Engine<T>>())?;
         found
             .downcast_mut::<Engine<T>>()
             .map(|engine| &mut engine.0)
@@ -188,50 +191,56 @@ impl World {
         self.game_resources.push(GameResourceSlot {
             info: T::info(),
             on_scene_load: T::ON_SCENE_LOAD,
-            to_json: |world, filter| {
+            to_json: Box::new(|world, filter| {
                 world
                     .resource::<T>()
                     .map_or(Json::Null, |value| value.to_json(filter))
-            },
-            reset: |world| world.set_resource(T::default()),
-            copy: |world| {
+            }),
+            reset: Rc::new(|world| world.set_resource(T::default())),
+            copy: Box::new(|world| {
                 let value = world.resource::<T>().cloned().unwrap_or_default();
                 Box::new(|world| world.set_resource(value))
-            },
-            read: |fields, filter| {
+            }),
+            read: Box::new(|fields, filter| {
                 let mut value = T::default();
                 value.patch(fields, filter)?;
                 Ok(Box::new(|world| world.set_resource(value)))
-            },
-            read_field: |world, index| {
+            }),
+            read_field: Box::new(|world, index| {
                 world.resource::<T>().map_or(Json::Null, |value| {
                     value.read_field(index, FieldFilter::All)
                 })
-            },
-            count_elements: |world, index| {
+            }),
+            write_field: Rc::new(|world, index, value| {
+                T::info().fields[index].check(value)?;
+                world.resource_mut::<T>().map_or(Ok(()), |stored| {
+                    stored.write_field(index, value, FieldFilter::All)
+                })
+            }),
+            count_elements: Box::new(|world, index| {
                 world
                     .resource::<T>()
                     .map_or(0, |value| value.count_elements(index))
-            },
-            read_element: |world, index, element| {
+            }),
+            read_element: Box::new(|world, index, element| {
                 world.resource::<T>().map_or(Json::Null, |value| {
                     value.read_element(index, element, FieldFilter::All)
                 })
-            },
-            pack_field: |world, index, writer| {
+            }),
+            pack_field: Box::new(|world, index, writer| {
                 if let Some(value) = world.resource::<T>() {
                     value.pack_field(index, writer);
                 }
-            },
-            edit_from_peer: |world, sent| {
+            }),
+            edit_from_peer: Rc::new(|world, sent| {
                 let stored = world.resource_mut::<T>()?;
                 *stored = unpack_checked(stored.clone(), sent)?;
                 Some(())
-            },
+            }),
         });
     }
 
-    pub(super) fn find_game_resource(&self, name: &str) -> Option<&GameResourceSlot> {
+    pub(crate) fn find_game_resource(&self, name: &str) -> Option<&GameResourceSlot> {
         self.game_resources
             .iter()
             .find(|slot| slot.info.name == name)

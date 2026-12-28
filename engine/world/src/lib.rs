@@ -16,6 +16,7 @@ pub mod prefab;
 pub mod query;
 pub mod scene;
 pub mod scheduler;
+pub mod scripted;
 pub mod skinning;
 pub mod system;
 pub mod time;

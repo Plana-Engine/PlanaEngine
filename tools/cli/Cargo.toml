@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 clap.workspace = true
 log.workspace = true
+mlua = { version = "0.12", features = ["luau"] }
 plana_agent.workspace = true
 plana_audio.workspace = true
 plana_core.workspace = true
@@ -24,11 +25,13 @@ plana_gameplay.workspace = true
 plana_launch.workspace = true
 plana_pictures.workspace = true
 plana_platform.workspace = true
+plana_playtest = { path = "../playtest" }
 plana_render.workspace = true
 plana_runtime.workspace = true
+plana_script.workspace = true
+plana_world.workspace = true
 
 [dev-dependencies]
-plana_world.workspace = true
 template_3d = { path = "../../games/template_3d" }
 tempfile.workspace = true
 

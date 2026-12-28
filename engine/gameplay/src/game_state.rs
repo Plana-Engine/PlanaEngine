@@ -22,6 +22,23 @@ pub fn state_name(state: impl NamedEnum) -> StringId {
     StringId::new(state.name())
 }
 
+/// What names a state or pause of the game: a value of its enum.
+pub trait StateId {
+    fn state_id(self) -> StringId;
+}
+impl<S: NamedEnum> StateId for S {
+    fn state_id(self) -> StringId {
+        state_name(self)
+    }
+}
+/// A state of a game whose rules are scripts, which have no enums.
+pub struct ScriptState(pub StringId);
+impl StateId for ScriptState {
+    fn state_id(self) -> StringId {
+        self.0
+    }
+}
+
 /// The UI screen that is open while the game is in a state or pause
 #[derive(Clone, Debug, PartialEq, Reflect)]
 pub struct StateScreenItem {

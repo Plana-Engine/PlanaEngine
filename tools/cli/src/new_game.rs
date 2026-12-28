@@ -19,6 +19,8 @@ const SYSTEM_ORDER: &str = "system_order.txt";
 const TEMPLATE_CODE: &str = include_str!("../../../games/template_3d/src/lib.rs");
 const MANIFEST: &str = include_str!("new_game/Cargo.toml.template");
 const AGENTS: &str = include_str!("new_game/AGENTS.md");
+const LUAU_PLAYERS: &str = include_str!("new_game/players.luau");
+const LUAU_TEST: &str = include_str!("new_game/start.luau");
 const IGNORED_BY_GIT: &str = "/target/\n/content/cooked/\n/content/local\n";
 
 const RUST_KEYWORDS: &str = "abstract as async await become box break const continue crate do dyn else enum extern \
@@ -117,7 +119,12 @@ fn is_free(folder: &Path) -> bool {
 }
 
 /// The folder's name is the game's. `template` is the folder of the game that it starts from.
-pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> Result<()> {
+pub fn make_game(
+    template: &Path,
+    folder: &Path,
+    display_name: Option<&str>,
+    is_luau: bool,
+) -> Result<()> {
     let folder = std::path::absolute(folder)
         .map_err(|error| Error::new(ErrorCode::IoFailed, error.to_string()))?;
     let name = folder.file_name().unwrap_or_default().to_string_lossy();
@@ -130,7 +137,8 @@ pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> 
     }
     let display_name = display_name.unwrap_or(&name);
     let games = template.parent().map(real_path);
-    let is_in_workspace = has_own_code(template) && folder.parent().map(real_path) == games;
+    let is_in_workspace =
+        !is_luau && has_own_code(template) && folder.parent().map(real_path) == games;
     if is_in_workspace {
         let workspace = games.as_deref().and_then(Path::parent);
         if let Some(problem) = explain_taken_name(workspace.unwrap_or(template), &name)? {
@@ -151,7 +159,10 @@ pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> 
     project.set("Name", &*name);
     project.set("DisplayName", display_name);
     project.set("Description", "");
-    if !is_in_workspace {
+    if is_luau {
+        write(&folder.join("content/scripts/players.luau"), LUAU_PLAYERS)?;
+        write(&folder.join("tests/start.luau"), LUAU_TEST)?;
+    } else if !is_in_workspace {
         let agents = AGENTS.replace("{display_name}", display_name);
         write(&folder.join("AGENTS.md"), &agents)?;
         write(&folder.join(".gitignore"), IGNORED_BY_GIT)?;

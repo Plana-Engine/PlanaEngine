@@ -348,6 +348,37 @@ impl TypeInfo {
         self.fields.iter().find(|field| field.key == key)
     }
 
+    /// Whether `patch` is an object that names only fields which the filter passes.
+    pub fn check_named_fields(&self, patch: &Json, filter: FieldFilter) -> Result<()> {
+        let name = self.name;
+        if !patch.is_object() {
+            bail!("{name}: expected JSON object");
+        }
+        for key in patch.members().keys() {
+            let Some(field) = self.find_field(key) else {
+                let known: Vec<_> = self
+                    .fields
+                    .iter()
+                    .filter(|field| field.passes(filter))
+                    .map(|field| field.key)
+                    .collect();
+                bail!("{name}: {}", describe_unknown_name("field", key, &known));
+            };
+            if !field.passes(filter) {
+                let reason = if filter == FieldFilter::Editable {
+                    "read-only runtime field"
+                } else {
+                    "transient field is not saved in files"
+                };
+                return Err(Error::new(
+                    ErrorCode::Refused,
+                    format!("{name}.{key}: {reason}"),
+                ));
+            }
+        }
+        Ok(())
+    }
+
     pub fn has_replicated_field(&self) -> bool {
         self.fields.iter().any(|field| field.replication.is_some())
     }
@@ -423,31 +454,7 @@ pub trait Reflect: Clone + Default + 'static {
     fn patch(&mut self, patch: &Json, filter: FieldFilter) -> Result<()> {
         let info = Self::info();
         let name = info.name;
-        if !patch.is_object() {
-            bail!("{name}: expected JSON object");
-        }
-        for key in patch.members().keys() {
-            let Some(field) = info.find_field(key) else {
-                let known: Vec<_> = info
-                    .fields
-                    .iter()
-                    .filter(|field| field.passes(filter))
-                    .map(|field| field.key)
-                    .collect();
-                bail!("{name}: {}", describe_unknown_name("field", key, &known));
-            };
-            if !field.passes(filter) {
-                let reason = if filter == FieldFilter::Editable {
-                    "read-only runtime field"
-                } else {
-                    "transient field is not saved in files"
-                };
-                return Err(Error::new(
-                    ErrorCode::Refused,
-                    format!("{name}.{key}: {reason}"),
-                ));
-            }
-        }
+        info.check_named_fields(patch, filter)?;
         let mut edited = self.clone();
         // In the order of the keys, so that the first bad one is the one reported.
         for (key, value) in patch.members() {

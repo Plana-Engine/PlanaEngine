@@ -216,7 +216,7 @@ function_ref!(A B C D E F G H I J);
 impl<S: Stage> System<S> {
     pub(crate) fn new<K, Params, F: SystemFn<K, Params>>(stage: S, run: F) -> Self {
         let mut access = Access::default();
-        F::declare(&mut access);
+        run.declare(&mut access);
         // What a system writes it also reads, and one name is enough.
         access.reads.retain(|data| !access.writes.contains(data));
         let function = name_of_function(type_name::<F>());

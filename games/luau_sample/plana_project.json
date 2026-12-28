@@ -1,0 +1,12 @@
+{
+  "SchemaVersion": 1,
+  "Name": "luau_sample",
+  "DefaultLanguage": "ko",
+  "DefaultScene": "game://scenes/main.scene.json",
+  "Description": "",
+  "DisplayName": "Luau 예제",
+  "FixedTickHz": 60,
+  "Languages": ["ko"],
+  "UiReferenceHeightPixels": 1080,
+  "UiReferenceWidthPixels": 1920
+}

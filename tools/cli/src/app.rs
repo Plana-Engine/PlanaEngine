@@ -24,6 +24,7 @@ use crate::game::{TEMPLATE, find_game, find_games_folder};
 use crate::new_game::{add_code, make_game};
 use crate::options::DevelopmentOptions;
 use crate::package::package_game;
+use crate::scripts::{check_scripts, test_scripts};
 
 const BAD_OPTIONS: u8 = 2;
 const REQUEST_FAILED: u8 = 5;
@@ -46,7 +47,7 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     if let Some(folder) = &options.task.new_game {
         let name = options.task.display_name.as_deref();
         let template = find_games_folder().unwrap_or_default().join(TEMPLATE);
-        return end_task(make_game(&template, folder, name));
+        return end_task(make_game(&template, folder, name, options.task.luau));
     }
     let folder = match options.game.as_deref().map(find_game).transpose() {
         Ok(folder) => folder,
@@ -55,6 +56,12 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     if let Some(folder) = &folder {
         if options.task.add_code {
             return end_task(add_code(folder));
+        }
+        if options.task.check_scripts {
+            return end_task(check_scripts(folder));
+        }
+        if let Some(filter) = &options.task.test {
+            return end_task(test_scripts(folder, filter));
         }
         if let Some(output) = &options.task.package {
             return end_task(package_game(folder, output));
@@ -69,7 +76,7 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     }
     let opened = folder.as_ref().map(|game| game.open(options.edit.editor));
     let (library, game) = match opened.transpose() {
-        Ok(opened) => opened.map(|open| (open.library, open.game)).unzip(),
+        Ok(opened) => opened.map_or((None, None), |open| (open.library, Some(open.game))),
         Err(error) => return fail(&error.message, BAD_OPTIONS),
     };
     let config = match options.runtime_config(folder.as_ref()) {

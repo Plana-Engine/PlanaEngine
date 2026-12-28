@@ -255,7 +255,7 @@ impl World {
         sent: &[PeerValue],
     ) -> bool {
         self.find_game_resource(resource)
-            .map(|slot| slot.edit_from_peer)
+            .map(|slot| slot.edit_from_peer.clone())
             .is_some_and(|edit| edit(self, sent).is_some())
     }
 

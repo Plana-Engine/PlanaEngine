@@ -55,6 +55,7 @@ pub const ENGINE_CATEGORIES: &[&str] = &[
     "RenderExtract",
     "Rhi",
     "Runtime",
+    "Script",
     "Ui",
     "Video",
     "Water",

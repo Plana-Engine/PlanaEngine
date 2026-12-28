@@ -18,10 +18,11 @@ members = [
     "engine/render_extract",
     "engine/rhi",
     "engine/runtime",
+    "engine/script",
     "engine/ui",
     "engine/water",
     "engine/world",
-    "games/*",
+    "games/first_person_sample", "games/horror_sample", "games/showcase", "games/template_3d", "games/third_person_sample",
     "tools/agent",
     "tools/cli",
     "tools/cooker",
@@ -32,7 +33,7 @@ members = [
     "tests/repository",
 ]
 # What `cargo build` makes: all that a person needs to play the games and to edit them.
-default-members = ["games/*", "tools/cli", "tools/cooker", "engine/launch"]
+default-members = ["games/first_person_sample", "games/horror_sample", "games/showcase", "games/template_3d", "games/third_person_sample", "tools/cli", "tools/cooker", "engine/launch"]
 
 [workspace.package]
 version = "0.1.0"
@@ -63,6 +64,7 @@ plana_render = { path = "engine/render" }
 plana_rhi = { path = "engine/rhi" }
 plana_render_extract = { path = "engine/render_extract" }
 plana_runtime = { path = "engine/runtime" }
+plana_script = { path = "engine/script" }
 plana_ui = { path = "engine/ui" }
 plana_water = { path = "engine/water" }
 plana_world = { path = "engine/world" }

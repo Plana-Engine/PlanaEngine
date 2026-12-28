@@ -1,14 +1,14 @@
 //! What a system takes as its parameters. The parameters are also its declared access: the scheduler reads from them
 //! what the system reads and writes, and the compiler keeps the system from anything else.
 
-use std::any::{Any, TypeId};
+use std::any::Any;
 use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};
 
 use super::commands::{CommandQueue, Commands};
 use super::events::{AnyQueue, Message, Queue, Request};
 use super::resources::{AnyResource, Data, Engine, Resource, Service};
-use super::table::Loans;
+use super::table::{ItemId, Loans};
 use super::{Entities, World};
 use crate::components::Replicated;
 use crate::entity::EntityId;
@@ -98,7 +98,7 @@ macro_rules! resource_param {
                 access.$lend(Accessed::Resource(T::$name));
             }
             fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Item<'w> {
-                let found = parts.resources.$lend(TypeId::of::<$holder<T>>(), T::$name)?;
+                let found = parts.resources.$lend(ItemId::of::<$holder<T>>(), T::$name)?;
                 resource_param!(@cast $lend, found, $holder<T>).map(|held| $param(resource_param!(@field $lend, held)))
             }
         }
@@ -155,7 +155,7 @@ impl<T: Request> Taker<'_, T> {
 }
 
 fn lent_queue<'w, T: plana_core::reflect::Reflect>(parts: &mut WorldParts<'w>) -> &'w mut Queue<T> {
-    let queue = parts.events.write(TypeId::of::<T>(), T::NAME);
+    let queue = parts.events.write(ItemId::of::<T>(), T::NAME);
     let queue = queue.and_then(|queue| (queue as &'w mut dyn Any).downcast_mut());
     queue.unwrap_or_else(|| panic!("{} is used before its module registered it", T::NAME))
 }
@@ -166,7 +166,7 @@ impl<K, T: Message> SystemParam<K> for Messages<'_, T> {
         access.read_message(T::NAME);
     }
     fn take<'w>(parts: &mut WorldParts<'w>) -> Messages<'w, T> {
-        let queue = parts.events.read(TypeId::of::<T>(), T::NAME);
+        let queue = parts.events.read(ItemId::of::<T>(), T::NAME);
         let queue = queue.and_then(|queue| (queue as &'w dyn Any).downcast_ref::<Queue<T>>());
         Messages(queue.map_or(&[], |queue| &queue.entries))
     }
@@ -270,7 +270,7 @@ macro_rules! param_tuple {
         where
             Run: Fn($($param),*) + for<'w> Fn($($param::Item<'w>),*) + 'static,
         {
-            fn declare(access: &mut Access) {
+            fn declare(&self, access: &mut Access) {
                 $($param::declare(access);)*
             }
             #[allow(clippy::too_many_arguments, non_snake_case)]
@@ -299,13 +299,13 @@ param_tuple!(A B C D E F G H I J);
 
 /// A function whose parameters are all `SystemParam`s, or that takes the whole world.
 pub trait SystemFn<K, Params>: 'static {
-    fn declare(access: &mut Access);
+    fn declare(&self, access: &mut Access);
     fn run(&self, world: &mut World);
 }
 
 pub enum WholeWorld {}
 impl<K, Run: Fn(&mut World) + 'static> SystemFn<K, WholeWorld> for Run {
-    fn declare(_: &mut Access) {}
+    fn declare(&self, _: &mut Access) {}
     fn run(&self, world: &mut World) {
         self(world);
     }

@@ -1,8 +1,9 @@
 //! Requests, which one system takes, and messages, which every system can read for one tick.
 
-use std::any::{Any, TypeId};
+use std::any::Any;
 
 use super::World;
+use super::table::ItemId;
 use log::warn;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
@@ -90,7 +91,7 @@ impl<T: Reflect> Queue<T> {
 
 impl World {
     fn register_queue<T: Reflect>(&mut self, is_message: bool) {
-        let id = TypeId::of::<T>();
+        let id = ItemId::of::<T>();
         if self.events.get(id).is_some() {
             return;
         }
@@ -116,10 +117,10 @@ impl World {
     }
 
     fn queue<T: Reflect>(&self) -> Option<&Queue<T>> {
-        (self.events.get(TypeId::of::<T>())? as &dyn Any).downcast_ref()
+        (self.events.get(ItemId::of::<T>())? as &dyn Any).downcast_ref()
     }
     fn queue_mut<T: Reflect>(&mut self) -> Option<&mut Queue<T>> {
-        (self.events.get_mut(TypeId::of::<T>())? as &mut dyn Any).downcast_mut()
+        (self.events.get_mut(ItemId::of::<T>())? as &mut dyn Any).downcast_mut()
     }
     fn find_queue(&self, name: &str, is_message: bool) -> Option<&dyn AnyQueue> {
         self.events

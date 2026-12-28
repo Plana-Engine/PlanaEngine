@@ -3,6 +3,9 @@
 Rust game engine (own ECS, Rapier, wgpu, Slang shaders) for PBR and Toon visuals; only AI agents edit its code.
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md) only at the section a rule or task names.
 
+**A game in Luau** (rules in `content/scripts/*.luau`, no `Cargo.toml`): read [docs/LUAU.md](docs/LUAU.md) first; it needs no Rust, no `cargo` and no change to the engine.
+Of the rules below, those on Rust code do not concern it; those on content, tuning, axes, state and replays do.
+
 ## 1. Principles (decide by these when unclear)
 
 - **No Path to a Mistake** (`no-path-to-mistake`): One way per job; remove a second way instead of documenting which to avoid.

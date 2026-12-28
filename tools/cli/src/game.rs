@@ -13,13 +13,16 @@ use plana_platform::process::{executable_folder, run};
 use plana_runtime::game_build::{OutsideProfile, has_own_code, outside_build, outside_library};
 use plana_runtime::game_library::{GameLibrary, library_file_name};
 
+use crate::scripts::is_luau_game;
+
 /// As far as the content folders are looked for.
 const SEARCHED_LEVELS: usize = 4;
 /// The game that every new one starts from.
 pub const TEMPLATE: &str = "template_3d";
 
 pub struct OpenGame {
-    pub library: GameLibrary,
+    /// None: its rules are scripts.
+    pub library: Option<GameLibrary>,
     pub game: Box<dyn Game>,
 }
 
@@ -97,6 +100,13 @@ impl GameFolder {
     /// Builds first what changed in a game outside. `takes_old_code`: when that fails, the last code that was built
     /// runs, so that the person can correct the new one in the Editor.
     pub fn open(&self, takes_old_code: bool) -> Result<OpenGame> {
+        if is_luau_game(&self.path) {
+            let game = crate::scripts::open(self)?;
+            return Ok(OpenGame {
+                library: None,
+                game,
+            });
+        }
         let library = if self.has_outside_code() {
             let profile = OutsideProfile::Making;
             let library = outside_library(&self.path, &self.project.name, profile);
@@ -114,7 +124,10 @@ impl GameFolder {
             check_is_built(&self.project.name, &library)?;
         }
         let (library, game) = GameLibrary::open(&library)?;
-        Ok(OpenGame { library, game })
+        Ok(OpenGame {
+            library: Some(library),
+            game,
+        })
     }
 }
 

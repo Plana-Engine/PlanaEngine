@@ -93,6 +93,15 @@ pub struct ProjectTask {
     /// engine's template plays it until --add-code
     #[arg(long, value_name = "DIR", conflicts_with = "game", help_heading = PROJECT)]
     pub new_game: Option<PathBuf>,
+    /// The rules of the new game are Luau scripts, which nobody compiles: docs/LUAU.md
+    #[arg(long, requires = "new_game", help_heading = PROJECT)]
+    pub luau: bool,
+    /// Only check the types in the game's Luau scripts
+    #[arg(long, requires = "game", help_heading = PROJECT)]
+    pub check_scripts: bool,
+    /// Only check the types in the game's Luau scripts, then play the tests whose name contains this [default: all]
+    #[arg(long, value_name = "PART", requires = "game", num_args = 0..=1, default_missing_value = "", help_heading = PROJECT)]
+    pub test: Option<String>,
     /// The name that people see [default: that of the folder]
     #[arg(long, value_name = "NAME", requires = "new_game", help_heading = PROJECT)]
     pub display_name: Option<String>,

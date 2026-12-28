@@ -11,7 +11,7 @@ fn template() -> PathBuf {
 }
 
 fn make(folder: &Path, display_name: Option<&str>) -> Result<()> {
-    make_game(&template(), folder, display_name)
+    make_game(&template(), folder, display_name, false)
 }
 
 fn open(folder: &Path) -> GameFolder {
@@ -155,6 +155,7 @@ fn a_new_game_in_the_sources_of_the_engine_is_a_crate_of_their_workspace() {
             &games.join("template_3d"),
             &games.join(name),
             Some("The \"Last\" 경주"),
+            false,
         )
     };
     make("arena").unwrap();

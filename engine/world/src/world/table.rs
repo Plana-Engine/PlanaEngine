@@ -4,8 +4,21 @@ use std::any::TypeId;
 
 use rustc_hash::FxHashMap;
 
+/// What an item is found by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum ItemId {
+    Rust(TypeId),
+    /// A type that a script defined, by its name.
+    Script(&'static str),
+}
+impl ItemId {
+    pub fn of<T: 'static>() -> Self {
+        Self::Rust(TypeId::of::<T>())
+    }
+}
+
 pub(crate) struct Table<A: ?Sized> {
-    places: FxHashMap<TypeId, usize>,
+    places: FxHashMap<ItemId, usize>,
     items: Vec<Option<Box<A>>>,
 }
 
@@ -20,7 +33,7 @@ impl<A: ?Sized> Default for Table<A> {
 
 impl<A: ?Sized> Table<A> {
     /// Keeps its place for as long as the table lives, also when the item is taken out.
-    pub fn insert(&mut self, id: TypeId, item: Box<A>) -> usize {
+    pub fn insert(&mut self, id: ItemId, item: Box<A>) -> usize {
         let place = *self.places.entry(id).or_insert_with(|| {
             self.items.push(None);
             self.items.len() - 1
@@ -28,17 +41,17 @@ impl<A: ?Sized> Table<A> {
         self.items[place] = Some(item);
         place
     }
-    pub fn place(&self, id: TypeId) -> Option<usize> {
+    pub fn place(&self, id: ItemId) -> Option<usize> {
         self.places.get(&id).copied()
     }
-    pub fn get(&self, id: TypeId) -> Option<&A> {
+    pub fn get(&self, id: ItemId) -> Option<&A> {
         self.items[self.place(id)?].as_deref()
     }
-    pub fn get_mut(&mut self, id: TypeId) -> Option<&mut A> {
+    pub fn get_mut(&mut self, id: ItemId) -> Option<&mut A> {
         let place = self.place(id)?;
         self.items[place].as_deref_mut()
     }
-    pub fn remove(&mut self, id: TypeId) {
+    pub fn remove(&mut self, id: ItemId) {
         if let Some(place) = self.place(id) {
             self.items[place] = None;
         }
@@ -59,7 +72,7 @@ impl<A: ?Sized> Table<A> {
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut A> {
         self.items.iter_mut().flatten().map(|item| &mut **item)
     }
-    pub fn ids(&self) -> impl Iterator<Item = (TypeId, usize)> {
+    pub fn ids(&self) -> impl Iterator<Item = (ItemId, usize)> {
         self.places.iter().map(|(&id, &place)| (id, place))
     }
     pub fn len(&self) -> usize {
@@ -88,12 +101,12 @@ enum Slot<'w, A: ?Sized> {
 
 /// The items of a table, each lent once to write or any number of times to read.
 pub(crate) struct Loans<'w, A: ?Sized> {
-    places: &'w FxHashMap<TypeId, usize>,
+    places: &'w FxHashMap<ItemId, usize>,
     slots: Vec<Slot<'w, A>>,
 }
 
 impl<'w, A: ?Sized> Loans<'w, A> {
-    pub fn read(&mut self, id: TypeId, name: &str) -> Option<&'w A> {
+    pub fn read(&mut self, id: ItemId, name: &str) -> Option<&'w A> {
         let slot = &mut self.slots[*self.places.get(&id)?];
         let shared = match std::mem::replace(slot, Slot::Taken) {
             Slot::Missing => {
@@ -108,7 +121,7 @@ impl<'w, A: ?Sized> Loans<'w, A> {
         Some(shared)
     }
 
-    pub fn write(&mut self, id: TypeId, name: &str) -> Option<&'w mut A> {
+    pub fn write(&mut self, id: ItemId, name: &str) -> Option<&'w mut A> {
         let slot = &mut self.slots[*self.places.get(&id)?];
         match std::mem::replace(slot, Slot::Taken) {
             Slot::Missing => {

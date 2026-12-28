@@ -1,0 +1,14 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "luau_sample",
+  "SceneName": "player_start",
+  "Entities": [
+    {
+      "Name": "PlayerStart",
+      "Components": {
+        "PlayerStart": {},
+        "Transform": {}
+      }
+    }
+  ]
+}

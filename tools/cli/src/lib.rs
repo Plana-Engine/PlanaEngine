@@ -10,3 +10,4 @@ pub mod game;
 pub mod new_game;
 pub mod options;
 pub mod package;
+pub mod scripts;

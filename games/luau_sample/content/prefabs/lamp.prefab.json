@@ -1,0 +1,23 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "luau_sample",
+  "SceneName": "lamp",
+  "Entities": [
+    {
+      "Name": "Lamp",
+      "Components": {
+        "Transform": {},
+        "Collider": {
+          "Surface": "Wood"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/crate.material.json"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Lamp": {}
+      }
+    }
+  ]
+}

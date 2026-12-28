@@ -1,5 +1,7 @@
 //! Numbers of the engine and the game that people tune while it runs. Systems only read them.
 
+use std::rc::Rc;
+
 use super::resources::NoOne;
 use super::{Resource, World};
 use plana_core::bail;
@@ -17,7 +19,7 @@ pub enum TuningOwner {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Start {
+pub(crate) enum Start {
     CurrentValues,
     Defaults,
 }
@@ -32,9 +34,10 @@ pub struct TuningSlot {
     pub file_error: Option<String>,
     pub owner: TuningOwner,
     pub revision: u64,
-    pub check: fn(&Json) -> Result<()>,
-    write: fn(&mut World, &Json, Start) -> Result<()>,
-    to_json: fn(&World, FieldFilter) -> Json,
+    pub check: Box<dyn Fn(&Json) -> Result<()>>,
+    pub(crate) write: Rc<dyn Fn(&mut World, &Json, Start) -> Result<()>>,
+    pub(crate) to_json: Box<dyn Fn(&World, FieldFilter) -> Json>,
+    pub(crate) read_field: Box<dyn Fn(&World, usize) -> Json>,
 }
 
 impl TuningSlot {
@@ -64,8 +67,8 @@ impl World {
             file_error: None,
             owner,
             revision: 1,
-            check: |values| T::default().patch(values, FieldFilter::Editable),
-            write: |world, values, start| {
+            check: Box::new(|values| T::default().patch(values, FieldFilter::Editable)),
+            write: Rc::new(|world, values, start| {
                 let current = world
                     .resource_mut::<T>()
                     .expect("a tuning that is registered");
@@ -76,12 +79,17 @@ impl World {
                 fresh.patch(values, FieldFilter::Editable)?;
                 *current = fresh;
                 Ok(())
-            },
-            to_json: |world, filter| {
+            }),
+            to_json: Box::new(|world, filter| {
                 world
                     .resource::<T>()
                     .map_or(Json::Null, |value| value.to_json(filter))
-            },
+            }),
+            read_field: Box::new(|world, index| {
+                world.resource::<T>().map_or(Json::Null, |value| {
+                    value.read_field(index, FieldFilter::All)
+                })
+            }),
         });
         self.set_resource(defaults);
     }
@@ -116,7 +124,8 @@ impl World {
         if !values.is_object() {
             bail!("'{name}' tuning values must be a JSON object");
         }
-        (self.tunings[place].write)(self, values, start)?;
+        let write = self.tunings[place].write.clone();
+        write(self, values, start)?;
         self.tunings[place].revision += 1;
         Ok(())
     }
