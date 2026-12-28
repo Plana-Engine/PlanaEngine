@@ -1,6 +1,6 @@
 # Unreal Iris 리플리케이션 조사
 
-기준: PlanaEngine `main` 5fb572e, Unreal Engine 5.9 공개 문서 · 대상: [ROADMAP.md](../ROADMAP.md)의 `plana::net`(Stage 7 멀티플레이 슈터, Stage 10 GTA, Stage 11 MMO)
+기준: PlanaEngine `main` 5fb572e(C++로 만들던 때), Unreal Engine 5.9 공개 문서 · 대상: [ROADMAP.md](../ROADMAP.md)의 `plana::net`(Stage 7 멀티플레이 슈터, Stage 10 GTA, Stage 11 MMO)
 
 이 문서는 조사 결과이고 설계 결정이 아닙니다.
 

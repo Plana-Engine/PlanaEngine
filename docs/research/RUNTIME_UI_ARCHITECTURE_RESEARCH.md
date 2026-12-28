@@ -1,6 +1,6 @@
 # 런타임 게임 UI 구현 방식 조사 (Unity · Unreal · Godot · Bevy · RmlUi · Noesis · Gameface · 서브컬처 게임)
 
-> 기준: PlanaEngine `main` e69a237.
+> 기준: PlanaEngine `main` e69a237(C++로 만들던 때).
 > 분석 문서이며 설계 결정이 아닙니다.
 > 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > 당시 ROADMAP은 `RmlUi`(MIT)를 `plana::ui` 백엔드로 정해 두었고, 앞선 조사("런타임 게임 UI 라이브러리 대안 조사" 스레드)는 상용 대안(Coherent Gameface, NoesisGUI, Ultralight)의 라이선스·출시작·AI 적합성을 비교했습니다.

@@ -4,7 +4,7 @@
 머리카락 하이라이트는 시점에 따른 띠의 위치와 작가가 그린 폭·마스크를 분리한다.
 두 장치는 같은 헤어 모델을 쓰지만 전자는 화면 공간의 가림, 후자는 머리 기준의 재질 표현을 해결한다.
 
-분석 대상은 Jason Ma의 [JTRP 06155794](https://github.com/JasonMa0012/JTRP/blob/061557941f802d468d63b8f5aa972b63f7409e5b/README.md)와 PlanaEngine `70601182`다.
+분석 대상은 Jason Ma의 [JTRP 06155794](https://github.com/JasonMa0012/JTRP/blob/061557941f802d468d63b8f5aa972b63f7409e5b/README.md)와 PlanaEngine `70601182`(C++로 만들던 때)다.
 고정 커밋의 ShaderLab 선언, C# 등록부, HLSL 입출력을 대조했다.
 아래 수치 예시는 수식에서 계산했고 Unity 프레임 캡처나 GPU 실측은 하지 않았다.
 

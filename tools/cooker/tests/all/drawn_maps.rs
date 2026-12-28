@@ -15,6 +15,8 @@ const HIGH_M: f32 = 1.2;
 const LANDMARKS: FaceLandmarks = FaceLandmarks {
     eye_height_m: 1.12,
     eye_side_m: 0.05,
+    eye_half_width_m: 0.016,
+    lower_lid_height_m: 1.11,
     nose_tip_height_m: 1.08,
     mouth_height_m: 1.05,
     chin_height_m: 1.02,
@@ -22,7 +24,7 @@ const LANDMARKS: FaceLandmarks = FaceLandmarks {
 
 fn texels_of(map: &DecodedImage) -> &[[u8; 4]] {
     let Pixels::Rgba8(bytes) = &map.pixels else {
-        panic!("a drawn map has 8 bits per channel");
+        panic!("this map has 8 bits per channel");
     };
     bytes.as_chunks().0
 }
@@ -45,8 +47,11 @@ fn face(last_u: f32) -> [[UvVertex; 3]; 2] {
 fn limit_deg(map: &DecodedImage, channel: usize, x_m: f32, y_m: f32) -> f32 {
     let column = ((x_m / HALF_WIDTH_M * 0.5 + 0.5) * map.width as f32) as usize;
     let row = ((HIGH_M - y_m) / (HIGH_M - LOW_M) * map.height as f32) as usize;
-    let value = texels_of(map)[row * map.width as usize + column][channel];
-    (1.0 - 2.0 * f32::from(value) / 255.0).acos().to_degrees()
+    let Pixels::Rgba32F(values) = &map.pixels else {
+        panic!("a face shade has more than 8 bits per channel");
+    };
+    let value = values[(row * map.width as usize + column) * 4 + channel];
+    (1.0 - 2.0 * value).acos().to_degrees()
 }
 
 #[test]
@@ -60,7 +65,7 @@ fn the_shade_closes_over_a_face_as_the_light_goes_round_to_its_left() {
     assert!((85.0..105.0).contains(&middle), "{middle}");
     assert!(near_jaw > 145.0, "{near_jaw}");
 
-    let under_far_eye = limit_deg(&map, 0, 0.04, 1.09);
+    let under_far_eye = limit_deg(&map, 0, 0.046, 1.098);
     let beside_nose = limit_deg(&map, 0, 0.012, 1.085);
     assert!(under_far_eye > 85.0, "{under_far_eye}");
     assert!(beside_nose < 75.0, "{beside_nose}");
@@ -119,6 +124,8 @@ fn a_face_shows_its_landmarks_when_it_blinks_and_opens_its_mouth() {
     for (found, expected) in [
         (found.eye_height_m, LANDMARKS.eye_height_m),
         (found.eye_side_m, LANDMARKS.eye_side_m),
+        (found.eye_half_width_m, LANDMARKS.eye_half_width_m),
+        (found.lower_lid_height_m, LANDMARKS.lower_lid_height_m),
         (found.nose_tip_height_m, LANDMARKS.nose_tip_height_m),
         (found.mouth_height_m, LANDMARKS.mouth_height_m),
         (found.chin_height_m, LANDMARKS.chin_height_m),

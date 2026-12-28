@@ -18,7 +18,9 @@ use crate::graph::AnimationGraph;
 use crate::humanoid_joints::HumanoidJoints;
 use crate::inertialization::Inertialization;
 use crate::locomotion_adjustment::LocomotionAdjustmentState;
-use crate::mmd_rig_solver::{MmdSolveStats, find_appends_above_humanoid_bones};
+use crate::mmd_rig_solver::{
+    MmdSolveStats, find_appends_above_humanoid_bones, find_appends_after_adjustments,
+};
 use crate::motion::{MotionMatchingState, TrajectoryState};
 use crate::pose::JointTransform;
 use crate::retarget::RetargetRig;
@@ -200,6 +202,19 @@ impl AnimatorRuntime {
         self.motion_matching = MotionMatchingState::default();
     }
 
+    pub fn fits_joints(&self, joint_count: usize) -> bool {
+        self.base_poses.is_empty() || self.base_poses.len() == joint_count
+    }
+    /// Forgets what the character showed on another skeleton; its clock and its state go on.
+    pub fn forget_poses(&mut self) {
+        self.reset_grounded_motion();
+        self.frozen_transition_pose.clear();
+        self.base_poses.clear();
+        self.previous_base_poses.clear();
+        self.turn_around = TurnAroundState::default();
+        self.ragdoll_driven = false;
+    }
+
     pub fn active_state_key(&self) -> StringId {
         self.active_state.state_key(self.active_custom_state_name)
     }
@@ -255,6 +270,7 @@ pub struct BoundSkeleton {
     /// Longest side of the box around the bind pose's joints.
     pub size_m: f32,
     pub appends_above_humanoid_bones: Vec<u32>,
+    pub appends_after_adjustments: Vec<u32>,
 }
 
 impl BoundSkeleton {
@@ -270,6 +286,7 @@ impl BoundSkeleton {
             appends_above_humanoid_bones: avatar.as_deref().map_or_else(Vec::new, |avatar| {
                 find_appends_above_humanoid_bones(&skeleton, avatar)
             }),
+            appends_after_adjustments: find_appends_after_adjustments(&skeleton, avatar.as_deref()),
             skeleton,
             avatar,
             avatar_path: avatar_path.to_owned(),
