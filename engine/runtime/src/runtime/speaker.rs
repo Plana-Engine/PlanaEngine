@@ -20,6 +20,9 @@ impl AudioDevice for SpeakerDevice {
     fn queue(&mut self, frames: &[Frame]) -> Result<()> {
         self.0.queue(frames)
     }
+    fn is_headphones(&self) -> bool {
+        self.0.is_headphones()
+    }
 }
 
 impl Runtime {

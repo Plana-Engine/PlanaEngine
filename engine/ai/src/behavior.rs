@@ -5,7 +5,6 @@ use std::rc::Rc;
 use crate::navigation::components::{NavigationAgentRuntime, NavigationAgentStatus};
 use log::warn;
 use plana_core::asset_path::BehaviorPath;
-use plana_core::error::Result;
 use plana_core::files::Files;
 use plana_core::json_library::JsonLibrary;
 use plana_core::string_id::StringId;
@@ -62,13 +61,6 @@ impl BehaviorService {
 impl Service for BehaviorService {
     const SERVICE_NAME: &'static str = "BehaviorService";
     type Key = AiKey;
-    type Saved = ();
-    fn capture(&self) -> Result<()> {
-        Ok(())
-    }
-    fn restore(&mut self, (): &()) -> Result<()> {
-        Ok(())
-    }
 }
 
 /// An NPC's controller: the entity it steers now (like Player.Controlled); it keeps the decisions, the controlled entity

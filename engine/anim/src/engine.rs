@@ -8,7 +8,6 @@ use rayon::prelude::*;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::skeleton::Skeleton;
-use plana_core::error::Result;
 use plana_core::files::Files;
 use plana_core::math::{DVec3, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
@@ -67,13 +66,6 @@ pub(crate) struct Shared {
 impl Service for AnimationEngine {
     const SERVICE_NAME: &'static str = "AnimationEngine";
     type Key = AnimationKey;
-    type Saved = ();
-    fn capture(&self) -> Result<()> {
-        Ok(())
-    }
-    fn restore(&mut self, (): &()) -> Result<()> {
-        Ok(())
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]

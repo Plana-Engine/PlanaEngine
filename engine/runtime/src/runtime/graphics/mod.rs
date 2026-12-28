@@ -47,6 +47,7 @@ pub(super) struct Graphics {
     scene_generation: u64,
 }
 
+const SHADER_FOLDER: &str = "shader://";
 const ANY_SHADER: &str = "shader://PbrLit.slang";
 const ANY_COOKED_SHADER: &str = "shader://cooked/PbrLit.spv";
 
@@ -402,7 +403,8 @@ impl Runtime {
         {
             let name = file.file_name();
             if let Some(name) = name.to_str().filter(|name| is_shader_file(name)) {
-                self.content.watch(&self.files, &format!("shader://{name}"));
+                self.content
+                    .watch(&self.files, &format!("{SHADER_FOLDER}{name}"));
             }
         }
     }
@@ -414,9 +416,14 @@ impl Runtime {
     }
 
     /// The pictures change once the shaders are built, which `take_in_reloaded_shaders` tells.
-    pub(super) fn reload_shaders(&mut self) {
-        if let Some(graphics) = &mut self.graphics {
+    pub(super) fn reload_shader(&mut self, path: String) {
+        let Some(graphics) = &mut self.graphics else {
+            return;
+        };
+        if path.starts_with(SHADER_FOLDER) {
             graphics.renderer.reload_shaders();
+        } else {
+            graphics.renderer.reload_surface_code(path);
         }
     }
 
@@ -434,7 +441,7 @@ impl Runtime {
             return false;
         };
         self.content
-            .report_reload("shaders", "shader://", &reloaded);
+            .report_reload("shaders", SHADER_FOLDER, &reloaded);
         self.watch_shaders();
         reloaded.is_ok()
     }

@@ -2,7 +2,7 @@
 
 use plana_core::math::{Vec3, Vec4, WorldPosition, shortest_arc_rotation};
 use plana_world::debug_draw::{DebugDraw, DebugDrawParams, LineStyle};
-use plana_world::world::params::{Res, Srv, SrvMut};
+use plana_world::world::params::{Res, SrvMut};
 use rapier3d_f64::prelude::{Collider, TypedShape, Vector};
 
 use crate::components::{BodyMotionKind, CollisionMessage};
@@ -15,7 +15,7 @@ const LIMB_COLOR: Vec4 = Vec4::new(1.0, 0.38, 0.22, 1.0);
 
 pub fn debug_draw(
     params: Res<DebugDrawParams>,
-    physics: Srv<PhysicsWorld>,
+    physics: Res<PhysicsWorld>,
     mut lines: SrvMut<DebugDraw>,
 ) {
     let mut pen = Pen { lines: &mut lines };
