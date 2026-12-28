@@ -348,3 +348,24 @@ fn a_query_lends_the_values_of_all_entities_at_once() {
     assert_eq!(shared[1].1.1.unwrap().mass_kg, 20.0);
     assert!(query.get(entities[2]).unwrap().1.is_none());
 }
+
+#[derive(Clone, Component, Debug, Reflect)]
+struct Forgotten {
+    amount: i32,
+}
+
+#[test]
+fn a_component_that_nobody_registered_is_reported_with_its_system() {
+    let mut world = World::new(1);
+    let mut scheduler = Scheduler::default();
+    let count = |forgotten: Query<&Forgotten>| {
+        let _ = forgotten.into_iter().map(|one| one.amount).sum::<i32>();
+    };
+    scheduler
+        .add(SystemStage::Gameplay, count)
+        .named("test.count");
+    let failure = scheduler.check_components(&world).unwrap_err();
+    assert!(failure.message.contains("test.count") && failure.message.contains("Forgotten"));
+    world.register::<Forgotten>();
+    scheduler.check_components(&world).unwrap();
+}
