@@ -23,19 +23,13 @@ jobs:
           winget install --accept-source-agreements --accept-package-agreements --disable-interactivity Rustlang.Rustup Kitware.CMake NASM.NASM Shader-slang.slang
           "exit code $LASTEXITCODE"
           exit 0
-      - name: What is there in a new terminal
-        shell: powershell
-        run: |
-          $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
-          foreach ($t in "cargo","cmake","nasm","slangc") { "${t}: " + (Get-Command $t -ErrorAction SilentlyContinue).Source }
-          slangc -v
-          Get-ChildItem "$env:ProgramFiles\NASM","$env:LOCALAPPDATA\bin\NASM" -ErrorAction SilentlyContinue | Select-Object FullName
-          Add-Content $env:GITHUB_PATH ([Environment]::GetEnvironmentVariable("Path","User"))
-          exit 0
       - name: Build in a new terminal
         shell: powershell
         run: |
-          $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
+          $path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User") + ";C:\Program Files\NASM"
+          $env:Path = ($path -split ";" | Where-Object { $_ -notlike "*Strawberry*" -and $_ -notlike "*chocolatey*" }) -join ";"
+          foreach ($t in "cargo","cmake","nasm","slangc") { "${t}: " + (Get-Command $t -ErrorAction SilentlyContinue).Source }
           cargo build
           if ($LASTEXITCODE) { exit 1 }
-          target\debug\plana --help | Select-Object -First 5
+          target\debug\plana --game third_person_sample --content-check
+          exit $LASTEXITCODE

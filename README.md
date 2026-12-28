@@ -26,12 +26,22 @@ Rust나 Visual Studio를 따로 설치하지 않아도 됩니다.
 
 ## 소스로 개발하기
 
+[Visual Studio C++ 빌드 도구](https://visualstudio.microsoft.com/visual-cpp-build-tools/)에서 'C++를 사용한 데스크톱 개발'을 설치하고, 나머지 도구를 받습니다.
+
 ```bat
-git clone -b claude/rust-engine https://github.com/Plana-Engine/PlanaEngine.git
-PlanaEngine\run_plana.bat
+winget install Rustlang.Rustup Kitware.CMake NASM.NASM shader-slang.slang
 ```
 
-빌드에 필요한 도구가 없으면 설치하고, 바뀐 코드를 빌드한 뒤 에디터를 엽니다.
+NASM은 설치 폴더(`C:\Program Files\NASM`)를 `PATH`에 직접 넣어야 합니다.
+새 터미널을 열고 빌드합니다.
+
+```bat
+git clone -b claude/rust-engine https://github.com/Plana-Engine/PlanaEngine.git
+cd PlanaEngine
+cargo build
+target\debug\plana --game third_person_sample --editor
+```
+
 다른 명령은 [ARCHITECTURE 4.1](docs/ARCHITECTURE.md#41-명령어-모음)에 있습니다.
 
 ## 문서
