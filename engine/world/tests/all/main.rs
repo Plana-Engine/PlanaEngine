@@ -25,13 +25,16 @@ mod tuning;
 mod weather;
 mod world;
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use plana_core::asset_path::PrefabPath;
 use plana_core::error::{ErrorCode, Result};
 use plana_core::files::MemoryFiles;
+use plana_core::input::{InputFrame, KeyCode};
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
+use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_world::components::{ChildOf, Transform};
 use plana_world::entity::{EntityId, EntityRef};
@@ -55,14 +58,14 @@ struct MoverRuntime {
     travelled_m: f32,
 }
 
-fn id(text: &str) -> plana_core::string_id::StringId {
-    plana_core::string_id::StringId::new(text)
+fn id(text: &str) -> StringId {
+    StringId::new(text)
 }
-fn repository() -> std::path::PathBuf {
-    std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+fn repository() -> PathBuf {
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
-fn holding(keys: &[plana_core::input::KeyCode]) -> plana_core::input::InputFrame {
-    let mut frame = plana_core::input::InputFrame::default();
+fn holding(keys: &[KeyCode]) -> InputFrame {
+    let mut frame = InputFrame::default();
     keys.iter().for_each(|&key| frame.keys.down.insert(key));
     frame
 }

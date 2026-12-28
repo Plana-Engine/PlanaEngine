@@ -190,7 +190,7 @@ fn quoted(names: impl IntoIterator<Item = String>) -> String {
 
 /// The files below the folder of a .gltf that it names, which come with it.
 pub fn list_gltf_companions(source: &Path) -> Result<Vec<PathBuf>> {
-    let files = list_gltf_files(&plana_platform::disk::read_file(source)?)?;
+    let files = list_gltf_files(&read_file(source)?)?;
     let is_outside = |file: &&PathBuf| {
         let mut parts = file.components();
         parts.any(|part| !matches!(part, Component::Normal(_) | Component::CurDir))

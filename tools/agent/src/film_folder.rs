@@ -86,10 +86,7 @@ impl FilmFolder {
         let length_sec = self.frame_count as f64 * self.frame_sec;
         let sound_frames = (length_sec * f64::from(AUDIO_SAMPLE_RATE_HZ)).round() as usize;
         sound.resize(sound_frames, Frame::default());
-        plana_platform::disk::write_file_atomic(
-            &self.folder.join(SOUND_FILE),
-            &encode_wav_pcm16(&sound)?,
-        )?;
+        write_file_atomic(&self.folder.join(SOUND_FILE), &encode_wav_pcm16(&sound)?)?;
         self.movie.set("FrameCount", self.frame_count);
         self.movie.set("AudioFrameCount", sound_frames as u64);
         let movie = self.movie.to_canonical_text();
