@@ -349,7 +349,7 @@ fn a_query_lends_the_values_of_all_entities_at_once() {
     assert!(query.get(entities[2]).unwrap().1.is_none());
 }
 
-#[derive(Clone, Component, Debug, Default, Reflect)]
+#[derive(Clone, Component, Debug, Reflect)]
 struct Forgotten {
     amount: i32,
 }
