@@ -1,0 +1,130 @@
+{
+  "SchemaVersion": 5,
+  "CancelAction": "play.resume",
+  "InputMode": "menu",
+  "Screen": "pause_menu",
+  "Entities": [
+    {
+      "Name": "pause_root",
+      "Components": {
+        "Node": {
+          "AlignItems": "Center",
+          "FlexDirection": "Column",
+          "Height": "100%",
+          "JustifyContent": "Center",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "RowGap": "14px",
+          "Top": "0px",
+          "Width": "100%"
+        },
+        "Panel": {
+          "Style": "play_scrim"
+        }
+      }
+    },
+    {
+      "Name": "pause_band",
+      "Components": {
+        "ChildOf": {
+          "Parent": "pause_root"
+        },
+        "Node": {
+          "Margin.Bottom": "26px",
+          "Padding.Bottom": "10px",
+          "Padding.Left": "44px",
+          "Padding.Right": "44px",
+          "Padding.Top": "6px"
+        },
+        "Panel": {
+          "Style": "yellow"
+        }
+      }
+    },
+    {
+      "Name": "pause_title",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "pause_band"
+        },
+        "Text": {
+          "Key": "pause_menu.title",
+          "Style": "play_title"
+        }
+      }
+    },
+    {
+      "Name": "resume",
+      "Components": {
+        "Panel": {},
+        "Button": {
+          "Style": "poster_button"
+        },
+        "ChildOf": {
+          "Parent": "pause_root"
+        },
+        "Node": {
+          "AlignItems": "Center",
+          "Height": "76px",
+          "JustifyContent": "Center",
+          "Width": "380px"
+        },
+        "UiAction": {
+          "Name": "play.resume"
+        },
+        "UiTransition": {
+          "DurationSec": 0.12
+        }
+      }
+    },
+    {
+      "Name": "resume_text",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "resume"
+        },
+        "Text": {
+          "Key": "pause_menu.resume"
+        }
+      }
+    },
+    {
+      "Name": "quit",
+      "Components": {
+        "Panel": {},
+        "Button": {
+          "Style": "poster_button"
+        },
+        "ChildOf": {
+          "Parent": "pause_root"
+        },
+        "Node": {
+          "AlignItems": "Center",
+          "Height": "76px",
+          "JustifyContent": "Center",
+          "Width": "380px"
+        },
+        "UiAction": {
+          "Name": "play.quit"
+        },
+        "UiTransition": {
+          "DurationSec": 0.12
+        }
+      }
+    },
+    {
+      "Name": "quit_text",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "quit"
+        },
+        "Text": {
+          "Key": "pause_menu.quit"
+        }
+      }
+    }
+  ]
+}

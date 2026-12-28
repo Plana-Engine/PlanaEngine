@@ -12,7 +12,8 @@
         },
         "PlayLevel": {
           "Name": "escape_outside",
-          "Goals": ["start_again"]
+          "Goals": ["start_again"],
+          "HasPauseMenu": true
         }
       }
     }

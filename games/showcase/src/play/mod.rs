@@ -1,20 +1,19 @@
-//! What the levels that are played on foot share: the player, the two states of a round, the goals, the HUD and the
-//! checkpoints. A level is one of them when its scene holds the prefab `play/player_start`; in every other level the
-//! game is in no state, and none of these systems runs.
+//! What the levels that are played on foot share: the player, the two states of a round, the goals, the HUD, the
+//! checkpoints and the pause menu. A level is one of them when its scene holds the prefab `play/player_start`; in every
+//! other level the game is in no state, and none of these systems runs.
 
 pub mod checkpoints;
 pub mod goals;
 pub mod hud;
 pub mod messages;
+pub mod pause;
 
 use plana_ai::navigation::components::{NavigationAgent, NavigationStopRequest};
 use plana_core::NamedEnum;
 use plana_core::asset_path::PrefabPath;
 use plana_core::math::Vec2;
-use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
-use plana_gameplay::game_state::{GameQuitRequest, GameStateChangeRequest};
-use plana_gameplay::player::{PlayerInputs, Players};
+use plana_gameplay::game_state::GameStateChangeRequest;
 use plana_gameplay::player_character_input::apply_player_character_input;
 use plana_gameplay::player_spawn::PlayerSpawns;
 use plana_physics::character::CharacterMoveInput;
@@ -22,7 +21,7 @@ use plana_world::entity::EntityId;
 use plana_world::query::{Query, With};
 use plana_world::system::SystemStage;
 use plana_world::world::Entities;
-use plana_world::world::params::{Messages, Res, Sender};
+use plana_world::world::params::{Messages, Sender};
 
 use crate::play::messages::PlayerCaughtMessage;
 
@@ -63,22 +62,13 @@ fn stop_characters(
     }
 }
 
-fn quit_from_play(players: Players, inputs: Res<PlayerInputs>, mut quits: Sender<GameQuitRequest>) {
-    let menu = StringId::new("menu");
-    if players
-        .iter()
-        .any(|(_, player)| inputs.for_player(player).was_action_pressed(menu))
-    {
-        quits.send(GameQuitRequest {});
-    }
-}
-
 pub fn register_types(types: &mut GameTypes) {
     types.states(PlayState::Playing);
     messages::register_types(types);
     goals::register_types(types);
     hud::register_types(types);
     checkpoints::register_types(types);
+    pause::register_types(types);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
@@ -90,10 +80,8 @@ pub fn add_systems(systems: &mut GameSystems) {
         .add(SystemStage::Gameplay, end_round)
         .only_in(PlayState::Playing);
     systems.on_exit(PlayState::Playing, stop_characters);
-    systems
-        .add(SystemStage::Input, quit_from_play)
-        .only_in(PlayState::Playing);
     goals::add_systems(systems);
     hud::add_systems(systems);
     checkpoints::add_systems(systems);
+    pause::add_systems(systems);
 }
