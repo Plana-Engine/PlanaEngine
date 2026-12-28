@@ -22,15 +22,16 @@ pub fn add_debug_line_systems(systems: &mut Scheduler) {
     systems
         .add(SystemStage::Extract, draw_skeletons)
         .named("gameplay.skeleton_debug_draw")
-        .after("physics.debug_draw");
+        .after(plana_physics::systems::debug_draw);
     systems
         .add(SystemStage::Extract, draw_locomotion)
         .named("gameplay.locomotion_debug_draw")
-        .after("gameplay.skeleton_debug_draw");
+        .after(draw_skeletons);
     systems
         .add(SystemStage::Extract, draw_player_starts)
         .named("gameplay.player_start_debug_draw")
-        .after("gameplay.locomotion_debug_draw")
+        .after(draw_locomotion)
+        // By its name: this crate does not know that one.
         .before("render_extract.extract");
 }
 

@@ -8,6 +8,7 @@ use plana_core::asset_path::{MeshPath, PrefabPath, TexturePath, UiScreenPath};
 use plana_core::math::{FloatExt, Quat, Vec3, WorldPosition, rotation_facing, smoothing_blend};
 use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
+use plana_gameplay::camera_rig::step_camera_rigs;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::{OpenScreenRequest, UiActionMessage};
 use plana_world::components::{
@@ -414,7 +415,7 @@ pub fn add_systems(systems: &mut GameSystems) {
         .after(choose_unit);
     systems
         .add(SystemStage::Gameplay, film_toon_stage)
-        .after("gameplay.step_camera_rigs")
+        .after(step_camera_rigs)
         .after(light_toon_stage);
     systems
         .add(SystemStage::Gameplay, express_toon_stage)

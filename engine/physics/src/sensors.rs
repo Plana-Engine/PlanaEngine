@@ -14,7 +14,7 @@ use crate::queries::Physics;
 
 #[derive(SystemParam)]
 #[system_param(key = PhysicsKey)]
-pub(crate) struct Sensors<'w> {
+pub struct Sensors<'w> {
     parts: Query<'w, (EntityId, &'static Sensor, &'static mut SensorRuntime)>,
     entered: MessageWriter<'w, SensorEnteredMessage>,
     exited: MessageWriter<'w, SensorExitedMessage>,

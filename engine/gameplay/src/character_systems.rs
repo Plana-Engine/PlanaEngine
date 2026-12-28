@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use log::warn;
+use plana_anim::apply_ragdoll_poses;
 use plana_anim::components::{
     AnimationGraphPlayer, AnimationRagdollPoseRequest, Animator, FootPlacementRuntime,
     LocomotionInputRuntime, Posture, RagdollLimbPose,
@@ -55,19 +56,19 @@ pub fn add_character_systems(systems: &mut Scheduler) {
             write_locomotion_input,
         )
         .named("gameplay.locomotion_input")
-        .before("anim.ragdoll_pose");
+        .before(apply_ragdoll_poses);
     systems
         .add(SystemStage::Physics, send_ragdoll_poses)
         .named("gameplay.ragdoll_poses")
-        .before("anim.ragdoll_pose");
+        .before(apply_ragdoll_poses);
     systems
         .add_with(&GAMEPLAY_WRITE, SystemStage::Physics, place_feet)
         .named("gameplay.foot_placement")
-        .after("gameplay.locomotion_input")
-        .before("anim.ragdoll_pose");
+        .after(write_locomotion_input)
+        .before(apply_ragdoll_poses);
 }
 
-fn move_by_root_motion(
+pub fn move_by_root_motion(
     entities: &Entities,
     mut animated: Query<(
         EntityId,

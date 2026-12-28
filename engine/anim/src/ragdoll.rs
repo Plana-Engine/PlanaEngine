@@ -14,7 +14,7 @@ use crate::pose::{compute_skinning_matrices, safe_inverse_scale};
 use crate::runtime::{AnimationCacheRuntime, AnimatorRuntime, SkinnedMeshRuntime};
 use crate::sampling::write_bind_pose;
 
-pub(crate) type RagdollCharacters<'w> = Query<
+pub type RagdollCharacters<'w> = Query<
     'w,
     (
         &'static SkinnedMesh,
@@ -25,7 +25,7 @@ pub(crate) type RagdollCharacters<'w> = Query<
     ),
 >;
 
-pub(crate) fn apply_ragdoll_poses(
+pub fn apply_ragdoll_poses(
     entities: &Entities,
     time: Res<FixedTime>,
     engine: Srv<AnimationEngine>,

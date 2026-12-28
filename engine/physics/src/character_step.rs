@@ -33,7 +33,7 @@ use crate::walker::Slide;
 
 #[derive(SystemParam)]
 #[system_param(key = PhysicsKey)]
-pub(crate) struct Characters<'w> {
+pub struct Characters<'w> {
     steering: Steering<'w>,
     surfaces: Res<'w, SurfaceMaterialsParams>,
     controllers: Query<'w, &'static CharacterController>,

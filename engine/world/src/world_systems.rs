@@ -9,9 +9,12 @@ use crate::query::{Query, With};
 use crate::scheduler::Scheduler;
 use crate::system::{SystemStage, WhilePaused};
 use crate::world::params::ResMut;
-use crate::world::transform_sync::{sync_animated_transforms, sync_transforms};
 use crate::world::{Entities, WORLD_WRITE, World, WorldKey};
 use log::warn;
+
+pub use crate::world::transform_sync::{
+    sync_animated_transforms, sync_camera_transforms, sync_transforms,
+};
 
 #[derive(Clone, Copy, Debug, Default, Resource)]
 #[resource(key = WorldKey)]
@@ -120,16 +123,16 @@ fn update_active_camera(entities: &Entities, cameras: Cameras, mut active: ResMu
 }
 
 pub fn add_world_systems(systems: &mut Scheduler) {
-    for (name, stage) in [
-        ("world.sync_tick_start_transforms", SystemStage::Input),
-        ("world.sync_transforms", SystemStage::Physics),
-        ("world.sync_camera_transforms", SystemStage::Gameplay),
-    ] {
-        systems
-            .add_with(&WORLD_WRITE, stage, sync_transforms)
-            .named(name)
-            .in_pause(WhilePaused::RunsInAnyPause);
-    }
+    systems
+        .add_with(&WORLD_WRITE, SystemStage::Input, sync_transforms)
+        .named("world.sync_tick_start_transforms")
+        .in_pause(WhilePaused::RunsInAnyPause);
+    systems
+        .add_with(&WORLD_WRITE, SystemStage::Physics, sync_transforms)
+        .in_pause(WhilePaused::RunsInAnyPause);
+    systems
+        .add_with(&WORLD_WRITE, SystemStage::Gameplay, sync_camera_transforms)
+        .in_pause(WhilePaused::RunsInAnyPause);
     systems
         .add_with(
             &WORLD_WRITE,
