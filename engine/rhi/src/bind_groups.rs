@@ -1,6 +1,6 @@
 //! Binding groups that frames share, because making one takes longer than recording the draw call that needs it.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// A resource of a group. Two are equal when they are the same one on the graphics card.
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -33,7 +33,7 @@ struct SharedGroup {
 
 #[derive(Default)]
 pub(crate) struct BindGroups {
-    groups: HashMap<(wgpu::BindGroupLayout, Vec<Bound>), SharedGroup>,
+    groups: FxHashMap<(wgpu::BindGroupLayout, Vec<Bound>), SharedGroup>,
     frame: u64,
 }
 

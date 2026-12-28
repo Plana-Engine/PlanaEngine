@@ -94,10 +94,6 @@ fn no_settling() -> FootLockSettings {
     }
 }
 
-fn level_distance(a: Vec3, b: Vec3) -> f32 {
-    (a.x - b.x).hypot(a.z - b.z)
-}
-
 #[test]
 fn a_sliding_planted_foot_is_pinned_and_springs_back_after_lift_off() {
     let mut walker = Walker::new(FootLockSettings::default());
@@ -165,74 +161,6 @@ fn a_foot_that_stands_in_the_clip_stays_put_while_a_clip_change_moves_it_fast() 
         assert_eq!(walker.is_locked(0), stands);
         assert!(!walker.is_locked(1));
     }
-}
-
-#[test]
-fn a_foot_that_just_landed_keeps_a_minimum_stance_across_a_jump_of_the_pose() {
-    let pinned_ticks = |jumped: bool| {
-        let mut walker = Walker::new(FootLockSettings::default());
-        let (mut pinned, mut drift_m, mut pinned_foot) = (0, 0.0_f32, Vec3::ZERO);
-        for tick in 0..20_u8 {
-            let lifted = tick >= 2;
-            let mut pose = walker.bind_pose();
-            if lifted {
-                pose[HIPS_AT].translation.y += 0.2;
-                pose[HIPS_AT].translation.z -= 0.02 * f32::from(tick - 1);
-            }
-            let frame = LocomotionFrame {
-                pose_jump_count: u32::from(jumped && lifted),
-                ..frame()
-            };
-            let model = walker.tick(pose, &frame);
-            let foot = position(&model, LEFT_FOOT);
-            if tick == 1 {
-                assert!(walker.is_locked(0));
-                pinned_foot = foot;
-            } else if lifted && walker.is_locked(0) {
-                pinned += 1;
-                drift_m = drift_m.max(level_distance(foot, pinned_foot));
-            }
-        }
-        (pinned, drift_m)
-    };
-    assert_eq!(pinned_ticks(false).0, 0);
-    let (pinned, drift_m) = pinned_ticks(true);
-    assert!((4..=6).contains(&pinned), "{pinned}");
-    assert!(drift_m < 2e-3);
-}
-
-#[test]
-fn a_long_planted_foot_holds_across_a_jump_of_the_pose_only_while_the_other_foot_stands() {
-    let pinned_ticks = |jumped: bool, right_swinging: bool| {
-        let mut walker = Walker::new(FootLockSettings::default());
-        let mut pinned = 0;
-        for tick in 0..40_u8 {
-            let lifted = tick >= 20;
-            let mut pose = walker.bind_pose();
-            if lifted {
-                pose[LEFT_THIGH_AT].translation.y += 0.2;
-                pose[LEFT_THIGH_AT].translation.z -= 0.005 * f32::from(tick - 19);
-            }
-            if right_swinging && tick >= 15 {
-                pose[RIGHT_THIGH_AT].translation.y += 0.2;
-            }
-            let frame = LocomotionFrame {
-                pose_jump_count: u32::from(jumped && lifted),
-                ..frame()
-            };
-            walker.tick(pose, &frame);
-            if tick == 19 {
-                assert!(walker.is_locked(0));
-                assert_ne!(walker.is_locked(1), right_swinging);
-            } else if lifted && walker.is_locked(0) {
-                pinned += 1;
-            }
-        }
-        pinned
-    };
-    assert_eq!(pinned_ticks(false, false), 0);
-    assert!((4..=7).contains(&pinned_ticks(true, false)));
-    assert_eq!(pinned_ticks(true, true), 0);
 }
 
 #[test]

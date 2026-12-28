@@ -9,7 +9,7 @@ use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, ShaderName, TargetTexture};
 
 use super::culling::Culling;
-use super::{SharedGroups, color_attachment};
+use super::{GroupsOfPass, SharedGroups, color_attachment};
 use crate::background::finish;
 use crate::draw_lists::{DrawList, Moment, SurfaceKind};
 use crate::geometry::Geometry;
@@ -238,11 +238,12 @@ impl Surfaces {
             ..Default::default()
         });
         draws.geometry.set_on(&mut pass);
+        let mut groups = shared.for_pass();
         let constants = PbrPushConstants {
             pass_flags: PASS_FLAG_NO_SCENE_DEPTH,
             ..Default::default()
         };
-        draws.draw_kinds(&mut pass, shared, &constants, &[moment], |kind| {
+        draws.draw_kinds(&mut pass, &mut groups, &constants, &[moment], |kind| {
             let pipelines = if kind.cut_out {
                 self.shaders.ordinary.get(SurfaceUse::Depth)
             } else {
@@ -255,7 +256,7 @@ impl Surfaces {
         }
         for draw in draws.instances.custom_opaque() {
             let pipeline = pipeline_of(&self.shaders, draw, SurfaceUse::Depth);
-            draws.draw_single(&mut pass, shared, pipeline, draw, constants);
+            draws.draw_single(&mut pass, &mut groups, pipeline, draw, constants);
         }
     }
 
@@ -282,17 +283,24 @@ impl Surfaces {
             ..Default::default()
         });
         draws.geometry.set_on(&mut pass);
+        let mut groups = shared.for_pass();
         let constants = PbrPushConstants {
             pass_flags: PASS_FLAG_NO_SCENE_DEPTH,
             ..Default::default()
         };
-        draws.draw_kinds(&mut pass, shared, &constants, draws.moments(), |kind| {
-            let pipelines = self.shaders.ordinary.get(SurfaceUse::NormalRoughness);
-            pipelines.get(kind.double_sided)
-        });
+        draws.draw_kinds(
+            &mut pass,
+            &mut groups,
+            &constants,
+            draws.moments(),
+            |kind| {
+                let pipelines = self.shaders.ordinary.get(SurfaceUse::NormalRoughness);
+                pipelines.get(kind.double_sided)
+            },
+        );
         for draw in draws.instances.custom_opaque() {
             let pipeline = pipeline_of(&self.shaders, draw, SurfaceUse::NormalRoughness);
-            draws.draw_single(&mut pass, shared, pipeline, draw, constants);
+            draws.draw_single(&mut pass, &mut groups, pipeline, draw, constants);
         }
     }
 
@@ -326,13 +334,14 @@ impl Surfaces {
             ..Default::default()
         });
         draws.geometry.set_on(&mut pass);
+        let mut groups = shared.for_pass();
         let constants = PbrPushConstants {
             pass_flags: PASS_FLAG_NO_SCENE_DEPTH,
             ..Default::default()
         };
         for draw in glass {
             let pipeline = pipeline_of(&self.shaders, draw, SurfaceUse::GlassNormalRoughness);
-            draws.draw_single(&mut pass, shared, pipeline, draw, constants);
+            draws.draw_single(&mut pass, &mut groups, pipeline, draw, constants);
         }
     }
 
@@ -359,15 +368,22 @@ impl Surfaces {
             ..Default::default()
         });
         draws.geometry.set_on(&mut pass);
+        let mut groups = shared.for_pass();
         let constants = PbrPushConstants::default();
         let shaders = self.colors(draws.mode);
-        draws.draw_kinds(&mut pass, shared, &constants, draws.moments(), |kind| {
-            let pipelines = shaders.ordinary.get(SurfaceUse::lit(kind.toon));
-            pipelines.get(kind.double_sided)
-        });
+        draws.draw_kinds(
+            &mut pass,
+            &mut groups,
+            &constants,
+            draws.moments(),
+            |kind| {
+                let pipelines = shaders.ordinary.get(SurfaceUse::lit(kind.toon));
+                pipelines.get(kind.double_sided)
+            },
+        );
         for draw in draws.instances.custom_opaque() {
             let pipeline = pipeline_of(shaders, draw, SurfaceUse::lit(draw.is_toon));
-            draws.draw_single(&mut pass, shared, pipeline, draw, constants);
+            draws.draw_single(&mut pass, &mut groups, pipeline, draw, constants);
         }
         let edges = self
             .made_debug_views()
@@ -377,7 +393,9 @@ impl Surfaces {
                 pass_flags: PASS_FLAG_WIREFRAME,
                 ..Default::default()
             };
-            draws.draw_kinds(&mut pass, shared, &constants, draws.moments(), |_| edges);
+            draws.draw_kinds(&mut pass, &mut groups, &constants, draws.moments(), |_| {
+                edges
+            });
         }
 
         self.draw_sky(&mut pass, shared, true);
@@ -417,6 +435,7 @@ impl Surfaces {
             ..Default::default()
         });
         draws.geometry.set_on(&mut pass);
+        let mut groups = shared.for_pass();
         let constants = PbrPushConstants {
             pass_flags: PASS_FLAG_NO_SCREEN_SPACE_TEXTURES | PASS_FLAG_APPLY_FOG,
             ..Default::default()
@@ -424,7 +443,7 @@ impl Surfaces {
         let shaders = self.colors(draws.mode);
         for draw in run {
             let pipeline = pipeline_of(shaders, draw, SurfaceUse::Transparent);
-            draws.draw_single(&mut pass, shared, pipeline, draw, constants);
+            draws.draw_single(&mut pass, &mut groups, pipeline, draw, constants);
         }
     }
 }
@@ -475,14 +494,14 @@ impl SurfaceDraws<'_> {
     fn draw_kinds<'p>(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
-        shared: &SharedGroups,
+        groups: &mut GroupsOfPass<'_>,
         constants: &PbrPushConstants,
         moments: &[Moment],
         pipeline: impl Fn(SurfaceKind) -> &'p RenderPipeline,
     ) {
         for (kind, present) in SurfaceKind::all().zip(self.instances.has_kind) {
             if present {
-                shared.set_for_drawing(pass, pipeline(kind));
+                groups.set_for_drawing(pass, pipeline(kind));
                 pass.set_immediates(0, bytemuck::bytes_of(constants));
                 for moment in moments {
                     self.culling.draw(pass, DrawList::Surfaces(kind, *moment));
@@ -508,7 +527,7 @@ impl SurfaceDraws<'_> {
     pub fn draw_single(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
-        shared: &SharedGroups,
+        groups: &mut GroupsOfPass<'_>,
         pipeline: &RenderPipeline,
         draw: &SingleDraw,
         constants: PbrPushConstants,
@@ -519,7 +538,7 @@ impl SurfaceDraws<'_> {
             ..constants
         };
         let instance: &GpuInstanceData = &self.instances.data[draw.instance as usize];
-        shared.set_for_drawing(pass, pipeline);
+        groups.set_for_drawing(pass, pipeline);
         pass.set_immediates(0, bytemuck::bytes_of(&constants));
         let indices = instance.first_index..instance.first_index + instance.index_count;
         pass.draw_indexed(indices, instance.base_vertex, 0..instance.copy_count);

@@ -2,6 +2,7 @@ use plana_core::NamedEnum;
 use plana_core::error::Result;
 use plana_core::math::Vec4;
 use plana_core::reader::{FromJson, JsonObjectReader, read_object, read_object_allowing_unknown};
+use plana_core::reflect::Reflect;
 
 use crate::{message, parse};
 
@@ -134,4 +135,42 @@ fn the_first_wrong_value_ends_the_read_with_its_full_path() {
     );
     let foreign = parse(r#"{"Vendor": 1, "Blend": {"Extra": 1}}"#);
     read_object_allowing_unknown(&foreign, "graph", read).unwrap();
+}
+
+#[derive(Clone, Reflect)]
+struct Step {
+    #[field(required)]
+    clip: String,
+    #[field(default = 0.5, at_least = 0.0)]
+    height_m: f32,
+    #[field(transient)]
+    played: bool,
+}
+
+#[test]
+fn a_reflected_struct_takes_its_fields_from_the_keys_of_the_object() {
+    let read = |text: &str| {
+        read_object(&parse(text), "step", |step| {
+            Ok((step.fields::<Step>()?, step.get_or("Side", 0)?))
+        })
+    };
+    let (step, side) = read(r#"{"Clip": "up", "Side": 2}"#).unwrap();
+    assert_eq!((step.clip.as_str(), step.height_m, side), ("up", 0.5, 2));
+    assert!(!step.played);
+    assert_eq!(
+        read(r#"{"Clip": "up", "HeightM": 2}"#).unwrap().0.height_m,
+        2.0
+    );
+    for (text, expected) in [
+        ("{}", "step.Clip: is required"),
+        (
+            r#"{"Clip": "up", "HeightM": -1}"#,
+            "step.HeightM: value -1 is out of range",
+        ),
+        (r#"{"Clip": 3}"#, "step.Clip: expected string"),
+        (r#"{"Clip": "up", "Played": true}"#, "'Played'"),
+    ] {
+        let error = message(read(text));
+        assert!(error.contains(expected), "{text}: {error}");
+    }
 }

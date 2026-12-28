@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use plana_anim::components::{LeaderPose, SkinnedMesh};
-use plana_anim::runtime::SkinnedMeshRuntime;
+use plana_anim::runtime::{MorphWeight, SkinnedMeshRuntime};
 use plana_asset::humanoid::{Avatar, BoneId, BoneMapping};
 use plana_core::asset_path::MeshPath;
 use plana_core::logging;
-use plana_core::math::Vec3;
+use plana_core::math::{Mat4, Vec3};
 use plana_render::scene::Poses;
 use plana_render_extract::{FrameRequest, HistoryUse, Toon};
 use plana_world::components::{ANIMATION_WRITE, Mesh, Transform};
@@ -143,4 +143,39 @@ fn a_skinned_model_without_a_skinned_mesh_is_not_drawn_and_names_the_fix_once() 
     let parts = objects_of(&scene, character);
     assert_eq!(parts.len(), 2);
     assert!(parts.iter().all(|part| part.bones.is_some()));
+}
+
+#[test]
+fn a_morph_that_ends_is_drawn_once_more_so_that_its_vertices_move_back() {
+    let (mut stage, _) = Stage::with_camera();
+    let character = spawn_character(&mut stage, "Hero");
+    let mut draw_blink = |weight: Option<f32>| {
+        stage.tick();
+        let blink = weight.map(|weight| MorphWeight {
+            mesh_path: String::new(),
+            name: "blink".to_owned(),
+            index: None,
+            weight,
+        });
+        let mut pose = SkinnedMeshRuntime {
+            morph_weights: blink.into_iter().collect(),
+            ..SkinnedMeshRuntime::default()
+        };
+        *pose.skinning_matrices.edit() = vec![Mat4::IDENTITY; 2];
+        stage.world.insert_with(&ANIMATION_WRITE, character, pose);
+        let request = FrameRequest {
+            history: HistoryUse::Record,
+            ..FrameRequest::default()
+        };
+        let scene = stage.draw_with(1.0, request);
+        let channels = scene.morph_channels.iter();
+        let weights = channels.map(|morph| (morph.previous_weight, morph.weight));
+        weights.collect::<Vec<_>>()
+    };
+    // The first frame has no frame before it, so nothing moves.
+    assert_eq!(draw_blink(Some(0.25)), [(0.25, 0.25)]);
+    assert_eq!(draw_blink(Some(0.75)), [(0.25, 0.75)]);
+    assert_eq!(draw_blink(None), [(0.75, 0.0)]);
+    assert_eq!(draw_blink(None), []);
+    assert_eq!(draw_blink(Some(0.5)), [(0.0, 0.5)]);
 }

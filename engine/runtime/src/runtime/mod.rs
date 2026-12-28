@@ -197,6 +197,7 @@ impl Runtime {
             .inspect_err(|error| error!("Runtime did not start: {}", error.message))
     }
 
+    #[expect(clippy::too_many_lines)]
     fn start(mut config: RuntimeConfig, game: Option<Box<dyn Game>>) -> Result<Self> {
         config.check()?;
         match &game {

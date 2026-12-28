@@ -17,8 +17,7 @@ use plana_world::components::{GAMEPLAY_WRITE, Transform};
 
 use crate::mannequin::Mannequin;
 use crate::stage::{
-    BASIC_MOTION_MATCHING_GRAPH, BLEND_SPACE_GRAPH, HUMAN, MOTION_MATCHING_GRAPH, MadeCharacter,
-    Stage, avatar_of,
+    BLEND_SPACE_GRAPH, HUMAN, MOTION_MATCHING_GRAPH, MadeCharacter, Stage, avatar_of,
 };
 use crate::{
     HIPS, LEFT_FOOT, LEFT_TOES, RIGHT_FOOT, RIGHT_TOES, TICK_SEC, assert_near, distance,
@@ -115,16 +114,14 @@ fn fall_then_land(places_feet: bool, upper_body_half_life_sec: f32) -> Fall {
     const JUMP_TICK: u8 = 30;
     const LAND_TICK: u8 = 50;
     const FALL_SPEED_MPS: f64 = 5.0;
-    let mut mannequin = Mannequin::with_graph(BASIC_MOTION_MATCHING_GRAPH);
+    let mut mannequin = Mannequin::with_graph(MOTION_MATCHING_GRAPH);
     let patch = json_object! {
         "MotionMatching": json_object! {
             "UpperBodyPoseJumpHalfLifeSec": upper_body_half_life_sec,
         },
         "States": json_object! {"Jumping": json_object! {"EnterHalfLifeSec": 0.03}},
     };
-    mannequin
-        .stage
-        .patch_graph(BASIC_MOTION_MATCHING_GRAPH, &patch);
+    mannequin.stage.patch_graph(MOTION_MATCHING_GRAPH, &patch);
     if places_feet {
         let on_ground = FootPlacementRuntime {
             active: true,

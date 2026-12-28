@@ -6,7 +6,10 @@ use plana_asset::format::vertex_flag;
 use plana_asset::mesh::Mesh;
 
 use crate::geometry::MeshPart;
-use crate::gpu_types::{GpuActiveMorphChannel, GpuDeformJob, SEA_GRID_CIRCLES, SEA_GRID_SPOKES};
+use crate::gpu_types::{
+    GpuActiveMorphChannel, GpuDeformJob, GpuDeformJobSet, SEA_GRID_CIRCLES, SEA_GRID_SPOKES,
+};
+use crate::passes::deform::GROUP_SIZE;
 use crate::scene::{MorphWeight, Poses, RenderScene, SceneObject};
 
 /// The bones of an object in the matrices of the frame: those of this frame, then those of the last one.
@@ -130,6 +133,27 @@ fn continues(previous: &GpuDeformJob, next: &GpuDeformJob) -> bool {
     *next == expected
 }
 
+/// Tells the shader which workgroup moves which vertices. Returns also how many workgroups there are.
+pub fn job_sets(jobs: &[GpuDeformJob]) -> (Vec<GpuDeformJobSet>, u32) {
+    let groups_of = |job: &GpuDeformJob| job.vertex_count.div_ceil(GROUP_SIZE);
+    let mut sets = Vec::new();
+    let (mut first_group, mut first_job) = (0, 0);
+    for same_size in jobs.chunk_by(|a, b| groups_of(a) == groups_of(b)) {
+        let groups_per_job = groups_of(&same_size[0]);
+        let job_count = same_size.len() as u32;
+        if groups_per_job > 0 {
+            sets.push(GpuDeformJobSet {
+                first_group,
+                groups_per_job,
+                first_job,
+            });
+        }
+        first_group += groups_per_job * job_count;
+        first_job += job_count;
+    }
+    (sets, first_group)
+}
+
 impl DeformJobs {
     /// The active morph targets of an object, the same for all parts of its mesh.
     pub fn add_morphs(&mut self, mesh: &Mesh, scene_weights: &[MorphWeight]) -> Range<u32> {
@@ -188,5 +212,25 @@ impl DeformJobs {
             job.output_vertex_base = first_vertex + job.deformed_vertex_base;
         }
         self.jobs.sort_by_key(|job| job.vertex_count);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_job_gets_workgroups_for_all_its_vertices() {
+        let jobs = [0, 1, 64, 65, 128, 1000].map(|vertex_count| GpuDeformJob {
+            vertex_count,
+            ..Default::default()
+        });
+        let (sets, group_count) = job_sets(&jobs);
+        let sets: Vec<_> = sets
+            .iter()
+            .map(|set| (set.first_group, set.groups_per_job, set.first_job))
+            .collect();
+        assert_eq!(sets, [(0, 1, 1), (2, 2, 3), (6, 16, 5)]);
+        assert_eq!(group_count, 22);
     }
 }

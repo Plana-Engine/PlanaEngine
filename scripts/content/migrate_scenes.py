@@ -34,7 +34,7 @@ SIDECAR_SOURCES = (".gltf", ".glb", ".vrm", ".fbx", ".png", ".jpg", ".jpeg", ".t
 ROOT = Path(__file__).resolve().parents[2]
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
 
-RENAMED_COMPONENTS = {"InteractorAffordances": "InteractorOverrides", "UiClip": "UiAnimation"}
+RENAMED_COMPONENTS = {"UiClip": "UiAnimation"}
 
 # {component: {old JSON key at any depth: new key, or None when the field was removed}}
 RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
@@ -43,7 +43,14 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
         "StandingCapsuleHalfHeightM": "StandingCylinderHalfHeightM",
     },
     "Collider": {"HalfHeightM": "CylinderHalfHeightM"},
-    "Interactable": {"OneTakerPerTick": "OncePerTick"},
+    "Interactable": {
+        "Availability": None,
+        "DisabledReason": None,
+        "OncePerTick": None,
+        "OneTakerPerTick": None,
+        "Slot": None,
+        "Slots": None,
+    },
     "Interactor": {"CycleAction": "CycleInputAction"},
     "LightFlicker": {"SwingRatio": "BrightnessSwingRatio"},
     "LookAtIk": {"TargetWorld": "TargetWorldPosition"},
@@ -164,6 +171,8 @@ REMOVED_COMPONENTS = (
     "CrouchPose",
     "FootLock",
     "FootPlacement",
+    "InteractorAffordances",
+    "InteractorOverrides",
     "LandingAbsorption",
     "LocomotionLean",
     "StrideWarping",
@@ -204,6 +213,30 @@ def rename_fields(scene: dict) -> None:
     for entity in scene.get("Entities", []):
         for component, fields in entity.get("Components", {}).items():
             rename_keys(fields, RENAMED_FIELDS.get(component, {}))
+
+
+def replace_cylinder_colliders(scene: dict) -> None:
+    """A long cylinder became a capsule of the same length, a flat one the hull of what is drawn, or else a box."""
+    for entity in scene.get("Entities", []):
+        components = entity.get("Components", {})
+        collider = components.get("Collider") or {}
+        if collider.get("Shape") != "Cylinder":
+            continue
+        radius_m = collider.get("RadiusM", 0.5)
+        half_height_m = collider.get("CylinderHalfHeightM", 0.5)
+        mesh = (components.get("Mesh") or {}).get("MeshAssetPath")
+        if half_height_m >= 2 * radius_m:
+            collider["Shape"] = "Capsule"
+            collider["CylinderHalfHeightM"] = round(half_height_m - radius_m, 4)
+            continue
+        for key in ("Shape", "RadiusM", "CylinderHalfHeightM"):
+            collider.pop(key, None)
+        if mesh:
+            for key in ("LocalOffsetM", "LocalRotation"):
+                collider.pop(key, None)
+            collider |= {"Shape": "ConvexHull", "MeshAssetPath": mesh}
+        else:
+            collider["HalfExtentsM"] = [radius_m, half_height_m, radius_m]
 
 
 def rename_values(scene: dict) -> None:
@@ -418,6 +451,7 @@ STEPS = [
     rename_components,
     rename_fields,
     rename_values,
+    replace_cylinder_colliders,
 ]
 
 

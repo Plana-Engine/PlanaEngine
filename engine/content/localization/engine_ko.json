@@ -1,1 +1,6 @@
-{}
+{
+  "interaction.busy": "다른 일을 하는 중",
+  "interaction.in_use": "사용 중",
+  "interaction.not_offered": "지금은 할 수 없음",
+  "interaction.out_of_reach": "손이 닿지 않음"
+}

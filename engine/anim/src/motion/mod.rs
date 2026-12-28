@@ -7,8 +7,8 @@ mod state;
 mod trajectory;
 
 pub use database::{
-    Activity, ActivityRules, ClipSampler, DatabaseClip, DatabaseFrame, FeatureJoints,
-    FeatureWeights, MotionDatabase, PlaybackVariant, SourceClip, label_activities,
+    Activity, ActivityRules, ClipSampler, DatabaseFrame, FeatureJoints, FeatureWeights,
+    MotionDatabase, SourceClip, label_activities,
 };
 pub use root::MotionRoot;
 pub use search::{
@@ -16,8 +16,8 @@ pub use search::{
     ShownPose, SourceRule,
 };
 pub use state::{
-    ClipMoment, Commitment, MotionMatchingState, PreviousMotion, RootFollow, TrajectoryState,
-    WorldGoal,
+    ClipMoment, Commitment, GaitScale, MotionMatchingState, PreviousMotion, RootFollow,
+    TrajectoryState, WorldGoal,
 };
 pub use trajectory::{RootHistory, Trajectory, TrajectoryPoints};
 

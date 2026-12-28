@@ -1,6 +1,5 @@
 //! The cooked meshes that the GPU has.
 
-use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -9,6 +8,7 @@ use plana_asset::mesh::Mesh;
 use plana_core::error::Result;
 use plana_core::math::Vec3;
 use plana_core::string_id::StringId;
+use rustc_hash::FxHashMap;
 
 use crate::geometry::{Geometry, LodRange, MeshPart, MorphPlace, Winding, reverse_triangles};
 use crate::materials::MaterialTable;
@@ -149,7 +149,7 @@ impl DrawnMesh {
 
 #[derive(Default)]
 pub struct MeshCache {
-    meshes: HashMap<StringId, CachedMesh>,
+    meshes: FxHashMap<StringId, CachedMesh>,
 }
 
 /// Where the parts of a mesh go and what their materials come from.
