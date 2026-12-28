@@ -51,6 +51,7 @@ from downloads_directory import downloads_directory  # noqa: E402
 from fetch_material_samples import MATERIALS, OUTDOOR_SKY  # noqa: E402
 from format_json import write_canonical  # noqa: E402
 from material_library import PINS, Scan  # noqa: E402
+from mesh_parts import mesh_parts  # noqa: E402
 
 DOWNLOADS = downloads_directory() / "city_alley"
 MODELS_DIRECTORY = LOCAL_CONTENT / "models"
@@ -181,10 +182,10 @@ def model_parts(asset):
     if asset == "city_alley_kit":
         identity = rotation_matrix(0, 0, 0)
         return {
-            name: (f"engine://models/{asset}/mesh_{index}", [0.0, 0.0, 0.0], identity, 1.0)
-            for index, name in enumerate(kit.PART_NAMES)
+            name: (f"engine://models/{asset}/mesh_{name}", [0.0, 0.0, 0.0], identity, 1.0) for name in kit.PART_NAMES
         }
     parts = {}
+    meshes = mesh_parts(gltf_path(asset))
     for node in json.loads(gltf_path(asset).read_text(encoding="utf-8"))["nodes"]:
         if "mesh" not in node:
             continue
@@ -196,7 +197,7 @@ def model_parts(asset):
             (2 * (qx * qy + qz * qw), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz - qx * qw)),
             (2 * (qx * qz - qy * qw), 2 * (qy * qz + qx * qw), 1 - 2 * (qx * qx + qy * qy)),
         )
-        key = f"engine://models/{asset}/mesh_{node['mesh']}"
+        key = f"engine://models/{asset}/{meshes[node['mesh']]}"
         parts[node["name"]] = (key, [-x, y, -z], matrix, node.get("scale", (1.0,))[0])
     return parts
 

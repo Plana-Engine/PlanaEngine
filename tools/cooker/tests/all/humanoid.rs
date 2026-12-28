@@ -208,7 +208,7 @@ fn the_mannequin_matches_the_standard_humanoid() {
     let (folder, assets) = cook_engine_model(MANNEQUIN);
     let avatar = assets.find_or_load_avatar(&format!("{MANNEQUIN}/avatar"));
     assert_standard_humanoid(&avatar.unwrap());
-    let mesh = folder.load::<Mesh>(&format!("{MANNEQUIN}/mesh_0"));
+    let mesh = folder.load::<Mesh>(&format!("{MANNEQUIN}/mesh_Mannequin"));
     assert_eq!(mesh.skin_vertices.len(), mesh.vertices.len());
     assert_eq!(mesh.material_paths.len(), 2);
     let (bottom_m, top_m) = (mesh.header.bounds_min[1], mesh.header.bounds_max[1]);

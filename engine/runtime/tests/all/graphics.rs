@@ -214,7 +214,7 @@ fn a_video_of_the_ui_is_drawn_with_the_picture_that_belongs_to_its_sound() {
 }
 
 #[test]
-fn a_changed_shader_draws_from_the_next_frame_on_and_a_mistake_in_it_is_told() {
+fn a_picture_shows_a_shader_as_it_was_saved_last_and_a_mistake_in_it_is_told() {
     let disk = Disk::new();
     let engine = disk.folder.path().join("bin");
     let shaders = engine.join("shaders");
@@ -244,15 +244,14 @@ fn a_changed_shader_draws_from_the_next_frame_on_and_a_mistake_in_it_is_told() {
         original.replace(result, "return float4(0.0, 1.0, 0.0, 1.0);"),
     )
     .unwrap();
-    play.frames(1);
+    // No frame in between, as in an engine that only answers requests.
     let green = play.draw_picture(true).unwrap();
     assert_eq!(color(&green, 0.5, 0.5), [0, 255, 0]);
     assert!(play.file_problems().is_empty());
 
     std::fs::write(&file, original + "this is no Slang;").unwrap();
-    play.frames(1);
-    assert_eq!(play.file_problems().len(), 1);
     let after = play.draw_picture(true).unwrap();
+    assert_eq!(play.file_problems().len(), 1);
     assert_eq!(color(&after, 0.5, 0.5), [0, 255, 0]);
 }
 

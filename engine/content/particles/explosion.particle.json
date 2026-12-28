@@ -2340,7 +2340,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "engine://models/explosion_debris/explosion_debris.gltf/mesh_0"
+        "Mesh": "engine://models/explosion_debris/explosion_debris.gltf/mesh_lump"
       },
       "Spawn": {
         "BurstCount": 30
@@ -2404,7 +2404,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "engine://models/explosion_debris/explosion_debris.gltf/mesh_1"
+        "Mesh": "engine://models/explosion_debris/explosion_debris.gltf/mesh_slab"
       },
       "Spawn": {
         "BurstCount": 18
@@ -2468,7 +2468,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "engine://models/explosion_debris/explosion_debris.gltf/mesh_2"
+        "Mesh": "engine://models/explosion_debris/explosion_debris.gltf/mesh_shard"
       },
       "Spawn": {
         "BurstCount": 30
@@ -2533,7 +2533,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "engine://models/explosion_debris/explosion_debris.gltf/mesh_0"
+        "Mesh": "engine://models/explosion_debris/explosion_debris.gltf/mesh_lump"
       },
       "Spawn": {
         "BurstCount": 26
@@ -2604,7 +2604,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "engine://models/explosion_debris/explosion_debris.gltf/mesh_1"
+        "Mesh": "engine://models/explosion_debris/explosion_debris.gltf/mesh_slab"
       },
       "Spawn": {
         "BurstCount": 22
@@ -2675,7 +2675,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "engine://models/explosion_debris/explosion_debris.gltf/mesh_2"
+        "Mesh": "engine://models/explosion_debris/explosion_debris.gltf/mesh_shard"
       },
       "Spawn": {
         "BurstCount": 14

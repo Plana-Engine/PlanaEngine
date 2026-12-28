@@ -55,7 +55,7 @@
           "Parent": "Cape"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/mage_cape/mage_cape.glb/mesh_1"
+          "MeshAssetPath": "game://models/mage_cape/mage_cape.glb/mesh_Trim"
         },
         "Transform": {
           "Position": [0, 0, 0],

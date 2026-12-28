@@ -17,7 +17,7 @@
           "Parent": "StageFlora"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/compass_floor/compass_floor.glb/mesh_0"
+          "MeshAssetPath": "game://models/compass_floor/compass_floor.glb/mesh_compass_floor"
         }
       }
     },
@@ -29,7 +29,7 @@
         },
         "Mesh": {
           "CastShadows": false,
-          "MeshAssetPath": "game://models/backdrop_flora/backdrop_flora.glb/mesh_0"
+          "MeshAssetPath": "game://models/backdrop_flora/backdrop_flora.glb/mesh_backdrop_flora"
         },
         "Transform": {
           "Position": [0, -3.3, -12.0]

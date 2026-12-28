@@ -17,7 +17,7 @@
           "Parent": "StageMora"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/compass_floor/compass_floor.glb/mesh_0"
+          "MeshAssetPath": "game://models/compass_floor/compass_floor.glb/mesh_compass_floor"
         }
       }
     },
@@ -29,7 +29,7 @@
         },
         "Mesh": {
           "CastShadows": false,
-          "MeshAssetPath": "game://models/backdrop_mora/backdrop_mora.glb/mesh_0"
+          "MeshAssetPath": "game://models/backdrop_mora/backdrop_mora.glb/mesh_backdrop_mora"
         },
         "Transform": {
           "Position": [0, -3.3, -12.0]

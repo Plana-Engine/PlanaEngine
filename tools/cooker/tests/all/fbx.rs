@@ -31,7 +31,7 @@ fn an_fbx_character_cooks_into_meters_and_y_up_with_its_clip_and_morph() {
     assert_near(place("Spine").y, 1.5, 1e-5);
     assert_near(place("Spine").z, 0.0, 1e-5);
 
-    let mesh = folder.load::<Mesh>("engine://models/walk/mesh_0");
+    let mesh = folder.load::<Mesh>("engine://models/walk/mesh_Body");
     assert_near(mesh.header.bounds_min[1], 1.0, 1e-5);
     assert_near(mesh.header.bounds_max[1], 2.0, 1e-5);
     assert_near(mesh.header.bounds_max[0], 0.1, 1e-5);

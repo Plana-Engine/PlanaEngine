@@ -3,6 +3,7 @@
 mod database;
 mod root;
 mod search;
+mod situation;
 mod state;
 mod trajectory;
 
@@ -12,11 +13,11 @@ pub use database::{
 };
 pub use root::MotionRoot;
 pub use search::{
-    Arrival, ArrivalRules, CostBreakdown, GaitQuery, Goal, SearchExclusion, SearchResult,
-    ShownPose, SourceRule,
+    Arrival, ArrivalRules, CostBreakdown, GaitQuery, Goal, SearchExclusion, SearchResult, ShownPose,
 };
+pub use situation::{MotionClip, Situation, SituationState};
 pub use state::{
-    ClipMoment, Commitment, GaitScale, MotionMatchingState, PreviousMotion, RootFollow,
+    ClipMoment, Commitment, GaitScale, LastSearch, MotionMatchingState, PreviousMotion, RootFollow,
     TrajectoryState, WorldGoal,
 };
 pub use trajectory::{RootHistory, Trajectory, TrajectoryPoints};

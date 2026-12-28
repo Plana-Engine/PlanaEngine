@@ -621,14 +621,15 @@ def build_asphalt_break(directory):
 
 
 def build_debris():
-    """Three chunks, engine://models/explosion_debris/explosion_debris.gltf/mesh_0..2: a lump, a slab and a shard."""
+    """Three chunks, engine://models/explosion_debris/explosion_debris.gltf/mesh_lump, mesh_slab and mesh_shard."""
     generator = np.random.default_rng(3)
     directory = ROOT / "engine/content" / "models" / "explosion_debris"
     directory.mkdir(parents=True, exist_ok=True)
     build_asphalt_break(directory)
     binary = b""
     views, accessors, meshes = [], [], []
-    for stretch in ((1.0, 0.75, 0.9), (1.0, 0.3, 0.8), (1.0, 0.35, 0.5)):
+    chunks = {"lump": (1.0, 0.75, 0.9), "slab": (1.0, 0.3, 0.8), "shard": (1.0, 0.35, 0.5)}
+    for name, stretch in chunks.items():
         triangles, normals = chunk_triangles(generator, np.array(stretch))
         positions = triangles.reshape(-1, 3)
         first = len(accessors)
@@ -643,12 +644,12 @@ def build_debris():
             binary += data
         accessors[first] |= {"min": positions.min(axis=0).tolist(), "max": positions.max(axis=0).tolist()}
         attributes = {"POSITION": first, "NORMAL": first + 1, "TEXCOORD_0": first + 2}
-        meshes.append({"primitives": [{"attributes": attributes, "material": 0}]})
+        meshes.append({"name": name, "primitives": [{"attributes": attributes, "material": 0}]})
     model = {
         "asset": {"version": "2.0"},
         "scene": 0,
         "scenes": [{"nodes": [0, 1, 2]}],
-        "nodes": [{"name": name, "mesh": index} for index, name in enumerate(("lump", "slab", "shard"))],
+        "nodes": [{"name": name, "mesh": index} for index, name in enumerate(chunks)],
         "meshes": meshes,
         "materials": [
             {

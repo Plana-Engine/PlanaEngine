@@ -1,12 +1,17 @@
+use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
 use plana_net::connections::ConnectionsConfig;
 use plana_net::udp::UdpTransport;
 use plana_net::{Connections, Transport};
 
+fn open_here(port: u16) -> plana_core::error::Result<UdpTransport> {
+    UdpTransport::open(Ipv4Addr::LOCALHOST, port)
+}
+
 #[test]
 fn an_address_is_an_ipv4_number_with_or_without_a_port() {
-    let transport = UdpTransport::open(0).unwrap();
+    let transport = open_here(0).unwrap();
     let read = |text: &str| {
         let address = UdpTransport::parse_address(text).ok()?;
         Some(transport.describe_address(&address))
@@ -35,7 +40,7 @@ fn an_address_is_an_ipv4_number_with_or_without_a_port() {
 
 #[test]
 fn two_machines_talk_over_real_udp() {
-    let host_transport = UdpTransport::open(0).unwrap();
+    let host_transport = open_here(0).unwrap();
     let address = format!("localhost:{}", host_transport.port());
     let mut host = Connections::new(
         Box::new(host_transport),
@@ -45,7 +50,7 @@ fn two_machines_talk_over_real_udp() {
         },
     );
     let mut client = Connections::new(
-        Box::new(UdpTransport::open(0).unwrap()),
+        Box::new(open_here(0).unwrap()),
         ConnectionsConfig::default(),
     );
     let id = client.connect(UdpTransport::parse_address(&address).unwrap());
@@ -75,19 +80,19 @@ fn two_machines_talk_over_real_udp() {
 
 #[test]
 fn a_udp_port_that_is_taken_is_an_error_that_names_it() {
-    let port = UdpTransport::open(0).unwrap().port();
-    let _first = UdpTransport::open(port).unwrap();
-    let second = UdpTransport::open(port).err().unwrap();
+    let port = open_here(0).unwrap().port();
+    let _first = open_here(port).unwrap();
+    let second = open_here(port).err().unwrap();
     assert!(second.message.contains(&port.to_string()));
 }
 
 /// Windows reports a packet to a closed port at the next read.
 #[test]
 fn packets_still_arrive_after_one_went_to_a_closed_port() {
-    let mut here = UdpTransport::open(0).unwrap();
-    let mut other = UdpTransport::open(0).unwrap();
+    let mut here = open_here(0).unwrap();
+    let mut other = open_here(0).unwrap();
     let local = |port| UdpTransport::parse_address(&format!("localhost:{port}")).unwrap();
-    let closed = local(UdpTransport::open(0).unwrap().port());
+    let closed = local(open_here(0).unwrap().port());
     for _ in 0..3 {
         here.send(&closed, b"anyone?");
     }

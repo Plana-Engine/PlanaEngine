@@ -6,6 +6,7 @@ import math
 
 import numpy as np
 from material_library_maps import evenly_spread, tileable_noise
+from mesh_parts import mesh_parts
 from PIL import Image
 
 SIZE = 512
@@ -111,7 +112,9 @@ def place_stains(level, houses, side, color, gltf_path, texture_key):
     """Adds the stains of every wall piece of `houses` and of the rain pipes on them to `level`. The houses' side of the
     alley is -1 at -X and 1 at +X."""
     meshes = Meshes(gltf_path(houses))
-    houses_key = f"engine://models/{houses}/mesh_"
+    parts = mesh_parts(gltf_path(houses))
+    mesh_of_key = {f"engine://models/{houses}/{part}": index for index, part in enumerate(parts)}
+    rain_pipe = f"engine://models/modular_metal_gutter/{mesh_parts(gltf_path('modular_metal_gutter'))[1]}"
     random_source = np.random.default_rng(3)
 
     def put(position, yaw, along, height, size, name, opacity):
@@ -143,7 +146,7 @@ def place_stains(level, houses, side, color, gltf_path, texture_key):
         components = entity["Components"]
         key = components.get("Mesh", {}).get("MeshAssetPath", "")
         position = components["Transform"].get("Position", (0.0, 0.0, 0.0))
-        if key == "engine://models/modular_metal_gutter/mesh_1" and position[0] * side > 0:
+        if key == rain_pipe and position[0] * side > 0:
             height = random_source.uniform(1.4, 2.4)
             name = LEAKS[random_source.integers(len(LEAKS))]
             # Behind the pipe, on the wall.
@@ -156,10 +159,10 @@ def place_stains(level, houses, side, color, gltf_path, texture_key):
                 name,
                 1.0,
             )
-        if not key.startswith(houses_key):
+        if key not in mesh_of_key:
             continue
         yaw = components["Transform"].get("Rotation", (0.0, 0.0, 0.0))[1]
-        vertices = meshes.positions(int(key.removeprefix(houses_key)))
+        vertices = meshes.positions(mesh_of_key[key])
         is_window = entity["Name"].startswith("window")
         if is_window:
             vertices = sill_of(vertices)

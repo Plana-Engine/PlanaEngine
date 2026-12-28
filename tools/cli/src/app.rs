@@ -90,7 +90,7 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         Err(error) => return fail(&error.message, BAD_OPTIONS),
     };
     let history = History::new(History::DEFAULT_CAPACITY);
-    let run_before = options.edit.wait_for_run_before();
+    let run_before = options.edit.wait_for_run_before(options.ends_by_itself());
     let is_cooked = cook_changed_content(&options.play, folder.as_ref());
     let program = EditedProgram {
         game: folder.zip(library),

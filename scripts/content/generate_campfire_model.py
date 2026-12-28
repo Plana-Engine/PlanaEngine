@@ -5,9 +5,9 @@
 
 Output: engine/content/models/campfire/ (glTF, origin on the ground in the middle of the ring) with three meshes, which
 engine/content/prefabs/campfire/campfire.prefab.json shows with the flames, the smoke and the light:
-  mesh_0 fire_pit  Poly Haven's scan, its stones blackened where they face the fire
-  mesh_1 wood      logs and sticks, bark at one end and burnt with glowing cracks at the other
-  mesh_2 coal      broken coals, glowing in the middle and gray at the rim, on a bed of ash
+  mesh_fire_pit  Poly Haven's scan, its stones blackened where they face the fire
+  mesh_wood      logs and sticks, bark at one end and burnt with glowing cracks at the other
+  mesh_coal      broken coals, glowing in the middle and gray at the rim, on a bed of ash
 
 Sources: https://polyhaven.com/a/stone_fire_pit and https://polyhaven.com/a/bark_brown_02 (CC0 1.0). The downloads are
 kept in downloads/campfire/ and checked against their sha256.

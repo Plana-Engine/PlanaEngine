@@ -16,7 +16,7 @@
           "WeightKg": 1.2
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/Lantern_01/Lantern_01.glb/mesh_0"
+          "MeshAssetPath": "game://models/Lantern_01/Lantern_01.glb/mesh_Lantern_01"
         },
         "ScanTarget": {
           "HeightM": 0.144,
