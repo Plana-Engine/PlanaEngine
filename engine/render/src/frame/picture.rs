@@ -270,7 +270,7 @@ impl Frame<'_> {
         )
     }
 
-    /// Outlines of what is selected, lines of the tools and the UI.
+    /// Outlines of what is selected and lines of the tools.
     fn record_overlays(&mut self, content: &FrameContent, shared: &SharedGroups) -> Result<()> {
         let (gpu, scene, view, encoder) = (self.gpu, self.scene, &self.view, &mut self.encoder);
         let display = self.targets.post_process.display();
@@ -286,8 +286,13 @@ impl Frame<'_> {
         let depth = &self.targets.surfaces.depth;
         let lines = &mut self.world.debug_lines;
         lines.record(gpu, encoder, &scene.debug_lines, view, depth, display);
-        let textures = &mut *self.ui_textures;
+        Ok(())
+    }
+
+    pub(super) fn record_ui(&mut self) -> Result<()> {
+        let display = self.targets.post_process.display();
+        let (encoder, textures) = (&mut self.encoder, &mut *self.ui_textures);
         self.ui_overlay
-            .record(gpu, encoder, &scene.ui, textures, display, None)
+            .record(self.gpu, encoder, &self.scene.ui, textures, display, None)
     }
 }

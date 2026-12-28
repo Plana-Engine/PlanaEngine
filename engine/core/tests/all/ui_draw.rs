@@ -255,3 +255,38 @@ fn an_appended_list_draws_after_and_points_at_its_copied_vertices() {
 fn a_color_packs_with_red_in_the_lowest_byte() {
     assert_eq!(pack_color(Vec4::new(1.0, 0.5, 0.0, 2.0)), 0xFF00_80FF);
 }
+
+#[test]
+fn only_an_opaque_plain_rect_over_the_whole_display_hides_the_scene() {
+    let hides = |change: fn(&mut UiRectDraw)| {
+        let mut list = UiDrawList::new(320, 240);
+        let mut page = UiRectDraw {
+            rect: rect(Vec2::ZERO, Vec2::new(320.0, 240.0)),
+            ..UiRectDraw::default()
+        };
+        change(&mut page);
+        list.add_rect(&UiRectDraw::default());
+        list.add_rect(&page);
+        list.hides_scene()
+    };
+    assert!(hides(|_| {}));
+    assert!(hides(|page| {
+        page.rect.border_width = 4.0;
+        page.rect.border_color = 0xFF00_0000;
+    }));
+    let not_hiding: [fn(&mut UiRectDraw); 9] = [
+        |page| page.fill_color = 0xFEFF_FFFF,
+        |page| page.texture = 3,
+        |page| page.rect.size.x = 319.0,
+        |page| page.rect.min.y = 0.5,
+        |page| page.rect.corner_radii.x = 4.0,
+        |page| page.rect.rotation = Radians(0.01),
+        |page| page.rect.radial_fraction = 0.9,
+        |page| page.rect.border_width = 4.0,
+        |page| page.rect.gradient_direction = Vec2::new(1.0, 0.0),
+    ];
+    for change in not_hiding {
+        assert!(!hides(change));
+    }
+    assert!(!UiDrawList::new(320, 240).hides_scene());
+}

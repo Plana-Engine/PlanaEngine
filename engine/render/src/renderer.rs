@@ -273,6 +273,8 @@ impl Renderer {
         self.waits_for_surface_code = drawn.waits_for_surface_code;
         if purpose != FramePurpose::Light {
             self.shows_tools = false;
+        }
+        if drawn.shows_scene {
             self.last_frame = Some(LastFrame {
                 view,
                 camera_cut_key: scene.camera_cut_key,

@@ -4,7 +4,8 @@ use plana_core::ui_draw::{UiDrawList, UiRect, UiRectDraw, UiScissor};
 use plana_render::SCENE_PICTURE;
 
 use crate::pictures::{
-    assert_looks_like, assert_no_complaints, engine_assets, open_renderer, pixel, sunlit_shapes,
+    assert_looks_like, assert_no_complaints, engine_assets, largest_difference, open_renderer,
+    pixel, sunlit_shapes,
 };
 
 const SIZE: (u32, u32) = (320, 180);
@@ -95,6 +96,38 @@ fn the_ui_of_the_game_lies_over_the_picture_only_while_it_is_there() {
     renderer.draw(&scene, &engine_assets(), SIZE).unwrap();
     let is_bare = renderer.read_picture().unwrap() == bare;
     assert!(is_bare, "the UI is still there");
+    assert_no_complaints();
+}
+
+#[test]
+fn the_scene_under_a_page_that_fills_the_display_is_not_drawn_and_goes_on_after_it() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let mut scene = sunlit_shapes();
+    renderer.settle(&scene, &engine_assets(), SIZE).unwrap();
+    renderer.draw(&scene, &engine_assets(), SIZE).unwrap();
+    let bare = renderer.read_picture().unwrap();
+    scene.ui = list_of([UiRectDraw {
+        rect: rect(0.0, 0.0, SIZE.0 as f32, SIZE.1 as f32),
+        fill_color: 0xFF00_C4FF,
+        ..UiRectDraw::default()
+    }]);
+    for _ in 0..4 {
+        renderer.draw(&scene, &engine_assets(), SIZE).unwrap();
+        renderer.end_frame(None).unwrap();
+    }
+    let page = renderer.read_picture().unwrap();
+    for (x, y) in [(0, 0), (160, 90), (319, 179)] {
+        assert_eq!(pixel(&page, x, y), [255, 196, 0, 255]);
+    }
+    let passes = &renderer.gpu_times().passes;
+    assert!(!passes.is_empty() && passes.iter().all(|pass| pass.pass != "surfaces"));
+
+    scene.ui.clear();
+    renderer.draw(&scene, &engine_assets(), SIZE).unwrap();
+    let after = renderer.read_picture().unwrap();
+    assert!(largest_difference(&after, &bare) <= 2);
     assert_no_complaints();
 }
 

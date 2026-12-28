@@ -92,6 +92,8 @@ pub struct Frame<'a> {
 pub struct DrawnFrame {
     pub commands: Option<wgpu::SubmissionIndex>,
     pub counts: FrameCounts,
+    /// The scene was drawn, so the next frame can go on from it.
+    pub shows_scene: bool,
     /// Some surface code draws nothing of its own yet.
     pub waits_for_surface_code: bool,
 }
@@ -114,19 +116,24 @@ fn surface_draws<'a>(
 
 impl Frame<'_> {
     pub fn draw(mut self, purpose: FramePurpose) -> Result<DrawnFrame> {
+        let shows_scene = purpose != FramePurpose::Light && !self.scene.ui.hides_scene();
         let content = self.gather()?;
         let mut shared = self.share(&content)?;
         self.lap("sky light");
-        // The shadow maps still hold the same scene while only the probes gather light, and rays do not read them.
-        if purpose != FramePurpose::Light || self.world.reflection_probes.is_capturing() {
+        // The shadow maps still hold the same scene while no picture of it is drawn, and rays do not read them.
+        if shows_scene || self.world.reflection_probes.is_capturing() {
             self.record_shadows(&content, &shared)?;
         }
         let built_ray_meshes = self.record_rays(&content, &mut shared)?;
         self.lap("rays");
         self.record_reflection_probes(&content, &shared)?;
         self.lap("reflection probes");
-        if purpose != FramePurpose::Light {
+        if shows_scene {
             self.record_picture(&content, &shared)?;
+        }
+        if purpose != FramePurpose::Light {
+            self.record_ui()?;
+            self.lap("ui");
         }
 
         self.timer.finish(self.gpu, &mut self.encoder);
@@ -149,6 +156,7 @@ impl Frame<'_> {
                 built_ray_meshes,
                 ..content.count()
             },
+            shows_scene,
             waits_for_surface_code: content.waits_for_surface_code,
         })
     }
