@@ -620,7 +620,14 @@ impl Parser<'_> {
                             Some(b',') => {
                                 self.at += 1;
                                 self.skip_blank()?;
+                                let key_begin = self.at;
                                 *key = self.key()?;
+                                if members.contains_key(key) {
+                                    return Err((
+                                        key_begin,
+                                        "the object already has a member with this key",
+                                    ));
+                                }
                                 break;
                             }
                             Some(b'}') => {

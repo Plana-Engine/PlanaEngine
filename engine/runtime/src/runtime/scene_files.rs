@@ -109,7 +109,7 @@ impl Runtime {
         if !is_prefab_file(path) {
             return Ok(text);
         }
-        let root = Json::parse(text.as_bytes())?;
+        let root = Json::parse(text.as_bytes()).context(format!("'{path}' is not valid JSON"))?;
         if !is_variant_file(&root) {
             return Ok(text);
         }
