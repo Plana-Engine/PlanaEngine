@@ -165,6 +165,29 @@ fn it_hears_the_player_run_behind_a_door_opens_it_and_gives_chase() {
     panic!("the chaser stands at {:?}", play.chaser_place());
 }
 
+/// Whether the chaser, with its back to the player, goes to search when the player opens the door of the store.
+fn hears_store_door(chaser_at: WorldPosition) -> bool {
+    let mut play = with_chaser();
+    play.aim((0.0, -2.9), "StoreDoor", WorldPosition::new(0.0, 1.1, -4.0));
+    let away = chaser_at.offset_from(on_floor(0.0, -2.9)).as_vec3();
+    let chaser = play.named("Chaser");
+    play.teleport(chaser, chaser_at, rotation_facing(away));
+    play.ticks(1);
+    assert_eq!(play.chaser_state(), ChaserState::Patrol);
+    play.tap_interact();
+    play.ticks(3);
+    play.chaser_state() == ChaserState::Search
+}
+
+#[test]
+fn it_hears_a_door_used_as_far_to_both_sides_but_not_through_a_wall() {
+    for x in [-3.5, 3.5] {
+        assert!(hears_store_door(on_floor(x, -3.0)), "{x}");
+        assert!(!hears_store_door(on_floor(x * 1.5, -3.0)), "{x}");
+    }
+    assert!(!hears_store_door(on_floor(1.5, -0.4)));
+}
+
 #[test]
 fn a_catch_loads_the_checkpoint_of_the_last_key() {
     let mut play = with_chaser();
@@ -321,13 +344,13 @@ fn a_key_taken_with_the_chaser_at_hand_does_not_load_into_the_same_catch() {
         };
         play.world.insert(key, place);
         let pickup = KeyPickup {
-            key: StringId::new("second_key"),
+            key: StringId::new("blue_key"),
             ..KeyPickup::default()
         };
         play.world.insert(key, pickup);
         let take = InteractionActionItem {
             action: StringId::new("take"),
-            prompt: "take".to_owned(),
+            prompt: "prompt.take_blue_key".to_owned(),
             ..InteractionActionItem::default()
         };
         let interactable = Interactable {
