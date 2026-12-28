@@ -462,7 +462,6 @@ struct GpuSceneGlobals {
     u32 LocalShadowCount = 0;
     f32 LocalShadowAtlasTexel = 0.0f;
 
-
     u32 ReflectionProbeCount = 0;
     u32 HasScreenReflection = 0;
     u32 HasToonHairDepth = 0;
