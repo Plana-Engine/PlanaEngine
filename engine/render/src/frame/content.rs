@@ -185,9 +185,6 @@ impl Frame<'_> {
             .deform
             .reserve(gpu, geometry, instances.deform.vertex_count)?;
         instances.place_deformed(moved);
-        world
-            .deform
-            .record(gpu, &mut self.encoder, geometry, scene, &instances.deform)?;
         let has_surface_code = world.surfaces.prepare(
             gpu,
             self.manager.files().as_ref(),
@@ -207,6 +204,14 @@ impl Frame<'_> {
         world
             .particles
             .prepare(gpu, &mut self.encoder, &source, self.assets, &mut instances)?;
+        // Once nothing can bring another mesh: the buffer with the vertices may have grown into a new one for it.
+        world.deform.record(
+            gpu,
+            &mut self.encoder,
+            &self.assets.geometry,
+            scene,
+            &instances.deform,
+        )?;
 
         let has_objects = !instances.data.is_empty();
         let has_reflections = ScreenReflections::is_wanted(scene)

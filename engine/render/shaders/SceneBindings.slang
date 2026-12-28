@@ -3,8 +3,6 @@ module SceneBindings;
 
 import PbrCommon;
 
-public static const uint TableTextureCount = 4096u;
-
 public struct TableBindings {
     public SamplerState LinearClamp;
     public SamplerState MaterialSampler;

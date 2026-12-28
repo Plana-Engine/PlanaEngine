@@ -195,7 +195,7 @@ impl GpuAssets {
             let heights = bytemuck::cast_slice(&banks.wet_heights);
             let format = wgpu::TextureFormat::R32Float;
             let texture = create_texture(gpu, "river banks", (width, height), format, &[heights]);
-            Some(self.textures.add(&texture))
+            self.textures.add(&texture)
         };
         self.banks_in_use.push((Arc::clone(banks), index));
         index

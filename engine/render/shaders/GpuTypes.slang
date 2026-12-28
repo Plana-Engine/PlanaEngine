@@ -170,6 +170,8 @@ static const u32 MaterialFlagDoubleSided = 2u;
 static const u32 MaterialFlagAlphaBlend = 4u;
 static const u32 MaterialFlagWorldGrid = 8u;
 
+static const u32 TableTextureCount = 4096u;
+
 static const u32 CheckerSquaresPerUv = 8u;
 
 static const u32 PassFlagSeeThrough = 1u;

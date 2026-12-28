@@ -1,7 +1,8 @@
 //! Scenes that need more room on the graphics card than any scene before.
 
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::format::{LodSlice, MeshHeader, StaticVertex, SubmeshRecord};
+use plana_asset::format::{LodSlice, MeshHeader, StaticVertex, SubmeshRecord, TextureSlot};
+use plana_asset::material::{Material, TexturePaths};
 use plana_asset::mesh::Mesh;
 use plana_core::math::{Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
@@ -12,7 +13,8 @@ use plana_render::settings::AntiAliasingMode;
 use plana_render::{Picture, Renderer};
 
 use crate::pictures::{
-    assert_no_complaints, engine_assets, mean_difference, object, open_renderer,
+    assert_no_complaints, engine_assets, logged_with, made_texture, mean_difference, mean_luma,
+    object, object_of, open_renderer,
 };
 
 const EYE: WorldPosition = WorldPosition::new(0.0, 2.0, 12.0);
@@ -67,7 +69,7 @@ fn the_last_of_thousands_of_objects_and_lines_is_drawn_like_the_only_one() {
 }
 
 /// 1 m wide, facing south, with this many vertices along each side.
-fn square(side: u32) -> Mesh {
+pub fn square(side: u32) -> Mesh {
     let step = 1.0 / (side - 1) as f32;
     let corners = (0..side).flat_map(|row| (0..side).map(move |column| [column, row]));
     let vertices: Vec<_> = corners
@@ -148,4 +150,51 @@ fn a_mesh_larger_than_all_room_for_meshes_arrives_whole_and_leaves_the_others_al
     assert!(mean_difference(&both, &small) < 0.0001);
     let large = draw_squares(&[(LARGE, IN_VIEW)]);
     assert!(mean_difference(&large, &small) < 0.002);
+}
+
+#[test]
+fn a_texture_that_finds_no_room_is_reported_once_and_comes_when_others_go() {
+    // More than the 4096 places of the table.
+    const MANY: u32 = 4200;
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let mut in_use = Vec::new();
+    let mut black_box = |number, position| {
+        let texture = format!("engine://test/many_textures/{number}.png");
+        let key = format!("engine://test/many_materials/{number}");
+        let pixels = vec![vec![0, 0, 0, 255]];
+        let mut textures = TexturePaths::default();
+        textures[TextureSlot::Albedo] = Some(texture.clone());
+        let material = Material {
+            textures,
+            ..Material::default()
+        };
+        in_use.push((
+            assets.add_made(&texture, made_texture(1, 1, pixels)),
+            assets.add_made(&key, material),
+        ));
+        let placement = Placement {
+            position,
+            ..Placement::default()
+        };
+        object_of(&key, BuiltinMesh::Box, placement)
+    };
+    let mut scene = empty_scene();
+    scene.objects = (1..MANY).map(|number| black_box(number, BEHIND)).collect();
+    scene.objects.push(black_box(MANY, IN_VIEW));
+    let luma_of_last = |picture: &Picture| mean_luma(picture, 150..170, 110..130);
+    let without_texture = luma_of_last(&draw(&mut renderer, &assets, &scene));
+    assert_eq!(logged_with("textures at a time").len(), 1);
+
+    scene.objects.drain(..MANY as usize - 1);
+    renderer.mark_assets_unused();
+    draw(&mut renderer, &assets, &scene);
+    assert!(renderer.free_unused_assets(&[]) > 0);
+    let with_texture = luma_of_last(&draw(&mut renderer, &assets, &scene));
+    assert!(
+        with_texture < without_texture * 0.5,
+        "{with_texture} of {without_texture}"
+    );
 }
