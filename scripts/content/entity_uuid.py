@@ -1,4 +1,4 @@
-"""core::Uuid::FromName in Python: the uuid of a scene, prefab or UI entity without "uuid" in its file."""
+"""Uuid::from_name of plana_core in Python: the uuid of a scene, prefab or UI entity without "uuid" in its file."""
 
 _MASK = (1 << 64) - 1
 
@@ -18,7 +18,7 @@ def _split_mix64(state: int) -> int:
 
 
 def uuid_from_name(name: str) -> str:
-    """The same text as core::Uuid::FromName(name).ToString()."""
+    """The same text as Uuid::from_name(name).to_string()."""
     data = name.encode("utf-8")
     secondary = 0xCBF29CE484222325 ^ len(data)
     for byte in data:

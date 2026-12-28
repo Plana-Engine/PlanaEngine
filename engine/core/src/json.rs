@@ -319,15 +319,23 @@ impl Json {
             || (self.is_array() && self.elements().iter().all(Json::is_scalar))
     }
 
-    fn write_scalar(&self, canonical: bool, out: &mut String) {
+    fn write_scalar(&self, out: &mut String) {
         match self {
             Json::Null | Json::Array(_) | Json::Object(_) => out.push_str("null"),
             Json::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
             Json::Integer(value) => _ = write!(out, "{value}"),
             Json::Unsigned(value) => _ = write!(out, "{value}"),
             Json::Number(value) if !value.is_finite() => out.push_str("null"),
-            Json::Number(value) => write_number(*value, canonical, out),
+            Json::Number(value) => write_number(*value, out),
             Json::String(text) => write_quoted(text, out),
+        }
+    }
+
+    /// Without the sign of a zero, which would only make files differ.
+    fn write_file_scalar(&self, out: &mut String) {
+        match self {
+            Json::Number(0.0) => out.push_str("0.0"),
+            _ => self.write_scalar(out),
         }
     }
 
@@ -355,13 +363,13 @@ impl Json {
                 }
                 out.push('}');
             }
-            _ => self.write_scalar(false, out),
+            _ => self.write_scalar(out),
         }
     }
 
     fn write_canonical(&self, indent: usize, out: &mut String) {
         if self.is_scalar() {
-            self.write_scalar(true, out);
+            self.write_file_scalar(out);
         } else if self.is_empty() {
             out.push_str(if self.is_object() { "{}" } else { "[]" });
         } else if self.is_array() && self.fits_on_one_line() {
@@ -370,7 +378,7 @@ impl Json {
                 if index > 0 {
                     out.push_str(", ");
                 }
-                element.write_scalar(true, out);
+                element.write_file_scalar(out);
             }
             out.push(']');
         } else if self.is_array() {
@@ -480,44 +488,19 @@ fn lead_rank(key: &str) -> usize {
 }
 
 /// Shortest text that reads back as the same number, always with a decimal point.
-fn write_number(value: f64, canonical: bool, out: &mut String) {
-    if value == 0.0 {
-        out.push_str(if !canonical && value.is_sign_negative() {
-            "-0.0"
-        } else {
-            "0.0"
-        });
-        return;
-    }
+fn write_number(value: f64, out: &mut String) {
     let magnitude = value.abs();
-    // The compact form is nlohmann::json's, which goes to exponents at other sizes and pads them to two digits.
-    let fixed = if canonical {
-        (1e-5..1e16).contains(&magnitude)
+    let text = if value == 0.0 || (1e-5..1e16).contains(&magnitude) {
+        format!("{value}")
     } else {
-        (1e-4..1e15).contains(&magnitude)
+        format!("{value:e}")
     };
-    if fixed {
-        let text = format!("{value}");
-        out.push_str(&text);
-        if !text.contains('.') {
-            out.push_str(".0");
-        }
-        return;
-    }
-    let text = format!("{value:e}");
-    let (digits, exponent) = text.split_once('e').unwrap_or((&text, "0"));
+    let (digits, exponent) = text.split_at(text.find('e').unwrap_or(text.len()));
     out.push_str(digits);
-    if canonical {
-        if !digits.contains('.') {
-            out.push_str(".0");
-        }
-        _ = write!(out, "e{exponent}");
-        return;
+    if !digits.contains('.') {
+        out.push_str(".0");
     }
-    let (sign, size) = exponent
-        .strip_prefix('-')
-        .map_or(('+', exponent), |size| ('-', size));
-    _ = write!(out, "e{sign}{size:0>2}");
+    out.push_str(exponent);
 }
 
 fn write_quoted(text: &str, out: &mut String) {

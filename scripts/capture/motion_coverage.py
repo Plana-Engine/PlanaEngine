@@ -13,11 +13,11 @@ CLOSE_PATH_M = 0.15
 CLOSE_FACING_RAD = np.radians(25.0)
 SWAY_WINDOW_SEC = 0.4
 STEP_SEC = 1.0 / 60.0
-MAX_SWING_RAD = 1.75  # core::GroundMaxSwingRad
+MAX_SWING_RAD = 1.75  # REVERSE_TURN_RAD in engine/core/src/ground_motion.rs
 
 
 def _step_velocity(velocity, desired, yaw, controller):
-    """core::StepGroundVelocity over STEP_SEC; velocity and desired are (left, forward)."""
+    """step_ground_velocity of plana_core over STEP_SEC; velocity and desired are (left, forward)."""
     full_speed_sec = controller["GroundFullSpeedSec"]
     acceleration = (
         np.linalg.norm(desired) / full_speed_sec if full_speed_sec > 0.0 else controller["GroundAccelerationMps2"]
@@ -43,7 +43,7 @@ def _step_velocity(velocity, desired, yaw, controller):
 
 
 def _turn_toward(yaw, goal, turn_rate):
-    """core::FacingTurnStepRad over STEP_SEC."""
+    """facing_turn_step_rad of plana_core over STEP_SEC."""
     step = turn_rate * STEP_SEC
     remaining = (goal - yaw + np.pi) % (2.0 * np.pi) - np.pi
     return yaw + float(np.clip(remaining * min(1.0, 3.0 * step / np.pi), -step, step))
