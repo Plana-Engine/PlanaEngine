@@ -1,0 +1,53 @@
+{
+  "SchemaVersion": 5,
+  "BasePrefab": "game://prefabs/sound_showcase/speakertiled.prefab.json",
+  "RequiredGameModule": "showcase",
+  "SceneName": "headphone_switch",
+  "Entities": [
+    {
+      "Name": "SpeakerTiled",
+      "RemovedComponents": ["Speaker"],
+      "Components": {
+        "GoalOnUse": {
+          "Goal": "compare_headphones"
+        },
+        "HeadphoneSwitch": {
+          "Cue": "game://audio/bell.soundcue.json"
+        },
+        "Interactable": {
+          "MaxDistanceM": 2.5,
+          "Actions": [
+            {
+              "Action": "press",
+              "Prompt": "prompt.headphones_on"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Cone",
+      "Components": {
+        "MaterialOverride": {
+          "TintColor": [0.12, 0.25, 0.75, 1.0]
+        }
+      }
+    },
+    {
+      "Name": "Cone_2",
+      "Components": {
+        "MaterialOverride": {
+          "TintColor": [0.12, 0.25, 0.75, 1.0]
+        }
+      }
+    },
+    {
+      "Name": "Cone_3",
+      "Components": {
+        "MaterialOverride": {
+          "TintColor": [0.12, 0.25, 0.75, 1.0]
+        }
+      }
+    }
+  ]
+}

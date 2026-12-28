@@ -17,6 +17,7 @@ const CAPACITY_FRAMES: u32 = 9600;
 struct TestDevice {
     queued: Rc<RefCell<VecDeque<Frame>>>,
     is_broken: Rc<RefCell<bool>>,
+    is_headphones: Rc<RefCell<bool>>,
 }
 
 impl TestDevice {
@@ -38,6 +39,9 @@ impl AudioDevice for TestDevice {
         }
         self.queued.borrow_mut().extend(frames);
         Ok(())
+    }
+    fn is_headphones(&self) -> bool {
+        *self.is_headphones.borrow()
     }
 }
 
@@ -192,4 +196,17 @@ fn the_ticks_follow_the_clock_of_the_device_for_minutes() {
         );
     }
     assert!(run_window(0.005, false).ran_out);
+}
+
+#[test]
+fn headphones_are_known_as_soon_as_the_sound_goes_to_them() {
+    let mut engine = AudioEngine::new(None);
+    assert!(!engine.plays_on_headphones());
+    let device = TestDevice::default();
+    engine
+        .start_output(Box::new(device.clone()), CAPACITY_FRAMES, 0)
+        .unwrap();
+    assert!(!engine.plays_on_headphones());
+    *device.is_headphones.borrow_mut() = true;
+    assert!(engine.plays_on_headphones());
 }

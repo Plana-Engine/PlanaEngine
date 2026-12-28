@@ -144,7 +144,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **다른 프로그램**: 시작한 프로그램은 엔진이 꺼지거나 크래시 나도 그 자식까지 함께 끝나고, 엔진보다 오래 살아야 하는 것만 `launch`로 띄웁니다.
 - **다운로드**: 인증서는 OS가 믿는 것을 쓰고, 끊긴 다운로드는 받은 곳부터 이어 받아 SHA-256으로 확인합니다.
 - **크래시 리포트**: 핸들러를 설치한 프로그램에서는 `panic`도 크래시라서 리포트를 남기고 끝납니다.
-  `platform`에서 `unsafe`는 OS와 SDL을 직접 부르는 `crash_calls.rs`, `process_tree.rs`, `sdl_calls.rs`에만 있습니다.
+  `platform`에서 `unsafe`는 OS와 SDL을 직접 부르는 `crash_calls.rs`, `headphones.rs`, `process_tree.rs`, `sdl_calls.rs`에만 있습니다.
 
 ### 3.2 `plana_rhi`, `plana_render`, `plana_render_extract`
 - **wgpu 위에 얇게**: GPU는 wgpu로만 쓰고, 셰이더는 Slang 하나입니다.
@@ -337,7 +337,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   믹서는 직접 만들었습니다: kira와 firewheel은 자기 그래프와 스레드로 돌아 틱 단위로 재현할 수 없습니다.
   `AudioEngine`은 장치를 모르고, 스피커(`plana_platform`의 `Speaker`, SDL3)는 `runtime`이 `AudioDevice`로 잇습니다.
   장치의 시계와 게임의 시계는 조금씩 어긋나므로 `Pacer`가 한 틱에 믹싱할 양을 조절합니다.
-  방향은 `panner` 한 곳에서 냅니다: 스피커면 좌우 음량, 플레이어가 헤드폰을 켜면(`SoundSettingsRequest`의 `headphones`) 머리 전달 함수(HRTF)입니다.
+  방향은 `panner` 한 곳에서 냅니다: 스피커면 좌우 음량, 헤드폰이면 머리 전달 함수(HRTF)입니다.
+  헤드폰인지는 OS가 알려 주는 출력 장치의 종류로 정하지만, OS가 헤드폰을 스피커라고 하는 일이 잦아서 플레이어가 고른 값(`SoundSettingsRequest`의 `headphones`)이 우선합니다.
   HRTF만 필요해서 Steam Audio 같은 라이브러리 대신 믹서 안에서 직접 필터를 겁니다: 반사나 경로 계산까지 필요해지면 다시 비교합니다.
   동시에 나는 소리는 큐의 `max_voices`와 전체 상한으로 막고, 넘치면 `priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
   스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨은 `AudioEngine` 한 곳에서 곱합니다.
