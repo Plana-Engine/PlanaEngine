@@ -17,8 +17,9 @@ struct FootLockParams {
     f32 ContactSpeedMps = 0.9f;
     f32 UnlockDistanceM = 0.16f;
     f32 ReleaseHalfLifeSec = 0.06f;
-    f32 SwingClearanceM = 0.06f;
+    f32 SwingClearanceM = 0.06f;  // Height of the ball joint, or of the ankle on a foot without toes.
     f32 SettleStepDistanceM = 0.12f;
+    f32 SettleLiftM = 0.06f;
 
     f32 LockedSpeedRatio = 1.5f;
     f32 ClipContactReachRatio = 2.5f;

@@ -1494,6 +1494,60 @@ TEST_CASE("A marked teleport is not motion, however short it is", "[anim][lean]"
     Jobs.Shutdown();
 }
 
+TEST_CASE("A character with thick soles swings its feet clear of the floor", "[anim][footlock]") {
+    using namespace plana;
+
+    core::JobPool Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = test::GetContentDirectory().string()});
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    constexpr std::string_view SkeletonPath = "engine://test_thick_soles/skeleton";
+    constexpr std::string_view AvatarPath = "engine://test_thick_soles/avatar";
+    constexpr f32 SoleM = 0.05f;
+    asset::SkeletonAssetData Skeleton = MakeLegSkeletonWithToes();
+    Skeleton.ContentHash = core::Uuid{9u, 9u};
+    Skeleton.Joints[0].BindTranslation.y += SoleM;
+    asset::HumanoidAvatarData Avatar;
+    Avatar.Bones[static_cast<usize>(asset::HumanoidBoneId::LeftToes)].JointIndex = 9;
+    Avatar.Bones[static_cast<usize>(asset::HumanoidBoneId::RightToes)].JointIndex = 10;
+    std::vector<core::Mat4> Standing;
+    anim::ComputeModelMatrices(Skeleton, BindPose(Skeleton), Standing);
+    Assets.RegisterMemorySkeleton(SkeletonPath, std::move(Skeleton));
+    Assets.RegisterMemoryAvatar(AvatarPath, std::move(Avatar));
+
+    anim::AnimationEngine Animation;
+    world::World World;
+    anim::AnimationEngine::RegisterComponents(World);
+    const world::EntityId Entity = World.Spawn("ThickSoles");
+    World.AddOrReplace<world::TransformComponent>(Entity);
+    World.AddOrReplace<world::MeshComponent>(Entity);
+    auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
+    Mesh.SkeletonAssetPath = core::SkeletonPath(core::PathText{SkeletonPath});
+    Mesh.AvatarAssetPath = core::AvatarPath(core::PathText{AvatarPath});
+    World.AddOrReplace<anim::AnimatorComponent>(Entity);
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity);
+
+    constexpr f32 DeltaSec = 1.0f / 60.0f;
+    constexpr f32 SpeedMps = 4.0f;
+    for (i32 Tick = 0; Tick < 30; ++Tick) {
+        auto Transform = *World.TryGet<world::TransformComponent>(Entity);
+        Transform.Position = core::WorldPosition64{0.0, 0.0, static_cast<f64>(-SpeedMps * DeltaSec) * Tick};
+        World.Set(Entity, Transform);
+        test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);
+    }
+    const auto Model = anim::FindModelSpaceMatrices(World, Entity);
+    REQUIRE(Model.size() == Standing.size());
+    for (const usize Toes : {9uz, 10uz}) {
+        CHECK(Model[Toes][3].y > Standing[Toes][3].y + 0.03f);
+    }
+
+    Assets.Shutdown();
+    Jobs.Shutdown();
+}
+
 TEST_CASE("Getting up from a ragdoll that lay still starts without a false velocity", "[anim][inertialization]") {
     using namespace plana;
 
