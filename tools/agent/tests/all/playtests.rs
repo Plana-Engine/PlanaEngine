@@ -7,6 +7,7 @@ use plana_core::json_object;
 use plana_core::math::WorldPosition;
 use plana_physics::character::CharacterController;
 use plana_platform::files::Files as _;
+use plana_platform::process::find_executable_on_path;
 use plana_world::components::Transform;
 use showcase::Showcase;
 use third_person_sample::ThirdPersonSample;
@@ -123,6 +124,11 @@ fn the_ai_level_is_played_to_its_end() {
 
 #[test]
 fn the_sequence_level_is_played_to_its_end() {
+    if find_executable_on_path("ffmpeg").is_none() {
+        println!("SKIP: ffmpeg, which cooks the video of the level, is not on PATH");
+        return;
+    }
+    plana_playtest::cook_files_of("showcase", &["videos/magic_film.mp4"]);
     assert_level_is_played_to_its_end("sequence");
 }
 
