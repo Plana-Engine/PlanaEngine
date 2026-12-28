@@ -1,0 +1,5 @@
+{
+  "SchemaVersion": 1,
+  "MaxDistanceM": 10.0,
+  "Sounds": ["game://audio/drawer_slide.wav"]
+}

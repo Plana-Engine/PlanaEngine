@@ -1,0 +1,20 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "flashlight",
+  "Entities": [
+    {
+      "Name": "Flashlight",
+      "Components": {
+        "Transform": {},
+        "SpotLight": {
+          "CastShadows": true,
+          "Color": [1, 0.95, 0.86],
+          "InnerConeDeg": 10,
+          "IntensityLm": 900,
+          "RangeM": 18
+        }
+      }
+    }
+  ]
+}

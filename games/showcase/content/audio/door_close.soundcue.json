@@ -1,0 +1,5 @@
+{
+  "SchemaVersion": 1,
+  "MaxDistanceM": 25.0,
+  "Sounds": ["game://audio/door_close.wav"]
+}

@@ -5,6 +5,7 @@ use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
 use plana_gameplay::ui::UiActionRequest;
 use plana_world::components::{Camera, PointLight};
+use plana_world::player_settings::{GraphicsQuality, GraphicsSettings};
 use showcase::ui_showcase::bag::shown::Bag;
 use showcase::ui_showcase::report::shown::Report;
 use showcase::ui_showcase::scan::Scan;
@@ -114,6 +115,32 @@ fn the_settings_form_stamps_a_saved_form_until_a_value_changes() {
     level.press("ui_showcase.reset_settings");
     let form = level.shown::<SettingsForm>();
     assert_eq!((&*form.music_text, &*form.player_name), ("60", "하루"));
+}
+
+#[test]
+fn a_chosen_graphics_quality_is_kept_for_the_next_run() {
+    let quality = |level: &Level| {
+        let engine = level.shown::<GraphicsSettings>().quality;
+        (engine, level.shown::<SettingsForm>().graphics_quality)
+    };
+    let mut level = Level::start("ui");
+    assert_eq!(quality(&level), (GraphicsQuality::High, 0));
+    for (row, expected) in [
+        (1, (GraphicsQuality::Medium, 1)),
+        (2, (GraphicsQuality::Low, 2)),
+        // No such row.
+        (7, (GraphicsQuality::Low, 2)),
+    ] {
+        level.send(UiActionRequest {
+            action: StringId::new("ui_showcase.set_quality"),
+            value: UiControlValue::Option(row),
+            ..UiActionRequest::default()
+        });
+        assert_eq!(quality(&level), expected);
+    }
+    let saves = level.saves.path().join("save");
+    let again = Level::with("ui", |config| config.files.save_folder = Some(saves));
+    assert_eq!(quality(&again), (GraphicsQuality::Low, 2));
 }
 
 #[test]

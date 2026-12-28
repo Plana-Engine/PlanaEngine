@@ -1,0 +1,23 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "exit_zone",
+  "Entities": [
+    {
+      "Name": "ExitZone",
+      "Components": {
+        "Sensor": {},
+        "Transform": {},
+        "Collider": {
+          "HalfExtentsM": [2.8, 1.5, 1.0],
+          "LocalOffsetM": [0, 1.5, 0],
+          "Surface": "Concrete"
+        },
+        "ExitZone": {
+          "Goal": "leave",
+          "Scene": "game://scenes/escape/outside.scene.json"
+        }
+      }
+    }
+  ]
+}

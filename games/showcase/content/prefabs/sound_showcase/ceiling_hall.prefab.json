@@ -1,0 +1,78 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "ceiling_hall",
+  "Entities": [
+    {
+      "Name": "Ceiling",
+      "Components": {
+        "Transform": {},
+        "Collider": {
+          "HalfExtentsM": [4.1, 0.1, 5.1],
+          "LocalOffsetM": [0, 0.1, 0],
+          "Surface": "Concrete"
+        }
+      }
+    },
+    {
+      "Name": "Slab",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Ceiling"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.8, 0.78, 0.74, 1.0],
+          "UvScale": [3.28, 4.08]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.0, 0.1, 0.0],
+          "Scale": [8.2, 0.2, 10.2]
+        }
+      }
+    },
+    {
+      "Name": "Beam",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Ceiling"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [10.2, 0.18]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [-1.3667, -0.09, 0.0],
+          "Scale": [0.18, 0.18, 10.2]
+        }
+      }
+    },
+    {
+      "Name": "Beam_2",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Ceiling"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.42, 0.27, 0.17, 1.0],
+          "UvScale": [10.2, 0.18]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [1.3667, -0.09, 0.0],
+          "Scale": [0.18, 0.18, 10.2]
+        }
+      }
+    }
+  ]
+}

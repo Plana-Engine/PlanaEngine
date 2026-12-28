@@ -1,0 +1,422 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "sequence",
+  "Entities": [
+    {
+      "Name": "Level",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/level.prefab.json"
+        },
+        "Transform": {
+          "Position": [0.0, 2.5, -0.5]
+        }
+      }
+    },
+    {
+      "Name": "Night",
+      "Components": {
+        "Transform": {},
+        "Prefab": {
+          "Path": "game://prefabs/play/night.prefab.json"
+        }
+      }
+    },
+    {
+      "Name": "PlayerCamera",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/player_camera.prefab.json"
+        },
+        "Transform": {
+          "Position": [0.0, 1.6, 4.0]
+        }
+      }
+    },
+    {
+      "Name": "PlayerStart",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/player_start.prefab.json"
+        },
+        "Transform": {
+          "Position": [0.0, 0.0, 4.0]
+        }
+      }
+    },
+    {
+      "Name": "Floor",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/floor.prefab.json"
+        },
+        "Transform": {
+          "Position": [0.0, 0.0, -0.5]
+        }
+      }
+    },
+    {
+      "Name": "Ceiling",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/ceiling.prefab.json"
+        },
+        "Transform": {
+          "Position": [0.0, 5.0, -0.5]
+        }
+      }
+    },
+    {
+      "Name": "Wall",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [-4.0, 0.0, -6.0]
+        }
+      }
+    },
+    {
+      "Name": "Wall2",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [0.0, 0.0, -6.0]
+        }
+      }
+    },
+    {
+      "Name": "Wall3",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [4.0, 0.0, -6.0]
+        }
+      }
+    },
+    {
+      "Name": "Wall4",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [-6.0, 0.0, -4.0],
+          "Rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "Name": "Wall5",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [-6.0, 0.0, 0.0],
+          "Rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "Name": "Wall6",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_2m.prefab.json"
+        },
+        "Transform": {
+          "Position": [-6.0, 0.0, 3.0],
+          "Rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "Name": "Wall7",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "Position": [-6.0, 0.0, 4.5],
+          "Rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "Name": "Wall8",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [6.0, 0.0, -4.0],
+          "Rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "Name": "Wall9",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [6.0, 0.0, 0.0],
+          "Rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "Name": "Wall10",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_2m.prefab.json"
+        },
+        "Transform": {
+          "Position": [6.0, 0.0, 3.0],
+          "Rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "Name": "Wall11",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "Position": [6.0, 0.0, 4.5],
+          "Rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "Name": "Wall12",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [-4.0, 0.0, 5.0]
+        }
+      }
+    },
+    {
+      "Name": "Wall13",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [0.0, 0.0, 5.0]
+        }
+      }
+    },
+    {
+      "Name": "Wall14",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [4.0, 0.0, 5.0]
+        }
+      }
+    },
+    {
+      "Name": "Stage",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/stage.prefab.json"
+        },
+        "Transform": {
+          "Position": [-2.6, 0.0, -4.2]
+        }
+      }
+    },
+    {
+      "Name": "Curtains",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/curtains.prefab.json"
+        },
+        "Transform": {
+          "Position": [-2.6, 0.0, -4.2]
+        }
+      }
+    },
+    {
+      "Name": "StageLight",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/stage_light.prefab.json"
+        },
+        "Transform": {
+          "Position": [-2.6, 4.15, -3.2],
+          "Rotation": [13.0, 0.0, 0.0]
+        }
+      }
+    },
+    {
+      "Name": "Mannequin",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/mannequin.prefab.json"
+        },
+        "Transform": {
+          "Position": [-2.6, 0.45, -4.1],
+          "Rotation": [0.0, 180.0, 0.0]
+        }
+      }
+    },
+    {
+      "Name": "CutsceneCamera",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/cutscene_camera.prefab.json"
+        },
+        "Transform": {
+          "Position": [-2.6, 2.0, 0.0]
+        }
+      }
+    },
+    {
+      "Name": "WakeUp",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/wake_up.prefab.json"
+        },
+        "SequencePlayer": {
+          "Bindings": {
+            "Actor": "Mannequin",
+            "Camera": "CutsceneCamera"
+          }
+        },
+        "Transform": {
+          "Position": [-2.6, 0.45, -4.1],
+          "Rotation": [0.0, 180.0, 0.0]
+        }
+      }
+    },
+    {
+      "Name": "CutsceneButton",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/cutscene_button.prefab.json"
+        },
+        "SequenceButton": {
+          "Player": "WakeUp"
+        },
+        "Transform": {
+          "Position": [-1.2, 0.0, -1.4]
+        }
+      }
+    },
+    {
+      "Name": "VideoButton",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/video_button.prefab.json"
+        },
+        "Transform": {
+          "Position": [3.2, 0.0, -3.4]
+        }
+      }
+    },
+    {
+      "Name": "Screen",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/screen.prefab.json"
+        },
+        "Transform": {
+          "Position": [3.4, 0.0, -5.8]
+        }
+      }
+    },
+    {
+      "Name": "Bench0",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/bench.prefab.json"
+        },
+        "Transform": {
+          "Position": [-3.2, 0.0, 0.6]
+        }
+      }
+    },
+    {
+      "Name": "Bench1",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/bench.prefab.json"
+        },
+        "Transform": {
+          "Position": [3.2, 0.0, 0.6]
+        }
+      }
+    },
+    {
+      "Name": "Bench2",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/bench.prefab.json"
+        },
+        "Transform": {
+          "Position": [-3.2, 0.0, 2.2]
+        }
+      }
+    },
+    {
+      "Name": "Bench3",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sequence_showcase/bench.prefab.json"
+        },
+        "Transform": {
+          "Position": [3.2, 0.0, 2.2]
+        }
+      }
+    },
+    {
+      "Name": "LampWest",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/house_lamp.prefab.json"
+        },
+        "Transform": {
+          "Position": [-3.6, 5.0, 1.4]
+        }
+      }
+    },
+    {
+      "Name": "LampEast",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/house_lamp.prefab.json"
+        },
+        "Transform": {
+          "Position": [3.6, 5.0, 1.4]
+        }
+      }
+    },
+    {
+      "Name": "Reverb",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/reverb_room.prefab.json"
+        },
+        "Transform": {
+          "Position": [0.0, 2.5, -0.5],
+          "Scale": [12.0, 5.0, 11.0]
+        }
+      }
+    }
+  ]
+}

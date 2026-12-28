@@ -1,0 +1,24 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "mannequin",
+  "Entities": [
+    {
+      "Name": "Mannequin",
+      "Components": {
+        "Animator": {},
+        "Transform": {},
+        "AnimationGraphPlayer": {
+          "Graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
+        },
+        "SkinnedMesh": {
+          "AvatarAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "SkeletonAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+        }
+      }
+    }
+  ]
+}
