@@ -1,3 +1,4 @@
+use fontique::{Collection, CollectionOptions, Script};
 use plana_core::ui_draw::{UiQuad, UiShape, UiVertex};
 use plana_ui::components::{TextRuntime, UiCaretStop};
 use plana_ui::style::UiStyles;
@@ -377,4 +378,30 @@ fn a_glyph_holds_the_distance_to_its_edge() {
             );
         }
     }
+}
+
+#[test]
+fn letters_that_no_font_of_ours_has_come_from_the_fonts_of_the_computer() {
+    let mut computer = Collection::new(CollectionOptions::default());
+    let han = Script::from_bytes(*b"Hani");
+    if computer.fallback_families(han).next().is_none() {
+        println!("SKIP: this computer has no font with Chinese characters");
+        return;
+    }
+    // The last one is a letter that no font has.
+    let mut texts = Texts::new(r#"{"label": "한韓漢\n\uE5A7"}"#);
+    let label = texts.add("label");
+    let shown = texts.shown(label);
+    let [_, first, second, missing] = shown.glyphs[..] else {
+        panic!("{} letters", shown.glyphs.len());
+    };
+    let places = [first.uv_min, second.uv_min, missing.uv_min];
+    assert!(places[0] != places[1] && !places[..2].contains(&places[2]));
+}
+
+#[test]
+fn a_tab_shows_nothing() {
+    let mut texts = Texts::new(r#"{"label": "가\t나"}"#);
+    let label = texts.add("label");
+    assert_eq!(texts.shown(label).glyphs.len(), 2);
 }

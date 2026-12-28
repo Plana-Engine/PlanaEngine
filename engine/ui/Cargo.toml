@@ -6,6 +6,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# With "fontconfig-dlopen" the engine also starts on a Linux without fontconfig.
+fontique = { version = "0.14", default-features = false, features = ["fontconfig-dlopen", "system"] }
 log.workspace = true
 parley = { version = "0.14", default-features = false, features = ["std"] }
 plana_core.workspace = true
