@@ -1,82 +1,82 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "piece_50",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "piece_50",
+  "entities": [
     {
-      "Name": "Piece50",
-      "Components": {
+      "name": "Piece50",
+      "components": {
         "Transform": {},
         "BreakAway": {
-          "DelaySec": 5.71,
-          "Dust": "game://prefabs/magic_showcase/piece_dust.prefab.json",
-          "Trail": "game://particles/magic_showcase/piece_trail.particle.json"
+          "delay_sec": 5.71,
+          "dust": "game://prefabs/magic_showcase/piece_dust.prefab.json",
+          "trail": "game://particles/magic_showcase/piece_trail.particle.json"
         },
         "Collider": {
-          "Enabled": false,
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_piece_50",
-          "OverrideFriction": 0.75,
-          "OverrideRestitution": 0.08,
-          "Shape": "ConvexHull"
+          "enabled": false,
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_piece_50",
+          "override_friction": 0.75,
+          "override_restitution": 0.08,
+          "shape": "ConvexHull"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_piece_50"
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_piece_50"
         },
         "ParticleEffect": {
-          "EffectPath": "",
-          "Playback": "Continuous"
+          "effect_path": "",
+          "playback": "Continuous"
         },
         "RigidBody": {
-          "Enabled": false,
-          "InitialAngularVelocityRadPerSec": [4.52, -3.19, 6.5],
-          "InitialLinearVelocityMps": [-8.11, -3.71, -11.01],
-          "MassKg": 121.2
+          "enabled": false,
+          "initial_angular_velocity_rad_per_sec": [4.52, -3.19, 6.5],
+          "initial_linear_velocity_mps": [-8.11, -3.71, -11.01],
+          "mass_kg": 121.2
         }
       }
     },
     {
-      "Name": "Glow_seams_50",
-      "Components": {
+      "name": "Glow_seams_50",
+      "components": {
         "ChildOf": {
-          "Parent": "Piece50"
+          "parent": "Piece50"
         },
         "Grow": {
-          "DelaySec": 5.565,
-          "GrowSec": 0.02,
-          "HoldSec": 0.22,
-          "Scale": [1, 1, 1],
-          "ShrinkSec": 0.04
+          "delay_sec": 5.565,
+          "grow_sec": 0.02,
+          "hold_sec": 0.22,
+          "scale": [1, 1, 1],
+          "shrink_sec": 0.04
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_seam_50"
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_seam_50"
         },
         "Transform": {
-          "Position": [0, 0, 0],
-          "Rotation": [0, 0, 0],
-          "Scale": [0.001, 0.001, 0.001]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [0.001, 0.001, 0.001]
         }
       }
     },
     {
-      "Name": "Glow_hot_50",
-      "Components": {
+      "name": "Glow_hot_50",
+      "components": {
         "ChildOf": {
-          "Parent": "Piece50"
+          "parent": "Piece50"
         },
         "Grow": {
-          "DelaySec": 5.707,
-          "GrowSec": 0.02,
-          "HoldSec": 0.38,
-          "Scale": [1, 1, 1],
-          "ShrinkSec": 0.5
+          "delay_sec": 5.707,
+          "grow_sec": 0.02,
+          "hold_sec": 0.38,
+          "scale": [1, 1, 1],
+          "shrink_sec": 0.5
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_hot_50"
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_hot_50"
         },
         "Transform": {
-          "Position": [0, 0, 0],
-          "Rotation": [0, 0, 0],
-          "Scale": [0.001, 0.001, 0.001]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [0.001, 0.001, 0.001]
         }
       }
     }

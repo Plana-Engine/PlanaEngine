@@ -30,46 +30,49 @@ fn a_behavior_file_is_read() {
 fn a_behavior_file_that_cannot_run_is_refused_with_the_reason() {
     for (rest, reason) in [
         (
-            r#""SchemaVersion": 2, "InitialState": "a""#,
-            "SchemaVersion",
+            r#""schema_version": 2, "initial_state": "a""#,
+            "schema_version",
         ),
-        (r#""SchemaVersion": 1, "InitialState": """#, "InitialState"),
         (
-            r#""SchemaVersion": 1, "InitialState": "a", "States": []"#,
-            "States",
+            r#""schema_version": 1, "initial_state": """#,
+            "initial_state",
+        ),
+        (
+            r#""schema_version": 1, "initial_state": "a", "states": []"#,
+            "states",
         ),
     ] {
         let error = parse(&format!("{{{rest}}}")).unwrap_err().message;
         assert!(error.contains(reason), "{error}");
     }
-    let way = r#"{"From": "a", "To": "b", "When": "Arrived"}"#;
+    let way = r#"{"from": "a", "to": "b", "when": "Arrived"}"#;
     for (transitions, reason) in [
-        (r#"{"From": "a", "To": "b", "When": "Sees"}"#, "Sees"),
-        (r#"{"From": "a", "When": "Arrived"}"#, "To"),
+        (r#"{"from": "a", "to": "b", "when": "Sees"}"#, "Sees"),
+        (r#"{"from": "a", "when": "Arrived"}"#, "to"),
         (
-            r#"{"From": "a", "To": "", "When": "Arrived"}"#,
+            r#"{"from": "a", "to": "", "when": "Arrived"}"#,
             "From and To",
         ),
         (
-            r#"{"From": "a", "To": "b", "When": "TimeInState", "AfterSec": -1}"#,
-            "AfterSec",
+            r#"{"from": "a", "to": "b", "when": "TimeInState", "after_sec": -1}"#,
+            "after_sec",
         ),
         (
-            r#"{"From": "a", "To": "b", "When": "Arrived", "AfterSec": 2}"#,
-            "AfterSec",
+            r#"{"from": "a", "to": "b", "when": "Arrived", "after_sec": 2}"#,
+            "after_sec",
         ),
-        (r#"{"From": "a", "To": "b", "When": "Event"}"#, "Event"),
+        (r#"{"from": "a", "to": "b", "when": "Event"}"#, "event"),
         (
-            r#"{"From": "a", "To": "b", "When": "Arrived", "Event": "x"}"#,
-            "Event",
+            r#"{"from": "a", "to": "b", "when": "Arrived", "event": "x"}"#,
+            "event",
         ),
         (
-            &format!(r#"{way}, {{"From": "old", "To": "a", "When": "Arrived"}}"#),
+            &format!(r#"{way}, {{"from": "old", "to": "a", "when": "Arrived"}}"#),
             "no transition leads to state 'old'",
         ),
     ] {
         let file = format!(
-            r#"{{"SchemaVersion": 1, "InitialState": "a", "Transitions": [{transitions}]}}"#
+            r#"{{"schema_version": 1, "initial_state": "a", "transitions": [{transitions}]}}"#
         );
         let error = parse(&file).unwrap_err().message;
         assert!(error.contains(reason), "{error}");

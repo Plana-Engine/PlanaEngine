@@ -1,28 +1,28 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "toon_2a7",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "toon_2a7",
+  "entities": [
     {
-      "Name": "2A7",
-      "Components": {
+      "name": "2A7",
+      "components": {
         "Animator": {},
         "Transform": {},
         "AnimationGraphPlayer": {
-          "Graph": "game://animation_graphs/toon_2a7.animgraph.json"
+          "graph": "game://animation_graphs/toon_2a7.animgraph.json"
         },
         "Expression": {
-          "RelaxedWeight": 0.55
+          "relaxed_weight": 0.55
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/toon_2a7/toon_2a7.vrm"
+          "mesh_asset_path": "game://models/toon_2a7/toon_2a7.vrm"
         },
         "SkinnedMesh": {
-          "AvatarAssetPath": "game://models/toon_2a7/toon_2a7.vrm/avatar",
-          "SkeletonAssetPath": "game://models/toon_2a7/toon_2a7.vrm/skeleton"
+          "avatar_asset_path": "game://models/toon_2a7/toon_2a7.vrm/avatar",
+          "skeleton_asset_path": "game://models/toon_2a7/toon_2a7.vrm/skeleton"
         },
         "SpringBone": {
-          "WindScale": 0.8
+          "wind_scale": 0.8
         }
       }
     }

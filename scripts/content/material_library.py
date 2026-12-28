@@ -10,7 +10,7 @@ sha256 and kept in downloads/material_library/. The `material` level of games/sh
 
 engine/content/shaders/LayeredSurface.slang makes the variants; engine/content/shaders/CeramicTile.slang needs no scan
 at all. The scans come from Poly Haven, which publishes under CC0 1.0. `tile_m` is the size of one repeat in meters: a
-surface W meters wide takes a MaterialOverride UvScale of W / tile_m.
+surface W meters wide takes a MaterialOverride uv_scale of W / tile_m.
 """
 
 import argparse
@@ -199,24 +199,24 @@ def write_maps_glb(path, images):
 def material_of(base, variant, library_key):
     kind = base.kind if variant.kind is None else variant.kind
     material = {
-        "SchemaVersion": 1,
-        "BaseColor": [*variant.color, 1.0],
-        "Roughness": 0.42 if kind == PAINTED else 1.0,
-        "CustomParams": [variant.wet, variant.dirt, variant.wear, float(kind)],
+        "schema_version": 1,
+        "base_color": [*variant.color, 1.0],
+        "roughness": 0.42 if kind == PAINTED else 1.0,
+        "custom_params": [variant.wet, variant.dirt, variant.wear, float(kind)],
     }
     if base.scan is None:
         return material | {
-            "CustomShader": "engine://shaders/CeramicTile.slang",
-            "CustomParams": [variant.wet, variant.dirt, variant.wear, 0.0],
+            "custom_shader": "engine://shaders/CeramicTile.slang",
+            "custom_params": [variant.wet, variant.dirt, variant.wear, 0.0],
         }
     maps = f"{library_key}/{base.name}/maps.glb"
     return material | {
-        "CustomShader": "engine://shaders/LayeredSurface.slang",
-        "Metallic": 1.0,
-        "AlbedoTexture": f"{maps}/tex_0_albedo",
-        "NormalTexture": f"{maps}/tex_1_normal",
-        "OrmTexture": f"{maps}/orm_mat_0",
-        "CustomTexture": f"{library_key}/layer_noise.png",
+        "custom_shader": "engine://shaders/LayeredSurface.slang",
+        "metallic": 1.0,
+        "albedo_texture": f"{maps}/tex_0_albedo",
+        "normal_texture": f"{maps}/tex_1_normal",
+        "orm_texture": f"{maps}/orm_mat_0",
+        "custom_texture": f"{library_key}/layer_noise.png",
     }
 
 
@@ -273,7 +273,7 @@ def main():
     for base, variants in chosen:
         for variant in variants:
             key = f"game://{GAME_LIBRARY}/{base.name}/{variant.name}.material.json"
-            print(f"{key}  (UvScale = meters / {base.tile_m})")
+            print(f"{key}  (uv_scale = meters / {base.tile_m})")
 
 
 if __name__ == "__main__":

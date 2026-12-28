@@ -1,138 +1,138 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "campfire",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "campfire",
+  "entities": [
     {
-      "Name": "Campfire",
-      "Components": {
+      "name": "Campfire",
+      "components": {
         "Transform": {}
       }
     },
     {
-      "Name": "FirePit",
-      "Components": {
+      "name": "FirePit",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Campfire"
+          "parent": "Campfire"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "engine://models/campfire/campfire.gltf/mat_0"
+          "material_asset_path": "engine://models/campfire/campfire.gltf/mat_0"
         },
         "Mesh": {
-          "CastShadows": true,
-          "MeshAssetPath": "engine://models/campfire/campfire.gltf/mesh_fire_pit"
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://models/campfire/campfire.gltf/mesh_fire_pit"
         }
       }
     },
     {
-      "Name": "Wood",
-      "Components": {
+      "name": "Wood",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Campfire"
+          "parent": "Campfire"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "engine://models/campfire/campfire.gltf/mat_1"
+          "material_asset_path": "engine://models/campfire/campfire.gltf/mat_1"
         },
         "Mesh": {
-          "CastShadows": true,
-          "MeshAssetPath": "engine://models/campfire/campfire.gltf/mesh_wood"
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://models/campfire/campfire.gltf/mesh_wood"
         }
       }
     },
     {
-      "Name": "Coals",
-      "Components": {
+      "name": "Coals",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Campfire"
+          "parent": "Campfire"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "engine://models/campfire/campfire.gltf/mat_2"
+          "material_asset_path": "engine://models/campfire/campfire.gltf/mat_2"
         },
         "Mesh": {
-          "CastShadows": false,
-          "MeshAssetPath": "engine://models/campfire/campfire.gltf/mesh_coal"
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://models/campfire/campfire.gltf/mesh_coal"
         }
       }
     },
     {
-      "Name": "Flames",
-      "Components": {
+      "name": "Flames",
+      "components": {
         "ChildOf": {
-          "Parent": "Campfire"
+          "parent": "Campfire"
         },
         "ParticleEffect": {
-          "EffectPath": "engine://particles/campfire.particle.json"
+          "effect_path": "engine://particles/campfire.particle.json"
         },
         "Transform": {
-          "Position": [0, 0.06, 0],
-          "Rotation": [90, 0, 0]
+          "position": [0, 0.06, 0],
+          "rotation": [90, 0, 0]
         }
       }
     },
     {
-      "Name": "FireLightLow",
-      "Components": {
+      "name": "FireLightLow",
+      "components": {
         "ChildOf": {
-          "Parent": "Campfire"
+          "parent": "Campfire"
         },
         "LightFlicker": {
-          "BrightnessSwingRatio": 0.28,
-          "SpeedHz": 3.5,
-          "SwayM": 0.05
+          "brightness_swing_ratio": 0.28,
+          "speed_hz": 3.5,
+          "sway_m": 0.05
         },
         "PointLight": {
-          "CastShadows": true,
-          "Color": [1, 0.42, 0.13],
-          "IntensityLm": 850.0,
-          "RangeM": 14.0
+          "cast_shadows": true,
+          "color": [1, 0.42, 0.13],
+          "intensity_lm": 850.0,
+          "range_m": 14.0
         },
         "Transform": {
-          "Position": [-0.06, 0.58, 0.05]
+          "position": [-0.06, 0.58, 0.05]
         }
       }
     },
     {
-      "Name": "FireLightHigh",
-      "Components": {
+      "name": "FireLightHigh",
+      "components": {
         "ChildOf": {
-          "Parent": "Campfire"
+          "parent": "Campfire"
         },
         "LightFlicker": {
-          "BrightnessSwingRatio": 0.28,
-          "SpeedHz": 2.9,
-          "SwayM": 0.05
+          "brightness_swing_ratio": 0.28,
+          "speed_hz": 2.9,
+          "sway_m": 0.05
         },
         "PointLight": {
-          "CastShadows": true,
-          "Color": [1, 0.42, 0.13],
-          "IntensityLm": 1100.0,
-          "RangeM": 14.0
+          "cast_shadows": true,
+          "color": [1, 0.42, 0.13],
+          "intensity_lm": 1100.0,
+          "range_m": 14.0
         },
         "Transform": {
-          "Position": [0.02, 0.84, -0.02]
+          "position": [0.02, 0.84, -0.02]
         }
       }
     },
     {
-      "Name": "CoalLight",
-      "Components": {
+      "name": "CoalLight",
+      "components": {
         "ChildOf": {
-          "Parent": "Campfire"
+          "parent": "Campfire"
         },
         "LightFlicker": {
-          "BrightnessSwingRatio": 0.15,
-          "SpeedHz": 0.8
+          "brightness_swing_ratio": 0.15,
+          "speed_hz": 0.8
         },
         "PointLight": {
-          "CastShadows": false,
-          "Color": [1, 0.24, 0.05],
-          "IntensityLm": 60.0,
-          "RangeM": 1.2
+          "cast_shadows": false,
+          "color": [1, 0.24, 0.05],
+          "intensity_lm": 60.0,
+          "range_m": 1.2
         },
         "Transform": {
-          "Position": [0, 0.13, 0]
+          "position": [0, 0.13, 0]
         }
       }
     }

@@ -1,54 +1,54 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "dripping_pipe",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "dripping_pipe",
+  "entities": [
     {
-      "Name": "Pipe",
-      "Components": {
+      "name": "Pipe",
+      "components": {
         "Transform": {},
         "AmbientSound": {
-          "Cue": "game://audio/drip.soundcue.json",
-          "Looping": false,
-          "MaxIntervalSec": 3.0,
-          "MinIntervalSec": 1.0
+          "cue": "game://audio/drip.soundcue.json",
+          "looping": false,
+          "max_interval_sec": 3.0,
+          "min_interval_sec": 1.0
         }
       }
     },
     {
-      "Name": "Tube",
-      "Components": {
+      "name": "Tube",
+      "components": {
         "ChildOf": {
-          "Parent": "Pipe"
+          "parent": "Pipe"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [0.8, 0.5, 0.3, 1.0]
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.8, 0.5, 0.3, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/cylinder"
+          "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Transform": {
-          "Position": [0.0, 0.25, 0.0],
-          "Scale": [0.07, 0.5, 0.07]
+          "position": [0.0, 0.25, 0.0],
+          "scale": [0.07, 0.5, 0.07]
         }
       }
     },
     {
-      "Name": "Elbow",
-      "Components": {
+      "name": "Elbow",
+      "components": {
         "ChildOf": {
-          "Parent": "Pipe"
+          "parent": "Pipe"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [0.8, 0.5, 0.3, 1.0]
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.8, 0.5, 0.3, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/sphere"
+          "mesh_asset_path": "engine://primitives/sphere"
         },
         "Transform": {
-          "Scale": [0.1, 0.1, 0.1]
+          "scale": [0.1, 0.1, 0.1]
         }
       }
     }

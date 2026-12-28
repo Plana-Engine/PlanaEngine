@@ -21,7 +21,7 @@ pub fn save_game_to_json(world: &World, scene: &str) -> Result<Json> {
 
 pub fn fast_restart_to_json(world: &World, scene: &str, run: &FastRestartRun) -> Result<Json> {
     let mut root = write_save(world, scene, SaveScope::FastRestart)?;
-    root.set("Scope", SaveScope::FastRestart.name());
+    root.set("scope", SaveScope::FastRestart.name());
     run.write(&mut root);
     Ok(root)
 }
@@ -53,19 +53,19 @@ fn write_save(world: &World, scene: &str, scope: SaveScope) -> Result<Json> {
         }
     }
     let mut root = json_object! {
-        "SchemaVersion": current_schema_version(UPGRADE_STEPS),
-        "Scene": scene,
-        "GameResources": resources,
+        "schema_version": current_schema_version(UPGRADE_STEPS),
+        "scene": scene,
+        "game_resources": resources,
     };
     check_finite(&root, "the game")?;
     if let Some(state) = world.resource::<GameState>()
         && let Some(current) = state.current
     {
-        root.set("GameState", current.text());
+        root.set("game_state", current.text());
         if scope == SaveScope::FastRestart
             && let Some(pause) = state.pause
         {
-            root.set("GamePause", pause.text());
+            root.set("game_pause", pause.text());
         }
     }
     let saved = saved_entities(world, scope);
@@ -83,11 +83,11 @@ fn write_save(world: &World, scene: &str, scope: SaveScope) -> Result<Json> {
         })
         .collect();
     if !entities.is_empty() {
-        root.set("Entities", entities);
-        root.set("UuidCounter", world.uuid_counter());
+        root.set("entities", entities);
+        root.set("uuid_counter", world.uuid_counter());
     }
     if !players.is_empty() {
-        root.set("Players", players);
+        root.set("players", players);
     }
     Ok(root)
 }
@@ -119,31 +119,31 @@ fn entity_to_json(world: &World, entity: EntityId, filter: FieldFilter) -> Resul
             && let Some(values) = pool.read_json(entity, FieldFilter::All)
         {
             entry
-                .entry_object("Components")
+                .entry_object("components")
                 .set(pool.info().name, values);
         }
     }
     let owner = format!("'{}'", world.name_of(entity));
     for pool in world.pools_of(entity) {
         let info = pool.info();
-        if entry["Components"].contains(info.name) {
-            fit_to_limits(info, &mut entry["Components"][info.name], &owner);
+        if entry["components"].contains(info.name) {
+            fit_to_limits(info, &mut entry["components"][info.name], &owner);
         }
     }
     if world.is_spawned_at_runtime(entity) {
-        entry.set("SpawnedAtRuntime", true);
+        entry.set("spawned_at_runtime", true);
     }
     check_finite(&entry, &owner)?;
     Ok(entry)
 }
 
 fn player_to_json(player: &Player, controlled: Uuid) -> Json {
-    let mut entry = json_object! { "Controlled": controlled.to_string() };
+    let mut entry = json_object! { "controlled": controlled.to_string() };
     if player.person.0 != Uuid::NIL {
-        entry.set("Person", player.person.to_string());
+        entry.set("person", player.person.to_string());
     }
     if let Some(slot) = player.slot {
-        entry.set("Slot", slot);
+        entry.set("slot", slot);
     }
     entry
 }

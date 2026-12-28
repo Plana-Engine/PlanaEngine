@@ -1,16 +1,16 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "main_camera",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "main_camera",
+  "entities": [
     {
-      "Name": "MainCamera",
-      "Components": {
+      "name": "MainCamera",
+      "components": {
         "Camera": {},
         "Exposure": {},
         "FreeFlyCamera": {},
         "Transform": {},
         "Projection": {
-          "NearPlaneM": 0.1
+          "near_plane_m": 0.1
         }
       }
     }

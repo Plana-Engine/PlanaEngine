@@ -523,7 +523,7 @@ impl World {
                 components.set(info.name, values);
             }
         }
-        json_object! { "Uuid": uuid.to_string(), "Name": self.name_of(entity), "Components": components }
+        json_object! { "uuid": uuid.to_string(), "name": self.name_of(entity), "components": components }
     }
 
     fn authored_pool(&self, name: &str) -> Result<usize> {
@@ -590,7 +590,7 @@ impl World {
             self.check_alive(entity)?;
         }
         if !components.is_object() {
-            plana_core::bail!("'Components' must be a JSON object");
+            plana_core::bail!("'components' must be a JSON object");
         }
         self.patched(entity, components, filter, Self::authored_pool)
             .map(|_| ())
@@ -605,7 +605,7 @@ impl World {
     ) -> Result<()> {
         self.check_alive(entity)?;
         if !components.is_object() {
-            plana_core::bail!("'Components' must be a JSON object");
+            plana_core::bail!("'components' must be a JSON object");
         }
         let patched = self.patched(Some(entity), components, filter, Self::authored_pool)?;
         let changed: Vec<_> = patched.iter().map(|&(place, _)| place).collect();
@@ -668,17 +668,17 @@ impl World {
             counts.set(pool.info().name, pool.len());
         }
         json_object! {
-            "SceneName": &self.scene_name,
-            "RequiredGameModule": self.required_game_module.as_deref(),
-            "RandomSeed": self.entities.seed,
-            "LocalPeer": self.entities.local_peer,
-            "UuidCounter": self.uuid_counter(),
-            "AliveEntities": self.entities.count(),
-            "AllocatedEntitySlots": self.entities.slot_count(),
-            "RecycledEntitySlots": self.entities.free_count(),
-            "ComponentCounts": counts,
-            "ResourceCount": self.resources.len(),
-            "DebugDraw": self.service::<DebugDraw>().map_or(Json::Null, DebugDraw::inspect),
+            "scene_name": &self.scene_name,
+            "required_game_module": self.required_game_module.as_deref(),
+            "random_seed": self.entities.seed,
+            "local_peer": self.entities.local_peer,
+            "uuid_counter": self.uuid_counter(),
+            "alive_entities": self.entities.count(),
+            "allocated_entity_slots": self.entities.slot_count(),
+            "recycled_entity_slots": self.entities.free_count(),
+            "component_counts": counts,
+            "resource_count": self.resources.len(),
+            "debug_draw": self.service::<DebugDraw>().map_or(Json::Null, DebugDraw::inspect),
         }
     }
 }

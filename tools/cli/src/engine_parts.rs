@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
-use plana_platform::process::executable_folder;
+use plana_platform::process::{executable_folder, run_and_log};
 use plana_runtime::game_build::release_build;
 
 use crate::game::find_games_folder;
@@ -46,7 +46,11 @@ impl EngineParts {
         let licenses = checkout.join("target/package/library_licenses");
         list_licenses(checkout, &licenses)?;
         log::info!("Building the engine and its games");
-        run_step(release_build(checkout)).context("the engine was not built")?;
+        let built = run_and_log(release_build(checkout))?;
+        if built.exit_code != 0 {
+            let message = format!("the engine was not built:\n{}", built.cargo_error());
+            return Err(Error::new(ErrorCode::InvalidData, message));
+        }
         Ok(Self {
             programs: checkout.join("target/release"),
             content: checkout.join("engine/content"),
@@ -67,7 +71,7 @@ fn list_licenses(checkout: &Path, folder: &Path) -> Result<()> {
     about.args(["--workspace", "--fail", "--locked", "--output-file"]);
     about.arg(folder.join("libraries.txt"));
     run_step(about).context(
-        "the licenses of the libraries were not listed (cargo install --locked --features cli cargo-about)",
+        "the licenses of the libraries were not listed (cargo install --locked --features cli cargo-about@0.9.3)",
     )
 }
 

@@ -21,7 +21,12 @@ members = [
     "engine/ui",
     "engine/water",
     "engine/world",
-    "games/*",
+    # The engine's samples, by name: a deleted one leaves its cooked files behind, and Cargo refuses a folder without a
+    # crate. All other games lie outside this repository.
+    "games/first_person_sample",
+    "games/showcase",
+    "games/template_3d",
+    "games/third_person_sample",
     "tools/agent",
     "tools/cli",
     "tools/cooker",
@@ -31,10 +36,16 @@ members = [
     "tools/playtest",
     "tests/repository",
 ]
-# A deleted game: checkouts in which it was played still have its cooked files, and Cargo refuses such a folder.
-exclude = ["games/horror_sample"]
 # What `cargo build` makes: all that a person needs to play the games and to edit them.
-default-members = ["games/*", "tools/cli", "tools/cooker", "engine/launch"]
+default-members = [
+    "games/first_person_sample",
+    "games/showcase",
+    "games/template_3d",
+    "games/third_person_sample",
+    "tools/cli",
+    "tools/cooker",
+    "engine/launch",
+]
 
 [workspace.package]
 version = "0.1.0"

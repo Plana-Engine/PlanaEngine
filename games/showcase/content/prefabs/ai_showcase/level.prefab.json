@@ -1,19 +1,19 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "level",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "level",
+  "entities": [
     {
-      "Name": "Level",
-      "Components": {
+      "name": "Level",
+      "components": {
         "Transform": {},
         "GiVolume": {
-          "HalfExtentsM": [7.2, 2.1, 8.2],
-          "ProbeSpacingM": 1.0
+          "half_extents_m": [7.2, 2.1, 8.2],
+          "probe_spacing_m": 1.0
         },
         "PlayLevel": {
-          "Name": "ai",
-          "Goals": ["be_heard", "be_seen", "get_away", "block_way"]
+          "name": "ai",
+          "goals": ["be_heard", "be_seen", "get_away", "block_way"]
         }
       }
     }

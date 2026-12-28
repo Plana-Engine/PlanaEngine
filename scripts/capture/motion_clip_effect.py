@@ -24,17 +24,17 @@ def _name(url):
 
 def with_clips(variant, names):
     """Returns the variant with the named clips and their mirrors added to its search, for every situation."""
-    graph = variant["PlayerComponents"]["AnimationGraphPlayer"]["Graph"]
+    graph = variant["player_components"]["AnimationGraphPlayer"]["graph"]
     with open(
         os.path.join(motion_trace.ROOT, "engine", "content", graph.removeprefix("engine://")), encoding="utf-8"
     ) as handle:
-        settings = json.load(handle).get("MotionMatching")
+        settings = json.load(handle).get("motion_matching")
     if settings is None:
         raise ValueError(f"{graph} does not search clips by motion matching")
     result = copy.deepcopy(variant)
-    patch = result.setdefault("GraphPatch", {}).setdefault("MotionMatching", {})
+    patch = result.setdefault("graph_patch", {}).setdefault("motion_matching", {})
     added = {f"{CLIP_URL}{name}{mirror}": {} for name in names for mirror in ("", "Mirror")}
-    patch["Clips"] = patch.get("Clips", settings["Clips"]) | added
+    patch["clips"] = patch.get("clips", settings["clips"]) | added
     return result
 
 

@@ -518,8 +518,8 @@ impl UiWorld {
         };
         let name = self.world.get::<Name>(focused);
         json_object! {
-            "Uuid": entities.uuid(focused).map(|uuid| uuid.to_string()),
-            "Name": name.map_or("", |name| &name.name),
+            "uuid": entities.uuid(focused).map(|uuid| uuid.to_string()),
+            "name": name.map_or("", |name| &name.name),
         }
     }
 
@@ -530,30 +530,30 @@ impl UiWorld {
         let layers = &self.resource::<UiScreens>().layers;
         let screens = layers.iter().map(|layer| {
             json_object! {
-                "Path": &layer.path,
-                "InputMode": if layer.input_mode == UiInputMode::Menu { "menu" } else { "game" },
-                "CancelAction": layer.cancel_action.map(StringId::text),
+                "path": &layer.path,
+                "input_mode": if layer.input_mode == UiInputMode::Menu { "menu" } else { "game" },
+                "cancel_action": layer.cancel_action.map(StringId::text),
             }
         });
         json_object! {
-            "Purpose": if self.purpose == UiPurpose::Editor { "editor" } else { "runtime" },
-            "Entities": self.world.entities().count(),
-            "LayoutNodes": self.service::<LayoutService>().node_count(),
-            "Fonts": texts.font_count(),
-            "AtlasGlyphs": texts.atlas.glyph_count(),
-            "Images": self.service::<Pictures>().image_count(),
-            "Screens": Json::Array(screens.collect()),
-            "Focus": self.inspect_focus(),
-            "ScaleFactor": self.resource::<UiScale>().factor,
-            "Language": &locale.language,
-            "DefaultLanguage": &locale.default_language,
-            "PseudoLocalized": locale.pseudo_localized,
-            "TextStyles": styles.texts.len(),
-            "PanelStyles": styles.panels.len(),
-            "ButtonStyles": styles.buttons.len(),
-            "Frame": self.resource::<UiTime>().frame,
-            "DrawCommands": self.draw_list().commands.len(),
-            "Systems": self.systems.inspect(),
+            "purpose": if self.purpose == UiPurpose::Editor { "editor" } else { "runtime" },
+            "entities": self.world.entities().count(),
+            "layout_nodes": self.service::<LayoutService>().node_count(),
+            "fonts": texts.font_count(),
+            "atlas_glyphs": texts.atlas.glyph_count(),
+            "images": self.service::<Pictures>().image_count(),
+            "screens": Json::Array(screens.collect()),
+            "focus": self.inspect_focus(),
+            "scale_factor": self.resource::<UiScale>().factor,
+            "language": &locale.language,
+            "default_language": &locale.default_language,
+            "pseudo_localized": locale.pseudo_localized,
+            "text_styles": styles.texts.len(),
+            "panel_styles": styles.panels.len(),
+            "button_styles": styles.buttons.len(),
+            "frame": self.resource::<UiTime>().frame,
+            "draw_commands": self.draw_list().commands.len(),
+            "systems": self.systems.inspect(),
         }
     }
 }

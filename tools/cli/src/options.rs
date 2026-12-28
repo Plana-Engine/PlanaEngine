@@ -24,7 +24,7 @@ Exit codes:
   1  the engine failed to start or run, --content-check found a wrong file, a shader did not compile, or a
      game was not made or packaged
   2  bad options
-  5  a request of --rpc or --rpc-file failed, or its result says \"Passed\": false";
+  5  a request of --rpc or --rpc-file failed, or its result says \"passed\": false";
 
 /// Opens a game, or the engine without one, in a maximized window.
 #[derive(Clone, Debug, Parser)]
@@ -71,7 +71,7 @@ pub struct DevelopmentOptions {
     /// Frames per second of a run without a window [default: the tick rate]. Another rate draws frames between ticks
     #[arg(long, value_name = "HZ", conflicts_with_all = ["window", "editor"], help_heading = FRAMES)]
     pub frame_rate: Option<NonZeroU32>,
-    /// Simulation ticks per second instead of the game's FixedTickHz (10..240)
+    /// Simulation ticks per second instead of the game's fixed_tick_hz (10..240)
     #[arg(long, value_name = "HZ", help_heading = FRAMES)]
     pub tick_rate: Option<u32>,
 
@@ -89,8 +89,8 @@ pub struct DevelopmentOptions {
 /// What is done to the folder of a game instead of playing it.
 #[derive(Args, Clone, Debug, Default)]
 pub struct ProjectTask {
-    /// Only make a new game in this folder, whose name (snake_case) is the game's too. It needs no compiler: the
-    /// engine's template plays it until --add-code
+    /// Only make a new game in this folder outside the engine's, whose name (snake_case) is the game's too. It needs no
+    /// compiler: the engine's template plays it until --add-code
     #[arg(long, value_name = "DIR", conflicts_with = "game", help_heading = PROJECT)]
     pub new_game: Option<PathBuf>,
     /// The name that people see [default: that of the folder]

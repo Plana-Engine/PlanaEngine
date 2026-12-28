@@ -81,7 +81,7 @@ fn read_keys(names: &[String], from: &str) -> Result<KeySet> {
 fn hold_gamepads(given: &[SimulatedGamepad], frame: &mut InputFrame) -> Result<()> {
     if given.len() > MAX_LOCAL_PLAYERS {
         bail!(
-            "{} entries in 'Inputs.Gamepads', but at most {MAX_LOCAL_PLAYERS} can play",
+            "{} entries in 'inputs.gamepads', but at most {MAX_LOCAL_PLAYERS} can play",
             given.len()
         );
     }
@@ -91,7 +91,7 @@ fn hold_gamepads(given: &[SimulatedGamepad], frame: &mut InputFrame) -> Result<(
     let held = frame.keys.down.iter().filter(|key| key.is_gamepad());
     first.keys.down = held.collect();
     for (given, gamepad) in given.iter().zip(&mut frame.player_gamepads) {
-        let keys = read_keys(&given.keys, "Inputs.Gamepads")?;
+        let keys = read_keys(&given.keys, "inputs.gamepads")?;
         gamepad.connected = true;
         gamepad.keys.down.add_all(keys);
         frame.keys.down.add_all(gamepad.keys.down);
@@ -120,18 +120,18 @@ impl StagedInputs {
             pointer_position: pointer.map(|pixels| runtime.game_view_to_window(pixels)),
             ..InputFrame::default()
         };
-        frame.keys.down = read_keys(&input.keys, "Inputs.Keys")?;
+        frame.keys.down = read_keys(&input.keys, "inputs.keys")?;
         if !input.typed_text.is_empty() {
             frame.text.type_text(&input.typed_text);
         }
         for action in &input.actions {
             let found = bindings.press_action(context, StringId::new(action), &mut frame);
-            let found = found.context("Inputs.Actions")?;
+            let found = found.context("inputs.actions")?;
             self.action_contexts.set(action.as_str(), found.text());
         }
         for (&axis, &value) in &input.axes {
             let found = bindings.push_axis(context, axis, value, &mut frame);
-            let found = found.context("Inputs.Axes")?;
+            let found = found.context("inputs.axes")?;
             self.axis_contexts.set(axis.text(), found.text());
         }
         hold_gamepads(&input.gamepads, &mut frame)?;
@@ -164,7 +164,7 @@ pub fn stage_inputs(inputs: &[SimulatedInput], runtime: &Runtime) -> Result<Stag
         let mut frame = staged.make_frame(input, runtime)?;
         let repeat = input.repeat as usize;
         if staged.frames.len() + repeat > MOST_FRAMES {
-            bail!("total expanded 'Inputs' count exceeds safety cap ({MOST_FRAMES})");
+            bail!("total expanded 'inputs' count exceeds safety cap ({MOST_FRAMES})");
         }
         let held_before = staged.frames.last().map(|last| last.keys.down);
         add_text_edits(held_before.unwrap_or_default(), &mut frame);

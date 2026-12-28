@@ -1,76 +1,76 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "stage",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "stage",
+  "entities": [
     {
-      "Name": "Stage",
-      "Components": {
+      "name": "Stage",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [3.0, 0.225, 1.7],
-          "LocalOffsetM": [0.0, 0.225, 0.0],
-          "Surface": "Wood"
+          "half_extents_m": [3.0, 0.225, 1.7],
+          "local_offset_m": [0.0, 0.225, 0.0],
+          "surface": "Wood"
         }
       }
     },
     {
-      "Name": "Deck",
-      "Components": {
+      "name": "Deck",
+      "components": {
         "ChildOf": {
-          "Parent": "Stage"
+          "parent": "Stage"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.75, 0.5, 0.3, 1.0],
-          "UvScale": [3.6, 2.04]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.75, 0.5, 0.3, 1.0],
+          "uv_scale": [3.6, 2.04]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.4, 0.0],
-          "Scale": [6.0, 0.1, 3.4]
+          "position": [0.0, 0.4, 0.0],
+          "scale": [6.0, 0.1, 3.4]
         }
       }
     },
     {
-      "Name": "Front",
-      "Components": {
+      "name": "Front",
+      "components": {
         "ChildOf": {
-          "Parent": "Stage"
+          "parent": "Stage"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.12, 0.07, 0.05, 1.0],
-          "UvScale": [4.72, 2.64]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.12, 0.07, 0.05, 1.0],
+          "uv_scale": [4.72, 2.64]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.18, 0.0],
-          "Scale": [5.9, 0.36, 3.3]
+          "position": [0.0, 0.18, 0.0],
+          "scale": [5.9, 0.36, 3.3]
         }
       }
     },
     {
-      "Name": "Lip",
-      "Components": {
+      "name": "Lip",
+      "components": {
         "ChildOf": {
-          "Parent": "Stage"
+          "parent": "Stage"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [0.9, 0.62, 0.2, 1.0],
-          "UvScale": [6.04, 0.12]
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.9, 0.62, 0.2, 1.0],
+          "uv_scale": [6.04, 0.12]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.4, 1.71],
-          "Scale": [6.04, 0.12, 0.04]
+          "position": [0.0, 0.4, 1.71],
+          "scale": [6.04, 0.12, 0.04]
         }
       }
     }

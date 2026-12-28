@@ -55,7 +55,7 @@ impl Dialog for Rename {
         show_only_target(cx, self.target, view);
     }
     fn confirm(&mut self, cx: &mut EditorContext, state: &mut DialogState) -> Next {
-        let params = json_object! { "Uuid": self.target.to_string(), "Name": state.text.as_str() };
+        let params = json_object! { "uuid": self.target.to_string(), "name": state.text.as_str() };
         match cx.invoke("entity_patch", &params) {
             Ok(_) => Next::Close,
             Err(error) => state.fail(error.message),

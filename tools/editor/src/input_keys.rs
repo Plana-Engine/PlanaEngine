@@ -28,7 +28,7 @@ pub struct KeyRow {
     pub current: Json,
 }
 
-/// "Contexts" and the context's name.
+/// "contexts" and the context's name.
 const CONTEXT_DEPTH: usize = 2;
 
 pub fn show_key(key: KeyCode) -> String {
@@ -147,7 +147,7 @@ pub fn list_key_uses(bindings: &Json, path: &[String], key: KeyCode) -> String {
     let others = found.iter().filter(|at| **at != path[CONTEXT_DEPTH..]);
     let names = others.map(|at| match &at[..] {
         // An action's name says enough.
-        [list, name] if list == "Actions" => name.clone(),
+        [list, name] if list == "actions" => name.clone(),
         [.., of, name] => format!("{of}/{name}"),
         _ => at.join("/"),
     });
@@ -199,7 +199,7 @@ fn group_name(name: &str) -> String {
 impl BindingRows<'_, '_> {
     pub(crate) fn add_all(&mut self) {
         self.add_plain_fields(InputBindingsParams::info(), &[]);
-        let mut names: Vec<_> = self.live["Contexts"].members().keys().collect();
+        let mut names: Vec<_> = self.live["contexts"].members().keys().collect();
         // The game's own contexts come first, then the engine's free camera and UI keys.
         names.sort_by_key(|name| is_of_engine(name));
         for name in names {
@@ -210,7 +210,7 @@ impl BindingRows<'_, '_> {
             .rows
             .add_opener(Level::Group, group_name("gamepad"), sticks)
         {
-            self.add_plain_fields(GamepadCurveParams::info(), &["Gamepad".to_owned()]);
+            self.add_plain_fields(GamepadCurveParams::info(), &["gamepad".to_owned()]);
         }
     }
 
@@ -221,28 +221,28 @@ impl BindingRows<'_, '_> {
         if !self.rows.add_group(group_name(name), label, starts_open) {
             return;
         }
-        let path = ["Contexts".to_owned(), name.to_owned()];
+        let path = ["contexts".to_owned(), name.to_owned()];
         self.add_plain_fields(InputContextBindings::info(), &path);
         self.add_keys_heading();
         let context = read_at(self.live, &path);
-        if context["Move"].is_object() {
+        if context["move"].is_object() {
             let note = self.cx.text("editor.input.stick_note");
-            let move_path = under(&path, "Move");
+            let move_path = under(&path, "move");
             for (key, label) in [
-                ("Forward", "editor.input.move_forward"),
-                ("Backward", "editor.input.move_backward"),
-                ("Left", "editor.input.move_left"),
-                ("Right", "editor.input.move_right"),
+                ("forward", "editor.input.move_forward"),
+                ("backward", "editor.input.move_backward"),
+                ("left", "editor.input.move_left"),
+                ("right", "editor.input.move_right"),
             ] {
                 self.add_keys(self.cx.text(label), under(&move_path, key), &note);
             }
         }
-        let actions = under(&path, "Actions");
-        for action in context["Actions"].members().keys() {
+        let actions = under(&path, "actions");
+        for action in context["actions"].members().keys() {
             self.add_keys(action.clone(), under(&actions, action), "");
         }
-        let axes = under(&path, "Axes");
-        for axis in context["Axes"].members().keys() {
+        let axes = under(&path, "axes");
+        for axis in context["axes"].members().keys() {
             let label = [("context", name.into()), ("name", axis.as_str().into())];
             let label = self.cx.text_with("editor.input.axis", label);
             let group = group_name(&format!("{name}/{axis}"));
@@ -255,13 +255,13 @@ impl BindingRows<'_, '_> {
     fn add_axis(&mut self, path: &[String]) {
         self.add_keys_heading();
         for (key, label) in [
-            ("PositiveKeys", "editor.input.positive_keys"),
-            ("NegativeKeys", "editor.input.negative_keys"),
+            ("positive_keys", "editor.input.positive_keys"),
+            ("negative_keys", "editor.input.negative_keys"),
         ] {
             self.add_keys(self.cx.text(label), under(path, key), "");
         }
         let info = InputAxisBinding::info();
-        if let Some(sources) = info.find_field("Sources") {
+        if let Some(sources) = info.find_field("sources") {
             let owner = FieldOwner::Tuning(KeyRow::OWNER);
             let sources = FieldValue::read(owner, path, sources, read_at(self.live, path));
             self.rows.add_value(sources);
@@ -335,7 +335,7 @@ pub(crate) fn add_prompt_rows(
     name: &'static str,
     live: &Json,
 ) {
-    let Some(image) = InputPromptImage::info().find_field("Image") else {
+    let Some(image) = InputPromptImage::info().find_field("image") else {
         return;
     };
     let keyboard = cx.text("editor.input.keyboard_mouse");
@@ -357,7 +357,7 @@ pub(crate) fn add_prompt_rows(
                 image,
                 prompt,
             ));
-            let key = prompt["Key"].as_str().and_then(KeyCode::from_name);
+            let key = prompt["key"].as_str().and_then(KeyCode::from_name);
             for row in rows.since(first) {
                 row.item.template = row_file("image");
                 row.item.label = key.map(show_key).unwrap_or_default();

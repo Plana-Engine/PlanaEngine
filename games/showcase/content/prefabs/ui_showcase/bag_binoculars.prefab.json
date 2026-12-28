@@ -1,27 +1,27 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "bag_binoculars",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "bag_binoculars",
+  "entities": [
     {
-      "Name": "BagBinoculars",
-      "Components": {
+      "name": "BagBinoculars",
+      "components": {
         "Transform": {},
         "BagItem": {
-          "Count": 1,
-          "Kind": "binoculars",
-          "LabelOffsetM": [0.0, 0.0, 0.15],
-          "Order": 2,
-          "Sort": "tool",
-          "WeightKg": 0.9
+          "count": 1,
+          "kind": "binoculars",
+          "label_offset_m": [0.0, 0.0, 0.15],
+          "order": 2,
+          "sort": "tool",
+          "weight_kg": 0.9
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/vintage_binocular/vintage_binocular.glb/mesh_vintage_binocular"
+          "mesh_asset_path": "game://models/vintage_binocular/vintage_binocular.glb/mesh_vintage_binocular"
         },
         "ScanTarget": {
-          "HeightM": 0.05,
-          "Kind": "binoculars",
-          "SizeM": 0.18
+          "height_m": 0.05,
+          "kind": "binoculars",
+          "size_m": 0.18
         }
       }
     }

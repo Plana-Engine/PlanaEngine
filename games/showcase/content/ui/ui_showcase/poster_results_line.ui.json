@@ -1,142 +1,142 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "poster_results_line",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "poster_results_line",
+  "entities": [
     {
-      "Name": "poster_results_line",
-      "Components": {
+      "name": "poster_results_line",
+      "components": {
         "Node": {
-          "AlignItems": "Center",
-          "Height": "94px",
-          "Width": "800px"
+          "align_items": "Center",
+          "height": "94px",
+          "width": "800px"
         },
         "UiAnimation": {
-          "Keys": [
+          "keys": [
             {
-              "Easing": "EaseOut",
-              "Opacity": 0.0,
-              "TimeSec": 0,
-              "TranslationPixels": [300, 0]
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0,
+              "translation_pixels": [300, 0]
             },
             {
-              "TimeSec": 0.35
+              "time_sec": 0.35
             }
           ]
         }
       }
     },
     {
-      "Name": "line_name",
-      "Components": {
+      "name": "line_name",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "poster_results_line"
+          "parent": "poster_results_line"
         },
         "Text": {
-          "Key": "report.enemies",
-          "Style": "poster_line"
+          "key": "report.enemies",
+          "style": "poster_line"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.NameKey",
-              "To": "Text.Key"
+              "from": "item.name_key",
+              "to": "Text.key"
             }
           ]
         }
       }
     },
     {
-      "Name": "record",
-      "Components": {
+      "name": "record",
+      "components": {
         "Visibility": {},
         "ChildOf": {
-          "Parent": "poster_results_line"
+          "parent": "poster_results_line"
         },
         "Node": {
-          "Margin.Left": "22px",
-          "Padding.Bottom": "4px",
-          "Padding.Left": "12px",
-          "Padding.Right": "12px",
-          "Padding.Top": "4px"
+          "margin.left": "22px",
+          "padding.bottom": "4px",
+          "padding.left": "12px",
+          "padding.right": "12px",
+          "padding.top": "4px"
         },
         "Panel": {
-          "Style": "yellow"
+          "style": "yellow"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Record",
-              "To": "Visibility.Value"
+              "from": "item.record",
+              "to": "Visibility.value"
             }
           ]
         },
         "UiTransform": {
-          "Rotation": -4
+          "rotation": -4
         }
       }
     },
     {
-      "Name": "record_text",
-      "Components": {
+      "name": "record_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "record"
+          "parent": "record"
         },
         "Text": {
-          "Key": "poster_results_line.record_text",
-          "Style": "poster_style"
+          "key": "poster_results_line.record_text",
+          "style": "poster_style"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         }
       }
     },
     {
-      "Name": "space",
-      "Components": {
+      "name": "space",
+      "components": {
         "ChildOf": {
-          "Parent": "poster_results_line"
+          "parent": "poster_results_line"
         },
         "Node": {
-          "FlexGrowFactor": 1.0
+          "flex_grow_factor": 1.0
         }
       }
     },
     {
-      "Name": "line_amount",
-      "Components": {
+      "name": "line_amount",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "poster_results_line"
+          "parent": "poster_results_line"
         },
         "Text": {
-          "Key": "poster_results_line.line_amount",
-          "Style": "poster_amount",
-          "Args": {
+          "key": "poster_results_line.line_amount",
+          "style": "poster_amount",
+          "args": {
             "amount": ""
           }
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Amount",
-              "To": "Text.Args.amount"
+              "from": "item.amount",
+              "to": "Text.args.amount"
             }
           ]
         }
       }
     }
   ],
-  "PreviewItem": {
-    "Amount": "62",
-    "NameKey": "report.enemies",
-    "Record": true
+  "preview_item": {
+    "amount": "62",
+    "name_key": "report.enemies",
+    "record": true
   }
 }

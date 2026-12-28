@@ -234,9 +234,9 @@ impl Gpu {
 
     pub fn inspect(&self) -> Json {
         json_object! {
-            "Name": self.adapter.name.as_str(),
-            "Driver": self.adapter.driver_info.as_str(),
-            "RayTracing": self.ray_tracing == RayTracing::Supported,
+            "name": self.adapter.name.as_str(),
+            "driver": self.adapter.driver_info.as_str(),
+            "ray_tracing": self.ray_tracing == RayTracing::Supported,
         }
     }
 

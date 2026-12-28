@@ -24,7 +24,7 @@ impl Yard {
     fn play_into_room(&mut self) {
         self.commands.runtime_mut().set_paused(false);
         self.step(2);
-        let request = json_object! { "Path": ROOM };
+        let request = json_object! { "path": ROOM };
         let runtime = self.commands.runtime_mut();
         runtime
             .send_recorded_request(SceneLoadRequest::NAME, &request)
@@ -63,7 +63,7 @@ fn closing_asks_first() {
 #[test]
 fn save_writes_the_scene_and_then_closes() {
     let mut yard = Yard::new();
-    yard.run("entity_despawn", json_object! { "Uuid": FIRST_LAMP });
+    yard.run("entity_despawn", json_object! { "uuid": FIRST_LAMP });
     yard.close_window();
     yard.click("dialog_confirm");
     assert!(yard.is_closed());
@@ -93,14 +93,14 @@ fn closing_asks_about_every_kind_of_unsaved_edit() {
     };
     ask(Yard::with_toon_kit(&yard()), |yard| {
         let params = json_object! {
-            "Path": "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5",
-            "Patch": json_object! { "Role": "Hair" },
+            "path": "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5",
+            "patch": json_object! { "role": "Hair" },
         };
         yard.run("material_patch", params);
     });
     ask(Yard::new(), |yard| {
-        let patch = json_object! { "ExposureAdaptationPerSec": 0.5 };
-        let params = json_object! { "Domain": "render", "Patch": patch };
+        let patch = json_object! { "exposure_adaptation_per_sec": 0.5 };
+        let params = json_object! { "domain": "render", "patch": patch };
         yard.run_as_ai("tuning_patch", params).unwrap();
     });
     ask(yard_with_room(), |yard| {
@@ -155,7 +155,7 @@ fn a_value_still_being_typed_is_part_of_a_save() {
         let mut yard = yard_with_room();
         yard.open(ROOM);
         yard.select(&[POST]);
-        yard.search_details("RangeM");
+        yard.search_details("range_m");
         yard.click_at(yard.in_row("Range", 0.9), &[]);
         yard.type_text("3.5");
         yard
@@ -181,7 +181,7 @@ fn an_agent_does_not_drop_the_unsaved_edits_of_the_person() {
     let mut yard = yard_with_room();
     yard.move_to(POST, 3.0);
     for (command, params) in [
-        ("scene_load", json_object! { "Path": ROOM }),
+        ("scene_load", json_object! { "path": ROOM }),
         ("scene_reload", Json::object()),
         ("scene_new", Json::object()),
         ("engine_quit", Json::object()),
@@ -216,12 +216,12 @@ fn the_stop_button_and_its_key_keep_the_selection() {
 fn a_play_a_rewind_and_a_stop_keep_the_selection() {
     let mut yard = Yard::new();
     yard.select(&[SECOND_LAMP]);
-    let paused = |paused: bool| json_object! { "Paused": paused };
+    let paused = |paused: bool| json_object! { "paused": paused };
     yard.run("sim_set_paused", paused(false));
     yard.step(4);
     assert_eq!(yard.selected(), [SECOND_LAMP]);
     yard.run("sim_set_paused", paused(true));
-    yard.run("sim_rewind", json_object! { "TimeSec": 0.0 });
+    yard.run("sim_rewind", json_object! { "time_sec": 0.0 });
     yard.step(3);
     assert_eq!(yard.selected(), [SECOND_LAMP]);
     yard.run("sim_stop", Json::object());

@@ -1,13 +1,13 @@
 {
-  "SchemaVersion": 5,
-  "BasePrefab": "engine://prefabs/effects/explosion.prefab.json",
-  "RequiredGameModule": "showcase",
-  "Entities": [
+  "schema_version": 5,
+  "base_prefab": "engine://prefabs/effects/explosion.prefab.json",
+  "required_game_module": "showcase",
+  "entities": [
     {
-      "Name": "Blast",
-      "Components": {
+      "name": "Blast",
+      "components": {
         "ParticleEffect": {
-          "Playback": "Repeat"
+          "playback": "Repeat"
         }
       }
     }

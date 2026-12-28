@@ -1,19 +1,19 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "look_at_beacon",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "look_at_beacon",
+  "entities": [
     {
-      "Name": "LookAtBeacon",
-      "Components": {
+      "name": "LookAtBeacon",
+      "components": {
         "Transform": {},
         "MaterialOverride": {
-          "TintColor": [0.98, 0.78, 0.2, 1.0]
+          "tint_color": [0.98, 0.78, 0.2, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/sphere"
+          "mesh_asset_path": "engine://primitives/sphere"
         },
         "Tag": {
-          "Tag": "Prop"
+          "tag": "Prop"
         }
       }
     }

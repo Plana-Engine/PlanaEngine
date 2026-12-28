@@ -409,7 +409,7 @@ fn apply_bone_overrides(
         }
         let Some(joint) = skeleton.find_joint(&wanted.joint_name) else {
             bail!(
-                "HumanoidBones.{} names '{}', which is not a bone of the model",
+                "humanoid_bones.{} names '{}', which is not a bone of the model",
                 wanted.bone.vrm_name(),
                 wanted.joint_name
             );
@@ -515,7 +515,7 @@ fn map_explicit_bones(
     }
 }
 
-pub fn find_bound_mesh(bind: &RawMorphBind, node_to_mesh: &[Option<usize>]) -> Option<usize> {
+fn find_bound_mesh(bind: &RawMorphBind, node_to_mesh: &[Option<usize>]) -> Option<usize> {
     match bind.owner {
         MorphOwner::Mesh(mesh) => Some(mesh),
         MorphOwner::Node(node) => *node_to_mesh.get(node)?,

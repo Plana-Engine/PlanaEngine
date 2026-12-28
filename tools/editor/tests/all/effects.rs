@@ -19,36 +19,36 @@ fn parse(text: &str) -> Json {
 pub fn fire() -> Json {
     parse(
         r#"{
-        "SchemaVersion": 1,
-        "Emitters": [
+        "schema_version": 1,
+        "emitters": [
             {
-                "Name": "flames",
-                "Spawn": {"RatePerSec": 40.0},
-                "Init": [
-                    {"Type": "Lifetime", "Sec": {"Random": [0.5, 0.8]}},
-                    {"Type": "ConeVelocity", "HalfAngleDeg": 10.0, "SpeedMps": 1.0},
-                    {"Type": "Size", "M": 0.5},
-                    {"Type": "Color", "Color": [1.0, 0.5, 0.1, 1.0]}
+                "name": "flames",
+                "spawn": {"rate_per_sec": 40.0},
+                "init": [
+                    {"type": "Lifetime", "sec": {"random": [0.5, 0.8]}},
+                    {"type": "ConeVelocity", "half_angle_deg": 10.0, "speed_mps": 1.0},
+                    {"type": "Size", "m": 0.5},
+                    {"type": "Color", "color": [1.0, 0.5, 0.1, 1.0]}
                 ],
-                "Update": [
+                "update": [
                     {
-                        "Type": "ColorOverLife",
-                        "Color": {"Gradient": [[0.0, [1.0, 0.5, 0.1, 1.0]], [1.0, [1.0, 0.1, 0.0, 0.0]]]}
+                        "type": "ColorOverLife",
+                        "color": {"gradient": [[0.0, [1.0, 0.5, 0.1, 1.0]], [1.0, [1.0, 0.1, 0.0, 0.0]]]}
                     },
-                    {"Type": "SizeOverLife", "Scale": {"OverLife": [[0.0, 0.5], [0.4, 1.0], [1.0, 0.2]]}}
+                    {"type": "SizeOverLife", "scale": {"over_life": [[0.0, 0.5], [0.4, 1.0], [1.0, 0.2]]}}
                 ],
-                "Render": {
-                    "Type": "Sprite",
-                    "Texture": "engine://particles/textures/soft_circle.png",
-                    "BlendMode": "Additive",
-                    "EmissiveNits": 800.0
+                "render": {
+                    "type": "Sprite",
+                    "texture": "engine://particles/textures/soft_circle.png",
+                    "blend_mode": "Additive",
+                    "emissive_nits": 800.0
                 }
             },
             {
-                "Name": "smoke",
-                "Spawn": {"RatePerSec": 10.0},
-                "Init": [{"Type": "Lifetime", "Sec": 1.0}, {"Type": "Size", "M": 0.3}],
-                "Render": {"Type": "Sprite", "Texture": "engine://particles/textures/soft_circle.png"}
+                "name": "smoke",
+                "spawn": {"rate_per_sec": 10.0},
+                "init": [{"type": "Lifetime", "sec": 1.0}, {"type": "Size", "m": 0.3}],
+                "render": {"type": "Sprite", "texture": "engine://particles/textures/soft_circle.png"}
             }
         ]
     }"#,
@@ -61,7 +61,7 @@ impl Fire {
     fn open() -> Self {
         let files = [(YARD, &yard()), (FIRE, &fire())];
         let mut yard = Yard::with_files(&files, |_| {});
-        yard.run("scene_load", json_object! { "Path": FIRE });
+        yard.run("scene_load", json_object! { "path": FIRE });
         yard.step(4);
         Self(yard)
     }
@@ -79,13 +79,13 @@ impl Fire {
     /// What the emitter named flames holds at this place.
     fn flames(&mut self, path: &str) -> Json {
         let inspected = self.inspect();
-        let flames = &inspected["Effect"]["Emitters"]["flames"];
+        let flames = &inspected["effect"]["emitters"]["flames"];
         let found = path.split('/').fold(flames, |object, key| &object[key]);
         found.clone()
     }
     fn emitters(&mut self) -> Vec<String> {
         let inspected = self.inspect();
-        let order = &inspected["Effect"]["EmitterOrder"];
+        let order = &inspected["effect"]["emitter_order"];
         let names = order.elements().iter().filter_map(Json::as_str);
         names.map(str::to_owned).collect()
     }
@@ -171,23 +171,23 @@ fn a_range_that_closes_becomes_one_number_and_an_end_pushes_the_other() {
     let mut fire = Fire::open_flames("lifetime");
     fire.retype("Sec", HIGH, "1.5");
     assert_eq!(
-        fire.flames("Init/Lifetime/Sec"),
-        parse(r#"{"Random": [0.5, 1.5]}"#)
+        fire.flames("init/Lifetime/sec"),
+        parse(r#"{"random": [0.5, 1.5]}"#)
     );
     fire.retype("Sec", LOW, "2");
-    assert_eq!(fire.flames("Init/Lifetime/Sec"), Json::from(2.0));
+    assert_eq!(fire.flames("init/Lifetime/sec"), Json::from(2.0));
     fire.retype("Sec", HIGH, "3");
     assert_eq!(
-        fire.flames("Init/Lifetime/Sec"),
-        parse(r#"{"Random": [2.0, 3.0]}"#)
+        fire.flames("init/Lifetime/sec"),
+        parse(r#"{"random": [2.0, 3.0]}"#)
     );
     fire.retype("Sec", LOW, "soon");
     assert_eq!(
-        fire.flames("Init/Lifetime/Sec"),
-        parse(r#"{"Random": [2.0, 3.0]}"#)
+        fire.flames("init/Lifetime/sec"),
+        parse(r#"{"random": [2.0, 3.0]}"#)
     );
     fire.0.undo();
-    assert_eq!(fire.flames("Init/Lifetime/Sec"), Json::from(2.0));
+    assert_eq!(fire.flames("init/Lifetime/sec"), Json::from(2.0));
 }
 
 #[test]
@@ -195,8 +195,8 @@ fn a_color_that_differs_between_particles_has_a_row_for_each_end() {
     let mut fire = Fire::open_flames("color to");
     let green = fire.0.middle_of("y");
     fire.0.retype(green, "0");
-    let color = fire.flames("Init/Color/Color");
-    let ends = &color["Random"];
+    let color = fire.flames("init/Color/color");
+    let ends = &color["random"];
     assert_eq!(ends[0], parse("[1.0, 0.5, 0.1, 1.0]"), "{color:?}");
     assert_eq!(ends[1][1], Json::from(0.0));
 }
@@ -205,23 +205,23 @@ fn a_color_that_differs_between_particles_has_a_row_for_each_end() {
 fn a_slider_without_ends_multiplies_what_the_drag_began_with() {
     let mut fire = Fire::open_flames("spawn");
     let end = fire.hold_slider("Rate", 50.0);
-    assert_eq!(fire.flames("Spawn/RatePerSec"), Json::from(80.0));
+    assert_eq!(fire.flames("spawn/rate_per_sec"), Json::from(80.0));
     assert_eq!(fire.0.row("Rate").fraction, 0.75);
     fire.0.point(end - Vec2::new(100.0, 0.0), true, false, &[]);
-    assert_eq!(fire.flames("Spawn/RatePerSec"), Json::from(20.0));
+    assert_eq!(fire.flames("spawn/rate_per_sec"), Json::from(20.0));
     fire.0.point(end - Vec2::new(100.0, 0.0), false, true, &[]);
     fire.0.step(2);
     assert_eq!(fire.0.row("Rate").fraction, 0.5);
     // The whole drag is one step.
     fire.0.undo();
-    assert_eq!(fire.flames("Spawn/RatePerSec"), Json::from(40.0));
+    assert_eq!(fire.flames("spawn/rate_per_sec"), Json::from(40.0));
 
     fire.0.search_details("lifetime");
     let end = fire.hold_slider("Sec", 50.0);
     fire.0.point(end, false, true, &[]);
     assert_eq!(
-        fire.flames("Init/Lifetime/Sec"),
-        parse(r#"{"Random": [1.0, 1.6]}"#)
+        fire.flames("init/Lifetime/sec"),
+        parse(r#"{"random": [1.0, 1.6]}"#)
     );
 }
 
@@ -229,16 +229,16 @@ fn a_slider_without_ends_multiplies_what_the_drag_began_with() {
 fn no_texture_takes_the_value_away() {
     let mut fire = Fire::open_flames("alpha mask");
     let texture = "engine://particles/textures/campfire_flame_a_16x8.png";
-    let patch = json_object! { "Render": json_object! { "Texture": texture } };
-    let emitters = json_object! { "Emitters": json_object! { "flames": patch } };
+    let patch = json_object! { "render": json_object! { "texture": texture } };
+    let emitters = json_object! { "emitters": json_object! { "flames": patch } };
     fire.0
-        .run("particle_patch", json_object! { "Patch": emitters });
+        .run("particle_patch", json_object! { "patch": emitters });
     fire.0.search_details("texture");
     let list = fire.0.in_row("Texture", 0.7);
     fire.0.click_at(list, &[]);
-    assert_eq!(fire.flames("Render/Texture"), Json::from(texture));
+    assert_eq!(fire.flames("render/texture"), Json::from(texture));
     fire.0.click_at(fire.option(0), &[]);
-    assert_eq!(fire.flames("Render/Texture"), Json::Null);
+    assert_eq!(fire.flames("render/texture"), Json::Null);
 }
 
 #[test]
@@ -263,19 +263,19 @@ fn the_list_to_add_from_has_only_what_the_emitter_can_take_and_lacks() {
     );
     fire.0.type_text("drag");
     fire.0.submit();
-    assert_eq!(fire.flames("Update/Drag"), parse(r#"{"PerSec": 1.0}"#));
+    assert_eq!(fire.flames("update/Drag"), parse(r#"{"per_sec": 1.0}"#));
 
     // What the new renderer cannot take goes, and the status bar says so.
-    let patch = json_object! { "Render": json_object! { "Flipbook": Json::object() } };
-    let emitters = json_object! { "Emitters": json_object! { "flames": patch } };
+    let patch = json_object! { "render": json_object! { "flipbook": Json::object() } };
+    let emitters = json_object! { "emitters": json_object! { "flames": patch } };
     fire.0
-        .run("particle_patch", json_object! { "Patch": emitters });
+        .run("particle_patch", json_object! { "patch": emitters });
     fire.0.search_details("type");
     let kind = fire.0.in_row("Type", 0.7);
     fire.0.click_at(kind, &[]);
     fire.0.click_at(fire.option(1), &[]);
-    assert_eq!(fire.flames("Render/Type"), Json::from("Ribbon"));
-    assert!(fire.0.status().contains("Flipbook"), "{}", fire.0.status());
+    assert_eq!(fire.flames("render/type"), Json::from("Ribbon"));
+    assert!(fire.0.status().contains("flipbook"), "{}", fire.0.status());
     fire.0.search_details("Add to flames");
     let button = fire.0.in_row("Add to flames...", 0.1);
     fire.0.click_at(button, &[]);
@@ -291,7 +291,7 @@ fn a_part_of_the_effect_goes_with_the_button_of_its_header() {
     let mut fire = Fire::open_flames("cone velocity");
     let header = fire.0.in_row("ConeVelocity", 0.97);
     fire.0.click_at(header, &[]);
-    assert_eq!(fire.flames("Init/ConeVelocity"), Json::Null);
+    assert_eq!(fire.flames("init/ConeVelocity"), Json::Null);
     fire.0.search_details("flames");
     let header = fire.0.in_row("flames", 0.97);
     fire.0.click_at(header, &[]);
@@ -309,10 +309,10 @@ fn the_outliner_lists_the_emitters_and_their_eyes_hide_them() {
     assert_eq!(shown.count, "fire.particle.json  ·  2 emitters");
 
     fire.0.click("visibility");
-    assert_eq!(&fire.inspect()["HiddenEmitters"], &parse(r#"["flames"]"#));
+    assert_eq!(&fire.inspect()["hidden_emitters"], &parse(r#"["flames"]"#));
     assert_eq!(fire.0.selected(), [""; 0]);
     fire.0.click("visibility");
-    assert!(fire.inspect()["HiddenEmitters"].is_empty());
+    assert!(fire.inspect()["hidden_emitters"].is_empty());
 
     fire.0.click_at(fire.0.outliner_row(0), &[]);
     assert_eq!(fire.selected().as_deref(), Some("flames"));
@@ -354,7 +354,7 @@ fn the_selected_emitter_is_copied_renamed_and_deleted_by_the_keys() {
 fn an_effect_plays_from_its_start() {
     let mut fire = Fire::open();
     fire.0
-        .run("sim_set_paused", json_object! { "Paused": true });
+        .run("sim_set_paused", json_object! { "paused": true });
     let button = fire.0.in_row("Play from the start", 0.1);
     fire.0.click_at(button, &[]);
     assert!(!fire.0.commands.runtime().is_paused());
@@ -366,8 +366,8 @@ fn an_effect_plays_from_its_start() {
 
 #[test]
 fn a_curve_is_edited_on_its_graph() {
-    const SCALE: &str = "Update/SizeOverLife/Scale";
-    const START: &str = r#"{"OverLife": [[0.0, 0.5], [0.4, 1.0], [1.0, 0.2]]}"#;
+    const SCALE: &str = "update/SizeOverLife/scale";
+    const START: &str = r#"{"over_life": [[0.0, 0.5], [0.4, 1.0], [1.0, 0.2]]}"#;
     let mut fire = Fire::open_flames("scale");
     fire.0.click("preview");
     fire.0.step(2);
@@ -380,7 +380,7 @@ fn a_curve_is_edited_on_its_graph() {
     };
     let key = |fire: &mut Fire, place: usize| {
         let keys = fire.flames(SCALE);
-        let key = keys["OverLife"][place].clone();
+        let key = keys["over_life"][place].clone();
         [0, 1].map(|part| key[part].as_f64().unwrap())
     };
     let is_near = |key: [f64; 2], life, value| {
@@ -395,7 +395,7 @@ fn a_curve_is_edited_on_its_graph() {
     fire.0.click_at(at(0.3, 0.6, 0.75), &[]);
     let added = key(&mut fire, 1);
     assert!(is_near(added, 0.3, 0.6), "{added:?}");
-    let count = |fire: &mut Fire| fire.flames(SCALE)["OverLife"].elements().len();
+    let count = |fire: &mut Fire| fire.flames(SCALE)["over_life"].elements().len();
     assert_eq!(count(&mut fire), 4);
     fire.0.click("value_remove_key");
     assert_eq!(count(&mut fire), 3);
@@ -417,13 +417,13 @@ fn a_curve_is_edited_on_its_graph() {
 #[test]
 fn closing_asks_about_an_unsaved_effect_and_a_refused_save_keeps_it() {
     let set_rate = |fire: &mut Fire, rate: f64| {
-        let flames = json_object! { "Spawn": json_object! { "RatePerSec": rate } };
-        let emitters = json_object! { "Emitters": json_object! { "flames": flames } };
+        let flames = json_object! { "spawn": json_object! { "rate_per_sec": rate } };
+        let emitters = json_object! { "emitters": json_object! { "flames": flames } };
         fire.0
-            .run("particle_patch", json_object! { "Patch": emitters });
+            .run("particle_patch", json_object! { "patch": emitters });
         fire.0.step(1);
     };
-    let is_unsaved = |fire: &mut Fire| fire.inspect()["Unsaved"].as_bool().unwrap();
+    let is_unsaved = |fire: &mut Fire| fire.inspect()["unsaved"].as_bool().unwrap();
     let mut fire = Fire::open();
     set_rate(&mut fire, 90.0);
     assert!(is_unsaved(&mut fire));
@@ -466,9 +466,9 @@ fn closing_asks_about_an_unsaved_effect_and_a_refused_save_keeps_it() {
 fn an_effect_edited_beside_a_scene_stays_unsaved_until_it_is_saved() {
     let mut fire = Fire::open();
     fire.0.open(YARD);
-    let flames = json_object! { "Spawn": json_object! { "RatePerSec": 90.0 } };
-    let patch = json_object! { "Emitters": json_object! { "flames": flames } };
-    let patch = json_object! { "Path": FIRE, "Patch": patch };
+    let flames = json_object! { "spawn": json_object! { "rate_per_sec": 90.0 } };
+    let patch = json_object! { "emitters": json_object! { "flames": flames } };
+    let patch = json_object! { "path": FIRE, "patch": patch };
     fire.0.run("particle_patch", patch);
     fire.0.move_to(POST, 3.0);
     fire.0.run_by_name("empty scene");
@@ -485,7 +485,7 @@ fn an_effect_edited_beside_a_scene_stays_unsaved_until_it_is_saved() {
 
 fn fire_with_a_note() -> String {
     let mut fire = fire();
-    fire.set("MaxInstances", 7_u32);
+    fire.set("max_instances", 7_u32);
     fire.to_canonical_text()
 }
 

@@ -1,18 +1,18 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "flashlight",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "flashlight",
+  "entities": [
     {
-      "Name": "Flashlight",
-      "Components": {
+      "name": "Flashlight",
+      "components": {
         "Transform": {},
         "SpotLight": {
-          "CastShadows": true,
-          "Color": [1, 0.95, 0.86],
-          "InnerConeDeg": 10,
-          "IntensityLm": 900,
-          "RangeM": 18
+          "cast_shadows": true,
+          "color": [1, 0.95, 0.86],
+          "inner_cone_deg": 10,
+          "intensity_lm": 900,
+          "range_m": 18
         }
       }
     }

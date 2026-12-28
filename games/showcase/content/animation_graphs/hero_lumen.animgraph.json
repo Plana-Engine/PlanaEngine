@@ -1,16 +1,16 @@
 {
-  "SchemaVersion": 1,
-  "LocomotionBlendSpace2d": [
+  "schema_version": 1,
+  "locomotion_blend_space_2d": [
     {
-      "Clip": "game://models/avatar_lumen/avatar_lumen.vrm/anim_Presence",
-      "Velocity": [0.0, 0.0]
+      "clip": "game://models/avatar_lumen/avatar_lumen.vrm/anim_Presence",
+      "velocity": [0.0, 0.0]
     }
   ],
-  "States": {
+  "states": {
     "Greeting": {
-      "Clip": "game://models/avatar_lumen/avatar_lumen.vrm/anim_Greeting",
-      "EnterHalfLifeSec": 0.12,
-      "Looping": false
+      "clip": "game://models/avatar_lumen/avatar_lumen.vrm/anim_Greeting",
+      "enter_half_life_sec": 0.12,
+      "looping": false
     }
   }
 }

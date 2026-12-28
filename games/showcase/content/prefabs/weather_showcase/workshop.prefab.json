@@ -1,123 +1,123 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "workshop",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "workshop",
+  "entities": [
     {
-      "Name": "Workshop",
-      "Components": {
+      "name": "Workshop",
+      "components": {
         "Transform": {}
       }
     },
     {
-      "Name": "Brick",
-      "Components": {
+      "name": "Brick",
+      "components": {
         "ChildOf": {
-          "Parent": "Workshop"
+          "parent": "Workshop"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/brick/clean.material.json",
-          "ShaderParams": [0, 0, 0, 0.0]
+          "material_asset_path": "game://materials/library/brick/clean.material.json",
+          "shader_params": [0, 0, 0, 0.0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/unit_brick/unit_brick.glb"
+          "mesh_asset_path": "game://models/material_showcase/unit_brick/unit_brick.glb"
         },
         "Transform": {
-          "Rotation": [0, 180, 0]
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "Concrete",
-      "Components": {
+      "name": "Concrete",
+      "components": {
         "ChildOf": {
-          "Parent": "Workshop"
+          "parent": "Workshop"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/paving.material.json",
-          "ShaderParams": [0, 0, 0, 0.0]
+          "material_asset_path": "game://materials/material_showcase/paving.material.json",
+          "shader_params": [0, 0, 0, 0.0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/unit_concrete/unit_concrete.glb"
+          "mesh_asset_path": "game://models/material_showcase/unit_concrete/unit_concrete.glb"
         },
         "Transform": {
-          "Rotation": [0, 180, 0]
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "Metal",
-      "Components": {
+      "name": "Metal",
+      "components": {
         "ChildOf": {
-          "Parent": "Workshop"
+          "parent": "Workshop"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/metal_green.material.json",
-          "ShaderParams": [0, 0, 0, 0.0]
+          "material_asset_path": "game://materials/material_showcase/metal_green.material.json",
+          "shader_params": [0, 0, 0, 0.0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/unit_metal/unit_metal.glb"
+          "mesh_asset_path": "game://models/material_showcase/unit_metal/unit_metal.glb"
         },
         "Transform": {
-          "Rotation": [0, 180, 0]
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "Wood",
-      "Components": {
+      "name": "Wood",
+      "components": {
         "ChildOf": {
-          "Parent": "Workshop"
+          "parent": "Workshop"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "ShaderParams": [0, 0, 0, 0.0]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "shader_params": [0, 0, 0, 0.0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/material_showcase/unit_wood/unit_wood.glb"
+          "mesh_asset_path": "game://models/material_showcase/unit_wood/unit_wood.glb"
         },
         "Transform": {
-          "Rotation": [0, 180, 0]
+          "rotation": [0, 180, 0]
         }
       }
     },
     {
-      "Name": "LampGlow",
-      "Components": {
+      "name": "LampGlow",
+      "components": {
         "ChildOf": {
-          "Parent": "Workshop"
+          "parent": "Workshop"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/lamp_glow.material.json"
+          "material_asset_path": "game://materials/material_showcase/lamp_glow.material.json"
         },
         "Mesh": {
-          "CastShadows": false,
-          "MeshAssetPath": "engine://primitives/sphere"
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/sphere"
         },
         "Transform": {
-          "Position": [0.75, 2.985, 0.44],
-          "Scale": [0.075, 0.075, 0.075]
+          "position": [0.75, 2.985, 0.44],
+          "scale": [0.075, 0.075, 0.075]
         }
       }
     },
     {
-      "Name": "LampLight",
-      "Components": {
+      "name": "LampLight",
+      "components": {
         "ChildOf": {
-          "Parent": "Workshop"
+          "parent": "Workshop"
         },
         "SpotLight": {
-          "CastShadows": true,
-          "Color": [1.0, 0.74, 0.44],
-          "InnerConeDeg": 38.0,
-          "IntensityLm": 14000.0,
-          "OuterConeDeg": 72.0,
-          "RangeM": 9.0,
-          "VolumetricScale": 0.0
+          "cast_shadows": true,
+          "color": [1.0, 0.74, 0.44],
+          "inner_cone_deg": 38.0,
+          "intensity_lm": 14000.0,
+          "outer_cone_deg": 72.0,
+          "range_m": 9.0,
+          "volumetric_scale": 0.0
         },
         "Transform": {
-          "Position": [0.75, 2.96, 0.44],
-          "Rotation": [-90, 0, 0]
+          "position": [0.75, 2.96, 0.44],
+          "rotation": [-90, 0, 0]
         }
       }
     }

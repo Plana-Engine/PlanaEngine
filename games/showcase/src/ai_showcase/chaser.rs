@@ -57,7 +57,7 @@ pub struct ChaserPatrolPoint {
 }
 
 /// Showcase: a chaser: patrols, chases what it sees and searches where it lost it or heard something
-/// (game://behaviors/chaser.behavior.json); catches within CatchDistanceM
+/// (game://behaviors/chaser.behavior.json); catches within catch_distance_m
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Chaser {
     #[field(default = 1.2, at_least = 0.0)]
@@ -87,7 +87,7 @@ pub struct Chaser {
     pub patrol_stop: Option<EntityRef>,
     #[field(transient, read_only)]
     pub last_known_position: WorldPosition,
-    /// The spot walked to now: 0 = LastKnownPosition, then 1 to 4 around it, again from 1
+    /// The spot walked to now: 0 = last_known_position, then 1 to 4 around it, again from 1
     #[field(transient, read_only)]
     pub search_spot: u32,
     /// Stands still until the reveal cutscene ends

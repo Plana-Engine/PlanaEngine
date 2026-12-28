@@ -232,7 +232,7 @@ impl World {
             queue
                 .to_json()
                 .into_iter()
-                .map(move |fields| json_object! { "Request": name, "Fields": fields })
+                .map(move |fields| json_object! { "request": name, "fields": fields })
         };
         Json::Array(
             self.queues_by_name(false)

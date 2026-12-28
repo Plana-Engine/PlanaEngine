@@ -1,8 +1,8 @@
 {
-  "Materials": [
+  "materials": [
     {
-      "Match": "_HAIR_",
-      "SpecularScale": 0.0
+      "match": "_HAIR_",
+      "specular_scale": 0.0
     }
   ]
 }

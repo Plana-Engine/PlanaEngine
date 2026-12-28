@@ -85,49 +85,49 @@ impl JsonDocument for SoundCue {
 
     fn parse(root: &Json, path: &str) -> Result<Self> {
         read_object(root, path, |reader| {
-            if reader.required::<i32>("SchemaVersion")? != SCHEMA_VERSION {
-                bail!("{path}.SchemaVersion: expected {SCHEMA_VERSION}");
+            if reader.required::<i32>("schema_version")? != SCHEMA_VERSION {
+                bail!("{path}.schema_version: expected {SCHEMA_VERSION}");
             }
-            let defaults = Self::new(reader.required("Sounds")?);
+            let defaults = Self::new(reader.required("sounds")?);
             if defaults.sounds.is_empty() {
-                bail!("{path}.Sounds: expected a list of at least one sound file");
+                bail!("{path}.sounds: expected a list of at least one sound file");
             }
             let distances = defaults.attenuation;
             let cue = Self {
-                category: reader.get_or("Category", defaults.category)?,
-                priority: reader.get_or("Priority", defaults.priority)?,
-                max_voices: reader.get_or("MaxVoices", defaults.max_voices)?,
-                volume_db: reader.get_or("VolumeDb", defaults.volume_db)?,
-                volume_variation_db: at_least(reader, "VolumeVariationDb", 0.0, 0.0)?,
+                category: reader.get_or("category", defaults.category)?,
+                priority: reader.get_or("priority", defaults.priority)?,
+                max_voices: reader.get_or("max_voices", defaults.max_voices)?,
+                volume_db: reader.get_or("volume_db", defaults.volume_db)?,
+                volume_variation_db: at_least(reader, "volume_variation_db", 0.0, 0.0)?,
                 attenuation: SpatialAttenuation {
                     min_distance_m: at_least(
                         reader,
-                        "MinDistanceM",
+                        "min_distance_m",
                         MIN_ATTENUATION_DISTANCE_M,
                         distances.min_distance_m,
                     )?,
                     max_distance_m: at_least(
                         reader,
-                        "MaxDistanceM",
+                        "max_distance_m",
                         MIN_ATTENUATION_DISTANCE_M,
                         distances.max_distance_m,
                     )?,
                 },
                 occluded_volume_db: reader
-                    .get_or("OccludedVolumeDb", defaults.occluded_volume_db)?,
+                    .get_or("occluded_volume_db", defaults.occluded_volume_db)?,
                 occluded_low_pass_hz: at_least(
                     reader,
-                    "OccludedLowPassHz",
+                    "occluded_low_pass_hz",
                     20.0,
                     defaults.occluded_low_pass_hz,
                 )?,
                 sounds: defaults.sounds,
             };
             if cue.max_voices == 0 {
-                bail!("{path}.MaxVoices: expected at least 1");
+                bail!("{path}.max_voices: expected at least 1");
             }
             if cue.attenuation.max_distance_m <= cue.attenuation.min_distance_m {
-                bail!("{path}.MaxDistanceM: expected more than MinDistanceM");
+                bail!("{path}.max_distance_m: expected more than min_distance_m");
             }
             Ok(cue)
         })
@@ -139,9 +139,9 @@ impl JsonDocument for SoundCue {
             .iter()
             .map(|sound| sound.as_str().into())
             .collect();
-        out.set("Sounds", sounds);
-        out.set("Category", self.category.name());
-        out.set("Priority", self.priority.name());
-        out.set("MaxVoices", self.max_voices);
+        out.set("sounds", sounds);
+        out.set("category", self.category.name());
+        out.set("priority", self.priority.name());
+        out.set("max_voices", self.max_voices);
     }
 }

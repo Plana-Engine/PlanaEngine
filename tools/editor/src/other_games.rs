@@ -169,7 +169,7 @@ impl EditorContext<'_> {
     /// The game that the scene needs, when it is not the open one.
     pub(crate) fn find_other_game_of(&self, path: &str) -> Option<GameScene> {
         let scene = self.runtime().files().read_json(path).ok()?;
-        let game = scene.get("RequiredGameModule").and_then(Json::as_str)?;
+        let game = scene.get("required_game_module").and_then(Json::as_str)?;
         let is_other = !game.is_empty() && self.runtime().game_name() != Some(game);
         is_other.then(|| GameScene {
             game: game.to_owned(),

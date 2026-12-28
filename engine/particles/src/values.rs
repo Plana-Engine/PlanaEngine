@@ -7,7 +7,7 @@ use plana_core::reflect::{FieldFilter, FieldKind, FieldValue};
 use plana_core::{bail, json_object};
 
 /// The key of a `Range` in a file.
-pub const RANDOM: &str = "Random";
+pub const RANDOM: &str = "random";
 pub const CURVE_MAX_KEYS: usize = 8;
 
 /// A number, or a linear RGBA color.
@@ -28,7 +28,7 @@ pub trait ParticleValue: FieldValue + Copy + PartialEq + 'static {
 
 impl ParticleValue for f32 {
     const ONE: Self = 1.0;
-    const OVER_LIFE: &str = "OverLife";
+    const OVER_LIFE: &str = "over_life";
     const RANGE_SHAPE: &str = "[min, max]";
     const KEY_SHAPE: &str = "number";
 
@@ -37,7 +37,7 @@ impl ParticleValue for f32 {
     }
     fn check_range(min: Self, max: Self) -> Result<()> {
         if min > max {
-            bail!("Random: Min is larger than Max");
+            bail!("random: min is larger than max");
         }
         Ok(())
     }
@@ -45,7 +45,7 @@ impl ParticleValue for f32 {
 
 impl ParticleValue for Vec4 {
     const ONE: Self = Vec4::splat(1.0);
-    const OVER_LIFE: &str = "Gradient";
+    const OVER_LIFE: &str = "gradient";
     const RANGE_SHAPE: &str = "[color, color] of linear RGBA colors [r, g, b, a]";
     const KEY_SHAPE: &str = "linear [r, g, b, a]";
 
@@ -54,7 +54,7 @@ impl ParticleValue for Vec4 {
     }
 }
 
-/// Each particle takes a random value between the two. In a file: the value, or `{"Random": [min, max]}`.
+/// Each particle takes a random value between the two. In a file: the value, or `{"random": [min, max]}`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Range<T> {
     pub min: T,
@@ -76,8 +76,8 @@ pub struct LifeKey<T> {
     pub value: T,
 }
 
-/// A value that changes as a particle ages. In a file: the value, or `{"OverLife": [[life_fraction, value], ...]}`,
-/// where colors say `Gradient`.
+/// A value that changes as a particle ages. In a file: the value, or `{"over_life": [[life_fraction, value], ...]}`,
+/// where colors say `gradient`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OverLife<T> {
     pub keys: Vec<LifeKey<T>>,
@@ -149,18 +149,18 @@ impl<T: ParticleValue> FieldValue for Range<T> {
         if self.min == self.max {
             return self.min.to_json(filter);
         }
-        json_object! { "Random": vec![self.min.to_json(filter), self.max.to_json(filter)] }
+        json_object! { "random": vec![self.min.to_json(filter), self.max.to_json(filter)] }
     }
     fn from_json(value: &Json, filter: FieldFilter) -> Result<Self> {
         if !value.is_object() {
             return T::from_json(value, filter).map(Self::constant);
         }
-        check_only_key(value, "Random")?;
-        let [min, max] = value["Random"].elements() else {
-            bail!("Random must be {}", T::RANGE_SHAPE);
+        check_only_key(value, RANDOM)?;
+        let [min, max] = value["random"].elements() else {
+            bail!("{RANDOM} must be {}", T::RANGE_SHAPE);
         };
         let read = |bound| {
-            T::from_json(bound, filter).context(format_args!("Random must be {}", T::RANGE_SHAPE))
+            T::from_json(bound, filter).context(format_args!("{RANDOM} must be {}", T::RANGE_SHAPE))
         };
         let (min, max) = (read(min)?, read(max)?);
         T::check_range(min, max)?;
@@ -169,7 +169,7 @@ impl<T: ParticleValue> FieldValue for Range<T> {
     fn schema() -> Json {
         let bounds =
             json_object! { "type": "array", "items": T::schema(), "minItems": 2, "maxItems": 2 };
-        schema_of::<T>("Random", bounds)
+        schema_of::<T>(RANDOM, bounds)
     }
 }
 
