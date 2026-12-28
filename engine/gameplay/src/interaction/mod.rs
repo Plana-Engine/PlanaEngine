@@ -223,7 +223,10 @@ impl InteractionActionNames {
         }
         let known: Vec<_> = self.0.iter().map(|name| name.text()).collect();
         let problem = describe_unknown_name("interaction action", action.text(), &known);
-        Err(Error::new(ErrorCode::NotFound, problem))
+        Err(Error::new(
+            ErrorCode::NotFound,
+            format!("{problem}; a game adds its own with GameTypes::interaction_action"),
+        ))
     }
 }
 
