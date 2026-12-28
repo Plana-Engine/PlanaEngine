@@ -7,7 +7,6 @@ use log::{info, warn};
 use plana_ai::behavior::BehaviorService;
 use plana_anim::engine::AnimationEngine;
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::source_files::{is_cooked_engine_file, is_cooked_game_file};
 use plana_core::error::Result;
 use plana_core::files::Files;
 use plana_core::json::Json;
@@ -26,7 +25,7 @@ use super::Runtime;
 use super::graphics::is_shader_file;
 use super::particle_edits::is_effect_file;
 use crate::asset_cooking::find_cooker;
-use crate::asset_recooker::{AssetRecooker, CookedSource, IsCooked};
+use crate::asset_recooker::{AssetRecooker, CookedSource};
 use crate::config::{ENGINE_MANIFEST, GAME_MANIFEST};
 use crate::sequences::SequenceService;
 use crate::sounds::SoundPlayer;
@@ -98,11 +97,7 @@ impl WatchedContent {
 
     /// The sources of the game and the engine, whose cooked files the manifests then name.
     fn watch_asset_sources(&mut self, files: &FileSystem, cooker: &Path) {
-        let sources: [(_, _, IsCooked); 2] = [
-            ("game://", GAME_MANIFEST, is_cooked_game_file),
-            ("engine://", ENGINE_MANIFEST, is_cooked_engine_file),
-        ];
-        for (key_start, manifest, is_cooked) in sources {
+        for (key_start, manifest) in [("game://", GAME_MANIFEST), ("engine://", ENGINE_MANIFEST)] {
             let place = files.resolve_mounted_write_path(manifest);
             let Some(content) = place.as_deref().and_then(|place| place.parent()?.parent()) else {
                 continue;
@@ -111,7 +106,7 @@ impl WatchedContent {
                 "Changed models, textures and sounds in '{}' are cooked and swapped",
                 path_text(content)
             );
-            let recooker = AssetRecooker::new(cooker, content, key_start, is_cooked);
+            let recooker = AssetRecooker::new(cooker, content, key_start);
             self.recookers.push(recooker);
         }
     }
@@ -245,7 +240,7 @@ impl Runtime {
     /// Returns whether a source was cooked.
     fn take_in_cooked_sources(&mut self) -> bool {
         let recookers = self.content.recookers.iter_mut();
-        let cooked: Vec<CookedSource> = recookers.filter_map(AssetRecooker::update).collect();
+        let cooked: Vec<CookedSource> = recookers.flat_map(AssetRecooker::update).collect();
         let has_cooked = !cooked.is_empty();
         for source in cooked {
             self.content

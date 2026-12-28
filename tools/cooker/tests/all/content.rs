@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 use plana_cooker::app::{self, Options};
-use plana_cooker::content::{ContentCook, cook_content};
+use plana_cooker::content::{ContentCook, ContentCookSummary, cook_content};
 use plana_core::error::Result;
 
 use crate::errors::Triangle;
@@ -108,9 +108,11 @@ impl Game {
         let cooked = Mutex::new(BTreeSet::new());
         let options = ContentCook {
             content: &content,
+            key_start: "game://",
             output: &output,
             compress_textures,
             force: false,
+            while_running: false,
         };
         let result = cook_content(&options, |file: &Path, key: &str| {
             let name = key.strip_prefix("game://").unwrap().to_owned();
@@ -124,7 +126,7 @@ impl Game {
         });
         (
             cooked.into_inner().unwrap(),
-            result.map(|summary| summary.cooked),
+            result.and_then(|summary| summary.check().map(|()| summary.cooked.len())),
         )
     }
 
@@ -209,6 +211,46 @@ fn assets_of_a_removed_source_leave_the_manifest() {
 }
 
 #[test]
+fn a_cook_beside_a_running_engine_leaves_what_the_engine_may_use() {
+    let game = Game::new();
+    game.try_cook(true).1.unwrap();
+    let assets = game.assets();
+    let content = game.folder.path("content");
+    let other = content.join("materials/other.material.json");
+    std::fs::remove_file(&other).unwrap();
+    game.write("materials/child.material.json", r#"{"Roughness": 0.25}"#);
+
+    let options = Options {
+        content: Some(content.clone()),
+        while_running: true,
+        ..Options::default()
+    };
+    let cook = || {
+        cook_content(
+            &ContentCook {
+                content: &content,
+                key_start: "game://",
+                output: &content.join("cooked"),
+                compress_textures: false,
+                force: false,
+                while_running: true,
+            },
+            |file, key| app::cook_file(&options, file, Some(key)),
+        )
+        .unwrap()
+    };
+    // The others were cooked another way, which the next start puts right.
+    let summary = cook();
+    assert_eq!(summary.cooked, ["game://materials/child.material.json"]);
+    assert_eq!(summary.deleted, ["game://materials/other.material.json"]);
+    assert_eq!(cook().deleted, summary.deleted);
+    assert_eq!(game.assets(), assets);
+
+    assert_eq!(game.try_cook(false).1.unwrap(), 10);
+    assert_eq!(game.assets().len(), assets.len() - 1);
+}
+
+#[test]
 fn assets_cooked_on_their_own_stay_in_the_manifest() {
     let game = Game::new();
     let own = "game://local/rock.material.json";
@@ -233,14 +275,16 @@ fn a_folder_without_assets_gets_an_empty_manifest() {
     let summary = cook_content(
         &ContentCook {
             content: &folder.path("content"),
+            key_start: "game://",
             output: &folder.path("cooked"),
             compress_textures: false,
             force: false,
+            while_running: false,
         },
         |_, _| panic!("nothing to cook"),
     )
     .unwrap();
-    assert_eq!((summary.cooked, summary.unchanged), (0, 0));
+    assert_eq!(summary, ContentCookSummary::default());
     assert!(folder.path("cooked/asset_manifest.json").is_file());
 }
 

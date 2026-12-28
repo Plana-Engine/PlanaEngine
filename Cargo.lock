@@ -3567,7 +3567,6 @@ dependencies = [
  "plana_water",
  "plana_world",
  "rav1d",
- "rayon",
  "rustc-hash 2.1.5",
  "showcase",
  "tempfile",
