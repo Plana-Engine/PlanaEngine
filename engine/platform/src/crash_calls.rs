@@ -185,13 +185,19 @@ mod system {
     use windows_sys::Win32::Foundation::{
         EXCEPTION_ACCESS_VIOLATION, EXCEPTION_ARRAY_BOUNDS_EXCEEDED, EXCEPTION_BREAKPOINT,
         EXCEPTION_ILLEGAL_INSTRUCTION, EXCEPTION_IN_PAGE_ERROR, EXCEPTION_INT_DIVIDE_BY_ZERO,
-        EXCEPTION_PRIV_INSTRUCTION, EXCEPTION_STACK_OVERFLOW, STATUS_HEAP_CORRUPTION,
+        EXCEPTION_PRIV_INSTRUCTION, EXCEPTION_STACK_OVERFLOW, S_FALSE, STATUS_HEAP_CORRUPTION,
     };
     use windows_sys::Win32::System::Diagnostics::Debug::{
-        EXCEPTION_POINTERS, IsDebuggerPresent, MINIDUMP_EXCEPTION_INFORMATION,
-        MiniDumpWithIndirectlyReferencedMemory, MiniDumpWithThreadInfo,
-        MiniDumpWithUnloadedModules, MiniDumpWriteDump, SymCleanup, SymInitializeW,
-        SymLoadModuleExW,
+        CONTEXT_ALL_AMD64, EXCEPTION_POINTERS, IsDebuggerPresent, IsProcessSnapshotCallback,
+        MINIDUMP_CALLBACK_INFORMATION, MINIDUMP_CALLBACK_INPUT, MINIDUMP_CALLBACK_OUTPUT,
+        MINIDUMP_EXCEPTION_INFORMATION, MiniDumpWithIndirectlyReferencedMemory,
+        MiniDumpWithThreadInfo, MiniDumpWithUnloadedModules, MiniDumpWriteDump, SymCleanup,
+        SymInitializeW, SymLoadModuleExW,
+    };
+    use windows_sys::Win32::System::Diagnostics::ProcessSnapshotting::{
+        PSS_CAPTURE_THREAD_CONTEXT, PSS_CAPTURE_THREADS, PSS_CAPTURE_VA_CLONE,
+        PSS_CREATE_BREAKAWAY_OPTIONAL, PSS_CREATE_USE_VM_ALLOCATIONS, PssCaptureSnapshot,
+        PssFreeSnapshot,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::System::RemoteDesktop::{
@@ -358,15 +364,9 @@ mod system {
         _ = report_crash(reason, write_frames, Some(&write_dump));
     }
 
-    /// About 1 of 40 tries fails with ERROR_PARTIAL_COPY, probably as the threads of the program still change; the next
-    /// one works.
+    /// Of a copy of the process: to look at the process itself Windows stops its other threads, and waits forever where one
+    /// of them holds the heap's lock.
     fn write_minidump(path: &str, crash: Option<Crash>) -> std::io::Result<()> {
-        try_to_write_minidump(path, crash)
-            .or_else(|_| try_to_write_minidump(path, crash))
-            .or_else(|_| try_to_write_minidump(path, crash))
-    }
-
-    fn try_to_write_minidump(path: &str, crash: Option<Crash>) -> std::io::Result<()> {
         let file = File::create(path)?;
         let exception = crash.map(|crash| MINIDUMP_EXCEPTION_INFORMATION {
             ThreadId: crash.thread,
@@ -379,23 +379,53 @@ mod system {
         let kind = MiniDumpWithIndirectlyReferencedMemory
             | MiniDumpWithThreadInfo
             | MiniDumpWithUnloadedModules;
-        // SAFETY: the file and what the pointers lead to live until the call has returned.
-        let written = unsafe {
-            MiniDumpWriteDump(
+        let of_a_snapshot = MINIDUMP_CALLBACK_INFORMATION {
+            CallbackRoutine: Some(say_that_it_is_a_snapshot),
+            CallbackParam: std::ptr::null_mut(),
+        };
+        let mut snapshot = std::ptr::null_mut();
+        // SAFETY: the file and what the pointers lead to live until the calls have returned.
+        unsafe {
+            let error = PssCaptureSnapshot(
                 GetCurrentProcess(),
+                PSS_CAPTURE_VA_CLONE
+                    | PSS_CAPTURE_THREADS
+                    | PSS_CAPTURE_THREAD_CONTEXT
+                    | PSS_CREATE_BREAKAWAY_OPTIONAL
+                    | PSS_CREATE_USE_VM_ALLOCATIONS,
+                CONTEXT_ALL_AMD64,
+                &raw mut snapshot,
+            );
+            if error != 0 {
+                return Err(Error::from_raw_os_error(error.cast_signed()));
+            }
+            let written = MiniDumpWriteDump(
+                snapshot,
                 std::process::id(),
                 file.as_raw_handle(),
                 kind,
                 exception,
                 std::ptr::null(),
-                std::ptr::null(),
-            )
-        };
-        if written == 0 {
-            Err(Error::last_os_error())
-        } else {
-            Ok(())
+                &raw const of_a_snapshot,
+            );
+            let error = Error::last_os_error();
+            PssFreeSnapshot(GetCurrentProcess(), snapshot);
+            if written == 0 { Err(error) } else { Ok(()) }
         }
+    }
+
+    unsafe extern "system" fn say_that_it_is_a_snapshot(
+        _: *mut c_void,
+        question: *const MINIDUMP_CALLBACK_INPUT,
+        answer: *mut MINIDUMP_CALLBACK_OUTPUT,
+    ) -> i32 {
+        // SAFETY: Windows gives both for the time of the call.
+        unsafe {
+            if (*question).CallbackType == IsProcessSnapshotCallback as u32 {
+                (*answer).Anonymous.Status = S_FALSE;
+            }
+        }
+        1
     }
 
     pub(crate) fn write_to_standard_error(bytes: &[u8]) {
