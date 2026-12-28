@@ -1,6 +1,7 @@
 //! Lets one weather follow another, so that marks fill up with snow and the snow melts.
 
 use plana_core::asset_path::PrefabPath;
+use plana_core::log;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_world::entity::EntityId;
 use plana_world::system::SystemStage;
