@@ -46,6 +46,19 @@ fn a_request_without_an_id_is_answered_too() {
 }
 
 #[test]
+fn the_commands_are_listed_as_in_mcp() {
+    let (succeeded, answers) = run(&[r#"{"id":1,"method":"tools/list"}"#]);
+    assert!(succeeded);
+    let tools = answers[0]["result"]["tools"].elements();
+    let step = tools
+        .iter()
+        .find(|tool| tool.str_or("name", "") == "sim_step");
+    let step = step.expect("sim_step is listed");
+    assert!(step["inputSchema"]["properties"].contains("Frames"));
+    assert!(step.str_or("description", "").contains("[control:"));
+}
+
+#[test]
 fn a_list_of_requests_gives_a_list_of_answers() {
     let (succeeded, answers) =
         run(&[r#"[{"id":1,"method":"log_read"},{"id":2,"method":"nothing"},3]"#]);

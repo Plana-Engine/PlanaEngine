@@ -6,9 +6,9 @@ use crate::navigation::components::{NavigationAgentRuntime, NavigationAgentStatu
 use log::warn;
 use plana_core::asset_path::BehaviorPath;
 use plana_core::error::Result;
+use plana_core::files::Files;
+use plana_core::json_library::JsonLibrary;
 use plana_core::string_id::StringId;
-use plana_platform::files::Files;
-use plana_platform::json_library::JsonLibrary;
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::query::Query;
 use plana_world::time::FixedTime;

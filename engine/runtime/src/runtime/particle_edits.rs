@@ -4,13 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::files::Files;
 use plana_core::json::Json;
+use plana_core::json_library::JsonDocument as _;
 use plana_core::json_object;
 use plana_particles::effect::{EffectLibrary, SCHEMA_VERSION};
 use plana_particles::simulation::{Instances, Simulation};
 use plana_particles::{Effect, patch};
-use plana_platform::files::Files;
-use plana_platform::json_library::JsonDocument as _;
 use plana_render_extract::{ParticleEngine, ParticleInstances};
 
 use super::Runtime;

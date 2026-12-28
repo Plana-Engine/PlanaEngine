@@ -1,0 +1,853 @@
+//! Named actions and axes: which keys, sticks and triggers the player bound to them, and what they do this tick.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, LazyLock, Mutex};
+
+use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::json::Json;
+use plana_core::math::{Vec2, Vec3, WorldPosition};
+use plana_core::reflect::{FieldFilter, FieldKind, FieldValue, enum_schema};
+use plana_core::string_id::StringId;
+use plana_core::{NamedEnum, Reflect, bail, json_object};
+
+use plana_core::input::{GamepadAnalog, InputFrame, KeyCode};
+
+/// Analog stick deadzones, trigger deadzone, and non-linear response curves
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct GamepadCurveParams {
+    /// Radial analog stick inner deadzone [0..0.85]
+    #[field(default = 0.14, range(0.0, 0.85))]
+    pub radial_deadzone: f32,
+    /// Per-axis cardinal snap deadzone [0..0.5]
+    #[field(default = 0.04, range(0.0, 0.5))]
+    pub axial_deadzone: f32,
+    /// Analog L2/R2 trigger deadzone [0..0.85]
+    #[field(default = 0.06, range(0.0, 0.85))]
+    pub trigger_deadzone: f32,
+    /// Movement/look stick power curve exponent (1.0 = linear)
+    #[field(default = 1.60, range(0.25, 4.0))]
+    pub stick_response_exponent: f32,
+    /// Non-linear response curve exponent for signed 1D analog axes
+    #[field(default = 1.85, range(0.25, 4.0))]
+    pub axis_response_exponent: f32,
+    /// Right-stick camera look speed multiplier
+    #[field(default = 2.60, range(0.05, 20.0))]
+    pub gamepad_look_sensitivity_scale: f32,
+    /// Invert vertical camera look axis
+    pub invert_look_y: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct InputKeyList(pub Vec<KeyCode>);
+
+impl<const COUNT: usize> From<[KeyCode; COUNT]> for InputKeyList {
+    fn from(keys: [KeyCode; COUNT]) -> Self {
+        Self(keys.to_vec())
+    }
+}
+
+impl InputKeyList {
+    fn any(&self, is: impl Fn(KeyCode) -> bool) -> bool {
+        self.0.iter().any(|&key| is(key))
+    }
+}
+
+impl FieldValue for InputKeyList {
+    const KIND: FieldKind = FieldKind::Array;
+    const ELEMENT_KIND: FieldKind = FieldKind::Enum;
+    fn to_json(&self, _: FieldFilter) -> Json {
+        Json::from(self.0.iter().map(|key| key.name()).collect::<Vec<_>>())
+    }
+    fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
+        if !value.is_array() {
+            bail!("expected an array of KeyCode names");
+        }
+        let read = |element: &Json| {
+            element
+                .as_str()
+                .and_then(KeyCode::from_name)
+                .ok_or_else(|| {
+                    let name = element.to_compact_text();
+                    Error::invalid(format!(
+                        "unknown KeyCode {name} (e.g. KeyW, Space, MouseRight, GamepadSouth)"
+                    ))
+                })
+        };
+        value
+            .elements()
+            .iter()
+            .map(read)
+            .collect::<Result<_>>()
+            .map(Self)
+    }
+    fn schema() -> Json {
+        json_object! { "type": "array", "items": enum_schema::<KeyCode>() }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+pub enum InputAxisSource {
+    #[default]
+    MoveAxisX,
+    MoveAxisY,
+    LeftTrigger,
+    RightTrigger,
+    LeftStickX,
+    LeftStickY,
+    RightStickX,
+    RightStickY,
+    MouseWheel,
+}
+
+/// A 1D axis: digital keys combined with analog channels; the largest magnitude wins
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct InputAxisBinding {
+    /// Keys that add +1
+    pub positive_keys: InputKeyList,
+    /// Keys that add -1
+    pub negative_keys: InputKeyList,
+    /// Analog inputs read; MouseWheel gives the steps turned this tick, so widen the range for more than 1
+    pub sources: Vec<InputAxisSource>,
+    /// Shapes stick input with the signed-axis response exponent
+    pub use_axis_response_exponent: bool,
+    /// Lowest axis value (0 or less)
+    #[field(default = -1.0, at_most = 0.0)]
+    pub min_value: f32,
+    /// Highest axis value (0 or more)
+    #[field(default = 1.0, at_least = 0.0)]
+    pub max_value: f32,
+}
+
+/// Keys of the 2D move vector
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct InputMoveBinding {
+    pub forward: InputKeyList,
+    pub backward: InputKeyList,
+    pub left: InputKeyList,
+    pub right: InputKeyList,
+}
+
+macro_rules! names {
+    ($($name:ident = $text:literal;)*) => {
+        $(pub static $name: LazyLock<StringId> = LazyLock::new(|| StringId::new($text));)*
+    };
+}
+names! {
+    DEFAULT_INPUT_CONTEXT = "Default";
+    FREE_FLY_CAMERA_INPUT_CONTEXT = "FreeCamera";
+    UI_INPUT_CONTEXT = "Ui";
+    UI_UP_ACTION = "ui_up";
+    UI_DOWN_ACTION = "ui_down";
+    UI_LEFT_ACTION = "ui_left";
+    UI_RIGHT_ACTION = "ui_right";
+    UI_CONFIRM_ACTION = "ui_confirm";
+    UI_CANCEL_ACTION = "ui_cancel";
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+pub enum InputMouseMode {
+    #[default]
+    FollowsCamera,
+    Locked,
+    Free,
+}
+
+/// The actions, axes and move keys of one input context
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct InputContextBindings {
+    /// Whether this context turns the camera (mouse look and right stick)
+    #[field(default = true)]
+    pub camera_look: bool,
+    /// Locked hides the mouse and reads only its movement, Free shows it and gives the game a pointer, FollowsCamera
+    /// locks it for first and third person cameras
+    pub mouse_mode: InputMouseMode,
+    /// Move keys; null = no move vector
+    pub r#move: Option<InputMoveBinding>,
+    /// Keys of each named action
+    pub actions: BTreeMap<StringId, InputKeyList>,
+    /// Each named 1D axis
+    pub axes: BTreeMap<StringId, InputAxisBinding>,
+}
+
+/// Input contexts (named actions, axes and move keys bound to keys and gamepad channels) and gamepad shaping
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct InputBindingsParams {
+    /// Every input context by name
+    #[field(default = engine_input_contexts(), keeps_unnamed_entries)]
+    pub contexts: BTreeMap<StringId, InputContextBindings>,
+    /// Stick and trigger deadzones and curves
+    pub gamepad: GamepadCurveParams,
+}
+
+fn engine_input_contexts() -> BTreeMap<StringId, InputContextBindings> {
+    use KeyCode as K;
+    let actions = |actions: &[(&str, &[KeyCode])]| {
+        actions
+            .iter()
+            .map(|(name, keys)| (StringId::new(name), InputKeyList(keys.to_vec())))
+            .collect()
+    };
+    let free_camera = InputContextBindings {
+        r#move: Some(InputMoveBinding {
+            forward: [K::KeyW].into(),
+            backward: [K::KeyS].into(),
+            left: [K::KeyA].into(),
+            right: [K::KeyD].into(),
+        }),
+        actions: actions(&[
+            (
+                "fly_fast",
+                &[K::LeftShift, K::RightShift, K::GamepadRightShoulder],
+            ),
+            ("fly_look", &[K::MouseRight]),
+            ("fly_up", &[K::KeyE]),
+            ("fly_down", &[K::KeyQ]),
+        ]),
+        ..Default::default()
+    };
+    let ui = InputContextBindings {
+        camera_look: false,
+        actions: actions(&[
+            (
+                UI_CONFIRM_ACTION.text(),
+                &[K::Enter, K::Space, K::GamepadSouth],
+            ),
+            (
+                UI_CANCEL_ACTION.text(),
+                &[K::Backspace, K::Escape, K::GamepadEast, K::GamepadStart],
+            ),
+            (
+                UI_UP_ACTION.text(),
+                &[K::Up, K::GamepadDpadUp, K::GamepadLeftStickUp],
+            ),
+            (
+                UI_DOWN_ACTION.text(),
+                &[K::Down, K::GamepadDpadDown, K::GamepadLeftStickDown],
+            ),
+            (
+                UI_LEFT_ACTION.text(),
+                &[K::Left, K::GamepadDpadLeft, K::GamepadLeftStickLeft],
+            ),
+            (
+                UI_RIGHT_ACTION.text(),
+                &[K::Right, K::GamepadDpadRight, K::GamepadLeftStickRight],
+            ),
+        ]),
+        ..Default::default()
+    };
+    BTreeMap::from([
+        (*DEFAULT_INPUT_CONTEXT, InputContextBindings::default()),
+        (*FREE_FLY_CAMERA_INPUT_CONTEXT, free_camera),
+        (*UI_INPUT_CONTEXT, ui),
+    ])
+}
+
+fn longer(best: Vec2, offered: Vec2) -> Vec2 {
+    if offered.length() > best.length() {
+        offered
+    } else {
+        best
+    }
+}
+
+/// A raw stick position without its dead zones, bent by the response curve.
+pub fn shape_stick(raw: Vec2, radial_deadzone: f32, axial_deadzone: f32, exponent: f32) -> Vec2 {
+    let axial = axial_deadzone.clamp(0.0, 0.50);
+    let without_axial = |raw: f32| {
+        let pushed = raw.abs().min(1.0);
+        if pushed <= axial {
+            0.0
+        } else {
+            ((pushed - axial) / (1.0 - axial)).copysign(raw)
+        }
+    };
+    let stick = Vec2::new(without_axial(raw.x), without_axial(raw.y));
+    let magnitude = stick.length();
+    let radial = radial_deadzone.clamp(0.0, 0.85);
+    if magnitude <= radial || magnitude <= 1e-6 {
+        return Vec2::ZERO;
+    }
+    let rescaled = ((magnitude - radial) / (1.0 - radial)).clamp(0.0, 1.0);
+    stick / magnitude * rescaled.powf(exponent.clamp(0.25, 4.0))
+}
+
+pub fn shape_trigger(raw: f32, deadzone: f32) -> f32 {
+    let deadzone = deadzone.clamp(0.0, 0.85);
+    ((raw.clamp(0.0, 1.0) - deadzone) / (1.0 - deadzone)).clamp(0.0, 1.0)
+}
+
+impl GamepadCurveParams {
+    fn stick(&self, frame: &InputFrame, stick: fn(&GamepadAnalog) -> Vec2) -> Vec2 {
+        frame.gamepad.as_ref().map_or(Vec2::ZERO, |gamepad| {
+            shape_stick(
+                stick(gamepad),
+                self.radial_deadzone,
+                self.axial_deadzone,
+                self.stick_response_exponent,
+            )
+        })
+    }
+    fn trigger(&self, frame: &InputFrame, trigger: fn(&GamepadAnalog) -> f32) -> f32 {
+        frame.gamepad.as_ref().map_or(0.0, |gamepad| {
+            shape_trigger(trigger(gamepad), self.trigger_deadzone)
+        })
+    }
+    fn axis_exponent(&self, axis: &InputAxisBinding) -> f32 {
+        if axis.use_axis_response_exponent {
+            self.axis_response_exponent
+        } else {
+            self.stick_response_exponent
+        }
+    }
+
+    fn move_vector(&self, keys: &InputMoveBinding, frame: &InputFrame) -> Vec2 {
+        let held = |keys: &InputKeyList| {
+            if keys.any(|key| frame.is_key_down(key)) {
+                1.0
+            } else {
+                0.0
+            }
+        };
+        let from_keys = Vec2::new(
+            held(&keys.right) - held(&keys.left),
+            held(&keys.forward) - held(&keys.backward),
+        );
+        let vector = longer(
+            longer(
+                frame.injected_move,
+                self.stick(frame, |gamepad| gamepad.left_stick),
+            ),
+            from_keys,
+        );
+        if vector.length() > 1.0 {
+            vector.normalize()
+        } else {
+            vector
+        }
+    }
+
+    fn look_delta(&self, context: &InputContextBindings, frame: &InputFrame) -> Vec2 {
+        const REFERENCE_HZ: f32 = 60.0;
+        const FULL_STICK_MOUSE_PIXELS_PER_REFERENCE_FRAME: f32 = 12.0;
+        if !context.camera_look {
+            return Vec2::ZERO;
+        }
+        let reference_frames = if frame.delta_sec > 0.0 {
+            frame.delta_sec * REFERENCE_HZ
+        } else {
+            1.0
+        };
+        let speed = self.gamepad_look_sensitivity_scale
+            * FULL_STICK_MOUSE_PIXELS_PER_REFERENCE_FRAME
+            * reference_frames;
+        let mut look = frame.look_delta + self.stick(frame, |gamepad| gamepad.right_stick) * speed;
+        if self.invert_look_y {
+            look.y = -look.y;
+        }
+        look
+    }
+
+    /// Every source of an axis competes and the one pushed furthest wins.
+    fn axis(&self, axis: &InputAxisBinding, frame: &InputFrame) -> f32 {
+        let stick = |read: fn(&GamepadAnalog) -> f32| {
+            frame.gamepad.as_ref().map_or(0.0, |gamepad| {
+                let raw = Vec2::new(read(gamepad), 0.0);
+                shape_stick(
+                    raw,
+                    self.radial_deadzone,
+                    self.axial_deadzone,
+                    self.axis_exponent(axis),
+                )
+                .x
+            })
+        };
+        let held = |keys: &InputKeyList| {
+            if keys.any(|key| frame.is_key_down(key)) {
+                1.0
+            } else {
+                0.0
+            }
+        };
+        let mut value = 0.0_f32;
+        let mut offer = |offered: f32| {
+            let in_range = offered.clamp(axis.min_value, axis.max_value);
+            if in_range.abs() > value.abs() {
+                value = in_range;
+            }
+        };
+        for source in &axis.sources {
+            match source {
+                InputAxisSource::MoveAxisX => offer(frame.injected_move.x),
+                InputAxisSource::MoveAxisY => offer(frame.injected_move.y),
+                InputAxisSource::LeftTrigger => {
+                    offer(frame.injected_left_trigger);
+                    offer(self.trigger(frame, |gamepad| gamepad.left_trigger));
+                }
+                InputAxisSource::RightTrigger => {
+                    offer(frame.injected_right_trigger);
+                    offer(self.trigger(frame, |gamepad| gamepad.right_trigger));
+                }
+                InputAxisSource::LeftStickX => offer(stick(|gamepad| gamepad.left_stick.x)),
+                InputAxisSource::LeftStickY => offer(stick(|gamepad| gamepad.left_stick.y)),
+                InputAxisSource::RightStickX => offer(stick(|gamepad| gamepad.right_stick.x)),
+                InputAxisSource::RightStickY => offer(stick(|gamepad| gamepad.right_stick.y)),
+                InputAxisSource::MouseWheel => offer(frame.scroll_delta),
+            }
+        }
+        offer(held(&axis.positive_keys) - held(&axis.negative_keys));
+        value
+    }
+
+    /// The raw stick position that the dead zones and the curve turn into `value`.
+    fn raw_stick_for(&self, value: f32, axis: &InputAxisBinding) -> f32 {
+        let past_radial = self.radial_deadzone
+            + (1.0 - self.radial_deadzone)
+                * value.abs().min(1.0).powf(1.0 / self.axis_exponent(axis));
+        (self.axial_deadzone + (1.0 - self.axial_deadzone) * past_radial).copysign(value)
+    }
+
+    /// Whether `source` can give `value`; then `frame` does it.
+    fn push_axis_source(
+        &self,
+        source: InputAxisSource,
+        value: f32,
+        axis: &InputAxisBinding,
+        frame: &mut InputFrame,
+    ) -> bool {
+        let raw_stick = self.raw_stick_for(value, axis);
+        let mut push_stick = |stick: fn(&mut GamepadAnalog) -> &mut f32| {
+            *stick(frame.gamepad.get_or_insert_default()) = raw_stick;
+        };
+        match source {
+            InputAxisSource::MoveAxisX => frame.injected_move.x = value,
+            InputAxisSource::MoveAxisY => frame.injected_move.y = value,
+            InputAxisSource::LeftTrigger | InputAxisSource::RightTrigger if value < 0.0 => {
+                return false;
+            }
+            InputAxisSource::LeftTrigger => frame.injected_left_trigger = value,
+            InputAxisSource::RightTrigger => frame.injected_right_trigger = value,
+            InputAxisSource::LeftStickX => push_stick(|gamepad| &mut gamepad.left_stick.x),
+            InputAxisSource::LeftStickY => push_stick(|gamepad| &mut gamepad.left_stick.y),
+            InputAxisSource::RightStickX => push_stick(|gamepad| &mut gamepad.right_stick.x),
+            InputAxisSource::RightStickY => push_stick(|gamepad| &mut gamepad.right_stick.y),
+            InputAxisSource::MouseWheel => frame.scroll_delta = value,
+        }
+        true
+    }
+}
+
+impl InputBindingsParams {
+    /// Sorted by text.
+    pub fn context_names(&self) -> Vec<StringId> {
+        let mut names: Vec<_> = self.contexts.keys().copied().collect();
+        names.sort_by_key(|name| name.text());
+        names
+    }
+
+    fn context_or_default(&self, context: StringId) -> StringId {
+        if self.contexts.contains_key(&context) {
+            context
+        } else {
+            *DEFAULT_INPUT_CONTEXT
+        }
+    }
+
+    /// `first`, then the default one, then the others.
+    fn contexts_in_lookup_order(
+        &self,
+        first: StringId,
+    ) -> impl Iterator<Item = (StringId, &InputContextBindings)> {
+        let mut names = self.context_names();
+        names.sort_by_key(|name| (*name != first, *name != *DEFAULT_INPUT_CONTEXT));
+        names
+            .into_iter()
+            .filter_map(|name| Some((name, self.contexts.get(&name)?)))
+    }
+
+    pub fn action_keys(&self, context: StringId, action: StringId) -> Option<&InputKeyList> {
+        self.contexts.get(&context)?.actions.get(&action)
+    }
+
+    /// The keys of the action in the context, or in the first other context that has it.
+    pub fn find_action_keys(&self, context: StringId, action: StringId) -> &[KeyCode] {
+        self.contexts_in_lookup_order(context)
+            .find_map(|(_, context)| context.actions.get(&action))
+            .map_or(&[], |keys| &keys.0)
+    }
+
+    /// Fails with the actions there are when no context has the action.
+    pub fn check_action_name(&self, action: StringId) -> Result<()> {
+        let known = self
+            .contexts
+            .values()
+            .any(|context| context.actions.contains_key(&action));
+        if known {
+            Ok(())
+        } else {
+            Err(self.unknown("action", action, |context| context.actions.keys().collect()))
+        }
+    }
+
+    fn unknown(
+        &self,
+        what: &str,
+        name: StringId,
+        names: fn(&InputContextBindings) -> Vec<&StringId>,
+    ) -> Error {
+        let named = |(context, bindings)| {
+            names(bindings)
+                .into_iter()
+                .map(move |name| format!("{context}:{name}"))
+        };
+        let mut available: Vec<_> = self.contexts.iter().flat_map(named).collect();
+        available.sort();
+        let message = format!(
+            "unknown input {what} '{name}' (available: {})",
+            available.join(", ")
+        );
+        Error::new(ErrorCode::NotFound, message)
+    }
+
+    pub fn is_action_down(&self, context: StringId, action: StringId, frame: &InputFrame) -> bool {
+        self.action_keys(context, action)
+            .is_some_and(|keys| keys.any(|key| frame.is_key_down(key)))
+    }
+    pub fn was_action_pressed(
+        &self,
+        context: StringId,
+        action: StringId,
+        frame: &InputFrame,
+    ) -> bool {
+        self.action_keys(context, action)
+            .is_some_and(|keys| keys.any(|key| frame.was_key_pressed(key)))
+    }
+    pub fn consume_action_press(
+        &self,
+        context: StringId,
+        action: StringId,
+        frame: &mut InputFrame,
+    ) {
+        for &key in self
+            .action_keys(context, action)
+            .into_iter()
+            .flat_map(|keys| &keys.0)
+        {
+            frame.consume_key_press(key);
+        }
+    }
+    pub fn move_vector(&self, context: StringId, frame: &InputFrame) -> Vec2 {
+        let keys = self
+            .contexts
+            .get(&context)
+            .and_then(|context| context.r#move.as_ref());
+        keys.map_or(Vec2::ZERO, |keys| self.gamepad.move_vector(keys, frame))
+    }
+    pub fn look_delta(&self, context: StringId, frame: &InputFrame) -> Vec2 {
+        let context = self.contexts.get(&self.context_or_default(context));
+        context.map_or(Vec2::ZERO, |context| {
+            self.gamepad.look_delta(context, frame)
+        })
+    }
+
+    /// Holds the first key of the action down in `frame` and returns the context that has it.
+    pub fn press_action(
+        &self,
+        context: StringId,
+        action: StringId,
+        frame: &mut InputFrame,
+    ) -> Result<StringId> {
+        for (name, context) in self.contexts_in_lookup_order(context) {
+            if let Some(&key) = context.actions.get(&action).and_then(|keys| keys.0.first()) {
+                frame.keys.down.insert(key);
+                return Ok(name);
+            }
+        }
+        Err(self.unknown("action", action, |context| context.actions.keys().collect()))
+    }
+
+    /// Moves in `frame` what gives the axis this value and returns the context that has it.
+    pub fn push_axis(
+        &self,
+        context: StringId,
+        axis_name: StringId,
+        value: f32,
+        frame: &mut InputFrame,
+    ) -> Result<StringId> {
+        if !value.is_finite() {
+            bail!("axis '{axis_name}' value must be finite");
+        }
+        let found = self
+            .contexts_in_lookup_order(context)
+            .find_map(|(name, context)| Some((name, context.axes.get(&axis_name)?)));
+        let Some((name, axis)) = found else {
+            return Err(self.unknown("axis", axis_name, |context| context.axes.keys().collect()));
+        };
+        let value = value.clamp(axis.min_value, axis.max_value);
+        if value.abs() < 1e-6 {
+            return Ok(name);
+        }
+        if axis
+            .sources
+            .iter()
+            .any(|&source| self.gamepad.push_axis_source(source, value, axis, frame))
+        {
+            return Ok(name);
+        }
+        let keys = if value > 0.0 {
+            &axis.positive_keys
+        } else {
+            &axis.negative_keys
+        };
+        let Some(&key) = keys.0.first() else {
+            let message = format!(
+                "axis '{axis_name}' in context '{name}' has no binding that can produce {value}"
+            );
+            return Err(Error::new(ErrorCode::Unsupported, message));
+        };
+        frame.keys.down.insert(key);
+        Ok(name)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointerState {
+    pub pixels: Vec2,
+    pub ray_origin: WorldPosition,
+    pub ray_direction: Vec3,
+    pub over_ui: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ActionState {
+    pub down: bool,
+    pub pressed: bool,
+    pub released: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct InputNameCatalog {
+    pub actions: BTreeSet<StringId>,
+    pub axes: BTreeSet<StringId>,
+    /// Names that were asked for and are not in it.
+    warned: Mutex<BTreeSet<StringId>>,
+}
+
+impl PartialEq for InputNameCatalog {
+    fn eq(&self, other: &Self) -> bool {
+        (&self.actions, &self.axes) == (&other.actions, &other.axes)
+    }
+}
+impl InputNameCatalog {
+    fn of(bindings: &InputBindingsParams) -> Self {
+        Self {
+            warned: Mutex::default(),
+            actions: bindings
+                .contexts
+                .values()
+                .flat_map(|context| context.actions.keys().copied())
+                .collect(),
+            axes: bindings
+                .contexts
+                .values()
+                .flat_map(|context| context.axes.keys().copied())
+                .collect(),
+        }
+    }
+}
+
+/// What one player's input means this tick: the only input that game code reads.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ResolvedInputActions {
+    pub active_context: StringId,
+    pub ui_overlay_active: bool,
+    /// False while the player is in another program or the window is minimized: a game that should wait pauses itself.
+    pub window_focused: bool,
+
+    pub move_vector: Vec2,
+    pub look_delta: Vec2,
+
+    pub actions: BTreeMap<StringId, ActionState>,
+    pub axes: BTreeMap<StringId, f32>,
+
+    /// `None` while the mouse is locked or outside the game's view, and for every player but the first.
+    pub pointer: Option<PointerState>,
+
+    /// The names in all input contexts; `None` before the first input was read.
+    pub known_names: Option<Arc<InputNameCatalog>>,
+}
+
+impl Default for ResolvedInputActions {
+    fn default() -> Self {
+        Self {
+            active_context: *DEFAULT_INPUT_CONTEXT,
+            ui_overlay_active: false,
+            window_focused: true,
+            move_vector: Vec2::ZERO,
+            look_delta: Vec2::ZERO,
+            actions: BTreeMap::new(),
+            axes: BTreeMap::new(),
+            pointer: None,
+            known_names: None,
+        }
+    }
+}
+
+impl ResolvedInputActions {
+    /// Whether any input context of the game defines the action; the reads below take a name none defines for a typo.
+    pub fn has_action(&self, name: StringId) -> bool {
+        self.known_names
+            .as_ref()
+            .is_some_and(|names| names.actions.contains(&name))
+    }
+    /// A name can also come from content or a save, so a wrong one is a warning.
+    fn check_known(
+        &self,
+        what: &str,
+        name: StringId,
+        names: fn(&InputNameCatalog) -> &BTreeSet<StringId>,
+    ) {
+        if let Some(known) = &self.known_names
+            && !names(known).contains(&name)
+            && known.warned.lock().unwrap().insert(name)
+        {
+            log::warn!(
+                "input {what} '{name}' is not defined in any input context (typo, or a context that was never registered)"
+            );
+        }
+    }
+    fn action(&self, name: StringId) -> ActionState {
+        self.check_known("action", name, |names| &names.actions);
+        self.actions.get(&name).copied().unwrap_or_default()
+    }
+    pub fn is_action_down(&self, name: StringId) -> bool {
+        self.action(name).down
+    }
+    pub fn was_action_pressed(&self, name: StringId) -> bool {
+        self.action(name).pressed
+    }
+    pub fn was_action_released(&self, name: StringId) -> bool {
+        self.action(name).released
+    }
+    /// 0 when the active context has no such axis.
+    pub fn axis(&self, name: StringId) -> f32 {
+        self.check_known("axis", name, |names| &names.axes);
+        self.axes.get(&name).copied().unwrap_or_default()
+    }
+
+    pub fn inspect(&self) -> Json {
+        let names = |is: fn(&ActionState) -> bool| {
+            let mut names: Vec<_> = self
+                .actions
+                .iter()
+                .filter(|(_, state)| is(state))
+                .map(|(name, _)| name.text())
+                .collect();
+            names.sort_unstable();
+            names
+        };
+        let axes = self
+            .axes
+            .iter()
+            .map(|(name, value)| (name.text().to_owned(), Json::from(*value)))
+            .collect();
+        let pointer = self.pointer.map_or(Json::Null, |pointer| {
+            json_object! {
+                "Pixels": pointer.pixels.to_json(FieldFilter::All),
+                "RayOrigin": pointer.ray_origin.to_json(FieldFilter::All),
+                "RayDirection": pointer.ray_direction.to_json(FieldFilter::All),
+                "OverUi": pointer.over_ui,
+            }
+        });
+        json_object! {
+            "ActiveContext": self.active_context.text(),
+            "UiOverlayActive": self.ui_overlay_active,
+            "WindowFocused": self.window_focused,
+            "MoveVector": self.move_vector.to_json(FieldFilter::All),
+            "LookDelta": self.look_delta.to_json(FieldFilter::All),
+            "ActionsDown": names(|state| state.down),
+            "ActionsPressed": names(|state| state.pressed),
+            "ActionsReleased": names(|state| state.released),
+            "Axes": Json::Object(axes),
+            "Pointer": pointer,
+        }
+    }
+}
+
+/// Turns the frames of one player into actions.
+#[derive(Default)]
+pub struct InputActionMap {
+    last_resolved: ResolvedInputActions,
+    /// With the revision of the bindings it was made from.
+    known_names: Option<(u64, Arc<InputNameCatalog>)>,
+    reported_missing_context: StringId,
+}
+
+impl InputActionMap {
+    /// `revision` changes with every change of the bindings.
+    pub fn resolve(
+        &mut self,
+        bindings: &InputBindingsParams,
+        revision: u64,
+        context: StringId,
+        frame: &InputFrame,
+        pointer: Option<PointerState>,
+    ) -> ResolvedInputActions {
+        let known = self
+            .known_names
+            .take()
+            .filter(|(made_from, _)| *made_from == revision);
+        let (_, names) = self
+            .known_names
+            .insert(known.unwrap_or_else(|| (revision, Arc::new(InputNameCatalog::of(bindings)))));
+        let mut resolved = ResolvedInputActions {
+            active_context: bindings.context_or_default(context),
+            ui_overlay_active: context == *UI_INPUT_CONTEXT,
+            window_focused: frame.window_focused,
+            pointer,
+            known_names: Some(names.clone()),
+            ..Default::default()
+        };
+        if resolved.active_context != context && self.reported_missing_context != context {
+            self.reported_missing_context = context;
+            log::warn!(
+                "input_bindings has no input context '{context}', so its player's input is read in '{}'",
+                resolved.active_context
+            );
+        }
+        if let Some(context) = bindings.contexts.get(&resolved.active_context) {
+            let curve = &bindings.gamepad;
+            resolved.look_delta = curve.look_delta(context, frame);
+            if let Some(keys) = &context.r#move {
+                resolved.move_vector = curve.move_vector(keys, frame);
+            }
+            resolved
+                .actions
+                .extend(context.actions.iter().map(|(name, keys)| {
+                    let down = keys.any(|key| frame.is_key_down(key));
+                    let pressed = keys.any(|key| frame.was_key_pressed(key));
+                    // An action with several keys is released with the last of them.
+                    let released = keys.any(|key| frame.was_key_released(key)) && !down;
+                    (
+                        *name,
+                        ActionState {
+                            down,
+                            pressed,
+                            released,
+                        },
+                    )
+                }));
+            resolved.axes.extend(
+                context
+                    .axes
+                    .iter()
+                    .map(|(name, axis)| (*name, curve.axis(axis, frame))),
+            );
+        }
+        self.last_resolved = resolved.clone();
+        resolved
+    }
+
+    pub fn last_resolved(&self) -> &ResolvedInputActions {
+        &self.last_resolved
+    }
+}

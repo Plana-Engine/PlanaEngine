@@ -3,9 +3,9 @@
 use std::rc::Rc;
 
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::logging;
-use plana_platform::files::Files;
 use plana_ui::components::TextRuntime;
 use plana_ui::{UiLanguageSource, UiWorld, UiWorldConfig, pick_start_language};
 

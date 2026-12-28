@@ -3,10 +3,10 @@
 use std::fs;
 
 use plana_core::asset_path::PREFAB_SUFFIX;
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_editor::dialogs::{PathDefaults, complete_file_path};
-use plana_platform::input::KeyCode;
 
 use crate::yard::{FIRST_LAMP, LAMP, POST, YARD, Yard, yard};
 

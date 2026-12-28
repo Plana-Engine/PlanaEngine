@@ -2,8 +2,8 @@
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
 레벨 하나가 씬 하나이고, 런처나 에디터에서 고른 레벨이 바로 열립니다.
-지금 있는 레벨은 UI, 재질, 날씨, 연기, 폭발, 모닥불, 마법, 물, 카툰 렌더링이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
-장르 예제(`first_person_sample`, `third_person_sample`, `horror_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
+지금 있는 레벨은 상호작용, AI, 연출, 소리, 짧은 탈출 게임, UI, 재질, 날씨, 연기, 폭발, 모닥불, 마법, 물, 카툰 렌더링이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
+장르 예제(`first_person_sample`, `third_person_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
 `run_plana.bat showcase`은 빌드하고 Editor로 열고, `cargo build` 뒤에 `target\debug\plana --game showcase`를 실행하면 바로 플레이합니다.
 
 ## 레벨 넣기
@@ -19,6 +19,38 @@
    레벨의 씬과 위 폴더의 코드가 부르는 파일을 따라가 그 레벨만 쓰는 파일을 가려내므로 적을 목록은 없습니다.
    확인은 `plana_cooker --list-level-files --input games/showcase`로 합니다.
    그 레벨의 그림 `showcase_<이름>.webp`(1920x1080)와 아이콘 `showcase_<이름>_icon.webp`(104x104)를 `tools/launcher/ui/`에 두고 `launcher.js`의 `PICTURED`에 이름을 넣습니다.
+6. 걸어 다니는 레벨은 `play/`의 플레이어, HUD, 목표를 씁니다.
+   `level.prefab.json`의 `PlayLevel.Goals`에 목표를 적고 `ko.json`에 `goal.<목표>`를 넣으면 화면 왼쪽 위에 나오고, 규칙은 `ReachGoalRequest`를 보내 목표를 끝냅니다.
+   레벨을 끝까지 플레이하는 시나리오를 `content/playtests/<이름>.playtest.json`에 두고 `tools/agent/tests/all/playtests.rs`에 넣습니다.
+   실행은 에이전트 명령 `playtest_run`으로 합니다.
+
+## 걸어 다니는 레벨
+
+상호작용, AI, 연출, 소리 레벨은 방 하나씩이고, 탈출 레벨은 그 기능을 모두 섞은 짧은 게임입니다.
+왼쪽 위에 할 일이 나오고, 하고 나면 노랗게 바뀝니다.
+
+| 입력 | 동작 |
+| --- | --- |
+| `W` `A` `S` `D`와 마우스 (또는 패드 스틱) | 걷기와 둘러보기 |
+| `Shift` | 뛰기; 발소리가 멀리 들립니다 |
+| `E` | 보고 있는 것 쓰기 |
+| `Esc` | 끝내기 |
+
+| 레벨 | 볼 것 | 코드 (`src/`) |
+| --- | --- | --- |
+| `interaction` | 문, 서랍, 열쇠, 메모, 숨는 옷장 | `interaction_showcase/` |
+| `ai` | 순찰하고, 보고, 듣고, 쫓고, 길이 막히면 돌아가는 적; 머리 위에 지금 생각이 나옵니다 | `ai_showcase/` |
+| `sequence` | 무대 위의 컷신, 스크린의 영상 | `sequence_showcase/` |
+| `sound` | 방마다 다른 잔향, 소리의 방향과 거리 | `sound_showcase/` |
+| `escape` | 열쇠, 문, 체크포인트, 잡힌 뒤 다시 하기, 다음 씬으로 나가기 | `escape_showcase/` |
+
+- 문은 `Door`이고 `RequiredKey`를 적으면 그 열쇠가 있어야 열립니다.
+  서랍과 철문은 밀려서 움직이는 `SlidingPart`입니다.
+- 철문은 `NavigationObstacle`을 가져서, 닫으면 적의 길이 다른 쪽으로 다시 정해집니다.
+- 적의 판단은 `content/behaviors/chaser.behavior.json`에 있고, 빠르기와 시야는 `chaser_controller.prefab.json`의 값입니다.
+- 소리 레벨의 방은 `ReverbZone`의 값만 서로 다릅니다.
+- 열쇠를 집을 때마다 `Checkpoint`가 저장되고, 잡히면 그 자리에서 다시 시작합니다.
+- 추적자, 문, 열쇠, 메모처럼 여러 레벨이 쓰는 코드는 그 기능을 보여 주는 레벨의 폴더에 있습니다.
 
 ## Material Showcase
 

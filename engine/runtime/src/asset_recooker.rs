@@ -13,7 +13,9 @@ use plana_asset::source_files::{
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_platform::disk::{FileStamp, normalize, path_text, read_json_file, write_file_atomic};
+use plana_platform::disk::{
+    FileStamp, normalize, path_text, read_file, read_json_file, write_file_atomic,
+};
 use plana_platform::folder_watcher::{FolderChanges, FolderWatcher};
 
 use crate::asset_cooking::CookProcess;
@@ -309,7 +311,9 @@ impl SourceFiles {
 
     fn gltf_names(&self, gltf: &str, changed: &str) -> bool {
         let folder = Path::new(gltf).parent().unwrap_or(Path::new(""));
-        let named = list_gltf_files(&self.folder.join(gltf)).unwrap_or_default();
+        let named = read_file(&self.folder.join(gltf))
+            .and_then(|text| list_gltf_files(&text))
+            .unwrap_or_default();
         let mut named = named.iter().map(|file| normalize(&folder.join(file)));
         named.any(|file| file == Path::new(changed))
     }

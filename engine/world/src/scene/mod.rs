@@ -19,12 +19,12 @@ use crate::prefab::{Prefab, is_instance_root_component, take_scene_references};
 use crate::world::World;
 use log::{error, warn};
 use plana_core::error::{Error, Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::{NIL_TEXT, Uuid};
 use plana_core::{bail, json_object};
-use plana_platform::files::Files;
 
 pub const SCHEMA_VERSION: i32 = 5;
 

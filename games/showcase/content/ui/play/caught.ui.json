@@ -1,0 +1,69 @@
+{
+  "SchemaVersion": 5,
+  "InputMode": "game",
+  "Screen": "caught",
+  "Entities": [
+    {
+      "Name": "caught_root",
+      "Components": {
+        "Node": {
+          "AlignItems": "Center",
+          "FlexDirection": "Column",
+          "Height": "100%",
+          "JustifyContent": "Center",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "RowGap": "18px",
+          "Top": "0px",
+          "Width": "100%"
+        },
+        "Panel": {
+          "Style": "play_scrim"
+        }
+      }
+    },
+    {
+      "Name": "caught_band",
+      "Components": {
+        "ChildOf": {
+          "Parent": "caught_root"
+        },
+        "Node": {
+          "Padding.Bottom": "22px",
+          "Padding.Left": "64px",
+          "Padding.Right": "64px",
+          "Padding.Top": "14px"
+        },
+        "Panel": {
+          "Style": "red"
+        }
+      }
+    },
+    {
+      "Name": "caught_heading",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "caught_band"
+        },
+        "Text": {
+          "Key": "screen.caught",
+          "Style": "play_caught"
+        }
+      }
+    },
+    {
+      "Name": "caught_hint",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "caught_root"
+        },
+        "Text": {
+          "Key": "screen.caught_hint",
+          "Style": "play_note"
+        }
+      }
+    }
+  ]
+}

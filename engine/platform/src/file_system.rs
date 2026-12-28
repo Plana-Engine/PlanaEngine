@@ -13,9 +13,9 @@ use plana_core::json::Json;
 use plana_core::json_object;
 
 use crate::disk::{path_text, real_path, write_file_atomic};
-use crate::files::Files;
 use crate::pak::{PACKAGE_DATA_FOLDER_NAME, PakIndex, read_pak_index};
 use crate::process::executable_folder;
+use plana_core::files::Files;
 
 /// Where several folders hold the same path, the highest priority wins.
 mod priority {

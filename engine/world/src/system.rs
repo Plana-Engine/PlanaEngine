@@ -172,7 +172,7 @@ pub struct System<S = SystemStage> {
     pub(crate) run: Run,
 }
 
-/// "horror.use_doors" for `plana_horror::doors::use_doors`, the name of a system that is a function.
+/// "showcase.use_doors" for `showcase::interaction_showcase::doors::use_doors`, the name of a system that is a function.
 fn name_of_function(path: &str) -> String {
     let path = path.split('<').next().unwrap_or(path);
     let crate_name = path.split("::").next().unwrap_or(path);

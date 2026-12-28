@@ -3,8 +3,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use plana_audio::{Frame, write_wav_pcm16};
+use plana_audio::{Frame, encode_wav_pcm16};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_platform::disk::write_file_atomic;
 use plana_platform::process::ChildProcess;
 use plana_render::Picture;
 
@@ -93,7 +94,7 @@ impl VideoWriter {
     /// After the last picture. The video is there when `poll` says so.
     pub fn finish(&mut self, sound: &[Frame]) -> Result<()> {
         self.run.close_input();
-        write_wav_pcm16(&self.sound.0, sound)
+        write_file_atomic(&self.sound.0, &encode_wav_pcm16(sound)?)
     }
 
     /// Whether the video is complete.

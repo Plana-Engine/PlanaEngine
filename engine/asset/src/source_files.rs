@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use plana_core::bail;
 use plana_core::error::{Result, ResultContext as _};
 use plana_core::json::Json;
-use plana_platform::disk::read_file;
 
 /// The models that `plana_cooker` reads.
 pub const MODEL_EXTENSIONS: [&str; 4] = [".gltf", ".glb", ".vrm", ".fbx"];
@@ -131,8 +130,8 @@ pub fn decode_percents(uri: &str) -> PathBuf {
 }
 
 /// The files a .gltf names, relative to it as written.
-pub fn list_gltf_files(gltf: &Path) -> Result<Vec<PathBuf>> {
-    let root = Json::parse(&read_file(gltf)?).context("the .gltf is not JSON")?;
+pub fn list_gltf_files(gltf: &[u8]) -> Result<Vec<PathBuf>> {
+    let root = Json::parse(gltf).context("the .gltf is not JSON")?;
     if !root.is_object() {
         bail!("the .gltf is not a JSON object");
     }

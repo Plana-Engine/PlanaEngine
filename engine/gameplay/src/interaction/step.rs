@@ -4,10 +4,10 @@ use std::cmp::Reverse;
 
 use log::{debug, warn};
 use plana_core::string_id::StringId;
-use plana_platform::input_actions::ResolvedInputActions;
 use plana_world::SystemParam;
 use plana_world::components::{GameplayKey, GlobalTransform};
 use plana_world::entity::{EntityId, EntityRef};
+use plana_world::input::actions::ResolvedInputActions;
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
 use plana_world::world::Entities;

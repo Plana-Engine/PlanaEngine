@@ -4,9 +4,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use plana_ai::behavior::{AiController, Behavior, BehaviorEventRequest, BehaviorRuntime};
 use plana_ai::perception::{Perceivable, Perception};
 use plana_core::asset_path::BehaviorPath;
+use plana_core::files::MemoryFiles;
 use plana_core::logging::{capture, listen, start};
 use plana_core::string_id::StringId;
-use plana_platform::files::MemoryFiles;
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::time::{FixedTime, TimePause};
 

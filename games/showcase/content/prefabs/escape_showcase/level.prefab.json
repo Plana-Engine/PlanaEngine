@@ -1,0 +1,25 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "level",
+  "Entities": [
+    {
+      "Name": "Level",
+      "Components": {
+        "Transform": {},
+        "EscapeClock": {
+          "Running": true
+        },
+        "GiVolume": {
+          "HalfExtentsM": [8.2, 1.6, 8.2],
+          "ProbeSpacingM": 1.0
+        },
+        "PlayLevel": {
+          "Name": "escape",
+          "Goals": ["take_key", "unlock_door", "leave"],
+          "SavesOnKey": true
+        }
+      }
+    }
+  ]
+}

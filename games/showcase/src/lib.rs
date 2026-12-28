@@ -1,9 +1,15 @@
 //! Levels that each show one part of the engine.
 
+pub mod ai_showcase;
+pub mod escape_showcase;
+pub mod interaction_showcase;
 pub mod level_variants;
 pub mod magic_showcase;
 pub mod material_showcase;
+pub mod play;
 pub mod quit_action;
+pub mod sequence_showcase;
+pub mod sound_showcase;
 pub mod toon_showcase;
 pub mod ui_showcase;
 pub mod view_camera;
@@ -13,6 +19,8 @@ use plana_gameplay::game::{Game, GameSystems, GameTypes};
 
 use crate::magic_showcase::{film_shots, spell_cast, timed_effects};
 use crate::material_showcase::aged_units;
+use crate::sequence_showcase::stage;
+use crate::sound_showcase::speakers;
 use crate::toon_showcase::toon_stage;
 use crate::ui_showcase::{
     bag, report, roster, roster_stage, scan, schedule, settings_form, storage, ui_pages, workbench,
@@ -48,6 +56,12 @@ impl Game for Showcase {
         settings_form::register_types(types);
         storage::register_types(types);
         workbench::register_types(types);
+        play::register_types(types);
+        interaction_showcase::register_types(types);
+        ai_showcase::register_types(types);
+        stage::register_types(types);
+        speakers::register_types(types);
+        escape_showcase::register_types(types);
     }
 
     fn add_systems(&self, systems: &mut GameSystems) {
@@ -70,5 +84,11 @@ impl Game for Showcase {
         settings_form::add_systems(systems);
         storage::add_systems(systems);
         workbench::add_systems(systems);
+        play::add_systems(systems);
+        interaction_showcase::add_systems(systems);
+        ai_showcase::add_systems(systems);
+        stage::add_systems(systems);
+        speakers::add_systems(systems);
+        escape_showcase::add_systems(systems);
     }
 }

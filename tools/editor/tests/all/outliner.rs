@@ -1,7 +1,7 @@
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_gameplay::player::Player;
-use plana_platform::input::KeyCode;
 use plana_world::components::{Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
 

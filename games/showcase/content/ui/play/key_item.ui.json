@@ -1,0 +1,43 @@
+{
+  "SchemaVersion": 5,
+  "InputMode": "game",
+  "PreviewItem": "item.red_key",
+  "Screen": "key_item",
+  "Entities": [
+    {
+      "Name": "key_row",
+      "Components": {
+        "Node": {
+          "Padding.Bottom": "9px",
+          "Padding.Left": "22px",
+          "Padding.Right": "22px",
+          "Padding.Top": "6px"
+        },
+        "Panel": {
+          "Style": "yellow"
+        }
+      }
+    },
+    {
+      "Name": "key_text",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "key_row"
+        },
+        "Text": {
+          "Key": "item.red_key",
+          "Style": "play_key"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item",
+              "To": "Text.Key"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

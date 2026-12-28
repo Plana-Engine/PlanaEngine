@@ -14,15 +14,16 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 
 use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
+use plana_cooker::video::{cook_video_file, is_video_extension};
 use plana_cooker::water_flow::{cook_water_flow_file, is_water_flow_file_name};
 use plana_core::error::Result;
+use plana_core::files::Files;
+use plana_core::input::{InputFrame, KeyCode, Keys};
 use plana_core::json::Json;
 use plana_core::math::{Quat, Vec2, WorldPosition};
 use plana_gameplay::game::Game;
 use plana_gameplay::ui::UiActionNames;
 use plana_physics::requests::TeleportRequest;
-use plana_platform::files::Files;
-use plana_platform::input::{InputFrame, KeyCode, Keys};
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_runtime::config::{GraphicsMode, RuntimeConfig};
 use plana_runtime::runtime::Runtime;
@@ -43,6 +44,11 @@ fn cook_file(content: &Path, scheme: &str, file: &str) -> Result<()> {
     let key = format!("{scheme}{file}");
     if is_water_flow_file_name(file) {
         cook_water_flow_file(&source, &output, Some(&key), false)?;
+        return Ok(());
+    }
+    let extension = file.rfind('.').map_or("", |dot| &file[dot..]);
+    if is_video_extension(extension) {
+        cook_video_file(&source, &output, Some(&key), false)?;
         return Ok(());
     }
     let options = GltfCookOptions {
@@ -72,7 +78,7 @@ fn cook_characters() {
     });
 }
 
-/// The characters, colliders and rivers that a game brings itself; a river after its terrain. Call it once, before the
+/// The characters, colliders, rivers and videos that a game brings itself; a river after its terrain. Call it once, before the
 /// first `Playtest`.
 pub fn cook_files_of(game: &str, files: &[&str]) {
     let content = repository().join("games").join(game).join("content");

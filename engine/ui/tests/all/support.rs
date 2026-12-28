@@ -5,13 +5,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use plana_core::error::Result;
+use plana_core::files::{Files, MemoryFiles};
 use plana_core::json::Json;
 use plana_core::math::Vec2;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue};
 use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
 use plana_core::ui_draw::{UiDrawCommand, UiRect, UiShape};
-use plana_platform::files::{Files, MemoryFiles};
 use plana_ui::components::{NodeRuntime, TextRuntime};
 use plana_ui::resources::{
     InputFocus, UiEdit, UiInput, UiInputResult, UiRequestedAction, UiStringTable, UiViewport,

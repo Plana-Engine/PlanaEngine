@@ -1,28 +1,30 @@
 //! Scenarios of the samples, and scenarios written here to fail in one way each.
 
 use first_person_sample::FirstPersonSample;
-use horror_sample::HorrorSample;
 use plana_core::error::Result;
+use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::WorldPosition;
 use plana_physics::character::CharacterController;
-use plana_platform::files::Files as _;
+use plana_platform::process::find_executable_on_path;
 use plana_world::components::Transform;
+use showcase::Showcase;
 use third_person_sample::ThirdPersonSample;
 
 use crate::engine::TestEngine;
 
 const TICK_SEC: f64 = 1.0 / 60.0;
 const JUMP_BLOCKS: &str = "game://playtests/jump_blocks.playtest.json";
-const ESCAPE: &str = "game://playtests/escape.playtest.json";
 const CROUCHED: &str = "/Entities/0/Components/CharacterControllerRuntime/UsingCrouchShape";
 
 fn third_person() -> TestEngine {
     TestEngine::playing(Box::new(ThirdPersonSample), |_| {})
 }
-fn horror() -> TestEngine {
-    TestEngine::playing(Box::new(HorrorSample), |_| {})
+fn showcase(level: &str) -> TestEngine {
+    TestEngine::playing(Box::new(Showcase), |config| {
+        config.scene = Some(format!("game://scenes/{level}.scene.json"));
+    })
 }
 
 fn parse(text: &str) -> Json {
@@ -66,9 +68,9 @@ fn game_state(compare: &str, state: &str) -> Json {
         r#"{{"Tool": "engine_state", "Params": {{"Part": "game"}}, "Path": "/GameState", "{compare}": "{state}"}}"#
     ))
 }
-fn lobby_door_open() -> Json {
+fn store_door_open() -> Json {
     parse(
-        r#"{"Tool": "world_query", "Params": {"Name": "LobbyDoor"}, "Path": "/Entities/0/Components/Door/Open", "Equals": true}"#,
+        r#"{"Tool": "world_query", "Params": {"Name": "StoreDoor"}, "Path": "/Entities/0/Components/Door/Open", "Equals": true}"#,
     )
 }
 
@@ -105,12 +107,43 @@ fn the_first_person_scenario_knocks_the_crates() {
     assert_eq!(report["Goal"].elements().len(), 2);
 }
 
+fn assert_level_is_played_to_its_end(level: &str) {
+    let path = format!("game://playtests/{level}.playtest.json");
+    assert_passed(&run(&mut showcase(level), &path).unwrap());
+}
+
 #[test]
-fn the_horror_scenario_escapes_through_the_loading_dock_again_and_again() {
-    let mut engine = horror();
-    // The first run ends in the Escaped state.
-    assert_passed(&run(&mut engine, ESCAPE).unwrap());
-    let twice = engine.call("playtest_run", json_object! { "Path": ESCAPE, "Runs": 2 });
+fn the_interaction_level_is_played_to_its_end() {
+    assert_level_is_played_to_its_end("interaction");
+}
+
+#[test]
+fn the_ai_level_is_played_to_its_end() {
+    assert_level_is_played_to_its_end("ai");
+}
+
+#[test]
+fn the_sequence_level_is_played_to_its_end() {
+    if find_executable_on_path("ffmpeg").is_none() {
+        println!("SKIP: ffmpeg, which cooks the video of the level, is not on PATH");
+        return;
+    }
+    plana_playtest::cook_files_of("showcase", &["videos/magic_film.mp4"]);
+    assert_level_is_played_to_its_end("sequence");
+}
+
+#[test]
+fn the_sound_level_is_played_to_its_end() {
+    assert_level_is_played_to_its_end("sound");
+}
+
+#[test]
+fn the_escape_level_is_played_to_its_end_again_and_again() {
+    let mut engine = showcase("escape");
+    let path = "game://playtests/escape.playtest.json";
+    // The first run ends in the yard, which is another scene.
+    assert_passed(&run(&mut engine, path).unwrap());
+    let twice = engine.call("playtest_run", json_object! { "Path": path, "Runs": 2 });
     let report = twice.unwrap();
     assert_passed(&report);
     let soak = &report["Soak"];
@@ -212,23 +245,24 @@ fn a_check_reads_with_a_query_tool_only() {
     assert_eq!(engine.commands.runtime().stats().frames, frames);
 }
 
-/// Into the lobby, then a look at the point and one second of "interact".
+/// To the door of the store, then a look at the point and one second of "interact".
 fn use_what_is_at(point: &str) -> String {
     let is_playing = game_state("Equals", "Playing").to_compact_text();
     format!(
         r#"{{"Do": "Step", "DurationSec": 0.1, "PressRepeatedly": ["interact"]}},
         {{"Do": "Check", "Check": {is_playing}}},
-        {{"Do": "MoveTo", "Position": [0.0, 0.0, 7.5], "Input": {{"Keys": ["KeyW", "LeftShift"]}}}},
+        {{"Do": "MoveTo", "Position": [-2.0, 0.0, -2.2], "Input": {{"Keys": ["KeyW"]}}}},
+        {{"Do": "Step", "DurationSec": 0.3}},
         {{"Do": "LookAt", "Position": {point}}},
         {{"Do": "Step", "DurationSec": 1.0, "Input": {{"Actions": ["interact"]}}}},
         {{"Do": "Check", "Check": {}}}"#,
-        lobby_door_open().to_compact_text()
+        store_door_open().to_compact_text()
     )
 }
 
 #[test]
 fn interacting_opens_the_door_that_the_player_looks_at() {
-    let mut engine = horror();
+    let mut engine = showcase("interaction");
     let caught = json_object! { "Next": "Caught" };
     let world = &mut engine.commands.runtime_mut().world;
     world
@@ -238,23 +272,23 @@ fn interacting_opens_the_door_that_the_player_looks_at() {
 
     let steps = format!(
         r#"{{"Do": "Step", "DurationSec": 0.1}}, {},
-        {{"Do": "LookAt", "Entity": "LobbyDoor"}},
+        {{"Do": "LookAt", "Entity": "StoreDoor"}},
         {{"Do": "Call", "Tool": "engine_state", "Params": {{"Part": "game"}}}}"#,
-        use_what_is_at("[0.0, 1.2, 6.0]")
+        use_what_is_at("[-2.0, 1.1, -3.5]")
     );
-    let mut scenario = scenario(&steps, lobby_door_open());
+    let mut scenario = scenario(&steps, store_door_open());
     let doors = r#"{"Tool": "world_query", "Params": {"WithComponents": ["Door"]}, "Path": "/Entities", "AtLeast": 2}"#;
-    scenario.set("Goal", vec![lobby_door_open(), parse(doors)]);
-    scenario.set("Scene", "game://scenes/horror_sample.scene.json");
+    scenario.set("Goal", vec![store_door_open(), parse(doors)]);
+    scenario.set("Scene", "game://scenes/interaction.scene.json");
     scenario.set("FailIf", vec![game_state("Equals", "Caught")]);
     assert_passed(&run_written(&mut engine, &scenario).unwrap());
 }
 
 #[test]
 fn interacting_while_looking_away_leaves_the_door_shut() {
-    let scenario = scenario(&use_what_is_at("[0.0, 3.0, 20.0]"), lobby_door_open());
-    let report = run_written(&mut horror(), &scenario).unwrap();
-    assert_eq!(report["Failure"]["Step"].as_u64(), Some(5));
+    let scenario = scenario(&use_what_is_at("[-2.0, 3.0, 20.0]"), store_door_open());
+    let report = run_written(&mut showcase("interaction"), &scenario).unwrap();
+    assert_eq!(report["Failure"]["Step"].as_u64(), Some(6));
     let expected = "world_query /Entities/0/Components/Door/Open is false, wanted Equals true";
     assert_eq!(reason(&report), expected);
     assert_eq!(
@@ -265,20 +299,24 @@ fn interacting_while_looking_away_leaves_the_door_shut() {
 
 #[test]
 fn a_failed_check_says_the_value_and_a_failed_move_the_distance() {
-    let mut engine = horror();
-    let is_no_title = game_state("NotEquals", "Title").to_compact_text();
-    let check = format!(r#"{{"Do": "Check", "Check": {is_no_title}}}"#);
+    let mut engine = showcase("interaction");
+    let is_not_playing = game_state("NotEquals", "Playing").to_compact_text();
+    let check = format!(r#"{{"Do": "Check", "Check": {is_not_playing}}}"#);
     let report = run_written(
         &mut engine,
-        &scenario(&check, game_state("Equals", "Title")),
+        &scenario(&check, game_state("Equals", "Playing")),
     )
     .unwrap();
-    let expected = r#"engine_state /GameState is "Title", wanted NotEquals "Title""#;
+    let expected = r#"engine_state /GameState is "Playing", wanted NotEquals "Playing""#;
     assert_eq!(reason(&report), expected);
 
     let step =
-        r#"{"Do": "MoveTo", "Entity": "LobbyDoor", "Input": {"Keys": ["KeyW"]}, "MaxSec": 0.3}"#;
-    let report = run_written(&mut engine, &scenario(step, game_state("Equals", "Title"))).unwrap();
+        r#"{"Do": "MoveTo", "Entity": "StoreDoor", "Input": {"Keys": ["KeyW"]}, "MaxSec": 0.3}"#;
+    let report = run_written(
+        &mut engine,
+        &scenario(step, game_state("Equals", "Playing")),
+    )
+    .unwrap();
     assert!(
         reason(&report).starts_with("did not get within 0.3 m in 0.3 s"),
         "{}",
