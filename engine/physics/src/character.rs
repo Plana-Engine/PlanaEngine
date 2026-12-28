@@ -113,7 +113,7 @@ impl CharacterMoveInput {
     }
 }
 
-/// While present, physics leaves the character alone and other gameplay logic moves its Transform
+/// While present, physics leaves the character alone and other gameplay logic moves its Transform. Sensors still find it
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(CharacterMovement))]
 pub struct CharacterExternalControl {}
