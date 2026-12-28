@@ -49,7 +49,7 @@ impl<'w> Frame<'w> {
     }
     /// In seconds of the game.
     pub fn drawn_time_sec(&self) -> f64 {
-        (self.time.latest_tick as f64 - 1.0 + self.alpha()) * self.tick.step_sec
+        self.tick.game_sec + self.alpha() * self.tick.game_delta_sec()
     }
     /// How long before the latest tick.
     pub fn behind_sec(&self) -> f32 {

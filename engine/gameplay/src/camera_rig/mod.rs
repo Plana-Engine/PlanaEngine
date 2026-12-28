@@ -11,8 +11,8 @@ use plana_core::json_object;
 use plana_core::math::{FloatExt, Vec3, WorldPosition, smoothing_blend, yaw_rad_of};
 use plana_physics::queries::Physics;
 use plana_world::components::{
-    Camera, ChildOf, FollowLagRuntime, GAMEPLAY_WRITE, GameplayKey, GlobalTransform, Projection,
-    Transform,
+    Camera, CameraRuntime, ChildOf, FollowLagRuntime, GAMEPLAY_WRITE, GameplayKey, GlobalTransform,
+    Projection, Transform,
 };
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::input::actions::{InputBindingsParams, InputMouseMode};
@@ -463,6 +463,7 @@ pub fn step_camera_rigs(
     mut third_person: ThirdPersonCameras,
     mut first_person: FirstPersonCameras,
     fixed_angle: Query<(EntityId, &FixedAngleCamera), With<Camera>>,
+    shown: Query<&CameraRuntime>,
     mut lags: Query<&mut FollowLagRuntime>,
     mut projections: Query<&mut Projection>,
     mut places: Places,
@@ -471,6 +472,9 @@ pub fn step_camera_rigs(
         .filter_map(|aim| Some((rigs.entities.resolve(&aim.camera)?, aim)))
         .collect();
     let mut put = |places: &mut Places, camera, place: Option<RigPlace>, fov| {
+        if (shown.get(camera)).is_some_and(|run| run.before_sequence.is_some()) {
+            return;
+        }
         if let (Some(place), Some(mut transform)) = (place, places.get_mut(camera)) {
             transform.edit(|transform| place.give_to(fov, transform, projections.get_mut(camera)));
         }

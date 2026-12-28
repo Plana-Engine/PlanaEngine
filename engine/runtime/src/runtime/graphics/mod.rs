@@ -6,6 +6,7 @@ mod ui_textures;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use log::{info, warn};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -45,6 +46,12 @@ pub(super) struct Graphics {
     outlined: BTreeSet<u64>,
     /// The `scene_generation` that the assets on the graphics card belong to.
     scene_generation: u64,
+}
+
+/// The card is gone, and its driver may still be starting again.
+pub(super) struct LostGraphics {
+    give_up_at: Instant,
+    next_try: Instant,
 }
 
 const SHADER_FOLDER: &str = "shader://";
@@ -106,8 +113,12 @@ impl Graphics {
             }
             None => (Gpu::open(gpu)?, None),
         };
+        let mut renderer = Renderer::new(gpu)?;
+        if config.graphics.mode == GraphicsMode::Required {
+            renderer.finish_passes(&**files)?;
+        }
         Ok(Self {
-            renderer: Renderer::new(gpu)?,
+            renderer,
             window,
             pictures: 0,
             last_camera: None,
@@ -129,13 +140,7 @@ impl Graphics {
             GraphicsMode::InWindow => false,
             GraphicsMode::Required => true,
         };
-        let opened = Self::open(config, files, platform).and_then(|mut graphics| {
-            if is_required {
-                graphics.renderer.finish_passes(&**files)?;
-            }
-            Ok(graphics)
-        });
-        match opened {
+        match Self::open(config, files, platform) {
             Ok(graphics) => Ok(Some(graphics)),
             Err(error) if is_required => Err(error.context("the renderer did not start")),
             Err(error) => {
@@ -281,6 +286,7 @@ impl Runtime {
     }
 
     pub(super) fn draw_frame(&mut self) -> Result<()> {
+        self.reopen_lost_graphics()?;
         if self.graphics.is_none() {
             return Ok(());
         }
@@ -311,6 +317,7 @@ impl Runtime {
 
     /// Over nothing, for a loading screen.
     pub(super) fn draw_ui_alone(&mut self) -> Result<()> {
+        self.reopen_lost_graphics()?;
         if self.graphics.is_none() || self.is_minimized() {
             return Ok(());
         }
@@ -390,15 +397,42 @@ impl Runtime {
     /// Opens the graphics card once more after a driver was updated or gave up. Any other error ends the frame.
     fn reopen_graphics(&mut self, error: Error) -> Result<()> {
         const PICTURES_BETWEEN_LOSSES: u64 = 60;
+        const REOPENS_FOR: Duration = Duration::from_secs(10);
         let pictures = self.graphics.take().map_or(0, |graphics| graphics.pictures);
         if error.code != ErrorCode::DeviceLost || pictures < PICTURES_BETWEEN_LOSSES {
             return Err(error.context("the frame was not drawn"));
         }
         warn!("{}; opening the graphics card again", error.message);
         self.ui.textures.forget_uploads();
-        self.graphics = Graphics::start(&self.config, &self.files, &self.platform)?;
-        info!("The graphics card draws again");
-        Ok(())
+        let now = Instant::now();
+        self.lost_graphics = Some(LostGraphics {
+            give_up_at: now + REOPENS_FOR,
+            next_try: now,
+        });
+        self.reopen_lost_graphics()
+    }
+
+    fn reopen_lost_graphics(&mut self) -> Result<()> {
+        let now = Instant::now();
+        let Some(lost) = (self.lost_graphics.as_mut()).filter(|lost| now >= lost.next_try) else {
+            return Ok(());
+        };
+        match Graphics::open(&self.config, &self.files, &self.platform) {
+            Ok(graphics) => {
+                self.graphics = Some(graphics);
+                self.lost_graphics = None;
+                info!("The graphics card draws again");
+                Ok(())
+            }
+            Err(error) if now >= lost.give_up_at => {
+                Err(error.context("the graphics card was lost and does not open again"))
+            }
+            Err(error) => {
+                warn!("The graphics card does not open yet: {}", error.message);
+                lost.next_try = now + Duration::from_millis(500);
+                Ok(())
+            }
+        }
     }
 
     fn read_picture(&self) -> Result<Picture> {

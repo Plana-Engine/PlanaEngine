@@ -509,7 +509,9 @@ impl Runtime {
         let previous = last_read.ok().map(|file| self.put_edits(file, edits));
         let next = self.put_edits(file, edits);
         let previous = previous.as_ref().map(|previous| &previous.scene);
-        hot_reload_scene(&mut self.world, &next.scene, previous)?;
+        for moved in hot_reload_scene(&mut self.world, &next.scene, previous)? {
+            teleport_to_edited_transform(&mut self.world, moved);
+        }
         if let Some(old_root) = old_root {
             warn_about_hidden_changes(&old_root, &new_root, &self.scene.edits);
         }

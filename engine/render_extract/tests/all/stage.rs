@@ -140,6 +140,7 @@ impl Stage {
         let mut time = self.world.resource::<FixedTime>().unwrap().clone();
         self.note_poses(time.tick);
         time.tick += 1;
+        time.game_sec += time.game_delta_sec();
         time.scene_started = true;
         self.world.set_resource(FrameTime {
             latest_tick: time.tick,

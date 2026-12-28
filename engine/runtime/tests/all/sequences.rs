@@ -16,6 +16,7 @@ use plana_core::math::{
     Quat, Vec2, Vec3, WorldPosition, quat_from_pitch_yaw_roll_deg, rotation_facing,
 };
 use plana_core::string_id::StringId;
+use plana_gameplay::camera_rig::FixedAngleCamera;
 use plana_gameplay::game_state::{GamePauseRequest, GameStateChangeRequest};
 use plana_runtime::sequences::{SequenceService, TrackSpan};
 use plana_world::components::{
@@ -789,4 +790,82 @@ fn a_cutscene_asked_for_again_plays_again_and_one_that_is_over_does_not_resume()
     }
     ask(&mut play, SequenceAction::Resume);
     assert!(cutscene(&play).at_end && !says_finished(&play));
+}
+
+const STILL_SHOT: &str = "game://sequences/still.sequence.json";
+const STILL_SHOT_TEXT: &str = r#"{"schema_version": 1, "tracks": [{"name": "Shot", "type": "Camera", "keys": [
+    {"time_sec": 0.0, "position": [0, 2, 6]}, {"time_sec": 0.5, "position": [0, 2, 6]}]}]}"#;
+
+/// A camera, and a sequence player 10 m to the right of the origin that shows a shot with it.
+fn with_shot(play: &mut Play, play_on_start: bool) -> (EntityId, EntityId) {
+    write_text(play, STILL_SHOT, STILL_SHOT_TEXT);
+    let world = &mut play.world;
+    let camera = world.spawn("ShotCamera");
+    world.insert(camera, Transform::default());
+    world.insert(camera, Camera::default());
+    world.insert(camera, Projection::default());
+    let player = world.spawn("Cutscene");
+    let place = Transform {
+        position: WorldPosition::new(10.0, 0.0, 0.0),
+        ..Transform::default()
+    };
+    world.insert(player, place);
+    let bound = world.entities().make_ref(camera);
+    let sequence = SequencePlayer {
+        sequence: Some(SequencePath::new(STILL_SHOT)),
+        bindings: [(StringId::new("Shot"), bound)].into(),
+        play_on_start,
+    };
+    world.insert(player, sequence);
+    (camera, player)
+}
+#[track_caller]
+fn assert_camera_at_shot(play: &Play, camera: EntityId) {
+    let place = play.world.expect::<GlobalTransform>(camera).position;
+    let off_m = place.distance_to(WorldPosition::new(10.0, 2.0, 6.0));
+    assert!(off_m < 0.01, "the camera is {off_m} m off, at {place:?}");
+}
+
+const HOME: WorldPosition = WorldPosition::new(1.0, 1.0, 1.0);
+
+/// Every tick puts such a camera in its place over what it follows.
+fn give_rig(play: &mut Play, camera: EntityId) {
+    let followed = play.world.spawn("Followed");
+    play.world.insert(followed, Transform::default());
+    let rig = FixedAngleCamera {
+        target: Some(play.world.entities().make_ref(followed)),
+        ..FixedAngleCamera::default()
+    };
+    play.world.insert(camera, rig);
+}
+
+#[test]
+fn a_cutscene_shows_through_a_camera_with_a_rig_and_gives_it_back() {
+    let mut play = Play::new();
+    let (camera, _) = with_shot(&mut play, true);
+    give_rig(&mut play, camera);
+    let mut undisturbed = Play::new();
+    let (free, _) = with_shot(&mut undisturbed, false);
+    give_rig(&mut undisturbed, free);
+
+    play.frames(5);
+    assert_camera_at_shot(&play, camera);
+    let cuts = play.world.expect::<Camera>(camera).cut_serial;
+    play.frames(60);
+    undisturbed.frames(65);
+    let place = |play: &Play, camera| play.world.expect::<GlobalTransform>(camera).position;
+    assert_eq!(place(&play, camera), place(&undisturbed, free));
+    assert!(play.world.expect::<Camera>(camera).cut_serial > cuts);
+}
+
+#[test]
+fn a_camera_without_a_rig_goes_back_to_where_it_was_before_the_cutscene() {
+    let mut play = Play::new();
+    let (camera, _) = with_shot(&mut play, true);
+    play.world
+        .insert(camera, Transform::at(HOME.x, HOME.y, HOME.z));
+    play.frames(5);
+    assert_camera_at_shot(&play, camera);
+    play.frames(60);
+    assert_eq!(play.world.expect::<GlobalTransform>(camera).position, HOME);
 }

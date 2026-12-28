@@ -225,6 +225,9 @@ pub struct SavedPlayStart {
 #[derive(Clone, Debug)]
 pub struct FastRestartRun {
     pub tick: u64,
+    pub game_sec: f64,
+    /// Ticks in which the scene played.
+    pub scene_ticks: u32,
     pub random_seed: u64,
     pub paused: bool,
     pub local_players: u32,
@@ -241,12 +244,15 @@ pub struct FastRestartRun {
     pub unsaved_materials: Json,
     /// What the systems were asked for and did not take yet, as `World::waiting_requests_to_json` gives it.
     pub waiting_requests: Json,
+    pub open_screens: Vec<String>,
 }
 
 impl Default for FastRestartRun {
     fn default() -> Self {
         Self {
             tick: 0,
+            game_sec: 0.0,
+            scene_ticks: 0,
             random_seed: 0,
             paused: false,
             local_players: 1,
@@ -257,6 +263,7 @@ impl Default for FastRestartRun {
             unsaved_particle_effects: Json::object(),
             unsaved_materials: Json::object(),
             waiting_requests: Json::Array(Vec::new()),
+            open_screens: Vec::new(),
         }
     }
 }
@@ -264,6 +271,8 @@ impl Default for FastRestartRun {
 impl FastRestartRun {
     fn write(&self, root: &mut Json) {
         root.set("tick", self.tick);
+        root.set("game_sec", self.game_sec);
+        root.set("scene_ticks", self.scene_ticks);
         root.set("random_seed", self.random_seed);
         root.set("paused", self.paused);
         root.set("local_players", self.local_players);
@@ -290,6 +299,7 @@ impl FastRestartRun {
         );
         root.set("unsaved_materials", self.unsaved_materials.clone());
         root.set("waiting_requests", self.waiting_requests.clone());
+        root.set("open_screens", self.open_screens.clone());
     }
 
     fn read(reader: &JsonObjectReader) -> Result<Self> {
@@ -315,6 +325,8 @@ impl FastRestartRun {
         let played: bool = reader.get_or_default("played")?;
         Ok(Self {
             tick: check_tick(reader, "tick", reader.get_or_default("tick")?)?,
+            game_sec: reader.get_or_default("game_sec")?,
+            scene_ticks: reader.get_or_default("scene_ticks")?,
             random_seed: reader.get_or_default("random_seed")?,
             paused: reader.get_or_default("paused")?,
             local_players: reader.get_or("local_players", 1)?,
@@ -325,6 +337,7 @@ impl FastRestartRun {
             unsaved_particle_effects: object("unsaved_particle_effects"),
             unsaved_materials: object("unsaved_materials"),
             waiting_requests: reader.find("waiting_requests").cloned().unwrap_or_default(),
+            open_screens: reader.get_or_default("open_screens")?,
         })
     }
 }

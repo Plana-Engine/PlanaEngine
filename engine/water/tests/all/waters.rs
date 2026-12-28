@@ -2,6 +2,7 @@ use plana_core::math::{Vec2, Vec3};
 use plana_physics::components::Collider;
 use plana_water::components::{Sea, SeaRuntime, StillWater};
 use plana_world::components::Transform;
+use plana_world::time::{FixedTime, TimePause};
 
 use crate::{Game, assert_near, place};
 
@@ -165,4 +166,25 @@ fn crate_at_rest_comes_up_when_a_room_is_flooded() {
     }
     game.tick(600);
     assert_near(game.position(raft).y, 7.2, 0.3);
+}
+
+/// The runtime counts ticks on in a pause, with no time in them (`runtime/tick.rs`).
+#[test]
+fn the_sea_stands_still_while_the_game_is_paused() {
+    let mut game = Game::new();
+    game.spawn("Sea", [0.0; 3], Sea::default());
+    game.tick(60);
+    let mut time = game.world.resource::<FixedTime>().unwrap().clone();
+    time.delta_sec = 0.0;
+    time.pause = TimePause::ByGame;
+    game.world.set_resource(time);
+    game.tick(1);
+    let before_m = game.find_water([5.0, 0.0, 5.0]).unwrap().surface.y;
+    let mut most_m = 0.0_f64;
+    for _ in 0..120 {
+        game.tick(1);
+        let now_m = game.find_water([5.0, 0.0, 5.0]).unwrap().surface.y;
+        most_m = most_m.max((now_m - before_m).abs());
+    }
+    assert!(most_m < 1e-6, "the sea moved by {most_m} m in the pause");
 }

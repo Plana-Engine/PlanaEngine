@@ -121,6 +121,7 @@ impl Game {
             }
             let mut time = self.world.resource::<FixedTime>().unwrap().clone();
             time.tick += 1;
+            time.game_sec += time.game_delta_sec();
             self.world.set_resource(time);
         }
     }

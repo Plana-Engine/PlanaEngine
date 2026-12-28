@@ -187,6 +187,8 @@ pub fn outside_build(game: &Path, profile: OutsideProfile) -> Result<Command> {
     cargo.env("CARGO_ENCODED_RUSTFLAGS", flags.join("\u{1f}"));
     cargo.current_dir(game);
     cargo.args(["build", "--color", "never"]);
+    // `outside_library` looks there, whatever folder the user or a cargo config names.
+    cargo.env("CARGO_TARGET_DIR", game.join("target"));
     if profile == OutsideProfile::Shipping {
         cargo.arg("--release");
     }

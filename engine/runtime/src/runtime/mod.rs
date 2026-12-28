@@ -61,12 +61,12 @@ use plana_world::input::actions::InputBindingsParams;
 use plana_world::input::prompts::InputPromptParams;
 use plana_world::player_settings::PlayerSettings;
 use plana_world::scheduler::Scheduler;
-use plana_world::time::{FixedTime, FrameTime};
+use plana_world::time::{FixedTime, FrameTime, PlayedTime};
 use plana_world::world::{TuningOwner, World};
 use plana_world::world_systems::{ActiveCamera, add_world_systems};
 
 use self::changed_files::WatchedContent;
-use self::graphics::{Graphics, RunningRecording};
+use self::graphics::{Graphics, LostGraphics, RunningRecording};
 use self::input::InputReader;
 use self::material_edits::MaterialEdits;
 use self::multiplayer::MultiplayerGame;
@@ -136,12 +136,8 @@ struct Simulation {
     /// Ticks to run although it is paused.
     pending_steps: u32,
     play_speed: f64,
-    /// Time has passed in the scene.
-    started: bool,
     /// How many edits the scene had when its navigation mesh was built.
     navigation_edits: u64,
-    /// Counts up to the tick that says the scene is ready.
-    moved_ticks: u32,
 }
 
 /// One running engine.
@@ -173,6 +169,7 @@ pub struct Runtime {
     ui: GameUi,
     viewer_places: ViewerPlaces,
     graphics: Option<Graphics>,
+    lost_graphics: Option<LostGraphics>,
     frame_recording: Option<RunningRecording>,
     /// How many frames were played that nobody asked a picture of.
     skipped_pictures: u64,
@@ -238,9 +235,7 @@ impl Runtime {
                 paused: false,
                 pending_steps: 0,
                 play_speed: 1.0,
-                started: false,
                 navigation_edits: 0,
-                moved_ticks: 0,
             },
             config,
             game,
@@ -264,6 +259,7 @@ impl Runtime {
             ui,
             viewer_places: ViewerPlaces::default(),
             graphics,
+            lost_graphics: None,
             frame_recording: None,
             skipped_pictures: 0,
             captures: 0,
@@ -445,6 +441,7 @@ fn make_world(
     register_player_settings(&mut world);
     plana_gameplay::register_types(&mut world);
     world.set_resource(AudioClock::default());
+    world.set_resource(PlayedTime::default());
     world.set_resource(FixedTime::default());
     world.set_resource(FrameTime::default());
     world.set_resource(ActiveCamera::default());

@@ -23,9 +23,10 @@ use plana_core::string_id::StringId;
 use plana_platform::file_system::FileSystem;
 use plana_world::SystemParam;
 use plana_world::components::{
-    BoneSocketRuntime, CAMERA_MAX_FOV_Y, CAMERA_MIN_FOV_Y, Camera, CameraRuntime, ChildOf,
-    DirectionalLightRuntime, GlobalTransform, Projection, RUNTIME_WRITE, RuntimeKey,
-    SequenceFinishedMessage, SequencePlayRequest, SequencePlayer, SequencePlayerRuntime, Transform,
+    BoneSocketRuntime, CAMERA_MAX_FOV_Y, CAMERA_MIN_FOV_Y, Camera, CameraBeforeSequence,
+    CameraRuntime, ChildOf, DirectionalLightRuntime, GlobalTransform, Projection, RUNTIME_WRITE,
+    RuntimeKey, SequenceFinishedMessage, SequencePlayRequest, SequencePlayer,
+    SequencePlayerRuntime, Transform,
 };
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
@@ -201,6 +202,7 @@ fn last_time_sec(keys: &[CameraKey]) -> f32 {
 type Cameras<'w> = Query<
     'w,
     (
+        EntityId,
         &'static mut Camera,
         &'static mut CameraRuntime,
         &'static mut Transform,
@@ -285,7 +287,7 @@ fn play_sequences(
         light.color_keyed = false;
         light.rotation_keyed = false;
     }
-    stage.give_back_cameras();
+    let given_back = stage.give_back_cameras();
     service.open.retain(|&player, open| {
         let is_there = players.contains(player);
         if !is_there {
@@ -307,6 +309,7 @@ fn play_sequences(
             });
         }
     }
+    stage.cut_cameras_no_longer_shown(&given_back);
 }
 
 impl SequenceService {
@@ -557,12 +560,30 @@ fn warn_about_unbound_tracks(
 
 impl Stage<'_> {
     /// Every tick gives the cameras back first and takes the ones it shows again, so no way a sequence can end keeps
-    /// one.
-    fn give_back_cameras(&mut self) {
-        for (camera, run, ..) in &mut self.cameras {
-            if run.taken_by_sequence {
-                camera.is_active = run.was_active_before_sequence;
-                *run = CameraRuntime::default();
+    /// one. Returns those that were given back.
+    fn give_back_cameras(&mut self) -> Vec<EntityId> {
+        let mut given_back = Vec::new();
+        for (entity, camera, run, mut place, projection, ..) in &mut self.cameras {
+            let Some(before) = run.before_sequence.take() else {
+                continue;
+            };
+            camera.is_active = before.is_active;
+            place.set(before.place);
+            if let Some((projection, before)) = projection.zip(before.projection) {
+                *projection = before;
+            }
+            given_back.push(entity);
+        }
+        given_back
+    }
+
+    /// The view jumps from the sequence back to the game.
+    fn cut_cameras_no_longer_shown(&mut self, given_back: &[EntityId]) {
+        for &entity in given_back {
+            if let Some((_, camera, run, ..)) = self.cameras.get_mut(entity)
+                && run.before_sequence.is_none()
+            {
+                camera.mark_cut();
             }
         }
     }
@@ -629,14 +650,17 @@ impl Stage<'_> {
         moment: Moment,
         run: &mut SequencePlayerRuntime,
     ) {
-        let Some((camera, camera_run, mut place, projection, child_of, socket)) =
+        let Some((_, camera, camera_run, mut place, projection, child_of, socket)) =
             self.cameras.get_mut(entity)
         else {
             return;
         };
-        if !camera_run.taken_by_sequence {
-            camera_run.taken_by_sequence = true;
-            camera_run.was_active_before_sequence = camera.is_active;
+        if camera_run.before_sequence.is_none() {
+            camera_run.before_sequence = Some(CameraBeforeSequence {
+                is_active: camera.is_active,
+                place: place.clone(),
+                projection: projection.as_deref().cloned(),
+            });
             camera.is_active = true;
         }
         let Some(pose) = pose else {

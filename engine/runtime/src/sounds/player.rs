@@ -18,14 +18,14 @@ use plana_physics::ground_marks::{GroundUnder, Grounds};
 use plana_physics::queries::{Physics, PhysicsQueryFilter, Raycast};
 use plana_platform::file_system::FileSystem;
 use plana_world::components::{
-    AmbientSound, AmbientSoundRuntime, FootstepSound, GlobalTransform, ReverbZone, RuntimeKey,
-    SoundPlayRequest,
+    AmbientSound, AmbientSoundRuntime, ChildOf, FootstepSound, GlobalTransform, ReverbZone,
+    RuntimeKey, SoundPlayRequest,
 };
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
-use plana_world::world::Entities;
 use plana_world::world::params::{Messages, Res, ResMut, Sender, SrvMut, Taker, TickRandom};
+use plana_world::world::{Entities, MAX_PARENT_DEPTH};
 use plana_world::world_systems::ActiveCamera;
 use plana_world::{Resource, SystemParam};
 
@@ -127,6 +127,7 @@ pub struct Surroundings<'w> {
     entities: &'w Entities,
     camera: Res<'w, ActiveCamera>,
     places: Query<'w, &'static GlobalTransform>,
+    parents: Query<'w, &'static ChildOf>,
     reverb_zones: Query<'w, (&'static ReverbZone, &'static GlobalTransform)>,
     physics: Physics<'w>,
 }
@@ -149,20 +150,43 @@ impl Surroundings<'_> {
             })
     }
 
+    fn is_part_of(&self, part: EntityId, whole: EntityId) -> bool {
+        let parent_of = |entity: &EntityId| {
+            let link = self.parents.get(*entity)?.parent.as_ref()?;
+            self.entities.resolve(link)
+        };
+        std::iter::successors(Some(part), parent_of)
+            .take(MAX_PARENT_DEPTH as usize + 1)
+            .any(|above| above == whole)
+    }
+
+    /// The bodies of the thing that sounds are no wall: those above its emitter and those under it.
     fn is_behind_wall(&self, listener: WorldPosition, voice: &Start) -> bool {
         let emitter = voice.emitter.as_ref();
         let emitter = emitter.and_then(|emitter| self.entities.resolve(emitter));
-        let ray = Raycast::between(
-            listener,
-            voice.position,
-            OCCLUSION_EMITTER_CLEARANCE_M,
-            PhysicsQueryFilter {
-                layers: self.physics.world().wall_layers(),
-                ignore: emitter.as_slice(),
-                ..PhysicsQueryFilter::default()
-            },
-        );
-        self.physics.raycast_closest(&ray).is_some()
+        let mut own_bodies = Vec::from_iter(emitter);
+        loop {
+            let ray = Raycast::between(
+                listener,
+                voice.position,
+                OCCLUSION_EMITTER_CLEARANCE_M,
+                PhysicsQueryFilter {
+                    layers: self.physics.world().wall_layers(),
+                    ignore: &own_bodies,
+                    ..PhysicsQueryFilter::default()
+                },
+            );
+            let Some(hit) = self.physics.raycast_closest(&ray) else {
+                return false;
+            };
+            let is_own = emitter.is_some_and(|emitter| {
+                self.is_part_of(emitter, hit.entity) || self.is_part_of(hit.entity, emitter)
+            });
+            if !is_own || own_bodies.contains(&hit.entity) {
+                return true;
+            }
+            own_bodies.push(hit.entity);
+        }
     }
 
     /// The smallest zone around the listener.

@@ -334,12 +334,20 @@ pub struct Camera {
     pub cut_serial: u32,
 }
 
-/// Whether a sequence shows this camera, and the is_active it gets back afterwards (runtime only)
+/// What a camera gets back when no sequence shows it any more
+#[derive(Clone, Debug, Reflect)]
+pub struct CameraBeforeSequence {
+    pub is_active: bool,
+    pub place: Transform,
+    pub projection: Option<Projection>,
+}
+
+/// Whether a sequence shows this camera (runtime only)
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = RuntimeKey, runtime_of = Camera)]
 pub struct CameraRuntime {
-    pub taken_by_sequence: bool,
-    pub was_active_before_sequence: bool,
+    /// Set while a sequence moves the camera, so its rig does not.
+    pub before_sequence: Option<CameraBeforeSequence>,
 }
 
 /// Perspective or orthographic projection of a camera

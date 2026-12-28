@@ -110,7 +110,7 @@ impl Screens {
         let scene = merge_scenes(&next);
         let loaded = match &self.scene {
             None => load_scene(ui, &scene),
-            Some(shown) => hot_reload_scene(ui, &scene, Some(shown)),
+            Some(shown) => hot_reload_scene(ui, &scene, Some(shown)).map(|_| ()),
         };
         let top = next.last().map_or("(none)", |screen| &screen.path);
         loaded.context(format!("screen '{top}'"))?;

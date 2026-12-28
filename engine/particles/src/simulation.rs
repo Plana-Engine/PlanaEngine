@@ -18,7 +18,8 @@ use crate::effect::{Effect, EffectLibrary, Emitter, Spawn};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct DelayedBursts {
-    in_sec: f32,
+    /// The age of the effect at which they come.
+    at_sec: f32,
     count: u32,
 }
 
@@ -48,20 +49,19 @@ impl EmitterState {
         self.spawned_total = self.spawned_total.saturating_add(count.into());
     }
 
-    fn emit_requested_bursts(&mut self, spawn: &Spawn, requested: u32, emits: bool, step_sec: f32) {
+    fn emit_requested_bursts(&mut self, spawn: &Spawn, requested: u32, emits: bool, age_sec: f32) {
         if requested > 0 {
             self.delayed_bursts.push(DelayedBursts {
-                in_sec: spawn.delay_sec,
+                at_sec: age_sec + spawn.delay_sec,
                 count: requested,
             });
         }
         let mut due = 0_u32;
         self.delayed_bursts.retain_mut(|bursts| {
-            let is_due = bursts.in_sec <= 0.0;
+            let is_due = age_sec >= bursts.at_sec;
             if is_due {
                 due = due.saturating_add(bursts.count);
             }
-            bursts.in_sec -= step_sec;
             !is_due
         });
         if due > 0 && emits {
@@ -197,7 +197,7 @@ impl EffectInstance {
             let is_followed = !self.is_detached();
             for (emitter, state) in effect.emitters.iter().zip(&mut self.states) {
                 let spawn = &emitter.spawn;
-                state.emit_requested_bursts(spawn, requested, self.emitting, step_sec);
+                state.emit_requested_bursts(spawn, requested, self.emitting, self.age_sec);
                 let emitted_sec = self.age_sec - spawn.delay_sec;
                 let emits = self.emitting
                     && is_followed
