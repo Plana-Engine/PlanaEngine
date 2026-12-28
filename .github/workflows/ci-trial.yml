@@ -16,7 +16,7 @@ jobs:
         include:
           - { os: windows-2025, what: test, run: "cargo test --workspace --no-run --locked --timings" }
           - { os: windows-2025, what: clippy, run: "cargo clippy --workspace --all-targets --locked --timings -- -D warnings" }
-          - { os: ubuntu-24.04, what: coverage, run: "cargo llvm-cov --no-report --workspace --exclude-from-test plana_render --exclude-from-test plana_playtest --exclude-from-test showcase --exclude-from-test plana_runtime --locked --timings -- --skip ''" }
+          - { os: ubuntu-24.04, what: coverage, run: "source <(cargo llvm-cov show-env --sh); CARGO_TARGET_DIR=target/llvm-cov-target cargo test --workspace --exclude plana_render --exclude plana_playtest --exclude showcase --exclude plana_runtime --locked --timings --no-run" }
           - { os: ubuntu-24.04, what: packages, run: "cargo build --locked --timings" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -74,7 +74,7 @@ jobs:
         include:
           - { os: windows-2025, what: test, run: "cargo test --workspace --no-run --locked --timings" }
           - { os: windows-2025, what: clippy, run: "cargo clippy --workspace --all-targets --locked --timings -- -D warnings" }
-          - { os: ubuntu-24.04, what: coverage, run: "cargo llvm-cov --no-report --workspace --exclude-from-test plana_render --exclude-from-test plana_playtest --exclude-from-test showcase --exclude-from-test plana_runtime --locked --timings -- --skip ''" }
+          - { os: ubuntu-24.04, what: coverage, run: "source <(cargo llvm-cov show-env --sh); CARGO_TARGET_DIR=target/llvm-cov-target cargo test --workspace --exclude plana_render --exclude plana_playtest --exclude showcase --exclude plana_runtime --locked --timings --no-run" }
           - { os: ubuntu-24.04, what: packages, run: "cargo build --locked --timings" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
