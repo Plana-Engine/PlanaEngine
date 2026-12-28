@@ -1,6 +1,7 @@
 //! The screen lists weather prefabs, and the scene's weather turns into the one that is picked.
 
 use plana_core::asset_path::PrefabPath;
+use plana_core::log;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::UiActionMessage;
 use plana_world::entity::EntityId;

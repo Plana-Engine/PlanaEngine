@@ -63,7 +63,7 @@ impl Dropper {
             && !has_state(world, state)
         {
             self.dropped.insert(format!(
-                "game state '{state}': not a state of this game; the game starts in its initial state"
+                "game state '{state}': not a state of this game; the game starts in the state its scene begins in"
             ));
             root.remove("GameState");
             root.remove("GamePause");

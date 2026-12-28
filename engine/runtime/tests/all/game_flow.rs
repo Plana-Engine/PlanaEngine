@@ -12,9 +12,7 @@ use plana_core::math::Vec3;
 use plana_core::reflect::{FieldFilter, NamedEnum};
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
-use plana_gameplay::game_state::{
-    GamePauseRequest, GameStart, GameStateChangeRequest, SceneLoadRequest,
-};
+use plana_gameplay::game_state::{GamePauseRequest, GameStateChangeRequest, SceneLoadRequest};
 use plana_gameplay::kinematic_mover::MoverMoveRequest;
 use plana_gameplay::save_game::{
     DeleteSaveRequest, LoadGameRequest, SaveGameRequest, SaveSlotOperation, SaveSlotResultMessage,
@@ -355,8 +353,6 @@ fn a_scene_opened_by_a_tool_starts_without_the_state_of_the_play() {
     play.go_to(Round::Second);
     play.load_scene(ARENA).unwrap();
     assert_eq!(play.state(), "");
-    let start = play.world.spawn("GameStart");
-    play.world.insert(start, GameStart::default());
     play.frames(1);
     assert_eq!(play.state(), "First");
 
