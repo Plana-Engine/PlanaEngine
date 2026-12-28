@@ -379,6 +379,8 @@ struct GpuToonLook {
     f32 RimBlackSurfaceScale = 0.0f;
     Vec3 RimColor = {0.0f, 0.0f, 0.0f};
     f32 RimStrength = 0.0f;
+    Vec3 OutlineTint = {0.0f, 0.0f, 0.0f};
+    f32 OutlineDepthBiasNdc = 0.0f;
     f32 FaceSdfSoftnessRatio = 0.0f;
     f32 FaceSphericalNormalBlend = 0.0f;
     f32 FaceNoseLineStrength = 0.0f;
@@ -417,8 +419,6 @@ struct GpuToonLook {
     f32 OutlineFadeStartM = 0.0f;
     f32 OutlineFadeEndM = 0.0f;
     f32 OutlineFlattenViewZBlend = 0.0f;
-    Vec3 OutlineTint = {0.0f, 0.0f, 0.0f};
-    f32 OutlineDepthBiasNdc = 0.0f;
 };
 
 struct GpuSceneGlobals {
