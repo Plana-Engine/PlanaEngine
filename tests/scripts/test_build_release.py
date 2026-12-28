@@ -49,9 +49,6 @@ class BuildReleaseTest(unittest.TestCase):
             blank = GAME | {"Name": name}
             write(self.root / f"games/{name}/plana_project.json", json.dumps(blank))
             write(self.root / f"games/{name}/content/a.scene.json", "{}")
-        for name in build_release.UNRELEASED_GAMES:
-            write(self.root / f"games/{name}/plana_project.json", json.dumps(GAME | {"Name": name}))
-            write(self.root / f"games/{name}/content/a.scene.json", "{}")
         git(self.root, "init")
         git(self.root, "add", ".")
         git(self.root, "commit", "--message", "Released (#1)")
@@ -65,7 +62,6 @@ class BuildReleaseTest(unittest.TestCase):
             "plana_player.exe",
             "sample.dll",
             "template_3d.dll",
-            "horror_sample.dll",
             "std-1234.dll",
         ]:
             write(self.folder / "bin" / name, name)

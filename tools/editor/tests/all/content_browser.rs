@@ -160,7 +160,12 @@ fn a_new_particle_effect_is_written_and_its_file_opened() {
     assert!(yard.shows("content_menu_popup"));
 
     yard.press(KeyCode::Escape, &[]);
-    yard.run_by_name("New Particle Effect");
+    let ask_for_copy_of_campfire = |yard: &mut Yard| {
+        yard.run_by_name("New Particle Effect");
+        assert!(yard.dialog().show_tiles);
+        yard.answer("campfire");
+    };
+    ask_for_copy_of_campfire(&mut yard);
     let typed = |yard: &Yard| {
         let editor = yard.editor.borrow();
         editor.shell().field_text("dialog_field").to_owned()
@@ -174,9 +179,12 @@ fn a_new_particle_effect_is_written_and_its_file_opened() {
         .path()
         .join("game/particles/sparks.particle.json");
     let written = fs::read(&sparks).unwrap();
+    let campfire = "engine://particles/campfire.particle.json";
+    let campfire = yard.commands.runtime().files().read_bytes(campfire);
+    assert_eq!(written, campfire.unwrap());
 
     // The file of the first one stays, and so does the question.
-    yard.run_by_name("New Particle Effect");
+    ask_for_copy_of_campfire(&mut yard);
     yard.answer("sparks");
     assert!(yard.shows("dialog_field"));
     assert_eq!(fs::read(&sparks).unwrap(), written);

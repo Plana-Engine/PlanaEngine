@@ -144,7 +144,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **다른 프로그램**: 시작한 프로그램은 엔진이 꺼지거나 크래시 나도 그 자식까지 함께 끝나고, 엔진보다 오래 살아야 하는 것만 `launch`로 띄웁니다.
 - **다운로드**: 인증서는 OS가 믿는 것을 쓰고, 끊긴 다운로드는 받은 곳부터 이어 받아 SHA-256으로 확인합니다.
 - **크래시 리포트**: 핸들러를 설치한 프로그램에서는 `panic`도 크래시라서 리포트를 남기고 끝납니다.
-  `platform`에서 `unsafe`는 OS와 SDL을 직접 부르는 `crash_calls.rs`, `process_tree.rs`, `sdl_calls.rs`에만 있습니다.
+  `platform`에서 `unsafe`는 OS와 SDL을 직접 부르는 `crash_calls.rs`, `headphones.rs`, `process_tree.rs`, `sdl_calls.rs`에만 있습니다.
 
 ### 3.2 `plana_rhi`, `plana_render`, `plana_render_extract`
 - **wgpu 위에 얇게**: GPU는 wgpu로만 쓰고, 셰이더는 Slang 하나입니다.
@@ -224,8 +224,9 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   `System`은 등록된 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Service`입니다.
 - **상태 배치** (AGENTS.md 규칙 `ecs-state-placement`): 엔진 서비스는 저장·복제에 들어가지 않습니다.
   틱마다 바뀌는 상태는 World의 컴포넌트와 리소스에 두고, `World::capture_snapshot`이 전부 자동으로 담습니다.
-  다른 라이브러리가 가진 상태(물리)는 서비스의 `capture`·`restore`(`Service` trait)가 함께 담습니다.
-  파일·소리 출력·화면처럼 다음 틱의 결과를 바꾸지 않는 서비스만 `Saved = ()`로 아무것도 담지 않습니다.
+  무엇을 담을지 손으로 고르는 코드가 없어야 새 필드가 빠지지 않으므로, 물리(`PhysicsWorld`)도 통째로 복사되는 리소스입니다.
+  서비스(`Service`)는 스냅샷에 아예 들어가지 않습니다: 파일·소리 출력·화면처럼 없어져도 다음 틱의 결과가 같은 것만 두고, 복원된 월드와 맞지 않게 된 캐시는 `after_restore`에서 버립니다.
+  게임의 시스템이 변수를 캡처하면 컴파일되지 않습니다.
   전역 변수(`static`)는 두지 않습니다: World마다 따로여야 하고, 게임 코드를 실행 중에 바꾸면 라이브러리마다 하나씩 생깁니다.
   다음 틱이 읽는 상태가 모두 엔티티와 게임 리소스에 있어야 그 셋이 완전합니다.
   `read_only`로 표시한 필드는 저장되지 않으므로, 세이브로 돌아와야 할 값에는 쓰지 않습니다.
@@ -327,8 +328,10 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   UI가 쓴 누름은 떼는 것까지 게임에 보이지 않습니다.
 - **글과 모양**: 문자열은 문자열 표 키, 색·글꼴은 이름 붙은 스타일로만 고릅니다(예외: `UiAnimation`의 색 키).
   틀린 스타일 하나는 그것을 쓰는 화면만 막습니다.
+  글자는 스타일의 글꼴, 엔진 기본 글꼴, 컴퓨터에 설치된 글꼴 순으로 찾습니다.
+  한자처럼 큰 글꼴을 엔진에 넣지 않고도 사용자가 입력한 글자를 보여 주기 위해서입니다.
 - **Editor UI**도 같은 구조이고 `UiPurpose`로만 구분하며, 게임이 Editor 모습을 바꾸지 못하게 `engine://` 파일만 읽습니다.
-- **크레이트**: 배치는 `taffy`(flexbox), 글자 나누기와 줄바꿈은 `parley`, 글자 외곽선은 `skrifa`와 `zeno`입니다.
+- **크레이트**: 배치는 `taffy`(flexbox), 글자 나누기와 줄바꿈은 `parley`, 컴퓨터의 글꼴 찾기는 `fontique`, 글자 외곽선은 `skrifa`와 `zeno`입니다.
   글자는 거리장(SDF)으로 아틀라스에 두어 어떤 크기에서도 다시 굽지 않습니다(아주 큰 글자만 더 세밀한 것을 하나 더 둠).
 
 #### 소리와 영상
@@ -337,7 +340,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   믹서는 직접 만들었습니다: kira와 firewheel은 자기 그래프와 스레드로 돌아 틱 단위로 재현할 수 없습니다.
   `AudioEngine`은 장치를 모르고, 스피커(`plana_platform`의 `Speaker`, SDL3)는 `runtime`이 `AudioDevice`로 잇습니다.
   장치의 시계와 게임의 시계는 조금씩 어긋나므로 `Pacer`가 한 틱에 믹싱할 양을 조절합니다.
-  방향은 `panner` 한 곳에서 냅니다: 스피커면 좌우 음량, 플레이어가 헤드폰을 켜면(`SoundSettingsRequest`의 `headphones`) 머리 전달 함수(HRTF)입니다.
+  방향은 `panner` 한 곳에서 냅니다: 스피커면 좌우 음량, 헤드폰이면 머리 전달 함수(HRTF)입니다.
+  헤드폰인지는 OS가 알려 주는 출력 장치의 종류로 정하지만, OS가 헤드폰을 스피커라고 하는 일이 잦아서 플레이어가 고른 값(`SoundSettingsRequest`의 `headphones`)이 우선합니다.
   HRTF만 필요해서 Steam Audio 같은 라이브러리 대신 믹서 안에서 직접 필터를 겁니다: 반사나 경로 계산까지 필요해지면 다시 비교합니다.
   동시에 나는 소리는 큐의 `max_voices`와 전체 상한으로 막고, 넘치면 `priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
   스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨은 `AudioEngine` 한 곳에서 곱합니다.
@@ -638,6 +642,12 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   파일 읽기, `particle_patch`, AI가 보는 스키마, Editor의 Details가 모두 이것을 모은 `sections.rs`의 목록에서 나옵니다.
   Sprite, Ribbon, Mesh, Light는 `Render` enum이라, 한 렌더러의 값을 다른 렌더러에서 읽을 수 없습니다.
   후보 여러 개를 나란히 비교하는 순서는 `scripts/capture/particle_preview.py` 머리말에 있습니다.
+- **새 효과는 완성된 효과의 사본에서 시작**: `particle_create`는 복사할 효과(`CopyOf`)를 반드시 받고, Editor의 메뉴도 같은 명령을 씁니다.
+  빈 이미터에서 시작하면 이미 다듬어 둔 값(크기, 수명, 색, 조명)을 AI가 매번 다시 찾아야 하기 때문입니다.
+- **연기와 불 텍스처** (`scripts/content/make_effect_texture.py`): 텍스처 하나가 값만 적은 레시피 하나이고, 스크립트가 그 값으로 유체를 시뮬레이션해 스프라이트 시트로 굽습니다.
+  레시피는 연기와 화염구(`Puff`), 제자리에서 타며 반복되는 불꽃(`Flame`) 두 종류입니다.
+  결과 PNG를 커밋하므로 빌드, CI, 게임에는 Python 패키지가 필요 없고, 소스 없이 설치한 Editor에서는 쓸 수 없습니다.
+  `effect_recipes/`에 레시피가 없는 텍스처는 완성된 그림으로 두고 다시 만들지 않습니다.
 
 ---
 
@@ -687,6 +697,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 에셋 하나 쿠킹 | `plana_cooker --input <파일> --output engine/content/cooked --prefix engine://<content/ 아래 파일 경로>` |
 | 지형 굽기 | 게임 콘텐츠의 `<이름>.terrain.json`은 게임을 열 때 구움. 손으로는 `plana_cooker --input <이름>.terrain.json --output <쿠킹 폴더> --prefix game://<이름>.terrain.json` |
 | 레시피로 소품 모델 만들기 | `uv run --script scripts/content/make_model.py <레시피>` (`uv`는 `python -m pip install uv`) |
+| 레시피로 연기·불 텍스처 만들기 | `uv run --script scripts/content/make_effect_texture.py <레시피>` (`--draft`는 빠른 초안) |
 | 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임을 열 때 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>.water.json` |
 | 해안 굽기 | 게임 콘텐츠의 `<이름>.shore.json`은 게임을 열 때 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.shore.json --output <같은 폴더> --prefix game://water/<이름>.shore.json` |
 | UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임의 `--game`) |

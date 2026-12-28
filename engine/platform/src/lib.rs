@@ -9,6 +9,7 @@ pub mod file_system;
 pub mod file_watcher;
 pub mod folder_watcher;
 pub mod gamepad_seats;
+mod headphones;
 mod held;
 pub mod known_games;
 pub mod pak;

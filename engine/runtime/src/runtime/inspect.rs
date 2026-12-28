@@ -30,7 +30,7 @@ const PARTS: &[(&str, Inspect)] = &[
     ("asset", |runtime| runtime.assets.inspect()),
     ("hot_reload", Runtime::inspect_hot_reload),
     ("physics", |runtime| {
-        let physics = runtime.world.service::<PhysicsWorld>();
+        let physics = runtime.world.resource::<PhysicsWorld>();
         physics.map_or(Json::Null, |physics| physics.inspect(&runtime.world))
     }),
     ("anim", |runtime| {
@@ -60,7 +60,7 @@ impl Runtime {
 
     /// What physics and animation keep of the entity besides its components.
     pub fn inspect_entity(&self, entity: EntityId) -> Json {
-        let physics = self.world.service::<PhysicsWorld>();
+        let physics = self.world.resource::<PhysicsWorld>();
         let animation = self.world.service::<AnimationEngine>();
         json_object! {
             "Physics":

@@ -194,7 +194,7 @@ impl Game {
     fn let_fall(&mut self, character: EntityId) {
         let transform = self.world.expect::<Transform>(character).clone();
         let ragdoll = self.world.expect::<Ragdoll>(character).clone();
-        let physics = self.world.service_mut::<PhysicsWorld>().unwrap();
+        let physics = self.world.resource_mut::<PhysicsWorld>().unwrap();
         physics.start_ragdoll(&RagdollStart {
             entity: character,
             transform: &transform,
@@ -207,7 +207,7 @@ impl Game {
     }
 
     fn physics(&self) -> &PhysicsWorld {
-        self.world.service().unwrap()
+        self.world.resource().unwrap()
     }
     fn position(&self, entity: EntityId) -> WorldPosition {
         self.world.expect::<Transform>(entity).position

@@ -49,6 +49,7 @@ rustix = { version = "1", features = ["process"] }
 [target.'cfg(windows)'.dependencies]
 backtrace = "0.3"
 process-wrap = { version = "11.1", default-features = false, features = ["std", "creation-flags", "job-object", "kill-on-drop"] }
+windows.workspace = true
 # The last three are what the launcher's file dialog adds: with others, a rebuild after a build of the workspace compiles
 # the engine again.
 windows-sys = { version = "0.61", features = [
