@@ -13,13 +13,13 @@
         },
         "Collider": {
           "Enabled": false,
-          "MeshAssetPath": "game://models/floor_slabs/floor_slabs.glb/mesh_15",
+          "MeshAssetPath": "game://models/floor_slabs/floor_slabs.glb/mesh_slab_15",
           "OverrideFriction": 0.8,
           "OverrideRestitution": 0.05,
           "Shape": "ConvexHull"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/floor_slabs/floor_slabs.glb/mesh_15"
+          "MeshAssetPath": "game://models/floor_slabs/floor_slabs.glb/mesh_slab_15"
         },
         "RigidBody": {
           "Enabled": false,

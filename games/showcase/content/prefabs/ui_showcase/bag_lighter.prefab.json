@@ -16,7 +16,7 @@
           "WeightKg": 0.1
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/vintage_lighter/vintage_lighter.glb/mesh_0"
+          "MeshAssetPath": "game://models/vintage_lighter/vintage_lighter.glb/mesh_vintage_lighter"
         },
         "ScanTarget": {
           "HeightM": 0.045,

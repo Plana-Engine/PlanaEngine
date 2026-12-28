@@ -8,7 +8,7 @@
       "Components": {
         "Transform": {},
         "Collider": {
-          "MeshAssetPath": "game://models/water_showcase/stream_terrain.glb/mesh_0",
+          "MeshAssetPath": "game://models/water_showcase/stream_terrain.glb/mesh_stream_terrain",
           "Shape": "StaticTriangleMesh"
         }
       }
@@ -25,7 +25,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_face_01.glb/mesh_0"
+          "MeshAssetPath": "game://models/water_showcase/rock_face_01.glb/mesh_rock_face_01_0"
         }
       }
     },
@@ -41,7 +41,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_face_01.glb/mesh_1"
+          "MeshAssetPath": "game://models/water_showcase/rock_face_01.glb/mesh_rock_face_01_1"
         }
       }
     },
@@ -57,7 +57,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_face_01.glb/mesh_2"
+          "MeshAssetPath": "game://models/water_showcase/rock_face_01.glb/mesh_rock_face_01_2"
         }
       }
     },
@@ -73,7 +73,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_face_01.glb/mesh_3"
+          "MeshAssetPath": "game://models/water_showcase/rock_face_01.glb/mesh_rock_face_01_3"
         }
       }
     },
@@ -89,7 +89,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_face_02.glb/mesh_0"
+          "MeshAssetPath": "game://models/water_showcase/rock_face_02.glb/mesh_rock_face_02_0"
         }
       }
     },
@@ -105,7 +105,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_face_02.glb/mesh_1"
+          "MeshAssetPath": "game://models/water_showcase/rock_face_02.glb/mesh_rock_face_02_1"
         }
       }
     },
@@ -121,7 +121,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_0"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_0"
         }
       }
     },
@@ -137,7 +137,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_1"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_1"
         }
       }
     },
@@ -153,7 +153,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_2"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_2"
         }
       }
     },
@@ -169,7 +169,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_3"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_3"
         }
       }
     },
@@ -185,7 +185,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_4"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_4"
         }
       }
     },
@@ -201,7 +201,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_5"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_5"
         }
       }
     },
@@ -217,7 +217,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_6"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_6"
         }
       }
     },
@@ -233,7 +233,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_7"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_01.glb/mesh_rock_moss_set_01_7"
         }
       }
     },
@@ -249,7 +249,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_0"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_0"
         }
       }
     },
@@ -265,7 +265,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_1"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_1"
         }
       }
     },
@@ -281,7 +281,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_2"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_2"
         }
       }
     },
@@ -297,7 +297,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_3"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_3"
         }
       }
     },
@@ -313,7 +313,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_4"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_4"
         }
       }
     },
@@ -329,7 +329,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_5"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_5"
         }
       }
     },
@@ -345,7 +345,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_6"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_6"
         }
       }
     },
@@ -361,7 +361,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_7"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_7"
         }
       }
     },
@@ -377,7 +377,7 @@
           "ShaderParams": [0.3, 0.95, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_8"
+          "MeshAssetPath": "game://models/water_showcase/rock_moss_set_02.glb/mesh_rock_moss_set_02_8"
         }
       }
     },
@@ -393,7 +393,7 @@
           "ShaderParams": [-1.0, 1.25, 0.4375, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/stream_bed.glb/mesh_0"
+          "MeshAssetPath": "game://models/water_showcase/stream_bed.glb/mesh_stream_bed"
         }
       }
     },
@@ -409,7 +409,7 @@
           "ShaderParams": [1.12, 0.8, 0, 0]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/moss_ground.glb/mesh_0"
+          "MeshAssetPath": "game://models/water_showcase/moss_ground.glb/mesh_moss_ground"
         }
       }
     },
@@ -421,7 +421,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_0"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_0"
         }
       }
     },
@@ -433,7 +433,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_1"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_1"
         }
       }
     },
@@ -445,7 +445,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_2"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_2"
         }
       }
     },
@@ -457,7 +457,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_3"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_3"
         }
       }
     },
@@ -469,7 +469,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_4"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_4"
         }
       }
     },
@@ -481,7 +481,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_5"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_5"
         }
       }
     },
@@ -493,7 +493,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_6"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_6"
         }
       }
     },
@@ -505,7 +505,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_7"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_7"
         }
       }
     },
@@ -517,7 +517,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_8"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_8"
         }
       }
     },
@@ -529,7 +529,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_9"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_9"
         }
       }
     },
@@ -541,7 +541,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_10"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_10"
         }
       }
     },
@@ -553,7 +553,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_11"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_11"
         }
       }
     },
@@ -565,7 +565,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_12"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_12"
         }
       }
     },
@@ -577,7 +577,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_13"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_13"
         }
       }
     },
@@ -589,7 +589,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_14"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_14"
         }
       }
     },
@@ -601,7 +601,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_15"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_15"
         }
       }
     },
@@ -613,7 +613,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_16"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_16"
         }
       }
     },
@@ -625,7 +625,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_17"
+          "MeshAssetPath": "game://models/water_showcase/plants.glb/mesh_plants_17"
         }
       }
     },
@@ -637,7 +637,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/canopy.glb/mesh_0"
+          "MeshAssetPath": "game://models/water_showcase/canopy.glb/mesh_canopy_0"
         }
       }
     },
@@ -649,7 +649,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/canopy.glb/mesh_1"
+          "MeshAssetPath": "game://models/water_showcase/canopy.glb/mesh_canopy_1"
         }
       }
     },
@@ -661,7 +661,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/canopy.glb/mesh_2"
+          "MeshAssetPath": "game://models/water_showcase/canopy.glb/mesh_canopy_2"
         }
       }
     },
@@ -673,7 +673,7 @@
           "Parent": "Glade"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/canopy.glb/mesh_3"
+          "MeshAssetPath": "game://models/water_showcase/canopy.glb/mesh_canopy_3"
         }
       }
     }

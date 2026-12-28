@@ -17,7 +17,7 @@
           "TintColor": [0.62, 0.5, 0.4, 1]
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/water_showcase/log.glb/mesh_0"
+          "MeshAssetPath": "game://models/water_showcase/log.glb/mesh_log_0"
         },
         "RigidBody": {
           "InitialAngularVelocityRadPerSec": [0, 0.8, 0.4],

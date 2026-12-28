@@ -248,7 +248,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_46"
+        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_piece_46"
       },
       "Spawn": {
         "BurstCount": 10,
@@ -314,7 +314,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_15"
+        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_piece_15"
       },
       "Spawn": {
         "BurstCount": 10,
@@ -380,7 +380,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_16"
+        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_piece_16"
       },
       "Spawn": {
         "BurstCount": 10,
@@ -446,7 +446,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_67"
+        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_piece_67"
       },
       "Spawn": {
         "BurstCount": 90,
@@ -512,7 +512,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_26"
+        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_piece_26"
       },
       "Spawn": {
         "BurstCount": 90,
@@ -1176,7 +1176,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_51"
+        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_piece_51"
       },
       "Spawn": {
         "BurstCount": 18,
@@ -1242,7 +1242,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_39"
+        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_piece_39"
       },
       "Spawn": {
         "BurstCount": 18,
@@ -1308,7 +1308,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_30"
+        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_piece_30"
       },
       "Spawn": {
         "BurstCount": 18,
@@ -1442,7 +1442,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_67"
+        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_piece_67"
       },
       "Spawn": {
         "BurstCount": 250,
@@ -1508,7 +1508,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_26"
+        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_piece_26"
       },
       "Spawn": {
         "BurstCount": 250,
@@ -1574,7 +1574,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_51"
+        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_piece_51"
       },
       "Spawn": {
         "DelaySec": 0.34,
@@ -1637,7 +1637,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_39"
+        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_piece_39"
       },
       "Spawn": {
         "DelaySec": 0.34,
@@ -1700,7 +1700,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_30"
+        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_piece_30"
       },
       "Spawn": {
         "DelaySec": 0.34,
@@ -1763,7 +1763,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_67"
+        "Mesh": "game://models/broken_statue/broken_statue.glb/mesh_piece_67"
       },
       "Spawn": {
         "DelaySec": 0.34,
