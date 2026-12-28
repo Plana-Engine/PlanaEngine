@@ -3,6 +3,7 @@
 use crate::components::{RenderExtractKey, RuntimeKey};
 use crate::world::Request;
 use crate::{NamedEnum, Reflect, Resource};
+use plana_core::bail;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -12,7 +13,20 @@ use plana_core::schema_upgrade::{
     SchemaUpgradeStep, current_schema_version, upgrade_schema_version,
 };
 
-const UPGRADE_STEPS: &[SchemaUpgradeStep] = &[];
+const UPGRADE_STEPS: &[SchemaUpgradeStep] = &[let_headphones_be_automatic];
+
+/// They were only on or off.
+fn let_headphones_be_automatic(root: &mut Json) -> Result<()> {
+    let sound = root.get_mut("Sound");
+    let Some(headphones) = sound.and_then(|sound| sound.get_mut("Headphones")) else {
+        return Ok(());
+    };
+    let Some(is_on) = headphones.as_bool() else {
+        bail!("Sound.Headphones: must be true or false");
+    };
+    *headphones = if is_on { "On" } else { "Off" }.into();
+    Ok(())
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
 pub enum GraphicsQuality {
@@ -39,6 +53,16 @@ pub struct GraphicsSettingsRequest {
 }
 impl Request for GraphicsSettingsRequest {}
 
+/// Whether sounds are placed all around the head, for headphones, or between the left and right speaker.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+pub enum HeadphoneSound {
+    /// On when the computer says that its sound goes to headphones. It often calls headphones speakers.
+    #[default]
+    Automatic,
+    On,
+    Off,
+}
+
 /// The player's sound settings, volumes 0 silent to 1 as authored (save://settings.json); change them with
 /// SoundSettingsRequest
 #[derive(Clone, Debug, PartialEq, Reflect, Resource)]
@@ -59,9 +83,10 @@ pub struct SoundSettings {
     /// Menu sounds
     #[field(default = 1.0, range(0.0, 1.0), read_only)]
     pub ui_volume: f32,
-    /// Places sounds all around the head, for headphones; off, between the left and right speaker
+    /// On places sounds all around the head, Off between the left and right speaker; Automatic does what fits the
+    /// sound device
     #[field(read_only)]
-    pub headphones: bool,
+    pub headphones: HeadphoneSound,
 }
 
 /// Sets the player's sound settings it names, volumes 0 silent to 1 as authored, and keeps the others; the runtime
@@ -83,8 +108,9 @@ pub struct SoundSettingsRequest {
     /// Menu sounds
     #[field(range(0.0, 1.0))]
     pub ui_volume: Option<f32>,
-    /// Places sounds all around the head, for headphones; off, between the left and right speaker
-    pub headphones: Option<bool>,
+    /// On places sounds all around the head, Off between the left and right speaker; Automatic does what fits the
+    /// sound device
+    pub headphones: Option<HeadphoneSound>,
 }
 impl Request for SoundSettingsRequest {}
 

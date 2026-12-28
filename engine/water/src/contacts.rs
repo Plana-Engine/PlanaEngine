@@ -13,7 +13,7 @@ use plana_world::prefab::SpawnOptions;
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
 use plana_world::world::commands::Commands;
-use plana_world::world::params::{Res, ResMut, Srv};
+use plana_world::world::params::{Res, ResMut};
 use plana_world::{Resource, SystemParam};
 
 use crate::WaterKey;
@@ -62,7 +62,7 @@ type Walker = (
 /// What can touch water.
 #[derive(SystemParam)]
 pub(crate) struct Movers<'w> {
-    physics: Srv<'w, PhysicsWorld>,
+    physics: Res<'w, PhysicsWorld>,
     bodies: Query<'w, (EntityId, &'static RigidBody)>,
     ragdolls: Query<'w, (EntityId, &'static RagdollRuntime)>,
     characters: Query<'w, Walker>,

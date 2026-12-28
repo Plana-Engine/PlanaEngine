@@ -364,7 +364,7 @@ fn a_buffered_jump_goes_off_after_every_body_was_made_again() {
     assert!(walk.run().coyote_remaining_sec > 0.0);
     assert!(walk.run().velocity_mps.y < 1.0);
 
-    let physics = walk.stage.world.service_mut::<PhysicsWorld>();
+    let physics = walk.stage.world.resource_mut::<PhysicsWorld>();
     physics.unwrap().reset();
     walk.input().crouch = false;
     walk.step(1);

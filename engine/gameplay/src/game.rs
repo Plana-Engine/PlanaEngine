@@ -224,11 +224,18 @@ impl<'a> GameSystems<'a> {
         self.last_interaction_rule = Some(name);
     }
 
-    fn add_named<Params>(
+    fn add_named<Params, Run: SystemFn<Open, Params>>(
         &mut self,
         stage: SystemStage,
-        run: impl SystemFn<Open, Params>,
+        run: Run,
     ) -> GameSystem<'_> {
+        const {
+            assert!(
+                size_of::<Run>() == 0,
+                "a system of a game captures no variable: saves and rewinds would miss it, so keep it in a component \
+                 or a resource"
+            );
+        }
         let system = self.systems.add(stage, run);
         let function = system.name().rsplit('.').next().unwrap_or_default();
         let name = format!("{}.{function}", self.game);

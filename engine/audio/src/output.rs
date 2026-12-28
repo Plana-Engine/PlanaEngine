@@ -48,6 +48,8 @@ impl Pacer {
 pub trait AudioDevice: 'static {
     fn queued_frames(&self) -> u64;
     fn queue(&mut self, frames: &[Frame]) -> Result<()>;
+    /// As far as the computer knows.
+    fn is_headphones(&self) -> bool;
 }
 
 /// The device that hears the mix, and what became of the mix on its way there.
@@ -84,6 +86,10 @@ impl Output {
 
     pub fn buffered_frames(&self) -> u64 {
         self.device.queued_frames()
+    }
+
+    pub fn is_headphones(&self) -> bool {
+        self.device.is_headphones()
     }
 
     pub fn write(&mut self, frames: &[Frame]) -> Result<()> {

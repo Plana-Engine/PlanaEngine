@@ -4,7 +4,7 @@ use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::SystemParam;
 use plana_world::entity::EntityId;
-use plana_world::world::params::Srv;
+use plana_world::world::params::Res;
 use plana_world::world::{Entities, World};
 use rapier3d_f64::parry::query::ShapeCastOptions;
 use rapier3d_f64::prelude::{
@@ -172,7 +172,7 @@ const MAX_SWEEP_M: f64 = 1.0e5;
 #[derive(SystemParam)]
 pub struct Physics<'w> {
     entities: &'w Entities,
-    physics: Srv<'w, PhysicsWorld>,
+    physics: Res<'w, PhysicsWorld>,
 }
 
 /// A body that a query found.
@@ -186,7 +186,7 @@ struct Found {
 impl<'w> Physics<'w> {
     /// Outside systems. `None` for a world without physics.
     pub fn of(world: &'w World) -> Option<Self> {
-        Some(Self::new(world.entities(), world.service()?))
+        Some(Self::new(world.entities(), world.resource()?))
     }
 
     pub(crate) fn new(entities: &'w Entities, physics: &'w PhysicsWorld) -> Self {

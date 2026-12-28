@@ -12,7 +12,7 @@ use plana_world::query::Query;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{SystemStage, WhilePaused};
 use plana_world::time::FixedTime;
-use plana_world::world::params::{MessageWriter, Res, SrvMut, Steering, Taker};
+use plana_world::world::params::{MessageWriter, Res, ResMut, Steering, Taker};
 use plana_world::world::{Entities, TuningOwner, World};
 
 use crate::bodies::{BodySettings, Simulation, WantedBody, groups_of, locks_everything};
@@ -117,7 +117,7 @@ struct CharacterSource<'w> {
 }
 
 fn sync_from_world<'w>(
-    mut physics: SrvMut<PhysicsWorld>,
+    mut physics: ResMut<PhysicsWorld>,
     time: Res<FixedTime>,
     source: BodySource<'w>,
     mut characters: CharacterSource<'w>,
@@ -300,7 +300,7 @@ pub struct Pushes<'w> {
 }
 
 pub fn step(
-    mut physics: SrvMut<PhysicsWorld>,
+    mut physics: ResMut<PhysicsWorld>,
     time: Res<FixedTime>,
     entities: &Entities,
     mut pushes: Pushes,
@@ -360,7 +360,7 @@ struct MovedParts<'w> {
 }
 
 fn sync_to_world(
-    mut physics: SrvMut<PhysicsWorld>,
+    mut physics: ResMut<PhysicsWorld>,
     time: Res<FixedTime>,
     entities: &Entities,
     steering: Steering,

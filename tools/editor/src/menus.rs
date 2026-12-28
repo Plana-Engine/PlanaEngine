@@ -7,7 +7,7 @@ use plana_ui::resources::UiRequestedAction;
 use crate::commands::{can_run_command, run_command};
 use crate::content_kind::{describe_file_name, find_content_kind};
 use crate::context::{EditorContext, EditorTask};
-use crate::dialogs::{DialogChoice, LoadScene, NewParticleEffect, SavePath, pick_files_to_import};
+use crate::dialogs::{DialogChoice, LoadScene, SavePath, pick_files_to_import};
 use crate::my_games::{FolderTask, GameFolderDialog, find_opened_game};
 use crate::panels::Details;
 use crate::panels::Panels;
@@ -222,7 +222,7 @@ fn list_selected_rows(cx: &EditorContext) -> Vec<MenuRow> {
 
 pub(crate) fn make_new_effect_row() -> MenuRow {
     let row = MenuRow::new("editor.item.new_effect", |cx, _| {
-        cx.open_dialog(NewParticleEffect);
+        cx.ask_for_new_effect();
     });
     row.starts_group()
 }
