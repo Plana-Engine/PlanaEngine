@@ -16,7 +16,7 @@
           "WeightKg": 0.9
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/vintage_binocular/vintage_binocular.glb/mesh_0"
+          "MeshAssetPath": "game://models/vintage_binocular/vintage_binocular.glb/mesh_vintage_binocular"
         },
         "ScanTarget": {
           "HeightM": 0.05,

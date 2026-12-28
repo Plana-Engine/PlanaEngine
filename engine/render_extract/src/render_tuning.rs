@@ -10,7 +10,7 @@ use plana_world::{Reflect, Resource};
 #[derive(Clone, Debug, PartialEq, Reflect, Resource)]
 #[resource(tuning = "render")]
 pub struct RenderTuning {
-    /// HDR tone mapping operator (Aces, Agx, AgxPunchy, Neutral, Gt, Gt7, TonyMcMapface)
+    /// HDR tone mapping operator (Aces, Agx, Neutral, Gt7)
     pub tone_mapper: ToneMapOperator,
     /// Post-process anti-aliasing mode (None, Fxaa, Taa)
     pub anti_aliasing: AntiAliasingMode,

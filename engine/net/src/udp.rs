@@ -20,8 +20,9 @@ pub struct UdpTransport {
 }
 
 impl UdpTransport {
-    /// Port 0 lets the system choose a free one.
-    pub fn open(port: u16) -> Result<Self> {
+    /// `from` is the address of this machine that others reach it by: `UNSPECIFIED` for all of them, for which Windows
+    /// asks the person first, or `LOCALHOST` for programs of the same machine. Port 0 lets the system choose a free one.
+    pub fn open(from: Ipv4Addr, port: u16) -> Result<Self> {
         let failed = |what: &str| {
             let what = what.to_owned();
             move |error: io::Error| {
@@ -33,7 +34,7 @@ impl UdpTransport {
         // The system may give less; a smaller buffer only loses packets sooner.
         _ = socket.set_recv_buffer_size(SOCKET_BUFFER_BYTES);
         _ = socket.set_send_buffer_size(SOCKET_BUFFER_BYTES);
-        let local = SocketAddr::from((Ipv4Addr::UNSPECIFIED, port));
+        let local = SocketAddr::from((from, port));
         socket
             .bind(&local.into())
             .map_err(failed(&format!("taking UDP port {port}")))?;

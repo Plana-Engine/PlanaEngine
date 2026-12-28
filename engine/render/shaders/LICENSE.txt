@@ -1,9 +1,6 @@
 The engine's shaders hold code and data adapted from these works.
 
 Under the MIT License (text below):
-- Tony McMapface (TonyMcMapface.dds, unmodified, and its lookup in ToneCurves.slang),
-  https://github.com/h3r2tic/tony-mc-mapface
-  Copyright (c) 2023 Tomasz Stachowiak
 - GT7 tone mapping (ToneCurves.slang), SIGGRAPH 2025 "Physically Based Shading" course sample
   Copyright (c) 2025 Polyphony Digital Inc.
 - XeGTAO (ScreenOcclusion.slang), https://github.com/GameTechDev/XeGTAO

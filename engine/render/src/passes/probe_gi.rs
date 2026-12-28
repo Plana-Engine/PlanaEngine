@@ -14,7 +14,8 @@ use super::taa::halton;
 use super::{SharedGroups, dispatch_with, draw_fullscreen, draw_fullscreen_with};
 use crate::camera::Camera;
 use crate::gi_volumes::{
-    GiVolumeLayout, ProbeUpdate, count_settle_frames, round_rays_per_probe, select_gi_volumes,
+    GiVolumeLayout, ProbeUpdate, count_settle_frames, history_weight_of_update,
+    round_rays_per_probe, select_gi_volumes,
 };
 use crate::globals::FrameView;
 use crate::gpu_types::{
@@ -55,7 +56,7 @@ impl Atlases {
 /// What the probes know. They keep it from frame to frame as long as their volumes stay the same.
 struct Probes {
     volumes: Vec<GiVolume>,
-    /// Counted from when the probes knew nothing.
+    /// Counted from when they began to gather their light.
     frame: u64,
     atlases: Atlases,
     constants: GiPushConstants,
@@ -109,12 +110,13 @@ fn ray_rotation(frame: u64) -> [f32; 4] {
 fn constants_of(scene: &RenderScene, total_probes: u32, frame: u64) -> GiPushConstants {
     let post = &scene.post_process;
     let update = ProbeUpdate::of_frame(total_probes, post.gi.probes_per_frame, frame);
+    let updates_before = frame * u64::from(update.probe_count) / u64::from(total_probes);
     GiPushConstants {
         total_probes,
         first_probe: update.first_probe,
         probe_count: update.probe_count,
         rays_per_probe: round_rays_per_probe(post.advanced.gi_rays_per_probe),
-        history_weight: post.gi.history_weight,
+        history_weight: history_weight_of_update(updates_before, post.gi.history_weight),
         fast_history_weight: post.advanced.gi_fast_history_weight,
         ray_rotation: ray_rotation(frame),
         exposure: (-post.camera_exposure_ev100).exp2(),
@@ -223,6 +225,14 @@ impl ProbeGi {
         gpu_volumes.len() as u32
     }
 
+    /// What the probes hold counts for nothing from this frame on.
+    pub fn gather_anew(&mut self, scene: &RenderScene) {
+        if let Some(probes) = &mut self.probes {
+            probes.frame = 0;
+            probes.constants = constants_of(scene, probes.constants.total_probes, 0);
+        }
+    }
+
     /// Says once which volumes get no probes, and again when that changes.
     fn report_unlit(&mut self, volumes: &[GiVolume], selected: &[usize]) {
         let is_unlit = |(index, _): &(usize, &GiVolume)| !selected.contains(index);
@@ -327,11 +337,12 @@ impl ProbeGi {
     }
 
     /// What captures of the light around reflection probes need to know of the volumes in this frame.
-    pub fn around_reflection_probes(&self) -> Option<GiAround> {
+    pub fn around_reflection_probes(&self, is_settled: bool) -> Option<GiAround> {
         let probes = self.probes.as_ref()?;
         let constants = &probes.constants;
         Some(GiAround {
             starts_over: probes.frame == 0,
+            is_settled,
             frames_per_update: constants
                 .total_probes
                 .div_ceil(constants.probe_count.max(1)),
@@ -340,14 +351,10 @@ impl ProbeGi {
 
     /// Frames until the probes show the light of the scene as it is now.
     pub fn settle_frames(&self, scene: &RenderScene) -> u32 {
-        let gi = &scene.post_process.gi;
+        let probes_per_frame = scene.post_process.gi.probes_per_frame;
         let probes = self.probes.as_ref().filter(|_| Self::is_wanted(scene));
         probes.map_or(0, |probes| {
-            count_settle_frames(
-                probes.constants.total_probes,
-                gi.probes_per_frame,
-                gi.history_weight,
-            )
+            count_settle_frames(probes.constants.total_probes, probes_per_frame)
         })
     }
 }

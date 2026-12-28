@@ -10,8 +10,8 @@ use plana_world::world::World;
 
 use crate::arena::Play;
 
-const STALL: Duration = Duration::from_millis(100);
-const STALL_MS: f64 = 100.0;
+const STALL: Duration = Duration::from_millis(500);
+const STALL_MS: f64 = 500.0;
 
 /// Stalls far longer than anything else takes, so that a slow machine measures the same order.
 fn play_with_a_stall_in_frame(stalled: u64) -> Play {

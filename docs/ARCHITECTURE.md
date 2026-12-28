@@ -169,6 +169,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   PBR, Toon, 반투명이 라이팅 코드를 공유하므로 광원·그림자·IBL·SSR은 한 곳만 고칩니다.
   반투명 커스텀 표면은 `Input.Behind`로 뒤에 있는 불투명 장면의 색과 위치를 읽어 굴절과 물속 흡수를 그리고, 반사는 엔진이 더하므로 셰이더에서 따로 그리지 않습니다.
   간접광은 굽지 않고 실시간 프로브 GI 하나로 하며, 레이 트레이싱이 없는 GPU는 IBL만 씁니다.
+  프로브, 반사, TAA처럼 여러 프레임을 모으는 것은 새로 모으기 시작하면 모인 프레임의 평균에서 출발해, 게임의 첫 화면과 멈춘 캡처가 적은 프레임으로 제 모습이 됩니다.
   안개를 둘러싼 빛도 프로브에서 읽고, 안개의 고정된 색은 프로브가 없는 곳에만 씁니다.
   반사는 GI와 같은 레이 장면을 추적하고, 광선이 닿은 곳이 지난 프레임에 보였으면 그 색을 씁니다.
   안 보인 곳만 조명을 계산합니다.
@@ -581,7 +582,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   쿠킹 형식(`format.rs`)과 그 읽기는 `plana_asset`에만 있고 쿠커도 같은 타입으로 씁니다.
   메시의 정점과 인덱스는 meshoptimizer의 무손실 코덱으로 압축해 두고(`mesh_codec.rs`) 읽을 때 풉니다.
 - **경로**: `engine://`는 `engine/content/`, `game://`는 `games/<이름>/content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
-  쿠킹한 에셋의 경로는 확장자까지 원본 파일의 경로와 같고(`game://ui/hero.png`), 모델 안의 메시나 클립은 그 뒤에 이어 적습니다(`game://models/hero.glb/mesh_0`).
+  쿠킹한 에셋의 경로는 확장자까지 원본 파일의 경로와 같고(`game://ui/hero.png`), 모델 안의 메시나 클립은 그 뒤에 이어 적습니다(`game://models/hero.glb/mesh_Body`).
+  메시와 클립은 순서가 아니라 모델 안의 이름으로 부르므로, 모델을 다시 내보내 순서가 바뀌어도 같은 것을 가리킵니다.
   그래서 확장자만 다른 두 파일이 겹치지 않습니다.
 - **교체**: 매니페스트를 다시 읽으면 쓰고 있는 에셋 중 쿠킹 결과가 바뀐 것만 새것으로 바꿉니다.
 - **쿠커**: 임포트·압축은 쿠커에만 있고, Editor의 가져오기도 `plana_cooker`를 자식 프로세스로 돌립니다.
@@ -666,7 +668,8 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
 | 게임 하나의 테스트 | `cargo test -p <게임>` (그 뒤 `plana`를 켜기 전에는 `cargo build`) |
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
-| 시스템과 렌더 패스별 시간 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
+| 변경 전후 성능과 GPU 메모리 비교 | `cargo build --release` 뒤 `scripts/capture/benchmark.py --before <커밋>` |
+| 시스템과 렌더 패스별 시간, GPU 메모리 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |
 | 파티클 후보 나란히 비교 | `scripts/capture/particle_preview.py` |
 | 오프라인 영상 → MP4 | `plana --scene <씬> --write-movie <폴더> --frames <N>`, `scripts/capture/encode_movie.py <폴더>` |

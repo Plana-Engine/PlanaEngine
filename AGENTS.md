@@ -3,29 +3,6 @@
 Rust game engine (own ECS, Rapier, wgpu, Slang shaders) for PBR and Toon visuals; only AI agents edit its code.
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md) only at the section a rule or task names.
 
-## 0. This Branch Is Moving From C++ to Rust
-
-The C++ engine is gone from here; commit aa8ba2cce is the last with the tool that gives both engines the same input and reports every difference.
-Take no style, name rule or tool from C++; to read a part of it: `git show origin/main:engine/core/include/plana/core/Math.h`.
-
-- **How**: Take the best shape for Rust, not the C++ line by line.
-  Game rules, files and pictures stay the same; a difference that is meant is named in the commit message.
-  No new features, and no new names in files, options or messages.
-  Our own code or a crate: `own-or-crate`.
-- **Style**: The Rust standard: rustfmt without settings, the names of the Rust API Guidelines, clippy.
-  Our own rules below add only what these leave open, such as units in names.
-  JSON keys stay PascalCase, so that both versions read the same files.
-- **Tests** of what a crate offers lie in its one test program, `tests/all/`; tests of private code lie beside it, in `mod tests`.
-  A dropped test and a changed condition are named with the reason in the commit message.
-- **Findings**: A bug, odd behavior, needed improvement or hard-to-read place that you find while porting goes in [the shared document](https://claude.ai/artifact/JPdffcpUKCSPMhHkv7FPHL), in Korean: where, what, whether C++ main has it too, and its state.
-  Fix at once what is obvious and quick to fix; it still gets its line there.
-- **Left out on purpose**: Cloth physics.
-  Coats and skirts move by spring bones, and stay that way, so their pictures differ from C++.
-- **Fixes on main**: main stays C++ until everything here passes.
-  After a merge of main, a conflict in a deleted file is a fix that still has to be ported.
-- **Side by side**: Work on `claude/rust-engine-<topic>`; when its CI is green, merge `claude/rust-engine` into it and push the result to `claude/rust-engine`, often.
-  Shared files (`Cargo.toml`, `engine/core`, `engine/world`) take only the small changes that a module needs.
-
 ## 1. Principles (decide by these when unclear)
 
 - **No Path to a Mistake** (`no-path-to-mistake`): One way per job; remove a second way instead of documenting which to avoid.
@@ -88,10 +65,10 @@ Hold every change against these; cite rules by slug.
   - A type that saved files hold may change too: an upgrade step converts the old files (`save_game/upgrade.rs`).
 - **Unsafe** (`unsafe-in-one-place`): Denied for the whole workspace.
   Where it cannot be avoided, one small file allows it and says for each use why it is sound.
-- **Comments** say only what the code cannot, and never compare with the C++ code.
+- **Comments** say only what the code cannot.
 - **Local-Only Content** (`local-only-content`): Non-redistributable assets and their derivatives stay in gitignored paths (`engine/content/local/`, `downloads/`, `scratch/`, ...), licenses beside them: never commit, upload or reference them; tests that need them `SKIP`.
 - **Workflow** (`workflow`):
-  - Pull requests to `main` wait until the move is done; after that they target it, ready for review (draft only when unfinished or waiting on another).
+  - Pull requests target `main`, ready for review (draft only when unfinished or waiting on another).
     Regression fixes say `Fixes-regression-from: #N`; pure reformatting commits go in `.git-blame-ignore-revs`.
   - A pull request that touches what decides a pass (`.github/`, `.claude/`, `Cargo.toml` lints, ruff settings, `scripts/ci/`, `scripts/check/`, `[guardrails]` tests) says which check now lets more through, or that none does.
   - Worktrees go in `../PlanaEngine.worktrees/<name>/`, outputs in `scratch/`, builds in `target/`; delete leftovers, never gitignore them.

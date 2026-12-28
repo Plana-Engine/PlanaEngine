@@ -1,6 +1,7 @@
 //! The game that this machine hosts or has joined, and what a frame and a tick do for it.
 
 use std::collections::BTreeSet;
+use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
 use log::{debug, error, info, warn};
@@ -163,7 +164,7 @@ fn give_controlled_to_players(
 impl Runtime {
     /// Lets others join over UDP. Returns the port, which the system picks for 0.
     pub fn host_game(&mut self, port: u16, max_players: u32) -> Result<u16> {
-        let transport = UdpTransport::open(port)?;
+        let transport = UdpTransport::open(Ipv4Addr::UNSPECIFIED, port)?;
         let port = transport.port();
         self.host_game_over(Box::new(transport), max_players)?;
         self.play_in_real_time();
@@ -190,7 +191,10 @@ impl Runtime {
     /// Joins the game at an address such as `192.168.0.5:7777`.
     pub fn join_game(&mut self, address: &str) -> Result<()> {
         let host = UdpTransport::parse_address(address)?;
-        self.join_game_over(Box::new(UdpTransport::open(0)?), host)?;
+        self.join_game_over(
+            Box::new(UdpTransport::open(Ipv4Addr::UNSPECIFIED, 0)?),
+            host,
+        )?;
         self.play_in_real_time();
         Ok(())
     }

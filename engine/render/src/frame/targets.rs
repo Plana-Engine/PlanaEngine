@@ -2,8 +2,6 @@
 
 use plana_rhi::{Gpu, TargetTexture};
 
-use crate::passes::particle_refraction::SHIFT_FORMAT;
-use crate::passes::probe_gi::ProbeGi;
 use crate::passes::rect_light_visibility::RectLightVisibilityTargets;
 use crate::passes::screen_occlusion::ScreenOcclusionTargets;
 use crate::passes::screen_reflections::ScreenReflectionTargets;
@@ -12,18 +10,17 @@ use crate::passes::surfaces::SurfaceTargets;
 use crate::passes::toon::ToonTargets;
 use crate::post_process::PostProcessTargets;
 
-/// Images in the size of the view.
+/// Images in the size of the view. Those in an `Option` are made when a frame first needs them.
 pub struct Targets {
     pub size: (u32, u32),
     pub surfaces: SurfaceTargets,
     pub toon: ToonTargets,
     /// How far particles bend the view.
-    pub shift: TargetTexture,
-    pub sun_visibility: SunVisibilityTargets,
-    /// Once there is such a light.
+    pub shift: Option<TargetTexture>,
+    pub sun_visibility: Option<SunVisibilityTargets>,
     pub rect_light_visibility: Option<RectLightVisibilityTargets>,
-    pub gi_lookup: TargetTexture,
-    pub occlusion: ScreenOcclusionTargets,
+    pub gi_lookup: Option<TargetTexture>,
+    pub occlusion: Option<ScreenOcclusionTargets>,
     pub reflections: ScreenReflectionTargets,
     pub post_process: PostProcessTargets,
 }
@@ -34,11 +31,11 @@ impl Targets {
             size,
             surfaces: SurfaceTargets::new(gpu, size),
             toon: ToonTargets::default(),
-            shift: gpu.target("particle shift", size, SHIFT_FORMAT),
-            sun_visibility: SunVisibilityTargets::new(gpu, size),
+            shift: None,
+            sun_visibility: None,
             rect_light_visibility: None,
-            gi_lookup: ProbeGi::lookup_target(gpu, size),
-            occlusion: ScreenOcclusionTargets::new(gpu, size),
+            gi_lookup: None,
+            occlusion: None,
             reflections: ScreenReflectionTargets::new(size),
             post_process: PostProcessTargets::new(gpu, size),
         }

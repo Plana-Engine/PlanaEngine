@@ -115,7 +115,7 @@ fn the_same_light_has_about_the_same_brightness_in_every_look() {
         json_object! { "ToneMapper": "Neutral", "AntiAliasing": "None" },
         0,
     );
-    for mapper in ["Aces", "Agx", "AgxPunchy", "Gt", "Gt7", "TonyMcMapface"] {
+    for mapper in ["Aces", "Agx", "Gt7"] {
         let mapped = draw_with(json_object! { "ToneMapper": mapper }, 0);
         assert!(mapped != neutral, "{mapper}");
         let change = mean_luma(&mapped) - mean_luma(&neutral);

@@ -135,8 +135,8 @@ impl WorldPasses {
                 selection_outline: finish(selection_outline)?,
                 debug_lines: finish(debug_lines)?,
                 deform: finish(deform)?,
+                sky_cover: SkyCover::default(),
                 mix_cloth_folds: finish(mix_cloth_folds)?,
-                sky_cover: SkyCover::new(gpu),
                 toon_images: ToonImages::new(gpu),
             })
         })

@@ -5,7 +5,6 @@ use plana_rhi::wgpu;
 use plana_rhi::{BindResource, ComputePipeline, Gpu, ShaderEntry, StorageBuffer};
 
 use super::dispatch;
-use crate::color_luts::ColorLuts;
 use crate::gpu_types::{
     ExposurePushConstants, LOCAL_EXPOSURE_SLICES, LOCAL_EXPOSURE_TILES_X, LOCAL_EXPOSURE_TILES_Y,
     LocalExposurePushConstants,
@@ -70,7 +69,6 @@ impl Exposure {
         inputs: &PictureInputs<'_>,
         color: &wgpu::TextureView,
         tone_curve: &wgpu::Buffer,
-        luts: &ColorLuts,
     ) -> Result<()> {
         let (width, height) = inputs.view.size;
         let advanced = &settings.advanced;
@@ -107,7 +105,6 @@ impl Exposure {
             histogram,
             ("Exposure", self.state().into()),
             ("ToneCurve", tone_curve.into()),
-            ("TonyLut", luts.tony_mc_mapface().into()),
         ];
         let group = self.adapt.bind(gpu, 3, &reads)?;
         dispatch(encoder, &self.adapt, &group, &constants, (1, 1, 1));

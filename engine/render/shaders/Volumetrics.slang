@@ -296,42 +296,6 @@ float BeamShadowDither(float2 Pixel, uint Frame) {
     return frac(float(Word) * (1.0 / 4294967296.0) + 0.6180339887 * float(Frame % 64u));
 }
 
-float3 MarchSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Light, float3 RayDirection, float MaxT,
-                     uint Steps, float Noise) {
-    float3 Center = Light.PositionAndRange.xyz;
-    float Range = Light.PositionAndRange.w;
-    float B = dot(Center, RayDirection);
-    float C = dot(Center, Center) - Range * Range;
-    float Disc = B * B - C;
-    if (Disc <= 0.0) {
-        return float3(0.0, 0.0, 0.0);
-    }
-    float SqrtDiscriminant = sqrt(Disc);
-    float T0 = max(B - SqrtDiscriminant, Fog.DepthParams.x);
-    float T1 = min(B + SqrtDiscriminant, MaxT);
-    if (T1 <= T0) {
-        return float3(0.0, 0.0, 0.0);
-    }
-    Steps = max(Steps, 1u);
-    float StepLength = (T1 - T0) / float(Steps);
-    float3 Sum = float3(0.0, 0.0, 0.0);
-    for (uint Step = 0u; Step < Steps; ++Step) {
-        float T = T0 + (float(Step) + Noise) * StepLength;
-        float3 P = RayDirection * T;
-        float3 L;
-        float3 Radiance;
-        if (!EvaluateLocalLight(Light, P, L, Radiance)) {
-            continue;
-        }
-        float Density = FogDensityAt(Fog, P);
-        float Shadow = SampleLocalShadowAtPoint(Globals, Light, P);
-        Sum +=
-            Radiance * (Density * Shadow * exp(-Density * T)
-                        * PhaseHenyeyGreenstein(dot(L, RayDirection), Fog.HeightFog.w));
-    }
-    return Sum * (StepLength * Light.SpotParams.z * Fog.LightScales.y) * Fog.AlbedoAndDensity.rgb;
-}
-
 float ViewDepthOf(GpuSceneGlobals Globals, float DeviceDepth) {
     const float Near = Globals.CameraParams.x;
     const float Far = Globals.CameraParams.y;
@@ -343,19 +307,6 @@ void PixelRay(GpuSceneGlobals Globals, GpuFogParams Fog, float2 PixelPosition, f
     float3 ViewDirection = PixelViewDirection(Globals, PixelPosition);
     MaxT = ViewDepth * length(ViewDirection);
     RayDirection = normalize(mul(Fog.ViewToCameraRelative, float4(ViewDirection, 0.0)).xyz);
-}
-
-float3 MarchAllBeams(
-    GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDirection, float MaxT, uint Steps, float Noise) {
-    float3 Scatter = float3(0.0, 0.0, 0.0);
-    for (uint Beam = 0u; Beam < Fog.BeamCount; ++Beam) {
-        uint LightIndex = Fog.BeamLightIndices[Beam >> 2u][Beam & 3u];
-        if (LightIndex >= Globals.LocalLightCount) {
-            continue;
-        }
-        Scatter += MarchSpotBeam(Globals, Fog, LoadLocalLight(Globals, LightIndex), RayDirection, MaxT, Steps, Noise);
-    }
-    return Scatter;
 }
 
 bool SpotConeChord(GpuLocalLight Light, float3 Direction, out float T0, out float T1) {
@@ -425,8 +376,8 @@ float InverseSquareIntegral(float3 Direction, float3 Apex, float Ta, float Tb) {
     return (atan((Tb - Tc) / H) - atan((Ta - Tc) / H)) / H;
 }
 
-float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Light, float3 RayDirection, float T0,
-                     float T1, uint Segments, bool UseShadow, float Noise) {
+float3 SpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Light, float3 RayDirection, float T0,
+                float T1, uint Segments, bool UseShadow, float Noise) {
     float3 Apex = Light.PositionAndRange.xyz;
     float StepLength = (T1 - T0) / float(Segments);
     float3 Sum = float3(0.0, 0.0, 0.0);
@@ -459,7 +410,7 @@ float3 ChordSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
     return Sum * (Light.SpotParams.z * Fog.LightScales.y) * Fog.AlbedoAndDensity.rgb;
 }
 
-float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDirection, float MaxT, float Noise) {
+float3 AllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDirection, float MaxT, float Noise) {
     float3 Scatter = float3(0.0, 0.0, 0.0);
     for (uint Beam = 0u; Beam < Fog.BeamCount; ++Beam) {
         uint LightIndex = Fog.BeamLightIndices[Beam >> 2u][Beam & 3u];
@@ -477,9 +428,9 @@ float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir
         if (T1 > T0) {
             if (Light.SpotParams.w >= 0.0 && Globals.LocalShadowCount > 0u) {
                 Scatter +=
-                    ChordSpotBeam(Globals, Fog, Light, RayDirection, T0, T1, Fog.BeamShadowSegments, true, Noise);
+                    SpotBeam(Globals, Fog, Light, RayDirection, T0, T1, Fog.BeamShadowSegments, true, Noise);
             } else {
-                Scatter += ChordSpotBeam(Globals, Fog, Light, RayDirection, T0, T1, 3u, false, 0.5);
+                Scatter += SpotBeam(Globals, Fog, Light, RayDirection, T0, T1, 3u, false, 0.5);
             }
         }
     }
@@ -502,13 +453,7 @@ float4 FogAndBeamsInFrontOf(GpuSceneGlobals Globals, float2 PixelPosition, float
         float3 RayDirection;
         float MaxT;
         PixelRay(Globals, Fog, PixelPosition, ViewDepth, RayDirection, MaxT);
-        if ((SpotBeamMethod)(Fog.Flags & FogBeamMethodMask) == SpotBeamMethod::Analytic) {
-            Scatter +=
-                AnalyticAllBeams(Globals, Fog, RayDirection, MaxT, BeamShadowDither(PixelPosition, Fog.FrameIndex));
-        } else {
-            Scatter += MarchAllBeams(Globals, Fog, RayDirection, MaxT, Fog.BeamSteps,
-                                     InterleavedGradientNoise(PixelPosition, Fog.FrameIndex));
-        }
+        Scatter += AllBeams(Globals, Fog, RayDirection, MaxT, BeamShadowDither(PixelPosition, Fog.FrameIndex));
     }
     if (any(isnan(Scatter)) || any(isinf(Scatter))) {
         Scatter = float3(0.0, 0.0, 0.0);

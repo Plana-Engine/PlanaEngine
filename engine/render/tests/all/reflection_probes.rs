@@ -220,6 +220,33 @@ fn a_probe_sees_the_shadow_of_a_lamp_that_the_camera_does_not_look_at() {
 }
 
 #[test]
+fn a_settling_picture_keeps_its_shadows_when_a_probe_is_captured_meanwhile() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let mut scene = closed_room(true);
+    scene.environment.sky_intensity = 0.0;
+    scene.camera.forward = Vec3::NEG_Z;
+    scene.objects.push(solid_box([0.0, 1.0, -1.5], [0.5; 3]));
+    // One in view, and one behind the camera that only the probe sees.
+    scene.local_lights = [-0.5, 2.5]
+        .map(|z| LocalLight {
+            cast_shadows: true,
+            ..lamp(WorldPosition::new(0.0, 2.5, z), 20.0)
+        })
+        .to_vec();
+    renderer.settle(&scene, &engine_assets(), SIZE).unwrap();
+    assert_eq!(renderer.reflection_probe_counts().captures, 1);
+    let settled = renderer.read_picture().unwrap();
+    draw(&mut renderer, &scene, 1);
+    let with_all_shadows = renderer.read_picture().unwrap();
+    assert!(luma(&renderer) > 0.01);
+    let difference = mean_difference(&settled, &with_all_shadows);
+    assert!(difference < 0.0002, "{difference}");
+    assert_no_complaints();
+}
+
+#[test]
 fn another_resolution_captures_the_probe_again() {
     let Some(mut renderer) = open_renderer() else {
         return;

@@ -107,7 +107,7 @@ fn a_cooked_toon_model_has_the_parts_and_pictures_that_its_look_needs() {
     assert!(has_texture(metal, TextureSlot::MatCap));
     assert_near(metal.record.toon_params[0], 0.6, 1e-6);
 
-    let hair = folder.load::<Mesh>(&format!("{KIT}/mesh_2"));
+    let hair = folder.load::<Mesh>(&format!("{KIT}/mesh_Hair"));
     let expected = vertex_flag::HAS_OUTLINE_NORMAL | vertex_flag::HAS_COLOR0;
     assert_eq!(hair.header.vertex_flags & expected, expected);
     assert_eq!(hair.extra_vertices.len(), hair.vertices.len());

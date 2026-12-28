@@ -482,6 +482,7 @@
   "editor.profiler.average_ms": "평균 ms",
   "editor.profiler.frame": "프레임 {ms} ms ({fps} FPS) | 평균 {average} | p50 {p50} | p95 {p95} | p99 {p99} | 긴 프레임 {long}개",
   "editor.profiler.gpu": "GPU 프레임 {ms} ms (마지막으로 잰 프레임)",
+  "editor.profiler.gpu_memory": "GPU 메모리 {used} MB (확보한 메모리 {reserved} MB)",
   "editor.profiler.longest_ms": "최대 ms",
   "editor.profiler.picked_frame": "고른 프레임 {frame}: {ms} ms, {ticks}틱",
   "editor.profiler.show_slowest": "가장 느린 프레임 보기",

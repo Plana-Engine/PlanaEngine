@@ -25,7 +25,7 @@
           "ReachM": 2.5
         },
         "Mesh": {
-          "MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
+          "MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_Mannequin"
         },
         "Perception": {
           "EyeHeightM": 1.6,

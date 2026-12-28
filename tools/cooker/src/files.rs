@@ -1,6 +1,6 @@
 //! Reads sources; writes cooked files and the manifest.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::Read;
@@ -104,8 +104,43 @@ pub fn files_under(alias: &str, folder: &Path, skip_folders: &[&str]) -> PakSour
     }
 }
 
-pub fn cooked_mesh_key(model_prefix: &str, mesh_index: usize) -> String {
-    format!("{model_prefix}/mesh_{mesh_index}")
+/// What the meshes or clips of a model are called in their keys: their own names, as far as a key can hold them, so
+/// that a key stays with its mesh when the model is exported again. A second one of a name gets a number.
+pub fn name_parts<'a>(
+    names: impl Iterator<Item = &'a str>,
+    name_unnamed: impl Fn(usize) -> String,
+) -> Vec<String> {
+    let keep = |character: char| match character {
+        ' ' | '.' => Some('_'),
+        '_' | '-' => Some(character),
+        _ => character.is_ascii_alphanumeric().then_some(character),
+    };
+    let mut copies: BTreeMap<String, u32> = BTreeMap::new();
+    let name_part = |(index, name): (usize, &str)| {
+        let mut wanted: String = name.chars().filter_map(keep).collect();
+        if wanted.is_empty() {
+            wanted = name_unnamed(index);
+        }
+        let mut chosen = wanted.clone();
+        while copies.contains_key(&chosen) {
+            let count = copies.entry(wanted.clone()).or_insert(0);
+            *count += 1;
+            chosen = format!("{wanted}_{count}");
+        }
+        copies.insert(chosen.clone(), 0);
+        chosen
+    };
+    names.enumerate().map(name_part).collect()
+}
+
+pub fn cooked_mesh_keys<'a>(
+    model_prefix: &str,
+    names: impl Iterator<Item = &'a str>,
+) -> Vec<String> {
+    let names = name_parts(names, |index| index.to_string()).into_iter();
+    names
+        .map(|name| format!("{model_prefix}/mesh_{name}"))
+        .collect()
 }
 
 pub fn cooked_file_name(content_hash: Uuid) -> String {
