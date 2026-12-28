@@ -4,8 +4,8 @@ use plana_core::math::{Vec2, Vec4};
 use plana_world::components::{ChildOf, Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
-use plana_world::world::Entities;
 use plana_world::world::params::{Res, ResMut, SrvMut};
+use plana_world::world::{Entities, Service};
 use rustc_hash::FxHashMap;
 use taffy::prelude::{
     AlignContent, AlignItems, AvailableSpace, Dimension, Display, FlexDirection, FlexWrap,
@@ -14,6 +14,7 @@ use taffy::prelude::{
 };
 use taffy::{Layout, TaffyError, compute_leaf_layout};
 
+use crate::UiKey;
 use crate::components::{
     DropdownRuntime, GlobalZIndex, InteractionRuntime, MenuRuntime, Node, NodeRuntime, Popup,
     ScrollPosition, TabPage, Tabs, Text, TextLayout, TextRuntime, Tooltip, UiAlignContent,
@@ -42,7 +43,10 @@ struct LaidNode {
     layout: Layout,
 }
 
-crate::service!(LayoutService, "UiLayout");
+impl Service for LayoutService {
+    const SERVICE_NAME: &'static str = "UiLayout";
+    type Key = UiKey;
+}
 
 impl LayoutService {
     pub fn new() -> Self {

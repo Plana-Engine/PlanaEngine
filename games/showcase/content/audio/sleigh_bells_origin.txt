@@ -1,0 +1,2 @@
+sleigh_bells.wav was synthesized for PlanaEngine by its own code. It contains no recorded or third-party material and
+carries no license terms. Its treble is on purpose: only from about 4 kHz up do ears tell front from back.

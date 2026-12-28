@@ -3,7 +3,6 @@ use std::rc::Rc;
 
 use plana_core::angle::{Degrees, Radians};
 use plana_core::asset_path::MaterialPath;
-use plana_core::error::Result;
 use plana_core::files::Files;
 use plana_core::math::Vec2;
 use plana_core::uuid::Uuid;
@@ -63,13 +62,6 @@ impl ParticleEngine {
 impl Service for ParticleEngine {
     const SERVICE_NAME: &'static str = "ParticleSimulation";
     type Key = RenderExtractKey;
-    type Saved = ();
-    fn capture(&self) -> Result<()> {
-        Ok(())
-    }
-    fn restore(&mut self, (): &()) -> Result<()> {
-        Ok(())
-    }
 }
 
 type PlayingEffect = (

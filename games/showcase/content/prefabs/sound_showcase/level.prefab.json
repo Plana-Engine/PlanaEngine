@@ -13,7 +13,7 @@
         },
         "PlayLevel": {
           "Name": "sound",
-          "Goals": ["play_in_small_room", "play_in_tiled_room", "play_in_hall"]
+          "Goals": ["compare_headphones", "play_in_small_room", "play_in_tiled_room", "play_in_hall"]
         }
       }
     }

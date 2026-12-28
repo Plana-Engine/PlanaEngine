@@ -31,7 +31,7 @@ target\debug\plana --game first_person_sample --join 192.168.0.5:7777
 - 상대는 마네킹으로 보입니다.
   내 몸은 내 화면에만 보이지 않고, 상대의 총은 보이지 않습니다.
 - 공은 호스트가 만들고 움직입니다.
-  접속한 사람의 총은 쏜 횟수와 방향(`ProjectileLauncher`의 `ShotsFired`, `AimPosition`, `AimDirection`)만 알리므로, 누가 쏴도 모두 같은 상자가 무너지는 것을 봅니다.
+  접속한 사람의 총은 쏜 횟수와 방향(`ProjectileLauncher`의 `shots_fired`, `aim_position`, `aim_direction`)만 알리므로, 누가 쏴도 모두 같은 상자가 무너지는 것을 봅니다.
 
 ## 레벨
 
@@ -52,5 +52,5 @@ target\debug\plana --game first_person_sample --join 192.168.0.5:7777
 - 씬은 `games/first_person_sample/content/scenes/first_person_sample.scene.json`이며, Editor나 AI가 부르는 에디터 명령으로 고칩니다.
 - 씬에는 플레이어 캐릭터가 없고 `PlayerStart`만 있습니다.
   `PlayerStart`가 없는 씬에서는 캐릭터를 만들지 않고 플레이어는 아무것도 조종하지 않습니다.
-  플레이어가 참가하면 `first_person_sample.spawn_player`가 `games/first_person_sample/content/prefabs/first_person_character.prefab.json`을 그 자리에 만들고, 플레이어의 `Controlled`를 그 캐릭터로 정합니다.
+  플레이어가 참가하면 `first_person_sample.spawn_players`가 `games/first_person_sample/content/prefabs/first_person_character.prefab.json`을 그 자리에 만들고, 플레이어의 `Controlled`를 그 캐릭터로 정합니다.
   카메라는 `Target`이 비어 있어 0번 플레이어가 조종하는 캐릭터의 눈높이를 따라갑니다.

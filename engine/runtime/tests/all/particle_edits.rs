@@ -278,10 +278,10 @@ fn a_changed_file_reaches_the_playing_effect() {
 fn a_created_effect_opens_and_plays() {
     let mut play = start();
     let fresh = "game://particles/fresh.particle.json";
-    play.create_effect(fresh).unwrap();
-    let refused = play.create_effect(fresh).unwrap_err();
+    play.create_effect(fresh, SPARKS).unwrap();
+    let refused = play.create_effect(fresh, SPARKS).unwrap_err();
     assert!(refused.message.contains("already exists"));
-    let refused = play.create_effect("game://particles/fresh.json");
+    let refused = play.create_effect("game://particles/fresh.json", SPARKS);
     assert!(refused.unwrap_err().message.contains(".particle.json"));
     play.load_scene(fresh).unwrap();
     play.frames(5);

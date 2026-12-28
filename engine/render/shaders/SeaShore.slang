@@ -4,7 +4,7 @@ import PbrCommon;
 import SceneBindings;
 
 // The waves that run up a beach. find_shore_water (engine/water/src/shore_waves.rs) works out the same heights for
-// what floats; TestSea compares the two.
+// what floats; engine/runtime/tests/all/sea.rs compares the two.
 
 static const float GravityMps2 = 9.81;
 static const float SheetDepthM = 0.6; // where the water that runs up the beach is lost under the waves
@@ -75,7 +75,7 @@ public struct SeaShore {
         return Data.LevelM - Lighting.SeaGround.SampleLevel(Lighting.LinearClamp, Uv, 0.0).r;
     }
 
-    // asset::SeaShoreArrival at the level of the sea.
+    // SeaShoreArrival at the level of the sea.
     float4 ArrivalAt(float2 PlaceM) {
         const float2 Uv = (PlaceM - Data.MinM) / Data.SizeM;
         return lerp(

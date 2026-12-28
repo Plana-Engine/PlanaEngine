@@ -8,7 +8,6 @@ use crate::components::{
 };
 use crate::entity::EntityId;
 use crate::query::Query;
-use plana_core::error::Result;
 
 #[derive(Clone, Copy, Default)]
 enum Visit {
@@ -93,13 +92,8 @@ pub struct TransformSyncCache {
 impl Service for TransformSyncCache {
     const SERVICE_NAME: &'static str = "TransformSyncCache";
     type Key = WorldKey;
-    type Saved = ();
-    fn capture(&self) -> Result<()> {
-        Ok(())
-    }
-    fn restore(&mut self, (): &()) -> Result<()> {
+    fn after_restore(&mut self) {
         self.revisions = None;
-        Ok(())
     }
 }
 

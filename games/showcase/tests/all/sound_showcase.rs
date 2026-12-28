@@ -1,5 +1,8 @@
-use plana_core::math::WorldPosition;
+use std::collections::BTreeMap;
+
+use plana_core::math::{Vec3, WorldPosition};
 use plana_runtime::sounds::Audio;
+use plana_world::player_settings::{HeadphoneSound, SoundSettings};
 
 use crate::on_foot::{OnFoot, SEC, on_floor};
 
@@ -46,4 +49,45 @@ fn the_mannequin_is_heard_walking_and_never_catches_the_player() {
     }
     assert!(hears_step, "hears only {:?}", play.heard());
     assert!(play.is_in(showcase::play::PlayState::Playing));
+}
+
+#[test]
+fn the_headphone_switch_rings_in_front_and_behind_with_each_kind_of_sound() {
+    let mut play = OnFoot::start("sound");
+    let headphones = |play: &OnFoot| {
+        let state = play.world.service::<Audio>().unwrap().engine.inspect();
+        state["Headphones"].as_bool().unwrap()
+    };
+    let front = WorldPosition::new(1.0, 0.7, 0.55);
+    for (prompt, chosen, is_on) in [
+        ("prompt.headphones_on", HeadphoneSound::On, true),
+        ("prompt.headphones_off", HeadphoneSound::Off, false),
+        (
+            "prompt.headphones_automatic",
+            HeadphoneSound::Automatic,
+            false,
+        ),
+    ] {
+        play.aim((1.0, 1.5), "HeadphoneSwitch", front);
+        assert_eq!(play.offered().prompt, prompt);
+        play.tap_interact();
+        play.ticks(2);
+        assert_eq!(play.shown::<SoundSettings>().headphones, chosen);
+        assert_eq!(headphones(&play), is_on);
+        // Facing east, the bells in front are heard on the left and those behind on the right.
+        play.look_toward(Vec3::X);
+        let mut rings = BTreeMap::new();
+        for _ in 0..8 * SEC {
+            play.ticks(1);
+            let state = play.world.service::<Audio>().unwrap().engine.inspect();
+            for stream in state["Streams"].elements() {
+                if stream["Name"].as_str() == Some("game://audio/sleigh_bells.wav") {
+                    let is_right = stream["Pan"].as_f32().unwrap() > 0.0;
+                    rings.insert(stream["Handle"].as_u64().unwrap(), is_right);
+                }
+            }
+        }
+        let rings: Vec<bool> = rings.into_values().collect();
+        assert_eq!(rings, [false, true, false, true]);
+    }
 }
