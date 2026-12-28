@@ -640,12 +640,12 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 
 | 하려는 일 | 명령 |
 | --- | --- |
-| 빌드 후 Editor / 실행기 메뉴 (Windows) | `run_plana.bat` / `run_plana.bat menu` |
+| 빌드 후 Editor (Windows) | `run_plana.bat`, 게임은 `run_plana.bat <이름>` |
 | 게임 플레이하기 | `cargo build` 뒤 `target/debug/plana --game <이름>` |
 | 게임을 Editor로 열기 | `target/debug/plana --game <이름> --editor` |
 | 새 게임 | 저장소 안: `scripts/dev/new_game.py <이름>`, 엔진 밖: `plana --new-game <폴더>` |
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `scripts/dev/package_game.py <이름> --output <폴더>` |
-| 게임 JSON 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
+| 게임 JSON과 로컬 전용 씬 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
 | 게임 하나의 테스트 | `cargo test -p <게임>` |
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
@@ -654,13 +654,11 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | 파티클 후보 나란히 비교 | `scripts/capture/particle_preview.py` |
 | 오프라인 영상 → MP4 | `plana --scene <씬> --write-movie <폴더> --frames <N>`, `scripts/capture/encode_movie.py <폴더>` |
 | 실시간 창 녹화 (소리 포함) | `scripts/capture/record_realtime.ps1` |
-| 캡처 PNG의 재현 정보 | `scripts/capture/capture_info.py` |
 | 모션 품질 / 변형을 실제 모캡과 비교하며 다듬기 | `cargo test -p third_person_sample motion::quality -- --nocapture` / `scripts/capture/motion_variants.py measure <폴더>` |
 | 빠진 동작의 모션 클립 찾아 심사하기 / 추가한 클립의 효과 재기 | `scripts/capture/motion_clips.py find` / `scripts/capture/motion_variants.py clips` |
 | 모든 샘플 플레이테스트 | `scripts/ci/playtests.py` |
 | 도구 한 번 호출 | `plana --game <이름> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"Path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
 | 내비게이션 굽기 | `--rpc`로 `sim_step`(1프레임) 다음 `navigation_bake` |
-| 로컬 전용 씬 점검 | `scripts/dev/smoke_scenes.py` |
 | 배포본 만들기·공개 | 사용자가 받는 파일이 바뀐 main 커밋에서 CI가 모두 통과하면 GitHub Actions의 `Release`가 스스로 실행 (`scripts/release/`. 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받고, 그 키는 `main`만 쓸 수 있는 environment `release`에 있음) |
 | 잘못 나간 배포본 되돌리기 | main에서 되돌리면 CI 통과 뒤 `Release`가 실행됨 (런처는 옛 버전을 받지 않으므로 되돌린 상태가 새 버전으로 나감) |
 | 인스톨러와 런처 빌드 | `cargo build -p plana_launcher --profile shipping` |

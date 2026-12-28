@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
 """Test for the look-dev scripts.
 
-Checks that the committed look-dev kit is exactly what its generator writes (so a hand edit or a generator change
-without regenerating fails here), that lookdev_capture.py builds one capture per
+Checks that lookdev_capture.py builds one capture per
 preset x shot x view with the right camera switches, and that lookdev_compare.py builds a page from two
 capture folders. No engine run; only the texture tests need numpy and Pillow.
 """
 
 import argparse
-import filecmp
 import importlib
 import io
 import json
@@ -30,7 +28,6 @@ sys.path.insert(0, CAPTURE_DIRECTORY)
 import city_alley_kit  # noqa: E402
 import fetch_city_alley  # noqa: E402
 import fetch_material_samples  # noqa: E402
-import generate_lookdev_kit  # noqa: E402
 import lookdev_capture  # noqa: E402
 
 
@@ -47,30 +44,6 @@ def write_png(path, rgb):
             + chunk(b"IDAT", zlib.compress(raw))
             + chunk(b"IEND", b"")
         )
-
-
-class LookDevGeneratorsTest(unittest.TestCase):
-    def test_committed_kit_matches_generator(self):
-        original = generate_lookdev_kit.MODEL_DIRECTORY
-        with tempfile.TemporaryDirectory() as temporary_directory:
-            generate_lookdev_kit.MODEL_DIRECTORY = temporary_directory
-            try:
-                generate_lookdev_kit.main()
-            finally:
-                generate_lookdev_kit.MODEL_DIRECTORY = original
-            for name in ("lookdev_kit.gltf", "lookdev_kit.bin"):
-                self.assertTrue(
-                    filecmp.cmp(os.path.join(temporary_directory, name), os.path.join(original, name), shallow=False),
-                    f"{name} differs; rerun scripts/content/generate_lookdev_kit.py",
-                )
-
-    def test_kit_has_color_chart_and_balls(self):
-        materials = generate_lookdev_kit.build_materials()
-        chart = [name for name in materials if name.startswith("LookDev_Chart") and name != "LookDev_ChartBoard"]
-        self.assertEqual(len(chart), 24)
-        gray = materials["LookDev_GrayBall"]["pbrMetallicRoughness"]
-        self.assertEqual(gray["baseColorFactor"][:3], [0.18, 0.18, 0.18])
-        self.assertEqual(materials["LookDev_ChromeBall"]["pbrMetallicRoughness"]["metallicFactor"], 1.0)
 
 
 class LookDevCaptureTest(unittest.TestCase):

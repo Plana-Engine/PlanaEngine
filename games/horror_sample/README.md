@@ -3,7 +3,7 @@
 Stage 3 공포 샘플입니다.
 불 꺼진 호텔 1층을 1인칭으로 돌아다니며 손전등으로 앞을 비추고, 열쇠를 찾아 잠긴 문을 열어 하역장 출구로 나갑니다.
 게임 루프 기반 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적입니다(ROADMAP Stage 3).
-실행기에서 `[1] 씬 열기` > `horror_sample`을 고르면 Editor로 열리고, `cargo build` 뒤에 `target\debug\plana --game horror_sample`를 실행하면 바로 플레이합니다.
+`run_plana.bat horror_sample`은 빌드하고 Editor로 열고, `cargo build` 뒤에 `target\debug\plana --game horror_sample`를 실행하면 바로 플레이합니다.
 
 ## 조작법
 
