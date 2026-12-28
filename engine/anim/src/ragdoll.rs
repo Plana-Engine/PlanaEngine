@@ -1,5 +1,7 @@
 //! Shows a character as its ragdoll lies.
 
+use std::sync::Arc;
+
 use plana_asset::skeleton::Skeleton;
 use plana_core::math::{Mat4, extract_rotation};
 use plana_world::components::Transform;
@@ -10,7 +12,8 @@ use plana_world::world::params::{Res, Srv, Taker};
 
 use crate::components::{AnimationRagdollPoseRequest, Posture, RagdollLimbPose, SkinnedMesh};
 use crate::engine::{AnimationEngine, follow_skeleton};
-use crate::pose::{compute_skinning_matrices, safe_inverse_scale};
+use crate::mmd_rig_solver::{apply_appends, rest_appends};
+use crate::pose::{compute_model_matrices, compute_skinning_matrices, safe_inverse_scale};
 use crate::runtime::{AnimationCacheRuntime, AnimatorRuntime, SkinnedMeshRuntime};
 use crate::sampling::write_bind_pose;
 
@@ -48,12 +51,28 @@ pub fn apply_ragdoll_poses(
         if mesh_run.local_poses.len() != skeleton.joints.len() {
             write_bind_pose(&skeleton, &mut mesh_run.local_poses);
         }
+        let bound = cache.bound.as_ref();
+        let appends = bound
+            .filter(|bound| Arc::ptr_eq(&bound.skeleton, &skeleton))
+            .map_or(&[][..], |bound| &bound.appends_after_adjustments);
+        rest_appends(&skeleton, appends, &mut mesh_run.local_poses);
         run.previous_base_poses.clone_from(&mesh_run.local_poses);
         let limbs = limb_models(&skeleton, transform, &request.limbs);
         pose_from_limbs(&skeleton, &limbs, mesh_run);
+        run.base_poses.clone_from(&mesh_run.local_poses);
+        if !appends.is_empty() {
+            // The bones that copy a turn, such as those that carry the leg mesh of an MMD model, go with the limbs.
+            apply_appends(&skeleton, appends, &mut mesh_run.local_poses);
+            compute_model_matrices(
+                &skeleton,
+                &mesh_run.local_poses,
+                &mut mesh_run.model_matrices,
+            );
+        }
+        let matrices = mesh_run.skinning_matrices.edit();
+        compute_skinning_matrices(&skeleton, &mesh_run.model_matrices, matrices);
 
         run.ragdoll_driven = true;
-        run.base_poses.clear();
         run.reset_grounded_motion();
         run.active_state = Posture::Ragdoll;
         run.state_initialized = true;
@@ -105,5 +124,4 @@ fn pose_from_limbs(skeleton: &Skeleton, limbs: &[Option<Mat4>], mesh_run: &mut S
             parent * local.to_matrix()
         });
     }
-    compute_skinning_matrices(skeleton, models, mesh_run.skinning_matrices.edit());
 }

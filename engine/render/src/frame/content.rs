@@ -1,6 +1,5 @@
 //! What a frame draws, and which of the passes that not every frame needs.
 
-use plana_core::engine_assets::CLOUD_TOWERS_TEXTURE;
 use plana_core::error::Result;
 
 use super::{Frame, FrameCounts};
@@ -15,13 +14,11 @@ use crate::passes::probe_gi::ProbeGi;
 use crate::passes::rect_light_visibility::RectLightVisibility;
 use crate::passes::screen_occlusion::ScreenOcclusion;
 use crate::passes::screen_reflections::ScreenReflections;
-use crate::passes::sky_light::SkyTextures;
 use crate::scene::RenderScene;
 use crate::settings::AntiAliasingMode;
 use crate::shadow_cascades::ShadowCascades;
 use crate::toon::ToonPasses;
 use crate::transparent_order::{TransparentRun, transparent_runs};
-use crate::uploads::Urgency;
 
 /// One ray for each pixel is noise until the frames are blended.
 fn traces_shadows(scene: &RenderScene) -> bool {
@@ -153,7 +150,10 @@ impl Frame<'_> {
         let rays_hit_characters =
             rays_go_anywhere || traced.sun && environment.sun_intensity_below_clouds() > 0.0;
 
-        self.assets.begin_frame(&scene.material_overrides);
+        let freed_indices = self.assets.begin_frame(&scene.material_overrides);
+        if let Some(rays) = &mut world.rays {
+            rays.scene.forget_triangles(gpu, &freed_indices);
+        }
         world
             .sun_shadows
             .resize(gpu, environment.shadow_map_resolution);
@@ -267,21 +267,5 @@ impl Frame<'_> {
             instances,
             transparent_runs,
         })
-    }
-
-    pub(super) fn load_sky_textures(&mut self) -> SkyTextures {
-        let environment = &self.scene.environment;
-        let mut textures = SkyTextures::default();
-        if environment.sky_atmosphere.is_none() {
-            if let Some(path) = &environment.sky_texture_path {
-                let panorama = self.manager.load_now(path.as_str());
-                textures.panorama = Some(panorama).filter(|panorama| panorama.get().is_some());
-            }
-        } else if environment.cloud_cover > 0.0 {
-            textures.cloud_towers =
-                self.assets
-                    .texture(self.gpu, self.manager, CLOUD_TOWERS_TEXTURE, Urgency::Now);
-        }
-        textures
     }
 }

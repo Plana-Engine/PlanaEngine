@@ -95,8 +95,6 @@ impl ChatYard {
         let mut chat = Self(Yard::with_options(|folder, options| {
             write_agents(folder, two_agents());
             let mut chat = chat_options(folder);
-            // Only in a repository does it start without a click.
-            chat.repository = Some(folder.to_owned());
             chat.connects_at_start = true;
             options.chat = Some(chat);
             prepare(&folder.join("ai_chat"), options);
@@ -205,14 +203,6 @@ fn without_a_connection_the_button_starts_the_agent() {
     chat.0.click("chat_button");
     chat.wait_until(ChatYard::is_connected);
     assert!(chat.view().button_disabled);
-}
-
-#[test]
-fn an_engine_without_its_code_starts_no_agent_by_itself() {
-    let mut chat = ChatYard::with(two_agents(), |_, options| options.connects_at_start = true);
-    chat.0.step(10);
-    assert_eq!(chat.view().status.text(), "editor.chat.not_connected");
-    assert_eq!(chat.view().rows, []);
 }
 
 #[test]
@@ -468,7 +458,6 @@ fn an_agent_is_picked_from_a_list_and_gets_nothing_of_the_others_conversation() 
     chat.0.step(2);
     assert_eq!(chat.view().agent, "Second Agent");
     assert_eq!(chat.rows_with("hello"), []);
-    chat.0.click("chat_button");
     chat.wait_until(ChatYard::has_choices);
     assert_eq!(chat.saved_chat().str_or("Agent", ""), "codex");
     assert_eq!(chat.saved_session(), "");
