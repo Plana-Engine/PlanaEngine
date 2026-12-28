@@ -84,12 +84,12 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
     const uint3 Vertices = Corners.Vertices;
     const float3 Weights = Corners.Weights;
 
-    float3 P0 = mul(Instance.CameraRelativeModel, float4(LoadVertexFloat3(Globals, Vertices.x, 0u), 1.0)).xyz;
-    float3 P1 = mul(Instance.CameraRelativeModel, float4(LoadVertexFloat3(Globals, Vertices.y, 0u), 1.0)).xyz;
-    float3 P2 = mul(Instance.CameraRelativeModel, float4(LoadVertexFloat3(Globals, Vertices.z, 0u), 1.0)).xyz;
-    float3 ObjectNormal = LoadVertexFloat3(Globals, Vertices.x, 3u) * Weights.x +
-                          LoadVertexFloat3(Globals, Vertices.y, 3u) * Weights.y +
-                          LoadVertexFloat3(Globals, Vertices.z, 3u) * Weights.z;
+    float3 P0 = mul(Instance.CameraRelativeModel, float4(Rays.Vertices[Vertices.x].GetPosition(), 1.0)).xyz;
+    float3 P1 = mul(Instance.CameraRelativeModel, float4(Rays.Vertices[Vertices.y].GetPosition(), 1.0)).xyz;
+    float3 P2 = mul(Instance.CameraRelativeModel, float4(Rays.Vertices[Vertices.z].GetPosition(), 1.0)).xyz;
+    float3 ObjectNormal = DecodeOctahedralNormal(Rays.Vertices[Vertices.x].Normal) * Weights.x +
+                          DecodeOctahedralNormal(Rays.Vertices[Vertices.y].Normal) * Weights.y +
+                          DecodeOctahedralNormal(Rays.Vertices[Vertices.z].Normal) * Weights.z;
     float3 N = normalize(mul(Instance.CameraRelativeModel, float4(ObjectNormal, 0.0)).xyz);
     float3 GeomN = cross(P1 - P0, P2 - P0);
     GeomN = dot(GeomN, GeomN) > 1e-20 ? normalize(GeomN) : N;

@@ -129,6 +129,7 @@ impl FrameContent {
 
 impl Frame<'_> {
     /// Brings what the scene shows onto the graphics card, and records what moves its vertices and particles.
+    #[expect(clippy::too_many_lines)]
     pub(super) fn gather(&mut self) -> Result<FrameContent> {
         let (gpu, scene, view) = (self.gpu, self.scene, self.view);
         let (camera, environment, post) = (view.camera, &scene.environment, &scene.post_process);
@@ -212,6 +213,10 @@ impl Frame<'_> {
             scene,
             &instances.deform,
         )?;
+        let folds = &self.assets.cloth_folds;
+        world
+            .mix_cloth_folds
+            .record(gpu, &mut self.encoder, folds)?;
 
         let has_objects = !instances.data.is_empty();
         let has_reflections = ScreenReflections::is_wanted(scene)

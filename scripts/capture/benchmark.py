@@ -103,14 +103,17 @@ def colonnade():
     return {"SchemaVersion": 5, "SceneName": "benchmark_colonnade", "Entities": entities}
 
 
-def step(frames):
-    return ("sim_step", {"Frames": frames})
+def drawn_frames(count):
+    """A longer step draws only its last frames."""
+    return [("sim_step", {"Frames": 1})] * count
 
 
 def scene_benchmark(scene, frames, least_instances):
     # tools/playtest/content holds the close-up of a character.
     arguments = ["--game-content-root", str(REPO_ROOT / "tools" / "playtest" / "content"), "--scene", scene]
-    return Benchmark(arguments, [Measurement(scene, [step(WARMUP_FRAMES)], [step(frames)], least_instances)])
+    return Benchmark(
+        arguments, [Measurement(scene, drawn_frames(WARMUP_FRAMES), drawn_frames(frames), least_instances)]
+    )
 
 
 def benchmarks_of(name, frames):
@@ -126,8 +129,8 @@ def benchmarks_of(name, frames):
     playtest = ("playtest_run", {"Path": "game://playtests/escape.playtest.json"})
     checkpoint = ("world_send_request", {"Type": "LoadGameRequest", "Fields": {"Slot": "checkpoint"}})
     measurements = [
-        Measurement("showcase: escape playtest", [step(WARMUP_FRAMES)], [playtest], 1),
-        Measurement("showcase: escape checkpoint", [checkpoint, step(WARMUP_FRAMES)], [step(frames)], 1),
+        Measurement("showcase: escape playtest", drawn_frames(WARMUP_FRAMES), [playtest], 1),
+        Measurement("showcase: escape checkpoint", [checkpoint, *drawn_frames(WARMUP_FRAMES)], drawn_frames(frames), 1),
     ]
     return [Benchmark(["--game", "showcase", "--scene", "game://scenes/escape.scene.json"], measurements)]
 

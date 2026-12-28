@@ -360,7 +360,6 @@ pub(crate) fn open_doors_for_chaser(
                 interactor: entities.make_ref(body),
                 target,
                 action: Some(StringId::new(OPEN)),
-                ..InteractRequest::default()
             });
         }
     }

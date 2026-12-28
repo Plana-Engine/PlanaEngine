@@ -43,6 +43,7 @@ impl ToonPasses {
 /// Widths in the settings are for a picture of this height.
 const REFERENCE_HEIGHT_PIXELS: f32 = 1080.0;
 
+#[expect(clippy::too_many_lines)]
 pub fn fill_toon_look(
     globals: &mut GpuSceneGlobals,
     toon: &ToonShadingParams,

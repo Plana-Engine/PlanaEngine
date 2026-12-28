@@ -37,7 +37,7 @@ Gameplay ai.perceive
 Gameplay gameplay.step_camera_rigs
     <- showcase.turn_page (reads Camera)
 Gameplay gameplay.step_interactions
-    <- showcase.evaluate_door_affordances (before in showcase.evaluate_door_affordances)
+    <- showcase.offer_sliding_actions (before in showcase.offer_sliding_actions)
 Gameplay showcase.act_hero
     <- showcase.film_bench (after in showcase.act_hero)
     <- showcase.update_roster (after in showcase.act_hero)
@@ -58,8 +58,6 @@ Gameplay showcase.choose_weather
 Gameplay showcase.close_video
 Gameplay showcase.end_round
     <- showcase.catch_player (reads PlayerCaughtMessage)
-Gameplay showcase.evaluate_door_affordances
-    <- gameplay.find_interaction_candidates (reads InteractorRuntime)
 Gameplay showcase.express_toon_stage
     <- showcase.film_toon_stage (after in showcase.express_toon_stage)
 Gameplay showcase.film_bench
@@ -82,6 +80,10 @@ Gameplay showcase.make_running_noise
     <- showcase.film_toon_stage (reads Transform)
 Gameplay showcase.notice_sequence_ends
     <- showcase.press_stage_buttons (after in showcase.notice_sequence_ends)
+Gameplay showcase.offer_door_actions
+    <- gameplay.find_interaction_offers (after in showcase.offer_door_actions)
+Gameplay showcase.offer_sliding_actions
+    <- showcase.offer_door_actions (after in showcase.offer_sliding_actions)
 Gameplay showcase.pick_up_keys
     <- gameplay.step_interactions (reads InteractionMessage)
 Gameplay showcase.play_speakers

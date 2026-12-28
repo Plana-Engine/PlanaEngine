@@ -14,6 +14,8 @@ use plana_world::{Component, Reflect};
 use crate::flow::HorrorState;
 use crate::messages::KeyPickedUpMessage;
 
+pub const TAKE: &str = "take";
+
 /// Horror sample item that gives its key to the character that completes its take affordance, then disappears
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct KeyPickup {
@@ -48,7 +50,7 @@ fn pick_up_keys(
     commands: Commands,
 ) {
     for interaction in interactions.iter() {
-        if interaction.action.text() != "take" {
+        if interaction.action.text() != TAKE {
             continue;
         }
         let Some(item) = entities.resolve(&interaction.target) else {
@@ -77,6 +79,7 @@ fn pick_up_keys(
 
 pub fn register_types(types: &mut GameTypes) {
     types.component::<KeyPickup>();
+    types.interaction_action(TAKE);
     types.component::<KeyRing>();
 }
 

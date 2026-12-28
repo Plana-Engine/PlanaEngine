@@ -54,10 +54,9 @@ fn skin_at_rest(folder: &ContentFolder, mesh: &str, skeleton: &str) -> Vec<(Vec3
     let at_rest = |(vertex, skin): (&plana_asset::format::StaticVertex, &[u16; 4])| {
         let joint = usize::from(skin[0]);
         let to_rest = globals[joint] * skeleton.joints[joint].inverse_bind_matrix;
-        let [x, y, z] = vertex.normal;
         (
             to_rest.transform_point3(vertex.position.into()),
-            (Mat3::from_mat4(to_rest) * Vec3::new(x, y, z)).normalize(),
+            (Mat3::from_mat4(to_rest) * vertex.normal.direction()).normalize(),
         )
     };
     assert_eq!(mesh.vertices.len(), mesh.skin_vertices.len());

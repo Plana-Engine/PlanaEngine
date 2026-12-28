@@ -380,6 +380,7 @@ fn still(key: u64, x: f64) -> ParticleEmitter {
 }
 
 #[test]
+#[expect(clippy::too_many_lines)]
 fn textures_give_sprites_their_look() {
     assert_frames_with_assets_look_like(
         &Patterns::assets(),

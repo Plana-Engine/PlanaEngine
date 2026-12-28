@@ -1,7 +1,9 @@
 //! Scenes that need more room on the graphics card than any scene before.
 
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::format::{LodSlice, MeshHeader, StaticVertex, SubmeshRecord, TextureSlot};
+use plana_asset::format::{
+    LodSlice, MeshHeader, OctahedralNormal, StaticVertex, SubmeshRecord, TextureSlot,
+};
 use plana_asset::material::{Material, TexturePaths};
 use plana_asset::mesh::Mesh;
 use plana_core::math::{Vec3, Vec4, WorldPosition};
@@ -78,7 +80,7 @@ pub fn square(side: u32) -> Mesh {
             let [u, v] = corner.map(|index| index as f32 * step);
             StaticVertex {
                 position: [u - 0.5, v - 0.5, 0.0],
-                normal: [0.0, 0.0, 1.0],
+                normal: OctahedralNormal::new(Vec3::Z),
                 uv0: [u, v],
                 ..StaticVertex::default()
             }

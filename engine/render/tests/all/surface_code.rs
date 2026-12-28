@@ -4,8 +4,8 @@ use std::sync::MutexGuard;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::{
-    AlphaMode, ExtraVertex, MaterialRecord, MeshHeader, StaticVertex, SubmeshRecord, TextureSlot,
-    vertex_flag,
+    AlphaMode, ExtraVertex, MaterialRecord, MeshHeader, OctahedralNormal, StaticVertex,
+    SubmeshRecord, TextureSlot, vertex_flag,
 };
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
@@ -237,7 +237,7 @@ fn square_with_two_uv_sets() -> Mesh {
     let corners = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
     let vertices = corners.map(|[x, y]| StaticVertex {
         position: [x - 0.5, y - 0.5, 0.0],
-        normal: [0.0, 0.0, 1.0],
+        normal: OctahedralNormal::new(Vec3::Z),
         uv0: [x, y],
         ..StaticVertex::default()
     });

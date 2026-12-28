@@ -21,6 +21,21 @@ pub struct GroundMoveLimits {
     pub face_before_accelerating: bool,
 }
 
+impl GroundMoveLimits {
+    /// The same limits where `time_scale` seconds pass in one, and `1 / length_scale` meters lie in one.
+    pub fn scaled(&self, time_scale: f32, length_scale: f32) -> Self {
+        let acceleration = 1.0 / (length_scale * time_scale * time_scale);
+        Self {
+            acceleration_mps2: self.acceleration_mps2 * acceleration,
+            full_speed_sec: self.full_speed_sec * time_scale,
+            deceleration_mps2: self.deceleration_mps2 * acceleration,
+            turn_rate_rad_per_sec: self.turn_rate_rad_per_sec / time_scale,
+            turn_friction_per_sec: self.turn_friction_per_sec / time_scale,
+            ..*self
+        }
+    }
+}
+
 /// The angle that turns `from` toward `to` the short way; positive turns the same way as +yaw.
 fn turn_between_rad(from: Vec2, to: Vec2) -> f32 {
     (from.y * to.x - from.x * to.y).atan2(from.dot(to))

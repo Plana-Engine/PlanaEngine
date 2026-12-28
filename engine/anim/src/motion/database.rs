@@ -3,6 +3,7 @@ use std::ops::Range;
 
 use plana_asset::skeleton::Skeleton;
 use plana_core::math::{Quat, Vec2, Vec3, wrap_signed_rad, yaw_forward_xz, yaw_rad_of};
+use plana_core::reflect::Reflect;
 use rayon::prelude::*;
 
 use super::root::MotionRoot;
@@ -12,27 +13,20 @@ use crate::scratch::WorkerScratch;
 
 const SAMPLE_RATE_HZ: f32 = 30.0;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Reflect)]
 pub struct FeatureWeights {
-    pub foot_position: f32,
-    pub foot_velocity: f32,
-    pub hips_velocity: f32,
-    pub trajectory_position: f32,
-    pub trajectory_direction: f32,
-    pub past_trajectory: f32,
-}
-
-impl Default for FeatureWeights {
-    fn default() -> Self {
-        Self {
-            foot_position: 0.75,
-            foot_velocity: 1.0,
-            hips_velocity: 1.0,
-            trajectory_position: 1.0,
-            trajectory_direction: 1.5,
-            past_trajectory: 0.0,
-        }
-    }
+    #[field(default = 0.75, at_least = 0.0)]
+    pub foot_position_weight: f32,
+    #[field(default = 1.0, at_least = 0.0)]
+    pub foot_velocity_weight: f32,
+    #[field(default = 1.0, at_least = 0.0)]
+    pub hips_velocity_weight: f32,
+    #[field(default = 1.0, at_least = 0.0)]
+    pub trajectory_position_weight: f32,
+    #[field(default = 1.5, at_least = 0.0)]
+    pub trajectory_direction_weight: f32,
+    #[field(at_least = 0.0)]
+    pub past_trajectory_weight: f32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -44,34 +38,6 @@ pub struct FeatureJoints {
     pub upper_arms: Option<[u32; 2]>,
 }
 
-/// The same clip played faster or slower, and with longer or shorter steps.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PlaybackVariant {
-    pub playback_scale: f32,
-    pub travel_speed_scale: f32,
-}
-
-impl Default for PlaybackVariant {
-    fn default() -> Self {
-        Self {
-            playback_scale: 1.0,
-            travel_speed_scale: 1.0,
-        }
-    }
-}
-
-impl PlaybackVariant {
-    pub fn stride_scale(&self) -> f32 {
-        self.travel_speed_scale / self.playback_scale
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct DatabaseClip {
-    pub source: usize,
-    pub variant: PlaybackVariant,
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Activity {
     #[default]
@@ -81,21 +47,14 @@ pub enum Activity {
     Stopping,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Reflect)]
 pub struct ActivityRules {
+    #[field(default = 0.2, at_least = 0.0)]
     pub standing_speed_mps: f32,
-    pub window_sec: f32,
+    #[field(default = 0.8, at_least = 0.0)]
+    pub activity_window_sec: f32,
+    #[field(default = 0.6, at_least = 0.0)]
     pub starting_speed_ratio: f32,
-}
-
-impl Default for ActivityRules {
-    fn default() -> Self {
-        Self {
-            standing_speed_mps: 0.2,
-            window_sec: 0.8,
-            starting_speed_ratio: 0.6,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -113,17 +72,19 @@ pub struct DatabaseFrame {
     pub activity: Activity,
 }
 
-/// The frames of all clips, every clip in every variant, with what the search compares.
+/// The frames of all clips, with what the search compares.
 #[derive(Clone, Debug)]
 pub struct MotionDatabase {
     pub sample_rate_hz: f32,
-    pub clips: Vec<DatabaseClip>,
     pub frames: Vec<DatabaseFrame>,
     /// One row for each frame.
     pub features: Vec<Features>,
     pub offset: Features,
     pub scale: Features,
-    pub source_roots: Vec<Vec<MotionRoot>>,
+    /// Of every clip.
+    pub roots: Vec<Vec<MotionRoot>>,
+    /// How fast the clips walk and run while they go straight on.
+    pub steady_speeds_mps: Vec<f32>,
     pub hips_bind_rotation: Quat,
 }
 
@@ -140,31 +101,23 @@ pub struct SourceClip {
 }
 
 impl MotionDatabase {
-    /// Without variants every clip plays as it is.
     pub fn build(
         skeleton: &Skeleton,
         joints: &FeatureJoints,
         sources: &[SourceClip],
-        variants: &[PlaybackVariant],
         sampler: &impl ClipSampler,
         weights: &FeatureWeights,
         rules: &ActivityRules,
     ) -> Self {
         let mut database = Self {
             sample_rate_hz: SAMPLE_RATE_HZ,
-            clips: Vec::new(),
             frames: Vec::new(),
             features: Vec::new(),
             offset: [0.0; FEATURE_COUNT],
             scale: [0.0; FEATURE_COUNT],
-            source_roots: Vec::new(),
+            roots: Vec::new(),
+            steady_speeds_mps: Vec::new(),
             hips_bind_rotation: bind_model_rotation(skeleton, joints.hips),
-        };
-        let plain = [PlaybackVariant::default()];
-        let variants = if variants.is_empty() {
-            &plain
-        } else {
-            variants
         };
         let tracks: Vec<Track> = sources
             .par_iter()
@@ -184,12 +137,9 @@ impl MotionDatabase {
                 )
             })
             .collect();
-        for (source, track) in tracks.into_iter().enumerate() {
-            for &variant in variants {
-                database.clips.push(DatabaseClip { source, variant });
-                database.add_frames(&track.resampled(variant.playback_scale), variant, rules);
-            }
-            database.source_roots.push(track.roots);
+        for (clip, track) in tracks.into_iter().enumerate() {
+            database.add_frames(clip, &track, rules);
+            database.roots.push(track.roots);
         }
         for index in (1..database.frames.len()).rev() {
             let next = database.frames[index];
@@ -198,6 +148,10 @@ impl MotionDatabase {
                 frame.remaining_sec = next.remaining_sec + (next.time_sec - frame.time_sec);
             }
         }
+        database.steady_speeds_mps = [false, true]
+            .into_iter()
+            .filter_map(|runs| database.steady_speed_mps(runs, sources))
+            .collect();
         database.normalize(weights, sources);
         database
     }
@@ -206,19 +160,18 @@ impl MotionDatabase {
         self.frames.is_empty()
     }
 
-    pub fn duration_sec(&self, source: usize) -> f32 {
-        (self.source_roots[source].len() - 1) as f32 / self.sample_rate_hz
+    pub fn duration_sec(&self, clip: usize) -> f32 {
+        (self.roots[clip].len() - 1) as f32 / self.sample_rate_hz
     }
 
     /// Adds a frame for every sample whose whole future trajectory lies inside the clip.
-    fn add_frames(&mut self, track: &Track, variant: PlaybackVariant, rules: &ActivityRules) {
+    fn add_frames(&mut self, clip: usize, track: &Track, rules: &ActivityRules) {
         let horizon = samples_in(TRAJECTORY_TIMES_SEC[2]);
         let last_stretch_start = samples_in(TRAJECTORY_TIMES_SEC[1]);
         let last_stretch_sec = (horizon - last_stretch_start) as f32 / SAMPLE_RATE_HZ;
         if track.hips.len() <= horizon + 1 {
             return;
         }
-        let clip = self.clips.len() - 1;
         let running = label_running(track);
         let stands = track.feet.each_ref().map(|foot| label_standing(foot));
         let activities = label_activities(&track.roots, SAMPLE_RATE_HZ, rules);
@@ -227,23 +180,49 @@ impl MotionDatabase {
                 - track.roots[sample + last_stretch_start].position_m;
             self.frames.push(DatabaseFrame {
                 clip,
-                time_sec: sample as f32 * variant.playback_scale / SAMPLE_RATE_HZ,
+                time_sec: sample as f32 / SAMPLE_RATE_HZ,
                 running: running[sample],
                 foot_stands: [stands[0][sample], stands[1][sample]],
                 end_speed_mps: Vec2::new(last_stretch_m.x, last_stretch_m.z).length()
-                    * variant.stride_scale()
                     / last_stretch_sec.max(1e-3),
                 remaining_sec: 0.0,
                 activity: activities[sample],
             });
-            self.features
-                .push(track.features(sample, SAMPLE_RATE_HZ, variant.stride_scale()));
+            self.features.push(track.features(sample, SAMPLE_RATE_HZ));
         }
+    }
+
+    /// The middle one of all frames that go straight on. Before the features are normalized.
+    fn steady_speed_mps(&self, runs: bool, sources: &[SourceClip]) -> Option<f32> {
+        const STRAIGHT_COS: f32 = 0.985;
+        const SPEED_CHANGE_RATIO: f32 = 0.1;
+        let forward = yaw_forward_xz(0.0);
+        let goes_on = |features: &Features| {
+            let point = |at: usize| Vec2::new(features[at], features[at + 1]);
+            let near_m = point(feature::TRAJECTORY_POSITION);
+            let far_m = point(feature::TRAJECTORY_POSITION + 4);
+            let faces = point(feature::TRAJECTORY_DIRECTION + 4);
+            let change_m = (far_m - near_m * 3.0).length();
+            faces.dot(forward) > STRAIGHT_COS
+                && far_m.dot(forward) > STRAIGHT_COS * far_m.length()
+                && change_m < SPEED_CHANGE_RATIO * far_m.length()
+        };
+        let mut speeds_mps: Vec<f32> = (self.frames.iter().zip(&self.features))
+            .filter(|(frame, features)| {
+                frame.activity != Activity::Idle
+                    && frame.running == runs
+                    && !sources[frame.clip].aims
+                    && goes_on(features)
+            })
+            .map(|(frame, _)| frame.end_speed_mps)
+            .collect();
+        speeds_mps.sort_by(f32::total_cmp);
+        speeds_mps.get(speeds_mps.len() / 2).copied()
     }
 
     /// Brings the features to one scale, so that a weight means the same for all of them.
     fn normalize(&mut self, weights: &FeatureWeights, sources: &[SourceClip]) {
-        let is_measured = |frame: &DatabaseFrame| !sources[self.clips[frame.clip].source].aims;
+        let is_measured = |frame: &DatabaseFrame| !sources[frame.clip].aims;
         let measured: Vec<&Features> = self
             .frames
             .iter()
@@ -288,12 +267,8 @@ impl MotionDatabase {
     }
 
     /// Where a clip has brought the character at a time.
-    pub fn root_at(&self, source: usize, time_sec: f32) -> MotionRoot {
-        let Some(roots) = self
-            .source_roots
-            .get(source)
-            .filter(|roots| !roots.is_empty())
-        else {
+    pub fn root_at(&self, clip: usize, time_sec: f32) -> MotionRoot {
+        let Some(roots) = self.roots.get(clip).filter(|roots| !roots.is_empty()) else {
             return MotionRoot::default();
         };
         let last = roots.len() - 1;
@@ -324,31 +299,31 @@ fn feature_groups(weights: &FeatureWeights) -> [(Range<usize>, f32); 7] {
     [
         (
             feature::FOOT_POSITION..feature::FOOT_VELOCITY,
-            weights.foot_position,
+            weights.foot_position_weight,
         ),
         (
             feature::FOOT_VELOCITY..feature::HIPS_VELOCITY,
-            weights.foot_velocity,
+            weights.foot_velocity_weight,
         ),
         (
             feature::HIPS_VELOCITY..feature::TRAJECTORY_POSITION,
-            weights.hips_velocity,
+            weights.hips_velocity_weight,
         ),
         (
             feature::TRAJECTORY_POSITION..feature::TRAJECTORY_DIRECTION,
-            weights.trajectory_position,
+            weights.trajectory_position_weight,
         ),
         (
             feature::TRAJECTORY_DIRECTION..feature::PAST_POSITION,
-            weights.trajectory_direction,
+            weights.trajectory_direction_weight,
         ),
         (
             feature::PAST_POSITION..feature::PAST_DIRECTION,
-            weights.past_trajectory,
+            weights.past_trajectory_weight,
         ),
         (
             feature::PAST_DIRECTION..FEATURE_COUNT,
-            weights.past_trajectory,
+            weights.past_trajectory_weight,
         ),
     ]
 }
@@ -400,40 +375,8 @@ impl Track {
         track
     }
 
-    fn resampled(&self, time_scale: f32) -> Self {
-        let source_count = self.hips.len();
-        if source_count < 2 || (time_scale - 1.0).abs() <= 0.0 {
-            return self.clone();
-        }
-        let last = (source_count - 1) as f32;
-        let places: Vec<(usize, f32)> = (0..=(last / time_scale).floor() as usize)
-            .map(|sample| {
-                let at = last.min(sample as f32 * time_scale);
-                let low = (at as usize).min(source_count - 2);
-                (low, at - low as f32)
-            })
-            .collect();
-        let resample = |positions: &Vec<Vec3>| -> Vec<Vec3> {
-            let between =
-                |&(low, share): &(usize, f32)| positions[low].lerp(positions[low + 1], share);
-            places.iter().map(between).collect()
-        };
-        let root_between = |&(low, share): &(usize, f32)| {
-            let (from, to) = (self.roots[low], self.roots[low + 1]);
-            MotionRoot {
-                position_m: from.position_m.lerp(to.position_m, share),
-                yaw_rad: from.yaw_rad + wrap_signed_rad(to.yaw_rad - from.yaw_rad) * share,
-            }
-        };
-        Self {
-            hips: resample(&self.hips),
-            feet: self.feet.each_ref().map(resample),
-            roots: places.iter().map(root_between).collect(),
-        }
-    }
-
     /// What the search compares of one sample, not normalized yet.
-    pub fn features(&self, sample: usize, sample_rate_hz: f32, stride_scale: f32) -> Features {
+    pub fn features(&self, sample: usize, sample_rate_hz: f32) -> Features {
         let root = self.roots[sample];
         let last = self.hips.len() - 1;
         let next = (sample + 1).min(last);
@@ -444,8 +387,7 @@ impl Track {
         };
         let per_sec = sample_rate_hz / (next - previous).max(1) as f32;
         let velocity = |positions: &[Vec3]| {
-            let value = root.to_root_frame((positions[next] - positions[previous]) * per_sec);
-            Vec3::new(value.x * stride_scale, value.y, value.z * stride_scale)
+            root.to_root_frame((positions[next] - positions[previous]) * per_sec)
         };
         let mut features = [0.0; FEATURE_COUNT];
         let mut write_vec3 = |at: usize, value: Vec3| {
@@ -459,7 +401,7 @@ impl Track {
         write_vec3(feature::HIPS_VELOCITY, velocity(&self.hips));
 
         let mut write_place = |position_at: usize, direction_at: usize, there: MotionRoot| {
-            let offset = root.to_root_frame(there.position_m - root.position_m) * stride_scale;
+            let offset = root.to_root_frame(there.position_m - root.position_m);
             features[position_at] = offset.x;
             features[position_at + 1] = offset.z;
             let direction = yaw_forward_xz(there.yaw_rad - root.yaw_rad);
@@ -605,7 +547,7 @@ pub fn label_activities(
     let since_standing = samples_since(standing.iter().copied());
     let mut until_standing = samples_since(standing.iter().rev().copied());
     until_standing.reverse();
-    let window = (rules.window_sec * sample_rate_hz).round() as usize;
+    let window = (rules.activity_window_sec * sample_rate_hz).round() as usize;
     since_standing
         .into_iter()
         .zip(until_standing)

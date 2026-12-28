@@ -172,6 +172,11 @@ impl TextureTable {
         self.cached.len()
     }
 
+    /// Warns when it says no.
+    pub fn has_room(&mut self) -> bool {
+        self.places.has_room()
+    }
+
     /// Puts in a texture that is no asset. It stays until `remove`. None when the table is full.
     pub fn add(&mut self, texture: &wgpu::Texture) -> Option<u32> {
         if !self.places.has_room() {
