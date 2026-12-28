@@ -494,16 +494,18 @@ impl LocomotionAdjustmentState {
             return;
         };
         if frame.time_passes() {
-            let leans = frame.grounded
-                && !frame.uses_clip_contacts
-                && frame.recorded_stride_scale.is_none();
-            let motion = if leans {
+            let motion = if frame.grounded {
                 *motion
             } else {
                 LocomotionMotion::default()
             };
             let uphill_rad = self.uphill_lean_rad(settings, frame, motion.velocity_mps);
-            let local = frame.entity_rotation.inverse() * motion.acceleration_mps2;
+            let clip_leans = frame.uses_clip_contacts || frame.recorded_stride_scale.is_some();
+            let local = if clip_leans {
+                Vec3::ZERO
+            } else {
+                frame.entity_rotation.inverse() * motion.acceleration_mps2
+            };
             let max_rad = settings.max_lean_deg.to_radians();
             let lean_rad = |acceleration_mps2: f32| {
                 (acceleration_mps2 * settings.lean_deg_per_mps2.to_radians())
