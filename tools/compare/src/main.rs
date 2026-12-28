@@ -16,6 +16,7 @@ use std::rc::Rc;
 
 use plana_core::asset_path::PrefabPath;
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::files::{Files, MemoryFiles};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging as log;
@@ -23,7 +24,6 @@ use plana_core::math::{Vec3, WorldPosition};
 use plana_core::reflect::{FieldDecider, FieldFilter, FieldInfo, Reflect, TypeInfo};
 use plana_core::uuid::Uuid;
 use plana_platform::file_system::{Access, FileSystem};
-use plana_platform::files::{Files, MemoryFiles};
 use plana_world::components::{Camera, ChildOf, DepthOfField, Projection, Transform, Visibility};
 use plana_world::entity::EntityId;
 use plana_world::prefab::authoring::{self, PrefabFileChange};

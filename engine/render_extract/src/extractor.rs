@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::Result;
+use plana_core::files::Files;
 use plana_core::math::{Vec4, WorldPosition};
-use plana_platform::files::Files;
 use plana_render::camera::Camera as RenderCamera;
 use plana_render::scene::{DebugLine, MaterialOverrides, RenderScene, SceneObject};
 use plana_world::SystemParam;

@@ -4,6 +4,7 @@ use crate::world::tuning::TuningSlot;
 use crate::world::{TuningOwner, World};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reader::read_object;
@@ -11,7 +12,6 @@ use plana_core::reflect::FieldFilter;
 use plana_core::schema_upgrade::{
     SchemaUpgradeStep, current_schema_version, upgrade_schema_version,
 };
-use plana_platform::files::Files;
 
 const UPGRADE_STEPS: &[SchemaUpgradeStep] = &[];
 

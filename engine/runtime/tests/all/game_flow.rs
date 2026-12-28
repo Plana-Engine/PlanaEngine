@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use std::rc::Rc;
 
 use plana_core::asset_path::ScenePath;
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec3;
@@ -19,7 +20,6 @@ use plana_gameplay::save_game::{
     DeleteSaveRequest, LoadGameRequest, SaveGameRequest, SaveSlotOperation, SaveSlotResultMessage,
     SaveSlots,
 };
-use plana_platform::files::Files;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 use plana_world::system::SystemStage::{Extract, Gameplay, Input};

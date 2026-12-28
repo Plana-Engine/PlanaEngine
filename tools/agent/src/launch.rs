@@ -21,10 +21,12 @@ pub struct AgentOptions {
     /// --frames it runs until engine_quit, and the game moves only when sim_step asks
     #[arg(long, value_name = "PORT", help_heading = AGENTS)]
     pub agent_port: Option<u16>,
-    /// Run one JSON-RPC request and print its response (repeatable)
+    /// Run one JSON-RPC request, whose method is the name of a command, and print its response (repeatable; the run ends
+    /// at the first that fails). '{"id": 1, "method": "tools/list"}' lists the commands with their parameters
     #[arg(long, value_name = "JSON", help_heading = AGENTS)]
     pub rpc: Vec<String>,
-    /// Run the JSON-RPC requests of a file, one per line ('#' lines skipped)
+    /// Run the JSON-RPC requests of a file, one per line ('#' lines skipped). It stops after the first request that
+    /// fails, and the rest does not run
     #[arg(long, value_name = "FILE", help_heading = AGENTS)]
     pub rpc_file: Option<PathBuf>,
     /// Serve the Model Context Protocol over stdio

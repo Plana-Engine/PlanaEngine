@@ -1,6 +1,6 @@
 //! Turns the keys that edit text into what a text field of the UI does.
 
-use plana_platform::input::{KeyCode, TextEdit, TextInputFrame};
+use plana_core::input::{KeyCode, TextEdit, TextInputFrame};
 use plana_platform::platform::{Platform, TextInputArea, TextInputState};
 use plana_ui::resources::{UiEdit, UiEditKey, UiInput, UiInputResult};
 

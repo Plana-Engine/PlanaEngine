@@ -7,8 +7,8 @@ use plana_asset::material_rule::describe_material;
 use plana_asset::source_files::MATERIAL_SUFFIX;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::files::Files as _;
 use plana_core::json::Json;
-use plana_platform::files::Files as _;
 use plana_runtime::runtime::Runtime;
 
 use crate::cook_sidecar::{read_object_file, sidecar_path};

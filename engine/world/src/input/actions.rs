@@ -10,7 +10,7 @@ use plana_core::reflect::{FieldFilter, FieldKind, FieldValue, enum_schema};
 use plana_core::string_id::StringId;
 use plana_core::{NamedEnum, Reflect, bail, json_object};
 
-use crate::input::{GamepadAnalog, InputFrame, KeyCode};
+use plana_core::input::{GamepadAnalog, InputFrame, KeyCode};
 
 /// Analog stick deadzones, trigger deadzone, and non-linear response curves
 #[derive(Clone, Debug, PartialEq, Reflect)]

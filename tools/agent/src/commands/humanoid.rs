@@ -5,10 +5,10 @@ use plana_asset::skeleton::Skeleton;
 use plana_core::NamedEnum as _;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::Reflect;
-use plana_platform::files::Files as _;
 use plana_runtime::runtime::Runtime;
 
 use crate::EditorCommands;
