@@ -677,7 +677,6 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 게임 JSON 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
 | 로컬 전용 씬 검사 (`engine/content/local/`) | `plana --content-check` |
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
-| 게임 하나의 테스트 | `cargo test -p <게임>` (그 뒤 `plana`를 켜기 전에는 `cargo build`) |
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
 | 변경 전후 성능과 GPU 메모리 비교 | `cargo build --release` 뒤 `scripts/capture/benchmark.py --before <커밋>` |
 | 시스템과 렌더 패스별 시간, GPU 메모리 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` |

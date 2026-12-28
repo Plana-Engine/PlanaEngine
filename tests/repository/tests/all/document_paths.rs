@@ -5,11 +5,10 @@ const PATH_STARTS: [&str; 7] = [
 ];
 /// Made by a person or by the cooker.
 const MADE_LATER: [&str; 2] = ["engine/content/local", "engine/content/cooked"];
-const NOT_PATHS: [&str; 4] = [
-    "tests/all",       // in each crate
-    "tests/pictures",  // in crates that draw
-    "tools/list",      // a method of MCP
-    "games/mini_city", // planned in the ROADMAP
+const NOT_PATHS: [&str; 3] = [
+    "tests/all",      // in each crate
+    "tests/pictures", // in crates that draw
+    "tools/list",     // a method of MCP
 ];
 
 fn belongs_to_a_path(letter: char) -> bool {

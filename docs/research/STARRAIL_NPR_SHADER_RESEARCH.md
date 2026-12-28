@@ -4,7 +4,7 @@
 각각 광원 쪽으로 옮겨 읽은 헤어 깊이, 같은 픽셀의 장면 깊이와 얼굴 맵 G, 시선과 머리 자세에 따른 알파를 쓴다.
 이 차이를 보존해야 앞머리 그림자를 약하게 만들면서 눈은 선명하게 유지하는 식의 조정이 가능하다.
 
-분석 대상은 [stalomeow의 URP 구현 bf44567f](https://github.com/stalomeow/StarRailNPRShader/blob/bf44567f389834b8be5e3095e5ff507caa8764fb/README.md)와 PlanaEngine `70601182`다.
+분석 대상은 [stalomeow의 URP 구현 bf44567f](https://github.com/stalomeow/StarRailNPRShader/blob/bf44567f389834b8be5e3095e5ff507caa8764fb/README.md)와 PlanaEngine `70601182`(C++로 만들던 때)다.
 아카이브된 커뮤니티 프로젝트의 C#·ShaderLab·HLSL을 정적으로 추적했다.
 원작의 내부 구현과 일치하는지는 검증하지 않았다.
 수치 예시는 식의 계산 결과이며 실제 게임 장면의 측정값은 아니다.
@@ -253,7 +253,7 @@ R은 적용 영역과 어두운 가장자리 강도, G는 밝은 성분, 별도 
 
 ## 7. Plana에 옮길 때의 실험 설계
 
-[Plana의 기존 스텐실](../../engine/render/src/RendererPipelines.cpp#L540-L590)은 헤어를 표시한 뒤 일치하는 픽셀에서 깊이 검사를 끄는 경로가 있다.
+[Plana의 기존 스텐실](https://github.com/Plana-Engine/PlanaEngine/blob/a7c0aa7e6f3b605f3426523ba5cf836f47538f62/engine/render/src/RendererPipelinesSurfaces.cpp)은 헤어를 표시한 뒤 일치하는 픽셀에서 깊이 검사를 끄는 경로가 있다.
 위 표의 눈 비트와 의미가 다르므로 같은 참조값을 재사용하기 전에 쓰는 패스와 읽는 패스를 짝지어야 한다.
 [현재 그림자](../../engine/render/shaders/ToonFace.slang)는 장면 깊이를 읽는다.
 우선 가림의 출처만 바꾸고 거리 판정과 램프는 고정한다.
