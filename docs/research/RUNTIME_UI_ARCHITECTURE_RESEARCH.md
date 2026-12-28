@@ -29,7 +29,7 @@
 > 게임 UI와 Editor가 같은 UI 기반을 쓰게 하려면 도킹·텍스트 입력·긴 목록이 필요한데 RmlUi에는 없고, AI가 다루는 방식을 씬과 같은 엔티티·컴포넌트·JSON 하나로 맞추기 위해서입니다.
 > UI 엔티티는 게임 `World`와 분리된 UI 전용 월드에 두어 아래 3.4절의 리와인드 문제를 피합니다.
 > 아래 RmlUi 관련 결론은 비교 기록이고, 화면 스택·입력 라우팅·UI 액션 경로·AI 검증 도구(1, 2, 7번)는 자체 UI에도 그대로 적용합니다.
-> 결정 원본은 [ROADMAP.md](../ROADMAP.md)의 Runtime UI 마일스톤입니다.
+> 결정 원본은 [ARCHITECTURE.md](../ARCHITECTURE.md) 3.5입니다.
 
 **RmlUi 선택은 유지해도 됩니다.
 다만 RmlUi는 "HTML/CSS 렌더러 + 레이아웃 + 바인딩"까지만 주고, 게임 UI 프레임워크로 필요한 나머지는 `plana::ui`가 직접 만들어야 합니다.**
@@ -394,7 +394,7 @@ games/<title>/ui/                                     # 게임별 화면
 ## 6. 결정이 필요한 항목
 
 ROADMAP은 수정하지 않았습니다.
-아래 항목을 Runtime UI 마일스톤에 반영할지 정해 주시면 ROADMAP·ARCHITECTURE를 고치겠습니다.
+아래 항목을 Runtime UI 계획에 반영할지 정해 주시면 ROADMAP·ARCHITECTURE를 고치겠습니다.
 
 1. Runtime UI 핵심 산출물에 **화면 스택·입력 라우팅**(5.1)과 **UiAction 경로 규칙**(5.2) 추가 여부.
 2. `UiDrawList`를 ImGui `OverlayDrawList`와 분리하고 **RmlUi 선택 렌더 기능(변환·클립 마스크·셰이더·레이어/필터)** 을 처음에 어디까지 구현할지(5.4).
