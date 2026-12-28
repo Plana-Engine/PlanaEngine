@@ -2,6 +2,7 @@
 //! and a save folder of its own.
 
 pub mod drawn;
+mod logged_errors;
 pub mod multiplayer;
 pub mod pictures;
 pub mod replays;
@@ -30,6 +31,8 @@ use plana_world::Component;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 use tempfile::TempDir;
+
+use crate::logged_errors::LoggedErrors;
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -121,8 +124,10 @@ impl Held<'_> {
     };
 }
 
+/// A test fails when the engine logs an error in it.
 pub struct Playtest {
     runtime: Runtime,
+    errors: LoggedErrors,
     held_keys: Keys,
     pub saves: TempDir,
 }
@@ -164,11 +169,14 @@ impl Playtest {
     }
 
     fn start(game: Box<dyn Game>, change: impl FnOnce(&mut RuntimeConfig)) -> Result<Self> {
+        let errors = LoggedErrors::of_this_thread();
         let saves = tempfile::tempdir().expect("a folder for saves");
         let mut config = game_config(game.name(), saves.path());
         change(&mut config);
+        let runtime = Runtime::new(config, Some(game)).inspect_err(|_| errors.forget())?;
         Ok(Self {
-            runtime: Runtime::new(config, Some(game))?,
+            runtime,
+            errors,
             held_keys: Keys::default(),
             saves,
         })
@@ -221,6 +229,7 @@ impl Playtest {
         };
         self.runtime.platform().inject_input(input);
         assert_eq!(self.runtime.step_frames(1).expect("a frame runs"), 1);
+        self.errors.assert_none();
     }
 
     /// Reads every open screen as the game would show it: its styles, texts, actions and what it binds.
