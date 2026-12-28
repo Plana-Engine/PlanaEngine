@@ -104,7 +104,10 @@ impl Engine {
             }),
         });
         let session = LauncherSession::new(
-            Installation::new(folder.path().join("install")),
+            Installation::new(
+                folder.path().join("install"),
+                Some(folder.path().join("ai_agents")),
+            ),
             folder.path().join("PlanaLauncher.exe"),
             "1".parse().unwrap(),
             releases.clone(),
@@ -310,7 +313,8 @@ fn an_update_keeps_the_files_the_user_changed_or_added() {
     engine.put_file("content/a.json", "my a");
     engine.put_file("content/b.json", "my b");
     engine.put_file("content/new.json", "my new scene");
-    engine.put_file("ai_agents/installed.json", "downloaded by the Editor");
+    let agents = engine.folder.path().join("ai_agents/installed.json");
+    put(&agents, "downloaded by the Editor");
 
     let program = engine.offer().latest.packs[0].clone();
     engine.offer_release("2");
@@ -322,7 +326,7 @@ fn an_update_keeps_the_files_the_user_changed_or_added() {
     assert_eq!(engine.state().kept_change_count, 2);
     assert_eq!(engine.kept_changes(), ["my a", "my b"]);
     assert_eq!(engine.file("content/a.json").as_deref(), Some("a 2"));
-    assert!(engine.has_file("ai_agents/installed.json"));
+    assert!(agents.exists());
     assert!(engine.has_file("content/new.json"));
 }
 
@@ -582,8 +586,9 @@ fn uninstalling_keeps_what_the_user_made() {
     engine.put_file("content/a.json", "my a");
     engine.put_file("content/new.json", "my new scene");
     engine.put_file("shader_cache/a.spv", "made again when missing");
-    engine.put_file(
-        "ai_agents/codex-acp/1.0/index.js",
+    let agents = engine.folder.path().join("ai_agents");
+    put(
+        &agents.join("codex-acp/1.0/index.js"),
         "downloaded by the Editor",
     );
     engine.session.uninstall();
@@ -593,7 +598,7 @@ fn uninstalling_keeps_what_the_user_made() {
     assert!(!engine.has_file("plana.exe"));
     let engine_folder = engine.session.installation().engine_folder();
     assert!(!engine_folder.join("shader_cache").exists());
-    assert!(!engine_folder.join("ai_agents").exists());
+    assert!(!agents.exists());
     assert!(engine.has_file("content/new.json"));
     assert_eq!(engine.kept_changes(), ["my a"]);
     assert_eq!(engine.session.installation().read_installed(), Ok(None));

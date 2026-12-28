@@ -17,18 +17,23 @@ use crate::session::LAUNCHER_FILE_NAME;
 pub type ProductNames = BTreeSet<String>;
 
 /// The folders of one installed engine:
-/// - `engine/`: the unpacked packs, and `ai_agents/`, which the Editor fills
+/// - `engine/`: the unpacked packs
 /// - `kept_changes/`: files the user had changed and an update replaced, by time
 /// - `downloads/`: archives being downloaded
 /// - `installed.json`: what is unpacked (`ReleaseManifest`)
 #[derive(Clone, Debug)]
 pub struct Installation {
     root: PathBuf,
+    /// What the Editor downloads for its AI chat, outside of `root`.
+    ai_agents_folder: Option<PathBuf>,
 }
 
 impl Installation {
-    pub fn new(root: PathBuf) -> Self {
-        Self { root }
+    pub fn new(root: PathBuf, ai_agents_folder: Option<PathBuf>) -> Self {
+        Self {
+            root,
+            ai_agents_folder,
+        }
     }
 
     pub fn root(&self) -> &Path {
@@ -159,12 +164,13 @@ impl Installation {
             replacement.remove_old_files(&installed.packs, &[])?;
         }
         let engine_folder = self.engine_folder();
-        // The Editor's AI chat downloads its programs to ai_agents.
-        for folder in [
+        let made_beside = [
             self.download_folder(),
             engine_folder.join("shader_cache"),
+            // Where the C++ engine kept the AI programs.
             engine_folder.join("ai_agents"),
-        ] {
+        ];
+        for folder in made_beside.iter().chain(&self.ai_agents_folder) {
             _ = std::fs::remove_dir_all(folder);
         }
         remove_file(&self.list_file())?;

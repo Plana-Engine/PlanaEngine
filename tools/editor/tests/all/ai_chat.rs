@@ -464,6 +464,53 @@ fn an_agent_is_picked_from_a_list_and_gets_nothing_of_the_others_conversation() 
 }
 
 #[test]
+fn an_agent_that_is_picked_from_the_list_is_downloaded_without_another_question() {
+    let internet = FakeInternet::default();
+    internet.has_program.store(true, Ordering::Relaxed);
+    let mut missing = downloaded_agent();
+    missing.set("Id", "codex");
+    let first = agent("claude", "First Agent", &[FAKE_AGENT]);
+    let mut chat = ChatYard::with(vec![first, missing], |_, options| {
+        options.agent_source = Arc::new(internet);
+        options.connects_at_start = true;
+    });
+    chat.say("do it in steps");
+    chat.wait_until(|chat| chat.view().show_context && chat.is_connected());
+    chat.0.click("chat_agent");
+    chat.pick_in_dialog("Test Agent");
+    chat.0.click("dialog_confirm");
+    chat.0.step(1);
+    assert!(!chat.view().show_context && !chat.view().show_mode);
+    assert!(!chat.has_choices());
+    chat.wait_until(ChatYard::is_connected);
+    assert_eq!(chat.rows_with("Downloaded Test Agent").len(), 1);
+}
+
+#[test]
+fn an_engine_starts_with_the_agent_that_was_picked_in_another_one() {
+    let shared = tempfile::tempdir().unwrap();
+    let engine = |session: Option<&str>| {
+        ChatYard::with(two_agents(), |folder, options| {
+            options.agents_folder = shared.path().to_owned();
+            options.connects_at_start = true;
+            if let Some(session) = session {
+                save_chat(&folder.join("ai_chat"), session);
+            }
+        })
+    };
+    let mut first = engine(None);
+    first.wait_until(ChatYard::is_connected);
+    first.0.click("chat_agent");
+    first.pick_in_dialog("Second");
+    first.wait_until(ChatYard::is_connected);
+
+    // It talked to the first agent the last time.
+    let mut other = engine(Some("old-session"));
+    other.wait_until(ChatYard::is_connected);
+    assert_eq!(other.view().agent, "Second Agent");
+}
+
+#[test]
 fn a_picked_mode_is_kept_for_the_next_chat() {
     let mut chat = ChatYard::connecting(|_, _| {});
     chat.0.click("chat_mode");
