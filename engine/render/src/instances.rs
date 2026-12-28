@@ -827,12 +827,11 @@ impl Filler<'_> {
             (poses, bones),
             source.scene.urgency(),
         );
-        if let Some((texture, folds)) = folds {
-            instance.cloth_folds_bindless_index = texture;
-            instance.cloth_folds_first_uv = folds.header.first_uv;
-            instance.cloth_folds_uv_size = folds.header.uv_size;
+        if let Some(folds) = folds {
+            instance.cloth_folds_bindless_index = folds.texture;
+            instance.cloth_fold_places_bindless_index = folds.places;
             instance.cloth_fold_strength = strength;
-            instance.fabric = folds.header.fabric as u32;
+            instance.fabric = folds.fabric as u32;
         }
     }
 

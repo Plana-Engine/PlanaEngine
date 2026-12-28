@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::cloth_folds::{
-    ClothFolds, ClothFoldsHeader, FOLD_ATLAS_TILES_PER_ROW, FOLD_TILE_TEXELS, FOLD_TILES_PER_ROW,
-    Fabric, FoldArmBones, FoldBones, FoldLegBones,
+    ClothFolds, ClothFoldsHeader, FOLD_ATLAS_TILES_PER_ROW, FOLD_SHOWN_TILES_PER_ROW,
+    FOLD_TILE_TEXELS, Fabric, FoldArmBones, FoldBones, FoldLegBones,
 };
 use plana_asset::fold_poses::{BodySide, FoldExample, FoldParts, FoldPose, fold_examples};
 use plana_asset::format::{
@@ -628,7 +628,6 @@ fn knee_folds() -> ClothFolds {
         example.pose == FoldPose::Knee(90) && example.side == Some(BodySide::Left)
     };
     let entry = (examples.iter().position(bent).unwrap() as u32) << 24;
-    let tile_count = FOLD_TILES_PER_ROW * FOLD_TILES_PER_ROW;
     // One color for the whole block of BC7: mode 5 with twice the same end.
     let [red, green, blue, alpha] = [200_u128, 128, 128, 255];
     let mut block = 1_u128 << 5;
@@ -647,8 +646,8 @@ fn knee_folds() -> ClothFolds {
             covers_legs: 1,
             layer_count: 1,
             tile_count: FOLD_ATLAS_TILES_PER_ROW,
-            first_uv: [0.0; 2],
-            uv_size: 1.0,
+            tiles_per_row: 1,
+            shown_tile_count: FOLD_SHOWN_TILES_PER_ROW,
             bones: FoldBones {
                 hips: 0,
                 chest: 0,
@@ -662,8 +661,11 @@ fn knee_folds() -> ClothFolds {
             },
         },
         examples,
-        entry_starts: (0..=tile_count).collect(),
-        entries: vec![entry; tile_count as usize],
+        places: vec![1],
+        entry_starts: (0..=FOLD_SHOWN_TILES_PER_ROW)
+            .map(|tile| tile.min(1))
+            .collect(),
+        entries: vec![entry],
         atlas: (0..blocks).flat_map(|_| block.to_le_bytes()).collect(),
     }
 }

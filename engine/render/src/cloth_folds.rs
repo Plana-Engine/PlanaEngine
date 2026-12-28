@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use plana_asset::cloth_folds::{
-    ClothFolds, FOLD_ATLAS_TILES_PER_ROW, FOLD_MAP_TEXELS, FOLD_TILE_TEXELS, FOLD_TILES_PER_ROW,
-    Fabric,
+    ClothFolds, FOLD_ATLAS_TILES_PER_ROW, FOLD_SHOWN_TILES_PER_ROW, FOLD_TILE_INNER_TEXELS,
+    FOLD_TILE_TEXELS, Fabric,
 };
 use plana_core::math::{Mat4, Quat, extract_rotation};
 use plana_rhi::{Gpu, StorageBuffer, TargetTexture, wgpu};
@@ -18,7 +18,8 @@ use crate::uploads::{AssetInUse, Uploads};
 
 const _: () = assert!(
     FOLD_TILE_TEXELS == gpu_types::FOLD_TILE_TEXELS
-        && FOLD_TILES_PER_ROW == gpu_types::FOLD_TILES_PER_ROW
+        && FOLD_TILE_INNER_TEXELS == gpu_types::FOLD_TILE_INNER_TEXELS
+        && FOLD_SHOWN_TILES_PER_ROW == gpu_types::FOLD_SHOWN_TILES_PER_ROW
         && FOLD_ATLAS_TILES_PER_ROW == gpu_types::FOLD_ATLAS_TILES_PER_ROW
         && Fabric::Knit as u32 == gpu_types::FABRIC_KNIT
         && Fabric::Stocking as u32 == gpu_types::FABRIC_STOCKING
@@ -58,17 +59,27 @@ impl Garment {
 struct CachedGarment {
     asset: AssetInUse<ClothFolds>,
     on_gpu: Option<Arc<Garment>>,
+    /// The places of the shown tiles, in the table of textures.
+    places: Option<u32>,
     last_use: u64,
 }
 
 /// The folds of one garment as they are now.
 struct MixedFolds {
     target: TargetTexture,
-    layer_count: u32,
+    tile_count: u32,
     /// In the table of textures.
     index: u32,
     made_from: Option<(Arc<Garment>, Vec<GpuFoldWeight>)>,
     is_up_to_date: bool,
+}
+
+/// What the shader needs of a garment, by the places in the table of textures.
+#[derive(Clone, Copy)]
+pub struct ShownFolds {
+    pub texture: u32,
+    pub places: u32,
+    pub fabric: Fabric,
 }
 
 /// What `MixClothFolds` has to draw.
@@ -85,6 +96,24 @@ pub struct ClothFoldTable {
     mixed: Vec<MixedFolds>,
     used: usize,
     use_mark: u64,
+}
+
+fn upload_places(gpu: &Gpu, textures: &mut TextureTable, folds: &ClothFolds) -> u32 {
+    let row = folds.header.tiles_per_row;
+    let size = (row, row * folds.header.layer_count);
+    let bytes: Vec<u8> = folds
+        .places
+        .iter()
+        .flat_map(|place| place.to_le_bytes())
+        .collect();
+    let format = wgpu::TextureFormat::Rg8Unorm;
+    textures.add(&create_texture(
+        gpu,
+        &folds.logical_path,
+        size,
+        format,
+        &[&bytes],
+    ))
 }
 
 /// How far the bones of an object are turned from where its mesh rests.
@@ -109,11 +138,17 @@ impl ClothFoldTable {
         self.use_mark += 1;
     }
 
-    fn find_or_load(&mut self, uploads: &mut Uploads<'_>, path: &str) -> Option<Arc<Garment>> {
+    fn find_or_load(
+        &mut self,
+        uploads: &mut Uploads<'_>,
+        textures: &mut TextureTable,
+        path: &str,
+    ) -> Option<(Arc<Garment>, u32)> {
         if !self.garments.contains_key(path) {
             let new = CachedGarment {
                 asset: AssetInUse::new(uploads.assets, path),
                 on_gpu: None,
+                places: None,
                 last_use: self.use_mark,
             };
             self.garments.insert(path.to_owned(), new);
@@ -125,13 +160,17 @@ impl ClothFoldTable {
             && let Some(folds) = cached.asset.get()
             && uploads.take(folds.atlas.len())
         {
+            let places = upload_places(uploads.gpu, textures, folds);
+            if let Some(old) = cached.places.replace(places) {
+                textures.remove(old);
+            }
             cached.on_gpu = Some(Arc::new(Garment::new(uploads.gpu, folds)));
             cached.asset.is_uploaded = true;
         }
-        cached.on_gpu.clone()
+        Some((cached.on_gpu.clone()?, cached.places?))
     }
 
-    /// Asks for the folds of a garment in this frame. Returns their texture; none while nothing of them is on the GPU.
+    /// Asks for the folds of a garment in this frame. None while nothing of them is on the GPU.
     pub fn mix(
         &mut self,
         uploads: &mut Uploads<'_>,
@@ -139,8 +178,8 @@ impl ClothFoldTable {
         path: &str,
         poses: &Poses,
         bones: SkinnedBones,
-    ) -> Option<(u32, Arc<ClothFolds>)> {
-        let garment = self.find_or_load(uploads, path)?;
+    ) -> Option<ShownFolds> {
+        let (garment, places) = self.find_or_load(uploads, textures, path)?;
         let folds = &garment.folds;
         let weights = folds.weigh_examples(|joint| bone_turn(poses, bones, joint));
         let weights: Vec<_> = weights
@@ -151,7 +190,12 @@ impl ClothFoldTable {
                 group: example.pose.group() as u32,
             })
             .collect();
-        let (shown, layer_count) = (Arc::clone(folds), folds.header.layer_count);
+        let (fabric, tile_count) = (folds.header.fabric, folds.header.shown_tile_count);
+        let shown = |texture| ShownFolds {
+            texture,
+            places,
+            fabric,
+        };
         // The parts of a garment share its folds.
         let shows_this = |mixed: &MixedFolds| {
             let made_from = mixed.made_from.as_ref();
@@ -161,20 +205,24 @@ impl ClothFoldTable {
             .iter()
             .find(|mixed| shows_this(mixed))
         {
-            return Some((mixed.index, shown));
+            return Some(shown(mixed.index));
         }
         // Garments come in the same order as in the last frame most of the time, and find their folds again.
         let mut free = self.mixed[self.used..].iter();
-        let found = free.position(|mixed| mixed.layer_count == layer_count);
+        let found = free.position(|mixed| mixed.tile_count == tile_count);
         let place = found.map_or(self.mixed.len(), |found| self.used + found);
         if place == self.mixed.len() {
-            let size = (FOLD_MAP_TEXELS, FOLD_MAP_TEXELS * layer_count);
+            let rows = tile_count / FOLD_SHOWN_TILES_PER_ROW;
+            let size = (
+                FOLD_SHOWN_TILES_PER_ROW * FOLD_TILE_TEXELS,
+                rows * FOLD_TILE_TEXELS,
+            );
             let format = wgpu::TextureFormat::Rgba8Unorm;
             let target = uploads.gpu.target("folds of a garment", size, format);
             self.mixed.push(MixedFolds {
                 index: textures.add(&target.texture),
                 target,
-                layer_count,
+                tile_count,
                 made_from: None,
                 is_up_to_date: false,
             });
@@ -185,7 +233,7 @@ impl ClothFoldTable {
         self.used += 1;
         mixed.is_up_to_date = is_up_to_date;
         mixed.made_from = Some((garment, weights));
-        Some((mixed.index, shown))
+        Some(shown(mixed.index))
     }
 
     /// The folds of this frame that changed.
@@ -212,8 +260,13 @@ impl ClothFoldTable {
             textures.remove(mixed.index);
         }
         let before = self.garments.len();
-        self.garments
-            .retain(|path, cached| cached.last_use == self.use_mark || is_kept(path));
+        self.garments.retain(|path, cached| {
+            let stays = cached.last_use == self.use_mark || is_kept(path);
+            if !stays && let Some(places) = cached.places {
+                textures.remove(places);
+            }
+            stays
+        });
         before - self.garments.len()
     }
 }

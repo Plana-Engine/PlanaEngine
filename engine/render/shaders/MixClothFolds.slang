@@ -23,7 +23,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     const uint2 Texel = uint2(Input.Position.xy);
     const uint2 Tile = Texel / FoldTileTexels;
     const uint2 InTile = Texel % FoldTileTexels;
-    const uint TileIndex = Tile.y * FoldTilesPerRow + Tile.x;
+    const uint TileIndex = Tile.y * FoldShownTilesPerRow + Tile.x;
 
     float3 Folds[GroupCount];
     // Of the strength of the folds: the mean square, the mean, and the sum of the squared parts.

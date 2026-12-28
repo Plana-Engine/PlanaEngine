@@ -13,11 +13,12 @@ use crate::fold_poses::{
 use crate::format::{AssetKind, Container, chunk};
 use crate::metadata::all_finite;
 
-/// Texels along a side of the folds of a garment.
-pub const FOLD_MAP_TEXELS: u32 = 384;
 /// Only tiles with folds are stored. Whole blocks of 4.
 pub const FOLD_TILE_TEXELS: u32 = 12;
-pub const FOLD_TILES_PER_ROW: u32 = FOLD_MAP_TEXELS / FOLD_TILE_TEXELS;
+/// Without the rim that a tile shares with its neighbors, for filtering.
+pub const FOLD_TILE_INNER_TEXELS: u32 = FOLD_TILE_TEXELS - 2;
+/// Of the tiles as they are drawn for a pose.
+pub const FOLD_SHOWN_TILES_PER_ROW: u32 = 32;
 pub const FOLD_ATLAS_TILES_PER_ROW: u32 = 128;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, NamedEnum, NoUninit, CheckedBitPattern)]
@@ -67,9 +68,10 @@ pub struct ClothFoldsHeader {
     pub layer_count: u32,
     /// In the atlas, with those that fill its last row.
     pub tile_count: u32,
-    /// The map covers only the square of the texture that has folds.
-    pub first_uv: [f32; 2],
-    pub uv_size: f32,
+    /// Along a side of the garment's texture.
+    pub tiles_per_row: u32,
+    /// Tiles that have folds in any example, with those that fill the last row.
+    pub shown_tile_count: u32,
     pub bones: FoldBones,
 }
 
@@ -79,7 +81,9 @@ pub struct ClothFolds {
     pub content_hash: Uuid,
     pub header: ClothFoldsHeader,
     pub examples: Vec<FoldExample>,
-    /// For each tile of each layer the place of its first entry in `entries`, then the end.
+    /// For each tile of each layer the number of its shown tile, from 1 on; 0 where the cloth has no folds.
+    pub places: Vec<u16>,
+    /// For each shown tile the place of its first entry in `entries`, then the end.
     pub entry_starts: Vec<u32>,
     /// The example in the upper 8 bits and its tile of the atlas in the lower 24.
     pub entries: Vec<u32>,
@@ -90,6 +94,7 @@ pub struct ClothFolds {
 
 impl ClothFolds {
     pub fn read(logical_path: &str, bytes: &[u8]) -> Result<Self> {
+        const MOST_TILES_PER_ROW: u32 = 1024;
         let container = Container::open(bytes, &[AssetKind::ClothFolds])?;
         let header: ClothFoldsHeader = container.record(chunk::CLOTH_FOLDS_HEADER)?;
         if !(1..=2).contains(&header.layer_count)
@@ -98,9 +103,13 @@ impl ClothFolds {
         {
             bail!("a bad count of layers or tiles");
         }
-        let [u, v] = header.first_uv;
-        if !all_finite(&[u, v, header.uv_size]) || header.uv_size <= 0.0 {
-            bail!("the folds cover no part of the texture");
+        if !(1..=MOST_TILES_PER_ROW).contains(&header.tiles_per_row)
+            || !(1..=u32::from(u16::MAX)).contains(&header.shown_tile_count)
+            || !header
+                .shown_tile_count
+                .is_multiple_of(FOLD_SHOWN_TILES_PER_ROW)
+        {
+            bail!("a bad count of shown tiles");
         }
         let directions = header
             .bones
@@ -113,9 +122,18 @@ impl ClothFolds {
             arms_and_waist: header.covers_arms_and_waist != 0,
             legs: header.covers_legs != 0,
         });
-        let map_tiles = FOLD_TILES_PER_ROW * FOLD_TILES_PER_ROW * header.layer_count;
-        let entry_starts: Vec<u32> =
-            container.array(chunk::CLOTH_FOLDS_TILES, u64::from(map_tiles) + 1)?;
+        let map_tiles = u64::from(header.tiles_per_row).pow(2) * u64::from(header.layer_count);
+        let places: Vec<u16> = container.array(chunk::CLOTH_FOLDS_PLACES, map_tiles)?;
+        if places
+            .iter()
+            .any(|&place| u32::from(place) > header.shown_tile_count)
+        {
+            bail!("a place without a tile");
+        }
+        let entry_starts: Vec<u32> = container.array(
+            chunk::CLOTH_FOLDS_TILES,
+            u64::from(header.shown_tile_count) + 1,
+        )?;
         let entry_count = entry_starts.last().copied().unwrap_or(0);
         let entries: Vec<u32> =
             container.array(chunk::CLOTH_FOLDS_ENTRIES, u64::from(entry_count))?;
@@ -131,6 +149,7 @@ impl ClothFolds {
             content_hash: container.content_hash(),
             header,
             examples,
+            places,
             entry_starts,
             entries,
             atlas: container.array(chunk::CLOTH_FOLDS_ATLAS, atlas_bytes)?,

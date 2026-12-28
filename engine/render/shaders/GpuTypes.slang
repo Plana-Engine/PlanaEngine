@@ -329,9 +329,8 @@ struct GpuInstanceData {
     // Where the mesh stands in each copy; the model matrix then holds the space of the copies.
     Mat4 CopyLocalModel = Mat4(1.0f);
     u32 ClothFoldsBindlessIndex = 0xFFFFFFFFu;
-    // The square of the texture that has folds.
-    Vec2 ClothFoldsFirstUv = {0.0f, 0.0f};
-    f32 ClothFoldsUvSize = 1.0f;
+    // Where the texture above has each tile of the garment's texture.
+    u32 ClothFoldPlacesBindlessIndex = 0xFFFFFFFFu;
     // Fades folds out that are too far away to be seen.
     f32 ClothFoldStrength = 1.0f;
     u32 Fabric = 0;
@@ -1006,7 +1005,8 @@ struct GpuWaterContact {
 
 // As in plana_asset::cloth_folds.
 static const u32 FoldTileTexels = 12u;
-static const u32 FoldTilesPerRow = 32u;
+static const u32 FoldTileInnerTexels = 10u;
+static const u32 FoldShownTilesPerRow = 32u;
 static const u32 FoldAtlasTilesPerRow = 128u;
 static const u32 FabricKnit = 2u;
 static const u32 FabricStocking = 4u;

@@ -4,7 +4,6 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::cloth_folds::ClothFolds;
 use plana_asset::water_flow::RiverBanks;
 use plana_core::asset_path::{AssetPath, PathKind};
 use plana_core::error::Result;
@@ -12,7 +11,7 @@ use plana_core::string_id::StringId;
 use plana_rhi::{Gpu, wgpu};
 
 use crate::arena::Arena;
-use crate::cloth_folds::ClothFoldTable;
+use crate::cloth_folds::{ClothFoldTable, ShownFolds};
 use crate::geometry::{Geometry, Winding};
 use crate::gpu_types::GpuMeshCopy;
 use crate::instances::pack_mesh_copy;
@@ -162,7 +161,7 @@ impl GpuAssets {
         self.textures.find_or_load(&mut uploads, path)
     }
 
-    /// The folds of a garment for a pose: their texture and what is in it. None for a material without folds, and while
+    /// The folds of a garment for a pose: what the shader needs of them. None for a material without folds, and while
     /// nothing of them is on the GPU.
     pub fn cloth_folds(
         &mut self,
@@ -171,7 +170,7 @@ impl GpuAssets {
         material_index: u32,
         (poses, bones): (&Poses, SkinnedBones),
         urgency: Urgency,
-    ) -> Option<(u32, Arc<ClothFolds>)> {
+    ) -> Option<ShownFolds> {
         let path = self.materials.cloth_folds(material_index)?;
         let mut uploads = Uploads {
             gpu,

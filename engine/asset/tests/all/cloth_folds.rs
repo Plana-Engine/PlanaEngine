@@ -30,8 +30,8 @@ fn garment() -> ClothFolds {
             covers_legs: 1,
             layer_count: 1,
             tile_count: 1,
-            first_uv: [0.0; 2],
-            uv_size: 1.0,
+            tiles_per_row: 1,
+            shown_tile_count: 1,
             bones: FoldBones {
                 hips: HIPS as u32,
                 chest: 1,
@@ -43,6 +43,7 @@ fn garment() -> ClothFolds {
             arms_and_waist: true,
             legs: true,
         }),
+        places: Vec::new(),
         entry_starts: Vec::new(),
         entries: Vec::new(),
         atlas: Vec::new(),

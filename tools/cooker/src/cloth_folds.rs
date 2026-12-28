@@ -3,8 +3,8 @@
 use std::collections::{BTreeSet, HashMap};
 
 use plana_asset::cloth_folds::{
-    ClothFoldsHeader, FOLD_ATLAS_TILES_PER_ROW, FOLD_MAP_TEXELS, FOLD_TILE_TEXELS,
-    FOLD_TILES_PER_ROW, Fabric, FoldArmBones, FoldBones, FoldLegBones,
+    ClothFoldsHeader, FOLD_ATLAS_TILES_PER_ROW, FOLD_SHOWN_TILES_PER_ROW, FOLD_TILE_INNER_TEXELS,
+    FOLD_TILE_TEXELS, Fabric, FoldArmBones, FoldBones, FoldLegBones,
 };
 use plana_asset::fold_poses::{
     BodySide, FoldExample, FoldParts, FoldPose, fold_chains, fold_examples,
@@ -25,11 +25,9 @@ use crate::wrinkle_mesh::{
     Folds, JointMove, WrinkleInput, WrinkleMesh, WrinkleSettings, smoothstep, split_shares,
 };
 
-const MAP_TEXELS: usize = FOLD_MAP_TEXELS as usize;
 const TILE_TEXELS: usize = FOLD_TILE_TEXELS as usize;
-const TILES_PER_ROW: usize = FOLD_TILES_PER_ROW as usize;
-const LAYER_TEXELS: usize = MAP_TEXELS * MAP_TEXELS;
-const LAYER_TILES: usize = TILES_PER_ROW * TILES_PER_ROW;
+const TILE_INNER_TEXELS: usize = FOLD_TILE_INNER_TEXELS as usize;
+const SHOWN_TILES_PER_ROW: usize = FOLD_SHOWN_TILES_PER_ROW as usize;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ClothCorner {
@@ -90,6 +88,8 @@ struct FabricLook {
     crease: f32,
     /// The sine of the angle below which cloth stays plain; three times more, and the folds are whole.
     plain_below: f32,
+    /// Tiles of the map along a side of the texture. The folds of stockings are a few millimeters wide.
+    tiles_per_row: usize,
 }
 
 /// A drawn garment has a few clear folds at the joints and plain cloth between them.
@@ -138,19 +138,20 @@ fn look_of(fabric: Fabric) -> FabricLook {
                 steps: 400,
                 ..cotton
             },
-            1.0 / FOLD_STRENGTH,
-            1.0 / FOLD_STRENGTH,
+            2.6,
+            4.0,
         ),
+    };
+    let (plain_below, tiles_per_row) = match fabric {
+        Fabric::Stocking => (0.02, 116),
+        _ => (0.08, 38),
     };
     FabricLook {
         settings,
         slope: slope * FOLD_STRENGTH,
         crease: crease * FOLD_STRENGTH,
-        plain_below: if fabric == Fabric::Stocking {
-            0.03
-        } else {
-            0.08
-        },
+        plain_below,
+        tiles_per_row,
     }
 }
 
@@ -305,13 +306,6 @@ struct Shares {
     legs: f32,
 }
 
-/// The square of the texture that the map covers.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct MapSquare {
-    first_uv: Vec2,
-    uv_size: f32,
-}
-
 /// A point of the map that lies in a triangle of the finest mesh.
 struct Sample {
     texel: usize,
@@ -322,6 +316,7 @@ struct Sample {
 }
 
 struct FoldMap {
+    tiles_per_row: usize,
     layer_count: usize,
     samples: Vec<Sample>,
     sample_counts: Vec<f32>,
@@ -383,60 +378,22 @@ fn join_cloth(triangles: &[[ClothCorner; 3]], shares: impl Fn(&ClothCorner) -> S
     Cloth { input, sources }
 }
 
-impl MapSquare {
-    /// Around the triangles of which a point has folds in any example.
-    fn around_folds(
-        garment: &Garment,
-        cloth: &Cloth,
-        finest: &WrinkleInput,
-        folds: &[PointFolds],
-    ) -> Self {
-        const EMPTY_RIM: f32 = 2.0 / FOLD_MAP_TEXELS as f32;
-        const SMALLEST: f32 = 0.02;
-        let has_folds: Vec<bool> = (0..finest.positions_m.len())
-            .into_par_iter()
-            .map(|point| {
-                folds
-                    .iter()
-                    .any(|folds| folds.slopes[point].length() > WEAKEST_SLOPE)
-            })
-            .collect();
-        let finest_per_source = finest.triangles.len() / cloth.sources.len();
-        let (mut low, mut high) = (Vec2::ONE, Vec2::ZERO);
-        for (source, fine) in cloth
-            .sources
-            .iter()
-            .zip(finest.triangles.chunks(finest_per_source))
-        {
-            if fine.as_flattened().iter().any(|&point| has_folds[point]) {
-                let corners = &garment.triangles[*source];
-                for corner in corners {
-                    let uv = (corner.uv - corners[0].uv.floor()).clamp(Vec2::ZERO, Vec2::ONE);
-                    (low, high) = (low.min(uv), high.max(uv));
-                }
-            }
-        }
-        let extent = (high - low).max_element().max(SMALLEST);
-        let uv_size = (extent * (1.0 + 2.0 * EMPTY_RIM)).min(1.0);
-        let first_uv = ((low + high - uv_size) * 0.5).clamp(Vec2::ZERO, Vec2::splat(1.0 - uv_size));
-        Self { first_uv, uv_size }
-    }
-}
-
 impl FoldMap {
     fn new(
         garment: &Garment,
         cloth: &Cloth,
         finest: &WrinkleInput,
         levels: usize,
-        square: MapSquare,
+        tiles_per_row: usize,
     ) -> Self {
         /// Samples along a side of a texel.
         const FINENESS: usize = 2;
-        const FINE_TEXELS: usize = MAP_TEXELS * FINENESS;
+        let map_texels = tiles_per_row * TILE_INNER_TEXELS;
+        let layer_texels = map_texels * map_texels;
+        let fine_texels = map_texels * FINENESS;
         let shares_of_fine = split_shares(levels);
         let mut samples = Vec::new();
-        let mut halves = vec![[false; 2]; LAYER_TEXELS];
+        let mut halves = vec![[false; 2]; layer_texels];
         for (source, fine) in cloth
             .sources
             .iter()
@@ -457,8 +414,7 @@ impl FoldMap {
             };
             for (&points, shares) in fine.iter().zip(&shares_of_fine) {
                 let uvs = shares.map(|shares| {
-                    let uv = mix(shares, &|corner| (corner.uv - first_uv).extend(0.0)).truncate();
-                    (uv - square.first_uv) / square.uv_size
+                    mix(shares, &|corner| (corner.uv - first_uv).extend(0.0)).truncate()
                 });
                 let middle = shares.iter().sum::<Vec3>() / 3.0;
                 let normal = mix(middle, &|corner| corner.normal).normalize_or(Vec3::Y);
@@ -466,15 +422,15 @@ impl FoldMap {
                 let tangent = along
                     .reject_from_normalized(normal)
                     .normalize_or(normal.any_orthonormal_vector());
-                visit_texels(uvs, FINE_TEXELS, |fine_texel, shares| {
+                visit_texels(uvs, fine_texels, |fine_texel, shares| {
                     let (x, y) = (
-                        fine_texel % FINE_TEXELS / FINENESS,
-                        fine_texel / FINE_TEXELS / FINENESS,
+                        fine_texel % fine_texels / FINENESS,
+                        fine_texel / fine_texels / FINENESS,
                     );
-                    let texel = y * MAP_TEXELS + x;
+                    let texel = y * map_texels + x;
                     halves[texel][layer] = true;
                     samples.push(Sample {
-                        texel: layer * LAYER_TEXELS + texel,
+                        texel: layer * layer_texels + texel,
                         points,
                         shares,
                         tangent,
@@ -490,13 +446,14 @@ impl FoldMap {
         let shared = halves.iter().filter(|halves| **halves == [true; 2]).count();
         // Halves that only touch at a seam need no layers of their own.
         let layer_count = if shared * 20 > used { 2 } else { 1 };
-        let mut sample_counts = vec![0.0; layer_count * LAYER_TEXELS];
+        let mut sample_counts = vec![0.0; layer_count * layer_texels];
         for sample in &mut samples {
             sample.texel %= sample_counts.len();
             sample_counts[sample.texel] += 1.0;
         }
-        let padding = find_padding(&sample_counts);
+        let padding = find_padding(&sample_counts, map_texels);
         Self {
+            tiles_per_row,
             layer_count,
             samples,
             sample_counts,
@@ -535,7 +492,7 @@ impl FoldMap {
     }
 }
 
-fn find_padding(sample_counts: &[f32]) -> Vec<(usize, usize)> {
+fn find_padding(sample_counts: &[f32], map_texels: usize) -> Vec<(usize, usize)> {
     const PASSES: usize = 2;
     let mut sources: Vec<Option<usize>> = (0..)
         .zip(sample_counts)
@@ -545,15 +502,15 @@ fn find_padding(sample_counts: &[f32]) -> Vec<(usize, usize)> {
     for _ in 0..PASSES {
         let before = sources.clone();
         for (texel, source) in sources.iter_mut().enumerate() {
-            let (x, y) = (texel % MAP_TEXELS, texel % LAYER_TEXELS / MAP_TEXELS);
+            let (x, y) = (texel % map_texels, texel / map_texels % map_texels);
             if source.is_some() {
                 continue;
             }
             let neighbors = [
                 (x > 0).then(|| texel - 1),
-                (x + 1 < MAP_TEXELS).then(|| texel + 1),
-                (y > 0).then(|| texel - MAP_TEXELS),
-                (y + 1 < MAP_TEXELS).then(|| texel + MAP_TEXELS),
+                (x + 1 < map_texels).then(|| texel + 1),
+                (y > 0).then(|| texel - map_texels),
+                (y + 1 < map_texels).then(|| texel + map_texels),
             ];
             *source = neighbors.into_iter().flatten().find_map(|at| before[at]);
             if let Some(source) = *source {
@@ -691,8 +648,8 @@ fn share_of(example: FoldExample, point: Vec3, shares: Shares) -> f32 {
 const WEAKEST_SLOPE: f32 = 0.05;
 
 /// The tiles of all examples that have any folds.
-#[derive(Default)]
 struct TileStore {
+    tiles_per_row: usize,
     /// For each tile of the map: the example and the number of its tile here.
     entries: Vec<Vec<(usize, usize)>>,
     tiles: Vec<[[u8; 4]; TILE_TEXELS * TILE_TEXELS]>,
@@ -712,12 +669,20 @@ fn to_bytes(texel: Vec4) -> [u8; 4] {
 
 impl TileStore {
     fn add(&mut self, example: usize, texels: &Texels) {
+        let map_texels = self.tiles_per_row * TILE_INNER_TEXELS;
+        let layer_tiles = self.tiles_per_row * self.tiles_per_row;
         for (tile, entries) in self.entries.iter_mut().enumerate() {
-            let layer = tile / LAYER_TILES * LAYER_TEXELS;
-            let (column, row) = (tile % TILES_PER_ROW, tile % LAYER_TILES / TILES_PER_ROW);
-            let first = layer + (row * MAP_TEXELS + column) * TILE_TEXELS;
+            let layer = tile / layer_tiles * map_texels * map_texels;
+            let corner = [tile, tile % layer_tiles / self.tiles_per_row]
+                .map(|place| place % self.tiles_per_row * TILE_INNER_TEXELS);
+            // The rim is that of the neighbors; the map ends with its last texel.
+            let inside = |first: usize, offset: usize| {
+                (first + offset).saturating_sub(1).min(map_texels - 1)
+            };
             let texel_at = |index: usize| {
-                texels[first + index / TILE_TEXELS * MAP_TEXELS + index % TILE_TEXELS]
+                let x = inside(corner[0], index % TILE_TEXELS);
+                let y = inside(corner[1], index / TILE_TEXELS);
+                texels[layer + y * map_texels + x]
             };
             let has_folds = (0..TILE_TEXELS * TILE_TEXELS)
                 .any(|index| texel_at(index).truncate().abs().max_element() > WEAKEST_SLOPE);
@@ -854,7 +819,7 @@ pub fn cook_cloth_folds(
         bail!("no arm and no knee bends this material, so it needs no Fabric");
     }
     let look = look_of(garment.fabric);
-    let levels = look.settings.levels;
+    let (levels, tiles_per_row) = (look.settings.levels, look.tiles_per_row);
     let cloth = join_cloth(&garment.triangles, |corner| {
         let joints = corner.joints.iter().map(|&joint| usize::from(joint));
         carriers.shares(joints.zip(corner.weights))
@@ -879,60 +844,64 @@ pub fn cook_cloth_folds(
         .into_par_iter()
         .map(|example| artist.draw(example))
         .collect();
-    let square = MapSquare::around_folds(garment, &cloth, mesh.finest(), &folds);
-    let map = FoldMap::new(garment, &cloth, mesh.finest(), levels, square);
+    let map = FoldMap::new(garment, &cloth, mesh.finest(), levels, tiles_per_row);
     let texels: Vec<Texels> = folds.par_iter().map(|folds| map.draw(folds)).collect();
     let mut store = TileStore {
-        entries: vec![Vec::new(); map.layer_count * LAYER_TILES],
+        tiles_per_row: map.tiles_per_row,
+        entries: vec![Vec::new(); map.layer_count * map.tiles_per_row * map.tiles_per_row],
         tiles: Vec::new(),
     };
     for (example, texels) in texels.iter().enumerate() {
         store.add(example, texels);
     }
-    pack(
-        garment.fabric,
-        parts,
-        &rig.bones,
-        square,
-        &store,
-        source_hash,
-    )
+    pack(garment.fabric, parts, &rig.bones, &store, source_hash)
 }
 
 fn pack(
     fabric: Fabric,
     parts: FoldParts,
     bones: &FoldBones,
-    square: MapSquare,
     store: &TileStore,
     source_hash: Uuid,
 ) -> Result<Cooked> {
+    let mut places: Vec<u16> = Vec::new();
     let mut entries = Vec::new();
     let mut entry_starts = vec![0];
     for of_tile in &store.entries {
+        if of_tile.is_empty() {
+            places.push(0);
+            continue;
+        }
         for &(example, tile) in of_tile {
             entries.push((format::count_u32(example)? << 24) | format::count_u32(tile)?);
         }
+        let Ok(place) = u16::try_from(entry_starts.len()) else {
+            bail!("too many tiles with folds");
+        };
+        places.push(place);
         entry_starts.push(format::count_u32(entries.len())?);
     }
+    let shown = (entry_starts.len() - 1).next_multiple_of(SHOWN_TILES_PER_ROW);
+    let shown = shown.max(SHOWN_TILES_PER_ROW);
+    entry_starts.resize(shown + 1, format::count_u32(entries.len())?);
     let (tile_count, atlas) = store.encode_atlas();
+    let layer_tiles = store.tiles_per_row * store.tiles_per_row;
     let header = ClothFoldsHeader {
         fabric,
         covers_arms_and_waist: parts.arms_and_waist.into(),
         covers_legs: parts.legs.into(),
-        layer_count: format::count_u32(store.entries.len() / LAYER_TILES)?,
+        layer_count: format::count_u32(store.entries.len() / layer_tiles)?,
         tile_count: format::count_u32(tile_count)?,
-        first_uv: square.first_uv.to_array(),
-        uv_size: square.uv_size,
+        tiles_per_row: format::count_u32(store.tiles_per_row)?,
+        shown_tile_count: format::count_u32(shown)?,
         bones: *bones,
     };
+    let list = bytemuck::cast_slice::<u32, u8>;
     let chunks = [
         Chunk::new(chunk::CLOTH_FOLDS_HEADER, bytemuck::bytes_of(&header)),
-        Chunk::new(
-            chunk::CLOTH_FOLDS_TILES,
-            bytemuck::cast_slice(&entry_starts),
-        ),
-        Chunk::new(chunk::CLOTH_FOLDS_ENTRIES, bytemuck::cast_slice(&entries)),
+        Chunk::new(chunk::CLOTH_FOLDS_PLACES, bytemuck::cast_slice(&places)),
+        Chunk::new(chunk::CLOTH_FOLDS_TILES, list(&entry_starts)),
+        Chunk::new(chunk::CLOTH_FOLDS_ENTRIES, list(&entries)),
         Chunk::new(chunk::CLOTH_FOLDS_ATLAS, &atlas),
     ];
     format::serialize_container(AssetKind::ClothFolds, source_hash, &chunks)
