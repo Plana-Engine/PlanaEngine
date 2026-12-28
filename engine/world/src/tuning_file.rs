@@ -51,7 +51,20 @@ fn remove_default_entries(slot: &TuningSlot, key: &str, entries: &mut Json) {
 }
 
 pub fn tuning_file_json(source: &World, name: &str) -> Json {
-    let mut values = source.tuning_to_json(name, FieldFilter::InFile);
+    make_tuning_file(
+        source,
+        name,
+        source.tuning_to_json(name, FieldFilter::InFile),
+    )
+}
+
+/// With the values that the game runs with, which are not those that people set while a replay shows its own.
+pub fn tuning_in_play_file_json(source: &World, name: &str) -> Json {
+    let values = source.tuning_in_play_to_json(name, FieldFilter::InFile);
+    make_tuning_file(source, name, values)
+}
+
+fn make_tuning_file(source: &World, name: &str, mut values: Json) -> Json {
     if let (Some(slot), Json::Object(values)) = (source.find_tuning(name), &mut values) {
         values.retain(|key, value| !is_default(slot, key, value));
         for (key, entries) in values {
@@ -103,6 +116,14 @@ pub fn replace_tuning_from_file_upgrading(
 
 pub fn replace_tuning_from_file(target: &mut World, name: &str, file: Json) -> Result<()> {
     replace_tuning_from_file_upgrading(target, name, file, UPGRADE_STEPS)
+}
+
+/// For a replay: people keep the values that they set.
+pub fn replace_tuning_in_play_from_file(target: &mut World, name: &str, file: Json) -> Result<()> {
+    let values = read_values(name, file, UPGRADE_STEPS)?;
+    target
+        .replace_tuning_in_play(name, &values)
+        .context(format!("{name} tuning 'Values'"))
 }
 
 pub fn load_tuning_file(

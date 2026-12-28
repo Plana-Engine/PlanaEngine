@@ -440,3 +440,38 @@ fn a_number_that_no_file_can_hold_is_refused_with_its_place() {
         "{message}"
     );
 }
+
+#[derive(Clone, Debug, Reflect)]
+struct Plate {
+    #[field(at_least = 0.0)]
+    thickness_m: f32,
+}
+#[derive(Clone, Debug, Reflect, Component)]
+struct Hull {
+    #[field(default = 100.0, at_least = 0.0)]
+    points: f32,
+    plates: Vec<Plate>,
+}
+
+#[test]
+fn a_value_past_the_limit_of_its_field_is_saved_as_the_limit() {
+    let mut world = game_world();
+    world.register::<Hull>();
+    let ship = world.spawn("Ship");
+    world.insert(ship, Saved::default());
+    // As a system writes it: 12 off 5, and a plate worn off.
+    let hull = Hull {
+        points: 5.0 - 12.0,
+        plates: vec![Plate { thickness_m: 0.2 }, Plate { thickness_m: -0.1 }],
+    };
+    world.insert(ship, hull);
+    let (save, lines) = plana_core::logging::capture(|| save_game_to_json(&world, SCENE).unwrap());
+    let hull = &save["Entities"][0]["Components"]["Hull"];
+    assert_eq!(hull["Points"].as_f32(), Some(0.0));
+    assert_eq!(hull["Plates"][1]["ThicknessM"].as_f32(), Some(0.0));
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].1.contains("Hull of 'Ship'") && lines[0].1.contains("Points, Plates"));
+    assert!(save_game_from_json(save, &world, SaveScope::Game).is_ok());
+    // The game itself goes on with what it had.
+    assert_eq!(world.expect::<Hull>(ship).points, -7.0);
+}

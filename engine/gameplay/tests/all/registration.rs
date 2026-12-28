@@ -117,7 +117,7 @@ fn states_pauses_and_screens_belong_together() {
     });
     let state = world.resource::<GameState>().unwrap();
     assert_eq!(state.states, ["Playing", "Title"].map(id));
-    assert_eq!(state.initial, id("Playing"));
+    assert_eq!(state.default, id("Playing"));
     assert_eq!(state.pause_states, [id("Bag")]);
     assert_eq!(state.screen_of(id("Title")), Some(&title()));
     assert!(!state.is_paused());

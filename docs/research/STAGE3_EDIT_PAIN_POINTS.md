@@ -1,6 +1,6 @@
 # Stage 3 편집·제작 불편 목록
 
-> 기준: PlanaEngine `horror_game_stage3` (2026-12-19).
+> 기준: PlanaEngine `horror_game_stage3`(C++로 만들던 때).
 > 분석 문서이며 설계 결정이 아닙니다.
 > 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본이고, 이 목록은 Stage 3 종료 재계획(에디터 명령·에디터 범위 확정)의 입력으로 씁니다.
 

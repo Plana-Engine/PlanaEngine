@@ -302,7 +302,7 @@ impl UndoStep {
 
     fn restore_values(&self, runtime: &mut Runtime, result: &mut UndoResult) {
         for (tuning, fields) in &self.tunings {
-            match runtime.patch_tuning(tuning, fields) {
+            match runtime.restore_tuning_fields(tuning, fields) {
                 Ok(()) => {
                     let names = fields.members().keys();
                     let names = names.map(|field| format!("{tuning}.{field}"));

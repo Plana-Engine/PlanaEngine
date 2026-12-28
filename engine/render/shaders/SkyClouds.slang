@@ -64,7 +64,7 @@ float4 LayerBefore(GpuClouds Clouds, SkyTextures Textures, float RadiusKm, float
     return float4((Light * Air.a + Air.rgb) * Hidden, 1.0 - Hidden);
 }
 
-// The texture of generate_cloud_towers.py: the facing in red and green, how open a place is to the sky in blue, and
+// The texture skies/cloud_towers.png: the facing in red and green, how open a place is to the sky in blue, and
 // how much of the light behind it the cloud stops in alpha.
 float4 TowersBefore(GpuClouds Clouds, SkyTextures Textures, float RadiusKm, float3 Direction, float3 LightDirection,
                     float PixelAngle, SkyLightOnClouds SkyLight, float Shown) {

@@ -6,9 +6,11 @@
     {
       "Name": "PlayerStart",
       "Components": {
-        "GameStart": {},
         "PlayerStart": {},
-        "Transform": {}
+        "Transform": {},
+        "InitialGameState": {
+          "State": "Playing"
+        }
       }
     }
   ]

@@ -331,20 +331,27 @@ impl<'a> WorldEditor<'a> {
     }
 
     pub fn patch_tuning(&mut self, name: &str, patch: &Json) -> Result<()> {
-        self.check_not_held(name, &format!("tuning '{name}'"))?;
-        let before = self.read_tuning_fields(name);
-        self.runtime.patch_tuning(name, patch)?;
-        let now = self.read_tuning_fields(name);
-        if now != before {
-            self.open_step().record_tuning_change(name, &before, &now);
-        }
-        Ok(())
+        self.change_tuning(name, |runtime| runtime.patch_tuning(name, patch))
     }
     /// Every field goes back to its value in the tuning file.
     pub fn reset_tuning(&mut self, name: &str) -> Result<()> {
         let slot = self.world().find_tuning(name);
         let saved = slot.map_or_else(Json::object, |slot| slot.saved.clone());
-        self.patch_tuning(name, &saved)
+        self.change_tuning(name, |runtime| runtime.restore_tuning_fields(name, &saved))
+    }
+    fn change_tuning(
+        &mut self,
+        name: &str,
+        change: impl FnOnce(&mut Runtime) -> Result<()>,
+    ) -> Result<()> {
+        self.check_not_held(name, &format!("tuning '{name}'"))?;
+        let before = self.read_tuning_fields(name);
+        change(self.runtime)?;
+        let now = self.read_tuning_fields(name);
+        if now != before {
+            self.open_step().record_tuning_change(name, &before, &now);
+        }
+        Ok(())
     }
     pub fn change_material_look(&mut self, path: &str, fields: &Json) -> Result<()> {
         self.check_not_held(path, &format!("material '{path}'"))?;

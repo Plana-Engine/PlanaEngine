@@ -44,7 +44,7 @@ float2 ComputeEyeParallaxOffset(GpuSceneGlobals Globals, GpuMaterialData Materia
         return float2(0.0, 0.0);
     }
     const float3 Vt = float3(dot(Eye.V, Eye.T), dot(Eye.V, Eye.B), dot(Eye.V, Eye.N));
-    const float2 FlatOffset = -Vt.xy / max(Vt.z, 0.35) * Globals.ToonEyeParams.x;
+    const float2 FlatOffset = -Vt.xy / max(Vt.z, 0.35) * Globals.Toon.EyeParallaxDepthUv;
     const float Determinant = IrisSlope.x * IrisSlope.w - IrisSlope.y * IrisSlope.z;
     if (Instance.FaceCenterAndRadius.w <= 0.0 || abs(Determinant) < 1e-12) {
         return FlatOffset;
@@ -53,7 +53,7 @@ float2 ComputeEyeParallaxOffset(GpuSceneGlobals Globals, GpuMaterialData Materia
                                          UnpackEyeLook(Instance).PupilScale);
     const float2 Pixels = float2(Offset.x * IrisSlope.w - Offset.y * IrisSlope.z,
                                  Offset.y * IrisSlope.x - Offset.x * IrisSlope.y) / Determinant;
-    return lerp(FlatOffset, UvSlope.xy * Pixels.x + UvSlope.zw * Pixels.y, Globals.GetEyeLayersBlend());
+    return lerp(FlatOffset, UvSlope.xy * Pixels.x + UvSlope.zw * Pixels.y, Globals.Toon.EyeLayersBlend);
 }
 
 bool IsBehindLid(GpuSceneGlobals Globals, float3 CameraRelativePosition, float ModelScale) {
@@ -123,8 +123,8 @@ float EvaluateToonSeeThroughFade(GpuSceneGlobals Globals, GpuInstanceData Instan
                            ? dot(FaceForward, VerticalView * rsqrt(VerticalLengthSquared))
                            : 1.0;
 
-        float HorizontalSpan = max(Globals.GetSeeThroughHorizontalCosSpan(), 1e-3);
-        float VerticalSpan = max(Globals.GetSeeThroughVerticalCosSpan(), 1e-3);
+        float HorizontalSpan = max(Globals.Toon.SeeThroughHorizontalCosineSpan, 1e-3);
+        float VerticalSpan = max(Globals.Toon.SeeThroughVerticalCosineSpan, 1e-3);
         float HorizontalFade = 1.0 - saturate((1.0 - max(0.0, CosTheta)) / HorizontalSpan);
         float VerticalFade = 1.0 - saturate((1.0 - max(0.0, CosPhi)) / VerticalSpan);
         float Combined = min(HorizontalFade, VerticalFade);
@@ -142,7 +142,7 @@ float EvaluateToonSeeThroughFade(GpuSceneGlobals Globals, GpuInstanceData Instan
             float HairViewDepth = LinearizeSceneDepth(Globals, HairDeviceDepth);
             float EyeViewDepth = -mul(Globals.CameraRelativeView, float4(CameraRelativePosition, 1.0)).z;
             float DepthGap = EyeViewDepth - HairViewDepth;
-            float MaxGap = max(Globals.GetSeeThroughMaxDepthM() * ModelScale, 0.02);
+            float MaxGap = max(Globals.Toon.SeeThroughMaxDepthM * ModelScale, 0.02);
             DepthGate = smoothstep(-0.006, 0.0, DepthGap) * (1.0 - smoothstep(MaxGap * 0.75, MaxGap, DepthGap));
         } else {
             DepthGate = 0.0;

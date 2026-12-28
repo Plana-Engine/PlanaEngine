@@ -23,6 +23,7 @@ use std::sync::Once;
 
 use plana_core::string_id::StringId;
 use plana_core::ui_control::{UiControlValue, UiRowPlace};
+use plana_gameplay::game_state::{GameState, state_name};
 use plana_gameplay::ui::UiActionRequest;
 use plana_playtest::Playtest;
 use plana_runtime::config::RuntimeConfig;
@@ -31,6 +32,7 @@ use plana_world::entity::EntityId;
 use plana_world::world::Resource;
 use showcase::Showcase;
 use showcase::level_variants::shown::LevelVariants;
+use showcase::play::PlayState;
 use showcase::ui_showcase::ui_pages::{UiPage, UiPages};
 
 /// A level of the showcase after its second tick.
@@ -156,4 +158,16 @@ fn a_level_with_a_day_and_a_night_scene_switches_between_them() {
         level.press_item("showcase.open_variant", 0);
         assert_eq!(level.world.scene_name, name);
     }
+}
+
+#[test]
+fn a_level_that_is_only_looked_at_is_not_played() {
+    let level = Level::start("smoke");
+    let state = level.shown::<GameState>();
+    assert!(state.is_in(PlayState::Viewing));
+    assert_eq!(
+        state.screen_of(state_name(PlayState::Viewing)),
+        None,
+        "it has no HUD"
+    );
 }

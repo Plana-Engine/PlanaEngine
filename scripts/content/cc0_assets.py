@@ -8,7 +8,6 @@ import posixpath
 import subprocess
 import sys
 import urllib.request
-import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -23,30 +22,14 @@ class PolyHaven:
 
     asset: str
     sha256: tuple[str, str, str]
-    base_color_suffix: str = "diff"
 
     def page(self):
         return f"https://polyhaven.com/a/{self.asset}"
 
     def downloads(self):
-        names = [f"{self.asset}_{suffix}_2k.jpg" for suffix in (self.base_color_suffix, "nor_gl", "arm")]
+        names = [f"{self.asset}_{suffix}_2k.jpg" for suffix in ("diff", "nor_gl", "arm")]
         base = f"{POLY_HAVEN_FILES}/Textures/jpg/2k/{self.asset}"
         return [(name, f"{base}/{name}", sha256) for name, sha256 in zip(names, self.sha256, strict=True)]
-
-
-@dataclass(frozen=True)
-class AmbientCg:
-    """One zip with a file per channel."""
-
-    asset: str
-    sha256: str
-
-    def page(self):
-        return f"https://ambientcg.com/a/{self.asset}"
-
-    def downloads(self):
-        name = f"{self.asset}_2K-JPG.zip"
-        return [(name, f"https://ambientcg.com/get?file={name}", self.sha256)]
 
 
 @dataclass(frozen=True)
@@ -109,27 +92,9 @@ def download_all(sources, downloads):
 
 
 def write_maps(source, downloads, directory):
-    """Write base_color.jpg, normal.jpg and the occlusion-roughness-metallic map, whose file name is returned."""
-    if isinstance(source, PolyHaven):
-        for (name, _, _), target in zip(source.downloads(), ("base_color.jpg", "normal.jpg", "orm.jpg"), strict=True):
-            (directory / target).write_bytes((downloads / name).read_bytes())
-        return "orm.jpg"
-
-    from PIL import Image  # noqa: PLC0415  (only this step needs Pillow)
-
-    stem = f"{source.asset}_2K-JPG"
-    with zipfile.ZipFile(downloads / f"{stem}.zip") as archive:
-        (directory / "base_color.jpg").write_bytes(archive.read(f"{stem}_Color.jpg"))
-        (directory / "normal.jpg").write_bytes(archive.read(f"{stem}_NormalGL.jpg"))
-        with archive.open(f"{stem}_Roughness.jpg") as handle:
-            roughness = Image.open(handle).convert("L")
-        metallic = Image.new("L", roughness.size, 0)
-        if f"{stem}_Metalness.jpg" in archive.namelist():
-            with archive.open(f"{stem}_Metalness.jpg") as handle:
-                metallic = Image.open(handle).convert("L")
-    occlusion = Image.new("L", roughness.size, 255)
-    Image.merge("RGB", (occlusion, roughness, metallic)).save(directory / "orm.png")
-    return "orm.png"
+    """Write base_color.jpg, normal.jpg and orm.jpg of a PolyHaven."""
+    for (name, _, _), target in zip(source.downloads(), ("base_color.jpg", "normal.jpg", "orm.jpg"), strict=True):
+        (directory / target).write_bytes((downloads / name).read_bytes())
 
 
 def write_readme(name, source, directory):

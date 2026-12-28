@@ -129,7 +129,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **JSON은 자체 타입**: 파일을 다시 저장해도 글자가 그대로여야 하고(키 순서, `f32`의 가장 짧은 십진수), 오류가 줄과 칸을 말해야 해서 `serde_json`을 쓰지 않습니다.
 - **콘텐츠 경로**: 코드에 쓴 경로는 `new`(리터럴만), 파일에서 읽은 경로는 `from_text`, 실행 중에 만든 이름은 `in_game`입니다.
   게임 패키지는 앞의 것을 하나씩 담고, 마지막 것 때문에 게임 자신의 콘텐츠를 모두 담습니다.
-- **로그**: `log` crate의 매크로를 쓰고, 분류는 crate 이름에서 나옵니다.
+- **로그**: `log` crate의 매크로를 쓰고(게임은 `use plana_core::log;`), 분류는 crate 이름에서 나옵니다.
   시스템이 남긴 줄에는 시스템 이름과 틱이 붙습니다.
 - **스레드**: `rayon`의 풀을 씁니다.
   풀에서 기다리는 스레드가 같은 풀의 일을 대신 하므로, 에셋 로드처럼 긴 일은 프레임과 다른 풀에서 돕니다.
@@ -245,7 +245,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   엔진 상태 컴포넌트(`*Runtime`)는 따르는 컴포넌트와 함께 저절로 붙고 떨어지며, 주인 모듈은 값만 씁니다.
   훅과 옵저버는 없습니다: 새로 생기거나 사라진 것은 쿼리와 값 비교로 알아채야 호출 순서가 숨지 않고 리플레이가 맞습니다.
 - **튜닝** (`#[resource(tuning = "이름")]`): 기본값은 코드에만 있고, 튜닝 파일은 기본값과 다른 필드만 담으며 없어도 됩니다.
-  실행 중에 바꾸는 길은 런타임의 `patch_tuning`·`replace_tuning`뿐이라 리플레이가 같은 변경을 다시 합니다.
+  실행 중에 바꾸는 길은 런타임의 `patch_tuning`·`replace_tuning`·`restore_tuning_fields`(Undo와 Reset)뿐이라 리플레이가 같은 변경을 다시 합니다.
+  리플레이는 녹화 때의 값으로 돌지만 사람이 정한 값은 따로 남아 있고, 저장과 편집은 언제나 사람이 정한 값(`tuning_to_json`)을 씁니다.
   엔티티마다 다를 수 있는 값은 컴포넌트 필드, 종류별 값은 프리팹, 구조가 있는 데이터는 에셋입니다.
   튜닝 프로필은 없습니다: 같은 값을 두 곳에서 고르면 어느 쪽이 이겼는지 따져야 합니다.
 - **멀티플레이 공유**: 복제할 필드가 있는 컴포넌트나 엔티티를 움직이는 물리 바디가 있으면 저절로 공유됩니다.
@@ -362,7 +363,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **주인 테스트** (AGENTS.md 규칙 `write-owner`): 그 값을 그리기 말고 다른 쪽(게임 규칙, 조회, 네트워크, 리플레이)도 알아야 하면 주인 모듈의 시스템이 계산해 컴포넌트에 둡니다.
   `plana_render_extract`에는 그리기만을 위한 변환(보간, 거르기, GPU 형식)만 둡니다.
 - **게임 흐름과 일시정지**: 게임 상태는 enum 하나이고 `StateTransition` 단계에서만 바뀝니다.
-  게임 흐름은 `GameStart`가 있는 씬에서만 저절로 시작하므로, 새 레벨에 그 게임의 타이틀이 뜨지 않습니다.
+  모든 씬은 `GameTypes::states`에 준 기본 상태(레벨을 플레이하는 상태)로 시작하고, 타이틀처럼 다르게 시작하는 씬만 `InitialGameState` 컴포넌트로 밝힙니다.
+  그래서 새 레벨은 바로 플레이되고 그 게임의 타이틀이 뜨지 않습니다.
   일시정지는 게임 상태 옆의 별도 enum(`GameTypes::pauses`)이고 게임 상태 안에서만 있습니다(Bevy의 `SubStates`와 같음): 멈춰도 게임은 그 상태에 그대로 있어 멈춤과 재개에는 일시정지의 `on_enter`·`on_exit` 시스템만 돌고, 게임 상태가 바뀌면 일시정지도 끝납니다.
   한 틱에 둘 다 바뀌면 일시정지에서 먼저 나오고 게임 상태에 먼저 들어가며, 이 순서는 엔진이 정합니다.
   `GameStateChangeRequest`는 같은 상태로 가도 나갔다 다시 들어갑니다(다시 하기).
@@ -597,7 +599,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   외부 형식을 읽고 압축하는 라이브러리는 모두 crate이고, 결과를 바꿀 수 있는 버전은 `Cargo.lock`이 고정합니다.
 - **패키지**: Editor만 쓰는 콘텐츠는 `engine/content/editor/`에 두고 게임 패키지에는 넣지 않습니다.
   `.pak` 안의 쿠킹한 파일은 해시 이름이 아니라 에셋 경로 순서로 놓아, 한 에셋이 바뀐 업데이트가 작습니다.
-  텍스처 압축은 배포 빌드만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.
+  텍스처 압축은 릴리즈와 게임 패키지만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.
   압축은 느려서 결과를 입력 픽셀과 압축기의 해시로 사용자 폴더에 모아 두고, 많아지면 오래 쓰지 않은 것부터 지웁니다.
 - **바뀐 것만 쿠킹**: `plana_cooker --content <폴더>`는 에셋마다 쿠킹이 읽은 파일(모델의 텍스처, 재질의 부모까지)을 쿠킹 폴더의 `cooked_sources.json`에 적고, 그중 하나라도 바뀐 에셋만 다시 쿠킹합니다.
   쿠커 프로그램이 달라지면 전부 다시 쿠킹합니다.
@@ -677,14 +679,13 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `plana --game <이름> --package <폴더>` (저장소에서는 `cargo-about` 필요) |
 | 게임 JSON과 로컬 전용 씬 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
-| 게임 하나의 테스트 | `cargo test -p <게임>` (그 뒤 `plana`를 켜기 전에는 `cargo build`) |
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
 | 변경 전후 성능과 GPU 메모리 비교 | `cargo build --release` 뒤 `scripts/capture/benchmark.py --before <커밋>` |
 | 시스템과 렌더 패스별 시간, GPU 메모리 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |
 | 파티클 후보 나란히 비교 | `scripts/capture/particle_preview.py` |
 | 오프라인 영상 → MP4 | `plana --scene <씬> --write-movie <폴더> --frames <N>`, `scripts/capture/encode_movie.py <폴더>` |
-| 실시간 창 녹화 (소리 포함) | `scripts/capture/record_realtime.ps1` |
+| 실행 중인 화면 녹화 (소리 포함) | Editor의 녹화 버튼, 에이전트는 `render_record` |
 | 모션 품질 / 변형을 실제 모캡과 비교하며 다듬기 | `cargo test -p third_person_sample motion::quality -- --nocapture` / `scripts/capture/motion_variants.py measure <폴더>` |
 | 빠진 동작의 모션 클립 찾아 심사하기 / 추가한 클립의 효과 재기 | `scripts/capture/motion_clips.py find` / `scripts/capture/motion_variants.py clips` |
 | 모든 샘플 플레이테스트 | `scripts/ci/playtests.py` |
