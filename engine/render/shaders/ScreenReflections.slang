@@ -444,7 +444,14 @@ float2 FindSurfaceInHistory(float2 HistoryUv, float ViewZ) {
 AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
     const float2 Uv = (float2(int2(Input.Position.xy)) + 0.5) * Push.OutputInverseResolution;
     const float2 CenterUv = DepthPixelUv(Uv);
-    const float CenterZ = ViewDepthFromDevice(SampleDeviceDepth(CenterUv));
+    const float CenterDepth = SampleDeviceDepth(CenterUv);
+    const float CenterZ = ViewDepthFromDevice(CenterDepth);
+    if (CenterDepth >= 1.0) {
+        AccumulatedReflection OfSky;
+        OfSky.Color = float4(0.0, 0.0, 0.0, 0.0);
+        OfSky.RecentAndDepth = float4(0.0, 0.0, 0.0, CenterZ);
+        return OfSky;
+    }
     const float4 CenterNormalRoughness = SampleNormalRoughness(CenterUv);
     // A mirror has no noise, so it takes neither neighbours nor history.
     const float Spread = saturate(CenterNormalRoughness.a * 4.0);
