@@ -194,7 +194,7 @@ impl Machine {
         self.world.apply_commands();
         self.replication.restore_decisions(&mut self.world);
         if tick.is_multiple_of(2) {
-            self.replication.collect(&self.world);
+            self.replication.collect(&mut self.world);
             for id in self.connections.list() {
                 let connection = self.connections.get_mut(id).unwrap();
                 self.replication
@@ -615,7 +615,7 @@ fn states_with_changed_bits_break_nothing() {
     host.host().spawn_shared(SCENE_CRATE, 1.0);
     host.host().spawn_crate(SpawnOptions::default());
     let mut line = plana_net::Connection::new(0.0);
-    let world = &host.machines[HOST].world;
+    let world = &mut host.machines[HOST].world;
     let mut told = WorldReplication::new(world, 1);
     told.add_peer(1);
     told.collect(world);
@@ -643,7 +643,7 @@ fn states_with_changed_bits_break_nothing() {
         }
         guest.replication.apply_received(&mut guest.world);
         guest.replication.restore_decisions(&mut guest.world);
-        guest.replication.collect(&guest.world);
+        guest.replication.collect(&mut guest.world);
     }
     assert!(taken > 50);
 }
