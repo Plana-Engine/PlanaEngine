@@ -14,7 +14,7 @@ float SceneExposure(GpuSceneGlobals Globals) {
     return max(Scene.Exposure[0], 1e-4);
 }
 
-// Element 1 is the exposed light the tone mapper shows as display white (ExposureAdaptationPass writes both).
+// Element 1 is the exposed light the tone mapper shows as display white (LuminanceHistogram.slang writes both).
 float ToonLightMax(GpuSceneGlobals Globals) {
     const float DisplayWhiteLight = Scene.Exposure[1];
     return Globals.ToonLightLimitParams.x * DisplayWhiteLight / SceneExposure(Globals);

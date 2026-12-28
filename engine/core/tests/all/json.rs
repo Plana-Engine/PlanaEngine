@@ -100,6 +100,11 @@ fn compact_text_is_one_line() {
         r#"{"A":[1.5,"x",null,false],"B":1}"#
     );
     assert_eq!(Json::from(f64::NAN).to_compact_text(), "null");
+    assert_eq!(
+        parse("[-0.0, 100.0, 0.00002, 2.5e-7, -1e20]").to_compact_text(),
+        "[-0.0,100.0,0.00002,2.5e-7,-1.0e20]"
+    );
+    assert_eq!(parse("[-0.0]").to_canonical_text(), "[0.0]\n");
     assert_eq!(Json::from("tab\there").to_compact_text(), r#""tab\there""#);
 }
 

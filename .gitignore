@@ -1,8 +1,5 @@
-/build/
 # Outputs (captures, lookdev, videos, logs, temporary files); may be emptied at any time.
 /scratch/
-/out/
-/install/
 
 # OS
 .DS_Store
@@ -11,11 +8,8 @@ Thumbs.db
 # Editors / IDEs
 .vscode/
 .idea/
-.vs/
 *.swp
 *.swo
-*.user
-*.suo
 
 # Logs & crash artifacts
 *.log
@@ -36,6 +30,8 @@ Thumbs.db
 /engine/content/local
 # Left in a checkout from before the engine's content moved to engine/content/: move local/ there by hand.
 /content/
+# Left in a checkout of the C++ engine: delete it by hand.
+/build/
 # Each game project's own local-only assets and cooker output (games/<name>/content/{local,cooked}/).
 /games/*/content/local
 /games/*/content/cooked/
