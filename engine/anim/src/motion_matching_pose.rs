@@ -21,7 +21,7 @@ use crate::motion::{
     MotionMatchingState, MotionRoot, PreviousMotion, RootFollow, RootHistory, SearchExclusion,
     ShownPose, Situation, SituationState, TRAJECTORY_TIMES_SEC, Trajectory, WorldGoal,
 };
-use crate::pose::{JointTransform, compute_model_matrices};
+use crate::pose::{JointTransform, bind_pose, compute_model_matrices};
 use crate::sampling::write_bind_pose;
 use crate::scratch::WorkerScratch;
 
@@ -377,14 +377,23 @@ fn trajectory_from_shown_root(
 }
 
 fn shown_motion_pose(item: &WorkItem, scratch: &mut WorkerScratch) -> Option<ShownPose> {
-    let gait = item.run.motion_matching.gait_scale;
-    let delta_sec = item.playback_delta_sec * gait.playback;
-    let pose = item.last_base_pose();
-    let previous_pose = &item.run.previous_base_poses;
-    if pose.is_empty() || previous_pose.len() != pose.len() || delta_sec <= 0.0 {
-        return None;
-    }
+    const STILL_SEC: f32 = 1.0 / 60.0;
     let joints = hips_and_feet(item)?;
+    let gait = item.run.motion_matching.gait_scale;
+    let mut delta_sec = item.playback_delta_sec * gait.playback;
+    let mut pose = item.last_base_pose();
+    let mut previous_pose = &item.run.previous_base_poses[..];
+    // A character that shows nothing yet stands in its bind pose. Without a pose the search takes the average of all
+    // clips, which moves, and the character would stand as if it had just stopped.
+    let bind;
+    if pose.is_empty() {
+        bind = bind_pose(&item.bound.skeleton);
+        pose = &bind;
+    }
+    if previous_pose.len() != pose.len() || delta_sec <= 0.0 {
+        previous_pose = pose;
+        delta_sec = STILL_SEC;
+    }
     let mut measure = |pose| feature_joints(item, joints, pose, &mut scratch.model_matrices);
     let previous = measure(previous_pose);
     let now = measure(pose);
