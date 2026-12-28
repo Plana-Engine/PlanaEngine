@@ -294,9 +294,15 @@ impl Gpu {
         }
     }
 
-    /// Builds the changed shaders of the engine side by side, so that the pipelines after it find them ready.
-    pub fn prepare_shaders(&self) {
-        self.shaders.build_all(&self.is_closing);
+    /// Builds the changed shaders of the engine and those of `write_shader` side by side, so that the pipelines after it
+    /// find them ready. Leaves what does not build to the pipelines, which tell why.
+    pub fn prepare_shaders(&self, written: &[ShaderName]) {
+        std::thread::scope(|scope| {
+            for shader in written {
+                scope.spawn(|| self.shader(shader));
+            }
+            self.shaders.build_all(&self.is_closing);
+        });
     }
 
     /// Whoever waits for shaders on another thread gets an error instead, so that the program can end.

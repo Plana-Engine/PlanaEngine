@@ -193,7 +193,8 @@ pub struct PassSet {
 fn make_all_passes(gpu: &Arc<Gpu>, surface_code: Vec<SurfaceCode>) -> Making {
     let gpu = Arc::clone(gpu);
     Making::All(Background::start("render passes", move || {
-        gpu.prepare_shaders();
+        let written = surface_code.iter().map(|code| code.write(&gpu, None));
+        gpu.prepare_shaders(&written.flatten().collect::<Vec<_>>());
         let made = (
             ScreenPasses::new(&gpu)?,
             WorldPasses::new(&gpu, surface_code)?,
@@ -206,9 +207,8 @@ fn make_all_passes(gpu: &Arc<Gpu>, surface_code: Vec<SurfaceCode>) -> Making {
 fn make_surface_code(gpu: &Arc<Gpu>, changed: Vec<SurfaceCode>) -> Making {
     let gpu = Arc::clone(gpu);
     Making::SurfaceCode(Background::start("surface shaders", move || {
-        let made = make_code(&gpu, changed, None);
-        gpu.save_pipelines();
-        made.into_iter()
+        make_code(&gpu, changed, None)
+            .into_iter()
             .map(|(path, made)| Ok((path, made?)))
             .collect()
     }))
