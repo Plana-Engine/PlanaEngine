@@ -20,6 +20,7 @@ const LANDMARKS: FaceLandmarks = FaceLandmarks {
     eye_half_width_m: 0.016,
     lower_lid_height_m: 1.11,
     nose_tip_height_m: 1.08,
+    nose_tip_forward_m: 0.1,
     mouth_height_m: 1.05,
     chin_height_m: 1.02,
 };
@@ -98,6 +99,27 @@ fn light_from_the_right_shades_the_mirror_image_in_alpha() {
     assert_eq!(texels_of(&painted), [[10, 0, 0, 200], [200, 0, 0, 10]]);
 }
 
+#[test]
+fn a_part_of_the_face_with_its_own_material_gets_the_same_shade() {
+    // Below the nose.
+    let lips = face(1.0).map(|triangle| {
+        triangle.map(|corner| {
+            let y_m = corner.position_m.y.min(1.06);
+            UvVertex {
+                position_m: corner.position_m.with_y(y_m),
+                uv: Vec2::new(corner.uv.x, (HIGH_M - y_m) / (HIGH_M - LOW_M)),
+            }
+        })
+    });
+    let whole = draw_face_shade(LANDMARKS, &face(1.0)).unwrap();
+    let part = draw_face_shade(LANDMARKS, &lips).unwrap();
+    for x_m in [-0.03, 0.0, 0.03] {
+        let of_part = limit_deg(&part, 0, x_m, LANDMARKS.mouth_height_m);
+        let of_whole = limit_deg(&whole, 0, x_m, LANDMARKS.mouth_height_m);
+        assert!((of_part - of_whole).abs() < 0.1, "{of_part}, {of_whole}");
+    }
+}
+
 /// A face that is flat but for its nose and chin.
 fn face_points() -> Vec<FacePoint> {
     let mut points = Vec::new();
@@ -160,6 +182,7 @@ fn a_face_shows_its_landmarks_by_its_eyes_and_profile() {
         (found.eye_half_width_m, LANDMARKS.eye_half_width_m),
         (found.lower_lid_height_m, 1.095),
         (found.nose_tip_height_m, LANDMARKS.nose_tip_height_m),
+        (found.nose_tip_forward_m, 0.12),
         (found.mouth_height_m, LANDMARKS.mouth_height_m),
         (found.chin_height_m, LANDMARKS.chin_height_m),
     ] {
@@ -177,12 +200,7 @@ fn a_face_that_cannot_get_a_shade_is_refused_with_the_reason() {
         mouth_height_m: LANDMARKS.eye_height_m,
         ..LANDMARKS
     };
-    for (landmarks, triangles, expected) in [
-        (swapped, &face(1.0)[..], "from high to low"),
-        (LANDMARKS, &[], "no part of the face"),
-    ] {
-        assert_fails(draw_face_shade(landmarks, triangles), expected);
-    }
+    assert_fails(draw_face_shade(swapped, &face(1.0)), "from high to low");
 }
 
 const STRANDS: u32 = 3;

@@ -583,8 +583,7 @@ impl GltfCookJob<'_> {
         if material.record.shading_model == ShadingModel::Toon {
             set_toon_part_role(&material.source_name, &mut material.record);
         }
-        let face = face.filter(|face| face.material == index);
-        if face.is_some() {
+        if face.is_some_and(|face| face.material == index) {
             material.record.part_role = PartRole::Face;
         }
         self.apply_sidecar(&mut material)?;

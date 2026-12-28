@@ -14,6 +14,7 @@ pub struct FaceLandmarks {
     pub eye_half_width_m: f32,
     pub lower_lid_height_m: f32,
     pub nose_tip_height_m: f32,
+    pub nose_tip_forward_m: f32,
     pub mouth_height_m: f32,
     pub chin_height_m: f32,
 }
@@ -82,6 +83,7 @@ pub fn find_face_landmarks(points: &[FacePoint], eyes: &Eyes) -> Option<FaceLand
         eye_half_width_m: eyes.half_width_m,
         lower_lid_height_m: eyes.lower_lid_height_m,
         nose_tip_height_m,
+        nose_tip_forward_m: forward_m(nose),
         mouth_height_m: chin_height_m + MOUTH_ABOVE_CHIN * (nose_tip_height_m - chin_height_m),
         chin_height_m,
     })
