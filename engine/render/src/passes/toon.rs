@@ -142,9 +142,16 @@ impl Toon {
             };
             let mut pass = begin_own_depth(encoder, target);
             draws.geometry.set_on(&mut pass);
+            let mut groups = shared.for_pass();
             let singles = draws.instances.singles.iter();
             for draw in singles.filter(|draw| belongs(draw)) {
-                draws.draw_single(&mut pass, shared, &self.own_depth, draw, depth_constants());
+                draws.draw_single(
+                    &mut pass,
+                    &mut groups,
+                    &self.own_depth,
+                    draw,
+                    depth_constants(),
+                );
             }
         }
     }
@@ -208,6 +215,7 @@ pub fn record_eyes_through_hair(
     });
     pass.set_stencil_reference(HAIR_MARK);
     draws.geometry.set_on(&mut pass);
+    let mut groups = shared.for_pass();
     for draw in shown {
         let constants = PbrPushConstants {
             pass_flags: PASS_FLAG_SEE_THROUGH
@@ -217,7 +225,7 @@ pub fn record_eyes_through_hair(
             ..Default::default()
         };
         let pipeline = pipelines.get(draw.is_double_sided);
-        draws.draw_single(&mut pass, shared, pipeline, draw, constants);
+        draws.draw_single(&mut pass, &mut groups, pipeline, draw, constants);
     }
 }
 

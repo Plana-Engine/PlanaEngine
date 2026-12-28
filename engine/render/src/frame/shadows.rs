@@ -39,6 +39,7 @@ impl Frame<'_> {
             let hidden = &mut world.occlusion_culling;
             hidden.record_early(gpu, encoder, shared, culling, view)?;
         }
+        self.timer.lap(encoder, "culling");
         let geometry = &self.assets.geometry;
         world
             .sun_shadows
@@ -47,9 +48,11 @@ impl Frame<'_> {
         world
             .sky_cover
             .record(encoder, shared, geometry, culling, casters);
+        self.timer.lap(encoder, "sun shadows");
         world
             .local_shadows
             .record(encoder, shared, geometry, culling, shadow_views);
+        self.timer.lap(encoder, "local shadows");
         Ok(())
     }
 

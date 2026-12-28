@@ -1,10 +1,10 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use plana_asset::builtin_primitives::{CHECKER_MATERIAL_PATH, GRID_MATERIAL_PATH};
 use plana_asset::format::{AlphaMode, MaterialRecord, TextureSlot};
 use plana_asset::material::Material;
 use plana_rhi::{Gpu, StorageBuffer, wgpu};
+use rustc_hash::FxHashMap;
 
 use crate::gpu_types::{
     GpuMaterialData, INVALID_BINDLESS_INDEX, MATERIAL_FLAG_ALPHA_BLEND, MATERIAL_FLAG_ALPHA_MASK,
@@ -41,7 +41,7 @@ struct Entry {
 /// All materials that something draws, by the index that instances name.
 pub struct MaterialTable {
     entries: Vec<Entry>,
-    cached: HashMap<String, CachedMaterial>,
+    cached: FxHashMap<String, CachedMaterial>,
     free: Vec<u32>,
     buffer: StorageBuffer<GpuMaterialData>,
     /// Goes up with every change.
@@ -73,7 +73,7 @@ impl MaterialTable {
         });
         Self {
             entries: builtin.into(),
-            cached: HashMap::new(),
+            cached: FxHashMap::default(),
             free: Vec::new(),
             buffer: StorageBuffer::new(gpu, "materials"),
             revision: 1,
