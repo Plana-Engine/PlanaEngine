@@ -2,7 +2,8 @@
 
 # 프라나 엔진
 
-실사와 애니메이션풍을 함께 그리는 C++ 게임 엔진입니다.
+실사와 애니메이션풍을 함께 그리는 Rust 게임 엔진입니다.
+내려받을 수 있는 버전은 아직 Rust로 옮기기 전의 C++ 버전입니다.
 AAA급 오픈월드 게임을 목표로 만들고 있습니다.
 
 - 사람과 AI가 같은 에디터 명령으로 게임을 만듭니다.
@@ -15,24 +16,32 @@ AAA급 오픈월드 게임을 목표로 만들고 있습니다.
 
 실행하면 에디터와 런처가 설치됩니다.
 샘플 게임과 업데이트는 런처에서 받습니다.
+내 게임은 런처의 '내 게임'이나 에디터의 파일 메뉴에서 만들고, 열고, 패키징합니다.
+Rust나 Visual Studio를 따로 설치하지 않아도 됩니다.
 
 ## 요구사항
 
 - Windows x64 (Linux는 Headless만 검증)
 - Vulkan 1.3 GPU (레이 트레이싱 GPU면 프로브 GI, 아니면 IBL만)
 
-소스로 개발할 때는 더 필요합니다.
-
-- Visual Studio C++ x64 도구(C++23), CMake 3.25+, Ninja, vcpkg
-- Python 3 (스크립트용)
-- Vulkan SDK는 필요 없음 (vcpkg가 받음)
-
 ## 소스로 개발하기
 
-1. `git clone https://github.com/Plana-Engine/PlanaEngine.git`
-2. `run_plana.bat` 실행 → 소스가 바뀌었으면 빌드한 뒤 에디터가 바로 열림 (처음 빌드는 vcpkg 의존성 받느라 오래 걸림).
-   씬 고르기·테스트·전체 빌드 메뉴는 `run_plana.bat menu`.
-3. Visual Studio로 코드를 볼 때는 `open_solution.bat` 실행 → 최신 코드로 솔루션을 만들어 엶 (F5는 Editor 디버깅).
+[Visual Studio C++ 빌드 도구](https://visualstudio.microsoft.com/visual-cpp-build-tools/)에서 'C++를 사용한 데스크톱 개발'을 설치하고, 나머지 도구를 받습니다.
+
+```bat
+winget install Rustlang.Rustup Kitware.CMake NASM.NASM shader-slang.slang
+```
+
+새 터미널을 열고 소스를 받아 실행합니다.
+`run_plana.bat`은 바뀐 코드를 빌드하고 에디터를 엽니다.
+
+```bat
+git clone https://github.com/Plana-Engine/PlanaEngine.git
+cd PlanaEngine
+.\run_plana.bat third_person_sample
+```
+
+다른 명령은 [ARCHITECTURE 4.1](docs/ARCHITECTURE.md#41-명령어-모음)에 있습니다.
 
 ## 문서
 - [아키텍처 설계서 (ARCHITECTURE.md)](docs/ARCHITECTURE.md)

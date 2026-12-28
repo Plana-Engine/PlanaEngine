@@ -1,0 +1,135 @@
+//! What the player set in the options menu, kept in `save://settings.json`.
+
+use crate::components::{RenderExtractKey, RuntimeKey};
+use crate::world::Request;
+use crate::{NamedEnum, Reflect, Resource};
+use plana_core::error::{Result, ResultContext};
+use plana_core::json::Json;
+use plana_core::json_object;
+use plana_core::reader::read_object;
+use plana_core::reflect::{FieldFilter, read_whole};
+use plana_core::schema_upgrade::{
+    SchemaUpgradeStep, current_schema_version, upgrade_schema_version,
+};
+
+const UPGRADE_STEPS: &[SchemaUpgradeStep] = &[];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+pub enum GraphicsQuality {
+    Low,
+    Medium,
+    #[default]
+    High,
+}
+
+/// The player's graphics quality (save://settings.json); change it with GraphicsSettingsRequest
+#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
+#[resource(key = RenderExtractKey)]
+pub struct GraphicsSettings {
+    /// Low and Medium cap the costly render tuning values; High keeps them
+    #[field(read_only)]
+    pub quality: GraphicsQuality,
+}
+
+/// Sets the player's graphics quality; the runtime keeps it in save://settings.json
+#[derive(Clone, Debug, Reflect)]
+pub struct GraphicsSettingsRequest {
+    /// Low, Medium or High
+    pub quality: GraphicsQuality,
+}
+impl Request for GraphicsSettingsRequest {}
+
+/// The player's sound settings, volumes 0 silent to 1 as authored (save://settings.json); change them with
+/// SoundSettingsRequest
+#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
+#[resource(key = RuntimeKey)]
+pub struct SoundSettings {
+    /// Everything
+    #[field(default = 1.0, range(0.0, 1.0), read_only)]
+    pub master_volume: f32,
+    /// Music
+    #[field(default = 1.0, range(0.0, 1.0), read_only)]
+    pub music_volume: f32,
+    /// Sound effects
+    #[field(default = 1.0, range(0.0, 1.0), read_only)]
+    pub effects_volume: f32,
+    /// Sounds of places
+    #[field(default = 1.0, range(0.0, 1.0), read_only)]
+    pub ambience_volume: f32,
+    /// Menu sounds
+    #[field(default = 1.0, range(0.0, 1.0), read_only)]
+    pub ui_volume: f32,
+    /// Places sounds all around the head, for headphones; off, between the left and right speaker
+    #[field(read_only)]
+    pub headphones: bool,
+}
+
+/// Sets the player's sound settings it names, volumes 0 silent to 1 as authored, and keeps the others; the runtime
+/// keeps them in save://settings.json
+#[derive(Clone, Debug, Reflect)]
+pub struct SoundSettingsRequest {
+    /// Everything
+    #[field(range(0.0, 1.0))]
+    pub master_volume: Option<f32>,
+    /// Music
+    #[field(range(0.0, 1.0))]
+    pub music_volume: Option<f32>,
+    /// Sound effects
+    #[field(range(0.0, 1.0))]
+    pub effects_volume: Option<f32>,
+    /// Sounds of places
+    #[field(range(0.0, 1.0))]
+    pub ambience_volume: Option<f32>,
+    /// Menu sounds
+    #[field(range(0.0, 1.0))]
+    pub ui_volume: Option<f32>,
+    /// Places sounds all around the head, for headphones; off, between the left and right speaker
+    pub headphones: Option<bool>,
+}
+impl Request for SoundSettingsRequest {}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PlayerSettings {
+    pub graphics: GraphicsSettings,
+    pub sound: SoundSettings,
+}
+
+impl PlayerSettings {
+    pub fn to_json(&self) -> Json {
+        let mut root = json_object! {
+            "SchemaVersion": current_schema_version(UPGRADE_STEPS),
+            "Graphics": self.graphics.to_json(FieldFilter::All),
+        };
+        let defaults = SoundSettings::default().to_json(FieldFilter::All);
+        let mut sound = self.sound.to_json(FieldFilter::All);
+        sound
+            .members_mut()
+            .retain(|key, value| defaults.get(key) != Some(value));
+        if !sound.is_empty() {
+            root.set("Sound", sound);
+        }
+        root
+    }
+
+    pub fn from_json(root: Json) -> Result<Self> {
+        Self::from_json_upgrading(root, UPGRADE_STEPS)
+    }
+    pub fn from_json_upgrading(mut root: Json, steps: &[SchemaUpgradeStep]) -> Result<Self> {
+        upgrade_schema_version(&mut root, steps).context("settings")?;
+        let (graphics, sound) = read_object(&root, "settings", |reader| {
+            reader.skip("SchemaVersion");
+            let graphics = reader.find("Graphics");
+            let graphics = graphics.ok_or_else(|| reader.error("Graphics", "is required"))?;
+            Ok((graphics, reader.find("Sound")))
+        })?;
+        Ok(Self {
+            graphics: read_whole(graphics, FieldFilter::All).context("settings")?,
+            sound: sound
+                .map_or_else(
+                    || Ok(SoundSettings::default()),
+                    |sound| read_whole(sound, FieldFilter::All),
+                )
+                .context("settings")?,
+        })
+    }
+}

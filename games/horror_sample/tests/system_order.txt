@@ -1,0 +1,61 @@
+Input gameplay.end_player_joins
+    <- horror_sample.spawn_players (before in horror_sample.spawn_players)
+Input horror_sample.apply_player_character_input
+    <- horror_sample.spawn_players (reads Player)
+Input horror_sample.open_settings
+    <- horror_sample.spawn_players (reads Player)
+Input horror_sample.spawn_players
+Input horror_sample.start_round
+    <- horror_sample.spawn_players (reads Player)
+Input horror_sample.steer_chaser
+    <- horror_sample.apply_player_character_input (after in horror_sample.steer_chaser)
+    <- runtime.play_sequences (reads SequencePlayerRuntime, Transform)
+PrePhysics horror_sample.open_doors_for_chaser
+    <- ai.follow_paths (reads NavigationAgentRuntime)
+    <- gameplay.step_kinematic_movers (reads Transform)
+PrePhysics horror_sample.search_hiding_spots
+    <- horror_sample.open_doors_for_chaser (after in horror_sample.search_hiding_spots)
+PostPhysics horror_sample.restore_checkpoint
+Gameplay ai.perceive
+    <- horror_sample.make_running_noise (takes NoiseRequest)
+    <- horror_sample.use_doors (takes NoiseRequest)
+Gameplay gameplay.step_interactions
+    <- horror_sample.offer_drawer_actions (before in horror_sample.offer_drawer_actions)
+Gameplay horror_sample.catch_player
+    <- ai.perceive (reads PerceptionRuntime)
+Gameplay horror_sample.end_round
+    <- horror_sample.catch_player (reads PlayerCaughtMessage)
+    <- horror_sample.reach_exit (reads PlayerEscapedMessage)
+Gameplay horror_sample.handle_settings_actions
+Gameplay horror_sample.make_running_noise
+    <- gameplay.step_camera_rigs (reads Transform)
+Gameplay horror_sample.offer_door_actions
+    <- gameplay.find_interaction_offers (after in horror_sample.offer_door_actions)
+Gameplay horror_sample.offer_drawer_actions
+    <- horror_sample.offer_door_actions (after in horror_sample.offer_drawer_actions)
+Gameplay horror_sample.pick_up_keys
+    <- gameplay.step_interactions (reads InteractionMessage)
+Gameplay horror_sample.reach_exit
+Gameplay horror_sample.read_memos
+    <- gameplay.step_interactions (reads InteractionMessage)
+Gameplay horror_sample.restart_after_catch
+Gameplay horror_sample.return_to_title
+Gameplay horror_sample.save_checkpoint
+    <- horror_sample.catch_player (reads PlayerCaughtMessage)
+    <- horror_sample.reach_exit (reads PlayerEscapedMessage)
+    <- horror_sample.use_drawers (reads Drawer)
+Gameplay horror_sample.show_settings
+Gameplay horror_sample.spawn_chaser
+    <- horror_sample.save_checkpoint (reads Checkpoint)
+Gameplay horror_sample.update_hud
+    <- horror_sample.pick_up_keys (reads KeyRing)
+    <- horror_sample.read_memos (reads MemoLog)
+Gameplay horror_sample.use_doors
+    <- horror_sample.pick_up_keys (reads KeyRing)
+Gameplay horror_sample.use_drawers
+    <- horror_sample.use_doors (after in horror_sample.use_drawers)
+StateTransition gameplay.despawn_on_exit
+    <- horror_sample.stop_characters (before in horror_sample.stop_characters)
+StateTransition horror_sample.stop_characters
+    <- gameplay.apply_pause_exit (after in horror_sample.stop_characters)
+    <- gameplay.change_game_state (after in horror_sample.stop_characters)

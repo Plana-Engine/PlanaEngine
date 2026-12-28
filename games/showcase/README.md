@@ -2,9 +2,9 @@
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
 레벨 하나가 씬 하나이고, 런처나 에디터에서 고른 레벨이 바로 열립니다.
-지금 있는 레벨은 UI, 재질, 날씨, 연기, 폭발, 모닥불, 마법, 물, 카툰 렌더링이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
-장르 예제(`first_person_sample`, `third_person_sample`, `horror_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
-실행기에서 `[1] 씬 열기` > `showcase`를 고르면 `plana_showcase.exe`로 열립니다.
+지금 있는 레벨은 상호작용, AI, 연출, 소리, 짧은 탈출 게임, UI, 재질, 날씨, 연기, 폭발, 모닥불, 마법, 물, 카툰 렌더링이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
+장르 예제(`first_person_sample`, `third_person_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
+`run_plana.bat showcase`은 빌드하고 Editor로 열고, `cargo build` 뒤에 `target\debug\plana --game showcase`를 실행하면 바로 플레이합니다.
 
 ## 레벨 넣기
 
@@ -14,11 +14,43 @@
    한 레벨에 씬이 더 있으면(`smoke`의 밤처럼) `scenes/<이름>/`에 두고, `LevelVariants`에 적어 화면 왼쪽 아래 단추로 오갑니다.
 2. `games/showcase/content/localization/ko.json`에 런처가 보여 줄 제목 `level.<이름>`과 설명 `level.<이름>.note`를 넣습니다.
 3. 레벨을 끝내는 버튼이나 `CancelAction`에는 UI 동작 `showcase.quit`을 씁니다.
-4. 게임 코드가 필요하면 `src/<이름>_showcase/`에 기능마다 파일 하나로 두고 `ShowcaseModule`에 등록합니다.
+4. 게임 코드가 필요하면 `src/<이름>_showcase/`에 기능마다 파일 하나로 두고, 그 파일의 `register_types`와 `add_systems`를 `src/lib.rs`의 `Showcase`가 부르게 합니다.
 5. 런처는 레벨마다 따로 보여 주고 따로 받습니다.
    레벨의 씬과 위 폴더의 코드가 부르는 파일을 따라가 그 레벨만 쓰는 파일을 가려내므로 적을 목록은 없습니다.
    확인은 `plana_cooker --list-level-files --input games/showcase`로 합니다.
    그 레벨의 그림 `showcase_<이름>.webp`(1920x1080)와 아이콘 `showcase_<이름>_icon.webp`(104x104)를 `tools/launcher/ui/`에 두고 `launcher.js`의 `PICTURED`에 이름을 넣습니다.
+6. 걸어 다니는 레벨은 `play/`의 플레이어, HUD, 목표를 씁니다.
+   `level.prefab.json`의 `PlayLevel.Goals`에 목표를 적고 `ko.json`에 `goal.<목표>`를 넣으면 화면 왼쪽 위에 나오고, 규칙은 `ReachGoalRequest`를 보내 목표를 끝냅니다.
+   레벨을 끝까지 플레이하는 시나리오를 `content/playtests/<이름>.playtest.json`에 두고 `tools/agent/tests/all/playtests.rs`에 넣습니다.
+   실행은 에이전트 명령 `playtest_run`으로 합니다.
+
+## 걸어 다니는 레벨
+
+상호작용, AI, 연출, 소리 레벨은 방 하나씩이고, 탈출 레벨은 그 기능을 모두 섞은 짧은 게임입니다.
+왼쪽 위에 할 일이 나오고, 하고 나면 노랗게 바뀝니다.
+
+| 입력 | 동작 |
+| --- | --- |
+| `W` `A` `S` `D`와 마우스 (또는 패드 스틱) | 걷기와 둘러보기 |
+| `Shift` | 뛰기; 발소리가 멀리 들립니다 |
+| `E` | 보고 있는 것 쓰기 |
+| `Esc` | 끝내기 |
+
+| 레벨 | 볼 것 | 코드 (`src/`) |
+| --- | --- | --- |
+| `interaction` | 문, 서랍, 열쇠, 메모, 숨는 옷장 | `interaction_showcase/` |
+| `ai` | 순찰하고, 보고, 듣고, 쫓고, 길이 막히면 돌아가는 적; 머리 위에 지금 생각이 나옵니다 | `ai_showcase/` |
+| `sequence` | 무대 위의 컷신, 스크린의 영상 | `sequence_showcase/` |
+| `sound` | 방마다 다른 잔향, 소리의 방향과 거리 | `sound_showcase/` |
+| `escape` | 열쇠, 문, 체크포인트, 잡힌 뒤 다시 하기, 다음 씬으로 나가기 | `escape_showcase/` |
+
+- 문은 `Door`이고 `RequiredKey`를 적으면 그 열쇠가 있어야 열립니다.
+  서랍과 철문은 밀려서 움직이는 `SlidingPart`입니다.
+- 철문은 `NavigationObstacle`을 가져서, 닫으면 적의 길이 다른 쪽으로 다시 정해집니다.
+- 적의 판단은 `content/behaviors/chaser.behavior.json`에 있고, 빠르기와 시야는 `chaser_controller.prefab.json`의 값입니다.
+- 소리 레벨의 방은 `ReverbZone`의 값만 서로 다릅니다.
+- 열쇠를 집을 때마다 `Checkpoint`가 저장되고, 잡히면 그 자리에서 다시 시작합니다.
+- 추적자, 문, 열쇠, 메모처럼 여러 레벨이 쓰는 코드는 그 기능을 보여 주는 레벨의 폴더에 있습니다.
 
 ## Material Showcase
 
@@ -73,12 +105,12 @@
 | 아래 `보기` | 전체, 정류장, 바닥, 식물, 캐릭터, 유리 가까이 보기 |
 | `Esc` (또는 패드 Start) | 끝내기 |
 
-- 다른 씬에 날씨를 넣으려면 `content/prefabs/weather/`에 있는 날씨 prefab 하나를 놓습니다.
+- 다른 씬에 날씨를 넣으려면 `engine/content/prefabs/weather/`에 있는 날씨 prefab 하나를 놓습니다.
   값을 고치려면 그 prefab의 변형을 만들어 다른 값만 적습니다.
   하늘빛, 비와 눈, 젖은 바닥, 웅덩이, 안개, 바람, 소리는 엔진이 알아서 따라 바꿉니다.
 - 게임 도중에 바꾸려면 `Weather`의 값을 바꿉니다.
   `ChangeSec` 동안 서서히 넘어갑니다.
-- 다른 prefab의 날씨로 통째로 바꾸는 코드는 `WeatherPicker`에 있습니다(`ReadPrefabRoot`).
+- 다른 prefab의 날씨로 통째로 바꾸는 코드는 `weather_picker.rs`에 있습니다(`World::read_prefab_root`).
 - 짧은 시간에 볼 수 있도록 `games/showcase/content/tuning/weather.json`에서 물이 고이고 눈이 쌓이는 시간을 줄였습니다.
 - 소품과 식물은 Poly Haven의 CC0이며 `games/showcase/content/models/LICENSE.txt`에 적혀 있습니다.
 
@@ -118,13 +150,14 @@
 ### 새 게임에 가져다 쓰기
 
 - 화면 파일 하나, `styles.json`의 그 화면 스타일, `ko.json`의 문자열, 그리고 화면이 읽는 게임 리소스 하나를 가져가면 됩니다.
-- 화면은 게임 리소스(`<이름>Resource`)의 필드를 `UiBind`로 읽고, 누른 것은 `UiAction`으로 게임에 알립니다.
+- 화면은 게임 리소스의 필드를 `UiBind`로 읽고, 누른 것은 `UiAction`으로 게임에 알립니다.
   게임 코드는 노드 이름을 모르고, 화면은 규칙을 모릅니다.
-- `BagResource` 하나를 `poster_gear`, `minimal_bag`, `document_bag`이 함께 읽습니다.
+- 컴포넌트와 리소스의 이름이 같으면(`Bag`) 화면이 읽는 리소스를 그 파일의 `shown` 모듈에 둡니다.
+- `shown::Bag` 하나를 `poster_gear`, `minimal_bag`, `document_bag`이 함께 읽습니다.
   스타일을 바꾸는 일은 화면 파일만 바꾸는 일입니다.
 - 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`Workbench.Builds`, `Scan.Hits`)를 `UiAnimation.ReplayTrigger`에 바인딩합니다.
   화면을 열 때 재생하지 않으려면 `Autoplay`를 끕니다.
-- 캐릭터의 능력치와 기술, 물건, 부품값, 일정는 모두 프리팹의 컴포넌트 값입니다.
+- 캐릭터의 능력치와 기술, 물건, 부품값, 일정은 모두 프리팹의 컴포넌트 값입니다.
 - 캐릭터를 더하려면 `Hero` 프리팹과 무대 프리팹을 하나씩 만들고 문자열, 초상화, 애니메이션 그래프를 넣습니다.
 - 그래프에는 서 있는 상태와 `HeroGreeting.StateName`에 적은 인사 상태가 있어야 합니다.
 - 단추 그림은 `InputPrompt`가 고르므로 키보드와 패드 가운데 마지막에 쓴 쪽으로 바뀝니다.
@@ -132,7 +165,7 @@
 ## Smoke
 
 드럼통에서 피어오르는 연기를 낮과 밤에 보여 줍니다.
-연기는 `content/particles/smoke_column.particle.json`이고, `SixWayLight`로 해와 불빛과 조명을 받습니다.
+연기는 `engine/content/particles/smoke_column.particle.json`이고, `SixWayLight`로 해와 불빛과 조명을 받습니다.
 마당(`yard.prefab.json`)과 하늘, 조명, 카메라는 프리팹으로 나뉘어 있어, 다른 입자 효과는 씬에 프리팹 하나를 더해 보여 줍니다.
 
 ## Explosion

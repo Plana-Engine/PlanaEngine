@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Test for the look-dev scripts (CTest `plana_lookdev_scripts_test`).
+"""Test for the look-dev scripts.
 
-Checks that the committed look-dev kit is exactly what its generator writes (so a hand edit or a generator change
-without regenerating fails here), that lookdev_capture.py builds one capture per
+Checks that lookdev_capture.py builds one capture per
 preset x shot x view with the right camera switches, and that lookdev_compare.py builds a page from two
 capture folders. No engine run; only the texture tests need numpy and Pillow.
 """
 
 import argparse
-import filecmp
 import importlib
 import io
 import json
@@ -30,7 +28,6 @@ sys.path.insert(0, CAPTURE_DIRECTORY)
 import city_alley_kit  # noqa: E402
 import fetch_city_alley  # noqa: E402
 import fetch_material_samples  # noqa: E402
-import generate_lookdev_kit  # noqa: E402
 import lookdev_capture  # noqa: E402
 
 
@@ -49,30 +46,6 @@ def write_png(path, rgb):
         )
 
 
-class LookDevGeneratorsTest(unittest.TestCase):
-    def test_committed_kit_matches_generator(self):
-        original = generate_lookdev_kit.MODEL_DIRECTORY
-        with tempfile.TemporaryDirectory() as temporary_directory:
-            generate_lookdev_kit.MODEL_DIRECTORY = temporary_directory
-            try:
-                generate_lookdev_kit.main()
-            finally:
-                generate_lookdev_kit.MODEL_DIRECTORY = original
-            for name in ("lookdev_kit.gltf", "lookdev_kit.bin"):
-                self.assertTrue(
-                    filecmp.cmp(os.path.join(temporary_directory, name), os.path.join(original, name), shallow=False),
-                    f"{name} differs; rerun scripts/content/generate_lookdev_kit.py",
-                )
-
-    def test_kit_has_color_chart_and_balls(self):
-        materials = generate_lookdev_kit.build_materials()
-        chart = [name for name in materials if name.startswith("LookDev_Chart") and name != "LookDev_ChartBoard"]
-        self.assertEqual(len(chart), 24)
-        gray = materials["LookDev_GrayBall"]["pbrMetallicRoughness"]
-        self.assertEqual(gray["baseColorFactor"][:3], [0.18, 0.18, 0.18])
-        self.assertEqual(materials["LookDev_ChromeBall"]["pbrMetallicRoughness"]["metallicFactor"], 1.0)
-
-
 class LookDevCaptureTest(unittest.TestCase):
     def test_commands_switch_cameras_and_capture_every_combination(self):
         args = argparse.Namespace(
@@ -84,7 +57,7 @@ class LookDevCaptureTest(unittest.TestCase):
             warmup_ticks=30,
             settle=3,
         )
-        commands, images = lookdev_capture.build_commands(args, os.path.join(ROOT, "content"))
+        commands, images = lookdev_capture.build_commands(args, os.path.join(ROOT, "engine", "content"))
         self.assertEqual(len(images), 2 * 2 * 2)
         self.assertEqual(
             {image["file"] for image in images if image["view"] == "Lit"},
@@ -101,7 +74,8 @@ class LookDevCaptureTest(unittest.TestCase):
         index = next(i for i, c in enumerate(commands) if c["params"].get("Path") == "capture/day_kit.png")
         patches = [c for c in commands[:index] if c["method"] == "entity_patch"][-4:]
         cameras = lookdev_capture.shot_cameras(
-            os.path.join(ROOT, "content", "scenes", "lookdev_day.scene.json"), os.path.join(ROOT, "content")
+            os.path.join(ROOT, "engine", "content", "scenes", "lookdev_day.scene.json"),
+            os.path.join(ROOT, "engine", "content"),
         )
         active = [c["params"]["Uuid"] for c in patches if c["params"]["Components"]["Camera"]["IsActive"]]
         self.assertEqual(active, [cameras["kit"]])
@@ -169,7 +143,7 @@ class MaterialSamplesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as content_root:
             logical, physical = lookdev_capture.scene_file(content_root, "engine://scenes", scene["SceneName"])
             self.assertEqual(
-                os.path.join(ROOT, "content", logical.removeprefix("engine://")).replace("\\", "/"),
+                os.path.join(ROOT, "engine", "content", logical.removeprefix("engine://")).replace("\\", "/"),
                 fetch_material_samples.SCENE_PATH.as_posix(),
             )
             os.makedirs(os.path.dirname(physical))
@@ -198,7 +172,7 @@ class MaterialLibraryTest(unittest.TestCase):
             self.assertEqual(len({json.dumps(material) for material in materials}), len(materials), base.name)
             for material in materials:
                 shader = material["CustomShader"].removeprefix("engine://")
-                self.assertTrue(os.path.isfile(os.path.join(ROOT, "content", shader)), shader)
+                self.assertTrue(os.path.isfile(os.path.join(ROOT, "engine", "content", shader)), shader)
                 self.assertEqual(material.get("AlbedoTexture"), materials[0].get("AlbedoTexture"))
 
     def test_a_game_gets_only_what_it_picks(self):

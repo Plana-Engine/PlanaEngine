@@ -1,34 +1,21 @@
 module PbrLit;
 
 import PbrCommon;
+import SceneBindings;
 import MeshPlacement;
 import SeaShore;
 import SurfaceMaterial;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuMeshCopy> MeshCopyBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuDeformedVertex> DeformedVertexBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuDecal> DecalBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuReflectionProbe> ReflectionProbeBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<float> ExposureBuffers[];
 #include "FogVolume.slang"
-[[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
-[[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
-[[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 
 [[vk::push_constant]] ConstantBuffer<PbrPushConstants> Push;
 
 // The debug views have pipelines of their own, because the values they show would take registers in every lit pixel.
-[vk::constant_id(0)]
-const bool HasDebugViews = false;
+#ifdef DEBUG_VIEWS
+static const bool HasDebugViews = true;
+#else
+static const bool HasDebugViews = false;
+#endif
 
 VisualizationMode ActiveVisualizationMode(GpuSceneGlobals Globals) {
     return HasDebugViews ? Globals.ViewMode : VisualizationMode::Lit;
@@ -39,12 +26,13 @@ VisualizationMode ActiveVisualizationMode(GpuSceneGlobals Globals) {
 #include "WeatherSurface.slang"
 #include "ReflectionProbes.slang"
 #include "ProbeGi.slang"
+#include "ClothFolds.slang"
 #include "ToonShading.slang"
 
 struct PbrVertexInput {
     [[vk::location(0)]] float3 Position : POSITION;
-    [[vk::location(1)]] float3 Normal : NORMAL0;
-    [[vk::location(2)]] float4 Tangent : TANGENT0;
+    [[vk::location(1)]] uint Normal : NORMAL0;
+    [[vk::location(2)]] uint Tangent : TANGENT0;
     [[vk::location(3)]] float2 Uv0 : TEXCOORD0;
 };
 
@@ -77,24 +65,26 @@ PbrVertexOutput EvaluatePbrVertex(
     PbrVertexInput Input, uint VertexId, uint InstanceIndex, uint CopyIndex, bool OutlinePass
 ) {
     GpuSceneGlobals Globals =
-        SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+        Scene.Globals[0];
 
     GpuInstanceData Instance =
-        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstanceIndex];
+        Scene.Instances[InstanceIndex];
     MeshRoot Root = RootOf(Instance);
     if (Instance.FirstCopy != 0xFFFFFFFFu) {
-        Root = PlaceCopy(Instance, MeshCopyBuffers[NonUniformResourceIndex(Globals.MeshCopyBufferBindless)]
+        Root = PlaceCopy(Instance, Scene.MeshCopies
                                                   [Instance.FirstCopy + CopyIndex]);
     }
     GpuMaterialData Material =
-        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
+        Scene.Materials[Instance.MaterialIndex];
 
     float3 PreviousLocalPosition = Input.Position;
-    float3 OutlineLocalN = Input.Normal;
+    const float3 LocalN = DecodeOctahedralNormal(Input.Normal);
+    const float4 LocalTangent = DecodeOctahedralTangent(Input.Tangent);
+    float3 OutlineLocalN = LocalN;
     const bool IsDeformed = (Instance.Flags & InstanceFlagDeformed) != 0u;
     if (IsDeformed) {
         const GpuDeformedVertex Deformed =
-            DeformedVertexBuffers[NonUniformResourceIndex(Globals.DeformedVertexBufferBindless)]
+            Scene.DeformedVertices
                                  [Instance.DeformedVertexBase + VertexId];
         PreviousLocalPosition = Deformed.PreviousPosition;
         OutlineLocalN = DecodeOctahedralNormal(Deformed.OutlineNormal);
@@ -105,11 +95,11 @@ PbrVertexOutput EvaluatePbrVertex(
         mul(Instance.PreviousCameraRelativeModel, float4(PreviousLocalPosition, 1.0));
 
     const DirectionTransform ModelDirections = DirectionTransform(Instance.CameraRelativeModel);
-    float3 RawN = ModelDirections.TransformNormal(Input.Normal);
+    float3 RawN = ModelDirections.TransformNormal(LocalN);
     float3 N = (dot(RawN, RawN) > 1e-12) ? normalize(RawN) : float3(0.0, 1.0, 0.0);
-    float3 RawT = ModelDirections.TransformDirection(Input.Tangent.xyz);
+    float3 RawT = ModelDirections.TransformDirection(LocalTangent.xyz);
     float3 T = (dot(RawT, RawT) > 1e-12) ? normalize(RawT) : float3(1.0, 0.0, 0.0);
-    float HandednessSign = Input.Tangent.w * ModelDirections.MirrorSign;
+    float HandednessSign = LocalTangent.w * ModelDirections.MirrorSign;
 
     if (MovesInWind(Material)) {
         CameraRelativePosition.xyz = BendInWind(
@@ -123,10 +113,10 @@ PbrVertexOutput EvaluatePbrVertex(
     float4 VColor = float4(1.0, 1.0, 1.0, 1.0);
     float2 Uv1 = 0.0;
     bool HasUv1 = false;
-    if ((Instance.Flags & InstanceFlagHasExtra) != 0u && Globals.ExtraVertexBufferBindless != 0xFFFFFFFFu) {
+    if ((Instance.Flags & InstanceFlagHasExtra) != 0u) {
         uint LocalVertexIndex = VertexId;
         GpuExtraVertex Extra =
-            ExtraVertexBuffers[NonUniformResourceIndex(Globals.ExtraVertexBufferBindless)]
+            Scene.ExtraVertices
                               [Instance.ExtraVertexBase + LocalVertexIndex];
         if ((Instance.Flags & InstanceFlagColor0) != 0u) {
             VColor = UnpackRgba8Unorm(Extra.Color0Rgba8);
@@ -136,7 +126,7 @@ PbrVertexOutput EvaluatePbrVertex(
             HasUv1 = true;
         }
         if (!IsDeformed && (Instance.Flags & InstanceFlagOutlineNormal) != 0u) {
-            OutlineLocalN = DecodeOctahedralNormal(Extra.OutlineNormalOctahedral);
+            OutlineLocalN = DecodeOctahedralNormal(Extra.OutlineNormal);
         }
     }
 
@@ -272,8 +262,8 @@ PbrVertexOutput OutlineVertexMain(PbrVertexInput Input,
 
 GiLight LoadGiLookup(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
     float4 Stored = float4(0.0, 0.0, 0.0, 0.0);
-    if (Globals.GiLookupBindless != 0xFFFFFFFFu) {
-        Stored = BindlessTextures[NonUniformResourceIndex(Globals.GiLookupBindless)].Load(
+    if (Globals.HasGiLookup != 0u) {
+        Stored = Lighting.GiLookup.Load(
             int3(int2(FragmentCoordinate), 0));
     }
     GiLight Light;
@@ -285,22 +275,22 @@ GiLight LoadGiLookup(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
 
 // Without rays every rect light takes its shadow from its shadow map.
 Optional<TracedRectLightShadow> LoadRectLightShadow(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
-    if (Globals.RectLightDiffuseBindless == 0xFFFFFFFFu) {
+    if (Globals.HasRectLightDiffuse == 0u) {
         return none;
     }
     const int3 At = int3(int2(FragmentCoordinate), 0);
     TracedRectLightShadow Shadow;
-    Shadow.Diffuse = BindlessTextures[NonUniformResourceIndex(Globals.RectLightDiffuseBindless)].Load(At).rgb;
-    Shadow.Specular = BindlessTextures[NonUniformResourceIndex(Globals.RectLightSpecularBindless)].Load(At).rgb;
+    Shadow.Diffuse = Lighting.RectLightDiffuse.Load(At).rgb;
+    Shadow.Specular = Lighting.RectLightSpecular.Load(At).rgb;
     return Shadow;
 }
 
 float2 SampleScreenOcclusion(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
-    if (Globals.ScreenOcclusionBindless == 0xFFFFFFFFu || (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u) {
+    if (Globals.HasScreenOcclusion == 0u || (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u) {
         return float2(1.0, 1.0);
     }
-    return BindlessTextures[NonUniformResourceIndex(Globals.ScreenOcclusionBindless)]
-        .SampleLevel(FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, 0.0)
+    return Lighting.ScreenOcclusion
+        .SampleLevel(Lighting.NearestClamp, FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, 0.0)
         .rg;
 }
 
@@ -309,23 +299,25 @@ static const float SameReflectorDepthShare = 0.002;
 // A pixel has one reflection, traced from the front pane of glass or, where there is none, from the opaque surface.
 float4 SampleScreenReflection(GpuSceneGlobals Globals, float4 FragmentPosition) {
     const bool Transparent = (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u;
-    const bool HasGlass = Globals.ReflectionDepthBindless != 0xFFFFFFFFu;
-    if (Globals.ScreenReflectionBindless == 0xFFFFFFFFu || (Transparent && !HasGlass)) {
+    const bool HasGlass = Globals.HasReflectionDepth != 0u;
+    if (Globals.HasScreenReflection == 0u || (Transparent && !HasGlass)) {
         return float4(0.0, 0.0, 0.0, 0.0);
     }
     const float2 FragmentCoordinate = FragmentPosition.xy;
     if (HasGlass) {
         const float Traced = LinearizeSceneDepth(
-            Globals, BindlessTextures[NonUniformResourceIndex(Globals.ReflectionDepthBindless)]
-                         .SampleLevel(FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, 0.0)
+            Globals, Lighting.ReflectionDepth
+                         .SampleLevel(Lighting.NearestClamp, FragmentCoordinate * Globals.ViewportSizeAndInverse.zw,
+                             0.0)
                          .r);
         const float Own = LinearizeSceneDepth(Globals, FragmentPosition.z);
         if (abs(Traced - Own) > Own * SameReflectorDepthShare) {
             return float4(0.0, 0.0, 0.0, 0.0);
         }
     }
-    float4 Reflection = BindlessTextures[NonUniformResourceIndex(Globals.ScreenReflectionBindless)]
-                            .SampleLevel(FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, 0.0);
+    float4 Reflection = Lighting.ScreenReflection
+                            .SampleLevel(Lighting.LinearClamp, FragmentCoordinate * Globals.ViewportSizeAndInverse.zw,
+                                0.0);
     return float4(max(Reflection.rgb, float3(0.0, 0.0, 0.0)), saturate(Reflection.a));
 }
 
@@ -362,7 +354,7 @@ float ComputeSpecularOcclusion(float NdotV, float Ao, float Roughness) {
 
 float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 CameraRelativePosition,
                              float3 GeomNormal, float3 LightDirection, uint ReceiverCharacter) {
-    if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || CascadeIndex >= Globals.CascadeCount) {
+    if (Globals.HasShadowArray == 0u || CascadeIndex >= Globals.CascadeCount) {
         return 1.0;
     }
 
@@ -391,14 +383,14 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 
     float SlopeBiasMeters = TexelMeters * (0.5 + 2.0 * TangentAngle);
     float RefDepth = saturate(ShadowNdc.z - SlopeBiasMeters * DepthPerMeter);
 
-    return SampleShadowSmooth(Globals.ShadowArrayBindless, Globals.CascadeCasterMapBindless[CascadeIndex], ShadowUv,
-                              Globals.SunShadowTexel, Globals.SunShadowFilterScale, float2(0.0, 0.0),
+    const ShadowMaps Maps = {Lighting.ShadowArray, Lighting.CascadeCasterMaps, Globals.HasCascadeCasterMaps != 0u};
+    return SampleShadowSmooth(Maps, ShadowUv, Globals.SunShadowTexel, Globals.SunShadowFilterScale, float2(0.0, 0.0),
                               float2(1.0, 1.0), float(CascadeIndex), RefDepth, ReceiverCharacter);
 }
 
 float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 GeomNormal,
                                 float3 LightDirection, uint ReceiverCharacter = NoCharacter) {
-    if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || Globals.CascadeCount == 0u) {
+    if (Globals.HasShadowArray == 0u || Globals.CascadeCount == 0u) {
         return 1.0;
     }
 
@@ -435,10 +427,10 @@ float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePo
 // Traced where the frame has rays and this surface is the one in the depth image, otherwise from the shadow maps.
 float EvaluateSunVisibility(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 CameraRelativePosition,
                             float3 GeomNormal, float3 LightDirection) {
-    if (Globals.SunVisibilityBindless == 0xFFFFFFFFu || (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u) {
+    if (Globals.HasSunVisibility == 0u || (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u) {
         return EvaluateDirectionalShadow(Globals, CameraRelativePosition, GeomNormal, LightDirection);
     }
-    const float Traced = BindlessTextures[NonUniformResourceIndex(Globals.SunVisibilityBindless)]
+    const float Traced = Lighting.SunVisibility
                              .Load(int3(int2(FragmentCoordinate), 0))
                              .r;
     if (Globals.RaysMissCasters == 0u || Traced <= 0.0) {
@@ -492,11 +484,11 @@ float3 DecodeNormalMap(float4 Texel) {
 
 float3 SampleShadingNormal(GpuMaterialData Material, SurfaceFrame Frame, float2 Uv, float MipBias) {
     float3 NormalMapSample =
-        DecodeNormalMap(BindlessTextures[NonUniformResourceIndex(Material.NormalBindlessIndex)]
+        DecodeNormalMap(TableTexture(Material.NormalBindlessIndex)
             .SampleBias(Uv, MipBias));
     NormalMapSample.xy *= Material.EmissiveNitsAndNormalScale.w;
     if (Material.DetailNormalBindlessIndex != 0xFFFFFFFFu) {
-        float3 Detail = DecodeNormalMap(BindlessTextures[NonUniformResourceIndex(Material.DetailNormalBindlessIndex)]
+        float3 Detail = DecodeNormalMap(TableTexture(Material.DetailNormalBindlessIndex)
                                             .SampleBias(Uv * Material.DetailUvScale, MipBias));
         Detail.xy *= Material.DetailNormalScale;
         float3 Base = normalize(NormalMapSample) + float3(0.0, 0.0, 1.0);
@@ -507,7 +499,7 @@ float3 SampleShadingNormal(GpuMaterialData Material, SurfaceFrame Frame, float2 
 }
 
 float SampleRoughness(GpuMaterialData Material, float2 Uv, float MipBias) {
-    float OrmRoughness = BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].SampleBias(Uv, MipBias).g;
+    float OrmRoughness = TableTexture(Material.OrmBindlessIndex).SampleBias(Uv, MipBias).g;
     return clamp(OrmRoughness * Material.GetRoughnessFactor(), 0.045, 1.0);
 }
 
@@ -608,7 +600,7 @@ float2 TraceRelief(PbrVertexOutput Input, GpuMaterialData Material, float3 GeomN
     const float2 DeepestOffset =
         ((Yy * AlongX - Xy * AlongY) * UvDx + (Xx * AlongY - Xy * AlongX) * UvDy) / max(Xx * Yy - Xy * Xy, 1e-20);
 
-    Sampler2D AlbedoAndHeight = BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)];
+    TableTexture AlbedoAndHeight = TableTexture(Material.AlbedoBindlessIndex);
     float2 SizeTexels;
     AlbedoAndHeight.GetDimensions(SizeTexels.x, SizeTexels.y);
     const float2 TexelsDx = UvDx * SizeTexels;
@@ -670,10 +662,10 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     Surface.Footprint = MeasurePixelFootprint(GeomNDx, GeomNDy, Surface.V);
 
     float3 OrmSample =
-        BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)]
+        TableTexture(Material.OrmBindlessIndex)
             .SampleBias(Input.Uv0, Globals.MaterialMipBias).rgb;
     float3 EmissiveNits =
-        BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)]
+        TableTexture(Material.EmissiveBindlessIndex)
             .SampleBias(Input.Uv0, Globals.MaterialMipBias).rgb *
         Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale;
     if ((Instance.Flags & InstanceFlagLightSource) != 0u) {
@@ -681,18 +673,17 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     }
 
     SurfaceEvaluationInput EvaluationInput;
-    EvaluationInput.Ripples.HeightBindless = Globals.WaterRippleBindless;
+    EvaluationInput.Ripples.Exist = Globals.HasWaterRipple != 0u;
     EvaluationInput.Ripples.Corner = Globals.WaterRippleCorner;
-    EvaluationInput.Sea.PatchBindless =
-        uint3(Globals.SeaWavesBindless[0], Globals.SeaWavesBindless[1], Globals.SeaWavesBindless[2]);
+    EvaluationInput.Sea.HasWaves = Globals.HasSeaWaves != 0u;
     EvaluationInput.Sea.PatchSizesM = Globals.SeaPatchSizesM;
     EvaluationInput.Sea.LevelY = Globals.SeaLevelY;
     EvaluationInput.Sea.AxisX = Globals.SeaAxisX;
     EvaluationInput.Sea.Origin = Globals.SeaOrigin;
     EvaluationInput.Sea.Shore.Data = Globals.SeaShore;
     const bool SeesSceneBehind = (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u;
-    EvaluationInput.Behind.ColorBindless = SeesSceneBehind ? Globals.SceneBehindColorBindless : 0xFFFFFFFFu;
-    EvaluationInput.Behind.DepthBindless = SeesSceneBehind ? Globals.PrepassDepthBindless : 0xFFFFFFFFu;
+    EvaluationInput.Behind.IsSeen =
+        SeesSceneBehind && Globals.HasSceneBehindColor != 0u && Globals.HasPrepassDepth != 0u;
     EvaluationInput.Behind.CameraExposure = Globals.CameraExposure;
     EvaluationInput.Behind.ViewProj = Globals.UnjitteredViewProj;
     EvaluationInput.Behind.InverseViewProj = Globals.InverseViewProj;
@@ -707,7 +698,7 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     EvaluationInput.VertexColor = Input.VertexColor;
     EvaluationInput.ShaderParams = Instance.ShaderParams;
     EvaluationInput.BaseColor =
-        BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
+        TableTexture(Material.AlbedoBindlessIndex)
             .SampleBias(Surface.AlbedoUv, Globals.MaterialMipBias) *
         Material.BaseColorFactor * Input.VertexColor;
     EvaluationInput.EmissiveNits = EmissiveNits;
@@ -717,7 +708,6 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     EvaluationInput.DielectricF0 = Material.DielectricSpecular.rgb;
     EvaluationInput.TimeSec = Globals.PatternOriginAndTime.w;
     EvaluationInput.Material = Material;
-    EvaluationInput.MaterialBufferBindless = Globals.MaterialBufferBindless;
 
     SurfaceEvaluationOutput EvaluationOutput = SurfaceShader.EvaluateSurface(EvaluationInput);
     Surface.BaseColor = EvaluationOutput.BaseColor;
@@ -729,7 +719,7 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     TransparentReactive = saturate(EvaluationOutput.Reactive);
     Surface.DielectricF0 = saturate(EvaluationOutput.DielectricF0);
 
-    if (IsCutOut(Material, BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)], Surface.AlbedoUv,
+    if (IsCutOut(Material, TableTexture(Material.AlbedoBindlessIndex), Surface.AlbedoUv,
                  Surface.BaseColor.a)) {
         discard;
     }
@@ -849,11 +839,11 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
     TSurface SurfaceShader
 ) {
     GpuSceneGlobals Globals =
-        SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+        Scene.Globals[0];
     GpuInstanceData Instance =
-        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
+        Scene.Instances[Input.InstanceIndex];
     GpuMaterialData Material =
-        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
+        Scene.Materials[Instance.MaterialIndex];
 
     float3 PositionDx = ddx(Input.CameraRelativePosition);
     float3 PositionDy = ddy(Input.CameraRelativePosition);
@@ -891,6 +881,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
     }
 
     uint ShadingModel = ResolveShadingModel(Instance, Material);
+    const ClothFolds Folds = SampleClothFolds(Instance, Input.Uv0, Input.WorldTangent.w, T, B, N);
 
     float3 L = normalize(Globals.DirectionToSunAndIntensity.xyz);
     float SunIntensity = Globals.DirectionToSunAndIntensity.w;
@@ -907,7 +898,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         ToonSurface Surface;
         Surface.BaseColor = BaseColor.rgb;
         Surface.ShadeTextureColor =
-            BindlessTextures[NonUniformResourceIndex(Material.CustomBindlessIndex)]
+            TableTexture(Material.CustomBindlessIndex)
                 .SampleBias(AlbedoUv, Globals.MaterialMipBias).rgb;
         float3 ShadeRatio = saturate(Surface.ShadeTextureColor / max(SurfaceBaseColor, float3(1e-3, 1e-3, 1e-3)));
         Surface.ShadeTextureColor = lerp(Surface.ShadeTextureColor, Decals.Color * ShadeRatio, Decals.Coverage) *
@@ -916,6 +907,9 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
             Surface.ShadeTextureColor = BaseColor.rgb;
         }
         Surface.Emissive = Emissive;
+        Surface.FoldSlope = Folds.N - N;
+        Surface.FoldDepth = Folds.Depth;
+        // The other parts of the look keep the plain cloth, as a rim along every fold would look like glass.
         Surface.N = N;
         Surface.GeomN = GeomN;
         Surface.T = T;
@@ -944,14 +938,16 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
                                                 BaseColor.rgb, Key.LightIndex, ToonLightMax(Globals));
         }
     } else {
+        N = Folds.N;
         float NdotV = Evaluated.Footprint.AverageNdotV(dot(N, V));
         float3 F0 = lerp(lerp(Evaluated.DielectricF0, BaseColor.rgb, Metallic), WaterSpecular, WaterCoverage);
         float F90 = lerp(lerp(Material.DielectricSpecular.a, 1.0, Metallic), 1.0, WaterCoverage);
 
         float2 EnvironmentBrdf = float2(1.0 - Roughness, 0.02);
-        if (Globals.BrdfLutBindless != 0xFFFFFFFFu) {
-            EnvironmentBrdf = BindlessTextures[NonUniformResourceIndex(Globals.BrdfLutBindless)]
-                          .SampleLevel(float2(NdotV, Evaluated.Footprint.WidenRoughness(Roughness)), 0.0)
+        if (Globals.HasBrdfLut != 0u) {
+            EnvironmentBrdf = Lighting.BrdfLut
+                          .SampleLevel(Lighting.LinearClamp,
+                              float2(NdotV, Evaluated.Footprint.WidenRoughness(Roughness)), 0.0)
                           .rg;
         }
 
@@ -1140,15 +1136,15 @@ public PbrTransparentOutput EvaluatePbrTransparentWithSurface<TSurface : ISurfac
     }
     if ((Push.PassFlags & PassFlagSeeThrough) != 0u) {
         GpuSceneGlobals SeeThroughGlobals =
-            SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+            Scene.Globals[0];
         GpuInstanceData Instance =
-            InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
+            Scene.Instances[Input.InstanceIndex];
         float SeeThroughFade = EvaluateToonSeeThroughFade(SeeThroughGlobals, Instance, Input.Position.xy,
                                                           Input.CameraRelativePosition);
         Alpha *= Push.PassAlphaScale * SeeThroughFade;
     }
     float3 Color = Output.HdrColor.rgb;
-    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    GpuSceneGlobals Globals = Scene.Globals[0];
     if ((Push.PassFlags & PassFlagApplyFog) != 0u) {
         float ViewDepth = -mul(Globals.CameraRelativeView, float4(Input.CameraRelativePosition, 1.0)).z;
         const float4 Volume = FogAndAirInFrontOf(Globals, Input.Position.xy, ViewDepth);
@@ -1182,19 +1178,19 @@ PbrTransparentOutput FragmentMainTransparent(PbrVertexOutput Input, bool IsFront
 [shader("fragment")]
 void FragmentMainDepthOnly(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
     GpuSceneGlobals Globals =
-        SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+        Scene.Globals[0];
     GpuInstanceData Instance =
-        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
+        Scene.Instances[Input.InstanceIndex];
     GpuMaterialData Material =
-        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
+        Scene.Materials[Instance.MaterialIndex];
     if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u) {
         const float2 AlbedoUv =
             ComputeAlbedoUv(Input, Globals, Material, Instance, ComputeSurfaceFrame(Input, Material, IsFrontFace));
         float Alpha =
-            BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
+            TableTexture(Material.AlbedoBindlessIndex)
                 .SampleBias(AlbedoUv, Globals.MaterialMipBias).a *
             Material.BaseColorFactor.a * Input.VertexColor.a;
-        if (IsCutOut(Material, BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)], AlbedoUv,
+        if (IsCutOut(Material, TableTexture(Material.AlbedoBindlessIndex), AlbedoUv,
                      Alpha)) {
             discard;
         }
@@ -1208,11 +1204,11 @@ public void CutHolesWithSurface<TSurface : ISurfaceMaterial>(
     TSurface SurfaceShader
 ) {
     GpuSceneGlobals Globals =
-        SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+        Scene.Globals[0];
     GpuInstanceData Instance =
-        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
+        Scene.Instances[Input.InstanceIndex];
     GpuMaterialData Material =
-        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
+        Scene.Materials[Instance.MaterialIndex];
     EvaluateMaterialSurface<TSurface>(Input, IsFrontFace, Globals, Instance, Material, SurfaceShader);
 }
 
@@ -1223,9 +1219,9 @@ PrepassSurface EvaluatePrepassSurface<TSurface : ISurfaceMaterial>(
     TSurface SurfaceShader
 ) {
     GpuSceneGlobals Globals =
-        SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+        Scene.Globals[0];
     GpuMaterialData Material =
-        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
+        Scene.Materials[Instance.MaterialIndex];
     float3 PositionDx = ddx(Input.CameraRelativePosition);
     float3 PositionDy = ddy(Input.CameraRelativePosition);
     MaterialSurface Surface =
@@ -1247,7 +1243,7 @@ public float4 EvaluateOpaqueNormalRoughnessWithSurface<TSurface : ISurfaceMateri
     TSurface SurfaceShader
 ) {
     GpuInstanceData Instance =
-        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
+        Scene.Instances[Input.InstanceIndex];
     PrepassSurface Surface = EvaluatePrepassSurface<TSurface>(Input, IsFrontFace, Instance, SurfaceShader);
     Surface.IsLightSource = (Instance.Flags & InstanceFlagLightSource) != 0u;
     return Surface.Pack();
@@ -1259,7 +1255,7 @@ public float4 EvaluateGlassNormalRoughnessWithSurface<TSurface : ISurfaceMateria
     TSurface SurfaceShader
 ) {
     GpuInstanceData Instance =
-        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
+        Scene.Instances[Input.InstanceIndex];
     PrepassSurface Surface = EvaluatePrepassSurface<TSurface>(Input, IsFrontFace, Instance, SurfaceShader);
     Surface.IsGlass = true;
     return Surface.Pack();
@@ -1280,23 +1276,23 @@ float4 FragmentMainGlassNormalRoughness(PbrVertexOutput Input, bool IsFrontFace 
 [shader("fragment")]
 PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
     GpuSceneGlobals Globals =
-        SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+        Scene.Globals[0];
     GpuInstanceData Instance =
-        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
+        Scene.Instances[Input.InstanceIndex];
     GpuMaterialData Material =
-        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
+        Scene.Materials[Instance.MaterialIndex];
 
     float4 AlbedoSample =
-        BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
+        TableTexture(Material.AlbedoBindlessIndex)
             .SampleBias(Input.Uv0, Globals.MaterialMipBias);
     float4 BaseColor = AlbedoSample * Material.BaseColorFactor * float4(Input.VertexColor.rgb, 1.0);
-    if (IsCutOut(Material, BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)], Input.Uv0,
+    if (IsCutOut(Material, TableTexture(Material.AlbedoBindlessIndex), Input.Uv0,
                  BaseColor.a)) {
         discard;
     }
     if (Material.ToonControlBindlessIndex != 0xFFFFFFFFu) {
         float OutlineMask =
-            BindlessTextures[NonUniformResourceIndex(Material.ToonControlBindlessIndex)]
+            TableTexture(Material.ToonControlBindlessIndex)
                 .SampleBias(Input.Uv0, Globals.MaterialMipBias).a;
         if (OutlineMask < 0.02) {
             discard;
@@ -1304,7 +1300,7 @@ PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
     }
 
     float3 Emissive =
-        BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)]
+        TableTexture(Material.EmissiveBindlessIndex)
             .SampleBias(Input.Uv0, Globals.MaterialMipBias).rgb *
         Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale * Globals.CameraExposure;
     float3 RichBase = lerp(BaseColor.rgb, BaseColor.rgb * BaseColor.rgb, 0.40);

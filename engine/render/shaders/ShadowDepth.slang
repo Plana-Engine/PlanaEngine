@@ -1,19 +1,13 @@
 import PbrCommon;
+import SceneBindings;
 import MeshPlacement;
-
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuMeshCopy> MeshCopyBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[];
 
 [[vk::push_constant]] ConstantBuffer<ShadowPushConstants> Push;
 
 struct ShadowVertexInput {
     [[vk::location(0)]] float3 Position : POSITION;
     [[vk::location(1)]] float2 Uv0 : TEXCOORD0;
-    [[vk::location(2)]] float3 Normal : NORMAL;
+    [[vk::location(2)]] uint Normal : NORMAL;
 };
 
 struct ShadowVertexOutput {
@@ -38,11 +32,11 @@ struct PlacedInstance {
 
 PlacedInstance LoadInstance(uint InstanceIndex, uint CopyIndex) {
     PlacedInstance Placed;
-    Placed.Instance = InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstanceIndex];
+    Placed.Instance = Scene.Instances[InstanceIndex];
     Placed.Root = RootOf(Placed.Instance);
     if (Placed.Instance.FirstCopy != 0xFFFFFFFFu) {
-        GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
-        const GpuMeshCopy Copy = MeshCopyBuffers[NonUniformResourceIndex(Globals.MeshCopyBufferBindless)]
+        GpuSceneGlobals Globals = Scene.Globals[0];
+        const GpuMeshCopy Copy = Scene.MeshCopies
                                                 [Placed.Instance.FirstCopy + CopyIndex];
         Placed.Root = PlaceCopy(Placed.Instance, Copy);
     }
@@ -50,25 +44,26 @@ PlacedInstance LoadInstance(uint InstanceIndex, uint CopyIndex) {
 }
 
 GpuMaterialData LoadMaterial(GpuSceneGlobals Globals, uint MaterialIndex) {
-    return MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][MaterialIndex];
+    return Scene.Materials[MaterialIndex];
 }
 
 ShadowVertexOutput TransformShadowVertex(ShadowVertexInput Input, uint VertexId, PlacedInstance Placed) {
     const GpuInstanceData Instance = Placed.Instance;
-    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    GpuSceneGlobals Globals = Scene.Globals[0];
     float3 WorldRelativePosition = mul(Instance.CameraRelativeModel, float4(Input.Position, 1.0)).xyz;
     const GpuMaterialData Material = LoadMaterial(Globals, Instance.MaterialIndex);
     if (MovesInWind(Material)) {
-        const float3 Normal = DirectionTransform(Instance.CameraRelativeModel).TransformNormal(Input.Normal);
+        const float3 Normal = DirectionTransform(Instance.CameraRelativeModel).TransformNormal(
+            DecodeOctahedralNormal(Input.Normal));
         WorldRelativePosition = BendInWind(
             WorldRelativePosition, Placed.Root.Position, Normal / max(length(Normal), 1e-6), Material,
             HoldPlantInWind(Globals, CurrentWind(Globals), Placed.Root.Position));
     }
     float VertexAlpha = 1.0;
     const uint ExtraColorFlags = InstanceFlagHasExtra | InstanceFlagColor0;
-    if ((Instance.Flags & ExtraColorFlags) == ExtraColorFlags && Globals.ExtraVertexBufferBindless != 0xFFFFFFFFu) {
+    if ((Instance.Flags & ExtraColorFlags) == ExtraColorFlags) {
         GpuExtraVertex Extra =
-            ExtraVertexBuffers[NonUniformResourceIndex(Globals.ExtraVertexBufferBindless)]
+            Scene.ExtraVertices
                               [Instance.ExtraVertexBase + VertexId];
         VertexAlpha = UnpackRgba8Unorm(Extra.Color0Rgba8).a;
     }
@@ -106,14 +101,14 @@ ShadowWithCasterVertexOutput VertexMainWithCaster(ShadowVertexInput Input,
 }
 
 void DiscardMaskedTexel(float2 Uv, uint MaterialIndex, float AlphaTint) {
-    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    GpuSceneGlobals Globals = Scene.Globals[0];
     GpuMaterialData Material = LoadMaterial(Globals, MaterialIndex);
     if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u) {
         float Alpha = Material.BaseColorFactor.a * AlphaTint *
-                      BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
+                      TableTexture(Material.AlbedoBindlessIndex)
                           .Sample(Uv)
                           .a;
-        if (IsCutOut(Material, BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)], Uv, Alpha)) {
+        if (IsCutOut(Material, TableTexture(Material.AlbedoBindlessIndex), Uv, Alpha)) {
             discard;
         }
     }
@@ -129,4 +124,11 @@ void FragmentMain(ShadowVertexOutput Input) {
 float FragmentMainWithCaster(ShadowWithCasterVertexOutput Input) : SV_Target0 {
     DiscardMaskedTexel(Input.Uv, Input.MaterialIndex, Input.AlphaTint);
     return Input.CharacterId / 255.0;
+}
+
+// White where the object is (SelectionOutline.slang).
+[shader("fragment")]
+float FragmentMainMask(ShadowVertexOutput Input) : SV_Target0 {
+    DiscardMaskedTexel(Input.Uv, Input.MaterialIndex, Input.AlphaTint);
+    return 1.0;
 }

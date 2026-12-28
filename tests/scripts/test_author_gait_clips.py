@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/content/author_gait_clips.py and scripts/content/author_jump_clips.py (CTest
-`plana_author_gait_clips_test`).
+"""Test for scripts/content/author_gait_clips.py and scripts/content/author_jump_clips.py.
 
 Every gait must close its loop, keep the planted foot moving back at exactly the clip's speed (no sliding), keep both
 feet above the ground and bend every knee forward. Jumps must land with a foot at the ground and bend the knees
@@ -18,7 +17,7 @@ import author_gait_clips as gaits  # noqa: E402
 import author_jump_clips as jumps  # noqa: E402
 from retarget_humanoid_clips import Mannequin, leg_segments, v_add  # noqa: E402
 
-MANNEQUIN_GLB = REPO_ROOT / "content" / "models" / "mpfb2_human" / "mpfb2_human.glb"
+MANNEQUIN_GLB = REPO_ROOT / "engine/content" / "models" / "mpfb2_human" / "mpfb2_human.glb"
 
 
 class GaitClips(unittest.TestCase):

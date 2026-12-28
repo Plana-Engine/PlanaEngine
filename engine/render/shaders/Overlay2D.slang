@@ -2,7 +2,14 @@ import PbrCommon;
 
 static const float SdfFieldPerTexel = 1.0 / 16.0;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+struct OverlayBindings {
+    SamplerState LinearClamp;
+    // White for a shape without one. Of a video its brightness.
+    Texture2D Picture;
+    Texture2D ChromaBlue;
+    Texture2D ChromaRed;
+};
+[[vk::binding(0, 3)]] ParameterBlock<OverlayBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<OverlayPushConstants> Push;
 
@@ -22,7 +29,8 @@ struct OverlayVertexOutput {
 [shader("vertex")]
 OverlayVertexOutput VertexMain(OverlayVertexInput Input) {
     OverlayVertexOutput Out;
-    Out.Position = float4(Input.Position * Push.Scale + Push.Translate, 0.0, 1.0);
+    const float2 FromCorner = Input.Position * Push.ClipPerPixel;
+    Out.Position = float4(FromCorner.x - 1.0, 1.0 - FromCorner.y, 0.0, 1.0);
     Out.Uv = Input.Uv;
     Out.Color = Input.Color;
     Out.DisplayPosition = Input.Position;
@@ -77,7 +85,7 @@ float4 ShadeRect(OverlayVertexOutput Input, float4 TextureColor) {
 
 float4 ShadeSdfText(OverlayVertexOutput Input, float Field) {
     float2 AtlasSize;
-    BindlessTextures[NonUniformResourceIndex(Push.BindlessTextureIndex)].GetDimensions(AtlasSize.x, AtlasSize.y);
+    Pass.Picture.GetDimensions(AtlasSize.x, AtlasSize.y);
     // Not fwidth(Field): the field is flat along the middle of a thin stroke, which would break the stroke there.
     const float TexelsPerPixel = length(ddx(Input.Uv) * AtlasSize);
     const float FieldPerPixel = max(TexelsPerPixel * SdfFieldPerTexel, 1e-4);
@@ -98,23 +106,18 @@ float4 VideoColor(float Luma, float ChromaBlue, float ChromaRed) {
 
 [shader("fragment")]
 float4 FragmentMain(OverlayVertexOutput Input) : SV_Target0 {
-    float4 TextureColor = float4(1.0, 1.0, 1.0, 1.0);
-    if (Push.BindlessTextureIndex != 0xFFFFFFFFu) {
-        TextureColor = BindlessTextures[NonUniformResourceIndex(Push.BindlessTextureIndex)]
-                       .SampleLevel(Input.Uv, 0.0);
+    const float4 PictureColor = Pass.Picture.SampleLevel(Pass.LinearClamp, Input.Uv, 0.0);
+    switch (Push.ShapeKind) {
+        case UiShapeKind::Rect:
+            return ShadeRect(Input, PictureColor);
+        case UiShapeKind::Video: {
+            const float ChromaBlue = Pass.ChromaBlue.SampleLevel(Pass.LinearClamp, Input.Uv, 0.0).r;
+            const float ChromaRed = Pass.ChromaRed.SampleLevel(Pass.LinearClamp, Input.Uv, 0.0).r;
+            return ShadeRect(Input, VideoColor(PictureColor.r, ChromaBlue, ChromaRed));
+        }
+        case UiShapeKind::SdfText:
+            return ShadeSdfText(Input, PictureColor.r);
+        default:
+            return Input.Color * PictureColor;
     }
-    if (Push.ShapeKind == ShapeKindRect) {
-        return ShadeRect(Input, TextureColor);
-    }
-    if (Push.ShapeKind == ShapeKindVideoRect) {
-        const float ChromaBlue = BindlessTextures[NonUniformResourceIndex(Push.ChromaBlueTextureIndex)]
-                                 .SampleLevel(Input.Uv, 0.0).r;
-        const float ChromaRed = BindlessTextures[NonUniformResourceIndex(Push.ChromaRedTextureIndex)]
-                                .SampleLevel(Input.Uv, 0.0).r;
-        return ShadeRect(Input, VideoColor(TextureColor.r, ChromaBlue, ChromaRed));
-    }
-    if (Push.ShapeKind == ShapeKindSdfText) {
-        return ShadeSdfText(Input, TextureColor.r);
-    }
-    return Input.Color * TextureColor;
 }

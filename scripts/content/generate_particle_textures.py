@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Generates the engine's particle textures into content/particles/textures/ (self-made, CC0-equivalent).
+"""Generates the engine's particle textures into engine/content/particles/textures/ (self-made, CC0-equivalent).
 
-The build cooks every PNG there to the texture key engine://particles/textures/<name>
-(tools/cooker/CMakeLists.txt), which a `.particle.json` names in its render module: `"texture": "engine://particles/textures/smoke_puff_4x4.png"`.
+The engine cooks every PNG there to the texture key engine://particles/textures/<name>, which a
+`.particle.json` names in its render module: `"Texture": "engine://particles/textures/smoke_puff_4x4.png"`.
 
 - smoke_puff_4x4.png: 16-frame flipbook (4 x 4) of a billowing puff that thins out, shaded lighter on top.
 - spark_streak.png: a glowing streak for velocity-stretched sparks, hot at the head (top) and fading to the tail.
@@ -32,7 +32,7 @@ from no_arguments import refuse_arguments  # noqa: E402
 from png_writer import write_png  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUTPUT_DIRECTORY = os.path.join(REPO_ROOT, "content", "particles", "textures")
+OUTPUT_DIRECTORY = os.path.join(REPO_ROOT, "engine", "content", "particles", "textures")
 
 
 def _lattice(seed, x, y):

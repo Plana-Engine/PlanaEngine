@@ -1,28 +1,8 @@
-// Every struct and constant the renderer shares with its shaders, written once: C++ includes this file and Slang
-// imports it as a module, so the two sides cannot disagree. Shader buffers use scalar layout, which places these member
-// types as C++ does.
+// Every struct and constant the renderer shares with its shaders, written once: the build makes Rust structs of this
+// file, so the two sides cannot disagree. Shader buffers use scalar layout, which places these member types as Rust
+// does.
 #include "RenderModes.slang"
 
-#ifdef __cplusplus
-#pragma once
-
-#include <array>
-
-#include "plana/core/Math.h"
-#include "plana/core/Types.h"
-
-namespace plana::render {
-
-using core::Mat4;
-using core::IVec2;
-using core::UVec2;
-using core::UVec4;
-using core::Vec2;
-using core::Vec3;
-using core::Vec4;
-template <typename ElementType, usize Count>
-using Array = std::array<ElementType, Count>;
-#else
 typealias u32 = uint;
 typealias i32 = int;
 typealias f32 = float;
@@ -33,7 +13,6 @@ typealias UVec4 = uint4;
 typealias Vec2 = float2;
 typealias Vec3 = float3;
 typealias Vec4 = float4;
-#endif
 
 static const u32 InvalidBindlessIndex = 0xFFFFFFFFu;
 
@@ -125,10 +104,8 @@ static const u32 SeaGridSpokes = 512u;
 
 // How the waves come ashore. Places are on the sea, along its x and z.
 struct GpuSeaShore {
-    u32 GroundBindless = InvalidBindlessIndex;
-    u32 LowerLevelBindless = InvalidBindlessIndex; // SeaShoreArrival of the baked levels around the sea's
-    u32 HigherLevelBindless = InvalidBindlessIndex;
-    f32 LevelBlend = 0.0f;
+    u32 HasMap = 0;
+    f32 LevelBlend = 0.0f; // between the two baked levels around the sea's
     f32 LevelM = 0.0f; // of the still water over the terrain of the beach
     Vec2 OriginM = {0.0f, 0.0f}; // of that terrain
     Vec2 AxisX = {1.0f, 0.0f};
@@ -193,6 +170,8 @@ static const u32 MaterialFlagDoubleSided = 2u;
 static const u32 MaterialFlagAlphaBlend = 4u;
 static const u32 MaterialFlagWorldGrid = 8u;
 
+static const u32 TableTextureCount = 4096u;
+
 static const u32 CheckerSquaresPerUv = 8u;
 
 static const u32 PassFlagSeeThrough = 1u;
@@ -234,12 +213,15 @@ static const u32 GiMaxProbes = 16384u;
 static const u32 GiMaxProbesPerAxis = 64u;
 static const u32 GiAtlasProbesPerRow = 128u;
 
-static const u32 ShapeKindRect = 1u;
-static const u32 ShapeKindSdfText = 2u;
-static const u32 ShapeKindVideoRect = 3u;
-
 static const u32 FogBeamMethodMask = 3u;
 static const u32 FogFlagXyJitter = 4u;
+
+enum class UiShapeKind : u32 {
+    Triangles,
+    Rect,
+    SdfText,
+    Video,
+};
 
 enum class DepthPyramidSource : u32 {
     SceneDepth,
@@ -256,12 +238,6 @@ enum class IblBakeMode : u32 {
     Irradiance,
     Prefilter,
     BrdfLut,
-};
-
-enum class BloomStep : u32 {
-    Prefilter,
-    Downsample,
-    Upsample,
 };
 
 struct GpuMaterialData {
@@ -354,6 +330,12 @@ struct GpuInstanceData {
     u32 FirstCopy = 0xFFFFFFFFu;
     // Where the mesh stands in each copy; the model matrix then holds the space of the copies.
     Mat4 CopyLocalModel = Mat4(1.0f);
+    u32 ClothFoldsBindlessIndex = 0xFFFFFFFFu;
+    // Where the texture above has each tile of the garment's texture.
+    u32 ClothFoldPlacesBindlessIndex = 0xFFFFFFFFu;
+    // Fades folds out that are too far away to be seen.
+    f32 ClothFoldStrength = 1.0f;
+    u32 Fabric = 0;
 };
 
 struct GpuClouds {
@@ -364,10 +346,8 @@ struct GpuClouds {
     Vec3 SunOnTowerFeet = {0.0f, 0.0f, 0.0f};
     u32 TowersBindless = InvalidBindlessIndex;
     Vec3 SunOnTowerTops = {0.0f, 0.0f, 0.0f};
-    u32 AirTableBindless = InvalidBindlessIndex;
     // Where the camera is in the pattern, from 0 to 1.
     Vec2 PatternOffset = {0.0f, 0.0f};
-    u32 NoiseBindless = InvalidBindlessIndex;
 };
 
 struct GpuSceneGlobals {
@@ -387,18 +367,18 @@ struct GpuSceneGlobals {
     Vec4 SkyHorizonColor = {0.58f, 0.74f, 0.94f, 1.0f};
     Vec4 SkyZenithColor = {0.10f, 0.27f, 0.68f, 1.0f};
     Vec4 GroundAlbedoColor = {0.14f, 0.13f, 0.12f, 1.0f};
-    u32 IrradianceCubeBindless = InvalidBindlessIndex;
-    u32 PrefilteredCubeBindless = InvalidBindlessIndex;
-    u32 SkyCubeBindless = InvalidBindlessIndex;
-    u32 BrdfLutBindless = InvalidBindlessIndex;
-    u32 ShadowArrayBindless = InvalidBindlessIndex;
+    u32 HasIrradianceCube = 0;
+    u32 HasPrefilteredCube = 0;
+    u32 HasSkyCube = 0;
+    u32 HasBrdfLut = 0;
+    u32 HasShadowArray = 0;
+    u32 HasCascadeCasterMaps = 0;
+    u32 HasLocalCasterMaps = 0;
     u32 CascadeCount = 4;
-    u32 ExtraVertexBufferBindless = InvalidBindlessIndex;
-    u32 MaterialBufferBindless = InvalidBindlessIndex;
     f32 ShadowNormalBias = 0.025f;
     f32 SunShadowTexel = 1.0f / 1024.0f;
     VisualizationMode ViewMode = VisualizationMode::Lit;
-    u32 ScreenOcclusionBindless = InvalidBindlessIndex;
+    u32 HasScreenOcclusion = 0;
 
     Mat4 CameraRelativeView = Mat4(1.0f);
     Vec4 ViewportSizeAndInverse = {1280.0f, 720.0f, 1.0f / 1280.0f, 1.0f / 720.0f};
@@ -415,15 +395,11 @@ struct GpuSceneGlobals {
     Vec4 ToonSpecularParams = {0.85f, 0.65f, 0.0f, 0.0f};
     Vec4 ToonOutlineParams = {1.6f, 0.004f, 14.0f, 38.0f};
     Vec4 ToonOutlineColorAndBias = {0.28f, 0.22f, 0.26f, 0.0006f};
-    u32 ToonRampAtlasBindless = InvalidBindlessIndex;
-    u32 ToonMatCapBindless = InvalidBindlessIndex;
-    u32 PrepassDepthBindless = InvalidBindlessIndex;
+    u32 HasToonRampAtlas = 0;
+    u32 HasPrepassDepth = 0;
     f32 ToonScreenAoStrength = 0.5f;
     f32 ToonShadeSkyColorBlend = 0.0f;
 
-    u32 LocalLightBufferBindless = InvalidBindlessIndex;
-    u32 ClusterGridBindless = InvalidBindlessIndex;
-    u32 ClusterLightIndexBindless = InvalidBindlessIndex;
     u32 LocalLightCount = 0;
     u32 ClusterTilesX = 1;
     u32 ClusterTilesY = 1;
@@ -431,8 +407,6 @@ struct GpuSceneGlobals {
     u32 ToonKeyLightIndex = InvalidBindlessIndex;
     Vec4 ClusterZParams = {0.0f, 0.0f, 0.0f, 0.0f};
 
-    u32 LocalShadowBufferBindless = InvalidBindlessIndex;
-    u32 LocalShadowAtlasBindless = InvalidBindlessIndex;
     u32 LocalShadowCount = 0;
     f32 LocalShadowAtlasTexel = 0.0f;
 
@@ -444,79 +418,50 @@ struct GpuSceneGlobals {
     Vec4 ToonSeeThroughParams = {0.18f, 0.658f, 0.293f, 0.80f};
     Vec4 ToonFabricParams = {0.35f, 0.25f, 0.0f, 0.0f};
 
-    u32 ReflectionProbeBufferBindless = InvalidBindlessIndex;
     u32 ReflectionProbeCount = 0;
-    u32 ScreenReflectionBindless = InvalidBindlessIndex;
-    u32 ToonHairDepthBindless = InvalidBindlessIndex;
-    u32 ToonFaceDepthBindless = InvalidBindlessIndex;
-    u32 ToonLidDepthBindless = InvalidBindlessIndex;
+    u32 HasScreenReflection = 0;
+    u32 HasToonHairDepth = 0;
+    u32 HasToonFaceDepth = 0;
+    u32 HasToonLidDepth = 0;
     Vec4 ShadingEyePosition = {0.0f, 0.0f, 0.0f, 0.0f};
 
-    u32 FogParamsBindless = InvalidBindlessIndex;
-    u32 FogIntegratedBindless = InvalidBindlessIndex;
+    u32 HasFogParams = 0;
     u32 CameraOrthographic = 0;
     f32 CameraOrthographicHalfHeight = 0.0f;
 
-    u32 DecalBufferBindless = InvalidBindlessIndex;
-    u32 DecalClusterGridBindless = InvalidBindlessIndex;
-    u32 DecalClusterIndexBindless = InvalidBindlessIndex;
     u32 DecalCount = 0;
 
-    u32 GiVolumeBufferBindless = InvalidBindlessIndex;
     u32 GiVolumeCount = 0;
-    u32 GiIrradianceBindless = InvalidBindlessIndex;
-    u32 GiDistanceBindless = InvalidBindlessIndex;
-    u32 GiProbeStateBindless = InvalidBindlessIndex;
     f32 GiSurfaceBiasFraction = 0.3f;
     f32 LocalShadowFilterScale = 1.0f;
-    u32 ExposureBufferBindless = InvalidBindlessIndex;
-    Array<u32, 4> CascadeCasterMapBindless = {
-        InvalidBindlessIndex,
-        InvalidBindlessIndex,
-        InvalidBindlessIndex,
-        InvalidBindlessIndex,
-    };
-    u32 LocalCasterMapBindless = InvalidBindlessIndex;
-    u32 GiIrradianceAtlasBindless = InvalidBindlessIndex;
-    u32 GiDistanceAtlasBindless = InvalidBindlessIndex;
-    u32 DeformedVertexBufferBindless = InvalidBindlessIndex;
-    u32 VertexBufferBindless = InvalidBindlessIndex;
-    u32 IndexBufferBindless = InvalidBindlessIndex;
-    u32 InstanceBufferBindless = InvalidBindlessIndex;
-    u32 WaterRippleBindless = InvalidBindlessIndex;
     Vec2 WaterRippleCorner = {0.0f, 0.0f}; // camera-relative x and z
-    Array<u32, SeaPatchCount> SeaWavesBindless = {InvalidBindlessIndex, InvalidBindlessIndex, InvalidBindlessIndex};
     Vec3 SeaPatchSizesM = {1.0f, 1.0f, 1.0f};
     f32 SeaLevelY = 0.0f; // of the still water, camera-relative
     Vec2 SeaAxisX = {1.0f, 0.0f}; // where the x of the sea points, along x and z of the world
     Vec2 SeaOrigin = {0.0f, 0.0f}; // camera-relative x and z
     GpuSeaShore SeaShore;
-    u32 SunVisibilityBindless = InvalidBindlessIndex;
+    u32 HasSunVisibility = 0;
     // Turns nits into the units of the lights and the HDR image.
     f32 CameraExposure = 1.0f;
-    u32 AreaLightTableBindless = InvalidBindlessIndex;
     // The local lights stand in this order: plain points and spots, points and spots with a source mesh, rectangles.
     u32 FirstLightWithSource = 0;
     u32 FirstRectLight = 0;
     // How much of the glow of a mesh shows when a light already shines from that mesh.
     f32 LightSourceShare = 1.0f;
     // Images of the visible surfaces: the light of the probes, and how much of the rect lights' light arrives.
-    u32 GiLookupBindless = InvalidBindlessIndex;
-    u32 RectLightDiffuseBindless = InvalidBindlessIndex;
+    u32 HasGiLookup = 0;
+    u32 HasRectLightDiffuse = 0;
     // The light of the whole sky from the camera, or none without an atmosphere.
-    u32 SkyTableBindless = InvalidBindlessIndex;
-    u32 AirTableBindless = InvalidBindlessIndex;
+    u32 HasSkyTable = 0;
+    u32 HasAirTable = 0;
     f32 CameraRadiusKm = GroundRadiusKm;
     GpuClouds Clouds;
-    u32 RectLightSpecularBindless = InvalidBindlessIndex;
     // Depth of the surfaces the reflections were traced from: the front pane of glass where there is one. Unset when
     // the frame has no glass, and then every reflection belongs to the opaque surface.
-    u32 ReflectionDepthBindless = InvalidBindlessIndex;
+    u32 HasReflectionDepth = 0;
     // Added to the mip level of every material texture on a visible surface.
     f32 MaterialMipBias = 0.0f;
     f32 SunShadowFilterScale = 1.0f;
-    u32 MeshCopyBufferBindless = InvalidBindlessIndex;
-    u32 SceneBehindColorBindless = InvalidBindlessIndex;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec2 WindVelocityMps = {0.0f, 0.0f}; // along x and z
@@ -531,7 +476,11 @@ struct GpuSceneGlobals {
     // The sun's light on level ground above the clouds, over pi. w: the share of the sky that clouds hide.
     Vec4 CloudSunlightAndCover = {0.0f, 0.0f, 0.0f, 0.0f};
     Mat4 SkyCoverViewProj = Mat4(1.0f);
-    u32 SkyCoverBindless = InvalidBindlessIndex;
+    u32 HasSkyCover = 0;
+    u32 HasWaterRipple = 0;
+    u32 HasSeaWaves = 0;
+    u32 HasSceneBehindColor = 0;
+    u32 HasToonMatCap = 0;
     f32 SkyCoverWidthM = 1.0f;
     f32 SkyCoverDepthM = 1.0f;
     f32 CloudTransmittance = 1.0f;
@@ -557,8 +506,6 @@ struct GpuGiVolume {
 };
 
 struct GiPushConstants {
-    u32 GlobalsBufferBindless = InvalidBindlessIndex;
-    u32 RayBufferBindless = InvalidBindlessIndex;
     u32 TotalProbes = 0;
     u32 FirstProbe = 0;
     u32 ProbeCount = 0;
@@ -574,17 +521,13 @@ struct GiPushConstants {
 struct GpuReflectionProbe {
     Vec4 CenterAndBlendDistance = {0.0f, 0.0f, 0.0f, 1.0f};
     Vec4 HalfExtents = {1.0f, 1.0f, 1.0f, 1.0f}; // w: today's exposure over the one it was captured with
-    u32 PrefilteredCubeBindless = InvalidBindlessIndex;
-    u32 IrradianceCubeBindless = InvalidBindlessIndex;
-    u32 Reserved0 = 0;
-    u32 Reserved1 = 0;
+    u32 CubeIndex = 0; // in the arrays of probe cubes
 };
 
 struct ReflectionProbeCapturePushConstants {
     Mat4 FaceViewProj = Mat4(1.0f);
     ReflectionProbeCaptureStep Step = ReflectionProbeCaptureStep::CopyFace;
     u32 FaceIndex = 0;
-    u32 SourceBindless = 0;
     u32 TargetDimension = 1;
 };
 
@@ -615,15 +558,15 @@ struct GpuLocalShadow {
 };
 
 struct CullPushConstants {
-    Array<Vec4, 6> FrustumPlanes = {};
     u32 InstanceCount = 0;
-    u32 InstanceBufferBindless = 0;
-    u32 IndirectBufferBindless = 0;
-    u32 CountBufferBindless = 0;
+    u32 CullingEnabled = 1;
+};
+
+struct GpuCullView {
+    Array<Vec4, 6> FrustumPlanes = {};
     u32 CountElementIndex = 0;
     u32 IndirectBaseOffset = 0;
     u32 FilterFlags = 0;
-    u32 CullingEnabled = 1;
 };
 
 struct GpuOcclusionCullParams {
@@ -642,35 +585,19 @@ struct GpuOcclusionCullParams {
 };
 
 struct OcclusionCullPushConstants {
-    u32 ParamsBufferBindless = 0;
-    u32 InstanceBufferBindless = 0;
-    u32 IndirectBufferBindless = 0;
-    u32 CountBufferBindless = 0;
-    u32 VisibilityBufferBindless = 0;
-    u32 DepthPyramidBufferBindless = 0;
-    u32 StatsBufferBindless = 0;
     u32 Phase = 0;
 };
 
 struct DepthPyramidBuildPushConstants {
-    u32 SourceDepthBindless = 0;
-    u32 DepthPyramidBufferBindless = 0;
     u32 SourceOffset = 0;
     u32 TargetOffset = 0;
     UVec2 SourceSize = {1u, 1u};
     UVec2 TargetSize = {1u, 1u};
     DepthPyramidSource Source = DepthPyramidSource::SceneDepth;
-    u32 Reserved0 = 0;
-    u32 Reserved1 = 0;
-    u32 Reserved2 = 0;
 };
 
 struct ShadowPushConstants {
     Mat4 LightViewProj = Mat4(1.0f);
-    u32 GlobalsBufferBindless = 0;
-    u32 InstanceBufferBindless = 0;
-    u32 Reserved0 = 0;
-    u32 Reserved1 = 0;
 };
 
 // What later passes need of a deformed vertex besides the vertex itself.
@@ -680,24 +607,24 @@ struct GpuDeformedVertex {
 };
 
 struct BlendPosesPushConstants {
-    u32 FromBufferBindless = InvalidBindlessIndex;
-    u32 ToBufferBindless = InvalidBindlessIndex;
-    u32 OutputBufferBindless = InvalidBindlessIndex;
     u32 OutputBase = 0;
     u32 MatrixCount = 0;
     f32 Alpha = 1.0f;
 };
 
+// The most that Vulkan promises for one side of a dispatch.
+static const u32 DeformGroupsPerRow = 65535;
+
 struct DeformPushConstants {
-    u32 JobBufferBindless = InvalidBindlessIndex;
+    u32 GroupCount = 0;
+    u32 SetCount = 0;
+};
+
+// Jobs that stand next to each other and take equally many workgroups.
+struct GpuDeformJobSet {
+    u32 FirstGroup = 0;
+    u32 GroupsPerJob = 0;
     u32 FirstJob = 0;
-    u32 VertexBufferBindless = InvalidBindlessIndex;
-    u32 DeformedVertexBufferBindless = InvalidBindlessIndex;
-    u32 ExtraVertexBufferBindless = InvalidBindlessIndex;
-    u32 SkinVertexBufferBindless = InvalidBindlessIndex;
-    u32 BonePaletteBufferBindless = InvalidBindlessIndex;
-    u32 MorphDeltaBufferBindless = InvalidBindlessIndex;
-    u32 ActiveMorphBufferBindless = InvalidBindlessIndex;
 };
 
 // SourceVertexBase and OutputVertexBase index the global vertex buffer, DeformedVertexBase the GpuDeformedVertex
@@ -727,9 +654,6 @@ struct GpuSeaPoint {
 };
 
 struct SeaMeshPushConstants {
-    u32 VertexBufferBindless = InvalidBindlessIndex;
-    u32 DeformedVertexBufferBindless = InvalidBindlessIndex;
-    u32 PointBufferBindless = InvalidBindlessIndex; // the patches one after the other
     u32 OutputVertexBase = 0;
     u32 DeformedVertexBase = 0;
     f32 SinceLastFrameSec = 0.0f;
@@ -748,13 +672,12 @@ struct IblBakePushConstants {
     Vec4 GroundColor = {0.14f, 0.13f, 0.12f, 1.0f};
     IblBakeMode Mode = IblBakeMode::Sky;
     u32 FaceIndex = 0;
-    u32 SourceCubeBindless = InvalidBindlessIndex;
     u32 SampleCount = 64;
-    u32 SkyTextureBindless = InvalidBindlessIndex;
+    u32 SkyTextureBindless = 0xFFFFFFFFu;
+    u32 HasSkyTable = 0;
     f32 SkyYawRadians = 0.0f;
     u32 PanoramaCubeDimension = 0;
     u32 SunLit = 0;
-    u32 SkyTableBindless = InvalidBindlessIndex;
 };
 
 struct SkyAtmospherePushConstants {
@@ -762,10 +685,6 @@ struct SkyAtmospherePushConstants {
     Vec4 GroundColor = {0.14f, 0.13f, 0.12f, 1.0f};
     f32 HazeScale = 1.0f;
     f32 CameraRadiusKm = GroundRadiusKm;
-    u32 TransmittanceBindless = InvalidBindlessIndex;
-    u32 MultiScatteringBindless = InvalidBindlessIndex;
-    u32 SkyTableBindless = InvalidBindlessIndex;
-    u32 AirTableBindless = InvalidBindlessIndex;
     u32 NoiseOctaves = 0;
     Vec4 ZenithFactor = {1.0f, 1.0f, 1.0f, 0.0f};
     Vec4 HorizonFactor = {1.0f, 1.0f, 1.0f, 0.0f};
@@ -775,34 +694,22 @@ struct SkyAtmospherePushConstants {
 struct SkyCubePushConstants {
     Vec4 LightDirection = {0.0f, 1.0f, 0.0f, 0.0f};
     f32 CameraRadiusKm = GroundRadiusKm;
-    u32 SkyTableBindless = InvalidBindlessIndex;
     u32 FaceIndex = 0;
-    u32 Reserved0 = 0;
     GpuClouds Clouds;
 };
 
 struct SkyboxPushConstants {
-    u32 GlobalsBufferBindless = 0;
     u32 ShowsSunDisc = 0;
-    u32 Reserved1 = 0;
-    u32 Reserved2 = 0;
 };
 
 struct PbrPushConstants {
-    u32 GlobalsBufferBindless = 0;
-    u32 InstanceBufferBindless = 0;
     u32 ExplicitInstanceIndex = 0;
     u32 UseExplicitInstance = 0;
     u32 PassFlags = 0;
     f32 PassAlphaScale = 1.0f;
-    u32 Reserved0 = 0;
-    u32 Reserved1 = 0;
 };
 
 struct ExposurePushConstants {
-    u32 HdrTextureBindless = 0;
-    u32 HistogramBufferBindless = 0;
-    u32 ExposureBufferBindless = 0;
     u32 Width = 1;
     u32 Height = 1;
     f32 MinLogLum = -8.0f;
@@ -822,15 +729,9 @@ struct ExposurePushConstants {
     f32 MeteredHighFraction = 0.9f;
     f32 CompensatedFraction = 0.5f;
     u32 ToneMapOperator = 0;
-    u32 ToneCurveBufferBindless = InvalidBindlessIndex;
-    u32 TonyLutBindless = InvalidBindlessIndex;
 };
 
 struct LocalExposurePushConstants {
-    u32 HdrTextureBindless = 0;
-    u32 ExposureBufferBindless = 0;
-    u32 LuminanceGridBindless = 0;
-    u32 OffsetGridBindless = 0;
     f32 HighlightContrastScale = 1.0f;
     f32 ShadowContrastScale = 1.0f;
     f32 SurroundingsFraction = 0.0f;
@@ -862,16 +763,6 @@ struct GpuFogParams {
     Vec4 WeatherAlbedoAndDensity = {1.0f, 1.0f, 1.0f, 0.0f};
     Vec4 WeatherTravelM = {0.0f, 0.0f, 0.0f, 0.0f}; // w: how much the wind lifts from the ground, from 0 to 1
     Array<UVec4, 16> BeamLightIndices = {};
-};
-
-struct VolumetricPushConstants {
-    u32 GlobalsBufferBindless = 0;
-    u32 FogParamsBindless = 0;
-    u32 ScatterCurrentBindless = 0;
-    u32 ScatterPreviousBindless = 0;
-    u32 IntegratedBindless = 0;
-    u32 DepthTextureBindless = 0;
-    u32 RawBindless = 0;
 };
 
 struct GpuParticle {
@@ -951,6 +842,10 @@ struct GpuParticleEmitter {
     Vec4 SourceAndPull = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 SourceAxisAndSwirl = {0.0f, 0.0f, -1.0f, 0.0f};
     Vec4 SpawnRingAndEndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
+    u32 FirstDraw = 0u; // each particle has a place of its own among the draws
+    u32 Reserved0 = 0u;
+    u32 Reserved1 = 0u;
+    u32 Reserved2 = 0u;
 };
 
 struct GpuParticleSpawn {
@@ -970,81 +865,56 @@ struct GpuParticleState {
 };
 
 struct ParticleSimulatePushConstants {
-    u32 EmitterBufferBindless = 0;
-    u32 StateBufferBindless = 0;
-    u32 DrawBufferBindless = 0;
-    u32 SortKeyBufferBindless = 0;
-    u32 StatsBufferBindless = 0;
     u32 EmitterCount = 0;
     u32 SortCount = 0;
     u32 SortBlockSize = 0;
     u32 SortCompareDistance = 0;
     f32 DeltaSec = 0.0f;
-    u32 GlobalsBufferBindless = 0;
     u32 RunCount = 0;
-    u32 RibbonBufferBindless = InvalidBindlessIndex;
-    u32 DepthTextureBindless = 0;
-    u32 InstanceBufferBindless = InvalidBindlessIndex;
     u32 MeshPass = 0;
     f32 CameraMoveX = 0.0f;
     f32 CameraMoveY = 0.0f;
     f32 CameraMoveZ = 0.0f;
-    u32 SpawnBufferBindless = InvalidBindlessIndex;
     u32 FirstSpawn = 0;
     u32 LastStep = 1;
     f32 TimeSec = 0.0f;
-    u32 RayInstancesBindless = InvalidBindlessIndex;
-    u32 PuffBufferBindless = InvalidBindlessIndex;
+    u32 HasRayInstances = 0;
 };
 
 struct ParticlePushConstants {
-    u32 GlobalsBufferBindless = 0;
-    u32 DrawBufferBindless = 0;
-    u32 DepthTextureBindless = 0;
     u32 SlotCount = 0;
-    u32 SortKeyBufferBindless = 0;
-    u32 StatsBufferBindless = 0;
     u32 RunCountWord = 0;
     u32 RunFirstWord = 0;
     Vec4 CameraRight = {1.0f, 0.0f, 0.0f, 0.0f};
     Vec4 CameraUp = {0.0f, 1.0f, 0.0f, 0.0f};
     Vec4 CameraForward = {0.0f, 0.0f, -1.0f, 0.0f};
-    u32 RibbonBufferBindless = InvalidBindlessIndex;
-    u32 EmitterBufferBindless = InvalidBindlessIndex;
 };
 
 struct TaaPushConstants {
-    u32 CurrentHdrBindless = 0;
-    u32 PreviousHistoryBindless = 0;
-    u32 VelocityBindless = 0;
-    u32 DepthBindless = 0;
     u32 HistoryFrames = 0;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
     f32 CurrentWeight = 0.10f;
-    u32 ReactiveBindless = InvalidBindlessIndex;
+    u32 HasReactive = 0;
     f32 ReactiveCurrentWeight = 0.75f;
     f32 MotionCurrentWeight = 0.25f;
     f32 HistoryClampScale = 1.25f;
 };
 
 struct ToneMapPushConstants {
-    u32 HdrTextureBindless = 0;
-    u32 ExposureBufferBindless = InvalidBindlessIndex;
+    u32 HasExposure = 0;
     u32 ToneMapOperator = 0;
-    u32 ToneCurveBufferBindless = InvalidBindlessIndex;
-    u32 LocalExposureGridBindless = InvalidBindlessIndex;
+    u32 HasLocalExposureGrid = 0;
     f32 BloomIntensity = 0.0f;
-    u32 BloomTextureBindless = InvalidBindlessIndex;
-    u32 LutTextureBindless = InvalidBindlessIndex;
+    u32 HasBloom = 0;
+    u32 HasLut = 0;
     Vec4 ShadowTintAndPivot = {1.0f, 1.0f, 1.0f, 0.25f};
     Vec4 MidtoneTintAndPivot = {1.0f, 1.0f, 1.0f, 0.65f};
     Vec4 HighlightTintAndSaturation = {1.0f, 1.0f, 1.0f, 1.0f};
     f32 Contrast = 1.0f;
     f32 LutStrength = 1.0f;
-    f32 LutSize = 0.0f;
+    f32 LutSize = 2.0f;
     u32 ColorGradingEnabled = 0;
-    u32 TonyLutBindless = InvalidBindlessIndex;
-    u32 DiffusionTextureBindless = InvalidBindlessIndex;
+    u32 HasDiffusion = 0;
     f32 DiffusionStrength = 0.0f;
     f32 DiffusionGlowScale = 1.0f;
     f32 VignetteStrength = 0.0f;
@@ -1054,8 +924,6 @@ struct ToneMapPushConstants {
 };
 
 struct DofPushConstants {
-    u32 HdrTextureBindless = 0;
-    u32 DepthTextureBindless = 0;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
     f32 NearPlane = 0.1f;
     f32 FarPlane = 1000.0f;
@@ -1063,14 +931,9 @@ struct DofPushConstants {
     f32 CocPixelScale = 0.0f;
     f32 MaxCocRadiusPixels = 12.0f;
     f32 RadiusStepScale = 1.0f;
-    f32 Reserved0 = 0.0f;
-    f32 Reserved1 = 0.0f;
 };
 
 struct MotionBlurPushConstants {
-    u32 HdrTextureBindless = 0;
-    u32 VelocityBindless = 0;
-    u32 DepthTextureBindless = 0;
     u32 SampleCount = 12;
     Vec2 Resolution = {1280.0f, 720.0f};
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
@@ -1081,19 +944,23 @@ struct MotionBlurPushConstants {
     u32 FrameIndex = 0;
     f32 SoftDepthExtentM = 0.15f;
     u32 Orthographic = 0;
-    f32 Reserved1 = 0.0f;
+};
+
+// What a pass needs to find the places of the surfaces in the depth of the picture, see ScreenSpace.slang.
+struct ScreenShape {
+    Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    Vec2 JitterNdc = {0.0f, 0.0f};
+    Vec2 HalfSlope = {1.0f, 1.0f};
+    Vec2 HalfOffset = {0.0f, 0.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    u32 Orthographic = 0;
 };
 
 struct ScreenOcclusionPushConstants {
-    u32 DepthBindless = 0;
-    u32 SourceBindless = 0;
+    ScreenShape Screen;
     u32 Flags = 0;
     u32 NoiseFrame = 0;
-    Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
-    f32 NearPlane = 0.1f;
-    f32 FarPlane = 1000.0f;
-    f32 HalfSlopeX = 1.0f;
-    f32 HalfSlopeY = 1.0f;
     f32 AoRadiusM = 0.75f;
     f32 AoFalloffRange = 0.6f;
     f32 AoPower = 1.6f;
@@ -1101,107 +968,47 @@ struct ScreenOcclusionPushConstants {
     u32 AoStepsPerSlice = 4;
     f32 ContactLengthM = 0.0f;
     Vec4 SunDirectionView = {0.0f, 1.0f, 0.0f, 0.0f};
-    Vec2 JitterNdc = {0.0f, 0.0f};
     f32 ContactThicknessM = 0.02f;
     f32 ContactThicknessPerM = 0.008f;
     u32 ContactStepCount = 24;
-    u32 Orthographic = 0;
-    f32 HalfOffsetX = 0.0f;
-    f32 HalfOffsetY = 0.0f;
 };
 
 struct ScreenReflectionPushConstants {
-    u32 GlobalsBindless = 0;
-    u32 DepthBindless = 0;
-    u32 NormalRoughnessBindless = 0;
+    ScreenShape Screen;
     // What the pass reads from the frame before: the image for the trace, the reflections for the resolve.
-    u32 HistoryBindless = 0;
-    u32 SourceBindless = 0;
+    u32 HasHistory = 0;
     u32 StepCount = 32;
     u32 NoiseFrame = 0;
     f32 MaxRoughness = 0.5f;
-    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
     Vec2 OutputInverseResolution = {1.0f / 640.0f, 1.0f / 360.0f};
-    f32 NearPlane = 0.1f;
-    f32 FarPlane = 1000.0f;
-    f32 HalfSlopeX = 1.0f;
-    f32 HalfSlopeY = 1.0f;
     f32 MaxDistanceM = 30.0f;
     f32 ThicknessM = 0.15f;
-    Vec2 JitterNdc = {0.0f, 0.0f};
     Vec4 CameraOriginDelta = {0.0f, 0.0f, 0.0f, 0.0f};
     u32 RefineStepCount = 5;
     f32 ScreenEdgeFade = 0.08f;
     f32 ThicknessPerM = 0.02f;
-    u32 Orthographic = 0;
-    f32 HalfOffsetX = 0.0f;
-    f32 HalfOffsetY = 0.0f;
-    u32 RecentBindless = InvalidBindlessIndex;
-    u32 HitDistanceBindless = InvalidBindlessIndex;
 };
 
 struct SunVisibilityPushConstants {
-    u32 GlobalsBindless = 0;
-    u32 DepthBindless = 0;
-    u32 SourceBindless = 0;
+    ScreenShape Screen;
     u32 NoiseFrame = 0;
-    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
-    Vec2 JitterNdc = {0.0f, 0.0f};
-    f32 NearPlane = 0.1f;
-    f32 FarPlane = 1000.0f;
-    f32 HalfSlopeX = 1.0f;
-    f32 HalfSlopeY = 1.0f;
-    f32 HalfOffsetX = 0.0f;
-    f32 HalfOffsetY = 0.0f;
-    u32 Orthographic = 0;
 };
 
 struct RectLightVisibilityPushConstants {
-    u32 GlobalsBindless = 0;
-    u32 DepthBindless = 0;
-    u32 NormalRoughnessBindless = InvalidBindlessIndex;
+    ScreenShape Screen;
     // What the filter reads.
-    u32 DiffuseBindless = InvalidBindlessIndex;
-    u32 SpecularBindless = InvalidBindlessIndex;
     u32 NoiseFrame = 0;
-    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
-    Vec2 JitterNdc = {0.0f, 0.0f};
-    f32 NearPlane = 0.1f;
-    f32 FarPlane = 1000.0f;
-    f32 HalfSlopeX = 1.0f;
-    f32 HalfSlopeY = 1.0f;
-    f32 HalfOffsetX = 0.0f;
-    f32 HalfOffsetY = 0.0f;
-    u32 Orthographic = 0;
 };
 
 struct GiLookupPushConstants {
-    u32 GlobalsBindless = 0;
-    u32 DepthBindless = 0;
-    u32 NormalRoughnessBindless = 0;
-    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
-    Vec2 JitterNdc = {0.0f, 0.0f};
-    f32 NearPlane = 0.1f;
-    f32 FarPlane = 1000.0f;
-    f32 HalfSlopeX = 1.0f;
-    f32 HalfSlopeY = 1.0f;
-    f32 HalfOffsetX = 0.0f;
-    f32 HalfOffsetY = 0.0f;
-    u32 Orthographic = 0;
+    ScreenShape Screen;
 };
 
 struct BloomPushConstants {
-    u32 SourceTextureBindless = 0;
-    u32 AddTextureBindless = InvalidBindlessIndex;
-    u32 ExposureBufferBindless = InvalidBindlessIndex;
-    BloomStep Step = BloomStep::Prefilter;
     Vec2 SourceTexelSize = {1.0f / 640.0f, 1.0f / 360.0f};
     f32 Threshold = 1.0f;
     f32 SoftKnee = 0.5f;
     f32 Scatter = 0.7f;
-    f32 Reserved0 = 0.0f;
-    f32 Reserved1 = 0.0f;
-    f32 Reserved2 = 0.0f;
 };
 
 // One body that touches water in one simulation step.
@@ -1212,14 +1019,32 @@ struct GpuWaterContact {
     Vec2 Reserved0 = {0.0f, 0.0f};
 };
 
+// As in plana_asset::cloth_folds.
+static const u32 FoldTileTexels = 12u;
+static const u32 FoldTileInnerTexels = 10u;
+static const u32 FoldShownTilesPerRow = 32u;
+static const u32 FoldAtlasTilesPerRow = 128u;
+static const u32 FabricKnit = 2u;
+static const u32 FabricStocking = 4u;
+
+// A tile of an example that is part of the pose.
+struct GpuFoldPart {
+    f32 Weight = 0.0f;
+    // Of `FoldGroup`.
+    u32 Group = 0;
+    u32 AtlasTile = 0;
+};
+
+struct MixClothFoldsPushConstants {
+    u32 FirstTile = 0;
+};
+
 struct WaterRipplesPushConstants {
-    u32 SourceBindless = InvalidBindlessIndex;
-    u32 ContactBufferBindless = InvalidBindlessIndex;
+    u32 HasSource = 0;
     u32 FirstContact = 0;
     u32 ContactCount = 0;
     IVec2 WindowMoveCells = {0, 0};
     f32 DeltaSec = 1.0f / 60.0f;
-    f32 Reserved0 = 0.0f;
 };
 
 static const u32 PrecipitationRain = 0u;
@@ -1231,67 +1056,66 @@ static const u32 PrecipitationSand = 4u;
 struct PrecipitationPushConstants {
     Vec4 TravelAndBoxM = {0.0f, 0.0f, 0.0f, 16.0f};
     Vec4 VelocityAndStreakSec = {0.0f, -8.0f, 0.0f, 0.02f};
-    u32 GlobalsBufferBindless = 0;
-    u32 DepthTextureBindless = 0;
     u32 Shape = 0;
     f32 RadiusM = 0.001f;
     f32 Opacity = 1.0f;
     f32 NearestM = 0.0f;
     u32 Seed = 0;
-    f32 Reserved1 = 0.0f;
 };
 
 struct ParticleRefractionPushConstants {
-    u32 HdrTextureBindless = 0;
-    u32 ShiftTextureBindless = 0;
     Vec2 AspectScale = {1.0f, 1.0f};
 };
 
 struct FxaaPushConstants {
-    u32 SourceTextureBindless = 0;
     f32 DitherStep = 0.0f;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
 };
 
 struct DisplayOutputPushConstants {
-    u32 SourceTextureBindless = 0;
-    u32 VelocityBindless = 0;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
     f32 Sharpness = 0.0f;
     f32 DitherStep = 0.0f;
 };
 
 struct OverlayPushConstants {
-    Vec2 Scale = {1.0f, 1.0f};
-    Vec2 Translate = {-1.0f, -1.0f};
     Vec4 CornerRadii = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec2 RectMin = {0.0f, 0.0f};
     Vec2 RectSize = {0.0f, 0.0f};
     Vec2 GradientDirection = {0.0f, 0.0f};
-    u32 BindlessTextureIndex = InvalidBindlessIndex;
-    u32 ShapeKind = 0;
+    Vec2 ClipPerPixel = {1.0f, 1.0f};
+    UiShapeKind ShapeKind = UiShapeKind::Triangles;
     f32 BorderWidth = 0.0f;
     u32 BorderColorRgba8 = 0;
     u32 GradientEndColorRgba8 = 0;
     f32 RectRotationRadians = 0.0f;
-    u32 ChromaBlueTextureIndex = InvalidBindlessIndex;
-    u32 ChromaRedTextureIndex = InvalidBindlessIndex;
     f32 RadialFraction = 1.0f;
     f32 RadialStartRadians = 0.0f;
     f32 TextGrowPixels = 0.0f;
 };
 
 struct SelectionOutlinePushConstants {
-    Mat4 Mvp = Mat4(1.0f);
     Vec4 OutlineColor = {1.0f, 0.58f, 0.10f, 0.95f};
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
-    Vec2 UvScale = {1.0f, 1.0f};
-    u32 MaskTextureBindless = InvalidBindlessIndex;
-    u32 MaterialBufferBindless = InvalidBindlessIndex;
-    u32 MaterialIndex = 0;
     f32 ThicknessPixels = 2.25f;
 };
 
-#ifdef __cplusplus
-}  // namespace plana::render
-#endif
+struct ToneCurveSettings {
+    f32 NeutralCompressionStartRatio;
+    f32 NeutralDesaturationStrength;
+    f32 AgxPunchyExponent;
+    f32 AgxPunchySaturation;
+    f32 GtContrast;
+    f32 GtLinearStartRatio;
+    f32 GtLinearLengthFraction;
+    f32 GtToeExponent;
+    f32 GtPedestalFraction;
+    f32 Gt7PaperWhiteNits;
+    f32 Gt7ShoulderAlpha;
+    f32 Gt7ToeEndRatio;
+    f32 Gt7LinearSectionFraction;
+    f32 Gt7ToeStrength;
+    f32 Gt7ChromaBlend;
+    f32 Gt7ChromaFadeStartRatio;
+    f32 Gt7ChromaFadeEndRatio;
+};

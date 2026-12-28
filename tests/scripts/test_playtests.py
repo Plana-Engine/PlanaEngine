@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/ci/playtests.py (CTest `plana_playtests_test`): finding the scenarios, reading the game's JSON-RPC
+"""Test for scripts/ci/playtests.py: finding the scenarios, reading the game's JSON-RPC
 output and writing the report rows. The game runs themselves are the nightly CI step. Standard library only.
 """
 
@@ -43,7 +43,7 @@ class Scenarios(unittest.TestCase):
 
     def test_the_repository_has_the_three_sample_scenarios(self) -> None:
         games = {game for game, _ in playtests.find_scenarios(REPO_ROOT / "games")}
-        self.assertTrue({"first_person_sample", "third_person_sample", "horror_sample"} <= games)
+        self.assertTrue({"first_person_sample", "third_person_sample", "showcase"} <= games)
 
 
 class Responses(unittest.TestCase):
@@ -76,12 +76,12 @@ class Responses(unittest.TestCase):
 
 class Report(unittest.TestCase):
     def test_rows_carry_result_times_and_failure(self) -> None:
-        passed = playtests.row("horror_sample", "escape", PASSED, "video.mp4")
+        passed = playtests.row("showcase", "escape", PASSED, "video.mp4")
         self.assertEqual(
             (passed["passed"], passed["sim_sec"], passed["avg_frame_ms"], passed["max_frame_ms"]),
             (True, 29.7, 2.41, 167.1),
         )
-        failed = playtests.row("horror_sample", "escape", FAILED, "")
+        failed = playtests.row("showcase", "escape", FAILED, "")
         self.assertFalse(failed["passed"])
         self.assertEqual(failed["reason"], "step 7: fail_if met: /game_state equals Caught")
         self.assertIn("FAILED (step 7", playtests.line(failed))
@@ -107,7 +107,7 @@ class Report(unittest.TestCase):
                 "TimedFrames": 5340,
             },
         }
-        entry = playtests.row("horror_sample", "escape", soaked, "video.mp4", 3)
+        entry = playtests.row("showcase", "escape", soaked, "video.mp4", 3)
         self.assertEqual((entry["runs"], entry["p95_frame_ms"], entry["long_frames"]), ("3/3", 3.4, 2))
         self.assertIn("runs 3/3", playtests.line(entry))
 

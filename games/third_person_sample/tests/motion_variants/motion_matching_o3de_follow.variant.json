@@ -1,0 +1,27 @@
+{
+  "FlatOnly": false,
+  "Title": "Motion matching, the clip moves the capsule",
+  "PlayerComponents": {
+    "AnimationGraphPlayer": {
+      "Graph": "engine://animation_graphs/humanoid_motion_matching.animgraph.json"
+    },
+    "Animator": {
+      "TransitionHalfLifeSec": 0.1
+    },
+    "CharacterMovement": {
+      "AirControlAccelerationMps2": 1.4,
+      "FaceBeforeAccelerating": true,
+      "FacingResponseScale": 2.0,
+      "GravityScale": 1.4,
+      "GroundAccelerationMps2": 2.5,
+      "GroundDecelerationMps2": 3.0,
+      "GroundFullSpeedSec": 0.93,
+      "GroundTurnFrictionPerSec": 0,
+      "JumpTakeoffDelaySec": 0.3333,
+      "JumpVelocityMps": 4.8,
+      "SprintSpeedMps": 3.7,
+      "TurnSpeedDegPerSec": 110,
+      "WalkSpeedMps": 1.25
+    }
+  }
+}

@@ -5,16 +5,12 @@ import SeaShore;
 // short waves, so those fade out of the shape and stay only in the slopes that light it.
 static const uint GroupSize = 64u;
 
-struct MeshVertex {
-    float Position[3];
-    float Normal[3];
-    float Tangent[4];
-    float Uv0[2];
+struct SeaMeshBindings {
+    StructuredBuffer<GpuSeaPoint> Point;
+    RWStructuredBuffer<GpuMeshVertex> Vertex;
+    RWStructuredBuffer<GpuDeformedVertex> DeformedVertex;
 };
-
-[[vk::binding(1, 0)]] RWStructuredBuffer<MeshVertex> MeshVertexBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<GpuDeformedVertex> DeformedVertexBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSeaPoint> SeaPointBuffers[];
+[[vk::binding(0, 3)]] ParameterBlock<SeaMeshBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<SeaMeshPushConstants> Push;
 
@@ -33,8 +29,7 @@ WaterMove SamplePatch(uint Patch, float2 RestM) {
         const uint2 Step = uint2(Index & 1u, Index >> 1u);
         const uint2 Cell = (uint2(Wrapped) + Step) % SeaPatchCells;
         const float2 Weights = lerp(1.0 - Within, Within, float2(Step));
-        const GpuSeaPoint Point = SeaPointBuffers[Push.PointBufferBindless]
-                                                 [(Patch * SeaPatchCells + Cell.y) * SeaPatchCells + Cell.x];
+        const GpuSeaPoint Point = Pass.Point[(Patch * SeaPatchCells + Cell.y) * SeaPatchCells + Cell.x];
         Out.OffsetM += Weights.x * Weights.y * Point.OffsetM;
         Out.VelocityMps += Weights.x * Weights.y * Point.VelocityMps;
     }
@@ -97,15 +92,15 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     const float3 Position = float3(RestM.x, 0.0, RestM.y) + Offset;
     const float3 PreviousPosition = float3(RestM.x, 0.0, RestM.y) + PreviousOffset;
 
-    MeshVertex Mesh;
+    GpuMeshVertex Mesh;
     Mesh.Position = { Position.x, Position.y, Position.z };
-    Mesh.Normal = { 0.0, 1.0, 0.0 };
-    Mesh.Tangent = { 1.0, 0.0, 0.0, 1.0 };
+    Mesh.Normal = EncodeOctahedralNormal(float3(0.0, 1.0, 0.0));
+    Mesh.Tangent = EncodeOctahedralTangent(float3(1.0, 0.0, 0.0), 1.0);
     Mesh.Uv0 = { RestM.x, RestM.y };
-    MeshVertexBuffers[Push.VertexBufferBindless][Push.OutputVertexBase + Vertex] = Mesh;
+    Pass.Vertex[Push.OutputVertexBase + Vertex] = Mesh;
 
     GpuDeformedVertex Deformed;
     Deformed.PreviousPosition = PreviousPosition;
     Deformed.OutlineNormal = EncodeOctahedralNormal(float3(0.0, 1.0, 0.0));
-    DeformedVertexBuffers[Push.DeformedVertexBufferBindless][Push.DeformedVertexBase + Vertex] = Deformed;
+    Pass.DeformedVertex[Push.DeformedVertexBase + Vertex] = Deformed;
 }

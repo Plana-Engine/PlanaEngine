@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Committed scenes hold only prefab instances (CTest `plana_committed_scenes_are_prefab_instances_test`).
+"""Committed scenes hold only prefab instances.
 
 The scene loader still accepts entities written inline (a scratch scene, a scene a tool writes), but a committed scene
 places prefabs: each entry is an instance root with Prefab, Transform, ChildOf and reference fields only. Turn an
@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 REPOSITORY = Path(os.path.dirname(os.path.abspath(__file__))).parent.parent
-SCENE_FOLDERS = ["content", "tests", "games"]
+SCENE_FOLDERS = ["engine/content", "tests", "games"]
 
 
 def committed_scenes() -> list[Path]:
@@ -20,7 +20,7 @@ def committed_scenes() -> list[Path]:
     for folder in SCENE_FOLDERS:
         for path in sorted((REPOSITORY / folder).rglob("*.scene.json")):
             relative = path.relative_to(REPOSITORY).as_posix()
-            if relative.startswith("content/local/") or "/build/" in f"/{relative}":
+            if relative.startswith("engine/content/local/") or "/build/" in f"/{relative}":
                 continue  # Local-only content is never committed (AGENTS.md rule `local-only-content`).
             scenes.append(path)
     return scenes

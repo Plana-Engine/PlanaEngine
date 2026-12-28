@@ -60,6 +60,16 @@
       </div>
     </section>
 
+    <section id="my-games" class="for-launcher" aria-labelledby="my-games-title">
+      <div class="heading">
+        <h2 id="my-games-title">내 게임</h2>
+        <button id="new-game-button" class="plain">새 게임</button>
+        <button data-action="choose_game" id="choose-game-button" class="plain">폴더 열기</button>
+      </div>
+      <p id="no-games">새 게임을 만들거나, 만들던 게임의 폴더를 여세요.</p>
+      <ul id="game-list"></ul>
+    </section>
+
     <section class="action">
       <div id="graphics" hidden>
         <p id="graphics-text"></p>
@@ -73,7 +83,10 @@
       </div>
       <div class="buttons">
         <button id="main-button" class="main"></button>
-        <button id="menu-button" class="for-launcher" aria-label="메뉴" aria-expanded="false" aria-controls="menu">
+        <button id="remove-button" class="for-launcher square" aria-label="삭제" title="삭제" data-confirm="remove">
+          <svg viewBox="0 0 20 20"><path d="M3.5 5.5h13M8 5.5v-2h4v2m-7 0 .7 11h8.6l.7-11M8.5 8.5v5m3-5v5"/></svg>
+        </button>
+        <button id="menu-button" class="for-launcher square" aria-label="메뉴" aria-expanded="false" aria-controls="menu">
           <svg viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h12"/></svg>
         </button>
       </div>
@@ -85,9 +98,8 @@
     <button data-action="check">업데이트 확인</button>
     <button data-action="open_folder">설치 폴더 열기</button>
     <button data-action="open_kept_changes" id="kept-button">보관된 파일 열기</button>
-    <button data-confirm="remove" id="remove-button">이 게임 지우기</button>
     <button data-confirm="repair">파일 검사 및 복구</button>
-    <button data-confirm="uninstall">프라나 엔진 제거</button>
+    <button data-confirm="uninstall">프라나 엔진 모두 삭제</button>
     <p id="version"></p>
   </div>
 
@@ -98,6 +110,21 @@
       <button id="confirm-cancel" class="plain">취소</button>
       <button id="confirm-accept" class="main"></button>
     </div>
+  </dialog>
+
+  <dialog id="new-game">
+    <form method="dialog">
+      <h2>새 게임</h2>
+      <label for="game-title">게임 이름</label>
+      <input id="game-title" required maxlength="60" placeholder="별빛 모험" autocomplete="off">
+      <label for="game-name">폴더 이름</label>
+      <input id="game-name" required maxlength="40" pattern="[a-z][a-z0-9_]*" placeholder="star_adventure" autocomplete="off" spellcheck="false">
+      <p>영어 소문자, 숫자, 밑줄(_)만 쓰고 소문자로 시작합니다. 다음 단계에서 폴더를 둘 위치를 고릅니다.</p>
+      <div class="buttons">
+        <button type="button" id="new-game-cancel" class="plain">취소</button>
+        <button type="submit" class="main">위치 고르기</button>
+      </div>
+    </form>
   </dialog>
 </div>
 <script src="launcher.js"></script>

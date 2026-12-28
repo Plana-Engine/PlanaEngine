@@ -1,0 +1,51 @@
+[package]
+name = "plana_cooker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "plana_cooker"
+path = "src/main.rs"
+doc = false
+
+[dependencies]
+base64.workspace = true
+bytemuck.workspace = true
+clap.workspace = true
+half = "2.7"
+image = { version = "0.25", default-features = false, features = ["hdr", "jpeg", "png", "tga"] }
+log.workspace = true
+memchr.workspace = true
+meshopt-pure.workspace = true
+opus = "0.4"
+plana_asset.workspace = true
+plana_core.workspace = true
+plana_platform.workspace = true
+rand_mt = { version = "6.1.0", default-features = false }
+rayon.workspace = true
+rubato = "5.1"
+rustbcx = { version = "0.9", default-features = false, features = ["std"] }
+symphonia = { version = "0.6.1", default-features = false, features = [
+    "adpcm",
+    "all-meta",
+    "flac",
+    "mp3",
+    "ogg",
+    "opt-simd",
+    "pcm",
+    "vorbis",
+    "wav",
+] }
+tempfile.workspace = true
+ufbx = "0.11"
+
+[dev-dependencies]
+plana_agent.workspace = true
+plana_physics.workspace = true
+plana_runtime.workspace = true
+plana_world.workspace = true
+
+[lints]
+workspace = true

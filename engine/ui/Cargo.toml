@@ -1,0 +1,19 @@
+[package]
+name = "plana_ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+log.workspace = true
+parley = { version = "0.14", default-features = false, features = ["std"] }
+plana_core.workspace = true
+plana_world.workspace = true
+rustc-hash.workspace = true
+skrifa = "0.50"
+taffy = { version = "0.17", default-features = false, features = ["std", "taffy_tree", "flexbox"] }
+zeno = "0.3"
+
+[lints]
+workspace = true

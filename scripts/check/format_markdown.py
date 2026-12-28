@@ -167,8 +167,7 @@ def main(arguments: list[str]) -> int:
     if unformatted:
         print("\n".join(f"not one sentence per line: {name}" for name in unformatted), file=sys.stderr)
         print(
-            f"error: {len(unformatted)} Markdown file(s) not formatted (AGENTS.md rule `mechanical-formatting`). "
-            "Run scripts/check/format.sh (or scripts/check/format.ps1).",
+            f"error: {len(unformatted)} Markdown file(s) not formatted. Run python -B scripts/check/format_code.py.",
             file=sys.stderr,
         )
         return 1

@@ -1,6 +1,6 @@
 """Compares the poses a motion variant played with real motion capture (used by motion_variants.py).
 
-A trace (<id>.trace.json, written by tests/games/third_person_sample/TestMotionQuality.cpp) holds every bone of every
+A trace (<id>.trace.json, written by games/third_person_sample/tests/all/motion/quality.rs) holds every bone of every
 tick. The human side is every whole motion capture take of the standard mannequin (scripts/content/mpfb2_human_clips/
 MM_*.json.gz), whether or not a graph plays it; generated clips have another prefix (SYN_), so they never count as a
 person. Both become the same features: limb directions as the pelvis sees them, how fast those change, hips height, and
@@ -22,7 +22,7 @@ import numpy as np
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 CLIP_DIRECTORY = os.path.join(ROOT, "scripts", "content", "mpfb2_human_clips")
-MANNEQUIN_GLB = os.path.join(ROOT, "content", "models", "mpfb2_human", "mpfb2_human.glb")
+MANNEQUIN_GLB = os.path.join(ROOT, "engine", "content", "models", "mpfb2_human", "mpfb2_human.glb")
 CACHE_DIRECTORY = os.path.join(ROOT, "scratch", "motion_reference")
 
 SEGMENTS = (

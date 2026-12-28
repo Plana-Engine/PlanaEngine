@@ -1,0 +1,116 @@
+{
+  "SchemaVersion": 1,
+  "BlendWeightHalfLifeSec": 0.06,
+  "LocomotionBlendSpace2d": [
+    {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_Idle",
+      "PlaybackScale": 1.0,
+      "Velocity": [0.0, 0.0]
+    },
+    {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_WalkFwd",
+      "PlaybackScale": 1.0,
+      "Velocity": [0.0, -0.9]
+    },
+    {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_WalkBack",
+      "PlaybackScale": 1.3,
+      "Velocity": [0.0, 0.82]
+    },
+    {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_StrafeLeft",
+      "PlaybackScale": 1.3,
+      "Velocity": [-0.73, 0.0]
+    },
+    {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_StrafeRight",
+      "PlaybackScale": 1.3,
+      "Velocity": [0.65, 0.0]
+    },
+    {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_RunFast",
+      "PlaybackScale": 1.0,
+      "Velocity": [0.0, -4.0]
+    },
+    {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_WalkFast",
+      "PlaybackScale": 1.0,
+      "Velocity": [0.0, -1.6]
+    },
+    {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_RunFwd",
+      "PlaybackScale": 1.0,
+      "Velocity": [0.0, -2.7]
+    }
+  ],
+  "LocomotionNotifies": [
+    {
+      "Event": "FootstepLeft",
+      "Foot": "left",
+      "MinSpeedMps": 0.35,
+      "Phase": 0.05
+    },
+    {
+      "Event": "FootstepRight",
+      "Foot": "right",
+      "MinSpeedMps": 0.35,
+      "Phase": 0.55
+    }
+  ],
+  "MotionMatching": {
+    "AccelerationLookaheadSec": 0.3,
+    "Clips": ["engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_ID", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_IDMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FW", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FWMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BW", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BWMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SW", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SWMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FR", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FRMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BR", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BRMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SR", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SRMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_TR1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_TR1Mirror"],
+    "FootPositionWeight": 0.75,
+    "FootVelocityWeight": 1.0,
+    "HipsVelocityWeight": 1.0,
+    "MinCostImprovement": 0.25,
+    "PastTrajectoryWeight": 0.0,
+    "SearchIntervalSec": 0.1,
+    "TrajectoryDirectionWeight": 1.5,
+    "TrajectoryPositionWeight": 1.0,
+    "TurnHalfLifeSec": 0.3,
+    "VelocityHalfLifeSec": 0.25
+  },
+  "States": {
+    "GetUpBack": {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_GetUpBack",
+      "ExtractRootMotion": false,
+      "Looping": false
+    },
+    "GetUpFront": {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_GetUpFront",
+      "ExtractRootMotion": false,
+      "Looping": false
+    },
+    "Jumping": {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_Jump",
+      "EnterHalfLifeSec": 0.03,
+      "ExtractRootMotion": false,
+      "FallStartSec": 0.63,
+      "Looping": false,
+      "MovingClips": ["engine://models/mpfb2_human/mpfb2_human.glb/anim_JumpRun", "engine://models/mpfb2_human/mpfb2_human.glb/anim_JumpRunMirror"],
+      "MovingSpeedMps": 1.0
+    },
+    "Rolling": {
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_RollRootMotion",
+      "ExtractRootMotion": true,
+      "Looping": false
+    }
+  },
+  "UpperBodyLayers": {
+    "HitRecoil": {
+      "Additive": true,
+      "ChestFeather": 1.0,
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_HitAdditive",
+      "Looping": false,
+      "SpineFeather": 0.65
+    },
+    "Wave": {
+      "Additive": false,
+      "ChestFeather": 0.9,
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_WaveUpperBody",
+      "Looping": true,
+      "SpineFeather": 0.45
+    }
+  }
+}

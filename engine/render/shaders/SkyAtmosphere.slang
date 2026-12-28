@@ -3,6 +3,14 @@
 
 static const float MieAnisotropy = 0.8;
 
+struct SkyTextures {
+    Texture2D Sky;
+    Texture2D Air;
+    Texture2D CloudNoise;
+    SamplerState Clamp;
+    SamplerState Repeat;
+};
+
 struct AtmosphereMedium {
     float3 Rayleigh;
     float Mie;
@@ -122,24 +130,24 @@ float3 SkyTableDirection(float RadiusKm, float2 Uv, float2 TableSize) {
 }
 
 // The light of the sky from a direction, for SkyTableLight above the atmosphere.
-float3 SampleSkyTable(uint TableBindless, float RadiusKm, float3 Direction, float3 LightDirection) {
+float3 SampleSkyTable(SkyTextures Textures, float RadiusKm, float3 Direction, float3 LightDirection) {
     const float2 Uv =
         SkyTableUv(RadiusKm, Direction, LightDirection, float2(float(SkyTableWidth), float(SkyTableHeight)));
-    return BindlessTextures[NonUniformResourceIndex(TableBindless)].SampleLevel(Uv, 0.0).rgb;
+    return Textures.Sky.SampleLevel(Textures.Clamp, Uv, 0.0).rgb;
 }
 
 // The light the air adds in front of a place, for SkyTableLight above the atmosphere, and the share it lets through.
-float4 SampleAirTable(uint TableBindless, float RadiusKm, float3 Direction, float3 LightDirection, float DistanceKm) {
+float4 SampleAirTable(SkyTextures Textures, float RadiusKm, float3 Direction, float3 LightDirection,
+                      float DistanceKm) {
     const float2 Uv =
         SkyTableUv(RadiusKm, Direction, LightDirection, float2(float(AirTableWidth), float(AirTableHeight)));
     const float Slice = sqrt(saturate(DistanceKm / AirTableReachKm)) * float(AirTableSlices);
     const float Nearer = clamp(floor(Slice), 1.0, float(AirTableSlices - 1u));
     const float2 Scale = float2(1.0 / float(AirTableSlices), 1.0);
-    const uint Table = NonUniformResourceIndex(TableBindless);
-    const float4 First = BindlessTextures[Table].SampleLevel((Uv + float2(Nearer - 1.0, 0.0)) * Scale, 0.0);
+    const float4 First = Textures.Air.SampleLevel(Textures.Clamp, (Uv + float2(Nearer - 1.0, 0.0)) * Scale, 0.0);
     if (Slice < 1.0) {
         return lerp(float4(0.0, 0.0, 0.0, 1.0), First, Slice * Slice);
     }
-    const float4 Second = BindlessTextures[Table].SampleLevel((Uv + float2(Nearer, 0.0)) * Scale, 0.0);
+    const float4 Second = Textures.Air.SampleLevel(Textures.Clamp, (Uv + float2(Nearer, 0.0)) * Scale, 0.0);
     return lerp(First, Second, Slice - Nearer);
 }

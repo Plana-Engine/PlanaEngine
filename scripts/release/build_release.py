@@ -2,12 +2,12 @@
 """Builds the files of one engine release, which the launcher (tools/launcher) installs on other people's PCs.
 
     python -B scripts/release/build_release.py --version 0.1.12 --title "새 소식 제목" --notes "첫째; 둘째" \
-        --bin build/windows-release/bin --launcher build/windows-launcher/bin/plana_launcher.exe \
-        --libraries build/windows-release/vcpkg_installed/x64-windows --runtime <Visual C++ CRT folder> \
+        --bin target/release --launcher target/launcher/shipping --slang <folder of a Slang release> \
+        --runtime <Visual C++ CRT folder> --licenses licenses.txt --code-tools <folder> \
         --previous manifest.json --output ../release
 
-Writes to --output: PlanaEngineSetup.exe (the one file to hand out), one .tar.gz per pack that changed since
---previous, manifest.json and contents.txt, the list of everything a user receives.
+Writes to --output: PlanaEngineSetup.exe (the one file to hand out), the launcher that it fetches, one .tar.gz per pack
+that changed since --previous, manifest.json and contents.txt, the list of everything a user receives.
 Only files that git tracks, cooker output and build output go in, and the script stops when local-only content could
 have been cooked. .github/workflows/release.yml runs it and uploads the result.
 """
@@ -27,15 +27,30 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_VERSION = 1
 MAX_NEWS_LINES = 8
-LAUNCHER_FILE_NAME = "PlanaEngineSetup.exe"
+INSTALLER_FILE_NAME = "PlanaEngineSetup.exe"
+LAUNCHER_FILE_NAME = "PlanaLauncher.exe"
+ENGINE = "plana.exe"
+PROGRAM_FILES = [ENGINE, "plana_dylib.dll", "plana_cooker.exe", "plana_player.exe"]
+# What compiling to SPIR-V needs of the 180 MB of a Slang release.
+SLANG_FILES = ["slangc.exe", "slang.dll", "slang-compiler.dll", "slang-glslang.dll"]
 UNRELEASED_GAMES = {"horror_sample"}  # They stay in the repository only.
 GAMES_FOR_ALL = {"template_3d"}  # The start of a new game. The launcher downloads every other one when the user asks.
 GAMES_WITH_LEVELS = {"showcase"}  # Every scene of theirs is a product with a pack of its own.
+# The launcher gets it by itself for a game with code of its own (tools/launcher/src/my_games.rs).
+CODE_TOOLS_PRODUCT = {
+    "name": "code_tools",
+    "display_name": "게임 코드 도구",
+    "description": "게임에 넣은 Rust 코드를 빌드합니다.",
+    "executable": "rust/bin/cargo.exe",
+    "default_scene": "",
+    "is_game": False,
+    "packs": ["rust", "sdk"],
+}
 EDITOR_PRODUCT = {
     "name": "editor",
     "display_name": "프라나 엔진 에디터",
     "description": "씬을 배치하고 재질과 조명을 고치며 바로 실행해 보는 제작 도구입니다.",
-    "executable": "plana.exe",
+    "executable": ENGINE,
     "default_scene": "engine://scenes/default_sandbox.scene.json",
     "is_game": False,
     "packs": [],
@@ -48,11 +63,16 @@ def hash_of(path: Path) -> str:
 
 
 def find_local_only_content(root: Path) -> list[Path]:
-    return [path for path in [root / "content" / "local", *root.glob("games/*/content/local")] if path.exists()]
+    return [path for path in [root / "engine/content" / "local", *root.glob("games/*/content/local")] if path.exists()]
 
 
 def content_files(root: Path, folder: Path) -> list[Path]:
-    return tracked_files(root, folder.relative_to(root).as_posix()) + files_below(folder / "cooked")
+    return tracked_files(root, folder.relative_to(root).as_posix()) + cooked_files(folder)
+
+
+def cooked_files(content: Path) -> list[Path]:
+    """Without the cooker's record of the sources, which have other write times once they are installed."""
+    return [path for path in files_below(content / "cooked") if path.name != "cooked_sources.json"]
 
 
 def tracked_files(root: Path, folder: str) -> list[Path]:
@@ -77,7 +97,8 @@ def game_product(game: dict) -> dict:
         "name": game["Name"],
         "display_name": game["DisplayName"],
         "description": game["Description"],
-        "executable": f"{game['Executable']}.exe",
+        "executable": ENGINE,
+        "game": game["Name"],
         "default_scene": game["DefaultScene"],
         "is_game": True,
         "packs": [] if game["Name"] in GAMES_FOR_ALL else [f"{game['Name']}_program", game["Name"]],
@@ -114,37 +135,51 @@ def list_level_files(root: Path, bin_folder: Path, game: str) -> dict[str, list[
 
 
 def collect_products_and_packs(
-    root: Path, bin_folder: Path, libraries: Path, runtime: Path
+    root: Path, bin_folder: Path, slang: Path, runtime: Path, licenses: Path, code_tools: Path
 ) -> tuple[list[dict], dict[str, dict[str, Path]]]:
     """The products, and pack name -> path in the engine folder -> source file. Files that change together share a pack.
 
     What the cooker takes for a level decides both.
     """
-    products = [EDITOR_PRODUCT]
+    products = [EDITOR_PRODUCT, CODE_TOOLS_PRODUCT]
 
-    packs = {"program": {name: bin_folder / name for name in ["plana.exe", "plana_cooker.exe"]}}
-    packs["program"] |= {path.relative_to(bin_folder).as_posix(): path for path in files_below(bin_folder / "shaders")}
+    packs = {"program": {name: bin_folder / name for name in PROGRAM_FILES}}
+    packs["program"]["licenses/libraries.txt"] = licenses
+    shaders = root / "engine" / "render" / "shaders"
+    packs["program"] |= {f"shaders/{path.relative_to(shaders).as_posix()}": path for path in files_below(shaders)}
 
-    packs["libraries"] = {path.name: path for folder in (bin_folder, runtime) for path in folder.glob("*.dll")}
-    for notice in libraries.glob("share/*/copyright"):
-        port = notice.parent.name
-        if not port.startswith("vcpkg-"):
-            packs["libraries"][f"licenses/third_party/{port}.txt"] = notice
+    packs["libraries"] = {path.name: path for path in [*bin_folder.glob("std-*.dll"), *runtime.glob("*.dll")]}
+    packs["libraries"] |= {f"slang/bin/{name}": slang / "bin" / name for name in SLANG_FILES}
+    packs["libraries"]["licenses/slang.txt"] = slang / "LICENSE"
 
-    packs["content"] = {path.relative_to(root).as_posix(): path for path in tracked_files(root, "content")}
-    packs["cooked"] = {path.relative_to(root).as_posix(): path for path in files_below(root / "content" / "cooked")}
+    # Apart, because the compiler changes only with the version of Rust.
+    tools = {path.relative_to(code_tools).as_posix(): path for path in files_below(code_tools)}
+    packs["rust"] = {path: file for path, file in tools.items() if path.startswith("rust/")}
+    packs["sdk"] = {path: file for path, file in tools.items() if path not in packs["rust"]}
+
+    content = root / "engine/content"
+    packs["content"] = {
+        f"content/{path.relative_to(content).as_posix()}": path for path in tracked_files(root, "engine/content")
+    }
+    cooked = content / "cooked"
+    packs["cooked"] = {f"content/cooked/{path.relative_to(cooked).as_posix()}": path for path in cooked_files(content)}
     for game in read_released_games(root):
         # Apart from the content, which changes far less often than the program.
         program = "program" if game["Name"] in GAMES_FOR_ALL else f"{game['Name']}_program"
-        packs.setdefault(program, {})[f"{game['Executable']}.exe"] = bin_folder / f"{game['Executable']}.exe"
+        packs.setdefault(program, {})[f"{game['Name']}.dll"] = bin_folder / f"{game['Name']}.dll"
+        project = f"games/{game['Name']}/plana_project.json"
         folder = f"games/{game['Name']}/content"
         shared = {path.relative_to(root).as_posix(): path for path in content_files(root, root / folder)}
+        shared[project] = root / project
         packs[game["Name"]] = shared
         levels = list_level_files(root, bin_folder, game["Name"]) if game["Name"] in GAMES_WITH_LEVELS else {}
         for level, names in levels.items():
             paths = [f"{folder}/{name}" for name in names]
             packs[f"{game['Name']}_{level}"] = {path: shared.pop(path) for path in paths if path in shared}
         products += game_products(root, game, list(levels))
+    empty = [name for name, files in packs.items() if not files]
+    if empty:
+        raise ValueError(f"nothing to put in: {', '.join(empty)}. Build the engine first")
     return products, packs
 
 
@@ -214,16 +249,17 @@ def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict
     previous = json.loads(arguments.previous.read_text(encoding="utf-8")) if arguments.previous else {"packs": []}
     previous_packs = {pack["name"]: pack for pack in previous["packs"]}
 
-    products, packs = collect_products_and_packs(root, arguments.bin, arguments.libraries, arguments.runtime)
-    empty = [name for name, files in packs.items() if not files]
-    if empty:
-        raise ValueError(f"nothing to put in: {', '.join(empty)}. Build the engine first")
+    products, packs = collect_products_and_packs(
+        root, arguments.bin, arguments.slang, arguments.runtime, arguments.licenses, arguments.code_tools
+    )
     notes = [note.strip() for note in arguments.notes.split(";") if note.strip()]
     if not notes and arguments.previous:
         # Releases up to 0.1.59 name no commit; their tag is on it.
         notes = list_changes(root, previous.get("commit", f"v{previous['version']}"))
     launcher = arguments.output / LAUNCHER_FILE_NAME
-    shutil.copyfile(arguments.launcher, launcher)
+    installer = arguments.output / INSTALLER_FILE_NAME
+    shutil.copyfile(arguments.launcher / "plana_launcher.exe", launcher)
+    shutil.copyfile(arguments.launcher / "plana_installer.exe", installer)
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "version": arguments.version,
@@ -232,6 +268,7 @@ def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict
         "title": arguments.title or f"새 버전 {arguments.version}",
         "notes": notes,
         "launcher": describe_asset(launcher, tag),
+        "installer": describe_asset(installer, tag),
         "products": products,
         "packs": [
             build_pack(name, files, previous_packs.get(name), tag, arguments.output) for name, files in packs.items()
@@ -251,9 +288,11 @@ def main() -> int:
     parser.add_argument(
         "--notes", default="", help="lines of the news, separated by ';'; the changes since --previous when empty"
     )
-    parser.add_argument("--bin", type=Path, required=True, help="bin folder of the windows-release build")
-    parser.add_argument("--launcher", type=Path, required=True, help="plana_launcher.exe of the windows-launcher build")
-    parser.add_argument("--libraries", type=Path, required=True, help="x64-windows folder of that build")
+    parser.add_argument("--bin", type=Path, required=True, help="folder that `cargo build --release` filled")
+    parser.add_argument("--launcher", type=Path, required=True, help="folder of the launcher and the installer")
+    parser.add_argument("--slang", type=Path, required=True, help="unpacked release of the Slang compiler for Windows")
+    parser.add_argument("--licenses", type=Path, required=True, help="what cargo-about wrote")
+    parser.add_argument("--code-tools", type=Path, required=True, help="folder that make_code_tools.py wrote")
     parser.add_argument("--runtime", type=Path, required=True, help="folder of the redistributable Visual C++ DLLs")
     parser.add_argument("--previous", type=Path, help="manifest.json of the release before this one")
     parser.add_argument("--output", type=Path, required=True)

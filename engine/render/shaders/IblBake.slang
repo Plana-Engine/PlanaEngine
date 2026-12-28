@@ -1,31 +1,24 @@
+import Fullscreen;
 import PbrCommon;
+import SceneBindings;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
+struct IblBakeBindings {
+    SamplerState LinearClamp;
+    TextureCube SourceCube;
+};
+[[vk::binding(0, 3)]] ParameterBlock<IblBakeBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<IblBakePushConstants> Push;
-
-struct FullscreenOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
-    FullscreenOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
-}
 
 float3 SamplePanorama(float3 Direction) {
     uint Width;
     uint Height;
-    BindlessTextures[NonUniformResourceIndex(Push.SkyTextureBindless)].GetDimensions(Width, Height);
+    const TableTexture Sky = TableTexture(Push.SkyTextureBindless);
+    Sky.GetDimensions(Width, Height);
     float2 Uv = float2((atan2(Direction.x, -Direction.z) + Push.SkyYawRadians) / (2.0 * Pi) + 0.5,
                        acos(clamp(Direction.y, -1.0, 1.0)) / Pi);
     float Lod = max(log2(float(Width) / float(4u * Push.PanoramaCubeDimension)), 0.0);
-    return BindlessTextures[NonUniformResourceIndex(Push.SkyTextureBindless)].SampleLevel(Uv, Lod).rgb;
+    return Sky.SampleLevel(Uv, Lod).rgb;
 }
 
 float FilteredSampleLod(float Pdf, uint Samples) {
@@ -66,7 +59,7 @@ float3 IntegrateIrradiance(float3 N) {
     const uint Dimension = 8u;
     uint Width;
     uint Height;
-    BindlessCubemaps[NonUniformResourceIndex(Push.SourceCubeBindless)].GetDimensions(Width, Height);
+    Pass.SourceCube.GetDimensions(Width, Height);
     float Lod = log2(float(Width) / float(Dimension));
     float3 Accumulated = float3(0.0, 0.0, 0.0);
     float TotalWeight = 0.0;
@@ -79,8 +72,8 @@ float3 IntegrateIrradiance(float3 N) {
         float Weight = SolidAngle * max(dot(N, L), 0.0);
         if (Weight > 0.0) {
             float3 Radiance =
-                BindlessCubemaps[NonUniformResourceIndex(Push.SourceCubeBindless)].SampleLevel(L, Lod).rgb;
-            Accumulated += min(Radiance, LargestSkyRadiance(Push.SkyTableBindless, 16.0)) * Weight;
+                Pass.SourceCube.SampleLevel(Pass.LinearClamp, L, Lod).rgb;
+            Accumulated += min(Radiance, LargestSkyRadiance(Push.HasSkyTable != 0u, 16.0)) * Weight;
             TotalWeight += Weight;
         }
     }
@@ -164,10 +157,10 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
             if (Push.PanoramaCubeDimension > 0u) {
                 Lod = Roughness > 0.0 ? FilteredSampleLod(DistributionGgx(dot(N, H), Roughness) * 0.25, Samples) : 0.0;
             }
-            float3 SampleCol = BindlessCubemaps[NonUniformResourceIndex(Push.SourceCubeBindless)]
-                                   .SampleLevel(L, Lod)
+            float3 SampleCol = Pass.SourceCube
+                                   .SampleLevel(Pass.LinearClamp, L, Lod)
                                    .rgb;
-            Prefiltered += min(SampleCol, LargestSkyRadiance(Push.SkyTableBindless, 24.0)) * NdotL;
+            Prefiltered += min(SampleCol, LargestSkyRadiance(Push.HasSkyTable != 0u, 24.0)) * NdotL;
             TotalWeight += NdotL;
         }
     }

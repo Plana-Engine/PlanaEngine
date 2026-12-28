@@ -1,0 +1,526 @@
+//! What other modules ask the bodies: rays, shapes swept or held against them, the closest point, the ground to walk on.
+
+use plana_core::math::{Quat, Vec3, WorldPosition};
+use plana_core::string_id::StringId;
+use plana_world::SystemParam;
+use plana_world::entity::EntityId;
+use plana_world::world::params::Srv;
+use plana_world::world::{Entities, World};
+use rapier3d_f64::parry::query::ShapeCastOptions;
+use rapier3d_f64::prelude::{
+    Collider, ColliderHandle, Pose, QueryPipeline, Ray, Real, RigidBody, RigidBodyType,
+    SharedShape, Vector,
+};
+
+use crate::components::BodyMotionKind;
+use crate::convert::{point, pose, position_of, vector};
+use crate::layers::LayerMask;
+use crate::physics_world::PhysicsWorld;
+use crate::shapes::append_triangles;
+use crate::surface::SurfaceType;
+use crate::tag::Tag;
+
+/// Which kinds of bodies a query finds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MotionMask(u8);
+impl MotionMask {
+    pub const ALL: Self = Self(0b111);
+    pub const STATIC: Self = Self::of(BodyMotionKind::Static);
+    pub const DYNAMIC: Self = Self::of(BodyMotionKind::Dynamic);
+    /// What physics does not push around.
+    pub const STATIC_AND_KINEMATIC: Self =
+        Self(Self::STATIC.0 | Self::of(BodyMotionKind::Kinematic).0);
+    pub const KINEMATIC_AND_DYNAMIC: Self =
+        Self(Self::DYNAMIC.0 | Self::of(BodyMotionKind::Kinematic).0);
+
+    pub const fn of(motion: BodyMotionKind) -> Self {
+        Self(1 << motion as u8)
+    }
+}
+impl Default for MotionMask {
+    fn default() -> Self {
+        Self::ALL
+    }
+}
+
+/// What a query finds: everything but sensors by default.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PhysicsQueryFilter<'a> {
+    pub layers: LayerMask,
+    pub motions: MotionMask,
+    pub include_sensors: bool,
+    pub ignore: &'a [EntityId],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Raycast<'a> {
+    pub origin: WorldPosition,
+    /// Of any length.
+    pub direction: Vec3,
+    pub max_distance_m: f64,
+    pub filter: PhysicsQueryFilter<'a>,
+}
+impl Default for Raycast<'_> {
+    fn default() -> Self {
+        Self {
+            origin: WorldPosition::default(),
+            direction: Vec3::NEG_Y,
+            max_distance_m: 1000.0,
+            filter: PhysicsQueryFilter::default(),
+        }
+    }
+}
+impl<'a> Raycast<'a> {
+    /// A ray that ends `stop_short_m` before `to`, so what stands at `to` does not block it. A ray without length hits
+    /// nothing.
+    pub fn between(
+        from: WorldPosition,
+        to: WorldPosition,
+        stop_short_m: f64,
+        filter: PhysicsQueryFilter<'a>,
+    ) -> Self {
+        let offset = to.offset_from(from);
+        Self {
+            origin: from,
+            direction: offset.as_vec3(),
+            max_distance_m: offset.length() - stop_short_m,
+            filter,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RaycastHit {
+    pub entity: EntityId,
+    pub position: WorldPosition,
+    pub normal: Vec3,
+    pub distance_m: f64,
+    pub surface: SurfaceType,
+    pub layer: StringId,
+    pub is_sensor: bool,
+}
+
+/// The shape of a sweep or an overlap. Capsules stand along Y.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ProbeShape {
+    Sphere { radius_m: f32 },
+    Capsule { radius_m: f32, half_height_m: f32 },
+    Box { half_extents_m: Vec3 },
+}
+
+/// A shape moved along a straight line until it touches something.
+#[derive(Clone, Copy, Debug)]
+pub struct ShapeSweep<'a> {
+    pub shape: ProbeShape,
+    pub rotation: Quat,
+    pub start: WorldPosition,
+    pub end: WorldPosition,
+    pub filter: PhysicsQueryFilter<'a>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SweepHit {
+    pub entity: EntityId,
+    /// The middle of the shape when it touches.
+    pub center: WorldPosition,
+    pub contact_point: WorldPosition,
+    /// Of what was hit, towards the shape.
+    pub normal: Vec3,
+    /// Of the way from start to end.
+    pub fraction: f64,
+    pub surface: SurfaceType,
+    pub layer: StringId,
+    pub is_sensor: bool,
+}
+
+/// A shape held against the world.
+#[derive(Clone, Copy, Debug)]
+pub struct ShapeOverlap<'a> {
+    pub shape: ProbeShape,
+    pub rotation: Quat,
+    pub center: WorldPosition,
+    pub filter: PhysicsQueryFilter<'a>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverlapHit {
+    pub entity: EntityId,
+    /// The deepest one on the body.
+    pub contact_point: WorldPosition,
+    /// Of the body, towards the shape: the way out.
+    pub penetration_normal: Vec3,
+    pub penetration_depth_m: f32,
+    pub surface: SurfaceType,
+    pub layer: StringId,
+    pub is_sensor: bool,
+}
+
+/// The triangles of everything that stands still.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NavigationGeometry {
+    /// On a coarse grid, so that it stays the same when bodies come and go.
+    pub origin: WorldPosition,
+    /// Their corners, from the origin.
+    pub triangles: Vec<[Vec3; 3]>,
+}
+const NAVIGATION_ORIGIN_GRID_M: f64 = 1024.0;
+
+const MAX_RAY_LENGTH_M: f64 = 1.0e6;
+const MAX_SWEEP_M: f64 = 1.0e5;
+
+/// The bodies of the last physics tick, without those of entities that are gone since.
+#[derive(SystemParam)]
+pub struct Physics<'w> {
+    entities: &'w Entities,
+    physics: Srv<'w, PhysicsWorld>,
+}
+
+/// A body that a query found.
+struct Found {
+    entity: EntityId,
+    surface: SurfaceType,
+    layer: StringId,
+    is_sensor: bool,
+}
+
+impl<'w> Physics<'w> {
+    /// Outside systems. `None` for a world without physics.
+    pub fn of(world: &'w World) -> Option<Self> {
+        Some(Self::new(world.entities(), world.service()?))
+    }
+
+    pub(crate) fn new(entities: &'w Entities, physics: &'w PhysicsWorld) -> Self {
+        let physics = physics.into();
+        Self { entities, physics }
+    }
+
+    /// For what an entity's own body answers: its velocity, its limbs.
+    pub fn world(&self) -> &PhysicsWorld {
+        &self.physics
+    }
+
+    fn finds(&self, filter: &PhysicsQueryFilter, collider: &Collider) -> bool {
+        let layers = LayerMask(collider.collision_groups().memberships.bits());
+        if !collider.is_enabled()
+            || !filter.layers.overlaps(layers)
+            || (collider.is_sensor() && !filter.include_sensors)
+        {
+            return false;
+        }
+        let body = collider
+            .parent()
+            .map(|body| &self.physics.rapier().bodies[body]);
+        let motion = match body.map(RigidBody::body_type) {
+            Some(RigidBodyType::Dynamic) => MotionMask::DYNAMIC,
+            Some(RigidBodyType::Fixed) | None => MotionMask::STATIC,
+            Some(_) => MotionMask::of(BodyMotionKind::Kinematic),
+        };
+        let entity = Tag::of(collider).entity;
+        filter.motions.0 & motion.0 != 0
+            && self.entities.is_alive(entity)
+            && !filter.ignore.contains(&entity)
+    }
+
+    fn with_pipeline<T>(
+        &self,
+        filter: &PhysicsQueryFilter,
+        ask: impl FnOnce(QueryPipeline) -> T,
+    ) -> T {
+        let finds = |_: ColliderHandle, collider: &Collider| self.finds(filter, collider);
+        let filter = rapier3d_f64::prelude::QueryFilter::new().predicate(&finds);
+        ask(self.physics.rapier().query_pipeline_with_filter(filter))
+    }
+
+    /// The moving bodies that a sensor touches, in order.
+    pub(crate) fn find_inside(&self, sensor: EntityId, layers: LayerMask) -> Vec<EntityId> {
+        let Some(sensor) = (self.physics.collider_of(sensor)).filter(|found| found.is_sensor())
+        else {
+            return Vec::new();
+        };
+        let filter = PhysicsQueryFilter {
+            layers,
+            motions: MotionMask::KINEMATIC_AND_DYNAMIC,
+            ..PhysicsQueryFilter::default()
+        };
+        let mut inside: Vec<_> = self.with_pipeline(&filter, |bodies| {
+            (bodies.intersect_shape(*sensor.position(), sensor.shape()))
+                .map(|(_, collider)| Tag::of(collider).entity)
+                .collect()
+        });
+        inside.sort_unstable();
+        inside.dedup();
+        inside
+    }
+
+    fn found(&self, collider: &Collider) -> Found {
+        let tag = Tag::of(collider);
+        let layer = collider
+            .collision_groups()
+            .memberships
+            .bits()
+            .trailing_zeros();
+        Found {
+            entity: tag.entity,
+            surface: tag.surface,
+            layer: self.physics.layers().name_of(layer as u8),
+            is_sensor: collider.is_sensor(),
+        }
+    }
+
+    pub fn raycast_closest(&self, query: &Raycast) -> Option<RaycastHit> {
+        let (ray, length) = ray_of(query)?;
+        self.with_pipeline(&query.filter, |bodies| {
+            let (collider, hit) = bodies.cast_ray_and_get_normal(&ray, length, true)?;
+            let collider = &bodies.colliders[collider];
+            Some(self.raycast_hit(collider, &ray, hit.time_of_impact, hit.normal))
+        })
+    }
+
+    /// The first point of every body on the ray, the closest first.
+    pub fn raycast_all(&self, query: &Raycast) -> Vec<RaycastHit> {
+        let Some((ray, length)) = ray_of(query) else {
+            return Vec::new();
+        };
+        let mut hits: Vec<_> = self.with_pipeline(&query.filter, |bodies| {
+            bodies
+                .intersect_ray(ray, length, true)
+                .map(|(_, collider, hit)| {
+                    self.raycast_hit(collider, &ray, hit.time_of_impact, hit.normal)
+                })
+                .collect()
+        });
+        hits.sort_by(|a, b| (a.distance_m.total_cmp(&b.distance_m)).then(a.entity.cmp(&b.entity)));
+        hits
+    }
+
+    fn raycast_hit(
+        &self,
+        collider: &Collider,
+        ray: &Ray,
+        distance_m: Real,
+        normal: Vector,
+    ) -> RaycastHit {
+        // A ray that begins in a solid body has no normal.
+        let normal = normal.try_normalize().unwrap_or(-ray.dir);
+        let found = self.found(collider);
+        RaycastHit {
+            entity: found.entity,
+            position: position_of(ray.point_at(distance_m)),
+            normal: normal.as_vec3(),
+            distance_m,
+            surface: found.surface,
+            layer: found.layer,
+            is_sensor: found.is_sensor,
+        }
+    }
+
+    pub fn sweep_closest(&self, query: &ShapeSweep) -> Option<SweepHit> {
+        let sweep = Sweep::new(query)?;
+        self.with_pipeline(&query.filter, |bodies| {
+            let (collider, hit) = bodies.cast_shape(
+                &sweep.start,
+                sweep.displacement,
+                &*sweep.shape,
+                Sweep::options(),
+            )?;
+            let contact = (hit.time_of_impact, hit.witness1, hit.normal1);
+            Some(self.sweep_hit(&bodies.colliders[collider], &sweep, contact))
+        })
+    }
+
+    /// Where the shape first touches each body on its way, the closest first.
+    pub fn sweep_all(&self, query: &ShapeSweep) -> Vec<SweepHit> {
+        let Some(sweep) = Sweep::new(query) else {
+            return Vec::new();
+        };
+        let end = Pose::from_parts(
+            sweep.start.translation + sweep.displacement,
+            sweep.start.rotation,
+        );
+        let bounds = sweep.shape.compute_swept_aabb(&sweep.start, &end);
+        let mut hits: Vec<_> = self.with_pipeline(&query.filter, |bodies| {
+            let touch = |(_, collider): (_, &Collider)| {
+                let pose = collider.position();
+                let hit = bodies.dispatcher.cast_shapes(
+                    &pose.inv_mul(&sweep.start),
+                    pose.rotation.inverse() * sweep.displacement,
+                    collider.shape(),
+                    &*sweep.shape,
+                    Sweep::options(),
+                );
+                let hit = hit.ok().flatten()?;
+                let point = pose.transform_point(hit.witness1);
+                let contact = (hit.time_of_impact, point, pose.rotation * hit.normal1);
+                Some(self.sweep_hit(collider, &sweep, contact))
+            };
+            bodies
+                .intersect_aabb_conservative(bounds)
+                .filter_map(touch)
+                .collect()
+        });
+        hits.sort_by(|a, b| {
+            a.fraction
+                .total_cmp(&b.fraction)
+                .then(a.entity.cmp(&b.entity))
+        });
+        hits
+    }
+
+    fn sweep_hit(
+        &self,
+        collider: &Collider,
+        sweep: &Sweep,
+        (fraction, point, normal): (Real, Vector, Vector),
+    ) -> SweepHit {
+        let found = self.found(collider);
+        SweepHit {
+            entity: found.entity,
+            center: position_of(sweep.start.translation + sweep.displacement * fraction),
+            contact_point: position_of(point),
+            normal: normal.try_normalize().unwrap_or(Vector::Y).as_vec3(),
+            fraction,
+            surface: found.surface,
+            layer: found.layer,
+            is_sensor: found.is_sensor,
+        }
+    }
+
+    /// Every body that the shape touches, in the order of the entities.
+    pub fn overlap(&self, query: &ShapeOverlap) -> Vec<OverlapHit> {
+        let Some(shape) = shape_of(&query.shape).filter(|_| is_finite(query.center)) else {
+            return Vec::new();
+        };
+        let probe = pose(query.center, query.rotation);
+        let bounds = shape.compute_aabb(&probe);
+        let mut hits: Vec<_> = self.with_pipeline(&query.filter, |bodies| {
+            let touch = |(_, collider): (_, &Collider)| {
+                let pose = collider.position();
+                let to_probe = pose.inv_mul(&probe);
+                let contact = bodies
+                    .dispatcher
+                    .contact(&to_probe, collider.shape(), &*shape, 0.0);
+                let contact = contact.ok().flatten()?;
+                let found = self.found(collider);
+                Some(OverlapHit {
+                    entity: found.entity,
+                    contact_point: position_of(pose.transform_point(contact.point1)),
+                    penetration_normal: (pose.rotation * contact.normal1).as_vec3(),
+                    penetration_depth_m: -contact.dist as f32,
+                    surface: found.surface,
+                    layer: found.layer,
+                    is_sensor: found.is_sensor,
+                })
+            };
+            bodies
+                .intersect_aabb_conservative(bounds)
+                .filter_map(touch)
+                .collect()
+        });
+        hits.sort_by(|a, b| {
+            let deeper_first = b.penetration_depth_m.total_cmp(&a.penetration_depth_m);
+            a.entity.cmp(&b.entity).then(deeper_first)
+        });
+        hits.dedup_by_key(|hit| hit.entity);
+        hits
+    }
+
+    /// The point of the entity's body closest to `from`, or `from` itself inside a solid one. `None` without a body.
+    pub fn find_closest_point(
+        &self,
+        entity: EntityId,
+        from: WorldPosition,
+    ) -> Option<WorldPosition> {
+        let collider = self
+            .physics
+            .collider_of(entity)
+            .filter(|_| is_finite(from))?;
+        let closest = collider
+            .shape()
+            .project_point(collider.position(), point(from), true);
+        Some(position_of(closest.point))
+    }
+
+    /// The triangles of every body that stands still and blocks.
+    pub fn collect_navigation_geometry(&self) -> NavigationGeometry {
+        let bodies: Vec<_> = self
+            .physics
+            .standing_colliders()
+            .filter(|collider| self.entities.is_alive(Tag::of(collider).entity))
+            .collect();
+        let mut middles = bodies
+            .iter()
+            .map(|collider| collider.compute_aabb().center());
+        let Some(first) = middles.next() else {
+            return NavigationGeometry::default();
+        };
+        let (low, high) = middles.fold((first, first), |(low, high), at| {
+            (low.min(at), high.max(at))
+        });
+        let grid = NAVIGATION_ORIGIN_GRID_M;
+        let origin = ((low + high) * 0.5 / grid).round() * grid;
+        let mut triangles = Vec::new();
+        for collider in bodies {
+            append_triangles(collider, origin, &mut triangles);
+        }
+        NavigationGeometry {
+            origin: position_of(origin),
+            triangles,
+        }
+    }
+}
+
+fn is_finite(position: WorldPosition) -> bool {
+    point(position).is_finite()
+}
+
+fn ray_of(query: &Raycast) -> Option<(Ray, Real)> {
+    let direction = vector(query.direction).try_normalize()?;
+    let is_usable =
+        query.max_distance_m.is_finite() && query.max_distance_m > 0.0 && is_finite(query.origin);
+    is_usable.then(|| {
+        let ray = Ray::new(point(query.origin), direction);
+        (ray, query.max_distance_m.min(MAX_RAY_LENGTH_M))
+    })
+}
+
+/// `None` for a size that is not finite.
+fn shape_of(probe: &ProbeShape) -> Option<SharedShape> {
+    const LARGEST_M: f32 = 1000.0;
+    let size = |value: f32| Real::from(value.clamp(0.005, LARGEST_M));
+    match *probe {
+        ProbeShape::Sphere { radius_m } => radius_m
+            .is_finite()
+            .then(|| SharedShape::ball(size(radius_m))),
+        ProbeShape::Capsule {
+            radius_m,
+            half_height_m,
+        } => (radius_m.is_finite() && half_height_m.is_finite())
+            .then(|| SharedShape::capsule_y(size(half_height_m), size(radius_m))),
+        ProbeShape::Box {
+            half_extents_m: half,
+        } => half
+            .is_finite()
+            .then(|| SharedShape::cuboid(size(half.x), size(half.y), size(half.z))),
+    }
+}
+
+/// A sweep as Rapier takes it, over a time of 1.
+struct Sweep {
+    shape: SharedShape,
+    start: Pose,
+    displacement: Vector,
+}
+impl Sweep {
+    fn new(query: &ShapeSweep) -> Option<Self> {
+        let shape = shape_of(&query.shape)?;
+        (is_finite(query.start) && is_finite(query.end)).then(|| Self {
+            shape,
+            start: pose(query.start, query.rotation),
+            displacement: (point(query.end) - point(query.start))
+                .clamp(Vector::splat(-MAX_SWEEP_M), Vector::splat(MAX_SWEEP_M)),
+        })
+    }
+    fn options() -> ShapeCastOptions {
+        ShapeCastOptions::with_max_time_of_impact(1.0)
+    }
+}

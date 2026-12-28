@@ -1,0 +1,149 @@
+Input gameplay.end_player_joins
+    <- showcase.spawn_players (before in showcase.spawn_players)
+Input showcase.apply_player_character_input
+    <- showcase.spawn_players (reads Player)
+Input showcase.quit_from_play
+    <- showcase.spawn_players (reads Player)
+Input showcase.spawn_players
+Input showcase.steer_chaser
+    <- runtime.play_sequences (reads SequencePlayerRuntime, Transform)
+    <- showcase.apply_player_character_input (after in showcase.steer_chaser)
+PrePhysics gameplay.ragdoll_activation
+    <- showcase.direct_camera (reads Transform)
+PrePhysics showcase.break_pieces
+    <- showcase.end_and_start (after in showcase.break_pieces)
+PrePhysics showcase.cast_spells
+PrePhysics showcase.direct_camera
+    <- showcase.move_parts (after in showcase.direct_camera)
+PrePhysics showcase.end_and_start
+    <- showcase.move_parts (after in showcase.end_and_start)
+PrePhysics showcase.fly_bolts
+    <- gameplay.root_motion_handoff (after in showcase.fly_bolts)
+    <- showcase.cast_spells (after in showcase.fly_bolts)
+PrePhysics showcase.move_parts
+    <- showcase.fly_bolts (after in showcase.move_parts)
+PrePhysics showcase.open_doors_for_chaser
+    <- ai.follow_paths (reads NavigationAgentRuntime)
+    <- gameplay.step_kinematic_movers (reads Transform)
+PrePhysics showcase.pulse_lights
+PrePhysics showcase.search_hiding_spots
+    <- showcase.open_doors_for_chaser (after in showcase.search_hiding_spots)
+PrePhysics water.float_bodies
+    <- showcase.break_pieces (reads RigidBody)
+PostPhysics showcase.restore_checkpoint
+Gameplay ai.perceive
+    <- showcase.make_running_noise (takes NoiseRequest)
+    <- showcase.use_doors (takes NoiseRequest)
+Gameplay gameplay.step_camera_rigs
+    <- showcase.turn_page (reads Camera)
+Gameplay gameplay.step_interactions
+    <- showcase.offer_sliding_actions (before in showcase.offer_sliding_actions)
+Gameplay showcase.act_hero
+    <- showcase.film_bench (after in showcase.act_hero)
+    <- showcase.update_roster (after in showcase.act_hero)
+Gameplay showcase.age_units
+    <- showcase.choose_unit (after in showcase.age_units)
+Gameplay showcase.cast_toon_stage
+    <- showcase.choose_toon_stage (after in showcase.cast_toon_stage)
+    <- showcase.film_view (reads Transform)
+Gameplay showcase.catch_player
+    <- ai.perceive (reads PerceptionRuntime)
+Gameplay showcase.choose_toon_stage
+Gameplay showcase.choose_unit
+    <- showcase.choose_view (after in showcase.choose_unit)
+    <- showcase.film_hero (reads Transform)
+Gameplay showcase.choose_variant
+Gameplay showcase.choose_view
+Gameplay showcase.choose_weather
+Gameplay showcase.close_video
+Gameplay showcase.end_round
+    <- showcase.catch_player (reads PlayerCaughtMessage)
+Gameplay showcase.express_toon_stage
+    <- showcase.film_toon_stage (after in showcase.express_toon_stage)
+Gameplay showcase.film_bench
+    <- showcase.update_scan (after in showcase.film_bench)
+    <- showcase.update_workbench (reads Workbench, Workbench)
+Gameplay showcase.film_hero
+    <- showcase.act_hero (after in showcase.film_hero)
+Gameplay showcase.film_toon_stage
+    <- showcase.light_toon_stage (after in showcase.film_toon_stage)
+Gameplay showcase.film_view
+    <- showcase.choose_unit (after in showcase.film_view)
+Gameplay showcase.greet_hero
+    <- showcase.update_roster (reads Hero, Roster)
+Gameplay showcase.light_bench
+    <- showcase.update_workbench (reads Workbench)
+Gameplay showcase.light_toon_stage
+    <- showcase.cast_toon_stage (after in showcase.light_toon_stage)
+Gameplay showcase.loop_film
+Gameplay showcase.make_running_noise
+    <- showcase.film_toon_stage (reads Transform)
+Gameplay showcase.notice_sequence_ends
+    <- showcase.press_stage_buttons (after in showcase.notice_sequence_ends)
+Gameplay showcase.offer_door_actions
+    <- gameplay.find_interaction_offers (after in showcase.offer_door_actions)
+Gameplay showcase.offer_sliding_actions
+    <- showcase.offer_door_actions (after in showcase.offer_sliding_actions)
+Gameplay showcase.pick_up_keys
+    <- gameplay.step_interactions (reads InteractionMessage)
+Gameplay showcase.play_speakers
+    <- gameplay.step_interactions (reads InteractionMessage)
+Gameplay showcase.press_stage_buttons
+    <- gameplay.step_interactions (reads InteractionMessage)
+Gameplay showcase.quit
+Gameplay showcase.reach_exit
+Gameplay showcase.reach_goals_by_use
+    <- gameplay.step_interactions (reads InteractionMessage)
+Gameplay showcase.read_memos
+    <- gameplay.step_interactions (reads InteractionMessage)
+Gameplay showcase.restart_after_catch
+Gameplay showcase.save_checkpoint
+    <- showcase.catch_player (reads PlayerCaughtMessage)
+    <- showcase.reach_exit (reads ExitReachedMessage)
+    <- showcase.slide_parts (reads SlidingPart)
+Gameplay showcase.show_thoughts
+    <- ai.run_behaviors (reads BehaviorRuntime)
+Gameplay showcase.show_weathers
+    <- showcase.choose_weather (after in showcase.show_weathers)
+Gameplay showcase.slide_parts
+    <- showcase.use_doors (after in showcase.slide_parts)
+Gameplay showcase.spawn_chaser
+    <- showcase.save_checkpoint (reads Checkpoint)
+Gameplay showcase.time_run
+    <- showcase.reach_exit (reads ExitReachedMessage)
+Gameplay showcase.turn_page
+Gameplay showcase.update_bag
+    <- showcase.film_toon_stage (reads Transform)
+Gameplay showcase.update_goals
+    <- showcase.close_video (takes ReachGoalRequest)
+    <- showcase.notice_sequence_ends (takes ReachGoalRequest)
+    <- showcase.reach_exit (takes ReachGoalRequest)
+    <- showcase.reach_goals_by_use (takes ReachGoalRequest)
+    <- showcase.show_thoughts (takes ReachGoalRequest)
+Gameplay showcase.update_hud
+    <- showcase.pick_up_keys (reads KeyRing)
+    <- showcase.read_memos (reads MemoLog)
+Gameplay showcase.update_report
+    <- showcase.turn_page (after in showcase.update_report)
+Gameplay showcase.update_roster
+    <- showcase.turn_page (after in showcase.update_roster)
+Gameplay showcase.update_scan
+    <- gameplay.step_camera_rigs (after in showcase.update_scan)
+Gameplay showcase.update_schedule
+    <- showcase.turn_page (after in showcase.update_schedule)
+Gameplay showcase.update_settings
+Gameplay showcase.update_storage
+Gameplay showcase.update_workbench
+    <- showcase.turn_page (after in showcase.update_workbench)
+Gameplay showcase.use_doors
+    <- showcase.pick_up_keys (reads KeyRing)
+Gameplay weather.update
+    <- showcase.choose_weather (before in showcase.choose_weather)
+    <- showcase.light_toon_stage (reads Environment)
+Gameplay world.sync_camera_transforms
+    <- showcase.film_toon_stage (reads Transform)
+StateTransition gameplay.despawn_on_exit
+    <- showcase.stop_characters (before in showcase.stop_characters)
+StateTransition showcase.stop_characters
+    <- gameplay.apply_pause_exit (after in showcase.stop_characters)
+    <- gameplay.change_game_state (after in showcase.stop_characters)

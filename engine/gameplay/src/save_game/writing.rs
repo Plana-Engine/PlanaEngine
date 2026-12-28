@@ -1,0 +1,123 @@
+use plana_core::bail;
+use plana_core::error::{Result, ResultContext};
+use plana_core::json::Json;
+use plana_core::json_object;
+use plana_core::reflect::FieldFilter;
+use plana_core::schema_upgrade::current_schema_version;
+use plana_core::uuid::Uuid;
+use plana_world::NamedEnum;
+use plana_world::entity::EntityId;
+use plana_world::query::With;
+use plana_world::world::World;
+
+use super::{FastRestartRun, SaveScope, Saved, UPGRADE_STEPS};
+use crate::game_state::GameState;
+use crate::player::Player;
+
+pub fn save_game_to_json(world: &World, scene: &str) -> Result<Json> {
+    write_save(world, scene, SaveScope::Game)
+}
+
+pub fn fast_restart_to_json(world: &World, scene: &str, run: &FastRestartRun) -> Result<Json> {
+    let mut root = write_save(world, scene, SaveScope::FastRestart)?;
+    root.set("Scope", SaveScope::FastRestart.name());
+    run.write(&mut root);
+    Ok(root)
+}
+
+fn saved_entities(world: &World, scope: SaveScope) -> Vec<EntityId> {
+    let mut entities = match scope {
+        SaveScope::Game => {
+            let marked: Vec<_> = world
+                .query_filtered::<EntityId, With<Saved>>()
+                .iter()
+                .collect();
+            world.with_descendants(&marked)
+        }
+        SaveScope::FastRestart => world.entities().all(),
+    };
+    entities.sort_by_key(|&entity| world.entities().uuid(entity));
+    entities
+}
+
+fn write_save(world: &World, scene: &str, scope: SaveScope) -> Result<Json> {
+    scope
+        .check_scene(scene)
+        .context(format!("save: scene '{scene}'"))?;
+    let filter = scope.filter();
+    let mut root = json_object! {
+        "SchemaVersion": current_schema_version(UPGRADE_STEPS),
+        "Scene": scene,
+        "GameResources": world.game_resources_to_json(filter),
+    };
+    check_finite(&root, "the game")?;
+    if let Some(state) = world.resource::<GameState>()
+        && let Some(current) = state.current
+    {
+        root.set("GameState", current.text());
+        if scope == SaveScope::FastRestart
+            && let Some(pause) = state.pause
+        {
+            root.set("GamePause", pause.text());
+        }
+    }
+    let saved = saved_entities(world, scope);
+    let entities: Vec<_> = saved
+        .iter()
+        .map(|&entity| entity_to_json(world, entity, filter))
+        .collect::<Result<_>>()?;
+    let players: Vec<_> = world
+        .query::<&Player>()
+        .iter()
+        .filter_map(|player| {
+            let controlled = world.entities().resolve(&player.controlled)?;
+            let is_saved = saved.contains(&controlled);
+            is_saved.then(|| player_to_json(player, world.entities().expect_uuid(controlled)))
+        })
+        .collect();
+    if !entities.is_empty() {
+        root.set("Entities", entities);
+        root.set("UuidCounter", world.uuid_counter());
+    }
+    if !players.is_empty() {
+        root.set("Players", players);
+    }
+    Ok(root)
+}
+
+/// Such a number becomes null in the file, and then the whole save could not be read again.
+fn check_finite(saved: &Json, owner: &str) -> Result<()> {
+    if let Some(place) = saved.find_not_finite() {
+        bail!("save: {place} of {owner} is not a finite number, so nothing was saved");
+    }
+    Ok(())
+}
+
+fn entity_to_json(world: &World, entity: EntityId, filter: FieldFilter) -> Result<Json> {
+    let mut entry = world.entity_to_json(entity, filter);
+    for pool in world.pools_of(entity) {
+        if pool.info().saved_in_game
+            && let Some(values) = pool.read_json(entity, FieldFilter::All)
+        {
+            entry
+                .entry_object("Components")
+                .set(pool.info().name, values);
+        }
+    }
+    if world.is_spawned_at_runtime(entity) {
+        entry.set("SpawnedAtRuntime", true);
+    }
+    check_finite(&entry, &format!("'{}'", world.name_of(entity)))?;
+    Ok(entry)
+}
+
+fn player_to_json(player: &Player, controlled: Uuid) -> Json {
+    let mut entry = json_object! { "Controlled": controlled.to_string() };
+    if player.person.0 != Uuid::NIL {
+        entry.set("Person", player.person.to_string());
+    }
+    if let Some(slot) = player.slot {
+        entry.set("Slot", slot);
+    }
+    entry
+}

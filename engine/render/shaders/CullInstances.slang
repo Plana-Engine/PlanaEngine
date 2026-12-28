@@ -1,15 +1,19 @@
 import PbrCommon;
+import SceneBindings;
 
-[[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<GpuIndirectDrawCommand> OutIndirectBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<uint> OutCountBuffers[];
+struct CullInstancesBindings {
+    StructuredBuffer<GpuCullView> Views;
+    RWStructuredBuffer<uint> Count;
+    RWStructuredBuffer<GpuIndirectDrawCommand> Indirect;
+};
+[[vk::binding(0, 3)]] ParameterBlock<CullInstancesBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<CullPushConstants> Push;
 
-bool IsSphereInFrustum(float4 Sphere) {
+bool IsSphereInFrustum(GpuCullView View, float4 Sphere) {
     [unroll]
     for (int PlaneIndex = 0; PlaneIndex < 6; ++PlaneIndex) {
-        float4 Plane = Push.FrustumPlanes[PlaneIndex];
+        float4 Plane = View.FrustumPlanes[PlaneIndex];
         float SignedDistance = dot(Plane.xyz, Sphere.xyz) + Plane.w;
         if (SignedDistance < -Sphere.w) {
             return false;
@@ -18,6 +22,7 @@ bool IsSphereInFrustum(float4 Sphere) {
     return true;
 }
 
+// One row of groups for each view.
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
@@ -26,84 +31,85 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
+    const GpuCullView View = Pass.Views[DispatchThreadId.y];
     GpuInstanceData Instance =
-        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstanceIndex];
+        Scene.Instances[InstanceIndex];
     if (Instance.IndexCount == 0u) {
         return;
     }
 
-    const bool ForShadows = (Push.FilterFlags & CullFilterShadowCasters) != 0u;
+    const bool ForShadows = (View.FilterFlags & CullFilterShadowCasters) != 0u;
     // Light passes through glass, rain does not.
     const uint CasterFlags = InstanceFlagCastShadow |
-                             ((Push.FilterFlags & CullFilterStopsRain) != 0u ? 0u : InstanceFlagAlphaBlend);
+                             ((View.FilterFlags & CullFilterStopsRain) != 0u ? 0u : InstanceFlagAlphaBlend);
     if (ForShadows ? (Instance.Flags & CasterFlags) != InstanceFlagCastShadow
                    : (Instance.Flags & InstanceFlagsDrawnOneByOne) != 0u) {
         return;
     }
 
     // Rain runs through grass to the ground.
-    if ((Push.FilterFlags & CullFilterStopsRain) != 0u && Instance.FirstCopy != 0xFFFFFFFFu) {
+    if ((View.FilterFlags & CullFilterStopsRain) != 0u && Instance.FirstCopy != 0xFFFFFFFFu) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterSingleSided) != 0u && (Instance.Flags & InstanceFlagDoubleSided) != 0u) {
+    if ((View.FilterFlags & CullFilterSingleSided) != 0u && (Instance.Flags & InstanceFlagDoubleSided) != 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterDoubleSided) != 0u && (Instance.Flags & InstanceFlagDoubleSided) == 0u) {
+    if ((View.FilterFlags & CullFilterDoubleSided) != 0u && (Instance.Flags & InstanceFlagDoubleSided) == 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterOutline) != 0u && (Instance.Flags & InstanceFlagOutline) == 0u) {
+    if ((View.FilterFlags & CullFilterOutline) != 0u && (Instance.Flags & InstanceFlagOutline) == 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterHairStencil) != 0u && (Instance.Flags & InstanceFlagHairStencil) == 0u) {
+    if ((View.FilterFlags & CullFilterHairStencil) != 0u && (Instance.Flags & InstanceFlagHairStencil) == 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterStaticOnly) != 0u &&
+    if ((View.FilterFlags & CullFilterStaticOnly) != 0u &&
         (Instance.Flags & (InstanceFlagDeformed | InstanceFlagParticle)) != 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterToon) != 0u && (Instance.Flags & InstanceFlagToon) == 0u) {
+    if ((View.FilterFlags & CullFilterToon) != 0u && (Instance.Flags & InstanceFlagToon) == 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterWithoutToon) != 0u && (Instance.Flags & InstanceFlagToon) != 0u) {
+    if ((View.FilterFlags & CullFilterWithoutToon) != 0u && (Instance.Flags & InstanceFlagToon) != 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterWithoutLightSources) != 0u && (Instance.Flags & InstanceFlagLightSource) != 0u) {
+    if ((View.FilterFlags & CullFilterWithoutLightSources) != 0u && (Instance.Flags & InstanceFlagLightSource) != 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterDepthOnlyCasters) != 0u &&
+    if ((View.FilterFlags & CullFilterDepthOnlyCasters) != 0u &&
         (Instance.Flags & InstanceFlagCasterNeedsFragment) != 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterFragmentCasters) != 0u &&
+    if ((View.FilterFlags & CullFilterFragmentCasters) != 0u &&
         (Instance.Flags & InstanceFlagCasterNeedsFragment) == 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterAlphaMask) != 0u && (Instance.Flags & InstanceFlagAlphaMask) == 0u) {
+    if ((View.FilterFlags & CullFilterAlphaMask) != 0u && (Instance.Flags & InstanceFlagAlphaMask) == 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterWithoutAlphaMask) != 0u && (Instance.Flags & InstanceFlagAlphaMask) != 0u) {
+    if ((View.FilterFlags & CullFilterWithoutAlphaMask) != 0u && (Instance.Flags & InstanceFlagAlphaMask) != 0u) {
         return;
     }
 
-    if (Push.CullingEnabled != 0u && !IsSphereInFrustum(Instance.BoundingSphere)) {
+    if (Push.CullingEnabled != 0u && !IsSphereInFrustum(View, Instance.BoundingSphere)) {
         return;
     }
 
     uint Slot = 0u;
     InterlockedAdd(
-        OutCountBuffers[NonUniformResourceIndex(Push.CountBufferBindless)][Push.CountElementIndex],
+        Pass.Count[View.CountElementIndex],
         1u, Slot);
 
     GpuIndirectDrawCommand Command;
@@ -113,6 +119,6 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     Command.VertexOffset = Instance.BaseVertex;
     Command.FirstInstance = InstanceIndex;
 
-    OutIndirectBuffers[NonUniformResourceIndex(Push.IndirectBufferBindless)]
-                      [Push.IndirectBaseOffset + Slot] = Command;
+    Pass.Indirect
+                      [View.IndirectBaseOffset + Slot] = Command;
 }

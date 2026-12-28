@@ -11,13 +11,7 @@
     },
     {
       "Match": "Face_SKIN",
-      "Role": "Face",
-      "FaceShade": {
-        "ChinHeightM": 1.355,
-        "EyeHeightM": 1.435,
-        "MouthHeightM": 1.385,
-        "NoseTipHeightM": 1.407
-      }
+      "Role": "Face"
     },
     {
       "Match": "Ear_SKIN",
@@ -28,7 +22,6 @@
       "Role": "Skin"
     },
     {
-      "HairShadeLocks": 26,
       "Match": "Hair",
       "Role": "Hair"
     },
@@ -57,6 +50,7 @@
       "ToonControl": "boots_control.png"
     },
     {
+      "Fabric": "Leather",
       "FabricSheen": true,
       "Match": "Coat_CLOTH",
       "Role": "Cloth",

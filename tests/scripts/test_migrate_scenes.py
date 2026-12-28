@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/content/migrate_scenes.py (CTest `plana_migrate_scenes_test`): old keys are renamed or removed once,
+"""Test for scripts/content/migrate_scenes.py: old keys are renamed or removed once,
 with a backup, current scenes stay untouched, and a scene on an older SchemaVersion is refused."""
 
 import json
@@ -31,13 +31,21 @@ class MigrateScenesTest(unittest.TestCase):
             self.assertEqual([json.loads(path.read_text(encoding="utf-8")) for path in saved], [old])
 
     def test_renames_components_and_the_fields_inside_their_lists(self):
-        old = {"UiClip": {"play_count": 1}, "Interactable": {"actions": [{"one_taker_per_tick": True}]}}
+        old = {
+            "CharacterController": {"CrouchCapsuleHalfHeightM": 0.3},
+            "UiClip": {"play_count": 1},
+            "Interactable": {"actions": [{"action": "take", "one_taker_per_tick": True}]},
+        }
         with tempfile.TemporaryDirectory() as directory:
             scene = Path(directory) / "old.scene.json"
             scene.write_text(json.dumps({"Entities": [{"Components": old}]}), encoding="utf-8")
             self.assertTrue(migrate_scenes.migrate(scene, Path(directory) / "backups"))
             migrated = json.loads(scene.read_text(encoding="utf-8"))
-        expected = {"UiAnimation": {"ReplayTrigger": 1}, "Interactable": {"Actions": [{"OncePerTick": True}]}}
+        expected = {
+            "CharacterMovement": {"CrouchCylinderHalfHeightM": 0.3},
+            "UiAnimation": {"ReplayTrigger": 1},
+            "Interactable": {"Actions": [{"Action": "take"}]},
+        }
         self.assertEqual(migrated["Entities"][0]["Components"], expected)
 
     def test_drops_removed_components(self):
@@ -48,6 +56,26 @@ class MigrateScenesTest(unittest.TestCase):
             self.assertTrue(migrate_scenes.migrate(scene, Path(directory) / "backups"))
             migrated = json.loads(scene.read_text(encoding="utf-8"))
         self.assertEqual(migrated["Entities"][0]["Components"], {"Animator": {}})
+
+    def test_a_cylinder_collider_becomes_a_capsule_a_hull_or_a_box(self):
+        mesh = {"MeshAssetPath": "game://models/barrel.glb/mesh_0"}
+        cylinder = {"Shape": "Cylinder", "RadiusM": 0.3, "CylinderHalfHeightM": 0.4, "Surface": "Wood"}
+        long = {"Collider": cylinder | {"RadiusM": 0.1}, "Mesh": mesh}
+        flat = {"Collider": cylinder | {"LocalOffsetM": [0, 0.4, 0]}, "Mesh": mesh}
+        scene = {"Entities": [{"Components": part} for part in (long, flat, {"Collider": dict(cylinder)})]}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "old.scene.json"
+            path.write_text(json.dumps(scene), encoding="utf-8")
+            self.assertTrue(migrate_scenes.migrate(path, Path(directory) / "backups"))
+            entities = json.loads(path.read_text(encoding="utf-8"))["Entities"]
+        self.assertEqual(
+            [entity["Components"]["Collider"] for entity in entities],
+            [
+                {"Shape": "Capsule", "RadiusM": 0.1, "CylinderHalfHeightM": 0.3, "Surface": "Wood"},
+                {"Shape": "ConvexHull", "Surface": "Wood"} | mesh,
+                {"HalfExtentsM": [0.3, 0.4, 0.3], "Surface": "Wood"},
+            ],
+        )
 
     def test_turns_axis_switches_into_a_source_list(self):
         def bindings(axis: dict) -> dict:
@@ -125,7 +153,7 @@ class MigrateScenesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 migrate_scenes.name_sidecar_after_its_file(folder / "hero.cook.json")
 
-    def test_names_keys_like_the_cpp_fields_and_keeps_chosen_names(self):
+    def test_names_keys_like_the_fields_and_keeps_chosen_names(self):
         old = {
             "schema_version": 5,
             "entities": [

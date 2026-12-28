@@ -19,7 +19,6 @@ GAME = {
     "Name": "sample",
     "DisplayName": "Sample",
     "Description": "",
-    "Executable": "plana_sample",
     "DefaultLanguage": "ko",
     "DefaultScene": "game://a.scene.json",
 }
@@ -41,12 +40,13 @@ class BuildReleaseTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
         self.root = self.folder / "repo"
-        write(self.root / "content/scenes/a.scene.json", "{}")
+        write(self.root / "engine/content/scenes/a.scene.json", "{}")
+        write(self.root / "engine/render/shaders/pbr.slang", "shader")
         write(self.root / "scripts/content/make_model.py", "import bpy")
         write(self.root / "games/sample/content/a.scene.json", "{}")
         write(self.root / "games/sample/plana_project.json", json.dumps(GAME))
         for name in build_release.GAMES_FOR_ALL:
-            blank = GAME | {"Name": name, "Executable": "plana_blank"}
+            blank = GAME | {"Name": name}
             write(self.root / f"games/{name}/plana_project.json", json.dumps(blank))
             write(self.root / f"games/{name}/content/a.scene.json", "{}")
         for name in build_release.UNRELEASED_GAMES:
@@ -55,22 +55,30 @@ class BuildReleaseTest(unittest.TestCase):
         git(self.root, "init")
         git(self.root, "add", ".")
         git(self.root, "commit", "--message", "Released (#1)")
-        write(self.root / "content/untracked.txt", "left behind by someone")
-        write(self.root / "content/cooked/a.passet", "cooked")
+        write(self.root / "engine/content/untracked.txt", "left behind by someone")
+        write(self.root / "engine/content/cooked/a.passet", "cooked")
         write(self.root / "games/sample/content/cooked/b.passet", "cooked")
         for name in [
             "plana.exe",
+            "plana_dylib.dll",
             "plana_cooker.exe",
-            "plana_sample.exe",
-            "plana_blank.exe",
-            "plana_tests.exe",
-            "slang.dll",
+            "plana_player.exe",
+            "sample.dll",
+            "template_3d.dll",
+            "horror_sample.dll",
+            "std-1234.dll",
         ]:
             write(self.folder / "bin" / name, name)
-        write(self.folder / "bin/shaders/pbr.slang", "shader")
-        write(self.folder / "libraries/share/yoga/copyright", "notice")
+        write(self.folder / "bin/build/other.dll", "of the build")
+        for name in [*build_release.SLANG_FILES, "slang-llvm.dll"]:
+            write(self.folder / "slang/bin" / name, name)
+        write(self.folder / "slang/LICENSE", "notice")
+        write(self.folder / "licenses.txt", "notices")
         write(self.folder / "runtime/vcruntime140.dll", "runtime")
-        write(self.folder / "launcher.exe", "launcher")
+        for name in ["rust/bin/cargo.exe", "sdk/deps/libplana_core.rmeta", "plana_dylib.dll.lib"]:
+            write(self.folder / "code_tools" / name, name)
+        for name in ["plana_launcher.exe", "plana_installer.exe"]:
+            write(self.folder / "launcher" / name, name)
 
     def build(self, version: str, previous: Path | None = None, notes: str = "one; two ;") -> dict:
         arguments = argparse.Namespace(
@@ -78,9 +86,11 @@ class BuildReleaseTest(unittest.TestCase):
             title="title",
             notes=notes,
             bin=self.folder / "bin",
-            launcher=self.folder / "launcher.exe",
-            libraries=self.folder / "libraries",
+            launcher=self.folder / "launcher",
+            slang=self.folder / "slang",
+            licenses=self.folder / "licenses.txt",
             runtime=self.folder / "runtime",
+            code_tools=self.folder / "code_tools",
             previous=previous,
             output=self.folder / version,
         )
@@ -92,25 +102,53 @@ class BuildReleaseTest(unittest.TestCase):
         self.assertEqual(
             paths,
             {
-                "program": ["plana.exe", "plana_blank.exe", "plana_cooker.exe", "shaders/pbr.slang"],
-                "libraries": ["licenses/third_party/yoga.txt", "slang.dll", "vcruntime140.dll"],
+                "program": [
+                    "licenses/libraries.txt",
+                    "plana.exe",
+                    "plana_cooker.exe",
+                    "plana_dylib.dll",
+                    "plana_player.exe",
+                    "shaders/pbr.slang",
+                    "template_3d.dll",
+                ],
+                "libraries": [
+                    "licenses/slang.txt",
+                    *sorted(f"slang/bin/{name}" for name in build_release.SLANG_FILES),
+                    "std-1234.dll",
+                    "vcruntime140.dll",
+                ],
+                "rust": ["rust/bin/cargo.exe"],
+                "sdk": ["plana_dylib.dll.lib", "sdk/deps/libplana_core.rmeta"],
                 "content": ["content/scenes/a.scene.json"],
                 "cooked": ["content/cooked/a.passet"],
-                "sample_program": ["plana_sample.exe"],
-                "sample": ["games/sample/content/a.scene.json", "games/sample/content/cooked/b.passet"],
-                "template_3d": ["games/template_3d/content/a.scene.json"],
+                "sample_program": ["sample.dll"],
+                "sample": [
+                    "games/sample/content/a.scene.json",
+                    "games/sample/content/cooked/b.passet",
+                    "games/sample/plana_project.json",
+                ],
+                "template_3d": ["games/template_3d/content/a.scene.json", "games/template_3d/plana_project.json"],
             },
         )
         self.assertEqual(
             {product["name"]: product["packs"] for product in manifest["products"]},
-            {"editor": [], "sample": ["sample_program", "sample"], "template_3d": []},
+            {
+                "editor": [],
+                "code_tools": ["rust", "sdk"],
+                "sample": ["sample_program", "sample"],
+                "template_3d": [],
+            },
         )
+        [sample] = [product for product in manifest["products"] if product["name"] == "sample"]
+        self.assertEqual((sample["executable"], sample["game"]), ("plana.exe", "sample"))
+        self.assertEqual(manifest["launcher"]["file_name"], "PlanaLauncher.exe")
+        self.assertEqual(manifest["installer"]["file_name"], "PlanaEngineSetup.exe")
         self.assertEqual(manifest["notes"], ["one", "two"])
         with tarfile.open(self.folder / "1/sample.tar.gz") as archive:
             self.assertEqual(archive.getnames(), paths["sample"])
 
     def test_every_level_is_a_product(self) -> None:
-        game = GAME | {"Name": "showcase", "DisplayName": "Showcase", "Executable": "plana_showcase"}
+        game = GAME | {"Name": "showcase", "DisplayName": "Showcase"}
         texts = {"level.ui": "UI", "level.ui.note": "Screens", "level.toon": "Toon", "level.toon.note": "Anime"}
         write(self.root / "games/showcase/content/localization/ko.json", json.dumps(texts))
         found = build_release.game_products(self.root, game, ["toon", "ui"])
@@ -122,7 +160,7 @@ class BuildReleaseTest(unittest.TestCase):
         self.assertEqual(toon["packs"], ["showcase_program", "showcase", "showcase_toon"])
 
     def test_a_level_brings_only_its_own_files_and_the_shared_ones(self) -> None:
-        game = GAME | {"Name": "showcase", "Executable": "plana_showcase"}
+        game = GAME | {"Name": "showcase"}
         folder = "games/showcase/content"
         own = {level: [f"scenes/{level}.scene.json", f"cooked/{level}.passet"] for level in ["ui", "toon"]}
         write(self.root / "games/showcase/plana_project.json", json.dumps(game))
@@ -131,12 +169,12 @@ class BuildReleaseTest(unittest.TestCase):
         for path in [name for names in own.values() for name in names]:
             write(self.root / folder / path, "{}")
         subprocess.run(["git", "add", folder], cwd=self.root, check=True)
-        write(self.folder / "bin/plana_showcase.exe", "program")
+        write(self.folder / "bin/showcase.dll", "program")
         own["ui"].append("scenes/untracked.json")
         with mock.patch.object(build_release, "list_level_files", return_value=own):
             manifest = self.build("1")
         packs = {pack["name"]: [file["path"] for file in pack["files"]] for pack in manifest["packs"]}
-        self.assertEqual(packs["showcase"], [f"{folder}/localization/ko.json"])
+        self.assertEqual(packs["showcase"], [f"{folder}/localization/ko.json", "games/showcase/plana_project.json"])
         for level in own:
             self.assertEqual(
                 packs[f"showcase_{level}"], [f"{folder}/cooked/{level}.passet", f"{folder}/scenes/{level}.scene.json"]
@@ -144,7 +182,7 @@ class BuildReleaseTest(unittest.TestCase):
 
     def test_unchanged_pack_points_to_the_release_that_has_it(self) -> None:
         self.build("1")
-        write(self.root / "content/scenes/a.scene.json", '{"changed": 1}')
+        write(self.root / "engine/content/scenes/a.scene.json", '{"changed": 1}')
         manifest = self.build("2", self.folder / "1/manifest.json")
         tags = {pack["name"]: pack["archive"]["release_tag"] for pack in manifest["packs"]}
         self.assertEqual({name for name, tag in tags.items() if tag == "v2"}, {"content"})
@@ -166,7 +204,7 @@ class BuildReleaseTest(unittest.TestCase):
         )
 
     def test_local_only_content_stops_the_release(self) -> None:
-        write(self.root / "content/local/model.vrm", "may not be redistributed")
+        write(self.root / "engine/content/local/model.vrm", "may not be redistributed")
         with self.assertRaisesRegex(ValueError, "may not be redistributed"):
             self.build("1")
 

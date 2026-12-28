@@ -2,21 +2,26 @@
 // caster map: the id of the toon character nearest to the light at every texel, zero for every other caster.
 static const uint NoCharacter = 0u;
 
+struct ShadowMaps {
+    Texture2DArray Depth;
+    Texture2DArray Casters;
+    bool HasCasters;
+};
+
 // One bilinear depth comparison. A texel whose nearest caster is ReceiverCharacter counts as lit.
-float SampleShadowTap(uint ShadowArrayBindless, uint CasterMapBindless, float2 Uv, float Texel, float Layer,
-                      float RefDepth, uint ReceiverCharacter) {
-    Sampler2DArrayShadow Depth = BindlessShadowArrays[NonUniformResourceIndex(ShadowArrayBindless)];
-    if (ReceiverCharacter == NoCharacter || CasterMapBindless == 0xFFFFFFFFu) {
-        return Depth.SampleCmpLevelZero(float3(Uv, Layer), RefDepth);
+float SampleShadowTap(ShadowMaps Maps, float2 Uv, float Texel, float Layer, float RefDepth, uint ReceiverCharacter) {
+    if (ReceiverCharacter == NoCharacter || !Maps.HasCasters) {
+        return Maps.Depth.SampleCmpLevelZero(Lighting.ShadowCompare, float3(Uv, Layer), RefDepth);
     }
 
     const float2 Position = Uv / Texel - 0.5;
     const float2 Base = floor(Position);
     // Where the four texels meet, so that both maps gather the same four.
     const float2 Corner = (Base + 1.0) * Texel;
-    const float4 Characters = BindlessTextures[NonUniformResourceIndex(CasterMapBindless)].GatherRed(Corner) * 255.0;
+    const float4 Characters = Maps.Casters.GatherRed(Lighting.LinearClamp, float3(Corner, Layer)) * 255.0;
     const bool4 Own = abs(Characters - float(ReceiverCharacter)) < 0.5;
-    const float4 Lit = select(Own, float4(1.0), Depth.GatherCmp(float3(Corner, Layer), RefDepth));
+    const float4 Lit = select(Own, float4(1.0),
+        Maps.Depth.GatherCmp(Lighting.ShadowCompare, float3(Corner, Layer), RefDepth));
     const float2 High = Position - Base;
     const float2 Low = 1.0 - High;
     return dot(Lit, float4(Low.x * High.y, High.x * High.y, High.x * Low.y, Low.x * Low.y));
@@ -24,8 +29,8 @@ float SampleShadowTap(uint ShadowArrayBindless, uint CasterMapBindless, float2 U
 
 // Nine bilinear taps that weigh 5x5 texels like a smooth hill (Castano, "Shadow Mapping Summary"), so that the texel
 // steps of an edge blend into each other.
-float SampleShadowSmooth(uint ShadowArrayBindless, uint CasterMapBindless, float2 Uv, float Texel, float FilterScale,
-                         float2 MinUv, float2 MaxUv, float Layer, float RefDepth, uint ReceiverCharacter) {
+float SampleShadowSmooth(ShadowMaps Maps, float2 Uv, float Texel, float FilterScale, float2 MinUv, float2 MaxUv,
+                         float Layer, float RefDepth, uint ReceiverCharacter) {
     const float2 Position = Uv / Texel;
     const float2 Base = floor(Position + 0.5);
     const float2 T = Position + 0.5 - Base;
@@ -42,8 +47,7 @@ float SampleShadowSmooth(uint ShadowArrayBindless, uint CasterMapBindless, float
             const float2 SampleUv = clamp(lerp(Position, Tap, FilterScale) * Texel, MinUv, MaxUv);
             const float Weight = TapWeight[X].x * TapWeight[Y].y;
             WeightSum += Weight;
-            Sum += Weight * SampleShadowTap(ShadowArrayBindless, CasterMapBindless, SampleUv, Texel, Layer,
-                                            RefDepth, ReceiverCharacter);
+            Sum += Weight * SampleShadowTap(Maps, SampleUv, Texel, Layer, RefDepth, ReceiverCharacter);
         }
     }
     return Sum / WeightSum;

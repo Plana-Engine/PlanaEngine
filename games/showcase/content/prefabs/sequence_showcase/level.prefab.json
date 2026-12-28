@@ -1,0 +1,21 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "level",
+  "Entities": [
+    {
+      "Name": "Level",
+      "Components": {
+        "Transform": {},
+        "GiVolume": {
+          "HalfExtentsM": [6.2, 2.6, 5.7],
+          "ProbeSpacingM": 1.0
+        },
+        "PlayLevel": {
+          "Name": "sequence",
+          "Goals": ["watch_cutscene", "watch_video"]
+        }
+      }
+    }
+  ]
+}

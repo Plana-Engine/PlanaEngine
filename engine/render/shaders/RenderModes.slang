@@ -1,11 +1,4 @@
-// What render settings and shaders both name. RenderSettings.h and GpuTypes.slang include this file.
-#ifdef __cplusplus
-#pragma once
-
-#include "plana/core/Types.h"
-
-namespace plana::render {
-#endif
+// What render settings and shaders both name.
 
 // World patterns and what moves with the wind or the rain repeat after this many metres.
 static const u32 WorldPatternPeriodM = 1024u;
@@ -42,7 +35,3 @@ enum class SpotBeamMethod : u32 {
     Raymarch,
     Analytic,
 };
-
-#ifdef __cplusplus
-}  // namespace plana::render
-#endif

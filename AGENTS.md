@@ -1,6 +1,6 @@
 # AGENTS.md — PlanaEngine AI Agent Guide
 
-C++23 game engine (CMake, vcpkg, SDL3, Vulkan 1.3, Slang) for PBR and Toon visuals; only AI agents edit its code.
+Rust game engine (own ECS, Rapier, wgpu, Slang shaders) for PBR and Toon visuals; only AI agents edit its code.
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md) only at the section a rule or task names.
 
 ## 1. Principles (decide by these when unclear)
@@ -15,74 +15,86 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROA
 
 ## 2. Commands
 
-```powershell
-# Windows PC (also windows-release, headless-debug; -SkipTests for inner-loop edits)
-powershell -ExecutionPolicy Bypass -File scripts/dev/build.ps1 -Preset windows-debug
-.\build\windows-debug\bin\plana_tests.exe "[guardrails]"   # tests by tag; --list-tags shows all
-powershell -ExecutionPolicy Bypass -File scripts/check/format.ps1  # before committing
-powershell -ExecutionPolicy Bypass -File scripts/check/pre_pr_check.ps1  # after committing, in the change's worktree
-```
-
 ```bash
-# Claude cloud / Linux
-scripts/cloud/vcpkg.sh cmake --preset headless-debug  # cloud configure (downloads the prebuilt ports and compiler cache)
-cmake --workflow --preset headless-debug
-scripts/check/format.sh  # before committing (clang-format 22)
+scripts/check/format.sh            # formats all files, Rust too; --check only looks
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+PLANA_RENEW_PICTURES=1 cargo test --workspace   # overwrites the reviewed pictures that no longer fit: look at each
+cargo build   # all that is needed to play: target/debug/plana --game <name>
 ```
 
-Everything else: [ARCHITECTURE 4.1](docs/ARCHITECTURE.md#41-명령어-모음).
+Always write `--workspace`: without it cargo takes only the programs and the games.
+For one test too, `cargo test --workspace --test all <name>`: with `-p <crate>` cargo picks other features of the libraries, builds the engine a second time, and `target/debug/plana` may not start until the next `cargo build`.
 
 ## 3. Rules Only Review Catches
 
 Hold every change against these; cite rules by slug.
 
-- **Module DAG**: Link modules `PRIVATE` unless a public header includes them; a new dependency also goes in [cmake/ModuleDependencies.cmake](cmake/ModuleDependencies.cmake) and the ARCHITECTURE 2.1 table.
+- **Module DAG**: A crate depends only on what the table in ARCHITECTURE 2.1 lists for it; `tests/repository` compares the two, so a new dependency is a decision made there.
+  Make a new crate only to cut a dependency or when the code is big enough to need one; else it is a folder in an existing crate.
+- **Own Code or a Crate** (`own-or-crate`): What is dangerous when wrong and hard to verify (crypto, physics, unpacking) is a crate; else what decides the look, the feel or how an agent makes a game is ours.
+  The rest is a crate if one does all we need equally well or better, leaves us less code, has a commercial-friendly license and brings little size, tools and dependencies for its gain; if none does, a small own one.
+  Call a crate from one module only (not the workspace's shared ones, such as `log` and `rayon`), so that it can be replaced when its upkeep ends; the commit that adds one with a single maintainer names the replacement.
 - **Docs** (`single-source-of-truth`): Update ARCHITECTURE (boundaries, reasons) and ROADMAP in the change that alters them.
   Rule details go in check messages; dropping a rule means fixing every citation of its slug.
   `docs/research/` never decides anything.
 - **One Command for People and Agents** (`shared-editor-commands`): Every engine command is one `EditorCommand` that both Editor and MCP call (ARCHITECTURE 3.7).
-- **No Singletons** (`no-singletons`): Objects are instance-owned and injected; only process infrastructure (`Logger`, crash handler, `volk`) is global.
-- **Engine/Game Split** (`tuning-not-constants`): No gameplay, physics or balance numbers in `.cpp` (`tuning-single-source`); `engine/*` stays genre-agnostic.
+- **No Singletons** (`no-singletons`): Objects are instance-owned and injected; only process infrastructure (logging, crash handler) is global.
+- **Engine/Game Split** (`tuning-not-constants`): No gameplay, physics or balance numbers in code (`tuning-single-source`); `engine/*` stays genre-agnostic.
   An engine feature's pull request names the later ROADMAP Stage that reuses it; if none, it belongs in the game.
-- **State Placement** (`ecs-state-placement`, why: ARCHITECTURE 3.3): State read on a later tick lives in components (large: `MarkRuntimeOnly()`), game-wide state in `world::GameResource`, never `IGameModule` members.
-  A `world::EngineService` holds only SDK handles and caches whose loss changes no result, and systems only read it; `Writes<>` takes one with a snapshot or `OutsideSimulation` (`plana/world/EngineService.h`).
-  Outputs for other modules go in the owner's `*RuntimeComponent`.
-  Link entities with `world::EntityRef`, never an `EntityId` or a name.
+- **State Placement** (`ecs-state-placement`, why: ARCHITECTURE 3.3): State read on a later tick lives in components (large: runtime components), game-wide state in a `GameResource`, never in a `static` or a captured variable.
+  A `Service` holds only SDK handles and caches whose loss changes no result.
+  Outputs for other modules go in the owner's `*Runtime` component.
+  Link entities with `EntityRef`, never an `EntityId` or a name.
 - **Axes** (`axis-convention`): Right-handed, `+Y` up, meters; everything, cameras and lights too, faces local `-Z` with `+X` right.
-  Use `core::Axis::*`, `GetForward()`, `core::YawForward`, not literals; JSON rotations are degrees `[pitch, yaw, roll]`, +pitch looks up, +yaw turns left.
+  Vectors, matrices and quaternions are those of `glam`, taken from `plana_core::math`: write `Vec3::NEG_Z`, `X`, `Y` and its yaw helpers, not literals.
+  A rotation from a file or a request, or one that can cancel out, goes through `normalize_or_identity` (every other takes `normalize`), a direction that can be through `safe_normalize`, one from a matrix through `extract_rotation` (`Quat::from_mat3` is wrong for a stretched one).
+  JSON rotations are degrees `[pitch, yaw, roll]`, +pitch looks up, +yaw turns left.
 - **Names** (`names`):
-  - Type suffixes: `Config` given when a system or data is created, then never changed; `Params` tuning, Editor command arguments, values code computes and passes on, or `Gpu*Params`; `Settings` player choices, one render effect's values (saved or per frame), or this frame's debug drawing; `Description` what one resource or asset is made from, or a binary record; `Options` one call or CLI; `State` mutable runtime; `Info` query result; `Request` `SendRequest`; `Message` `WriteMessage`; `Resource` `GameResource`; `Item` array element or `UiList` row.
-  - Undo reverts an edit (`UndoStack`), Rewind rolls back simulation, Replay plays recorded input; never a bare `Command` (`EditorCommand`, or `world::Commands` for ECS structural edits).
-  - A constructor parameter that shadows takes `In` (`InSkeleton`); angular velocities stay `f32`.
-- **Typed Names and Paths** (`string-ids`): Compared names are `core::StringId`, stored content paths `core::AssetPath` types, closed sets enums; `std::string` is for the rest.
-- **Absence Is in the Type** (`absence-in-type`): May be missing = `std::optional<T>` or `T*` (functions `Find*`/`TryGet*`); always there = `T&` (`Get*`).
-  Tests read a maybe-missing value with `test::ValueOf`, never `value_or`.
-- **Local-Only Content** (`local-only-content`): Non-redistributable assets and their derivatives stay in gitignored paths (`content/local/`, `downloads/`, `scratch/`, ...), licenses beside them: never commit, upload or reference them; tests that need them `SKIP`.
+  - Type suffixes: `Config` given when a system or data is created, then never changed; `Params` tuning, Editor command arguments, values code computes and passes on, or `Gpu*Params`; `Settings` player choices, one render effect's values (saved or per frame), or this frame's debug drawing; `Description` what one resource or asset is made from, or a binary record; `Options` one call or CLI; `State` mutable runtime; `Info` query result; `Request` and `Message` what the traits of those names are for; `Item` array element or `UiList` row.
+  - Undo reverts an edit (`UndoStack`), Rewind rolls back simulation, Replay plays recorded input; never a bare `Command` (`EditorCommand`, or `Commands` for ECS structural edits).
+- **Typed Names and Paths** (`string-ids`): Compared names are `StringId`, stored content paths the types in `asset_path`, closed sets enums; `String` is for the rest.
+- **Errors** (`no-panic-on-data`): Functions that can fail return `plana_core::error::Result` with `bail!` and `.context()`; bad files and input never panic.
+  A panic is for a mistake in our own code.
+- **Say it in the type** (`say-it-in-the-type`):
+  - A function returns what it reads; it does not fill a `&mut` target.
+  - "None" is `Option`, never an unset `EntityRef`, an empty text or path, `0`, `u32::MAX` or `-1`; convert where a file is read or written.
+  - A value that counts only when a `bool` is set, or only for some kinds, goes into an `Option` or an enum with data.
+  - No `bool` parameter that a caller cannot read; use an enum or two functions.
+  - Values that belong together are one list of structs, not lists side by side; a group of fixed size is an array.
+  - A type that saved files hold may change too: an upgrade step converts the old files (`save_game/upgrade.rs`).
+- **Unsafe** (`unsafe-in-one-place`): Denied for the whole workspace.
+  Where it cannot be avoided, one small file allows it and says for each use why it is sound.
+- **Comments** say only what the code cannot.
+- **Local-Only Content** (`local-only-content`): Non-redistributable assets and their derivatives stay in gitignored paths (`engine/content/local/`, `downloads/`, `scratch/`, ...), licenses beside them: never commit, upload or reference them; tests that need them `SKIP`.
 - **Workflow** (`workflow`):
   - Pull requests target `main`, ready for review (draft only when unfinished or waiting on another).
     Regression fixes say `Fixes-regression-from: #N`; pure reformatting commits go in `.git-blame-ignore-revs`.
-  - A pull request that touches what decides a pass (`.github/`, `.claude/`, `cmake/`, `CMakeLists.txt`, `CMakePresets.json`, clang/ruff settings, `scripts/ci/`, `scripts/check/`, `[guardrails]` tests) says which check now lets more through, or that none does.
-  - Worktrees go in `../PlanaEngine.worktrees/<name>/`, outputs in `scratch/`, builds in `build/`; delete leftovers, never gitignore them.
+  - A pull request that touches what decides a pass (`.github/`, `.claude/`, `Cargo.toml` lints, ruff settings, `scripts/ci/`, `scripts/check/`, `[guardrails]` tests) says which check now lets more through, or that none does.
+  - Worktrees go in `../PlanaEngine.worktrees/<name>/`, outputs in `scratch/`, builds in `target/`; delete leftovers, never gitignore them.
     Run git from the repository root, not `git -C`.
   - Keep `.claude`, `.codex` and `.gemini` session-start hooks identical.
   - Say what is measured and what is a guess; compare runs only with identical build, scene and content.
 
-## 4. Rules the Build and Checks Enforce
+## 4. What a Module Finds Ready
 
-Know these before designing; the errors explain the fix.
+- Data: `#[derive(Reflect)]` for what is saved, edited or inspected, `#[derive(NamedEnum)]` for closed sets (`#[named_enum(snake_case)]` for those that commands take), `#[derive(Component)]` for components.
+  JSON keys follow from the field names: `half_extents_m` is `HalfExtentsM` (`json-keys-from-names`).
+  Default values are left out; renames go in `scripts/content/migrate_scenes.py`.
+- Systems (`scheduled-systems`): All per-tick logic is a function added to the `Scheduler`; its parameters say what it reads and writes.
+  Follow [the doors example](games/showcase/src/interaction_showcase/doors.rs): `Query<(&A, &mut B), With<C>>`, `Res`, `Messages`, `Sender`, and `#[derive(SystemParam)]` to bundle them.
+- Log lines: `log::info!`, `warn!`, `error!`; the crate's name is the category.
+  `plana_core::logging::capture` gives a test the lines.
+- Threads: `rayon`.
 
-- `multiplayer-ready`: Simulation changes only in fixed-tick systems, with time, randomness, physics and input from the system's view; `Uuid`, not `EntityId`, outside the process (ARCHITECTURE 3.6).
-- `tick-rate-from-time`: Step from `world::FixedTime`; limits per second, not per tick.
-- `scheduled-systems`: All per-tick logic is a named system (a free function taking one view), never a call added to `Runtime::StepFrame`.
-- `write-owner`: Engine-computed state is written only by its owner module; others read it and send requests (`physics::TeleportRequest` for a body's `Transform`).
-- `world-position-float64`: World positions are `core::WorldPosition64`; only a difference from a nearby origin becomes `float`.
-- `header-isolation`, `vulkan-in-rhi`: No OS, SDK or third-party include in public headers; Vulkan only in `engine/rhi/src/`.
-- `headless-builds`: Everything builds with `PLANA_HEADLESS_ONLY` `ON` and `OFF`.
-- `exception-boundary`: No exceptions; return `core::Result<T>`, or `optional`/`bool` for a single failure reason.
-- `interface-only-inheritance`: Derive only from pure `I*` interfaces, as `final`.
-- `tuning-single-source`: Shared values are a `world::TuningResource` (defaults in code, changes in `tuning/<name>.json`); per-kind values are component fields in prefabs; no profiles.
-- `json-keys-from-names`: JSON keys are exactly the C++ names (`MeshAssetPath`), so one search finds both; default values are left out, and renames go in `scripts/content/migrate_scenes.py`.
-- `source-conventions`: Foreign axis and unit conversion only in the cooker's `SourceConventions.h`.
-- `game-projects`: Games live in `games/<name>/` (`scripts/dev/new_game.py`) with no engine or root CMake edits; content paths start with `engine://` or `game://`.
-- `tests-with-every-change`: Catch2 tests in `tests/<module>/` or `tests/games/<name>/`; without a GPU call `PLANA_TEST_GPU_UNAVAILABLE`.
-- Style (format scripts and CI): `mechanical-formatting`, `auto-when-obvious`, `no-milestone-labels`, `enum-switch-no-default`, `doc-paths-exist`, `function-size`.
+## 5. Rules for Every Module
+
+- `multiplayer-ready`: Simulation changes only in fixed-tick systems, with time, randomness (`TickRandom`), physics and input from the system's parameters; `Uuid`, not `EntityId`, outside the process (ARCHITECTURE 3.6).
+- `tick-rate-from-time`: Step from `FixedTime`; limits per second, not per tick.
+- `write-owner`: Engine-computed state is written only by its owner module, which holds the key (`OpenedBy`); others read it and send requests.
+- `world-position-float64`: World positions are `WorldPosition`; only a difference from a nearby origin becomes `f32`.
+- `headless-builds`: Everything builds and runs without a window and without a GPU.
+- `tuning-single-source`: Shared values are a tuning (defaults in code, changes in `tuning/<name>.json`); per-kind values are component fields in prefabs; no profiles.
+- `source-conventions`: Foreign axis and unit conversion only in the cooker's `axes.rs`.
+- `game-projects`: Games live in `games/<name>/` with no engine edits; content paths start with `engine://` or `game://`.
+- `tests-with-every-change`: Tests in the crate's `tests/all/`, one test program per crate.

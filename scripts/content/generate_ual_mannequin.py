@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Builds the standard mannequin (`content/models/ual_mannequin/ual_mannequin.glb`) from Quaternius Universal Animation
-Library 1 Standard (CC0, https://quaternius.itch.io/universal-animation-library, Unreal-Godot GLB).
+"""Builds the standard mannequin (`engine/content/models/ual_mannequin/ual_mannequin.glb`) from Quaternius Universal
+Animation Library 1 Standard (CC0, https://quaternius.itch.io/universal-animation-library, Unreal-Godot GLB).
 
 The source file is not in the repository: it is the same download scripts/content/retarget_humanoid_clips.py reads,
 downloads/ual/UAL1_Standard.glb (gitignored; see scripts/content/humanoid_clip_sources.json). This script keeps its
 mannequin mesh, materials and 65-joint UE-named skeleton, drops the animations (it plays the clips of the standard
 animation skeleton, mpfb2_human, through humanoid retargeting) and scales the whole figure uniformly to HEIGHT_M, so it
-fits the default character capsule (CharacterControllerComponent, 1.8 m).
+fits the default character capsule (CharacterMovement, 1.8 m).
 
 Usage: python scripts/content/generate_ual_mannequin.py
 """
@@ -23,7 +23,7 @@ from no_arguments import refuse_arguments  # noqa: E402
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 SOURCE_PATH = downloads_directory() / "ual" / "UAL1_Standard.glb"
-OUTPUT_PATH = REPO_ROOT / "content" / "models" / "ual_mannequin" / "ual_mannequin.glb"
+OUTPUT_PATH = REPO_ROOT / "engine/content" / "models" / "ual_mannequin" / "ual_mannequin.glb"
 HEIGHT_M = 1.75
 
 COMPONENT_SIZE = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}

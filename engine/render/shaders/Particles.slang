@@ -1,22 +1,25 @@
 import PbrCommon;
+import SceneBindings;
 
 static const float NearFadeDistanceM = 0.25;
 // Short, because a sprite laid flat is usually just above the surface it covers.
 static const float FlatFadeDistanceM = 0.01;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuParticle> ParticleBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuParticleRibbonSegment> RibbonBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuParticleEmitter> EmitterBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<uint2> SortKeyBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<uint> StatsBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
 #include "FogVolume.slang"
-[[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
 
 #include "SixWayLight.slang"
 #include "SpriteAxes.slang"
+
+struct ParticlesBindings {
+    SamplerState NearestClamp;
+    StructuredBuffer<GpuParticleRibbonSegment> Ribbon;
+    StructuredBuffer<uint> Stats;
+    StructuredBuffer<uint2> SortKey;
+    StructuredBuffer<GpuParticle> Draw;
+    StructuredBuffer<GpuParticleEmitter> Emitter;
+    Texture2D Depth;
+};
+[[vk::binding(0, 3)]] ParameterBlock<ParticlesBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<ParticlePushConstants> Push;
 
@@ -56,7 +59,7 @@ ParticleVertexOutput HiddenVertex() {
 }
 
 ParticleVertexOutput RibbonVertex(GpuSceneGlobals Globals, uint SegmentIndex, float2 Corner) {
-    GpuParticleRibbonSegment Segment = RibbonBuffers[NonUniformResourceIndex(Push.RibbonBufferBindless)][SegmentIndex];
+    GpuParticleRibbonSegment Segment = Pass.Ribbon[SegmentIndex];
     bool Newer = Corner.x < 0.0;
     float4 End = Newer ? Segment.NewerAndCoordinate : Segment.OlderAndCoordinate;
     float3 Side = Newer ? Segment.NewerSide.xyz : Segment.OlderSide.xyz;
@@ -81,18 +84,18 @@ ParticleVertexOutput RibbonVertex(GpuSceneGlobals Globals, uint SegmentIndex, fl
 [shader("vertex")]
 ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
     uint SpriteIndex = VertexId / 6u;
-    uint SpriteCount = StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][Push.RunCountWord];
+    uint SpriteCount = Pass.Stats[Push.RunCountWord];
     if (SpriteIndex >= min(SpriteCount, Push.SlotCount)) {
         return HiddenVertex();
     }
-    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
-    uint FirstPair = StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][Push.RunFirstWord];
-    uint DrawIndex = SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][FirstPair + SpriteIndex].y;
+    GpuSceneGlobals Globals = Scene.Globals[0];
+    uint FirstPair = Pass.Stats[Push.RunFirstWord];
+    uint DrawIndex = Pass.SortKey[FirstPair + SpriteIndex].y;
     float2 Corner = QuadCorners[VertexId % 6u];
     if ((DrawIndex & ParticleRibbonDrawBit) != 0u) {
         return RibbonVertex(Globals, DrawIndex & ~ParticleRibbonDrawBit, Corner);
     }
-    GpuParticle Particle = ParticleBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex];
+    GpuParticle Particle = Pass.Draw[DrawIndex];
 
     float Radius = Particle.PositionAndSize.w * 0.5;
     bool Standing = (Particle.Sprite.w & ParticleFlagStanding) != 0u;
@@ -116,7 +119,7 @@ ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
 }
 
 GpuParticleEmitter SpriteEmitter(ParticleVertexOutput Input) {
-    return EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][asuint(Input.Material.w)];
+    return Pass.Emitter[asuint(Input.Material.w)];
 }
 
 float2 FlipbookUv(float2 Uv, uint Frame, uint Columns, uint Rows) {
@@ -148,7 +151,7 @@ FlipbookSample LocateFlipbook(ParticleVertexOutput Input, float2 Uv) {
     Out.SecondUv = FlipbookUv(Uv, Second, Columns, Rows);
     uint MotionTexture = SpriteEmitter(Input).FlipbookMotionBindless;
     if (MotionTexture != InvalidBindlessIndex && Out.Blend > 0.0) {
-        Sampler2D Motion = BindlessTextures[NonUniformResourceIndex(MotionTexture)];
+        TableTexture Motion = TableTexture(MotionTexture);
         float2 FromFirst = (Motion.Sample(Out.FirstUv).rg - 0.5) * (2.0 * FlipbookMotionRange);
         float2 ToSecond = (Motion.Sample(Out.SecondUv).rg - 0.5) * (2.0 * FlipbookMotionRange);
         Out.FirstUv = FlipbookUv(saturate(Uv - FromFirst * Out.Blend), First, Columns, Rows);
@@ -158,7 +161,7 @@ FlipbookSample LocateFlipbook(ParticleVertexOutput Input, float2 Uv) {
 }
 
 float4 SampleFlipbook(uint TextureIndex, FlipbookSample At, float MipBias = 0.0) {
-    Sampler2D Texture = BindlessTextures[NonUniformResourceIndex(TextureIndex)];
+    TableTexture Texture = TableTexture(TextureIndex);
     float4 Sample = Texture.SampleBias(At.FirstUv, MipBias);
     if (At.Blend > 0.0) {
         Sample = lerp(Sample, Texture.SampleBias(At.SecondUv, MipBias), At.Blend);
@@ -176,7 +179,7 @@ float4 SpriteShape(ParticleVertexOutput Input, float2 Uv) {
         return float4(1.0, 1.0, 1.0, Falloff * Falloff);
     }
     if ((Input.Sprite.w & ParticleFlagRibbon) != 0u) {
-        return BindlessTextures[NonUniformResourceIndex(Input.Sprite.x)].Sample(Uv);
+        return TableTexture(Input.Sprite.x).Sample(Uv);
     }
     return SampleFlipbook(Input.Sprite.x, LocateFlipbook(Input, Uv));
 }
@@ -202,7 +205,7 @@ float ErodeSmokeOpacity(ParticleVertexOutput Input, float2 Uv, float Opacity) {
     }
     static const float LargeTears = 2.0;
     static const float FineTears = 5.0;
-    Sampler2D Mask = BindlessTextures[NonUniformResourceIndex(Emitter.DissolveMaskBindless)];
+    TableTexture Mask = TableTexture(Emitter.DissolveMaskBindless);
     float2 MaskUv = DissolveMaskUv(Input, Uv);
     float Noise = lerp(Mask.Sample(MaskUv * LargeTears).r, Mask.Sample(MaskUv * FineTears).r, 0.4);
     float Amount = saturate(Input.Material.x);
@@ -266,13 +269,13 @@ SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
     float Age = Input.Material.y;
     float2 MaskUv = DissolveMaskUv(Input, Uv);
     if (Emitter.DistortionMaskBindless != InvalidBindlessIndex) {
-        Sampler2D Mask = BindlessTextures[NonUniformResourceIndex(Emitter.DistortionMaskBindless)];
+        TableTexture Mask = TableTexture(Emitter.DistortionMaskBindless);
         float2 Shift = Mask.Sample(MaskUv + Emitter.UvMotion.zw * Age).rg;
         Out.Uv += (Shift - 0.5) * 2.0 * Emitter.Distortion.x;
     }
     Out.Uv += Emitter.UvMotion.xy * Age;
     if (Emitter.AlphaMaskBindless != InvalidBindlessIndex) {
-        Out.Visible = BindlessTextures[NonUniformResourceIndex(Emitter.AlphaMaskBindless)].Sample(Uv).a;
+        Out.Visible = TableTexture(Emitter.AlphaMaskBindless).Sample(Uv).a;
     }
     if (Emitter.EmissionBindless != InvalidBindlessIndex) {
         float4 Emission = SampleFlipbook(Emitter.EmissionBindless, LocateFlipbook(Input, Out.Uv));
@@ -281,7 +284,7 @@ SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
     }
     bool Smoke = (Input.Sprite.w & ParticleFlagSixWayLight) != 0u;
     if (Emitter.DissolveMaskBindless != InvalidBindlessIndex && !Smoke) {
-        float Mask = BindlessTextures[NonUniformResourceIndex(Emitter.DissolveMaskBindless)].Sample(MaskUv).r;
+        float Mask = TableTexture(Emitter.DissolveMaskBindless).Sample(MaskUv).r;
         float Above = Mask - Input.Material.x;
         Out.Visible *= Input.Material.x <= 0.0 ? 1.0 : saturate(Above / 0.02);
         float EdgeWidth = Emitter.DissolveEdge.w;
@@ -303,11 +306,11 @@ ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
     SpriteMaterial Material =
         ApplySpriteMaterial(Input, float2(Input.Corner.x * 0.5 + 0.5, 0.5 - Input.Corner.y * 0.5));
     SpriteSurface Surface = ShadeSprite(Input, Material.Uv);
-    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    GpuSceneGlobals Globals = Scene.Globals[0];
     float Near = Globals.CameraParams.x;
 
     float2 Uv = Input.Position.xy * Globals.ViewportSizeAndInverse.zw;
-    float DeviceDepth = BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
+    float DeviceDepth = Pass.Depth.SampleLevel(Pass.NearestClamp, Uv, 0.0).r;
     float SceneViewDepth = LinearizeSceneDepth(Globals, DeviceDepth);
     float ParticleViewDepth = Input.DepthFadeAndBlend.x;
     // A cloud that burns inside is a ball, not a flat card: its middle bulges towards the viewer, so it meets the

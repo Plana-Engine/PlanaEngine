@@ -1,0 +1,22 @@
+[package]
+name = "template_3d"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "dylib"]
+
+[dependencies]
+plana_core.workspace = true
+plana_dylib.workspace = true
+plana_gameplay.workspace = true
+plana_world.workspace = true
+
+[dev-dependencies]
+plana_physics.workspace = true
+plana_playtest.workspace = true
+
+[lints]
+workspace = true

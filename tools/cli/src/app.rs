@@ -1,0 +1,166 @@
+//! One run of the engine, from its options to its exit code.
+
+use std::ffi::OsString;
+use std::path::Path;
+use std::process::ExitCode;
+
+use clap::Parser as _;
+use plana_agent::EditorCommands;
+use plana_agent::launch::{FrameRun, RunEnd};
+use plana_agent::server::AgentServer;
+use plana_core::error::Result;
+use plana_core::logging::History;
+use plana_launch::player::report_content_check;
+use plana_platform::disk::path_text;
+use plana_platform::file_system::FileSystem;
+use plana_platform::known_games::{default_list_file, remember_game};
+use plana_runtime::runtime::Runtime;
+use plana_runtime::shader_cooking::cook_shaders;
+
+use crate::cooking::cook_changed_content;
+use crate::editing::EditedProgram;
+use crate::film::Film;
+use crate::game::{TEMPLATE, find_game, find_games_folder};
+use crate::new_game::{add_code, make_game};
+use crate::options::DevelopmentOptions;
+use crate::package::package_game;
+
+const BAD_OPTIONS: u8 = 2;
+const REQUEST_FAILED: u8 = 5;
+
+/// `arguments` start with the name of the program. `--help` lists what each exit code means.
+pub fn run(arguments: Vec<OsString>) -> ExitCode {
+    let options = match DevelopmentOptions::try_parse_from(&arguments) {
+        Ok(options) => options,
+        Err(answer) => {
+            // A console that is gone cannot show it either way.
+            let _ = answer.print();
+            return ExitCode::from(answer.exit_code() as u8);
+        }
+    };
+    options.play.apply_log_levels();
+    let fail = |message: &str, exit_code| {
+        options.edit.tell_that_it_ended(message);
+        fail(message, exit_code)
+    };
+    if let Some(folder) = &options.task.new_game {
+        let name = options.task.display_name.as_deref();
+        let template = find_games_folder().unwrap_or_default().join(TEMPLATE);
+        return end_task(make_game(&template, folder, name));
+    }
+    let folder = match options.game.as_deref().map(find_game).transpose() {
+        Ok(folder) => folder,
+        Err(error) => return fail(&error.message, BAD_OPTIONS),
+    };
+    if let Some(folder) = &folder {
+        if options.task.add_code {
+            return end_task(add_code(folder));
+        }
+        if let Some(output) = &options.task.package {
+            return end_task(package_game(folder, output));
+        }
+    }
+    if options.edit.editor
+        && let Some(game) = folder.as_ref().filter(|game| game.is_outside)
+        && let Some(list) = default_list_file()
+        && let Err(error) = remember_game(&list, &game.path)
+    {
+        log::warn!("The launcher will not list the game: {}", error.message);
+    }
+    let opened = folder.as_ref().map(|game| game.open(options.edit.editor));
+    let (library, game) = match opened.transpose() {
+        Ok(opened) => opened.map(|open| (open.library, open.game)).unzip(),
+        Err(error) => return fail(&error.message, BAD_OPTIONS),
+    };
+    let config = match options.runtime_config(folder.as_ref()) {
+        Ok(config) => config,
+        Err(error) => return fail(&error.message, BAD_OPTIONS),
+    };
+    if let Some(folder) = &options.cook_shaders {
+        return match cook_shaders(&FileSystem::open(&config.files), folder) {
+            Ok(count) => {
+                log::info!("{count} shaders are in {}", path_text(folder));
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(&error.message, 1),
+        };
+    }
+    let requests = match options.agents.read_requests() {
+        Ok(requests) => requests,
+        Err(error) => return fail(&error.message, BAD_OPTIONS),
+    };
+    let history = History::new(History::DEFAULT_CAPACITY);
+    let run_before = options.edit.wait_for_run_before();
+    let is_cooked = cook_changed_content(&options.play, folder.as_ref());
+    let program = EditedProgram {
+        game: folder.zip(library),
+        run_before,
+        agent_port: None,
+        ends_by_itself: options.ends_by_itself(),
+        arguments,
+    };
+    let has_broken_asset = options.play.content_check && !is_cooked;
+    let done = Runtime::new(config, game).and_then(|runtime| {
+        let commands = EditorCommands::new(runtime, history);
+        do_work(commands, &options, &requests, program)
+    });
+    if done.is_ok() && has_broken_asset {
+        return fail("Some assets are wrong: what the cooker says above", 1);
+    }
+    done.unwrap_or_else(|error| fail(&error.message, 1))
+}
+
+fn end_task(done: Result<()>) -> ExitCode {
+    done.map_or_else(|error| fail(&error.message, 1), |()| ExitCode::SUCCESS)
+}
+
+fn fail(message: &str, exit_code: u8) -> ExitCode {
+    log::error!("{message}");
+    ExitCode::from(exit_code)
+}
+
+fn do_work(
+    mut commands: EditorCommands,
+    options: &DevelopmentOptions,
+    requests: &[String],
+    mut program: EditedProgram,
+) -> Result<ExitCode> {
+    if options.play.content_check {
+        let files = commands.runtime_mut().check_content();
+        return Ok(report_content_check(&files));
+    }
+    options.play.start_multiplayer(commands.runtime_mut())?;
+    // The agent port of the Editor before this one is free afterwards.
+    options.edit.take_over();
+    let agents = &options.agents;
+    let server = agents.start_server(&mut commands, options.mode())?;
+    program.agent_port = server.as_ref().map(AgentServer::port);
+    let editor = options.edit.start_editor(&mut commands, program)?;
+    let end = match &options.write_movie {
+        None => agents.run(&mut commands, requests, options.frame_run()),
+        Some(folder) => shoot_film(&mut commands, options, requests, folder),
+    };
+    drop(server);
+    if let Some(editor) = editor {
+        editor.stop(&mut commands);
+    }
+    Ok(match end? {
+        RunEnd::Done => ExitCode::SUCCESS,
+        RunEnd::RequestFailed => ExitCode::from(REQUEST_FAILED),
+    })
+}
+
+/// The requests set up what it shows.
+fn shoot_film(
+    commands: &mut EditorCommands,
+    options: &DevelopmentOptions,
+    requests: &[String],
+    folder: &Path,
+) -> Result<RunEnd> {
+    let film = Film::new(folder, options.play.frames, commands.runtime().config())?;
+    let end = options.agents.run(commands, requests, FrameRun::Count(0))?;
+    if end == RunEnd::Done {
+        film.shoot(commands)?;
+    }
+    Ok(end)
+}

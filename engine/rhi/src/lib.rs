@@ -1,0 +1,25 @@
+//! The graphics device: opens it, builds the Slang shaders and names what they read. Passes use `wgpu` itself for the
+//! rest.
+
+mod bind_groups;
+mod device;
+mod gpu_timer;
+mod pipeline_cache;
+mod pipelines;
+mod rays;
+mod readback;
+mod reflection;
+mod shaders;
+mod surface;
+mod vulkan;
+
+pub use device::{Gpu, GpuConfig, RayTracing, StorageBuffer, TargetTexture, check_graphics};
+pub use gpu_timer::{GpuTimer, GpuTimes, PassTime};
+pub use pipelines::{
+    BindResource, ComputePipeline, GroupLayout, Pipeline, RenderPipeline, RenderRecipe, ShaderEntry,
+};
+pub use rays::{MeshBuffers, RayInstance, RayMesh, RayMeshMotion, RayScene, RayTriangles};
+pub use readback::Readback;
+pub use shaders::{ReadShaderFile, ShaderCompiler, ShaderName, ShaderSource, find_shader_compiler};
+pub use surface::{VSync, Window, WindowPicture, WindowSurface};
+pub use wgpu;

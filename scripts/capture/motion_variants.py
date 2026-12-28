@@ -8,11 +8,11 @@
     python scripts/capture/motion_variants.py run scratch/variants/a --batch A     # measure, record movies, page
     python scripts/capture/motion_variants.py page scratch/variants/a --batch A    # page only, from old results
 
-A batch folder holds up to 10 <id>.variant.json files (format: tests/support/MotionVariant.h).
-- `measure` plays each one (TestMotionQuality.cpp, one engine per variant, several at a time), compares every tick with
-  real motion capture (motion_trace.py) and writes <folder>/results/<id>.sheet.png: look at it, it shows each scenario
-  as a row of poses and the three least human moments beside the closest human pose. It prints what to fix next and
-  the moves no recording covers.
+A batch folder holds up to 10 <id>.variant.json files (examples: games/third_person_sample/tests/motion_variants/).
+- `measure` plays each one (tests/all/motion/quality.rs of the sample), compares every tick with real motion capture
+  (motion_trace.py) and writes <folder>/results/<id>.sheet.png: look at it, it shows each scenario as a row of poses
+  and the three least human moments beside the closest human pose. It prints what to fix next and the moves no recording
+  covers.
 - `compare` draws two variants of the folder without their names. Give only that image to a judge that did not make
   the change, then record its answer with `verdict`, which tells whose it was.
 - `clips` plays a variant with all the named clips, without any, and without each one in turn, on every start, stop,
@@ -20,17 +20,16 @@ A batch folder holds up to 10 <id>.variant.json files (format: tests/support/Mot
   `measure` lists as uncovered.
 - Every measured variant and verdict goes to history.jsonl beside the batch folders; `measure` says when a variant was
   already measured there.
-- `run` also records the review movies (TestMotionReviewMovies.cpp), encodes them to MP4 (encode_movie.py) and builds
+- `run` also records the review movies (tests/all/motion/movies.rs), encodes them to MP4 (encode_movie.py) and builds
   the page: <folder>/page/index.html with each variant's MP4 beside it, a Korean, phone-sized page with one card per
   variant, labelled <batch><n> (A1, A2, ...) in file name order so a person can name the ones that look natural, its
   tuning changes, the numbers that got worse or better than the batch's first variant (or the --baseline metrics file)
   and the worst moment of each. Buttons under a video play its worst moments at half speed, and a graph of the
   timeline follows it. "Play all" starts every video together from the first one's time.
-Needs a build of plana_tests, numpy and Pillow; `run` also needs ffmpeg on PATH.
+Needs cargo, numpy and Pillow; `run` also needs ffmpeg on PATH.
 """
 
 import argparse
-import concurrent.futures
 import hashlib
 import html
 import json
@@ -43,8 +42,8 @@ import tempfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 VARIANT_SUFFIX = ".variant.json"
 MAX_VARIANTS = 10
-MEASURE_TEST = "*PLANA_MOTION_VARIANTS_DIR are measured"
-MOVIE_TEST = "*review movies of the variants in PLANA_MOTION_VARIANTS_DIR"
+MEASURE_TEST = "motion::quality::every_motion_variant_is_measured"
+MOVIE_TEST = "motion::movies::every_motion_variant_is_filmed"
 TICK_SEC = 1.0 / 60.0
 WORST_BUTTONS = (("foot_slide_max_step_cm", "최악 미끄러짐"), ("jerk_max_mps3", "최악 흔들림"))
 SEEK_LEAD_SEC = 0.5
@@ -146,7 +145,7 @@ def metric_table(rows, moments, css_class):
 
 
 def read_timeline(folder, variant_id):
-    """Returns the review movie's timeline (TestMotionReviewMovies.cpp, MovieTimeline), or None when it was not
+    """Returns the review movie's timeline (<id>.timeline.json), or None when it was not
     recorded."""
     path = os.path.join(folder, "results", f"{variant_id}.timeline.json")
     if not os.path.isfile(path):
@@ -379,33 +378,32 @@ def build_page(folder, batch, baseline_path=None):
     return page_path
 
 
-def run_tests(tests_exe, test_name, environment):
-    """Runs one test of plana_tests; raises ValueError with the end of its output when it fails."""
-    done = subprocess.run(
-        [tests_exe, test_name], env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False
-    )
-    if done.returncode != 0:
-        output = done.stdout.decode("utf-8", errors="replace")
-        raise ValueError(f"{test_name} failed ({done.returncode}):\n{output[-3000:]}")
+def build_tests():
+    """Builds the tests of the Third Person Sample; returns their program."""
+    command = ["cargo", "test", "--package", "third_person_sample", "--test", "all", "--no-run", "--locked"]
+    done = subprocess.run([*command, "--message-format=json"], cwd=ROOT, stdout=subprocess.PIPE, check=True)
+    messages = [json.loads(line) for line in done.stdout.splitlines()]
+    return next(message["executable"] for message in messages if message.get("executable"))
 
 
-def engine_environment(variants_folder, results):
-    return dict(os.environ, PLANA_MOTION_VARIANTS_DIR=os.path.abspath(variants_folder), PLANA_MOTION_RESULT_DIR=results)
-
-
-def play_each_variant(folder, variants, tests_exe, test_name):
-    """Runs test_name once per listed variant of the folder, each in its own process, as many at a time as half the CPU
-    cores."""
+def play_variants(folder, variants, tests_exe, test_name):
+    """Runs one test with the listed variants of the folder; raises ValueError with the end of its output when it
+    fails."""
     results = os.path.abspath(os.path.join(folder, "results"))
-    os.makedirs(results, exist_ok=True)
-
-    def run_one(variant_id):
-        with tempfile.TemporaryDirectory() as alone:
-            shutil.copy(os.path.join(folder, variant_id + VARIANT_SUFFIX), alone)
-            run_tests(tests_exe, test_name, engine_environment(alone, results))
-
-    with concurrent.futures.ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
-        list(pool.map(run_one, variants))
+    with tempfile.TemporaryDirectory() as listed:
+        for variant_id in variants:
+            shutil.copy(os.path.join(folder, variant_id + VARIANT_SUFFIX), listed)
+        environment = dict(os.environ, PLANA_MOTION_VARIANTS_DIR=listed, PLANA_MOTION_RESULT_DIR=results)
+        done = subprocess.run(
+            [tests_exe, test_name, "--exact"],
+            env=environment,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+    output = done.stdout.decode("utf-8", errors="replace")
+    if done.returncode != 0 or " 1 passed" not in output:
+        raise ValueError(f"{test_name} did not pass ({done.returncode}):\n{output[-3000:]}")
 
 
 def history_path(folder):
@@ -430,7 +428,7 @@ def variant_key(variant, tests_exe):
     settings = {name: value for name, value in variant.items() if name != "Title"}
     digest = hashlib.sha256(json.dumps(settings, sort_keys=True).encode())
     graph = settings.get("PlayerComponents", {}).get("AnimationGraphPlayer", {}).get("Graph", "")
-    graph_file = os.path.join(ROOT, "content", graph.removeprefix("engine://"))
+    graph_file = os.path.join(ROOT, "engine", "content", graph.removeprefix("engine://"))
     for path in (graph_file, tests_exe):
         if os.path.isfile(path):
             with open(path, "rb") as handle:
@@ -483,7 +481,7 @@ def judge_batch(folder, tests_exe):
 
 
 def measure_batch(folder, tests_exe):
-    play_each_variant(folder, variant_ids(folder), tests_exe, MEASURE_TEST)
+    play_variants(folder, variant_ids(folder), tests_exe, MEASURE_TEST)
     judge_batch(folder, tests_exe)
 
 
@@ -503,7 +501,7 @@ def measure_clips(folder, variant_id, clips, tests_exe):
     os.makedirs(folder, exist_ok=True)
     for name, changed in variants.items():
         motion_judge.write_json(os.path.join(folder, name + VARIANT_SUFFIX), changed | {"Title": name})
-    play_each_variant(folder, variants, tests_exe, MEASURE_TEST)
+    play_variants(folder, variants, tests_exe, MEASURE_TEST)
     traces = {name: os.path.join(folder, "results", f"{name}.trace.json") for name in variants}
     faults = {name: motion_clip_effect.fault_shares(limits, trace) for name, trace in traces.items()}
     shares = {name: motion_clip_effect.unlike_human_pct(reference, trace) for name, trace in traces.items()}
@@ -542,7 +540,7 @@ def run_batch(folder, tests_exe, ffmpeg):
     """Measures, judges and records every variant of the folder, then encodes the movies."""
     measure_batch(folder, tests_exe)
     results = os.path.join(folder, "results")
-    play_each_variant(folder, variant_ids(folder), tests_exe, MOVIE_TEST)
+    play_variants(folder, variant_ids(folder), tests_exe, MOVIE_TEST)
     for variant_id in variant_ids(folder):
         movie = os.path.join(results, f"{variant_id}.movie")
         subprocess.run(
@@ -559,26 +557,13 @@ def run_batch(folder, tests_exe, ffmpeg):
         )
 
 
-def default_tests_exe():
-    """The newest built plana_tests of any preset; the windows-debug path when there is none."""
-    name = "plana_tests.exe" if os.name == "nt" else "plana_tests"
-    build = os.path.join(ROOT, "build")
-    presets = os.listdir(build) if os.path.isdir(build) else []
-    built = [path for preset in presets if os.path.isfile(path := os.path.join(build, preset, "bin", name))]
-    return max(built, key=os.path.getmtime, default=os.path.join(build, "windows-debug", "bin", name))
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    def command(name, text, *, engine=False, page=False):
+    def command(name, text, *, page=False):
         sub = commands.add_parser(name, help=text)
         sub.add_argument("folder", help="batch folder with up to 10 <id>.variant.json files")
-        if engine:
-            sub.add_argument(
-                "--tests", default=default_tests_exe(), help="plana_tests executable (default: the newest build)"
-            )
         if page:
             sub.add_argument("--batch", default="A", help="label prefix of this batch's variants (default A)")
             sub.add_argument(
@@ -587,8 +572,8 @@ def main(argv=None):
             )
         return sub
 
-    command("measure", "numbers, sheets and what to fix next", engine=True)
-    clips_parser = command("clips", "what each clip added to the mannequin changes", engine=True)
+    command("measure", "numbers, sheets and what to fix next")
+    clips_parser = command("clips", "what each clip added to the mannequin changes")
     clips_parser.add_argument("variant", help="id of the folder's variant that gets the clips")
     clips_parser.add_argument("clips", nargs="+", help="clip names, without anim_ and Mirror")
     compare_parser = command("compare", "blind sheet of two measured variants")
@@ -597,16 +582,16 @@ def main(argv=None):
     verdict_parser = command("verdict", "record which one of the blind sheet moves more like a person")
     verdict_parser.add_argument("choice", choices=("top", "bottom", "same"))
     verdict_parser.add_argument("--why", required=True, help="what the judge saw")
-    command("run", "measure, record movies and build the page", engine=True, page=True).add_argument(
+    command("run", "measure, record movies and build the page", page=True).add_argument(
         "--ffmpeg", default="ffmpeg", help="ffmpeg executable"
     )
     command("page", "build the page from old results", page=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "measure":
-            measure_batch(args.folder, args.tests)
+            measure_batch(args.folder, build_tests())
         elif args.command == "clips":
-            measure_clips(args.folder, args.variant, args.clips, args.tests)
+            measure_clips(args.folder, args.variant, args.clips, build_tests())
         elif args.command == "compare":
             print(
                 f"give only this image to a judge that did not make the change: "
@@ -616,7 +601,7 @@ def main(argv=None):
             print(record_verdict(args.folder, args.choice, args.why))
         else:
             if args.command == "run":
-                run_batch(args.folder, args.tests, args.ffmpeg)
+                run_batch(args.folder, build_tests(), args.ffmpeg)
             print(build_page(args.folder, args.batch, args.baseline))
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         print(f"motion_variants: {error}", file=sys.stderr)

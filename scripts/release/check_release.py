@@ -2,12 +2,13 @@
 """Runs each product of a release as somebody who chose only that one gets it: with its own packs and those for all.
 
     python -B scripts/release/check_release.py --release ../release --repository https://github.com/<owner>/<name>
-    python -B scripts/release/check_release.py --bin build/headless-debug/bin  # Linux
+    python -B scripts/release/check_release.py --bin target/debug  # Linux
 
 --release checks what build_release.py wrote, before it goes out (.github/workflows/release.yml). --bin checks the same
-products and packs of a finished build without writing them, and the package of every game: CTest
-`plana_release_check`, so that the merge queue refuses a change that would break either.
-A game's file check (--check-content) reads all its files; two frames show that its scene starts.
+products and packs of what `cargo build` made without writing them, and the package of every game: CI runs it, so that
+no change breaks either.
+Both also make a game outside the engine's folder, play it and package it, without code of its own and with.
+A game's file check (--content-check) reads all its files; two frames show that its scene starts.
 """
 
 import argparse
@@ -22,10 +23,9 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(SCRIPTS / "release"), str(SCRIPTS / "dev")]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_release  # noqa: E402
-import package_game  # noqa: E402
+import make_code_tools  # noqa: E402
 
 Unpack = Callable[[str, Path], list[str]]  # Puts a pack's files into the engine folder and names them.
 
@@ -47,12 +47,31 @@ def check_products(products: list[dict], packs: list[str], unpack: Unpack, engin
             unpack(pack, engine)
     for product in products:
         files = [file for pack in product["packs"] for file in unpack(pack, engine)]
-        program = engine / product["executable"]
-        run([program, "--check-content"], engine)
-        run([program, "--scene", product["default_scene"], "--frames", "2"], engine)
+        program = [engine / product["executable"], *(["--game", product["game"]] if "game" in product else [])]
+        if product["name"] == build_release.CODE_TOOLS_PRODUCT["name"]:
+            check_own_game(engine)
+        else:
+            run([*program, "--content-check"], engine)
+            run([*program, "--scene", product["default_scene"], "--frames", "2"], engine)
         for file in files:
             (engine / file).unlink()
         print(f"{product['name']} runs")
+
+
+def check_own_game(engine: Path) -> None:
+    plana = engine / build_release.ENGINE
+    game = engine.parent / "my_games" / "my_game"
+    run([plana, "--new-game", game, "--display-name", "내 게임"], engine.parent)
+    for package in ["package_without_code", "package_with_code"]:
+        if package == "package_with_code":
+            run([plana, "--game", game, "--add-code"], engine.parent)
+        run([plana, "--game", game, "--content-check"], engine.parent)
+        run([plana, "--game", game, "--frames", "2"], engine.parent)
+        run([plana, "--game", game, "--package", engine.parent / package], engine.parent)
+        [program] = [file for file in (engine.parent / package).iterdir() if file.stem == "plana_my_game"]
+        run([program, "--frames", "2"], engine.parent)
+        shutil.rmtree(engine.parent / package)
+    print("a game of its own is made, played and packaged")
 
 
 def link(source: Path, target: Path) -> None:
@@ -80,14 +99,25 @@ def check_release(release: Path, repository: str, engine: Path) -> None:
 
 
 def check_build(root: Path, bin_folder: Path, work: Path) -> None:
-    programs = work / "bin"  # the build's files, with the programs named as in a release
-    for file in [*bin_folder.glob("*.so"), *build_release.files_below(bin_folder / "shaders")]:
-        link(file, programs / file.relative_to(bin_folder))
-    games = package_game.find_games(root / "games")
-    for name in ["plana", "plana_cooker", *(game.executable for game in games.values())]:
+    programs = work / "bin"  # the build's files, with the names that they have in a release
+    programs.mkdir()
+    libraries = list(bin_folder.glob("*.so"))
+    for library in libraries:
+        link(library, programs / library.with_suffix(".dll").name.removeprefix("lib"))
+        link(library, programs / library.name)  # for the cooker, which runs there
+    for name in ["plana", "plana_cooker", "plana_player"]:
         link(bin_folder / name, programs / f"{name}.exe")
+    games = {project.parent.name: project.parent for project in sorted(root.glob("games/*/plana_project.json"))}
+    for content in [root / "engine/content", *(game / "content" for game in games.values())]:
+        run([bin_folder / "plana_cooker", "--content", content], root)
+    slang = work / "slang"
+    for file in [slang / "LICENSE", *(slang / "bin" / name for name in build_release.SLANG_FILES)]:
+        write_stand_in(file)
+    licenses = write_stand_in(work / "licenses.txt")
+    code_tools = work / "code_tools"
+    make_code_tools.make_code_tools(code_tools, "dev" if bin_folder.name == "debug" else bin_folder.name, None)
     products, packs = build_release.collect_products_and_packs(
-        root, programs, work / "no_libraries", work / "no_runtime"
+        root, programs, slang, work / "no_runtime", licenses, code_tools
     )
 
     def unpack(name: str, folder: Path) -> list[str]:
@@ -95,45 +125,36 @@ def check_build(root: Path, bin_folder: Path, work: Path) -> None:
             link(source, folder / path)
         return list(packs[name])
 
-    for library in programs.glob("*.so"):  # a debug game's code, which no pack names
-        link(library, work / "engine" / library.name)
+    # Under the names that this system looks for, which no pack has.
+    for file in [*libraries, *(bin_folder / name for name in ["plana", "plana_cooker", "plana_player"])]:
+        link(file, work / "engine" / file.name)
     check_products(products, list(packs), unpack, work / "engine")
     for name, game in games.items():
-        check_game_package(root, name, game, programs, work / "package")
+        check_game_package(root, name, game, bin_folder / "plana_cooker", work / "package")
 
 
-def check_game_package(root: Path, name: str, game: package_game.Game, programs: Path, work: Path) -> None:
-    """package_game.py's last step on this build, with stand-ins for the shaders and licenses only a shipping build has.
+def write_stand_in(file: Path) -> Path:
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(f"Stands in for {file.name}.", encoding="utf-8")
+    return file
 
-    A shipping build also cooks nothing of the Editor.
+
+def check_game_package(root: Path, name: str, game: Path, cooker: Path, work: Path) -> None:
+    """The last step of `plana --package` on the content of this build, which finds everything that the game uses.
+
+    What only the build for players has is a stand-in: the program, the shaders and the licenses.
     """
-    executable = f"{game.executable}.exe"
-    shipping = work / "bin"
-    for path, text in {
-        executable: "",  # the real one is linked into the package, a copy of a debug build takes long
-        "projects.json": json.dumps({"Projects": [{"Name": name, "Executable": executable}]}),
-        "licenses/library.txt": "A license.",
-        "shaders/cooked/shader.spv": "A shader.",
-    }.items():
-        (shipping / path).parent.mkdir(parents=True, exist_ok=True)
-        (shipping / path).write_text(text, encoding="utf-8")
-    for folder, target in {root / "content": "content", game.source / "content": f"games/{name}/content"}.items():
-        for file in build_release.content_files(root, folder):
-            link(file, shipping / target / file.relative_to(folder))
-    manifest = shipping / "content/cooked/asset_manifest.json"
-    cooked = json.loads(manifest.read_text(encoding="utf-8"))
-    for section in ["Assets", "Models"]:
-        cooked[section] = {
-            name: entry for name, entry in cooked[section].items() if not name.startswith("engine://editor/")
-        }
-    manifest.unlink()  # a link to the build's own
-    manifest.write_text(json.dumps(cooked), encoding="utf-8")
-    command = [programs / "plana_cooker.exe", "--package", name, "--game-source", game.source]
-    run([*command, "--input", shipping, "--output", work / "game"], work)
-    (work / "game" / executable).unlink()
-    for file in [programs / executable, *programs.glob("*.so")]:
-        link(file, work / "game" / file.name)
-    run([work / "game" / executable, "--check-content"], work)
+    build = work / "build"
+    for file in [f"plana_{name}", "licenses/Libraries.txt", "shaders/cooked/shader.spv"]:
+        write_stand_in(build / file)
+    for source, cooked in [
+        ("engine/content/cooked", "content/cooked"),
+        (f"games/{name}/content/cooked", f"games/{name}/content/cooked"),
+    ]:
+        for file in build_release.files_below(root / source):
+            link(file, build / cooked / file.relative_to(root / source))
+    contents = ["--engine-content", root / "engine/content"]
+    run([cooker, "--package", game, *contents, "--input", build, "--output", work / "game"], work)
     shutil.rmtree(work)
     print(f"the package of {name} is complete")
 
@@ -142,7 +163,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     checked = parser.add_mutually_exclusive_group(required=True)
     checked.add_argument("--release", type=Path, help="folder that build_release.py wrote")
-    checked.add_argument("--bin", type=Path, help="bin folder of a Linux build")
+    checked.add_argument("--bin", type=Path, help="folder of the programs that cargo built on Linux")
     parser.add_argument("--repository", default="", help="with --release: where the packs of earlier releases are")
     arguments = parser.parse_args()
     # Beside what is checked, for hard links; so deep that no game finds the content of the checkout above it.

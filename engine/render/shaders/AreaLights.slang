@@ -109,25 +109,25 @@ float3x3 MakeViewFrame(float3 N, float3 V) {
     return float3x3(Across, cross(N, Across), N);
 }
 
-float4 SampleAreaLightTable(uint TableBindless, float2 Texel, float Table) {
-    float2 Uv = float2((Texel.x / AreaLightTableSize + Table) / 3.0, Texel.y / AreaLightTableSize);
-    return BindlessTextures[NonUniformResourceIndex(TableBindless)].SampleLevel(Uv, 0.0);
+float4 SampleAreaLightTable(float2 Texel, float Third) {
+    float2 Uv = float2((Texel.x / AreaLightTableSize + Third) / 3.0, Texel.y / AreaLightTableSize);
+    return Lighting.AreaLightTable.SampleLevel(Lighting.LinearClamp, Uv, 0.0);
 }
 
-SpecularLobes LoadSpecularLobes(uint TableBindless, float NdotV, float Roughness) {
+SpecularLobes LoadSpecularLobes(float NdotV, float Roughness) {
     float2 Texel = float2(Roughness, sqrt(1.0 - saturate(NdotV))) * (AreaLightTableSize - 1.0) + 0.5;
-    float4 F0 = SampleAreaLightTable(TableBindless, Texel, 0.0);
-    float4 F90 = SampleAreaLightTable(TableBindless, Texel, 1.0);
+    float4 F0 = SampleAreaLightTable(Texel, 0.0);
+    float4 F90 = SampleAreaLightTable(Texel, 1.0);
     SpecularLobes Lobes;
     Lobes.F0ToCosine = float3x3(F0.x, 0.0, F0.y, 0.0, 1.0, 0.0, F0.z, 0.0, F0.w);
     Lobes.F90ToCosine = float3x3(F90.x, 0.0, F90.y, 0.0, 1.0, 0.0, F90.z, 0.0, F90.w);
-    Lobes.Energy = SampleAreaLightTable(TableBindless, Texel, 2.0).rg;
+    Lobes.Energy = SampleAreaLightTable(Texel, 2.0).rg;
     return Lobes;
 }
 
-float3 CoveredSpecular(uint TableBindless, RectCorners Corners, float3x3 Frame, float NdotV, float Roughness, float3 F0,
+float3 CoveredSpecular(RectCorners Corners, float3x3 Frame, float NdotV, float Roughness, float3 F0,
                        float F90) {
-    SpecularLobes Lobes = LoadSpecularLobes(TableBindless, NdotV, Roughness);
+    SpecularLobes Lobes = LoadSpecularLobes(NdotV, Roughness);
     return F0 * (Lobes.Energy.x * CoveredCosine(Corners, mul(Lobes.F0ToCosine, Frame))) +
            F90 * (Lobes.Energy.y * CoveredCosine(Corners, mul(Lobes.F90ToCosine, Frame)));
 }
@@ -148,7 +148,7 @@ float3 DirectionToRectAbove(RectCorners Corners, float3 GeomN) {
     return Sum * rsqrt(max(dot(Sum, Sum), 1e-8));
 }
 
-RectReflection EvaluateRectLightPbr(uint TableBindless, GpuLocalLight Light, float3 P, PbrSurface Surface) {
+RectReflection EvaluateRectLightPbr(GpuLocalLight Light, float3 P, PbrSurface Surface) {
     RectReflection Result;
     Result.Diffuse = 0.0;
     Result.Specular = 0.0;
@@ -163,11 +163,11 @@ RectReflection EvaluateRectLightPbr(uint TableBindless, GpuLocalLight Light, flo
         EvaluateBumpShadowing(Surface, DirectionToRectAbove(Corners, Surface.GeomN));
     float3 F = FresnelSchlick(saturate(dot(Surface.V, normalize(Surface.V + L))), Surface.F0, Surface.F90);
     Result.Diffuse = (1.0 - F) * Surface.DiffuseAlbedo * (Covered * BumpShadowing);
-    Result.Specular = CoveredSpecular(TableBindless, Corners, Frame, Surface.NdotV, Surface.Roughness, Surface.F0,
+    Result.Specular = CoveredSpecular(Corners, Frame, Surface.NdotV, Surface.Roughness, Surface.F0,
                                       Surface.F90) *
                       (Surface.EnergyCompensation * (Surface.HighlightShare * BumpShadowing));
     if (Surface.ClearcoatFactor > 0.0) {
-        float3 Coat = CoveredSpecular(TableBindless, Corners, MakeViewFrame(Surface.GeomN, Surface.V),
+        float3 Coat = CoveredSpecular(Corners, MakeViewFrame(Surface.GeomN, Surface.V),
                                       Surface.ClearcoatNdotV, Surface.ClearcoatRoughness, float3(0.04, 0.04, 0.04),
                                       1.0);
         const float Through = 1.0 - ClearcoatFresnel(Surface.ClearcoatNdotV, Surface.ClearcoatFactor);

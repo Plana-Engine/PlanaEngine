@@ -1,0 +1,453 @@
+//! Where the components of one type live: values side by side, found by entity through a sparse index.
+
+use std::any::Any;
+use std::cell::Cell;
+use std::num::NonZeroU32;
+use std::ops::Deref;
+
+use crate::entity::EntityId;
+use crate::world::World;
+use crate::world::sharing::{PeerValue, unpack_checked};
+use plana_core::bits::BitWriter;
+use plana_core::error::Result;
+use plana_core::json::Json;
+use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
+pub use plana_derive::Component;
+
+/// Data on an entity. `#[derive(Component)]` writes it, from `#[component(...)]`:
+/// `key = K`: only the module that holds a `K` writes it. `runtime_of = C`: engine state that comes and goes with `C`.
+/// `moves_entity`, or `moves_entity = Self::is_moving`: the engine moves an entity that has it, or whose value says so.
+/// `by_value`: written through `Tracked::set`, so that readers notice real changes. `authoring_only`: systems cannot
+/// read it.
+pub trait Component: Reflect {
+    type Key: 'static;
+    const OWNED: bool;
+    /// Registers the component this one is the runtime state of.
+    const RUNTIME_OF: Option<fn(&mut World) -> usize>;
+    /// Whether the engine moves the entity because of it, so that all machines of a multiplayer game share the entity.
+    const MOVES_ENTITY: Option<fn(&Self) -> bool>;
+    type Write<'a>;
+    fn write<'a>(stored: &'a mut Self, changes: &'a Cell<u64>) -> Self::Write<'a>;
+    fn replace(stored: &mut Self, value: Self, changes: &Cell<u64>);
+}
+
+pub trait ByValue: Component + PartialEq {}
+pub trait GameReadable: Component {}
+
+/// The key of a component that anyone may write.
+pub enum Open {}
+/// Whether a system that holds a `K` may write a component with this key.
+#[diagnostic::on_unimplemented(
+    message = "this component is written only by the module that holds `{Self}`"
+)]
+pub trait OpenedBy<K> {}
+impl<K> OpenedBy<K> for Open {}
+
+/// Makes a key type that only the module that names it here can create.
+#[macro_export]
+macro_rules! write_key {
+    ($($(#[$doc:meta])* $visible:vis $name:ident;)*) => { $(
+        $(#[$doc])*
+        $visible struct $name(());
+        impl $crate::pool::OpenedBy<$name> for $name {}
+    )* };
+}
+
+/// A component written by value: a value equal to the stored one is no change.
+pub struct Tracked<'a, T> {
+    stored: &'a mut T,
+    changes: &'a Cell<u64>,
+}
+
+impl<'a, T: PartialEq> Tracked<'a, T> {
+    pub fn new(stored: &'a mut T, changes: &'a Cell<u64>) -> Self {
+        Self { stored, changes }
+    }
+    pub fn set(&mut self, value: T) {
+        if *self.stored != value {
+            *self.stored = value;
+            self.changes.set(self.changes.get() + 1);
+        }
+    }
+}
+impl<T: PartialEq + Clone> Tracked<'_, T> {
+    pub fn edit(&mut self, change: impl FnOnce(&mut T)) {
+        let mut edited = self.stored.clone();
+        change(&mut edited);
+        self.set(edited);
+    }
+}
+impl<T> Deref for Tracked<'_, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        self.stored
+    }
+}
+
+/// Entity indices in a block: one for each bit of its mask.
+pub(crate) const BLOCK: usize = u64::BITS as usize;
+
+/// The bits below this one.
+fn below(bit: u32) -> u64 {
+    (1 << bit) - 1
+}
+fn block_and_bit(entity: EntityId) -> (usize, u32) {
+    (entity.index as usize / BLOCK, entity.index % u64::BITS)
+}
+
+/// Which entities have the component. Entities are kept in blocks of 64 indices, so that a value's place in its block is
+/// the number of members before it: there is no order to keep and nothing to look up.
+#[derive(Clone, Default)]
+pub struct Members {
+    masks: Vec<u64>,
+    /// One bit for each block that has members, so that a search for a rare component skips 4,096 entities at a time.
+    used_blocks: Vec<u64>,
+    /// The generation of each member of a block.
+    generations: Vec<Vec<NonZeroU32>>,
+    count: usize,
+    revision: u64,
+}
+
+impl Members {
+    pub fn len(&self) -> usize {
+        self.count
+    }
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+    /// By index.
+    pub fn iter(&self) -> impl Iterator<Item = EntityId> {
+        (0_u32..)
+            .step_by(BLOCK)
+            .zip(&self.masks)
+            .zip(&self.generations)
+            .flat_map(|((first, &mask), generations)| {
+                let indices = (0..u64::BITS)
+                    .filter(move |bit| mask >> bit & 1 == 1)
+                    .map(move |bit| first + bit);
+                indices
+                    .zip(generations)
+                    .map(|(index, &generation)| EntityId { index, generation })
+            })
+    }
+
+    /// The members among the 64 entities of a block, one bit each.
+    pub(crate) fn mask(&self, block: usize) -> u64 {
+        self.masks.get(block).copied().unwrap_or(0)
+    }
+
+    /// The blocks with members in a group of 64 blocks, one bit each.
+    pub(crate) fn used_blocks(&self, group: usize) -> u64 {
+        self.used_blocks.get(group).copied().unwrap_or(0)
+    }
+    pub fn contains(&self, entity: EntityId) -> bool {
+        self.find(entity).is_some()
+    }
+
+    /// The block, and the place in it.
+    fn find(&self, entity: EntityId) -> Option<(usize, usize)> {
+        let (block, bit) = block_and_bit(entity);
+        let mask = self.mask(block);
+        let place = (mask & below(bit)).count_ones() as usize;
+        (mask >> bit & 1 == 1 && self.generations[block][place] == entity.generation)
+            .then_some((block, place))
+    }
+
+    /// Where the value of a new member goes.
+    fn add(&mut self, entity: EntityId) -> (usize, usize) {
+        let (block, bit) = block_and_bit(entity);
+        if block >= self.masks.len() {
+            self.masks.resize(block + 1, 0);
+            self.generations.resize_with(block + 1, Vec::new);
+            self.used_blocks.resize(block / BLOCK + 1, 0);
+        }
+        let place = (self.masks[block] & below(bit)).count_ones() as usize;
+        assert!(
+            self.masks[block] >> bit & 1 == 0,
+            "the entity that lived here before still has its component"
+        );
+        self.masks[block] |= 1 << bit;
+        self.used_blocks[block / BLOCK] |= 1 << (block % BLOCK);
+        self.generations[block].insert(place, entity.generation);
+        self.count += 1;
+        self.revision += 1;
+        (block, place)
+    }
+
+    fn remove(&mut self, entity: EntityId) -> Option<(usize, usize)> {
+        let (block, place) = self.find(entity)?;
+        self.masks[block] &= !(1 << block_and_bit(entity).1);
+        if self.masks[block] == 0 {
+            self.used_blocks[block / BLOCK] &= !(1 << (block % BLOCK));
+        }
+        self.generations[block].remove(place);
+        self.count -= 1;
+        self.revision += 1;
+        Some((block, place))
+    }
+}
+
+#[derive(Default)]
+pub struct Pool<T> {
+    members: Members,
+    /// Of each block, by entity.
+    values: Vec<Vec<T>>,
+    changes: Cell<u64>,
+}
+
+impl<T: Component> Pool<T> {
+    pub fn members(&self) -> &Members {
+        &self.members
+    }
+    /// Goes on with every added, removed or (for a component written by value) changed one.
+    pub fn revision(&self) -> u64 {
+        self.members.revision + self.changes.get()
+    }
+    pub fn get(&self, entity: EntityId) -> Option<&T> {
+        let (block, place) = self.members.find(entity)?;
+        Some(&self.values[block][place])
+    }
+    pub fn get_mut(&mut self, entity: EntityId) -> Option<T::Write<'_>> {
+        let (block, place) = self.members.find(entity)?;
+        Some(T::write(&mut self.values[block][place], &self.changes))
+    }
+    pub fn insert(&mut self, entity: EntityId, value: T) {
+        if let Some((block, place)) = self.members.find(entity) {
+            T::replace(&mut self.values[block][place], value, &self.changes);
+        } else {
+            let (block, place) = self.members.add(entity);
+            if block >= self.values.len() {
+                self.values.resize_with(block + 1, Vec::new);
+            }
+            self.values[block].insert(place, value);
+        }
+    }
+
+    pub(crate) fn walk(&self) -> Walk<'_, T> {
+        Walk {
+            members: Some(&self.members),
+            blocks: self.values.iter(),
+            next_block: 0,
+            values: [].iter(),
+            left: 0,
+            all_wanted: false,
+        }
+    }
+    pub(crate) fn walk_mut(&mut self) -> WalkMut<'_, T> {
+        WalkMut {
+            members: Some(&self.members),
+            blocks: self.values.iter_mut(),
+            next_block: 0,
+            values: [].iter_mut(),
+            left: 0,
+            all_wanted: false,
+            changes: Some(&self.changes),
+        }
+    }
+}
+
+macro_rules! walk {
+    ($name:ident, $values:ident, $iterate:ident, $empty:expr, |$walk:ident, $value:ident| $item:expr, $item_type:ty, $($field:ident: $type:ty = $none:expr)?) => {
+        /// Goes through a pool block by block, and in a block from entity to entity.
+        pub struct $name<'a, T> {
+            members: Option<&'a Members>,
+            blocks: std::slice::$values<'a, Vec<T>>,
+            next_block: usize,
+            values: std::slice::$values<'a, T>,
+            /// The members that `values` still holds.
+            left: u64,
+            /// Every member of the block is asked for, so the next value is the right one.
+            all_wanted: bool,
+            $($field: $type,)?
+        }
+        impl<T> Default for $name<'_, T> {
+            fn default() -> Self {
+                Self { members: None, blocks: $empty, next_block: 0, values: $empty, left: 0, all_wanted: false, $($field: $none,)? }
+            }
+        }
+        impl<'a, T: Component> $name<'a, T> {
+            #[inline]
+            pub fn used_blocks(&self, group: usize) -> u64 {
+                self.members.map_or(0, |members| members.used_blocks(group))
+            }
+            #[inline]
+            pub fn mask(&self, block: usize) -> u64 {
+                self.members.map_or(0, |members| members.mask(block))
+            }
+            /// Blocks are entered in rising order.
+            #[inline]
+            pub fn enter(&mut self, block: usize, wanted: u64) {
+                self.left = self.mask(block);
+                self.all_wanted = self.left == wanted;
+                if self.left != 0 && let Some(values) = self.blocks.nth(block - self.next_block) {
+                    self.next_block = block + 1;
+                    self.values = values.$iterate();
+                }
+            }
+            /// Bits are asked for in rising order.
+            #[inline]
+            pub fn at(&mut self, bit: u32) -> Option<$item_type> {
+                let $value = if self.all_wanted {
+                    self.values.next()
+                } else if self.left >> bit & 1 == 0 {
+                    None
+                } else {
+                    let skipped = self.left & below(bit);
+                    self.left &= !(below(bit) | 1 << bit);
+                    self.values.nth(skipped.count_ones() as usize)
+                }?;
+                let $walk = self;
+                Some($item)
+            }
+        }
+    };
+}
+walk!(Walk, Iter, iter, [].iter(), |_walk, value| value, &'a T,);
+walk!(WalkMut, IterMut, iter_mut, [].iter_mut(), |walk, value| T::write(value, walk.changes?), T::Write<'a>, changes: Option<&'a Cell<u64>> = None);
+
+/// A pool of a component type that is known only while the program runs.
+pub trait AnyPool: Any {
+    fn info(&self) -> &'static TypeInfo;
+    /// Engine state that only its module writes.
+    fn is_owned(&self) -> bool;
+    fn members(&self) -> &Members;
+    fn membership_revision(&self) -> u64;
+    fn add_default_if_missing(&mut self, entity: EntityId);
+    fn read_json(&self, entity: EntityId, filter: FieldFilter) -> Option<Json>;
+    fn default_json(&self) -> Json;
+    /// The entity's value, or the default one, with the patch applied; `store` takes it.
+    fn patched(
+        &self,
+        entity: Option<EntityId>,
+        patch: &Json,
+        filter: FieldFilter,
+    ) -> Result<Box<dyn Any>>;
+    fn store(&mut self, entity: EntityId, value: Box<dyn Any>);
+    fn clone_empty(&self) -> Box<dyn AnyPool>;
+    fn clone_full(&self) -> Box<dyn AnyPool>;
+    /// Takes the members and values of a saved copy; the revisions still go on, so that caches notice.
+    fn restore_from(&mut self, saved: &dyn AnyPool);
+    fn remove(&mut self, entity: EntityId);
+    fn clear(&mut self);
+
+    /// Whether some values of the component make their entity one that all machines of a multiplayer game share.
+    fn can_share(&self) -> bool;
+    fn shares(&self, entity: EntityId) -> bool;
+    /// Writes a field that has a `FieldInfo::replication`.
+    fn pack_field(&self, entity: EntityId, index: usize, writer: &mut BitWriter);
+    /// The entity's value, or the default one, with what another machine sent; `store` takes it.
+    fn with_peer_values(&self, entity: EntityId, sent: &[PeerValue]) -> Option<Box<dyn Any>>;
+
+    fn len(&self) -> usize {
+        self.members().len()
+    }
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+    fn contains(&self, entity: EntityId) -> bool {
+        self.members().contains(entity)
+    }
+    /// Whether a person or an agent may add, change and remove it on an entity.
+    fn is_editable(&self) -> bool {
+        !self.is_owned() && !self.info().fixed_at_spawn
+    }
+}
+
+impl<T: Component> AnyPool for Pool<T> {
+    fn info(&self) -> &'static TypeInfo {
+        T::info()
+    }
+    fn is_owned(&self) -> bool {
+        T::OWNED
+    }
+    fn members(&self) -> &Members {
+        &self.members
+    }
+    fn membership_revision(&self) -> u64 {
+        self.members.revision
+    }
+    fn add_default_if_missing(&mut self, entity: EntityId) {
+        if !self.contains(entity) {
+            self.insert(entity, T::default());
+        }
+    }
+    fn read_json(&self, entity: EntityId, filter: FieldFilter) -> Option<Json> {
+        self.get(entity).map(|value| value.to_json(filter))
+    }
+    fn default_json(&self) -> Json {
+        T::default().to_json(FieldFilter::Saved)
+    }
+    fn patched(
+        &self,
+        entity: Option<EntityId>,
+        patch: &Json,
+        filter: FieldFilter,
+    ) -> Result<Box<dyn Any>> {
+        let held = entity.and_then(|entity| self.get(entity));
+        let mut value = held.cloned().unwrap_or_default();
+        value.patch(patch, filter)?;
+        Ok(Box::new(value))
+    }
+    fn store(&mut self, entity: EntityId, value: Box<dyn Any>) {
+        let value = value
+            .downcast::<T>()
+            .expect("a value of this pool's component");
+        self.insert(entity, *value);
+    }
+    fn can_share(&self) -> bool {
+        T::MOVES_ENTITY.is_some() || T::info().has_replicated_field()
+    }
+    fn shares(&self, entity: EntityId) -> bool {
+        self.get(entity).is_some_and(|value| {
+            T::info().has_replicated_field()
+                || T::MOVES_ENTITY.is_some_and(|is_moving| is_moving(value))
+        })
+    }
+    fn pack_field(&self, entity: EntityId, index: usize, writer: &mut BitWriter) {
+        if let Some(value) = self.get(entity) {
+            value.pack_field(index, writer);
+        }
+    }
+    fn with_peer_values(&self, entity: EntityId, sent: &[PeerValue]) -> Option<Box<dyn Any>> {
+        let value = self.get(entity).cloned().unwrap_or_default();
+        Some(Box::new(unpack_checked(value, sent)?))
+    }
+    fn clone_empty(&self) -> Box<dyn AnyPool> {
+        Box::new(Self {
+            members: Members::default(),
+            values: Vec::new(),
+            changes: Cell::default(),
+        })
+    }
+    fn clone_full(&self) -> Box<dyn AnyPool> {
+        Box::new(Self {
+            members: self.members.clone(),
+            values: self.values.clone(),
+            changes: self.changes.clone(),
+        })
+    }
+    fn restore_from(&mut self, saved: &dyn AnyPool) {
+        let saved = (saved as &dyn Any)
+            .downcast_ref::<Self>()
+            .expect("a copy of the same component's pool");
+        // Copied before anything changes, as a component's own `clone` can panic: queries rely on a value for each member.
+        let values = saved.values.clone();
+        let revision = self.members.revision;
+        self.members = saved.members.clone();
+        self.members.revision = revision + 1;
+        self.values = values;
+        self.changes.set(self.changes.get() + 1);
+    }
+    fn remove(&mut self, entity: EntityId) {
+        if let Some((block, place)) = self.members.remove(entity) {
+            self.values[block].remove(place);
+        }
+    }
+    fn clear(&mut self) {
+        self.members = Members {
+            revision: self.members.revision + 1,
+            ..Members::default()
+        };
+        self.values.clear();
+    }
+}

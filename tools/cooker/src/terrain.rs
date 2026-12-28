@@ -1,0 +1,165 @@
+//! A `.terrain.json` with its height image and its image of layer weights, both beside it.
+
+use std::path::Path;
+
+use image::DynamicImage;
+
+use crate::files::{self, CookedFile};
+use crate::format::{self, AssetKind, Chunk, Cooked, TerrainHeader, chunk};
+use crate::texture::read_image;
+use plana_asset::source_files::{TERRAIN_HEIGHTS_SUFFIX, TERRAIN_LAYERS_SUFFIX, TERRAIN_SUFFIX};
+use plana_asset::terrain::Terrain;
+use plana_core::bail;
+use plana_core::error::{Result, ResultContext};
+use plana_core::json::Json;
+use plana_core::reader::read_object;
+use plana_core::uuid::Uuid;
+use plana_platform::disk::{path_text, read_file};
+
+const ONLY_FIRST_LAYER: u32 = 0x0000_00FF;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TerrainDescription {
+    pub cell_size_m: f32,
+    /// Where the height image is black.
+    pub lowest_m: f32,
+    /// Where the height image is white.
+    pub highest_m: f32,
+}
+
+pub fn parse_description(text: &[u8]) -> Result<TerrainDescription> {
+    let root = Json::parse(text)?;
+    read_object(&root, "terrain", |terrain| {
+        Ok(TerrainDescription {
+            cell_size_m: terrain.required("CellSizeM")?,
+            lowest_m: terrain.required("LowestM")?,
+            highest_m: terrain.required("HighestM")?,
+        })
+    })
+}
+
+fn read_layers(png: &[u8], header: &TerrainHeader) -> Result<Vec<u32>> {
+    let image = read_image(png).context(TERRAIN_LAYERS_SUFFIX)?;
+    if (image.width(), image.height()) != (header.sample_count_x, header.sample_count_z) {
+        bail!(
+            "{TERRAIN_LAYERS_SUFFIX} is {} x {}, but {TERRAIN_HEIGHTS_SUFFIX} is {} x {}",
+            image.width(),
+            image.height(),
+            header.sample_count_x,
+            header.sample_count_z
+        );
+    }
+    // An image without alpha becomes opaque below, which would fill the fourth layer.
+    let kept = if image.color().has_alpha() {
+        u32::MAX
+    } else {
+        0x00FF_FFFF
+    };
+    let pixels = image.into_rgba8();
+    Ok(pixels
+        .pixels()
+        .map(|pixel| u32::from_le_bytes(pixel.0) & kept)
+        .collect())
+}
+
+/// Without an image of layers, the first layer covers everything.
+pub fn make_terrain(
+    description: &TerrainDescription,
+    heights_png: &[u8],
+    layers_png: Option<&[u8]>,
+) -> Result<Terrain> {
+    let image = read_image(heights_png).context(TERRAIN_HEIGHTS_SUFFIX)?;
+    let has_16_bits = matches!(
+        image,
+        DynamicImage::ImageLuma16(_)
+            | DynamicImage::ImageLumaA16(_)
+            | DynamicImage::ImageRgb16(_)
+            | DynamicImage::ImageRgba16(_)
+    );
+    if !has_16_bits {
+        bail!(
+            "{TERRAIN_HEIGHTS_SUFFIX}: it needs 16 bits per pixel; with 8 the ground would climb in steps"
+        );
+    }
+    let image = image.into_luma16();
+    let header = TerrainHeader {
+        sample_count_x: image.width(),
+        sample_count_z: image.height(),
+        cell_size_m: description.cell_size_m,
+        lowest_m: description.lowest_m,
+        highest_m: description.highest_m,
+    };
+    header.check()?;
+    let heights = image.into_raw();
+    let layer_weights_rgba8 = match layers_png {
+        Some(png) => read_layers(png, &header)?,
+        None => vec![ONLY_FIRST_LAYER; heights.len()],
+    };
+    Ok(Terrain {
+        header,
+        heights,
+        layer_weights_rgba8,
+        ..Terrain::default()
+    })
+}
+
+fn pack(terrain: &Terrain, source_hash: Uuid) -> Result<Cooked> {
+    let chunks = [
+        Chunk::new(chunk::TERRAIN_HEADER, bytemuck::bytes_of(&terrain.header)),
+        Chunk::new(
+            chunk::TERRAIN_HEIGHTS,
+            bytemuck::cast_slice(&terrain.heights),
+        ),
+        Chunk::new(
+            chunk::TERRAIN_LAYERS,
+            bytemuck::cast_slice(&terrain.layer_weights_rgba8),
+        ),
+    ];
+    format::serialize_container(AssetKind::Terrain, source_hash, &chunks)
+}
+
+pub fn is_terrain_file_name(name: &str) -> bool {
+    name.len() > TERRAIN_SUFFIX.len() && name.to_ascii_lowercase().ends_with(TERRAIN_SUFFIX)
+}
+
+pub struct TerrainCookSummary {
+    pub key: String,
+    pub header: TerrainHeader,
+    pub file: CookedFile,
+    /// The images that the cook read beside the file.
+    pub companion_files: Vec<String>,
+}
+
+/// The name of the input ends in `.terrain.json`.
+pub fn cook_terrain_file(
+    input: &Path,
+    output: &Path,
+    key: Option<&str>,
+    force: bool,
+) -> Result<TerrainCookSummary> {
+    let name = files::file_name_text(input);
+    let key = files::choose_key(key, "terrain", input)?;
+    let description = parse_description(&read_file(input)?)?;
+    let stem = &name[..name.len() - TERRAIN_SUFFIX.len()];
+    let beside = |suffix| input.with_file_name(format!("{stem}{suffix}"));
+    let heights_file = beside(TERRAIN_HEIGHTS_SUFFIX);
+    let heights_png = read_file(&heights_file)?;
+    let mut companion_files = vec![path_text(&heights_file)];
+    let layers_file = beside(TERRAIN_LAYERS_SUFFIX);
+    let layers_png = if layers_file.exists() {
+        companion_files.push(path_text(&layers_file));
+        Some(read_file(&layers_file)?)
+    } else {
+        None
+    };
+
+    let terrain = make_terrain(&description, &heights_png, layers_png.as_deref())?;
+    let cooked = pack(&terrain, format::content_hash(&heights_png))?;
+    let file = files::write_cooked_asset(output, &key, AssetKind::Terrain, &cooked, force)?;
+    Ok(TerrainCookSummary {
+        key,
+        header: terrain.header,
+        file,
+        companion_files,
+    })
+}

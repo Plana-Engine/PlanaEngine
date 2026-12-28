@@ -1,0 +1,298 @@
+//! What a game gives the engine: its types and its systems.
+
+use plana_core::asset_path::UiScreenPath;
+use plana_core::reflect::{NamedEnum, Reflect};
+use plana_core::string_id::StringId;
+use plana_world::Component;
+use plana_world::pool::Open;
+use plana_world::scheduler::Scheduler;
+use plana_world::system::{Stage, System, SystemRef, SystemStage, WhilePaused};
+use plana_world::world::params::SystemFn;
+use plana_world::world::{GameResource, Message, Request, Tuning, TuningOwner, World};
+
+use crate::game_state::{
+    APPLY_PAUSE_EXIT, APPLY_STATE_ENTER, APPLY_STATE_EXIT, GameState, StateScreenItem,
+    change_game_state, despawn_on_exit, state_name,
+};
+use crate::interaction::{add_interaction_action_name, place_interaction_rule};
+use crate::player_spawn::end_player_joins;
+use crate::ui::add_ui_action_name;
+
+pub trait Game {
+    /// The name of its crate and of its folder in `games/`, and the first part of its systems' names.
+    fn name(&self) -> &'static str;
+    fn register_types(&self, types: &mut GameTypes);
+    fn add_systems(&self, systems: &mut GameSystems);
+}
+
+/// Registers what a game adds to the world. A mistake here is one in the game's code, so it panics.
+pub struct GameTypes<'w> {
+    world: &'w mut World,
+}
+
+impl<'w> GameTypes<'w> {
+    pub fn new(world: &'w mut World) -> Self {
+        Self { world }
+    }
+
+    pub fn component<T: Component>(&mut self) {
+        self.world.register::<T>();
+    }
+    pub fn resource<T: GameResource>(&mut self) {
+        self.world.register_game_resource::<T>();
+    }
+    pub fn message<T: Message>(&mut self) {
+        self.world.register_message::<T>();
+    }
+    pub fn request<T: Request>(&mut self) {
+        self.world.register_request::<T>();
+    }
+    pub fn tuning<T: Tuning + Reflect>(&mut self) {
+        self.world.register_tuning::<T>(TuningOwner::Game);
+    }
+    pub fn ui_action(&mut self, name: &str) {
+        add_ui_action_name(self.world, name).unwrap_or_else(|problem| panic!("{problem}"));
+    }
+
+    /// An action that an `Interactable` of the game's content offers, such as "open".
+    pub fn interaction_action(&mut self, name: &str) {
+        add_interaction_action_name(self.world, name).unwrap_or_else(|problem| panic!("{problem}"));
+    }
+
+    /// The states of the game's flow. A scene with a `GameStart` begins in `initial`.
+    pub fn states<S: NamedEnum>(&mut self, initial: S) {
+        assert!(
+            self.world.resource::<GameState>().is_none(),
+            "the game already registered its game state; a game has one"
+        );
+        self.world.set_resource(GameState {
+            states: names_of::<S>(),
+            initial: state_name(initial),
+            ..GameState::default()
+        });
+    }
+
+    /// The game's pauses (menu, settings), an enum of their own. While one is on, only the systems that are added
+    /// `only_in` it run.
+    pub fn pauses<P: NamedEnum>(&mut self) {
+        let state = self.game_state();
+        assert!(
+            state.pause_states.is_empty(),
+            "the game already registered its pause states; a game has one enum"
+        );
+        let names = names_of::<P>();
+        if let Some(name) = names.iter().find(|&&name| state.has(name)) {
+            panic!("'{name}' names a game state and a pause; systems are added by that name");
+        }
+        state.pause_states = names;
+    }
+
+    /// The screen is open while the game is in the state or pause.
+    pub fn screen(&mut self, state: impl NamedEnum, screen: UiScreenPath) {
+        let name = state_name(state);
+        let state = self.game_state();
+        assert!(
+            state.has(name) || state.has_pause(name),
+            "'{name}' is no state or pause of the game; register its enum (states, pauses) first"
+        );
+        assert!(
+            state.screen_of(name).is_none(),
+            "'{name}' already has a screen; a state has one"
+        );
+        state.screens.push(StateScreenItem {
+            state: name,
+            screen,
+        });
+    }
+
+    fn game_state(&mut self) -> &mut GameState {
+        self.world
+            .resource_mut()
+            .expect("a pause and a screen belong to a game state; register the states first")
+    }
+}
+
+fn names_of<S: NamedEnum>() -> Vec<StringId> {
+    let names: Vec<_> = S::ALL.iter().map(|(name, _)| StringId::new(name)).collect();
+    assert!(
+        !names.is_empty(),
+        "a game state enum needs at least one state"
+    );
+    names
+}
+
+/// Adds the systems of a game. What is wrong with one shows in `Scheduler::build`.
+pub struct GameSystems<'a> {
+    systems: &'a mut Scheduler,
+    game: &'a str,
+    states: GameState,
+    last_interaction_rule: Option<String>,
+}
+
+impl<'a> GameSystems<'a> {
+    pub fn new(systems: &'a mut Scheduler, world: &World, game: &'a str) -> Self {
+        Self {
+            systems,
+            game,
+            states: world.resource().cloned().unwrap_or_default(),
+            last_interaction_rule: None,
+        }
+    }
+
+    /// A system that runs in each tick that is not paused, or `only_in` a state.
+    pub fn add<Params>(
+        &mut self,
+        stage: SystemStage,
+        run: impl SystemFn<Open, Params>,
+    ) -> GameSystem<'_> {
+        let system = self.add_named(stage, run);
+        if !stage.rules().on_fixed_tick {
+            system.system.refuse(format!(
+                "is in the per-frame stage {}; game systems run in the fixed-tick stages Input to Animation",
+                stage.name()
+            ));
+        } else if stage == SystemStage::StateTransition {
+            system.system.refuse(
+                "is in the StateTransition stage, which runs only what on_enter and on_exit add",
+            );
+        }
+        system
+    }
+
+    /// Runs in the tick in which the game enters the state or pause. The screen of the state opens by itself.
+    pub fn on_enter<Params>(
+        &mut self,
+        state: impl NamedEnum,
+        run: impl SystemFn<Open, Params>,
+    ) -> GameSystem<'_> {
+        let name = state_name(state);
+        let system = self.add_named(SystemStage::StateTransition, run);
+        // A pause lives inside its game state: it is entered after that state and left before it.
+        system
+            .system
+            .after(change_game_state)
+            .after(APPLY_STATE_EXIT);
+        if system.states.has_pause(name) {
+            system.system.after(APPLY_STATE_ENTER);
+        } else {
+            system.system.before(APPLY_STATE_ENTER);
+        }
+        system.when(name, "Enter", |state, name| {
+            [state.entered, state.pause_entered].contains(&Some(name))
+        })
+    }
+
+    /// Runs in the tick in which the game leaves the state or pause, before what is `DespawnOnExit` goes.
+    pub fn on_exit<Params>(
+        &mut self,
+        state: impl NamedEnum,
+        run: impl SystemFn<Open, Params>,
+    ) -> GameSystem<'_> {
+        let name = state_name(state);
+        let system = self.add_named(SystemStage::StateTransition, run);
+        system
+            .system
+            .after(change_game_state)
+            .before(despawn_on_exit);
+        if system.states.has_pause(name) {
+            system.system.before(APPLY_PAUSE_EXIT);
+        } else {
+            system.system.after(APPLY_PAUSE_EXIT);
+        }
+        system.when(name, "Exit", |state, name| {
+            [state.exited, state.pause_exited].contains(&Some(name))
+        })
+    }
+
+    /// Runs in the tick after a player joined: `PlayerSpawns::joining` lists them.
+    pub fn on_player_joined<Params>(&mut self, run: impl SystemFn<Open, Params>) -> GameSystem<'_> {
+        let system = self.add_named(SystemStage::Input, run);
+        system.system.before(end_player_joins);
+        system
+    }
+
+    /// A system that takes `Offers<T>` and says who may not do what with a `T`. It runs in every tick, in a pause too, for
+    /// the prompt; the engine puts it between finding the targets and using them.
+    pub fn add_interaction_rule<Params>(&mut self, rule: impl SystemFn<Open, Params>) {
+        let previous = self.last_interaction_rule.take();
+        let rule = self.add_named(SystemStage::Gameplay, rule).system;
+        place_interaction_rule(rule);
+        if let Some(previous) = previous {
+            rule.after(&*previous);
+        }
+        let name = rule.name().to_owned();
+        self.last_interaction_rule = Some(name);
+    }
+
+    fn add_named<Params>(
+        &mut self,
+        stage: SystemStage,
+        run: impl SystemFn<Open, Params>,
+    ) -> GameSystem<'_> {
+        let system = self.systems.add(stage, run);
+        let function = system.name().rsplit('.').next().unwrap_or_default();
+        let name = format!("{}.{function}", self.game);
+        system.named(name);
+        GameSystem {
+            system,
+            game: self.game,
+            states: &self.states,
+        }
+    }
+}
+
+/// What a game may say about a system it added. In a pause it runs only when it is `only_in` that pause.
+pub struct GameSystem<'a> {
+    system: &'a mut System,
+    game: &'a str,
+    states: &'a GameState,
+}
+
+impl GameSystem<'_> {
+    /// For a function that is added more than once: "<game>.<name>".
+    pub fn named(self, name: &str) -> Self {
+        self.system.named(format!("{}.{name}", self.game));
+        self
+    }
+    pub fn after<Kind>(self, system: impl SystemRef<Kind>) -> Self {
+        self.system.after(system);
+        self
+    }
+    pub fn before<Kind>(self, system: impl SystemRef<Kind>) -> Self {
+        self.system.before(system);
+        self
+    }
+    pub fn only_in(self, state: impl NamedEnum) -> Self {
+        let name = state_name(state);
+        let in_pause = self.states.has_pause(name);
+        let system = self.when(name, "In", |state, name| {
+            [state.current, state.pause].contains(&Some(name))
+        });
+        if !in_pause {
+            system.system.in_pause(WhilePaused::Stops);
+        }
+        system
+    }
+
+    /// A state can change while a pause is over it, so what runs on a change runs in a pause too.
+    fn when(
+        self,
+        name: StringId,
+        switch: &'static str,
+        holds: fn(&GameState, StringId) -> bool,
+    ) -> Self {
+        if !self.states.has(name) && !self.states.has_pause(name) {
+            self.system.refuse(format!(
+                "runs in game state '{name}', which the game did not register (GameTypes::states, pauses)"
+            ));
+        }
+        self.system
+            .only_in(switch, name.text(), move |world| {
+                world
+                    .resource::<GameState>()
+                    .is_some_and(|state| holds(state, name))
+            })
+            .in_pause(WhilePaused::RunsInGamePause);
+        self
+    }
+}

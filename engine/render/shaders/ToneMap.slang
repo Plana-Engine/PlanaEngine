@@ -1,26 +1,23 @@
+import Fullscreen;
 import GpuTypes;
+import SceneBindings;
 #include "LocalExposureGrid.slang"
 #include "ToneCurves.slang"
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<float> ExposureBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<float2> LocalExposureGrids[];
-[[vk::binding(1, 0)]] StructuredBuffer<ToneCurveSettings> ToneCurveBuffers[];
+struct ToneMapBindings {
+    SamplerState LinearClamp;
+    StructuredBuffer<float2> LocalExposureGrid;
+    Texture2D Hdr;
+    StructuredBuffer<float> Exposure;
+    Texture2D Diffusion;
+    Texture2D Bloom;
+    StructuredBuffer<ToneCurveSettings> ToneCurve;
+    Texture3D Lut;
+    Texture3D TonyLut;
+};
+[[vk::binding(0, 3)]] ParameterBlock<ToneMapBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<ToneMapPushConstants> Push;
-
-struct FullscreenOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
-    FullscreenOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
-}
 
 float SampleLocalExposure(float2 Uv, float Ev) {
     const float3 Position = float3(Uv * float2(LocalExposureGridSize.xy) - 0.5, EvToLocalExposureSlice(Ev));
@@ -32,7 +29,7 @@ float SampleLocalExposure(float2 Uv, float Ev) {
         const uint3 Bits = uint3(Corner & 1u, (Corner >> 1u) & 1u, (Corner >> 2u) & 1u);
         const uint3 Cell = uint3(clamp(int3(Lower) + int3(Bits), int3(0, 0, 0), int3(LocalExposureGridSize) - 1));
         const float3 Weights = lerp(1.0 - Fraction, Fraction, float3(Bits));
-        Sum += LocalExposureGrids[NonUniformResourceIndex(Push.LocalExposureGridBindless)][LocalExposureCell(
+        Sum += Pass.LocalExposureGrid[LocalExposureCell(
                    Cell.xy, Cell.z)] *
                (Weights.x * Weights.y * Weights.z);
     }
@@ -55,10 +52,6 @@ float3 ApplyColorGrading(float3 Color) {
     // A power around middle gray: a straight line would push shadows below black.
     Graded = 0.18 * pow(max(Graded, float3(0.0, 0.0, 0.0)) / 0.18, float3(Push.Contrast, Push.Contrast, Push.Contrast));
     return saturate(Graded);
-}
-
-float3 ApplyLutStrip(float3 SrgbColor) {
-    return SampleLutStrip(Push.LutTextureBindless, max(Push.LutSize, 2.0), SrgbColor);
 }
 
 float3 LinearToSrgb(float3 LinearCol) {
@@ -92,35 +85,36 @@ float3 ApplyFilmGrain(float3 Srgb, uint2 Pixel) {
 [shader("fragment")]
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float3 Hdr =
-        BindlessTextures[NonUniformResourceIndex(Push.HdrTextureBindless)].SampleLevel(Input.Uv, 0.0).rgb;
+        Pass.Hdr.SampleLevel(Pass.LinearClamp, Input.Uv, 0.0).rgb;
 
     float Exposure = 1.0;
-    if (Push.ExposureBufferBindless != 0xFFFFFFFFu) {
-        Exposure = ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0];
+    if (Push.HasExposure != 0u) {
+        Exposure = Pass.Exposure[0];
     }
-    if (Push.LocalExposureGridBindless != 0xFFFFFFFFu) {
+    if (Push.HasLocalExposureGrid != 0u) {
         Hdr *= SampleLocalExposure(Input.Uv, ExposedEv(Hdr * Exposure));
     }
 
-    if (Push.DiffusionTextureBindless != 0xFFFFFFFFu) {
-        float3 Glow = BindlessTextures[NonUniformResourceIndex(Push.DiffusionTextureBindless)]
-                          .SampleLevel(Input.Uv, 0.0)
+    if (Push.HasDiffusion != 0u) {
+        float3 Glow = Pass.Diffusion
+                          .SampleLevel(Pass.LinearClamp, Input.Uv, 0.0)
                           .rgb *
                       Push.DiffusionGlowScale;
         Hdr += Push.DiffusionStrength * max(Glow - Hdr, float3(0.0, 0.0, 0.0));
     }
 
-    if (Push.BloomTextureBindless != 0xFFFFFFFFu) {
-        Hdr += BindlessTextures[NonUniformResourceIndex(Push.BloomTextureBindless)]
-                   .SampleLevel(Input.Uv, 0.0)
+    if (Push.HasBloom != 0u) {
+        Hdr += Pass.Bloom
+                   .SampleLevel(Pass.LinearClamp, Input.Uv, 0.0)
                    .rgb *
                Push.BloomIntensity;
     }
 
     float3 Exposed = Hdr * Exposure;
     const ToneCurveSettings Curve =
-        ToneCurveBuffers[NonUniformResourceIndex(Push.ToneCurveBufferBindless)][0];
-    float3 Mapped = ApplyToneMapper(Exposed, Push.ToneMapOperator, Curve, Push.TonyLutBindless);
+        Pass.ToneCurve[0];
+    const ColorCube TonyLut = {Pass.TonyLut, Pass.LinearClamp, TonyLutSize};
+    float3 Mapped = ApplyToneMapper(Exposed, Push.ToneMapOperator, Curve, TonyLut);
 
     if (Push.ColorGradingEnabled != 0u) {
         Mapped = ApplyColorGrading(Mapped);
@@ -130,8 +124,9 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     }
 
     float3 Srgb = LinearToSrgb(Mapped);
-    if (Push.ColorGradingEnabled != 0u && Push.LutTextureBindless != 0xFFFFFFFFu) {
-        Srgb = lerp(Srgb, ApplyLutStrip(Srgb), saturate(Push.LutStrength));
+    if (Push.ColorGradingEnabled != 0u && Push.HasLut != 0u) {
+        const ColorCube Lut = {Pass.Lut, Pass.LinearClamp, Push.LutSize};
+        Srgb = lerp(Srgb, Lut.Sample(Srgb), saturate(Push.LutStrength));
     }
     if (Push.FilmGrainStrength > 0.0) {
         Srgb = ApplyFilmGrain(Srgb, uint2(Input.Position.xy));

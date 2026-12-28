@@ -7,13 +7,13 @@ speaks HTTP with the engine. It holds no engine file open, so builds can relink 
 Tool calls go to the newest engine or game running in a window on this machine that was built in this
 checkout and that no other agent session holds; a session holds its engine until it ends, also through an Editor
 rebuild-and-restart. When every running engine is held or built elsewhere, the session starts its own: the same
-executable from this checkout's build folder, without a window (--mcp), saving to a temporary folder (at most
+game with the program in this checkout's target folder, without a window (--mcp), saving to a temporary folder (at most
 PLANA_MCP_MAX_OWN_ENGINES of them at once, default 3). It ends with the session, and earlier once no tool call has used
 it for the time set in Editor Preferences, because MCP never says that an agent has finished its work; the next call
 then gets an engine again, with a notice that the earlier one's scene and unsaved changes are gone.
 
 Running engines announce themselves with a `<port>.token` file in the agent token directory (the rules of
-GetDefaultAgentTokenDirectory in engine/agent/src/AgentAuth.cpp); the relay sends that token in `agent.auth` first.
+default_token_folder in tools/agent/src/auth.rs); the relay sends that token in `agent.auth` first.
 While no engine runs, initialize and tools/list are answered from the catalog the newest started engine wrote there
 (mcp_catalog.json), and a tool call says how to start one.
 
@@ -21,7 +21,6 @@ While no engine runs, initialize and tools/list are answered from the catalog th
 """
 
 import argparse
-import glob
 import json
 import os
 import queue
@@ -33,6 +32,9 @@ import sys
 import tempfile
 import threading
 import time
+from typing import NamedTuple
+
+from built_program import REPO_ROOT, find_built_program, profile_of
 
 DEFAULT_PROTOCOL_VERSION = "2024-11-05"
 CATALOG_FILE_NAME = "mcp_catalog.json"
@@ -48,9 +50,6 @@ DEFAULT_IDLE_EXIT_MINUTES = 15
 # While the engine a session holds is gone for less than this (an Editor rebuild-and-restart), the session does not
 # start its own.
 HELD_ENGINE_RESTART_SEC = 15 * 60
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-SOURCE_FOLDERS = ("engine", "tools", "games")
-SOURCE_EXTENSIONS = (".cpp", ".h", ".hpp", ".inl", ".cmake")
 NO_ENGINE_TEXT = (
     "no running PlanaEngine: open the engine or a game in a window (plana --window, --editor or the launcher), "
     "then call again (running engines announce themselves in {directory})"
@@ -62,7 +61,7 @@ CALL_LOST_TEXT = (
 
 
 def agent_token_directory(environment=None):
-    """The directory running engines write `<port>.token` to, as GetDefaultAgentTokenDirectory finds it."""
+    """The directory running engines write `<port>.token` to, as default_token_folder finds it."""
     environment = os.environ if environment is None else environment
     if environment.get("PLANA_AGENT_TOKEN_DIR"):
         return environment["PLANA_AGENT_TOKEN_DIR"]
@@ -183,49 +182,11 @@ class FileLock:
         self.handle.close()
 
 
-def newest_source(repo_root):
-    """(mtime, path) of the newest C++ or CMake source in engine/, tools/ and games/; (0, "") when there is none."""
-    newest = (0.0, "")
-    for folder in SOURCE_FOLDERS:
-        for directory, _, names in os.walk(os.path.join(repo_root, folder)):
-            for name in names:
-                if name.endswith(SOURCE_EXTENSIONS) or name == "CMakeLists.txt":
-                    path = os.path.join(directory, name)
-                    try:
-                        newest = max(newest, (os.path.getmtime(path), path))
-                    except OSError:
-                        continue
-    return newest
+class Engine(NamedTuple):
+    """What a running engine says of itself; "" where it says nothing, as for no game."""
 
-
-def build_start_sec(executable):
-    """When the last build that finished this executable started (cmake/BuildRecord.cmake); 0 when none says so."""
-    try:
-        return float(read_text(executable + ".built").partition("\n")[0])
-    except ValueError:
-        return 0.0
-
-
-def find_own_executable(repo_root, running_executable):
-    """This checkout's build of the executable another session's engine runs (plana when unknown): the one in the
-    same preset folder, else the newest. (path, None) or (None, why not)."""
-    name = os.path.basename(running_executable) if running_executable else ("plana.exe" if os.name == "nt" else "plana")
-    found = glob.glob(os.path.join(repo_root, "build", "*", "bin", name))
-    if not found:
-        return None, f"no {name} in {os.path.join(repo_root, 'build')}; build it first (cmake --build build/<preset>)"
-    running_preset = (
-        os.path.basename(os.path.dirname(os.path.dirname(running_executable))) if running_executable else ""
-    )
-    same_preset = [path for path in found if os.path.basename(os.path.dirname(os.path.dirname(path))) == running_preset]
-    executable = max(same_preset or found, key=build_start_sec)
-    source_sec, source = newest_source(repo_root)
-    if source_sec > build_start_sec(executable):
-        preset = os.path.basename(os.path.dirname(os.path.dirname(executable)))
-        return None, (
-            f"{executable} is older than {os.path.relpath(source, repo_root)}; build it first "
-            f"(cmake --build build/{preset})"
-        )
-    return executable, None
+    executable: str = ""
+    game: str = ""
 
 
 def tie_to_this_process(process):
@@ -325,6 +286,10 @@ class OwnEngine:
     def has_ended(self):
         return self.process.poll() is not None
 
+    def last_log_line(self):
+        self.log.flush()
+        return next(reversed(read_text(self.log.name).splitlines()), "it wrote no log")
+
     def close(self):
         """Ends the engine: closing its input ends --mcp; one that hangs is killed."""
         if self.closed:
@@ -354,13 +319,13 @@ class EngineConnection:
         self.reader = self.socket.makefile("rb")
 
     def authenticate(self, token, claim):
-        """The engine's executable path ("" from an engine that does not say). EngineHeldError when claim is set and
+        """The Engine that answers. EngineHeldError when claim is set and
         another agent session holds the engine."""
         params = {"Token": token, "Claim": True} if claim else {"Token": token}
         answer = self.call({"jsonrpc": "2.0", "id": "plana_mcp_auth", "method": "agent.auth", "params": params})
         result = answer.get("result") if isinstance(answer, dict) else None
         if isinstance(result, dict) and result.get("Authenticated"):
-            return str(result.get("Executable") or "")
+            return Engine(str(result.get("Executable") or ""), str(result.get("Game") or ""))
         self.close()
         if isinstance(answer, dict) and (answer.get("error") or {}).get("code") == ENGINE_HELD_CODE:
             raise EngineHeldError()
@@ -398,6 +363,19 @@ class EngineConnection:
             pass
 
 
+def start_engine(executable, command, repo_root):
+    """An OwnEngine that answers. ConnectionError with the last line of its log when it ended instead."""
+    engine = OwnEngine(executable, command, repo_root)
+    try:
+        engine.send(json.dumps({"jsonrpc": "2.0", "id": "plana_mcp_ping", "method": "ping"}))
+        engine.receive()
+    except OSError as error:
+        why = engine.last_log_line()
+        engine.close()
+        raise ConnectionError(why) from error
+    return engine
+
+
 def add_notice(answer, notice):
     """A tool call's answer with notice as one more text item, so the agent learns where its calls go; None when the
     answer has no place for it."""
@@ -429,7 +407,7 @@ class Relay:
         self.connection = None
         self.own_engine = None
         self.own_engine_slot = None
-        self.own_executable = ""  # what this session last started; it may start one again although no window is open
+        self.last_own = Engine()  # what this session last started; it may start one again although no window is open
         # What the next answered tool call tells the agent.
         self.own_engine_notice = ""
         self.lost_engine_notice = ""
@@ -442,7 +420,7 @@ class Relay:
         self.engine_error = ""
         if self.held_port and self.connect_to_held_engine():
             return True
-        connected, running_executable, why_not_free = self.connect_to_free_engine()
+        connected, running, why_not_free = self.connect_to_free_engine()
         if connected:
             return True
         if self.held_port:
@@ -454,9 +432,9 @@ class Relay:
                 return False
             self.held_port = None
             self.held_lost_sec = None
-        if not why_not_free and self.own_executable:
-            running_executable, why_not_free = self.own_executable, "no engine runs in a window"
-        return bool(why_not_free) and self.start_own_engine(running_executable, why_not_free)
+        if not why_not_free and self.last_own.executable:
+            running, why_not_free = self.last_own, "no engine runs in a window"
+        return bool(why_not_free) and self.start_own_engine(running, why_not_free)
 
     def connect_to_held_engine(self):
         """True once the engine on held_port answers again; else notes since when it is lost."""
@@ -472,35 +450,34 @@ class Relay:
 
     def connect_to_free_engine(self):
         """Holds the first running engine of this checkout that no other session holds. Returns whether it did, and
-        otherwise the executable of a running engine and why none could be held ("" when none runs)."""
-        held_executable = None
+        otherwise a running engine and why none could be held ("" when none runs)."""
+        held = None
         built_elsewhere = None
         for port in announced_ports(self.directory):
             try:
-                executable = self.connect_to_port(port, claim=True, remove_stale=True)
+                engine = self.connect_to_port(port, claim=True, remove_stale=True)
             except EngineHeldError:
-                held_executable = held_executable or self.peek_executable(port)
+                held = held or self.peek_engine(port)
                 continue
-            if executable is None:
+            if engine is None:
                 continue
-            if executable and not is_inside(executable, self.repo_root):
+            if engine.executable and not is_inside(engine.executable, self.repo_root):
                 self.connection.close()
                 self.connection = None
-                built_elsewhere = built_elsewhere or executable
+                built_elsewhere = built_elsewhere or engine
                 continue
             self.held_port = port
             self.held_lost_sec = None
-            return True, "", ""
-        if held_executable is not None:
-            reason = "another agent session holds the running engine"
-            return False, held_executable or built_elsewhere or "", reason
-        if built_elsewhere:
-            reason = f"the running engine was built in another checkout ({built_elsewhere})"
+            return True, engine, ""
+        if held is not None:
+            return False, held, "another agent session holds the running engine"
+        if built_elsewhere is not None:
+            reason = f"the running engine was built in another checkout ({built_elsewhere.executable})"
             return False, built_elsewhere, reason
-        return False, "", ""
+        return False, Engine(), ""
 
     def connect_to_port(self, port, claim, remove_stale=False):
-        """The engine's executable path ("" when it does not say) once connected, None when it does not answer.
+        """The Engine once connected, None when it does not answer.
         EngineHeldError from a held engine when claim is set and the port is not --port."""
         token_path = os.path.join(self.directory, f"{port}.token")
         token = read_text(token_path)
@@ -518,26 +495,26 @@ class Relay:
                     pass
             return None
         try:
-            executable = connection.authenticate(token, claim)
+            engine = connection.authenticate(token, claim)
         except (OSError, ValueError):
             connection.close()
             return None
         self.connection = connection
-        return executable
+        return engine
 
-    def peek_executable(self, port):
-        """The executable of the engine on port, read without holding it."""
+    def peek_engine(self, port):
+        """The Engine on port, read without holding it."""
         try:
-            executable = self.connect_to_port(port, claim=False)
+            engine = self.connect_to_port(port, claim=False)
         except EngineHeldError:
-            return ""
+            return Engine()
         if self.connection is not None:
             self.connection.close()
             self.connection = None
-        return executable or ""
+        return engine or Engine()
 
-    def start_own_engine(self, running_executable, reason):
-        """Starts an engine for this session alone; False (and engine_error) when it cannot."""
+    def start_own_engine(self, running, reason):
+        """Starts an engine like the running one for this session alone; False (and engine_error) when it cannot."""
         if self.own_engine_slot is None:
             for number in range(1, self.max_own_engines + 1):
                 slot = FileLock.try_acquire(os.path.join(self.directory, f"own_engine_{number}.lock"))
@@ -550,28 +527,34 @@ class Relay:
                     "(PLANA_MCP_MAX_OWN_ENGINES); end one, or call again later"
                 )
                 return False
-        executable, why_not = find_own_executable(self.repo_root, running_executable)
+        executable, why_not = find_built_program("plana", profile_of(running.executable), self.repo_root)
         if executable is None:
             self.engine_error = f"{reason}, and this session cannot start its own engine: {why_not}"
             self.release_own_engine_slot()
             return False
+        command = self.own_engine_command(executable, running.game)
         try:
-            self.own_engine = OwnEngine(executable, self.own_engine_command(executable), self.repo_root)
+            try:
+                self.own_engine, pictures = start_engine(executable, [*command, "--render"], self.repo_root), ""
+            except ConnectionError as error:
+                self.own_engine = start_engine(executable, command, self.repo_root)
+                pictures = f", without pictures because {error}"
         except OSError as error:
             self.engine_error = f"{reason}, and {executable} did not start: {error}"
             self.release_own_engine_slot()
             return False
         self.connection = self.own_engine
-        self.own_executable = executable
+        self.last_own = Engine(executable, running.game)
+        opened = running.game or "without a game"
         self.own_engine_notice = (
-            f"{reason}, so this session started its own engine ({os.path.basename(executable)}, no window, saves in "
+            f"{reason}, so this session started its own engine ({opened}, no window{pictures}, saves in "
             "a temporary folder, ends with this session or when unused for long)"
         )
         return True
 
-    def own_engine_command(self, executable):
-        """No window: --mcp serves MCP on stdio; --render keeps captures working."""
-        return [executable, "--mcp", "--render"]
+    def own_engine_command(self, executable, game):
+        """No window: --mcp serves MCP on stdio."""
+        return [executable, "--mcp", *(["--game", game] if game else [])]
 
     def end_own_engine(self, reason):
         """Ends the engine this session started; the first answer of the next one says so."""

@@ -1,0 +1,464 @@
+//! Lists, long lists that make only the rows in view, and trees.
+
+use plana_core::json::Json;
+use plana_core::math::Vec2;
+use plana_core::reflect::Reflect;
+use plana_core::ui_control::{UiControlValue, UiTextEdit};
+use plana_ui::components::{Checkbox, ScrollPosition, Text, UiListRuntime, UiTreeRuntime};
+use plana_ui::resources::{UiEditKey, UiInput, UiRequestedAction};
+use plana_world::Resource;
+use plana_world::components::{Name, Visibility, VisibilityMode};
+use plana_world::entity::EntityId;
+
+use crate::support::{TestUi, Watched, assert_near, at, pointer, read_labels, replaced};
+
+#[derive(Clone, Debug, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+struct Content {
+    files: Vec<String>,
+}
+
+const BROWSER: &str = r#"{"SchemaVersion": 5, "Screen": "browser", "InputMode": "menu", "Entities": [
+    {"Name": "list", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "600px", "Height": "400px",
+               "OverflowY": "Scroll"},
+      "ScrollPosition": {"Bar": "scroll_bar"},
+      "UiList": {"From": "Content.Files", "Template": "game://ui/row.ui.json", "Virtual": true}}}]}"#;
+
+const FILE_ROW: &str = r#"{"SchemaVersion": 5, "Screen": "row", "Entities": [
+    {"Name": "row", "Components": {"Node": {"Height": "40px"}, "Button": {"Style": "row"}}},
+    {"Name": "label", "Components": {
+      "Node": {},
+      "Text": {"Key": "file", "Style": "body"},
+      "UiBind": {"Bindings": [{"To": "Text.Args.name", "From": "item"}]},
+      "ChildOf": {"Parent": "row"}}}]}"#;
+
+const OVER_LIST: Vec2 = Vec2::new(200.0, 150.0);
+
+fn open_list(mut test: TestUi, screen: &str) -> TestUi {
+    test.load(screen);
+    test.update();
+    test.update();
+    test
+}
+fn make_browser(screen: &str, row: &str) -> TestUi {
+    let files = (0..1000).map(|file| format!("file_{file}")).collect();
+    let test = TestUi::with_files(&[("game://ui/row.ui.json", row)]).with_game(Content { files });
+    open_list(test, screen)
+}
+
+fn rows(test: &TestUi) -> &UiListRuntime {
+    test.of("list")
+}
+fn row_of(test: &TestUi, item: u32) -> EntityId {
+    let row = rows(test).rows.iter().find(|row| row.item == item);
+    let entities = test.ui.world().entities();
+    entities.resolve(&row.unwrap().entity).unwrap()
+}
+/// The items that have a row.
+fn row_items(test: &TestUi) -> Vec<u32> {
+    rows(test).rows.iter().map(|row| row.item).collect()
+}
+fn in_row(test: &TestUi, item: u32, name: &str) -> EntityId {
+    let row = row_of(test, item);
+    let world = test.ui.world();
+    let named = world.query::<(EntityId, &Name)>();
+    let mut found = named.iter().filter(|(_, it)| it.name == name);
+    found
+        .find(|(entity, _)| world.parent_of(*entity) == Some(row))
+        .unwrap()
+        .0
+}
+fn label(test: &TestUi, item: u32) -> Json {
+    let text: &Text = test.get(in_row(test, item, "label"));
+    text.args.0["name"].clone()
+}
+fn offset(test: &TestUi) -> f32 {
+    test.of::<ScrollPosition>("list").offset_pixels.y
+}
+fn scroll(test: &mut TestUi, pixels: Vec2, wheel_steps: f32) -> bool {
+    let input = UiInput {
+        wheel_steps,
+        ..pointer(pixels)
+    };
+    let used = test.input(input).wheel_used;
+    test.update();
+    used
+}
+
+#[test]
+fn a_long_list_makes_only_the_rows_in_view() {
+    let test = make_browser(BROWSER, FILE_ROW);
+    // Ten rows of 40 pixels, and one more for the focus to move onto.
+    assert_eq!(rows(&test).shown_item_count, 1000);
+    assert!(row_items(&test).into_iter().eq(0..=10));
+    assert_eq!(label(&test, 3), "file_3".into());
+    let list = test.placed(test.entity("list"));
+    assert_eq!(list.content_size_pixels.y, 1000.0 * 40.0);
+    assert_eq!(test.area(row_of(&test, 3)), [100.0, 220.0, 590.0, 40.0]);
+}
+
+#[test]
+fn the_rows_follow_the_wheel() {
+    let mut test = make_browser(BROWSER, FILE_ROW);
+    let gone = row_of(&test, 5);
+    assert!(scroll(&mut test, OVER_LIST, -5.0));
+    assert_eq!(offset(&test), 480.0);
+    test.update();
+    assert!(row_items(&test).into_iter().eq(11..=22));
+    assert!(!test.ui.world().entities().is_alive(gone));
+    assert_eq!(label(&test, 12), "file_12".into());
+    assert_eq!(test.area(row_of(&test, 12))[1], 100.0);
+
+    assert!(!scroll(&mut test, at(1500.0, 900.0), -3.0));
+    assert_eq!(offset(&test), 480.0);
+
+    scroll(&mut test, OVER_LIST, 100.0);
+    assert_eq!(offset(&test), 0.0);
+    scroll(&mut test, OVER_LIST, -1000.0);
+    assert_eq!(offset(&test), 1000.0 * 40.0 - 400.0);
+    test.update();
+    assert_eq!(row_items(&test).last(), Some(&999));
+    assert_eq!(label(&test, 999), "file_999".into());
+}
+
+#[test]
+fn a_scroll_bar_is_drawn_while_the_rows_overflow_and_the_rows_always_leave_it_room() {
+    // The bar has the last 10 pixels, 690 to 700.
+    let draws_bar = |test: &TestUi| {
+        let mut vertices = test.ui.draw_list().vertices.iter();
+        vertices.any(|vertex| vertex.position.x > 689.0 && vertex.position.x < 701.0)
+    };
+    let row_width = |test: &TestUi| test.area(row_of(test, 0))[2];
+    let mut test = make_browser(BROWSER, FILE_ROW);
+    assert!(draws_bar(&test));
+    assert_eq!(row_width(&test), 590.0);
+
+    test.game_mut::<Content>().files.truncate(3);
+    test.update();
+    test.update();
+    assert!(!draws_bar(&test));
+    assert_eq!(row_width(&test), 590.0);
+}
+
+#[test]
+fn the_thumb_of_the_scroll_bar_drags_the_list_and_a_press_on_the_track_jumps_there() {
+    // The smallest thumb of the style is 32 pixels high, so it travels 368 pixels for all of the scrolling.
+    let scrolled = |thumb_top: f32| thumb_top / 368.0 * (1000.0 * 40.0 - 400.0);
+    let on_bar = |y: f32| at(695.0, y);
+    let mut test = make_browser(BROWSER, FILE_ROW);
+
+    let pressed = test.press(on_bar(480.0));
+    assert!(pressed.pointer_used);
+    assert_eq!(pressed.actions, []);
+    assert_near(offset(&test), scrolled(480.0 - 16.0 - 100.0));
+    test.update();
+    test.drag(on_bar(300.0));
+    assert_near(offset(&test), scrolled(184.0));
+    test.update();
+    test.drag(on_bar(20.0));
+    assert_eq!(offset(&test), 0.0);
+    test.update();
+    assert_eq!(test.release(on_bar(20.0)).actions, []);
+    test.update();
+    test.point(on_bar(300.0));
+    assert_eq!(offset(&test), 0.0);
+
+    // A press on the thumb keeps the point that it took.
+    test.press(on_bar(110.0));
+    assert_eq!(offset(&test), 0.0);
+    test.update();
+    test.drag(on_bar(202.0));
+    assert_near(offset(&test), scrolled(92.0));
+}
+
+#[test]
+fn the_scroll_bar_is_inside_the_border_and_as_large_as_the_display_makes_it() {
+    let overflow = r#""OverflowY": "Scroll""#;
+    let bordered = replaced(
+        BROWSER,
+        overflow,
+        &format!(r#"{overflow}, "BorderPixels": 4"#),
+    );
+    let mut test = make_browser(&bordered, FILE_ROW);
+    test.update_at(960, 540);
+    test.update_at(960, 540);
+    // At half the size the list is 300 x 200 at 50, 50 with borders of 2, the bar 5 wide in 196 of height, and the
+    // thumb 16 high.
+    let list = test.entity("list");
+    assert_eq!(test.area(list), [50.0, 50.0, 300.0, 200.0]);
+    let reach_pixels = test.placed(list).content_size_pixels.y - 196.0;
+    test.press(at(345.0, 150.0));
+    let half_way = 90.0 / 180.0 * reach_pixels * 2.0;
+    assert_near(offset(&test), half_way);
+    test.release(at(345.0, 150.0));
+    test.update_at(960, 540);
+
+    test.press(at(341.0, 60.0));
+    assert_near(offset(&test), half_way);
+}
+
+#[test]
+fn moving_the_focus_down_scrolls_to_the_focused_row() {
+    let mut test = make_browser(BROWSER, FILE_ROW);
+    for _ in 0..13 {
+        test.input(UiInput {
+            down_pressed: true,
+            ..UiInput::default()
+        });
+        test.update();
+    }
+    assert_eq!(test.focused_entity(), Some(row_of(&test, 12)));
+    assert_eq!(offset(&test), 13.0 * 40.0 - 400.0);
+    let [_, top, _, height] = test.area(row_of(&test, 12));
+    assert_eq!(top + height, 500.0);
+}
+
+#[test]
+fn a_scrolled_list_that_gets_shorter_shows_what_is_left() {
+    let mut test = make_browser(BROWSER, FILE_ROW);
+    scroll(&mut test, OVER_LIST, -50.0);
+    test.game_mut::<Content>().files.truncate(3);
+    test.update();
+    test.update();
+    assert_eq!(rows(&test).shown_item_count, 3);
+    assert_eq!(row_items(&test), [0, 1, 2]);
+    assert_eq!(label(&test, 2), "file_2".into());
+}
+
+#[test]
+fn a_virtual_list_must_scroll_and_its_rows_have_a_fixed_height() {
+    let mut test = make_browser(BROWSER, FILE_ROW);
+    let clipped = replaced(
+        BROWSER,
+        r#""OverflowY": "Scroll""#,
+        r#""OverflowY": "Clip""#,
+    );
+    let error = test.load_error(&clipped);
+    assert!(error.contains("Scroll"), "{error}");
+    let fixed = replaced(BROWSER, r#""ScrollPosition": {"Bar": "scroll_bar"},"#, "");
+    let error = test.load_error(&fixed);
+    assert!(error.contains("ScrollPosition"), "{error}");
+    let flexible = replaced(FILE_ROW, "40px", "10%");
+    test.files.0.set("game://ui/row.ui.json", flexible);
+    let error = test.load_error(BROWSER);
+    assert!(error.contains("fixed height"), "{error}");
+}
+
+#[derive(Clone, Debug, Reflect)]
+struct WatchedFile {
+    label: Watched,
+}
+#[derive(Clone, Debug, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+struct WatchedContent {
+    files: Vec<WatchedFile>,
+}
+
+#[test]
+fn a_virtual_list_reads_only_the_items_in_view() {
+    let labels = |items: std::ops::RangeInclusive<usize>| -> Vec<String> {
+        items.map(|item| format!("file_{item:03}")).collect()
+    };
+    let row = replaced(FILE_ROW, r#""From": "item""#, r#""From": "item.Label""#);
+    let files = labels(0..=999).into_iter().map(|label| WatchedFile {
+        label: Watched(label),
+    });
+    let content = WatchedContent {
+        files: files.collect(),
+    };
+    let test = TestUi::with_files(&[("game://ui/row.ui.json", &row)]).with_game(content);
+    let screen = replaced(BROWSER, "Content.Files", "WatchedContent.Files");
+
+    // The first frame does not know the height of the list yet and takes that of the display.
+    let mut test = open_list(test, &screen);
+    assert_eq!(read_labels().last().unwrap(), "file_027");
+    test.update();
+    assert_eq!(read_labels(), labels(0..=10));
+    scroll(&mut test, OVER_LIST, -5.0);
+    read_labels();
+    test.update();
+    assert_eq!(read_labels(), labels(11..=22));
+}
+
+#[derive(Clone, Debug, Reflect)]
+struct ValueItem {
+    key: String,
+    value: String,
+}
+#[derive(Clone, Debug, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+struct Values {
+    rows: Vec<ValueItem>,
+}
+
+const VALUES: &str = r#"{"SchemaVersion": 5, "Screen": "values", "InputMode": "menu", "Entities": [
+    {"Name": "list", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "400px", "Height": "200px",
+               "OverflowY": "Scroll"},
+      "ScrollPosition": {},
+      "UiList": {"From": "Values.Rows", "Template": "game://ui/row.ui.json", "Virtual": true}}}]}"#;
+const VALUE_ROW: &str = r#"{"SchemaVersion": 5, "Screen": "row", "Entities": [
+    {"Name": "field", "Components": {
+      "Node": {"Height": "40px", "OverflowX": "Scroll"},
+      "Panel": {},
+      "Button": {"Style": "text_input"},
+      "TextInput": {"Style": "text_input", "MaxCharacters": 20},
+      "ScrollPosition": {},
+      "UiAction": {"Name": "values.text"},
+      "UiBind": {"Bindings": [{"To": "TextInput.Text", "From": "item.Value"}]}}},
+    {"Name": "text", "Components": {
+      "Node": {"FlexShrinkFactor": 0},
+      "Text": {"Key": "placeholder", "Style": "body"},
+      "TextLayout": {"LineBreak": "NoWrap"},
+      "ChildOf": {"Parent": "field"}}}]}"#;
+
+/// Thirty text fields, with an x typed into the second one.
+fn type_in_second_row() -> TestUi {
+    let row = |row: u32| ValueItem {
+        key: format!("row {row}"),
+        value: row.to_string(),
+    };
+    let rows = (0..30).map(row).collect();
+    let mut test =
+        TestUi::with_files(&[("game://ui/row.ui.json", VALUE_ROW)]).with_game(Values { rows });
+    test.allow_actions(&["values.text"]);
+    let mut test = open_list(test, VALUES);
+    test.click(at(100.0, 60.0));
+    let typed = test.edit([UiEditKey::Type("x".into()).into()]);
+    assert_eq!(typed.actions[0].row.unwrap().item, 1);
+    test.update();
+    test
+}
+fn submit(test: &mut TestUi) -> UiRequestedAction {
+    let submitted = test.edit([UiEditKey::Submit.into()]);
+    let action = submitted.actions.last().unwrap().clone();
+    assert_eq!(
+        action.value,
+        UiControlValue::TextEdit(UiTextEdit::Submitted)
+    );
+    assert!(action.text.contains('x'), "{}", action.text);
+    action
+}
+
+#[test]
+fn typed_text_stays_with_its_item_when_rows_come_before_it() {
+    let mut test = type_in_second_row();
+    let reset = ValueItem {
+        key: "reset".into(),
+        value: "Reset".into(),
+    };
+    test.game_mut::<Values>().rows.insert(0, reset);
+    test.update();
+    assert_eq!(submit(&mut test).row.unwrap().item, 2);
+}
+
+#[test]
+fn typed_text_outlives_its_row_being_scrolled_out_of_view() {
+    let mut test = type_in_second_row();
+    let list = test.entity("list");
+    test.set(list, r#"{"ScrollPosition": {"OffsetPixels": [0, 800]}}"#);
+    test.update();
+    test.update();
+    assert_eq!(submit(&mut test).row.unwrap().item, 1);
+}
+
+#[derive(Clone, Debug, Reflect)]
+struct OutlineItem {
+    name: String,
+    depth: u32,
+}
+#[derive(Clone, Debug, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+struct Outline {
+    items: Vec<OutlineItem>,
+}
+
+const OUTLINE: &str = r#"{"SchemaVersion": 5, "Screen": "outline", "InputMode": "menu", "Entities": [
+    {"Name": "list", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "600px", "Height": "400px",
+               "OverflowY": "Scroll"},
+      "ScrollPosition": {},
+      "UiList": {"From": "Outline.Items", "Template": "game://ui/row.ui.json", "Virtual": true},
+      "UiTree": {"IndentPixels": 20}}}]}"#;
+const OUTLINE_ROW: &str = r#"{"SchemaVersion": 5, "Screen": "row", "Entities": [
+    {"Name": "row", "Components": {"Node": {"Height": "40px", "FlexDirection": "Row"}}},
+    {"Name": "toggle", "Components": {
+      "Node": {"Width": "40px", "Height": "40px"},
+      "Button": {"Style": "row"},
+      "Checkbox": {"Style": "checkbox"},
+      "TreeToggle": {},
+      "Visibility": {"Value": "Inherited"},
+      "ChildOf": {"Parent": "row"}}}]}"#;
+
+fn make_outline() -> TestUi {
+    let items = [
+        ("level", 0),
+        ("room", 1),
+        ("lamp", 2),
+        ("chair", 2),
+        ("hall", 1),
+        ("props", 0),
+    ];
+    let items = items.map(|(name, depth)| OutlineItem {
+        name: name.into(),
+        depth,
+    });
+    let test = TestUi::with_files(&[("game://ui/row.ui.json", OUTLINE_ROW)]).with_game(Outline {
+        items: items.to_vec(),
+    });
+    open_list(test, OUTLINE)
+}
+fn click_toggle(test: &mut TestUi, item: u32) {
+    let [left, top, width, height] = test.area(in_row(test, item, "toggle"));
+    test.click(at(left + width * 0.5, top + height * 0.5));
+}
+fn toggle_shows(test: &TestUi, item: u32) -> VisibilityMode {
+    let toggle = in_row(test, item, "toggle");
+    test.get::<Visibility>(toggle).value
+}
+
+#[test]
+fn a_tree_starts_with_its_roots_collapsed() {
+    let test = make_outline();
+    assert_eq!(row_items(&test), [0, 5]);
+    assert_eq!(rows(&test).shown_item_count, 2);
+    assert_eq!(toggle_shows(&test, 0), VisibilityMode::Inherited);
+    assert_eq!(toggle_shows(&test, 5), VisibilityMode::Hidden);
+    let toggle: &Checkbox = test.get(in_row(&test, 0, "toggle"));
+    assert!(!toggle.checked);
+}
+
+#[test]
+fn the_toggle_of_a_row_expands_and_collapses_its_item() {
+    let mut test = make_outline();
+    click_toggle(&mut test, 0);
+    assert_eq!(row_items(&test), [0, 1, 4, 5]);
+    let toggle: &Checkbox = test.get(in_row(&test, 0, "toggle"));
+    assert!(toggle.checked);
+    assert_eq!(test.of::<UiTreeRuntime>("list").expanded, [0]);
+    assert_eq!(test.area(row_of(&test, 4))[..2], [120.0, 180.0]);
+
+    click_toggle(&mut test, 1);
+    assert_eq!(row_items(&test), [0, 1, 2, 3, 4, 5]);
+    assert_eq!(test.area(row_of(&test, 2))[..2], [140.0, 180.0]);
+
+    // What is expanded further down is kept.
+    click_toggle(&mut test, 0);
+    assert_eq!(row_items(&test), [0, 5]);
+    click_toggle(&mut test, 0);
+    assert_eq!(row_items(&test), [0, 1, 2, 3, 4, 5]);
+
+    test.game_mut::<Outline>().items.truncate(1);
+    test.update();
+    assert_eq!(row_items(&test), [0]);
+    assert_eq!(test.of::<UiTreeRuntime>("list").expanded, [0]);
+    assert_eq!(toggle_shows(&test, 0), VisibilityMode::Hidden);
+}
+
+#[test]
+fn a_tree_must_be_a_virtual_list() {
+    let mut test = make_outline();
+    let error = test.load_error(&replaced(OUTLINE, r#", "Virtual": true"#, ""));
+    assert!(error.contains("Virtual"), "{error}");
+}

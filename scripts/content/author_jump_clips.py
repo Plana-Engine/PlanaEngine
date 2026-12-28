@@ -158,7 +158,7 @@ def build_clips(mannequin: Mannequin) -> list[dict]:
 
 
 def main() -> None:
-    model_directory = pathlib.Path(__file__).resolve().parents[2] / "content" / "models" / "mpfb2_human"
+    model_directory = pathlib.Path(__file__).resolve().parents[2] / "engine/content" / "models" / "mpfb2_human"
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path(__file__).with_name("mpfb2_human_clips"))
     args = parser.parse_args()

@@ -2,15 +2,15 @@
 """Downloads CC0 scanned PBR materials (2K) and HDR skies (4K) and builds the material sample level from them:
 for checking how a shader or lighting change looks on real surfaces.
 
-    python scripts/content/fetch_material_samples.py  # needs a built plana_cooker and Pillow (pip install pillow)
+    python scripts/content/fetch_material_samples.py  # needs cargo and Pillow (pip install pillow)
     python scripts/capture/lookdev_capture.py --label samples --presets material_samples
 
 Output, all of it gitignored (AGENTS.md rule `local-only-content`):
-  downloads/material_samples/                  the downloaded files, checked against the sha256 below and reused
-  content/local/materials/<name>/              glTF of one sample (Blender Manual shader ball), its maps, README.md
-  content/local/skies/<name>/                  README.md of one sky
-  content/cooked/                              keys engine://materials/<name> and engine://skies/<name>
-  content/local/scenes/material_samples/material_samples.scene.json
+  downloads/material_samples/               the downloaded files, checked against the sha256 below and reused
+  engine/content/local/materials/<name>/    glTF of one sample (Blender Manual shader ball), its maps, README.md
+  engine/content/local/skies/<name>/        README.md of one sky
+  engine/content/cooked/                    keys engine://materials/<name> and engine://skies/<name>
+  engine/content/local/scenes/material_samples/material_samples.scene.json
 
 Every material comes from Poly Haven or ambientCG; both publish under CC0 1.0. To add one, append it to MATERIALS.
 Every sky comes from Poly Haven, also CC0 1.0.
@@ -33,7 +33,6 @@ from cc0_assets import (  # noqa: E402
     PolyHaven,
     PolyHavenSky,
     cook,
-    default_cooker,
     download_all,
     look_rotation,
     write_maps,
@@ -279,11 +278,7 @@ def build_scene():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument(
-        "--cooker", type=pathlib.Path, help="plana_cooker executable (default: the first one under build/)"
-    )
-    args = parser.parse_args()
-    cooker = args.cooker or default_cooker()
+    parser.parse_args()
 
     skies = [OUTDOOR_SKY, STUDIO_SKY]
     download_all([material.source for material in MATERIALS] + skies, DOWNLOADS)
@@ -293,11 +288,11 @@ def main():
         directory = MATERIALS_DIRECTORY / material.name
         write_readme(material.name, material.source, directory)
         gltf_path = write_gltf(material, directory, write_maps(material.source, DOWNLOADS, directory))
-        cook(cooker, gltf_path, f"engine://materials/{material.name}", "--compress-textures")
+        cook(gltf_path, f"engine://materials/{material.name}", "--compress-textures")
     for sky in skies:
         print(f"[fetch_material_samples] cooking {sky.asset}")
         write_readme(sky.asset, sky, SKIES_DIRECTORY / sky.asset)
-        cook(cooker, DOWNLOADS / sky.downloads()[0][0], f"engine://skies/{sky.asset}")
+        cook(DOWNLOADS / sky.downloads()[0][0], f"engine://skies/{sky.asset}")
 
     SCENE_PATH.parent.mkdir(parents=True, exist_ok=True)
     write_canonical(SCENE_PATH, build_scene())

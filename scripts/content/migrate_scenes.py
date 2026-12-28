@@ -2,13 +2,12 @@
 """Rewrite old scenes, prefabs and other content files to the current format, after saving a backup, and rename old
 .cook.json files to <file>.cook.json (hero.cook.json to hero.glb.cook.json).
 
-CI never sees the gitignored scenes under content/local/, so a format change cannot update them in its own commit.
-scripts/dev/smoke_scenes.ps1 (which scripts/dev/build.ps1 runs after every build) calls this on each local scene that no
-longer loads. This is the only scene migrator: a change that renames or removes a reflected field, or changes the scene
-format in another way, adds its step here in the same commit. A step is deleted once every committed file has passed it
-and no uncommitted old file is left.
+CI never sees the gitignored scenes under engine/content/local/, so a format change cannot update them in its own
+commit: run this on them when `plana --content-check` says that their format is old. This is the only scene migrator: a
+change that renames or removes a reflected field, or changes the scene format in another way, adds its step here in the
+same commit. A step is deleted once every committed file has passed it and no uncommitted old file is left.
 
-    python scripts/content/migrate_scenes.py content/local
+    python scripts/content/migrate_scenes.py engine/content/local
     python scripts/content/migrate_scenes.py path/to/file.scene.json
 
 The same keys in the Editor's own settings: pass it the editor_preferences.json of the person.
@@ -35,16 +34,23 @@ SIDECAR_SOURCES = (".gltf", ".glb", ".vrm", ".fbx", ".png", ".jpg", ".jpeg", ".t
 ROOT = Path(__file__).resolve().parents[2]
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
 
-RENAMED_COMPONENTS = {"InteractorAffordances": "InteractorOverrides", "UiClip": "UiAnimation"}
+RENAMED_COMPONENTS = {"CharacterController": "CharacterMovement", "UiClip": "UiAnimation"}
 
 # {component: {old JSON key at any depth: new key, or None when the field was removed}}
 RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
-    "CharacterController": {
+    "CharacterMovement": {
         "CrouchCapsuleHalfHeightM": "CrouchCylinderHalfHeightM",
         "StandingCapsuleHalfHeightM": "StandingCylinderHalfHeightM",
     },
     "Collider": {"HalfHeightM": "CylinderHalfHeightM"},
-    "Interactable": {"OneTakerPerTick": "OncePerTick"},
+    "Interactable": {
+        "Availability": None,
+        "DisabledReason": None,
+        "OncePerTick": None,
+        "OneTakerPerTick": None,
+        "Slot": None,
+        "Slots": None,
+    },
     "Interactor": {"CycleAction": "CycleInputAction"},
     "LightFlicker": {"SwingRatio": "BrightnessSwingRatio"},
     "LookAtIk": {"TargetWorld": "TargetWorldPosition"},
@@ -165,6 +171,8 @@ REMOVED_COMPONENTS = (
     "CrouchPose",
     "FootLock",
     "FootPlacement",
+    "InteractorAffordances",
+    "InteractorOverrides",
     "LandingAbsorption",
     "LocomotionLean",
     "StrideWarping",
@@ -205,6 +213,30 @@ def rename_fields(scene: dict) -> None:
     for entity in scene.get("Entities", []):
         for component, fields in entity.get("Components", {}).items():
             rename_keys(fields, RENAMED_FIELDS.get(component, {}))
+
+
+def replace_cylinder_colliders(scene: dict) -> None:
+    """A long cylinder became a capsule of the same length, a flat one the hull of what is drawn, or else a box."""
+    for entity in scene.get("Entities", []):
+        components = entity.get("Components", {})
+        collider = components.get("Collider") or {}
+        if collider.get("Shape") != "Cylinder":
+            continue
+        radius_m = collider.get("RadiusM", 0.5)
+        half_height_m = collider.get("CylinderHalfHeightM", 0.5)
+        mesh = (components.get("Mesh") or {}).get("MeshAssetPath")
+        if half_height_m >= 2 * radius_m:
+            collider["Shape"] = "Capsule"
+            collider["CylinderHalfHeightM"] = round(half_height_m - radius_m, 4)
+            continue
+        for key in ("Shape", "RadiusM", "CylinderHalfHeightM"):
+            collider.pop(key, None)
+        if mesh:
+            for key in ("LocalOffsetM", "LocalRotation"):
+                collider.pop(key, None)
+            collider |= {"Shape": "ConvexHull", "MeshAssetPath": mesh}
+        else:
+            collider["HalfExtentsM"] = [radius_m, half_height_m, radius_m]
 
 
 def rename_values(scene: dict) -> None:
@@ -248,7 +280,7 @@ def migrate_cook_sidecar(sidecar: dict) -> None:
                 rule.setdefault(name, value)
 
 
-# Values under these keys are maps whose keys are names a person chose (a state, a style, a bone), not C++ names.
+# Values under these keys are maps whose keys are names a person chose (a state, a style, a bone), not fields.
 MAPS_BY_CHOSEN_NAME = {
     "Actions",
     "Args",
@@ -268,7 +300,7 @@ MAPS_BY_CHOSEN_NAME = {
     "TextStyles",
     "UpperBodyLayers",
 }
-# A field of a struct inside a component is written with its struct: margin_left is C++ Margin.Left.
+# A field of a struct inside a component is written with its struct: margin_left is Margin.Left.
 STRUCT_FIELDS = re.compile(
     r"^(advanced|ao|asphalt|block|bloom|border|character|color_grading|concrete|default|dirt|fog|gi|glass|grass|gravel"
     r"|ice|margin|metal|motion_blur|padding|ramp_cloth|ramp_default|ramp_hair|ramp_metal|ramp_skin|rubber|sand"
@@ -306,7 +338,7 @@ WORDS = {"matcap": "MatCap", "tpose": "TPose"}
 SNAKE_CASE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*")
 
 
-def cpp_name(key: str, in_structs: bool = True) -> str:
+def pascal_case(key: str, in_structs: bool = True) -> str:
     """mesh_asset_path is MeshAssetPath; a name that is not snake_case stays as it is."""
     if not SNAKE_CASE.fullmatch(key):
         return key
@@ -320,23 +352,23 @@ def name_bound_field(source: str) -> str:
     owner, dot, field = source.partition(".")
     if field.lower().startswith("args."):
         return f"{owner}.Args.{field[5:]}"
-    return owner + dot + cpp_name(field) if dot else source
+    return owner + dot + pascal_case(field) if dot else source
 
 
-def name_keys_like_cpp(value: object, chosen_names: bool = False, in_structs: bool = True) -> object:
-    """JSON keys are the C++ field names: mesh_asset_path became MeshAssetPath."""
+def name_keys_in_pascal_case(value: object, chosen_names: bool = False, in_structs: bool = True) -> object:
+    """JSON keys are the field names in PascalCase: mesh_asset_path became MeshAssetPath."""
     if isinstance(value, list):
-        return [name_keys_like_cpp(item, in_structs=in_structs) for item in value]
+        return [name_keys_in_pascal_case(item, in_structs=in_structs) for item in value]
     if not isinstance(value, dict):
         return value
     named = {}
     for key, item in value.items():
-        name = key if chosen_names else cpp_name(key, in_structs)
+        name = key if chosen_names else pascal_case(key, in_structs)
         if name in ("From", "To") and isinstance(item, str):
             item = name_bound_field(item)
         elif name == "Path" and isinstance(item, str) and item.startswith("/"):
-            item = "/".join(cpp_name(part) for part in item.split("/"))
-        named[name] = name_keys_like_cpp(
+            item = "/".join(pascal_case(part) for part in item.split("/"))
+        named[name] = name_keys_in_pascal_case(
             item, name in MAPS_BY_CHOSEN_NAME, in_structs and name not in COMPONENTS_WITHOUT_STRUCTS
         )
     return named
@@ -389,9 +421,9 @@ def name_files_with_extension(value: object, contents: list[tuple[Path, str]]) -
 
 def contents_of(path: Path) -> list[tuple[Path, str]]:
     """The content folders the paths in the file name: the engine's, and the game's that holds the file."""
-    found = [(ROOT / "content", "engine://")]
+    found = [(ROOT / "engine/content", "engine://")]
     for folder in path.resolve().parents:
-        if folder.name == "content" and folder != ROOT / "content":
+        if folder.name == "content" and folder != ROOT / "engine/content":
             found.append((folder, "game://"))
             break
     return found
@@ -419,6 +451,7 @@ STEPS = [
     rename_components,
     rename_fields,
     rename_values,
+    replace_cylinder_colliders,
 ]
 
 
@@ -429,7 +462,7 @@ OTHER_CONTENT_FILES = ("styles.json", "default_styles.json", "plana_project.json
 
 
 def is_content_file(path: Path) -> bool:
-    """A file with C++ names as keys; the keys of a string table are not, and other programs' files are not ours."""
+    """A file whose keys are field names; not a string table, and no file of another program."""
     return (
         CONTENT_FILES.search(path.name) is not None
         or path.name in OTHER_CONTENT_FILES
@@ -443,7 +476,7 @@ def migrate(path: Path, backup_directory: Path) -> bool:
     before = json.dumps(scene, sort_keys=True)
     if path.name == INPUT_BINDINGS_NAME:
         migrate_input_bindings(scene)
-    scene = name_keys_like_cpp(scene)
+    scene = name_keys_in_pascal_case(scene)
     if path.name.endswith((".scene.json", ".prefab.json")):
         for step in STEPS:
             step(scene)

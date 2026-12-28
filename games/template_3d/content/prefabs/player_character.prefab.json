@@ -6,8 +6,8 @@
     {
       "Name": "PlayerCharacter",
       "Components": {
-        "CharacterController": {},
         "CharacterMoveInput": {},
+        "CharacterMovement": {},
         "Transform": {}
       }
     }

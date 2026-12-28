@@ -2,10 +2,10 @@
 // The sky maps hold the clear sky at an intensity of one, and irradiance over pi.
 
 float3 SampleClearIrradiance(GpuSceneGlobals Globals, float3 N) {
-    if (Globals.IrradianceCubeBindless == 0xFFFFFFFFu) {
+    if (Globals.HasIrradianceCube == 0u) {
         return Globals.SkyHorizonColor.rgb * (0.5 * Globals.SunColorAndIblIntensity.w);
     }
-    return BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)].SampleLevel(N, 0.0).rgb *
+    return Lighting.IrradianceCube.SampleLevel(Lighting.LinearClamp, N, 0.0).rgb *
            Globals.SunColorAndIblIntensity.w;
 }
 
@@ -114,8 +114,8 @@ float3 SampleSkyReflection(GpuSceneGlobals Globals, float3 Direction, float Lod)
     const float Relief = lerp(CloudRelief(Globals, Direction), 1.0, saturate(0.5 * Lod));
     return Relief *
            DarkenByClouds(Globals,
-                       BindlessCubemaps[NonUniformResourceIndex(Globals.PrefilteredCubeBindless)]
-                               .SampleLevel(Direction, Lod)
+                       Lighting.PrefilteredCube
+                               .SampleLevel(Lighting.LinearClamp, Direction, Lod)
                                .rgb *
                            Globals.SunColorAndIblIntensity.w,
                        Direction);
@@ -125,14 +125,14 @@ float3 SampleSkyReflection(GpuSceneGlobals Globals, float3 Direction, float Lod)
 float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
     const float SkyIntensity = Globals.SunColorAndIblIntensity.w;
     float3 Clear = Globals.SkyHorizonColor.rgb * (0.5 * SkyIntensity);
-    if (Globals.SkyCubeBindless != 0xFFFFFFFFu) {
+    if (Globals.HasSkyCube != 0u) {
         uint Width;
         uint Height;
-        BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].GetDimensions(Width, Height);
+        Lighting.SkyCube.GetDimensions(Width, Height);
         const float SkyLod = log2(float(Width) / 32.0);
         const float3 Sky =
-            BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(Direction, SkyLod).rgb;
-        Clear = min(Sky, LargestSkyRadiance(Globals.SkyTableBindless, 16.0)) * SkyIntensity;
+            Lighting.SkyCube.SampleLevel(Lighting.LinearClamp, Direction, SkyLod).rgb;
+        Clear = min(Sky, LargestSkyRadiance(Globals.HasSkyTable != 0u, 16.0)) * SkyIntensity;
     }
     return DarkenByClouds(Globals, Clear, Direction);
 }

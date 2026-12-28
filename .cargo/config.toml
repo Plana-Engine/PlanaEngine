@@ -1,0 +1,10 @@
+[env]
+CMAKE_TOOLCHAIN_FILE = { value = "engine/platform/sdl.cmake", relative = true }
+
+# For Hot Reload the program and its game share one copy of the engine library and of `std`.
+[build]
+rustflags = ["-C", "prefer-dynamic", "-C", "rpath"]
+
+# Links a changed game in about half the time of Microsoft's linker.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"
