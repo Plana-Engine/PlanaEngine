@@ -580,6 +580,14 @@ impl ChatSession {
         self.session_id = None;
         self.permission_requests.clear();
         self.sign_in_question = None;
+        self.forget_agent();
+    }
+    /// What the program told of itself.
+    fn forget_agent(&mut self) {
+        self.agent_title.clear();
+        self.modes.clear();
+        self.current_mode_id = None;
+        self.context_use = None;
     }
 
     fn name(&self) -> &str {
@@ -591,10 +599,7 @@ impl ChatSession {
 
     /// Starts the program, which then opens the conversation of `session_id` or a new one; messages that wait are kept.
     fn launch(&mut self, shows_conversation: bool) -> Result<()> {
-        self.agent_title.clear();
-        self.modes.clear();
-        self.current_mode_id = None;
-        self.context_use = None;
+        self.forget_agent();
         self.transcript.end_streaming();
         match RunningAgent::launch(&self.config, shows_conversation) {
             Ok(agent) => {
@@ -724,16 +729,29 @@ impl ChatSession {
             agent.is_ready = true;
             agent.conversation_is_empty = is_new;
         }
-        let picked = self.config.picked_mode_id.as_slice();
-        let wanted = match picked {
-            [] if is_new => &self.config.agent.preferred_mode_ids,
-            picked => picked,
-        };
-        let is_offered = |id: &&String| self.modes.iter().any(|mode| mode.id == **id);
-        if let Some(mode) = wanted.iter().find(is_offered).cloned() {
-            self.set_mode(&mode);
-        }
+        self.choose_mode(is_new);
         self.send_next_turn();
+    }
+
+    /// What the person picked, or else, in a new conversation, what suits the engine best.
+    fn choose_mode(&mut self, is_new: bool) {
+        let agent = &self.config.agent;
+        let preferred = if is_new {
+            agent.preferred_mode_ids.as_slice()
+        } else {
+            &[]
+        };
+        let mut wanted = self.config.picked_mode_id.iter().chain(preferred);
+        let is_offered = |id: &&String| self.modes.iter().any(|mode| mode.id == **id);
+        if let Some(mode) = wanted.find(is_offered).cloned() {
+            self.set_mode(&mode);
+        } else if !preferred.is_empty() && !self.modes.is_empty() {
+            let offered: Vec<_> = self.modes.iter().map(|mode| mode.id.as_str()).collect();
+            warn!(
+                "{} has none of the modes {preferred:?} that the engine wants, only {offered:?}, and stays in its own",
+                agent.display_name
+            );
+        }
     }
 
     fn send_next_turn(&mut self) {

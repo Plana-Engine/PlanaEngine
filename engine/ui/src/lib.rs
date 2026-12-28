@@ -3,6 +3,7 @@
 mod animation;
 mod bind;
 pub mod binding;
+mod bound_field;
 mod button_look;
 pub mod components;
 mod controls;

@@ -6,7 +6,7 @@
 use rapier3d_f64::control::{CharacterLength, KinematicCharacterController};
 use rapier3d_f64::parry::query::{ShapeCastHit, ShapeCastOptions};
 use rapier3d_f64::prelude::{
-    Capsule, Collider, ColliderHandle, Pose, QueryPipeline, Ray, Real, Vector,
+    Capsule, Collider, ColliderHandle, Pose, QueryFilterFlags, QueryPipeline, Ray, Real, Vector,
 };
 
 /// Between the capsule and what it touches; the feet are drawn on the ground all the same.
@@ -52,16 +52,22 @@ impl Slider<'_> {
     ) -> Vector {
         const MAX_HITS: usize = 8;
         let is_still = displacement.length() <= STANDS_STILL_M;
-        let mut place = if is_still {
-            start + self.leave_overlaps(start)
+        let (displacement, climbs) = if is_still {
+            (self.leave_overlaps(start), None)
         } else {
-            start
+            (displacement, footing)
         };
+        let max_hits = if displacement.length() <= STANDS_STILL_M {
+            0
+        } else {
+            MAX_HITS
+        };
+        let mut place = start;
         let mut wanted = displacement;
         let mut rest = displacement;
         // All of them together, or it would turn from the one into the other where two meet.
         let mut touched = Vec::new();
-        for _ in 0..if is_still { 0 } else { MAX_HITS } {
+        for _ in 0..max_hits {
             let Some((collider, hit)) = self.cast(place, rest) else {
                 place += rest;
                 break;
@@ -77,7 +83,7 @@ impl Slider<'_> {
                 remaining: rest,
             });
             let is_steep = hit.normal1.y < self.steepest;
-            if let Some(footing) = footing.filter(|_| is_steep)
+            if let Some(footing) = climbs.filter(|_| is_steep)
                 && let Some(step) = self.step_up(place, wanted, footing.step_up_m)
             {
                 place += step;
@@ -146,7 +152,8 @@ impl Slider<'_> {
         (self.bodies).cast_shape(&place, direction, &self.capsule.segment, options)
     }
 
-    /// Out of what moved into it while it stood. Rapier's controller does that when it has no way to go.
+    /// The way out of what moved into it while it stood, except for dynamic bodies, which `meet_bodies` handles.
+    /// Rapier's controller finds it when it has no way to go.
     fn leave_overlaps(&self, place: Vector) -> Vector {
         let controller = KinematicCharacterController {
             offset: CharacterLength::Absolute(GAP_M),
@@ -154,14 +161,10 @@ impl Slider<'_> {
             ..KinematicCharacterController::default()
         };
         let place = Pose::from_translation(place);
-        let moved = controller.move_shape(
-            1.0,
-            &self.bodies,
-            &self.capsule,
-            &place,
-            Vector::ZERO,
-            |_| (),
-        );
+        let mut bodies = self.bodies;
+        bodies.filter.flags |= QueryFilterFlags::EXCLUDE_DYNAMIC;
+        let moved =
+            controller.move_shape(1.0, &bodies, &self.capsule, &place, Vector::ZERO, |_| ());
         moved.translation
     }
 }

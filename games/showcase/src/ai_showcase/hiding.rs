@@ -120,7 +120,7 @@ pub fn register_types(types: &mut GameTypes) {
 
 pub fn add_systems(systems: &mut GameSystems) {
     systems
+        .during_state(PlayState::Playing)
         .add(SystemStage::PrePhysics, search_hiding_spots)
-        .after(open_doors_for_chaser)
-        .only_in(PlayState::Playing);
+        .after(open_doors_for_chaser);
 }

@@ -130,3 +130,39 @@ fn a_box_on_the_sea_and_the_foam_around_it_are_the_same_after_a_rewind() {
     let is_same = state(&game) == first;
     assert!(is_same);
 }
+
+#[test]
+fn crate_at_rest_follows_a_pool_that_is_drained() {
+    let mut game = Game::new();
+    let pool = game.spawn_pool([0.0; 3], 20.0);
+    let raft = game.spawn_box([0.0, 0.2, 0.0], 500.0);
+    game.tick(1200);
+    assert_near(game.position(raft).y, 0.0, 0.05);
+    assert!(!game.physics().is_body_active(raft));
+    for tick in 1..=200 {
+        game.world
+            .insert(pool, Transform::at(0.0, -0.02 * f64::from(tick), 0.0));
+        game.tick(1);
+    }
+    game.tick(300);
+    assert_near(game.position(raft).y, -4.0, 0.2);
+}
+
+#[test]
+fn crate_at_rest_comes_up_when_a_room_is_flooded() {
+    let mut game = Game::new();
+    game.spawn_floor();
+    let pool = game.spawn_pool([0.0, -5.0, 0.0], 5.0);
+    let raft = game.spawn_box([0.0, 0.5, 0.0], 300.0);
+    game.tick(300);
+    assert!(!game.physics().is_body_active(raft));
+    for tick in 1..=300 {
+        let level_m = -5.0 + 0.04 * f64::from(tick);
+        game.world.insert(pool, Transform::at(0.0, level_m, 0.0));
+        let depth_m = 5.0 + 0.04 * tick as f32;
+        game.world.get_mut::<StillWater>(pool).unwrap().depth_m = depth_m;
+        game.tick(1);
+    }
+    game.tick(600);
+    assert_near(game.position(raft).y, 7.2, 0.3);
+}
