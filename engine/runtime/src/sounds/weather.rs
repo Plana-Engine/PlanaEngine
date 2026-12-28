@@ -10,10 +10,12 @@ use plana_core::math::{FloatExt, Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_physics::layers::DEFAULT_LAYER;
 use plana_physics::queries::{Physics, PhysicsQueryFilter, Raycast};
+use plana_world::Resource;
+use plana_world::components::RuntimeKey;
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
 use plana_world::weather::WeatherRuntime;
-use plana_world::world::params::{Res, SrvMut};
+use plana_world::world::params::{Res, ResMut, SrvMut};
 
 use super::Audio;
 use super::player::Surroundings;
@@ -44,19 +46,29 @@ struct Loop {
     stream: Option<StreamHandle>,
 }
 
-struct Thunder {
+#[derive(Clone, Copy)]
+pub struct Thunder {
     /// Until the sound has come from the lightning to the listener.
     wait_sec: f32,
     distance_m: f32,
     bearing_rad: f32,
-    stream: Option<StreamHandle>,
+}
+
+/// Of the lightnings that were seen and not heard yet.
+#[derive(Clone, Default, Resource)]
+#[resource(key = RuntimeKey)]
+pub struct ComingThunders(pub(super) Vec<Thunder>);
+
+struct HeardThunder {
+    thunder: Thunder,
+    stream: StreamHandle,
 }
 
 pub struct WeatherSounds {
     rain: Loop,
     downpour: Loop,
     wind: Loop,
-    thunders: Vec<Thunder>,
+    thunders: Vec<HeardThunder>,
     listener_rotation: Quat,
     /// Share of the sky that is open above the listener.
     openness: f32,
@@ -116,15 +128,15 @@ impl WeatherSounds {
     fn streams(&self) -> impl Iterator<Item = StreamHandle> {
         let loops = [&self.rain, &self.downpour, &self.wind].map(|sound| sound.stream);
         let thunders = self.thunders.iter().map(|thunder| thunder.stream);
-        loops.into_iter().chain(thunders).flatten()
+        loops.into_iter().flatten().chain(thunders)
     }
 
-    pub fn inspect(&self) -> Json {
+    pub(super) fn inspect(&self, coming_thunders: usize) -> Json {
         json_object! {
             "RainGain": self.rain.gain,
             "DownpourGain": self.downpour.gain,
             "WindGain": self.wind.gain,
-            "Thunders": self.thunders.len(),
+            "Thunders": coming_thunders + self.thunders.len(),
             "Openness": self.openness,
         }
     }
@@ -163,19 +175,23 @@ impl WeatherSounds {
         }
     }
 
-    fn update_thunders(&mut self, delta_sec: f32, audio: &mut Audio) {
-        let shelter = self.shelter();
-        for thunder in &mut self.thunders {
+    fn start_thunders(&mut self, coming: &mut ComingThunders, delta_sec: f32, audio: &mut Audio) {
+        for thunder in &mut coming.0 {
             thunder.wait_sec -= delta_sec;
-            if thunder.wait_sec > 0.0 {
-                continue;
-            }
+        }
+        let shelter = self.shelter();
+        for thunder in coming.0.extract_if(.., |thunder| thunder.wait_sec <= 0.0) {
             let is_near = thunder.distance_m < NEAR_THUNDER_M;
             let sound = if is_near { NEAR_THUNDER } else { FAR_THUNDER };
-            let stream = shelter.open_if_new(&mut thunder.stream, sound, false, audio);
-            let Some(stream) = stream else {
-                continue;
-            };
+            if let Some(stream) = shelter.open(sound, false, audio) {
+                self.thunders.push(HeardThunder { thunder, stream });
+            }
+        }
+    }
+
+    fn update_thunders(&mut self, audio: &mut Audio) {
+        let shelter = self.shelter();
+        for &HeardThunder { thunder, stream } in &self.thunders {
             // The air swallows the high notes of a far thunder.
             let air_low_pass_hz = OPEN_LOW_PASS_HZ * (-thunder.distance_m / 1200.0).exp();
             let low_pass_hz = air_low_pass_hz.min(shelter.low_pass_hz);
@@ -187,13 +203,9 @@ impl WeatherSounds {
             };
             audio.engine.set_stream_mix(stream, mix);
         }
-        let engine = &audio.engine;
-        let has_ended = |thunder: &mut Thunder| {
-            let has_faded = |stream| engine.is_at_end(stream);
-            thunder.wait_sec <= 0.0 && thunder.stream.is_none_or(has_faded)
-        };
+        let has_ended = |heard: &mut HeardThunder| audio.engine.is_at_end(heard.stream);
         let ended: Vec<_> = self.thunders.extract_if(.., has_ended).collect();
-        audio.close(ended.into_iter().filter_map(|thunder| thunder.stream));
+        audio.close(ended.into_iter().map(|heard| heard.stream));
     }
 }
 
@@ -205,30 +217,23 @@ struct Shelter {
 }
 
 impl Shelter {
-    fn open_if_new(
-        &self,
-        stream: &mut Option<StreamHandle>,
-        sound: &str,
-        looping: bool,
-        audio: &mut Audio,
-    ) -> Option<StreamHandle> {
-        if stream.is_none() {
-            let sound = SoundPath::from_text(sound);
-            let opened = audio.open(&sound, SoundCategory::Ambience)?;
-            audio.engine.set_stream_looping(opened, looping);
-            if !self.is_paused {
-                audio.engine.play(opened, 0);
-            }
-            *stream = Some(opened);
+    fn open(&self, sound: &str, looping: bool, audio: &mut Audio) -> Option<StreamHandle> {
+        let stream = audio.open(&SoundPath::from_text(sound), SoundCategory::Ambience)?;
+        audio.engine.set_stream_looping(stream, looping);
+        if !self.is_paused {
+            audio.engine.play(stream, 0);
         }
-        *stream
+        Some(stream)
     }
 
     fn update(&self, sound: &mut Loop, path: &str, gain: f32, audio: &mut Audio) {
         sound.gain = gain;
         if gain < SILENT_GAIN {
             audio.close(sound.stream.take());
-        } else if let Some(stream) = self.open_if_new(&mut sound.stream, path, true, audio) {
+            return;
+        }
+        sound.stream = sound.stream.or_else(|| self.open(path, true, audio));
+        if let Some(stream) = sound.stream {
             audio.engine.set_stream_low_pass(stream, self.low_pass_hz);
             let mix = SpatialMix::of_gain(gain * self.gain);
             audio.engine.set_stream_mix(stream, mix);
@@ -238,6 +243,7 @@ impl Shelter {
 
 pub fn play_weather_sounds(
     mut sounds: SrvMut<WeatherSounds>,
+    mut coming: ResMut<ComingThunders>,
     mut audio: SrvMut<Audio>,
     weathers: Query<&WeatherRuntime>,
     scene: Surroundings,
@@ -245,12 +251,16 @@ pub fn play_weather_sounds(
 ) {
     let Some(weather) = weathers.first() else {
         audio.close(sounds.release());
+        coming.0.clear();
         return;
     };
     sounds.set_paused(time.is_paused_by_game(), &mut audio.engine);
     let rain_mm_per_hour = weather.now.rain_per_hour_mm * weather.spell_scale;
     let wind_mps = weather.now.wind_speed_mps * weather.gust_scale;
-    let is_heard = rain_mm_per_hour > 0.0 || wind_mps > 0.0 || !sounds.thunders.is_empty();
+    let is_heard = rain_mm_per_hour > 0.0
+        || wind_mps > 0.0
+        || !coming.0.is_empty()
+        || !sounds.thunders.is_empty();
     sounds.hear_from(&scene, is_heard, time.delta_sec);
 
     let pouring = rain_mm_per_hour.smoothstep(FULL_RAIN_MM_PER_HOUR, FULL_DOWNPOUR_MM_PER_HOUR);
@@ -263,12 +273,12 @@ pub fn play_weather_sounds(
     shelter.update(&mut sounds.wind, WIND, blowing, &mut audio);
 
     if time.delta_sec > 0.0 && weather.lightning_age_sec == 0.0 {
-        sounds.thunders.push(Thunder {
+        coming.0.push(Thunder {
             wait_sec: weather.lightning_distance_m / SPEED_OF_SOUND_MPS,
             distance_m: weather.lightning_distance_m,
             bearing_rad: weather.lightning_bearing_rad,
-            stream: None,
         });
     }
-    sounds.update_thunders(time.delta_sec, &mut audio);
+    sounds.start_thunders(&mut coming, time.delta_sec, &mut audio);
+    sounds.update_thunders(&mut audio);
 }

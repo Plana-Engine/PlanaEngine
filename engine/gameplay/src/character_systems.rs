@@ -36,7 +36,7 @@ use plana_world::scheduler::Scheduler;
 use plana_world::system::{ScopeOrder, SystemStage};
 use plana_world::time::FixedTime;
 use plana_world::world::Entities;
-use plana_world::world::params::{Res, Sender, SrvMut, Taker};
+use plana_world::world::params::{Res, ResMut, Sender, SrvMut, Taker};
 
 use crate::kinematic_mover::step_kinematic_movers;
 
@@ -111,7 +111,7 @@ pub fn move_by_root_motion(
 
 fn start_ragdolls(
     entities: &Entities,
-    mut physics: SrvMut<PhysicsWorld>,
+    mut physics: ResMut<PhysicsWorld>,
     mut requests: Taker<RagdollActivateRequest>,
     poses: ShownPoses,
     bodies: Query<(

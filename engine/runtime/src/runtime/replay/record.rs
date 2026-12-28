@@ -95,7 +95,7 @@ impl Runtime {
         }
         if std::mem::take(&mut self.recorder.starts_with_next_tick) {
             // A replay begins without the bodies that edits before the play have left.
-            if let Some(physics) = self.world.service_mut::<PhysicsWorld>() {
+            if let Some(physics) = self.world.resource_mut::<PhysicsWorld>() {
                 physics.reset();
             }
             if self.config.input_recording != InputRecording::Off {
