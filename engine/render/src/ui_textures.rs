@@ -13,6 +13,7 @@ use crate::textures::{create_texture, write_mip};
 
 struct UiTexture {
     view: wgpu::TextureView,
+    is_opaque: bool,
 }
 
 impl UiTexture {
@@ -52,12 +53,13 @@ impl UiTextures {
             textures: FxHashMap::default(),
             groups: FxHashMap::default(),
         };
-        textures.set(NO_TEXTURE, &white);
+        textures.set(NO_TEXTURE, &white, true);
         textures
     }
 
-    pub fn set(&mut self, number: u32, texture: &wgpu::Texture) {
+    pub fn set(&mut self, number: u32, texture: &wgpu::Texture, is_opaque: bool) {
         let texture = UiTexture {
+            is_opaque,
             view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
         };
         self.textures.insert(number, texture);
@@ -85,7 +87,7 @@ impl UiTextures {
             write_mip(gpu, texture.view.texture(), 0, pixels);
         } else {
             let texture = create_texture(gpu, "ui grey", size, format, &[pixels]);
-            self.set(number, &texture);
+            self.set(number, &texture, false);
         }
         Ok(())
     }
@@ -104,11 +106,15 @@ impl UiTextures {
         };
         let size = (image.header.width, image.header.height);
         let name = &image.logical_path;
-        self.set(
-            number,
-            &create_texture(gpu, name, size, format, &[&mip.pixels]),
-        );
+        let texture = create_texture(gpu, name, size, format, &[&mip.pixels]);
+        self.set(number, &texture, image.header.is_opaque != 0);
         Ok(())
+    }
+
+    /// Whether it hides what is under it.
+    pub fn is_opaque(&self, number: u32) -> bool {
+        let texture = self.textures.get(&number);
+        texture.is_some_and(|texture| texture.is_opaque)
     }
 
     pub fn remove(&mut self, number: u32) {

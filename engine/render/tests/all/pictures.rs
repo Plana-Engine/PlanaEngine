@@ -268,7 +268,8 @@ pub fn made_texture(width: u32, height: u32, mips: Vec<Vec<u8>>) -> Texture {
         is_cubemap: 0,
         is_normal_map: 0,
         is_srgb: 0,
-        reserved: [0; 3],
+        is_opaque: 0,
+        reserved: [0; 2],
     };
     let mips = (0..).zip(mips).map(|(level, pixels)| Mip {
         level,

@@ -118,6 +118,16 @@ pub struct UiScissor {
     pub width: u32,
     pub height: u32,
 }
+impl UiScissor {
+    fn whole(width: u32, height: u32) -> Self {
+        Self {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct UiDrawCommand {
@@ -225,6 +235,31 @@ pub struct UiDrawList {
     pub commands: Vec<UiDrawCommand>,
 }
 
+impl UiDrawCommand {
+    /// Whether nothing under this rect shows.
+    fn hides_display(&self, list: &UiDrawList, is_opaque_texture: impl Fn(u32) -> bool) -> bool {
+        let UiShape::Rect(rect) = &self.shape else {
+            return false;
+        };
+        let is_opaque = |color: u32| color >> 24 == 0xFF;
+        let is_whole = rect.corner_radii == Vec4::ZERO
+            && rect.rotation.0 == 0.0
+            && rect.radial_fraction >= 1.0;
+        let display = UiScissor::whole(list.display_width, list.display_height);
+        let end = rect.min + rect.size;
+        let fills_display = rect.min.x.max(rect.min.y) <= 0.0
+            && end.x >= display.width as f32
+            && end.y >= display.height as f32;
+        self.scissor == display
+            && is_whole
+            && fills_display
+            && is_opaque(list.vertices[self.vertex_offset as usize].color)
+            && (rect.gradient_direction == Vec2::ZERO || is_opaque(rect.gradient_end_color))
+            && (rect.border_width <= 0.0 || is_opaque(rect.border_color))
+            && is_opaque_texture(self.texture)
+    }
+}
+
 impl UiDrawList {
     pub fn new(display_width: u32, display_height: u32) -> Self {
         Self {
@@ -235,6 +270,13 @@ impl UiDrawList {
     }
     pub fn is_empty(&self) -> bool {
         self.commands.is_empty()
+    }
+    /// Whether one rect or image, such as the page of a menu, leaves nothing of the scene under the UI to see.
+    /// `is_opaque_texture` is also asked about `NO_TEXTURE`.
+    pub fn hides_scene(&self, is_opaque_texture: impl Fn(u32) -> bool) -> bool {
+        self.commands
+            .iter()
+            .any(|command| command.hides_display(self, &is_opaque_texture))
     }
     /// Empties it in the same memory.
     pub fn clear(&mut self) {
@@ -262,12 +304,7 @@ impl UiDrawList {
         draw: (UiShape, u32, Option<UiScissor>),
     ) {
         let (shape, texture, scissor) = draw;
-        let whole = UiScissor {
-            x: 0,
-            y: 0,
-            width: self.display_width,
-            height: self.display_height,
-        };
+        let whole = UiScissor::whole(self.display_width, self.display_height);
         self.commands.push(UiDrawCommand {
             first_index: first_index as u32,
             index_count: (self.indices.len() - first_index) as u32,
