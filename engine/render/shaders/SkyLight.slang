@@ -2,9 +2,6 @@
 // The sky maps hold the clear sky at an intensity of one, and irradiance over pi.
 
 float3 SampleClearIrradiance(GpuSceneGlobals Globals, float3 N) {
-    if (Globals.HasIrradianceCube == 0u) {
-        return Globals.SkyHorizonColor.rgb * (0.5 * Globals.SunColorAndIblIntensity.w);
-    }
     return Lighting.IrradianceCube.SampleLevel(Lighting.LinearClamp, N, 0.0).rgb *
            Globals.SunColorAndIblIntensity.w;
 }
@@ -123,17 +120,13 @@ float3 SampleSkyReflection(GpuSceneGlobals Globals, float3 Direction, float Lod)
 
 // For a ray that gathers light: a soft look, with the glare of the sun cut.
 float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
-    const float SkyIntensity = Globals.SunColorAndIblIntensity.w;
-    float3 Clear = Globals.SkyHorizonColor.rgb * (0.5 * SkyIntensity);
-    if (Globals.HasSkyCube != 0u) {
-        uint Width;
-        uint Height;
-        Lighting.SkyCube.GetDimensions(Width, Height);
-        const float SkyLod = log2(float(Width) / 32.0);
-        const float3 Sky =
-            Lighting.SkyCube.SampleLevel(Lighting.LinearClamp, Direction, SkyLod).rgb;
-        Clear = min(Sky, LargestSkyRadiance(Globals.HasSkyTable != 0u, 16.0)) * SkyIntensity;
-    }
+    uint Width;
+    uint Height;
+    Lighting.SkyCube.GetDimensions(Width, Height);
+    const float SkyLod = log2(float(Width) / 32.0);
+    const float3 Sky = Lighting.SkyCube.SampleLevel(Lighting.LinearClamp, Direction, SkyLod).rgb;
+    const float3 Clear =
+        min(Sky, LargestSkyRadiance(Globals.HasSkyTable != 0u, 16.0)) * Globals.SunColorAndIblIntensity.w;
     return DarkenByClouds(Globals, Clear, Direction);
 }
 

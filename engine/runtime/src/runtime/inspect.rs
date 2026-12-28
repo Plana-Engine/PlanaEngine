@@ -123,7 +123,7 @@ impl Runtime {
         if let Some(states) = self.world.resource::<GameState>() {
             game.set("GameState", states.current.map(StringId::text));
             game.set("GamePause", states.pause.map(StringId::text));
-            game.set("InitialGameState", states.initial.text());
+            game.set("DefaultGameState", states.default.text());
         }
         game
     }

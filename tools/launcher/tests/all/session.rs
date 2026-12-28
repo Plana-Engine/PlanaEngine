@@ -580,6 +580,15 @@ fn a_launcher_refuses_a_release_older_than_itself_or_the_installed_engine() {
 }
 
 #[test]
+fn the_launcher_of_an_empty_folder_has_nothing_installed() {
+    let folder = tempfile::tempdir().unwrap();
+    let session = LauncherSession::of_folder(folder.path().to_owned());
+    assert_eq!(session.installation().root(), folder.path());
+    assert_eq!(session.installation().read_installed(), Ok(None));
+    assert_eq!(session.state().phase, LauncherPhase::NotInstalled);
+}
+
+#[test]
 fn uninstalling_keeps_what_the_user_made() {
     let mut engine = Engine::new();
     engine.update();

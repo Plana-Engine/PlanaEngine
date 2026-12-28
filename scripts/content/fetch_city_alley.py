@@ -41,6 +41,7 @@ from cc0_assets import (  # noqa: E402
     LOCAL_CONTENT,
     PolyHaven,
     PolyHavenModel,
+    PolyHavenSky,
     cook,
     download_all,
     look_rotation,
@@ -48,7 +49,6 @@ from cc0_assets import (  # noqa: E402
     write_readme,
 )
 from downloads_directory import downloads_directory  # noqa: E402
-from fetch_material_samples import MATERIALS, OUTDOOR_SKY  # noqa: E402
 from format_json import write_canonical  # noqa: E402
 from material_library import PINS, Scan  # noqa: E402
 from mesh_parts import mesh_parts  # noqa: E402
@@ -83,9 +83,13 @@ GROUND_MATERIALS = {
         "e5a1cecfe7765cc0b24a6ab0abf492bd21c9e7af64e97fc46ef6021d0645fbd3",
         "72def937e418ccc9d7736c9b1f51ae22a127fa2a53a54f4d1fe4d3cf828b781c",
         "1ee3ab8013a6204c739b40ef9b87ccfdff32711525bccf94ee9b3c171aa731f6")),
-    "concrete": next(material.source for material in MATERIALS if material.name == "concrete"),
+    "concrete": PolyHaven("concrete_wall_006", (
+        "daee26f5b5dae37e3fb2947c64f4045fd4e6d3b89884eb0d878ba6414746e8e8",
+        "22bd9c17a6dfe3441f671cba1b40e2329767c79b6472004d1633aeac368d5210",
+        "f1a60edecc22e1f6d0937ce4b65203e54a4b5d9abc720e5587d834a474ec6fe8")),
 }
 # fmt: on
+OUTDOOR_SKY = PolyHavenSky("rural_asphalt_road", "325e8626aefa9cfdf66026bdfd669209d44cba1a32536e172db215e0e21a22d7")
 ASPHALT_SCAN = Scan("asphalt_02")  # The same files with the height map, which GROUND_MATERIALS has no place for.
 
 # glTF cannot say what these materials need: Poly Haven ships cut-out masks as separate files, and its previews show
@@ -866,8 +870,8 @@ def cook_content():
     texture_sets = {}
     for name, source in GROUND_MATERIALS.items():
         write_readme(source.asset, source, directory / name)
-        orm_file = write_maps(source, DOWNLOADS, directory / name)
-        texture_sets[name] = [f"{name}/{file}" for file in ("base_color.jpg", "normal.jpg", orm_file)]
+        write_maps(source, DOWNLOADS, directory / name)
+        texture_sets[name] = [f"{name}/{file}" for file in ("base_color.jpg", "normal.jpg", "orm.jpg")]
     cook(kit.write_kit(directory, texture_sets), "engine://models/city_alley_kit", "--compress-textures")
     asphalt_height = DOWNLOADS / PINS[ASPHALT_SCAN.asset]["height"][0]
     for name, path in city_alley_road.write_images(TEXTURES_DIRECTORY, asphalt_height).items():

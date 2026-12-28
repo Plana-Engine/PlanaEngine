@@ -13,6 +13,7 @@ use plana_agent::ai_chat::{ChatConfig, ChatSession};
 use plana_core::error::ErrorCode;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::logging::capture;
 
 const FAKE_AGENT: &str = env!("CARGO_BIN_EXE_plana_fake_acp_agent");
 
@@ -283,6 +284,21 @@ fn every_conversation_opens_in_the_mode_that_the_person_picked() {
         wait_until_idle(&mut chat);
         assert_eq!(chat.current_mode_id(), Some(picked));
     }
+}
+
+#[test]
+fn an_agent_without_the_wanted_mode_keeps_its_own_and_the_log_says_so() {
+    let mut renamed = config(&[]);
+    renamed.agent.preferred_mode_ids = owned(&["auto"]);
+    let (mode, messages) = capture(|| {
+        let mut chat = started(renamed);
+        chat.send("hello", "");
+        wait_until_idle(&mut chat);
+        chat.current_mode_id().map(str::to_owned)
+    });
+    assert_eq!(mode.as_deref(), Some("default"));
+    let mut lines = messages.iter().map(|(_, text)| text);
+    assert!(lines.any(|line| line.contains("none of the modes")));
 }
 
 #[test]

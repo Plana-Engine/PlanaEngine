@@ -59,15 +59,16 @@ impl<'w> GameTypes<'w> {
         add_interaction_action_name(self.world, name).unwrap_or_else(|problem| panic!("{problem}"));
     }
 
-    /// The states of the game's flow. A scene with a `GameStart` begins in `initial`.
-    pub fn states<S: NamedEnum>(&mut self, initial: S) {
+    /// The states of the game's flow. Every scene begins in `default`, so it is the state in which a level is played;
+    /// a scene that begins in another one, such as the title, holds an `InitialGameState`.
+    pub fn states<S: NamedEnum>(&mut self, default: S) {
         assert!(
             self.world.resource::<GameState>().is_none(),
             "the game already registered its game state; a game has one"
         );
         self.world.set_resource(GameState {
             states: names_of::<S>(),
-            initial: state_name(initial),
+            default: state_name(default),
             ..GameState::default()
         });
     }

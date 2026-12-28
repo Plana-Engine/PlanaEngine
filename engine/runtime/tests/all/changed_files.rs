@@ -485,3 +485,28 @@ fn an_open_variant_shows_the_parts_of_its_base_and_saves_what_differs() {
     assert_eq!(files_reloaded_in_a_frame(&mut play), 1);
     assert_eq!(bulb_x(&play), 3.0);
 }
+
+#[test]
+fn a_tuning_file_changed_during_a_replay_counts_after_it() {
+    let disk = Disk::new();
+    let game = disk.game();
+    write(&game, "tuning/hero.json", &hero_speed(5.0));
+    let mut play = Play::on(disk, |config| config.hot_reload = true);
+    play.walk(0, 30);
+    let recording = play.build_replay().unwrap();
+    write(&game, "tuning/hero.json", &hero_speed(7.0));
+    play.frames(1);
+    assert_eq!(play.speed(), 7.0);
+
+    play.start_replay(&recording, None).unwrap();
+    play.frames(1);
+    assert_eq!(play.speed(), 5.0);
+    write(&game, "tuning/hero.json", &hero_speed(8.0));
+    play.frames(1);
+    assert!(play.is_replaying());
+    play.stop_replay();
+    assert_eq!(play.speed(), 8.0);
+}
+fn hero_speed(mps: f64) -> Json {
+    json_object! { "SchemaVersion": 1, "Values": json_object! { "SpeedMps": mps } }
+}

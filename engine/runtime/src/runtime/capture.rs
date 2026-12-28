@@ -29,7 +29,7 @@ impl Runtime {
         let world = &self.world;
         let mut tuning = Json::object();
         for slot in world.tunings() {
-            let values = world.tuning_to_json(slot.name, FieldFilter::Editable);
+            let values = world.tuning_in_play_to_json(slot.name, FieldFilter::Editable);
             tuning.set(slot.name, values);
         }
         json_object! {

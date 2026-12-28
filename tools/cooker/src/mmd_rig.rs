@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use plana_asset::mmd_rig::{Append, IkChain, IkLink, MAX_IK_LOOPS, MmdRig};
+use plana_asset::mmd_rig::{AngleLimits, Append, IkChain, IkLink, MAX_IK_LOOPS, MmdRig};
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::math::Vec3;
@@ -16,7 +16,7 @@ struct BoneSource {
 
 struct IkLinkSource {
     node: Option<u32>,
-    limits: Option<(Vec3, Vec3)>,
+    limits: Option<AngleLimits>,
 }
 
 struct IkSource {
@@ -54,11 +54,13 @@ fn read_bone(bone: &JsonObjectReader) -> Result<BoneSource> {
 
 fn read_ik_link(link: &JsonObjectReader) -> Result<IkLinkSource> {
     let node = link.get_nullable("node")?;
-    let min = link.get_nullable("limit_min")?;
-    let max = link.get_nullable("limit_max")?;
+    let min: Option<Vec3> = link.get_nullable("limit_min")?;
+    let max: Option<Vec3> = link.get_nullable("limit_max")?;
     Ok(IkLinkSource {
         node,
-        limits: min.zip(max),
+        limits: min
+            .zip(max)
+            .map(|(min, max)| AngleLimits::between(min, max)),
     })
 }
 

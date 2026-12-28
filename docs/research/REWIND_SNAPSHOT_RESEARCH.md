@@ -1,6 +1,6 @@
 # 리와인드용 상태 스냅샷 조사
 
-기준: PlanaEngine `main` da21f89 · 대상: [ROADMAP.md](../ROADMAP.md)의 "틱 스냅샷 & 리와인드"와 Fast Restart, 멀티플레이 클라이언트 예측 보정
+기준: PlanaEngine `main` da21f89(C++로 만들던 때) · 대상: [ROADMAP.md](../ROADMAP.md)의 "틱 스냅샷 & 리와인드"와 Fast Restart, 멀티플레이 클라이언트 예측 보정
 
 이 문서는 조사 결과입니다.
 ROADMAP과 관련된 항목은 7장에 모았습니다.

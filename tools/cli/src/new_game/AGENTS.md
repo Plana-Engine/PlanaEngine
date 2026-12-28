@@ -17,6 +17,7 @@
   `plana --game <이 폴더>`는 플레이, `--editor`를 더하면 Editor, `--content-check --log-level warn`은 JSON 검사입니다.
 - 새 게임 규칙이 필요하면 `plana --game <이 폴더> --add-code`로 코드를 만듭니다.
   엔진의 crate는 `Cargo.toml`에 적지 않아도 `plana_world`처럼 이름으로 쓸 수 있습니다.
+  로그는 `use plana_core::log;` 뒤에 `log::info!`, `log::warn!`, `log::error!`로 남깁니다.
 - 코드는 `cargo`로 빌드하지 않습니다.
   `plana`가 게임을 열 때 자기 컴파일러로 빌드하고, Editor 안에서는 `engine_rebuild_restart` 명령이 빌드해 실행 중인 게임에 넣습니다.
 - `plana --game <이 폴더> --package <새 폴더>`는 배포할 패키지를 만듭니다.

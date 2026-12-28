@@ -9,10 +9,32 @@ use plana_core::reader::{JsonObjectReader, read_object};
 const RIG_VERSION: u32 = 1;
 pub const MAX_IK_LOOPS: u32 = 1024;
 
+/// How far a joint turns about each axis, in radians; a model may name the two ends in either order.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AngleLimits {
+    min: Vec3,
+    max: Vec3,
+}
+
+impl AngleLimits {
+    pub fn between(one: Vec3, other: Vec3) -> Self {
+        Self {
+            min: one.min(other),
+            max: one.max(other),
+        }
+    }
+    pub fn min(&self) -> Vec3 {
+        self.min
+    }
+    pub fn max(&self) -> Vec3 {
+        self.max
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct IkLink {
     pub joint: u32,
-    pub limits: Option<(Vec3, Vec3)>,
+    pub limits: Option<AngleLimits>,
 }
 
 #[derive(Clone, Debug)]
@@ -49,7 +71,7 @@ impl MmdRig {
     pub fn to_json_text(&self) -> String {
         let link_json = |link: &IkLink| {
             let mut entry = json_object! { "Joint": link.joint };
-            if let Some((min, max)) = link.limits {
+            if let Some(AngleLimits { min, max }) = link.limits {
                 entry.set("Min", min.to_array().as_slice());
                 entry.set("Max", max.to_array().as_slice());
             }
@@ -113,7 +135,10 @@ fn read_joint(reader: &JsonObjectReader, key: &str, joint_count: u32) -> Result<
 fn read_link(link: &JsonObjectReader, joint_count: u32) -> Result<IkLink> {
     let joint = read_joint(link, "Joint", joint_count)?;
     let limits = match (link.has("Min"), link.has("Max")) {
-        (true, true) => Some((link.required("Min")?, link.required("Max")?)),
+        (true, true) => Some(AngleLimits::between(
+            link.required("Min")?,
+            link.required("Max")?,
+        )),
         (false, false) => None,
         _ => return Err(link.error("Min", "min and max come together")),
     };

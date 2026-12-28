@@ -19,28 +19,28 @@ ToonRim EvaluateToonRim(GpuSceneGlobals Globals, GpuMaterialData Material, ToonS
         // The edge swells where it faces the light and thins out around the form, like a brush stroke.
         float RimWidthScale = Control.SpecularAndRimMask * (1.0 + BackLitSquared) *
                               lerp(1.0, smoothstep(-0.9, 0.9, TowardLight) * 1.3, BackLitSquared);
-        float2 Offset =
-            Direction * (Globals.ToonRimParams.x * RimWidthScale) * DistanceScale * Globals.ViewportSizeAndInverse.zw;
+        float2 Offset = Direction * (Globals.Toon.RimWidthPixels * RimWidthScale) * DistanceScale *
+                        Globals.ViewportSizeAndInverse.zw;
         float SceneDepth = SampleToonSceneViewDepth(Globals, ScreenUv + Offset);
-        float Threshold = Globals.ToonRimParams.y * max(1.0, ViewDepth * 0.5);
-        float FresnelRim = pow(1.0 - saturate(dot(N, S.V)), max(Globals.ToonLightLimitParams.z, 0.25));
+        float Threshold = Globals.Toon.RimDepthThresholdM * max(1.0, ViewDepth * 0.5);
+        float FresnelRim = pow(1.0 - saturate(dot(N, S.V)), max(Globals.Toon.RimFresnelExponent, 0.25));
         float FresnelGate = lerp(0.35, 1.0, FresnelRim);
         float RimMask =
             smoothstep(Threshold * 0.5, Threshold * 1.5, SceneDepth - ViewDepth) *
             saturate(ViewNLength * 1.5) * FresnelGate;
-        float SideScale = lerp(Globals.ToonRimParams.z, 1.0, RampLit);
+        float SideScale = lerp(Globals.Toon.RimShadowSideScale, 1.0, RampLit);
         float Facing = smoothstep(-0.1 - 0.7 * BackLit, 0.5, TowardLight);
-        float FacingMask = lerp(1.0, Facing, saturate(ScreenLLength * 2.0) * Globals.ToonLightLimitParams.y);
+        float FacingMask = lerp(1.0, Facing, saturate(ScreenLLength * 2.0) * Globals.Toon.RimLightFacingBlend);
         // At a grazing angle a surface mirrors the light instead of taking its own color, so with the light behind,
         // black cloth gets as bright an edge as pale skin.
         const float SurfacePeak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
         const float3 SurfaceTint = lerp(S.BaseColor, ToonHighlightTint(S.BaseColor), 0.5) *
-            lerp(Globals.GetRimBlackSurfaceScale(), 1.0, smoothstep(0.02, 0.25, SurfacePeak));
-        Rim.Light = Globals.ToonRimColorAndStrength.rgb * lerp(SurfaceTint, float3(1.0, 1.0, 1.0), BackLitSquared) *
-                    ((1.0 + BackLitSquared) * Globals.ToonRimColorAndStrength.w * RimMask * SideScale * FacingMask *
+            lerp(Globals.Toon.RimBlackSurfaceScale, 1.0, smoothstep(0.02, 0.25, SurfacePeak));
+        Rim.Light = Globals.Toon.RimColor * lerp(SurfaceTint, float3(1.0, 1.0, 1.0), BackLitSquared) *
+                    ((1.0 + BackLitSquared) * Globals.Toon.RimStrength * RimMask * SideScale * FacingMask *
                      Material.GetRimScale());
 
-        Rim.Darkening = saturate(RimMask * (1.0 - RampLit) * (1.0 - Facing * 0.7) * Globals.ToonLightLimitParams.w *
+        Rim.Darkening = saturate(RimMask * (1.0 - RampLit) * (1.0 - Facing * 0.7) * Globals.Toon.RimDarkStrength *
                                  Material.GetRimScale());
     }
     return Rim;

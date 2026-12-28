@@ -197,3 +197,35 @@ fn a_patch_takes_known_fields_with_values_in_their_range() {
     assert!(refused.contains("no_such"), "{refused}");
     assert!(to_json(&yard.tuning("input_bindings")).is_object());
 }
+
+fn add_driving(yard: &mut Yard) {
+    let driving = json!({ "Contexts": { "Driving": { "Actions": { "brake": ["Space"] } } } });
+    yard.run(
+        "tuning_patch",
+        json!({ "Domain": "input_bindings", "Patch": driving }),
+    );
+    assert!(has_driving(yard));
+}
+fn has_driving(yard: &Yard) -> bool {
+    let bindings: Value = yard.tuning("input_bindings");
+    assert!(bindings["Contexts"]["Default"].is_object());
+    bindings["Contexts"].get("Driving").is_some()
+}
+
+#[test]
+fn undo_takes_an_added_input_context_away() {
+    let mut yard = Yard::plain();
+    assert!(!has_driving(&yard));
+    add_driving(&mut yard);
+    yard.undo_cleanly();
+    assert!(!has_driving(&yard));
+}
+
+#[test]
+fn a_reset_takes_an_added_input_context_away() {
+    let mut yard = Yard::plain();
+    assert!(!has_driving(&yard));
+    add_driving(&mut yard);
+    yard.run("tuning_reset", json!({ "Domain": "input_bindings" }));
+    assert!(!has_driving(&yard));
+}
