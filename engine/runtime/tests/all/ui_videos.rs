@@ -76,7 +76,7 @@ pub fn disk_with_video(screen: &str) -> (Disk, RuntimeConfig) {
         channels: 0,
         samples: Vec::new(),
     };
-    let cooked = cook_video_data(TWO_COLORS, &silence, Uuid::default()).unwrap();
+    let cooked = cook_video_data(TWO_COLORS, &silence, Uuid::NIL).unwrap();
     disk.write("game/cooked/two_colors.passet", cooked.cooked.bytes);
     let manifest = json_object! {
         "SchemaVersion": MANIFEST_SCHEMA_VERSION,

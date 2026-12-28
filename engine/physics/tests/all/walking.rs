@@ -545,7 +545,7 @@ fn a_character_has_one_body_and_none_while_something_else_moves_it() {
     assert_eq!(entered.len(), 1);
     assert_eq!(
         (entered[0].sensor.entity, entered[0].other.entity),
-        (sensor, walk.walker)
+        (Some(sensor), Some(walk.walker))
     );
     walk.stage.world.despawn(sensor);
 

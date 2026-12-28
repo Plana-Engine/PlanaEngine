@@ -23,7 +23,7 @@ pub const TOOL_LETTERS: u32 = LETTERS + 1;
 
 struct KnownImage {
     number: u32,
-    content: Uuid,
+    content: Option<Uuid>,
 }
 
 /// The images that the UIs have asked for. They get their numbers at once, and the next frame drawn uploads them.

@@ -62,7 +62,7 @@ fn describe(world: &World) -> Vec<(Json, u32, u32)> {
             (
                 world.entity_to_json(e, FieldFilter::All),
                 e.index,
-                e.generation,
+                e.generation.get(),
             )
         })
         .collect()

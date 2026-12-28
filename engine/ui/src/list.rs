@@ -444,7 +444,7 @@ pub(crate) fn spawn_template(ui: &mut World, template: &Json, parent: EntityId) 
         if let Err(error) = ui.patch_components_json(*entity, &components, FieldFilter::All) {
             log::error!("UI list row: {error}");
         }
-        let parent = ui.entities().make_ref(own_parent.unwrap_or(parent));
+        let parent = ui.entities().find_ref(own_parent.unwrap_or(parent));
         ui.insert(*entity, ChildOf { parent });
         relink_splitter(ui, *entity, &by_uuid);
     }

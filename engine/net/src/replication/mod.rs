@@ -590,7 +590,7 @@ impl WorldReplication {
                 log::warn!(
                     "{name} of entity {}: another machine added or removed it, which the component rules do not allow \
                      here because of {other}; no machine tells the others about {other}, so change it on all of them",
-                    world.entities().uuid(entity).unwrap_or_default()
+                    world.entities().make_ref(entity).id
                 );
             }
         }
@@ -621,7 +621,7 @@ impl WorldReplication {
         if edit == PeerEdit::DoesNotFit {
             log::warn!(
                 "{component} of entity {}: another machine sent values that do not fit; they are ignored",
-                world.entities().uuid(entity).unwrap_or_default()
+                world.entities().make_ref(entity).id
             );
         }
         edit

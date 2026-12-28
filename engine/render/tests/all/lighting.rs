@@ -143,7 +143,7 @@ struct CookedImages(PathBuf);
 
 impl CookedImages {
     fn new(folder: &str, images: &[&str]) -> Self {
-        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../content");
         let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(folder);
         for image in images {
             let key = format!("engine://{image}");

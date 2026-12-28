@@ -11,7 +11,7 @@ use crate::support::{SAMPLE_RATE_HZ, TICK_FRAMES, mix_ticks, open, sound};
 const TICK: usize = TICK_FRAMES as usize;
 
 fn filter_file() -> Vec<u8> {
-    let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+    let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../content");
     std::fs::read(format!("{content}/audio/headphones/ku100.filters")).unwrap()
 }
 

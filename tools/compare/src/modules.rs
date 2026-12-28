@@ -192,7 +192,7 @@ impl Machine {
         let entities = self.world.entities();
         let mut all = Json::object();
         for entity in entities.all() {
-            let id = entities.uuid(entity).unwrap_or_default().to_string();
+            let id = entities.expect_uuid(entity).to_string();
             all.set(&id, self.world.entity_to_json(entity, FieldFilter::All));
         }
         let mut shown = json_object! {
@@ -319,11 +319,10 @@ impl Stage {
         match text(argument(0)) {
             "add" => {
                 self.sources.push(Source {
-                    entity: Uuid::from_seed(7, self.added),
                     effect_path: Some(path(1)),
                     playback: playback(2),
                     origin: WorldPosition::new(number(argument(3)), 0.0, 0.0),
-                    ..Source::default()
+                    ..Source::new(Uuid::from_seed(7, self.added))
                 });
                 self.added += 1;
             }

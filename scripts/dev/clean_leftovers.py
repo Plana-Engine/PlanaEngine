@@ -5,11 +5,11 @@ Two options delete, and print each removed path:
   - --remove-finished-worktrees removes finished worktrees and their local branches: only worktrees on a branch
     pushed as origin/<same name> that is merged into origin/main or whose upstream is gone after `git fetch --prune`
     (squash-merged PR), with no uncommitted or untracked files and no commit that was never pushed (such a worktree
-    is kept and printed). A worktree with files of its own in downloads/ or content/local/, which git ignores, is
-    kept and printed too; its target/ and scratch/ go with it. Links inside (content/local junctions) are unlinked
-    first, so their targets stay. Detached worktrees, branches never pushed (local experiments) and this checkout's
-    target/, scratch/, downloads/ and content/local/ are never touched. Claude Code sessions run it at start
-    (SessionStart hook in .claude/settings.json).
+    is kept and printed). A worktree with files of its own in downloads/ or engine/content/local/, which git ignores, is
+    kept and printed too; its target/ and scratch/ go with it. Links inside (engine/content/local junctions) are
+    unlinked first, so their targets stay. Detached worktrees, branches never pushed (local experiments) and this
+    checkout's target/, scratch/, downloads/ and engine/content/local/ are never touched. Claude Code sessions run it at
+    start (SessionStart hook in .claude/settings.json).
   - --remove-empty-dirs: empty folders in the repository's own trees hold nothing, so they are removed directly
     (bottom-up, so nested empty folders go too).
 
@@ -28,8 +28,8 @@ at any time.
   python scripts/dev/clean_leftovers.py --remove-empty-dirs   # remove empty folders that git does not ignore
 
 --remove-empty-dirs never enters .git, folders git ignores (target/, scratch/, downloads/,
-content/local/, content/cooked/, ...) or nested repositories: there empty folders are places tools make on purpose
-and would make again.
+engine/content/local/, engine/content/cooked/, ...) or nested repositories: there empty folders are places tools make on
+purpose and would make again.
 """
 
 import argparse
@@ -42,7 +42,7 @@ from collections.abc import Iterator
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 # Git-ignored folders that hold files made by a person or an agent, which nothing makes again.
-LOCAL_ONLY_FOLDERS = ("downloads", "content/local", "games/*/content/local")
+LOCAL_ONLY_FOLDERS = ("downloads", "engine/content/local", "games/*/content/local")
 WARN_BYTES = 5 * 1024**3
 DAY_SEC = 24 * 3600
 

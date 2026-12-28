@@ -180,7 +180,7 @@ impl Session {
             player,
             Player {
                 slot: Some(1),
-                controlled,
+                controlled: Some(controlled),
                 ..Player::default()
             },
         );

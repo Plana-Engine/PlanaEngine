@@ -12,7 +12,7 @@ use super::{NO_SOUND, TWO_COLORS};
 #[test]
 fn only_av1_in_ivf_is_cooked() {
     let problem = |ivf: &[u8]| {
-        let cooked = cook_video_data(ivf, &NO_SOUND, Uuid::default());
+        let cooked = cook_video_data(ivf, &NO_SOUND, Uuid::NIL);
         cooked.err().unwrap().message
     };
     let changed = |place: usize, bytes: &[u8]| {

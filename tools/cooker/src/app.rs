@@ -41,7 +41,7 @@ pub struct Options {
         required_unless_present = "content"
     )]
     pub input: Option<PathBuf>,
-    /// Folder for the cooked files [default: cooked/ in the --content, else content/cooked]
+    /// Folder for the cooked files [default: cooked/ in the --content, else engine/content/cooked]
     #[arg(short, long, value_name = "DIR")]
     pub output: Option<PathBuf>,
     /// Key of the asset, or what the keys of a model start with [default: engine://<folder of its kind>/<file>]
@@ -89,7 +89,7 @@ impl Options {
         let given = self.output.clone();
         given.unwrap_or_else(|| match &self.content {
             Some(content) => content.join("cooked"),
-            None => "content/cooked".into(),
+            None => "engine/content/cooked".into(),
         })
     }
 }

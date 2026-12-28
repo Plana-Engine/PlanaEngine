@@ -136,12 +136,11 @@ fn spray_sources(spray: &WaterSpraySources) -> impl Iterator<Item = Source> {
     let sources = (0..).zip(&spray.sources);
     let playing = sources.filter(|(_, source)| source.effect.is_some());
     playing.map(|(index, source)| Source {
-        entity: Uuid::from_seed(ID_SEED, index),
         effect_path: source.effect.clone(),
         origin: source.position,
         axis: source.direction,
         emitting: source.left_sec > 0.0,
-        ..Source::default()
+        ..Source::new(Uuid::from_seed(ID_SEED, index))
     })
 }
 

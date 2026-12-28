@@ -3,7 +3,7 @@
 
     python scripts/content/generate_campfire_textures.py  # needs numpy, Pillow and OpenEXR (pip install)
 
-Output in content/particles/textures/ (the engine cooks every PNG there):
+Output in engine/content/particles/textures/ (the engine cooks every PNG there):
   campfire_flame_a_16x8.png, campfire_flame_b_16x8.png  128 frames of a flame that loop without a jump, twice as tall
                                                         as wide, colored from dark red wisps to a yellow core
   campfire_smoke_8x8.png                                64 frames of a wisp that swirls and fades toward its rim
@@ -31,7 +31,7 @@ from downloads_directory import downloads_directory  # noqa: E402
 from no_arguments import refuse_arguments  # noqa: E402
 
 DOWNLOADS = downloads_directory() / "campfire"
-OUTPUT = ROOT / "content" / "particles" / "textures"
+OUTPUT = ROOT / "engine/content" / "particles" / "textures"
 
 FLAME_COLUMNS, FLAME_ROWS = 16, 8
 FLAME_CELL = (128, 256)

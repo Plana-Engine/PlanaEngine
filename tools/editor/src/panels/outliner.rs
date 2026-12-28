@@ -207,7 +207,7 @@ impl Outliner {
     fn show_row(&self, cx: &EditorContext, row: &Row) -> EditorEntityItem {
         let world = cx.world();
         let entity = row.entity;
-        let uuid = world.entities().uuid(entity).unwrap_or_default();
+        let uuid = world.entities().expect_uuid(entity);
         let mut text = entity_label(world, entity);
         if cx.runtime().scene_edits().find(uuid).is_some() {
             text.push_str(UNSAVED_MARK);
@@ -474,7 +474,7 @@ impl Outliner {
 
     fn set_shown(&mut self, cx: &mut EditorContext, entity: EntityId, shown: bool) {
         let world = cx.world();
-        let uuid = world.entities().uuid(entity).unwrap_or_default();
+        let uuid = world.entities().expect_uuid(entity);
         let value = if shown {
             self.before_hiding.get(&uuid).copied().unwrap_or_default()
         } else {

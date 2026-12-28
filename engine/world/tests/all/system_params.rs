@@ -157,7 +157,7 @@ fn commands_change_components_at_the_sync_point_with_their_engine_state() {
 }
 
 #[test]
-fn commands_keep_the_order_of_each_entity_and_of_first_appearance() {
+fn commands_keep_the_order_of_each_entity() {
     let mut world = World::new(1);
     let [first, second] = ["first", "second"].map(|name| world.spawn(name));
     let commands = world.commands();
@@ -170,10 +170,6 @@ fn commands_keep_the_order_of_each_entity_and_of_first_appearance() {
     world.apply_commands();
     assert!(world.has::<Projection>(second));
     assert_eq!(world.expect::<Transform>(first).position.x, 2.0);
-    assert_eq!(
-        world.pool_by_name("Transform").unwrap().members().dense(),
-        [second, first]
-    );
 }
 
 #[test]
@@ -351,4 +347,25 @@ fn a_query_lends_the_values_of_all_entities_at_once() {
     assert_eq!(shared[1].0.0.speed_mps, 40.0);
     assert_eq!(shared[1].1.1.unwrap().mass_kg, 20.0);
     assert!(query.get(entities[2]).unwrap().1.is_none());
+}
+
+#[derive(Clone, Component, Debug, Reflect)]
+struct Forgotten {
+    amount: i32,
+}
+
+#[test]
+fn a_component_that_nobody_registered_is_reported_with_its_system() {
+    let mut world = World::new(1);
+    let mut scheduler = Scheduler::default();
+    let count = |forgotten: Query<&Forgotten>| {
+        let _ = forgotten.into_iter().map(|one| one.amount).sum::<i32>();
+    };
+    scheduler
+        .add(SystemStage::Gameplay, count)
+        .named("test.count");
+    let failure = scheduler.check_components(&world).unwrap_err();
+    assert!(failure.message.contains("test.count") && failure.message.contains("Forgotten"));
+    world.register::<Forgotten>();
+    scheduler.check_components(&world).unwrap();
 }

@@ -155,10 +155,12 @@ impl Runtime {
             input.clear_controls();
             self.input.forget_waiting();
         }
+        // The frame whose click locks the mouse also holds the pointer's way to that click.
+        let was_locked = self.platform.is_mouse_locked();
         self.update_mouse_lock(input);
         self.hide_keys_of_ui(input);
         self.world.update_active_camera();
-        let turns_camera = input.injected || self.platform.is_mouse_locked();
+        let turns_camera = input.injected || (was_locked && self.platform.is_mouse_locked());
         self.input.waiting.add(input, turns_camera && !is_kept);
         if !is_kept {
             self.fly_in_frame(input, span);

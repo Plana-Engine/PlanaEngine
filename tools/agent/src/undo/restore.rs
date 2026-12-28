@@ -16,7 +16,7 @@ use super::step::{
 };
 
 fn uuid_of(world: &World, entity: EntityId) -> Uuid {
-    world.entities().uuid(entity).unwrap_or_default()
+    world.entities().expect_uuid(entity)
 }
 
 fn one_component(name: &str, fields: Json) -> Json {

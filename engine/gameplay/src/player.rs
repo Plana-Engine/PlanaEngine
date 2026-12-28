@@ -1,5 +1,6 @@
 use plana_core::person_id::PersonId;
 use plana_core::string_id::StringId;
+use plana_core::uuid::Uuid;
 use plana_platform::input::MAX_LOCAL_PLAYERS;
 use plana_platform::input_actions::ResolvedInputActions;
 use plana_world::components::{GAMEPLAY_WRITE, GameplayKey, RuntimeKey};
@@ -18,6 +19,7 @@ pub const MAX_PLAYER_SLOTS: usize = MAX_LOCAL_PLAYERS;
 #[component(runtime_only, root_only)]
 pub struct Player {
     /// Who plays; the same on every machine, in every save and after joining again
+    #[field(default = PersonId(Uuid::NIL))]
     pub person: PersonId,
     /// Input slot: 0 = this machine's keyboard, mouse and gamepad; others play with a gamepad of their own
     /// (LocalPlayersRequest) or through Runtime::SubmitPlayerInput; unset = plays on another machine
@@ -28,7 +30,7 @@ pub struct Player {
     pub connected: bool,
     /// Uuid of the entity this player steers now; unset = none
     #[field(replicated)]
-    pub controlled: EntityRef,
+    pub controlled: Option<EntityRef>,
     /// input_bindings context this player's input is read in from the next tick on, e.g. on foot or driving
     #[field(default = StringId::new("Default"), replicated(owner))]
     pub input_context: StringId,
@@ -109,9 +111,9 @@ impl<'w> Players<'w> {
             .find(|(_, player)| self.controlled_by(player) == Some(entity))
     }
     /// The target, or the character of the player in the slot while no target is set.
-    pub fn followed(&self, target: &EntityRef, slot: u32) -> Option<EntityId> {
-        if target.is_set() {
-            return self.entities.resolve(target);
+    pub fn followed(&self, target: Option<EntityRef>, slot: u32) -> Option<EntityId> {
+        if let Some(target) = target {
+            return self.entities.resolve(&target);
         }
         self.controlled_by(self.in_slot(slot)?)
     }

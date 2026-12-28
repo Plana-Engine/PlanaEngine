@@ -251,6 +251,23 @@ impl<S: Stage> Scheduler<S> {
         }
     }
 
+    /// A query for a component that no module registered would find nothing and say nothing.
+    pub fn check_components(&self, world: &World) -> Result<()> {
+        for (_, system) in self.systems() {
+            for accessed in system.access.reads.iter().chain(&system.access.writes) {
+                if let Accessed::Component(name) = accessed
+                    && world.pool_by_name(name).is_none()
+                {
+                    bail!(
+                        "system '{}' uses the component {name}, which is not registered: register it in register_types",
+                        system.name
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn find_order(&self) -> Result<Schedule> {
         self.check_systems()?;
         let mut edges = Vec::new();

@@ -41,7 +41,8 @@ impl IndexMut<TextureSlot> for TexturePaths {
 pub struct Material {
     pub logical_path: String,
     pub source_name: String,
-    pub content_hash: Uuid,
+    /// `None` for one that was not read from a cooked file.
+    pub content_hash: Option<Uuid>,
     pub record: MaterialRecord,
     pub textures: TexturePaths,
     pub custom_shader: Option<String>,
@@ -56,7 +57,7 @@ impl Material {
         let container = Container::open(bytes, &[AssetKind::Material])?;
         let mut material = Self {
             logical_path: logical_path.to_owned(),
-            content_hash: container.content_hash(),
+            content_hash: Some(container.content_hash()),
             record: container.record(chunk::MATERIAL_HEADER)?,
             ..Self::default()
         };

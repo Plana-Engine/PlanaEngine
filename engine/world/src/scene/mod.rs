@@ -22,7 +22,7 @@ use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::FieldFilter;
-use plana_core::uuid::Uuid;
+use plana_core::uuid::{NIL_TEXT, Uuid};
 use plana_core::{bail, json_object};
 use plana_platform::files::Files;
 
@@ -178,7 +178,7 @@ fn spawn_entry(
 ) -> Result<()> {
     let created = world
         .spawn_with_uuid(&entry.name, entry.uuid)
-        .unwrap_or_default();
+        .ok_or_else(|| Error::invalid(format!("uuid {} is already used", entry.uuid)))?;
     let mut components = entry.components.clone();
     if components.contains("Prefab") {
         placed.push(PlacedPrefab {
@@ -199,7 +199,7 @@ fn expand_placed_prefabs(world: &mut World, placed: &[PlacedPrefab]) -> Vec<Stri
         Some(format!(
             "entity '{}' ({}) is in the scene without what its prefab holds: {problem}",
             world.name_of(placed.root),
-            world.entities().uuid(placed.root).unwrap_or_default()
+            world.entities().expect_uuid(placed.root)
         ))
     };
     placed.iter().filter_map(&mut expand).collect()
@@ -220,20 +220,19 @@ fn spawn_entries(
 }
 
 fn check_hierarchy(world: &World) -> Result<()> {
-    for (entity, child_of) in world
-        .query::<(EntityId, &ChildOf)>()
-        .into_iter()
-        .filter(|(_, child_of)| child_of.parent.is_set())
-    {
-        let uuid = world.entities().uuid(entity).unwrap_or_default();
+    for (entity, child_of) in world.query::<(EntityId, &ChildOf)>() {
+        let Some(parent) = child_of.parent else {
+            continue;
+        };
+        let uuid = world.entities().expect_uuid(entity);
         if let Some(root_only) = world.find_root_only(entity) {
             bail!(
                 "entity {uuid} has ChildOf but its {root_only} component only works on an entity without a parent"
             );
         }
-        if world.entities().find_by_uuid(child_of.parent.id).is_some() {
+        if world.entities().find_by_uuid(parent.id).is_some() {
             world
-                .check_parent(entity, child_of.parent.id)
+                .check_parent(entity, parent.id)
                 .context(format!("entity {uuid}"))?;
         }
     }
@@ -242,11 +241,13 @@ fn check_hierarchy(world: &World) -> Result<()> {
 
 fn warn_about_missing_parents(world: &World) {
     for (entity, child_of) in world.query::<(EntityId, &ChildOf)>() {
-        let parent = child_of.parent.id;
-        if parent.is_valid() && world.entities().find_by_uuid(parent).is_none() {
+        if let Some(parent) = child_of.parent
+            && world.entities().resolve(&parent).is_none()
+        {
+            let parent = parent.id;
             warn!(
                 "Entity {} has ChildOf parent {parent} but no entity has that Uuid; it is not parented",
-                world.entities().uuid(entity).unwrap_or_default()
+                world.entities().expect_uuid(entity)
             );
         }
     }
@@ -311,7 +312,7 @@ fn prefab_root_components(world: &World, root: EntityId) -> Json {
     let template = world
         .get::<Prefab>(root)
         .and_then(|marker| world.prefabs.find(&marker.path));
-    let uuid = world.entities().uuid(root).unwrap_or_default();
+    let uuid = world.entities().expect_uuid(root);
     template.map_or_else(Json::object, |template| {
         template
             .instance_entities(world, uuid)
@@ -360,10 +361,9 @@ pub fn scene_components_of(world: &World, entity: EntityId, serialized: &Json) -
         return serialized.clone();
     }
     let from_prefab = prefab_root_components(world, entity);
-    let unset_link = Uuid::default().to_string();
     let is_unset = |value: &Json| match value {
         Json::Array(_) | Json::Object(_) => value.is_empty(),
-        _ => value.as_str() == Some(&unset_link),
+        _ => value.as_str() == Some(NIL_TEXT),
     };
     let mut kept = Json::object();
     for (component, fields) in serialized.members() {

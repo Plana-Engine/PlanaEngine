@@ -14,7 +14,8 @@ pub struct AnimationClip {
     pub logical_path: String,
     pub clip_name: String,
     pub source_avatar_path: Option<String>,
-    pub content_hash: Uuid,
+    /// `None` for one that was not read from a cooked file.
+    pub content_hash: Option<Uuid>,
     pub duration_sec: f32,
     pub source_hips_height_m: f32,
     pub channels: Vec<AnimationChannelRecord>,
@@ -47,7 +48,7 @@ impl AnimationClip {
         }
         let mut clip = Self {
             logical_path: logical_path.to_owned(),
-            content_hash: container.content_hash(),
+            content_hash: Some(container.content_hash()),
             duration_sec: header.duration_sec,
             channels: container.array(chunk::ANIMATION_CHANNELS, header.channel_count.into())?,
             keyframe_times: container

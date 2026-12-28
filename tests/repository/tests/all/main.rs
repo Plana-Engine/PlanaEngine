@@ -1,5 +1,6 @@
 //! Rules about the files of the repository that no compiler sees.
 
+mod build_features;
 mod content_paths;
 mod document_paths;
 mod files;

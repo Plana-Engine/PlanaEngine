@@ -14,7 +14,7 @@ pub struct PointerDrag {
     undo_group: Option<u64>,
     is_cancelled: bool,
     /// What the dragged value was on each entity that the drag edits.
-    pub(crate) starts: BTreeMap<Uuid, Json>,
+    pub(crate) starts: BTreeMap<Option<Uuid>, Json>,
     scaling: Option<Scaling>,
 }
 

@@ -22,7 +22,7 @@ import numpy as np
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 CLIP_DIRECTORY = os.path.join(ROOT, "scripts", "content", "mpfb2_human_clips")
-MANNEQUIN_GLB = os.path.join(ROOT, "content", "models", "mpfb2_human", "mpfb2_human.glb")
+MANNEQUIN_GLB = os.path.join(ROOT, "engine", "content", "models", "mpfb2_human", "mpfb2_human.glb")
 CACHE_DIRECTORY = os.path.join(ROOT, "scratch", "motion_reference")
 
 SEGMENTS = (

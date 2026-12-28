@@ -142,7 +142,7 @@ pub struct UiInput {
 #[derive(Clone, Copy, Debug, Default, Resource)]
 #[resource(key = UiKey)]
 pub struct InputFocus {
-    pub focused: EntityRef,
+    pub focused: Option<EntityRef>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -202,7 +202,7 @@ pub struct UiScreenLayer {
     pub input_mode: UiInputMode,
     pub cancel_action: Option<StringId>,
     pub roots: Vec<EntityRef>,
-    pub saved_focus: EntityRef,
+    pub saved_focus: Option<EntityRef>,
 }
 
 /// The open screens, the lowest first.

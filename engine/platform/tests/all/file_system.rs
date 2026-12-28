@@ -180,7 +180,7 @@ impl Checkout {
         let checkout = Self(temporary_folder());
         let root = checkout.0.path();
         put(&root.join("Cargo.toml"), "");
-        put(&root.join("content/ui/styles.json"), "{}");
+        put(&root.join("engine/content/ui/styles.json"), "{}");
         put(
             &root.join("games/test/content/scenes/main.scene.json"),
             "{}",

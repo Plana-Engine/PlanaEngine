@@ -153,7 +153,7 @@ fn fill_slot(world: &mut World, generation: u64, uuid: Uuid, name: &str) -> Enti
         let entity = world
             .spawn_with_uuid(name, uuid)
             .expect("a UUID that is free");
-        if u64::from(entity.generation) >= generation {
+        if u64::from(entity.generation.get()) >= generation {
             return entity;
         }
         world.despawn(entity);
@@ -324,7 +324,7 @@ fn read_state(world: &World) -> State {
         let uuid = world.entities().uuid(entity).expect("a living entity");
         let mut slot = Json::object();
         slot.set("Index", entity.index);
-        slot.set("Generation", entity.generation);
+        slot.set("Generation", entity.generation.get());
         state.insert(format!("entity/{uuid}"), slot);
         if !world.name_of(entity).is_empty() {
             let mut name = Json::object();
@@ -358,7 +358,7 @@ fn read_state(world: &World) -> State {
         let uuid = camera
             .entity
             .and_then(|entity| world.entities().uuid(entity));
-        let uuid = uuid.unwrap_or_default().to_string();
+        let uuid = uuid.unwrap_or(Uuid::NIL).to_string();
         state.insert("engine/ActiveCamera".into(), uuid.into());
     }
     if let Some(game) = world.resource::<GameState>() {

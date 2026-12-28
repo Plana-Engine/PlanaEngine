@@ -59,17 +59,26 @@ fn shipping_build() -> ContentFolder {
             ("bin/shaders/TonyMcMapface.dds", "lut"),
             ("bin/licenses/glm.txt", "glm license\r\n"),
             (
-                "content/scenes/menu.scene.json",
+                "engine/content/scenes/menu.scene.json",
                 r#"{"Prefab": "engine://prefabs/door.prefab.json"}"#,
             ),
-            ("content/models/kit/LICENSE.txt", "\u{FEFF}kit license"),
             (
-                "content/audio/rain.wav",
+                "engine/content/models/kit/LICENSE.txt",
+                "\u{FEFF}kit license",
+            ),
+            (
+                "engine/content/audio/rain.wav",
                 "a sound that the engine reads as it is",
             ),
-            ("content/models/kit/kit.gltf", "the source of cooked assets"),
-            ("content/local/models/private.glb", "not redistributable"),
-            ("content/editor/ui/shell.ui.json", "{}"),
+            (
+                "engine/content/models/kit/kit.gltf",
+                "the source of cooked assets",
+            ),
+            (
+                "engine/content/local/models/private.glb",
+                "not redistributable",
+            ),
+            ("engine/content/editor/ui/shell.ui.json", "{}"),
             ("games/demo/plana_project.json", r#"{"Name": "demo"}"#),
             (LEVEL, "{}"),
             ("games/demo/content/local/scenes/test.scene.json", "{}"),
@@ -88,7 +97,7 @@ fn demo_program() -> String {
 fn package_as(folder: &ContentFolder, game: &str) -> Result<GamePackageSummary> {
     package_game(&GamePackageOptions {
         game: &folder.path(game),
-        engine_content: &folder.path("content"),
+        engine_content: &folder.path("engine/content"),
         build: &folder.path("bin"),
         output: &folder.path("package"),
     })
@@ -99,7 +108,7 @@ fn package(folder: &ContentFolder) -> Result<GamePackageSummary> {
 }
 
 fn run_package(folder: &ContentFolder, output: &str) -> u8 {
-    let [game, content, bin, output] = ["games/demo", "content", "bin", output]
+    let [game, content, bin, output] = ["games/demo", "engine/content", "bin", output]
         .map(|name| folder.path(name).to_str().unwrap().to_owned());
     let args = [
         "--package",
@@ -263,7 +272,7 @@ fn a_package_holds_the_cooked_engine_assets_that_the_game_names_and_what_those_n
 
     // An engine file that names a clip.
     folder.write(
-        "content/graphs/walk.animgraph.json",
+        "engine/content/graphs/walk.animgraph.json",
         r#"{"Clip": "engine://models/hero/anim_Walk"}"#,
     );
     folder.write(LEVEL, r#"{"Graph": "engine://graphs/walk.animgraph.json"}"#);
@@ -271,7 +280,7 @@ fn a_package_holds_the_cooked_engine_assets_that_the_game_names_and_what_those_n
 
     folder.write(LEVEL, "{}");
     folder.write(
-        "content/prefabs/day/dawn_sky.prefab.json",
+        "engine/content/prefabs/day/dawn_sky.prefab.json",
         r#"{"Sky": "engine://skies/dawn"}"#,
     );
     for (code, expected) in [
@@ -305,7 +314,7 @@ fn only_the_cooked_game_assets_of_now_say_which_engine_assets_a_game_uses() {
     folder.write(&format!("{game_content}/cooked/older_build.passet"), moss);
     assert_eq!(packed_assets(&folder, &assets), [BUTTON_ICON, rust]);
 
-    write_cooked_assets(&folder, "content", &assets);
+    write_cooked_assets(&folder, "engine/content", &assets);
     // The check in every build does not read them: together they can be larger than the memory.
     fs::remove_file(folder.path(&format!("{game_content}/cooked/asset0.passet"))).unwrap();
     assert_eq!(check(&folder, "--check-game", "games/demo"), 0);
@@ -322,7 +331,7 @@ fn a_package_leaves_out_the_engine_files_that_need_an_asset_the_game_does_not_us
         ("day", r#"{"Prefab": "engine://prefabs/sky.prefab.json"}"#),
         ("typo", r#"{"Sky": "engine://skies/dwan"}"#),
     ] {
-        folder.write(&format!("content/prefabs/{name}.prefab.json"), text);
+        folder.write(&format!("engine/content/prefabs/{name}.prefab.json"), text);
     }
     let packed_prefabs = || -> Vec<String> {
         let files = packed_files(&folder);
@@ -342,7 +351,7 @@ fn a_package_leaves_out_the_engine_files_that_need_an_asset_the_game_does_not_us
 
 /// Runs a check of the source folder against the engine content.
 fn check(folder: &ContentFolder, option: &str, source: &str) -> u8 {
-    let [source, content] = [folder.path(source), folder.path("content")];
+    let [source, content] = [folder.path(source), folder.path("engine/content")];
     run_cooker(&[
         option,
         source.to_str().unwrap(),
@@ -355,14 +364,14 @@ fn check(folder: &ContentFolder, option: &str, source: &str) -> u8 {
 fn a_game_that_names_an_engine_asset_that_does_not_exist_fails_its_check_and_its_package() {
     let new_game = || {
         let folder = shipping_build();
-        for content in ["content", "bin/content"] {
+        for content in ["engine/content", "bin/content"] {
             write_cooked_assets(&folder, content, &[(HERO_MESH, ""), (HERO_WALK, "")]);
         }
         write_all(
             &folder,
             &[
-                ("content/editor/prefabs/floor.prefab.json", "{}"),
-                ("content/ui/not_cooked.png", ""),
+                ("engine/content/editor/prefabs/floor.prefab.json", "{}"),
+                ("engine/content/ui/not_cooked.png", ""),
                 (
                     LEVEL,
                     r#"{"Model": "engine://models/hero", "Mesh": "engine://primitives/box",
@@ -422,7 +431,7 @@ fn engine_code_names_cooked_engine_assets_only_in_the_list_of_them() {
         ("engine://particles/smoke", ""),
         ("engine://editor/models/camera", ""),
     ];
-    write_cooked_assets(&folder, "content", &assets);
+    write_cooked_assets(&folder, "engine/content", &assets);
     folder.write(
         "engine/core/src/engine_assets.rs",
         r#"SMOKE = "engine://particles/smoke";"#,

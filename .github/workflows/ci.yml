@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    # The Rust engine is made on the claude/ branches; they leave this list when it is main.
+    # The Rust engine is made on the claude/ branches; when it is main they leave this list, and Mutation compares
+    # with main.
     branches: ["main", "claude/rust-engine", "claude/rust-engine-*"]
   # Draft pull requests run no CI (see Detect changes); marking one ready for review starts the pull request run.
   pull_request:
@@ -458,7 +459,7 @@ jobs:
 
       - *stop-queue-run
 
-  # Report only: not part of the "CI" check. A manual run on a branch mutates the lines of its last commit.
+  # Report only: not part of the "CI" check. A manual run on a branch mutates the lines that the branch changes.
   mutation:
     name: Mutation (changed lines)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -480,10 +481,9 @@ jobs:
 
       - name: Mutate the changed lines
         run: |
-          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+          base=$(git merge-base HEAD origin/claude/rust-engine)
+          if [ "$base" = "$(git rev-parse HEAD)" ]; then
             base=$(git rev-list -1 --before='24 hours ago' HEAD)
-          else
-            base=$(git rev-parse HEAD^1)
           fi
           python3 -I -B scripts/ci/mutation_changed_lines.py "$base"
 

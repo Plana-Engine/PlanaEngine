@@ -268,8 +268,7 @@ fn reports_go_to_the_checkouts_scratch_folder_or_to_the_persons_data_folder() {
     let folder = temporary_folder();
     let checkout = folder.path().join("checkout");
     put(&checkout.join("Cargo.toml"), "");
-    std::fs::create_dir_all(checkout.join("content")).unwrap();
-    std::fs::create_dir_all(checkout.join("engine")).unwrap();
+    std::fs::create_dir_all(checkout.join("engine/content")).unwrap();
     let built = checkout.join("target/debug");
     assert_eq!(
         default_crash_report_folder(&built),

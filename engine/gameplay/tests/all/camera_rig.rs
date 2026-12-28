@@ -9,7 +9,7 @@ use plana_gameplay::camera_rig::{
 use plana_physics::components::{Collider, ColliderShapeKind};
 use plana_platform::input_actions::InputBindingsParams;
 use plana_world::components::{Camera, ChildOf, FollowLag, FollowLagRuntime, Projection};
-use plana_world::entity::{EntityId, EntityRef};
+use plana_world::entity::EntityId;
 use plana_world::world::TuningOwner;
 
 use crate::{EmptyGame, Session};
@@ -40,7 +40,7 @@ impl Shot {
     fn third_person(change: impl FnOnce(&mut ThirdPersonCamera)) -> Self {
         let mut shot = Self::new();
         let mut rig = ThirdPersonCamera {
-            target: shot.session.world.entities().make_ref(shot.target),
+            target: Some(shot.session.world.entities().make_ref(shot.target)),
             ..ThirdPersonCamera::default()
         };
         change(&mut rig);
@@ -51,7 +51,7 @@ impl Shot {
         let mut shot = Self::new();
         let target = shot.session.world.entities().make_ref(shot.target);
         let rig = FirstPersonCamera {
-            target,
+            target: Some(target),
             ..FirstPersonCamera::default()
         };
         shot.session.world.insert(shot.camera, rig);
@@ -60,7 +60,7 @@ impl Shot {
     fn fixed_angle(change: impl FnOnce(&mut FixedAngleCamera)) -> Self {
         let mut shot = Self::new();
         let mut rig = FixedAngleCamera {
-            target: shot.session.world.entities().make_ref(shot.target),
+            target: Some(shot.session.world.entities().make_ref(shot.target)),
             ..FixedAngleCamera::default()
         };
         change(&mut rig);
@@ -205,7 +205,12 @@ fn a_camera_follows_a_child_where_it_is_in_the_world() {
     shot.session
         .edit_place(head, |place| place.position.y = 1.5);
     let parent = shot.session.world.entities().make_ref(body);
-    shot.session.world.insert(head, ChildOf { parent });
+    shot.session.world.insert(
+        head,
+        ChildOf {
+            parent: Some(parent),
+        },
+    );
     let rig = shot
         .session
         .world
@@ -300,7 +305,7 @@ fn walls_beside_and_behind_the_character_keep_the_camera_out() {
 #[test]
 fn a_fixed_angle_rig_keeps_its_angle_and_distance_and_ignores_look_input() {
     let mut shot = Shot::fixed_angle(|rig| {
-        rig.target = EntityRef::default();
+        rig.target = None;
         rig.follow_player_slot = 1;
         rig.pitch_deg = Degrees(-90.0);
         rig.distance_m = 10.0;
@@ -442,7 +447,7 @@ fn a_new_target_starts_the_look_over_with_a_cut() {
         .world
         .get_mut::<ThirdPersonCamera>(shot.camera)
         .unwrap();
-    rig.target = other;
+    rig.target = Some(other);
     shot.ticks(1);
     assert_eq!(shot.third_run().orbit_yaw_deg, Degrees(45.0));
     assert_eq!(shot.session.place(shot.camera).teleport_serial, 1);
@@ -473,7 +478,7 @@ fn a_rig_that_follows_somebody_takes_the_mouse_unless_the_context_says_otherwise
 
 #[test]
 fn a_rig_without_a_target_stays_where_it_is() {
-    let mut shot = Shot::third_person(|rig| rig.target = EntityRef::default());
+    let mut shot = Shot::third_person(|rig| rig.target = None);
     shot.session.edit_place(shot.camera, |place| {
         place.position = WorldPosition::new(-40.0, 0.0, 0.0);
     });

@@ -48,7 +48,7 @@ def link_content(folder: Path, engine: Path) -> None:
         (folder / content).mkdir(parents=True, exist_ok=True)
         for entry in (folder / content).iterdir():
             entry.unlink()
-        for source in (ROOT / content).iterdir():
+        for source in (ROOT / ("engine/content" if content == "content" else content)).iterdir():
             if source.name != "cooked":
                 (folder / content / source.name).symlink_to(source)
         (folder / content / "cooked").symlink_to(engine / content / "cooked")

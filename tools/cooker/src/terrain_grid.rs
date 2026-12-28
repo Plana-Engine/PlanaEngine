@@ -69,9 +69,10 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
         })?;
         let matrix = node.get("Matrix").map(plana_core::json::Json::elements);
         let local_to_model = node_matrix(matrix)?;
+        let mesh_hash = mesh.content_hash.map(|hash| hash.to_string());
         terrain
             .identity
-            .extend_from_slice(mesh.content_hash.to_string().as_bytes());
+            .extend_from_slice(mesh_hash.unwrap_or_default().as_bytes());
         terrain
             .identity
             .extend_from_slice(bytemuck::bytes_of(&local_to_model.to_cols_array()));

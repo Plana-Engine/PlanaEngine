@@ -209,7 +209,12 @@ impl FileSystem {
             executable_folder: executable_folder.clone(),
             ..Self::default()
         };
-        files.mount_content_of(executable_folder, priority::BESIDE_EXECUTABLE, config);
+        files.mount_content_of(
+            executable_folder,
+            "content",
+            priority::BESIDE_EXECUTABLE,
+            config,
+        );
         files.mount_folder(
             "shader",
             &executable_folder.join("shaders"),
@@ -292,15 +297,22 @@ impl FileSystem {
             .sort_by_key(|mount| std::cmp::Reverse(mount.priority));
     }
 
-    fn mount_content_of(&mut self, root: &Path, priority: i32, config: &FileSystemConfig) {
-        self.mount_folder("engine", &root.join("content"), priority, Access::ReadWrite);
+    fn mount_content_of(
+        &mut self,
+        root: &Path,
+        engine_content: &str,
+        priority: i32,
+        config: &FileSystemConfig,
+    ) {
+        let content = root.join(engine_content);
+        self.mount_folder("engine", &content, priority, Access::ReadWrite);
         let game = root.join("games").join(&config.game_name).join("content");
         if !config.game_name.is_empty() && game.is_dir() {
             self.mount_folder("game", &game, priority, Access::ReadWrite);
         }
         self.mount_folder(
             "cooked",
-            &root.join("content/cooked"),
+            &content.join("cooked"),
             priority,
             Access::ReadWrite,
         );
@@ -332,8 +344,13 @@ impl FileSystem {
             } else {
                 priority::EXECUTABLE_PARENTS
             };
-            if folder.join("content").exists() {
-                self.mount_content_of(folder, priority, config);
+            let content = if is_repository {
+                "engine/content"
+            } else {
+                "content"
+            };
+            if folder.join(content).exists() {
+                self.mount_content_of(folder, content, priority, config);
                 if is_repository && repository.is_none() {
                     repository = Some(folder.to_owned());
                 }

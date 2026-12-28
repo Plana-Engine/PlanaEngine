@@ -2,9 +2,9 @@
 """Generates the background PBR material kit (CC0, fully procedural, standard library only).
 
 Output (deterministic, re-runnable):
-  content/models/pbr_material_kit/pbr_material_kit.gltf + .bin
-  content/models/pbr_material_kit/pbr_material_kit.gltf.cook.json   (detail normal on the wet floor)
-  content/models/pbr_material_kit/tile_detail_normal.png       (tiling 4 x 4 tile normal map)
+  engine/content/models/pbr_material_kit/pbr_material_kit.gltf + .bin
+  engine/content/models/pbr_material_kit/pbr_material_kit.gltf.cook.json   (detail normal on the wet floor)
+  engine/content/models/pbr_material_kit/tile_detail_normal.png       (tiling 4 x 4 tile normal map)
 
 The props of the lookdev_materials scene, which checks the
 Lit PBR features the background uses. Origin = center of the wet floor slab, rows run along X. Like every glTF
@@ -34,7 +34,7 @@ from png_writer import write_png  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MODEL_NAME = "pbr_material_kit"
-MODEL_DIRECTORY = os.path.join(ROOT, "content", "models", MODEL_NAME)
+MODEL_DIRECTORY = os.path.join(ROOT, "engine", "content", "models", MODEL_NAME)
 DETAIL_NORMAL_FILE = "tile_detail_normal.png"
 
 FLOOR_SIZE = (4.0, 0.05, 3.0)  # x, y, z; top face at y = 0

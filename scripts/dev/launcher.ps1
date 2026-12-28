@@ -14,7 +14,7 @@ try { $Host.UI.RawUI.WindowTitle = "PlanaEngine Launcher" } catch {}
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $BuildDir = Join-Path $RepoRoot "target\debug"
 $PlanaExe = Join-Path $BuildDir "plana.exe"
-$ContentDir = Join-Path $RepoRoot "content"
+$ContentDir = Join-Path $RepoRoot "engine/content"
 $LogDir = Join-Path $RepoRoot "scratch\logs"
 $KeptEngineLogs = 20
 $EngineOutLog = ""
@@ -227,7 +227,7 @@ function Get-GameProjects {
                 DisplayName  = [string]$Json.DisplayName
                 Description  = [string]$Json.Description
                 DefaultScene = [string]$Json.DefaultScene
-                ContentDir   = (Join-Path $Dir.FullName "content")
+                ContentDir   = (Join-Path $Dir.FullName "engine/content")
             }
         }
     }

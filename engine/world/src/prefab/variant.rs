@@ -119,12 +119,14 @@ impl<'a> EntityLookup<'a> {
         let mut by_uuid = BTreeMap::new();
         let mut by_name = BTreeMap::new();
         for entry in entities {
-            let uuid = uuid_of_entry(entry).unwrap_or_default();
-            by_uuid.entry(uuid).or_insert(entry);
+            let uuid = uuid_of_entry(entry);
+            if let Some(uuid) = uuid {
+                by_uuid.entry(uuid).or_insert(entry);
+            }
             by_name
                 .entry(entry.str_or("Name", ""))
                 .and_modify(|known| *known = None)
-                .or_insert(Some(uuid));
+                .or_insert(uuid);
         }
         let names: Vec<_> = entities
             .iter()
@@ -208,10 +210,8 @@ fn make_added_entity(
 
 fn find_removed_entities(variant: &VariantFile, base: &EntityLookup) -> Result<BTreeSet<Uuid>> {
     let find = |text: &String| {
-        let Some(entry) = base
-            .find_by_name_or_uuid(text)
-            .and_then(|uuid| base.find(uuid))
-        else {
+        let found = base.find_by_name_or_uuid(text);
+        let Some((uuid, entry)) = found.and_then(|uuid| Some((uuid, base.find(uuid)?))) else {
             bail!(
                 "RemovedEntities lists '{text}', which is no single entity of the base prefab '{}' (it has {})",
                 variant.base.as_str(),
@@ -221,7 +221,7 @@ fn find_removed_entities(variant: &VariantFile, base: &EntityLookup) -> Result<B
         if parent_of_entry(entry).is_none() {
             bail!("RemovedEntities lists '{text}', the root of the base prefab, which stays");
         }
-        Ok(uuid_of_entry(entry).unwrap_or_default())
+        Ok(uuid)
     };
     variant.removed_entities.iter().map(find).collect()
 }
@@ -435,13 +435,13 @@ impl VariantWriter<'_> {
             return false;
         };
         let has_same_name_and_goes = |entry: &Json| {
-            let base_uuid = uuid_of_entry(entry).unwrap_or_default();
-            base_uuid != uuid
+            let base_uuid = uuid_of_entry(entry);
+            base_uuid != Some(uuid)
                 && entry.str_or("Name", "") == name
-                && self.whole.find(base_uuid).is_none()
+                && base_uuid.is_none_or(|uuid| self.whole.find(uuid).is_none())
         };
         !name.is_empty()
-            && Uuid::parse(name).is_none()
+            && !Uuid::is_written_as(name)
             && !self.base_entries.iter().any(has_same_name_and_goes)
     }
 

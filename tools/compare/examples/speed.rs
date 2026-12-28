@@ -46,7 +46,12 @@ fn main() {
             }
             if index % 10 != 0 {
                 let parent = world.entities().make_ref(entities[index - index % 10]);
-                world.insert(entity, ChildOf { parent });
+                world.insert(
+                    entity,
+                    ChildOf {
+                        parent: Some(parent),
+                    },
+                );
             }
         }
         steps.measure("first sync", || world.sync_transforms());

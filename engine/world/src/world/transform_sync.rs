@@ -104,12 +104,24 @@ impl Service for TransformSyncCache {
 }
 
 pub(crate) fn sync_transforms(mut sync: TransformSync) {
+    // Names every field, so that a new input does not compile until it is here.
+    let TransformSync {
+        entities: _,
+        locals,
+        parents,
+        sockets,
+        lags,
+        own_visibility,
+        globals: _,
+        shown: _,
+        cache: _,
+    } = &sync;
     let revisions = [
-        sync.locals.revision(),
-        sync.parents.revision(),
-        sync.sockets.revision(),
-        sync.lags.revision(),
-        sync.own_visibility.revision(),
+        locals.revision(),
+        parents.revision(),
+        sockets.revision(),
+        lags.revision(),
+        own_visibility.revision(),
     ];
     if sync.cache.revisions.replace(revisions) == Some(revisions) {
         return;

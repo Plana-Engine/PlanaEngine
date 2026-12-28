@@ -117,7 +117,7 @@ pub(crate) fn camera_focus(
         let wanted_m = targets
             .distance_m(place, lens)
             .unwrap_or(lens.focus_distance_m);
-        let follows = lens.focus_target.is_set()
+        let follows = lens.focus_target.is_some()
             && lens.focus_smoothing_per_sec > 0.0
             && focus.focus_distance_m > 0.0
             && focus.focus_distance_m.is_finite()
@@ -180,7 +180,7 @@ impl Lenses<'_> {
         focus: Option<&DepthOfFieldRuntime>,
     ) -> f32 {
         let followed_m = focus
-            .filter(|focus| lens.focus_target.is_set() && focus.focus_distance_m > 0.0)
+            .filter(|focus| lens.focus_target.is_some() && focus.focus_distance_m > 0.0)
             .map(|focus| focus.focus_distance_m);
         followed_m
             .or_else(|| self.targets.distance_m(&drawn.pose, lens))

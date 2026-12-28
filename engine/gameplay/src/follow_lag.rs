@@ -67,7 +67,7 @@ impl Followed<'_> {
     fn can_follow(&self, entity: EntityId) -> bool {
         self.parents
             .get(entity)
-            .is_some_and(|child_of| child_of.parent.is_set())
+            .is_some_and(|child_of| child_of.parent.is_some())
             || self.third_person.contains(entity)
             || self.fixed_angle.contains(entity)
     }
@@ -98,7 +98,7 @@ fn step_follow_lags(
             ..FollowLagRuntime::default()
         };
         if next.follows_nothing && !run.follows_nothing {
-            let uuid = followed.entities.uuid(entity).unwrap_or_default();
+            let uuid = followed.entities.expect_uuid(entity);
             warn!(
                 "FollowLag does nothing on entity {uuid}: it needs a ChildOf parent, a ThirdPersonCamera or a \
                  FixedAngleCamera"
@@ -106,7 +106,7 @@ fn step_follow_lags(
         }
         if let Some(place) = followed.place_of(entity, &run) {
             let camera_cuts = cameras.get(entity).map_or(0, |camera| camera.cut_serial);
-            next.followed = followed.entities.make_ref(place.entity);
+            next.followed = followed.entities.find_ref(place.entity);
             next.followed_point = place.point;
             next.cut_serial = place.teleport_serial.wrapping_add(camera_cuts);
             if next.followed == run.followed && next.cut_serial == run.cut_serial {

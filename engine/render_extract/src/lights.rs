@@ -63,7 +63,7 @@ struct Emitter<'a> {
     color: Vec3,
     intensity_lm: f32,
     range_m: f32,
-    source_mesh: &'a EntityRef,
+    source_mesh: Option<&'a EntityRef>,
     cast_shadows: bool,
     volumetric_scale: f32,
 }
@@ -124,7 +124,7 @@ impl Lights<'_> {
                 color: light.color,
                 intensity_lm: light.intensity_lm,
                 range_m: light.range_m,
-                source_mesh: &light.source_mesh,
+                source_mesh: light.source_mesh.as_ref(),
                 cast_shadows: light.cast_shadows,
                 volumetric_scale: light.volumetric_scale,
             };
@@ -137,7 +137,7 @@ impl Lights<'_> {
                 color: light.color,
                 intensity_lm: light.intensity_lm,
                 range_m: light.range_m,
-                source_mesh: &light.source_mesh,
+                source_mesh: light.source_mesh.as_ref(),
                 cast_shadows: light.cast_shadows,
                 volumetric_scale: light.volumetric_scale,
             };
@@ -159,7 +159,7 @@ impl Lights<'_> {
                 color: light.color,
                 intensity_lm: light.intensity_lm,
                 range_m: light.range_m,
-                source_mesh: &light.source_mesh,
+                source_mesh: light.source_mesh.as_ref(),
                 cast_shadows: light.cast_shadows,
                 volumetric_scale: light.volumetric_scale,
             };
@@ -274,10 +274,10 @@ impl LocalLights<'_, '_, '_> {
     /// Ties a light to the mesh it shines from, whose emission is scaled to the light's lumens. No glow without a
     /// source, while the mesh is loading and after an error in the scene.
     fn link_source(&mut self, light: &Emitter, intensity_lm: f32) -> Glow {
-        if !light.source_mesh.is_set() {
+        let Some(source_mesh) = light.source_mesh else {
             return NO_GLOW;
-        }
-        match self.read_source(light.source_mesh) {
+        };
+        match self.read_source(source_mesh) {
             Ok(None) => NO_GLOW,
             Ok(Some((source, emission, scale))) => {
                 const LUMINANCE: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);

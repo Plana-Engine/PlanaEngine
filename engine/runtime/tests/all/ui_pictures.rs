@@ -6,7 +6,6 @@ use plana_asset::format::{PixelFormat, TextureHeader};
 use plana_asset::texture::{Mip, Texture};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::uuid::Uuid;
 use plana_platform::platform::PlatformMode;
 use plana_render::Picture;
 
@@ -64,7 +63,7 @@ const TEXTS: &str = r#"{
 fn open(size: (u32, u32)) -> Option<Play> {
     let disk = Disk::with_menu();
     const FONT: &str = "fonts/pretendard/Pretendard-SemiBold.otf";
-    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../content");
     disk.write(
         &format!("engine/{FONT}"),
         std::fs::read(content.join(FONT)).unwrap(),
@@ -164,7 +163,7 @@ fn made_image(side: u32, paint: impl Fn(u32, u32) -> [u8; 4]) -> Texture {
             pixels: pixels.collect(),
         }],
         logical_path: String::new(),
-        content_hash: Uuid::default(),
+        content_hash: None,
     }
 }
 

@@ -40,7 +40,7 @@ class BuildReleaseTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
         self.root = self.folder / "repo"
-        write(self.root / "content/scenes/a.scene.json", "{}")
+        write(self.root / "engine/content/scenes/a.scene.json", "{}")
         write(self.root / "engine/render/shaders/pbr.slang", "shader")
         write(self.root / "scripts/content/make_model.py", "import bpy")
         write(self.root / "games/sample/content/a.scene.json", "{}")
@@ -55,8 +55,8 @@ class BuildReleaseTest(unittest.TestCase):
         git(self.root, "init")
         git(self.root, "add", ".")
         git(self.root, "commit", "--message", "Released (#1)")
-        write(self.root / "content/untracked.txt", "left behind by someone")
-        write(self.root / "content/cooked/a.passet", "cooked")
+        write(self.root / "engine/content/untracked.txt", "left behind by someone")
+        write(self.root / "engine/content/cooked/a.passet", "cooked")
         write(self.root / "games/sample/content/cooked/b.passet", "cooked")
         for name in [
             "plana.exe",
@@ -182,7 +182,7 @@ class BuildReleaseTest(unittest.TestCase):
 
     def test_unchanged_pack_points_to_the_release_that_has_it(self) -> None:
         self.build("1")
-        write(self.root / "content/scenes/a.scene.json", '{"changed": 1}')
+        write(self.root / "engine/content/scenes/a.scene.json", '{"changed": 1}')
         manifest = self.build("2", self.folder / "1/manifest.json")
         tags = {pack["name"]: pack["archive"]["release_tag"] for pack in manifest["packs"]}
         self.assertEqual({name for name, tag in tags.items() if tag == "v2"}, {"content"})
@@ -204,7 +204,7 @@ class BuildReleaseTest(unittest.TestCase):
         )
 
     def test_local_only_content_stops_the_release(self) -> None:
-        write(self.root / "content/local/model.vrm", "may not be redistributed")
+        write(self.root / "engine/content/local/model.vrm", "may not be redistributed")
         with self.assertRaisesRegex(ValueError, "may not be redistributed"):
             self.build("1")
 

@@ -143,7 +143,7 @@ fn ior_specular_and_clearcoat_extensions_reach_the_material() {
 #[test]
 fn the_blender_shader_ball_is_one_static_mesh() {
     let folder = ContentFolder::new();
-    let ball = content().join("../scripts/content/shader_ball/shader_ball.gltf");
+    let ball = content().join("../../scripts/content/shader_ball/shader_ball.gltf");
     let summary = folder.cook_model(&ball, "engine://models/shader_ball");
     assert_eq!(
         (summary.meshes, summary.skeletons, summary.animations),

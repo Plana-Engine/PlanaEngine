@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
-LOCAL_CONTENT = ROOT / "content" / "local"
+LOCAL_CONTENT = ROOT / "engine/content" / "local"
 POLY_HAVEN_FILES = "https://dl.polyhaven.org/file/ph-assets"
 
 
@@ -148,7 +148,7 @@ def write_readme(name, source, directory):
 def cook(source, logical_key, *options):
     cooker = ["cargo", "run", "--quiet", "--release", "-p", "plana_cooker", "--"]
     subprocess.run(
-        [*cooker, "--input", source, "--output", ROOT / "content" / "cooked", "--prefix", logical_key, "--json"]
+        [*cooker, "--input", source, "--output", ROOT / "engine/content" / "cooked", "--prefix", logical_key, "--json"]
         + list(options),
         cwd=ROOT,
         check=True,

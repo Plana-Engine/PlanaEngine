@@ -28,7 +28,7 @@ class SmokeScenesTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         for logical in ENDS:
-            path = self.root / "content" / logical.removeprefix("engine://")
+            path = self.root / "engine/content" / logical.removeprefix("engine://")
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("{}", encoding="utf-8")
         self.old = set()
@@ -46,7 +46,7 @@ class SmokeScenesTest(unittest.TestCase):
         with (
             unittest.mock.patch.multiple(
                 smoke_scenes,
-                CONTENT=self.root / "content",
+                CONTENT=self.root / "engine/content",
                 FAILED_LIST=self.root / "failed.txt",
                 find_built_program=lambda: ("plana", None),
                 run=self.run_program,
@@ -70,7 +70,7 @@ class SmokeScenesTest(unittest.TestCase):
     def test_without_failures_no_list_is_left(self):
         (self.root / "failed.txt").write_text("old", encoding="utf-8")
         for name in ("broken", "crashes"):
-            (self.root / "content" / "local" / "scenes" / f"{name}.scene.json").unlink()
+            (self.root / "engine/content" / "local" / "scenes" / f"{name}.scene.json").unlink()
         self.assertEqual(self.main()[0], 0)
         self.assertFalse((self.root / "failed.txt").exists())
 

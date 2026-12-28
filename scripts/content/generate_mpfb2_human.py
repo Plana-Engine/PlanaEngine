@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the standard humanoid animation skeleton GLB (`content/models/mpfb2_human/mpfb2_human.glb`) from
+"""Builds the standard humanoid animation skeleton GLB (`engine/content/models/mpfb2_human/mpfb2_human.glb`) from
 official CC0 MPFB2 (MakeHuman for Blender) data. The GLB holds a skeleton, a skin and animation clips, and no
 meshes: the mannequin you see is `ual_mannequin`, which plays these clips through humanoid retargeting.
   - Joint positions: mpfb2/src/mpfb/data/3dobjs/base.obj joint cubes (CC0 1.0 Universal), shaped by the
@@ -680,7 +680,7 @@ def write_glb(path: pathlib.Path, document: dict, binary: bytes) -> None:
 
 
 def main() -> None:
-    output_directory = pathlib.Path(__file__).resolve().parents[2] / "content" / "models" / "mpfb2_human"
+    output_directory = pathlib.Path(__file__).resolve().parents[2] / "engine/content" / "models" / "mpfb2_human"
     source_directory = output_directory / "source"
     ensure_raw_files(source_directory)
     rig = json.loads((source_directory / "rig.game_engine.json").read_text(encoding="utf-8"))

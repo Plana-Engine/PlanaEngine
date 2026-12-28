@@ -68,7 +68,7 @@ impl PlayerView {
             ));
         };
         let follows_character =
-            |followed: &EntityRef| world.entities().resolve(followed) == Some(character);
+            |followed: &Option<EntityRef>| world.entities().resolve(followed) == Some(character);
         let first_person = world
             .query::<(
                 &FirstPersonCamera,

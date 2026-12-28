@@ -72,7 +72,8 @@ impl Room {
             camera,
             character,
             player,
-            door: EntityId::default(),
+            // Until its door stands.
+            door: character,
         };
         room.steer(player, 1, character);
         room.door = room.spawn_target(
@@ -91,10 +92,10 @@ impl Room {
         room
     }
 
-    fn steer(&mut self, player: EntityId, slot: u32, character: EntityId) {
+    fn steer(&mut self, player: EntityId, slot: u32, character: impl Into<Option<EntityId>>) {
         let player_data = Player {
             slot: Some(slot),
-            controlled: self.reference(character),
+            controlled: character.into().map(|character| self.reference(character)),
             ..Player::default()
         };
         self.session.world.insert(player, player_data);
@@ -276,7 +277,7 @@ fn an_interactor_focuses_what_its_player_looks_at_and_a_press_names_the_target_a
     let [used] = &used[..] else {
         panic!("one interaction, not {used:?}");
     };
-    assert_eq!(used.player, room.reference(room.player));
+    assert_eq!(used.player, Some(room.reference(room.player)));
     assert_eq!(used.interactor, room.reference(room.character));
     assert_eq!(used.target, room.reference(room.door));
     assert_eq!(used.action, id("open"));
@@ -298,7 +299,7 @@ fn an_override_that_changes_only_the_prompt_leaves_a_disabled_action_disabled() 
         ..action("open")
     }]);
     let overrides = InteractorOverrides {
-        target: room.reference(room.door),
+        target: Some(room.reference(room.door)),
         overrides: vec![InteractionOverrideItem {
             action: id("open"),
             prompt: "prompt.jammed_door".into(),
@@ -322,7 +323,7 @@ fn a_disabled_target_a_character_no_player_steers_and_no_camera_start_nothing() 
     assert_eq!(room.focused(), None);
 
     room.interactable(door).enabled = true;
-    room.steer(room.player, 1, EntityId::default());
+    room.steer(room.player, 1, None);
     room.press();
     room.step_quietly();
     assert_eq!(room.focused(), Some(door));
@@ -473,14 +474,14 @@ fn two_players_look_through_their_own_cameras_and_get_their_own_overrides() {
 
     room.step_quietly();
     let first = room.focus();
-    assert_eq!(first.focused, room.reference(room.door));
+    assert_eq!(first.focused, Some(room.reference(room.door)));
     assert_eq!(first.disabled_reason, "prompt.card_required");
     assert_eq!(
         first.selected_availability,
         InteractionAvailability::Disabled
     );
     let other = room.focus_of(second);
-    assert_eq!(other.focused, room.reference(second_door));
+    assert_eq!(other.focused, Some(room.reference(second_door)));
     assert_eq!(other.prompt, "prompt.swipe_card");
     assert_eq!(
         other.selected_availability,
@@ -512,7 +513,7 @@ fn proximity_ignores_what_a_wall_hides_breaks_ties_by_uuid_and_keeps_its_focus()
         probe_mode: InteractionProbeMode::Proximity,
         reach_m: 3.5,
         focus_stickiness_weight: 0.25,
-        proximity_sensor: sensor,
+        proximity_sensor: Some(sensor),
         ..Interactor::default()
     };
     let stand_at = |room: &mut Room, x: f64| {
@@ -569,7 +570,7 @@ fn proximity_ignores_what_a_wall_hides_breaks_ties_by_uuid_and_keeps_its_focus()
     assert_eq!(stand_at(&mut room, -0.85), Some(higher));
 
     // Without a sensor it looks through everything there is.
-    room.interactor().proximity_sensor = EntityRef::default();
+    room.interactor().proximity_sensor = None;
     room.step_quietly();
     assert_eq!(room.focused(), Some(higher));
 }
@@ -596,7 +597,7 @@ fn an_npc_starts_with_a_request_what_a_player_starts_with_a_press() {
     room.session.paused_by_tools = false;
     let used = room.step();
     assert_eq!(used.len(), 1);
-    assert!(!used[0].player.is_set());
+    assert!(used[0].player.is_none());
     assert_eq!(used[0].interactor, room.reference(npc));
     assert_eq!(used[0].target, room.reference(door));
     assert_eq!(used[0].action, id("open"));

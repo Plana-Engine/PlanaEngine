@@ -108,7 +108,7 @@ impl PrefabTemplate {
                 return error.context("prefab");
             }
             let message = format!(
-                "prefab '{}' not found (engine:// is the root content/ folder, game:// the game's content/ folder)",
+                "prefab '{}' not found (engine:// is the engine's content/ folder, game:// the game's content/ folder)",
                 path.as_str()
             );
             Error::new(ErrorCode::NotFound, message)

@@ -2,7 +2,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use plana_world::entity::{EntityId, EntityRef};
+use plana_world::entity::EntityId;
 use plana_world::world::Entities;
 use rapier3d_f64::prelude::{
     ColliderSet, CollisionEvent, ContactPair, EventHandler, Real, RigidBodySet, SoftBodySet,
@@ -34,17 +34,10 @@ impl ContactCollector {
                 .then(harder_first)
                 .then_with(|| place(contact).cmp(&place(other)))
         });
-        let reference = |entity: EntityId| {
-            if entities.is_alive(entity) {
-                entities.make_ref(entity)
-            } else {
-                EntityRef::default()
-            }
-        };
         (found.into_iter())
             .map(|(a, b, contact)| CollisionMessage {
-                entity_a: reference(a),
-                entity_b: reference(b),
+                entity_a: entities.make_ref(a),
+                entity_b: entities.make_ref(b),
                 ..contact
             })
             .collect()

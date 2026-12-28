@@ -8,6 +8,7 @@ mod prefab;
 mod prefab_reload;
 mod prefab_scene;
 mod prefab_variant;
+mod queries;
 mod runtime_components;
 mod scene;
 mod scene_edits;
@@ -105,7 +106,7 @@ impl Content {
 
 fn child_of(world: &World, parent: EntityId) -> ChildOf {
     ChildOf {
-        parent: world.entities().make_ref(parent),
+        parent: Some(world.entities().make_ref(parent)),
     }
 }
 fn attach(world: &mut World, child: EntityId, parent: EntityId) {

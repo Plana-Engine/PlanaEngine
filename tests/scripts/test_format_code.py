@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "check"))
 import format_code  # noqa: E402
 
 UNFORMATTED = {
-    "content/scenes/flat.scene.json": '{"b":1,"a":[1,2]}',
+    "engine/content/scenes/flat.scene.json": '{"b":1,"a":[1,2]}',
     "docs/two_sentences.md": "One sentence. Another one.\n",
     "scripts/spaced.py": "value   =  1\n",
 }
@@ -55,12 +55,12 @@ class FormatCodeTest(unittest.TestCase):
         run.assert_called_once_with(["cargo", "fmt", "--all", "--check"], cwd=self.root, check=False)
 
     def test_slang(self):
-        (self.root / "engine").mkdir()
+        (self.root / "engine").mkdir(exist_ok=True)
         (self.root / "engine/Mesh.slang").write_text("int Idx;\n", encoding="utf-8")
         self.assertFalse(self.format("engine/Mesh.slang", check=True))
 
     def test_json_data(self):
-        self.assert_check_fails_until_formatted("content/scenes/flat.scene.json")
+        self.assert_check_fails_until_formatted("engine/content/scenes/flat.scene.json")
 
     def test_markdown(self):
         self.assert_check_fails_until_formatted("docs/two_sentences.md")

@@ -17,7 +17,7 @@ pub fn cook_changed_content(options: &PlayOptions, game: Option<&GameFolder>) ->
     let checkout = root.filter(|root| root.join("Cargo.toml").is_file());
     let mut contents = Vec::new();
     if let (Some(checkout), None) = (&checkout, &options.content_root) {
-        contents.push(checkout.join("content"));
+        contents.push(checkout.join("engine/content"));
     }
     if let (Some(game), None) = (game, &options.game_content_root)
         && (checkout.is_some() || game.is_outside)

@@ -55,7 +55,7 @@ fn check_strings(
         }));
     }
     for path in files::list(content, &[".ui.json"]) {
-        if content == "content" && path.starts_with("content/editor/") {
+        if content == "engine/content" && path.starts_with("engine/content/editor/") {
             continue;
         }
         let screen = files::read_json(&path);
@@ -92,10 +92,10 @@ fn an_editor_key_has_three_parts() {
 
 #[test]
 fn every_shown_key_has_a_string_in_the_default_language() {
-    let engine_tables = read_tables("content", "engine_");
+    let engine_tables = read_tables("engine/content", "engine_");
     let engine_keys = &engine_tables[ENGINE_CONTENT_LANGUAGE];
     let mut problems = check_strings(
-        "content",
+        "engine/content",
         &engine_tables,
         ENGINE_CONTENT_LANGUAGE,
         engine_keys,
@@ -114,9 +114,14 @@ fn every_shown_key_has_a_string_in_the_default_language() {
 
 #[test]
 fn the_editor_has_every_string_in_every_language() {
-    let tables = read_tables("content/editor", "");
+    let tables = read_tables("engine/content/editor", "");
     let all: Keys = tables.values().flatten().cloned().collect();
-    let mut problems = check_strings("content/editor", &tables, ENGINE_CONTENT_LANGUAGE, &all);
+    let mut problems = check_strings(
+        "engine/content/editor",
+        &tables,
+        ENGINE_CONTENT_LANGUAGE,
+        &all,
+    );
     for (language, keys) in &tables {
         let missing = all.difference(keys);
         problems.extend(missing.map(|key| format!("editor: '{key}' has no string in {language}")));

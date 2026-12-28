@@ -195,19 +195,18 @@ impl World {
             .iter()
             .filter_map(|&entity| self.entities.uuid(entity))
             .collect();
-        let Some(links) = self.pool::<ChildOf>() else {
-            return found;
-        };
+        let links = self.query::<(EntityId, &ChildOf)>();
         loop {
-            let visited = &self.entities.visited;
-            visited.set(visited.get() + links.values().len() as u64);
-            let mut level: Vec<_> = std::iter::zip(links.members().dense(), links.values())
-                .filter(|(_, child_of)| included.contains(&child_of.parent.id))
-                .filter_map(|(&entity, _)| Some((entity, self.entities.uuid(entity)?)))
+            let level: Vec<_> = links
+                .iter()
+                .filter(|(_, child_of)| {
+                    child_of
+                        .parent
+                        .is_some_and(|parent| included.contains(&parent.id))
+                })
+                .filter_map(|(entity, _)| Some((entity, self.entities.uuid(entity)?)))
                 .filter(|(_, uuid)| !included.contains(uuid))
                 .collect();
-            // By index, so that the order does not depend on the order the links were made in.
-            level.sort_unstable();
             if level.is_empty() {
                 return found;
             }
@@ -311,7 +310,7 @@ impl World {
 
     fn add_follower(&mut self, input: usize, runtime: usize) {
         self.followers[input].push(runtime);
-        for entity in self.pools.at(input).members().dense().to_vec() {
+        for entity in self.pools.at(input).members().iter().collect::<Vec<_>>() {
             self.pools.at_mut(runtime).add_default_if_missing(entity);
         }
     }
@@ -368,12 +367,7 @@ impl World {
                 "entity '{}' ({uuid}) has no {component}",
                 self.name_of(entity)
             ),
-            None if entity.is_valid() => {
-                format!("{component} was asked of an entity that is gone ({entity:?})")
-            }
-            None => {
-                format!("{component} was asked of no entity: the search it came from found nothing")
-            }
+            None => format!("{component} was asked of an entity that is gone ({entity:?})"),
         }
     }
     pub fn get_mut<T: Component<Key = Open>>(&mut self, entity: EntityId) -> Option<T::Write<'_>> {
@@ -563,7 +557,7 @@ impl World {
     /// Every component with its patch applied to the entity's values, or to the defaults.
     fn patched(
         &self,
-        entity: EntityId,
+        entity: Option<EntityId>,
         components: &Json,
         filter: FieldFilter,
         find: fn(&Self, &str) -> Result<usize>,
@@ -598,13 +592,8 @@ impl World {
         if !components.is_object() {
             plana_core::bail!("'Components' must be a JSON object");
         }
-        self.patched(
-            entity.unwrap_or_default(),
-            components,
-            filter,
-            Self::authored_pool,
-        )
-        .map(|_| ())
+        self.patched(entity, components, filter, Self::authored_pool)
+            .map(|_| ())
     }
 
     /// Changes all of the components, or none when one patch is refused.
@@ -618,7 +607,7 @@ impl World {
         if !components.is_object() {
             plana_core::bail!("'Components' must be a JSON object");
         }
-        let patched = self.patched(entity, components, filter, Self::authored_pool)?;
+        let patched = self.patched(Some(entity), components, filter, Self::authored_pool)?;
         let changed: Vec<_> = patched.iter().map(|&(place, _)| place).collect();
         for (place, value) in patched {
             self.pools.at_mut(place).store(entity, value);
@@ -635,7 +624,7 @@ impl World {
             plana_core::bail!("engine state must be a JSON object");
         }
         for (place, value) in self.patched(
-            entity,
+            Some(entity),
             components,
             FieldFilter::All,
             Self::engine_state_pool,
