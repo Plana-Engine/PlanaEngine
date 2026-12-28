@@ -244,3 +244,24 @@ fn a_room_adds_a_tail_that_lasts_as_long_as_its_decay_and_nothing_when_it_is_dry
     assert!(long > 1.0e-4);
     assert!(tail_energy(0.2, 1.0, 0.4, 0.6) < long * 1.0e-3);
 }
+
+#[test]
+fn a_sound_whose_gain_is_no_number_does_not_spoil_the_later_ones() {
+    let mut engine = AudioEngine::new(None);
+    let broken = open(&mut engine, &vec![[0.5; 2]; TICK_FRAMES as usize]);
+    engine.set_stream_through_effects(broken);
+    engine.set_stream_mix(broken, SpatialMix::of_gain(f32::NAN));
+    engine.play(broken, 0);
+    mix_ticks(&mut engine, 1);
+    engine.close_stream(broken);
+    // Longer than any delay of the reverb.
+    mix_ticks(&mut engine, 60);
+
+    let music = open(&mut engine, &vec![[0.5; 2]; TICK_FRAMES as usize * 2]);
+    engine.play(music, 0);
+    let heard = mix_ticks(&mut engine, 2);
+    assert!(
+        heard.as_flattened().iter().all(|sample| sample.is_finite()),
+        "the mix is still no number a second after the broken sound"
+    );
+}

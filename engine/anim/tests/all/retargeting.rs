@@ -6,7 +6,7 @@ use plana_anim::retarget::RetargetRig;
 use plana_asset::animation::AnimationClip;
 use plana_asset::format::{AnimationChannelRecord, Interpolation, TargetProperty};
 use plana_asset::humanoid::{Avatar, BoneId};
-use plana_asset::mmd_rig::{IkChain, IkLink, MmdRig};
+use plana_asset::mmd_rig::{AngleLimits, IkChain, IkLink, MmdRig};
 use plana_asset::skeleton::Skeleton;
 use plana_core::asset_path::{AnimationClipPath, AnimationGraphPath};
 use plana_core::math::{Mat4, Quat, Vec3, extract_rotation};
@@ -179,7 +179,10 @@ fn mmd_leg() -> MadeCharacter {
             links: vec![
                 IkLink {
                     joint: 3,
-                    limits: Some((Vec3::new(0.0087, 0.0, 0.0), Vec3::new(PI, 0.0, 0.0))),
+                    limits: Some(AngleLimits::between(
+                        Vec3::new(0.0087, 0.0, 0.0),
+                        Vec3::new(PI, 0.0, 0.0),
+                    )),
                 },
                 IkLink {
                     joint: MMD_THIGH,

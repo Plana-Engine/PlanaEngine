@@ -1,10 +1,12 @@
 use plana_core::error::Result;
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
 use plana_runtime::config::InputRecording;
 use plana_world::input::actions::ResolvedInputActions;
 use plana_world::time::{FixedTime, FrameTime};
+use plana_world::tuning_file::find_unsaved_tuning_fields;
 
 use crate::arena::{ARENA, CAVE, CRATE, Play, TICK_SEC, file, uuid, write};
 
@@ -399,4 +401,24 @@ fn a_replay_starts_without_a_screen_that_is_gone() {
     assert!(warnings(&mut play, &recording).contains("gone.ui.json"));
     play.watch();
     assert_eq!(play.matches_recording(), Some(true));
+}
+
+#[test]
+fn a_tuning_saved_after_a_replay_has_the_values_that_people_set() {
+    let mut play = Play::new();
+    play.walk(0, 30);
+    let recording = play.build_replay().unwrap();
+    play.set_speed(33.0);
+    play.start_replay(&recording, None).unwrap();
+    play.watch();
+    // Setup: the end of the recording shows with the tuning of its time.
+    assert_eq!(play.speed(), 3.0);
+
+    let slot = play.world.find_tuning("hero").unwrap();
+    let unsaved = find_unsaved_tuning_fields(&play.world, slot);
+    assert_eq!(unsaved["SpeedMps"].as_f64(), Some(33.0));
+    let path = play.save_tuning("hero").unwrap();
+    let saved = play.files().read_json(&path).unwrap();
+    assert_eq!(saved["Values"]["SpeedMps"].as_f64(), Some(33.0));
+    assert_eq!(play.speed(), 3.0);
 }
