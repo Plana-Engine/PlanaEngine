@@ -511,6 +511,19 @@ def group_clips_by_situation(graph: dict) -> None:
     matching["Clips"] = clips
 
 
+def list_mirrored_clips_once(graph: dict) -> None:
+    """A clip of motion matching brings its mirror along. A graph that lists no mirror is already like that."""
+    clips = graph.get("MotionMatching", {}).get("Clips", {})
+    if not any(path.endswith("Mirror") for path in clips):
+        return
+    for path in [path for path in clips if not path.endswith("Mirror")]:
+        mirror = clips.pop(f"{path}Mirror", None)
+        if mirror is None:
+            clips[path]["Mirrored"] = False
+        elif mirror != clips[path]:
+            raise ValueError(f"{path} and its mirror differ: make them alike in the file first")
+
+
 def is_content_file(path: Path) -> bool:
     """A file whose keys are field names; not a string table, and no file of another program."""
     return (
@@ -534,6 +547,7 @@ def migrate(path: Path, backup_directory: Path) -> bool:
         migrate_cook_sidecar(scene)
     elif path.name.endswith(".animgraph.json"):
         group_clips_by_situation(scene)
+        list_mirrored_clips_once(scene)
     contents = contents_of(path)
     scene = name_meshes(name_files_with_extension(scene, contents), contents)
     if json.dumps(scene, sort_keys=True) == before:

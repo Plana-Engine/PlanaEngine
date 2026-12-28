@@ -83,14 +83,14 @@ class ClipEffectTest(unittest.TestCase):
         "GraphPatch": {"MotionMatching": {"PastTrajectoryWeight": 0.25}},
     }
 
-    def test_each_clip_is_left_out_once_with_its_mirror(self):
+    def test_each_clip_is_left_out_once(self):
         variants = motion_clip_effect.variants_of(self.VARIANT, ["SYN_A", "SYN_B"])
         clips = {name: variant["GraphPatch"]["MotionMatching"]["Clips"] for name, variant in variants.items()}
         old = clips[motion_clip_effect.NO_CLIP]
         self.assertGreater(len(old), 0)
-        added = {f"{motion_clip_effect.CLIP_URL}SYN_B": {}, f"{motion_clip_effect.CLIP_URL}SYN_BMirror": {}}
+        added = {f"{motion_clip_effect.CLIP_URL}SYN_B": {}}
         self.assertEqual(clips["SYN_A"], old | added)
-        self.assertEqual(len(clips[motion_clip_effect.EVERY_CLIP]), len(old) + 4)
+        self.assertEqual(len(clips[motion_clip_effect.EVERY_CLIP]), len(old) + 2)
         self.assertEqual(variants["SYN_A"]["GraphPatch"]["MotionMatching"]["PastTrajectoryWeight"], 0.25)
         self.assertNotIn("Clips", self.VARIANT["GraphPatch"]["MotionMatching"])
 

@@ -79,6 +79,19 @@ class MigrateScenesTest(unittest.TestCase):
         }
         self.assertEqual(migrated, {"Clips": clips})
 
+    def test_a_mirrored_clip_of_motion_matching_is_listed_once(self):
+        def migrated(clips):
+            graph = {"MotionMatching": {"Clips": clips}}
+            migrate_scenes.list_mirrored_clips_once(graph)
+            return graph["MotionMatching"]["Clips"]
+
+        turn = {"Situations": ["Turn"], "Cost": 2}
+        once = {"a/anim_turn": turn, "a/anim_idle": {"Mirrored": False}}
+        self.assertEqual(migrated({"a/anim_turn": turn, "a/anim_turnMirror": dict(turn), "a/anim_idle": {}}), once)
+        self.assertEqual(migrated({"a/anim_turn": turn}), {"a/anim_turn": turn})
+        with self.assertRaisesRegex(ValueError, "a/anim_turn and its mirror differ"):
+            migrated({"a/anim_turn": turn, "a/anim_turnMirror": {}})
+
     def test_a_cylinder_collider_becomes_a_capsule_a_hull_or_a_box(self):
         mesh = {"MeshAssetPath": "game://models/barrel.glb/mesh_0"}
         cylinder = {"Shape": "Cylinder", "RadiusM": 0.3, "CylinderHalfHeightM": 0.4, "Surface": "Wood"}

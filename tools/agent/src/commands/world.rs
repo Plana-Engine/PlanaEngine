@@ -55,8 +55,17 @@ pub fn commands(world: &World) -> Vec<EditorCommand> {
         EditorCommand::query(
             "entity_inspect",
             "One entity's engine internals: physics (body, character, ragdoll) and anim (graph, blend space, IK, \
-             retarget, morphs; motion matching: the situation, what decided it, the closest clips and their costs). Its component values are world_query {Uuid}",
+             retarget, morphs; motion matching: the situation, what decided it, the closest clips and their costs). \
+             All its motion matching clips are motion_inspect, its component values world_query {Uuid}",
             inspect_entity,
+        ),
+        EditorCommand::query(
+            "motion_inspect",
+            "The motion matching clips of a character and how each moves it, to choose the Situations of a clip in the \
+             graph file: length, turn from start to end (+ is left), speed and way at the start and the end (WayDeg \
+             from where it faces: 0 ahead, + left, 180 back, null standing). Mirrors, which play in the same \
+             situations and turn the other way, are not listed. Why a clip plays right now is entity_inspect",
+            inspect_motion,
         ),
         EditorCommand::control(
             "world_send_request",
@@ -278,6 +287,22 @@ fn inspect_entity(commands: &EditorCommands, params: Target) -> Result<Json> {
         answer.set(part.as_str(), inner.clone());
     }
     Ok(answer)
+}
+
+#[derive(Clone, Debug, Reflect)]
+struct InspectMotion {
+    /// Character's uuid or unique name
+    #[field(required)]
+    uuid: String,
+    /// Only the clips for it: Stand, Start, Go, Turn, TurnBack or Stop. Empty: all
+    situation: String,
+}
+
+fn inspect_motion(commands: &EditorCommands, params: InspectMotion) -> Result<Json> {
+    let runtime = commands.runtime();
+    let entity = find_target(&runtime.world, &params.uuid)?;
+    let clips = runtime.inspect_motion_clips(entity, &params.situation)?;
+    Ok(json_object! { "Count": clips.elements().len(), "Clips": clips })
 }
 
 fn find_type(

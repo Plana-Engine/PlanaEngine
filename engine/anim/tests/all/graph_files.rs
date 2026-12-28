@@ -1,5 +1,5 @@
 use plana_anim::graph::{AnimationGraph, Foot, blend_space_weights};
-use plana_anim::motion::Situation;
+use plana_anim::motion::{MotionClip, Situation};
 use plana_core::asset_path::AnimationClipPath;
 use plana_core::error::{ErrorCode, Result};
 use plana_core::json::Json;
@@ -100,7 +100,7 @@ fn a_blend_space_weighs_a_sample_alone_at_its_velocity_and_adds_up_to_one_elsewh
 }
 
 const MOTION_MATCHING: &str = r#"{"MotionMatching": {
-    "Clips": {"a/anim_X": {}, "a/anim_Y": {"AimSituations": ["Turn", "Stop"], "Cost": 12}}, "SearchIntervalSec": 0.2, "TrajectoryDirectionWeight": 2.0,
+    "Clips": {"a/anim_X": {"Mirrored": false}, "a/anim_Y": {"AimSituations": ["Turn", "Stop"], "Cost": 12}}, "SearchIntervalSec": 0.2, "TrajectoryDirectionWeight": 2.0,
     "RootFollowHalfLifeSec": 0.3, "RootPullRatio": 0.25, "MaxRootYawOffsetDeg": 150, "GaitMismatchCost": 5,
     "RunSpeedMps": 2.0, "PredictFromIntent": true, "ActivityMismatchCost": 3.0, "TorsoLeadRatio": 0.4,
     "GaitFromSpeed": true, "GaitFlightAlsoRuns": true, "MinRemainingSec": 0.3,
@@ -116,9 +116,15 @@ fn with(root: &str, fields: &str) -> Result<AnimationGraph> {
 fn a_graph_reads_its_motion_matching() {
     let matching = parse(MOTION_MATCHING).unwrap().motion_matching;
     assert!(matching.is_enabled());
-    let [first, second] = &matching.clips[..] else {
+    let [first, second, mirror] = &matching.clips[..] else {
         panic!("{:?}", matching.clips);
     };
+    let mirrored = MotionClip {
+        path: "a/anim_YMirror".to_owned(),
+        is_mirror: true,
+        ..second.clone()
+    };
+    assert_eq!(*mirror, mirrored);
     assert_eq!([&first.path, &second.path], ["a/anim_X", "a/anim_Y"]);
     let every = Situation::ALL.iter().map(|(_, situation)| *situation);
     assert!(
@@ -197,6 +203,14 @@ fn every_situation_needs_a_clip_and_aiming_does_once_a_clip_is_for_it() {
     .unwrap_err()
     .to_string();
     assert!(error.contains("AimSituations"), "{error}");
+}
+
+#[test]
+fn a_mirror_beside_its_original_is_refused() {
+    refuses(
+        r#"{"MotionMatching": {"Clips": {"a/anim_X": {}, "a/anim_XMirror": {}}}}"#,
+        &["a/anim_XMirror", "migrate_scenes.py"],
+    );
 }
 
 #[test]

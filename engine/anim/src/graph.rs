@@ -509,10 +509,22 @@ fn read_upper_body_layer(reader: &Reader) -> Result<UpperBodyLayer> {
     })
 }
 
-/// `path: {"Situations": [..], "AimSituations": [..], "Cost": 0}`; one that names no situation plays in all of them.
+/// `path: {"Situations": [..], "AimSituations": [..], "Cost": 0, "Mirrored": true}`; one that names no situation plays
+/// in all of them. The clip of the same name with `Mirror` behind it plays wherever the named one does.
 fn read_motion_clips(clips: &Reader) -> Result<Vec<MotionClip>> {
+    const MIRROR: &str = "Mirror";
     let read_clip = |path: &String| {
-        let clip = clips.object(path, |clip| {
+        let original = path.strip_suffix(MIRROR);
+        if let Some(original) = original.filter(|original| clips.has(original)) {
+            return Err(clips.error(
+                path,
+                format!(
+                    "{original} brings its mirror along, so remove this entry; for graphs from before that, run \
+                     scripts/content/migrate_scenes.py"
+                ),
+            ));
+        }
+        let read = clips.object(path, |clip| {
             let (situations, aim_situations) =
                 (clip.get("Situations")?, clip.get("AimSituations")?);
             let default = if situations.is_none() && aim_situations.is_none() {
@@ -523,16 +535,24 @@ fn read_motion_clips(clips: &Reader) -> Result<Vec<MotionClip>> {
             } else {
                 Vec::new()
             };
-            Ok(MotionClip {
+            let named = MotionClip {
                 path: path.clone(),
+                is_mirror: false,
                 cost: not_negative(clip, "Cost", 0.0)?,
                 situations: situations.unwrap_or_else(|| default.clone()),
                 aim_situations: aim_situations.unwrap_or(default),
-            })
+            };
+            let mirror = clip.get_or("Mirrored", true)?.then(|| MotionClip {
+                path: format!("{path}{MIRROR}"),
+                is_mirror: true,
+                ..named.clone()
+            });
+            Ok([Some(named), mirror])
         })?;
-        Ok(clip.unwrap_or_default())
+        Ok(read.into_iter().flatten().flatten())
     };
-    let read: Vec<MotionClip> = clips.keys().map(read_clip).collect::<Result<_>>()?;
+    let read: Vec<_> = clips.keys().map(read_clip).collect::<Result<_>>()?;
+    let read: Vec<MotionClip> = read.into_iter().flatten().collect();
     for (key, aims) in [("Situations", false), ("AimSituations", true)] {
         let is_used = !aims || read.iter().any(|clip| !clip.aim_situations.is_empty());
         for (name, situation) in Situation::ALL {
