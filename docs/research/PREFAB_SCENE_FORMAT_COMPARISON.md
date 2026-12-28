@@ -11,7 +11,7 @@
 **대상**: Godot `master`(4.6 이후 `unique_id` 포함), Unity 6.6 매뉴얼(PrefabInstance YAML, Unused overrides), Bevy `main`의 `bevy_scene`(0.20.1 이후), O3DE 프리팹 아키텍처 문서, Stride 매뉴얼(Asset introspection)과 2016 블로그, OpenUSD 용어집.
 Unreal은 공식 문서를 이번에 열지 못해 표에서 뺐습니다(5장).
 
-**Plana 쪽 기준**: `main` da21f89의 `content/scenes/*.scene.json`(schema_version 2), `engine/world/src/SceneSerializer.cpp`, ROADMAP 프리팹 마일스톤.
+**Plana 쪽 기준**: `main` da21f89의 `content/scenes/*.scene.json`(schema_version 2), `engine/world/src/SceneSerializer.cpp`, ROADMAP의 프리팹 계획.
 
 **출처 표기**
 - **[소스]**: 해당 엔진 소스 코드를 직접 읽음

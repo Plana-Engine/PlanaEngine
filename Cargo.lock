@@ -3192,6 +3192,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "log",
+ "memchr",
  "meshopt-pure",
  "plana_core",
  "rayon",

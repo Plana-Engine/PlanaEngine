@@ -114,10 +114,7 @@ pub fn register_types(types: &mut GameTypes) {
 
 pub fn add_systems(systems: &mut GameSystems) {
     systems.add_interaction_rule(offer_next_sound);
-    systems
-        .add(SystemStage::Gameplay, use_headphone_switches)
-        .only_in(PlayState::Playing);
-    systems
-        .add(SystemStage::Gameplay, ring_bells)
-        .only_in(PlayState::Playing);
+    let mut playing = systems.during_state(PlayState::Playing);
+    playing.add(SystemStage::Gameplay, use_headphone_switches);
+    playing.add(SystemStage::Gameplay, ring_bells);
 }

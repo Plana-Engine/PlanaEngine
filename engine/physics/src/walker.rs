@@ -2,11 +2,11 @@
 
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_world::entity::EntityId;
-use rapier3d_f64::parry::bounding_volume::BoundingVolume;
 use rapier3d_f64::parry::query::PersistentQueryDispatcher;
+use rapier3d_f64::parry::{self, bounding_volume::BoundingVolume};
 use rapier3d_f64::prelude::{
-    Capsule, Collider, ColliderBuilder, ColliderHandle, Pose, QueryPipeline, Ray, Real,
-    RigidBodyBuilder, RigidBodyHandle, Vector,
+    Capsule, Collider, ColliderBuilder, ColliderHandle, Group, InteractionGroups, Pose,
+    QueryFilterFlags, QueryPipeline, Ray, Real, RigidBodyBuilder, RigidBodyHandle, Vector,
 };
 
 use crate::bodies::{Simulation, groups_of};
@@ -30,11 +30,22 @@ pub(crate) struct Character {
     /// What it asked for last, whether or not something stopped it.
     pub velocity_mps: Vec3,
     pub is_crouching: bool,
-    /// Whether it is there to bump into; a ragdoll or another system may move the entity instead.
-    pub is_present: bool,
+    pub presence: Presence,
     /// How far others pushed it since its last move.
     pub pushed: Vector,
     stands_on: Option<RigidBodyHandle>,
+    collides_with: Group,
+}
+
+/// What the rest of the world finds of a character.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Presence {
+    /// There to bump into.
+    Walks,
+    /// Another system moves it. Only sensors find it.
+    Held,
+    /// Its ragdoll is there instead.
+    Fallen,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -123,7 +134,8 @@ impl Obstacles<'_> {
             .get(&entity)
             .filter(|other| other.collider == handle)
         {
-            return other.movement.collides_with_characters
+            return other.presence == Presence::Walks
+                && other.movement.collides_with_characters
                 && characters[&self.entity].movement.collides_with_characters;
         }
         let layer = LayerMask(collider.collision_groups().memberships.bits());
@@ -165,10 +177,11 @@ impl Simulation {
             entity,
             surface: SurfaceType::Character,
         };
+        let groups = groups_of(layers, Layers::CHARACTER, false);
         let collider = ColliderBuilder::new(rapier3d_f64::prelude::SharedShape::new(capsule))
             .position(Pose::from_translation(rise_of(&capsule)))
             .user_data(tag.to_bits())
-            .collision_groups(groups_of(layers, Layers::CHARACTER, false));
+            .collision_groups(groups);
         let (body, collider) = self.rapier.insert(body, collider);
         let character = Character {
             body,
@@ -178,9 +191,10 @@ impl Simulation {
             rotation,
             velocity_mps,
             is_crouching,
-            is_present: true,
+            presence: Presence::Walks,
             pushed: Vector::ZERO,
             stands_on: None,
+            collides_with: groups.filter,
         };
         self.characters.insert(entity, character);
         self.show_to_queries(collider);
@@ -220,10 +234,23 @@ impl Simulation {
             shown.set_shape(rapier3d_f64::prelude::SharedShape::new(capsule));
             shown.set_position_wrt_parent(Pose::from_translation(rise_of(&capsule)));
         }
-        if shown.is_enabled() != character.is_present {
-            shown.set_enabled(character.is_present);
+        let is_there = character.presence != Presence::Fallen;
+        if shown.is_enabled() != is_there {
+            shown.set_enabled(is_there);
         }
-        if character.is_present {
+        let collides_with = if character.presence == Presence::Walks {
+            character.collides_with
+        } else {
+            Group::NONE
+        };
+        if shown.collision_groups().filter != collides_with {
+            let groups = shown.collision_groups();
+            shown.set_collision_groups(InteractionGroups {
+                filter: collides_with,
+                ..groups
+            });
+        }
+        if is_there {
             self.show_to_queries(collider);
         }
     }
@@ -400,6 +427,52 @@ impl Simulation {
         })
     }
 
+    pub(crate) fn has_dynamic_bodies(&self) -> bool {
+        let mut bodies = self.rapier.bodies.iter();
+        bodies.any(|(_, body)| body.is_dynamic())
+    }
+
+    /// Dynamic bodies that the step moved into the character: both give way as their masses say, and lose the speed
+    /// at which they met.
+    pub(crate) fn meet_bodies(&mut self, entity: EntityId, layers: &Layers, delta_sec: f32) {
+        const PARTED_PER_TICK: Real = 0.2;
+        const FASTEST_PARTING_MPS: Real = 1.0;
+        let character = &self.characters[&entity];
+        let capsule = character.capsule();
+        let place = character.pose();
+        let own_mass = Real::from(character.movement.character_mass_kg);
+        let own_velocity = vector(character.velocity_mps);
+        let mut met = Vec::new();
+        self.obstacles(entity, layers).ask(|mut bodies| {
+            bodies.filter.flags |= QueryFilterFlags::ONLY_DYNAMIC;
+            let bounds = rapier3d_f64::prelude::Shape::compute_aabb(&capsule, &place);
+            for (_, collider) in bodies.intersect_aabb_conservative(bounds) {
+                let (there, shape) = (collider.position(), collider.shape());
+                let contact = parry::query::contact(&place, &capsule, there, shape, 0.0);
+                if let (Ok(Some(contact)), Some(body)) = (contact, collider.parent()) {
+                    met.push((body, contact.point2, -contact.normal1, -contact.dist));
+                }
+            }
+        });
+        let mut pushed = Vector::ZERO;
+        for (body, point, into, depth_m) in met {
+            let body = &mut self.rapier.bodies[body];
+            let shared_mass = body.mass() * own_mass / (body.mass() + own_mass);
+            let own_share = shared_mass / own_mass;
+            pushed += into * (depth_m * own_share);
+            let left_m = depth_m * (1.0 - own_share);
+            let parting_mps = left_m * PARTED_PER_TICK / Real::from(delta_sec);
+            let closing_mps = (body.velocity_at_point(point) - own_velocity).dot(into);
+            let lost_mps = closing_mps + parting_mps.min(FASTEST_PARTING_MPS);
+            if lost_mps > 0.0 {
+                body.apply_impulse_at_point(-into * (lost_mps * shared_mass), point, true);
+            }
+        }
+        if let Some(character) = self.characters.get_mut(&entity) {
+            character.pushed += pushed;
+        }
+    }
+
     /// Takes the character along with the ground it stands on, and to where others pushed it.
     pub(crate) fn carry_character(
         &mut self,
@@ -408,23 +481,27 @@ impl Simulation {
         travel: Vector,
         layers: &Layers,
     ) {
-        let character = &self.characters[&entity];
-        let displacement = travel + character.pushed;
-        if displacement == Vector::ZERO {
-            return;
-        }
         let ground = ground.and_then(|ground| self.rapier.colliders[ground.collider].parent());
-        let obstacles = Obstacles {
-            left_out: ground,
-            ..self.obstacles(entity, layers)
-        };
-        let moved = obstacles.ask(|bodies| {
-            let slider = character.slider(bodies);
-            slider.slide(character.pose().translation, displacement, None, |_| ())
-        });
+        let pushed = self.characters[&entity].pushed;
+        for (displacement, left_out) in [(travel, ground), (pushed, None)] {
+            if displacement == Vector::ZERO {
+                continue;
+            }
+            let character = &self.characters[&entity];
+            let obstacles = Obstacles {
+                left_out,
+                ..self.obstacles(entity, layers)
+            };
+            let moved = obstacles.ask(|bodies| {
+                let slider = character.slider(bodies);
+                slider.slide(character.pose().translation, displacement, None, |_| ())
+            });
+            if let Some(character) = self.characters.get_mut(&entity) {
+                character.position = position_of(character.feet() + moved);
+            }
+        }
         if let Some(character) = self.characters.get_mut(&entity) {
             character.pushed = Vector::ZERO;
-            character.position = position_of(character.feet() + moved);
         }
     }
 

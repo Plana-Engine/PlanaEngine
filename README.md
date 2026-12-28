@@ -45,5 +45,5 @@ cd PlanaEngine
 
 ## 문서
 - [아키텍처 설계서 (ARCHITECTURE.md)](docs/ARCHITECTURE.md)
-- [마일스톤 로드맵 (ROADMAP.md)](docs/ROADMAP.md)
+- [로드맵 (ROADMAP.md)](docs/ROADMAP.md)
 - [AI 에이전트 협업 가이드 (AGENTS.md)](AGENTS.md)
