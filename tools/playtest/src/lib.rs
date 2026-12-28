@@ -36,8 +36,15 @@ use tempfile::TempDir;
 
 use crate::logged_errors::LoggedErrors;
 
+/// The one that holds the program: a copied checkout plays its own games.
 fn repository() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    let program = std::env::current_exe().unwrap_or_default();
+    let mut folders = program.ancestors();
+    let own = folders.find(|folder| folder.join("engine/content").is_dir());
+    own.map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        Path::to_owned,
+    )
 }
 
 fn cook_file(content: &Path, scheme: &str, file: &str) -> Result<()> {

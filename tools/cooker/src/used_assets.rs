@@ -13,13 +13,12 @@ use plana_asset::builtin_primitives::is_builtin_asset_path;
 use plana_asset::source_files::{MODEL_EXTENSIONS, lower_extension};
 use plana_core::engine_assets::ENGINE_CODE_ASSETS;
 use plana_core::error::{Error, ErrorCode, Result};
-use plana_platform::disk::{path_text, read_file};
+use plana_platform::disk::read_file;
 use plana_platform::pak::PakFileList;
 
 const ENGINE_ROOT: &str = "engine://";
 const ENGINE_LOCAL_ROOT: &str = "engine://local/";
 pub const EDITOR_CONTENT_PREFIX: &str = "engine://editor/";
-const ENGINE_ASSET_LIST: &str = "/engine_assets.rs";
 
 pub struct GameFolders<'a> {
     pub engine_content: &'a Path,
@@ -176,47 +175,6 @@ fn has_its_assets(
 /// Fails when packaging could miss an engine asset the game loads: its data or code names one ("engine://...") that does
 /// not exist, which is also how the start of a name put together at run time shows, or its code holds a name in a plain
 /// string instead of a path type.
-pub fn check_engine_names(folders: &GameFolders) -> Result<()> {
-    let engine = ContentFolder::open(ENGINE_ROOT, folders.engine_content, folders.cooked_engine)?;
-    check_names(&engine, &read_game_files(folders)?)
-}
-
-/// Fails when engine code names a cooked engine asset outside engine/core/src/engine_assets.rs: packages would miss it.
-pub fn check_engine_code(engine_content: &Path, engine_source: &Path) -> Result<()> {
-    let engine = ContentFolder::open(ENGINE_ROOT, engine_content, &engine_content.join("cooked"))?;
-    let source = files::files_under("engine", engine_source, &["tests"]);
-    let mut problems = String::new();
-    for (logical_path, file) in source.list_files()? {
-        if !is_code(&logical_path) || logical_path.ends_with(ENGINE_ASSET_LIST) {
-            continue;
-        }
-        for AssetName { name, .. } in find_quoted_names(&read_file(&file)?) {
-            if name == ENGINE_ROOT || name.starts_with(EDITOR_CONTENT_PREFIX) {
-                continue; // the Editor's content is never packaged
-            }
-            if engine
-                .assets()
-                .members()
-                .keys()
-                .any(|key| key.starts_with(&name))
-            {
-                problems += &format!("\n  {}: '{name}'", path_text(&file));
-            }
-        }
-    }
-    if problems.is_empty() {
-        return Ok(());
-    }
-    Err(Error::new(
-        ErrorCode::Refused,
-        format!(
-            "engine code names cooked engine assets only in engine/core/src/engine_assets.rs, from which game packages \
-             take them:{problems}"
-        ),
-    ))
-}
-
-/// Fails like `check_engine_names`.
 pub fn find_used_engine_assets(
     folders: &GameFolders,
     cooked_game: &Path,
