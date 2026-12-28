@@ -112,10 +112,14 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         Pass.Count[View.CountElementIndex],
         1u, Slot);
 
+    uint2 Triangles = { Instance.FirstIndex, Instance.IndexCount };
+    if (View.SunShadowCascade != 0xFFFFFFFFu) {
+        Triangles = Instance.SunShadowTriangles[View.SunShadowCascade];
+    }
     GpuIndirectDrawCommand Command;
-    Command.IndexCount = Instance.IndexCount;
+    Command.IndexCount = Triangles.y;
     Command.InstanceCount = Instance.CopyCount;
-    Command.FirstIndex = Instance.FirstIndex;
+    Command.FirstIndex = Triangles.x;
     Command.VertexOffset = Instance.BaseVertex;
     Command.FirstInstance = InstanceIndex;
 

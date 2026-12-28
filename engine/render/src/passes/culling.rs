@@ -116,6 +116,10 @@ impl Culling {
             count_element_index: view.list.index(),
             indirect_base_offset: self.first_draw(view.list),
             filter_flags,
+            sun_shadow_cascade: match view.list {
+                DrawList::SunShadow { cascade, .. } => cascade,
+                _ => u32::MAX,
+            },
         }
     }
 

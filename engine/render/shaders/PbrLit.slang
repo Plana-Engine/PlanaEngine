@@ -431,10 +431,15 @@ float EvaluateSunVisibility(GpuSceneGlobals Globals, float2 FragmentCoordinate, 
     if (Globals.HasSunVisibility == 0u || (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u) {
         return EvaluateDirectionalShadow(Globals, CameraRelativePosition, GeomNormal, LightDirection);
     }
-    const float Traced = Lighting.SunVisibility
-                             .Load(int3(int2(FragmentCoordinate), 0))
-                             .r;
-    if (Globals.RaysMissCasters == 0u || Traced <= 0.0) {
+    // Rays see flat triangles. Where a round surface is grazed by the sun, those that turn away from it would be dark.
+    static const float GrazingCos = 0.02; // the rays take the normal from the depth, which is not exact
+    const float3 Across = normalize(cross(ddx(CameraRelativePosition), ddy(CameraRelativePosition)));
+    const float3 Facet = dot(Across, GeomNormal) < 0.0 ? -Across : Across;
+    const bool OnlyFacetTurnsAway =
+        dot(Facet, LightDirection) < GrazingCos && dot(GeomNormal, LightDirection) > GrazingCos;
+    const float Traced =
+        OnlyFacetTurnsAway ? 1.0 : Lighting.SunVisibility.Load(int3(int2(FragmentCoordinate), 0)).r;
+    if ((Globals.RaysMissCasters == 0u && !OnlyFacetTurnsAway) || Traced <= 0.0) {
         return Traced;
     }
     return min(Traced, EvaluateDirectionalShadow(Globals, CameraRelativePosition, GeomNormal, LightDirection));
@@ -763,9 +768,10 @@ GroundRole GroundRoleOf(GpuInstanceData Instance, GpuMaterialData Material) {
     return Role;
 }
 
-// What leans away from the viewer is not seen, and a normal that does so finds no light to mirror.
-float3 FaceViewer(float3 N, float3 V) {
-    static const float LeastCos = 0.08;
+// What leans away from the viewer is not seen, and a normal that does so finds no light to mirror. The surface itself
+// may be seen from as low as it is.
+float3 FaceViewer(float3 N, float3 GeomN, float3 V) {
+    const float LeastCos = clamp(dot(GeomN, V), 0.0, 0.02);
     return normalize(N + V * max(LeastCos - dot(N, V), 0.0));
 }
 
@@ -840,7 +846,7 @@ SurfaceDecals ApplyDecals(
                                              PixelM, Surface.SnowHold, Role);
         if (any(Weathered.MudSlope != 0.0)) {
             const float3 Pressed = Surface.N - float3(Weathered.MudSlope.x, 0.0, Weathered.MudSlope.y);
-            Surface.N = FaceViewer(normalize(Pressed), Surface.V);
+            Surface.N = FaceViewer(normalize(Pressed), Surface.Frame.GeomN, Surface.V);
         }
         Surface.Ao *= Weathered.MudAo;
         if (Weathered.Wetness > Decals.Blend.Wetness) {
@@ -860,7 +866,7 @@ SurfaceDecals ApplyDecals(
     if (Decals.Blend.Wetness > 0.0) {
         const WetSurface Wet = WetTheSurface(Surface.N, Decals.Blend.WaterNormal, Surface.Roughness,
                                              Surface.Metallic, Decals.Blend.Wetness);
-        Surface.N = FaceViewer(Wet.N, Surface.V);
+        Surface.N = FaceViewer(Wet.N, Surface.Frame.GeomN, Surface.V);
         Surface.Roughness = Wet.Roughness;
         Surface.BaseColor.rgb *= Wet.Darkening;
         Decals.WetDarkening *= pow(Wet.Darkening, Soaked);
@@ -873,7 +879,7 @@ SurfaceDecals ApplyDecals(
         Surface.Roughness = lerp(Surface.Roughness, Weathered.SnowRoughness, Snow);
         Surface.Metallic *= 1.0 - Snow;
         Surface.Ao = lerp(Surface.Ao, Weathered.SnowAo, Snow);
-        Surface.N = FaceViewer(normalize(lerp(Surface.N, Weathered.SnowNormal, Snow)), Surface.V);
+        Surface.N = FaceViewer(normalize(lerp(Surface.N, Weathered.SnowNormal, Snow)), Surface.Frame.GeomN, Surface.V);
         Decals.WaterCoverage *= 1.0 - Snow;
         Decals.WetDarkening = lerp(Decals.WetDarkening, 1.0, Snow);
         Decals.Blend.Color = lerp(Decals.Blend.Color, Weathered.SnowColor, Snow);

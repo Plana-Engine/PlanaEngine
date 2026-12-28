@@ -177,6 +177,7 @@ impl Frame<'_> {
             camera,
             previous_camera: view.previous.camera,
             picture_height: view.size.1,
+            sun_shadow_texels_m: cascades.texels_m,
             sight: Sight {
                 camera: Frustum::new(&view.view_projection),
                 to_sun: view.to_sun,

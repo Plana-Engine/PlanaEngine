@@ -327,6 +327,8 @@ struct GpuInstanceData {
     Vec4 TintColor = {1.0f, 1.0f, 1.0f, 1.0f};
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
+    // The triangles for each shadow map of the sun: the first index and how many there are.
+    Array<UVec2, 4> SunShadowTriangles = {};
     i32 BaseVertex = 0;
     u32 MaterialIndex = 0;
     Vec2 UvScale = {1.0f, 1.0f};
@@ -592,6 +594,7 @@ struct GpuCullView {
     u32 CountElementIndex = 0;
     u32 IndirectBaseOffset = 0;
     u32 FilterFlags = 0;
+    u32 SunShadowCascade = 0xFFFFFFFFu; // of the shadow map that is drawn
 };
 
 struct GpuOcclusionCullParams {

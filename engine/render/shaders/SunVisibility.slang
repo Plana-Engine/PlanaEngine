@@ -19,9 +19,6 @@ struct SunVisibilityBindings {
 static const float RayLengthM = 1.0e4;
 // The sun and the moon are both about 0.53 degrees wide.
 static const float SunHalfAngleTangent = 0.004625;
-// A flat triangle of a round surface can turn this far from a sun that still lights its smooth normals.
-static const float FacetTurnCosine = -0.15;
-
 float4 LoadTraced(float2 Uv) {
     const float2 Traced = Pass.Source.SampleLevel(Pass.NearestClamp, Uv, 0.0).rg;
     return float4(Traced.rrr, Traced.g);
@@ -60,7 +57,7 @@ float2 TraceMain(FullscreenOutput Input) : SV_Target0 {
         const float Angle = Noise.y * 2.0 * Pi;
         const float3 Direction = normalize(L + (Side * cos(Angle) + cross(L, Side) * sin(Angle)) * Radius);
         Optional<float> BlockerDistance = 0.0;
-        if (dot(N, L) > FacetTurnCosine) {
+        if (dot(N, L) > 0.0) {
             BlockerDistance = TraceBlocker(Globals, Origin, Direction, RayLengthM, SceneRayMask);
         }
         if (BlockerDistance.hasValue) {
