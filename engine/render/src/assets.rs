@@ -4,6 +4,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
+use plana_asset::cloth_folds::Fabric;
 use plana_asset::water_flow::RiverBanks;
 use plana_core::asset_path::{AssetPath, PathKind};
 use plana_core::error::Result;
@@ -11,12 +12,13 @@ use plana_core::string_id::StringId;
 use plana_rhi::{Gpu, wgpu};
 
 use crate::arena::Arena;
+use crate::cloth_folds::ClothFoldTable;
 use crate::geometry::{Geometry, Winding};
 use crate::gpu_types::GpuMeshCopy;
 use crate::instances::pack_mesh_copy;
 use crate::materials::MaterialTable;
 use crate::meshes::{DrawnMesh, MeshCache, MeshTargets};
-use crate::scene::{MaterialOverrides, MeshCopies};
+use crate::scene::{MaterialOverrides, MeshCopies, Poses, SkinnedBones};
 use crate::textures::{TextureTable, create_texture};
 use crate::uploads::{UploadBudget, Uploads, Urgency};
 
@@ -32,6 +34,7 @@ pub struct GpuAssets {
     pub geometry: Geometry,
     pub materials: MaterialTable,
     pub textures: TextureTable,
+    pub cloth_folds: ClothFoldTable,
     /// The places of the meshes that stand in many places.
     pub copies: Arena<GpuMeshCopy>,
     copies_in_use: Vec<(Arc<MeshCopies>, Range<u32>)>,
@@ -49,6 +52,7 @@ impl GpuAssets {
             geometry: Geometry::new(gpu)?,
             materials: MaterialTable::new(gpu),
             textures: TextureTable::new(gpu),
+            cloth_folds: ClothFoldTable::default(),
             copies: Arena::new(gpu, "mesh copies", wgpu::BufferUsages::empty(), 1024),
             copies_in_use: Vec::new(),
             banks_in_use: Vec::new(),
@@ -64,6 +68,7 @@ impl GpuAssets {
         self.budget.begin_frame();
         self.geometry.begin_frame();
         self.copies.begin_frame();
+        self.cloth_folds.begin_frame();
         for (_, range) in self
             .copies_in_use
             .extract_if(.., |(copies, _)| Arc::strong_count(copies) == 1)
@@ -157,6 +162,27 @@ impl GpuAssets {
         self.textures.find_or_load(&mut uploads, path)
     }
 
+    /// The folds of a garment for a pose: their texture and the fabric. None for a material without folds, and while
+    /// nothing of them is on the GPU.
+    pub fn cloth_folds(
+        &mut self,
+        gpu: &Gpu,
+        assets: &AssetManager,
+        material_index: u32,
+        (poses, bones): (&Poses, SkinnedBones),
+        urgency: Urgency,
+    ) -> Option<(u32, Fabric)> {
+        let path = self.materials.cloth_folds(material_index)?;
+        let mut uploads = Uploads {
+            gpu,
+            assets,
+            budget: &mut self.budget,
+            urgency,
+        };
+        self.cloth_folds
+            .mix(&mut uploads, &mut self.textures, path, poses, bones)
+    }
+
     /// Another one whenever another texture is in this place.
     pub fn texture_number(&self, index: u32) -> u64 {
         self.textures.number_at(index)
@@ -206,6 +232,7 @@ impl GpuAssets {
         self.use_mark += 1;
         self.materials.mark_all_unused();
         self.textures.mark_all_unused();
+        self.cloth_folds.mark_all_unused();
     }
 
     /// `still_named`: paths that stay, with everything under them. Returns how much was freed.
@@ -220,6 +247,7 @@ impl GpuAssets {
             geometry,
             materials,
             textures,
+            cloth_folds,
             meshes,
             ..
         } = self;
@@ -227,6 +255,7 @@ impl GpuAssets {
         meshes.free_unused(geometry, self.use_mark, is_kept, |path| {
             materials.keep(path);
         }) + materials.free_unused(is_kept, |path| textures.keep(path))
+            + cloth_folds.free_unused(textures, is_kept)
             + textures.free_unused(is_kept)
     }
 }

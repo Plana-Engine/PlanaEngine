@@ -5,15 +5,21 @@ use std::f32::consts::FRAC_PI_2;
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
+use plana_asset::cloth_folds::{
+    ClothFolds, ClothFoldsHeader, FOLD_ATLAS_TILES_PER_ROW, FOLD_TILE_TEXELS, FOLD_TILES_PER_ROW,
+    Fabric, FoldArmBones, FoldBones, FoldLegBones,
+};
+use plana_asset::fold_poses::{BodySide, FoldExample, FoldParts, FoldPose, fold_examples};
 use plana_asset::format::{
-    LodSlice, MaterialRecord, MeshHeader, MorphDelta, SkinnedVertex, StaticVertex, SubmeshRecord,
-    vertex_flag,
+    LodSlice, MaterialRecord, MeshHeader, MorphDelta, PartRole, ShadingModel, SkinnedVertex,
+    StaticVertex, SubmeshRecord, vertex_flag,
 };
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
 use plana_core::math::{Mat3, Mat4, Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
+use plana_core::uuid::Uuid;
 use plana_render::scene::{
     BonePaletteList, MorphWeight, ObjectShape, Placement, Poses, RenderScene, SceneObject,
     SkinnedBones,
@@ -30,6 +36,7 @@ const COLUMN_HEIGHT_M: f32 = 2.0;
 const COLUMN_VERTICES: u32 = RING_COUNT * 2 * 4;
 const COLUMN: &str = "engine://test/column";
 const MIRROR: &str = "engine://test/column_mirror";
+const KNEE_FOLDS: &str = "engine://test/knee_folds";
 const CENTER: WorldPosition = WorldPosition::new(0.0, 0.0, 0.0);
 const BEHIND_CAMERA: WorldPosition = WorldPosition::new(0.0, 0.0, 5.0);
 /// A pixel on an edge may fall on either side of it, so a few may differ.
@@ -609,4 +616,98 @@ fn a_character_is_deformed_by_the_vertices_of_the_level_of_detail_it_is_drawn_in
     let deformed = stage.renderer.frame_counts().deformed_vertices;
     assert_eq!(deformed, RING_COUNT * 2);
     assert_alike(&picture, &stage.draw(&expected, 4));
+}
+
+/// Folds of the same slope everywhere, for a left knee that is bent by 90 degrees.
+fn knee_folds() -> ClothFolds {
+    let examples = fold_examples(FoldParts {
+        arms_and_waist: false,
+        legs: true,
+    });
+    let bent = |example: &FoldExample| {
+        example.pose == FoldPose::Knee(90) && example.side == Some(BodySide::Left)
+    };
+    let entry = (examples.iter().position(bent).unwrap() as u32) << 24;
+    let tile_count = FOLD_TILES_PER_ROW * FOLD_TILES_PER_ROW;
+    // One color for the whole block of BC7: mode 5 with twice the same end.
+    let [red, green, blue, alpha] = [200_u128, 128, 128, 255];
+    let mut block = 1_u128 << 5;
+    for (index, seven_bits) in [red, red, green, green, blue, blue].iter().enumerate() {
+        block |= (seven_bits >> 1) << (8 + 7 * index);
+    }
+    block |= alpha << 50 | alpha << 58;
+    let blocks = FOLD_ATLAS_TILES_PER_ROW * (FOLD_TILE_TEXELS / 4).pow(2);
+    let leg = FoldLegBones {
+        upper: 0,
+        lower: 1,
+        foot: 1,
+    };
+    ClothFolds {
+        logical_path: KNEE_FOLDS.to_owned(),
+        content_hash: Uuid::default(),
+        header: ClothFoldsHeader {
+            fabric: Fabric::Cotton,
+            covers_arms_and_waist: 0,
+            covers_legs: 1,
+            layer_count: 1,
+            tile_count: FOLD_ATLAS_TILES_PER_ROW,
+            bones: FoldBones {
+                hips: 0,
+                chest: 0,
+                arms: [FoldArmBones {
+                    upper: 0,
+                    lower: 0,
+                    upper_direction: [1.0, 0.0, 0.0],
+                    lower_direction: [1.0, 0.0, 0.0],
+                }; 2],
+                legs: [leg; 2],
+            },
+        },
+        examples,
+        entry_starts: (0..=tile_count).collect(),
+        entries: vec![entry; tile_count as usize],
+        atlas: (0..blocks).flat_map(|_| block.to_le_bytes()).collect(),
+    }
+}
+
+#[test]
+fn folds_of_cloth_show_in_the_pose_that_makes_them() {
+    let Some(mut stage) = Stage::open() else {
+        return;
+    };
+    let _folds = stage.assets.add_made(KNEE_FOLDS, knee_folds());
+    let record = MaterialRecord {
+        shading_model: ShadingModel::Toon,
+        part_role: PartRole::Cloth,
+        ..Default::default()
+    };
+    let mut draw = |cloth_folds: Option<&str>, bend: f32| {
+        let material = Material {
+            record,
+            cloth_folds: cloth_folds.map(str::to_owned),
+            ..Material::default()
+        };
+        let material_path = format!("engine://test/cloth_{}", stage.meshes.len());
+        let _material = stage.assets.add_made(&material_path, material);
+        let mut mesh = column();
+        mesh.material_paths = vec![material_path];
+        let path = stage.add_mesh(mesh);
+        let turn = Quat::from_rotation_x(-bend);
+        let middle = Vec3::Y * (COLUMN_HEIGHT_M * 0.5);
+        let mut scene = empty_scene();
+        add_deformed(
+            &mut scene,
+            CENTER,
+            &Pose {
+                upper_bone: Mat4::from_translation(middle)
+                    * Mat4::from_quat(turn)
+                    * Mat4::from_translation(-middle),
+                ..STRAIGHT
+            },
+        );
+        scene.objects[0].shape = ObjectShape::Cooked(StringId::new(&path));
+        stage.draw(&scene, 4)
+    };
+    assert_alike(&draw(Some(KNEE_FOLDS), 0.0), &draw(None, 0.0));
+    assert_different(&draw(Some(KNEE_FOLDS), FRAC_PI_2), &draw(None, FRAC_PI_2));
 }

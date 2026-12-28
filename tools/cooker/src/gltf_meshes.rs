@@ -506,6 +506,12 @@ impl GltfCookJob<'_> {
                 continue;
             };
             let cooked = cook_mesh_data(&mesh, Uuid::from_name(&key))?;
+            if !self.garments.is_empty() {
+                let mesh = plana_asset::mesh::Mesh::read(&key, &cooked.bytes)?;
+                for (material, garment) in &mut self.garments {
+                    garment.append(&mesh, material);
+                }
+            }
             self.save(&key, AssetKind::Mesh, &cooked)?;
             self.summary.meshes += 1;
         }

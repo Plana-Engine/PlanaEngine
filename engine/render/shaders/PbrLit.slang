@@ -26,6 +26,7 @@ VisualizationMode ActiveVisualizationMode(GpuSceneGlobals Globals) {
 #include "WeatherSurface.slang"
 #include "ReflectionProbes.slang"
 #include "ProbeGi.slang"
+#include "ClothFolds.slang"
 #include "ToonShading.slang"
 
 struct PbrVertexInput {
@@ -878,6 +879,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
     }
 
     uint ShadingModel = ResolveShadingModel(Instance, Material);
+    const ClothFolds Folds = SampleClothFolds(Instance, Input.Uv0, Input.WorldTangent.w, T, B, N);
 
     float3 L = normalize(Globals.DirectionToSunAndIntensity.xyz);
     float SunIntensity = Globals.DirectionToSunAndIntensity.w;
@@ -903,7 +905,11 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
             Surface.ShadeTextureColor = BaseColor.rgb;
         }
         Surface.Emissive = Emissive;
-        Surface.N = N;
+        Surface.FoldSlope = Folds.N - N;
+        Surface.FoldDepth = Folds.Depth;
+        // The other parts of the look keep the plain cloth, as a rim along every fold would look like glass. A stocking
+        // has nothing but its sheen to show folds.
+        Surface.N = (Instance.Fabric == FabricStocking) ? normalize(lerp(N, Folds.N, 0.6)) : N;
         Surface.GeomN = GeomN;
         Surface.T = T;
         Surface.B = B;
@@ -931,6 +937,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
                                                 BaseColor.rgb, Key.LightIndex, ToonLightMax(Globals));
         }
     } else {
+        N = Folds.N;
         float NdotV = Evaluated.Footprint.AverageNdotV(dot(N, V));
         float3 F0 = lerp(lerp(Evaluated.DielectricF0, BaseColor.rgb, Metallic), WaterSpecular, WaterCoverage);
         float F90 = lerp(lerp(Material.DielectricSpecular.a, 1.0, Metallic), 1.0, WaterCoverage);
