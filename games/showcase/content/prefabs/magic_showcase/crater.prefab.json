@@ -47,7 +47,7 @@
           "ShrinkSec": 1.0
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_46"
+          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_piece_46"
         },
         "Transform": {
           "Position": [3.746476203616512, 0.07998427749795121, -0.033262966844508975],
@@ -70,7 +70,7 @@
           "ShrinkSec": 1.0
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_46"
+          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_piece_46"
         },
         "Transform": {
           "Position": [-2.9903334550870957, -0.031815133879672955, -1.2052711522990236],
@@ -93,7 +93,7 @@
           "ShrinkSec": 1.0
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_46"
+          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_piece_46"
         },
         "Transform": {
           "Position": [-1.331081600976138, 0.09374888618424544, -3.068873614885309],
@@ -116,7 +116,7 @@
           "ShrinkSec": 1.0
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_46"
+          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_piece_46"
         },
         "Transform": {
           "Position": [1.8940034807290977, -0.036989132835674, -3.7268595717704684],
@@ -139,7 +139,7 @@
           "ShrinkSec": 1.0
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_46"
+          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_piece_46"
         },
         "Transform": {
           "Position": [3.9483986359316323, 0.06761481619085788, -1.5966848175813804],

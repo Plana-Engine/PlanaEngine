@@ -1,9 +1,11 @@
 use plana_anim::graph::{AnimationGraph, Foot, blend_space_weights};
+use plana_anim::motion::Situation;
 use plana_core::asset_path::AnimationClipPath;
 use plana_core::error::{ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::json_library::JsonDocument;
 use plana_core::math::Vec2;
+use plana_core::reflect::NamedEnum;
 use plana_core::string_id::StringId;
 
 use crate::assert_near;
@@ -49,7 +51,7 @@ fn a_bad_graph_is_refused_with_the_place_of_the_fault() {
         r#"{"UpperBodyLayers": {"wave": {"Clip": "engine://a/wave", "SpineFeather": 2}}}"#,
         &["SpineFeather"],
     );
-    refuses(r#"{"MotionMatching": {"TurnClips": 3}}"#, &["TurnClips"]);
+    refuses(r#"{"MotionMatching": {"Clips": 3}}"#, &["Clips"]);
     refuses(
         r#"{"TurnAround": {"DurationSec": "long"}}"#,
         &["DurationSec"],
@@ -98,11 +100,11 @@ fn a_blend_space_weighs_a_sample_alone_at_its_velocity_and_adds_up_to_one_elsewh
 }
 
 const MOTION_MATCHING: &str = r#"{"MotionMatching": {
-    "Clips": ["a/anim_X", "a/anim_Y"], "SearchIntervalSec": 0.2, "TrajectoryDirectionWeight": 2.0,
+    "Clips": {"a/anim_X": {}, "a/anim_Y": {"AimSituations": ["Turn", "Stop"], "Cost": 12}}, "SearchIntervalSec": 0.2, "TrajectoryDirectionWeight": 2.0,
     "RootFollowHalfLifeSec": 0.3, "RootPullRatio": 0.25, "MaxRootYawOffsetDeg": 150, "GaitMismatchCost": 5,
     "RunSpeedMps": 2.0, "PredictFromIntent": true, "ActivityMismatchCost": 3.0, "TorsoLeadRatio": 0.4,
     "GaitFromSpeed": true, "GaitFlightAlsoRuns": true, "MinRemainingSec": 0.3,
-    "TurnClips": ["a/anim_Y"], "TurnClipMinDeg": 120, "MaxTorsoLeadDeg": 30}}"#;
+    "MaxTorsoLeadDeg": 30}}"#;
 
 fn with(root: &str, fields: &str) -> Result<AnimationGraph> {
     let mut root = Json::parse(root.as_bytes()).unwrap();
@@ -118,7 +120,16 @@ fn a_graph_reads_its_motion_matching() {
         panic!("{:?}", matching.clips);
     };
     assert_eq!([&first.path, &second.path], ["a/anim_X", "a/anim_Y"]);
-    assert!(!first.turns && second.turns);
+    let every = Situation::ALL.iter().map(|(_, situation)| *situation);
+    assert!(
+        every
+            .clone()
+            .all(|one| first.plays_in(one, false) && first.plays_in(one, true))
+    );
+    assert!(second.plays_only_while_aiming() && !first.plays_only_while_aiming());
+    let aims: Vec<_> = every.filter(|one| second.plays_in(*one, true)).collect();
+    assert_eq!(aims, [Situation::Turn, Situation::Stop]);
+    assert_eq!([first.cost, second.cost], [0.0, 12.0]);
     assert_eq!(matching.search_interval_sec, 0.2);
     assert_eq!(matching.weights.trajectory_direction_weight, 2.0);
     assert_eq!(matching.root_follow_half_life_sec, 0.3);
@@ -133,7 +144,6 @@ fn a_graph_reads_its_motion_matching() {
         matching.predict_from_intent && matching.gait_from_speed && matching.gait_flight_also_runs
     );
     assert_eq!(matching.min_remaining_sec, 0.3);
-    assert_eq!(matching.turn_clip_min_deg, 120.0);
 
     let empty = parse("{}").unwrap().motion_matching;
     assert!(!empty.is_enabled());
@@ -143,12 +153,8 @@ fn a_graph_reads_its_motion_matching() {
         let fields = format!(r#"{{"MotionMatching": {fields}}}"#);
         with(MOTION_MATCHING, &fields).map(|graph| graph.motion_matching)
     };
-    let arriving = patched(
-        r#"{"ClipCosts": {"a/anim_Y": 12}, "ClipMovesCapsule": true, "MissGoalCost": 60, "SteerDegPerSec": 45}"#,
-    )
-    .unwrap();
-    assert_eq!(arriving.clips[0].cost, 0.0);
-    assert_eq!(arriving.clips[1].cost, 12.0);
+    let arriving =
+        patched(r#"{"ClipMovesCapsule": true, "MissGoalCost": 60, "SteerDegPerSec": 45}"#).unwrap();
     assert!(arriving.clip_moves_capsule);
     assert_eq!(arriving.arrival.miss_goal_cost, 60.0);
     assert_eq!(arriving.steer_deg_per_sec, 45.0);
@@ -165,20 +171,44 @@ fn a_graph_reads_its_motion_matching() {
     assert_eq!(hybrid.steady_gait_hold_sec, 0.5);
     assert_eq!(hybrid.steady_gait_max_turn_deg, 15.0);
     assert_eq!(hybrid.steady_gait_max_root_offset_m, 0.08);
-    let aiming = patched(r#"{"AimClips": ["a/anim_Y"]}"#).unwrap();
-    assert!(!aiming.clips[0].aims && aiming.clips[1].aims);
 
     for bad in [
         r#"{"SearchIntervalSec": -1}"#,
-        r#"{"ClipCosts": {"a/anim_Z": 1}}"#,
+        r#"{"Clips": {"a/anim_Y": {"Cost": -1}}}"#,
+        r#"{"Clips": {"a/anim_Y": {"Situations": ["Jump"]}}}"#,
         r#"{"RootPullRatio": -0.5}"#,
         r#"{"MinRemainingSec": -0.1}"#,
-        r#"{"TurnClips": ["a/anim_Z"]}"#,
-        r#"{"TurnClipMinDeg": -10}"#,
-        r#"{"AimClips": ["a/anim_Z"]}"#,
-        r#"{"AimClips": ["a/anim_X", "a/anim_Y"]}"#,
     ] {
         assert!(patched(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn every_situation_needs_a_clip_and_aiming_does_once_a_clip_is_for_it() {
+    let clips = |clips: &str| parse(&format!(r#"{{"MotionMatching": {{"Clips": {clips}}}}}"#));
+    const WALK: &str = r#""a": {"Situations": ["Stand", "Start", "Go", "Turn", "TurnBack"]}"#;
+    let error = clips(&format!("{{{WALK}}}")).unwrap_err().to_string();
+    assert!(error.contains("Stop"), "{error}");
+    let whole = clips(&format!(r#"{{{WALK}, "b": {{"Situations": ["Stop"]}}}}"#)).unwrap();
+    assert!(!whole.motion_matching.has_aim_clips());
+    let error = clips(&format!(
+        r#"{{{WALK}, "b": {{"Situations": ["Stop"], "AimSituations": ["Stop"]}}}}"#
+    ))
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("AimSituations"), "{error}");
+}
+
+#[test]
+fn an_old_graph_names_the_script_that_groups_its_clips() {
+    for old in [
+        r#"{"Clips": ["a"]}"#,
+        r#"{"ClipCosts": {"a": 2}}"#,
+        r#"{"TurnClipMinDeg": 90}"#,
+    ] {
+        let error = parse(&format!(r#"{{"MotionMatching": {old}}}"#)).unwrap_err();
+        let error = error.to_string();
+        assert!(error.contains("migrate_scenes.py"), "{old}: {error}");
     }
 }
 

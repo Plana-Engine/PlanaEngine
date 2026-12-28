@@ -45,7 +45,7 @@
       ],
       "Render": {
         "Type": "Mesh",
-        "Mesh": "game://models/rock_chip/rock_chip.gltf/mesh_0"
+        "Mesh": "game://models/rock_chip/rock_chip.gltf/mesh_RockChip"
       },
       "Spawn": {
         "BurstCount": 28

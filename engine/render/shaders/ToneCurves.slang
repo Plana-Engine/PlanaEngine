@@ -21,14 +21,7 @@ float3 AgxDefaultContrastApprox(float3 X) {
            0.1191 * X - 0.00232;
 }
 
-float3 AgxPunchyLook(ToneCurveSettings Curve, float3 Value) {
-    float Power = Curve.AgxPunchyExponent;
-    Value = pow(max(Value, float3(0.0, 0.0, 0.0)), float3(Power, Power, Power));
-    float Luma = dot(Value, float3(0.2126, 0.7152, 0.0722));
-    return Luma + Curve.AgxPunchySaturation * (Value - Luma);
-}
-
-float3 ToneMapAgx(ToneCurveSettings Curve, float3 Color, bool Punchy) {
+float3 ToneMapAgx(float3 Color) {
     const float3x3 AgxInsetMatrix = float3x3(
         0.842479062253094,  0.0784335999999992, 0.0792237451477643,
         0.0423282422610123, 0.878468636469772,  0.0791661274605434,
@@ -45,9 +38,6 @@ float3 ToneMapAgx(ToneCurveSettings Curve, float3 Color, bool Punchy) {
     Value = clamp(log2(Value), MinEv, MaxEv);
     Value = (Value - MinEv) / (MaxEv - MinEv);
     Value = AgxDefaultContrastApprox(Value);
-    if (Punchy) {
-        Value = AgxPunchyLook(Curve, Value);
-    }
     Value = mul(AgxOutsetMatrix, Value);
     return saturate(pow(max(Value, float3(0.0, 0.0, 0.0)), 2.2));
 }
@@ -70,30 +60,6 @@ float3 ToneMapKhronosNeutral(ToneCurveSettings Curve, float3 Color) {
 
     float G = 1.0 - 1.0 / (Curve.NeutralDesaturationStrength * (Peak - NewPeak) + 1.0);
     return saturate(lerp(Color, float3(NewPeak, NewPeak, NewPeak), G));
-}
-
-float3 ToneMapGt(ToneCurveSettings Curve, float3 Color) {
-    const float MaxBrightness = 1.0;
-    float ContrastA = Curve.GtContrast;
-    float LinearStart = Curve.GtLinearStartRatio;
-    float BlackTightness = Curve.GtToeExponent;
-
-    float L0 = ((MaxBrightness - LinearStart) * Curve.GtLinearLengthFraction) / ContrastA;
-    float S0 = LinearStart + L0;
-    float S1 = LinearStart + ContrastA * L0;
-    float C2 = (ContrastA * MaxBrightness) / (MaxBrightness - S1);
-    float Cp = -C2 / MaxBrightness;
-
-    float3 X = max(Color, float3(0.0, 0.0, 0.0));
-    float3 W0 = 1.0 - smoothstep(float3(0.0, 0.0, 0.0), float3(LinearStart, LinearStart, LinearStart), X);
-    float3 W2 = step(float3(S0, S0, S0), X);
-    float3 W1 = 1.0 - W0 - W2;
-
-    float3 Toe = LinearStart * pow(X / LinearStart, float3(BlackTightness, BlackTightness, BlackTightness)) +
-                 Curve.GtPedestalFraction;
-    float3 Linear = LinearStart + ContrastA * (X - LinearStart);
-    float3 Shoulder = MaxBrightness - (MaxBrightness - S1) * exp(Cp * (X - S0));
-    return saturate(Toe * W0 + Linear * W1 + Shoulder * W2);
 }
 
 // GT7 tone mapping (Polyphony Digital, SIGGRAPH 2025 "Physically Based Shading" course sample,
@@ -185,58 +151,30 @@ float3 ToneMapGt7(ToneCurveSettings Curve, float3 Color) {
     return saturate(mul(Rec2020ToRec709, min(Blended, float3(Peak, Peak, Peak)) / Peak));
 }
 
-// The first and the last color of a cube are in the middle of its outer texels.
-struct ColorCube {
-    Texture3D Colors;
-    SamplerState Clamp;
-    float Size;
-
-    float3 Sample(float3 Coordinate) {
-        return Colors.SampleLevel(Clamp, (saturate(Coordinate) * (Size - 1.0) + 0.5) / Size, 0.0).rgb;
-    }
-};
-
-// Tony McMapface (https://github.com/h3r2tic/tony-mc-mapface, Copyright (c) 2023 Tomasz Stachowiak, used under
-// the MIT license, unmodified TonyMcMapface.dds).
-static const float TonyLutSize = 48.0;
-
-float3 ToneMapTonyMcMapface(ColorCube Lut, float3 Color) {
-    float3 X = max(Color, float3(0.0, 0.0, 0.0));
-    return Lut.Sample(X / (X + 1.0));
-}
-
-float3 ApplyToneMapper(float3 Exposed, uint Operator, ToneCurveSettings Curve, ColorCube TonyLut) {
+// In the order of ToneMapOperator in settings.rs.
+float3 ApplyToneMapper(float3 Exposed, uint Operator, ToneCurveSettings Curve) {
     if (Operator == 1u) {
-        return ToneMapAgx(Curve, Exposed, false);
-    }
-    if (Operator == 4u) {
-        return ToneMapAgx(Curve, Exposed, true);
-    }
-    if (Operator == 5u) {
-        return ToneMapGt7(Curve, Exposed);
-    }
-    if (Operator == 6u) {
-        return saturate(ToneMapTonyMcMapface(TonyLut, Exposed));
+        return ToneMapAgx(Exposed);
     }
     if (Operator == 2u) {
         return ToneMapKhronosNeutral(Curve, Exposed);
     }
     if (Operator == 3u) {
-        return ToneMapGt(Curve, Exposed);
+        return ToneMapGt7(Curve, Exposed);
     }
     return ToneMapAces(Exposed);
 }
 
 // The exposed light the tone mapper shows as display white: sRGB 254 of 255, the last step that is not clipped. A curve
 // that stays under it clips nothing, so it gets the top of the searched range.
-float DisplayWhiteLight(uint Operator, ToneCurveSettings Curve, ColorCube TonyLut) {
+float DisplayWhiteLight(uint Operator, ToneCurveSettings Curve) {
     const float DisplayWhite = 0.9911;
     float LowEv = -4.0;
     float HighEv = 6.0;
     for (uint Step = 0u; Step < 16u; ++Step) {
         const float Ev = 0.5 * (LowEv + HighEv);
         const float Light = exp2(Ev);
-        if (ApplyToneMapper(float3(Light, Light, Light), Operator, Curve, TonyLut).g < DisplayWhite) {
+        if (ApplyToneMapper(float3(Light, Light, Light), Operator, Curve).g < DisplayWhite) {
             LowEv = Ev;
         } else {
             HighEv = Ev;

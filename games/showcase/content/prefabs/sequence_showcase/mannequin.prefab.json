@@ -12,7 +12,7 @@
           "Graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
         },
         "Mesh": {
-          "MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
+          "MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_Mannequin"
         },
         "SkinnedMesh": {
           "AvatarAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",

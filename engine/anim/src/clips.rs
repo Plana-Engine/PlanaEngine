@@ -14,7 +14,7 @@ use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 
 use crate::graph::{AnimationGraph, UpperBodyLayer};
-use crate::motion::{FeatureJoints, MotionDatabase, SourceClip};
+use crate::motion::{FeatureJoints, MotionDatabase, SourceClip, TRAJECTORY_TIMES_SEC};
 use crate::pose::JointTransform;
 use crate::retarget::RetargetRig;
 use crate::runtime::BoundSkeleton;
@@ -421,7 +421,7 @@ impl GraphClips {
         let sources: Vec<SourceClip> = clips
             .map(|(clip, settings)| SourceClip {
                 duration_sec: clip.duration_sec(),
-                aims: settings.aims,
+                aims: settings.plays_only_while_aiming(),
             })
             .collect();
         let sampler = |clip: usize,
@@ -445,6 +445,16 @@ impl GraphClips {
             &settings.weights,
             &settings.activities,
         );
+        for (index, clip) in settings.clips.iter().enumerate() {
+            if !database.frames.iter().any(|frame| frame.clip == index) {
+                log::warn!(
+                    "Motion matching never plays {}: it lasts {:.2} s, and the search looks {:.2} s ahead",
+                    clip.path,
+                    sources[index].duration_sec,
+                    TRAJECTORY_TIMES_SEC[2]
+                );
+            }
+        }
         log::info!(
             "Motion matching database for skeleton '{}': {} frames from {} clips, steady at {:.2?} m/s",
             target.skeleton.logical_path,

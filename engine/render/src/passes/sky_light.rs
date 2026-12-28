@@ -1,6 +1,8 @@
 //! The light of the sky: a cube of it, and the cubes that matte and glossy surfaces read. A sky that moves is drawn anew
 //! over a few frames, into cubes that are shown when all are done.
 
+use plana_asset::lease::Lease;
+use plana_asset::texture::Texture;
 use plana_core::error::Result;
 use plana_core::math::Vec3;
 use plana_rhi::wgpu;
@@ -132,8 +134,8 @@ impl SkyCubes {
 }
 
 /// What the light of the sky depends on.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Sky {
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sky {
     to_sun: Vec3,
     sun_lit: bool,
     zenith_color: Vec3,
@@ -145,25 +147,25 @@ struct Sky {
 }
 
 /// Where the look of the sky comes from.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum SkySource {
     /// The three colors of `Sky`.
     Colors,
     Panorama {
-        texture: u32,
-        /// A later texture may get the place of this one.
-        texture_number: u64,
+        /// Another lease once the file changed.
+        texture: Lease<Texture>,
         yaw_radians: f32,
     },
     Atmosphere(Atmosphere),
 }
 
-/// The places of the textures that the sky of a scene names.
-#[derive(Clone, Copy, Debug, Default)]
+/// The textures that the sky of a scene names.
+#[derive(Debug, Default)]
 pub struct SkyTextures {
+    /// Its place in the table.
     pub cloud_towers: Option<u32>,
-    /// With its number. Not used where there is an atmosphere.
-    pub panorama: Option<(u32, u64)>,
+    /// Not used where there is an atmosphere.
+    pub panorama: Option<Lease<Texture>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -175,7 +177,7 @@ struct Atmosphere {
 }
 
 impl Sky {
-    fn new(scene: &RenderScene, to_sun: Vec3, textures: SkyTextures) -> Self {
+    pub fn new(scene: &RenderScene, to_sun: Vec3, textures: SkyTextures) -> Self {
         let environment = &scene.environment;
         let advanced = &scene.post_process.advanced;
         let source = if let Some(settings) = environment.sky_atmosphere {
@@ -185,10 +187,9 @@ impl Sky {
                 clouds: clouds_of(scene, to_sun, textures.cloud_towers),
                 cloud_towers: textures.cloud_towers,
             })
-        } else if let Some((texture, texture_number)) = textures.panorama {
+        } else if let Some(texture) = textures.panorama {
             SkySource::Panorama {
                 texture,
-                texture_number,
                 yaw_radians: environment.sky_yaw_radians,
             }
         } else {
@@ -219,6 +220,13 @@ impl Sky {
         }
     }
 
+    pub fn panorama(&self) -> Option<&Lease<Texture>> {
+        match &self.source {
+            SkySource::Panorama { texture, .. } => Some(texture),
+            _ => None,
+        }
+    }
+
     fn looks_like(&self, other: &Self) -> bool {
         // 0.03 degrees of the sun: near the horizon the light of the sky changes by about 1 % over that.
         const TOLERANCE: f32 = 0.0005;
@@ -233,12 +241,15 @@ impl Sky {
             }
             (a, b) => a == b,
         };
+        // A panorama has its own sun and colors.
+        let same_colors = matches!(self.source, SkySource::Panorama { .. })
+            || close(self.to_sun, other.to_sun)
+                && self.sun_lit == other.sun_lit
+                && close(self.zenith_color, other.zenith_color)
+                && close(self.horizon_color, other.horizon_color)
+                && close(self.ground_color, other.ground_color);
         same_source
-            && close(self.to_sun, other.to_sun)
-            && self.sun_lit == other.sun_lit
-            && close(self.zenith_color, other.zenith_color)
-            && close(self.horizon_color, other.horizon_color)
-            && close(self.ground_color, other.ground_color)
+            && same_colors
             && self.sample_count == other.sample_count
             && self.sizes == other.sizes
     }
@@ -260,11 +271,17 @@ impl Sky {
 
 struct Refresh {
     sky: Sky,
+    /// The place of its texture, which only the first step reads.
+    panorama_place: Option<u32>,
     step: u32,
 }
 
 /// The tables with the sky cube, the irradiance, then the mips of the prefiltered cube.
 const REFRESH_STEPS: u32 = 2 + PREFILTERED_MIPS;
+
+/// A sky that stayed the same for this long gives back what only a change needs. The sun of a day that lasts an hour
+/// changes the sky more often.
+const FRAMES_UNTIL_SETTLED: u32 = 30;
 
 struct Tables {
     transmittance: TargetTexture,
@@ -353,12 +370,14 @@ pub struct SkyLight {
     /// The camera's distance from the center of the planet for which the tables hold the sky.
     tables_radius_km: Option<f32>,
     cloud_noise: CloudNoise,
-    cubes: [SkyCubes; 2],
-    shown: usize,
+    shown: SkyCubes,
+    /// Those that a change is drawn into.
+    hidden: Option<SkyCubes>,
     shown_sky: Option<Sky>,
     /// Counts how often another sky was finished.
     pub changes: u32,
     refresh: Option<Refresh>,
+    unchanged_frames: u32,
 }
 
 impl SkyLight {
@@ -387,16 +406,17 @@ impl SkyLight {
             },
             tables_radius_km: None,
             cloud_noise: CloudNoise::new(gpu),
-            cubes: [SkyCubes::new(gpu, smallest), SkyCubes::new(gpu, smallest)],
-            shown: 0,
+            shown: SkyCubes::new(gpu, smallest),
+            hidden: None,
             shown_sky: None,
             changes: 0,
             refresh: None,
+            unchanged_frames: 0,
         })
     }
 
     pub fn cubes(&self) -> &SkyCubes {
-        &self.cubes[self.shown]
+        &self.shown
     }
     pub fn brdf(&self) -> &wgpu::TextureView {
         &self.brdf.read_view
@@ -412,7 +432,7 @@ impl SkyLight {
     }
     /// The texture that the shown sky has its clouds near the horizon from.
     pub fn cloud_towers(&self) -> Option<u32> {
-        match self.shown_sky?.source {
+        match &self.shown_sky.as_ref()?.source {
             SkySource::Atmosphere(atmosphere) => atmosphere.cloud_towers,
             _ => None,
         }
@@ -421,55 +441,73 @@ impl SkyLight {
         self.tables_radius_km
     }
 
-    /// Draws one step of a change, or all of it when the sky jumped or `at_once` is set.
+    /// Nothing is left to draw for this sky.
+    pub fn shows(&self, sky: &Sky) -> bool {
+        let shown = self.shown_sky.as_ref();
+        self.refresh.is_none() && shown.is_some_and(|shown| shown.looks_like(sky))
+    }
+
+    /// The sky has not changed for a while.
+    pub fn is_settled(&self) -> bool {
+        self.unchanged_frames >= FRAMES_UNTIL_SETTLED
+    }
+
+    /// Draws one step of a change, or all of it when the sky jumped or `at_once` is set. `panorama_place`: of its
+    /// texture, needed unless `shows` this sky.
     pub fn record(
         &mut self,
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
         table: &wgpu::BindGroup,
-        scene: &RenderScene,
-        to_sun: Vec3,
-        textures: SkyTextures,
+        sky: Sky,
+        panorama_place: Option<u32>,
         at_once: bool,
     ) -> Result<()> {
         if !self.brdf_drawn {
             self.draw_brdf(gpu, encoder, table)?;
             self.brdf_drawn = true;
         }
-        let sky = Sky::new(scene, to_sun, textures);
+        if self.shows(&sky) {
+            self.unchanged_frames = self.unchanged_frames.saturating_add(1);
+            if self.is_settled() {
+                self.hidden = None;
+            }
+            return Ok(());
+        }
+        self.unchanged_frames = 0;
         let at_once = at_once
             || self
                 .shown_sky
                 .as_ref()
                 .is_none_or(|shown| shown.is_another(&sky));
         if self.refresh.is_none() || at_once {
-            let is_shown = |shown: &Sky| shown.looks_like(&sky);
-            if self.refresh.is_none() && self.shown_sky.as_ref().is_some_and(is_shown) {
-                return Ok(());
-            }
-            self.refresh = Some(Refresh { sky, step: 0 });
+            self.refresh = Some(Refresh {
+                sky,
+                panorama_place,
+                step: 0,
+            });
         }
         let Some(mut refresh) = self.refresh.take() else {
             return Ok(());
         };
-        let hidden = 1 - self.shown;
-        if self.cubes[hidden].sizes != refresh.sky.sizes {
-            self.cubes[hidden] = SkyCubes::new(gpu, refresh.sky.sizes);
-        }
+        let sizes = refresh.sky.sizes;
+        let hidden = self.hidden.take().filter(|cubes| cubes.sizes == sizes);
+        let hidden = hidden.unwrap_or_else(|| SkyCubes::new(gpu, sizes));
         let end = if at_once {
             REFRESH_STEPS
         } else {
             refresh.step + 1
         };
         while refresh.step < end {
-            self.draw_step(gpu, encoder, table, &refresh)?;
+            self.draw_step(gpu, encoder, table, &refresh, &hidden)?;
             refresh.step += 1;
         }
         if refresh.step == REFRESH_STEPS {
-            self.shown = hidden;
+            self.hidden = Some(std::mem::replace(&mut self.shown, hidden));
             self.changes += 1;
             self.shown_sky = Some(refresh.sky);
         } else {
+            self.hidden = Some(hidden);
             self.refresh = Some(refresh);
         }
         Ok(())
@@ -481,9 +519,9 @@ impl SkyLight {
         encoder: &mut wgpu::CommandEncoder,
         table: &wgpu::BindGroup,
         refresh: &Refresh,
+        cubes: &SkyCubes,
     ) -> Result<()> {
         let sky = &refresh.sky;
-        let cubes = &self.cubes[1 - self.shown];
         match refresh.step {
             0 => {
                 self.tables_radius_km = None;
@@ -496,7 +534,7 @@ impl SkyLight {
                     }
                     self.draw_atmosphere_cube(gpu, encoder, table, &cubes.sky, sky, atmosphere)
                 } else {
-                    self.draw_painted_cube(gpu, encoder, table, &cubes.sky, sky)
+                    self.draw_painted_cube(gpu, encoder, table, &cubes.sky, refresh)
                 }
             }
             1 => {
@@ -664,18 +702,16 @@ impl SkyLight {
         encoder: &mut wgpu::CommandEncoder,
         table: &wgpu::BindGroup,
         cube: &Cube,
-        sky: &Sky,
+        refresh: &Refresh,
     ) -> Result<()> {
+        let sky = &refresh.sky;
         let pipeline = &self.pipelines.cube;
         let nothing = [("SourceCube", BindResource::Nothing)];
         let group = pipeline.bind(gpu, 3, &nothing)?;
-        let (sky_texture_bindless, sky_yaw_radians) = match sky.source {
-            SkySource::Panorama {
-                texture,
-                yaw_radians,
-                ..
-            } => (texture, yaw_radians),
-            _ => (u32::MAX, 0.0),
+        let sky_texture_bindless = refresh.panorama_place.unwrap_or(u32::MAX);
+        let sky_yaw_radians = match sky.source {
+            SkySource::Panorama { yaw_radians, .. } => yaw_radians,
+            _ => 0.0,
         };
         for (mip, faces) in (0..).zip(&cube.faces.views) {
             for (face_index, face) in (0..).zip(faces) {

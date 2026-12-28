@@ -86,6 +86,15 @@ impl<T: NamedEnum> FromJson for T {
     }
 }
 
+impl<T: NamedEnum> FromJson for Vec<T> {
+    fn from_json(value: &Json) -> std::result::Result<Self, String> {
+        let Json::Array(elements) = value else {
+            return Err("must be an array".to_owned());
+        };
+        elements.iter().map(FromJson::from_json).collect()
+    }
+}
+
 impl<K: PathKind> FromJson for AssetPath<K> {
     fn from_json(value: &Json) -> std::result::Result<Self, String> {
         let path = value.as_str().ok_or("must be a string")?;

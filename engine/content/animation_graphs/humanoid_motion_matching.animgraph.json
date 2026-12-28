@@ -60,9 +60,7 @@
   "MotionMatching": {
     "AccelerationLookaheadSec": 0.3,
     "ActivityMismatchCost": 3.0,
-    "AimClips": ["engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M1Start", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M1StartMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M2Start", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M2StartMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M2Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M2StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x24Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x24StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x25", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x25Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x25Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x25StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M1StopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M1StopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M2Run", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M2RunMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M2StopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M2StopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynCStop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynCStopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynKStop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynKStopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28Stopa", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28StopaMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28Stopb", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28StopbMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28Stopc", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28StopcMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_F1Run", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_F1RunMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1Brake", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1BrakeMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1Brake", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1BrakeMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1Run", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1RunMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2Brake", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2BrakeMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2Run", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2RunMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2Start", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2StartMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1Brake", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1BrakeMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M1Brake", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M1BrakeMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M1Run", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M1RunMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M2Brake", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M2BrakeMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M2Run", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M2RunMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_102x23", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_102x23Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_102x24", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_102x24Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_M1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_M1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_M2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_M2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev135_F1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev135_F1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_F1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_F1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_M2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_M2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x23", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x23Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x24", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x24Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M21", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M21Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M1Start", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M1StartMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2Start", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2StartMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2StopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2StopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2Walk", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2WalkMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XRunL", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XRunLMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XRunR", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XRunRMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopLa", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopLaMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopLb", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopLbMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopLc", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopLcMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRa", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRaMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRb", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRbMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRc", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRcMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1aStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1aStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1bStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1bStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2Start", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2StartMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2Walk", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2WalkMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2aStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2aStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2bStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2bStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M1aStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M1aStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M1bStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M1bStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2Start", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2StartMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2Walk", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2WalkMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2aStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2aStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2bStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2bStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02b", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02bMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_M2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_M2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev135_M2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev135_M2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev180_M2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev180_M2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02b", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02bMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_M2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_M2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun180_Start_MB0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun180_Start_MB0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun180_Start_MB1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun180_Start_MB1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun45_Start_MB0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun45_Start_MB0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun45_Start_MB1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun45_Start_MB1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun90R_Start_MB0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun90R_Start_MB0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun90R_Start_MB1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun90R_Start_MB1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB3", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB3Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB4", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB4Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB6", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB6Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90L_Start_MB0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90L_Start_MB0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90L_Start_MB1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90L_Start_MB1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90R_Start_MB0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90R_Start_MB0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90R_Start_MB1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90R_Start_MB1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB4", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB4Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB5", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB5Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB6", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB6Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB7", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB7Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB8", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB8Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB9", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB9Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB6", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB6Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB9", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB9Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn135_t4", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn135_t4Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn135_t7", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn135_t7Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn180_t2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn180_t2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn180_t3", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn180_t3Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn45_t5", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn45_t5Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn45_t9", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn45_t9Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t6", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t6Mirror"],
     "ClipMovesCapsule": true,
-    "Clips": ["engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_100STYLE_Neutral_ID", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_100STYLE_Neutral_IDMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk2_450", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk1_434", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk2_506", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk2_450Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk1_434Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk2_506Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_RunSteady_CMU127_06", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_RunSteady_CMU127_06Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_RunSteady_CMU127_07", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_RunSteady_CMU127_07Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_RunSteady_CMU128_02", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_RunSteady_CMU128_02Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_RunStart_CMU127_03", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_RunStart_CMU127_03Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartBack_WalkPivotTurn1_37", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartBack_WalkPivotTurn1_37Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_k2100069_k128309", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_k2100069_k128309Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStartSide_k200066_Late", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStartSide_k200066_LateMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStartSide_k106711", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStartSide_k106711Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStartBack_k100532", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStartBack_k100532Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_WalkStopTurn1_22", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_WalkStopTurn1_22Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStart_WalkStopTurn1_7", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStart_WalkStopTurn1_7Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartSide_WalkStopTurn1_28", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartSide_WalkStopTurn1_28Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartSide_TurnOnSpot1_43_WalkStopTurnPivot1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartSide_TurnOnSpot1_43_WalkStopTurnPivot1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStop_ACCAD_Male2_B2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStop_ACCAD_Male2_B2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B11", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B11Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B13", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B13Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStop_CMU127_03_k2100069", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStop_CMU127_03_k2100069Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn180_Walk2_ACCAD_Male2_B15", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn180_Walk2_ACCAD_Male2_B15Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_CMU127_03_k2100069", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_CMU127_03_k2100069Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_1a", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_1aMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_1b", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_1bMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_2a", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_2aMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_2b", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_2bMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_3b", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_3bMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_5a", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_5aMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_5b", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_5bMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_6a", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_6aMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_6b", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_6bMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_1a", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_1aMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_1b", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_1bMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_2b", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_2bMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_3b", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_3bMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_4a", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_4aMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_4b", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_4bMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_6a", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_6aMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M1Start", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M1StartMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M2Start", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M2StartMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M2Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M2StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x24Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x24StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x25", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x25Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x25Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x25StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M1StopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M1StopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M2Run", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M2RunMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M2StopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M2StopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynCStop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynCStopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynKStop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynKStopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28Stopa", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28StopaMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28Stopb", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28StopbMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28Stopc", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28StopcMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_F1Run", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_F1RunMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1Brake", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1BrakeMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1Brake", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1BrakeMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1Run", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1RunMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2Brake", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2BrakeMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2Run", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2RunMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2Start", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2StartMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1Brake", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1BrakeMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M1Brake", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M1BrakeMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M1Run", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M1RunMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M2Brake", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M2BrakeMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M2Run", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M2RunMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_102x23", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_102x23Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_102x24", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_102x24Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_M1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_M1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_M2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_M2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev135_F1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev135_F1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_F1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_F1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_M2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_M2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x23", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x23Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x24", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x24Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M21", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M21Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M1Start", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M1StartMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2Start", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2StartMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2StopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2StopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2Walk", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2WalkMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XRunL", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XRunLMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XRunR", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XRunRMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopLa", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopLaMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopLb", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopLbMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopLc", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopLcMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRa", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRaMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRb", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRbMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRc", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRcMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1Stop", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1StopMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1aStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1aStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1bStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1bStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2Start", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2StartMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2Walk", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2WalkMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2aStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2aStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2bStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2bStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M1aStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M1aStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M1bStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M1bStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2Start", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2StartMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2Walk", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2WalkMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2aStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2aStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2bStopI", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2bStopIMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02b", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02bMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_M2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_M2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev135_M2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev135_M2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev180_M2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev180_M2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02b", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02bMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_M2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_M2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun180_Start_MB0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun180_Start_MB0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun180_Start_MB1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun180_Start_MB1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun45_Start_MB0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun45_Start_MB0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun45_Start_MB1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun45_Start_MB1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun90R_Start_MB0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun90R_Start_MB0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun90R_Start_MB1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun90R_Start_MB1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB3", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB3Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB4", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB4Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB6", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB6Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90L_Start_MB0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90L_Start_MB0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90L_Start_MB1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90L_Start_MB1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90R_Start_MB0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90R_Start_MB0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90R_Start_MB1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90R_Start_MB1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB4", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB4Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB5", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB5Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB6", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB6Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB7", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB7Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB8", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB8Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB9", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB9Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB6", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB6Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB9", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB9Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn135_t4", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn135_t4Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn135_t7", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn135_t7Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn180_t2", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn180_t2Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn180_t3", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn180_t3Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn45_t5", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn45_t5Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn45_t9", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn45_t9Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t0", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t0Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t1Mirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t6", "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t6Mirror"],
     "FootPositionWeight": 0.75,
     "FootVelocityWeight": 1.0,
     "GaitFlightAlsoRuns": true,
@@ -87,146 +85,902 @@
     "TorsoLeadRatio": 0.0,
     "TrajectoryDirectionWeight": 1.2,
     "TrajectoryPositionWeight": 1.9,
-    "TurnClipMinDeg": 90.0,
-    "TurnClips": [],
     "TurnHalfLifeSec": 0.3,
     "UpperBodyPoseJumpHalfLifeSec": 0.1,
     "VelocityHalfLifeSec": 0.25,
-    "ClipCosts": {
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M2Stop": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M2StopMirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x24Stop": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x24StopMirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x25": 14,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x25Mirror": 14,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x25Stop": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x25StopMirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M1StopI": 2,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M1StopIMirror": 2,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M2StopI": 2,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M2StopIMirror": 2,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynCStop": 2,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynCStopMirror": 2,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynKStop": 2,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynKStopMirror": 2,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1Brake": 6,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1BrakeMirror": 6,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1Stop": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1StopMirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1Brake": 6,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1BrakeMirror": 6,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1Run": 7,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1RunMirror": 7,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1Stop": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1StopMirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2Brake": 6,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2BrakeMirror": 6,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2Stop": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2StopMirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1Brake": 6,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1BrakeMirror": 6,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1Stop": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1StopMirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M1Brake": 6,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M1BrakeMirror": 6,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M1Run": 7,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M1RunMirror": 7,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M2Brake": 6,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M2BrakeMirror": 6,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_102x23": 18,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_102x23Mirror": 18,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_102x24": 14,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_102x24Mirror": 14,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_M1": 24,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_M1Mirror": 24,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_M2": 24,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_M2Mirror": 24,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev135_F1": 14,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev135_F1Mirror": 14,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_F1": 14,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_F1Mirror": 14,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_M2": 24,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_M2Mirror": 24,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x23": 18,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x23Mirror": 18,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x24": 14,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x24Mirror": 14,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M1": 24,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M1Mirror": 24,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M2": 24,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M21": 24,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M21Mirror": 24,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M2Mirror": 24,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1Stop": 8,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1StopMirror": 8,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02b": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02bMirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_M2": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_M2Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev135_M2": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev135_M2Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev180_M2": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev180_M2Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02b": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02bMirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_M2": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_M2Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartBack_WalkPivotTurn1_37": 18,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartBack_WalkPivotTurn1_37Mirror": 18,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartSide_TurnOnSpot1_43_WalkStopTurnPivot1": 4,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartSide_TurnOnSpot1_43_WalkStopTurnPivot1Mirror": 4,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartSide_WalkStopTurn1_28": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartSide_WalkStopTurn1_28Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStart_WalkStopTurn1_7": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStart_WalkStopTurn1_7Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB0": 36,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB0Mirror": 36,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB2": 36,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB2Mirror": 36,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB3": 36,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB3Mirror": 36,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB4": 36,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB4Mirror": 36,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB6": 36,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB6Mirror": 36,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB0": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB0Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB1": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB1Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB2": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB2Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB4": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB4Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB5": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB5Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB6": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB6Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB7": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB7Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB8": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB8Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB9": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB9Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB1": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB1Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB2": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB2Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB6": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB6Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB9": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB9Mirror": 12,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_1a": 8,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_1aMirror": 8,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_1b": 8,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_1bMirror": 8,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_CMU127_03_k2100069": 42,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_CMU127_03_k2100069Mirror": 42,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_k2100069_k128309": 4.0,
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_k2100069_k128309Mirror": 4.0
+    "Clips": {
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_100STYLE_Neutral_ID": {
+        "AimSituations": ["Stand"],
+        "Situations": ["Stand"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_100STYLE_Neutral_IDMirror": {
+        "AimSituations": ["Stand"],
+        "Situations": ["Stand"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M1Start": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M1StartMirror": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M2Start": {
+        "AimSituations": ["Start", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun0_M2StartMirror": {
+        "AimSituations": ["Start", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x24Stop": {
+        "AimSituations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x24StopMirror": {
+        "AimSituations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x25Stop": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_102x25StopMirror": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M1StopI": {
+        "AimSituations": ["Go", "Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M1StopIMirror": {
+        "AimSituations": ["Go", "Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M2Run": {
+        "AimSituations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M2RunMirror": {
+        "AimSituations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M2StopI": {
+        "AimSituations": ["Go", "Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_M2StopIMirror": {
+        "AimSituations": ["Go", "Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynCStop": {
+        "AimSituations": ["Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynCStopMirror": {
+        "AimSituations": ["Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynKStop": {
+        "AimSituations": ["Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun45_SynKStopMirror": {
+        "AimSituations": ["Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28Stop": {
+        "AimSituations": ["Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28StopMirror": {
+        "AimSituations": ["Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28Stopa": {
+        "AimSituations": ["Stand"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28StopaMirror": {
+        "AimSituations": ["Stand"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28Stopb": {
+        "AimSituations": ["Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28StopbMirror": {
+        "AimSituations": ["Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28Stopc": {
+        "AimSituations": ["Go", "Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_102x28StopcMirror": {
+        "AimSituations": ["Go", "Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_F1Run": {
+        "AimSituations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRun90_F1RunMirror": {
+        "AimSituations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1Brake": {
+        "AimSituations": ["Go", "Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1BrakeMirror": {
+        "AimSituations": ["Go", "Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1Stop": {
+        "AimSituations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1StopMirror": {
+        "AimSituations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1Stop": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M1StopMirror": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2Brake": {
+        "AimSituations": ["Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2BrakeMirror": {
+        "AimSituations": ["Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2Run": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2RunMirror": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2Start": {
+        "AimSituations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_M2StartMirror": {
+        "AimSituations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1Brake": {
+        "AimSituations": ["Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1BrakeMirror": {
+        "AimSituations": ["Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1Stop": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_F1StopMirror": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M1Brake": {
+        "AimSituations": ["Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M1BrakeMirror": {
+        "AimSituations": ["Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M2Brake": {
+        "AimSituations": ["Turn", "TurnBack", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M2BrakeMirror": {
+        "AimSituations": ["Turn", "TurnBack", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M2Run": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack180_M2RunMirror": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_102x24": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev0to180_102x24Mirror": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev135_F1": {
+        "AimSituations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev135_F1Mirror": {
+        "AimSituations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_F1": {
+        "AimSituations": ["Start", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_F1Mirror": {
+        "AimSituations": ["Start", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x23": {
+        "AimSituations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x23Mirror": {
+        "AimSituations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x24": {
+        "AimSituations": ["Start", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_102x24Mirror": {
+        "AimSituations": ["Start", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M2": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev45to135_M2Mirror": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M1Start": {
+        "AimSituations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M1StartMirror": {
+        "AimSituations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2Start": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2StartMirror": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2StopI": {
+        "AimSituations": ["Stand", "Go", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2StopIMirror": {
+        "AimSituations": ["Stand", "Go", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2Walk": {
+        "AimSituations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk45_M2WalkMirror": {
+        "AimSituations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XRunL": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XRunLMirror": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XRunR": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XRunRMirror": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopLc": {
+        "AimSituations": ["Go", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopLcMirror": {
+        "AimSituations": ["Go", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRa": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRaMirror": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRb": {
+        "AimSituations": ["Go", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRbMirror": {
+        "AimSituations": ["Go", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRc": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalk90_XStopRcMirror": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1aStopI": {
+        "AimSituations": ["Start", "Go", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1aStopIMirror": {
+        "AimSituations": ["Start", "Go", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1bStopI": {
+        "AimSituations": ["Go", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M1bStopIMirror": {
+        "AimSituations": ["Go", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2Start": {
+        "AimSituations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2StartMirror": {
+        "AimSituations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2Walk": {
+        "AimSituations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2WalkMirror": {
+        "AimSituations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2aStopI": {
+        "AimSituations": ["Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2aStopIMirror": {
+        "AimSituations": ["Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2bStopI": {
+        "AimSituations": ["Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack135_M2bStopIMirror": {
+        "AimSituations": ["Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M1aStopI": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M1aStopIMirror": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M1bStopI": {
+        "AimSituations": ["Go", "Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M1bStopIMirror": {
+        "AimSituations": ["Go", "Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2Start": {
+        "AimSituations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2StartMirror": {
+        "AimSituations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2Walk": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2WalkMirror": {
+        "AimSituations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2aStopI": {
+        "AimSituations": ["Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2aStopIMirror": {
+        "AimSituations": ["Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2bStopI": {
+        "AimSituations": ["Stand", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkBack180_M2bStopIMirror": {
+        "AimSituations": ["Stand", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02": {
+        "AimSituations": ["Start", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02Mirror": {
+        "AimSituations": ["Start", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02b": {
+        "AimSituations": ["Start", "Go", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_40x02bMirror": {
+        "AimSituations": ["Start", "Go", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_M2": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev0to180_M2Mirror": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev135_M2": {
+        "AimSituations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev135_M2Mirror": {
+        "AimSituations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev180_M2": {
+        "AimSituations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev180_M2Mirror": {
+        "AimSituations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02Mirror": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02b": {
+        "AimSituations": ["Start", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_40x02bMirror": {
+        "AimSituations": ["Start", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_M2": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimWalkRev45to135_M2Mirror": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_RunStart_CMU127_03": {
+        "AimSituations": ["Start", "Go"],
+        "Situations": ["Start", "Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_RunStart_CMU127_03Mirror": {
+        "AimSituations": ["Start", "Go"],
+        "Situations": ["Start", "Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_RunSteady_CMU127_06": {
+        "AimSituations": ["Go"],
+        "Situations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_RunSteady_CMU127_06Mirror": {
+        "AimSituations": ["Go"],
+        "Situations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartBack_WalkPivotTurn1_37": {
+        "Cost": 18,
+        "Situations": ["Start", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartBack_WalkPivotTurn1_37Mirror": {
+        "Cost": 18,
+        "Situations": ["Start", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartSide_TurnOnSpot1_43_WalkStopTurnPivot1": {
+        "AimSituations": ["Start", "Turn", "TurnBack"],
+        "Cost": 4,
+        "Situations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartSide_TurnOnSpot1_43_WalkStopTurnPivot1Mirror": {
+        "AimSituations": ["Start", "Turn", "TurnBack"],
+        "Cost": 4,
+        "Situations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartSide_WalkStopTurn1_28": {
+        "Cost": 12,
+        "Situations": ["Start", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStartSide_WalkStopTurn1_28Mirror": {
+        "Cost": 12,
+        "Situations": ["Start", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStart_WalkStopTurn1_7": {
+        "Cost": 12,
+        "Situations": ["Start"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStart_WalkStopTurn1_7Mirror": {
+        "Cost": 12,
+        "Situations": ["Start"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk1_434": {
+        "AimSituations": ["Go"],
+        "Situations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk1_434Mirror": {
+        "AimSituations": ["Go"],
+        "Situations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk2_450": {
+        "AimSituations": ["Go", "TurnBack"],
+        "Situations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk2_450Mirror": {
+        "AimSituations": ["Go", "TurnBack"],
+        "Situations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk2_506": {
+        "AimSituations": ["Go"],
+        "Situations": ["Start", "Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk2_506Mirror": {
+        "AimSituations": ["Go"],
+        "Situations": ["Start", "Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_WalkStopTurn1_22": {
+        "AimSituations": ["Go"],
+        "Situations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_WalkStopTurn1_22Mirror": {
+        "AimSituations": ["Go"],
+        "Situations": ["Go"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStop_ACCAD_Male2_B2": {
+        "AimSituations": ["Stand", "Go", "Stop"],
+        "Situations": ["Stand", "Go", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStop_ACCAD_Male2_B2Mirror": {
+        "AimSituations": ["Stand", "Go", "Stop"],
+        "Situations": ["Stand", "Go", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B11": {
+        "AimSituations": ["Turn"],
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B11Mirror": {
+        "AimSituations": ["Turn"],
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B13": {
+        "AimSituations": ["Turn", "TurnBack"],
+        "Situations": ["Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B13Mirror": {
+        "AimSituations": ["Turn", "TurnBack"],
+        "Situations": ["Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn180_Walk2_ACCAD_Male2_B15": {
+        "AimSituations": ["Start", "Go", "Turn", "Stop"],
+        "Situations": ["Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn180_Walk2_ACCAD_Male2_B15Mirror": {
+        "AimSituations": ["Start", "Go", "Turn", "Stop"],
+        "Situations": ["Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun180_Start_MB0": {
+        "AimSituations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun180_Start_MB0Mirror": {
+        "AimSituations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun180_Start_MB1": {
+        "AimSituations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun180_Start_MB1Mirror": {
+        "AimSituations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun45_Start_MB0": {
+        "AimSituations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun45_Start_MB0Mirror": {
+        "AimSituations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun45_Start_MB1": {
+        "AimSituations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun45_Start_MB1Mirror": {
+        "AimSituations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun90R_Start_MB0": {
+        "AimSituations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun90R_Start_MB0Mirror": {
+        "AimSituations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun90R_Start_MB1": {
+        "AimSituations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun90R_Start_MB1Mirror": {
+        "AimSituations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB0": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB0Mirror": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB2": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB2Mirror": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB3": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB3Mirror": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB4": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRunRev90a_MB4Mirror": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90L_Start_MB0": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90L_Start_MB0Mirror": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90L_Start_MB1": {
+        "AimSituations": ["Start", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90L_Start_MB1Mirror": {
+        "AimSituations": ["Start", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90R_Start_MB0": {
+        "AimSituations": ["Start"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalk90R_Start_MB0Mirror": {
+        "AimSituations": ["Start"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB4": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB4Mirror": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB6": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB6Mirror": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB7": {
+        "AimSituations": ["Start", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90a_MB7Mirror": {
+        "AimSituations": ["Start", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB1": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB1Mirror": {
+        "AimSituations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB6": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB6Mirror": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB9": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkRev90b_MB9Mirror": {
+        "AimSituations": ["TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn135_t4": {
+        "AimSituations": ["Stand", "Start", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn135_t4Mirror": {
+        "AimSituations": ["Stand", "Start", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn135_t7": {
+        "AimSituations": ["Stand", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn135_t7Mirror": {
+        "AimSituations": ["Stand", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn180_t2": {
+        "AimSituations": ["Stand", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn180_t2Mirror": {
+        "AimSituations": ["Stand", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn45_t5": {
+        "AimSituations": ["Stand", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn45_t5Mirror": {
+        "AimSituations": ["Stand", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn45_t9": {
+        "AimSituations": ["Stand", "Start", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn45_t9Mirror": {
+        "AimSituations": ["Stand", "Start", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t0": {
+        "AimSituations": ["Stand", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t0Mirror": {
+        "AimSituations": ["Stand", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t1": {
+        "AimSituations": ["Stand", "Start", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t1Mirror": {
+        "AimSituations": ["Stand", "Start", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t6": {
+        "AimSituations": ["Stand", "Start", "Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimWalkturn90_t6Mirror": {
+        "AimSituations": ["Stand", "Start", "Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStartBack_k100532": {
+        "AimSituations": ["Start", "Go", "Turn"],
+        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStartBack_k100532Mirror": {
+        "AimSituations": ["Start", "Go", "Turn"],
+        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStartSide_k106711": {
+        "AimSituations": ["Start"],
+        "Situations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStartSide_k106711Mirror": {
+        "AimSituations": ["Start"],
+        "Situations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStartSide_k200066_Late": {
+        "AimSituations": ["Start", "Go", "Turn"],
+        "Situations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStartSide_k200066_LateMirror": {
+        "AimSituations": ["Start", "Go", "Turn"],
+        "Situations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStop_CMU127_03_k2100069": {
+        "AimSituations": ["Stand", "Go", "Turn", "Stop"],
+        "Situations": ["Stand", "Go", "Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStop_CMU127_03_k2100069Mirror": {
+        "AimSituations": ["Stand", "Go", "Turn", "Stop"],
+        "Situations": ["Stand", "Go", "Turn", "Stop"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_1a": {
+        "Cost": 8,
+        "Situations": ["Start", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_1aMirror": {
+        "Cost": 8,
+        "Situations": ["Start", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_1b": {
+        "AimSituations": ["TurnBack"],
+        "Cost": 8,
+        "Situations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_1bMirror": {
+        "AimSituations": ["TurnBack"],
+        "Cost": 8,
+        "Situations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_2b": {
+        "Situations": ["Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_2bMirror": {
+        "Situations": ["Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_3b": {
+        "AimSituations": ["Go", "Turn"],
+        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_3bMirror": {
+        "AimSituations": ["Go", "Turn"],
+        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_4a": {
+        "AimSituations": ["Turn"],
+        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_4aMirror": {
+        "AimSituations": ["Turn"],
+        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_4b": {
+        "AimSituations": ["Turn"],
+        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_4bMirror": {
+        "AimSituations": ["Turn"],
+        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_6a": {
+        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_6aMirror": {
+        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_CMU127_03_k2100069": {
+        "Cost": 42,
+        "Situations": ["Start", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_CMU127_03_k2100069Mirror": {
+        "Cost": 42,
+        "Situations": ["Start", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_k2100069_k128309": {
+        "AimSituations": ["Go"],
+        "Cost": 4.0,
+        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_k2100069_k128309Mirror": {
+        "AimSituations": ["Go"],
+        "Cost": 4.0,
+        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn45_Kimodo_1a": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn45_Kimodo_1aMirror": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn45_Kimodo_2a": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn45_Kimodo_2aMirror": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn45_Kimodo_3a": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn45_Kimodo_3aMirror": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn45_Kimodo_4a": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn45_Kimodo_4aMirror": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn45_Kimodo_5a": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn45_Kimodo_5aMirror": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn45_Kimodo_6a": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn45_Kimodo_6aMirror": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn65_Kimodo_1a": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn65_Kimodo_1aMirror": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn65_Kimodo_2a": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn65_Kimodo_2aMirror": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn65_Kimodo_3a": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn65_Kimodo_3aMirror": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn65_Kimodo_4a": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn65_Kimodo_4aMirror": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn65_Kimodo_5a": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn65_Kimodo_5aMirror": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn65_Kimodo_6a": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn65_Kimodo_6aMirror": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_1a": {
+        "AimSituations": ["Start"],
+        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_1aMirror": {
+        "AimSituations": ["Start"],
+        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_1b": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_1bMirror": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_2a": {
+        "AimSituations": ["Go"],
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_2aMirror": {
+        "AimSituations": ["Go"],
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_2b": {
+        "AimSituations": ["Turn"],
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_2bMirror": {
+        "AimSituations": ["Turn"],
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_3b": {
+        "AimSituations": ["Go", "Turn"],
+        "Situations": ["Start", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_3bMirror": {
+        "AimSituations": ["Go", "Turn"],
+        "Situations": ["Start", "Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_5a": {
+        "AimSituations": ["Turn"],
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_5aMirror": {
+        "AimSituations": ["Turn"],
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_5b": {
+        "AimSituations": ["Turn"],
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_5bMirror": {
+        "AimSituations": ["Turn"],
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_6a": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_6aMirror": {
+        "Situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_6b": {
+        "Situations": ["Start", "Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_6bMirror": {
+        "Situations": ["Start", "Go", "Turn"]
+      }
     }
   },
   "States": {

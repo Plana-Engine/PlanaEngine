@@ -193,7 +193,7 @@ fn a_model_file_becomes_assets_that_load_and_a_second_cook_changes_nothing() {
     let assets = folder.assets();
     let model = assets.cooked_model("engine://kit").unwrap();
     assert_eq!(model.nodes.len(), 2);
-    let mesh = folder.load::<Mesh>("engine://kit/mesh_1");
+    let mesh = folder.load::<Mesh>("engine://kit/mesh_GoldOrbMesh");
     let has = |flag: u32| mesh.header.vertex_flags & flag != 0;
     assert!(has(vertex_flag::HAS_COLOR0) && has(vertex_flag::HAS_TEXTURE_COORDINATE1));
     assert_eq!(mesh.extra_vertices.len(), mesh.vertices.len());
@@ -204,6 +204,36 @@ fn a_model_file_becomes_assets_that_load_and_a_second_cook_changes_nothing() {
     let second = folder.cook_model(&source, "engine://kit");
     assert!(second.skipped_up_to_date >= 5);
     assert_eq!(folder.manifest(), manifest);
+}
+
+#[test]
+fn a_mesh_keeps_its_key_when_its_model_is_exported_in_another_order() {
+    let folder = ContentFolder::new();
+    let cook = |names: &[(&str, f32)]| {
+        let mut glb = GlbWriter::default();
+        for (name, height_m) in names {
+            let corners = [
+                0.0, *height_m, 0.0, 1.0, *height_m, 0.0, 0.0, *height_m, 1.0,
+            ];
+            let attributes = json_object! {"POSITION": glb.add_floats("VEC3", 3, &corners)};
+            let primitives = vec![json_object! {"attributes": attributes}];
+            let mesh = json_object! {"name": *name, "primitives": primitives};
+            glb.append("meshes", mesh);
+        }
+        folder.cook_model(&folder.write("parts.glb", glb.finish()), "engine://parts");
+    };
+    let height_of = |part: &str| {
+        let mesh = folder.load::<Mesh>(&format!("engine://parts/mesh_{part}"));
+        mesh.vertices[0].position[1]
+    };
+    let parts = [("Lid", 1.0), ("left leg.001", 2.0), ("Lid", 3.0), ("", 4.0)];
+    cook(&parts);
+    assert_eq!(
+        ["Lid", "left_leg_001", "Lid_1", "3"].map(height_of),
+        [1.0, 2.0, 3.0, 4.0]
+    );
+    cook(&[parts[1], parts[0]]);
+    assert_eq!(["Lid", "left_leg_001"].map(height_of), [1.0, 2.0]);
 }
 
 #[test]

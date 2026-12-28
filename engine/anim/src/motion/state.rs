@@ -1,6 +1,8 @@
 use plana_core::math::{DVec2, FloatExt, Vec2};
 
-use super::{CostBreakdown, RootHistory, Trajectory};
+use super::{
+    CostBreakdown, Features, Goal, RootHistory, SearchExclusion, SituationState, Trajectory,
+};
 
 /// The way that the entity's own motion leads to.
 #[derive(Clone, Copy, Debug, Default)]
@@ -103,6 +105,16 @@ pub struct RootFollow {
     pub yaw_offset_rad: f32,
 }
 
+/// What the last search looked for.
+#[derive(Clone, Copy, Debug)]
+pub struct LastSearch {
+    pub trajectory: Trajectory,
+    pub query: Features,
+    pub goal: Goal,
+    pub situation: SituationState,
+    pub exclusion: Option<SearchExclusion>,
+}
+
 /// What motion matching carries to the next tick.
 #[derive(Clone, Debug, Default)]
 pub struct MotionMatchingState {
@@ -115,7 +127,8 @@ pub struct MotionMatchingState {
     pub current_frame: Option<usize>,
     pub jump_pending: bool,
     pub jump_from: Option<ClipMoment>,
-    pub last_query: Trajectory,
+    pub situation: SituationState,
+    pub last_search: Option<LastSearch>,
     pub commitment: Option<Commitment>,
     pub last_searched_goal: Option<WorldGoal>,
     /// 0 is the left one.

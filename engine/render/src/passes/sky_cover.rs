@@ -22,8 +22,10 @@ const STEP_M: f64 = 8.0;
 /// Doors and other things that move change the cover without a word, so the map is drawn again this often.
 const MAX_AGE_FRAMES: u32 = 8;
 
+#[derive(Default)]
 pub struct SkyCover {
-    map: TargetTexture,
+    /// Made when something first falls from the sky.
+    map: Option<TargetTexture>,
     /// `None` when nothing falls from the sky.
     placed: Option<PlacedMap>,
 }
@@ -71,24 +73,20 @@ fn center_near(camera: WorldPosition) -> WorldPosition {
 }
 
 impl SkyCover {
-    pub fn new(gpu: &Gpu) -> Self {
-        let size = (TEXELS, TEXELS);
-        Self {
-            map: gpu.target("sky cover", size, wgpu::TextureFormat::Depth32Float),
-            placed: None,
-        }
+    pub fn map(&self) -> Option<&wgpu::TextureView> {
+        self.map.as_ref().map(|map| &map.read_view)
     }
 
-    pub fn map(&self) -> &wgpu::TextureView {
-        &self.map.read_view
-    }
-
-    pub fn place(&mut self, weather: &WeatherSettings, camera: WorldPosition) {
+    pub fn place(&mut self, gpu: &Gpu, weather: &WeatherSettings, camera: WorldPosition) {
         const SAME_DIRECTION_COSINE: f32 = 0.9999;
         if !weather.stops_at_roofs() {
             self.placed = None;
             return;
         }
+        self.map.get_or_insert_with(|| {
+            let size = (TEXELS, TEXELS);
+            gpu.target("sky cover", size, wgpu::TextureFormat::Depth32Float)
+        });
         let (center, fall) = (center_near(camera), fall_direction(weather));
         let is_usable = |map: &PlacedMap| {
             map.center == center
@@ -148,11 +146,11 @@ impl SkyCover {
         culling: &Culling,
         casters: &CasterPipelines,
     ) {
-        if let Some(view_projection) = self.drawn_from() {
+        if let (Some(map), Some(view_projection)) = (&self.map, self.drawn_from()) {
             let constants = ShadowPushConstants {
                 light_view_proj: columns(view_projection),
             };
-            casters.record(encoder, &self.map.view, None, |pass, pipeline, casters| {
+            casters.record(encoder, &map.view, None, |pass, pipeline, casters| {
                 geometry.set_on(pass);
                 shared.set_for_drawing(pass, pipeline);
                 pass.set_immediates(0, bytemuck::bytes_of(&constants));

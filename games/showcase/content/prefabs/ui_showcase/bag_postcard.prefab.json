@@ -16,7 +16,7 @@
           "WeightKg": 0.1
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/postcard_3/postcard_3.glb/mesh_0"
+          "MeshAssetPath": "game://models/postcard_3/postcard_3.glb/mesh_postcard_3"
         },
         "ScanTarget": {
           "HeightM": 0.023,

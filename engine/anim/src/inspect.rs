@@ -12,9 +12,12 @@ use plana_world::world::World;
 use crate::clips::GraphClips;
 use crate::components::{Animator, FootPlacementRuntime, HandIk, LookAtIk, SpringBone};
 use crate::engine::AnimationEngine;
-use crate::graph::AnimationGraph;
+use crate::graph::{AnimationGraph, MotionMatchingDescription};
 use crate::locomotion_adjustment::FootPhase;
-use crate::motion::{CostBreakdown, MotionDatabase, Trajectory};
+use crate::motion::{
+    CostBreakdown, LastSearch, MotionDatabase, SearchResult, Situation, SituationState, Trajectory,
+};
+use crate::motion_matching_pose::wanted_gait;
 use crate::runtime::{
     AnimationCacheRuntime, AnimationWorldState, AnimatorRuntime, SpringBoneRuntime,
 };
@@ -142,7 +145,12 @@ impl AnimationEngine {
         let graph_use = cache.graph_use.as_ref();
         let clips = graph_use.and_then(|graph_use| self.shared.clips_of(graph_use));
         let database = clips.and_then(|clips| clips.motion_database.as_ref());
-        out.set("MotionMatching", motion_matching_to_json(run, database));
+        let graph = graph_use.map(|graph_use| &*graph_use.graph);
+        let settings = graph.map(|graph| &graph.motion_matching);
+        out.set(
+            "MotionMatching",
+            motion_matching_to_json(run, settings.zip(database)),
+        );
         let rig = json_object! {
             "IkChainsSolved": cache.mmd_stats.ik_chains_solved,
             "IkChainsDisabled": cache.mmd_stats.ik_chains_disabled,
@@ -150,7 +158,6 @@ impl AnimationEngine {
             "MaxIkErrorM": cache.mmd_stats.max_ik_error_m,
         };
         out.set("MmdRig", rig);
-        let graph = graph_use.map(|graph_use| &*graph_use.graph);
         out.set(
             "BlendSpace2d",
             blend_space_to_json(graph, &cache.last_blend_weights),
@@ -233,10 +240,63 @@ fn cost_to_json(cost: Option<&CostBreakdown>) -> Json {
     }
 }
 
-fn motion_matching_to_json(run: &AnimatorRuntime, database: Option<&MotionDatabase>) -> Json {
-    let motion = &run.motion_matching;
+fn situation_to_json(state: &SituationState) -> Json {
     json_object! {
-        "DatabaseFrames": database.map_or(0, |database| database.frames.len()),
+        "Name": state.situation.name(),
+        "SpeedMps": state.speed_mps,
+        "AskedSpeedMps": state.asked_speed_mps,
+        "TurnDeg": state.turn_rad.to_degrees(),
+    }
+}
+
+/// The clips that came closest, and those that would have, were they made for the situation.
+fn candidates_to_json(
+    search: &LastSearch,
+    settings: &MotionMatchingDescription,
+    database: &MotionDatabase,
+) -> [Json; 2] {
+    const SHOWN: usize = 5;
+    let situation = search.situation.situation;
+    let gait = wanted_gait(settings, &search.trajectory, &search.goal, situation);
+    let found = database.best_of_each_clip(&search.query, search.exclusion, &gait);
+    let to_json = |result: &SearchResult| {
+        let frame = &database.frames[result.frame];
+        let clip = &settings.clips[frame.clip];
+        let names = |situations: &[Situation]| array(situations.iter().map(|one| one.name()));
+        let cost = database.cost_breakdown(&search.query, result.frame, &gait);
+        json_object! {
+            "Clip": clip.path.as_str(),
+            "TimeSec": frame.time_sec,
+            "Situations": names(&clip.situations),
+            "AimSituations": names(&clip.aim_situations),
+            "Cost": cost_to_json(cost.as_ref()),
+        }
+    };
+    let (played, left_out): (Vec<_>, Vec<_>) =
+        (found.iter()).partition(|result| gait.plays(database.frames[result.frame].clip));
+    [played, left_out].map(|results| array(results.into_iter().take(SHOWN).map(to_json)))
+}
+
+fn motion_matching_to_json(
+    run: &AnimatorRuntime,
+    matching: Option<(&MotionMatchingDescription, &MotionDatabase)>,
+) -> Json {
+    let motion = &run.motion_matching;
+    let mut last_search = json_object! {
+        "Current": cost_to_json(motion.current_breakdown.as_ref()),
+        "Best": cost_to_json(motion.best_breakdown.as_ref()),
+    };
+    if let Some(search) = &motion.last_search {
+        last_search.set("Situation", situation_to_json(&search.situation));
+        last_search.set("Trajectory", trajectory_to_json(&search.trajectory));
+        if let Some((settings, database)) = matching {
+            let [candidates, left_out] = candidates_to_json(search, settings, database);
+            last_search.set("Candidates", candidates);
+            last_search.set("NotForTheSituation", left_out);
+        }
+    }
+    json_object! {
+        "DatabaseFrames": matching.map_or(0, |(_, database)| database.frames.len()),
         "Active": motion.playing.is_some(),
         "ClipIndex": motion.playing.map_or(-1, |at| at.clip as i64),
         "ClipTimeSec": motion.playing.map_or(0.0, |at| at.time_sec),
@@ -247,11 +307,9 @@ fn motion_matching_to_json(run: &AnimatorRuntime, database: Option<&MotionDataba
         "SourceSwitchCount": motion.source_switch_count,
         "YawRateRadPerSec": run.trajectory.yaw_rate_rad_per_sec,
         "Trajectory": trajectory_to_json(&run.trajectory.path),
-        "LastQuery": trajectory_to_json(&motion.last_query),
-        "LastSearch": json_object! {
-            "Current": cost_to_json(motion.current_breakdown.as_ref()),
-            "Best": cost_to_json(motion.best_breakdown.as_ref()),
-        },
+        "SinceSearchSec": motion.since_search_sec,
+        "Situation": situation_to_json(&motion.situation),
+        "LastSearch": last_search,
     }
 }
 

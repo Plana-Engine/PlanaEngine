@@ -10,16 +10,16 @@ use plana_core::math::{
 use crate::clips::ClipRef;
 use crate::components::{AnimationNotifyMessage, LocomotionInputRuntime, Posture};
 use crate::evaluation::{EntityPlace, WorkItem};
-use crate::graph::{AnimationGraph, Foot, MotionClip, MotionMatchingDescription};
+use crate::graph::{AnimationGraph, Foot, MotionMatchingDescription};
 use crate::inertialization::{PoseChange, share_left};
 use crate::locomotion_pose::{
     feature_joints, hips_and_feet, knows_shown_motion, land_clip_starts_to_fade, start_transition,
     step_pose_back,
 };
 use crate::motion::{
-    ClipMoment, Commitment, Features, GaitQuery, GaitScale, Goal, MotionDatabase,
+    ClipMoment, Commitment, Features, GaitQuery, GaitScale, Goal, LastSearch, MotionDatabase,
     MotionMatchingState, MotionRoot, PreviousMotion, RootFollow, RootHistory, SearchExclusion,
-    ShownPose, SourceRule, TRAJECTORY_TIMES_SEC, Trajectory, WorldGoal,
+    ShownPose, Situation, SituationState, TRAJECTORY_TIMES_SEC, Trajectory, WorldGoal,
 };
 use crate::pose::{JointTransform, compute_model_matrices};
 use crate::sampling::write_bind_pose;
@@ -307,6 +307,8 @@ pub fn advance_motion_matching(item: &mut WorkItem, scratch: &mut WorkerScratch)
     let world_goal = to_world_goal(&item.place, &goal);
     let motion = &mut item.run.motion_matching;
     goal.speed_mps /= motion.gait_scale_goal.speed();
+    let velocity_mps = item.input.local_move_velocity_xz_mps / motion.gait_scale.speed();
+    motion.situation = motion.situation.next(velocity_mps, &goal);
     motion.jump_pending = false;
     if settings.weights.past_trajectory_weight > 0.0 {
         trajectory.past = motion.history.past(motion.gait_scale.travel);
@@ -337,6 +339,7 @@ pub fn advance_motion_matching(item: &mut WorkItem, scratch: &mut WorkerScratch)
             trajectory,
             goal,
             world_goal,
+            situation: item.run.motion_matching.situation,
             playing,
             shown,
         };
@@ -404,6 +407,7 @@ struct Search<'a> {
     trajectory: Trajectory,
     goal: Goal,
     world_goal: WorldGoal,
+    situation: SituationState,
     playing: Playing,
     /// The pose to start from when no frame of the database plays.
     shown: Option<ShownPose>,
@@ -415,51 +419,55 @@ struct Found {
     cost: f32,
 }
 
-impl Search<'_> {
-    fn wanted_gait(&self) -> GaitQuery {
-        let settings = self.matching.settings;
-        let mut gait = GaitQuery {
-            min_remaining_sec: settings.min_remaining_sec,
-            ..GaitQuery::default()
-        };
-        if settings.arrival.miss_goal_cost > 0.0 {
-            gait.goal = Some(self.goal);
-            gait.arrival = settings.arrival;
-        }
-        if settings.gait_mismatch_cost > 0.0 {
-            gait.running = Some(self.trajectory.end_speed_mps() > settings.run_speed_mps);
-            gait.mismatch_cost = settings.gait_mismatch_cost;
-            gait.run_speed_mps = if settings.gait_from_speed {
-                settings.run_speed_mps
-            } else {
-                0.0
-            };
-            gait.flight_also_runs = settings.gait_flight_also_runs;
-        }
-        if settings.activity_mismatch_cost > 0.0 {
-            gait.activity = self.trajectory.wanted_activity(&settings.activities);
-            gait.activity_mismatch_cost = settings.activity_mismatch_cost;
-        }
-        let excludes_turns = !self.trajectory.turns(settings.turn_clip_min_deg);
-        let excludes_aims = self.goal.travel_rad.is_none();
-        let rule_of = |clip: &MotionClip| SourceRule {
-            cost: clip.cost,
-            is_left_out: (excludes_turns && clip.turns) || (excludes_aims && clip.aims),
-        };
-        gait.sources = settings.clips.iter().map(rule_of).collect();
-        gait
+/// What a search for this goal wants besides the pose and the way.
+pub(crate) fn wanted_gait<'a>(
+    settings: &'a MotionMatchingDescription,
+    trajectory: &Trajectory,
+    goal: &Goal,
+    situation: Situation,
+) -> GaitQuery<'a> {
+    let mut gait = GaitQuery {
+        min_remaining_sec: settings.min_remaining_sec,
+        clips: &settings.clips,
+        situation,
+        aims: goal.travel_rad.is_some() && settings.has_aim_clips(),
+        ..GaitQuery::default()
+    };
+    if settings.arrival.miss_goal_cost > 0.0 {
+        gait.goal = Some(*goal);
+        gait.arrival = settings.arrival;
     }
+    if settings.gait_mismatch_cost > 0.0 {
+        gait.running = Some(trajectory.end_speed_mps() > settings.run_speed_mps);
+        gait.mismatch_cost = settings.gait_mismatch_cost;
+        gait.run_speed_mps = if settings.gait_from_speed {
+            settings.run_speed_mps
+        } else {
+            0.0
+        };
+        gait.flight_also_runs = settings.gait_flight_also_runs;
+    }
+    if settings.activity_mismatch_cost > 0.0 {
+        gait.activity = trajectory.wanted_activity(&settings.activities);
+        gait.activity_mismatch_cost = settings.activity_mismatch_cost;
+    }
+    gait
+}
 
-    fn along(&self, trajectory: &Trajectory, gait: &GaitQuery) -> Found {
+impl Search<'_> {
+    fn exclusion(&self) -> Option<SearchExclusion> {
         const IGNORE_NEAR_PLAYING_SEC: f32 = 0.2;
-        let database = self.matching.database;
-        let query = database.query(self.playing.frame, self.shown.as_ref(), trajectory);
-        let exclusion = self.playing.clip.map(|playing| SearchExclusion {
+        self.playing.clip.map(|playing| SearchExclusion {
             clip: playing.clip,
             time_sec: playing.time_sec,
             window_sec: IGNORE_NEAR_PLAYING_SEC,
-        });
-        let best = database.search(&query, exclusion, gait);
+        })
+    }
+
+    fn along(&self, trajectory: &Trajectory, gait: &GaitQuery) -> Found {
+        let database = self.matching.database;
+        let query = database.query(self.playing.frame, self.shown.as_ref(), trajectory);
+        let best = database.search(&query, self.exclusion(), gait);
         Found {
             query,
             frame: best.as_ref().map(|best| best.frame),
@@ -472,7 +480,12 @@ impl Search<'_> {
         // A turn right round may go either way, whichever way the prediction turns.
         const EITHER_WAY_TURN_RAD: f32 = 0.95 * std::f32::consts::PI;
         let database = self.matching.database;
-        let gait = self.wanted_gait();
+        let gait = wanted_gait(
+            self.matching.settings,
+            &self.trajectory,
+            &self.goal,
+            self.situation.situation,
+        );
         let mut best = self.along(&self.trajectory, &gait);
         if self.goal.turn_rad.abs() > EITHER_WAY_TURN_RAD {
             let mut other_way = self.trajectory;
@@ -494,7 +507,13 @@ impl Search<'_> {
         };
         motion.since_search_sec = 0.0;
         motion.last_searched_goal = Some(self.world_goal);
-        motion.last_query = self.trajectory;
+        motion.last_search = Some(LastSearch {
+            trajectory: self.trajectory,
+            query: best.query,
+            goal: self.goal,
+            situation: self.situation,
+            exclusion: self.exclusion(),
+        });
         motion.last_cost = if playing_cost.is_finite() {
             playing_cost
         } else {

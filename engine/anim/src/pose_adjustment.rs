@@ -517,7 +517,9 @@ fn pelvis_ground_offset_m(
         state.pelvis_reach_m = offset_m;
         let mut shown_m = state.pelvis_offset_m;
         if frame.grounded && !state.airborne {
-            shown_m -= rise_m(frame, velocity_mps);
+            // Single steps are softened, but the hips do not lag behind a steady climb.
+            let climb_mps = state.climb_velocity_mps.max(Vec3::ZERO);
+            shown_m += rise_m(frame, climb_mps) - rise_m(frame, velocity_mps);
         }
         damp_spring(
             &mut shown_m,

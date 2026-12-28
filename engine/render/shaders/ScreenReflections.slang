@@ -449,7 +449,7 @@ AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
     AccumulatedReflection Out;
     Out.Color = Current;
     Out.RecentAndDepth = float4(Current.rgb, CenterZ);
-    if (Push.HasHistory == 0u) {
+    if (Push.HistoryFrames == 0u) {
         return Out;
     }
 
@@ -516,9 +516,11 @@ AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
     History.rgb = lerp(History.rgb, Mean, BlurShare);
     // The new frame spreads the same way, or a bright ray would show as a dot in the frame it arrives.
     const float3 SpreadCurrent = lerp(Current.rgb, Mean, BlurShare * HistoryShare);
+    // A young history is the mean of its frames, or its first one would show for long.
+    const float FramesShare = min(AccumulatedShare, 1.0 - 1.0 / float(Push.HistoryFrames + 1u));
     // A thin rough part has no ray of its own in some frames and keeps what it had.
     const bool KeepsHistory = Sparse && !HasRay;
-    Out.Color = lerp(float4(SpreadCurrent, Current.a), History, KeepsHistory ? 1.0 : AccumulatedShare * HistoryShare);
+    Out.Color = lerp(float4(SpreadCurrent, Current.a), History, KeepsHistory ? 1.0 : FramesShare * HistoryShare);
     Out.Color.a = min(Out.Color.a, ReflectedShare);
     Out.RecentAndDepth.rgb =
         lerp(Current.rgb, lerp(PreviousRecent.rgb, Mean, BlurShare), KeepsHistory ? 1.0 : RecentShare * HistoryShare);

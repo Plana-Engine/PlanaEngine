@@ -57,6 +57,28 @@ class MigrateScenesTest(unittest.TestCase):
             migrated = json.loads(scene.read_text(encoding="utf-8"))
         self.assertEqual(migrated["Entities"][0]["Components"], {"Animator": {}})
 
+    def test_groups_the_clips_of_a_motion_matching_graph_by_situation(self):
+        old = {
+            "Clips": ["a/anim_walk", "a/anim_turn", "a/anim_strafe"],
+            "TurnClips": ["a/anim_turn"],
+            "TurnClipMinDeg": 90,
+            "AimClips": ["a/anim_strafe"],
+            "ClipCosts": {"a/anim_turn": 2, "a/anim_walk": 0},
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory) / "old.animgraph.json"
+            graph.write_text(json.dumps({"MotionMatching": old}), encoding="utf-8")
+            self.assertTrue(migrate_scenes.migrate(graph, Path(directory) / "backups"))
+            self.assertFalse(migrate_scenes.migrate(graph, Path(directory) / "backups"))
+            migrated = json.loads(graph.read_text(encoding="utf-8"))["MotionMatching"]
+        turns = ["Start", "Turn", "TurnBack"]
+        clips = {
+            "a/anim_walk": {},
+            "a/anim_turn": {"Situations": turns, "AimSituations": turns, "Cost": 2},
+            "a/anim_strafe": {"AimSituations": ["Stand", "Start", "Go", "Turn", "TurnBack", "Stop"]},
+        }
+        self.assertEqual(migrated, {"Clips": clips})
+
     def test_a_cylinder_collider_becomes_a_capsule_a_hull_or_a_box(self):
         mesh = {"MeshAssetPath": "game://models/barrel.glb/mesh_0"}
         cylinder = {"Shape": "Cylinder", "RadiusM": 0.3, "CylinderHalfHeightM": 0.4, "Surface": "Wood"}
@@ -103,6 +125,27 @@ class MigrateScenesTest(unittest.TestCase):
         hair = {"Match": "Hair", "OutlineWidthScale": 0.6, "SpecularScale": 0.0}
         self.assertEqual(migrated, {"Materials": [hair, {"Match": "Skin", "Outline": True}]})
 
+    def test_gives_meshes_their_names_and_leaves_what_has_none(self):
+        meshes = [{"name": "Body"}, {"name": "left leg.001"}, {}, {"name": "Body"}]
+        with tempfile.TemporaryDirectory() as directory:
+            content = Path(directory) / "content"
+            content.mkdir()
+            (content / "hero.gltf").write_text(json.dumps({"meshes": meshes}), encoding="utf-8")
+            scene = content / "level.scene.json"
+            renamed = {
+                "game://hero.gltf/mesh_0": "game://hero.gltf/mesh_Body",
+                "game://hero.gltf/mesh_1": "game://hero.gltf/mesh_left_leg_001",
+                "game://hero.gltf/mesh_2": "game://hero.gltf/mesh_2",
+                "game://hero.gltf/mesh_3": "game://hero.gltf/mesh_Body_1",
+                "game://hero.gltf/mesh_4": "game://hero.gltf/mesh_4",
+                "game://other.glb/mesh_0": "game://other.glb/mesh_0",
+            }
+            scene.write_text(json.dumps({"Entities": [{"Paths": list(renamed)}]}), encoding="utf-8")
+            self.assertTrue(migrate_scenes.migrate(scene, Path(directory) / "backups"))
+            self.assertFalse(migrate_scenes.migrate(scene, Path(directory) / "backups"))
+            migrated = json.loads(scene.read_text(encoding="utf-8"))
+        self.assertEqual(migrated["Entities"][0]["Paths"], list(renamed.values()))
+
     def test_gives_cooked_asset_paths_their_file_extension(self):
         with tempfile.TemporaryDirectory() as directory:
             content = Path(directory) / "content"
@@ -126,7 +169,7 @@ class MigrateScenesTest(unittest.TestCase):
                 "game://materials/gold": "game://materials/gold.material.json",
                 "game://water/a/surface": "game://water/a.water.json/surface",
                 "engine://decals/painted_arrow": "engine://decals/painted_arrow.png",
-                "engine://models/campfire/mesh_1": "engine://models/campfire/campfire.gltf/mesh_1",
+                "engine://models/campfire/mesh_1": "engine://models/campfire/campfire.gltf/mesh_wood",
                 "engine://primitives/box": "engine://primitives/box",
                 "game://ui/unknown": "game://ui/unknown",
             }

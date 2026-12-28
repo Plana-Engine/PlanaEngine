@@ -191,6 +191,8 @@ impl Gpu {
                 label: Some("plana"),
                 required_features: features,
                 required_limits: adapter.limits(),
+                // Blocks of 8 to 64 MB. The usual 128 to 256 MB leave much of the last ones empty.
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
                 ..Default::default()
             },
         )?;
@@ -230,12 +232,6 @@ impl Gpu {
             frames_in_flight: FramesInFlight::default(),
             fault,
         })
-    }
-
-    /// How much memory of the graphics card buffers and textures take. `None` where the driver manages it.
-    pub fn used_bytes(&self) -> Option<u64> {
-        let report = self.device.generate_allocator_report()?;
-        Some(report.total_allocated_bytes)
     }
 
     pub fn inspect(&self) -> Json {

@@ -6,16 +6,16 @@ use plana_asset::humanoid::{Avatar, BoneId};
 use plana_asset::skeleton::Skeleton;
 use plana_core::angle::Degrees;
 use plana_core::asset_path::AnimationClipPath;
-use plana_core::error::Result;
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_library::{JsonDocument, JsonLibrary};
 use plana_core::math::Vec2;
 use plana_core::reader::{JsonObjectReader, read_object};
-use plana_core::reflect::Reflect;
+use plana_core::reflect::{NamedEnum, Reflect};
 use plana_core::string_id::StringId;
 
 use crate::components::Posture;
-use crate::motion::{ActivityRules, ArrivalRules, FeatureWeights};
+use crate::motion::{ActivityRules, ArrivalRules, FeatureWeights, MotionClip, Situation};
 use crate::runtime::AnimatorRuntime;
 use crate::turn_around::TurnAroundDescription;
 
@@ -141,17 +141,6 @@ impl UpperBodyLayer {
     };
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct MotionClip {
-    pub path: String,
-    /// Makes the search choose it less often.
-    pub cost: f32,
-    /// It plays only while the character is asked to face a yaw.
-    pub aims: bool,
-    /// It plays only while the way ahead turns.
-    pub turns: bool,
-}
-
 #[derive(Clone, Debug, Reflect)]
 pub struct MotionMatchingDescription {
     #[field(skip)]
@@ -209,8 +198,6 @@ pub struct MotionMatchingDescription {
     /// Holds the share of its own turn that a standing turn clip may add to reach the asked facing.
     #[field(default = 0.5, at_least = 0.0)]
     pub standing_steer_ratio: f32,
-    #[field(default = 90.0, at_least = 0.0)]
-    pub turn_clip_min_deg: f32,
     pub steady_gait_blend: bool,
     #[field(default = 0.3, at_least = 0.0)]
     pub steady_gait_hold_sec: f32,
@@ -231,6 +218,13 @@ pub struct MotionMatchingDescription {
 impl MotionMatchingDescription {
     pub fn is_enabled(&self) -> bool {
         !self.clips.is_empty()
+    }
+
+    /// Without clips for it, a character that aims plays the others.
+    pub fn has_aim_clips(&self) -> bool {
+        self.clips
+            .iter()
+            .any(|clip| !clip.aim_situations.is_empty())
     }
 }
 
@@ -515,49 +509,66 @@ fn read_upper_body_layer(reader: &Reader) -> Result<UpperBodyLayer> {
     })
 }
 
-/// The clips that the list at `key` names.
-fn read_named_clips(reader: &Reader, key: &str, clips: &[String]) -> Result<Vec<String>> {
-    let named: Vec<String> = reader.get_or_default(key)?;
-    let are_known = named.iter().all(|clip| clips.contains(clip));
-    check(reader, key, are_known, "every clip must also be in Clips")?;
-    Ok(named)
-}
-
-fn read_clip_costs(costs: &Reader, clips: &[String]) -> Result<Vec<f32>> {
-    for clip in costs.keys() {
-        check(costs, clip, clips.contains(clip), "must also be in Clips")?;
+/// `path: {"Situations": [..], "AimSituations": [..], "Cost": 0}`; one that names no situation plays in all of them.
+fn read_motion_clips(clips: &Reader) -> Result<Vec<MotionClip>> {
+    let read_clip = |path: &String| {
+        let clip = clips.object(path, |clip| {
+            let (situations, aim_situations) =
+                (clip.get("Situations")?, clip.get("AimSituations")?);
+            let default = if situations.is_none() && aim_situations.is_none() {
+                Situation::ALL
+                    .iter()
+                    .map(|(_, situation)| *situation)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            Ok(MotionClip {
+                path: path.clone(),
+                cost: not_negative(clip, "Cost", 0.0)?,
+                situations: situations.unwrap_or_else(|| default.clone()),
+                aim_situations: aim_situations.unwrap_or(default),
+            })
+        })?;
+        Ok(clip.unwrap_or_default())
+    };
+    let read: Vec<MotionClip> = clips.keys().map(read_clip).collect::<Result<_>>()?;
+    for (key, aims) in [("Situations", false), ("AimSituations", true)] {
+        let is_used = !aims || read.iter().any(|clip| !clip.aim_situations.is_empty());
+        for (name, situation) in Situation::ALL {
+            let has_clip = read.iter().any(|clip| clip.plays_in(*situation, aims));
+            if is_used && !has_clip {
+                return Err(Error::invalid(format!(
+                    "Clips: none has {name} in its {key}"
+                )));
+            }
+        }
     }
-    let cost = |clip: &String| not_negative(costs, clip, 0.0);
-    clips.iter().map(cost).collect()
-}
-
-fn read_motion_clips(reader: &Reader) -> Result<Vec<MotionClip>> {
-    let paths: Vec<String> = reader.get_or_default("Clips")?;
-    let aims = read_named_clips(reader, "AimClips", &paths)?;
-    let has_other = aims.is_empty() || paths.iter().any(|path| !aims.contains(path));
-    check(
-        reader,
-        "AimClips",
-        has_other,
-        "Clips needs one that is not an aim clip",
-    )?;
-    let turns = read_named_clips(reader, "TurnClips", &paths)?;
-    let costs = reader.object("ClipCosts", |costs| read_clip_costs(costs, &paths))?;
-    let costs = costs.unwrap_or_else(|| vec![0.0; paths.len()]);
-    let clips = paths.into_iter().zip(costs);
-    Ok(clips
-        .map(|(path, cost)| MotionClip {
-            cost,
-            aims: aims.contains(&path),
-            turns: turns.contains(&path),
-            path,
-        })
-        .collect())
+    Ok(read)
 }
 
 fn read_motion_matching(reader: &Reader) -> Result<MotionMatchingDescription> {
+    let is_old = |key: &&&str| {
+        reader.has(key) && (**key != "Clips" || reader.find(key).is_some_and(Json::is_array))
+    };
+    let old_keys = [
+        "Clips",
+        "ClipCosts",
+        "AimClips",
+        "TurnClips",
+        "TurnClipMinDeg",
+    ];
+    if let Some(key) = old_keys.iter().find(is_old) {
+        return Err(reader.error(
+            key,
+            "each clip now has its Situations and Cost in Clips; run \
+             scripts/content/migrate_scenes.py on the graph",
+        ));
+    }
     Ok(MotionMatchingDescription {
-        clips: read_motion_clips(reader)?,
+        clips: reader
+            .object("Clips", read_motion_clips)?
+            .unwrap_or_default(),
         weights: reader.fields()?,
         activities: reader.fields()?,
         arrival: reader.fields()?,

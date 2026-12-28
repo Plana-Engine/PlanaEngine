@@ -8,7 +8,7 @@
       "Components": {
         "Transform": {},
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_15"
+          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_piece_15"
         }
       }
     },
@@ -26,7 +26,7 @@
           "ShrinkSec": 0.35
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_96"
+          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_hot_15"
         },
         "Transform": {
           "Position": [0, 0, 0],
@@ -49,7 +49,7 @@
           "ShrinkSec": 0.7
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_171"
+          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_warm_15"
         },
         "Transform": {
           "Position": [0, 0, 0],

@@ -26,6 +26,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "check"))
 from format_json import to_canonical_text  # noqa: E402
+from mesh_parts import mesh_parts  # noqa: E402
 
 INPUT_BINDINGS_NAME = "input_bindings.json"
 SIDECAR_SUFFIX = ".cook.json"
@@ -419,6 +420,30 @@ def name_files_with_extension(value: object, contents: list[tuple[Path, str]]) -
     return value
 
 
+NUMBERED_MESH = re.compile(r"((?:engine|game)://)([^\s\"']+)/mesh_([0-9]+)(?![\w./-])")
+
+
+def name_meshes(value: object, contents: list[tuple[Path, str]]) -> object:
+    """A mesh in a model is called by its name instead of its number: campfire.gltf/mesh_1 became mesh_wood."""
+    if isinstance(value, dict):
+        return {name_meshes(key, contents): name_meshes(item, contents) for key, item in value.items()}
+    if isinstance(value, list):
+        return [name_meshes(item, contents) for item in value]
+    if not isinstance(value, str):
+        return value
+
+    def named(match: re.Match[str]) -> str:
+        root, model, index = match[1], match[2], int(match[3])
+        folders = [content for content, known_root in contents if known_root == root]
+        parts = mesh_parts(folders[0] / model) if folders else []
+        # A mesh that is itself named with a number has its new key already.
+        if index >= len(parts) or f"mesh_{index}" in parts:
+            return match[0]
+        return f"{root}{model}/{parts[index]}"
+
+    return NUMBERED_MESH.sub(named, value)
+
+
 def contents_of(path: Path) -> list[tuple[Path, str]]:
     """The content folders the paths in the file name: the engine's, and the game's that holds the file."""
     found = [(ROOT / "engine/content", "engine://")]
@@ -461,6 +486,31 @@ CONTENT_FILES = re.compile(
 OTHER_CONTENT_FILES = ("styles.json", "default_styles.json", "plana_project.json", INPUT_BINDINGS_NAME)
 
 
+SITUATIONS = ["Stand", "Start", "Go", "Turn", "TurnBack", "Stop"]
+TURN_SITUATIONS = ["Start", "Turn", "TurnBack"]
+
+
+def group_clips_by_situation(graph: dict) -> None:
+    """Each clip of motion matching names the situations it plays in; one that names none plays in all of them."""
+    matching = graph.get("MotionMatching", {})
+    matching.pop("Variants", None)
+    matching.pop("TurnClipMinDeg", None)
+    aims, turns = matching.pop("AimClips", []), matching.pop("TurnClips", [])
+    costs = matching.pop("ClipCosts", {})
+    if not isinstance(matching.get("Clips"), list):
+        return
+    clips = {}
+    for path in matching["Clips"]:
+        situations = TURN_SITUATIONS if path in turns else SITUATIONS if path in aims else []
+        clip = {"AimSituations": situations} if situations else {}
+        if situations and path not in aims:
+            clip["Situations"] = situations
+        if costs.get(path):
+            clip["Cost"] = costs[path]
+        clips[path] = clip
+    matching["Clips"] = clips
+
+
 def is_content_file(path: Path) -> bool:
     """A file whose keys are field names; not a string table, and no file of another program."""
     return (
@@ -482,7 +532,10 @@ def migrate(path: Path, backup_directory: Path) -> bool:
             step(scene)
     elif path.name.endswith(SIDECAR_SUFFIX):
         migrate_cook_sidecar(scene)
-    scene = name_files_with_extension(scene, contents_of(path))
+    elif path.name.endswith(".animgraph.json"):
+        group_clips_by_situation(scene)
+    contents = contents_of(path)
+    scene = name_meshes(name_files_with_extension(scene, contents), contents)
     if json.dumps(scene, sort_keys=True) == before:
         return False
     absolute = path.resolve()

@@ -172,8 +172,13 @@ fn the_renderer_tells_what_it_draws_and_on_what() {
     let card = studio.run("engine_state", json_object! { "Part": "rhi" });
     assert_ne!(card.str_or("Name", ""), "");
     let performance = studio.run("perf_inspect", Json::object());
-    let used = performance["Memory"]["GpuUsedMb"].as_f64();
-    assert!(used > Some(1.0), "{used:?}");
+    let memory = &performance["Memory"];
+    let used = memory["GpuUsedMb"].as_f64().unwrap();
+    assert!(used > 1.0, "{used}");
+    assert!(memory["GpuReservedMb"].as_f64() >= Some(used));
+    let parts = memory["GpuParts"].elements().iter();
+    let sum: f64 = parts.map(|part| part["Mb"].as_f64().unwrap()).sum();
+    assert!((sum - used).abs() < 2.0, "{sum} of {used}");
 }
 
 #[test]

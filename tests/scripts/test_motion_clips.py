@@ -88,8 +88,8 @@ class ClipEffectTest(unittest.TestCase):
         clips = {name: variant["GraphPatch"]["MotionMatching"]["Clips"] for name, variant in variants.items()}
         old = clips[motion_clip_effect.NO_CLIP]
         self.assertGreater(len(old), 0)
-        added = [f"{motion_clip_effect.CLIP_URL}SYN_B", f"{motion_clip_effect.CLIP_URL}SYN_BMirror"]
-        self.assertEqual(clips["SYN_A"], old + added)
+        added = {f"{motion_clip_effect.CLIP_URL}SYN_B": {}, f"{motion_clip_effect.CLIP_URL}SYN_BMirror": {}}
+        self.assertEqual(clips["SYN_A"], old | added)
         self.assertEqual(len(clips[motion_clip_effect.EVERY_CLIP]), len(old) + 4)
         self.assertEqual(variants["SYN_A"]["GraphPatch"]["MotionMatching"]["PastTrajectoryWeight"], 0.25)
         self.assertNotIn("Clips", self.VARIANT["GraphPatch"]["MotionMatching"])
