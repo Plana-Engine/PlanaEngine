@@ -129,6 +129,7 @@ impl Game for ArenaGame {
     fn register_types(&self, types: &mut GameTypes) {
         types.component::<Hero>();
         types.tuning::<HeroParams>();
+        types.interaction_action("open");
         types.resource::<Score>();
         types.states(Round::First);
         types.pauses::<Pause>();

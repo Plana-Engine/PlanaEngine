@@ -15,6 +15,8 @@ use plana_world::{Component, Reflect};
 use crate::flow::HorrorState;
 use crate::messages::MemoReadMessage;
 
+pub const READ: &str = "read";
+
 /// Horror sample note that the character using its read affordance reads
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Memo {
@@ -53,7 +55,7 @@ fn read_memos(
     mut sounds: Sender<SoundPlayRequest>,
 ) {
     for interaction in interactions.iter() {
-        if interaction.action.text() != "read" {
+        if interaction.action.text() != READ {
             continue;
         }
         let memo = entities.resolve(&interaction.target);
@@ -80,6 +82,7 @@ fn read_memos(
 
 pub fn register_types(types: &mut GameTypes) {
     types.component::<Memo>();
+    types.interaction_action(READ);
     types.component::<MemoLog>();
 }
 

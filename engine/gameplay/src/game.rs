@@ -14,6 +14,7 @@ use crate::game_state::{
     APPLY_PAUSE_EXIT, APPLY_STATE_ENTER, APPLY_STATE_EXIT, GameState, StateScreenItem,
     change_game_state, despawn_on_exit, state_name,
 };
+use crate::interaction::{add_interaction_action_name, place_interaction_rule};
 use crate::player_spawn::end_player_joins;
 use crate::ui::add_ui_action_name;
 
@@ -51,6 +52,11 @@ impl<'w> GameTypes<'w> {
     }
     pub fn ui_action(&mut self, name: &str) {
         add_ui_action_name(self.world, name).unwrap_or_else(|problem| panic!("{problem}"));
+    }
+
+    /// An action that an `Interactable` of the game's content offers, such as "open".
+    pub fn interaction_action(&mut self, name: &str) {
+        add_interaction_action_name(self.world, name).unwrap_or_else(|problem| panic!("{problem}"));
     }
 
     /// The states of the game's flow. A scene with a `GameStart` begins in `initial`.
@@ -120,6 +126,7 @@ pub struct GameSystems<'a> {
     systems: &'a mut Scheduler,
     game: &'a str,
     states: GameState,
+    last_interaction_rule: Option<String>,
 }
 
 impl<'a> GameSystems<'a> {
@@ -128,6 +135,7 @@ impl<'a> GameSystems<'a> {
             systems,
             game,
             states: world.resource().cloned().unwrap_or_default(),
+            last_interaction_rule: None,
         }
     }
 
@@ -201,6 +209,19 @@ impl<'a> GameSystems<'a> {
         let system = self.add_named(SystemStage::Input, run);
         system.system.before(end_player_joins);
         system
+    }
+
+    /// A system that takes `Offers<T>` and says who may not do what with a `T`. It runs in every tick, in a pause too, for
+    /// the prompt; the engine puts it between finding the targets and using them.
+    pub fn add_interaction_rule<Params>(&mut self, rule: impl SystemFn<Open, Params>) {
+        let previous = self.last_interaction_rule.take();
+        let rule = self.add_named(SystemStage::Gameplay, rule).system;
+        place_interaction_rule(rule);
+        if let Some(previous) = previous {
+            rule.after(&*previous);
+        }
+        let name = rule.name().to_owned();
+        self.last_interaction_rule = Some(name);
     }
 
     fn add_named<Params>(

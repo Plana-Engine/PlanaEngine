@@ -24,7 +24,6 @@
             },
             {
               "Action": "close",
-              "Availability": "Hidden",
               "Prompt": "prompt.free_way"
             }
           ]
