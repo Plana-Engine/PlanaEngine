@@ -22,11 +22,11 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: false
-      - run: cargo test --locked -p plana_agent --test all -- video::
+      - run: 'cargo test --locked -p plana_agent --test all -- video::'
         continue-on-error: true
       - shell: pwsh
         run: Measure-Command { Install-WindowsFeature Server-Media-Foundation | Out-Host }
-      - run: cargo test --locked -p plana_agent --test all -- video:: ai_chat --nocapture
+      - run: 'cargo test --locked -p plana_agent --test all -- video:: ai_chat --nocapture'
       - if: always()
         run: cargo test --locked -p plana_platform -p plana_editor -p plana_ui
       - if: always()
