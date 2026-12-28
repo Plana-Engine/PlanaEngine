@@ -504,6 +504,15 @@ fn an_engine_starts_with_the_agent_that_was_picked_in_another_one() {
     first.pick_in_dialog("Second");
     first.wait_until(ChatYard::is_connected);
 
+    // A file that cannot be read is as good as none.
+    let picked = shared.path().join("picked_agent.json");
+    let written = fs::read(&picked).unwrap();
+    fs::write(&picked, "{").unwrap();
+    let mut without = engine(None);
+    without.wait_until(ChatYard::is_connected);
+    assert_eq!(without.view().agent, "First Agent");
+    fs::write(&picked, written).unwrap();
+
     // It talked to the first agent the last time.
     let mut other = engine(Some("old-session"));
     other.wait_until(ChatYard::is_connected);
