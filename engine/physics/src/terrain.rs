@@ -1,6 +1,7 @@
 //! The look of terrain, and the grass and flowers on it.
 
 use crate::components::Collider;
+use crate::ground_marks::GroundMarks;
 use plana_core::angle::Degrees;
 use plana_core::asset_path::MaterialPath;
 use plana_core::math::{Vec2, Vec4};
@@ -11,6 +12,7 @@ use plana_world::{Component, Reflect};
 pub fn register_terrain(world: &mut World) {
     world.register::<GroundCover>();
     world.register::<Terrain>();
+    world.set_resource(GroundMarks::default());
 }
 
 /// Grass, flowers and pebbles: repeats the entity's Mesh over an area around it, on the terrain if there is one. For
@@ -61,6 +63,9 @@ pub struct TerrainLayer {
     /// Size of one repeat of the material's pictures
     #[field(default = 2.0, at_least = 0.01)]
     pub tile_size_m: f32,
+    /// How deep feet sink into it when it is soaked: 0 is firm ground, 0.08 a muddy path. Dry, it hardly gives way
+    #[field(range(0.0, 0.5))]
+    pub mud_depth_m: f32,
 }
 
 /// The look of hills and plains, centered on the entity. Their form is the terrain of the entity's Collider, whose
@@ -70,7 +75,7 @@ pub struct TerrainLayer {
 pub struct Terrain {
     /// Up to four ground materials, in the order of the red, green, blue and alpha of the terrain's layers image:
     /// [{"MaterialAssetPath": ..., "TileSizeM": 2}]. The alpha of a base color texture is the height that decides which
-    /// material sticks out where two meet
+    /// material sticks out where two meet. A MudDepthM makes it mud that feet and bodies leave marks in
     pub layers: Vec<TerrainLayer>,
     /// Hills cast shadows
     #[field(default = true)]

@@ -209,6 +209,10 @@ pub struct WeatherSettings {
     pub ground_wetness: f32,
     pub puddle_fill: f32,
     pub snow_cover: f32,
+    /// Where nobody walked.
+    pub snow_depth_m: f32,
+    /// All that fell so far; marks of feet fill up with it.
+    pub fallen_snow_m: f32,
     /// The light of a flash of lightning on the ground, exposed like `sun_intensity`; 0 when there is none.
     pub lightning_illuminance: f32,
     /// Level, toward the lightning.
@@ -234,6 +238,8 @@ impl Default for WeatherSettings {
             ground_wetness: 0.0,
             puddle_fill: 0.0,
             snow_cover: 0.0,
+            snow_depth_m: 0.0,
+            fallen_snow_m: 0.0,
             lightning_illuminance: 0.0,
             lightning_direction: Vec3::NEG_Z,
             lightning_distance_m: 1000.0,

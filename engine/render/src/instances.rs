@@ -22,11 +22,12 @@ use crate::gpu_types::{
     INSTANCE_FLAG_CUSTOM_SHADER, INSTANCE_FLAG_DEFORMED, INSTANCE_FLAG_DOUBLE_SIDED,
     INSTANCE_FLAG_HAIR_STENCIL, INSTANCE_FLAG_HAS_EXTRA, INSTANCE_FLAG_LIGHT_SOURCE,
     INSTANCE_FLAG_OUTLINE, INSTANCE_FLAG_OUTLINE_NORMAL, INSTANCE_FLAG_OVERRIDE_SHADING,
-    INSTANCE_FLAG_PARTICLE, INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1, INSTANCE_LOD_LEVEL_SHIFT,
+    INSTANCE_FLAG_PARTICLE, INSTANCE_FLAG_SNOW, INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1, INSTANCE_LOD_LEVEL_SHIFT,
     INSTANCE_OVERRIDE_MODEL_SHIFT, MATERIAL_FLAG_ALPHA_BLEND, MATERIAL_FLAG_ALPHA_MASK,
     MATERIAL_FLAG_DOUBLE_SIDED, columns,
 };
 use crate::materials::{BuiltinMaterial, MaterialTable};
+use crate::passes::snow_mesh;
 use crate::scene::{
     EyeLook, FaceFrame, MeshCopies, MeshCopyGroup, ObjectShape, RenderScene, SceneObject,
     ShadingOverride,
@@ -585,6 +586,23 @@ impl Filler<'_> {
                     Err(error) => log::warn!("The sea is not drawn: {error}"),
                 }
             }
+            ObjectShape::Snow => {
+                let Some(ground) = &source.scene.snow_ground else {
+                    return;
+                };
+                match self.assets.geometry.snow_grid(source.gpu) {
+                    Ok(mut part) => {
+                        let header = &ground.terrain.header;
+                        part.center = snow_mesh::grid_center(ground, source.camera.world_origin);
+                        part.center.y = 0.5 * (header.lowest_m + header.highest_m);
+                        part.radius_m = snow_mesh::grid_radius_m()
+                            + 0.5 * (header.highest_m - header.lowest_m)
+                            + source.scene.weather.snow_depth_m;
+                        self.add_parts(&mut prepared, &[part]);
+                    }
+                    Err(error) => log::warn!("The snow is not drawn: {error}"),
+                }
+            }
         }
     }
 
@@ -752,9 +770,18 @@ impl Filler<'_> {
             self.fold_cloth(object, part, &bounds, &mut instance);
         }
         let is_sea = matches!(object.shape, ObjectShape::Sea);
-        if is_sea {
+        let is_snow = matches!(object.shape, ObjectShape::Snow);
+        if is_sea || is_snow {
+            let deform = &mut self.instances.deform;
+            instance.deformed_vertex_base = deform.add_room(lod.vertex_count);
+            let place = if is_sea {
+                &mut deform.sea_vertex_base
+            } else {
+                flags |= INSTANCE_FLAG_SNOW;
+                &mut deform.snow_vertex_base
+            };
+            *place = Some(instance.deformed_vertex_base);
             flags |= INSTANCE_FLAG_DEFORMED;
-            instance.deformed_vertex_base = self.instances.deform.add_sea();
         }
         instance.flags = flags;
 

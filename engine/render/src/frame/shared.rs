@@ -15,6 +15,7 @@ use crate::passes::probe_gi::ProbeGi;
 use crate::passes::ray_scene::SceneRays;
 use crate::passes::sky_light::Sky;
 use crate::reflection_probes::AroundProbes;
+use crate::soft_ground::PlantLeans;
 use crate::toon::fill_toon_look;
 
 type Named<'a> = (&'static str, BindResource<'a>);
@@ -41,6 +42,7 @@ pub(super) fn scene_buffers<'a>(
         ("ExtraVertices", extra_vertices.into()),
         ("MeshCopies", (&assets.copies.buffer).into()),
         ("DeformedVertices", (&world.deform.moved.buffer).into()),
+        ("PlantLeans", (&world.plant_leans.buffer).into()),
         ("FogParams", world.fog.params().into()),
         ("Exposure", world.post_process.exposure().into()),
         world.reflection_probes.table(),
@@ -77,6 +79,9 @@ impl Frame<'_> {
             ("ToonRampAtlas", world.toon_images.ramps().into()),
             ("ToonMatCap", world.toon_images.mat_cap().into()),
         ];
+        let [marks, mark_heights] = world.ground_marks.maps();
+        light.push(("GroundMarks", marks.into()));
+        light.push(("GroundMarkHeights", mark_heights.into()));
         light.extend(world.sea.bindings());
         light.extend(lit_gi(world, content).iter().flat_map(|gi| gi.light()));
         light.extend(world.reflection_probes.light());
@@ -164,6 +169,9 @@ impl Frame<'_> {
         world
             .water_ripples
             .record(gpu, &mut self.encoder, &scene.water_steps, camera)?;
+        world
+            .ground_marks
+            .record(gpu, &mut self.encoder, scene, camera)?;
         world.toon_images.update(gpu, &scene.toon.ramp_rows);
         let has_toon = content.has_toon();
         world.sun_shadows.set_marks_characters(gpu, has_toon);
@@ -228,6 +236,17 @@ impl Frame<'_> {
             &self.assets.geometry,
             &self.world.deform.moved.buffer,
         )?;
+        let world = &mut *self.world;
+        world.snow_mesh.record(
+            gpu,
+            &mut self.encoder,
+            &shared,
+            scene,
+            view.camera.world_origin,
+            content.snow_vertices,
+            &self.assets.geometry,
+            &world.deform.moved.buffer,
+        )?;
         Ok(shared)
     }
 
@@ -268,6 +287,11 @@ impl Frame<'_> {
         world.sky_cover.fill(&mut globals);
         let camera = view.camera.world_origin;
         world.water_ripples.fill(&mut globals, camera);
+        world.ground_marks.fill(&mut globals, camera);
+        if let Some(leans) = PlantLeans::new(&scene.plant_pushes, scene.delta_sec, camera) {
+            leans.fill(&mut globals);
+            world.plant_leans.write(gpu, &leans.cells);
+        }
         world
             .sea
             .prepare(gpu, scene, view, content.sea_vertices, &mut globals);

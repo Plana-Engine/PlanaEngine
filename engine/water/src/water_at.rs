@@ -71,10 +71,10 @@ impl<'w> Waters<'w> {
         // The baked bottom is an average over each cell, so what lies on the real ground can be a little below it.
         const BOTTOM_TOLERANCE_M: f32 = 0.5;
         let rivers = (self.rivers.iter()).map(|(entity, river, place)| {
-            (entity, place, river_at(river, to_local(place, position)))
+            (entity, place, river_at(river, place.inverse_transform_point3(position)))
         });
         let pools = (self.pools.iter())
-            .map(|(entity, pool, place)| (entity, place, pool_at(pool, to_local(place, position))));
+            .map(|(entity, pool, place)| (entity, place, pool_at(pool, place.inverse_transform_point3(position))));
         let seas = (self.seas.iter()).map(|(entity, sea, moving, place)| {
             (entity, place, self.sea_at(sea, moving, place, position))
         });
@@ -113,7 +113,7 @@ impl<'w> Waters<'w> {
         place: &GlobalTransform,
         position: WorldPosition,
     ) -> Option<LocalWater> {
-        let local = to_local(place, position);
+        let local = place.inverse_transform_point3(position);
         let (surface, waves) = (moving.surface.as_ref()?, moving.waves.as_ref()?);
         if !is_inside(local, sea.half_extents_xz_m) {
             return None;
@@ -150,15 +150,6 @@ impl<'w> Waters<'w> {
             breaking: shore.water.breaking,
         })
     }
-}
-
-fn to_local(place: &GlobalTransform, position: WorldPosition) -> Vec3 {
-    let offset = place.rotation.inverse() * position.offset_from(place.position).as_vec3();
-    Vec3::new(
-        offset.x / place.scale.x,
-        offset.y / place.scale.y,
-        offset.z / place.scale.z,
-    )
 }
 
 fn is_inside(local: Vec3, half_extents_xz_m: Vec2) -> bool {
@@ -225,7 +216,7 @@ impl Shore<'_> {
     fn find(&self, position: WorldPosition, time_sec: f64) -> Option<MovingShore> {
         const STEP_M: f32 = 0.1;
         const STEP_SEC: f32 = 0.05;
-        let local = to_local(self.place, position);
+        let local = self.place.inverse_transform_point3(position);
         let level_m = (self.sea_level_y - self.place.position.y) as f32;
         let find = |x: f32, z: f32, later_sec: f32| {
             let place = Vec2::new(local.x + x, local.z + z);

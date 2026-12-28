@@ -7,6 +7,7 @@ mod debug_lines;
 pub mod follow_lag;
 pub mod game;
 pub mod game_state;
+pub mod ground_marks;
 pub mod interaction;
 pub mod kinematic_mover;
 pub mod multiplayer;
@@ -46,4 +47,5 @@ pub fn add_systems(systems: &mut Scheduler) {
     interaction::add_interaction_systems(systems);
     character_systems::add_character_systems(systems);
     debug_lines::add_debug_line_systems(systems);
+    ground_marks::add_ground_mark_systems(systems);
 }

@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use log::warn;
 use plana_asset::asset_manager::AssetManager;
+use plana_asset::terrain::Terrain;
 use plana_core::error::Result;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::string_id::StringId;
@@ -144,6 +145,10 @@ impl PhysicsWorld {
             None => simulation.characters.get(&entity)?.collider,
         };
         simulation.rapier.colliders.get(collider)
+    }
+    /// The form of the ground, for an entity whose collider is a terrain.
+    pub(crate) fn terrain_of(&self, entity: EntityId) -> Option<&Terrain> {
+        self.simulation.bodies.get(&entity)?.terrain()
     }
     pub(crate) fn standing_colliders(&self) -> impl Iterator<Item = &Collider> {
         (self.simulation.bodies.values())

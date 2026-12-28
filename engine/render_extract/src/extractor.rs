@@ -29,6 +29,7 @@ use crate::particles::{ParticleInstances, extract_particles};
 use crate::render_tuning::RenderTuning;
 use crate::skinned_meshes::SkinnedMeshes;
 use crate::sky::Sky;
+use crate::soft_ground::{DrawnMarks, SoftGround};
 use crate::terrain::{DrawnTerrains, Terrains};
 use crate::viewer_camera::ViewerCamera;
 use crate::water::Water;
@@ -75,6 +76,7 @@ pub struct RenderExtractor {
     color_lut: ColorLutCache,
     light_sources: LightSourceMeshes,
     terrains: DrawnTerrains,
+    drawn_marks: DrawnMarks,
     drawn_water_tick: u64,
     /// Empty, with the memory of an earlier scene.
     spare_objects: Vec<SceneObject>,
@@ -93,6 +95,7 @@ impl RenderExtractor {
             color_lut: ColorLutCache::default(),
             light_sources: LightSourceMeshes::default(),
             terrains: DrawnTerrains::default(),
+            drawn_marks: DrawnMarks::default(),
             drawn_water_tick: 0,
             spare_objects: Vec::new(),
         }
@@ -140,6 +143,7 @@ pub(crate) struct SceneParts<'w> {
     toon: SceneToon<'w>,
     terrains: Terrains<'w>,
     water: Water<'w>,
+    soft_ground: SoftGround<'w>,
     rigid_meshes: RigidMeshes<'w>,
     skinned_meshes: SkinnedMeshes<'w>,
     tuning: Res<'w, RenderTuning>,
@@ -234,6 +238,9 @@ impl RenderExtractor {
             .water
             .extract_contacts(request.history, drawn_tick, &mut scene);
         parts.sky.extract(frame, &mut scene);
+        parts
+            .soft_ground
+            .extract(frame, &mut self.drawn_marks, &mut scene);
 
         let mut no_history = MotionHistory::default();
         let motion = match request.history {

@@ -14,6 +14,7 @@ use plana_core::string_id::StringId;
 use plana_core::ui_draw::UiDrawList;
 
 use crate::camera::Camera;
+use crate::soft_ground::{GroundMarks, PlantPush, SnowGround};
 use crate::settings::{
     DecalSettings, EnvironmentSettings, LocalLightSettings, PostProcessSettings, ToonSettings,
     VolumetricSettings, WeatherSettings, Wind,
@@ -156,6 +157,8 @@ pub enum ObjectShape {
     Cooked(StringId),
     /// The water of `RenderScene::sea`, drawn on a grid around the camera.
     Sea,
+    /// The snow on `RenderScene::snow_ground`, drawn on grids around the camera.
+    Snow,
 }
 
 /// The place of a pose's matrices in the lists of `RenderScene::poses`.
@@ -625,6 +628,10 @@ pub struct RenderScene {
     /// Of the last ticks, oldest first, drawn before or not.
     pub water_steps: Vec<WaterStep>,
     pub sea: Option<Sea>,
+    pub ground_marks: Arc<GroundMarks>,
+    /// Of the last seconds.
+    pub plant_pushes: Vec<PlantPush>,
+    pub snow_ground: Option<SnowGround>,
     pub material_overrides: Arc<MaterialOverrides>,
 }
 
@@ -674,6 +681,9 @@ impl Default for RenderScene {
             particle_frame: 0,
             water_steps: Vec::new(),
             sea: None,
+            ground_marks: Arc::default(),
+            plant_pushes: Vec::new(),
+            snow_ground: None,
             material_overrides: Arc::default(),
         }
     }

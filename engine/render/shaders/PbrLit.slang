@@ -751,13 +751,24 @@ float SinceWetBySeaSec(GpuSceneGlobals Globals, float3 CameraRelativePosition) {
     return UnderWaves ? Water.SinceWetSec : 1000.0;
 }
 
+// How a surface takes part in what lies on the ground.
+struct GroundRole {
+    bool KeepsSnow; // not for what moves by itself
+    bool IsSnow;
+};
+
+GroundRole GroundRoleOf(GpuInstanceData Instance) {
+    const bool IsSnow = (Instance.Flags & InstanceFlagSnow) != 0u;
+    return { IsSnow || (Instance.Flags & (InstanceFlagDeformed | InstanceFlagParticle)) == 0u, IsSnow };
+}
+
 // Decals, then the weather on top of them.
 SurfaceDecals ApplyDecals(
     inout MaterialSurface Surface,
     PbrVertexOutput Input,
     GpuSceneGlobals Globals,
     GpuMaterialData Material,
-    bool KeepsSnow,
+    GroundRole Role,
     float3 PositionDx,
     float3 PositionDy
 ) {
@@ -784,17 +795,20 @@ SurfaceDecals ApplyDecals(
     WeatheredSurface Weathered;
     Weathered.Snow = 0.0;
     float Soaked = 1.0;
-    if (max(Globals.GroundWetness, Globals.SnowCover) > 0.0 && !SeesThrough) {
+    const bool IsMarked = Globals.HasGroundMarks != 0u && Role.KeepsSnow;
+    if ((max(Globals.GroundWetness, Globals.SnowCover) > 0.0 || IsMarked) && !SeesThrough) {
         const float PixelM = max(length(PositionDx), length(PositionDy));
         Weathered = EvaluateWeatheredSurface(Globals, Input.CameraRelativePosition, Surface.Frame.GeomN, Surface.N,
-                                             PixelM, KeepsSnow);
+                                             PixelM, Role.KeepsSnow, Role.IsSnow);
+        Surface.N = normalize(Surface.N - float3(Weathered.MudSlope.x, 0.0, Weathered.MudSlope.y));
+        Surface.Ao *= Weathered.MudAo;
         if (Weathered.Wetness > Decals.Blend.Wetness) {
             Decals.Blend.Wetness = Weathered.Wetness;
             Decals.Blend.WaterNormal = Weathered.WaterNormal;
             Soaked = Weathered.Soaked;
         }
     }
-    if (HoldsDrops && KeepsSnow && Globals.GroundWetness > 0.0) {
+    if (HoldsDrops && Role.KeepsSnow && Globals.GroundWetness > 0.0) {
         const float PixelM = max(length(PositionDx), length(PositionDy));
         const DropsOnGlass Drops = EvaluateDropsOnGlass(Globals, Input.CameraRelativePosition, Surface.Frame.GeomN,
                                                         Surface.N, PixelM);
@@ -813,21 +827,17 @@ SurfaceDecals ApplyDecals(
     }
     if (Weathered.Snow > 0.0) {
         const float Snow = Weathered.Snow;
-        Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, SnowColor, Snow);
-        Surface.Roughness = lerp(Surface.Roughness, SnowRoughness, Snow);
+        Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, Weathered.SnowColor, Snow);
+        Surface.Roughness = lerp(Surface.Roughness, Weathered.SnowRoughness, Snow);
         Surface.Metallic *= 1.0 - Snow;
-        Surface.Ao = lerp(Surface.Ao, 1.0, Snow);
+        Surface.Ao = lerp(Surface.Ao, Weathered.SnowAo, Snow);
         Surface.N = normalize(lerp(Surface.N, Weathered.SnowNormal, Snow));
         Decals.WaterCoverage *= 1.0 - Snow;
         Decals.WetDarkening = lerp(Decals.WetDarkening, 1.0, Snow);
-        Decals.Blend.Color = lerp(Decals.Blend.Color, SnowColor, Snow);
+        Decals.Blend.Color = lerp(Decals.Blend.Color, Weathered.SnowColor, Snow);
         Decals.Blend.Coverage = lerp(Decals.Blend.Coverage, 1.0, Snow);
     }
     return Decals;
-}
-
-bool KeepsSnow(GpuInstanceData Instance) {
-    return (Instance.Flags & (InstanceFlagDeformed | InstanceFlagParticle)) == 0u;
 }
 
 // ReadsScreenLight: the surface is the one in the depth and normal prepass, so the light that passes gathered for that
@@ -851,7 +861,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         EvaluateMaterialSurface<TSurface>(Input, IsFrontFace, Globals, Instance, Material, SurfaceShader);
     float3 SurfaceBaseColor = Evaluated.BaseColor.rgb;
     const SurfaceDecals AppliedDecals =
-        ApplyDecals(Evaluated, Input, Globals, Material, KeepsSnow(Instance), PositionDx, PositionDy);
+        ApplyDecals(Evaluated, Input, Globals, Material, GroundRoleOf(Instance), PositionDx, PositionDy);
     const DecalBlend Decals = AppliedDecals.Blend;
     const float WetDarkening = AppliedDecals.WetDarkening;
     const float WaterCoverage = AppliedDecals.WaterCoverage;
@@ -1233,7 +1243,7 @@ PrepassSurface EvaluatePrepassSurface<TSurface : ISurfaceMaterial>(
     if (Material.GetClearcoatFactor() > 0.0) {
         return PrepassSurface(Surface.Frame.GeomN, Material.GetClearcoatRoughness(), false, false);
     }
-    ApplyDecals(Surface, Input, Globals, Material, KeepsSnow(Instance), PositionDx, PositionDy);
+    ApplyDecals(Surface, Input, Globals, Material, GroundRoleOf(Instance), PositionDx, PositionDy);
     return PrepassSurface(Surface.N, Surface.Roughness, false, false);
 }
 

@@ -12,6 +12,7 @@ use plana_core::math::Vec3;
 use plana_rhi::{Gpu, MeshBuffers, RayTracing, wgpu};
 
 use crate::arena::Arena;
+use crate::passes::snow_mesh;
 use crate::gpu_types::{SEA_GRID_CIRCLES, SEA_GRID_SPOKES};
 use crate::materials::BuiltinMaterial;
 use crate::scene::BuiltinMesh;
@@ -157,6 +158,8 @@ pub struct Geometry {
     builtin_reversed: Range<u32>,
     /// Made when a scene has a sea for the first time.
     sea_grid: Option<MeshPart>,
+    /// The same for snow on a terrain.
+    snow_grid: Option<MeshPart>,
     /// Goes up when places are given to others, so that nobody takes the new mesh for the one that was there.
     pub revision: u64,
 }
@@ -226,6 +229,7 @@ impl Geometry {
             skin_vertices: Arena::new(gpu, "skin vertices", none, 65_536),
             morph_deltas: Arena::new(gpu, "morph deltas", none, 65_536),
             sea_grid: None,
+            snow_grid: None,
             revision: 0,
         })
     }
@@ -256,14 +260,29 @@ impl Geometry {
         if let Some(part) = self.sea_grid {
             return Ok(part);
         }
-        let indices = self.indices.upload(gpu, &sea_grid_indices())?;
+        let vertex_count = SEA_GRID_CIRCLES * SEA_GRID_SPOKES;
+        let part = self.upload_grid(gpu, &sea_grid_indices(), vertex_count)?;
+        Ok(*self.sea_grid.insert(part))
+    }
+
+    /// The same for the snow around the camera.
+    pub fn snow_grid(&mut self, gpu: &Gpu) -> Result<MeshPart> {
+        if let Some(part) = self.snow_grid {
+            return Ok(part);
+        }
+        let part = self.upload_grid(gpu, &snow_mesh::grid_indices(), snow_mesh::VERTEX_COUNT)?;
+        Ok(*self.snow_grid.insert(part))
+    }
+
+    fn upload_grid(&mut self, gpu: &Gpu, indices: &[u32], vertex_count: u32) -> Result<MeshPart> {
+        let indices = self.indices.upload(gpu, indices)?;
         let lod = LodRange {
             first_index: indices.start,
             index_count: indices.len() as u32,
             simplify_error_m: 0.0,
-            vertex_count: SEA_GRID_CIRCLES * SEA_GRID_SPOKES,
+            vertex_count,
         };
-        let part = MeshPart {
+        Ok(MeshPart {
             lods: [lod; MAX_MESH_LODS],
             lod_count: 1,
             base_vertex: 0,
@@ -274,8 +293,7 @@ impl Geometry {
             material_index: BuiltinMaterial::Solid as u32,
             center: Vec3::ZERO,
             radius_m: 0.0,
-        };
-        Ok(*self.sea_grid.insert(part))
+        })
     }
 
     pub fn mesh_buffers(&self) -> MeshBuffers<'_> {

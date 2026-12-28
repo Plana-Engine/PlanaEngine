@@ -37,6 +37,9 @@ impl ColliderShape {
         self.meshes.iter().any(|mesh| is_unloaded(mesh.state()))
             || (self.terrain.iter()).any(|terrain| is_unloaded(terrain.state()))
     }
+    pub fn terrain(&self) -> Option<&Terrain> {
+        self.terrain.as_ref()?.get().map(|terrain| &**terrain)
+    }
 }
 
 /// 1 or -1 per axis: which way a scale turns the shape round.

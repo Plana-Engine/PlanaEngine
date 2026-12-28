@@ -128,6 +128,8 @@ fn show_weather(weather: &WeatherRuntime, frame: &Frame, scene: &mut RenderScene
         ground_wetness: weather.ground_wetness_ratio,
         puddle_fill: weather.puddle_fill_ratio,
         snow_cover: weather.snow_cover_ratio,
+        snow_depth_m: weather.snow_depth_m(),
+        fallen_snow_m: weather.fallen_snow_m,
         lightning_illuminance: lightning_lux * scene.camera_exposure,
         lightning_direction: to_lightning * Vec3::NEG_Z,
         lightning_distance_m: weather.lightning_distance_m,

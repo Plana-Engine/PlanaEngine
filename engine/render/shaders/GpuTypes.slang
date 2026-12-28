@@ -94,6 +94,22 @@ static const f32 WaterRippleSpeedMps = 0.75f;
 static const f32 WaterRippleSmoothing = 0.03f; // calms waves too short for the cells
 static const f32 WaterContactStrength = 0.35f;
 
+// The square of ground around the camera that shows the marks of feet and bodies.
+static const u32 GroundMarkCells = 2048u;
+static const f32 GroundMarkCellM = 0.02f;
+static const u32 MarkShapeLeftFoot = 0u;
+static const u32 MarkShapeRightFoot = 1u;
+static const u32 MarkShapeRound = 2u;
+
+// The square around the camera where bodies push plants aside.
+static const u32 PlantLeanCells = 128u;
+static const f32 PlantLeanCellM = 0.25f;
+
+// The snow on terrain is drawn on squares of cells around the camera, each twice as wide as the one inside it.
+static const u32 SnowGridCells = 256u;
+static const u32 SnowGridLevels = 4u;
+static const f32 SnowGridCellM = 0.03f;
+
 // The waves of the sea: patches of water that repeat, each finer than the one before.
 static const u32 SeaPatchCount = 3u;
 static const u32 SeaPatchCells = 128u;
@@ -164,6 +180,7 @@ static const u32 InstanceFlagLightSource = 524288u;
 // Shadow maps need its fragment shader: it has holes, or its character goes into the caster map.
 static const u32 InstanceFlagCasterNeedsFragment = 1048576u;
 static const u32 InstanceFlagAlphaMask = 2097152u;
+static const u32 InstanceFlagSnow = 4194304u; // the snow that lies on terrain
 
 static const u32 MaterialFlagAlphaMask = 1u;
 static const u32 MaterialFlagDoubleSided = 2u;
@@ -475,6 +492,13 @@ struct GpuSceneGlobals {
     // The sun's light on level ground above the clouds, over pi. w: the share of the sky that clouds hide.
     Vec4 CloudSunlightAndCover = {0.0f, 0.0f, 0.0f, 0.0f};
     Mat4 SkyCoverViewProj = Mat4(1.0f);
+    Vec2 GroundMarkCorner = {0.0f, 0.0f}; // camera-relative x and z
+    Vec2 PlantLeanCorner = {0.0f, 0.0f}; // the same
+    u32 HasGroundMarks = 0;
+    u32 HasPlantLean = 0;
+    f32 GroundMarkBaseY = 0.0f; // camera-relative; the map holds heights from here
+    f32 FallenSnowM = 0.0f; // since the map of the marks was drawn anew
+    f32 SnowDepthM = 0.0f;
     u32 HasSkyCover = 0;
     u32 HasWaterRipple = 0;
     u32 HasSeaWaves = 0;
@@ -1008,6 +1032,34 @@ struct BloomPushConstants {
     f32 Threshold = 1.0f;
     f32 SoftKnee = 0.5f;
     f32 Scatter = 0.7f;
+};
+
+// A place where snow or mud was pressed down.
+struct GpuGroundMark {
+    Vec2 CenterM = {0.0f, 0.0f}; // from the corner of the map, along x and z
+    Vec2 HalfAlongM = {0.0f, 0.0f};
+    f32 HalfWidthM = 0.05f;
+    f32 HeightM = 0.0f; // of the ground, from the base of the map
+    f32 SnowDepthM = 0.0f;
+    f32 MudDepthM = 0.0f;
+    f32 FallenSnowM = 0.0f; // when it was made, as in the globals
+    u32 Shape = 0;
+    Vec2 Reserved0 = {0.0f, 0.0f};
+};
+
+// How far the plants in a cell lean along x and z, from 0 upright to 1 on the ground: now and in the frame before.
+struct GpuPlantLean {
+    Vec2 Now = {0.0f, 0.0f};
+    Vec2 Before = {0.0f, 0.0f};
+};
+
+struct SnowMeshPushConstants {
+    Mat4 TerrainToCamera = Mat4(1.0f);
+    u32 OutputVertexBase = 0;
+    u32 DeformedVertexBase = 0;
+    Vec2 GridCenterM = {0.0f, 0.0f}; // on the terrain, along its x and z
+    UVec2 SampleCounts = {2u, 2u};
+    f32 TerrainCellM = 1.0f;
 };
 
 // One body that touches water in one simulation step.

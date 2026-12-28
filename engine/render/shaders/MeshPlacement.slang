@@ -3,6 +3,7 @@
 module MeshPlacement;
 
 import PbrCommon;
+import SceneBindings;
 
 // The last part of the distance a copy is seen at, over which it shrinks away.
 static const float CopyShrinkShare = 0.2;
@@ -61,23 +62,46 @@ public struct WindMoment {
     public float Gustiness;
     public float2 TravelM;
     public float TimeSec;
+    public bool IsBefore;
 };
 
 public WindMoment CurrentWind(GpuSceneGlobals Globals) {
-    return { Globals.WindVelocityMps, Globals.WindGustStrength, Globals.WindTravelM.xy, Globals.WindSec.x };
+    return { Globals.WindVelocityMps, Globals.WindGustStrength, Globals.WindTravelM.xy, Globals.WindSec.x, false };
 }
 
 public WindMoment PreviousWind(GpuSceneGlobals Globals) {
-    return { Globals.WindVelocityMps, Globals.WindGustStrength, Globals.WindTravelM.zw, Globals.WindSec.y };
+    return { Globals.WindVelocityMps, Globals.WindGustStrength, Globals.WindTravelM.zw, Globals.WindSec.y, true };
 }
 
 float WavePhase(float2 Waves, float2 WrappedXzM) {
     return dot(Waves, WrappedXzM) * (2.0 * Pi / float(WorldPatternPeriodM));
 }
 
-// How the wind takes hold of one plant.
+float2 LoadPlantLean(int2 Cell, bool IsBefore) {
+    const GpuPlantLean Lean = Scene.PlantLeans[uint(Cell.y) * PlantLeanCells + uint(Cell.x)];
+    return IsBefore ? Lean.Before : Lean.Now;
+}
+
+// How far bodies that go through the plants push one with this root aside, from 0 upright to 1 on the ground.
+float2 LeanFromBodies(GpuSceneGlobals Globals, float3 CameraRelativeRoot, bool IsBefore) {
+    if (Globals.HasPlantLean == 0u) {
+        return float2(0.0, 0.0);
+    }
+    const float2 At = (CameraRelativeRoot.xz - Globals.PlantLeanCorner) / PlantLeanCellM - 0.5;
+    const int2 Cell = int2(floor(At));
+    if (any(Cell < 0) || any(Cell >= int(PlantLeanCells) - 1)) {
+        return float2(0.0, 0.0);
+    }
+    const float2 F = At - float2(Cell);
+    return lerp(
+        lerp(LoadPlantLean(Cell, IsBefore), LoadPlantLean(Cell + int2(1, 0), IsBefore), F.x),
+        lerp(LoadPlantLean(Cell + int2(0, 1), IsBefore), LoadPlantLean(Cell + int2(1, 1), IsBefore), F.x), F.y);
+}
+
+// How the wind and the bodies around it take hold of one plant.
 public struct WindHold {
     float2 Push;
+    float2 Lean;
     float LeafPhase;
 };
 
@@ -92,6 +116,7 @@ public WindHold HoldPlantInWind(GpuSceneGlobals Globals, WindMoment Wind, float3
     const float Sway = SwayShare * sin(2.0 * Pi * SwayHz * Wind.TimeSec + PlantPhase);
     WindHold Hold;
     Hold.Push = Wind.VelocityMps / ReferenceWindMps * max(1.0 + Wind.Gustiness * Gust + Sway, 0.0);
+    Hold.Lean = LeanFromBodies(Globals, CameraRelativeRoot, Wind.IsBefore);
     Hold.LeafPhase = 2.0 * Pi * FlutterHz * Wind.TimeSec + PlantPhase;
     return Hold;
 }
@@ -106,6 +131,12 @@ public float3 BendInWind(float3 Position, float3 Root, float3 Normal, GpuMateria
     const float Height = max(Upright.y, 0.0);
     float3 Bent = Upright;
     Bent.xz += Hold.Push * (Material.WindBend * Height * Height);
+    // Stems give way to a body whatever the wind does to them; trunks, which hardly bend in it, do not.
+    static const float BendOfSoftStems = 0.05;
+    static const float StiffFootM = 0.35;
+    static const float FullLean = 2.2; // the tangent of the angle
+    Bent.xz += Hold.Lean * (FullLean * saturate(Material.WindBend / BendOfSoftStems) * Height * Height /
+                            (Height + StiffFootM));
     Bent *= length(Upright) / max(length(Bent), 1e-5);
     const float LeafPhase = Hold.LeafPhase + FlutterRadiansPerM * dot(Upright, float3(1.0, 0.7, 1.3));
     const float Flutter = Material.WindFlutterM * length(Hold.Push) * saturate(Height / FlutterFullHeightM);

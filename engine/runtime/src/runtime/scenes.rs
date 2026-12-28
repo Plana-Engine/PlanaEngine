@@ -13,6 +13,7 @@ use plana_core::uuid::Uuid;
 use plana_gameplay::game_state::{GameState, GameStateChangeRequest, SceneLoadRequest};
 use plana_gameplay::player::MAX_PLAYER_SLOTS;
 use plana_gameplay::save_game::SaveContents;
+use plana_physics::ground_marks::GroundMarks;
 use plana_physics::physics_world::PhysicsWorld;
 use plana_render_extract::RenderExtractor;
 use plana_world::draw_pose::DrawnCamera;
@@ -288,7 +289,7 @@ impl Runtime {
         }
     }
 
-    /// What the modules made from the scene before: bodies, poses, particles and navigation.
+    /// What the modules made from the scene before: bodies, marks on the ground, poses, particles and navigation.
     fn forget_derived_state(&mut self) {
         let cooked = self.navigation_file(self.scene.path_or_empty());
         let cooked = self.files.exists(&cooked).then(|| self.files.read(&cooked));
@@ -299,6 +300,7 @@ impl Runtime {
             animation.drop_shared_caches();
         }
         self.world.set_resource(AnimationWorldState::default());
+        self.world.set_resource(GroundMarks::default());
         self.restart_effects();
         if let Some(navigation) = self.world.resource_mut::<NavigationState>() {
             // Counts mesh versions from the start again, so that a replay in another engine agrees with it.

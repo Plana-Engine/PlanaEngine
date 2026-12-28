@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use plana_core::error::Result;
 use plana_core::files::Files;
-use plana_rhi::{Gpu, RayTracing};
+use plana_rhi::{StorageBuffer, Gpu, RayTracing};
 
 use crate::background::{Background, finish};
 use crate::passes::culling::Culling;
@@ -25,7 +25,10 @@ use crate::passes::rect_light_visibility::RectLightVisibility;
 use crate::passes::reflection_probes::ReflectionProbes;
 use crate::passes::screen_occlusion::ScreenOcclusion;
 use crate::passes::screen_reflections::ScreenReflections;
+use crate::gpu_types::GpuPlantLean;
+use crate::passes::ground_marks::GroundMarks;
 use crate::passes::sea::Sea;
+use crate::passes::snow_mesh::SnowMesh;
 use crate::passes::selection_outline::SelectionOutline;
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_cover::SkyCover;
@@ -76,6 +79,9 @@ pub struct WorldPasses {
     pub reflections: ScreenReflections,
     pub reflection_probes: ReflectionProbes,
     pub sea: Sea,
+    pub ground_marks: GroundMarks,
+    pub plant_leans: StorageBuffer<GpuPlantLean>,
+    pub snow_mesh: SnowMesh,
     pub water_ripples: WaterRipples,
     pub fog: Fog,
     pub particles: Particles,
@@ -103,6 +109,8 @@ impl WorldPasses {
             let reflections = scope.spawn(move || ScreenReflections::new(gpu));
             let reflection_probes = scope.spawn(move || ReflectionProbes::new(gpu));
             let sea = scope.spawn(move || Sea::new(gpu));
+            let ground_marks = scope.spawn(move || GroundMarks::new(gpu));
+            let snow_mesh = scope.spawn(move || SnowMesh::new(gpu));
             let water_ripples = scope.spawn(move || WaterRipples::new(gpu));
             let fog = scope.spawn(move || Fog::new(gpu));
             let particles = scope.spawn(move || Particles::new(gpu));
@@ -126,6 +134,9 @@ impl WorldPasses {
                 reflections: finish(reflections)?,
                 reflection_probes: finish(reflection_probes)?,
                 sea: finish(sea)?,
+                ground_marks: finish(ground_marks)?,
+                plant_leans: StorageBuffer::new(gpu, "plant leans"),
+                snow_mesh: finish(snow_mesh)?,
                 water_ripples: finish(water_ripples)?,
                 fog: finish(fog)?,
                 particles: finish(particles)?,
