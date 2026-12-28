@@ -5,12 +5,12 @@ use std::rc::Rc;
 
 use plana_core::bail;
 use plana_core::error::{Result, ResultContext as _};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::names::describe_unknown_name;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue as _, Reflect};
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
-use plana_platform::files::Files;
 use plana_world::components::ChildOf;
 use plana_world::scene::resolve_file_names;
 use plana_world::world::{MAX_PARENT_DEPTH, World};

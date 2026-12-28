@@ -1,10 +1,10 @@
 //! A particle effect that is open by itself: how it is shown, and what happens to changes that are not saved.
 
 use plana_core::error::Result;
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_particles::simulation::EffectInstance;
-use plana_platform::files::Files;
 use plana_render_extract::ParticleInstances;
 use plana_world::components::{GlobalTransform, ParticleEffect, ParticlePlayback, Transform};
 use plana_world::entity::EntityId;

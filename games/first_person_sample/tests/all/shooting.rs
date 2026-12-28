@@ -1,7 +1,7 @@
 use first_person_sample::{FirstPersonSample, Projectile, ProjectileLauncher, WeaponHolder};
+use plana_core::input::KeyCode;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_physics::components::{Collider, RigidBody};
-use plana_platform::input::KeyCode;
 use plana_playtest::{Held, Playtest};
 use plana_render_extract::ParticleInstances;
 use plana_world::components::Transform;

@@ -9,7 +9,6 @@ publish.workspace = true
 bytemuck.workspace = true
 log.workspace = true
 plana_core.workspace = true
-plana_platform.workspace = true
 rayon.workspace = true
 
 [dev-dependencies]

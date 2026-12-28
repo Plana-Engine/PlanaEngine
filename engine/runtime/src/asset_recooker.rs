@@ -309,7 +309,9 @@ impl SourceFiles {
 
     fn gltf_names(&self, gltf: &str, changed: &str) -> bool {
         let folder = Path::new(gltf).parent().unwrap_or(Path::new(""));
-        let named = list_gltf_files(&self.folder.join(gltf)).unwrap_or_default();
+        let named = plana_platform::disk::read_file(&self.folder.join(gltf))
+            .and_then(|text| list_gltf_files(&text))
+            .unwrap_or_default();
         let mut named = named.iter().map(|file| normalize(&folder.join(file)));
         named.any(|file| file == Path::new(changed))
     }

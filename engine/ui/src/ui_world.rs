@@ -3,11 +3,11 @@
 use std::rc::Rc;
 
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::string_id::StringId;
 use plana_core::ui_draw::UiDrawList;
 use plana_core::{NamedEnum, bail, json_object};
-use plana_platform::files::Files;
 use plana_world::Resource;
 use plana_world::components::Name;
 use plana_world::entity::EntityId;

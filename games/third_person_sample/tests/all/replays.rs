@@ -1,6 +1,6 @@
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::math::Vec2;
-use plana_platform::input::KeyCode;
 use plana_playtest::replays::assert_replays_are_equal_at_every_frame_rate;
 use plana_playtest::{Held, Playtest};
 use third_person_sample::ThirdPersonSample;

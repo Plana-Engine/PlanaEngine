@@ -9,12 +9,12 @@ use std::time::Instant;
 
 use first_person_sample::FirstPersonSample;
 use horror_sample::HorrorSample;
+use plana_core::input::InputFrame;
 use plana_core::json::Json;
 use plana_core::math::{Vec2, Vec3, WorldPosition};
 use plana_gameplay::game::Game;
 use plana_pictures::file::save_png;
 use plana_platform::file_system::FileSystemConfig;
-use plana_platform::input::InputFrame;
 use plana_render::Renderer;
 use plana_render::camera::Projection;
 use plana_render::scene::RenderScene;

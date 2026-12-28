@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use plana_core::asset_path::ParticleEffectPath;
 use plana_core::error::Result;
+use plana_core::files::Files;
 use plana_core::hash::hash_string64;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -12,7 +13,6 @@ use plana_core::math::{Vec3, WorldPosition};
 use plana_core::particle_playback::ParticlePlayback;
 use plana_core::random::RandomStream;
 use plana_core::uuid::Uuid;
-use plana_platform::files::Files;
 
 use crate::effect::{Effect, EffectLibrary, Emitter, Spawn};
 

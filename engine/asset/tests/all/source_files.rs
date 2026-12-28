@@ -57,9 +57,9 @@ fn a_gltf_lists_the_files_it_reads() {
     let text = r#"{"buffers": [{"uri": "a%20b.bin"}, {"byteLength": 4}],
         "images": [{"uri": "../t.png"}, {"uri": "data:image/png;base64,AA"}, {"uri": "../t.png"}]}"#;
     std::fs::write(&gltf, text).unwrap();
-    let files = list_gltf_files(&gltf).unwrap();
+    let files = list_gltf_files(&std::fs::read(&gltf).unwrap()).unwrap();
     assert_eq!(files, [PathBuf::from("a b.bin"), PathBuf::from("../t.png")]);
     std::fs::write(&gltf, "not json").unwrap();
-    let error = list_gltf_files(&gltf).unwrap_err();
+    let error = list_gltf_files(&std::fs::read(&gltf).unwrap()).unwrap_err();
     assert!(error.message.contains("not JSON"), "{error}");
 }

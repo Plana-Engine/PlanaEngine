@@ -19,8 +19,8 @@ pub use self::keys::read_key_label;
 pub use self::window::DrawableWindow;
 use self::window::Window;
 use crate::held::Held;
-use crate::input::{InputFrame, KeyCode, KeySet, MAX_LOCAL_PLAYERS, TextEdit, TextInputFrame};
-use crate::input_prompts::GamepadFamily;
+use plana_core::input::GamepadFamily;
+use plana_core::input::{InputFrame, KeyCode, KeySet, MAX_LOCAL_PLAYERS, TextEdit, TextInputFrame};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
 pub enum PlatformMode {

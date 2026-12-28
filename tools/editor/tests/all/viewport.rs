@@ -1,10 +1,10 @@
 use plana_agent::EditSource;
+use plana_core::input::{InputFrame, KeyCode};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{DVec3, Quat, Vec2, Vec3, WorldPosition};
 use plana_editor::PlayState;
 use plana_editor::viewport::mark_undrawn_entities;
-use plana_platform::input::{InputFrame, KeyCode};
 use plana_render::settings::VisualizationMode;
 use plana_render_extract::RenderTuning;
 use plana_world::components::{

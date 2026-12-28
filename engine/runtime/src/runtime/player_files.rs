@@ -1,11 +1,11 @@
 //! The files that belong to the player of this machine: who they are, and their settings.
 
 use log::{error, warn};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::person_id::PersonId;
 use plana_core::uuid::Uuid;
-use plana_platform::files::Files;
 use plana_world::player_settings::{GraphicsSettings, PlayerSettings, SoundSettings};
 
 use super::Runtime;

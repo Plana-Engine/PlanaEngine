@@ -23,7 +23,7 @@ use super::{
 };
 use crate::disk::path_text;
 use crate::held::Held;
-use crate::input::{InputFrame, KeyCode, KeySet, TextEdit};
+use plana_core::input::{InputFrame, KeyCode, KeySet, TextEdit};
 
 pub struct Window {
     pub gamepads: Gamepads,

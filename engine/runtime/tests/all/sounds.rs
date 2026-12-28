@@ -1,7 +1,7 @@
 use std::ops::{Deref, DerefMut};
 
 use plana_anim::components::AnimationNotifyMessage;
-use plana_audio::write_wav_pcm16;
+use plana_audio::encode_wav_pcm16;
 use plana_core::asset_path::SoundCuePath;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -32,7 +32,7 @@ pub fn write_tone(play: &Play, path: &str, sec: f32) {
         .collect();
     let path = play.disk.folder.path().join(path);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    write_wav_pcm16(&path, &frames).unwrap();
+    std::fs::write(&path, encode_wav_pcm16(&frames).unwrap()).unwrap();
 }
 
 pub fn streams(play: &Play) -> Vec<Json> {

@@ -12,7 +12,7 @@ use plana_core::reflect::{FieldFilter, FieldValue};
 use plana_core::string_id::StringId;
 use plana_gameplay::player::{MAX_PLAYER_SLOTS, PlayerInputs};
 use plana_gameplay::save_game::LATEST_TICK;
-use plana_platform::input_actions::{ActionState, PointerState, ResolvedInputActions};
+use plana_world::input::actions::{ActionState, PointerState, ResolvedInputActions};
 
 const TICK_TIME_TOLERANCE_SEC: f64 = 1.0e-9;
 

@@ -67,6 +67,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
+plana_world.workspace = true
 tempfile.workspace = true
 
 [lints]

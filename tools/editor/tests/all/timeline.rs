@@ -1,8 +1,8 @@
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
 use plana_editor::PlayState;
-use plana_platform::input::KeyCode;
 use plana_world::components::Transform;
 
 use crate::yard::{YARD, Yard, entity, scene, yard as yard_scene};

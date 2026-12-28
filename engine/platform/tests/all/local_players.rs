@@ -1,6 +1,6 @@
+use plana_core::input::{GamepadAnalog, KeyCode};
 use plana_core::math::Vec2;
 use plana_platform::gamepad_seats::GamepadSeats;
-use plana_platform::input::{GamepadAnalog, KeyCode};
 
 use crate::holding;
 

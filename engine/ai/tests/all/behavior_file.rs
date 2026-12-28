@@ -1,8 +1,8 @@
 use plana_ai::behavior::{BehaviorCondition, BehaviorDescription};
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::json_library::JsonDocument;
 use plana_core::string_id::StringId;
-use plana_platform::json_library::JsonDocument;
 
 use crate::behavior::WATCHER;
 
