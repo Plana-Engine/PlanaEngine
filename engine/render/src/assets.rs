@@ -4,10 +4,11 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::lease::Lease;
+use plana_asset::lease::{Lease, LoadState};
 use plana_asset::texture::Texture;
 use plana_asset::water_flow::RiverBanks;
 use plana_core::asset_path::{AssetPath, PathKind};
+use plana_core::engine_assets::CLOUD_TOWERS_TEXTURE;
 use plana_core::error::Result;
 use plana_core::string_id::StringId;
 use plana_rhi::{Gpu, wgpu};
@@ -19,7 +20,9 @@ use crate::gpu_types::GpuMeshCopy;
 use crate::instances::pack_mesh_copy;
 use crate::materials::MaterialTable;
 use crate::meshes::{DrawnMesh, MeshCache, MeshTargets};
+use crate::passes::sky_light::SkyTextures;
 use crate::scene::{MaterialOverrides, MeshCopies, Poses, SkinnedBones};
+use crate::settings::EnvironmentSettings;
 use crate::textures::{TextureTable, create_texture, upload};
 use crate::uploads::{UploadBudget, Uploads, Urgency};
 
@@ -67,10 +70,12 @@ impl GpuAssets {
         })
     }
 
-    pub fn begin_frame(&mut self, overrides: &Arc<MaterialOverrides>) {
+    /// Returns what `Geometry::begin_frame` does.
+    #[must_use]
+    pub fn begin_frame(&mut self, overrides: &Arc<MaterialOverrides>) -> Vec<Range<u32>> {
         self.frame += 1;
         self.budget.begin_frame();
-        self.geometry.begin_frame();
+        let freed_indices = self.geometry.begin_frame();
         self.copies.begin_frame();
         self.cloth_folds.begin_frame();
         for (_, range) in self
@@ -86,6 +91,7 @@ impl GpuAssets {
             texture.inspect(|&texture| self.textures.remove(texture));
         }
         self.materials.begin_frame(self.frame, overrides);
+        freed_indices
     }
 
     pub fn counts(&self) -> GpuAssetCounts {
@@ -166,20 +172,56 @@ impl GpuAssets {
         self.textures.find_or_load(&mut uploads, path)
     }
 
-    /// The place of the panorama of a sky, which stays until `free_sky_panorama`. None when the GPU cannot hold it.
-    pub fn sky_panorama(&mut self, gpu: &Gpu, panorama: &Lease<Texture>) -> Option<u32> {
-        if let Some((_, place)) = self
-            .sky_panorama
-            .as_ref()
-            .filter(|(known, _)| known == panorama)
-        {
+    /// A panorama is not on the GPU yet.
+    pub fn sky_textures(
+        &mut self,
+        gpu: &Gpu,
+        assets: &AssetManager,
+        environment: &EnvironmentSettings,
+        urgency: Urgency,
+    ) -> SkyTextures {
+        let mut textures = SkyTextures::default();
+        if environment.sky_atmosphere.is_some() {
+            if environment.cloud_cover > 0.0 {
+                textures.cloud_towers = self.texture(gpu, assets, CLOUD_TOWERS_TEXTURE, urgency);
+            }
+        } else if let Some(path) = &environment.sky_texture_path {
+            let panorama = assets.load::<Texture>(path.as_str());
+            if urgency == Urgency::Now {
+                panorama.wait();
+            }
+            self.budget.has_assets_left |= panorama.state() == LoadState::Loading;
+            textures.panorama = Some(panorama).filter(|panorama| panorama.get().is_some());
+        }
+        textures
+    }
+
+    /// The place of the panorama of a sky, which stays until `free_sky_panorama`. None while it is not on the GPU.
+    pub fn sky_panorama(
+        &mut self,
+        gpu: &Gpu,
+        assets: &AssetManager,
+        panorama: &Lease<Texture>,
+        urgency: Urgency,
+    ) -> Option<u32> {
+        let known = self.sky_panorama.as_ref();
+        if let Some((_, place)) = known.filter(|(known, _)| known == panorama) {
             return Some(*place);
         }
+        let texture = panorama.get()?;
+        let mut uploads = Uploads {
+            gpu,
+            assets,
+            budget: &mut self.budget,
+            urgency,
+        };
+        if !uploads.take(texture.mips.iter().map(|mip| mip.pixels.len()).sum()) {
+            return None;
+        }
         self.free_sky_panorama();
-        let texture = upload(gpu, panorama.get()?)
+        let texture = upload(gpu, texture)
             .inspect_err(|error| log::warn!("The panorama of the sky is not shown: {error}"))
             .ok()?;
-        self.budget.upload_count += 1;
         let place = self.textures.add(&texture)?;
         self.sky_panorama = Some((panorama.clone(), place));
         Some(place)

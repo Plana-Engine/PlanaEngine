@@ -7,7 +7,7 @@ use plana_anim::pose::bind_pose;
 use plana_anim::shown_pose::ShownPoses;
 use plana_asset::humanoid::BoneId;
 use plana_asset::skeleton::Joint;
-use plana_core::asset_path::AnimationClipPath;
+use plana_core::asset_path::{AnimationClipPath, AnimationGraphPath, AvatarPath, SkeletonPath};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging::capture;
@@ -17,7 +17,7 @@ use plana_world::components::{GAMEPLAY_WRITE, Transform};
 
 use crate::mannequin::Mannequin;
 use crate::stage::{
-    BLEND_SPACE_GRAPH, HUMAN, MOTION_MATCHING_GRAPH, MadeCharacter, Stage, avatar_of,
+    BLEND_SPACE_GRAPH, HUMAN, MOTION_MATCHING_GRAPH, MadeCharacter, Stage, VROID, avatar_of,
 };
 use crate::{
     HIPS, LEFT_FOOT, LEFT_TOES, RIGHT_FOOT, RIGHT_TOES, TICK_SEC, assert_near, distance,
@@ -398,4 +398,36 @@ fn a_snapshot_goes_on_the_same_after_the_shared_clips_were_dropped() {
     let (phase_again, shown_again) = walk(&mut mannequin);
     assert_eq!(phase_again, phase);
     assert_eq!(shown_again, shown);
+}
+
+#[test]
+fn a_character_that_gets_another_model_goes_on_with_its_skeleton() {
+    for graph in [BLEND_SPACE_GRAPH, MOTION_MATCHING_GRAPH] {
+        let mut mannequin = Mannequin::new();
+        for _ in 0..30 {
+            mannequin.walk_on(WALK_MPS);
+            mannequin.stage.ticks(1);
+        }
+        let joint_count = mannequin.stage.model_matrices(mannequin.entity).len();
+        let model = SkinnedMesh {
+            skeleton_asset_path: Some(SkeletonPath::from_text(format!("{VROID}/skeleton"))),
+            avatar_asset_path: Some(AvatarPath::from_text(format!("{VROID}/avatar"))),
+        };
+        let player = AnimationGraphPlayer {
+            graph: Some(AnimationGraphPath::from_text(graph)),
+            ..AnimationGraphPlayer::default()
+        };
+        mannequin.stage.world.insert(mannequin.entity, model);
+        mannequin.stage.world.insert(mannequin.entity, player);
+        for _ in 0..30 {
+            mannequin.walk_on(WALK_MPS);
+            mannequin.stage.ticks(1);
+        }
+        let shown = mannequin.stage.model_matrices(mannequin.entity);
+        assert_ne!(shown.len(), joint_count, "{graph}");
+        let hips_m = mannequin
+            .stage
+            .bone_position(mannequin.entity, BoneId::Hips);
+        assert!((0.5..1.5).contains(&hips_m.y), "{graph}: {hips_m}");
+    }
 }

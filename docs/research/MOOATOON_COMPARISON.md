@@ -1,6 +1,6 @@
 # MooaToon 셰이더 분석 및 Plana Toon 비교
 
-기준: PlanaEngine `main` 40051bc, MooaToon 5.6/5.7 공식 문서 + MooaToon 프리컴파일 릴리스 `5.7-2026.09.10`의 엔진 셰이더 소스
+기준: PlanaEngine `main` 40051bc(C++로 만들던 때), MooaToon 5.6/5.7 공식 문서 + MooaToon 프리컴파일 릴리스 `5.7-2026.09.10`의 엔진 셰이더 소스
 
 ## 0. 출처와 범위
 
