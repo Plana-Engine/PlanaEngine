@@ -11,9 +11,9 @@ use plana_world::entity::EntityId;
 use crate::support::{TestUi, assert_near, assert_vec_near, at, id};
 
 const STYLES: &str = r#"{
-  "Palette": {"red": [1, 0, 0, 1], "blue": [0, 0, 1, 1], "white": [1, 1, 1, 1]},
+  "Palette": {"red": [1, 0, 0, 1], "blue": [0, 0, 1, 1], "teal": [0.1, 0.7, 0.6, 0.9], "white": [1, 1, 1, 1]},
   "PanelStyles": {
-    "red": {"BackgroundColor": "red"}, "blue": {"BackgroundColor": "blue"}, "white": {"BackgroundColor": "white"},
+    "red": {"BackgroundColor": "red"}, "blue": {"BackgroundColor": "blue"}, "teal": {"BackgroundColor": "teal"}, "white": {"BackgroundColor": "white"},
     "bare": {}}
 }"#;
 const RED: Vec4 = Vec4::new(1.0, 0.0, 0.0, 1.0);
@@ -182,6 +182,22 @@ fn a_transition_eases_the_colors_of_styles_and_fades_one_that_is_gone() {
     assert_eq!(color, Vec4::new(0.0, 0.0, 1.0, 0.5));
     assert_eq!(moved.transition().fill_color.w, 0.0);
     assert_eq!(moved.test.commands(), []);
+}
+
+#[test]
+fn a_color_fades_out_in_the_time_of_the_transition_at_every_frame_rate() {
+    for frames_per_sec in [30, 60, 144] {
+        let mut moved = Moved::new(
+            r#"{"Panel": {"Style": "teal"}, "UiTransition": {"DurationSec": 1, "Easing": "EaseOut"}}"#,
+        );
+        moved.test.update();
+        let panel = moved.test.world().get_mut::<Panel>(moved.node);
+        panel.unwrap().style = id("bare");
+        for _ in 0..=frames_per_sec + 1 {
+            moved.test.update_after(1.0 / f64::from(frames_per_sec));
+        }
+        assert_eq!(moved.transition().fill_color.w, 0.0);
+    }
 }
 
 #[test]
