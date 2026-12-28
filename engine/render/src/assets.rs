@@ -4,6 +4,8 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
+use plana_asset::lease::Lease;
+use plana_asset::texture::Texture;
 use plana_asset::water_flow::RiverBanks;
 use plana_core::asset_path::{AssetPath, PathKind};
 use plana_core::error::Result;
@@ -18,7 +20,7 @@ use crate::instances::pack_mesh_copy;
 use crate::materials::MaterialTable;
 use crate::meshes::{DrawnMesh, MeshCache, MeshTargets};
 use crate::scene::{MaterialOverrides, MeshCopies, Poses, SkinnedBones};
-use crate::textures::{TextureTable, create_texture};
+use crate::textures::{TextureTable, create_texture, upload};
 use crate::uploads::{UploadBudget, Uploads, Urgency};
 
 /// How many assets the GPU has, and how often one was brought there.
@@ -39,6 +41,8 @@ pub struct GpuAssets {
     copies_in_use: Vec<(Arc<MeshCopies>, Range<u32>)>,
     /// With the places of the textures with their heights, none for banks that the GPU cannot hold.
     banks_in_use: Vec<(Arc<RiverBanks>, Option<u32>)>,
+    /// With its place in the table of textures, only while skies are drawn from it.
+    sky_panorama: Option<(Lease<Texture>, u32)>,
     meshes: MeshCache,
     budget: UploadBudget,
     frame: u64,
@@ -55,6 +59,7 @@ impl GpuAssets {
             copies: Arena::new(gpu, "mesh copies", wgpu::BufferUsages::empty(), 1024),
             copies_in_use: Vec::new(),
             banks_in_use: Vec::new(),
+            sky_panorama: None,
             meshes: MeshCache::default(),
             budget: UploadBudget::default(),
             frame: 0,
@@ -161,6 +166,31 @@ impl GpuAssets {
         self.textures.find_or_load(&mut uploads, path)
     }
 
+    /// The place of the panorama of a sky, which stays until `free_sky_panorama`. None when the GPU cannot hold it.
+    pub fn sky_panorama(&mut self, gpu: &Gpu, panorama: &Lease<Texture>) -> Option<u32> {
+        if let Some((_, place)) = self
+            .sky_panorama
+            .as_ref()
+            .filter(|(known, _)| known == panorama)
+        {
+            return Some(*place);
+        }
+        self.free_sky_panorama();
+        let texture = upload(gpu, panorama.get()?)
+            .inspect_err(|error| log::warn!("The panorama of the sky is not shown: {error}"))
+            .ok()?;
+        self.budget.upload_count += 1;
+        let place = self.textures.add(&texture);
+        self.sky_panorama = Some((panorama.clone(), place));
+        Some(place)
+    }
+
+    pub fn free_sky_panorama(&mut self) {
+        if let Some((_, place)) = self.sky_panorama.take() {
+            self.textures.remove(place);
+        }
+    }
+
     /// The folds of a garment for a pose: what the shader needs of them. None for a material without folds, and while
     /// nothing of them is on the GPU.
     pub fn cloth_folds(
@@ -180,11 +210,6 @@ impl GpuAssets {
         };
         self.cloth_folds
             .mix(&mut uploads, &mut self.textures, path, poses, bones)
-    }
-
-    /// Another one whenever another texture is in this place.
-    pub fn texture_number(&self, index: u32) -> u64 {
-        self.textures.number_at(index)
     }
 
     /// The first place of the copies in their list; none when the GPU has no room for them. They stay as long as

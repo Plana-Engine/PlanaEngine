@@ -15,7 +15,6 @@ use crate::passes::motion_blur::MotionBlur;
 use crate::passes::taa::{Taa, TaaHistory};
 use crate::passes::tone_mapping::{Diffusion, ToneMapping, ToneMappingInputs, ToneMappingTargets};
 use crate::settings::{AntiAliasingMode, PostProcessSettings, ToneCurveSettings, ToneMapOperator};
-use crate::surface_pipelines::HDR_FORMAT;
 
 /// What the passes read beside the picture itself.
 pub struct PictureInputs<'a> {
@@ -48,10 +47,10 @@ pub struct PostProcess {
 pub struct PostProcessTargets {
     size: (u32, u32),
     taa: TaaHistory,
-    depth_of_field: TargetTexture,
-    motion_blur: TargetTexture,
+    /// This one and those below in an `Option` are made when a frame first needs them.
+    depth_of_field: Option<TargetTexture>,
+    motion_blur: Option<TargetTexture>,
     bloom: BloomChain,
-    /// Few looks use it.
     diffusion: Option<BloomChain>,
     tone_mapping: ToneMappingTargets,
 }
@@ -61,8 +60,8 @@ impl PostProcessTargets {
         Self {
             size,
             taa: TaaHistory::new(gpu, size),
-            depth_of_field: gpu.target("depth of field", size, HDR_FORMAT),
-            motion_blur: gpu.target("motion blur", size, HDR_FORMAT),
+            depth_of_field: None,
+            motion_blur: None,
             bloom: BloomChain::new(gpu, size),
             diffusion: None,
             tone_mapping: ToneMappingTargets::new(gpu, size),
@@ -153,11 +152,16 @@ impl PostProcess {
             &settings.depth_of_field,
             inputs,
             color,
-            &targets.depth_of_field,
+            &mut targets.depth_of_field,
         )?;
-        color =
-            self.motion_blur
-                .record(gpu, encoder, settings, inputs, color, &targets.motion_blur)?;
+        color = self.motion_blur.record(
+            gpu,
+            encoder,
+            settings,
+            inputs,
+            color,
+            &mut targets.motion_blur,
+        )?;
         self.exposure.record(
             gpu, encoder, settings, inputs, color, tone_curve, &self.luts,
         )?;
