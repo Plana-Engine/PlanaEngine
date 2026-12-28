@@ -33,7 +33,7 @@ pub(crate) struct Character {
     /// Whether it is there to bump into; a ragdoll or another system may move the entity instead.
     pub is_present: bool,
     /// How far others pushed it since its last move.
-    pushed: Vector,
+    pub pushed: Vector,
     stands_on: Option<RigidBodyHandle>,
 }
 
@@ -109,7 +109,7 @@ struct Obstacles<'a> {
 }
 
 impl Obstacles<'_> {
-    fn blocks(&self, collider: &Collider) -> bool {
+    fn blocks(&self, handle: ColliderHandle, collider: &Collider) -> bool {
         let entity = Tag::of(collider).entity;
         if collider.is_sensor()
             || !collider.is_enabled()
@@ -119,9 +119,10 @@ impl Obstacles<'_> {
             return false;
         }
         let characters = &self.simulation.characters;
-        if let Some(other) = characters.get(&entity).filter(|other| {
-            self.simulation.rapier.colliders[other.collider].user_data == collider.user_data
-        }) {
+        if let Some(other) = characters
+            .get(&entity)
+            .filter(|other| other.collider == handle)
+        {
             return other.controller.collides_with_characters
                 && characters[&self.entity].controller.collides_with_characters;
         }
@@ -130,7 +131,7 @@ impl Obstacles<'_> {
     }
 
     fn ask<T>(&self, question: impl FnOnce(QueryPipeline) -> T) -> T {
-        let blocks = |_: ColliderHandle, collider: &Collider| self.blocks(collider);
+        let blocks = |handle, collider: &Collider| self.blocks(handle, collider);
         let filter = rapier3d_f64::prelude::QueryFilter::new().predicate(&blocks);
         question(self.simulation.rapier.query_pipeline_with_filter(filter))
     }
