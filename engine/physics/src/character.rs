@@ -147,6 +147,9 @@ pub struct CharacterMovementRuntime {
     pub is_launched: bool,
     #[field(replicated(owner, precision = 0.01))]
     pub blocked_velocity_mps: Vec3,
+    /// It asks to walk straight against something that does not give way
+    #[field(replicated(owner, precision = 0.01))]
+    pub is_way_closed: bool,
 }
 
 impl CharacterMovementRuntime {
