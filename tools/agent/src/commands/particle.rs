@@ -44,7 +44,8 @@ pub fn commands() -> Vec<EditorCommand> {
         ),
         EditorCommand::control(
             "particle_create",
-            "Write a new .particle.json with one emitter that has its starting values. scene_load of it shows it alone",
+            "Write a new .particle.json that starts as a copy of the finished effect that is closest to it. scene_load \
+             of it shows it alone; then particle_patch removes the emitters it does not need and changes the rest",
             create,
         ),
         EditorCommand::control(
@@ -149,12 +150,16 @@ struct Create {
     /// The new file, such as game://particles/sparks.particle.json
     #[field(required)]
     path: String,
+    /// The effect to copy, such as engine://particles/campfire.particle.json. A wrong path is answered with all there
+    /// are
+    #[field(required)]
+    copy_of: String,
 }
 
 fn create(commands: &mut EditorCommands, params: Create) -> Result<Json> {
     let runtime = commands.runtime_mut();
     find_writable_file(runtime, &params.path)?;
-    runtime.create_effect(&params.path)?;
+    runtime.create_effect(&params.path, &params.copy_of)?;
     Ok(json_object! { "Path": params.path, "Created": true })
 }
 

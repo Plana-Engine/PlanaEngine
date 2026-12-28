@@ -43,7 +43,7 @@ Hold every change against these; cite rules by slug.
 - **Engine/Game Split** (`tuning-not-constants`): No gameplay, physics or balance numbers in code (`tuning-single-source`); `engine/*` stays genre-agnostic.
   An engine feature's pull request names the later ROADMAP Stage that reuses it; if none, it belongs in the game.
 - **State Placement** (`ecs-state-placement`, why: ARCHITECTURE 3.3): State read on a later tick lives in components (large: runtime components), game-wide state in a `GameResource`, never in a `static` or a captured variable.
-  A `Service` holds only SDK handles and caches whose loss changes no result.
+  A `Service` holds only SDK handles and caches whose loss changes no result: no snapshot has it, so state in it is lost by a rewind.
   Outputs for other modules go in the owner's `*Runtime` component.
   Link entities with `EntityRef`, never an `EntityId` or a name.
 - **Axes** (`axis-convention`): Right-handed, `+Y` up, meters; everything, cameras and lights too, faces local `-Z` with `+X` right.

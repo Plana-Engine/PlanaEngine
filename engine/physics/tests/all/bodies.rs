@@ -553,7 +553,7 @@ fn every_kind_of_shape_is_drawn_and_inspected() {
     let body = crate_at(&mut stage, [0.0, 5.0, 0.0]);
     let hero = stage.spawn_character([5.0, 0.0, 0.0]);
     stage.step(1);
-    let physics = stage.world.service::<PhysicsWorld>().unwrap();
+    let physics = stage.world.resource::<PhysicsWorld>().unwrap();
     let shown = physics.inspect(&stage.world);
     assert_eq!(shown["TotalBodies"], Json::from(2));
     assert_eq!(shown["Characters"][0]["State"], Json::from("Falling"));

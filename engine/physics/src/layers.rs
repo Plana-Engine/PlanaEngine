@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{BitOr, BitOrAssign};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use log::{error, warn};
 use plana_core::string_id::StringId;
@@ -90,14 +90,14 @@ impl BitOrAssign for LayerMask {
 }
 
 /// The layers by number, in which the engine's own come first.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Layers {
     names: Vec<StringId>,
     collisions: Vec<LayerMask>,
     pub walls: LayerMask,
     /// What a sensor reports that names no layers.
     pub seen_by_sensors: LayerMask,
-    warned_unknown: Mutex<BTreeSet<StringId>>,
+    warned_unknown: Arc<Mutex<BTreeSet<StringId>>>,
 }
 
 impl Layers {
@@ -131,7 +131,7 @@ impl Layers {
             // The default layer is wall and floor whatever the project's table says.
             walls: LayerMask::of(Self::DEFAULT),
             seen_by_sensors: LayerMask::NONE,
-            warned_unknown: Mutex::default(),
+            warned_unknown: Arc::default(),
         };
         for (&name, layer) in &params.layers {
             let Some(index) = layers.find(name) else {

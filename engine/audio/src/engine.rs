@@ -252,6 +252,11 @@ impl AudioEngine {
         self.output.is_some()
     }
 
+    /// False without a device.
+    pub fn plays_on_headphones(&self) -> bool {
+        self.output.as_ref().is_some_and(Output::is_headphones)
+    }
+
     /// The device plays what it has and gets no more until `resume_output`.
     pub fn suspend_output(&mut self) {
         if let Some(output) = &mut self.output {
@@ -329,6 +334,7 @@ impl AudioEngine {
             "PlayedFrames": output.queued_total_frames.saturating_sub(buffered),
             "Underruns": output.underruns,
             "OverflowFrames": output.overflow_frames,
+            "IsHeadphones": output.is_headphones(),
             "Suspended": output.is_suspended,
             "RefillFrames": output.refill_frames,
         }

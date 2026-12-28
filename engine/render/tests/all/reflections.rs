@@ -5,7 +5,7 @@ use std::ops::Range;
 use plana_asset::format::{AlphaMode, MaterialRecord};
 use plana_core::math::{Vec3, WorldPosition};
 use plana_render::Picture;
-use plana_render::scene::RenderScene;
+use plana_render::scene::{LocalLight, LocalLightShape, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 
 use crate::pictures::{
@@ -27,6 +27,8 @@ struct MirrorFloor {
     camera_forward: Vec3,
     /// Glass in front of the wall that glows this much, if it does.
     pane_glow: f32,
+    /// A bulb close in front of the wall that glows this much, if it does. It is the mesh of a light.
+    bulb_glow: f32,
     /// Bars of the mirror material above the floor, along the view and three widths apart, if they have a width.
     bar_width_m: f32,
     /// How far the camera walks to the right in each of the frames before the picture.
@@ -47,6 +49,7 @@ impl Default for MirrorFloor {
             left_roughness: 1.0,
             camera_forward: Vec3::NEG_Z,
             pane_glow: 0.0,
+            bulb_glow: 0.0,
             bar_width_m: 0.0,
             camera_step_m: 0.0,
         }
@@ -60,7 +63,7 @@ struct Pictures {
 }
 
 impl MirrorFloor {
-    fn scene(&self, [mirror, rough, glow, pane]: &[MadeMaterial; 4]) -> RenderScene {
+    fn scene(&self, [mirror, rough, glow, pane, bulb]: &[MadeMaterial; 5]) -> RenderScene {
         let mut scene = RenderScene::default();
         scene.camera.forward = self.camera_forward;
         scene.camera.aspect_ratio = 320.0 / 240.0;
@@ -86,6 +89,19 @@ impl MirrorFloor {
             let center = WorldPosition::new(0.0, f64::from(self.wall_height_m) * 0.5, -9.95);
             let size = Vec3::new(self.wall_width_m, self.wall_height_m, 0.02);
             scene.objects.push(pane.solid_box(center, size));
+        }
+        if self.bulb_glow > 0.0 {
+            let center = WorldPosition::new(0.0, 1.5, -9.8);
+            scene.objects.push(SceneObject {
+                source_of_light: Some(0),
+                ..bulb.solid_box(center, Vec3::splat(0.3))
+            });
+            // It lights nothing, so all light on the floor is reflected.
+            scene.local_lights.push(LocalLight {
+                intensity: 0.0,
+                source_area_m2: 0.54,
+                ..LocalLight::new(LocalLightShape::Point, center)
+            });
         }
         if self.bar_width_m > 0.0 {
             scene.objects.extend((-40..=40).map(|bar| {
@@ -132,8 +148,12 @@ impl MirrorFloor {
             emissive_nits: [self.pane_glow, 0.0, 0.0],
             ..Default::default()
         };
+        let bulb = MaterialRecord {
+            emissive_nits: [self.bulb_glow, 0.0, 0.0],
+            ..glow
+        };
         let materials =
-            [mirror, rough, glow, pane].map(|record| MadeMaterial::new(&assets, record));
+            [mirror, rough, glow, pane, bulb].map(|record| MadeMaterial::new(&assets, record));
 
         let mut scene = self.scene(&materials);
         let mut draw_frames = |frames_left: Range<u32>| {
@@ -411,6 +431,26 @@ fn a_wall_behind_a_glowing_pane_does_not_reflect_the_light_of_the_pane() {
     let (_, brightest) = floor_red(&picture);
     assert!(pane > 100.0, "{pane}");
     assert!(brightest < 10.0, "{brightest}");
+}
+
+#[test]
+fn a_wall_behind_a_bulb_does_not_reflect_the_glow_that_the_picture_spreads_around_the_bulb() {
+    // A few rays from beside the reflection of the bulb hit the black wall right next to it.
+    let floor = MirrorFloor {
+        roughness: 0.5,
+        wall_glow: 0.0,
+        bulb_glow: 2000.0,
+        quality: ScreenReflectionQuality::High,
+        ..Default::default()
+    };
+    let Some(picture) = draw_with_rays(&floor) else {
+        return;
+    };
+    let beside = floor_pixels(&picture).filter(|(x, _)| x.abs_diff(picture.width / 2) >= 45);
+    let brightest = beside
+        .map(|(x, y)| red_at(&picture, x, y))
+        .fold(0.0, f64::max);
+    assert!(brightest < 30.0, "{brightest}");
 }
 
 /// A bar is about a pixel wide, so the other pixels of its two by two block show the floor below.
