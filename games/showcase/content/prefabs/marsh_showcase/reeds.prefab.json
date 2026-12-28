@@ -17,7 +17,7 @@
           "Seed": 1,
           "SizeM": [90, 34],
           "SlopeAlignWeight": 0.0,
-          "SpacingM": 0.38,
+          "SpacingM": 0.42,
           "ViewDistanceM": 60.0
         },
         "Mesh": {

@@ -72,12 +72,12 @@ GROUNDS = (
         ),
     ),
     GroundScan(
-        "brown_mud_03",
+        "brown_mud",
         (
-            "6da4fbd6fc5d21044dcbdbd96e098fb464ed544b42c982e72ce8ccd1d53686c5",
-            "b53758dbc93f1ab3ad2884ca07a217dd90450e6a70d055f34573573668812a2a",
-            "5ccf63481d1e10893d389a55280c764034e218de173dd6a40610f1b111e06249",
-            "f39d2cc8fe899517234efc62ae87cdda2535f8b8cff6c182f439baa9915482d6",
+            "df3f135c899f10a3b018738343b222cbc67d13e7c76c5d8da834a3d34c984417",
+            "ac517ca39eb507ae0f27e2b3db431c60888f9b5c3c52bec49d2c0775da0920cb",
+            "40a5ac438f23ea454ff45f3f62f0fe4ac5b89c42fd070d10e7d41c51252caf88",
+            "3f39beb6caf6e5547902d01703e57f1da207bb2f3f7b423efc0cae755fcf5b4d",
         ),
     ),
     GroundScan(

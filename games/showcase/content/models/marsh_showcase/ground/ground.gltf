@@ -20,7 +20,7 @@
     },
     {
       "mesh": 1,
-      "name": "brown_mud_03"
+      "name": "brown_mud"
     },
     {
       "mesh": 2,
@@ -43,7 +43,7 @@
       ]
     },
     {
-      "name": "brown_mud_03",
+      "name": "brown_mud",
       "primitives": [
         {
           "attributes": {
@@ -90,10 +90,9 @@
       }
     },
     {
-      "name": "brown_mud_03",
+      "name": "brown_mud",
       "normalTexture": {
-        "index": 4,
-        "scale": 0.55
+        "index": 4
       },
       "occlusionTexture": {
         "index": 3
@@ -136,13 +135,13 @@
       "uri": "withered_grass_color.png"
     },
     {
-      "uri": "brown_mud_03_orm.jpg"
+      "uri": "brown_mud_orm.jpg"
     },
     {
-      "uri": "brown_mud_03_normal.jpg"
+      "uri": "brown_mud_normal.jpg"
     },
     {
-      "uri": "brown_mud_03_color.png"
+      "uri": "brown_mud_color.png"
     },
     {
       "uri": "brown_mud_leaves_01_orm.jpg"
