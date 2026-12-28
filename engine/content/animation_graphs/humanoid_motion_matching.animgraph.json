@@ -514,20 +514,16 @@
         "situations": ["Start"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk1_434": {
-        "aim_situations": ["Go"],
-        "situations": ["Go"]
+        "aim_situations": ["Go"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk1_434Mirror": {
-        "aim_situations": ["Go"],
-        "situations": ["Go"]
+        "aim_situations": ["Go"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk2_450": {
-        "aim_situations": ["Go", "TurnBack"],
-        "situations": ["Go"]
+        "aim_situations": ["Go", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk2_450Mirror": {
-        "aim_situations": ["Go", "TurnBack"],
-        "situations": ["Go"]
+        "aim_situations": ["Go", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_Walk2_506": {
         "aim_situations": ["Go"],
@@ -538,28 +534,26 @@
         "situations": ["Start", "Go"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_WalkStopTurn1_22": {
-        "aim_situations": ["Go"],
-        "situations": ["Go"]
+        "aim_situations": ["Go"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkSteady_WalkStopTurn1_22Mirror": {
-        "aim_situations": ["Go"],
-        "situations": ["Go"]
+        "aim_situations": ["Go"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStop_ACCAD_Male2_B2": {
-        "aim_situations": ["Stand", "Go", "Stop"],
-        "situations": ["Stand", "Go", "Stop"]
+        "aim_situations": ["Go", "Stop"],
+        "situations": ["Stop"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkStop_ACCAD_Male2_B2Mirror": {
-        "aim_situations": ["Stand", "Go", "Stop"],
-        "situations": ["Stand", "Go", "Stop"]
+        "aim_situations": ["Go", "Stop"],
+        "situations": ["Stop"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B11": {
         "aim_situations": ["Turn"],
-        "situations": ["Go", "Turn"]
+        "situations": ["Turn"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B11Mirror": {
         "aim_situations": ["Turn"],
-        "situations": ["Go", "Turn"]
+        "situations": ["Turn"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B13": {
         "aim_situations": ["Turn", "TurnBack"],
@@ -570,12 +564,10 @@
         "situations": ["Go", "Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn180_Walk2_ACCAD_Male2_B15": {
-        "aim_situations": ["Start", "Go", "Turn", "Stop"],
-        "situations": ["Go", "Turn", "TurnBack"]
+        "aim_situations": ["Start", "Go", "Turn", "Stop"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn180_Walk2_ACCAD_Male2_B15Mirror": {
-        "aim_situations": ["Start", "Go", "Turn", "Stop"],
-        "situations": ["Go", "Turn", "TurnBack"]
+        "aim_situations": ["Start", "Go", "Turn", "Stop"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun180_Start_MB0": {
         "aim_situations": ["Start", "Go", "Turn"]
@@ -765,11 +757,11 @@
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStop_CMU127_03_k2100069": {
         "aim_situations": ["Stand", "Go", "Turn", "Stop"],
-        "situations": ["Stand", "Go", "Turn", "Stop"]
+        "situations": ["Go", "Turn", "Stop"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunStop_CMU127_03_k2100069Mirror": {
         "aim_situations": ["Stand", "Go", "Turn", "Stop"],
-        "situations": ["Stand", "Go", "Turn", "Stop"]
+        "situations": ["Go", "Turn", "Stop"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_1a": {
         "cost": 8,
@@ -790,40 +782,40 @@
         "situations": ["Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_2b": {
-        "situations": ["Go", "Turn", "TurnBack"]
+        "situations": ["Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_2bMirror": {
-        "situations": ["Go", "Turn", "TurnBack"]
+        "situations": ["Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_3b": {
         "aim_situations": ["Go", "Turn"],
-        "situations": ["Start", "Go", "Turn", "TurnBack"]
+        "situations": ["Start", "Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_3bMirror": {
         "aim_situations": ["Go", "Turn"],
-        "situations": ["Start", "Go", "Turn", "TurnBack"]
+        "situations": ["Start", "Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_4a": {
         "aim_situations": ["Turn"],
-        "situations": ["Start", "Go", "Turn", "TurnBack"]
+        "situations": ["Start", "Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_4aMirror": {
         "aim_situations": ["Turn"],
-        "situations": ["Start", "Go", "Turn", "TurnBack"]
+        "situations": ["Start", "Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_4b": {
         "aim_situations": ["Turn"],
-        "situations": ["Start", "Go", "Turn", "TurnBack"]
+        "situations": ["Start", "Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_4bMirror": {
         "aim_situations": ["Turn"],
-        "situations": ["Start", "Go", "Turn", "TurnBack"]
+        "situations": ["Start", "Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_6a": {
-        "situations": ["Start", "Go", "Turn", "TurnBack"]
+        "situations": ["Start", "Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn135_Kimodo_6aMirror": {
-        "situations": ["Start", "Go", "Turn", "TurnBack"]
+        "situations": ["Start", "Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_CMU127_03_k2100069": {
         "cost": 42,
@@ -976,10 +968,136 @@
         "situations": ["Go", "Turn"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_6b": {
-        "situations": ["Start", "Go", "Turn"]
+        "situations": ["Turn"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_6bMirror": {
-        "situations": ["Start", "Go", "Turn"]
+        "situations": ["Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn180_Kimodo_3": {
+        "situations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn180_Kimodo_3Mirror": {
+        "situations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn180_Kimodo_4": {
+        "situations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn180_Kimodo_4Mirror": {
+        "situations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn180_Kimodo_5": {
+        "situations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn180_Kimodo_5Mirror": {
+        "situations": ["Turn", "TurnBack"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn30_Kimodo_1": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn30_Kimodo_1Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn30_Kimodo_2": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn30_Kimodo_2Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn30_Kimodo_3": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn30_Kimodo_3Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn30_Kimodo_4": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn30_Kimodo_4Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn30_Kimodo_5": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn30_Kimodo_5Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn30_Kimodo_6": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn30_Kimodo_6Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn45_Kimodo_1": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn45_Kimodo_1Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn45_Kimodo_2": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn45_Kimodo_2Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn45_Kimodo_3": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn45_Kimodo_3Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn45_Kimodo_4": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn45_Kimodo_4Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn45_Kimodo_5": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn45_Kimodo_5Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn45_Kimodo_6": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn45_Kimodo_6Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn65_Kimodo_1": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn65_Kimodo_1Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn65_Kimodo_2": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn65_Kimodo_2Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn65_Kimodo_3": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn65_Kimodo_3Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn65_Kimodo_4": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn65_Kimodo_4Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn65_Kimodo_5": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn65_Kimodo_5Mirror": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn65_Kimodo_6": {
+        "situations": ["Go", "Turn"]
+      },
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_WalkTurn65_Kimodo_6Mirror": {
+        "situations": ["Go", "Turn"]
       }
     }
   },
