@@ -13,6 +13,7 @@ env:
 jobs:
   cold:
     name: Trial ${{ matrix.part }} cold
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -32,11 +33,12 @@ jobs:
     - name: Install the toolchain
       run: rustup toolchain install --no-self-update
     - name: Install nasm, ffmpeg, Vulkan on the CPU and a screen
-      run: "sudo rm -f /var/lib/man-db/auto-update\nscripts/ci/apt_update.sh\nsudo apt-get install -y --no-install-recommends nasm ffmpeg libvulkan1 mesa-vulkan-drivers xvfb \\\n  libx11-dev libxcursor-dev libxi-dev libxtst-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev\n"
+      run: "sudo rm -f /var/lib/man-db/auto-update\nscripts/ci/apt_update.sh\nsudo apt-get install -y --no-install-recommends nasm ffmpeg libvulkan1 mesa-vulkan-drivers xvfb \\\n  libx11-dev libxcursor-dev libxi-dev libxtst-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev \\\n  libfontconfig1 fonts-wqy-microhei\n"
     - name: Restore built crates
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       with:
         shared-key: trial-linux
+        cache-on-failure: true
         save-if: ${{ github.job == 'cold' }}
     - name: Install the Slang compiler
       if: env.DRAWING == 'true'
@@ -73,6 +75,7 @@ jobs:
         retention-days: 3
   warm:
     name: Trial ${{ matrix.part }} warm
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -97,11 +100,12 @@ jobs:
     - name: Install the toolchain
       run: rustup toolchain install --no-self-update
     - name: Install nasm, ffmpeg, Vulkan on the CPU and a screen
-      run: "sudo rm -f /var/lib/man-db/auto-update\nscripts/ci/apt_update.sh\nsudo apt-get install -y --no-install-recommends nasm ffmpeg libvulkan1 mesa-vulkan-drivers xvfb \\\n  libx11-dev libxcursor-dev libxi-dev libxtst-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev\n"
+      run: "sudo rm -f /var/lib/man-db/auto-update\nscripts/ci/apt_update.sh\nsudo apt-get install -y --no-install-recommends nasm ffmpeg libvulkan1 mesa-vulkan-drivers xvfb \\\n  libx11-dev libxcursor-dev libxi-dev libxtst-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev \\\n  libfontconfig1 fonts-wqy-microhei\n"
     - name: Restore built crates
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       with:
         shared-key: trial-linux
+        cache-on-failure: true
         save-if: ${{ github.job == 'cold' }}
     - name: Install the Slang compiler
       if: env.DRAWING == 'true'
