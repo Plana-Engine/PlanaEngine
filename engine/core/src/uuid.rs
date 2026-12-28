@@ -1,13 +1,8 @@
-use std::cell::Cell;
 use std::fmt;
 use std::hash::{BuildHasher, RandomState};
 
 use crate::hash::hash_string64;
 use crate::random::RandomStream;
-
-thread_local! {
-    static REPEATED: Cell<Option<u64>> = const { Cell::new(None) };
-}
 
 /// `Uuid::NIL` as text.
 pub const NIL_TEXT: &str = "00000000-0000-0000-0000-000000000000";
@@ -49,16 +44,7 @@ impl Uuid {
         Self::with_version(4, left, right)
     }
 
-    /// For tests and comparisons: from here on `new_random` gives this thread the same ones in every run.
-    pub fn repeat_random() {
-        REPEATED.set(Some(0));
-    }
-
     pub fn new_random() -> Self {
-        if let Some(count) = REPEATED.get() {
-            REPEATED.set(Some(count + 1));
-            return Self::from_seed(0x5EED, count);
-        }
         // The standard library seeds each RandomState from the system's random numbers.
         let word = || RandomState::new().hash_one(0);
         Self::with_version(4, word(), word())

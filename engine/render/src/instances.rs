@@ -291,7 +291,7 @@ const MATERIAL_FLAGS: [(u32, u32); 3] = [
     ),
 ];
 
-/// The reverse of `UnpackEyeLook` in ToonShading.slang: three bytes in the whole part of a number.
+/// The reverse of `UnpackEyeLook` in ToonEyes.slang: three bytes in the whole part of a number.
 fn pack_eye_look(look: &EyeLook) -> f32 {
     let byte = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round();
     byte(look.pupil_scale * (128.0 / 255.0))

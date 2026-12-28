@@ -52,8 +52,6 @@ pub struct MaterialRule {
     pub pattern: String,
     /// Image files beside the model, only for the slots of `SIDECAR_TEXTURES`.
     pub texture_files: BTreeMap<TextureSlot, String>,
-    /// Draws the control map of hair with this many locks around the head instead of reading one.
-    pub hair_shade_locks: Option<u32>,
     pub look_fields: Json,
 }
 
@@ -88,7 +86,6 @@ pub struct CookSidecar {
 
 fn read_rule(rule: &JsonObjectReader) -> Result<MaterialRule> {
     let name = rule.get_nullable("Name")?;
-    let hair_shade_locks = rule.get_nullable("HairShadeLocks")?;
     let pattern = rule.get_or("Match", "*".to_owned())?;
     if name.is_some() && rule.has("Match") {
         return Err(rule.error("Match", "cannot be used together with name"));
@@ -100,9 +97,6 @@ fn read_rule(rule: &JsonObjectReader) -> Result<MaterialRule> {
             texture_files.insert(texture.slot, file);
         }
     }
-    if hair_shade_locks.is_some() && texture_files.contains_key(&TextureSlot::ToonControl) {
-        return Err(rule.error("HairShadeLocks", "cannot be used together with ToonControl"));
-    }
     let mut look_fields = Json::object();
     for key in rule.keys().filter(|key| is_material_rule_field(key)) {
         if let Some(value) = rule.find(key) {
@@ -113,7 +107,6 @@ fn read_rule(rule: &JsonObjectReader) -> Result<MaterialRule> {
         name,
         pattern,
         texture_files,
-        hair_shade_locks,
         look_fields,
     })
 }

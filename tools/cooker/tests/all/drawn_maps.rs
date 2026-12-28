@@ -1,7 +1,5 @@
 //! The maps that the cook draws itself: the shade of a face and of hair.
 
-use std::f32::consts::TAU;
-
 use plana_cooker::face_landmarks::{FaceLandmarks, FacePoint, find_face_landmarks};
 use plana_cooker::face_shade::{draw_face_shade, mirror_painted_shade};
 use plana_cooker::hair_shade::draw_hair_shade;
@@ -151,55 +149,58 @@ fn a_face_that_cannot_get_a_shade_is_refused_with_the_reason() {
     }
 }
 
-/// An upright tube of hair unrolled over the whole map, with the crown on top.
+const STRANDS: u32 = 3;
+
+/// Strands side by side that hang from one band and end in points. The map shows them as they are.
 fn hair() -> Vec<[UvVertex; 3]> {
-    const SIDES: u32 = 64;
-    const RADIUS_M: f32 = 0.1;
-    const LENGTH_M: f32 = 0.4;
-    let corner = |side: u32, down: f32| {
-        let u = side as f32 / SIDES as f32;
-        let (sin, cos) = (u * TAU).sin_cos();
+    const COLUMNS: u32 = 8;
+    const ROWS: u32 = 16;
+    const LENGTH_M: f32 = 0.2;
+    let corner = |strand: u32, column: u32, row: u32| {
+        let down = row as f32 / ROWS as f32;
+        let from_middle = (column as f32 / COLUMNS as f32 - 0.5) * (1.0 - down);
+        let uv = Vec2::new((strand as f32 + 0.5 + from_middle) / STRANDS as f32, down);
         UvVertex {
-            position_m: Vec3::new(cos * RADIUS_M, 1.5 - down * LENGTH_M, sin * RADIUS_M),
-            uv: Vec2::new(u, down),
+            position_m: Vec3::new(uv.x * LENGTH_M, 1.5 - uv.y * LENGTH_M, 0.0),
+            uv,
         }
     };
-    let side = |side| {
-        let (top, bottom) = (corner(side, 0.0), corner(side + 1, 1.0));
-        [
-            [top, corner(side + 1, 0.0), bottom],
-            [top, bottom, corner(side, 1.0)],
-        ]
-    };
-    (0..SIDES).flat_map(side).collect()
-}
-
-#[test]
-fn the_shade_of_hair_runs_down_in_locks_that_meet_at_the_crown() {
-    const LOCK_COUNT: u32 = 8;
-    let map = draw_hair_shade(LOCK_COUNT, &hair()).unwrap();
-    let texels = texels_of(&map);
-    let bias = |x: u32, y: u32| i32::from(texels[(y * map.width + x) as usize][1]);
-    let middle: Vec<i32> = (0..map.width).map(|x| bias(x, map.height / 2)).collect();
-    let mut rises = 0;
-    let mut is_above = false;
-    for (x, &value) in (0..).zip(&middle) {
-        assert!((value - bias(x, map.height - 9)).abs() <= 2);
-        assert!((bias(x, 1) - 128).abs() <= 2);
-        rises += u32::from(!is_above && value > 140);
-        is_above = value > 140 || (is_above && value > 116);
+    let mut triangles = Vec::new();
+    for strand in 0..STRANDS {
+        for column in 0..COLUMNS {
+            for row in 0..ROWS {
+                let (first, last) = (
+                    corner(strand, column, row),
+                    corner(strand, column + 1, row + 1),
+                );
+                triangles.push([first, corner(strand, column + 1, row), last]);
+                triangles.push([first, last, corner(strand, column, row + 1)]);
+            }
+        }
     }
-    assert!(middle.iter().any(|&bias| bias < 110));
-    assert!(middle.iter().any(|&bias| bias > 150));
-    assert!(
-        (LOCK_COUNT / 2..=LOCK_COUNT * 3).contains(&rises),
-        "{rises}"
-    );
+    triangles
 }
 
 #[test]
-fn hair_without_triangles_or_with_a_wrong_number_of_locks_is_refused() {
-    assert_fails(draw_hair_shade(8, &[]), "at least one lock");
-    assert_fails(draw_hair_shade(0, &hair()), "at least one lock");
-    assert_fails(draw_hair_shade(u32::MAX, &hair()), "locks at most");
+fn the_middle_and_the_tip_of_each_strand_of_hair_fall_into_shade_last() {
+    let map = draw_hair_shade(&hair());
+    let bias = |u: f32, down: f32| {
+        let (x, y) = (u * map.width as f32, down * map.height as f32);
+        texels_of(&map)[y as usize * map.width as usize + x as usize][1]
+    };
+    for strand in 0..STRANDS {
+        let at = |across: f32| (strand as f32 + across) / STRANDS as f32;
+        let middle = bias(at(0.5), 0.5);
+        for side in [0.27, 0.73] {
+            assert!(bias(at(side), 0.5) + 50 < middle, "{middle}");
+        }
+        assert!(bias(at(0.5), 0.1) < middle);
+        assert!(middle < bias(at(0.5), 0.9));
+    }
+}
+
+#[test]
+fn hair_without_triangles_leaves_the_shade_as_it_is() {
+    let map = draw_hair_shade(&[]);
+    assert!(texels_of(&map).iter().all(|texel| texel[1] == 128));
 }

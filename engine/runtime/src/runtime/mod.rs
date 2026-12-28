@@ -426,7 +426,7 @@ fn pick_random_seed() -> u64 {
 }
 
 /// A world with the types of the engine and the game, and the systems that run over it.
-pub fn make_world(
+fn make_world(
     seed: u64,
     files: &Arc<FileSystem>,
     assets: &Arc<AssetManager>,
