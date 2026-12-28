@@ -82,7 +82,7 @@ pub fn find_links_to(world: &World, targets: &[Uuid]) -> Vec<FoundLink> {
         let Some(pool) = world.pool_by_name(info.name) else {
             continue;
         };
-        for &entity in pool.members().ordered() {
+        for entity in pool.members().iter() {
             let mut fields = pool
                 .read_json(entity, FieldFilter::Saved)
                 .unwrap_or_default();
