@@ -175,7 +175,7 @@ fn go(speed_mps: f32) -> Goal {
 }
 fn arrival_rules() -> ArrivalRules {
     ArrivalRules {
-        miss_cost: 1000.0,
+        miss_goal_cost: 1000.0,
         ..ArrivalRules::default()
     }
 }

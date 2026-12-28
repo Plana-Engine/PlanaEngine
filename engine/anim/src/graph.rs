@@ -11,6 +11,7 @@ use plana_core::json::Json;
 use plana_core::json_library::{JsonDocument, JsonLibrary};
 use plana_core::math::Vec2;
 use plana_core::reader::{JsonObjectReader, read_object};
+use plana_core::reflect::Reflect;
 use plana_core::string_id::StringId;
 
 use crate::components::Posture;
@@ -151,94 +152,81 @@ pub struct MotionClip {
     pub turns: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Reflect)]
 pub struct MotionMatchingDescription {
+    #[field(skip)]
     pub clips: Vec<MotionClip>,
     pub variants: Vec<PlaybackVariant>,
+    #[field(default = 0.1, at_least = 0.0)]
     pub search_interval_sec: f32,
+    #[field(default = 0.25, at_least = 0.0)]
     pub min_cost_improvement: f32,
+    #[field(at_least = 0.0)]
     pub upper_body_pose_jump_half_life_sec: f32,
+    #[field(default = 0.25, at_least = 0.0)]
     pub velocity_half_life_sec: f32,
+    #[field(default = 0.3, at_least = 0.0)]
     pub turn_half_life_sec: f32,
+    #[field(default = 0.3, at_least = 0.0)]
     pub acceleration_lookahead_sec: f32,
     pub predict_from_intent: bool,
+    #[field(at_least = 0.0)]
     pub root_follow_half_life_sec: f32,
+    #[field(at_least = 0.0)]
     pub root_yaw_follow_half_life_sec: f32,
+    #[field(default = 0.3, at_least = 0.0)]
     pub max_root_offset_m: f32,
+    #[field(default = 45.0, at_least = 0.0)]
     pub max_root_yaw_offset_deg: f32,
+    #[field(at_least = 0.0)]
     pub torso_lead_ratio: f32,
+    #[field(default = 45.0, at_least = 0.0)]
     pub max_torso_lead_deg: f32,
+    #[field(at_least = 0.0)]
     pub root_pull_ratio: f32,
+    #[field(default = 0.1, at_least = 0.0)]
     pub idle_pull_speed_mps: f32,
+    #[field(default = 20.0, at_least = 0.0)]
     pub idle_yaw_pull_deg_per_sec: f32,
+    #[field(default = 2.2, at_least = 0.0)]
     pub run_speed_mps: f32,
+    #[field(at_least = 0.0)]
     pub gait_mismatch_cost: f32,
     pub gait_from_speed: bool,
     pub gait_flight_also_runs: bool,
+    #[field(at_least = 0.0)]
     pub min_remaining_sec: f32,
+    #[field(at_least = 0.0)]
     pub activity_mismatch_cost: f32,
+    #[field(skip)]
     pub arrival: ArrivalRules,
     pub clip_moves_capsule: bool,
+    #[field(default = 90.0, at_least = 0.0)]
     pub steer_deg_per_sec: f32,
+    #[field(default = 0.6, at_least = 0.01)]
     pub min_steer_sec: f32,
+    #[field(default = 0.12, range(0.0, 1.0))]
     pub max_speed_change_ratio: f32,
     /// Holds the share of its own turn that a standing turn clip may add to reach the asked facing.
+    #[field(default = 0.5, at_least = 0.0)]
     pub standing_steer_ratio: f32,
+    #[field(default = 90.0, at_least = 0.0)]
     pub turn_clip_min_deg: f32,
     pub steady_gait_blend: bool,
+    #[field(default = 0.3, at_least = 0.0)]
     pub steady_gait_hold_sec: f32,
+    #[field(default = 20.0, at_least = 0.0)]
     pub steady_gait_max_turn_deg: f32,
+    #[field(default = 0.15, at_least = 0.0)]
     pub steady_gait_max_root_offset_m: f32,
+    #[field(skip)]
     pub weights: FeatureWeights,
+    #[field(skip)]
     pub activities: ActivityRules,
+    #[field(default = 0.5, at_least = 0.0)]
     pub resting_travel_m: f32,
+    #[field(default = 0.01, at_least = 0.0)]
     pub footstep_margin_m: f32,
-}
-
-impl Default for MotionMatchingDescription {
-    fn default() -> Self {
-        Self {
-            clips: Vec::new(),
-            variants: Vec::new(),
-            search_interval_sec: 0.1,
-            min_cost_improvement: 0.25,
-            upper_body_pose_jump_half_life_sec: 0.0,
-            velocity_half_life_sec: 0.25,
-            turn_half_life_sec: 0.3,
-            acceleration_lookahead_sec: 0.3,
-            predict_from_intent: false,
-            root_follow_half_life_sec: 0.0,
-            root_yaw_follow_half_life_sec: 0.0,
-            max_root_offset_m: 0.3,
-            max_root_yaw_offset_deg: 45.0,
-            torso_lead_ratio: 0.0,
-            max_torso_lead_deg: 45.0,
-            root_pull_ratio: 0.0,
-            idle_pull_speed_mps: 0.1,
-            idle_yaw_pull_deg_per_sec: 20.0,
-            run_speed_mps: 2.2,
-            gait_mismatch_cost: 0.0,
-            gait_from_speed: false,
-            gait_flight_also_runs: false,
-            min_remaining_sec: 0.0,
-            activity_mismatch_cost: 0.0,
-            arrival: ArrivalRules::default(),
-            clip_moves_capsule: false,
-            steer_deg_per_sec: 90.0,
-            min_steer_sec: 0.6,
-            max_speed_change_ratio: 0.12,
-            standing_steer_ratio: 0.5,
-            turn_clip_min_deg: 90.0,
-            steady_gait_blend: false,
-            steady_gait_hold_sec: 0.3,
-            steady_gait_max_turn_deg: 20.0,
-            steady_gait_max_root_offset_m: 0.15,
-            weights: FeatureWeights::default(),
-            activities: ActivityRules::default(),
-            resting_travel_m: 0.5,
-            footstep_margin_m: 0.01,
-        }
-    }
 }
 
 impl MotionMatchingDescription {
@@ -386,7 +374,7 @@ fn read_graph(reader: &Reader) -> Result<AnimationGraph> {
             .object("MotionMatching", read_motion_matching)?
             .unwrap_or_default(),
         turn_around: reader
-            .object("TurnAround", read_turn_around)?
+            .object("TurnAround", Reader::fields)?
             .unwrap_or_default(),
     })
 }
@@ -569,128 +557,12 @@ fn read_motion_clips(reader: &Reader) -> Result<Vec<MotionClip>> {
 }
 
 fn read_motion_matching(reader: &Reader) -> Result<MotionMatchingDescription> {
-    let default = MotionMatchingDescription::default();
-    let number = |key, default| not_negative(reader, key, default);
-    let (weights, activities, arrival) = (&default.weights, &default.activities, &default.arrival);
     Ok(MotionMatchingDescription {
         clips: read_motion_clips(reader)?,
-        clip_moves_capsule: reader.get_or("ClipMovesCapsule", default.clip_moves_capsule)?,
-        min_steer_sec: positive(reader, "MinSteerSec", default.min_steer_sec)?,
-        max_speed_change_ratio: fraction(
-            reader,
-            "MaxSpeedChangeRatio",
-            default.max_speed_change_ratio,
-        )?,
-        variants: reader.array("Variants", |reader| {
-            let default = PlaybackVariant::default();
-            Ok(PlaybackVariant {
-                playback_scale: positive(reader, "PlaybackScale", default.playback_scale)?,
-                travel_speed_scale: positive(
-                    reader,
-                    "TravelSpeedScale",
-                    default.travel_speed_scale,
-                )?,
-            })
-        })?,
-        predict_from_intent: reader.get_or("PredictFromIntent", default.predict_from_intent)?,
-        steady_gait_blend: reader.get_or("SteadyGaitBlend", default.steady_gait_blend)?,
-        gait_from_speed: reader.get_or("GaitFromSpeed", default.gait_from_speed)?,
-        gait_flight_also_runs: reader
-            .get_or("GaitFlightAlsoRuns", default.gait_flight_also_runs)?,
-        search_interval_sec: number("SearchIntervalSec", default.search_interval_sec)?,
-        min_cost_improvement: number("MinCostImprovement", default.min_cost_improvement)?,
-        upper_body_pose_jump_half_life_sec: number(
-            "UpperBodyPoseJumpHalfLifeSec",
-            default.upper_body_pose_jump_half_life_sec,
-        )?,
-        velocity_half_life_sec: number("VelocityHalfLifeSec", default.velocity_half_life_sec)?,
-        turn_half_life_sec: number("TurnHalfLifeSec", default.turn_half_life_sec)?,
-        acceleration_lookahead_sec: number(
-            "AccelerationLookaheadSec",
-            default.acceleration_lookahead_sec,
-        )?,
-        root_follow_half_life_sec: number(
-            "RootFollowHalfLifeSec",
-            default.root_follow_half_life_sec,
-        )?,
-        root_yaw_follow_half_life_sec: number(
-            "RootYawFollowHalfLifeSec",
-            default.root_yaw_follow_half_life_sec,
-        )?,
-        max_root_offset_m: number("MaxRootOffsetM", default.max_root_offset_m)?,
-        max_root_yaw_offset_deg: number("MaxRootYawOffsetDeg", default.max_root_yaw_offset_deg)?,
-        torso_lead_ratio: number("TorsoLeadRatio", default.torso_lead_ratio)?,
-        max_torso_lead_deg: number("MaxTorsoLeadDeg", default.max_torso_lead_deg)?,
-        root_pull_ratio: number("RootPullRatio", default.root_pull_ratio)?,
-        idle_pull_speed_mps: number("IdlePullSpeedMps", default.idle_pull_speed_mps)?,
-        idle_yaw_pull_deg_per_sec: number(
-            "IdleYawPullDegPerSec",
-            default.idle_yaw_pull_deg_per_sec,
-        )?,
-        run_speed_mps: number("RunSpeedMps", default.run_speed_mps)?,
-        gait_mismatch_cost: number("GaitMismatchCost", default.gait_mismatch_cost)?,
-        activity_mismatch_cost: number("ActivityMismatchCost", default.activity_mismatch_cost)?,
-        min_remaining_sec: number("MinRemainingSec", default.min_remaining_sec)?,
-        turn_clip_min_deg: number("TurnClipMinDeg", default.turn_clip_min_deg)?,
-        steady_gait_hold_sec: number("SteadyGaitHoldSec", default.steady_gait_hold_sec)?,
-        steady_gait_max_turn_deg: number("SteadyGaitMaxTurnDeg", default.steady_gait_max_turn_deg)?,
-        steady_gait_max_root_offset_m: number(
-            "SteadyGaitMaxRootOffsetM",
-            default.steady_gait_max_root_offset_m,
-        )?,
-        resting_travel_m: number("RestingTravelM", default.resting_travel_m)?,
-        footstep_margin_m: number("FootstepMarginM", default.footstep_margin_m)?,
-        steer_deg_per_sec: number("SteerDegPerSec", default.steer_deg_per_sec)?,
-        standing_steer_ratio: number("StandingSteerRatio", default.standing_steer_ratio)?,
-        weights: FeatureWeights {
-            foot_position: number("FootPositionWeight", weights.foot_position)?,
-            foot_velocity: number("FootVelocityWeight", weights.foot_velocity)?,
-            hips_velocity: number("HipsVelocityWeight", weights.hips_velocity)?,
-            trajectory_position: number("TrajectoryPositionWeight", weights.trajectory_position)?,
-            trajectory_direction: number(
-                "TrajectoryDirectionWeight",
-                weights.trajectory_direction,
-            )?,
-            past_trajectory: number("PastTrajectoryWeight", weights.past_trajectory)?,
-        },
-        activities: ActivityRules {
-            standing_speed_mps: number("StandingSpeedMps", activities.standing_speed_mps)?,
-            window_sec: number("ActivityWindowSec", activities.window_sec)?,
-            starting_speed_ratio: number("StartingSpeedRatio", activities.starting_speed_ratio)?,
-        },
-        arrival: ArrivalRules {
-            miss_cost: number("MissGoalCost", arrival.miss_cost)?,
-            steer_cost_per_deg: number("SteerCostPerDeg", arrival.steer_cost_per_deg)?,
-            leave_cost: number("LeaveArrivingClipCost", arrival.leave_cost)?,
-            max_turn_error_deg: number("MaxGoalTurnErrorDeg", arrival.max_turn_error_deg)?,
-            min_speed_ratio: number("MinGoalSpeedRatio", arrival.min_speed_ratio)?,
-            max_speed_ratio: number("MaxGoalSpeedRatio", arrival.max_speed_ratio)?,
-        },
-    })
-}
-
-fn read_turn_around(reader: &Reader) -> Result<TurnAroundDescription> {
-    let default = TurnAroundDescription::default();
-    let positive = |key, default| positive(reader, key, default);
-    Ok(TurnAroundDescription {
-        clips: reader.get_or_default("Clips")?,
-        run_clips: reader.get_or_default("RunClips")?,
-        run_speed_mps: reader.get_or("RunSpeedMps", default.run_speed_mps)?,
-        duration_sec: read_checked(
-            reader,
-            "DurationSec",
-            default.duration_sec,
-            |value| value >= 0.05,
-            "must be >= 0.05",
-        )?,
-        min_speed_mps: not_negative(reader, "MinSpeedMps", default.min_speed_mps)?,
-        min_angle_deg: Degrees(positive("MinAngleDeg", default.min_angle_deg.0)?),
-        blend_half_life_sec: not_negative(reader, "BlendHalfLifeSec", default.blend_half_life_sec)?,
-        entry_window_sec: positive("EntryWindowSec", default.entry_window_sec)?,
-        cancel_angle_deg: Degrees(positive("CancelAngleDeg", default.cancel_angle_deg.0)?),
-        contact_speed_mps: positive("ContactSpeedMps", default.contact_speed_mps)?,
-        contact_height_m: positive("ContactHeightM", default.contact_height_m)?,
-        stride_return_sec: positive("StrideReturnSec", default.stride_return_sec)?,
+        weights: reader.fields()?,
+        activities: reader.fields()?,
+        arrival: reader.fields()?,
+        ..reader.fields()?
     })
 }
 

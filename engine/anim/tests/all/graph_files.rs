@@ -55,6 +55,14 @@ fn a_bad_graph_is_refused_with_the_place_of_the_fault() {
         &["DurationSec"],
     );
     refuses(
+        r#"{"MotionMatching": {"RootPullRatio": -0.5}}"#,
+        &["MotionMatching.RootPullRatio", "0 or more"],
+    );
+    refuses(
+        r#"{"MotionMatching": {"RootPulRatio": 0.5}}"#,
+        &["'RootPulRatio'", "RootPullRatio"],
+    );
+    refuses(
         r#"{"BlendWeightHalfLifeSec": -1}"#,
         &["BlendWeightHalfLifeSec"],
     );
@@ -113,7 +121,7 @@ fn a_graph_reads_its_motion_matching() {
     assert_eq!([&first.path, &second.path], ["a/anim_X", "a/anim_Y"]);
     assert!(!first.turns && second.turns);
     assert_eq!(matching.search_interval_sec, 0.2);
-    assert_eq!(matching.weights.trajectory_direction, 2.0);
+    assert_eq!(matching.weights.trajectory_direction_weight, 2.0);
     assert_eq!(matching.root_follow_half_life_sec, 0.3);
     assert_eq!(matching.root_pull_ratio, 0.25);
     assert_eq!(matching.max_root_yaw_offset_deg, 150.0);
@@ -146,7 +154,7 @@ fn a_graph_reads_its_motion_matching() {
     assert_eq!(arriving.clips[0].cost, 0.0);
     assert_eq!(arriving.clips[1].cost, 12.0);
     assert!(arriving.clip_moves_capsule);
-    assert_eq!(arriving.arrival.miss_cost, 60.0);
+    assert_eq!(arriving.arrival.miss_goal_cost, 60.0);
     assert_eq!(arriving.steer_deg_per_sec, 45.0);
     let costly =
         patched(r#"{"MinCostImprovement": 0.5, "UpperBodyPoseJumpHalfLifeSec": 0.2}"#).unwrap();
