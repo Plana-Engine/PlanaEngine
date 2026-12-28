@@ -5,7 +5,6 @@
 
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
-use plana_gameplay::interaction::Interactable;
 use plana_gameplay::kinematic_mover::MoverMoveRequest;
 use plana_gameplay::save_game::SaveGameRequest;
 use plana_world::components::Transform;
@@ -16,7 +15,7 @@ use plana_world::world::Entities;
 use plana_world::world::params::{Messages, ResMut, Sender};
 use plana_world::{Reflect, Resource};
 
-use crate::interaction_showcase::doors::{Door, offer_open_or_close};
+use crate::interaction_showcase::doors::Door;
 use crate::interaction_showcase::sliding_parts::SlidingPart;
 use crate::play::PlayState;
 use crate::play::goals::PlayLevel;
@@ -45,22 +44,15 @@ fn restore_checkpoint(
     mut checkpoint: ResMut<Checkpoint>,
     mut doors: Query<(EntityId, &mut Door)>,
     mut parts: Query<(EntityId, &mut SlidingPart, &Transform)>,
-    mut interactables: Query<&mut Interactable>,
     mut moves: Sender<MoverMoveRequest>,
 ) {
     if std::mem::replace(&mut checkpoint.restored_since_load, true) {
         return;
     }
-    let mut offer = |entity, is_open| {
-        if let Some(interactable) = interactables.get_mut(entity) {
-            offer_open_or_close(interactable, is_open);
-        }
-    };
     for (entity, door) in &mut doors {
         let saved = entities.make_ref(entity);
         door.unlocked = checkpoint.unlocked_doors.contains(&saved);
         door.open = checkpoint.open_doors.contains(&saved);
-        offer(entity, door.open);
         if door.open {
             moves.send(door.make_move(saved));
         }
@@ -69,7 +61,6 @@ fn restore_checkpoint(
         let saved = entities.make_ref(entity);
         part.opened_before = checkpoint.parts_opened_before.contains(&saved);
         part.open = checkpoint.open_parts.contains(&saved);
-        offer(entity, part.open);
         if part.open {
             moves.send(part.make_move(saved, rest.rotation));
         }

@@ -8,6 +8,7 @@ pub mod depth_of_field;
 pub mod exposure;
 pub mod fog;
 pub mod local_shadows;
+pub mod mix_cloth_folds;
 pub mod motion_blur;
 pub mod occlusion_culling;
 pub mod particle_refraction;
@@ -54,6 +55,14 @@ impl SharedGroups {
         }
     }
 
+    /// For a pass that has none of them yet.
+    pub fn for_pass(&self) -> GroupsOfPass<'_> {
+        GroupsOfPass {
+            shared: self,
+            is_set: [false; 5],
+        }
+    }
+
     /// Like `set_for_drawing`, for a compute shader.
     pub fn set_for_computing(&self, pass: &mut wgpu::ComputePass<'_>, pipeline: &ComputePipeline) {
         pass.set_pipeline(&pipeline.pipeline);
@@ -69,6 +78,25 @@ impl SharedGroups {
         let reads = |&(index, _): &(u32, _)| pipeline.group(index).is_some();
         let rays = self.rays.iter().map(|group| (ray_scene::GROUP, group));
         (0..).zip(&self.groups).chain(rays).filter(reads)
+    }
+}
+
+/// Shared groups for a pass that draws many things. It sets each only once, because wgpu looks at all textures of a group
+/// whenever it is set.
+pub struct GroupsOfPass<'a> {
+    shared: &'a SharedGroups,
+    is_set: [bool; 5],
+}
+
+impl GroupsOfPass<'_> {
+    /// Like `SharedGroups::set_for_drawing`.
+    pub fn set_for_drawing(&mut self, pass: &mut wgpu::RenderPass<'_>, pipeline: &RenderPipeline) {
+        pass.set_pipeline(&pipeline.pipeline);
+        for (index, group) in self.shared.read_by(pipeline) {
+            if !std::mem::replace(&mut self.is_set[index as usize], true) {
+                pass.set_bind_group(index, group, &[]);
+            }
+        }
     }
 }
 

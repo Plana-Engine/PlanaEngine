@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
@@ -21,6 +22,7 @@ use plana_physics::queries::{Raycast, RaycastHit};
 use plana_physics::surface::{SurfaceMaterialsParams, SurfaceType};
 use plana_world::tuning_file::{load_tuning_file, save_tuning_file};
 
+use crate::bodies::draw;
 use crate::{Stage, assert_near, place};
 
 #[derive(Default)]
@@ -275,6 +277,36 @@ fn a_convex_hull_reaches_every_corner_of_a_mesh_with_many_vertices() {
     );
     stage.step(1);
     assert_near(drop_at(&stage, 0.0, 0.0).unwrap().position.y, 4.0, 0.01);
+}
+
+#[test]
+fn the_hull_of_a_detailed_mesh_keeps_its_size_with_few_corners() {
+    let (mut stage, assets) = stage_with_assets();
+    // A barrel, wide in the middle, of 60 rings with 90 corners each.
+    let corners = (0..60 * 90).map(|index| {
+        let height = (index / 90) as f32 / 59.0 * 2.0 - 1.0;
+        let (sin, cos) = ((index % 90) as f32 / 90.0 * TAU).sin_cos();
+        let radius = 0.7 - 0.2 * height * height;
+        [radius * cos, height, radius * sin]
+    });
+    let _barrel = assets.add_made("engine://test/barrel", mesh_of(corners, &[0, 1, 2]));
+    let barrel = mesh_collider(ColliderShapeKind::ConvexHull, "engine://test/barrel");
+    let barrel = stage.spawn([0.0; 3], barrel);
+    stage.step(1);
+    // Three edges for each corner but two.
+    let edges = draw(&mut stage).len();
+    assert!((100..=3 * 128 - 6).contains(&edges), "{edges}");
+    for x in [0.0, 0.25, 0.45] {
+        assert_near(drop_at(&stage, x, 0.0).unwrap().position.y, 1.0, 0.03);
+    }
+    // Standing on its side it is as wide as its middle all round.
+    for quarter in [0.0, 0.3, 0.8, 1.4] {
+        let onto_side =
+            Quat::from_axis_angle(Vec3::X, FRAC_PI_2) * Quat::from_axis_angle(Vec3::Y, quarter);
+        stage.edit(barrel, |transform| transform.rotation = onto_side);
+        stage.step(1);
+        assert_near(drop_at(&stage, 0.0, 0.0).unwrap().position.y, 0.7, 0.03);
+    }
 }
 
 #[test]

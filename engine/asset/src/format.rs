@@ -35,6 +35,8 @@ pub mod chunk {
         WATER_FLOW_HEADER = b"WFHD"; WATER_FLOW_CELLS = b"WFCL";
         SEA_SHORE_HEADER = b"SSHD"; SEA_SHORE_GROUND = b"SSGR"; SEA_SHORE_ARRIVALS = b"SSAR";
         TERRAIN_HEADER = b"TRHD"; TERRAIN_HEIGHTS = b"TRHT"; TERRAIN_LAYERS = b"TRLW";
+        CLOTH_FOLDS_HEADER = b"CFHD"; CLOTH_FOLDS_TILES = b"CFTL"; CLOTH_FOLDS_ENTRIES = b"CFEN";
+        CLOTH_FOLDS_ATLAS = b"CFAT"; CLOTH_FOLDS_PLACES = b"CFPL";
     }
 }
 
@@ -52,6 +54,7 @@ pub enum AssetKind {
     WaterFlow = 9,
     SeaShore = 10,
     Terrain = 11,
+    ClothFolds = 12,
 }
 
 impl AssetKind {

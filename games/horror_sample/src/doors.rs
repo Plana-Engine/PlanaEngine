@@ -8,10 +8,7 @@ use plana_core::asset_path::SoundCuePath;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
-use plana_gameplay::interaction::{
-    Interactable, InteractionAvailability, InteractionMessage, InteractionOverrideItem,
-    InteractorOverrides, InteractorRuntime,
-};
+use plana_gameplay::interaction::{InteractionMessage, Offers};
 use plana_gameplay::kinematic_mover::{KinematicMoverRuntime, MoverMoveRequest};
 use plana_physics::components::Collider;
 use plana_world::components::{GlobalTransform, SoundPlayRequest};
@@ -28,19 +25,6 @@ use crate::keys::KeyRing;
 /// The interaction affordances of doors and drawers.
 pub const OPEN: &str = "open";
 pub const CLOSE: &str = "close";
-
-pub fn offer_open_or_close(interactable: &mut Interactable, is_open: bool) {
-    let (offered, hidden) = if is_open {
-        (CLOSE, OPEN)
-    } else {
-        (OPEN, CLOSE)
-    };
-    let mut set = |action, availability| {
-        interactable.set_availability(StringId::new(action), availability);
-    };
-    set(offered, InteractionAvailability::Available);
-    set(hidden, InteractionAvailability::Hidden);
-}
 
 /// Horror sample hinged door (a KinematicMover with its origin on the hinge): open and close affordances swing it;
 /// with a RequiredKey it stays shut until the user carries that key
@@ -107,25 +91,16 @@ impl Door {
 }
 
 /// A character with the key of a locked door reads "unlock" instead of "open".
-fn evaluate_door_affordances(
-    entities: &Entities,
-    doors: Query<&Door>,
-    mut users: Query<(&KeyRing, &InteractorRuntime, &mut InteractorOverrides)>,
-) {
-    for (ring, interactor, affordances) in &mut users {
-        affordances.target = interactor.candidate;
-        affordances.overrides.clear();
-        let door = entities.resolve(&interactor.candidate);
-        let Some(door) = door.and_then(|entity| doors.get(entity)) else {
-            continue;
-        };
-        if !door.open && !door.can_operate(None) && door.can_operate(Some(ring)) {
-            affordances.overrides.push(InteractionOverrideItem {
-                action: StringId::new(OPEN),
-                availability: Some(InteractionAvailability::Available),
-                prompt: "prompt.unlock_door".into(),
-                ..InteractionOverrideItem::default()
-            });
+fn offer_door_actions(mut offers: Offers<Door>, rings: Query<&KeyRing>) {
+    for mut offer in offers.iter_mut() {
+        let door = offer.thing;
+        match offer.action() {
+            OPEN if door.open => offer.hide(),
+            CLOSE if !door.open => offer.hide(),
+            OPEN if !door.can_operate(None) && door.can_operate(rings.get(offer.user)) => {
+                offer.set_prompt("prompt.unlock_door");
+            }
+            _ => {}
         }
     }
 }
@@ -158,14 +133,13 @@ pub(crate) fn use_doors(
         &GlobalTransform,
         &Collider,
         &KinematicMoverRuntime,
-        Option<&mut Interactable>,
     )>,
     mut requests: DoorRequests,
 ) {
     for interaction in interactions.iter() {
         let door = entities.resolve(&interaction.target);
         let door = door.and_then(|entity| doors.get_mut(entity));
-        let Some((door, place, panel, mover, interactable)) = door else {
+        let Some((door, place, panel, mover)) = door else {
             continue;
         };
         let user = entities.resolve(&interaction.interactor);
@@ -194,22 +168,18 @@ pub(crate) fn use_doors(
         if change == DoorChange::Locked {
             continue;
         }
-        if let Some(interactable) = interactable {
-            offer_open_or_close(interactable, door.open);
-        }
         requests.moves.send(door.make_move(interaction.target));
     }
 }
 
 pub fn register_types(types: &mut GameTypes) {
     types.component::<Door>();
+    types.interaction_action(OPEN);
+    types.interaction_action(CLOSE);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
-    systems
-        .add(SystemStage::Gameplay, evaluate_door_affordances)
-        .before("gameplay.step_interactions")
-        .only_in(HorrorState::Playing);
+    systems.add_interaction_rule(offer_door_actions);
     systems
         .add(SystemStage::Gameplay, use_doors)
         .only_in(HorrorState::Playing);

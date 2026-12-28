@@ -3515,6 +3515,7 @@ dependencies = [
  "plana_core",
  "plana_platform",
  "pollster 0.4.0",
+ "rustc-hash 2.1.5",
  "sha2 0.11.3",
  "tempfile",
  "wgpu",

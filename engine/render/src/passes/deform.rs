@@ -9,15 +9,15 @@ use plana_core::math::Mat4;
 use plana_rhi::wgpu;
 use plana_rhi::{ComputePipeline, Gpu, ShaderEntry, StorageBuffer};
 
-use crate::deform_jobs::DeformJobs;
+use crate::deform_jobs::{DeformJobs, job_sets};
 use crate::geometry::Geometry;
 use crate::gpu_types::{
-    BlendPosesPushConstants, DeformPushConstants, GpuActiveMorphChannel, GpuDeformJob,
-    GpuDeformedVertex,
+    BlendPosesPushConstants, DEFORM_GROUPS_PER_ROW, DeformPushConstants, GpuActiveMorphChannel,
+    GpuDeformJob, GpuDeformJobSet, GpuDeformedVertex,
 };
 use crate::scene::{BonePaletteList, Poses, RenderScene};
 
-const GROUP_SIZE: u32 = 64;
+pub const GROUP_SIZE: u32 = 64;
 
 /// The poses of a tick stay on the GPU for as long as frames need them.
 struct TickPalette {
@@ -32,6 +32,7 @@ pub struct Deform {
     /// The blended poses of this frame, then those of the last one.
     bones: StorageBuffer<Mat4>,
     jobs: StorageBuffer<GpuDeformJob>,
+    job_sets: StorageBuffer<GpuDeformJobSet>,
     morphs: StorageBuffer<GpuActiveMorphChannel>,
     /// What moved vertices need besides an ordinary vertex.
     pub moved: StorageBuffer<GpuDeformedVertex>,
@@ -48,6 +49,7 @@ impl Deform {
             tick_palettes: Vec::new(),
             bones: StorageBuffer::new(gpu, "bones"),
             jobs: StorageBuffer::new(gpu, "deform jobs"),
+            job_sets: StorageBuffer::new(gpu, "deform job sets"),
             morphs: StorageBuffer::new(gpu, "active morphs"),
             moved: StorageBuffer::new(gpu, "moved vertices"),
             place: 0..0,
@@ -90,7 +92,9 @@ impl Deform {
         if work.jobs.is_empty() {
             return Ok(());
         }
+        let (sets, group_count) = job_sets(&work.jobs);
         self.jobs.write(gpu, &work.jobs);
+        self.job_sets.write(gpu, &sets);
         self.morphs.write(gpu, &work.morphs);
         let count = |poses: &Option<Poses>| poses.as_ref().map_or(0, Poses::matrix_count);
         self.bones
@@ -111,6 +115,7 @@ impl Deform {
             3,
             &[
                 ("BonePalette", (&self.bones.buffer).into()),
+                ("JobSet", (&self.job_sets.buffer).into()),
                 ("Job", (&self.jobs.buffer).into()),
                 ("Vertex", (&geometry.vertices.buffer).into()),
                 ("ActiveMorph", (&self.morphs.buffer).into()),
@@ -122,15 +127,14 @@ impl Deform {
         )?;
         pass.set_pipeline(&self.move_vertices.pipeline);
         pass.set_bind_group(3, &group, &[]);
-        let mut first_job = 0;
-        for same_size in work.jobs.chunk_by(|a, b| a.vertex_count == b.vertex_count) {
-            let constants = DeformPushConstants { first_job };
-            let job_count = same_size.len() as u32;
-            let groups = same_size[0].vertex_count.div_ceil(GROUP_SIZE);
-            pass.set_immediates(0, bytemuck::bytes_of(&constants));
-            pass.dispatch_workgroups(groups, job_count, 1);
-            first_job += job_count;
-        }
+        let constants = DeformPushConstants {
+            group_count,
+            set_count: sets.len() as u32,
+        };
+        pass.set_immediates(0, bytemuck::bytes_of(&constants));
+        // All jobs at once: wgpu lets each dispatch wait for the one before it when both write the same buffer.
+        let rows = group_count.div_ceil(DEFORM_GROUPS_PER_ROW);
+        pass.dispatch_workgroups(group_count.min(DEFORM_GROUPS_PER_ROW), rows, 1);
         Ok(())
     }
 

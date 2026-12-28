@@ -65,6 +65,7 @@ impl FixedTime {
 #[derive(Clone, Copy, Debug, Resource)]
 #[resource(key = RuntimeKey)]
 pub struct FrameTime {
+    /// Of the picture that shows it: frames that are not drawn have the number of the next one that is.
     pub frame: u64,
     pub delta_sec: f64,
     pub game_delta_sec: f64,

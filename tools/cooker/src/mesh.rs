@@ -694,6 +694,7 @@ fn grow_bounds(
     }
 }
 
+#[expect(clippy::too_many_lines)]
 pub fn cook_mesh_data(mesh: &RawMesh, source_hash: Uuid) -> Result<Cooked> {
     if mesh.vertices.is_empty() || mesh.indices.is_empty() {
         bail!("Mesh has empty vertices or indices");
