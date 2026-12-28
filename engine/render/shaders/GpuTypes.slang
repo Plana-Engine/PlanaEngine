@@ -1006,6 +1006,7 @@ static const u32 FoldTileTexels = 12u;
 static const u32 FoldTilesPerRow = 32u;
 static const u32 FoldAtlasTilesPerRow = 128u;
 static const u32 FabricKnit = 2u;
+static const u32 FabricStocking = 4u;
 
 struct GpuFoldWeight {
     f32 Weight = 0.0f;

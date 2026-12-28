@@ -26,6 +26,8 @@ pub enum Fabric {
     Cotton = 1,
     Knit = 2,
     Leather = 3,
+    /// Lies close to the legs; folds only behind the knee.
+    Stocking = 4,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
