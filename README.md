@@ -3,7 +3,7 @@
 # 프라나 엔진
 
 실사와 애니메이션풍을 함께 그리는 Rust 게임 엔진입니다.
-이 브랜치에서 C++에서 Rust로 옮기고 있으며, 내려받을 수 있는 버전은 아직 C++입니다.
+내려받을 수 있는 버전은 아직 Rust로 옮기기 전의 C++ 버전입니다.
 AAA급 오픈월드 게임을 목표로 만들고 있습니다.
 
 - 사람과 AI가 같은 에디터 명령으로 게임을 만듭니다.
@@ -36,7 +36,7 @@ winget install Rustlang.Rustup Kitware.CMake NASM.NASM shader-slang.slang
 `run_plana.bat`은 바뀐 코드를 빌드하고 에디터를 엽니다.
 
 ```bat
-git clone -b claude/rust-engine https://github.com/Plana-Engine/PlanaEngine.git
+git clone https://github.com/Plana-Engine/PlanaEngine.git
 cd PlanaEngine
 .\run_plana.bat third_person_sample
 ```
