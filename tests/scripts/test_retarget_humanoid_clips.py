@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Test for scripts/content/retarget_humanoid_clips.py.
 
-1. Self retarget: the mannequin's own procedural GetUpFront clip read back from mpfb2_human.glb must give back the
-   builder's pose (same humanoid rotations), so the T-pose calibration matches the builder's exactly.
+1. Self retarget: a clip that generate_mpfb2_human.py builds on the mannequin's skeleton must give back the builder's
+   pose (same humanoid rotations), so the T-pose calibration matches the builder's exactly.
 2. A synthetic BVH (centimetres, T-pose, Euler ZYX channels, walking along +X with its left side on -Z) must map
    every humanoid bone, keep its straight neck straight on the mannequin's forward-leaning neck, turn to face +Z,
    cut a one-cycle loop, stay in place, loop exactly, and keep the thigh swing angle about the character's left
@@ -17,6 +17,7 @@ import unittest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "content"))
+import generate_mpfb2_human as builder  # noqa: E402
 import retarget_humanoid_clips as retarget  # noqa: E402
 
 MANNEQUIN_GLB = REPO_ROOT / "engine/content" / "models" / "mpfb2_human" / "mpfb2_human.glb"
@@ -98,12 +99,58 @@ def write_bvh(path: pathlib.Path, skeleton: list = SKELETON) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def pose_rise(phase: float) -> builder.Pose:
+    """From lying face down to standing, with other angles on the left than on the right."""
+    remaining = 1.0 - builder.smoothstep(phase)
+    bend = math.sin(phase * math.pi)
+    rotations = builder.relaxed_arms(-0.9 * remaining, -0.9 * remaining, 1.1 * remaining + 0.2)
+    turns = {
+        "hips": 1.45 * remaining,
+        "spine": 0.35 * bend,
+        "leftUpperLeg": -0.8 * bend,
+        "rightUpperLeg": -0.5 * bend,
+        "leftLowerLeg": 1.1 * bend,
+        "rightLowerLeg": 0.8 * bend,
+    }
+    rotations |= {bone: builder.quat_euler_xyz(angle, 0.0, 0.0) for bone, angle in turns.items()}
+    return [0.0, 0.18 * remaining + builder.STANDING_HIPS_HEIGHT * (1.0 - remaining), 0.0], rotations
+
+
+def read_built_take() -> retarget.Take:
+    """The clip of pose_rise, built on the mannequin's skeleton and read back."""
+    rest = retarget.read_glb_take(MANNEQUIN_GLB, "RollRootMotion", 20.0)
+    skeleton = builder.Skeleton(
+        rest.names,
+        rest.parents,
+        *rest.world(rest.rest_translation, rest.rest_rotation),
+        {name: bone for bone, name in enumerate(rest.names)},
+        rest.rest_translation,
+        rest.rest_rotation,
+    )
+    buffer = builder.GlbBuffer()
+    clips = builder.ClipBuilder(skeleton, builder.t_pose_world_rotations(skeleton), {}, buffer)
+    animation = clips.build("Rise", 0.7, [pose_rise(sample / 14) for sample in range(15)])
+    document = {
+        "asset": {"version": "2.0"},
+        "nodes": builder.skeleton_nodes(skeleton),
+        "skins": [{"skeleton": 0, "joints": list(range(len(rest.names)))}],
+        "animations": [animation],
+        "buffers": [{"byteLength": len(buffer.data)}],
+        "bufferViews": buffer.views,
+        "accessors": buffer.accessors,
+    }
+    with tempfile.TemporaryDirectory() as folder:
+        path = pathlib.Path(folder) / "rise.glb"
+        builder.write_glb(path, document, buffer.data)
+        return retarget.read_glb_take(path, "Rise", 20.0)
+
+
 class RetargetTest(unittest.TestCase):
     def setUp(self) -> None:
         self.mannequin = retarget.Mannequin(MANNEQUIN_GLB)
 
     def test_self_retarget_matches_builder(self) -> None:
-        take = retarget.read_glb_take(MANNEQUIN_GLB, "GetUpFront", 20.0)
+        take = read_built_take()
         motion = retarget.retarget(take, self.mannequin)
         clip = retarget.build_clip(
             motion,
@@ -181,7 +228,7 @@ class RetargetTest(unittest.TestCase):
             self.assertAlmostEqual(ankle[1] + foot[1], self.mannequin.ball_height_m["right"], delta=0.005)
 
     def test_mirror(self) -> None:
-        take = retarget.read_glb_take(MANNEQUIN_GLB, "GetUpFront", 20.0)
+        take = read_built_take()
         motion = retarget.retarget(take, self.mannequin)
         clip = retarget.build_clip(
             motion,
