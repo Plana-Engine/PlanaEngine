@@ -150,7 +150,9 @@ def simulate(puff, cells):
                 burning = advect(burning, path)
                 velocity[1] += np.float32(step * puff.fire.lift) * burning
                 burning = inside * np.maximum(burning - np.float32(step / puff.fire.burning_sec), 0.0)
-                expansion = np.float32(puff.fire.swelling_per_sec * math.exp(-game_time / puff.fire.swelling_sec)) * burning
+                expansion = (
+                    np.float32(puff.fire.swelling_per_sec * math.exp(-game_time / puff.fire.swelling_sec)) * burning
+                )
                 # Gas that swells makes its smoke no thinner here, or the fireball would turn into glass.
                 density = np.minimum(density * (1.0 + SMOKE_KEPT_IN_SWELLING * step * expansion), 1.6)
             boost_vorticity(*velocity, curl, density, np.float32(puff.vorticity_boost * step))
