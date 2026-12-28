@@ -182,6 +182,12 @@ pub fn user_data_folder(program: &str) -> Option<PathBuf> {
     Some(base?.join(program))
 }
 
+/// The programs of the AI agents that the Editor downloads, one copy for every engine of this person. The launcher
+/// deletes it with the engine.
+pub fn ai_agents_folder() -> Option<PathBuf> {
+    Some(user_data_folder("plana")?.join("ai_agents"))
+}
+
 /// Each file on the disk that was written, with the number of its newest write.
 #[derive(Default)]
 struct Writes {
