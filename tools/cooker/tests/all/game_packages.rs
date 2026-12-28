@@ -299,6 +299,24 @@ fn a_package_holds_the_cooked_engine_assets_that_the_game_names_and_what_those_n
 }
 
 #[test]
+fn cooked_files_lie_in_a_package_in_the_order_of_the_assets_they_hold() {
+    let folder = shipping_build();
+    let assets = [
+        ("game://models/tree/mesh_0", "tree"),
+        ("game://models/gate/mesh_0", "gate"),
+        ("game://models/rock/mesh_0", "rock"),
+    ];
+    write_cooked_assets(&folder, "bin/games/demo/content", &assets);
+    let mut files: Vec<_> = packed_files(&folder).into_iter().collect();
+    files.sort_by_key(|(_, entry)| entry.offset_bytes);
+    let paths = files.iter().map(|(path, _)| path.as_str());
+    let of_the_models =
+        paths.filter(|path| path.starts_with("game://cooked/asset") && path.ends_with(".passet"));
+    let [gate, rock, tree] = [1, 2, 0].map(|index| format!("game://cooked/asset{index}.passet"));
+    assert!(of_the_models.eq([&gate, &rock, &tree]));
+}
+
+#[test]
 fn only_the_cooked_game_assets_of_now_say_which_engine_assets_a_game_uses() {
     let folder = shipping_build();
     let rust = "engine://materials/rust";

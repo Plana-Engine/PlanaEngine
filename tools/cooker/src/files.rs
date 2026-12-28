@@ -100,7 +100,7 @@ pub fn files_under(alias: &str, folder: &Path, skip_folders: &[&str]) -> PakSour
         alias: alias.to_owned(),
         folder: folder.to_owned(),
         skip_folders: skip_folders.iter().map(|&name| name.to_owned()).collect(),
-        skip_files: BTreeSet::new(),
+        ..PakSource::default()
     }
 }
 

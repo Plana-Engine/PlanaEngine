@@ -44,6 +44,9 @@ pub struct PakSource {
     pub skip_folders: Vec<String>,
     /// Relative to `folder`, with `/`.
     pub skip_files: BTreeSet<String>,
+    /// The content path that gives a file its place among the others, for a file that is named after its content:
+    /// what changed between two versions of a game then lies together, and an update of the `.pak` stays small.
+    pub placed_as: BTreeMap<String, String>,
 }
 
 /// Files on the disk by content path (`<alias>://<path>`).
@@ -93,26 +96,29 @@ impl PakSource {
 }
 
 pub fn write_pak(target: &Path, sources: &[PakSource]) -> Result<()> {
-    let mut files = PakFileList::new();
+    let mut packed = BTreeSet::new();
+    let mut files = BTreeMap::new();
     for source in sources {
         for (path, file) in source.list_files()? {
-            if files.contains_key(&path) {
+            if !packed.insert(path.clone()) {
                 bail!("two sources give '{path}'");
             }
-            files.insert(path, file);
+            let inside = &path[source.alias.len() + "://".len()..];
+            let place = source.placed_as.get(inside).unwrap_or(&path).clone();
+            files.insert((place, path), file);
         }
     }
 
     let mut pak = vec![0; size_of::<Header>()];
     let mut index: Vec<u8> = Vec::new();
-    for (path, place) in &files {
+    for ((_, path), source_file) in &files {
         let offset = pak.len();
-        File::open(place)
+        File::open(source_file)
             .and_then(|mut file| file.read_to_end(&mut pak))
             .map_err(|error| {
                 Error::new(
                     ErrorCode::IoFailed,
-                    format!("'{}' cannot be read: {error}", path_text(place)),
+                    format!("'{}' cannot be read: {error}", path_text(source_file)),
                 )
             })?;
         let record = IndexRecord {
