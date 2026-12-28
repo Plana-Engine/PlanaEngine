@@ -3,15 +3,15 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use plana_anim::motion::{
     Activity, ActivityRules, ArrivalRules, FEATURE_COUNT, FeatureJoints, FeatureWeights, Features,
-    GaitQuery, GaitScale, Goal, MotionDatabase, MotionRoot, PAST_TIMES_SEC, RootHistory,
-    SearchExclusion, ShownPose, SourceClip, SourceRule, TRAJECTORY_TIMES_SEC, Trajectory, feature,
-    label_activities,
+    GaitQuery, GaitScale, Goal, MotionClip, MotionDatabase, MotionRoot, PAST_TIMES_SEC,
+    RootHistory, SearchExclusion, ShownPose, Situation, SituationState, SourceClip,
+    TRAJECTORY_TIMES_SEC, Trajectory, feature, label_activities,
 };
 use plana_anim::pose::JointTransform;
 use plana_anim::scratch::WorkerScratch;
 use plana_asset::skeleton::Skeleton;
 use plana_core::ground_motion::GroundMoveLimits;
-use plana_core::math::{DVec2, Quat, Vec2, Vec3, yaw_rad_of_xz};
+use plana_core::math::{DVec2, Quat, Vec2, Vec3, yaw_forward_xz, yaw_rad_of_xz};
 
 use crate::{TICK_SEC, assert_near, distance, model_matrices, position, skeleton};
 
@@ -179,6 +179,48 @@ fn arrival_rules() -> ArrivalRules {
     }
 }
 
+fn clip_in(situations: &[Situation], cost: f32) -> MotionClip {
+    MotionClip {
+        situations: situations.to_vec(),
+        cost,
+        ..MotionClip::default()
+    }
+}
+
+#[test]
+fn a_situation_follows_the_speed_and_the_asked_way() {
+    let ahead = |speed_mps: f32| yaw_forward_xz(0.0) * speed_mps;
+    let to = |turn_deg: f32| Goal {
+        turn_rad: turn_deg.to_radians(),
+        ..go(3.0)
+    };
+    let from = |situation| SituationState {
+        situation,
+        ..SituationState::default()
+    };
+    let after = |last, speed_mps, goal| from(last).next(ahead(speed_mps), &goal).situation;
+    let stand = Goal::default();
+    assert_eq!(after(Situation::Go, 0.1, stand), Situation::Stand);
+    assert_eq!(after(Situation::Go, 3.0, stand), Situation::Stop);
+    assert_eq!(after(Situation::Stand, 0.1, to(170.0)), Situation::Start);
+    assert_eq!(after(Situation::Start, 2.0, to(10.0)), Situation::Go);
+    assert_eq!(after(Situation::Go, 3.0, to(-90.0)), Situation::Turn);
+    assert_eq!(after(Situation::Go, 3.0, to(170.0)), Situation::TurnBack);
+    // A turn out of the brake, or while still starting, is a start.
+    assert_eq!(after(Situation::Stop, 2.0, to(170.0)), Situation::Start);
+    assert_eq!(after(Situation::Start, 2.0, to(90.0)), Situation::Start);
+
+    // While the character faces one way, the way to go counts.
+    let strafe = Goal {
+        turn_rad: 0.0,
+        travel_rad: Some(FRAC_PI_2),
+        ..go(3.0)
+    };
+    let turned = from(Situation::Go).next(ahead(3.0), &strafe);
+    assert_eq!(turned.situation, Situation::Turn);
+    assert_near(turned.turn_rad, FRAC_PI_2, 1e-4);
+}
+
 #[test]
 fn a_search_with_no_frame_playing_starts_from_the_shown_pose() {
     let fast = walker(3.5).hopping();
@@ -320,10 +362,11 @@ fn a_search_prefers_a_clip_that_gets_to_the_asked_heading_and_speed() {
     };
     assert_eq!(best_clip(to_the_left), 1);
     let straight_costs_more = GaitQuery {
-        sources: vec![SourceRule {
-            cost: 1000.0,
-            is_left_out: false,
-        }],
+        clips: &[
+            clip_in(&[Situation::Go], 1000.0),
+            clip_in(&[Situation::Go], 0.0),
+        ],
+        situation: Situation::Go,
         ..GaitQuery::default()
     };
     assert_eq!(best_clip(straight_costs_more), 1);
@@ -600,7 +643,7 @@ fn a_search_asks_for_a_gait_and_leaves_out_clips_and_their_ends() {
     };
     let by_speed_or_flight = GaitQuery {
         flight_also_runs: true,
-        ..by_speed.clone()
+        ..by_speed
     };
     let gait_cost = |frame, gait| {
         let parts = database.cost_breakdown(&query, frame, gait);
@@ -624,7 +667,7 @@ fn a_search_asks_for_a_gait_and_leaves_out_clips_and_their_ends() {
     let search_with_remaining = |min_remaining_sec| {
         let gait = GaitQuery {
             min_remaining_sec,
-            ..by_speed.clone()
+            ..by_speed
         };
         database.search(&query, None, &gait)
     };
@@ -633,21 +676,27 @@ fn a_search_asks_for_a_gait_and_leaves_out_clips_and_their_ends() {
     assert!(search_with_remaining(100.0).is_none());
 
     let best_clip_of_all = database.frames[best(&database, &query, &by_speed)].clip;
-    let search_without = |is_left_out: &dyn Fn(usize) -> bool| {
-        let rule_of = |source| SourceRule {
-            cost: 0.0,
-            is_left_out: is_left_out(source),
-        };
-        let gait = GaitQuery {
-            sources: (0..3).map(rule_of).collect(),
-            ..by_speed.clone()
-        };
-        database.search(&query, None, &gait)
+    let mut clips = [0; 3].map(|_| clip_in(&[Situation::Go], 0.0));
+    clips[best_clip_of_all].situations = vec![Situation::Turn];
+    let in_situation = |situation| GaitQuery {
+        clips: &clips,
+        situation,
+        ..by_speed
     };
-    let other = search_without(&|source| source == best_clip_of_all).unwrap();
-    let other_clip = database.frames[other.frame].clip;
-    assert_ne!(other_clip, best_clip_of_all);
-    assert!(search_without(&|_| true).is_none());
+    let clip_in = |situation| {
+        let found = database.search(&query, None, &in_situation(situation));
+        found.map(|found| database.frames[found.frame].clip)
+    };
+    assert_ne!(clip_in(Situation::Go).unwrap(), best_clip_of_all);
+    assert_eq!(clip_in(Situation::Turn), Some(best_clip_of_all));
+    assert!(clip_in(Situation::Stop).is_none());
+
+    // Tools also see the clips that the situation leaves out.
+    let going = in_situation(Situation::Go);
+    let all = database.best_of_each_clip(&query, None, &going);
+    assert_eq!(all.len(), 3);
+    assert_eq!(database.frames[all[0].frame].clip, best_clip_of_all);
+    assert!(all.is_sorted_by_key(|found| found.cost));
 }
 
 #[test]

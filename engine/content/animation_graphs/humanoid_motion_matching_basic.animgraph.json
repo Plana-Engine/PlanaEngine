@@ -59,7 +59,6 @@
   ],
   "MotionMatching": {
     "AccelerationLookaheadSec": 0.3,
-    "Clips": ["engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_ID", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_IDMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FW", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FWMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BW", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BWMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SW", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SWMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FR", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FRMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BR", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BRMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SR", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SRMirror", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_TR1", "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_TR1Mirror"],
     "FootPositionWeight": 0.75,
     "FootVelocityWeight": 1.0,
     "HipsVelocityWeight": 1.0,
@@ -69,7 +68,25 @@
     "TrajectoryDirectionWeight": 1.5,
     "TrajectoryPositionWeight": 1.0,
     "TurnHalfLifeSec": 0.3,
-    "VelocityHalfLifeSec": 0.25
+    "VelocityHalfLifeSec": 0.25,
+    "Clips": {
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BR": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BRMirror": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BW": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BWMirror": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FR": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FRMirror": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FW": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FWMirror": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_ID": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_IDMirror": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SR": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SRMirror": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SW": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SWMirror": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_TR1": {},
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_TR1Mirror": {}
+    }
   },
   "States": {
     "GetUpBack": {

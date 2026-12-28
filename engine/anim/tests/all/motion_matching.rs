@@ -141,6 +141,12 @@ fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
     let matching = &shown["MotionMatching"];
     walk.database_frames = matching["DatabaseFrames"].as_u64().unwrap();
     assert!(matching["LastSearch"]["Best"]["Total"].as_f32() >= Some(0.0));
+    let search = &matching["LastSearch"];
+    let closest = &search["Candidates"][0];
+    assert_eq!(closest["Cost"], search["Best"]);
+    let situation = search["Situation"]["Name"].as_str().unwrap();
+    let mut situations = closest["Situations"].elements().iter();
+    assert!(situations.any(|name| name.as_str() == Some(situation)));
     walk.foot_skate_mps = skate_mps / skating_ticks;
     walk.last_pose = mannequin.stage.model_matrices(mannequin.entity).to_vec();
     walk

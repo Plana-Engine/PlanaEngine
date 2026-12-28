@@ -55,7 +55,7 @@ pub fn commands(world: &World) -> Vec<EditorCommand> {
         EditorCommand::query(
             "entity_inspect",
             "One entity's engine internals: physics (body, character, ragdoll) and anim (graph, blend space, IK, \
-             retarget, morphs). Its component values are world_query {Uuid}",
+             retarget, morphs; motion matching: the situation, what decided it, the closest clips and their costs). Its component values are world_query {Uuid}",
             inspect_entity,
         ),
         EditorCommand::control(
