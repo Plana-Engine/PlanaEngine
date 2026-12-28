@@ -88,7 +88,7 @@ fn a_malformed_sidecar_names_the_bad_key() {
             "FaceShade",
         ),
         (
-            r#"{"Materials": [{"ToonControl": "a.png", "HairShadeLocks": 9}]}"#,
+            r#"{"Materials": [{"HairShadeLocks": 9}]}"#,
             "HairShadeLocks",
         ),
         (r#"{"Textures": []}"#, "Textures"),

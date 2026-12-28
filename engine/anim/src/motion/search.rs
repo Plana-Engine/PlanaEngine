@@ -169,7 +169,7 @@ impl MotionDatabase {
             feet: array::from_fn(|foot| vec![shown.previous_feet_m[foot], shown.feet_m[foot]]),
             roots: vec![root, root],
         };
-        let features = track.features(1, 1.0 / shown.delta_sec, 1.0);
+        let features = track.features(1, 1.0 / shown.delta_sec);
         normalized(&features, &self.offset, &self.scale)
     }
 
@@ -187,29 +187,26 @@ impl MotionDatabase {
         const MEASURED_SEC: f32 = 0.3;
         const STANDING_MPS: f32 = 0.15;
         const STEADY_TURN_RAD: f32 = 0.25;
-        let clip = self.clips[clip];
-        let scale = clip.variant.playback_scale;
-        let end_sec = self.duration_sec(clip.source);
-        let start_yaw_rad = self.root_at(clip.source, time_sec).yaw_rad;
+        let end_sec = self.duration_sec(clip);
+        let start_yaw_rad = self.root_at(clip, time_sec).yaw_rad;
         let max_turn_error_rad = rules.max_goal_turn_error_deg.to_radians();
         let turn_left_at =
             |root: &MotionRoot| wrap_signed_rad(goal.turn_rad - (root.yaw_rad - start_yaw_rad));
         let stands = goal.speed_mps <= 0.0;
         for step in 0..STEPS {
             let after_sec = FIRST_SEC + f32::from(step) * STEP_SEC;
-            let from_sec = time_sec + after_sec * scale;
-            let to_sec = from_sec + MEASURED_SEC * scale;
+            let from_sec = time_sec + after_sec;
+            let to_sec = from_sec + MEASURED_SEC;
             if to_sec > end_sec {
                 return None;
             }
-            let from = self.root_at(clip.source, from_sec);
+            let from = self.root_at(clip, from_sec);
             if turn_left_at(&from).abs() >= max_turn_error_rad {
                 continue;
             }
-            let to = self.root_at(clip.source, to_sec);
+            let to = self.root_at(clip, to_sec);
             let travel_m = to.position_m - from.position_m;
-            let speed_mps =
-                travel_m.x.hypot(travel_m.z) * clip.variant.stride_scale() / MEASURED_SEC;
+            let speed_mps = travel_m.x.hypot(travel_m.z) / MEASURED_SEC;
             let moves_as_asked = if stands {
                 speed_mps < STANDING_MPS
             } else {
@@ -240,8 +237,7 @@ impl MotionDatabase {
     }
 
     fn clip_choice_cost(&self, frame: &DatabaseFrame, gait: &GaitQuery) -> f32 {
-        let source = self.clips[frame.clip].source;
-        let own_cost = gait.rule_of(source).cost;
+        let own_cost = gait.rule_of(frame.clip).cost;
         let Some(goal) = &gait.goal else {
             return own_cost;
         };
@@ -298,12 +294,11 @@ impl MotionDatabase {
     ) -> Option<SearchResult> {
         const TIE_COST_RATIO: f32 = 1.0e-4;
         let is_left_out = |frame: &DatabaseFrame| {
-            let source = self.clips[frame.clip].source;
             exclusion.is_some_and(|left_out| {
                 left_out.clip == frame.clip
                     && (frame.time_sec - left_out.time_sec).abs() <= left_out.window_sec
             }) || (gait.min_remaining_sec > 0.0 && frame.remaining_sec < gait.min_remaining_sec)
-                || gait.rule_of(source).is_left_out
+                || gait.rule_of(frame.clip).is_left_out
         };
         let mut best = None;
         let mut wins_below = f32::INFINITY;

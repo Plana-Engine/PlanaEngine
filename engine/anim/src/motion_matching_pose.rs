@@ -17,7 +17,7 @@ use crate::locomotion_pose::{
     step_pose_back,
 };
 use crate::motion::{
-    ClipMoment, Commitment, DatabaseClip, Features, GaitQuery, Goal, MotionDatabase,
+    ClipMoment, Commitment, Features, GaitQuery, GaitScale, Goal, MotionDatabase,
     MotionMatchingState, MotionRoot, PreviousMotion, RootFollow, RootHistory, SearchExclusion,
     ShownPose, SourceRule, TRAJECTORY_TIMES_SEC, Trajectory, WorldGoal,
 };
@@ -47,10 +47,6 @@ impl<'a> Matching<'a> {
         })
     }
 
-    fn clip(&self, clip: usize) -> &'a DatabaseClip {
-        &self.database.clips[clip]
-    }
-
     /// The pose of a clip, standing at the origin and facing forward. Leaves the model matrices of the pose with the
     /// root of the clip still in it.
     fn sample(
@@ -61,29 +57,24 @@ impl<'a> Matching<'a> {
         scratch: &mut WorkerScratch,
     ) {
         let skeleton = item.skeleton();
-        let source = self.clip(at.clip).source;
         let WorkerScratch {
             model_matrices,
             sampling,
             ..
         } = scratch;
-        self.clips[source].sample(skeleton, at.time_sec, false, pose, sampling);
+        self.clips[at.clip].sample(skeleton, at.time_sec, false, pose, sampling);
         let Some(hips) = item.bound.joints.hips else {
             return;
         };
         compute_model_matrices(skeleton, pose, model_matrices);
-        let root = self.database.root_at(source, at.time_sec);
+        let root = self.database.root_at(at.clip, at.time_sec);
         root.remove_from(skeleton, hips, model_matrices, pose);
     }
 
     /// Where the root is at the start and at the end of the part of the clip that one tick plays.
-    fn step_of(&self, at: ClipMoment, playback_delta_sec: f32) -> [MotionRoot; 2] {
-        let clip = self.clip(at.clip);
-        step_ending_at(
-            at.time_sec,
-            playback_delta_sec * clip.variant.playback_scale,
-        )
-        .map(|time_sec| self.database.root_at(clip.source, time_sec))
+    fn step_of(&self, at: ClipMoment, clip_delta_sec: f32) -> [MotionRoot; 2] {
+        step_ending_at(at.time_sec, clip_delta_sec)
+            .map(|time_sec| self.database.root_at(at.clip, time_sec))
     }
 }
 
@@ -107,9 +98,9 @@ fn rotated_on_ground(rotation: Quat, ground: Vec2) -> Vec2 {
 }
 
 /// How far a clip goes from one root to the next, for a character shown at this yaw.
-fn clip_travel(from: MotionRoot, to: MotionRoot, shown_yaw_rad: f32, stride_scale: f32) -> Vec2 {
+fn clip_travel(from: MotionRoot, to: MotionRoot, shown_yaw_rad: f32, travel_scale: f32) -> Vec2 {
     let turn = Quat::from_axis_angle(Vec3::Y, shown_yaw_rad - from.yaw_rad);
-    let travel = turn * (to.position_m - from.position_m) * stride_scale;
+    let travel = turn * (to.position_m - from.position_m) * travel_scale;
     Vec2::new(travel.x, travel.z)
 }
 
@@ -117,17 +108,44 @@ pub fn predict_trajectory(item: &mut WorkItem) {
     let matching = Matching::of(item).filter(|_| item.animated_pose);
     item.run.trajectory.predicted = matching.is_some();
     if let Some(matching) = matching {
+        update_gait_scale(item, &matching);
         item.run.trajectory.path = predict_entity_trajectory(item, matching.settings);
     }
 }
 
+/// Fits the recorded walk or run, whichever is nearer, to the speed that the game asks for.
+fn update_gait_scale(item: &mut WorkItem, matching: &Matching) {
+    const STANDING_SPEED_MPS: f32 = 0.2;
+    const HALF_LIFE_SEC: f32 = 0.1;
+    // The other half evens out the speed within a stride.
+    const SHARE_WITHOUT_SCALE: f32 = 0.5;
+    let size = item.place.scale.y;
+    let asked_mps = motion_goal(item.input).speed_mps;
+    let motion = &mut item.run.motion_matching;
+    if asked_mps > 0.0 {
+        motion.gait_scale_goal = GaitScale::for_speed(
+            asked_mps,
+            size,
+            &matching.database.steady_speeds_mps,
+            matching.settings.max_speed_change_ratio * SHARE_WITHOUT_SCALE,
+        );
+    } else if item.input.local_move_velocity_xz_mps.length() < STANDING_SPEED_MPS {
+        motion.gait_scale_goal = GaitScale::of_size(size);
+    }
+    let left = share_left(item.since_last_evaluation_sec, HALF_LIFE_SEC);
+    motion.gait_scale = motion.gait_scale_goal.lerp(motion.gait_scale, left);
+}
+
+/// In the time and the size of the recorded clips.
 fn predict_entity_trajectory(
     item: &mut WorkItem,
     settings: &MotionMatchingDescription,
 ) -> Trajectory {
-    let delta_sec = item.since_last_evaluation_sec;
+    let gait = item.run.motion_matching.gait_scale;
+    let clip_speed_goal = item.run.motion_matching.gait_scale_goal.speed();
+    let delta_sec = item.since_last_evaluation_sec * gait.playback;
     let input = item.input;
-    let velocity_mps = input.local_move_velocity_xz_mps;
+    let velocity_mps = input.local_move_velocity_xz_mps / gait.speed();
     let yaw_rad = item.place.yaw_rad();
     let motion = &mut item.run.trajectory;
     let mut acceleration_mps2 = Vec2::ZERO;
@@ -150,8 +168,8 @@ fn predict_entity_trajectory(
             velocity_mps,
             intent,
             input.local_facing_yaw_rad,
-            input.asked_speed_mps,
-            limits,
+            input.asked_speed_mps / clip_speed_goal,
+            &limits.scaled(gait.playback, gait.travel),
         );
     }
     let ahead_mps = velocity_mps + acceleration_mps2 * settings.acceleration_lookahead_sec;
@@ -256,21 +274,20 @@ impl Playing {
         database: &MotionDatabase,
         playback_delta_sec: f32,
     ) -> Self {
+        let clip_count = database.roots.len();
+        let clip_delta_sec = playback_delta_sec * motion.gait_scale.playback;
         let playing = motion.playing.as_mut();
-        let Some(at) = playing.filter(|at| at.clip < database.clips.len()) else {
+        let Some(at) = playing.filter(|at| at.clip < clip_count) else {
             return Self::default();
         };
-        let time_scale = database.clips[at.clip].variant.playback_scale;
-        at.time_sec += playback_delta_sec * time_scale;
+        at.time_sec += clip_delta_sec;
         motion.since_search_sec += playback_delta_sec;
         let frame = database.frame_at(at.clip, at.time_sec);
         Self {
             clip: Some(*at),
             frame,
             ended: frame.is_some_and(|frame| {
-                let end_sec =
-                    database.frames[frame].time_sec + time_scale / database.sample_rate_hz;
-                at.time_sec > end_sec
+                at.time_sec > database.frames[frame].time_sec + 1.0 / database.sample_rate_hz
             }),
         }
     }
@@ -286,12 +303,13 @@ pub fn advance_motion_matching(item: &mut WorkItem, scratch: &mut WorkerScratch)
     let mut trajectory = item.run.trajectory.path;
     trajectory_from_shown_root(item, settings, &mut trajectory);
     let is_fresh_start = land_clip_starts_to_fade(item);
-    let goal = motion_goal(item.input);
+    let mut goal = motion_goal(item.input);
     let world_goal = to_world_goal(&item.place, &goal);
     let motion = &mut item.run.motion_matching;
+    goal.speed_mps /= motion.gait_scale_goal.speed();
     motion.jump_pending = false;
     if settings.weights.past_trajectory_weight > 0.0 {
-        trajectory.past = motion.history.past().or(trajectory.past);
+        trajectory.past = motion.history.past(motion.gait_scale.travel);
     }
     let playing = if is_fresh_start {
         Playing::default()
@@ -344,7 +362,8 @@ fn trajectory_from_shown_root(
     let future = &mut trajectory.future;
     let moving =
         (future.positions_m[2].length() / settings.resting_travel_m.max(1e-3)).clamp(0.0, 1.0);
-    let offset = rotated_on_ground(item.place.rotation.inverse(), root.offset_m) * moving;
+    let to_clip = moving / item.run.motion_matching.gait_scale.travel;
+    let offset = rotated_on_ground(item.place.rotation.inverse(), root.offset_m) * to_clip;
     let undo_yaw = Quat::from_axis_angle(Vec3::Y, -root.yaw_offset_rad * moving);
     for position_m in &mut future.positions_m {
         *position_m = rotated_on_ground(undo_yaw, *position_m - offset);
@@ -355,7 +374,8 @@ fn trajectory_from_shown_root(
 }
 
 fn shown_motion_pose(item: &WorkItem, scratch: &mut WorkerScratch) -> Option<ShownPose> {
-    let delta_sec = item.playback_delta_sec;
+    let gait = item.run.motion_matching.gait_scale;
+    let delta_sec = item.playback_delta_sec * gait.playback;
     let pose = item.last_base_pose();
     let previous_pose = &item.run.previous_base_poses;
     if pose.is_empty() || previous_pose.len() != pose.len() || delta_sec <= 0.0 {
@@ -365,7 +385,7 @@ fn shown_motion_pose(item: &WorkItem, scratch: &mut WorkerScratch) -> Option<Sho
     let mut measure = |pose| feature_joints(item, joints, pose, &mut scratch.model_matrices);
     let previous = measure(previous_pose);
     let now = measure(pose);
-    let velocity_mps = item.input.local_move_velocity_xz_mps;
+    let velocity_mps = item.input.local_move_velocity_xz_mps / gait.speed();
     let travel_m = Vec3::new(velocity_mps.x, 0.0, velocity_mps.y) * delta_sec;
     let [previous_hips_m, previous_left_m, previous_right_m] =
         previous.map(|joint| joint.w_axis.truncate() - travel_m);
@@ -529,9 +549,8 @@ impl Search<'_> {
                 .database
                 .find_arrival(at.clip, at.time_sec, &goal, &gait.arrival)
                 .map_or(0.0, |arrival| arrival.after_sec);
-            let time_scale = self.matching.clip(at.clip).variant.playback_scale;
             Commitment {
-                arrive_at_clip_sec: at.time_sec + arrive_after_sec * time_scale,
+                arrive_at_clip_sec: at.time_sec + arrive_after_sec,
                 goal: self.world_goal,
             }
         });
@@ -559,8 +578,8 @@ pub fn begin_motion_jump_inertialization(item: &mut WorkItem, scratch: &mut Work
     let mut clip_previous = take(&mut scratch.pose_b);
     let mut left_previous = take(&mut scratch.pose_c);
     let mut entered_previous = take(&mut scratch.pose_d);
+    let step_sec = item.playback_delta_sec * motion.gait_scale.playback;
     let mut step_back = |at: ClipMoment, shown: &[JointTransform], previous: &mut Vec<_>| {
-        let step_sec = item.playback_delta_sec * matching.clip(at.clip).variant.playback_scale;
         let [from, to] =
             step_ending_at(at.time_sec, step_sec).map(|time_sec| ClipMoment { time_sec, ..at });
         matching.sample(item, to, &mut clip_now, scratch);
@@ -602,17 +621,16 @@ pub(crate) fn sample_motion_matching_pose(
     record_debug_paths(item, matching, at);
 
     let database = matching.database;
-    let clip = matching.clip(at.clip);
     item.cache
         .last_active_clip_path
-        .clone_from(&matching.settings.clips[clip.source].path);
+        .clone_from(&matching.settings.clips[at.clip].path);
     if let Some(frame) = item.run.motion_matching.current_frame {
         let shown = &mut item.run.pose_output;
         shown.clip_contacts = database.frames[frame].foot_stands;
         shown.clip_speed_mps = if item.root_offset.is_some() {
             0.0
         } else {
-            database.hips_speed_mps(frame) / clip.variant.stride_scale()
+            database.hips_speed_mps(frame)
         };
     }
 }
@@ -656,7 +674,8 @@ fn accumulate_motion_turn(item: &mut WorkItem, matching: &Matching, at: ClipMome
     if item.playback_delta_sec <= 0.0 {
         return;
     }
-    let step = matching.step_of(at, item.playback_delta_sec);
+    let clip_delta_sec = item.playback_delta_sec * item.run.motion_matching.gait_scale.playback;
+    let step = matching.step_of(at, clip_delta_sec);
     let [from, to] = step;
     let turn_rad = wrap_signed_rad(to.yaw_rad - from.yaw_rad);
     *item
@@ -678,19 +697,17 @@ fn steer_toward_goal(
     clip_yaw_rad: f32,
 ) -> f32 {
     let settings = matching.settings;
-    let clip = matching.clip(at.clip);
-    let playback_scale = clip.variant.playback_scale;
-    let arrive_at_clip_sec = item
-        .run
-        .motion_matching
+    let motion = &item.run.motion_matching;
+    let playback = motion.gait_scale.playback;
+    let arrive_at_clip_sec = motion
         .commitment
         .map_or(0.0, |chosen| chosen.arrive_at_clip_sec);
     let ahead_sec = settings
         .min_steer_sec
-        .max((arrive_at_clip_sec - at.time_sec) / playback_scale);
+        .max((arrive_at_clip_sec - at.time_sec) / playback);
     let later = matching
         .database
-        .root_at(clip.source, at.time_sec + ahead_sec * playback_scale);
+        .root_at(at.clip, at.time_sec + ahead_sec * playback);
     let left_rad = wrap_signed_rad(goal.turn_rad - (later.yaw_rad - clip_yaw_rad));
     let max_rate = settings.steer_deg_per_sec.to_radians();
     (left_rad / ahead_sec).clamp(-max_rate, max_rate) * item.playback_delta_sec
@@ -704,9 +721,8 @@ fn move_capsule_with_clip(
 ) {
     let delta_sec = item.playback_delta_sec;
     let settings = matching.settings;
-    let stride_scale = matching.clip(at.clip).variant.stride_scale();
     let goal = motion_goal(item.input);
-    let mut travel_m = clip_travel(from, to, 0.0, stride_scale);
+    let mut travel_m = clip_travel(from, to, 0.0, item.run.motion_matching.gait_scale.travel);
     let mut turn_rad = wrap_signed_rad(to.yaw_rad - from.yaw_rad);
     let steer_rad = steer_toward_goal(item, matching, at, &goal, to.yaw_rad);
     if goal.speed_mps > 0.0 {
@@ -741,7 +757,8 @@ fn move_capsule_with_clip(
     }
     motion.leftover_mps *= share_left(delta_sec, transition_half_life_sec.max(1e-3));
     motion.travel_mps = clip_mps + motion.leftover_mps;
-    let travel_m = motion.travel_mps * delta_sec;
+    // The entity's scale is applied to the move once more.
+    let travel_m = motion.travel_mps * delta_sec / item.place.scale.y;
     let pending = &mut item.run.pending_root_motion;
     pending.add_move(Vec3::new(travel_m.x, 0.0, travel_m.y), turn_rad);
 }
@@ -761,13 +778,13 @@ fn update_root_follow(item: &mut WorkItem, matching: &Matching, at: ClipMoment) 
     if motion.root_follow.is_some() && delta_sec > 0.0 {
         let moved = position_m - motion.previous_entity_position_m;
         let moved_m = Vec2::new(moved.x as f32, moved.y as f32);
-        let [from, to] = matching.step_of(at, delta_sec);
+        let [from, to] = matching.step_of(at, delta_sec * motion.gait_scale.playback);
         let clip_turn_rad = wrap_signed_rad(to.yaw_rad - from.yaw_rad);
         let step_m = clip_travel(
             from,
             to,
             motion.previous_entity_yaw_rad + root.yaw_offset_rad,
-            matching.clip(at.clip).variant.stride_scale(),
+            motion.gait_scale.travel,
         );
         root.offset_m += step_m - moved_m;
         root.yaw_offset_rad = wrap_signed_rad(
@@ -831,7 +848,7 @@ fn pull_to_capsule(
 
 fn to_model_offset(place: &EntityPlace, root: RootFollow) -> RootFollow {
     RootFollow {
-        offset_m: rotated_on_ground(place.rotation.inverse(), root.offset_m),
+        offset_m: rotated_on_ground(place.rotation.inverse(), root.offset_m) / place.scale.y,
         ..root
     }
 }
@@ -865,7 +882,7 @@ fn record_shown_root(item: &mut WorkItem) {
     motion.history.record(
         ground_of(item.place.position_on_ground) + to_f64(root.offset_m),
         item.place.yaw_rad() + root.yaw_offset_rad,
-        item.playback_delta_sec,
+        item.playback_delta_sec * motion.gait_scale.playback,
     );
 }
 
@@ -873,18 +890,19 @@ fn record_debug_paths(item: &mut WorkItem, matching: &Matching, at: ClipMoment) 
     let capsule_m = ground_of(item.place.position);
     let predicted_m = item.run.trajectory.path.future.positions_m;
     let motion = &mut item.run.motion_matching;
-    motion.predicted_path_world_m = predicted_m
-        .map(|position_m| capsule_m + to_f64(rotated_on_ground(item.place.rotation, position_m)));
+    let travel = motion.gait_scale.travel;
+    motion.predicted_path_world_m = predicted_m.map(|position_m| {
+        capsule_m + to_f64(rotated_on_ground(item.place.rotation, position_m * travel))
+    });
 
     let root = motion.root_follow.unwrap_or_default();
     let shown_m = capsule_m + to_f64(root.offset_m);
     let shown_yaw_rad = item.place.yaw_rad() + root.yaw_offset_rad;
-    let DatabaseClip { source, variant } = matching.clip(at.clip);
-    let root_at = |time_sec: f32| matching.database.root_at(*source, time_sec);
+    let root_at = |time_sec: f32| matching.database.root_at(at.clip, time_sec);
     let from = root_at(at.time_sec);
     motion.playing_path_world_m = TRAJECTORY_TIMES_SEC.map(|ahead_sec| {
-        let to = root_at(at.time_sec + ahead_sec * variant.playback_scale);
-        shown_m + to_f64(clip_travel(from, to, shown_yaw_rad, variant.stride_scale()))
+        let to = root_at(at.time_sec + ahead_sec);
+        shown_m + to_f64(clip_travel(from, to, shown_yaw_rad, travel))
     });
 }
 

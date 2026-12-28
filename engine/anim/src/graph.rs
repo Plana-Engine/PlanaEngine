@@ -15,7 +15,7 @@ use plana_core::reflect::Reflect;
 use plana_core::string_id::StringId;
 
 use crate::components::Posture;
-use crate::motion::{ActivityRules, ArrivalRules, FeatureWeights, PlaybackVariant};
+use crate::motion::{ActivityRules, ArrivalRules, FeatureWeights};
 use crate::runtime::AnimatorRuntime;
 use crate::turn_around::TurnAroundDescription;
 
@@ -156,7 +156,6 @@ pub struct MotionClip {
 pub struct MotionMatchingDescription {
     #[field(skip)]
     pub clips: Vec<MotionClip>,
-    pub variants: Vec<PlaybackVariant>,
     #[field(default = 0.1, at_least = 0.0)]
     pub search_interval_sec: f32,
     #[field(default = 0.25, at_least = 0.0)]

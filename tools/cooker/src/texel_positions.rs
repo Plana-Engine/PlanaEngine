@@ -8,32 +8,45 @@ pub struct UvVertex {
     pub uv: Vec2,
 }
 
+/// Calls `visit` with each texel of a square map that lies in a triangle, and with the shares of the triangle's corners.
+pub fn visit_texels(uvs: [Vec2; 3], map_size: usize, mut visit: impl FnMut(usize, Vec3)) {
+    let [a, b, c] = uvs.map(|uv| uv * map_size as f32 - Vec2::splat(0.5));
+    let area = (b - a).perp_dot(c - a);
+    if area.is_nan() || area.abs() < 1e-6 {
+        return;
+    }
+    let low = a.min(b.min(c));
+    let high = a.max(b.max(c));
+    // A coordinate below 0 becomes 0 as an unsigned integer.
+    let rows = (low.y.ceil() as usize..map_size).take_while(|&y| y as f32 <= high.y);
+    for y in rows {
+        let columns = (low.x.ceil() as usize..map_size).take_while(|&x| x as f32 <= high.x);
+        for x in columns {
+            let point = Vec2::new(x as f32, y as f32);
+            let second = (point - a).perp_dot(c - a) / area;
+            let third = (b - a).perp_dot(point - a) / area;
+            if second >= 0.0 && third >= 0.0 && second + third <= 1.0 {
+                visit(
+                    y * map_size + x,
+                    Vec3::new(1.0 - second - third, second, third),
+                );
+            }
+        }
+    }
+}
+
 /// The place of each texel of a square map, row by row; None for a texel outside the triangles.
 pub fn find_texel_positions(triangles: &[[UvVertex; 3]], map_size: usize) -> Vec<Option<Vec3>> {
     let mut positions_m = vec![None; map_size * map_size];
     for corners in triangles {
-        let [a, b, c] = corners.map(|corner| corner.uv * map_size as f32 - Vec2::splat(0.5));
-        let area = (b - a).perp_dot(c - a);
-        if area.is_nan() || area.abs() < 1e-6 {
-            continue;
-        }
-        let low = a.min(b.min(c));
-        let high = a.max(b.max(c));
-        // A coordinate below 0 becomes 0 as an unsigned integer.
-        let rows = (low.y.ceil() as usize..map_size).take_while(|&y| y as f32 <= high.y);
-        for y in rows {
-            let columns = (low.x.ceil() as usize..map_size).take_while(|&x| x as f32 <= high.x);
-            for x in columns {
-                let point = Vec2::new(x as f32, y as f32);
-                let second = (point - a).perp_dot(c - a) / area;
-                let third = (b - a).perp_dot(point - a) / area;
-                if second >= 0.0 && third >= 0.0 && second + third <= 1.0 {
-                    let [a, b, c] = corners.map(|corner| corner.position_m);
-                    positions_m[y * map_size + x] =
-                        Some(a * (1.0 - second - third) + b * second + c * third);
-                }
-            }
-        }
+        let [a, b, c] = corners.map(|corner| corner.position_m);
+        visit_texels(
+            corners.map(|corner| corner.uv),
+            map_size,
+            |texel, shares| {
+                positions_m[texel] = Some(a * shares.x + b * shares.y + c * shares.z);
+            },
+        );
     }
     positions_m
 }

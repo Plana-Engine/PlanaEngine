@@ -423,13 +423,7 @@
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_6aMirror": 3,
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_6b": 3,
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn90_Kimodo_6bMirror": 3
-    },
-    "Variants": [
-      {
-        "PlaybackScale": 1.0,
-        "TravelSpeedScale": 1.0
-      }
-    ]
+    }
   },
   "States": {
     "GetUpBack": {

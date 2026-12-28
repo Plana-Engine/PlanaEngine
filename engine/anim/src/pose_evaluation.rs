@@ -273,7 +273,9 @@ fn pose_from_clips(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     run.pose_output.uses_clip_contacts = run.turn_around.is_turning();
     run.pose_output.pose_jump_count =
         run.motion_matching.jump_count + run.motion_matching.source_switch_count;
-    run.pose_output.plays_recorded_gait = run.motion_matching.playing.is_some();
+    let motion = &run.motion_matching;
+    run.pose_output.recorded_stride_scale =
+        (motion.playing).map(|_| motion.gait_scale.travel / item.place.scale.y);
 }
 
 fn sample_played_clip(item: &mut WorkItem, scratch: &mut WorkerScratch) -> Option<RootMotionSpan> {
