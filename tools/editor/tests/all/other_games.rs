@@ -128,12 +128,44 @@ fn a_scene_of_a_game_that_is_not_there_or_not_built_does_not_open() {
 mod launches {
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
+    use std::path::Path;
+    use std::time::Duration;
 
     use plana_core::json_object;
     use plana_editor::next_run::take_over_mark;
+    use plana_platform::process::wait_for_process_exit;
 
     use super::{MILL, has_line, pick_mill, yard_beside_mill};
     use crate::yard::POST;
+
+    fn write_script(script: &Path, text: &str) {
+        fs::write(script, text).unwrap();
+        fs::set_permissions(script, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    #[test]
+    fn cancel_ends_the_editor_that_was_starting() {
+        let mut yard = yard_beside_mill(true);
+        let folder = yard.folder.path().to_owned();
+        let process_file = folder.join("process.txt");
+        let text = format!(
+            "#!/bin/sh\necho $$ > '{}'\nexec sleep 60\n",
+            process_file.display()
+        );
+        write_script(&folder.join("editor.sh"), &text);
+        pick_mill(&mut yard);
+        yard.click("dialog_confirm");
+        let read_process = || -> Option<u32> {
+            let text = fs::read_to_string(&process_file).ok()?;
+            text.trim().parse().ok()
+        };
+        yard.wait_until(|_| read_process().is_some());
+        let process = read_process().unwrap();
+        assert!(!wait_for_process_exit(process, Duration::ZERO));
+        yard.click("dialog_cancel");
+        assert!(!yard.shows("dialog_box"));
+        assert!(wait_for_process_exit(process, Duration::ZERO));
+    }
 
     #[test]
     fn the_editor_ends_once_the_one_with_the_other_game_is_up() {
@@ -142,16 +174,16 @@ mod launches {
         let script = folder.join("editor.sh");
         let works = folder.join("works");
         let started = folder.join("started.txt");
-        let mark = take_over_mark(std::process::id());
-        fs::create_dir_all(mark.parent().unwrap()).unwrap();
+        let marks = take_over_mark(0, 0).parent().unwrap().to_owned();
+        fs::create_dir_all(&marks).unwrap();
         let text = format!(
-            "#!/bin/sh\necho \"$*\" >> '{}'\ntest -f '{}' && touch '{}'\n",
+            "#!/bin/sh\necho \"$*\" >> '{}'\ntest -f '{}' && touch \"{}/{}_$$.up\"\n",
             started.display(),
             works.display(),
-            mark.display()
+            marks.display(),
+            std::process::id()
         );
-        fs::write(&script, text).unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+        write_script(&script, &text);
 
         yard.select(&[POST]);
         yard.run(

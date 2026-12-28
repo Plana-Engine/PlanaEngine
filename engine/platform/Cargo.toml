@@ -25,6 +25,7 @@ sha2 = "0.11"
 sys-locale = "0.3"
 tar = { version = "0.4", default-features = false }
 ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier", "win-system-proxy"] }
+tempfile.workspace = true
 which = "8"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
@@ -72,7 +73,6 @@ windows-sys = { version = "0.61", features = [
 
 [dev-dependencies]
 plana_world.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

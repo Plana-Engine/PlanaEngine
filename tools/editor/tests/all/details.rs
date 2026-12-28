@@ -10,7 +10,7 @@ use plana_world::components::{
     Exposure, PointLight, RectLight, Transform, Visibility, VisibilityMode,
 };
 
-use crate::yard::{FIRST_LAMP, POST, SECOND_LAMP, Yard, entity, place, scene};
+use crate::yard::{FIRST_LAMP, LAMP, POST, SECOND_LAMP, YARD, Yard, entity, place, scene};
 
 const FIRST: &str = "018f3a10-0000-4000-8000-0000000000b1";
 const SECOND: &str = "018f3a10-0000-4000-8000-0000000000b2";
@@ -151,14 +151,27 @@ fn a_field_says_why_it_does_not_take_what_was_typed() {
 fn up_and_down_change_a_number_by_one_step() {
     let mut yard = probe(json_object! { "Transform": Json::object() });
     yard.click_at(yard.in_row("Position", 0.55), &[]);
+    let mut press = |key, wanted: f64| {
+        let platform = yard.commands.runtime_mut().platform();
+        platform.inject_text_edit_key(key, false);
+        yard.step(2);
+        let x = yard.x_of(FIRST);
+        assert!((x - wanted).abs() < 1e-9, "{x}, not {wanted}");
+    };
+    press(KeyCode::Up, 0.1);
+    press(KeyCode::Up, 0.2);
+    press(KeyCode::Down, 0.1);
+    yard.type_text("5");
     let platform = yard.commands.runtime_mut().platform();
+    platform.inject_text_edit_key(KeyCode::Home, false);
     platform.inject_text_edit_key(KeyCode::Up, false);
     yard.step(2);
-    assert!(
-        (yard.x_of(FIRST) - 0.1).abs() < 1e-9,
-        "{}",
-        yard.x_of(FIRST)
-    );
+    let stepped = yard.x_of(FIRST);
+    // Leaving the field keeps the step.
+    yard.click("details_search");
+    yard.step(1);
+    assert_eq!(yard.x_of(FIRST), stepped);
+    assert_eq!(yard.row("Position").x, stepped.to_string());
 }
 
 #[test]
@@ -355,6 +368,47 @@ fn a_field_of_an_instance_goes_back_to_the_value_of_its_prefab() {
 
     yard.select(&[POST]);
     assert!(!yard.row("Position").can_reset);
+}
+
+#[test]
+fn a_reset_gives_each_selected_entity_the_value_of_its_own_prefab() {
+    const TALL_LAMP: &str = "game://prefabs/tall_lamp.prefab.json";
+    let bulb = json_object! {
+        "Transform": place(0.0, 5.0, 0.0),
+        "ChildOf": json_object! { "parent": FIRST },
+    };
+    let root = json_object! { "Transform": Json::object() };
+    let tall = scene(vec![
+        entity(FIRST, "Tall Lamp", root),
+        entity(SECOND, "Bulb", bulb),
+    ]);
+    let instance = |uuid, x, prefab: &str| {
+        let components = json_object! {
+            "Transform": place(x, 0.0, 0.0),
+            "Prefab": json_object! { "path": prefab },
+        };
+        entity(uuid, "Lamp", components)
+    };
+    let lamps = scene(vec![
+        instance(FIRST_LAMP, 2.0, LAMP),
+        instance(SECOND_LAMP, 4.0, TALL_LAMP),
+    ]);
+    let mut yard = Yard::with_files(&[(YARD, &lamps), (TALL_LAMP, &tall)], |_| {});
+    let bulbs = [FIRST_LAMP, SECOND_LAMP].map(|lamp| {
+        let parts = yard.world().with_descendants(&[yard.find(lamp)]);
+        yard.world().entities().uuid(parts[1]).unwrap().to_string()
+    });
+    yard.select(&[&bulbs[0], &bulbs[1]]);
+    let read_y = |yard: &Yard| {
+        let place = |bulb: &String| yard.world().get::<Transform>(yard.find(bulb)).unwrap();
+        bulbs.each_ref().map(|bulb| place(bulb).position.y)
+    };
+    yard.retype(yard.in_row("Position", 0.55), "3");
+    assert_eq!(read_y(&yard), [1.0, 5.0]);
+    let label_end = yard.in_row("Position", 0.44);
+    yard.click_at(label_end - Vec2::new(12.0, 0.0), &[]);
+    assert!(!yard.row("Position").can_reset);
+    assert_eq!(read_y(&yard), [1.0, 5.0]);
 }
 
 #[test]

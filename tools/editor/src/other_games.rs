@@ -12,7 +12,7 @@ use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_platform::disk::{path_text, read_file};
 use plana_platform::file_system::{Access, FileSystem};
-use plana_platform::process::{launch, wait_for_process_exit};
+use plana_platform::process::{launch, stop_process, wait_for_process_exit};
 use plana_runtime::game_library::library_file_name;
 
 use crate::context::EditorContext;
@@ -92,11 +92,8 @@ impl Reopen {
         let Some(start) = cx.program_start else {
             return Ok(None);
         };
-        let this = std::process::id();
-        // One that an Editor with the same number left.
-        _ = std::fs::remove_file(take_over_mark(this));
         let GameScene { game, path } = &self.scene;
-        let next = start.in_other_game(game, path, this);
+        let next = start.in_other_game(game, path, std::process::id());
         let mut command = Command::new(&next.program);
         command.args(&next.arguments);
         info!("'{path}' is of the game '{game}': another Editor opens it and takes over");
@@ -142,11 +139,19 @@ impl Dialog for Reopen {
         Next::Close
     }
 
+    fn cancel(&mut self, _cx: &mut EditorContext) {
+        if let Some(started) = self.started.take() {
+            stop_process(started);
+            _ = std::fs::remove_file(take_over_mark(std::process::id(), started));
+        }
+    }
+
     fn update(&mut self, cx: &mut EditorContext, state: &mut DialogState) -> Next {
         let Some(started) = self.started else {
             return Next::Stay;
         };
-        if std::fs::remove_file(take_over_mark(std::process::id())).is_ok() {
+        let mark = take_over_mark(std::process::id(), started);
+        if std::fs::remove_file(mark).is_ok() {
             // What to do with unsaved work was asked before the new one started.
             cx.runtime_mut().platform().request_quit();
             return Next::Close;

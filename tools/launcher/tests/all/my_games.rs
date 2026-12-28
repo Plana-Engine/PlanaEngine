@@ -112,6 +112,26 @@ fn what_the_engine_says_is_wrong_is_shown() {
 }
 
 #[test]
+fn a_game_that_cannot_start_says_why() {
+    let (mut engine, games) = install();
+    let folder = games.join("bad_game");
+    put(&folder.join("plana_project.json"), PROJECT);
+    engine.session.open_game(folder, ProductMode::Play);
+    engine.session.wait_until_idle();
+    assert_eq!(engine.state().failure, None);
+    let start = Instant::now();
+    while !engine.session.refresh_engine_running() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        engine.state().failure.unwrap().message,
+        "the game is broken"
+    );
+    assert!(!engine.session.refresh_engine_running());
+}
+
+#[test]
 fn games_that_are_gone_are_not_listed() {
     let folder = tempfile::tempdir().unwrap();
     let list = folder.path().join("known_games.json");

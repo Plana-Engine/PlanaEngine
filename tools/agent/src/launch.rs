@@ -4,6 +4,7 @@ use std::io::stdout;
 use std::path::PathBuf;
 
 use clap::Args;
+use log::warn;
 use plana_core::error::{Error, Result};
 use plana_platform::platform::PlatformMode;
 use plana_runtime::runtime::FrameEnd;
@@ -75,7 +76,7 @@ impl AgentOptions {
         Ok(requests)
     }
 
-    /// `None` when agents do not come in through a socket.
+    /// `None` when agents do not come in through a socket. A window that nobody asked to serve agents opens without it.
     pub fn start_server(
         &self,
         commands: &mut EditorCommands,
@@ -89,7 +90,14 @@ impl AgentOptions {
             port,
             ..AgentServerConfig::default()
         };
-        AgentServer::start(commands, config).map(Some)
+        match AgentServer::start(commands, config) {
+            Ok(server) => Ok(Some(server)),
+            Err(error) if self.agent_port.is_none() => {
+                warn!("Agents cannot reach this engine: {error}");
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Answers `requests`, then serves or plays until the run is over.

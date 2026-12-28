@@ -158,6 +158,10 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         failure: Some(Error::not_found("no network")),
         ..ready.clone()
     };
+    let failed_offline = LauncherState {
+        failure: Some(Error::new(ErrorCode::Internal, "damaged")),
+        ..offline.clone()
+    };
     let failed = LauncherState {
         failure: Some(Error::new(ErrorCode::Internal, "damaged")),
         ..ready.clone()
@@ -196,6 +200,7 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         (ready.clone(), with_games),
         (ready, uninstaller),
         (later_check, launcher),
+        (failed_offline, launcher),
     ];
     let phases = LauncherPhase::ALL.iter().map(|(_, phase)| *phase);
     shown.extend(phases.map(|phase| (in_phase(phase), launcher)));
@@ -232,6 +237,10 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
     assert_eq!(drawn[0]["news-title"], Json::from("News 2"));
     assert_eq!(drawn[0]["game-list"], Json::from(""));
     assert_eq!(drawn[13]["game-list"], Json::from("별편집플레이패키징"));
+    assert!(drawn[9].str_or("message", "").contains("설치된 버전"));
+    for failed in [10, 16] {
+        assert!(drawn[failed].str_or("message", "").contains("damaged"));
+    }
     assert_eq!(drawn[1]["install-folder"], Json::from("/engine"));
     assert_eq!(drawn[1]["main-button"], Json::from("설치"));
     assert_eq!(drawn[3]["main-button"], Json::from("확인하는 중"));

@@ -93,6 +93,23 @@ impl TextInputRuntime {
         self.in_typing_run = false;
     }
 
+    fn push_undo(&mut self, before: TextInputState) {
+        if self.undo_states.len() == MAX_UNDO_STATES {
+            self.undo_states.remove(0);
+        }
+        self.undo_states.push(before);
+    }
+    /// The field that is typed in got a text of `length` bytes in place of `before`.
+    pub(crate) fn note_retyped(&mut self, before: String, length: usize, now_sec: f64) {
+        self.push_undo(TextInputState {
+            text: before,
+            caret_byte: self.caret_byte,
+            anchor_byte: self.anchor_byte,
+        });
+        self.redo_states.clear();
+        self.start_editing(length, now_sec);
+    }
+
     /// Starts typing with the caret at `caret`, or moves the caret of a field that is typed in.
     pub(crate) fn start_editing(&mut self, caret: usize, now_sec: f64) {
         if !self.editing {
@@ -393,10 +410,7 @@ impl Field<'_, '_> {
         if goes_on {
             return;
         }
-        if state.undo_states.len() == MAX_UNDO_STATES {
-            state.undo_states.remove(0);
-        }
-        state.undo_states.push(before);
+        state.push_undo(before);
     }
 
     /// A click or Enter keeps the unfinished syllable where it was typed.

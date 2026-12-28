@@ -15,7 +15,7 @@ echo "$*" >> "FOLDER/started.txt"
 case "$*" in
     --new-game*bad*) echo "[ERROR][Cli] the name is bad" >&2; exit 1 ;;
     --new-game*) mkdir -p "$2"; echo '{"default_scene": "game://scenes/a.scene.json"}' > "$2/plana_project.json" ;;
-    *--takes-over*) mkdir -p "$(dirname MARK)"; touch MARK ;;
+    *--takes-over*) mkdir -p "$(dirname MARK)"; touch MARK_$$.up ;;
 esac
 "#;
 
@@ -23,7 +23,8 @@ fn yard() -> Yard {
     let mut yard = Yard::new();
     let folder = yard.folder.path().to_owned();
     let program = folder.join("editor.sh");
-    let mark = take_over_mark(std::process::id());
+    let marks = take_over_mark(0, 0).parent().unwrap().to_owned();
+    let mark = marks.join(std::process::id().to_string());
     let script = SCRIPT.replace("FOLDER", folder.to_str().unwrap());
     fs::write(&program, script.replace("MARK", mark.to_str().unwrap())).unwrap();
     fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();

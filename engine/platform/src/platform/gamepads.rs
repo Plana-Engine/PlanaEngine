@@ -3,6 +3,7 @@ use sdl3::GamepadSubsystem;
 use sdl3::gamepad::{Axis, Button, Gamepad, GamepadType};
 use sdl3::joystick::JoystickId;
 
+use super::PlayerKeys;
 use crate::gamepad_seats::GamepadSeats;
 use plana_core::input::GamepadFamily;
 use plana_core::input::{GamepadAnalog, GamepadFrame, InputFrame, KeyCode, KeySet};
@@ -127,6 +128,7 @@ pub struct Gamepads {
     open: Vec<OpenGamepad>,
     active: Option<JoystickId>,
     pub seats: GamepadSeats,
+    player_keys: PlayerKeys,
     /// `None` when the system gives no gamepads.
     subsystem: Option<GamepadSubsystem>,
 }
@@ -137,6 +139,7 @@ impl Gamepads {
             open: Vec::new(),
             active: None,
             seats: GamepadSeats::default(),
+            player_keys: PlayerKeys::default(),
             subsystem,
         }
     }
@@ -250,6 +253,7 @@ impl Gamepads {
                 frame.player_gamepads[player] = gamepad.frame;
             }
         }
+        self.player_keys.add_changes_to(frame);
         let Some(active) = self
             .open
             .iter()

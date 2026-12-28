@@ -108,6 +108,15 @@ class MainHealthTest(unittest.TestCase):
         )
         self.assertEqual(self.report(run("success"), changed=changed), [])
 
+    def test_markdown_of_the_program_is_tested_and_released(self):
+        ci = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn(f"grep -qvP '{main_health.DOCUMENT.pattern}'", ci)
+        for path in ("engine/content/editor/ui/help_en.md", "tools/cli/src/new_game/AGENTS.md"):
+            self.assertTrue((REPO_ROOT / path).is_file(), path)
+            self.assertTrue(main_health.people_receive(path), path)
+        for path in ("AGENTS.md", "docs/content/a.png", "samples/a/README.md"):
+            self.assertFalse(main_health.people_receive(path), path)
+
     def test_a_commit_counts_as_passed_only_with_a_run_that_passed(self):
         for runs, expected in (([], False), ([run("success")], True)):
             with mock.patch.object(main_health, "api", return_value={"workflow_runs": runs}):
