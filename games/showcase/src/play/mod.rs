@@ -1,6 +1,6 @@
-//! What the levels that are played on foot share: the player, the two states of a round, the goals, the HUD, the
-//! checkpoints and the pause menu. A level is one of them when its scene holds the prefab `play/player_start`; in every
-//! other level the game is in no state, and none of these systems runs.
+//! What the levels that are played on foot share: the player, the states of a round, the goals, the HUD, the checkpoints
+//! and the pause menu. A level is one of them when its scene holds the prefab `play/player_start`, which begins it in
+//! `Playing`; every other level stays in `Viewing`, and none of these systems runs.
 
 pub mod checkpoints;
 pub mod goals;
@@ -27,7 +27,9 @@ use crate::play::messages::PlayerCaughtMessage;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, NamedEnum)]
 pub enum PlayState {
+    /// A level that is only looked at, without a HUD.
     #[default]
+    Viewing,
     Playing,
     /// After a short pause the last checkpoint loads, or the level starts again.
     Caught,
@@ -63,7 +65,7 @@ fn stop_characters(
 }
 
 pub fn register_types(types: &mut GameTypes) {
-    types.states(PlayState::Playing);
+    types.states(PlayState::Viewing);
     messages::register_types(types);
     goals::register_types(types);
     hud::register_types(types);

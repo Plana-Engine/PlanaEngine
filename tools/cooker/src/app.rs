@@ -13,7 +13,6 @@ use crate::format::VideoHeader;
 use crate::gltf_cook::{self, GltfCookOptions, GltfCookSummary};
 use crate::packager::{self, GamePackageOptions};
 use crate::texture::missing_file;
-use crate::used_assets::{self, GameFolders};
 use crate::vmd::VmdCookOptions;
 use crate::{
     audio, fbx, level_files, material, sea_shore, terrain, texture, video, vmd, water_flow,
@@ -68,13 +67,6 @@ pub struct Options {
     /// The engine's content folder, for --package
     #[arg(long, value_name = "DIR", requires = "package")]
     pub engine_content: Option<PathBuf>,
-    /// Fail when a package of games/<name> could miss an engine asset that the game names. The --input is the engine's
-    /// content folder with its cooked/
-    #[arg(long, value_name = "DIR")]
-    pub check_game: Option<PathBuf>,
-    /// The same for the code in engine/
-    #[arg(long, value_name = "DIR")]
-    pub check_engine: Option<PathBuf>,
     /// Print as JSON the image files that an .fbx needs beside it, and cook nothing
     #[arg(long)]
     pub list_textures: bool,
@@ -536,14 +528,6 @@ fn package(game: &Path, engine_content: &Path, build: &Path, output: &Path) -> R
     Ok(())
 }
 
-fn check_game(content: &Path, game: &Path) -> Result<()> {
-    used_assets::check_engine_names(&GameFolders {
-        engine_content: content,
-        cooked_engine: &content.join("cooked"),
-        game,
-    })
-}
-
 fn cook_folder(options: &Options, content: &Path) -> Result<()> {
     let folder = ContentCook {
         content,
@@ -598,11 +582,7 @@ fn run_options(options: &Options) -> Result<()> {
         return Err(missing_file(input));
     }
     let key = options.prefix.as_deref();
-    if let Some(game) = &options.check_game {
-        check_game(input, game)
-    } else if let Some(engine) = &options.check_engine {
-        used_assets::check_engine_code(input, engine)
-    } else if options.list_level_files {
+    if options.list_level_files {
         list_level_files(input)
     } else if options.list_textures {
         list_textures(input)

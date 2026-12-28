@@ -551,12 +551,18 @@ impl Search<'_> {
     }
 
     fn jump_to(&self, frame: usize, motion: &mut MotionMatchingState) {
-        let target = &self.matching.database.frames[frame];
+        let frames = &self.matching.database.frames;
+        let target = &frames[frame];
+        // The search compared the poses of whole frames, but the clip plays between them, or on past its last one.
+        let past_frame_sec = (self.playing.clip.zip(self.playing.frame))
+            .map_or(0.0, |(at, compared)| {
+                at.time_sec - frames[compared].time_sec
+            });
         motion.jump_pending = true;
         motion.jump_from = self.playing.clip;
         motion.playing = Some(ClipMoment {
             clip: target.clip,
-            time_sec: target.time_sec,
+            time_sec: (target.time_sec + past_frame_sec).max(0.0),
         });
         motion.jump_count += u32::from(self.playing.clip.is_some());
     }
@@ -757,10 +763,17 @@ fn move_capsule_with_clip(
                 travel_m = yaw_forward_xz(travel_rad) * travel_m.length();
             }
         }
-    } else if goal.travel_rad.is_some() {
-        // A body that stands turns only while its clip steps round.
-        let max_extra_rad = settings.standing_steer_ratio * turn_rad.abs();
-        turn_rad += steer_rad.clamp(-max_extra_rad, max_extra_rad);
+    } else {
+        // The feet of a body that sways in place stay where they are.
+        const SWAY_MPS: f32 = 0.015;
+        if travel_m.length() < SWAY_MPS * delta_sec {
+            travel_m = Vec2::ZERO;
+        }
+        if goal.travel_rad.is_some() {
+            // A body that stands turns only while its clip steps round.
+            let max_extra_rad = settings.standing_steer_ratio * turn_rad.abs();
+            turn_rad += steer_rad.clamp(-max_extra_rad, max_extra_rad);
+        }
     }
 
     // The capsule takes over the speed of a new clip as gradually as the body takes over its pose.

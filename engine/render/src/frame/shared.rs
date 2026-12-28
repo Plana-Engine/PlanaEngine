@@ -1,7 +1,8 @@
 //! What the shaders of many passes read: the values of the frame, the buffers of the scene and the images with its light.
 
+use plana_core::bail;
 use plana_core::error::Result;
-use plana_rhi::BindResource;
+use plana_rhi::{BindResource, TargetTexture, wgpu};
 
 use super::content::FrameContent;
 use super::{Frame, FrameBuffers, Targets};
@@ -13,11 +14,105 @@ use crate::pass_set::WorldPasses;
 use crate::passes::SharedGroups;
 use crate::passes::probe_gi::ProbeGi;
 use crate::passes::ray_scene::SceneRays;
+use crate::passes::rect_light_visibility::RectLightVisibilityTargets;
 use crate::passes::sky_light::Sky;
+use crate::passes::sun_visibility::SunVisibilityTargets;
 use crate::reflection_probes::AroundProbes;
-use crate::toon::fill_toon_look;
+use crate::toon::toon_look;
+use crate::uploads::Urgency;
 
 type Named<'a> = (&'static str, BindResource<'a>);
+
+type Flag = fn(&mut GpuSceneGlobals) -> &mut u32;
+
+/// The images that the passes before the surfaces draw for each pixel of the view: the name in the group `Lighting` of
+/// the shaders, the value that tells the shaders of it, whether this frame draws it, and the image. The values are
+/// written before the images are drawn, as the passes that help to make one read them too.
+fn view_images<'a>(
+    targets: &'a Targets,
+    content: &FrameContent,
+) -> [(&'static str, Flag, bool, Option<&'a wgpu::TextureView>); 12] {
+    let read = |target: &'a Option<TargetTexture>| target.as_ref().map(|image| &image.read_view);
+    let (surfaces, toon) = (&targets.surfaces, &targets.toon);
+    let (passes, traced) = (content.toon_passes, content.traced);
+    let sun = targets.sun_visibility.as_ref();
+    let rect_lights = targets.rect_light_visibility.as_ref();
+    let occlusion = targets.occlusion.as_ref();
+    [
+        (
+            "PrepassDepth",
+            |g| &mut g.has_prepass_depth,
+            true,
+            Some(&surfaces.depth.read_view),
+        ),
+        (
+            "SceneBehindColor",
+            |g| &mut g.has_scene_behind_color,
+            content.looks_behind,
+            read(&surfaces.behind),
+        ),
+        (
+            "ToonHairDepth",
+            |g| &mut g.has_toon_hair_depth,
+            passes.hair_depth,
+            read(&toon.hair),
+        ),
+        (
+            "ToonFaceDepth",
+            |g| &mut g.has_toon_face_depth,
+            passes.face_depth,
+            read(&toon.face),
+        ),
+        (
+            "ToonLidDepth",
+            |g| &mut g.has_toon_lid_depth,
+            passes.lid_depth,
+            read(&toon.lids),
+        ),
+        (
+            "SunVisibility",
+            |g| &mut g.has_sun_visibility,
+            traced.sun,
+            sun.map(SunVisibilityTargets::finished),
+        ),
+        (
+            "ScreenOcclusion",
+            |g| &mut g.has_screen_occlusion,
+            content.has_occlusion,
+            occlusion.map(|own| &own.finished.read_view),
+        ),
+        (
+            "RectLightDiffuse",
+            |g| &mut g.has_rect_light_diffuse,
+            traced.rect_lights,
+            rect_lights.map(RectLightVisibilityTargets::diffuse),
+        ),
+        (
+            "RectLightSpecular",
+            |g| &mut g.has_rect_light_diffuse,
+            traced.rect_lights,
+            rect_lights.map(RectLightVisibilityTargets::specular),
+        ),
+        (
+            "GiLookup",
+            |g| &mut g.has_gi_lookup,
+            content.looks_up_gi(),
+            read(&targets.gi_lookup),
+        ),
+        (
+            "ScreenReflection",
+            |g| &mut g.has_screen_reflection,
+            content.has_reflections,
+            targets.reflections.newest(),
+        ),
+        (
+            "ReflectionDepth",
+            |g| &mut g.has_reflection_depth,
+            content.has_reflecting_glass(),
+            read(&surfaces.reflector_depth),
+        ),
+    ]
+}
 
 /// The GI volumes, when they light the frame.
 pub(super) fn lit_gi<'a>(world: &'a WorldPasses, content: &FrameContent) -> Option<&'a ProbeGi> {
@@ -83,69 +178,24 @@ impl Frame<'_> {
         light
     }
 
-    /// Of the group `Lighting`, the images that the passes before the surfaces drew for each pixel of the view.
-    fn view_light(&self, content: &FrameContent) -> Vec<Named<'_>> {
-        let Targets {
-            surfaces,
-            toon,
-            sun_visibility,
-            rect_light_visibility,
-            gi_lookup,
-            occlusion,
-            reflections,
-            ..
-        } = &*self.targets;
-        let mut light = vec![("PrepassDepth", (&surfaces.depth.read_view).into())];
-        if let Some(behind) = surfaces.behind.as_ref().filter(|_| content.looks_behind) {
-            light.push(("SceneBehindColor", (&behind.read_view).into()));
-        }
-        let toon_passes = content.toon_passes;
-        for (name, is_drawn, target) in [
-            ("ToonHairDepth", toon_passes.hair_depth, &toon.hair),
-            ("ToonFaceDepth", toon_passes.face_depth, &toon.face),
-            ("ToonLidDepth", toon_passes.lid_depth, &toon.lids),
-        ] {
-            let target = target.as_ref().filter(|_| is_drawn);
-            light.push((name, target.map(|target| &target.read_view).into()));
-        }
-        if let Some(own) = sun_visibility.as_ref().filter(|_| content.traced.sun) {
-            light.push(("SunVisibility", own.finished().into()));
-        }
-        if let Some(occlusion) = occlusion.as_ref().filter(|_| content.has_occlusion) {
-            light.push(("ScreenOcclusion", (&occlusion.finished.read_view).into()));
-        }
-        if let Some(own) = rect_light_visibility
-            .as_ref()
-            .filter(|_| content.traced.rect_lights)
-        {
-            light.push(("RectLightDiffuse", own.diffuse().into()));
-            light.push(("RectLightSpecular", own.specular().into()));
-        }
-        if let Some(gi_lookup) = gi_lookup.as_ref().filter(|_| content.looks_up_gi()) {
-            light.push(("GiLookup", (&gi_lookup.read_view).into()));
-        }
-        if content.has_reflections {
-            light.push(("ScreenReflection", reflections.newest().into()));
-        }
-        if content.has_reflecting_glass()
-            && let Some(depth) = &surfaces.reflector_depth
-        {
-            light.push(("ReflectionDepth", (&depth.read_view).into()));
-        }
-        light
-    }
-
     /// Draws the light of the sky and writes all that the passes share. The images of the view are not in it yet.
     pub(super) fn share(&mut self, content: &FrameContent) -> Result<SharedGroups> {
         let (gpu, scene, view) = (self.gpu, self.scene, self.view);
-        let sky_textures = self.load_sky_textures();
+        let environment = &scene.environment;
+        let sky_textures = self
+            .assets
+            .sky_textures(gpu, self.manager, environment, Urgency::Now);
         let world = &mut *self.world;
         let sky = Sky::new(scene, view.to_sun, sky_textures);
-        if world.sky_light.is_settled() || sky.panorama().is_none() {
+        let is_shown = world.sky_light.shows(&sky);
+        if is_shown && world.sky_light.is_settled() || sky.panorama().is_none() {
             self.assets.free_sky_panorama();
         }
-        let panorama = sky.panorama().filter(|_| !world.sky_light.shows(&sky));
-        let panorama_place = panorama.and_then(|panorama| self.assets.sky_panorama(gpu, panorama));
+        let panorama = sky.panorama().filter(|_| !is_shown);
+        let panorama_place = panorama.and_then(|panorama| {
+            self.assets
+                .sky_panorama(gpu, self.manager, panorama, Urgency::Now)
+        });
         let table = world.surfaces.lit_pipeline().shared_group(0)?;
         let table = self.assets.textures.group(gpu, table)?;
         world.sky_light.record(
@@ -194,8 +244,7 @@ impl Frame<'_> {
         let mut ray_scene = world.rays.as_mut().map(|rays| &mut rays.scene);
         ray_scene = ray_scene.filter(|_| content.traces_rays());
         if let Some(ray_scene) = &mut ray_scene {
-            let geometry = &self.assets.geometry;
-            ray_scene.place(gpu, geometry, instances, content.rays_hit_characters);
+            ray_scene.place(gpu, instances, content.rays_hit_characters);
         }
         world.particles.record_meshes(
             gpu,
@@ -238,7 +287,13 @@ impl Frame<'_> {
         shared: &SharedGroups,
     ) -> Result<SharedGroups> {
         let mut light = self.scene_light(content);
-        light.extend(self.view_light(content));
+        for (name, _, is_drawn, image) in view_images(self.targets, content) {
+            match image {
+                _ if !is_drawn => {}
+                Some(image) => light.push((name, image.into())),
+                None => bail!("The shaders are told of {name}, but no pass drew it."),
+            }
+        }
         let layout = self.world.surfaces.lit_pipeline().shared_group(2)?;
         let lighting = layout.bind(self.gpu, "lighting", &light)?;
         let [table, scene, _] = shared.groups.clone();
@@ -273,7 +328,7 @@ impl Frame<'_> {
             .prepare(gpu, scene, view, content.sea_vertices, &mut globals);
         let has_all_light = self.settled_light.is_settled(content.needed_light_frames);
         let gi = lit_gi(world, content).and_then(|gi| gi.around_reflection_probes(has_all_light));
-        fill_toon_look(&mut globals, &scene.toon.shading, view.size.1);
+        globals.toon = toon_look(&scene.toon.shading, view.size.1);
         let around = AroundProbes {
             to_sun: view.to_sun,
             sky_changes: world.sky_light.changes,
@@ -285,21 +340,13 @@ impl Frame<'_> {
             .reflection_probes
             .prepare(gpu, scene, &around, lights, &mut globals);
 
-        // Only this view has these, no capture of a probe.
-        globals.has_sun_visibility = u32::from(content.traced.sun);
-        globals.has_rect_light_diffuse = u32::from(content.traced.rect_lights);
-        globals.has_gi_lookup = u32::from(content.looks_up_gi());
-        globals.has_prepass_depth = 1;
-        globals.has_screen_occlusion = u32::from(content.has_occlusion);
-        globals.has_screen_reflection = u32::from(content.has_reflections);
-        globals.has_reflection_depth = u32::from(content.has_reflecting_glass());
-        globals.has_cascade_caster_maps = u32::from(content.has_toon());
+        globals.has_cascade_caster_maps = u32::from(world.sun_shadows.characters().is_some());
         globals.has_local_caster_maps = u32::from(world.local_shadows.characters().is_some());
-        globals.has_scene_behind_color = u32::from(content.looks_behind);
         globals.has_fog_params = u32::from(world.fog.is_in_frame());
-        globals.has_toon_hair_depth = u32::from(content.toon_passes.hair_depth);
-        globals.has_toon_face_depth = u32::from(content.toon_passes.face_depth);
-        globals.has_toon_lid_depth = u32::from(content.toon_passes.lid_depth);
+        // Only this view has these, no capture of a probe.
+        for (_, flag, is_drawn, _) in view_images(self.targets, content) {
+            *flag(&mut globals) = u32::from(is_drawn);
+        }
         globals
     }
 }

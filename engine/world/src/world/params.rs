@@ -140,7 +140,7 @@ impl<T: Message> MessageWriter<'_, T> {
 pub struct Sender<'w, T>(&'w mut Queue<T>);
 impl<T: Request> Sender<'_, T> {
     pub fn send(&mut self, request: T) {
-        self.0.entries.push(request);
+        self.0.send(request);
     }
 }
 /// Only one system takes a request type.

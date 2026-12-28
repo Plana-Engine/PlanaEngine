@@ -117,7 +117,7 @@ pub struct Ragdoll {
     pub settle_speed_mps: f32,
     #[field(default = 0.50, at_least = 0.05)]
     pub settle_required_duration_sec: f32,
-    #[field(default = 0.85, at_least = 0.1)]
+    #[field(default = 2.2, at_least = 0.1)]
     pub get_up_duration_sec: f32,
 }
 

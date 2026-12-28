@@ -152,14 +152,11 @@ impl<T: NoUninit> Arena<T> {
         self.freed.push(range);
     }
 
-    /// Something was freed since the last `begin_frame`.
-    pub fn has_freed(&self) -> bool {
-        !self.freed.is_empty()
-    }
-
-    pub fn begin_frame(&mut self) {
-        for range in self.freed.drain(..) {
-            self.ranges.free(range);
+    /// Returns what was freed since the last call. Others may get these places from now on.
+    pub fn begin_frame(&mut self) -> Vec<Range<u32>> {
+        for range in &self.freed {
+            self.ranges.free(range.clone());
         }
+        std::mem::take(&mut self.freed)
     }
 }

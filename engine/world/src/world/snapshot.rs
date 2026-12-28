@@ -60,7 +60,7 @@ impl World {
             world
                 .tunings
                 .iter()
-                .map(|slot| world.tuning_to_json(slot.name, FieldFilter::All))
+                .map(|slot| world.tuning_in_play_to_json(slot.name, FieldFilter::All))
                 .collect()
         };
         let tunings_before = all_tunings(self);

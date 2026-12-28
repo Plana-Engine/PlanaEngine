@@ -23,6 +23,7 @@ struct MatchedWalk {
     largest_torso_twist_rad: f32,
     largest_clip_speed_change_mps: f32,
     slowest_clip_mps: f32,
+    travel_while_standing_m: f32,
     set_off_after_sec: Option<f32>,
     stops_after_sec: Option<f32>,
     start_blend_ticks: u32,
@@ -113,6 +114,9 @@ fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
         }
         let step = run.pending_root_motion.entity_step.unwrap_or_default();
         let clip_mps = step.translation_m / TICK_SEC;
+        if time_sec < 0.0 {
+            walk.travel_while_standing_m += step.translation_m.length();
+        }
         if time_sec > 0.1 {
             let change_mps = distance(clip_mps, previous_clip_mps);
             walk.largest_clip_speed_change_mps = walk.largest_clip_speed_change_mps.max(change_mps);
@@ -192,6 +196,7 @@ fn a_start_or_a_stop_does_not_wait_for_the_next_search() {
         "ClipMovesCapsule": true, "MissGoalCost": 100.0, "SearchIntervalSec": 1.0,
     }};
     let walk = walk(BASIC_MOTION_MATCHING_GRAPH, &rarely_searches, 1.5);
+    assert_eq!(walk.travel_while_standing_m, 0.0);
     assert!(walk.set_off_after_sec.unwrap() < 0.1);
     assert!(walk.stops_after_sec.unwrap() < 0.1);
 }

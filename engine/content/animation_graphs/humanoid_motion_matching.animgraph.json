@@ -182,10 +182,10 @@
         "AimSituations": ["Go", "Turn"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1Brake": {
-        "AimSituations": ["Go", "Turn", "Stop"]
+        "AimSituations": ["Go", "Stop"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1BrakeMirror": {
-        "AimSituations": ["Go", "Turn", "Stop"]
+        "AimSituations": ["Go", "Stop"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunBack135_F1Stop": {
         "AimSituations": ["Go", "Turn"]
@@ -254,10 +254,10 @@
         "AimSituations": ["TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev135_F1": {
-        "AimSituations": ["Turn", "TurnBack"]
+        "AimSituations": ["TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev135_F1Mirror": {
-        "AimSituations": ["Turn", "TurnBack"]
+        "AimSituations": ["TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_AimRunRev180_F1": {
         "AimSituations": ["Start", "Turn", "TurnBack"]
@@ -986,12 +986,14 @@
   "States": {
     "GetUpBack": {
       "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_GetUpBack",
-      "ExtractRootMotion": false,
+      "EnterHalfLifeSec": 0.1,
+      "ExtractRootMotion": true,
       "Looping": false
     },
     "GetUpFront": {
       "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_GetUpFront",
-      "ExtractRootMotion": false,
+      "EnterHalfLifeSec": 0.1,
+      "ExtractRootMotion": true,
       "Looping": false
     },
     "Jumping": {

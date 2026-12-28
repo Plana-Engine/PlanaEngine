@@ -8,6 +8,7 @@ mod content;
 mod conventions;
 mod cooked_files;
 mod drawn_maps;
+mod engine_code_assets;
 mod errors;
 mod fbx;
 mod game_packages;

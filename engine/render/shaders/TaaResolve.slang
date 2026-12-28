@@ -6,6 +6,7 @@ import PbrCommon;
 struct TaaResolveBindings {
     SamplerState LinearClamp;
     Texture2D PreviousHistory;
+    Texture2D PreviousNearness;
     Texture2D Depth;
     Texture2D Velocity;
     Texture2D CurrentHdr;
@@ -205,16 +206,51 @@ bool HasLightChanged(int2 Pixel, float2 PreviousUv) {
     return Changed > LargestCountBesideALine;
 }
 
+static const float LargestSharedMotionDifferencePixels = 0.5;
+
+bool IsSameMotion(float2 Velocity, float2 Other) {
+    return length((Other - Velocity) / Push.InverseResolution) <= LargestSharedMotionDifferencePixels;
+}
+
+// How something that stands still in the world and was seen here in the last frame moved over the picture.
+float2 VelocityFromCamera(float2 PreviousUv, float Nearness) {
+    const float3 Ndc = float3(PreviousUv.x * 2.0 - 1.0, 1.0 - PreviousUv.y * 2.0, 1.0 - Nearness);
+    const float4 Clip = mul(Push.ClipFromPreviousClip, float4(Ndc, 1.0));
+    return float2(Clip.x / Clip.w * 0.5 + 0.5, 0.5 - Clip.y / Clip.w * 0.5) - PreviousUv;
+}
+
+// Whether the history shows something nearer that has moved away from this surface since. A wire that moves along with
+// the surface, but that this frame missed, has not.
+bool IsUncovered(int2 Pixel, float2 PreviousUv, float2 Velocity) {
+    static const float NearerRatio = 1.05;
+    const int2 LastTexel = int2(round(1.0 / Push.InverseResolution)) - 1;
+    const int2 PreviousPixel = int2(PreviousUv / Push.InverseResolution);
+    const float HiddenBelow = (1.0 - LoadDepth(Pixel)) * NearerRatio;
+    bool WasHidden = true;
+    for (int Dy = -1; Dy <= 1; ++Dy) {
+        for (int Dx = -1; Dx <= 1; ++Dx) {
+            const int2 Texel = clamp(PreviousPixel + int2(Dx, Dy), int2(0, 0), LastTexel);
+            const float Nearness = Pass.PreviousNearness.Load(int3(Texel, 0)).r;
+            const bool IsNearer = Nearness > HiddenBelow;
+            WasHidden = WasHidden && IsNearer;
+            const float2 TexelUv = (float2(Texel) + 0.5) * Push.InverseResolution;
+            if (IsNearer && !IsSameMotion(Velocity, VelocityFromCamera(TexelUv, Nearness))) {
+                return true;
+            }
+        }
+    }
+    return WasHidden;
+}
+
 // Whether everything around the pixel moves with it, so its history belongs to the same surface.
 bool MovesTogether(int2 Pixel, float2 Velocity) {
-    static const float LargestDifferencePixels = 0.5;
     const int2 LastTexel = int2(round(1.0 / Push.InverseResolution)) - 1;
     for (int Dy = -2; Dy <= 2; Dy += 2) {
         for (int Dx = -2; Dx <= 2; Dx += 2) {
             const float2 Other = Pass.Velocity
                                      .Load(int3(clamp(Pixel + int2(Dx, Dy), int2(0, 0), LastTexel), 0))
                                      .xy;
-            if (length((Other - Velocity) / Push.InverseResolution) > LargestDifferencePixels) {
+            if (!IsSameMotion(Velocity, Other)) {
                 return false;
             }
         }
@@ -222,8 +258,7 @@ bool MovesTogether(int2 Pixel, float2 Velocity) {
     return true;
 }
 
-[shader("fragment")]
-float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
+float4 Resolve(FullscreenOutput Input) {
     float4 CurrentRaw =
         Pass.CurrentHdr.SampleLevel(Pass.LinearClamp, Input.Uv, 0.0);
     float3 CurrentRgb = max(CurrentRaw.rgb, float3(0.0, 0.0, 0.0));
@@ -296,7 +331,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     const bool HasParticle = Reactive > FaintestParticle;
     float LineMemory = 0.0;
     const bool AmongOtherMotion = !MovesTogether(Pixel, Velocity);
-    if (!AmongOtherMotion) {
+    if (!AmongOtherMotion && !IsUncovered(Pixel, PreviousUv, Velocity)) {
         const float Remembered = Pass.PreviousHistory
                                      .SampleLevel(Pass.LinearClamp, PreviousUv, 0.0)
                                      .a;
@@ -333,4 +368,18 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     Blend = lerp(Blend, 1.0, Reactive * Push.ReactiveCurrentWeight);
     float3 Resolved = lerp(ClampedHistory, CurrentRgb, Blend);
     return float4(Resolved, LineMemory);
+}
+
+struct TaaResolveOutput {
+    float4 Picture : SV_Target0;
+    // 1 - depth, which is nearly inversely proportional to the distance.
+    float Nearness : SV_Target1;
+};
+
+[shader("fragment")]
+TaaResolveOutput FragmentMain(FullscreenOutput Input) {
+    TaaResolveOutput Output;
+    Output.Picture = Resolve(Input);
+    Output.Nearness = 1.0 - LoadDepth(int2(Input.Position.xy));
+    return Output;
 }

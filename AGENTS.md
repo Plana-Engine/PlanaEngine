@@ -66,11 +66,11 @@ Hold every change against these; cite rules by slug.
 - **Unsafe** (`unsafe-in-one-place`): Denied for the whole workspace.
   Where it cannot be avoided, one small file allows it and says for each use why it is sound.
 - **Comments** say only what the code cannot.
-- **Local-Only Content** (`local-only-content`): Non-redistributable assets and their derivatives stay in gitignored paths (`engine/content/local/`, `downloads/`, `scratch/`, ...), licenses beside them: never commit, upload or reference them; tests that need them `SKIP`.
+- **Local-Only Content** (`local-only-content`): Non-redistributable assets and their derivatives stay in gitignored paths (`engine/content/local/`, `downloads/`, `scratch/`, ...), licenses beside them: never commit, upload or reference them.
 - **Workflow** (`workflow`):
   - Pull requests target `main`, ready for review (draft only when unfinished or waiting on another).
     Regression fixes say `Fixes-regression-from: #N`; pure reformatting commits go in `.git-blame-ignore-revs`.
-  - A pull request that touches what decides a pass (`.github/`, `.claude/`, `Cargo.toml` lints, ruff settings, `scripts/ci/`, `scripts/check/`, `[guardrails]` tests) says which check now lets more through, or that none does.
+  - A pull request that touches what decides a pass (`.github/`, `.claude/`, `Cargo.toml` lints, ruff settings, `scripts/ci/`, `scripts/check/`, `tests/repository/`) says which check now lets more through, or that none does.
   - Worktrees go in `../PlanaEngine.worktrees/<name>/`, outputs in `scratch/`, builds in `target/`; delete leftovers, never gitignore them.
     Run git from the repository root, not `git -C`.
   - Keep `.claude`, `.codex` and `.gemini` session-start hooks identical.
@@ -83,6 +83,7 @@ Hold every change against these; cite rules by slug.
   Default values are left out; renames go in `scripts/content/migrate_scenes.py`.
 - Systems (`scheduled-systems`): All per-tick logic is a function added to the `Scheduler`; its parameters say what it reads and writes.
   Follow [the doors example](games/showcase/src/interaction_showcase/doors.rs): `Query<(&A, &mut B), With<C>>`, `Res`, `Messages`, `Sender`, and `#[derive(SystemParam)]` to bundle them.
+  [The showcase README](games/showcase/README.md) lists which level's code shows which feature.
 - Log lines: `log::info!`, `warn!`, `error!`; the crate's name is the category.
   `plana_core::logging::capture` gives a test the lines.
 - Threads: `rayon`.
@@ -96,5 +97,6 @@ Hold every change against these; cite rules by slug.
 - `headless-builds`: Everything builds and runs without a window and without a GPU.
 - `tuning-single-source`: Shared values are a tuning (defaults in code, changes in `tuning/<name>.json`); per-kind values are component fields in prefabs; no profiles.
 - `source-conventions`: Foreign axis and unit conversion only in the cooker's `axes.rs`.
-- `game-projects`: Games live in `games/<name>/` with no engine edits; content paths start with `engine://` or `game://`.
+- `game-projects`: `games/` holds only the engine's samples, named in the root `Cargo.toml`; every other game lies outside the repository (`plana --new-game <folder>`).
+  A game needs no engine edits; its content paths start with `engine://` or `game://`.
 - `tests-with-every-change`: Tests in the crate's `tests/all/`, one test program per crate.
