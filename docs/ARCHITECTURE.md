@@ -219,7 +219,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   엔진 시스템이 특정 컴포넌트를 가진 엔티티만 고치면 `writes_only_with`로 그 컴포넌트를 적습니다(카메라 리그는 카메라의 `Transform`만).
   그 컴포넌트를 쓰지도 읽지도 않는 시스템과는 순서가 저절로 정해져, 게임은 `after`·`before` 없이 다른 엔티티의 같은 데이터를 고칩니다.
   실제 순서와 이유는 `engine_state`의 `Systems`(`RunsAfter`)가 보여 주고, 바뀐 순서는 `games/<game>/tests/system_order.txt`(엔진은 `tools/playtest/tests/engine_system_order.txt`)의 파일 차이로 PR에 드러납니다.
-  시스템 함수는 동사로 시작하고, 등록 이름은 crate와 함수의 이름에서 나옵니다(`horror_sample.use_doors`).
+  시스템 함수는 동사로 시작하고, 등록 이름은 crate와 함수의 이름에서 나옵니다(`showcase.use_doors`).
   `System`은 등록된 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Service`입니다.
 - **상태 배치** (AGENTS.md 규칙 `ecs-state-placement`): 엔진 서비스는 저장·복제에 들어가지 않습니다.
   틱마다 바뀌는 상태는 World의 컴포넌트와 리소스에 두고, `World::capture_snapshot`이 전부 자동으로 담습니다.

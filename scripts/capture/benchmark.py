@@ -4,11 +4,11 @@ release build and fails where the average frame is too slow, on the CPU's clock 
 
     cargo build --release
     python scripts/capture/benchmark.py              # all of them
-    python scripts/capture/benchmark.py pbr horror
+    python scripts/capture/benchmark.py pbr escape
 
 - pbr: a colonnade of 256 glTF models with sun shadows, sky light and post processing
 - toon: the look-dev characters with outlines, spring bones and depth of field
-- horror: the whole escape playtest of horror_sample, then its checkpoint indoors
+- escape: the whole playtest of the escape level of the showcase, then its checkpoint
 
 The numbers count only on the reference PC and only between equal builds, scenes and sizes.
 """
@@ -126,10 +126,10 @@ def benchmarks_of(name, frames):
     playtest = ("playtest_run", {"Path": "game://playtests/escape.playtest.json"})
     checkpoint = ("world_send_request", {"Type": "LoadGameRequest", "Fields": {"Slot": "checkpoint"}})
     measurements = [
-        Measurement("horror_sample: escape playtest", [step(WARMUP_FRAMES)], [playtest], 1),
-        Measurement("horror_sample: checkpoint indoors", [checkpoint, step(WARMUP_FRAMES)], [step(frames)], 1),
+        Measurement("showcase: escape playtest", [step(WARMUP_FRAMES)], [playtest], 1),
+        Measurement("showcase: escape checkpoint", [checkpoint, step(WARMUP_FRAMES)], [step(frames)], 1),
     ]
-    return [Benchmark(["--game", "horror_sample"], measurements)]
+    return [Benchmark(["--game", "showcase", "--scene", "game://scenes/escape.scene.json"], measurements)]
 
 
 def requests_of(benchmark):
@@ -214,7 +214,7 @@ def find_release_build():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    names = ["pbr", "toon", "horror"]
+    names = ["pbr", "toon", "escape"]
     parser.add_argument("benchmarks", nargs="*", metavar="benchmark", help=f"{', '.join(names)} (default: all)")
     parser.add_argument("--plana", type=Path, help="the program to run (default: the release build)")
     parser.add_argument("--frames", type=int, default=180, help="measured frames of a scene (default 180)")

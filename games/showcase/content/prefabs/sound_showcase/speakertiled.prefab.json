@@ -1,0 +1,249 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "speakertiled",
+  "Entities": [
+    {
+      "Name": "SpeakerTiled",
+      "Components": {
+        "Transform": {},
+        "Collider": {
+          "HalfExtentsM": [0.22, 0.62, 0.2],
+          "LocalOffsetM": [0.0, 0.62, 0.0],
+          "Surface": "Wood"
+        },
+        "GoalOnUse": {
+          "Goal": "play_in_tiled_room"
+        },
+        "Interactable": {
+          "MaxDistanceM": 2.5,
+          "Actions": [
+            {
+              "Action": "press",
+              "Prompt": "prompt.ring_bell"
+            }
+          ]
+        },
+        "Speaker": {
+          "Cue": "game://audio/bell.soundcue.json"
+        }
+      }
+    },
+    {
+      "Name": "Cabinet",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpeakerTiled"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [0.3, 0.17, 0.1, 1.0],
+          "UvScale": [0.44, 1.24]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.0, 0.62, 0.0],
+          "Scale": [0.44, 1.24, 0.4]
+        }
+      }
+    },
+    {
+      "Name": "Grille",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpeakerTiled"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.05, 0.05, 0.05, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.0, 0.62, 0.2],
+          "Scale": [0.38, 1.16, 0.02]
+        }
+      }
+    },
+    {
+      "Name": "Ring",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpeakerTiled"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
+          "TintColor": [0.95, 0.7, 0.3, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "Position": [0.0, 0.42, 0.215],
+          "Rotation": [90.0, 0.0, 0.0],
+          "Scale": [0.34, 0.012, 0.34]
+        }
+      }
+    },
+    {
+      "Name": "Cone",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpeakerTiled"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
+          "TintColor": [0.1, 0.5, 0.5, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "Position": [0.0, 0.42, 0.22],
+          "Rotation": [90.0, 0.0, 0.0],
+          "Scale": [0.3, 0.015, 0.3]
+        }
+      }
+    },
+    {
+      "Name": "Cap",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpeakerTiled"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
+          "TintColor": [0.1, 0.1, 0.1, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/sphere"
+        },
+        "Transform": {
+          "Position": [0.0, 0.42, 0.225],
+          "Scale": [0.105, 0.105, 0.05]
+        }
+      }
+    },
+    {
+      "Name": "Ring_2",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpeakerTiled"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
+          "TintColor": [0.95, 0.7, 0.3, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "Position": [0.0, 0.82, 0.215],
+          "Rotation": [90.0, 0.0, 0.0],
+          "Scale": [0.24, 0.012, 0.24]
+        }
+      }
+    },
+    {
+      "Name": "Cone_2",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpeakerTiled"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
+          "TintColor": [0.1, 0.5, 0.5, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "Position": [0.0, 0.82, 0.22],
+          "Rotation": [90.0, 0.0, 0.0],
+          "Scale": [0.2, 0.015, 0.2]
+        }
+      }
+    },
+    {
+      "Name": "Cap_2",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpeakerTiled"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
+          "TintColor": [0.1, 0.1, 0.1, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/sphere"
+        },
+        "Transform": {
+          "Position": [0.0, 0.82, 0.225],
+          "Scale": [0.07, 0.07, 0.05]
+        }
+      }
+    },
+    {
+      "Name": "Ring_3",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpeakerTiled"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
+          "TintColor": [0.95, 0.7, 0.3, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "Position": [0.0, 1.06, 0.215],
+          "Rotation": [90.0, 0.0, 0.0],
+          "Scale": [0.14, 0.012, 0.14]
+        }
+      }
+    },
+    {
+      "Name": "Cone_3",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpeakerTiled"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
+          "TintColor": [0.1, 0.5, 0.5, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "Position": [0.0, 1.06, 0.22],
+          "Rotation": [90.0, 0.0, 0.0],
+          "Scale": [0.1, 0.015, 0.1]
+        }
+      }
+    },
+    {
+      "Name": "Cap_3",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpeakerTiled"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
+          "TintColor": [0.1, 0.1, 0.1, 1.0]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/sphere"
+        },
+        "Transform": {
+          "Position": [0.0, 1.06, 0.225],
+          "Scale": [0.035, 0.035, 0.05]
+        }
+      }
+    }
+  ]
+}

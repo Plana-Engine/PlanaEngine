@@ -1,10 +1,17 @@
 //! The levels of the showcase as a player uses them.
 
+mod ai_showcase;
 mod character_window;
 mod content;
+mod escape_showcase;
+mod interaction_showcase;
 mod magic_showcase;
 mod material_showcase;
+mod on_foot;
 mod replays;
+mod rules;
+mod sequence_showcase;
+mod sound_showcase;
 mod system_order;
 mod toon_showcase;
 mod ui_showcase;
@@ -18,6 +25,7 @@ use plana_core::string_id::StringId;
 use plana_core::ui_control::{UiControlValue, UiRowPlace};
 use plana_gameplay::ui::UiActionRequest;
 use plana_playtest::Playtest;
+use plana_runtime::config::RuntimeConfig;
 use plana_world::Component;
 use plana_world::entity::EntityId;
 use plana_world::world::Resource;
@@ -64,9 +72,13 @@ fn cook_characters_and_water() {
 
 impl Level {
     fn start(name: &str) -> Self {
+        Self::with(name, |_| {})
+    }
+    fn with(name: &str, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
         cook_characters_and_water();
         let mut play = Playtest::before_first_tick(Box::new(Showcase), |config| {
             config.scene = Some(format!("game://scenes/{name}.scene.json"));
+            change(config);
         });
         play.ticks(2);
         Self { play }

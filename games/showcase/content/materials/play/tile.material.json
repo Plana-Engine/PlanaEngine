@@ -1,0 +1,7 @@
+{
+  "SchemaVersion": 1,
+  "BaseColor": [0.8, 0.86, 0.84, 1],
+  "CustomParams": [0, 0.25, 0.1, 0],
+  "CustomShader": "engine://shaders/CeramicTile.slang",
+  "Roughness": 1.0
+}
