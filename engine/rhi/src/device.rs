@@ -232,12 +232,6 @@ impl Gpu {
         })
     }
 
-    /// How much memory of the graphics card buffers and textures take. `None` where the driver manages it.
-    pub fn used_bytes(&self) -> Option<u64> {
-        let report = self.device.generate_allocator_report()?;
-        Some(report.total_allocated_bytes)
-    }
-
     pub fn inspect(&self) -> Json {
         json_object! {
             "Name": self.adapter.name.as_str(),

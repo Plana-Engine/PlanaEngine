@@ -4,6 +4,7 @@
 mod bind_groups;
 mod device;
 mod gpu_timer;
+mod memory;
 mod pipeline_cache;
 mod pipelines;
 mod rays;
@@ -15,6 +16,7 @@ mod vulkan;
 
 pub use device::{Gpu, GpuConfig, RayTracing, StorageBuffer, TargetTexture, check_graphics};
 pub use gpu_timer::{GpuTimer, GpuTimes, PassTime};
+pub use memory::{GpuMemory, MemoryPart};
 pub use pipelines::{
     BindResource, ComputePipeline, GroupLayout, Pipeline, RenderPipeline, RenderRecipe, ShaderEntry,
 };

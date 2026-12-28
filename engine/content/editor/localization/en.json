@@ -482,6 +482,7 @@
   "editor.profiler.average_ms": "Avg ms",
   "editor.profiler.frame": "Frame {ms} ms ({fps} FPS) | avg {average} | p50 {p50} | p95 {p95} | p99 {p99} | long frames {long}",
   "editor.profiler.gpu": "GPU frame {ms} ms (last measured frame)",
+  "editor.profiler.gpu_memory": "GPU memory {used} MB ({reserved} MB reserved)",
   "editor.profiler.longest_ms": "Max ms",
   "editor.profiler.picked_frame": "Picked frame {frame}: {ms} ms, {ticks} ticks",
   "editor.profiler.show_slowest": "Show slowest",
