@@ -641,7 +641,7 @@ fn to_bytes(texel: Vec4) -> [u8; 4] {
 impl TileStore {
     fn add(&mut self, example: usize, texels: &Texels) {
         /// Weaker ones nobody sees.
-        const WEAKEST_SLOPE: f32 = 0.02;
+        const WEAKEST_SLOPE: f32 = 0.05;
         for (tile, entries) in self.entries.iter_mut().enumerate() {
             let layer = tile / LAYER_TILES * LAYER_TEXELS;
             let (column, row) = (tile % TILES_PER_ROW, tile % LAYER_TILES / TILES_PER_ROW);
