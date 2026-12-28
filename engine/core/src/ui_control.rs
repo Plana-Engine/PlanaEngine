@@ -16,6 +16,8 @@ pub enum UiTextEdit {
     Above,
     /// Down on its last line. The player goes on typing.
     Below,
+    /// Paste, while the clipboard holds no text but perhaps a picture or files. The player goes on typing.
+    PastedNoText,
 }
 
 /// What the player set a UI control to. In JSON `"Pressed"`, or the kind with its value: `{"Checked": true}`.

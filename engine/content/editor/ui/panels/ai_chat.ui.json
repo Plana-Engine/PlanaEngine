@@ -719,6 +719,109 @@
       }
     },
     {
+      "Name": "chat_files",
+      "Components": {
+        "ChildOf": {
+          "Parent": "page_ai_chat"
+        },
+        "Node": {
+          "FlexDirection": "Row",
+          "FlexShrinkFactor": 0,
+          "FlexWrap": "Wrap"
+        },
+        "UiList": {
+          "From": "EditorChat.Files",
+          "Template": "engine://editor/ui/chat_rows/file.ui.json"
+        }
+      }
+    },
+    {
+      "Name": "chat_input_row",
+      "Components": {
+        "ChildOf": {
+          "Parent": "page_ai_chat"
+        },
+        "Node": {
+          "AlignItems": "FlexEnd",
+          "FlexDirection": "Row",
+          "FlexShrinkFactor": 0,
+          "Margin.Top": "4px"
+        }
+      }
+    },
+    {
+      "Name": "chat_attach",
+      "Components": {
+        "Panel": {},
+        "Button": {
+          "Style": "editor_tool"
+        },
+        "ChildOf": {
+          "Parent": "chat_input_row"
+        },
+        "Node": {
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [4, 4, 4, 4],
+          "FlexShrinkFactor": 0,
+          "Height": "28px",
+          "JustifyContent": "Center",
+          "Margin.Right": "4px",
+          "Padding.Left": "10px",
+          "Padding.Right": "10px"
+        },
+        "UiAction": {
+          "Name": "editor.chat_attach"
+        }
+      }
+    },
+    {
+      "Name": "chat_attach_text",
+      "Components": {
+        "ChildOf": {
+          "Parent": "chat_attach"
+        },
+        "Node": {
+          "FlexShrinkFactor": 0
+        },
+        "Text": {
+          "Key": "editor.chat.attach"
+        },
+        "TextLayout": {
+          "LineBreak": "NoWrap"
+        }
+      }
+    },
+    {
+      "Name": "chat_attach_tip",
+      "Components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "Parent": "chat_attach"
+        },
+        "GlobalZIndex": {
+          "Value": 100
+        },
+        "Node": {
+          "BorderPixels": 1,
+          "BorderRadiusPixels": [5, 5, 5, 5],
+          "Bottom": "32px",
+          "Left": "0px",
+          "MaxWidth": "420px",
+          "Padding.Bottom": "4px",
+          "Padding.Left": "8px",
+          "Padding.Right": "8px",
+          "Padding.Top": "4px",
+          "PositionType": "Absolute"
+        },
+        "Panel": {
+          "Style": "editor_popup"
+        },
+        "Text": {
+          "Key": "editor.chat.attach_tip"
+        }
+      }
+    },
+    {
       "Name": "chat_input",
       "Components": {
         "Panel": {},
@@ -727,14 +830,15 @@
           "Style": "editor_field"
         },
         "ChildOf": {
-          "Parent": "page_ai_chat"
+          "Parent": "chat_input_row"
         },
         "Node": {
           "BorderPixels": 1,
           "BorderRadiusPixels": [3, 3, 3, 3],
+          "FlexBasis": "0px",
           "FlexDirection": "Column",
-          "FlexShrinkFactor": 0,
-          "Margin.Top": "4px",
+          "FlexGrowFactor": 1,
+          "FlexShrinkFactor": 1,
           "MaxHeight": "120px",
           "MinHeight": "28px",
           "OverflowX": "Clip",

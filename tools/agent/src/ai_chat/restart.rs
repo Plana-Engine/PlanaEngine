@@ -8,6 +8,8 @@ use plana_core::json_object;
 use plana_core::reader::read_object;
 use plana_platform::disk::{path_text, read_file, read_json_file, write_file_atomic};
 
+use super::attachments::PersonMessage;
+
 /// `output`: what the compiler wrote.
 pub fn build_failed_message(output: &str, build_sec: f64) -> String {
     let tail = tail_of(output);
@@ -102,17 +104,21 @@ pub struct RestartNote {
     pub build_sec: f64,
     pub launched_unix_ms: i64,
     /// Sent by the person and not given to the AI yet.
-    pub person_messages: Vec<String>,
+    pub person_messages: Vec<PersonMessage>,
 }
 
 impl RestartNote {
     pub fn write(&self, file: &Path) -> Result<()> {
+        let person_messages = self.person_messages.iter().map(|message| {
+            let files = message.files.iter().map(|file| path_text(file));
+            json_object! {"Text": &message.text, "Files": files.collect::<Vec<_>>()}
+        });
         let json = json_object! {
             "ScenePath": self.scene.clone(),
             "FastRestartPath": self.fast_restart.as_deref().map(path_text),
             "BuildSec": self.build_sec,
             "LaunchedUnixMs": self.launched_unix_ms,
-            "PersonMessages": self.person_messages.clone(),
+            "PersonMessages": person_messages.collect::<Vec<_>>(),
         };
         write_file_atomic(file, json.to_canonical_text().as_bytes())
     }
@@ -133,7 +139,13 @@ impl RestartNote {
                     .map(PathBuf::from),
                 build_sec: note.get_or("BuildSec", 0.0)?,
                 launched_unix_ms: note.get_or("LaunchedUnixMs", 0)?,
-                person_messages: note.get_or("PersonMessages", Vec::new())?,
+                person_messages: note.array("PersonMessages", |message| {
+                    let files = message.get_or("Files", Vec::<String>::new())?;
+                    Ok(PersonMessage {
+                        text: message.get_or("Text", String::new())?,
+                        files: files.into_iter().map(PathBuf::from).collect(),
+                    })
+                })?,
             })
         })?;
         Ok(Some(note))

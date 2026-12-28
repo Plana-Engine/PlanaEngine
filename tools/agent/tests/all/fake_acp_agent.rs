@@ -7,6 +7,7 @@
 //!   --no-load              cannot continue a conversation
 //!   --fail-load            continuing one fails, as without a network
 //!   --no-http-mcp          takes no MCP server over HTTP
+//!   --no-pictures          takes no picture in a prompt
 //!   --system-prompt        takes the client's instructions as a system prompt
 //!
 //! A prompt with a line that begins with one of these gets that answer, any other an echo with one tool call:
@@ -32,6 +33,7 @@ struct FakeAgent {
     cannot_load: bool,
     fails_load: bool,
     refuses_http_mcp: bool,
+    refuses_pictures: bool,
     takes_system_prompt: bool,
     setup: Json,
     /// The prompt that is still to be answered.
@@ -49,6 +51,7 @@ fn main() -> ExitCode {
             "--no-load" => agent.cannot_load = true,
             "--fail-load" => agent.fails_load = true,
             "--no-http-mcp" => agent.refuses_http_mcp = true,
+            "--no-pictures" => agent.refuses_pictures = true,
             "--system-prompt" => agent.takes_system_prompt = true,
             "--sign-in" => signs_in = true,
             unknown => panic!("{unknown} is no option"),
@@ -152,6 +155,12 @@ impl FakeAgent {
                 self.setup = params.clone();
                 let question = "[Plana Editor] game=none\n\nearlier question";
                 say("user_message_chunk", question);
+                say(
+                    "user_message_chunk",
+                    "\n[Plana Editor] attached: /art/plan.md\n",
+                );
+                let picture = json_object! {"type": "image", "mimeType": "image/png", "data": ""};
+                update("user_message_chunk", json_object! {"content": picture});
                 call_tool(
                     "earlier",
                     "mcp__plana__world_query",
@@ -185,6 +194,7 @@ impl FakeAgent {
     fn initialize(&self, id: &Json, params: &Json) {
         let mut capabilities = json_object! {
             "loadSession": !self.cannot_load,
+            "promptCapabilities": json_object! {"image": !self.refuses_pictures},
             "mcpCapabilities": json_object! {"http": !self.refuses_http_mcp, "sse": false},
         };
         if self.takes_system_prompt {
@@ -218,7 +228,16 @@ impl FakeAgent {
 
     fn answer(&mut self, id: &Json, params: &Json) -> Option<ExitCode> {
         let blocks = params["prompt"].elements().iter();
-        let prompt: String = blocks.map(|block| block.str_or("text", "")).collect();
+        let prompt: String = blocks
+            .map(|block| match block.str_or("type", "") {
+                "image" => format!(
+                    "[{} of {} letters]",
+                    block.str_or("mimeType", ""),
+                    block.str_or("data", "").len()
+                ),
+                _ => block.str_or("text", "").to_owned(),
+            })
+            .collect();
         // The output of a build has such words too.
         let has = |text: &str| prompt.lines().any(|line| line.starts_with(text));
         if has("please exit") {

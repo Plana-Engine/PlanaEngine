@@ -98,12 +98,19 @@ impl ChatFolder {
     pub(super) fn undo_folder(&self) -> PathBuf {
         self.path.join("undo")
     }
-    // A new conversation deletes the folder of the undo with both.
+    // A new conversation deletes the folder of the undo with these.
     pub(super) fn untold_file(&self) -> PathBuf {
         self.undo_folder().join("pending_notice.txt")
     }
     pub(super) fn draft_file(&self) -> PathBuf {
         self.undo_folder().join("draft.txt")
+    }
+    pub(super) fn draft_files_file(&self) -> PathBuf {
+        self.undo_folder().join("draft_files.txt")
+    }
+    /// Pictures that a person pasted into the conversation.
+    pub(super) fn pasted_folder(&self) -> PathBuf {
+        self.path.join("pasted")
     }
 
     pub(super) fn read_chat(&self) -> SavedChat {

@@ -17,7 +17,9 @@ use plana_core::json_object;
 use plana_core::math::Vec2;
 use plana_editor::EditorOptions;
 use plana_editor::panels::{ChatFolder, ChatOptions, EditorChat, EditorChatItem};
+use plana_pictures::file::read_png;
 use plana_platform::download::sha256_hex;
+use plana_platform::platform::ClipboardImage;
 use plana_world::components::Name;
 
 use crate::yard::{LAMP, POST, Yard, place};
@@ -117,6 +119,11 @@ impl ChatYard {
             std::thread::sleep(Duration::from_millis(5));
         }
         self.0.step(2);
+    }
+    /// The files that go with the next message.
+    fn attached(&self) -> Vec<String> {
+        let files = self.view().files.into_iter();
+        files.map(|file| file.name).collect()
     }
     pub fn is_connected(&self) -> bool {
         self.view().status.text() == "editor.chat.connected"
@@ -244,12 +251,17 @@ fn a_restart_continues_the_conversation_and_does_not_take_the_keyboard() {
     let mut chat = ChatYard::connecting(|folder, _| {
         save_chat(folder, "earlier-session");
         let note = RestartNote {
-            person_messages: vec!["sent before the restart".to_owned()],
+            person_messages: vec!["sent before the restart".into()],
             ..RestartNote::default()
         };
         note.write(&folder.join("restart.json")).unwrap();
         fs::create_dir(folder.join("undo")).unwrap();
         fs::write(folder.join("undo/draft.txt"), "typed before it").unwrap();
+        fs::write(
+            folder.join("undo/draft_files.txt"),
+            "/art/rock.png\n/art/plan.md",
+        )
+        .unwrap();
         fs::write(
             folder.join("undo/pending_notice.txt"),
             "[Plana Editor] kept",
@@ -266,6 +278,7 @@ fn a_restart_continues_the_conversation_and_does_not_take_the_keyboard() {
     chat.say("after it");
     chat.wait_until(|chat| chat.has_reached("after it"));
     assert!(chat.has_reached("typed before it"));
+    assert!(chat.has_reached("attached: /art/rock.png\n\n[Plana Editor] attached: /art/plan.md"));
     assert!(!chat.has_reached("typed elsewhere"));
 }
 
@@ -589,7 +602,7 @@ fn a_message_has_several_lines_and_up_brings_it_back() {
 }
 
 #[test]
-fn a_file_that_is_dropped_on_the_chat_goes_into_the_message() {
+fn files_that_are_dropped_on_the_chat_go_with_the_next_message() {
     let mut chat = ChatYard::new();
     chat.0.click("chat_input");
     chat.0.type_text("look at this");
@@ -599,11 +612,50 @@ fn a_file_that_is_dropped_on_the_chat_goes_into_the_message() {
     };
     let window = chat.0.commands.runtime_mut().platform();
     window.inject_input(pointer);
-    window.inject_opened_file("/art/rock.png");
+    for file in ["/art/tree.png", "/art/rock.png", "/art/rock.png"] {
+        window.inject_opened_file(file);
+    }
     chat.0.step(2);
     assert!(!chat.has_dialog());
+    assert_eq!(chat.attached(), ["tree.png", "rock.png"]);
+
+    // The first one is taken out again.
+    chat.0.click("file");
+    assert_eq!(chat.attached(), ["rock.png"]);
+    chat.0.click("chat_input");
     chat.0.submit();
-    chat.wait_until(|chat| chat.has_reached("look at this\n/art/rock.png"));
+    chat.wait_until(|chat| {
+        chat.has_reached("look at this\n[Plana Editor] attached: /art/rock.png")
+    });
+    assert_eq!(chat.attached(), [""; 0]);
+    let sent = chat.rows_with("look at this\nAttached: rock.png");
+    assert_eq!(sent.len(), 1);
+}
+
+#[test]
+fn a_pasted_picture_goes_with_the_next_message_until_a_new_chat() {
+    let mut chat = ChatYard::new();
+    let file = chat.0.folder.path().join("ai_chat/pasted/pasted_1.png");
+    let window = chat.0.commands.runtime_mut().platform();
+    window.inject_clipboard_image(ClipboardImage::Pixels {
+        width: 2,
+        height: 1,
+        rgba8: vec![255; 8],
+    });
+    chat.0.click("chat_input");
+    let window = chat.0.commands.runtime_mut().platform();
+    window.inject_text_edit_key(KeyCode::Insert, true);
+    chat.0.step(2);
+    assert_eq!(chat.attached(), ["pasted_1.png"]);
+    // Without a word.
+    chat.0.submit();
+    chat.wait_until(|chat| chat.has_reached("[image/png of ") && chat.is_connected());
+    assert_eq!(read_png(&file).unwrap().width, 2);
+
+    chat.0.click("chat_new");
+    chat.0.click("dialog_confirm");
+    chat.0.step(2);
+    assert!(!file.exists());
 }
 
 #[test]

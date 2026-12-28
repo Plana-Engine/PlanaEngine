@@ -1,0 +1,84 @@
+{
+  "SchemaVersion": 5,
+  "Screen": "editor_chat_file",
+  "Entities": [
+    {
+      "Name": "file",
+      "Components": {
+        "Panel": {},
+        "Button": {
+          "Style": "editor_tool"
+        },
+        "Node": {
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [4, 4, 4, 4],
+          "FlexShrinkFactor": 0,
+          "Height": "20px",
+          "JustifyContent": "Center",
+          "Margin.Right": "4px",
+          "Margin.Top": "4px",
+          "Padding.Left": "10px",
+          "Padding.Right": "10px"
+        },
+        "UiAction": {
+          "Name": "editor.chat_detach"
+        }
+      }
+    },
+    {
+      "Name": "file_name",
+      "Components": {
+        "ChildOf": {
+          "Parent": "file"
+        },
+        "Node": {
+          "FlexShrinkFactor": 0
+        },
+        "Text": {
+          "Key": "editor.chat.file"
+        },
+        "TextLayout": {
+          "LineBreak": "NoWrap"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.Name",
+              "To": "Text.Args.name"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "file_tip",
+      "Components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "Parent": "file"
+        },
+        "GlobalZIndex": {
+          "Value": 100
+        },
+        "Node": {
+          "BorderPixels": 1,
+          "BorderRadiusPixels": [5, 5, 5, 5],
+          "Bottom": "24px",
+          "Left": "0px",
+          "MaxWidth": "420px",
+          "Padding.Bottom": "4px",
+          "Padding.Left": "8px",
+          "Padding.Right": "8px",
+          "Padding.Top": "4px",
+          "PositionType": "Absolute"
+        },
+        "Panel": {
+          "Style": "editor_popup"
+        },
+        "Text": {
+          "Key": "editor.chat.detach_tip"
+        }
+      }
+    }
+  ]
+}
