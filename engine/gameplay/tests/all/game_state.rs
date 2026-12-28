@@ -49,6 +49,7 @@ struct FlowLog {
     pause_exited: u32,
     pause_ticks: u32,
     other_ticks: u32,
+    waiting_ticks: u32,
 }
 
 fn enter_menu(mut log: ResMut<FlowLog>) {
@@ -86,6 +87,11 @@ fn count_other(mut log: ResMut<FlowLog>) {
     log.other_ticks += 1;
 }
 
+fn wait(mut log: ResMut<FlowLog>, state: Res<GameState>) {
+    assert!(!state.is_in(Flow::Playing));
+    log.waiting_ticks += 1;
+}
+
 struct FlowGame;
 impl Game for FlowGame {
     fn name(&self) -> &'static str {
@@ -104,16 +110,20 @@ impl Game for FlowGame {
         systems.on_exit(Flow::Menu, exit_menu);
         systems.on_enter(Flow::Playing, enter_playing);
         systems
-            .add(SystemStage::PrePhysics, play)
-            .only_in(Flow::Playing);
+            .during_state(Flow::Playing)
+            .add(SystemStage::PrePhysics, play);
         systems.on_enter(Flow::GameOver, enter_game_over);
         systems.on_enter(Pause::Paused, enter_pause);
         systems.on_exit(Pause::Paused, exit_pause);
         systems
-            .add(SystemStage::Input, run_pause_menu)
-            .only_in(Pause::Paused);
+            .during_state(Pause::Paused)
+            .add(SystemStage::Input, run_pause_menu);
+        systems
+            .during_state([Flow::Menu, Flow::GameOver])
+            .add(SystemStage::PrePhysics, wait);
         systems
             .add(SystemStage::PrePhysics, count_other)
+            .before(wait)
             .before("flow_game.play");
     }
 }
@@ -186,6 +196,7 @@ fn systems_follow_the_state_and_marked_entities_leave_with_it() {
     assert_eq!(session.state().entered, Some(id("Playing")));
     assert_eq!(log_of(&session).playing_entered, 2);
     assert_eq!(log_of(&session).playing_ticks, 3);
+    assert_eq!(log_of(&session).waiting_ticks, 2);
 
     session
         .world
@@ -203,6 +214,7 @@ fn systems_follow_the_state_and_marked_entities_leave_with_it() {
         .send_request(GameStateChangeRequest::to(Flow::Menu));
     session.tick();
     assert_eq!(log_of(&session).menu_entered, 2);
+    assert_eq!(log_of(&session).waiting_ticks, 3, "in Menu and in GameOver");
     assert!(!session.world.entities().is_alive(level));
 }
 

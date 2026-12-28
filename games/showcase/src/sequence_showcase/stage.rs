@@ -103,14 +103,10 @@ pub fn register_types(types: &mut GameTypes) {
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
-    systems
-        .add(SystemStage::Gameplay, press_stage_buttons)
-        .only_in(PlayState::Playing);
-    systems
+    let mut playing = systems.during_state(PlayState::Playing);
+    playing.add(SystemStage::Gameplay, press_stage_buttons);
+    playing
         .add(SystemStage::Gameplay, notice_sequence_ends)
-        .after(press_stage_buttons)
-        .only_in(PlayState::Playing);
-    systems
-        .add(SystemStage::Gameplay, close_video)
-        .only_in(PlayState::Playing);
+        .after(press_stage_buttons);
+    playing.add(SystemStage::Gameplay, close_video);
 }

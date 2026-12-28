@@ -205,7 +205,7 @@ fn spawn_chaser(
         return;
     };
     let body = commands.spawn_prefab(
-        &PrefabPath::from_text("game://prefabs/ai_showcase/chaser.prefab.json"),
+        &PrefabPath::new("game://prefabs/ai_showcase/chaser.prefab.json"),
         SpawnOptions::at(place.position)
             .with_rotation(place.rotation)
             .with_name("Chaser"),
@@ -222,7 +222,7 @@ fn spawn_chaser(
         });
     }
     commands.spawn_prefab(
-        &PrefabPath::from_text("game://prefabs/ai_showcase/chaser_controller.prefab.json"),
+        &PrefabPath::new("game://prefabs/ai_showcase/chaser_controller.prefab.json"),
         SpawnOptions::default()
             .edit_root::<AiController>(move |controller| controller.controlled = Some(body))
             .edit_root::<Chaser>(move |chaser| chaser.waits_for_reveal = waits_for_reveal),
@@ -442,20 +442,14 @@ pub fn register_types(types: &mut GameTypes) {
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
-    systems
-        .add(SystemStage::Gameplay, spawn_chaser)
-        .only_in(PlayState::Playing);
-    systems
+    let mut playing = systems.during_state(PlayState::Playing);
+    playing.add(SystemStage::Gameplay, spawn_chaser);
+    playing
         .add(SystemStage::Input, steer_chaser)
-        .after(apply_player_character_input)
-        .only_in(PlayState::Playing);
+        .after(apply_player_character_input);
+    playing.add(SystemStage::PrePhysics, open_doors_for_chaser);
+    playing.add(SystemStage::Gameplay, catch_player);
     systems
-        .add(SystemStage::PrePhysics, open_doors_for_chaser)
-        .only_in(PlayState::Playing);
-    systems
-        .add(SystemStage::Gameplay, catch_player)
-        .only_in(PlayState::Playing);
-    systems
-        .add(SystemStage::Gameplay, restart_after_catch)
-        .only_in(PlayState::Caught);
+        .during_state(PlayState::Caught)
+        .add(SystemStage::Gameplay, restart_after_catch);
 }
