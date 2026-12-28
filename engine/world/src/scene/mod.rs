@@ -19,7 +19,6 @@ use crate::prefab::{Prefab, is_instance_root_component, take_scene_references};
 use crate::world::World;
 use log::{error, warn};
 use plana_core::error::{Error, Result, ResultContext};
-use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::FieldFilter;
@@ -293,10 +292,6 @@ pub fn load_scene_with(world: &mut World, file: &Json, edits: &InstanceEdits) ->
     warn_about_missing_parents(world);
     world.sync_transforms();
     Ok(())
-}
-
-pub fn load_scene_file(world: &mut World, files: &dyn Files, path: &str) -> Result<()> {
-    load_scene(world, &files.read_json(path).context("scene")?)
 }
 
 fn instance_members(world: &World) -> BTreeSet<Uuid> {

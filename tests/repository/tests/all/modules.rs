@@ -6,7 +6,7 @@ use crate::files;
 
 const ARCHITECTURE: &str = "docs/ARCHITECTURE.md";
 /// `core` holds the derives, and the other two use whatever they test.
-const LEFT_OUT: [&str; 3] = ["derive", "compare", "playtest"];
+const LEFT_OUT: [&str; 2] = ["derive", "playtest"];
 /// The diagram does not show these two.
 const NOT_DRAWN: [&str; 2] = ["core", "dylib"];
 
