@@ -32,14 +32,13 @@ Rust나 Visual Studio를 따로 설치하지 않아도 됩니다.
 winget install Rustlang.Rustup Kitware.CMake NASM.NASM shader-slang.slang
 ```
 
-NASM은 설치 폴더(`C:\Program Files\NASM`)를 `PATH`에 직접 넣어야 합니다.
-새 터미널을 열고 빌드합니다.
+새 터미널을 열고 소스를 받아 실행합니다.
+`run_plana.bat`은 바뀐 코드를 빌드하고 에디터를 엽니다.
 
 ```bat
 git clone -b claude/rust-engine https://github.com/Plana-Engine/PlanaEngine.git
 cd PlanaEngine
-cargo build
-target\debug\plana --game third_person_sample --editor
+.\run_plana.bat third_person_sample
 ```
 
 다른 명령은 [ARCHITECTURE 4.1](docs/ARCHITECTURE.md#41-명령어-모음)에 있습니다.
