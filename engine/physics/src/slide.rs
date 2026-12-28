@@ -13,7 +13,7 @@ use rapier3d_f64::prelude::{
 pub(crate) const GAP_M: Real = 0.02;
 /// How much ground a step must have for the capsule to climb it.
 const MIN_STEP_WIDTH_M: Real = 0.15;
-/// A shorter way is none.
+/// A shorter displacement is none.
 const STANDS_STILL_M: Real = 1e-5;
 /// Off everything it touches, so that the next cast does not start in it.
 const NUDGE_M: Real = 1e-4;
@@ -42,23 +42,23 @@ pub(crate) struct Slider<'a> {
 }
 
 impl Slider<'_> {
-    /// How far the capsule gets from there on the way it wants to go.
+    /// How far the capsule gets from there.
     pub fn slide(
         &self,
         start: Vector,
-        way: Vector,
+        displacement: Vector,
         footing: Option<Footing>,
         mut note: impl FnMut(&Hit),
     ) -> Vector {
         const MAX_HITS: usize = 8;
-        let is_still = way.length() <= STANDS_STILL_M;
+        let is_still = displacement.length() <= STANDS_STILL_M;
         let mut place = if is_still {
             start + self.leave_overlaps(start)
         } else {
             start
         };
-        let mut wanted = way;
-        let mut rest = way;
+        let mut wanted = displacement;
+        let mut rest = displacement;
         // All of them together, or it would turn from the one into the other where two meet.
         let mut touched = Vec::new();
         for _ in 0..if is_still { 0 } else { MAX_HITS } {
@@ -98,7 +98,7 @@ impl Slider<'_> {
             }
             // Apart, or running against a steep slope would hold the character up on it.
             let fall = Vector::Y * wanted.y;
-            rest = way_between(wanted - fall, &touched, NUDGE_M) + way_between(fall, &touched, 0.0);
+            rest = push_out_of(wanted - fall, &touched, NUDGE_M) + push_out_of(fall, &touched, 0.0);
         }
         if let Some(footing) = footing
             && place.y <= start.y
@@ -134,15 +134,15 @@ impl Slider<'_> {
 
     /// Rapier finds how deep two shapes overlap slowly and roughly when one is round, and asks for it at every triangle
     /// under the feet. The line in the middle of the capsule, kept a radius away, moves the same and never overlaps.
-    fn cast(&self, place: Vector, way: Vector) -> Option<(ColliderHandle, ShapeCastHit)> {
+    fn cast(&self, place: Vector, displacement: Vector) -> Option<(ColliderHandle, ShapeCastHit)> {
         let options = ShapeCastOptions {
             target_distance: self.capsule.radius + GAP_M,
             stop_at_penetration: false,
-            max_time_of_impact: way.length(),
+            max_time_of_impact: displacement.length(),
             compute_impact_geometry_on_penetration: true,
         };
         let place = Pose::from_translation(place);
-        let direction = way.normalize_or_zero();
+        let direction = displacement.normalize_or_zero();
         (self.bodies).cast_shape(&place, direction, &self.capsule.segment, options)
     }
 
@@ -186,24 +186,24 @@ pub(crate) fn is_edge_flat(
         .is_some_and(|hit| hit.normal.y >= steepest)
 }
 
-/// The way closest to the wanted one that goes into none of the surfaces with these normals, but so far off each.
-fn way_between(wanted: Vector, normals: &[Vector], off_m: Real) -> Vector {
+/// The displacement closest to the wanted one that goes into none of the surfaces with these normals, but so far off each.
+fn push_out_of(wanted: Vector, normals: &[Vector], off_m: Real) -> Vector {
     const ROUNDS: usize = 32;
     let mut pushes = vec![0.0; normals.len()];
-    let mut way = wanted;
+    let mut displacement = wanted;
     for _ in 0..ROUNDS {
         for (push, normal) in pushes.iter_mut().zip(normals) {
-            let needed = Real::max(*push + off_m - way.dot(*normal), 0.0);
-            way += *normal * (needed - *push);
+            let needed = Real::max(*push + off_m - displacement.dot(*normal), 0.0);
+            displacement += *normal * (needed - *push);
             *push = needed;
         }
     }
-    way
+    displacement
 }
 
 /// How flat the ground is that several slopes make together, as the height of its normal: 1 in a pit, and in a ditch
 /// as flat as the ditch runs.
 pub(crate) fn flatness_of(normals: &[Vector]) -> Real {
-    let fall = way_between(-Vector::Y, normals, 0.0);
+    let fall = push_out_of(-Vector::Y, normals, 0.0);
     (Vector::Y + fall).normalize_or_zero().y
 }
