@@ -1,16 +1,17 @@
+use plana_core::input::GamepadFamily;
+use plana_core::input::InputFrame;
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_gameplay::camera_rig::DrawnCameraInput;
 use plana_gameplay::player::{MAX_PLAYER_SLOTS, PlayerInputs, Players};
-use plana_platform::input::InputFrame;
-use plana_platform::input_actions::{
-    InputActionMap, InputBindingsParams, PointerState, ResolvedInputActions,
-};
-use plana_platform::input_prompts::{
-    GamepadFamily, InputDeviceKind, InputPromptParams, resolve_action_images, resolve_input_device,
-};
 use plana_render_extract::FlightInput;
 use plana_world::input::InputPrompts;
+use plana_world::input::actions::{
+    InputActionMap, InputBindingsParams, PointerState, ResolvedInputActions,
+};
+use plana_world::input::prompts::{
+    InputDeviceKind, InputPromptParams, resolve_action_images, resolve_input_device,
+};
 
 use super::Runtime;
 use super::frame::FrameSpan;

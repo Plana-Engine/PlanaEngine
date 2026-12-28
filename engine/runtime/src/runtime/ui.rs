@@ -6,17 +6,12 @@ use std::sync::Arc;
 use log::{error, info};
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::Result;
+use plana_core::input::{InputFrame, KeyCode, KeySet};
 use plana_core::math::Vec2;
 use plana_core::reflect::{FieldFilter, Reflect};
 use plana_gameplay::camera_rig::wants_mouse_lock;
 use plana_gameplay::ui::{UiActionNames, UiActionRequest};
 use plana_platform::file_system::FileSystem;
-use plana_platform::input::{InputFrame, KeyCode, KeySet};
-use plana_platform::input_actions::{
-    InputBindingsParams, PointerState, UI_CANCEL_ACTION, UI_CONFIRM_ACTION, UI_DOWN_ACTION,
-    UI_INPUT_CONTEXT, UI_LEFT_ACTION, UI_RIGHT_ACTION, UI_UP_ACTION,
-};
-use plana_platform::input_prompts::InputDeviceKind;
 use plana_platform::platform::{Platform, TextInputState};
 use plana_render::camera::Camera as RenderCamera;
 use plana_render_extract::render_camera;
@@ -26,6 +21,11 @@ use plana_ui::resources::{
 use plana_ui::{UiFrame, UiWorld, UiWorldConfig, pick_start_language};
 use plana_world::components::SoundPlayRequest;
 use plana_world::draw_pose::DrawnCamera;
+use plana_world::input::actions::{
+    InputBindingsParams, PointerState, UI_CANCEL_ACTION, UI_CONFIRM_ACTION, UI_DOWN_ACTION,
+    UI_INPUT_CONTEXT, UI_LEFT_ACTION, UI_RIGHT_ACTION, UI_UP_ACTION,
+};
+use plana_world::input::prompts::InputDeviceKind;
 use plana_world::world::World;
 
 use super::Runtime;

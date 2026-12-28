@@ -1,8 +1,8 @@
 use sdl3::keyboard::{Keycode, Mod, Scancode};
 use sdl3::mouse::MouseButton;
 
-use crate::input::KeyCode;
 use plana_core::NamedEnum;
+use plana_core::input::KeyCode;
 
 const KEYS: [(Scancode, KeyCode); 98] = [
     (Scancode::A, KeyCode::KeyA),

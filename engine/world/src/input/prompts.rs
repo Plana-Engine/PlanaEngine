@@ -7,23 +7,14 @@ use plana_core::Reflect;
 use plana_core::asset_path::TexturePath;
 use plana_core::string_id::StringId;
 
-use crate::input::{InputFrame, KeyCode};
-use crate::input_actions::InputBindingsParams;
+use crate::input::actions::InputBindingsParams;
+use plana_core::input::{GamepadFamily, InputFrame, KeyCode};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum InputDeviceKind {
     #[default]
     KeyboardMouse,
     Gamepad,
-}
-
-/// Gamepads that cannot be told show Xbox images: the Xbox layout is the common PC gamepad layout.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum GamepadFamily {
-    #[default]
-    Xbox,
-    PlayStation,
-    Switch,
 }
 
 /// The device the player used last: a gamepad button, stick or trigger push picks the gamepad; a key, mouse button,

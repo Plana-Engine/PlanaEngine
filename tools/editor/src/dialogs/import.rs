@@ -8,10 +8,10 @@ use plana_agent::asset_import::{
     list_gltf_companions,
 };
 use plana_core::error::Result;
+use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_core::string_id::StringId;
 use plana_platform::disk::{normalize, path_text};
-use plana_platform::files::Files as _;
 
 use super::{Dialog, DialogState, EditorDialog, Next};
 use crate::content_kind::find_content_kind;

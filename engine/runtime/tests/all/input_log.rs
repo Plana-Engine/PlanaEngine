@@ -1,8 +1,8 @@
 use plana_core::json::Json;
 use plana_core::math::{Vec2, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
-use plana_platform::input_actions::{ActionState, PointerState, ResolvedInputActions};
 use plana_runtime::input_log::{InputLog, clear_negative_zeros};
+use plana_world::input::actions::{ActionState, PointerState, ResolvedInputActions};
 
 const TICK_SEC: f64 = 1.0 / 60.0;
 

@@ -3,11 +3,11 @@
 use first_person_sample::FirstPersonSample;
 use horror_sample::HorrorSample;
 use plana_core::error::Result;
+use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::WorldPosition;
 use plana_physics::character::CharacterController;
-use plana_platform::files::Files as _;
 use plana_world::components::Transform;
 use third_person_sample::ThirdPersonSample;
 

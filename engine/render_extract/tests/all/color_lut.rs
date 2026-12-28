@@ -1,5 +1,5 @@
 use plana_core::asset_path::ColorLutPath;
-use plana_platform::files::MemoryFiles;
+use plana_core::files::MemoryFiles;
 use plana_render_extract::{ColorLutCache, parse_cube_lut};
 
 const CORNERS: &str = "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";

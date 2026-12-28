@@ -16,9 +16,9 @@ use plana_gameplay::interaction::{
 };
 use plana_gameplay::player::{Player, PlayerInputs};
 use plana_physics::components::{BodyMotionKind, Collider, ColliderShapeKind, RigidBody, Sensor};
-use plana_platform::input_actions::{ActionState, ResolvedInputActions};
 use plana_world::components::{Camera, GlobalTransform, Transform};
 use plana_world::entity::{EntityId, EntityRef};
+use plana_world::input::actions::{ActionState, ResolvedInputActions};
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;

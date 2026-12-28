@@ -22,8 +22,10 @@ pub struct FootLockSettings {
     pub contact_speed_mps: f32,
     pub unlock_distance_m: f32,
     pub release_half_life_sec: f32,
+    /// Height of the ball joint, or of the ankle on a foot without toes.
     pub swing_clearance_m: f32,
     pub settle_step_distance_m: f32,
+    pub settle_lift_m: f32,
 
     pub locked_speed_ratio: f32,
     pub clip_contact_reach_ratio: f32,
@@ -60,6 +62,7 @@ impl Default for FootLockSettings {
             release_half_life_sec: 0.06,
             swing_clearance_m: 0.06,
             settle_step_distance_m: 0.12,
+            settle_lift_m: 0.06,
             locked_speed_ratio: 1.5,
             clip_contact_reach_ratio: 2.5,
             full_swing_speed_ratio: 1.4,
@@ -997,7 +1000,7 @@ impl FootStep<'_> {
         if foot.settle_progress <= 0.0 {
             foot.settle_duration_sec =
                 settings.settle_base_sec + settings.settle_sec_per_m * to_lock_m.length();
-            foot.settle_height_m = settings.swing_clearance_m;
+            foot.settle_height_m = settings.settle_lift_m;
         }
         foot.settle_progress =
             (foot.settle_progress + delta_sec / foot.settle_duration_sec).min(1.0);

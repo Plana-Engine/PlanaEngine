@@ -3,15 +3,15 @@
 use std::collections::BTreeSet;
 
 use plana_anim::spring_bone::SpringBoneTuning;
+use plana_core::input::{InputFrame, KeyCode};
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
 use plana_core::string_id::StringId;
 use plana_physics::layers::PhysicsLayersParams;
 use plana_physics::surface::SurfaceMaterialsParams;
-use plana_platform::input::{InputFrame, KeyCode};
-use plana_platform::input_prompts::InputPromptParams;
 use plana_render_extract::RenderTuning;
 use plana_ui::resources::UiRequestedAction;
+use plana_world::input::prompts::InputPromptParams;
 use plana_world::tuning_file::{find_unsaved_tuning_fields, tuning_file_path};
 use plana_world::world::{TuningOwner, TuningSlot};
 use plana_world::{Reflect, Resource};

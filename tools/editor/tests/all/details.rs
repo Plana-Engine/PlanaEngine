@@ -1,11 +1,11 @@
 use plana_agent::EditSource;
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
 use plana_core::reflect::FieldFilter;
 use plana_editor::fields::{parse_number, show_number, split_unit};
 use plana_editor::names::{matches_search, space_words};
-use plana_platform::input::KeyCode;
 use plana_world::components::{
     Exposure, PointLight, RectLight, Transform, Visibility, VisibilityMode,
 };

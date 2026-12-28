@@ -1,6 +1,5 @@
 use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::error::Result;
-use plana_platform::speaker::Speaker;
 
 use crate::Frame;
 
@@ -49,15 +48,6 @@ impl Pacer {
 pub trait AudioDevice: 'static {
     fn queued_frames(&self) -> u64;
     fn queue(&mut self, frames: &[Frame]) -> Result<()>;
-}
-
-impl AudioDevice for Speaker {
-    fn queued_frames(&self) -> u64 {
-        Self::queued_frames(self)
-    }
-    fn queue(&mut self, frames: &[Frame]) -> Result<()> {
-        Self::queue(self, frames)
-    }
 }
 
 /// The device that hears the mix, and what became of the mix on its way there.
