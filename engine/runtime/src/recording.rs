@@ -37,6 +37,8 @@ pub struct RecordedStart {
     /// The file of every tuning, by name.
     pub tuning: Json,
     pub random_seed: u64,
+    /// Before the scene was loaded.
+    pub uuid_counter: u64,
     pub local_players: u32,
     /// Who played at slot 0.
     pub person: PersonId,
@@ -172,6 +174,7 @@ impl RecordedStart {
             ui_screens: reader.get_or_default("start_ui_screens")?,
             tuning: object(reader, "tuning")?,
             random_seed: reader.required("random_seed")?,
+            uuid_counter: reader.get_or_default("start_uuid_counter")?,
             local_players,
             person,
             game_state: name("start_game_state")?,
@@ -198,6 +201,7 @@ impl PlayRecording {
             "start_ui_screens": start.ui_screens.clone(),
             "tuning": start.tuning.clone(),
             "random_seed": start.random_seed,
+            "start_uuid_counter": start.uuid_counter,
             "start_game_state": start.game_state.map_or("", StringId::text),
             "start_game_pause": start.game_pause.map_or("", StringId::text),
             "start_save_slots": start.save_slots.to_json(FieldFilter::All),

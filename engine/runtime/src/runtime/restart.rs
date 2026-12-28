@@ -130,7 +130,7 @@ impl Runtime {
         // The scene load joins this many players.
         let players = run.local_players.clamp(1, MAX_PLAYER_SLOTS as u32);
         let players_before = std::mem::replace(&mut self.local_players, players);
-        self.load_world(path, text, &unedited, Some(contents))
+        self.load_world(path, text, &unedited, Some(contents), 0)
             .inspect_err(|_| self.local_players = players_before)?;
         self.platform.set_local_player_count(players as usize);
         for (name, fields) in run.unsaved_tuning.members() {

@@ -1,4 +1,4 @@
-//! What someone sees who joins after the host's world has changed.
+//! What someone sees who joins a host whose world has changed, or changes then.
 
 use std::rc::Rc;
 
@@ -107,6 +107,15 @@ impl Machine {
         self.world
             .get::<ChildOf>(lamp)
             .is_some_and(|link| link.parent.is_some())
+    }
+    /// In the world, not in the space of the parent.
+    fn lamp_x(&self) -> f64 {
+        let of_parent = if self.lamp_is_attached() {
+            self.local_x(DOOR)
+        } else {
+            0.0
+        };
+        of_parent + self.local_x(LAMP)
     }
 }
 
@@ -243,4 +252,21 @@ fn a_part_that_outlives_its_prefab_comes_alone() {
     room.join();
     room.run(120);
     assert!(room.guest().has(lid) && !room.guest().has(root));
+}
+
+/// The lamp moves 1 m when it is hung on the door, and nowhere else.
+#[test]
+fn a_new_parent_does_not_throw_the_child_away() {
+    let mut room = Room::new(false, |_| {});
+    room.join();
+    room.run(60);
+    assert!((room.guest().lamp_x() - 50.0).abs() < 0.01);
+    room.host.attach_lamp(1.0);
+    assert!((room.host.lamp_x() - 51.0).abs() < 0.01);
+    for frame in 0..60 {
+        room.run(1);
+        let x = room.guest().lamp_x();
+        assert!((49.9..51.1).contains(&x), "at {x} after {frame} frames");
+    }
+    assert!(room.guest().lamp_is_attached());
 }
