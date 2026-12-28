@@ -120,19 +120,26 @@ impl Body {
     }
 }
 
-/// The columns of the map, of 32, that have tiles of the example.
+/// Where along the sleeve, in 32 parts, the map has tiles of the example.
 fn columns_with_folds(folds: &ClothFolds, pose: FoldPose, side: BodySide) -> Vec<usize> {
     let example = folds
         .examples
         .iter()
         .position(|example| example.pose == pose && example.side == Some(side))
         .unwrap() as u32;
-    let tiles = folds.entry_starts.windows(2).enumerate();
-    let with_folds = tiles.filter(|(_, ends)| {
-        let entries = &folds.entries[ends[0] as usize..ends[1] as usize];
-        entries.iter().any(|entry| entry >> 24 == example)
+    let per_row = folds.header.tiles_per_row as usize;
+    let tiles = folds.places.iter().enumerate();
+    let with_folds = tiles.filter(|&(_, &place)| {
+        let place = usize::from(place);
+        place > 0
+            && folds.entries
+                [folds.entry_starts[place - 1] as usize..folds.entry_starts[place] as usize]
+                .iter()
+                .any(|entry| entry >> 24 == example)
     });
-    with_folds.map(|(tile, _)| tile % 32).collect()
+    with_folds
+        .map(|(tile, _)| tile % per_row * 32 / per_row)
+        .collect()
 }
 
 #[test]
