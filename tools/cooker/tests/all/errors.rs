@@ -267,6 +267,31 @@ fn cooking_a_model_again_drops_the_assets_it_no_longer_has_and_keeps_other_model
     assert!(assets.contains(KEY));
 }
 
+#[test]
+fn the_material_and_texture_that_a_model_lost_leave_the_manifest() {
+    let folder = ContentFolder::new();
+    let cook = |primitives: &'static str, more: &str| {
+        let triangle = Triangle {
+            primitives,
+            more,
+            ..Triangle::default()
+        };
+        folder.cook_model(&triangle.write(&folder, "."), KEY);
+        let manifest = folder.manifest();
+        let keys = manifest["Assets"].members().keys().cloned();
+        keys.collect::<Vec<_>>()
+    };
+    let plain = cook(Triangle::default().primitives, "");
+    let painted = cook(
+        WITH_MATERIAL,
+        r#""textures": [{"source": 0}],
+            "images": [{"uri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}],
+            "materials": [{"name": "Paint", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],"#,
+    );
+    assert!(painted.len() > plain.len());
+    assert_eq!(cook(Triangle::default().primitives, ""), plain);
+}
+
 /// What a cook that succeeds warns about.
 fn warnings_of(triangle: &Triangle) -> (GltfCookSummary, Vec<String>) {
     let (cooked, messages) = logging::capture(|| triangle.cook(&ContentFolder::new()));

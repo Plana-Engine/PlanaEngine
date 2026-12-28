@@ -34,6 +34,15 @@ impl CookProcess {
         Self::run(command, key.to_owned())
     }
 
+    /// Cooks what changed in a content folder that an engine is using, whose keys start with `key_start`. Reports the keys of the sources:
+    /// `{"Cooked": [keys], "Failed": {key: error}, "Deleted": [keys]}`.
+    pub fn start_changed(cooker: &Path, content: &Path, key_start: &str) -> Result<Self> {
+        let mut command = Command::new(cooker);
+        command.arg("--content").arg(content);
+        command.args(["--prefix", key_start, "--while-running", "--json"]);
+        Self::run(command, path_text(content))
+    }
+
     /// Reports the image files an .fbx needs beside it: `{"Found": [paths], "Missing": [names]}`.
     pub fn list_fbx_textures(cooker: &Path, fbx: &Path) -> Result<Self> {
         let mut command = Command::new(cooker);

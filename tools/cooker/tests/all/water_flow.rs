@@ -14,7 +14,7 @@ use plana_core::math::{Vec2, Vec3};
 use crate::{ContentFolder, assert_near, quad, run_cooker, triangles_model};
 
 /// A channel 3 m wide that falls from z = 0 to z = 10, closed at its head and on both sides, with a block in the middle.
-fn channel() -> Vec<Vec3> {
+pub fn channel() -> Vec<Vec3> {
     let plate = |[low_x, low_z]: [f32; 2], [high_x, high_z]: [f32; 2], height_m| {
         quad([
             Vec3::new(low_x, height_m, low_z),
@@ -40,7 +40,7 @@ fn channel() -> Vec<Vec3> {
 }
 
 /// A cooked model faces the other way than its glTF, so the head of the channel is at -Z.
-const CHANNEL_WATER: &str = r#"{"Terrain": "game://models/channel", "CellSizeM": 0.25,
+pub const CHANNEL_WATER: &str = r#"{"Terrain": "game://models/channel", "CellSizeM": 0.25,
     "Sources": [{"PositionXzM": [-2.0, -1.5], "RadiusM": 0.8, "FlowCubicMPerSec": 0.6}]}"#;
 
 fn sample(map: &WaterFlowMap, x: f32, z: f32) -> Option<WaterFlowSample> {

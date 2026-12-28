@@ -3,6 +3,7 @@
 mod body_shapes;
 mod cloth_folds;
 mod command_line;
+mod compression_cache;
 mod content;
 mod conventions;
 mod cooked_files;

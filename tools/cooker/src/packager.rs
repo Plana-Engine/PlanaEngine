@@ -54,15 +54,20 @@ fn is_empty(path: &Path) -> std::io::Result<bool> {
 fn cooked_files(
     alias: &str,
     folder: &Path,
-    cooked: &str,
+    manifest: &Json,
     used_paths: &BTreeSet<String>,
 ) -> Result<PakSource> {
     let mut source = files::files_under(alias, folder, &[]);
-    let start = format!("{alias}://{cooked}");
+    for (key, asset) in manifest["Assets"].members() {
+        let places = &mut source.placed_as;
+        let place = places.entry(cooked_path_of(asset).to_owned());
+        place.or_insert_with(|| key.clone());
+    }
+    let start = format!("{alias}://");
     for logical_path in source.list_files()?.into_keys() {
-        let name = logical_path.strip_prefix(&start).unwrap_or(&logical_path);
-        if name != "asset_manifest.json" && !used_paths.contains(&format!("cooked/{name}")) {
-            source.skip_files.insert(format!("{cooked}{name}"));
+        let path = &logical_path[start.len()..];
+        if path != "cooked/asset_manifest.json" && !used_paths.contains(path) {
+            source.skip_files.insert(path.to_owned());
         }
     }
     Ok(source)
@@ -210,17 +215,18 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
     let without_assets = engine_assets.files_without_assets.iter();
     let without_assets = without_assets.map(|file| file["engine://".len()..].to_owned());
     engine_source.skip_files.extend(without_assets);
+    let engine_manifest = load_manifest(&manifest_path_in(&cooked_engine))?;
     let mut cooked_engine_source = cooked_files(
         "engine",
         &build.join("content"),
-        "cooked/",
+        &engine_manifest,
         &engine_assets.cooked_paths,
     )?;
     let packed_manifest = tempfile::tempdir()
         .map_err(|error| Error::new(ErrorCode::IoFailed, format!("temporary folder: {error}")))?;
     write_engine_manifest(
         &manifest_path_in(&packed_manifest.path().join("cooked")),
-        load_manifest(&manifest_path_in(&cooked_engine))?,
+        engine_manifest,
         &engine_assets.cooked_paths,
     )?;
     let manifest_name = files::file_name_text(&manifest_path_in(&cooked_engine));
@@ -237,7 +243,7 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
             &["local", "cooked"],
             is_only_read_cooked,
         )?,
-        cooked_files("game", &built_game_content, "cooked/", &game_assets)?,
+        cooked_files("game", &built_game_content, &game_manifest, &game_assets)?,
     ];
     let mut notices = list_library_notices(&build.join("licenses"))?;
     let mut packed_file_count = 0;

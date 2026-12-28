@@ -1,3 +1,6 @@
+use std::path::Path;
+use std::process::Command;
+
 use plana_asset::format::{AlphaMode, ShadingModel, TextureSlot};
 use plana_asset::material::Material;
 use plana_cooker::app;
@@ -25,7 +28,7 @@ fn only_a_named_material_json_is_a_material_file() {
 fn a_material_has_what_its_file_says_and_the_rest_from_its_parent() {
     let folder = ContentFolder::new();
     folder.write(
-        "content/materials/neon_base.material.json",
+        "engine/content/materials/neon_base.material.json",
         r#"{
             "SchemaVersion": 1, "BaseColor": [0.2, 0.2, 0.2, 1.0], "EmissiveNits": [0.1, 0.1, 0.1],
             "Metallic": 0.15, "Roughness": 0.35, "AlphaMode": "Opaque", "DoubleSided": true,
@@ -34,7 +37,7 @@ fn a_material_has_what_its_file_says_and_the_rest_from_its_parent() {
         }"#,
     );
     let cook_cyan = || {
-        let name = "content/materials/neon_cyan.material.json";
+        let name = "engine/content/materials/neon_cyan.material.json";
         let text = r#"{
             "Parent": "game://materials/neon_base.material.json",
             "BaseColor": [0.0, 0.9, 1.0, 0.85], "EmissiveNits": [0.0, 1.8, 2.4], "AlphaMode": "Blend"
@@ -82,6 +85,33 @@ fn a_material_has_what_its_file_says_and_the_rest_from_its_parent() {
         of_game.unwrap().custom_shader.as_deref(),
         Some("game://shaders/NeonBlock.slang")
     );
+}
+
+#[test]
+fn a_game_outside_the_engine_takes_a_parent_from_the_engine_of_the_cooker() {
+    let folder = ContentFolder::new();
+    let cooker = Path::new(env!("CARGO_BIN_EXE_plana_cooker"));
+    let installed = folder.path("installed").join(cooker.file_name().unwrap());
+    folder.write(
+        "installed/content/materials/base.material.json",
+        r#"{"Roughness": 0.25}"#,
+    );
+    std::fs::copy(cooker, &installed).unwrap();
+    folder.write("game/plana_project.json", "{}");
+    folder.write(
+        "game/content/materials/child.material.json",
+        r#"{"Parent": "engine://materials/base.material.json"}"#,
+    );
+    let cooked = Command::new(installed)
+        .arg("--content")
+        .arg(folder.path("game/content"))
+        .arg("--output")
+        .arg(folder.cooked())
+        .output()
+        .unwrap();
+    assert!(cooked.status.success(), "{cooked:?}");
+    let child = folder.load::<Material>("game://materials/child.material.json");
+    assert_eq!(child.record.roughness, 0.25);
 }
 
 #[test]

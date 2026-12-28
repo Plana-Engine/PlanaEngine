@@ -100,7 +100,7 @@ pub fn files_under(alias: &str, folder: &Path, skip_folders: &[&str]) -> PakSour
         alias: alias.to_owned(),
         folder: folder.to_owned(),
         skip_folders: skip_folders.iter().map(|&name| name.to_owned()).collect(),
-        skip_files: BTreeSet::new(),
+        ..PakSource::default()
     }
 }
 
@@ -113,7 +113,7 @@ pub fn cooked_file_name(content_hash: Uuid) -> String {
 }
 
 /// The time of a cooked file that the manifest does not list says when it was last needed.
-fn mark_as_needed_now(file: &Path) -> bool {
+pub fn mark_as_needed_now(file: &Path) -> bool {
     File::options()
         .write(true)
         .open(file)

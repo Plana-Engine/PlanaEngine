@@ -6,6 +6,7 @@ use plana_core::logging::{self, History, Level};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use crate::compression_cache::CompressionCache;
 use crate::content::{self, ContentCook};
 use crate::files::{self, CookedFile};
 use crate::format::VideoHeader;
@@ -29,7 +30,7 @@ use plana_platform::disk::path_text;
 pub struct Options {
     /// Cook what changed since the last time in a whole content folder: the engine's content/ or a game's
     /// games/<name>/content/
-    #[arg(long, value_name = "DIR", conflicts_with_all = ["input", "prefix"])]
+    #[arg(long, value_name = "DIR", conflicts_with = "input")]
     pub content: Option<PathBuf>,
     /// The file to cook, or a folder whose models are all cooked: .gltf .glb .vrm .fbx, .wav .flac .mp3 .ogg, .vmd,
     /// .png .jpg .tga .hdr, .ies, .mp4 .mov .webm .mkv (needs ffmpeg), .material.json, .water.json and .shore.json
@@ -44,7 +45,8 @@ pub struct Options {
     /// Folder for the cooked files [default: cooked/ in the --content, else engine/content/cooked]
     #[arg(short, long, value_name = "DIR")]
     pub output: Option<PathBuf>,
-    /// Key of the asset, or what the keys of a model start with [default: engine://<folder of its kind>/<file>]
+    /// Key of the asset, or what the keys of a model start with [default: engine://<folder of its kind>/<file>]; for
+    /// --content game:// or engine:// [default: game:// beside a plana_project.json]
     #[arg(long, value_name = "KEY")]
     pub prefix: Option<String>,
     /// The model of a .vmd, converted by scripts/content/convert_pmx_to_gltf.py
@@ -79,6 +81,10 @@ pub struct Options {
     /// Print as JSON the content files that each scene of games/<name>, the --input, has for itself
     #[arg(long)]
     pub list_level_files: bool,
+    /// With --content, beside an engine that runs: leave the assets of deleted sources and of another build of the
+    /// cooker
+    #[arg(long, requires = "content")]
+    pub while_running: bool,
     /// Print a report of the cook as JSON
     #[arg(long)]
     pub json: bool,
@@ -541,20 +547,44 @@ fn check_game(content: &Path, game: &Path) -> Result<()> {
 fn cook_folder(options: &Options, content: &Path) -> Result<()> {
     let folder = ContentCook {
         content,
+        key_start: options
+            .prefix
+            .as_deref()
+            .unwrap_or_else(|| content::key_start_of(content)),
         output: &options.output(),
         compress_textures: options.compress_textures,
         force: options.force,
+        while_running: options.while_running,
     };
-    let summary = content::cook_content(&folder, |file, key| cook_file(options, file, Some(key)))?;
-    if summary.cooked > 0 {
+    let for_a_file = Options {
+        json: false,
+        ..options.clone()
+    };
+    let cook = |file: &Path, key: &str| cook_file(&for_a_file, file, Some(key));
+    let summary = content::cook_content(&folder, cook)?;
+    if options.json {
+        let mut failed = Json::object();
+        for (key, error) in &summary.failed {
+            failed.set(key, error.as_str());
+        }
+        print_report(json_object! {
+            "Ok": summary.failed.is_empty(),
+            "Cooked": summary.cooked,
+            "Unchanged": summary.unchanged as u64,
+            "Failed": failed,
+            "Deleted": summary.deleted,
+        });
+        return Ok(());
+    }
+    if !summary.cooked.is_empty() {
         log::info!(
             "{}: {} files cooked, {} unchanged",
             path_text(content),
-            summary.cooked,
+            summary.cooked.len(),
             summary.unchanged
         );
     }
-    Ok(())
+    summary.check()
 }
 
 fn run_options(options: &Options) -> Result<()> {
@@ -601,7 +631,13 @@ pub fn run(args: &[String]) -> u8 {
             return answer.exit_code() as u8;
         }
     };
-    match run_options(&options) {
+    let done = run_options(&options);
+    if options.compress_textures
+        && let Some(cache) = CompressionCache::of_this_person()
+    {
+        cache.remove_oldest();
+    }
+    match done {
         Ok(()) => 0,
         Err(error) => {
             eprintln!("Error: {error}");
