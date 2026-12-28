@@ -230,7 +230,7 @@ def main() -> None:
     if options.what == "net":
         commands = [random_net(chance) for _ in range(options.count)]
     else:
-        files = [*ROOT.glob("content/**/*.particle.json"), *ROOT.glob("games/**/*.particle.json")]
+        files = [*ROOT.glob("engine/content/**/*.particle.json"), *ROOT.glob("games/**/*.particle.json")]
         effects = [json.loads(file.read_text()) for file in sorted(files)]
         schema = json.loads(run(programs["cpp"], folder, [{"op": "schema"}], "schema")[0])
         commands = [{"op": "schema"}]
