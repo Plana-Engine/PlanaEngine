@@ -1,0 +1,22 @@
+name: Trial of the README commands
+on:
+  push:
+    branches: ["claude/project-thread-si6otg"]
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build without NASM on the search path
+        shell: powershell
+        run: |
+          winget install --accept-source-agreements --accept-package-agreements --disable-interactivity NASM.NASM | Select-Object -Last 2
+          $env:Path = ([Environment]::GetEnvironmentVariable("Path","Machine") + ";$env:USERPROFILE\.cargo\bin" -split ";" | Where-Object { $_ -notlike "*Strawberry*" -and $_ -notlike "*chocolatey*" }) -join ";"
+          "nasm on PATH: [" + (Get-Command nasm -ErrorAction SilentlyContinue).Source + "]"
+          cmd /c ".\run_plana.bat third_person_sample < nul"
+          "run_plana.bat ended with $LASTEXITCODE (no graphics card here)"
+          Get-Item target\debug\plana.exe -ErrorAction Stop
+          exit 0
