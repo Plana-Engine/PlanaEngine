@@ -201,6 +201,12 @@ pub fn report_folder(program: &str, kind: &str, executable_folder: &Path) -> Pat
     }
 }
 
+/// The programs of the AI agents that the Editor downloads, one copy for every engine of this person. The launcher
+/// deletes it with the engine.
+pub fn ai_agents_folder() -> Option<PathBuf> {
+    Some(user_data_folder("plana")?.join("ai_agents"))
+}
+
 /// Each file on the disk that was written, with the number of its newest write.
 #[derive(Default)]
 struct Writes {
@@ -503,6 +509,13 @@ impl FileSystem {
             let inside = file.strip_prefix(&mount.root).ok()?;
             Some(format!("{}://{}", mount.alias, path_text(inside)))
         })
+    }
+
+    /// The folder on the disk that content is written to: `<game>/content` for "game". A package has none.
+    pub fn find_mounted_folder(&self, alias: &str) -> Option<&Path> {
+        let mut mounts = self.mounts.iter();
+        let mount = mounts.find(|mount| mount.alias == alias && mount.writable)?;
+        Some(&mount.root)
     }
 
     /// Where `write_bytes` would put the file.

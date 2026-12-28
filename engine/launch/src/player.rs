@@ -81,7 +81,7 @@ pub fn report_content_check(check: &ContentCheck) -> ExitCode {
         println!("{}: {}", problem.path, problem.message);
     }
     let (files, wrong) = (check.checked_files, check.problems.len());
-    println!("{files} JSON files checked, {wrong} wrong");
+    println!("{files} files checked, {wrong} wrong");
     if check.problems.is_empty() {
         ExitCode::SUCCESS
     } else {

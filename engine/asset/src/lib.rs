@@ -17,6 +17,7 @@ pub mod mesh_codec;
 pub mod mesh_geometry;
 mod metadata;
 pub mod mmd_rig;
+pub mod named_assets;
 pub mod rig_names;
 pub mod sea_shore;
 pub mod skeleton;

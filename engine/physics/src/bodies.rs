@@ -14,6 +14,7 @@ use rapier3d_f64::prelude::{
     RigidBodyHandle, Vector,
 };
 
+use crate::buoyancy::WaterOfBody;
 use crate::components::{
     BodyMotionKind, Collider, CollisionMessage, LockedAxes, RigidBody, RigidBodyRuntime,
 };
@@ -72,6 +73,9 @@ pub struct Simulation {
     /// Those of which the world does not know yet, with the velocity they started with.
     pub(crate) started_ragdolls: BTreeMap<EntityId, Vec3>,
     pub(crate) contacts: Vec<CollisionMessage>,
+    /// The water that each body was in at its last step, or when it fell asleep; by the raw parts of its handle, which
+    /// have an order.
+    pub(crate) water_of: BTreeMap<(u32, u32), WaterOfBody>,
     pub(crate) steps: u64,
 }
 
@@ -102,6 +106,7 @@ impl Clone for Simulation {
             ragdolls: self.ragdolls.clone(),
             started_ragdolls: self.started_ragdolls.clone(),
             contacts: self.contacts.clone(),
+            water_of: self.water_of.clone(),
             steps: self.steps,
         }
     }
@@ -116,6 +121,7 @@ impl Default for Simulation {
             ragdolls: BTreeMap::new(),
             started_ragdolls: BTreeMap::new(),
             contacts: Vec::new(),
+            water_of: BTreeMap::new(),
             steps: 0,
         }
     }

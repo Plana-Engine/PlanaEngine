@@ -1,11 +1,10 @@
 use std::path::{Path, PathBuf};
 
+use plana_asset::named_assets::{EDITOR_CONTENT_PREFIX, find_quoted_names};
 use plana_asset::source_files::{MODEL_EXTENSIONS, lower_extension};
-use plana_cooker::asset_follower::find_asset_names;
 use plana_cooker::files::files_under;
 use plana_cooker::material::is_material_file_name;
 use plana_cooker::texture::is_image_extension;
-use plana_cooker::used_assets::EDITOR_CONTENT_PREFIX;
 
 use crate::content;
 
@@ -42,9 +41,9 @@ fn cooked_sources() -> Vec<String> {
 
 /// The names in quotes that begin the name of a cooked asset, also those that code puts more text behind.
 fn cooked_asset_names(code: &str, sources: &[String]) -> Vec<String> {
-    let mut names = find_asset_names(code.as_bytes(), "engine://");
-    names.retain(|found| found.before.ends_with(b"\""));
-    let names = names.into_iter().map(|found| found.name);
+    let names = find_quoted_names(code.as_bytes(), "engine://")
+        .into_iter()
+        .map(|found| found.name);
     names
         .filter(|name| name != "engine://" && !name.starts_with(EDITOR_CONTENT_PREFIX))
         .filter(|name| !LISTED_FOLDERS.contains(&name.as_str()))
