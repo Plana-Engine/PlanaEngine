@@ -28,7 +28,7 @@ pub struct SituationState {
 impl SituationState {
     pub fn next(&self, velocity_mps: Vec2, goal: &Goal) -> Self {
         const STANDING_MPS: f32 = 0.3;
-        const STARTING_MPS: f32 = 0.5;
+        const STARTING_MPS: f32 = 0.9;
         const TURN_RAD: f32 = 0.7;
         const TURN_BACK_RAD: f32 = 2.7;
         let speed_mps = velocity_mps.length();

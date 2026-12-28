@@ -94,6 +94,8 @@ pub struct Frame<'a> {
 pub struct DrawnFrame {
     pub commands: Option<wgpu::SubmissionIndex>,
     pub counts: FrameCounts,
+    /// The scene was drawn, so the next frame can go on from it.
+    pub shows_scene: bool,
     /// Some surface code draws nothing of its own yet.
     pub waits_for_surface_code: bool,
 }
@@ -116,6 +118,11 @@ fn surface_draws<'a>(
 
 impl Frame<'_> {
     pub fn draw(mut self, purpose: FramePurpose) -> Result<DrawnFrame> {
+        let ui_hides_scene = self
+            .scene
+            .ui
+            .hides_scene(|texture| self.ui_textures.is_opaque(texture));
+        let shows_scene = purpose != FramePurpose::Light && !ui_hides_scene;
         let content = self.gather()?;
         let settles_light = match purpose {
             FramePurpose::Shown => false,
@@ -132,9 +139,9 @@ impl Frame<'_> {
         self.lap("sky light");
         // Further pictures of the same scene find the shadow maps as they were, and rays do not read them. The shadows
         // around a captured reflection probe lie beside those of the view.
-        let needs_shadows = matches!(purpose, FramePurpose::Shown | FramePurpose::Settling)
+        let needs_shadows = shows_scene && purpose != FramePurpose::Repeating
             || self.world.reflection_probes.is_capturing();
-        if needs_shadows || purpose != FramePurpose::Light {
+        if needs_shadows || shows_scene {
             self.record_culling(&content, &shared)?;
         }
         if needs_shadows {
@@ -144,8 +151,12 @@ impl Frame<'_> {
         self.lap("rays");
         self.record_reflection_probes(&content, &shared)?;
         self.lap("reflection probes");
-        if purpose != FramePurpose::Light {
+        if shows_scene {
             self.record_picture(&content, &shared)?;
+        }
+        if purpose != FramePurpose::Light {
+            self.record_ui()?;
+            self.lap("ui");
         }
 
         self.timer.finish(self.gpu, &mut self.encoder);
@@ -163,6 +174,7 @@ impl Frame<'_> {
                 built_ray_meshes,
                 ..content.count()
             },
+            shows_scene,
             waits_for_surface_code: content.waits_for_surface_code,
         })
     }

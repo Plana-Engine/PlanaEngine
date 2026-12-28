@@ -96,7 +96,8 @@ const TEXTURE_HEADER: TextureHeader = TextureHeader {
     is_cubemap: 0,
     is_normal_map: 0,
     is_srgb: 0,
-    reserved: [0; 3],
+    is_opaque: 0,
+    reserved: [0; 2],
 };
 
 fn container(kind: AssetKind, chunks: &[Chunk]) -> Vec<u8> {
