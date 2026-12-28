@@ -111,7 +111,7 @@ float HoldOnSlope(float NormalY) {
 
 float3 SnowReliefNormal(float2 WrappedXzM, float3 GeomN, float PixelM) {
     static const float3 CellsM = float3(1.0, 0.125, 0.0078125);
-    static const float3 HeightsM = float3(0.05, 0.004, 0.0004);
+    static const float3 HeightsM = float3(0.05, 0.004, 0.00015);
     // The wind smoothed some patches and left others rough.
     const float Rough = saturate(0.5 + 1.4 * GroundSwell(WrappedXzM, 2.0, 43u));
     float2 Slope = float2(0.0, 0.0);
@@ -270,8 +270,7 @@ float SnowSurfaceHeightM(GpuSceneGlobals Globals, float3 P, float Fullness, floa
     if (Fullness <= 0.0) {
         return HiddenM;
     }
-    const float2 WrappedXzM = (P + Globals.PatternOriginAndTime.xyz).xz;
-    const float HeightM = Globals.SnowDepthM + SnowMarkHeightM(Globals, P, WrappedXzM, CellM);
+    const float HeightM = Globals.SnowDepthM + SnowMarkHeightM(Globals, P, CellM);
     return lerp(HiddenM, HeightM, Fullness * smoothstep(0.001, 0.008, HeightM));
 }
 

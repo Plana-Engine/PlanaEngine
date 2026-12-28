@@ -88,17 +88,27 @@
         {
           "Type": "Size",
           "M": {
-            "Random": [0.004, 0.009]
+            "Random": [0.005, 0.012]
+          }
+        },
+        {
+          "Type": "Rotation",
+          "AngleDeg": {
+            "Random": [0, 360]
+          },
+          "SpeedDegPerSec": {
+            "Random": [-120, 120]
           }
         },
         {
           "Type": "Color",
-          "Color": [0.88, 0.91, 0.96, 0.9]
+          "Color": [0.88, 0.91, 0.96, 1]
         }
       ],
       "Render": {
         "Type": "Sprite",
-        "Lighting": "Lit"
+        "Lighting": "Lit",
+        "Texture": "engine://particles/textures/soft_circle.png"
       },
       "Spawn": {
         "BurstCount": 48

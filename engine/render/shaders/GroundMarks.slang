@@ -83,14 +83,14 @@ float2 Crumbled(float2 Xz, float2 WrappedXzM, float PixelM) {
     return Xz + Shift * (0.028 * Visible);
 }
 
-float SnowMarkHeightM(GpuSceneGlobals Globals, float3 P, float2 WrappedXzM, float CellM) {
+float SnowMarkHeightM(GpuSceneGlobals Globals, float3 P, float CellM) {
     const float Reach = MarksReach(Globals, P);
     if (Reach <= 0.0) {
         return 0.0;
     }
-    // Walls steeper than the cells can show would stand as teeth.
-    const float WidthTexels = 0.6 * CellM / GroundMarkCellM;
-    const float4 Marks = LoadMarks(Globals, Crumbled(P.xz, WrappedXzM, CellM), WidthTexels);
+    // Walls steeper than the cells can show, or crumbs smaller than them, would throw shadows with teeth.
+    const float WidthTexels = 1.5 * CellM / GroundMarkCellM;
+    const float4 Marks = LoadMarks(Globals, P.xz, WidthTexels);
     return Reach * (Marks.y - Marks.x);
 }
 

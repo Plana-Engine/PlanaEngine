@@ -88,7 +88,16 @@
         {
           "Type": "Size",
           "M": {
-            "Random": [0.003, 0.008]
+            "Random": [0.004, 0.011]
+          }
+        },
+        {
+          "Type": "Rotation",
+          "AngleDeg": {
+            "Random": [0, 360]
+          },
+          "SpeedDegPerSec": {
+            "Random": [-120, 120]
           }
         },
         {
@@ -99,6 +108,7 @@
       "Render": {
         "Type": "Sprite",
         "Lighting": "Lit",
+        "Texture": "engine://particles/textures/soft_circle.png",
         "VelocityStretchSec": 0.012
       },
       "Spawn": {
