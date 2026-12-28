@@ -17,7 +17,6 @@ The scenes are engine/content/scenes/lookdev_<preset>.scene.json, edited as JSON
 - The directional light of day points along the sun in its HDR sky.
 - A model that must not be committed: copy the scenes to engine/content/local/scenes/lookdev/, change the character's
   mesh, avatar and skeleton paths and the camera heights there, and pass --scene-dir.
-scripts/content/fetch_city_alley.py builds a level with scanned CC0 content.
 """
 
 import argparse
