@@ -471,11 +471,11 @@ jobs:
       - *checkout
       - *toolchain
 
-      - name: Install nasm and ffmpeg
+      - name: Install nasm, ffmpeg and a font with Chinese characters
         run: |
           sudo rm -f /var/lib/man-db/auto-update
           scripts/ci/apt_update.sh
-          sudo apt-get install -y --no-install-recommends nasm ffmpeg
+          sudo apt-get install -y --no-install-recommends nasm ffmpeg libfontconfig1 fonts-wqy-microhei
 
       - name: Install cargo-mutants
         run: cargo install --locked cargo-mutants@27.1.0

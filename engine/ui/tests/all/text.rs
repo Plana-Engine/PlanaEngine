@@ -380,11 +380,24 @@ fn a_glyph_holds_the_distance_to_its_edge() {
     }
 }
 
-#[test]
-fn letters_that_no_font_of_ours_has_come_from_the_fonts_of_the_computer() {
+/// Whether the font that the computer names for Chinese characters has this one: Linux names some font even if none has.
+fn computer_has_letter(letter: char) -> bool {
     let mut computer = Collection::new(CollectionOptions::default());
     let han = Script::from_bytes(*b"Hani");
-    if computer.fallback_families(han).next().is_none() {
+    let families: Vec<_> = computer.fallback_families(han).collect();
+    families.into_iter().any(|family| {
+        let family = computer.family(family).unwrap();
+        family.fonts().iter().any(|font| {
+            let file = font.load(None).unwrap();
+            let letters = font.charmap_index().charmap(file.as_ref());
+            letters.is_some_and(|letters| letters.map(letter).is_some_and(|glyph| glyph != 0))
+        })
+    })
+}
+
+#[test]
+fn letters_that_no_font_of_ours_has_come_from_the_fonts_of_the_computer() {
+    if !computer_has_letter('韓') {
         println!("SKIP: this computer has no font with Chinese characters");
         return;
     }
