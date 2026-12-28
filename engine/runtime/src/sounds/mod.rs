@@ -21,7 +21,7 @@ use plana_core::math::{Vec3, WorldPosition};
 use plana_platform::file_system::FileSystem;
 use plana_world::audio_clock::AudioClock;
 use plana_world::components::{GlobalTransform, RUNTIME_WRITE, RuntimeKey};
-use plana_world::player_settings::SoundSettings;
+use plana_world::player_settings::{HeadphoneSound, SoundSettings};
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{SystemStage, WhilePaused};
 use plana_world::time::FixedTime;
@@ -173,7 +173,11 @@ fn apply_settings(settings: &SoundSettings, engine: &mut AudioEngine) {
     ] {
         engine.set_category_gain(category, volume_to_gain(volume));
     }
-    engine.set_headphones(settings.headphones);
+    engine.set_headphones(match settings.headphones {
+        HeadphoneSound::Automatic => engine.plays_on_headphones(),
+        HeadphoneSound::On => true,
+        HeadphoneSound::Off => false,
+    });
 }
 
 /// Mixes the sound of this tick.
