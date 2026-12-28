@@ -370,6 +370,26 @@ impl Gpu {
         size: (u32, u32),
         format: wgpu::TextureFormat,
     ) -> TargetTexture {
+        self.target_for(label, size, format, wgpu::TextureUsages::empty())
+    }
+
+    /// One that compute shaders write too.
+    pub fn written_target(
+        &self,
+        label: &str,
+        size: (u32, u32),
+        format: wgpu::TextureFormat,
+    ) -> TargetTexture {
+        self.target_for(label, size, format, wgpu::TextureUsages::STORAGE_BINDING)
+    }
+
+    fn target_for(
+        &self,
+        label: &str,
+        size: (u32, u32),
+        format: wgpu::TextureFormat,
+        more: wgpu::TextureUsages,
+    ) -> TargetTexture {
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
             size: wgpu::Extent3d {
@@ -384,7 +404,8 @@ impl Gpu {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC
-                | wgpu::TextureUsages::COPY_DST,
+                | wgpu::TextureUsages::COPY_DST
+                | more,
             view_formats: &[],
             texture_binding_view_dimension: None,
         });

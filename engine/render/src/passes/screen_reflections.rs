@@ -4,25 +4,69 @@
 
 use plana_core::error::Result;
 use plana_rhi::wgpu;
-use plana_rhi::{Gpu, RayTracing, RenderPipeline, RenderRecipe, TargetTexture};
+use plana_rhi::{
+    BindResource, ComputePipeline, Gpu, RayTracing, RenderPipeline, RenderRecipe, ShaderEntry,
+    TargetTexture,
+};
 
-use super::{SharedGroups, draw_fullscreen_with};
+use super::{SharedGroups, dispatch_with, draw_fullscreen_with};
 use crate::globals::FrameView;
 use crate::gpu_types::ScreenReflectionPushConstants;
 use crate::scene::RenderScene;
 use crate::settings::{AntiAliasingMode, ScreenReflectionQuality};
 
 const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-const DISTANCE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
+const DISTANCE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 
-struct Pipelines {
+struct AlongDepth {
     trace: RenderPipeline,
     resolve: RenderPipeline,
 }
 
+/// Lists the pixels that have a ray of their own, then traces the list, so that no part of the graphics card waits for
+/// pixels without one.
+struct ThroughScene {
+    list: ComputePipeline,
+    trace: ComputePipeline,
+    resolve: RenderPipeline,
+}
+
 pub struct ScreenReflections {
-    along_depth: Pipelines,
-    through_scene: Option<Pipelines>,
+    along_depth: AlongDepth,
+    through_scene: Option<ThroughScene>,
+}
+
+struct RayList {
+    /// Two halves of a number for each pixel.
+    pixels: wgpu::Buffer,
+    /// The dispatch that traces the list, then the length of the list.
+    size: wgpu::Buffer,
+    /// The same, as a buffer cannot be read by the dispatch that it starts.
+    dispatch: wgpu::Buffer,
+}
+
+const RAY_LIST_SIZE_BYTES: u64 = 16;
+
+impl RayList {
+    fn new(gpu: &Gpu, (width, height): (u32, u32)) -> Self {
+        let buffer = |label, size, usage| {
+            gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size,
+                usage,
+                mapped_at_creation: false,
+            })
+        };
+        use wgpu::BufferUsages as Usages;
+        let pixels = u64::from(width) * u64::from(height);
+        let of_size = Usages::STORAGE | Usages::COPY_SRC | Usages::COPY_DST;
+        let of_dispatch = Usages::INDIRECT | Usages::COPY_DST;
+        Self {
+            pixels: buffer("pixels with a reflection ray", pixels * 4, Usages::STORAGE),
+            size: buffer("number of reflection rays", RAY_LIST_SIZE_BYTES, of_size),
+            dispatch: buffer("reflection dispatch", RAY_LIST_SIZE_BYTES, of_dispatch),
+        }
+    }
 }
 
 /// The images of the surfaces, which the passes read.
@@ -45,6 +89,7 @@ struct Images {
     quality: ScreenReflectionQuality,
     traced: TargetTexture,
     hit_distance: TargetTexture,
+    rays: RayList,
     /// Of this frame and the last one, in turn.
     accumulated: [Accumulated; 2],
 }
@@ -78,8 +123,9 @@ impl Images {
         let size = ((width / divisor).max(1), (height / divisor).max(1));
         Self {
             quality,
-            traced: gpu.target("traced reflections", size, COLOR_FORMAT),
-            hit_distance: gpu.target("reflection distance", size, DISTANCE_FORMAT),
+            traced: gpu.written_target("traced reflections", size, COLOR_FORMAT),
+            hit_distance: gpu.written_target("reflection distance", size, DISTANCE_FORMAT),
+            rays: RayList::new(gpu, size),
             accumulated: std::array::from_fn(|_| Accumulated {
                 color: gpu.target("reflections", size, COLOR_FORMAT),
                 recent: gpu.target("recent reflections", size, COLOR_FORMAT),
@@ -144,6 +190,43 @@ fn constants_of(
     }
 }
 
+impl ThroughScene {
+    fn record(
+        &self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        shared: &SharedGroups,
+        reads: [(&str, BindResource<'_>); 3],
+        constants: &ScreenReflectionPushConstants,
+        images: &Images,
+    ) -> Result<()> {
+        let RayList {
+            pixels,
+            size,
+            dispatch,
+        } = &images.rays;
+        encoder.clear_buffer(size, 0, None);
+        let written = [
+            ("TracedColor", (&images.traced.view).into()),
+            ("TracedDistance", (&images.hit_distance.view).into()),
+            ("RayPixels", pixels.into()),
+            ("RayListSize", size.into()),
+        ];
+        let group = self.list.bind(gpu, 3, &[&reads[..], &written].concat())?;
+        let image = images.traced.texture.size();
+        let groups = (image.width.div_ceil(8), image.height.div_ceil(8), 1);
+        dispatch_with(encoder, &self.list, shared, &group, constants, groups);
+        encoder.copy_buffer_to_buffer(size, 0, dispatch, 0, None);
+
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+        shared.set_for_computing(&mut pass, &self.trace);
+        pass.set_bind_group(3, &group, &[]);
+        pass.set_immediates(0, bytemuck::bytes_of(constants));
+        pass.dispatch_workgroups_indirect(dispatch, 0);
+        Ok(())
+    }
+}
+
 impl ScreenReflections {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         let pipeline = |module, entry, formats: [wgpu::TextureFormat; 2]| {
@@ -153,15 +236,18 @@ impl ScreenReflections {
             })
         };
         let trace = |module, entry| pipeline(module, entry, [COLOR_FORMAT, DISTANCE_FORMAT]);
+        let compute =
+            |entry| gpu.compute_pipeline(&ShaderEntry::new("ScreenReflectionRays", entry));
         let resolve = |entry| pipeline("ScreenReflections", entry, [COLOR_FORMAT; 2]);
         Ok(Self {
-            along_depth: Pipelines {
+            along_depth: AlongDepth {
                 trace: trace("ScreenReflections", "TraceMain")?,
                 resolve: resolve("ResolveMain")?,
             },
             through_scene: match gpu.ray_tracing {
-                RayTracing::Supported => Some(Pipelines {
-                    trace: trace("ScreenReflectionRays", "TraceWithRaysMain")?,
+                RayTracing::Supported => Some(ThroughScene {
+                    list: compute("ListRaysMain")?,
+                    trace: compute("TraceRaysMain")?,
                     resolve: resolve("ResolveRaysMain")?,
                 }),
                 RayTracing::Unsupported => None,
@@ -207,13 +293,20 @@ impl ScreenReflections {
             .as_ref()
             .filter(|_| shared.rays.is_some());
         let constants = constants_of(scene, view, &images.traced, through_scene.is_some());
-        let Pipelines { trace, resolve } = through_scene.unwrap_or(&self.along_depth);
         let depth = ("Depth", inputs.depth.into());
         let normal_roughness = ("NormalRoughness", inputs.normal_roughness.into());
         let history = ("History", inputs.last_picture.into());
-        let group = trace.bind(gpu, 3, &[depth, normal_roughness, history])?;
-        let into = [&images.traced.view, &images.hit_distance.view];
-        draw_fullscreen_with(encoder, into, trace, shared, &group, &constants);
+        let resolve = if let Some(passes) = through_scene {
+            let reads = [depth, normal_roughness, history];
+            passes.record(gpu, encoder, shared, reads, &constants, images)?;
+            &passes.resolve
+        } else {
+            let AlongDepth { trace, resolve } = &self.along_depth;
+            let group = trace.bind(gpu, 3, &[depth, normal_roughness, history])?;
+            let into = [&images.traced.view, &images.hit_distance.view];
+            draw_fullscreen_with(encoder, into, trace, shared, &group, &constants);
+            resolve
+        };
 
         let last = targets.newest.map(|index| &images.accumulated[index]);
         let current = targets.newest.map_or(0, |index| 1 - index);

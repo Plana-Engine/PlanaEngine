@@ -11,6 +11,13 @@ struct ScreenReflectionsBindings {
     Texture2D Recent;
     Texture2D HitDistance;
     Texture2D Depth;
+#ifdef REFLECTIONS_LIST_RAYS
+    [format("rgba16f")] WTexture2D<float4> TracedColor;
+    [format("r32f")] WTexture2D<float> TracedDistance;
+    RWStructuredBuffer<uint> RayPixels;
+    // The groups of the dispatch that traces the rays, then the number of rays.
+    RWStructuredBuffer<uint> RayListSize;
+#endif
 };
 [[vk::binding(0, 3)]] ParameterBlock<ScreenReflectionsBindings> Pass;
 

@@ -1,3 +1,4 @@
+#define REFLECTIONS_LIST_RAYS
 #include "ScreenReflections.slang"
 
 static const uint SceneRayMask = RayMaskStatic | RayMaskMoving | RayMaskLightSource;
@@ -73,14 +74,49 @@ ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Ref
     return Out;
 }
 
-[shader("fragment")]
-ReflectionOutput TraceWithRaysMain(FullscreenOutput Input) {
-    GpuSceneGlobals Globals = Scene.Globals[0];
-    const ReflectionRay Ray = MakeReflectionRay(Globals, uint2(Input.Position.xy), true);
-    if (!Ray.Valid) {
-        return NoReflection();
+void StoreTrace(uint2 Pixel, ReflectionOutput Traced) {
+    Pass.TracedColor.Store(Pixel, Traced.Color);
+    Pass.TracedDistance.Store(Pixel, Traced.HitDistance);
+}
+
+static const uint RaysPerGroup = 64u;
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void ListRaysMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
+    const uint2 Pixel = DispatchThreadId.xy;
+    const bool IsInside = all((float2(Pixel) + 0.5) * Push.OutputInverseResolution < 1.0);
+    const bool HasRay = IsInside && MakeReflectionRay(Scene.Globals[0], Pixel, true).Valid;
+    if (IsInside && !HasRay) {
+        StoreTrace(Pixel, NoReflection());
     }
-    ReflectionOutput Out = TraceSceneReflection(Globals, Ray);
-    Out.Color.a = 1.0;
-    return Out;
+    const uint RayCount = WaveActiveCountBits(HasRay);
+    if (RayCount == 0u) {
+        return;
+    }
+    uint FirstRay = 0u;
+    if (WaveIsFirstLane()) {
+        InterlockedAdd(Pass.RayListSize[3], RayCount, FirstRay);
+        InterlockedMax(Pass.RayListSize[0], (FirstRay + RayCount + RaysPerGroup - 1u) / RaysPerGroup);
+        InterlockedMax(Pass.RayListSize[1], 1u);
+        InterlockedMax(Pass.RayListSize[2], 1u);
+    }
+    const uint Place = WaveReadLaneFirst(FirstRay) + WavePrefixCountBits(HasRay);
+    if (HasRay) {
+        Pass.RayPixels[Place] = Pixel.x | (Pixel.y << 16u);
+    }
+}
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void TraceRaysMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
+    if (DispatchThreadId.x >= Pass.RayListSize[3]) {
+        return;
+    }
+    const uint Packed = Pass.RayPixels[DispatchThreadId.x];
+    const uint2 Pixel = uint2(Packed & 0xFFFFu, Packed >> 16u);
+    GpuSceneGlobals Globals = Scene.Globals[0];
+    ReflectionOutput Traced = TraceSceneReflection(Globals, MakeReflectionRay(Globals, Pixel, false));
+    Traced.Color.a = 1.0;
+    StoreTrace(Pixel, Traced);
 }
