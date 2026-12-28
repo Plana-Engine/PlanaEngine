@@ -5,7 +5,7 @@ use plana_core::asset_path::{PrefabPath, SoundCuePath};
 use plana_core::math::{Quat, Vec3};
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
-use plana_gameplay::interaction::{Interactable, InteractionMessage};
+use plana_gameplay::interaction::{InteractionMessage, Offers};
 use plana_gameplay::kinematic_mover::{KinematicMoverRuntime, MoverMoveRequest, MoverStand};
 use plana_world::components::SoundPlayRequest;
 use plana_world::entity::EntityRef;
@@ -16,7 +16,7 @@ use plana_world::world::params::{Messages, Sender};
 use plana_world::world::{Commands, Entities};
 use plana_world::{Component, Reflect};
 
-use crate::interaction_showcase::doors::{CLOSE, OPEN, offer_open_or_close, use_doors};
+use crate::interaction_showcase::doors::{CLOSE, OPEN, use_doors};
 use crate::play::PlayState;
 
 /// Showcase: a drawer or shutter (a KinematicMover): open and close affordances slide it along its local -Z; its
@@ -80,14 +80,19 @@ impl SlidingPart {
     }
 }
 
+fn offer_sliding_actions(mut offers: Offers<SlidingPart>) {
+    for mut offer in offers.iter_mut() {
+        let hidden = if offer.thing.open { OPEN } else { CLOSE };
+        if offer.action() == hidden {
+            offer.hide();
+        }
+    }
+}
+
 fn slide_parts(
     entities: &Entities,
     interactions: Messages<InteractionMessage>,
-    mut parts: Query<(
-        &mut SlidingPart,
-        &KinematicMoverRuntime,
-        Option<&mut Interactable>,
-    )>,
+    mut parts: Query<(&mut SlidingPart, &KinematicMoverRuntime)>,
     mut moves: Sender<MoverMoveRequest>,
     mut sounds: Sender<SoundPlayRequest>,
     commands: Commands,
@@ -95,8 +100,7 @@ fn slide_parts(
     for interaction in interactions.iter() {
         let target = interaction.target;
         let part = entities.resolve(&target);
-        let Some((part, mover, interactable)) = part.and_then(|entity| parts.get_mut(entity))
-        else {
+        let Some((part, mover)) = part.and_then(|entity| parts.get_mut(entity)) else {
             continue;
         };
         let Some(MoverStand { rest, .. }) = mover.stand else {
@@ -105,9 +109,6 @@ fn slide_parts(
         let Some(change) = part.apply(interaction.action) else {
             continue;
         };
-        if let Some(interactable) = interactable {
-            offer_open_or_close(interactable, part.open);
-        }
         moves.send(part.make_move(target, rest.rotation));
         if let Some(cue) = &part.slide_sound {
             sounds.send(SoundPlayRequest {
@@ -131,6 +132,7 @@ pub fn register_types(types: &mut GameTypes) {
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
+    systems.add_interaction_rule(offer_sliding_actions);
     systems
         .add(SystemStage::Gameplay, slide_parts)
         .after(use_doors)
