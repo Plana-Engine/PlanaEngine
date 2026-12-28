@@ -118,7 +118,8 @@ fn a_full_history_says_how_much_it_left_out() {
     logging::start();
     let history = History::new(3);
     (0..5).for_each(|number| log::warn!(target: "plana_full_test", "{number}"));
-    let part = history.read(0, Level::Warn, 1);
+    // At every level: a message of another test may be one of the three.
+    let part = history.read(0, Level::Trace, 1);
     assert_eq!((part.entries.len(), part.over_limit), (1, 2));
     assert!(part.evicted >= 2 && part.last_sequence >= 5);
 }
