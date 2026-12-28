@@ -3,6 +3,7 @@ name: Release
 # Builds what people without the source get and makes it this repository's latest release, where every installed launcher
 # finds it. main-health.yml starts it when CI passed on a commit of main that changes something they receive. One release
 # runs at a time, and the next one takes everything that was merged meanwhile.
+# On another branch it only tries the build: the artifact `release` holds what would be released, unsigned.
 # To take a bad release back, revert on main: launchers accept no older version. Never delete a release:
 # later ones point to the packs that did not change since.
 on:
@@ -22,7 +23,7 @@ permissions:
   contents: read
 
 concurrency: # A waiting run gives way to a newer one.
-  group: release
+  group: ${{ github.ref == 'refs/heads/main' && 'release' || github.ref }}
   cancel-in-progress: false
 
 env:
@@ -34,7 +35,6 @@ jobs:
   # Compilers, package managers and actions of others run here, so this job may change nothing and sees no key.
   build:
     name: Build
-    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: windows-latest
     timeout-minutes: 240
     permissions:
@@ -52,6 +52,7 @@ jobs:
           fetch-depth: 0 # The news names the changes since the last release.
 
       - name: Stop unless CI passed on this commit of main
+        if: github.ref == 'refs/heads/main'
         shell: bash
         run: python scripts/ci/main_health.py passed "$COMMIT"
 
@@ -172,6 +173,7 @@ jobs:
   sign:
     name: Sign
     needs: build
+    if: github.ref == 'refs/heads/main'
     environment: release
     runs-on: windows-latest
     timeout-minutes: 10
@@ -201,6 +203,7 @@ jobs:
   publish:
     name: Publish
     needs: [build, sign]
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
