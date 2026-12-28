@@ -13,6 +13,7 @@ use plana_gameplay::save_game::{
     save_game_from_json, save_game_from_json_with, save_game_to_json, save_slot_path,
     slot_of_save_file,
 };
+use plana_physics::character::CharacterMovement;
 use plana_world::components::{ChildOf, Transform};
 use plana_world::world::World;
 use plana_world::{Component, NamedEnum, Reflect, Resource};
@@ -242,7 +243,8 @@ fn a_save_of_the_first_version_keeps_its_movers() {
 
 #[test]
 fn a_save_of_the_second_version_keeps_its_characters() {
-    let world = game_world();
+    let mut world = game_world();
+    world.register::<CharacterMovement>();
     let hero = json_object! {
         "Uuid": "00000000-0000-4000-8000-00000000000c",
         "Components": json_object! {
