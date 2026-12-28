@@ -31,6 +31,19 @@ struct Expected {
 fn check(world: &mut World, expected: &BTreeMap<EntityId, Expected>, gone: &[EntityId]) {
     let all = || expected.iter().map(|(&entity, has)| (entity, *has));
 
+    let found: Vec<_> = world.query::<EntityId>().iter().collect();
+    assert_eq!(found, all().map(|(entity, _)| entity).collect::<Vec<_>>());
+
+    if let Some(pool) = world.pool_by_name("Common") {
+        let with_common = all().filter(|(_, has)| has.common.is_some());
+        let wanted: Vec<_> = with_common.map(|(entity, _)| entity).collect();
+        let members = pool.members();
+        assert_eq!(members.iter().collect::<Vec<_>>(), wanted);
+        assert_eq!((members.len(), pool.len()), (wanted.len(), wanted.len()));
+        assert_eq!(members.is_empty(), wanted.is_empty());
+        assert_eq!(pool.is_empty(), wanted.is_empty());
+    }
+
     let found: Vec<_> = world
         .query::<(EntityId, &Common, Option<&Half>)>()
         .iter()
@@ -117,8 +130,13 @@ fn a_query_matches_a_sorted_map_after_any_changes() {
                 world.despawn(entity);
                 expected.remove(&entity);
                 gone.push(entity);
-                alive[place] = world.spawn("");
-                expected.insert(alive[place], Expected::default());
+                // Some places stay empty for a while.
+                if random.next_u64().is_multiple_of(4) {
+                    alive.swap_remove(place);
+                } else {
+                    alive[place] = world.spawn("");
+                    expected.insert(alive[place], Expected::default());
+                }
             }
         }
         if step == 30_000 {
@@ -134,4 +152,62 @@ fn a_query_matches_a_sorted_map_after_any_changes() {
     check(&mut world, &expected, &[]);
     world.clear();
     check(&mut world, &BTreeMap::new(), &[]);
+}
+
+#[test]
+fn a_component_that_may_be_missing_leaves_no_entity_out() {
+    let mut world = World::new(1);
+    let entity = world.spawn("");
+    world.insert(entity, Common { value: 1 });
+    let half = |world: &World| {
+        let query = world.query::<(&Common, Option<&Half>)>();
+        let (_, half) = query.get(entity).expect("it has what must be there");
+        half.map(|half| half.value)
+    };
+    assert_eq!(half(&world), None);
+    world.insert(entity, Half { value: 2 });
+    assert_eq!(half(&world), Some(2));
+}
+
+#[test]
+fn the_revision_goes_on_when_the_world_is_cleared() {
+    let mut world = World::new(1);
+    let entity = world.spawn("");
+    world.insert(entity, Common { value: 1 });
+    let revision = |world: &World| world.query::<&Common>().revision();
+    let filled = revision(&world);
+    world.clear();
+    assert!(revision(&world) > filled);
+}
+
+#[test]
+fn a_component_can_be_given_to_one_entity_after_the_other() {
+    let mut world = World::new(1);
+    for value in 0..5000 {
+        let entity = world.spawn("");
+        world.insert(entity, Common { value });
+    }
+    let query = world.query::<&Common>();
+    assert!(query.iter().map(|common| common.value).eq(0..5000));
+}
+
+#[test]
+fn taking_the_last_component_of_a_block_leaves_the_other_blocks_alone() {
+    let mut world = World::new(1);
+    let entities: Vec<_> = (0..200).map(|_| world.spawn("")).collect();
+    // Each in another block of 64 entities.
+    let [first, middle, last] = [entities[0], entities[100], entities[199]];
+    for entity in [first, middle, last] {
+        world.insert(entity, Rare { value: 1 });
+    }
+    world.remove::<Rare>(middle);
+    let found: Vec<_> = world
+        .query::<(EntityId, &Rare)>()
+        .iter()
+        .map(|(entity, _)| entity)
+        .collect();
+    assert_eq!(found, [first, last]);
+    let mut query = world.split::<Query<(EntityId, &mut Rare)>>();
+    let found: Vec<_> = query.iter_mut().map(|(entity, _)| entity).collect();
+    assert_eq!(found, [first, last]);
 }
