@@ -2,7 +2,8 @@ use std::f32::consts::FRAC_PI_2;
 
 use plana_anim::components::{
     AnimationClipPlayer, AnimationGraphPlayer, AnimationMontageRequest, AnimationNotifyMessage,
-    Animator, FootPlacementRuntime, MontageSlot, Posture, SkinnedMesh,
+    AnimationRagdollPoseRequest, Animator, FootPlacementRuntime, MontageSlot, Posture,
+    RagdollLimbPose, SkinnedMesh,
 };
 use plana_anim::engine::AnimationEngine;
 use plana_anim::runtime::AnimatorRuntime;
@@ -664,4 +665,45 @@ fn a_graph_player_without_a_graph_is_told_of_once() {
         warnings,
         ["Animation graph: a component names no file, so it does nothing"]
     );
+}
+
+#[test]
+fn a_ragdoll_keeps_the_scale_of_its_armature() {
+    let mut stage = Stage::without_content();
+    let mut centimeters = skeleton(&[
+        ("Armature", None, Vec3::ZERO),
+        ("Hips", Some(0), Vec3::new(0.0, 94.0, 0.0)),
+        ("LeftThigh", Some(1), Vec3::new(-10.0, 0.0, 0.0)),
+    ]);
+    centimeters.joints[0].bind_scale = Vec3::splat(0.01);
+    let faller = stage.spawn_made(&MadeCharacter {
+        name: "centimeter_faller",
+        skeleton: centimeters,
+        avatar: None,
+    });
+    stage.steer(faller, |input| input.posture = Posture::Grounded);
+    stage.ticks(3);
+    let size_of = |stage: &Stage, joint: usize| {
+        stage.model_matrices(faller)[joint]
+            .x_axis
+            .truncate()
+            .length()
+    };
+    assert_near(size_of(&stage, 1), 0.01, 1e-4);
+
+    for _ in 0..3 {
+        let target = stage.world.entities().make_ref(faller);
+        stage.world.send_request(AnimationRagdollPoseRequest {
+            target,
+            limbs: vec![RagdollLimbPose {
+                joint: 1,
+                position: WorldPosition::new(0.0, 0.94, 0.0),
+                rotation: Quat::IDENTITY,
+            }],
+        });
+        stage.steer(faller, |input| input.posture = Posture::Ragdoll);
+        stage.ticks(1);
+    }
+    assert_near(size_of(&stage, 1), 0.01, 1e-4);
+    assert_near(size_of(&stage, 2), 0.01, 1e-4);
 }

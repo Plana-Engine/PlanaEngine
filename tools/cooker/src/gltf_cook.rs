@@ -1,6 +1,6 @@
 //! Cooks one model file: its materials and textures, meshes, skeleton, avatar and animations, and its manifest entry.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::body_shapes::{BodyPoint, measure_body_shapes};
@@ -10,7 +10,7 @@ use crate::files::{
     write_cooked_file,
 };
 use crate::format::{AssetKind, Cooked};
-use crate::gltf::{Gltf, Node, uri_file};
+use crate::gltf::{Gltf, uri_file};
 use crate::gltf_materials::{CookedGltfMaterial, TextureRequests};
 use crate::humanoid::Avatar;
 use crate::mmd_rig::build_mmd_rig;
@@ -97,6 +97,8 @@ pub struct SkinBinding {
     /// Per skeleton joint: from the skin's own vertex space to the model space that the skeleton's inverse bind
     /// matrices start from. Empty when the vertices are already there.
     pub joint_to_model: Vec<Mat4>,
+    /// Of a mesh that hangs on a joint: all its vertices follow the first entry, whatever the file says of them.
+    pub is_rigid: bool,
 }
 
 /// One cook. The stages run in the order of `run` and share the state; the first failure stops it.
@@ -171,20 +173,6 @@ pub fn decompose_trs(matrix: &Mat4) -> (Vec3, Quat, Vec3) {
         rotation.x_axis = columns[0] / scale.x;
     }
     (translation, Quat::from_mat3(&rotation), scale)
-}
-
-fn node_local_matrix(node: &Node) -> Mat4 {
-    let raw = Quat::from_array(node.transform.rotation_xyzw);
-    let rotation = if raw.dot(raw) > 1e-8 {
-        raw.normalize()
-    } else {
-        Quat::IDENTITY
-    };
-    Mat4::from_scale_rotation_translation(
-        node.transform.scale.into(),
-        rotation,
-        node.transform.translation.into(),
-    )
 }
 
 fn is_invertible(matrix: &Mat4) -> bool {
@@ -300,7 +288,7 @@ impl GltfCookJob<'_> {
             } else {
                 node.name.clone()
             });
-            self.node_local.push(node_local_matrix(node));
+            self.node_local.push(node.to_parent);
             if let Some(mesh) = node.mesh.filter(|&mesh| mesh < gltf.meshes.len()) {
                 self.node_to_mesh[index] = Some(mesh);
                 if let Some(skin) = node.skin.filter(|&skin| skin < gltf.skins.len()) {
@@ -336,6 +324,7 @@ impl GltfCookJob<'_> {
                     .map(|node| self.node_to_joint[node] as u16)
                     .collect(),
                 joint_to_model: Vec::new(),
+                is_rigid: false,
             });
         }
         self.place_skins_in_model_space();
@@ -346,7 +335,38 @@ impl GltfCookJob<'_> {
                 .entry(node)
                 .or_insert_with(|| global[node].inverse() * turn);
         }
+        self.bind_hanging_meshes();
         Ok(())
+    }
+
+    /// A mesh without a skin on a joint, or somewhere below one, follows it: a hat, an eye, a part of a robot.
+    fn bind_hanging_meshes(&mut self) {
+        for node in 0..self.gltf.nodes.len() {
+            let Some(mesh) =
+                self.node_to_mesh[node].filter(|&mesh| self.mesh_to_skin[mesh].is_none())
+            else {
+                continue;
+            };
+            let mut above = Some(node);
+            while let Some(candidate) = above
+                && !self.node_to_joint.contains_key(&candidate)
+            {
+                above = self.tree.parents[candidate];
+            }
+            let Some(joint_node) = above else { continue };
+            let joint = self.node_to_joint[&joint_node] as usize;
+            let to_joint = self.node_global[joint_node].inverse() * self.node_global[node];
+            // Undoes the turn that the vertices are read with.
+            let to_joint = to_joint * self.axis_turn.inverse();
+            let mut joint_to_model = vec![Mat4::IDENTITY; self.joint_nodes.len()];
+            joint_to_model[joint] = self.node_inverse_bind[&joint_node].inverse() * to_joint;
+            self.mesh_to_skin[mesh] = Some(self.skin_bindings.len());
+            self.skin_bindings.push(SkinBinding {
+                skeleton_joints: vec![joint as u16],
+                joint_to_model,
+                is_rigid: true,
+            });
+        }
     }
 
     /// One matrix per joint of the skin; identity when the file leaves them out, as glTF 2.0 section 3.7.3.1 says.
@@ -542,19 +562,23 @@ impl GltfCookJob<'_> {
     }
 
     fn append_model_node(&mut self, index: usize) {
-        let node = &self.gltf.nodes[index];
-        let mesh = node
-            .mesh
-            .and_then(|mesh| self.meshes.get(mesh)?.logical_path.clone());
-        let Some(mesh) = mesh else { return };
+        let Some(mesh_index) = self.node_to_mesh[index] else {
+            return;
+        };
+        let Some(mesh) = self.meshes[mesh_index].logical_path.clone() else {
+            return;
+        };
+        let hangs_on_a_joint = self.mesh_to_skin[mesh_index]
+            .is_some_and(|binding| self.skin_bindings[binding].is_rigid);
+        let follows_joints = self.gltf.nodes[index].skin.is_some() || hangs_on_a_joint;
         let mut model_node = ModelNode {
             name: self.node_names[index].clone(),
             mesh,
             skeleton: None,
             local_to_model: Mat4::IDENTITY,
         };
-        if node.skin.is_some() && self.summary.model.skeleton.is_some() {
-            // Per glTF 2.0 §3.7.3.3, skinned mesh nodes ignore their own node transform.
+        if follows_joints && self.summary.model.skeleton.is_some() {
+            // Its vertices are in model space; glTF 2.0 §3.7.3.3 ignores the node transform of a skinned mesh.
             model_node.skeleton.clone_from(&self.summary.model.skeleton);
         } else {
             let global = self.node_global[index];
@@ -658,6 +682,49 @@ fn list_buffers_and_images(json: &Json, directory: &Path) -> Vec<String> {
         .collect()
 }
 
+/// A cooked mesh follows one joint, so each node that hangs on a joint gets a mesh that no other node uses.
+fn separate_hanging_meshes(gltf: &mut Gltf, vrm: &mut VrmMetadata) {
+    let mut joints: BTreeSet<usize> = vrm.bone_nodes.iter().copied().flatten().collect();
+    joints.extend(gltf.skins.iter().flat_map(|skin| skin.joints.iter()));
+    let mut hanging = BTreeSet::new();
+    let mut remaining: Vec<usize> = joints.into_iter().collect();
+    while let Some(node) = remaining.pop() {
+        if let Some(found) = gltf.nodes.get(node)
+            && hanging.insert(node)
+        {
+            remaining.extend(&found.children);
+        }
+    }
+    let mut users = vec![0; gltf.meshes.len()];
+    for mesh in gltf.nodes.iter().filter_map(|node| node.mesh) {
+        if let Some(count) = users.get_mut(mesh) {
+            *count += 1;
+        }
+    }
+    for index in hanging {
+        let node = &mut gltf.nodes[index];
+        let Some(mesh) = node.mesh.filter(|_| node.skin.is_none()) else {
+            continue;
+        };
+        if users.get(mesh).is_none_or(|&count| count < 2) {
+            continue;
+        }
+        users[mesh] -= 1;
+        users.push(1);
+        node.mesh = Some(gltf.meshes.len());
+        let mut own = gltf.meshes[mesh].clone();
+        if !node.name.is_empty() {
+            own.name.clone_from(&node.name);
+        }
+        gltf.meshes.push(own);
+        if let Some(names) = vrm.mesh_morph_names.get(mesh).cloned() {
+            let weights = vrm.mesh_default_morph_weights[mesh].clone();
+            vrm.mesh_morph_names.push(names);
+            vrm.mesh_default_morph_weights.push(weights);
+        }
+    }
+}
+
 pub fn cook_gltf_file(
     input: &Path,
     output: &Path,
@@ -680,13 +747,14 @@ pub fn cook_gltf_file(
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty());
     let directory = parent.map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-    let gltf = Gltf::parse(&bytes, &directory)?;
+    let mut gltf = Gltf::parse(&bytes, &directory)?;
     let json = extract_raw_gltf_json(&bytes).context("glTF JSON")?;
-    let vrm = extract_vrm_metadata(&json).unwrap_or_else(|error| {
+    let mut vrm = extract_vrm_metadata(&json).unwrap_or_else(|error| {
         // A model whose VRM or morph metadata has a wrong type still cooks, without that metadata.
         log::warn!("VRM and morph metadata skipped: {error}");
         VrmMetadata::default()
     });
+    separate_hanging_meshes(&mut gltf, &mut vrm);
     let mut companion_files = list_buffers_and_images(&json, &directory);
     companion_files.extend(images_of_fbx.iter().map(|image| path_text(image)));
     let mut job = GltfCookJob {

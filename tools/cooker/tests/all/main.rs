@@ -16,6 +16,7 @@ mod game_packages;
 mod gltf;
 mod humanoid;
 mod ies;
+mod imported_models;
 mod imports;
 mod material_files;
 mod mesh_emission;

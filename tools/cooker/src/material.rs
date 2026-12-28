@@ -143,10 +143,10 @@ fn apply_material_json(document: &Json, error_path: &str, material: &mut Materia
 
 /// `content_root` is the engine's own, or that of a game in the engine's `samples/` or outside the engine.
 fn find_engine_file(content_root: &Path, relative: &str) -> PathBuf {
-    let games = content_root.parent().and_then(Path::parent);
-    let games = games.filter(|games| games.file_name().is_some_and(|name| name == "samples"));
-    if let Some(engine) = games.and_then(Path::parent) {
-        return engine.join("engine/content").join(relative);
+    let checkout = content_root.ancestors().nth(3);
+    let of_checkout = checkout.map(|checkout| checkout.join("engine/content"));
+    if let Some(engine) = of_checkout.filter(|engine| engine.is_dir()) {
+        return engine.join(relative);
     }
     let is_game = content_root.with_file_name("plana_project.json").is_file();
     let of_this_engine = is_game.then(|| {
