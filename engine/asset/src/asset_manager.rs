@@ -22,7 +22,7 @@ use crate::terrain::Terrain;
 use crate::texture::Texture;
 
 /// A frame that waits for work in the common pool would wait for a load there too.
-static LOADERS: LazyLock<ThreadPool> = LazyLock::new(|| {
+pub(crate) static LOADERS: LazyLock<ThreadPool> = LazyLock::new(|| {
     let builder = ThreadPoolBuilder::new().thread_name(|index| format!("asset load {index}"));
     builder.build().expect("the threads that load assets start")
 });
