@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::f32::consts::PI;
 
-use plana_asset::mmd_rig::{Append, IkChain, IkLink, MmdRig};
+use plana_asset::mmd_rig::{AngleLimits, Append, IkChain, IkLink, MmdRig};
 use plana_cooker::mmd_rig::build_mmd_rig;
 use plana_core::error::{ErrorCode, Result};
 use plana_core::json::Json;
@@ -21,7 +21,10 @@ fn a_rig_is_the_same_after_its_json_text_and_bad_joints_are_refused() {
             links: vec![
                 IkLink {
                     joint: 2,
-                    limits: Some((Vec3::new(0.0087, 0.0, 0.0), Vec3::new(PI, 0.0, 0.0))),
+                    limits: Some(AngleLimits::between(
+                        Vec3::new(0.0087, 0.0, 0.0),
+                        Vec3::new(PI, 0.0, 0.0),
+                    )),
                 },
                 IkLink {
                     joint: 1,

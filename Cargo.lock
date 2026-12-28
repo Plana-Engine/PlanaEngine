@@ -3447,6 +3447,7 @@ dependencies = [
  "plana_runtime",
  "plana_ui",
  "plana_world",
+ "rayon",
  "showcase",
  "tempfile",
  "template_3d",

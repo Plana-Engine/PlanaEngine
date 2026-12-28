@@ -8,8 +8,8 @@ meshes: the mannequin you see is `ual_mannequin`, which plays these clips throug
                      spine_01..03, neck_01, head, clavicle_l/r, upperarm_l/r, lowerarm_l/r, hand_l/r,
                      thigh_l/r, calf_l/r, foot_l/r, ball_l/r, thumb_01_l..pinky_03_r)
   - Animations:      every clip in mpfb2_human_clips/*.json.gz (motion capture and authored clips, see
-                     scripts/content/retarget_humanoid_clips.py) plus 5 procedural clips (WaveUpperBody,
-                     HitAdditive, RollRootMotion, GetUpFront, GetUpBack)
+                     scripts/content/retarget_humanoid_clips.py) plus 3 procedural clips (WaveUpperBody,
+                     HitAdditive, RollRootMotion)
 """
 
 import dataclasses
@@ -598,36 +598,10 @@ def pose_roll_root_motion(phase: float) -> Pose:
     return [0.0, STANDING_HIPS_HEIGHT - 0.48 * tuck, z_travel], rotations
 
 
-def pose_get_up_front(phase: float) -> Pose:
-    remaining = 1.0 - smoothstep(phase)
-    rotations = relaxed_arms(-0.9 * remaining, -0.9 * remaining, 1.1 * remaining + 0.2)
-    rotations["hips"] = quat_euler_xyz(1.45 * remaining, 0.0, 0.0)
-    rotations["spine"] = quat_euler_xyz(0.35 * math.sin(phase * math.pi), 0.0, 0.0)
-    rotations["leftUpperLeg"] = quat_euler_xyz(-0.8 * math.sin(phase * math.pi), 0.0, 0.0)
-    rotations["rightUpperLeg"] = quat_euler_xyz(-0.5 * math.sin(phase * math.pi), 0.0, 0.0)
-    rotations["leftLowerLeg"] = quat_euler_xyz(1.1 * math.sin(phase * math.pi), 0.0, 0.0)
-    rotations["rightLowerLeg"] = quat_euler_xyz(0.8 * math.sin(phase * math.pi), 0.0, 0.0)
-    return [0.0, 0.18 * remaining + STANDING_HIPS_HEIGHT * (1.0 - remaining), 0.0], rotations
-
-
-def pose_get_up_back(phase: float) -> Pose:
-    remaining = 1.0 - smoothstep(phase)
-    rotations = relaxed_arms(0.6 * remaining, 0.6 * remaining, 0.9 * remaining + 0.2)
-    rotations["hips"] = quat_euler_xyz(-1.45 * remaining, 0.0, 0.0)
-    rotations["spine"] = quat_euler_xyz(0.55 * math.sin(phase * math.pi), 0.0, 0.0)
-    rotations["leftUpperLeg"] = quat_euler_xyz(-0.9 * math.sin(phase * math.pi), 0.0, 0.0)
-    rotations["rightUpperLeg"] = quat_euler_xyz(-0.9 * math.sin(phase * math.pi), 0.0, 0.0)
-    rotations["leftLowerLeg"] = quat_euler_xyz(1.3 * math.sin(phase * math.pi), 0.0, 0.0)
-    rotations["rightLowerLeg"] = quat_euler_xyz(1.3 * math.sin(phase * math.pi), 0.0, 0.0)
-    return [0.0, 0.18 * remaining + STANDING_HIPS_HEIGHT * (1.0 - remaining), 0.0], rotations
-
-
 PROCEDURAL_CLIPS = [  # name, seconds, samples, pose at a phase from 0 to 1
     ("WaveUpperBody", 1.20, 17, pose_wave_upper),
     ("HitAdditive", 0.40, 9, pose_hit_additive),
     ("RollRootMotion", 0.80, 17, pose_roll_root_motion),
-    ("GetUpFront", 0.70, 15, pose_get_up_front),
-    ("GetUpBack", 0.70, 15, pose_get_up_back),
 ]
 
 

@@ -195,14 +195,7 @@ fn discard(cx: &mut EditorContext, change: &Change) -> Result<u32> {
             "scene_discard",
             json_object! { "Uuids": vec![Json::from(uuid.to_string())] },
         ),
-        ChangeKind::Tuning => {
-            let saved = cx.world().find_tuning(name);
-            let saved = saved.map_or_else(Json::object, |slot| slot.saved.clone());
-            (
-                "tuning_patch",
-                json_object! { "Domain": name, "Patch": saved },
-            )
-        }
+        ChangeKind::Tuning => ("tuning_reset", json_object! { "Domain": name }),
         ChangeKind::Material => match cx.runtime().saved_material_look(name).cloned() {
             Some(saved) => (
                 "material_patch",

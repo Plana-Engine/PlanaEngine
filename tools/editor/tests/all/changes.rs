@@ -1,6 +1,8 @@
 use plana_agent::unsaved::{UnsavedWork, WorkLostBy};
 use plana_core::input::KeyCode;
+use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
 use plana_editor::panels::EditorChanges;
 use plana_render_extract::RenderTuning;
@@ -128,4 +130,28 @@ fn the_line_of_a_deleted_entity_says_how_it_comes_back() {
     assert!(yard.status().contains("deleted"), "{}", yard.status());
     yard.click("changes_discard");
     yard.find(POST);
+}
+
+fn layers(yard: &Yard) -> String {
+    let values = yard
+        .world()
+        .tuning_to_json("physics_layers", FieldFilter::Saved);
+    values.to_canonical_text()
+}
+
+#[test]
+fn a_discard_takes_an_added_layer_away() {
+    let mut yard = Yard::new();
+    let patch = json_object! { "Layers": json_object! { "ghost": Json::object() } };
+    yard.run(
+        "tuning_patch",
+        json_object! { "Domain": "physics_layers", "Patch": patch },
+    );
+    yard.step(1);
+    assert!(layers(&yard).contains("ghost"));
+    assert_eq!(yard.unsaved().tunings, ["physics_layers"]);
+    yard.click("tab_changes");
+    yard.click("changes_discard");
+    assert!(!layers(&yard).contains("ghost"), "{}", yard.status());
+    assert!(yard.unsaved().is_empty());
 }

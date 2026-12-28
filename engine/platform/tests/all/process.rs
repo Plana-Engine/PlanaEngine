@@ -173,3 +173,20 @@ fn an_engine_that_failed_is_quoted_from_its_first_error_on() {
     done.error_lines.clear();
     assert_eq!(done.engine_error(), "exit code 3");
 }
+
+#[test]
+fn a_cargo_that_failed_is_quoted_from_its_first_error_on() {
+    let lines = [
+        "warning: before it",
+        "error: the cause",
+        "warning: after it",
+    ];
+    let mut done = FinishedProcess {
+        exit_code: 101,
+        output_lines: Vec::new(),
+        error_lines: lines.map(str::to_owned).to_vec(),
+    };
+    assert_eq!(done.cargo_error(), "error: the cause\nwarning: after it");
+    done.error_lines.truncate(1);
+    assert_eq!(done.cargo_error(), "warning: before it");
+}

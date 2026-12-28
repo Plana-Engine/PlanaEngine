@@ -51,14 +51,8 @@ SkyboxFragmentOutput FragmentMain(FullscreenOutput Input) {
         SkyColor = SampleSkyTable(Textures, Globals.CameraRadiusKm, RayDirection, LightDirection) *
                        Clouds.a +
                    Clouds.rgb;
-    } else if (Globals.HasSkyCube != 0u) {
-        SkyColor =
-            Lighting.SkyCube.SampleLevel(Lighting.LinearClamp, RayDirection, 0.0).rgb;
     } else {
-        SkyColor = EvaluateAnalyticalSky(RayDirection, Globals.DirectionToSunAndIntensity.xyz,
-                                         Globals.DirectionToSunAndIntensity.w > 0.0,
-                                         Globals.SkyZenithColor.rgb, Globals.SkyHorizonColor.rgb,
-                                         Globals.GroundAlbedoColor.rgb);
+        SkyColor = Lighting.SkyCube.SampleLevel(Lighting.LinearClamp, RayDirection, 0.0).rgb;
     }
 
     float4 CurrentClip = mul(Globals.UnjitteredViewProj, float4(RayDirection * 500.0, 1.0));

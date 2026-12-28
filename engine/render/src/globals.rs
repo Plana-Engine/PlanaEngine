@@ -119,7 +119,6 @@ pub fn scene_globals(
     }
     globals.cascade_end_distances = cascades.end_distances_m;
     globals.cascade_count = cascades.view_projections.len() as u32;
-    globals.has_shadow_array = 1;
     globals.sun_shadow_texel = 1.0 / shadow_resolution as f32;
     globals
 }
@@ -186,10 +185,6 @@ fn fill_environment(
     globals.sky_horizon_color = color(environment.sky_horizon_color);
     globals.sky_zenith_color = color(environment.sky_zenith_color);
     globals.ground_albedo_color = color(environment.ground_color);
-    globals.has_sky_cube = 1;
-    globals.has_irradiance_cube = 1;
-    globals.has_prefiltered_cube = 1;
-    globals.has_brdf_lut = 1;
     if let Some(radius_km) = sky_light.tables_radius_km() {
         globals.has_sky_table = 1;
         globals.clouds = clouds_of(scene, view.to_sun, sky_light.cloud_towers());

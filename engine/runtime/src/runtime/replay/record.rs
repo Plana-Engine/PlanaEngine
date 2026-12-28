@@ -22,7 +22,7 @@ use crate::input_log::{InputLog, OtherPlayersLog};
 use crate::recording::{AtTick, OutsideChange, PlayRecording, RecordedStart};
 use crate::runtime::Runtime;
 use crate::runtime::scenes::{PlayStart, empty_scene};
-use crate::runtime::tunings::all_tuning_files;
+use crate::runtime::tunings::all_tunings_in_play;
 use plana_core::hash::hash_bytes64;
 
 fn hash_text(bytes: &[u8]) -> String {
@@ -160,7 +160,7 @@ impl Runtime {
             instance_edits: edited.instance_edits,
             save: self.loaded_save.clone(),
             ui_screens: self.ui.copy_open_screens(),
-            tuning: all_tuning_files(&self.world),
+            tuning: all_tunings_in_play(&self.world),
             random_seed: self.world.entities().seed(),
             local_players: self.local_players,
             person: self.local_persons.owner(),

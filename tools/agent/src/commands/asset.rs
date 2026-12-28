@@ -28,7 +28,8 @@ pub fn commands() -> Vec<EditorCommand> {
             "Read every JSON file of engine:// and game:// (scenes, prefabs, UI screens and styles, animation graphs, \
              behaviors, particles, sequences, sound cues, tunings, string tables, playtests) as the game would, and \
              return the wrong ones: the file, the field and the names it may have, or the engine:// and game:// paths \
-             that name no file. Run it after writing such files; the running scene does not change",
+             that name no file. engine://local/ is read only without a game. Run it after writing such files; the \
+             running scene does not change",
             check,
         ),
         EditorCommand::control(
