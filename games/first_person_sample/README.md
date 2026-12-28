@@ -1,7 +1,7 @@
 # First Person Sample
 
 1인칭 시점으로 돌아다니며 공을 쏴서 쌓아 둔 상자를 물리로 무너뜨리는 샘플입니다.
-실행기에서 `[1] 씬 열기` > `first_person_sample`을 고르면 Editor로 열리고, `cargo build` 뒤에 `target\debug\plana --game first_person_sample`를 실행하면 바로 플레이합니다.
+`run_plana.bat first_person_sample`은 빌드하고 Editor로 열고, `cargo build` 뒤에 `target\debug\plana --game first_person_sample`를 실행하면 바로 플레이합니다.
 
 ## 조작법
 

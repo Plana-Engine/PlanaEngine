@@ -3,8 +3,8 @@ use std::sync::{Arc, MutexGuard};
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::{
-    AlphaMode, ExtraVertex, MaterialRecord, MeshHeader, StaticVertex, SubmeshRecord, TextureSlot,
-    vertex_flag,
+    AlphaMode, ExtraVertex, MaterialRecord, MeshHeader, OctahedralNormal, StaticVertex,
+    SubmeshRecord, TextureSlot, vertex_flag,
 };
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
@@ -648,7 +648,7 @@ fn colored_sheet(color0_rgba8: u32) -> Mesh {
         for (x, z) in [(-3.0, -3.0), (-3.0, 3.0), (3.0, 3.0), (3.0, -3.0)] {
             mesh.vertices.push(StaticVertex {
                 position: [x * side, side * 0.005, z],
-                normal: [0.0, side, 0.0],
+                normal: OctahedralNormal::new(Vec3::Y * side),
                 ..StaticVertex::default()
             });
             mesh.extra_vertices.push(ExtraVertex {

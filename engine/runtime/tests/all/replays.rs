@@ -2,8 +2,8 @@ use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
-use plana_platform::input_actions::ResolvedInputActions;
 use plana_runtime::config::InputRecording;
+use plana_world::input::actions::ResolvedInputActions;
 use plana_world::time::{FixedTime, FrameTime};
 
 use crate::arena::{ARENA, CAVE, CRATE, Play, TICK_SEC, file, uuid, write};
@@ -368,4 +368,35 @@ fn every_play_has_its_own_seed_unless_one_is_set() {
     assert_eq!(fixed.matches_recording(), Some(true));
     assert_eq!(fixed.scene_path(), Some(ARENA));
     assert!((fixed.recorded_play().length_sec - 60.0 * TICK_SEC).abs() < 1.0e-9);
+}
+
+#[test]
+fn a_watched_replay_gives_the_tuning_back_when_it_is_left() {
+    for watches_to_the_end in [true, false] {
+        let mut play = Play::new();
+        play.walk(0, 30);
+        let recording = play.build_replay().unwrap();
+        play.set_speed(33.0);
+        play.start_replay(&recording, None).unwrap();
+        play.frames(1);
+        assert_eq!(play.speed(), 3.0);
+        if watches_to_the_end {
+            play.watch();
+            assert_eq!(play.speed(), 3.0);
+        }
+        play.stop_replay();
+        assert_eq!(play.speed(), 33.0);
+    }
+}
+
+#[test]
+fn a_replay_starts_without_a_screen_that_is_gone() {
+    let mut play = Play::new();
+    play.walk(0, 30);
+    let recording = with(&play.build_replay().unwrap(), |file| {
+        file.set("StartUiScreens", vec!["game://ui/gone.ui.json"]);
+    });
+    assert!(warnings(&mut play, &recording).contains("gone.ui.json"));
+    play.watch();
+    assert_eq!(play.matches_recording(), Some(true));
 }

@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use plana_core::asset_path::PrefabPath;
+use plana_core::bits::{BitWriter, Packed};
+use plana_core::files::MemoryFiles;
 use plana_core::math::WorldPosition;
 use plana_core::random::RandomStream;
 use plana_core::uuid::Uuid;
@@ -11,7 +13,6 @@ use plana_net::loopback::{LoopbackNetwork, LoopbackOptions, LoopbackTransport};
 use plana_net::replicated_types::ReplicatedTypes;
 use plana_net::replication::WorldReplication;
 use plana_net::{ConnectionId, Connections, NetAddress};
-use plana_platform::files::MemoryFiles;
 use plana_world::components::{Replicated, Transform};
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::prefab::SpawnOptions;
@@ -656,4 +657,30 @@ fn machines_with_other_types_notice_it() {
     assert_ne!(hash(&first), hash(&second));
     second.register_component::<Life>();
     assert_eq!(hash(&first), hash(&second));
+}
+
+#[test]
+fn a_guest_that_makes_up_items_without_end_is_turned_away() {
+    let network = LoopbackNetwork::new(LoopbackOptions::default());
+    let mut host = Machine::new(&network.make_transport(), HOST_PEER);
+    host.replication.add_peer(1);
+    let made_up = |packet_number: u32| {
+        const PER_PACKET: u32 = 100;
+        let mut writer = BitWriter::default();
+        writer.write_unsigned(1); // the scene
+        writer.write_unsigned(0); // the tick
+        for item in 0..PER_PACKET {
+            writer.write_bool(true);
+            (packet_number * PER_PACKET + item).pack(&mut writer, 0.0);
+            // No removal, no announcement and no values.
+            (0..3).for_each(|_| writer.write_bool(false));
+        }
+        writer.write_bool(false);
+        ReceivedState {
+            packet_number,
+            bytes: writer.into_bytes(),
+        }
+    };
+    assert!((0..100).all(|packet| host.replication.receive(1, &made_up(packet)).is_some()));
+    assert!((100..1000).any(|packet| host.replication.receive(1, &made_up(packet)).is_none()));
 }

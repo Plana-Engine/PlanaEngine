@@ -1,0 +1,30 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "car",
+  "Entities": [
+    {
+      "Name": "Car",
+      "Components": {
+        "Transform": {},
+        "Collider": {
+          "HalfExtentsM": [1.0, 0.75, 2.3],
+          "LocalOffsetM": [0.0, 0.75, 0.0],
+          "Surface": "Metal"
+        }
+      }
+    },
+    {
+      "Name": "Model",
+      "Components": {
+        "Transform": {},
+        "ChildOf": {
+          "Parent": "Car"
+        },
+        "Mesh": {
+          "MeshAssetPath": "game://models/covered_car/covered_car.glb/mesh_0"
+        }
+      }
+    }
+  ]
+}

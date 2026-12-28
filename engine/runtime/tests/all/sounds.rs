@@ -1,7 +1,7 @@
 use std::ops::{Deref, DerefMut};
 
 use plana_anim::components::AnimationNotifyMessage;
-use plana_audio::write_wav_pcm16;
+use plana_audio::encode_wav_pcm16;
 use plana_core::asset_path::SoundCuePath;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -12,10 +12,12 @@ use plana_physics::components::Collider;
 use plana_runtime::sounds::{Audio, SoundPlayer, WeatherSounds, inspect_sounds};
 use plana_world::audio_clock::AudioClock;
 use plana_world::components::{
-    AmbientSound, Camera, FootstepSound, Projection, ReverbZone, SoundPlayRequest, Transform,
+    AmbientSound, AmbientSoundRuntime, Camera, FootstepSound, Projection, ReverbZone,
+    SoundPlayRequest, Transform,
 };
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::player_settings::SoundSettingsRequest;
+use plana_world::time::FixedTime;
 use plana_world::weather::Weather;
 
 use crate::arena::{Pause, Play, Round, write_text};
@@ -32,7 +34,7 @@ pub fn write_tone(play: &Play, path: &str, sec: f32) {
         .collect();
     let path = play.disk.folder.path().join(path);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    write_wav_pcm16(&path, &frames).unwrap();
+    std::fs::write(&path, encode_wav_pcm16(&frames).unwrap()).unwrap();
 }
 
 pub fn streams(play: &Play) -> Vec<Json> {
@@ -550,11 +552,11 @@ fn rain_is_heard_and_muffled_under_a_roof() {
         let sounds = room.world.service::<WeatherSounds>().unwrap();
         number(&sounds.inspect(), key)
     };
-    let gain_of_rain = |room: &Room| {
+    let rain = |room: &Room, key| {
         let rain = streams(room)
             .into_iter()
             .find(|stream| stream["Name"].as_str().unwrap().ends_with("rain.wav"));
-        rain.map(|rain| number(&rain, "Gain"))
+        number(&rain.unwrap(), key)
     };
     room.frames(60);
     assert!(
@@ -564,7 +566,8 @@ fn rain_is_heard_and_muffled_under_a_roof() {
     );
     assert!(heard(&room, "DownpourGain") < 0.1);
     assert_eq!(heard(&room, "Openness"), 1.0);
-    let outside = gain_of_rain(&room).unwrap();
+    let outside = rain(&room, "Gain");
+    assert_near(rain(&room, "LowPassHz"), 20_000.0);
 
     let roof = room.spawn_at(0.0, 4.0, 0.0);
     let collider = Collider {
@@ -574,7 +577,8 @@ fn rain_is_heard_and_muffled_under_a_roof() {
     room.world.insert(roof, collider);
     room.frames(60);
     assert_eq!(heard(&room, "Openness"), 0.0);
-    assert!(gain_of_rain(&room).unwrap() < 0.5 * outside);
+    assert!(rain(&room, "Gain") < 0.5 * outside);
+    assert_near(rain(&room, "LowPassHz"), 900.0);
 
     room.world.despawn(weather);
     room.frames(2);
@@ -669,4 +673,62 @@ fn the_volume_of_a_request_is_added_to_that_of_its_cue() {
     room.play_everywhere("game://sounds/loud.soundcue.json", -26.0);
     room.frames(1);
     assert_near(number(&only_stream(&room), "Gain"), 0.1);
+}
+
+#[test]
+fn an_ambient_sound_waits_as_long_whatever_else_is_heard() {
+    let waits = |others: usize| {
+        let mut room = Room::new();
+        let pipe = room.spawn_at(0.0, 0.0, 10.0);
+        let drip = AmbientSound {
+            cue: Some(SoundCuePath::from_text(BLIP)),
+            looping: false,
+            min_interval_sec: 0.2,
+            max_interval_sec: 2.0,
+        };
+        room.world.insert(pipe, drip);
+        for _ in 0..others {
+            room.play_everywhere(HUM, 0.0);
+        }
+        let mut waits = Vec::new();
+        for _ in 0..300 {
+            room.frames(1);
+            waits.push(room.world.expect::<AmbientSoundRuntime>(pipe).wait_sec);
+        }
+        waits
+    };
+    let alone = waits(0);
+    assert!(alone[299].is_some());
+    assert_eq!(waits(3), alone);
+}
+
+#[test]
+fn thunder_comes_as_late_and_as_dull_as_its_lightning_is_far() {
+    const DISTANCE_M: f32 = 1200.0;
+    let mut room = Room::new();
+    write_tone(&room, "engine/audio/weather/thunder_near.wav", 1.0);
+    let weather = room.world.spawn("Weather");
+    room.world.insert(weather, Weather::default());
+    room.frames(10);
+    let thunders = |room: &Room| {
+        let sounds = room.world.service::<WeatherSounds>().unwrap();
+        number(&sounds.inspect(), "Thunders")
+    };
+    assert_eq!(thunders(&room), 0.0);
+
+    let tick_sec = room.world.resource::<FixedTime>().unwrap().delta_sec;
+    // The next tick makes its age 0, which is when it flashes.
+    let flash = json_object! { "LightningAgeSec": -tick_sec, "LightningDistanceM": DISTANCE_M };
+    let state = json_object! { "WeatherRuntime": flash };
+    let world = &mut room.world;
+    world.restore_engine_state_json(weather, &state).unwrap();
+    let ticks_until_heard = (DISTANCE_M / 343.0 / tick_sec) as u64;
+    room.frames(ticks_until_heard - 2);
+    assert_eq!((thunders(&room), room.stream_count()), (1.0, 0));
+    room.frames(4);
+    let thunder = only_stream(&room);
+    assert!((0.4..0.6).contains(&number(&thunder, "Gain")));
+    assert_near(number(&thunder, "LowPassHz"), 20_000.0 / 1.0_f32.exp());
+    room.frames(70);
+    assert_eq!((thunders(&room), room.stream_count()), (0.0, 0));
 }

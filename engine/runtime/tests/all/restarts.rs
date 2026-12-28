@@ -6,6 +6,7 @@ use plana_world::system::SystemStage::Gameplay;
 use plana_world::{Component, Reflect};
 
 use crate::arena::{ArenaGame, CRATE, Disk, Hero, Play, write};
+use crate::players::{FORWARD, RIGHT, ask_for_players, sticks};
 
 fn position(play: &Play) -> (u32, f64, f64) {
     let heroes = play.world.query::<(&Hero, &Transform)>();
@@ -193,4 +194,22 @@ fn a_swapped_game_goes_on_in_a_world_that_no_file_holds() {
     assert_eq!(play.world.scene_name, "yard");
     assert_eq!(play.scene_path(), None);
     play.frames(1);
+}
+
+#[test]
+fn another_process_goes_on_with_every_local_player() {
+    let mut before = Play::new();
+    ask_for_players(&mut before, 2);
+    before.frames(2);
+    let restart = before.fast_restart_to_json().unwrap();
+
+    let disk = Disk::new();
+    write(disk.folder.path(), "save/restart.json", &restart);
+    let mut after = Play::on(disk, |_| {});
+    after.load_fast_restart("save://restart.json").unwrap();
+    sticks(&mut after, FORWARD, RIGHT);
+    after.frames(1);
+    assert_eq!(after.count_players(), 2);
+    assert_eq!(after.moved(), FORWARD);
+    assert_eq!(after.moved_by(1), RIGHT);
 }

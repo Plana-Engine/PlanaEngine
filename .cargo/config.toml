@@ -1,8 +1,7 @@
 [env]
 CMAKE_TOOLCHAIN_FILE = { value = "engine/platform/sdl.cmake", relative = true }
 
-# For Hot Reload the program and its game share one copy of the engine library and of `std`. A game that ships is built
-# without `prefer-dynamic` and is one file.
+# For Hot Reload the program and its game share one copy of the engine library and of `std`.
 [build]
 rustflags = ["-C", "prefer-dynamic", "-C", "rpath"]
 

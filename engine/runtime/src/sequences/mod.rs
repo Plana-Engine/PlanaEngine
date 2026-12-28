@@ -17,10 +17,10 @@ use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::angle::Degrees;
 use plana_core::asset_path::SequencePath;
 use plana_core::error::Result;
+use plana_core::json_library::JsonLibrary;
 use plana_core::math::{Quat, Vec3, quat_from_pitch_yaw_roll_deg};
 use plana_core::string_id::StringId;
 use plana_platform::file_system::FileSystem;
-use plana_platform::json_library::JsonLibrary;
 use plana_world::SystemParam;
 use plana_world::components::{
     CAMERA_MAX_FOV_Y, CAMERA_MIN_FOV_Y, Camera, CameraRuntime, DirectionalLightRuntime,
@@ -259,9 +259,9 @@ pub fn add_sequences(
     world.set_service(SequenceService::new(files, assets));
     systems
         .add_with(&RUNTIME_WRITE, SystemStage::Input, play_sequences)
-        .after("runtime.mix_sounds")
-        .after("gameplay.end_player_joins")
-        .after("runtime.record_tick_start_places")
+        .after(crate::sounds::mix_sounds)
+        .after(plana_gameplay::player_spawn::end_player_joins)
+        .after(crate::interpolation::record_tick_start_places)
         .in_pause(WhilePaused::RunsInAnyPause);
 }
 

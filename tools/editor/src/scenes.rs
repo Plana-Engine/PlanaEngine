@@ -2,10 +2,10 @@
 
 use plana_agent::unsaved::{UnsavedWork, WorkLostBy};
 use plana_core::error::Result;
+use plana_core::files::Files as _;
 use plana_core::hash::hash_bytes64;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_platform::files::Files as _;
 
 use crate::content_kind::describe_file_name;
 use crate::context::{EditorContext, EditorTask};
@@ -234,8 +234,8 @@ impl EditorContext<'_> {
             .map(str::to_owned)
             .collect();
         for path in effects {
-            match self.runtime_mut().save_effect(&path, &path) {
-                Ok(()) => saved_effects.push_str(&format!(" + '{path}'")),
+            match self.invoke("particle_save", &json_object! { "Path": path.as_str() }) {
+                Ok(_) => saved_effects.push_str(&format!(" + '{path}'")),
                 Err(error) => warnings.push(format!("{path} ({})", error.message)),
             }
         }

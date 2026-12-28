@@ -510,7 +510,7 @@ impl Field<'_, '_> {
         let selected = if was_editing && self.view.input.pointer_extends {
             (text.floor_char_boundary(anchor), caret)
         } else if is_second {
-            let start = previous_word(text, caret);
+            let start = previous_word(text, next_character(text, caret));
             (start, next_word(text, start))
         } else if !was_editing && self.input.select_on_click {
             (0, text.len())

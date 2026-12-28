@@ -33,7 +33,7 @@ pub(crate) struct Character {
     /// Whether it is there to bump into; a ragdoll or another system may move the entity instead.
     pub is_present: bool,
     /// How far others pushed it since its last move.
-    pushed: Vector,
+    pub pushed: Vector,
     stands_on: Option<RigidBodyHandle>,
 }
 
@@ -50,7 +50,7 @@ pub(crate) struct Ground {
 /// How a character moves in one tick.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Slide {
-    pub way_m: Vector,
+    pub displacement_m: Vector,
     /// On its feet it climbs steps and follows the ground down; else it slips off every edge.
     pub has_support: bool,
     pub leaves_ground: bool,
@@ -109,7 +109,7 @@ struct Obstacles<'a> {
 }
 
 impl Obstacles<'_> {
-    fn blocks(&self, collider: &Collider) -> bool {
+    fn blocks(&self, handle: ColliderHandle, collider: &Collider) -> bool {
         let entity = Tag::of(collider).entity;
         if collider.is_sensor()
             || !collider.is_enabled()
@@ -119,9 +119,10 @@ impl Obstacles<'_> {
             return false;
         }
         let characters = &self.simulation.characters;
-        if let Some(other) = characters.get(&entity).filter(|other| {
-            self.simulation.rapier.colliders[other.collider].user_data == collider.user_data
-        }) {
+        if let Some(other) = characters
+            .get(&entity)
+            .filter(|other| other.collider == handle)
+        {
             return other.movement.collides_with_characters
                 && characters[&self.entity].movement.collides_with_characters;
         }
@@ -130,7 +131,7 @@ impl Obstacles<'_> {
     }
 
     fn ask<T>(&self, question: impl FnOnce(QueryPipeline) -> T) -> T {
-        let blocks = |_: ColliderHandle, collider: &Collider| self.blocks(collider);
+        let blocks = |handle, collider: &Collider| self.blocks(handle, collider);
         let filter = rapier3d_f64::prelude::QueryFilter::new().predicate(&blocks);
         question(self.simulation.rapier.query_pipeline_with_filter(filter))
     }
@@ -143,7 +144,7 @@ struct Bump {
     /// Horizontal, from the character into what it hit.
     direction: Vector,
     /// How far the character wanted to go into it, whatever is left of that way.
-    asked_m: Real,
+    wanted_m: Real,
     remaining_m: Real,
 }
 
@@ -270,7 +271,7 @@ impl Simulation {
                 let to_collider = place.inv_mul(collider.position());
                 let shape = collider.shape();
                 let dispatcher = rapier3d_f64::parry::query::DefaultQueryDispatcher;
-                let asked = PersistentQueryDispatcher::<(), ()>::contact_manifolds(
+                let checked = PersistentQueryDispatcher::<(), ()>::contact_manifolds(
                     &dispatcher,
                     &to_collider,
                     &capsule,
@@ -279,7 +280,7 @@ impl Simulation {
                     &mut manifolds,
                     &mut None,
                 );
-                if asked.is_err() {
+                if checked.is_err() {
                     continue;
                 }
                 for manifold in &manifolds {
@@ -408,8 +409,8 @@ impl Simulation {
         layers: &Layers,
     ) {
         let character = &self.characters[&entity];
-        let way = travel + character.pushed;
-        if way == Vector::ZERO {
+        let displacement = travel + character.pushed;
+        if displacement == Vector::ZERO {
             return;
         }
         let ground = ground.and_then(|ground| self.rapier.colliders[ground.collider].parent());
@@ -419,7 +420,7 @@ impl Simulation {
         };
         let moved = obstacles.ask(|bodies| {
             let slider = character.slider(bodies);
-            slider.slide(character.pose().translation, way, None, |_| ())
+            slider.slide(character.pose().translation, displacement, None, |_| ())
         });
         if let Some(character) = self.characters.get_mut(&entity) {
             character.pushed = Vector::ZERO;
@@ -455,12 +456,12 @@ impl Simulation {
                         point: hit.point,
                         direction,
                         remaining_m,
-                        asked_m: slide.way_m.dot(direction),
+                        wanted_m: slide.displacement_m.dot(direction),
                     });
                 }
             };
             let start = character.pose().translation;
-            (character.slider(bodies)).slide(start, slide.way_m, footing, note)
+            (character.slider(bodies)).slide(start, slide.displacement_m, footing, note)
         });
         for bump in bumps {
             self.push(entity, &bump, delta_sec);
@@ -488,7 +489,7 @@ impl Simulation {
         };
         let delta_sec = Real::from(delta_sec);
         let speed_into =
-            bump.asked_m / delta_sec - body.velocity_at_point(bump.point).dot(bump.direction);
+            bump.wanted_m / delta_sec - body.velocity_at_point(bump.point).dot(bump.direction);
         let own_mass = Real::from(movement.character_mass_kg);
         let shared_mass = body.mass() * own_mass / (body.mass() + own_mass);
         let strongest = Real::from(movement.max_push_strength_n) * delta_sec;

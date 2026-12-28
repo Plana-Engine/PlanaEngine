@@ -1,11 +1,11 @@
 //! The files that belong to the player of this machine: who they are, and their settings.
 
 use log::{error, warn};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::person_id::PersonId;
 use plana_core::uuid::Uuid;
-use plana_platform::files::Files;
 use plana_world::player_settings::{GraphicsSettings, PlayerSettings, SoundSettings};
 
 use super::Runtime;
@@ -55,7 +55,7 @@ impl Runtime {
         }
     }
 
-    fn put_settings_of_file(&mut self) {
+    pub(super) fn put_settings_of_file(&mut self) {
         self.world
             .set_resource(self.settings_in_file.graphics.clone());
         self.world.set_resource(self.settings_in_file.sound.clone());

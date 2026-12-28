@@ -11,12 +11,12 @@ use plana_asset::source_files::{
 use plana_core::asset_path::{PREFAB_SUFFIX, PrefabPath};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::names::is_file_name_character;
 use plana_platform::disk::{path_text, read_file, write_file_atomic};
 use plana_platform::file_system::FileSystem;
-use plana_platform::files::Files as _;
 use plana_runtime::asset_cooking::{CookProcess, find_cooker};
 use plana_runtime::config::GAME_MANIFEST;
 use plana_runtime::runtime::Runtime;
@@ -190,7 +190,7 @@ fn quoted(names: impl IntoIterator<Item = String>) -> String {
 
 /// The files below the folder of a .gltf that it names, which come with it.
 pub fn list_gltf_companions(source: &Path) -> Result<Vec<PathBuf>> {
-    let files = list_gltf_files(source)?;
+    let files = list_gltf_files(&read_file(source)?)?;
     let is_outside = |file: &&PathBuf| {
         let mut parts = file.components();
         parts.any(|part| !matches!(part, Component::Normal(_) | Component::CurDir))

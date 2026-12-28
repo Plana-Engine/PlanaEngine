@@ -10,12 +10,12 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{FloatExt, Vec3, WorldPosition, smoothing_blend};
 use plana_physics::queries::Physics;
-use plana_platform::input_actions::{InputBindingsParams, InputMouseMode};
 use plana_world::components::{
     Camera, ChildOf, FollowLagRuntime, GAMEPLAY_WRITE, GameplayKey, GlobalTransform, Projection,
     Transform,
 };
 use plana_world::entity::{EntityId, EntityRef};
+use plana_world::input::actions::{InputBindingsParams, InputMouseMode};
 use plana_world::query::{Query, With};
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{ScopeOrder, SystemStage, WhilePaused};
@@ -217,7 +217,7 @@ struct SteppedLook {
 }
 
 #[derive(SystemParam)]
-struct RigWorld<'w> {
+pub struct RigWorld<'w> {
     entities: &'w Entities,
     time: Res<'w, FixedTime>,
     inputs: Res<'w, PlayerInputs>,
@@ -442,7 +442,7 @@ type FirstPersonCameras<'w> = Query<
     With<Camera>,
 >;
 
-fn step_camera_rigs(
+pub fn step_camera_rigs(
     rigs: RigWorld,
     mut aims: Taker<CameraAimRequest>,
     mut third_person: ThirdPersonCameras,
@@ -481,7 +481,7 @@ fn step_camera_rigs(
 pub fn add_camera_rig_systems(systems: &mut Scheduler) {
     systems
         .add_with(&GAMEPLAY_WRITE, SystemStage::Gameplay, step_camera_rigs)
-        .before("world.sync_camera_transforms")
+        .before(plana_world::world_systems::sync_camera_transforms)
         .writes_only_with::<Camera>(ScopeOrder::AfterOthers)
         .writes_only_with::<ThirdPersonCamera>(ScopeOrder::AfterOthers)
         .writes_only_with::<FirstPersonCamera>(ScopeOrder::AfterOthers)

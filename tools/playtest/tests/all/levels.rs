@@ -3,10 +3,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use first_person_sample::FirstPersonSample;
-use horror_sample::HorrorSample;
-use horror_sample::flow::HorrorState;
 use plana_gameplay::game::Game;
-use plana_gameplay::game_state::GameStateChangeRequest;
 use plana_playtest::drawn::DrawnScene;
 use plana_playtest::pictures::assert_looks_like;
 use showcase::Showcase;
@@ -50,8 +47,23 @@ fn draw_sample(game: Box<dyn Game>, name: &str) {
 }
 
 #[test]
+fn showcase_ai() {
+    draw_showcase("ai");
+}
+
+#[test]
 fn showcase_campfire() {
     draw_showcase("campfire");
+}
+
+#[test]
+fn showcase_escape() {
+    draw_showcase("escape");
+}
+
+#[test]
+fn showcase_escape_outside() {
+    draw_showcase("escape/outside");
 }
 
 #[test]
@@ -65,6 +77,11 @@ fn showcase_explosion_night() {
 }
 
 #[test]
+fn showcase_interaction() {
+    draw_showcase("interaction");
+}
+
+#[test]
 fn showcase_magic() {
     draw_showcase("magic");
 }
@@ -75,6 +92,11 @@ fn showcase_material() {
 }
 
 #[test]
+fn showcase_sequence() {
+    draw_showcase("sequence");
+}
+
+#[test]
 fn showcase_smoke() {
     draw_showcase("smoke");
 }
@@ -82,6 +104,11 @@ fn showcase_smoke() {
 #[test]
 fn showcase_smoke_night() {
     draw_showcase("smoke/night");
+}
+
+#[test]
+fn showcase_sound() {
+    draw_showcase("sound");
 }
 
 #[test]
@@ -107,21 +134,6 @@ fn showcase_weather() {
 #[test]
 fn first_person_sample_level() {
     draw_sample(Box::new(FirstPersonSample), "first_person_sample");
-}
-
-#[test]
-fn horror_sample_level() {
-    let _alone = wait_for_other_levels();
-    let path = "game://scenes/horror_sample.scene.json";
-    let game = Box::new(HorrorSample);
-    let Some(mut scene) = DrawnScene::of_game(game, "horror_sample", path, SIZE) else {
-        return;
-    };
-    let picture = scene.draw_after_frames(FRAMES, |play| {
-        let start = GameStateChangeRequest::to(HorrorState::Playing);
-        play.world.send_request(start);
-    });
-    assert_looks_like(&picture, "level_horror_sample.png");
 }
 
 #[test]

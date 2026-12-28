@@ -86,7 +86,10 @@ impl Dialog for Unsaved {
         Next::Close
     }
     fn discard(&mut self, cx: &mut EditorContext) {
-        cx.discard_effect_edits();
+        // They outlive every other step, so the dialog did not name them.
+        if self.step == WorkLostBy::Quitting {
+            cx.discard_effect_edits();
+        }
         cx.tasks.extend(self.then.take());
     }
     fn is_about_saving(&self) -> bool {

@@ -25,7 +25,6 @@ impl Frame<'_> {
         self.record_depth(content, shared)?;
         self.lap("depth");
         self.record_screen_lighting(content, shared)?;
-        self.lap("screen lighting");
         let of_view = self.share_view(content, shared)?;
         self.record_surfaces(content, shared, &of_view);
         self.lap("surfaces");
@@ -76,6 +75,7 @@ impl Frame<'_> {
     ) -> Result<()> {
         let (gpu, scene, view) = (self.gpu, self.scene, &self.view);
         let (world, encoder) = (&*self.world, &mut self.encoder);
+        let timer = &mut *self.timer;
         let draws = surface_draws(self.assets, &world.culling, content, scene);
         let targets = &mut *self.targets;
         let surfaces = &targets.surfaces;
@@ -85,17 +85,20 @@ impl Frame<'_> {
             let own = &targets.sun_visibility;
             rays.sun_visibility
                 .record(gpu, encoder, shared, view, depth, own)?;
+            timer.lap(encoder, "sun visibility");
         }
         if content.has_occlusion {
             let own = &targets.occlusion;
             world
                 .occlusion
                 .record(gpu, encoder, scene, view, depth, own)?;
+            timer.lap(encoder, "occlusion");
         }
         if content.has_reflections || content.looks_up_gi() || content.traced.rect_lights {
             world
                 .surfaces
                 .record_normal_roughness(encoder, shared, &draws, surfaces);
+            timer.lap(encoder, "normal and roughness");
         }
         if let Some(rays) = world.rays.as_ref().filter(|_| content.traced.rect_lights) {
             let own = targets
@@ -110,10 +113,12 @@ impl Frame<'_> {
                 normal_roughness,
                 own,
             )?;
+            timer.lap(encoder, "rect light visibility");
         }
         if let Some(gi) = lit_gi(world, content).filter(|_| content.looks_up_gi()) {
             let own = &targets.gi_lookup;
             gi.look_up(gpu, encoder, shared, view, depth, normal_roughness, own)?;
+            timer.lap(encoder, "light of probes");
         }
 
         let last_picture = targets.post_process.last_picture();
@@ -141,7 +146,9 @@ impl Frame<'_> {
         let own = &mut targets.reflections;
         world
             .reflections
-            .record(gpu, encoder, shared, scene, view, &inputs, own)
+            .record(gpu, encoder, shared, scene, view, &inputs, own)?;
+        timer.lap(encoder, "reflections");
+        Ok(())
     }
 
     fn record_surfaces(

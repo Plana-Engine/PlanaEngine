@@ -5,7 +5,7 @@ use plana_core::asset_path::{PrefabPath, SoundCuePath};
 use plana_core::math::{Quat, Vec3};
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
-use plana_gameplay::interaction::{Interactable, InteractionMessage};
+use plana_gameplay::interaction::{InteractionMessage, Offers};
 use plana_gameplay::kinematic_mover::{KinematicMoverRuntime, MoverMoveRequest, MoverStand};
 use plana_world::components::SoundPlayRequest;
 use plana_world::entity::EntityRef;
@@ -16,7 +16,7 @@ use plana_world::world::params::{Messages, Sender};
 use plana_world::world::{Commands, Entities};
 use plana_world::{Component, Reflect};
 
-use crate::doors::{CLOSE, OPEN, offer_open_or_close, use_doors};
+use crate::doors::{CLOSE, OPEN, use_doors};
 use crate::flow::HorrorState;
 
 /// Horror sample drawer (a KinematicMover with its origin in the middle of its top face): open and close affordances
@@ -80,14 +80,19 @@ impl Drawer {
     }
 }
 
+fn offer_drawer_actions(mut offers: Offers<Drawer>) {
+    for mut offer in offers.iter_mut() {
+        let hidden = if offer.thing.open { OPEN } else { CLOSE };
+        if offer.action() == hidden {
+            offer.hide();
+        }
+    }
+}
+
 fn use_drawers(
     entities: &Entities,
     interactions: Messages<InteractionMessage>,
-    mut drawers: Query<(
-        &mut Drawer,
-        &KinematicMoverRuntime,
-        Option<&mut Interactable>,
-    )>,
+    mut drawers: Query<(&mut Drawer, &KinematicMoverRuntime)>,
     mut moves: Sender<MoverMoveRequest>,
     mut sounds: Sender<SoundPlayRequest>,
     commands: Commands,
@@ -95,8 +100,7 @@ fn use_drawers(
     for interaction in interactions.iter() {
         let target = interaction.target;
         let drawer = entities.resolve(&target);
-        let Some((drawer, mover, interactable)) = drawer.and_then(|entity| drawers.get_mut(entity))
-        else {
+        let Some((drawer, mover)) = drawer.and_then(|entity| drawers.get_mut(entity)) else {
             continue;
         };
         let Some(MoverStand { rest, .. }) = mover.stand else {
@@ -105,9 +109,6 @@ fn use_drawers(
         let Some(change) = drawer.apply(interaction.action) else {
             continue;
         };
-        if let Some(interactable) = interactable {
-            offer_open_or_close(interactable, drawer.open);
-        }
         moves.send(drawer.make_move(target, rest.rotation));
         if let Some(cue) = &drawer.slide_sound {
             sounds.send(SoundPlayRequest {
@@ -131,6 +132,7 @@ pub fn register_types(types: &mut GameTypes) {
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
+    systems.add_interaction_rule(offer_drawer_actions);
     systems
         .add(SystemStage::Gameplay, use_drawers)
         .after(use_doors)

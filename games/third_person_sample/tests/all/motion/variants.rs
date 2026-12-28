@@ -6,11 +6,11 @@ use plana_anim::components::{AnimationGraphPlayer, Animator};
 use plana_anim::engine::AnimationEngine;
 use plana_anim::spring_bone::SpringBoneTuning;
 use plana_core::error::{Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::FieldFilter;
 use plana_physics::character::CharacterMovement;
-use plana_platform::files::Files;
 
 use crate::session::Session;
 

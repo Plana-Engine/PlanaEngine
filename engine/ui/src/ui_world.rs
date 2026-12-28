@@ -3,11 +3,11 @@
 use std::rc::Rc;
 
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::string_id::StringId;
 use plana_core::ui_draw::UiDrawList;
 use plana_core::{NamedEnum, bail, json_object};
-use plana_platform::files::Files;
 use plana_world::Resource;
 use plana_world::components::Name;
 use plana_world::entity::EntityId;
@@ -162,14 +162,14 @@ fn add_systems(systems: &mut Scheduler<UiStage>) {
     systems
         .add_with(&key, UiStage::Focus, text_input::type_in_fields)
         .named("ui.text_input")
-        .after("ui.focus");
+        .after(focus::follow_input);
     systems
         .add_with(&key, UiStage::Prepare, button_look::update_button_looks)
         .named("ui.button_look");
     systems
         .add_with(&key, UiStage::Prepare, text::resolve_texts)
         .named("ui.text_resolve")
-        .after("ui.button_look");
+        .after(button_look::update_button_looks);
     systems
         .add_with(&key, UiStage::Layout, layout::lay_out)
         .named("ui.layout");
@@ -179,7 +179,7 @@ fn add_systems(systems: &mut Scheduler<UiStage>) {
     systems
         .add_with(&key, UiStage::PostLayout, text_input::follow_carets)
         .named("ui.text_input_view")
-        .after("ui.text_layout");
+        .after(text::lay_out_texts);
     systems
         .add_with(&key, UiStage::PostLayout, animation::run_transitions)
         .named("ui.transition");

@@ -8,8 +8,8 @@ publish.workspace = true
 [dependencies]
 bytemuck.workspace = true
 log.workspace = true
+meshopt-pure.workspace = true
 plana_core.workspace = true
-plana_platform.workspace = true
 rayon.workspace = true
 
 [dev-dependencies]

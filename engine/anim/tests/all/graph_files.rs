@@ -2,9 +2,9 @@ use plana_anim::graph::{AnimationGraph, Foot, blend_space_weights};
 use plana_core::asset_path::AnimationClipPath;
 use plana_core::error::{ErrorCode, Result};
 use plana_core::json::Json;
+use plana_core::json_library::JsonDocument;
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
-use plana_platform::json_library::JsonDocument;
 
 use crate::assert_near;
 use crate::stage::{BLEND_SPACE_GRAPH, Stage};
@@ -49,10 +49,18 @@ fn a_bad_graph_is_refused_with_the_place_of_the_fault() {
         r#"{"UpperBodyLayers": {"wave": {"Clip": "engine://a/wave", "SpineFeather": 2}}}"#,
         &["SpineFeather"],
     );
-    refuses(r#"{"MotionMatching": {"Variants": 3}}"#, &["Variants"]);
+    refuses(r#"{"MotionMatching": {"TurnClips": 3}}"#, &["TurnClips"]);
     refuses(
         r#"{"TurnAround": {"DurationSec": "long"}}"#,
         &["DurationSec"],
+    );
+    refuses(
+        r#"{"MotionMatching": {"RootPullRatio": -0.5}}"#,
+        &["MotionMatching.RootPullRatio", "0 or more"],
+    );
+    refuses(
+        r#"{"MotionMatching": {"RootPulRatio": 0.5}}"#,
+        &["'RootPulRatio'", "RootPullRatio"],
     );
     refuses(
         r#"{"BlendWeightHalfLifeSec": -1}"#,
@@ -94,8 +102,7 @@ const MOTION_MATCHING: &str = r#"{"MotionMatching": {
     "RootFollowHalfLifeSec": 0.3, "RootPullRatio": 0.25, "MaxRootYawOffsetDeg": 150, "GaitMismatchCost": 5,
     "RunSpeedMps": 2.0, "PredictFromIntent": true, "ActivityMismatchCost": 3.0, "TorsoLeadRatio": 0.4,
     "GaitFromSpeed": true, "GaitFlightAlsoRuns": true, "MinRemainingSec": 0.3,
-    "TurnClips": ["a/anim_Y"], "TurnClipMinDeg": 120, "MaxTorsoLeadDeg": 30,
-    "Variants": [{"PlaybackScale": 1.3, "TravelSpeedScale": 1.8}]}}"#;
+    "TurnClips": ["a/anim_Y"], "TurnClipMinDeg": 120, "MaxTorsoLeadDeg": 30}}"#;
 
 fn with(root: &str, fields: &str) -> Result<AnimationGraph> {
     let mut root = Json::parse(root.as_bytes()).unwrap();
@@ -113,7 +120,7 @@ fn a_graph_reads_its_motion_matching() {
     assert_eq!([&first.path, &second.path], ["a/anim_X", "a/anim_Y"]);
     assert!(!first.turns && second.turns);
     assert_eq!(matching.search_interval_sec, 0.2);
-    assert_eq!(matching.weights.trajectory_direction, 2.0);
+    assert_eq!(matching.weights.trajectory_direction_weight, 2.0);
     assert_eq!(matching.root_follow_half_life_sec, 0.3);
     assert_eq!(matching.root_pull_ratio, 0.25);
     assert_eq!(matching.max_root_yaw_offset_deg, 150.0);
@@ -127,9 +134,6 @@ fn a_graph_reads_its_motion_matching() {
     );
     assert_eq!(matching.min_remaining_sec, 0.3);
     assert_eq!(matching.turn_clip_min_deg, 120.0);
-    assert_eq!(matching.variants.len(), 1);
-    assert_eq!(matching.variants[0].playback_scale, 1.3);
-    assert_eq!(matching.variants[0].travel_speed_scale, 1.8);
 
     let empty = parse("{}").unwrap().motion_matching;
     assert!(!empty.is_enabled());
@@ -146,7 +150,7 @@ fn a_graph_reads_its_motion_matching() {
     assert_eq!(arriving.clips[0].cost, 0.0);
     assert_eq!(arriving.clips[1].cost, 12.0);
     assert!(arriving.clip_moves_capsule);
-    assert_eq!(arriving.arrival.miss_cost, 60.0);
+    assert_eq!(arriving.arrival.miss_goal_cost, 60.0);
     assert_eq!(arriving.steer_deg_per_sec, 45.0);
     let costly =
         patched(r#"{"MinCostImprovement": 0.5, "UpperBodyPoseJumpHalfLifeSec": 0.2}"#).unwrap();
@@ -167,7 +171,6 @@ fn a_graph_reads_its_motion_matching() {
     for bad in [
         r#"{"SearchIntervalSec": -1}"#,
         r#"{"ClipCosts": {"a/anim_Z": 1}}"#,
-        r#"{"Variants": [{"PlaybackScale": 0}]}"#,
         r#"{"RootPullRatio": -0.5}"#,
         r#"{"MinRemainingSec": -0.1}"#,
         r#"{"TurnClips": ["a/anim_Z"]}"#,
@@ -283,6 +286,10 @@ fn a_bad_state_is_refused_with_its_key() {
     }
     refuses(
         r#"{"States": {"Roll": {"Clip": "engine://a/roll", "OnFinish": "Grounded"}}}"#,
+        &["States.Roll.OnFinish"],
+    );
+    refuses(
+        r#"{"States": {"Roll": {"Clip": "engine://a/roll", "OnFinish": "Roll"}}}"#,
         &["States.Roll.OnFinish"],
     );
     refuses(

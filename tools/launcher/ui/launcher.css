@@ -78,7 +78,7 @@ button svg {
   stroke-width: 1.5;
 }
 
-/* The window always shows exactly this area (LauncherWindow.cpp FitPage). */
+/* The window always shows exactly this area. */
 #stage {
   position: relative;
   width: 1280px;

@@ -3,7 +3,10 @@
 use std::ops::Range;
 
 use plana_asset::builtin_primitives::{BUILTIN_MESH_PATHS, build_builtin_mesh};
-use plana_asset::format::{ExtraVertex, MAX_MESH_LODS, MorphDelta, SkinnedVertex, StaticVertex};
+use plana_asset::format::{
+    ExtraVertex, MAX_MESH_LODS, MorphDelta, OctahedralNormal, OctahedralTangent, SkinnedVertex,
+    StaticVertex,
+};
 use plana_core::error::Result;
 use plana_core::math::Vec3;
 use plana_rhi::{Gpu, MeshBuffers, RayTracing, wgpu};
@@ -29,8 +32,8 @@ const fn attribute(
 
 const POSITION_BYTE: u64 = 0;
 const NORMAL_BYTE: u64 = 12;
-const TANGENT_BYTE: u64 = 24;
-const UV_BYTE: u64 = 40;
+const TANGENT_BYTE: u64 = 16;
+const UV_BYTE: u64 = 20;
 
 const fn vertex_layout(attributes: &[wgpu::VertexAttribute]) -> wgpu::VertexBufferLayout<'_> {
     wgpu::VertexBufferLayout {
@@ -43,8 +46,8 @@ const fn vertex_layout(attributes: &[wgpu::VertexAttribute]) -> wgpu::VertexBuff
 /// As PbrLit.slang reads a vertex.
 pub const SURFACE_VERTICES: wgpu::VertexBufferLayout<'static> = vertex_layout(&[
     attribute(0, POSITION_BYTE, wgpu::VertexFormat::Float32x3),
-    attribute(1, NORMAL_BYTE, wgpu::VertexFormat::Float32x3),
-    attribute(2, TANGENT_BYTE, wgpu::VertexFormat::Float32x4),
+    attribute(1, NORMAL_BYTE, wgpu::VertexFormat::Uint32),
+    attribute(2, TANGENT_BYTE, wgpu::VertexFormat::Uint32),
     attribute(3, UV_BYTE, wgpu::VertexFormat::Float32x2),
 ]);
 
@@ -52,7 +55,7 @@ pub const SURFACE_VERTICES: wgpu::VertexBufferLayout<'static> = vertex_layout(&[
 pub const SHADOW_VERTICES: wgpu::VertexBufferLayout<'static> = vertex_layout(&[
     attribute(0, POSITION_BYTE, wgpu::VertexFormat::Float32x3),
     attribute(1, UV_BYTE, wgpu::VertexFormat::Float32x2),
-    attribute(2, NORMAL_BYTE, wgpu::VertexFormat::Float32x3),
+    attribute(2, NORMAL_BYTE, wgpu::VertexFormat::Uint32),
 ]);
 
 /// Which way round the triangles of a mesh are drawn. A transform that mirrors turns them over, so it needs `Reversed`
@@ -192,8 +195,10 @@ impl Geometry {
                 };
                 StaticVertex {
                     position: vertex.position.to_array(),
-                    normal: normal.to_array(),
-                    tangent: axis.cross(normal).normalize().extend(1.0).to_array(),
+                    normal: OctahedralNormal::new(normal),
+                    tangent: OctahedralTangent::new(
+                        axis.cross(normal).normalize().extend(1.0).to_array(),
+                    ),
                     uv0: vertex.uv.to_array(),
                 }
             }));

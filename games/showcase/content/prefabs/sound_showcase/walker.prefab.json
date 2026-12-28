@@ -1,0 +1,33 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "walker",
+  "Entities": [
+    {
+      "Name": "Walker",
+      "Components": {
+        "Animator": {},
+        "CharacterMoveInput": {},
+        "NavigationAgent": {},
+        "Transform": {},
+        "AnimationGraphPlayer": {
+          "Graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+        },
+        "CharacterMovement": {
+          "GroundAccelerationMps2": 12.0,
+          "GroundDecelerationMps2": 13.0
+        },
+        "FootstepSound": {
+          "Cue": "game://audio/footstep.soundcue.json"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
+        },
+        "SkinnedMesh": {
+          "AvatarAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "SkeletonAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+        }
+      }
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 use plana_ai::perception::{NoiseRequest, Perceivable, Perception, PerceptionRuntime};
+use plana_core::files::MemoryFiles;
 use plana_core::json::Json;
 use plana_core::math::Vec3;
 use plana_core::string_id::StringId;
 use plana_physics::character::CharacterMovement;
 use plana_physics::components::Collider;
-use plana_platform::files::MemoryFiles;
 use plana_world::entity::EntityId;
 
 use crate::{Scene, place};

@@ -39,7 +39,7 @@ pub struct WaterStep {
     pub contacts: Vec<WaterContact>,
 }
 
-/// What touched water in the last ticks.
+/// What touched water in the ticks that a picture may still have to show.
 #[derive(Clone, Debug, Default, Resource)]
 #[resource(key = WaterKey)]
 pub struct WaterContacts {
@@ -48,7 +48,8 @@ pub struct WaterContacts {
 }
 
 impl WaterContacts {
-    pub const MAX_STEPS: usize = 8;
+    /// A picture may be the first in so many ticks, and still shows the waves of all of them.
+    pub const MAX_STEPS: usize = 600;
 }
 
 type Walker = (

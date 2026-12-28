@@ -9,9 +9,9 @@ use rayon::prelude::*;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::skeleton::Skeleton;
 use plana_core::error::Result;
+use plana_core::files::Files;
 use plana_core::math::{DVec3, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
-use plana_platform::files::Files;
 use plana_world::SystemParam;
 use plana_world::components::{
     AnimationKey, BoneSocket, ChildOf, GlobalTransform, GlobalVisibility,
@@ -246,9 +246,16 @@ struct RequiredPoses {
 impl RequiredPoses {
     fn collect(entities: &Entities, around: &Surroundings) -> Self {
         let mut required = Self::default();
-        for (entity, follower) in &around.leaders {
-            if around.is_shown(entity) {
-                required.leaders.extend(entities.resolve(&follower.leader));
+        for (mut entity, _) in &around.leaders {
+            if !around.is_shown(entity) {
+                continue;
+            }
+            // A leader can follow another one.
+            while let Some((_, follower)) = around.leaders.get(entity)
+                && let Some(leader) = entities.resolve(&follower.leader)
+                && required.leaders.insert(leader)
+            {
+                entity = leader;
             }
         }
         for (socket, child_of) in &around.sockets {
@@ -638,8 +645,29 @@ impl<'a> Character<'a> {
             self.run.upper_body_time_sec = 0.0;
             self.run.active_upper_body_action = None;
         }
+        self.land_hard();
         self.run
             .aim_at_state(animator, self.graph_player, self.input.posture);
+    }
+
+    fn land_hard(&mut self) {
+        let lands = self.run.active_state == Posture::Jumping
+            && self.input.posture == Posture::Grounded
+            && self.run.action_state_name.is_none();
+        let Some(graph) = self.graph.as_ref().filter(|_| lands) else {
+            return;
+        };
+        let state = graph.states.get(&self.run.active_state_key());
+        let landing = state.and_then(|state| state.landing.as_ref());
+        let fall_speed_mps = self.run.locomotion.fall_speed_mps;
+        let hard = landing.and_then(|landing| {
+            landing.hard_landing(fall_speed_mps, self.input.locomotion_speed_mps)
+        });
+        if hard.is_some() {
+            self.run.action_state_name = hard;
+            // The clip bends the knees itself.
+            self.run.locomotion.fall_speed_mps = 0.0;
+        }
     }
 
     fn can_play_action(&self, state: Option<StringId>) -> bool {

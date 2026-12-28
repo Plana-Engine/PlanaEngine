@@ -129,6 +129,7 @@ impl FrameContent {
 
 impl Frame<'_> {
     /// Brings what the scene shows onto the graphics card, and records what moves its vertices and particles.
+    #[expect(clippy::too_many_lines)]
     pub(super) fn gather(&mut self) -> Result<FrameContent> {
         let (gpu, scene, view) = (self.gpu, self.scene, self.view);
         let (camera, environment, post) = (view.camera, &scene.environment, &scene.post_process);
@@ -185,9 +186,6 @@ impl Frame<'_> {
             .deform
             .reserve(gpu, geometry, instances.deform.vertex_count)?;
         instances.place_deformed(moved);
-        world
-            .deform
-            .record(gpu, &mut self.encoder, geometry, scene, &instances.deform)?;
         let has_surface_code = world.surfaces.prepare(
             gpu,
             self.manager.files().as_ref(),
@@ -207,6 +205,18 @@ impl Frame<'_> {
         world
             .particles
             .prepare(gpu, &mut self.encoder, &source, self.assets, &mut instances)?;
+        // Once nothing can bring another mesh: the buffer with the vertices may have grown into a new one for it.
+        world.deform.record(
+            gpu,
+            &mut self.encoder,
+            &self.assets.geometry,
+            scene,
+            &instances.deform,
+        )?;
+        let folds = &self.assets.cloth_folds;
+        world
+            .mix_cloth_folds
+            .record(gpu, &mut self.encoder, folds)?;
 
         let has_objects = !instances.data.is_empty();
         let has_reflections = ScreenReflections::is_wanted(scene)

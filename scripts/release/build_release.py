@@ -67,7 +67,12 @@ def find_local_only_content(root: Path) -> list[Path]:
 
 
 def content_files(root: Path, folder: Path) -> list[Path]:
-    return tracked_files(root, folder.relative_to(root).as_posix()) + files_below(folder / "cooked")
+    return tracked_files(root, folder.relative_to(root).as_posix()) + cooked_files(folder)
+
+
+def cooked_files(content: Path) -> list[Path]:
+    """Without the cooker's record of the sources, which have other write times once they are installed."""
+    return [path for path in files_below(content / "cooked") if path.name != "cooked_sources.json"]
 
 
 def tracked_files(root: Path, folder: str) -> list[Path]:
@@ -157,7 +162,7 @@ def collect_products_and_packs(
         f"content/{path.relative_to(content).as_posix()}": path for path in tracked_files(root, "engine/content")
     }
     cooked = content / "cooked"
-    packs["cooked"] = {f"content/cooked/{path.relative_to(cooked).as_posix()}": path for path in files_below(cooked)}
+    packs["cooked"] = {f"content/cooked/{path.relative_to(cooked).as_posix()}": path for path in cooked_files(content)}
     for game in read_released_games(root):
         # Apart from the content, which changes far less often than the program.
         program = "program" if game["Name"] in GAMES_FOR_ALL else f"{game['Name']}_program"
@@ -172,6 +177,9 @@ def collect_products_and_packs(
             paths = [f"{folder}/{name}" for name in names]
             packs[f"{game['Name']}_{level}"] = {path: shared.pop(path) for path in paths if path in shared}
         products += game_products(root, game, list(levels))
+    empty = [name for name, files in packs.items() if not files]
+    if empty:
+        raise ValueError(f"nothing to put in: {', '.join(empty)}. Build the engine first")
     return products, packs
 
 
@@ -244,9 +252,6 @@ def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict
     products, packs = collect_products_and_packs(
         root, arguments.bin, arguments.slang, arguments.runtime, arguments.licenses, arguments.code_tools
     )
-    empty = [name for name, files in packs.items() if not files]
-    if empty:
-        raise ValueError(f"nothing to put in: {', '.join(empty)}. Build the engine first")
     notes = [note.strip() for note in arguments.notes.split(";") if note.strip()]
     if not notes and arguments.previous:
         # Releases up to 0.1.59 name no commit; their tag is on it.

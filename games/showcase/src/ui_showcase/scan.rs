@@ -4,6 +4,7 @@
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::{Quat, Vec2, Vec3, WorldPosition, safe_normalize};
 use plana_core::string_id::StringId;
+use plana_gameplay::camera_rig::step_camera_rigs;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::player::{PlayerInputs, Players};
 use plana_gameplay::ui::UiActionMessage;
@@ -255,5 +256,5 @@ pub fn add_systems(systems: &mut GameSystems) {
     systems
         .add(SystemStage::Gameplay, update_scan)
         .after(turn_page)
-        .after("gameplay.step_camera_rigs");
+        .after(step_camera_rigs);
 }

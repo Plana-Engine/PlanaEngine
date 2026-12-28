@@ -6,8 +6,8 @@ use plana_gameplay::player::{Player, PlayerInputs};
 use plana_gameplay::player_character_input::apply_player_character_input;
 use plana_physics::character::{CharacterMoveInput, CharacterMovement, CharacterMovementRuntime};
 use plana_physics::components::Collider;
-use plana_platform::input_actions::{ActionState, InputNameCatalog, ResolvedInputActions};
 use plana_world::entity::EntityId;
+use plana_world::input::actions::{ActionState, InputNameCatalog, ResolvedInputActions};
 use plana_world::system::SystemStage::Input;
 
 use crate::{Session, id};

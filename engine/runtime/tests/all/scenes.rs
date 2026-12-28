@@ -5,8 +5,8 @@ use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
 use plana_core::string_id::StringId;
 use plana_gameplay::game_state::SceneLoadRequest;
-use plana_platform::input_actions::{InputBindingsParams, UI_INPUT_CONTEXT};
 use plana_runtime::runtime::Runtime;
+use plana_world::input::actions::{InputBindingsParams, UI_INPUT_CONTEXT};
 use plana_world::scene::SCHEMA_VERSION;
 
 use crate::arena::{
@@ -248,4 +248,17 @@ fn a_request_that_nothing_registered_is_refused() {
     Play::new()
         .send_recorded_request("NoSuchRequest", &Json::object())
         .expect_err("must be refused");
+}
+
+#[test]
+fn stopping_goes_back_to_a_scene_without_a_file_as_it_was() {
+    let mut play = Play::new();
+    play.open_empty_scene("sketch").unwrap();
+    play.set_paused(false);
+    play.walk(0, 5);
+    game_loads(&mut play, Some(CAVE));
+    assert_eq!(play.world.scene_name, "cave");
+    play.stop_play().unwrap().unwrap();
+    assert_eq!(play.scene_path(), None);
+    assert_eq!(play.world.scene_name, "sketch");
 }

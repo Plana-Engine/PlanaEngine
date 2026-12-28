@@ -19,7 +19,7 @@ use crate::error::{Error, Result};
 use crate::json::Json;
 use crate::math::{Vec2, Vec3, Vec4};
 use crate::names::describe_unknown_name;
-use crate::reflect::NamedEnum;
+use crate::reflect::{FieldFilter, NamedEnum, Reflect};
 use crate::string_id::StringId;
 
 pub struct JsonObjectReader<'a> {
@@ -171,6 +171,27 @@ impl<'a> JsonObjectReader<'a> {
 
     pub fn required<T: FromJson>(&self, key: &str) -> Result<T> {
         self.get(key)?.ok_or_else(|| self.error(key, "is required"))
+    }
+
+    /// The fields of `T` that a file holds; a missing key keeps the default.
+    pub fn fields<T: Reflect>(&self) -> Result<T> {
+        let mut read = T::default();
+        for (index, field) in T::info().fields.iter().enumerate() {
+            if !field.passes(FieldFilter::InFile) {
+                continue;
+            }
+            match self.find(field.key) {
+                Some(value) => field
+                    .check(value)
+                    .and_then(|()| read.write_field(index, value, FieldFilter::InFile))
+                    .map_err(|error| self.error(field.key, error.message))?,
+                None if field.flags.required => {
+                    return Err(self.error(field.key, "is required"));
+                }
+                None => {}
+            }
+        }
+        Ok(read)
     }
 
     /// `None` when the key is missing.

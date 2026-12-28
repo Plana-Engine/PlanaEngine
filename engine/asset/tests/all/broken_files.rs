@@ -8,6 +8,7 @@ use plana_asset::format::{
 };
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
+use plana_asset::mesh_codec::PackedList;
 use plana_asset::skeleton::Skeleton;
 use plana_asset::texture::Texture;
 
@@ -16,13 +17,18 @@ use crate::{TEXTURE_HEADER, TestMesh, assert_fails, container};
 #[test]
 fn a_broken_mesh() {
     Mesh::read("", &TestMesh::new(1).cook()).unwrap();
-    let without_indices = container(AssetKind::Mesh, &TestMesh::new(1).chunks()[..3]);
-    assert_fails(Mesh::read("", &without_indices), "chunk 'IDX0' is missing");
+    let mesh = TestMesh::new(1);
+    let only_header = Chunk::new(chunk::MESH_HEADER, bytes_of(&mesh.header));
+    let submeshes = Chunk::new(chunk::SUBMESH_TABLE, bytes_of(&mesh.submesh));
+    let without_vertices = container(AssetKind::Mesh, &[only_header, submeshes]);
+    assert_fails(Mesh::read("", &without_vertices), "chunk 'VTX0' is missing");
     let short_header = container(AssetKind::Mesh, &[Chunk::new(chunk::MESH_HEADER, &[0; 4])]);
     assert_fails(Mesh::read("", &short_header), "is shorter than its header");
 
     let changes: [(&str, fn(&mut TestMesh)); 6] = [
-        ("not 4 entries", |mesh| mesh.header.total_vertex_count = 4),
+        ("holds 3 entries, not 4", |mesh| {
+            mesh.header.total_vertex_count = 4;
+        }),
         ("the mesh bounds are not finite", |mesh| {
             mesh.header.bounding_sphere[3] = f32::INFINITY;
         }),
@@ -51,11 +57,13 @@ fn a_broken_mesh() {
         ..MorphTargetRecord::default()
     };
     let deltas = [MorphDelta::default(); 3];
-    let mut chunks = mesh.chunks();
-    chunks.push(Chunk::new(chunk::MORPH_TARGET_TABLE, bytes_of(&target)));
-    chunks.push(Chunk::new(chunk::VERTEX_MORPH, cast_slice(&deltas)));
+    let deltas = PackedList::of_vertices(&deltas).unwrap();
+    let morphs = [
+        Chunk::new(chunk::MORPH_TARGET_TABLE, bytes_of(&target)),
+        deltas.chunk(chunk::VERTEX_MORPH),
+    ];
     assert_fails(
-        Mesh::read("", &container(AssetKind::Mesh, &chunks)),
+        Mesh::read("", &mesh.cook_with(&morphs)),
         "a morph target weight or delta is not finite",
     );
 }

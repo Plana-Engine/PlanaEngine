@@ -25,7 +25,8 @@ use crate::components::{
     RigidBodyRuntime, Sensor, SensorEnteredMessage, SensorExitedMessage, SensorRuntime,
 };
 use crate::convert::{position_of, quat_of};
-use crate::draw::debug_draw;
+pub use crate::draw::debug_draw;
+
 use crate::layers::{DEFAULT_LAYER, Layers, PhysicsLayersParams};
 use crate::physics_world::PhysicsWorld;
 use crate::ragdoll::{Ragdoll, RagdollRuntime};
@@ -73,20 +74,15 @@ pub(crate) fn add(scheduler: &mut Scheduler) {
     let stage = SystemStage::Physics;
     scheduler
         .add_with(&PHYSICS_WRITE, stage, sync_from_world)
-        .named("physics.sync_from_world")
         .in_pause(WhilePaused::RunsInAnyPause);
     scheduler
         .add_with(&PHYSICS_WRITE, stage, step)
-        .named("physics.step")
-        .after("physics.sync_from_world");
+        .after(sync_from_world);
     scheduler
         .add_with(&PHYSICS_WRITE, stage, sync_to_world)
-        .named("physics.sync_to_world")
-        .after("physics.step")
+        .after(step)
         .in_pause(WhilePaused::RunsInAnyPause);
-    scheduler
-        .add(SystemStage::Extract, debug_draw)
-        .named("physics.debug_draw");
+    scheduler.add(SystemStage::Extract, debug_draw);
 }
 
 type ColliderParts = (
@@ -146,9 +142,9 @@ fn sync_from_world<'w>(
     };
     physics.simulation.announce_ragdolls(&mut fallen);
     if time.delta_sec > 0.0 {
-        let asked = recovers.take().into_iter();
-        let asked = asked.filter_map(|recover| entities.resolve(&recover.target));
-        physics.recover_ragdolls(asked.collect(), entities, &mut fallen);
+        let requested = recovers.take().into_iter();
+        let requested = requested.filter_map(|recover| entities.resolve(&recover.target));
+        physics.recover_ragdolls(requested.collect(), entities, &mut fallen);
     }
     let (simulation, layers, mut shapes) = physics.parts();
     let ragdolls = &characters.ragdolls;
@@ -298,12 +294,12 @@ fn read_wanted(
 
 #[derive(SystemParam)]
 #[system_param(key = PhysicsKey)]
-struct Pushes<'w> {
+pub struct Pushes<'w> {
     impulses: Taker<'w, BodyImpulseRequest>,
     waters: Taker<'w, BodyBuoyancyRequest>,
 }
 
-fn step(
+pub fn step(
     mut physics: SrvMut<PhysicsWorld>,
     time: Res<FixedTime>,
     entities: &Entities,

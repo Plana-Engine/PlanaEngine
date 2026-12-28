@@ -147,7 +147,7 @@ fn a_jump_and_a_launch_rise_along_the_same_arc_at_every_tick_rate() {
 }
 
 #[test]
-fn input_and_external_control_need_a_controller() {
+fn input_and_external_control_need_a_character_movement() {
     let mut walk = Walk::new();
     for name in ["CharacterMoveInput", "CharacterExternalControl"] {
         let components = format!(r#"{{"Transform": {{}}, "{name}": {{}}}}"#);

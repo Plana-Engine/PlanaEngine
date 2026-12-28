@@ -127,6 +127,20 @@ fn a_one_shot_action_whose_clip_did_not_load_still_ends() {
 }
 
 #[test]
+fn an_upper_body_action_whose_clip_did_not_load_still_ends() {
+    let (mut stage, heroine) = heroine();
+    let missing = json_object! {"UpperBodyLayers": json_object! {
+        "HitRecoil": json_object! {"Clip": "engine://test_graph/missing_clip"},
+    }};
+    stage.patch_graph(BLEND_SPACE_GRAPH, &missing);
+    stage.ticks(4);
+    ask_upper_body(&mut stage, heroine, "HitRecoil");
+    let finished = count_events(&mut stage, 60, ["UpperBodyFinished:HitRecoil"]);
+    assert_eq!(finished, [1]);
+    assert!(stage.run(heroine).upper_body_action_name.is_none());
+}
+
+#[test]
 fn an_action_plays_a_clip_loaded_before_it_and_one_that_the_graph_lacks_is_ignored() {
     let (mut stage, heroine) = heroine();
     stage.ticks(4);

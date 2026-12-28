@@ -9,7 +9,7 @@ use crate::angle::Radians;
 
 pub use glam::camera::rh::proj::directx::{orthographic, perspective};
 pub use glam::camera::rh::view::look_to_mat4;
-pub use glam::{DVec2, DVec3, FloatExt, Mat3, Mat4, Quat, Vec2, Vec3, Vec4};
+pub use glam::{DVec2, DVec3, FloatExt, Mat3, Mat4, Quat, Vec2, Vec3, Vec3A, Vec4};
 
 /// The same angle, from -π to π.
 pub fn wrap_signed_rad(angle_rad: f32) -> f32 {

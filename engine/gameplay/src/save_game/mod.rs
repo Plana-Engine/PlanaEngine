@@ -225,6 +225,8 @@ pub fn check_tick(reader: &JsonObjectReader, key: &str, tick: u64) -> Result<u64
 pub struct SavedPlayStart {
     /// `None` for a scene that has no file yet.
     pub scene: Option<String>,
+    pub scene_name: String,
+    pub required_game_module: Option<String>,
     pub tick: u64,
     pub scene_edits: Json,
 }
@@ -234,6 +236,7 @@ pub struct FastRestartRun {
     pub tick: u64,
     pub random_seed: u64,
     pub paused: bool,
+    pub local_players: u32,
     /// `None` before the first tick of a play.
     pub play_start: Option<SavedPlayStart>,
     /// Of a scene that has no file yet.
@@ -255,6 +258,7 @@ impl Default for FastRestartRun {
             tick: 0,
             random_seed: 0,
             paused: false,
+            local_players: 1,
             play_start: None,
             new_scene_name: None,
             scene_edits: Json::object(),
@@ -271,6 +275,7 @@ impl FastRestartRun {
         root.set("Tick", self.tick);
         root.set("RandomSeed", self.random_seed);
         root.set("Paused", self.paused);
+        root.set("LocalPlayers", self.local_players);
         root.set("Played", self.play_start.is_some());
         root.set(
             "NewSceneName",
@@ -279,6 +284,11 @@ impl FastRestartRun {
         root.set("SceneEdits", self.scene_edits.clone());
         if let Some(start) = &self.play_start {
             root.set("PlayStartScene", start.scene.clone().unwrap_or_default());
+            root.set("PlayStartSceneName", start.scene_name.clone());
+            root.set(
+                "PlayStartGameModule",
+                start.required_game_module.clone().unwrap_or_default(),
+            );
             root.set("PlayStartTick", start.tick);
             root.set("PlayStartSceneEdits", start.scene_edits.clone());
         }
@@ -302,6 +312,8 @@ impl FastRestartRun {
         };
         let play_start = SavedPlayStart {
             scene: text("PlayStartScene")?,
+            scene_name: reader.get_or_default("PlayStartSceneName")?,
+            required_game_module: text("PlayStartGameModule")?,
             tick: check_tick(
                 reader,
                 "PlayStartTick",
@@ -314,6 +326,7 @@ impl FastRestartRun {
             tick: check_tick(reader, "Tick", reader.get_or_default("Tick")?)?,
             random_seed: reader.get_or_default("RandomSeed")?,
             paused: reader.get_or_default("Paused")?,
+            local_players: reader.get_or("LocalPlayers", 1)?,
             play_start: played.then_some(play_start),
             new_scene_name: text("NewSceneName")?,
             scene_edits: object("SceneEdits"),

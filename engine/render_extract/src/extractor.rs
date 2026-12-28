@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::Result;
+use plana_core::files::Files;
 use plana_core::math::{Vec4, WorldPosition};
-use plana_platform::files::Files;
 use plana_render::camera::Camera as RenderCamera;
 use plana_render::scene::{DebugLine, MaterialOverrides, RenderScene, SceneObject};
 use plana_world::SystemParam;
@@ -32,6 +32,7 @@ use crate::sky::Sky;
 use crate::terrain::{DrawnTerrains, Terrains};
 use crate::viewer_camera::ViewerCamera;
 use crate::water::Water;
+use plana_core::asset_path::ColorLutPath;
 
 /// What a picture knows of the one before it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -74,6 +75,7 @@ pub struct RenderExtractor {
     color_lut: ColorLutCache,
     light_sources: LightSourceMeshes,
     terrains: DrawnTerrains,
+    drawn_water_tick: u64,
     /// Empty, with the memory of an earlier scene.
     spare_objects: Vec<SceneObject>,
 }
@@ -91,6 +93,7 @@ impl RenderExtractor {
             color_lut: ColorLutCache::default(),
             light_sources: LightSourceMeshes::default(),
             terrains: DrawnTerrains::default(),
+            drawn_water_tick: 0,
             spare_objects: Vec::new(),
         }
     }
@@ -102,6 +105,10 @@ impl RenderExtractor {
     /// The scene of the last request, once.
     pub fn take_scene(&mut self) -> Option<RenderScene> {
         self.scene.take()
+    }
+    /// The file whose colors the camera last had.
+    pub fn color_lut_path(&self) -> Option<&ColorLutPath> {
+        self.color_lut.path()
     }
     /// After it was drawn, so that the next one goes into the same memory.
     pub fn give_back(&mut self, scene: RenderScene) {
@@ -222,7 +229,10 @@ impl RenderExtractor {
         scene.decal_settings.max_decals = tuning.max_decals;
         parts.decals_and_probes.extract(frame, &mut scene);
         extract_particles(&parts.particles, exposure, &mut scene);
-        parts.water.extract_contacts(&mut scene);
+        let drawn_tick = &mut self.drawn_water_tick;
+        parts
+            .water
+            .extract_contacts(request.history, drawn_tick, &mut scene);
         parts.sky.extract(frame, &mut scene);
 
         let mut no_history = MotionHistory::default();

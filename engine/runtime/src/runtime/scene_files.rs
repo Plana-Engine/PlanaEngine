@@ -4,11 +4,11 @@ use log::{info, warn};
 use plana_core::asset_path::{PREFAB_SUFFIX, PrefabPath};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
 use plana_physics::teleports::teleport_to_edited_transform;
-use plana_platform::files::Files;
 use plana_world::components::ChildOf;
 use plana_world::entity::EntityId;
 use plana_world::links::uuid_of_entry;
@@ -109,7 +109,7 @@ impl Runtime {
         if !is_prefab_file(path) {
             return Ok(text);
         }
-        let root = Json::parse(text.as_bytes())?;
+        let root = Json::parse(text.as_bytes()).context(format!("'{path}' is not valid JSON"))?;
         if !is_variant_file(&root) {
             return Ok(text);
         }

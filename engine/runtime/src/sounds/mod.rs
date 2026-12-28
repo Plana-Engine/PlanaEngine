@@ -14,11 +14,11 @@ use plana_audio::{
 };
 use plana_core::asset_path::SoundPath;
 use plana_core::error::Result;
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_platform::file_system::FileSystem;
-use plana_platform::files::Files;
 use plana_world::audio_clock::AudioClock;
 use plana_world::components::{GlobalTransform, RUNTIME_WRITE, RuntimeKey};
 use plana_world::player_settings::SoundSettings;
@@ -177,7 +177,7 @@ fn apply_settings(settings: &SoundSettings, engine: &mut AudioEngine) {
 }
 
 /// Mixes the sound of this tick.
-fn mix_sounds(
+pub(crate) fn mix_sounds(
     mut audio: SrvMut<Audio>,
     mut clock: ResMut<AudioClock>,
     settings: Res<SoundSettings>,
@@ -221,7 +221,7 @@ pub(crate) fn add_sounds(
         .in_pause(WhilePaused::RunsInAnyPause);
     systems
         .add_with(&RUNTIME_WRITE, SystemStage::Animation, play_weather_sounds)
-        .after("runtime.play_sounds")
+        .after(play_sounds)
         .in_pause(WhilePaused::RunsInAnyPause);
 }
 

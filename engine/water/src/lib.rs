@@ -14,7 +14,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
-use plana_platform::files::Files;
+use plana_core::files::Files;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage::{Animation, Input, PrePhysics};
 use plana_world::system::WhilePaused;
@@ -28,7 +28,7 @@ use components::{
 use contacts::{WaterContacts, record_contacts};
 use files::{WaterFiles, load_flows};
 use float_bodies::float_bodies;
-use move_seas::move_seas;
+pub use move_seas::move_seas;
 use spray::{WaterSpraySources, raise_spray};
 
 write_key! {

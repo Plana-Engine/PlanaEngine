@@ -1,17 +1,17 @@
 //! What the pointer means in the world of a game that runs without a window.
 
 use plana_core::angle::Degrees;
+use plana_core::input::{InputFrame, KeyCode};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec2, Vec3, WorldPosition, quat_from_pitch_yaw_roll_deg};
 use plana_core::string_id::StringId;
 use plana_gameplay::player::PlayerInputs;
-use plana_platform::input::{InputFrame, KeyCode};
-use plana_platform::input_actions::{PointerState, ResolvedInputActions};
 use plana_runtime::runtime::GameViewArea;
 use plana_ui::components::NodeRuntime;
 use plana_world::components::{Camera, Projection, ProjectionKind, Transform};
 use plana_world::entity::EntityId;
+use plana_world::input::actions::{PointerState, ResolvedInputActions};
 
 use crate::arena::{Disk, Play};
 

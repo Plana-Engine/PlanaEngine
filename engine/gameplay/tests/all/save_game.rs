@@ -424,3 +424,19 @@ fn a_saved_uuid_must_be_one() {
     written["Entities"][0].set("Uuid", uuid);
     assert!(read(written, &world).is_err());
 }
+
+#[test]
+fn a_number_that_no_file_can_hold_is_refused_with_its_place() {
+    let mut world = game_world();
+    let entity = world.spawn("Hero");
+    world.insert(entity, Saved {});
+    let mut transform = Transform::default();
+    transform.position.y = f64::NAN;
+    world.insert(entity, transform);
+    let error = save_game_to_json(&world, SCENE).expect_err("no save can hold NaN");
+    let message = error.message;
+    assert!(
+        message.contains("Transform.Position[1] of 'Hero'"),
+        "{message}"
+    );
+}

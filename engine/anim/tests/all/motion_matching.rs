@@ -128,7 +128,7 @@ fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
     let run = mannequin.run();
     assert!(run.trajectory.predicted);
     assert_eq!(
-        run.pose_output.plays_recorded_gait,
+        run.pose_output.recorded_stride_scale.is_some(),
         run.motion_matching.playing.is_some()
     );
     walk.state = run.motion_matching.clone();

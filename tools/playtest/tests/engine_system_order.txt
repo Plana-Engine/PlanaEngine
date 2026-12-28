@@ -44,12 +44,12 @@ Gameplay ai.perceive
     <- world.sync_camera_transforms (reads GlobalTransform)
 Gameplay ai.run_behaviors
     <- ai.perceive (reads PerceptionRuntime)
-Gameplay gameplay.find_interaction_candidates
+Gameplay gameplay.find_interaction_offers
     <- world.sync_camera_transforms (reads GlobalTransform)
 Gameplay gameplay.step_camera_rigs
 Gameplay gameplay.step_camera_shakes
 Gameplay gameplay.step_interactions
-    <- gameplay.find_interaction_candidates (after in gameplay.step_interactions)
+    <- gameplay.find_interaction_offers (after in gameplay.step_interactions)
 Gameplay weather.update
 Gameplay world.sync_camera_transforms
     <- gameplay.step_camera_rigs (before in gameplay.step_camera_rigs)

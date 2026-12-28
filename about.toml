@@ -48,13 +48,3 @@ license = "BSD-3-Clause"
 path = "opus/COPYING"
 license = "BSD-3-Clause"
 checksum = "01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551"
-
-[meshopt.clarify]
-license = "MIT"
-
-[[meshopt.clarify.files]]
-path = "vendor/src/meshoptimizer.h"
-license = "MIT"
-checksum = "ac726060a2b21cea6a7b411eab8067983c582b442e90f56009cc74405de3896b"
-start = "Copyright (c) 2016"
-end = "SOFTWARE."

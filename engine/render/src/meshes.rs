@@ -1,6 +1,5 @@
 //! The cooked meshes that the GPU has.
 
-use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -9,6 +8,7 @@ use plana_asset::mesh::Mesh;
 use plana_core::error::Result;
 use plana_core::math::Vec3;
 use plana_core::string_id::StringId;
+use rustc_hash::FxHashMap;
 
 use crate::geometry::{Geometry, LodRange, MeshPart, MorphPlace, Winding, reverse_triangles};
 use crate::materials::MaterialTable;
@@ -58,15 +58,11 @@ impl MeshPlaces {
     fn part(&self, mesh: &Mesh, submesh: &SubmeshRecord) -> MeshPart {
         let sides = Vec3::from(submesh.bounds_max) - Vec3::from(submesh.bounds_min);
         let longest_side_m = sides.x.max(sides.y).max(sides.z);
-        let is_deformable = !mesh.skin_vertices.is_empty() || !mesh.morph_deltas.is_empty();
         let lod_count = submesh.lod_count.clamp(1, MAX_MESH_LODS as u32) as usize;
         let lods = std::array::from_fn(|level| {
             let lod = submesh.lods[level.min(lod_count - 1)];
             let triangles = lod.first_index as usize..(lod.first_index + lod.index_count) as usize;
-            let last_vertex = mesh.indices[triangles]
-                .iter()
-                .max()
-                .filter(|_| is_deformable);
+            let last_vertex = mesh.indices[triangles].iter().max();
             LodRange {
                 first_index: self.indices.start + lod.first_index,
                 index_count: lod.index_count,
@@ -149,7 +145,7 @@ impl DrawnMesh {
 
 #[derive(Default)]
 pub struct MeshCache {
-    meshes: HashMap<StringId, CachedMesh>,
+    meshes: FxHashMap<StringId, CachedMesh>,
 }
 
 /// Where the parts of a mesh go and what their materials come from.
@@ -304,5 +300,22 @@ impl CachedMesh {
         self.drawn.winding = Some(winding);
         self.drawn.urgency = Some(uploads.urgency);
         Some(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_part_knows_how_many_vertices_its_triangles_use_even_when_nothing_deforms_it() {
+        let mut submesh = SubmeshRecord::default();
+        submesh.lods[0].index_count = 6;
+        let mesh = Mesh {
+            indices: vec![0, 1, 2, 2, 1, 3],
+            ..Mesh::default()
+        };
+        let part = MeshPlaces::default().part(&mesh, &submesh);
+        assert_eq!(part.lods[0].vertex_count, 4);
     }
 }

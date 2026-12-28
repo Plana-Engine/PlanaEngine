@@ -1,7 +1,7 @@
 //! The weather of a scene: clouds, wind, rain, snow and what they leave on the ground.
 
 mod components;
-mod update;
+pub mod update;
 
 pub use components::{Weather, WeatherRuntime, WeatherTuning, lightning_brightness};
 

@@ -1,7 +1,7 @@
 //! The camera of a person who looks around apart from the game, and a camera of the scene that flies.
 
+use plana_core::input::{InputFrame, KeyCode};
 use plana_core::math::{Vec2, WorldPosition};
-use plana_platform::input::{InputFrame, KeyCode};
 use plana_runtime::config::HeadlessClock;
 use plana_runtime::runtime::InputOwner;
 use plana_world::components::{Camera, FreeFlyCamera, Transform};

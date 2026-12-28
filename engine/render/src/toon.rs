@@ -43,10 +43,10 @@ impl ToonPasses {
 /// Widths in the settings are for a picture of this height.
 const REFERENCE_HEIGHT_PIXELS: f32 = 1080.0;
 
-pub fn fill_toon_globals(
+#[expect(clippy::too_many_lines)]
+pub fn fill_toon_look(
     globals: &mut GpuSceneGlobals,
     toon: &ToonShadingParams,
-    passes: ToonPasses,
     picture_height: u32,
 ) {
     let pixel_scale = picture_height as f32 / REFERENCE_HEIGHT_PIXELS;
@@ -153,9 +153,6 @@ pub fn fill_toon_globals(
     globals.toon_shade_sky_color_blend = light.shade_sky_color_blend;
     globals.has_toon_ramp_atlas = 1;
     globals.has_toon_mat_cap = 1;
-    globals.has_toon_hair_depth = u32::from(passes.hair_depth);
-    globals.has_toon_face_depth = u32::from(passes.face_depth);
-    globals.has_toon_lid_depth = u32::from(passes.lid_depth);
 }
 
 type RampRows = [ToonRampRow; PartRole::ALL.len()];

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::body_shapes::{BodyPoint, measure_body_shapes};
+use crate::cloth_folds::{Garment, cook_cloth_folds};
 use crate::files::{
     self, cooked_file_name, manifest_asset_entry, manifest_path_in, update_manifest,
     write_cooked_file,
@@ -129,6 +130,8 @@ pub struct GltfCookJob<'a> {
     pub default_material: String,
     pub meshes: Vec<CookedGltfMesh>,
     pub body_points: Vec<BodyPoint>,
+    /// By the key of their material.
+    pub garments: BTreeMap<String, Garment>,
     /// For each root joint, what stands above it: its non-joint ancestors and the turn to the engine's forward.
     pub root_ancestors: BTreeMap<usize, Mat4>,
     pub avatar: Option<Avatar>,
@@ -136,6 +139,10 @@ pub struct GltfCookJob<'a> {
     /// This model's own manifest entries. The manifest is read only when they are written into it, so that what another
     /// cook wrote meanwhile stays.
     cooked_assets: Json,
+}
+
+pub fn cloth_folds_key(material: &str) -> String {
+    format!("{material}_folds")
 }
 
 pub fn decompose_trs(matrix: &Mat4) -> (Vec3, Quat, Vec3) {
@@ -519,8 +526,19 @@ impl GltfCookJob<'_> {
             return Ok(());
         }
         let skeleton = self.build_skeleton()?;
-        self.cook_avatar(&skeleton)?;
+        let avatar = self.cook_avatar(&skeleton)?;
+        self.cook_garments(&skeleton, &avatar)?;
         self.save_skeleton(&skeleton)
+    }
+
+    fn cook_garments(&mut self, skeleton: &Skeleton, avatar: &Avatar) -> Result<()> {
+        for (material, garment) in std::mem::take(&mut self.garments) {
+            let key = cloth_folds_key(&material);
+            let cooked = cook_cloth_folds(&garment, skeleton, avatar, Uuid::from_name(&key))
+                .context(format_args!("folds of '{material}'"))?;
+            self.save(&key, AssetKind::ClothFolds, &cooked)?;
+        }
+        Ok(())
     }
 
     fn append_model_node(&mut self, index: usize) {
@@ -618,25 +636,15 @@ impl GltfCookJob<'_> {
 }
 
 fn erase_assets_of_model(manifest: &mut Json, model_key: &str) {
-    let model = manifest["Models"][model_key].clone();
-    if model.is_null() {
-        return;
-    }
-    let assets = &mut manifest["Assets"];
-    assets.remove(model_key);
-    let nodes = model["Nodes"]
-        .elements()
-        .iter()
-        .flat_map(|node| [&node["Mesh"], &node["Skeleton"]]);
-    let own = [&model["Skeleton"], &model["Avatar"]];
-    for key in own
-        .into_iter()
-        .chain(nodes)
-        .chain(model["Animations"].elements())
-        .filter_map(Json::as_str)
-    {
-        assets.remove(key);
-    }
+    let models = manifest["Models"].clone();
+    let is_of_model = |key: &str| {
+        let part = key.strip_prefix(model_key);
+        let part = part.and_then(|part| part.strip_prefix('/'));
+        // A model of the folder below has a key of its own.
+        key == model_key || part.is_some_and(|part| !part.contains('/')) && !models.contains(key)
+    };
+    let assets = manifest["Assets"].members_mut();
+    assets.retain(|key, _| !is_of_model(key));
 }
 
 fn list_buffers_and_images(json: &Json, directory: &Path) -> Vec<String> {
@@ -663,10 +671,10 @@ pub fn cook_gltf_file(
         ));
     }
     let is_fbx = lower_extension(input) == ".fbx";
-    let bytes = if is_fbx {
+    let (bytes, images_of_fbx) = if is_fbx {
         fbx::convert_to_glb(input)?
     } else {
-        read_file(input)?
+        (read_file(input)?, Vec::new())
     };
     let parent = input
         .parent()
@@ -679,6 +687,8 @@ pub fn cook_gltf_file(
         log::warn!("VRM and morph metadata skipped: {error}");
         VrmMetadata::default()
     });
+    let mut companion_files = list_buffers_and_images(&json, &directory);
+    companion_files.extend(images_of_fbx.iter().map(|image| path_text(image)));
     let mut job = GltfCookJob {
         gltf: &gltf,
         json: &json,
@@ -689,7 +699,7 @@ pub fn cook_gltf_file(
         options,
         prefix,
         summary: GltfCookSummary {
-            companion_files: list_buffers_and_images(&json, &directory),
+            companion_files,
             ..GltfCookSummary::default()
         },
         sidecar: CookSidecar::default(),
@@ -710,6 +720,7 @@ pub fn cook_gltf_file(
         default_material: String::new(),
         meshes: Vec::new(),
         body_points: Vec::new(),
+        garments: BTreeMap::new(),
         root_ancestors: BTreeMap::new(),
         avatar: None,
         cooked_assets: Json::object(),

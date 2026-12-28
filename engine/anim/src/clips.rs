@@ -441,17 +441,16 @@ impl GraphClips {
             &target.skeleton,
             &joints,
             &sources,
-            &settings.variants,
             &sampler,
             &settings.weights,
             &settings.activities,
         );
         log::info!(
-            "Motion matching database for skeleton '{}': {} frames from {} clips x {} variants",
+            "Motion matching database for skeleton '{}': {} frames from {} clips, steady at {:.2?} m/s",
             target.skeleton.logical_path,
             database.frames.len(),
             settings.clips.len(),
-            settings.variants.len().max(1)
+            database.steady_speeds_mps
         );
         Some(database)
     }

@@ -5,8 +5,8 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROA
 
 ## 0. This Branch Is Moving From C++ to Rust
 
-The C++ engine is gone from here except in `tools/compare`, which leaves with the last comparison.
-Take no style, name rule or tool from it; to read a part of it: `git show origin/main:engine/core/include/plana/core/Math.h`.
+The C++ engine is gone from here; commit aa8ba2cce is the last with the tool that gives both engines the same input and reports every difference.
+Take no style, name rule or tool from C++; to read a part of it: `git show origin/main:engine/core/include/plana/core/Math.h`.
 
 - **How**: Take the best shape for Rust, not the C++ line by line.
   Game rules, files and pictures stay the same; a difference that is meant is named in the commit message.
@@ -19,7 +19,6 @@ Take no style, name rule or tool from it; to read a part of it: `git show origin
   A dropped test and a changed condition are named with the reason in the commit message.
 - **Findings**: A bug, odd behavior, needed improvement or hard-to-read place that you find while porting goes in [the shared document](https://claude.ai/artifact/JPdffcpUKCSPMhHkv7FPHL), in Korean: where, what, whether C++ main has it too, and its state.
   Fix at once what is obvious and quick to fix; it still gets its line there.
-- **Compare with C++**: [tools/compare](tools/compare/README.md) gives both engines the same input and reports every difference.
 - **Left out on purpose**: Cloth physics.
   Coats and skirts move by spring bones, and stay that way, so their pictures differ from C++.
 - **Fixes on main**: main stays C++ until everything here passes.
@@ -106,7 +105,7 @@ Hold every change against these; cite rules by slug.
   JSON keys follow from the field names: `half_extents_m` is `HalfExtentsM` (`json-keys-from-names`).
   Default values are left out; renames go in `scripts/content/migrate_scenes.py`.
 - Systems (`scheduled-systems`): All per-tick logic is a function added to the `Scheduler`; its parameters say what it reads and writes.
-  Follow [the doors example](games/horror_sample/src/doors.rs): `Query<(&A, &mut B), With<C>>`, `Res`, `Messages`, `Sender`, and `#[derive(SystemParam)]` to bundle them.
+  Follow [the doors example](games/showcase/src/interaction_showcase/doors.rs): `Query<(&A, &mut B), With<C>>`, `Res`, `Messages`, `Sender`, and `#[derive(SystemParam)]` to bundle them.
 - Log lines: `log::info!`, `warn!`, `error!`; the crate's name is the category.
   `plana_core::logging::capture` gives a test the lines.
 - Threads: `rayon`.

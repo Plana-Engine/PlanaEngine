@@ -4,8 +4,8 @@ use sdl3::gamepad::{Axis, Button, Gamepad, GamepadType};
 use sdl3::joystick::JoystickId;
 
 use crate::gamepad_seats::GamepadSeats;
-use crate::input::{GamepadAnalog, GamepadFrame, InputFrame, KeyCode, KeySet};
-use crate::input_prompts::GamepadFamily;
+use plana_core::input::GamepadFamily;
+use plana_core::input::{GamepadAnalog, GamepadFrame, InputFrame, KeyCode, KeySet};
 
 const BUTTONS: [(Button, KeyCode); 14] = [
     (Button::South, KeyCode::GamepadSouth),

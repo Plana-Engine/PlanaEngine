@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use plana_asset::animation::AnimationClip;
 use plana_asset::asset_manager::{AssetManager, LoadedAsset};
+use plana_asset::cloth_folds::ClothFolds;
 use plana_asset::format::AssetKind;
 use plana_asset::lease::{Lease, LoadState};
 use plana_asset::manifest::CookedModel;
@@ -13,10 +14,10 @@ use plana_asset::mesh::Mesh;
 use plana_asset::skeleton::Skeleton;
 use plana_asset::terrain::Terrain;
 use plana_asset::texture::Texture;
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
 use plana_platform::file_system::FileSystem;
-use plana_platform::files::Files;
 use plana_world::world::World;
 
 fn collect_paths(value: &Json, paths: &mut BTreeSet<String>) {
@@ -136,12 +137,18 @@ impl SceneAssets {
                 return self.load::<Material>(path, |material| {
                     let textures = material.textures.iter();
                     let textures = textures.map(|(_, path)| path.to_owned());
-                    textures.chain(material.custom_shader.clone()).collect()
+                    textures
+                        .chain(material.custom_shader.clone())
+                        .chain(material.cloth_folds.clone())
+                        .collect()
                 });
             }
             Some(AssetKind::Texture) => return self.load::<Texture>(path, |_| Vec::new()),
             Some(AssetKind::Skeleton) => return self.load::<Skeleton>(path, |_| Vec::new()),
             Some(AssetKind::Animation) => return self.load::<AnimationClip>(path, |_| Vec::new()),
+            Some(AssetKind::ClothFolds) => {
+                return self.load::<ClothFolds>(path, |_| Vec::new());
+            }
             Some(AssetKind::Terrain) => return self.load::<Terrain>(path, |_| Vec::new()),
             _ => {}
         }

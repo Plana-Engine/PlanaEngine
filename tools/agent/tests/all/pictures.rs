@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use plana_agent::recorder::RecordingOptions;
 use plana_agent::screenshot::save_screenshot;
-use plana_audio::{Sound, SoundCategory, write_wav_pcm16};
+use plana_audio::{Sound, SoundCategory, encode_wav_pcm16};
 use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::error::ErrorCode;
 use plana_core::json::Json;
@@ -51,6 +51,15 @@ fn files() -> Vec<(&'static str, String)> {
         "Name": "sparks", "MaxParticles": 64, "Spawn": {"RatePerSec": 60},
         "Init": [{"Type": "Lifetime", "Sec": 0.5}, {"Type": "Size", "M": 0.2}],
         "Render": {"Type": "Sprite", "BlendMode": "Additive", "EmissiveNits": 500}}]}"#;
+    let glow = sparks.replace(r#""M": 0.2"#, r#""M": 1"#);
+    let glow = glow.replace("500}", "20000}");
+    let with_glow = stage.replace(
+        r#"{"Name": "Ball","#,
+        r#"{"Name": "Glow", "Components": {
+            "Transform": {"Position": [-0.8, 1, 0]},
+            "ParticleEffect": {"EffectPath": "game://particles/glow.particle.json"}}},
+        {"Name": "Ball","#,
+    );
     vec![
         ("scenes/stage.scene.json", stage.to_owned()),
         (
@@ -63,6 +72,8 @@ fn files() -> Vec<(&'static str, String)> {
             crate_with(&mesh("engine://models/no_such_mesh")),
         ),
         ("particles/sparks.particle.json", sparks.to_owned()),
+        ("particles/glow.particle.json", glow),
+        ("scenes/glow.scene.json", with_glow),
     ]
 }
 
@@ -163,6 +174,32 @@ fn the_renderer_tells_what_it_draws_and_on_what() {
     let performance = studio.run("perf_inspect", Json::object());
     let used = performance["Memory"]["GpuUsedMb"].as_f64();
     assert!(used > Some(1.0), "{used:?}");
+}
+
+#[test]
+fn a_long_step_draws_its_last_frames_with_all_that_happened() {
+    let play = |scene: &str, frames_of_steps: &[u32]| {
+        let mut studio = Studio::open(scene, (192, 128))?;
+        for &frames in frames_of_steps {
+            studio.run("sim_step", json_object! { "Frames": frames });
+        }
+        studio.run(
+            "render_capture",
+            json_object! { "Path": "capture/after.png" },
+        );
+        let render = studio.run("engine_state", json_object! { "Part": "render" });
+        let pictures = render["Pictures"].as_u64().unwrap();
+        Some((studio.picture("after.png"), pictures))
+    };
+    let glow = "game://scenes/glow.scene.json";
+    let Some((each_drawn, pictures_of_each)) = play(glow, &[1; 61]) else {
+        return;
+    };
+    let (last_drawn, pictures_of_last) = play(glow, &[1, 60]).unwrap();
+    assert_eq!(pictures_of_each - pictures_of_last, 52);
+    assert!(looks_like(&each_drawn, &last_drawn));
+    let (without_glow, _) = play(SCENE, &[1, 60]).unwrap();
+    assert!(!looks_like(&without_glow, &last_drawn));
 }
 
 #[test]
@@ -397,7 +434,11 @@ fn play_tone(studio: &mut Studio) {
         let phase = frame as f32 / AUDIO_SAMPLE_RATE_HZ as f32 * 1000.0;
         [0.5 * (phase * std::f32::consts::TAU).sin(), 0.0]
     });
-    write_wav_pcm16(&file, &samples.collect::<Vec<_>>()).unwrap();
+    std::fs::write(
+        &file,
+        encode_wav_pcm16(&samples.collect::<Vec<_>>()).unwrap(),
+    )
+    .unwrap();
     let sound = Arc::new(Sound::parse(std::fs::read(file).unwrap()).unwrap());
     let world = &mut studio.0.commands.runtime_mut().world;
     let audio = &mut world.service_mut::<Audio>().unwrap().engine;

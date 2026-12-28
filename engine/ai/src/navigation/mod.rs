@@ -33,8 +33,8 @@ pub fn add_navigation(world: &mut World, systems: &mut Scheduler) {
     world.set_resource(NavigationState::default());
     systems
         .add_with(&NAVIGATION_WRITE, Physics, build_navmesh)
-        .before("physics.step")
-        .before("world.sync_transforms")
+        .before(plana_physics::systems::step)
+        .before(plana_world::world_systems::sync_transforms)
         .in_pause(WhilePaused::RunsInAnyPause);
     systems
         .add_with(&NAVIGATION_WRITE, PrePhysics, follow_paths)

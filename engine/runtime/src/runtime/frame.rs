@@ -2,13 +2,13 @@ use std::time::{Duration, Instant};
 
 use log::{error, info, warn};
 use plana_core::error::{Result, ResultContext};
+use plana_core::input::InputFrame;
 use plana_core::reflect::NamedEnum;
 use plana_gameplay::game_state::GameState;
-use plana_platform::input::InputFrame;
 use plana_world::system::{Stage, SystemStage};
 use plana_world::time::FrameTime;
 
-use super::Runtime;
+use super::{Runtime, SceneStage};
 use crate::config::{GameQuit, HeadlessClock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,8 +35,14 @@ pub struct StartedFrame {
     span: FrameSpan,
     /// The last picture stays, or the loading screen shows.
     holds_picture: bool,
+    /// It plays and is not drawn.
+    skips_picture: bool,
 }
 impl StartedFrame {
+    /// Nobody looks at this frame, so it only plays. It is drawn all the same where a person or a recording may look.
+    pub fn skip_picture(&mut self) {
+        self.skips_picture = true;
+    }
     pub fn delta_sec(&self) -> f64 {
         self.span.sec
     }
@@ -115,6 +121,7 @@ impl Runtime {
             devices,
             span,
             holds_picture: false,
+            skips_picture: false,
         })
     }
 
@@ -141,8 +148,9 @@ impl Runtime {
         let ticks = self.run_ticks(&mut input, span);
         self.send_multiplayer();
         let ticks = ticks?;
+        frame.skips_picture &= self.can_skip_picture();
         self.world.set_resource(FrameTime {
-            frame: self.stats.frames,
+            frame: self.next_picture(),
             delta_sec: span.sec,
             game_delta_sec: ticks.game_sec,
             interpolation_alpha: ticks.alpha,
@@ -153,7 +161,9 @@ impl Runtime {
         if !frame.holds_picture {
             self.close_loading_screen();
             self.put_input_into_drawn_camera(&input, span, ticks.alpha);
-            self.request_drawn_frame(span);
+            if !frame.skips_picture {
+                self.request_drawn_frame(span);
+            }
             self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
             self.place_viewer_camera();
         }
@@ -164,7 +174,11 @@ impl Runtime {
     pub fn finish_frame(&mut self, frame: &StartedFrame) -> Result<FrameEnd> {
         let shown = self.show_frame(frame);
         self.report_failed_frame(shown)?;
-        self.note_frame_time();
+        if frame.skips_picture {
+            self.skipped_pictures += 1;
+        } else {
+            self.note_frame_time();
+        }
         self.stats.frames += 1;
         self.systems.end_timing_frame();
         if std::mem::take(&mut self.game_quits) {
@@ -197,6 +211,19 @@ impl Runtime {
             self.long_frame_ms(),
             self.systems.timings(),
         );
+    }
+
+    /// The frames of one picture have the same number, so that it shows what the particles did in all of them.
+    fn next_picture(&self) -> u64 {
+        self.stats.frames - self.skipped_pictures
+    }
+
+    /// The first picture of a scene also ends its loading.
+    fn can_skip_picture(&self) -> bool {
+        self.has_graphics()
+            && !self.config.has_window()
+            && self.frame_recording.is_none()
+            && self.scene_load_progress().stage == SceneStage::Shown
     }
 
     /// Nothing is drawn meanwhile.
@@ -328,7 +355,7 @@ impl Runtime {
     /// A replay that catches up draws one frame for many ticks. What moves per frame still takes every tick.
     pub(super) fn run_undrawn_frame_update(&mut self, tick_sec: f64) -> Result<()> {
         self.world.set_resource(FrameTime {
-            frame: self.stats.frames,
+            frame: self.next_picture(),
             delta_sec: tick_sec,
             game_delta_sec: tick_sec,
             latest_tick: self.simulation.tick,

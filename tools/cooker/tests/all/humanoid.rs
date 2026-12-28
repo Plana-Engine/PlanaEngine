@@ -37,6 +37,7 @@ fn cook_engine_model(key: &str) -> (ContentFolder, AssetManager) {
 }
 
 #[test]
+#[expect(clippy::too_many_lines)]
 fn a_vrm_model_has_a_full_avatar_with_sockets_and_expressions() {
     let (folder, assets) = cook_engine_model(VROID);
     let model = assets.cooked_model(VROID).unwrap();

@@ -66,6 +66,15 @@ fn a_removed_file_is_told_once_and_again_when_it_is_back() {
     let back = wait_for(|| watcher.take_changes().pop());
     assert_eq!(back.content.as_deref(), Some(b"{}".as_slice()));
     assert_eq!(watcher.read_all_for_changes(), []);
+
+    // A program that makes the file before it writes into it.
+    std::fs::remove_file(&file).unwrap();
+    wait_for(|| watcher.take_changes().pop());
+    put(&file, "");
+    assert_eq!(watcher.read_all_for_changes(), []);
+    put(&file, "{}");
+    let back = wait_for(|| watcher.take_changes().pop());
+    assert_eq!(back.content.as_deref(), Some(b"{}".as_slice()));
 }
 
 #[test]

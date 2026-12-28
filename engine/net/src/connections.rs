@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 
 use plana_core::NamedEnum;
 use plana_core::bits::{BitReader, BitWriter};
+use plana_core::bytes::to_hex;
 use plana_core::uuid::Uuid;
-use plana_platform::download::sha256_hex;
+use sha2::{Digest as _, Sha256};
 
 use crate::connection::Connection;
 use crate::transport::{NetAddress, NetPacket, Transport};
@@ -367,7 +368,7 @@ impl Connections {
         writer.write_bits(self.secret.low, 64);
         writer.write_bits(salt, 64);
         writer.write_bytes(address.bytes());
-        let hash = sha256_hex(writer.bytes());
+        let hash = to_hex(&Sha256::digest(writer.bytes()));
         u64::from_str_radix(&hash[..16], 16).expect("hexadecimal digits")
     }
 

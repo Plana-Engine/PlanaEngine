@@ -273,7 +273,9 @@ fn pose_from_clips(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     run.pose_output.uses_clip_contacts = run.turn_around.is_turning();
     run.pose_output.pose_jump_count =
         run.motion_matching.jump_count + run.motion_matching.source_switch_count;
-    run.pose_output.plays_recorded_gait = run.motion_matching.playing.is_some();
+    let motion = &run.motion_matching;
+    run.pose_output.recorded_stride_scale =
+        (motion.playing).map(|_| motion.gait_scale.travel / item.place.scale.y);
 }
 
 fn sample_played_clip(item: &mut WorkItem, scratch: &mut WorkerScratch) -> Option<RootMotionSpan> {
@@ -314,7 +316,9 @@ fn finish_action(item: &mut WorkItem) {
         return;
     }
     let duration_sec = graph.state_clip.duration_sec();
-    let played_to_end = duration_sec > 1e-4 && run.state_local_time_sec >= duration_sec;
+    // The last step goes its whole way, so that a character moved by the clip keeps its speed.
+    let next_step_sec = run.state_local_time_sec + item.playback_delta_sec;
+    let played_to_end = duration_sec > 1e-4 && next_step_sec > duration_sec;
     if !played_to_end && !matches!(graph.state_clip, ClipRef::Failed) {
         return;
     }

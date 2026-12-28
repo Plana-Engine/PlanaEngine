@@ -1,8 +1,8 @@
 //! The modal dialog over the Editor.
 
+use plana_core::input::{InputFrame, KeyCode};
 use plana_core::string_id::StringId;
 use plana_core::ui_control::{UiControlValue, UiTextEdit};
-use plana_platform::input::{InputFrame, KeyCode};
 use plana_ui::resources::UiRequestedAction;
 
 use crate::context::EditorContext;

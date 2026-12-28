@@ -6,6 +6,7 @@ use plana_gameplay::ui::UiActionMessage;
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
+use plana_world::weather;
 use plana_world::weather::Weather;
 use plana_world::world::World;
 use plana_world::world::params::ResMut;
@@ -123,7 +124,7 @@ pub fn register_types(types: &mut GameTypes) {
 pub fn add_systems(systems: &mut GameSystems) {
     systems
         .add(SystemStage::Gameplay, choose_weather)
-        .before("weather.update");
+        .before(weather::update::update);
     systems
         .add(SystemStage::Gameplay, show_weathers)
         .after(choose_weather);

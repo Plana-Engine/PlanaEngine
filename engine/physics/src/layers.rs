@@ -197,6 +197,7 @@ impl Layers {
         self.names[usize::from(index)]
     }
     pub fn collisions_of(&self, index: u8) -> LayerMask {
-        self.collisions[usize::from(index)]
+        let collisions = self.collisions.get(usize::from(index));
+        collisions.copied().unwrap_or(LayerMask::NONE)
     }
 }

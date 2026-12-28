@@ -38,6 +38,7 @@ use plana_ai::navigation::add_navigation;
 use plana_anim::engine::AnimationEngine;
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::{Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::pacing::{FixedStepper, FramePacer};
 use plana_core::uuid::Uuid;
@@ -50,15 +51,14 @@ use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::terrain::register_terrain;
 use plana_platform::crash::set_crash_report_note;
 use plana_platform::file_system::FileSystem;
-use plana_platform::files::Files;
-use plana_platform::input_actions::InputBindingsParams;
-use plana_platform::input_prompts::InputPromptParams;
 use plana_platform::platform::Platform;
 use plana_render_extract::{ParticleEngine, RenderExtractor};
 use plana_water::add_water;
 use plana_world::audio_clock::AudioClock;
 use plana_world::debug_draw::DebugDrawParams;
 use plana_world::draw_pose::DrawnCamera;
+use plana_world::input::actions::InputBindingsParams;
+use plana_world::input::prompts::InputPromptParams;
 use plana_world::player_settings::PlayerSettings;
 use plana_world::scheduler::Scheduler;
 use plana_world::time::{FixedTime, FrameTime};
@@ -174,6 +174,8 @@ pub struct Runtime {
     viewer_places: ViewerPlaces,
     graphics: Option<Graphics>,
     frame_recording: Option<RunningRecording>,
+    /// How many frames were played that nobody asked a picture of.
+    skipped_pictures: u64,
     /// How many settled pictures were taken.
     captures: u64,
     game_quits: bool,
@@ -195,6 +197,7 @@ impl Runtime {
             .inspect_err(|error| error!("Runtime did not start: {}", error.message))
     }
 
+    #[expect(clippy::too_many_lines)]
     fn start(mut config: RuntimeConfig, game: Option<Box<dyn Game>>) -> Result<Self> {
         config.check()?;
         match &game {
@@ -262,6 +265,7 @@ impl Runtime {
             viewer_places: ViewerPlaces::default(),
             graphics,
             frame_recording: None,
+            skipped_pictures: 0,
             captures: 0,
             game_quits: false,
             multiplayer: None,
@@ -426,7 +430,7 @@ fn pick_random_seed() -> u64 {
 }
 
 /// A world with the types of the engine and the game, and the systems that run over it.
-pub fn make_world(
+fn make_world(
     seed: u64,
     files: &Arc<FileSystem>,
     assets: &Arc<AssetManager>,

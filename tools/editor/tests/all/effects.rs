@@ -1,13 +1,13 @@
 use std::fs;
 
+use plana_core::input::{InputFrame, KeyCode};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
 use plana_editor::dialogs::EditorDialog;
 use plana_editor::panels::EditorOutliner;
-use plana_platform::input::{InputFrame, KeyCode};
 
-use crate::yard::{YARD, Yard, yard};
+use crate::yard::{POST, YARD, Yard, yard};
 
 pub const FIRE: &str = "game://particles/fire.particle.json";
 const LIST: &str = "inspector_rows";
@@ -460,6 +460,27 @@ fn closing_asks_about_an_unsaved_effect_and_a_refused_save_keeps_it() {
     fire.0.click("dialog_confirm");
     assert!(fire.0.commands.runtime_mut().platform().should_quit());
     assert!(!is_unsaved(&mut fire));
+}
+
+#[test]
+fn an_effect_edited_beside_a_scene_stays_unsaved_until_it_is_saved() {
+    let mut fire = Fire::open();
+    fire.0.open(YARD);
+    let flames = json_object! { "Spawn": json_object! { "RatePerSec": 90.0 } };
+    let patch = json_object! { "Emitters": json_object! { "flames": flames } };
+    let patch = json_object! { "Path": FIRE, "Patch": patch };
+    fire.0.run("particle_patch", patch);
+    fire.0.move_to(POST, 3.0);
+    fire.0.run_by_name("empty scene");
+    fire.0.click("dialog_discard");
+    assert_eq!(fire.0.scene_path(), None);
+    let is_unsaved = |fire: &Fire| {
+        let runtime = fire.0.commands.runtime();
+        runtime.unsaved_effects().contains_key(FIRE)
+    };
+    assert!(is_unsaved(&fire));
+    fire.0.press(KeyCode::KeyS, &[KeyCode::LeftControl]);
+    assert!(!is_unsaved(&fire));
 }
 
 fn fire_with_a_note() -> String {
