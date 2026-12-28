@@ -64,7 +64,7 @@ flowchart TD
     Editor --> Agent --> Runtime
     Launch --> Runtime
     Agent --> Pictures --> Render
-    Cooker --> Asset
+    Cooker --> Asset & Platform
     Launcher --> RHI
     Runtime --> Gameplay & RenderExtract & AI & UI & Audio & Net
     Gameplay --> Physics & Anim
@@ -74,7 +74,7 @@ flowchart TD
     UI & Net --> World
     Audio --> Asset
     Render --> Asset & RHI
-    Particles & World & Asset & RHI --> Platform
+    RHI --> Platform
 ```
 
 화살표는 "닿을 수 있다"이고 다른 경로로 닿는 간선은 뺐습니다(`core`와 `dylib`는 생략).
@@ -89,23 +89,23 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 
 | Crate | 하는 일 | 쓰는 모듈 |
 | --- | --- | --- |
-| `plana_core` | Reflection, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath`, 수학 | 없음 |
-| `plana_platform` | 창, 입력, 파일, 자식 프로세스, 다운로드, 크래시 보고 | `core` |
-| `plana_asset` | CPU에서만 하는 비동기 에셋 로딩, 쿠킹 형식 | `core`, `platform` |
+| `plana_core` | Reflection, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath`, 수학, 콘텐츠를 읽는 `Files`, 키와 스틱의 상태 | 없음 |
+| `plana_platform` | 창, 입력 장치, 디스크와 `.pak`, 자식 프로세스, 다운로드, 크래시 보고 | `core` |
+| `plana_asset` | CPU에서만 하는 비동기 에셋 로딩, 쿠킹 형식 | `core` |
 | `plana_rhi` | wgpu 장치, Slang 셰이더 컴파일과 캐시 | `core`, `platform` |
-| `plana_render` | 렌더 패스, PBR과 Toon. `RenderScene`만 그림 | `core`, `platform`, `asset`, `rhi` |
-| `plana_particles` | `.particle.json`과 이펙트의 진행 | `core`, `platform` |
-| `plana_world` | ECS, 시스템 스케줄러, 씬, 프리팹, 튜닝, 날씨 | `core`, `platform` |
+| `plana_render` | 렌더 패스, PBR과 Toon. `RenderScene`만 그림 | `core`, `asset`, `rhi` |
+| `plana_particles` | `.particle.json`과 이펙트의 진행 | `core` |
+| `plana_world` | ECS, 시스템 스케줄러, 씬, 프리팹, 튜닝, 입력 바인딩, 날씨 | `core` |
 | `plana_physics` | Rapier, 캐릭터 이동, 랙돌, 지형의 겉모습과 그 위의 풀과 꽃 | `core`, `asset`, `world` |
-| `plana_anim` | Humanoid 애니메이션, 모션 매칭, IK, `SpringBone` | `core`, `platform`, `asset`, `world` |
-| `plana_audio` | 소리 장치 없이도 도는 믹싱, HRTF, 잔향 | `core`, `platform`, `asset` |
-| `plana_net` | 패킷, 연결, 상태 복제, 멀티플레이 참가자 | `core`, `platform`, `world` |
-| `plana_ui` | `UiWorld`, 배치, 글자 | `core`, `platform`, `world` |
-| `plana_ai` | 시야와 청각, 행동 상태 머신, NavMesh와 길 따라가기 | `core`, `platform`, `world`, `physics` |
-| `plana_water` | 강, 고인 물, 바다: 한 지점의 수면·깊이·흐름, 부력, 수면에 닿는 것 | `core`, `platform`, `asset`, `world`, `physics` |
-| `plana_gameplay` | 게임이 쓰는 API(`Game`), 카메라, 게임 상태, 세이브 | `core`, `platform`, `asset`, `world`, `physics`, `anim` |
+| `plana_anim` | Humanoid 애니메이션, 모션 매칭, IK, `SpringBone` | `core`, `asset`, `world` |
+| `plana_audio` | 소리 장치 없이도 도는 믹싱, HRTF, 잔향 | `core`, `asset` |
+| `plana_net` | 패킷, 연결, 상태 복제, 멀티플레이 참가자 | `core`, `world` |
+| `plana_ui` | `UiWorld`, 배치, 글자 | `core`, `world` |
+| `plana_ai` | 시야와 청각, 행동 상태 머신, NavMesh와 길 따라가기 | `core`, `world`, `physics` |
+| `plana_water` | 강, 고인 물, 바다: 한 지점의 수면·깊이·흐름, 부력, 수면에 닿는 것 | `core`, `asset`, `world`, `physics` |
+| `plana_gameplay` | 게임이 쓰는 API(`Game`), 카메라, 게임 상태, 세이브 | `core`, `asset`, `world`, `physics`, `anim` |
 | `plana_dylib` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `anim`, `ui`, `ai`, `water`, `gameplay` |
-| `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
+| `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
 | `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템, AV1 영상 디코딩 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `net`, `ui`, `ai`, `water`, `gameplay`, `dylib`, `render_extract` |
 | `plana_pictures` | 그림 파일(PNG), 그린 그림을 테스트의 기준 그림과 비교 | `core`, `platform`, `render` |
 | `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
@@ -116,7 +116,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
 게임(`games/*`)은 공유 라이브러리이고 `dylib`가 묶은 모듈과 출시용 실행 파일의 `launch`만 씁니다.
-`tools/playtest`(게임을 통째로 돌리는 테스트 도구)와 `tools/compare`는 필요한 모듈을 모두 쓰므로 표에 없습니다.
+`tools/playtest`(게임을 통째로 돌리는 테스트 도구)는 필요한 모듈을 모두 쓰므로 표에 없습니다.
 
 ---
 
@@ -136,8 +136,10 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **창은 실행할 때 고릅니다**: 창과 게임패드는 SDL3(`sdl3` crate)이고, 창 없는 실행도 같은 `Platform`을 씁니다.
   창 없는 빌드를 따로 만들지 않습니다.
 - **콘텐츠 읽기**: 폴더와 `.pak`은 `FileSystem` 하나가 같은 경로로 읽습니다.
-  다른 모듈은 `Files` trait만 받으므로 테스트는 `MemoryFiles`를 넣습니다.
+  다른 모듈은 `plana_core`의 `Files` trait만 받으므로 테스트는 `MemoryFiles`를 넣습니다.
   쓰기는 임시 파일을 완성한 뒤 바꿔 끼우므로, 도중에 꺼져도 반만 쓴 파일이 남지 않습니다.
+- **OS는 바깥쪽 모듈만 부름**: 시뮬레이션, UI, 소리, 렌더러는 `platform`을 쓰지 않아서 창, 프로세스, 다운로드를 부를 수 없습니다.
+  키와 스틱의 상태는 `core`, 바인딩과 버튼 그림은 튜닝이라 `plana_world::input`에 있고, SDL에서 읽는 일만 `platform`에 있습니다.
 - **파일 감시**: 폴더의 변경은 OS가 알려 주고(`FolderWatcher`), 에셋처럼 정해진 파일은 시각과 크기를 비교합니다(`FileWatcher`).
 - **다른 프로그램**: 시작한 프로그램은 엔진이 꺼지거나 크래시 나도 그 자식까지 함께 끝나고, 엔진보다 오래 살아야 하는 것만 `launch`로 띄웁니다.
 - **다운로드**: 인증서는 OS가 믿는 것을 쓰고, 끊긴 다운로드는 받은 곳부터 이어 받아 SHA-256으로 확인합니다.
@@ -214,7 +216,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   엔진 시스템이 특정 컴포넌트를 가진 엔티티만 고치면 `writes_only_with`로 그 컴포넌트를 적습니다(카메라 리그는 카메라의 `Transform`만).
   그 컴포넌트를 쓰지도 읽지도 않는 시스템과는 순서가 저절로 정해져, 게임은 `after`·`before` 없이 다른 엔티티의 같은 데이터를 고칩니다.
   실제 순서와 이유는 `engine_state`의 `Systems`(`RunsAfter`)가 보여 주고, 바뀐 순서는 `games/<game>/tests/system_order.txt`(엔진은 `tools/playtest/tests/engine_system_order.txt`)의 파일 차이로 PR에 드러납니다.
-  시스템 함수는 동사로 시작하고, 등록 이름은 crate와 함수의 이름에서 나옵니다(`horror_sample.use_doors`).
+  시스템 함수는 동사로 시작하고, 등록 이름은 crate와 함수의 이름에서 나옵니다(`showcase.use_doors`).
   `System`은 등록된 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Service`입니다.
 - **상태 배치** (AGENTS.md 규칙 `ecs-state-placement`): 엔진 서비스는 저장·복제에 들어가지 않습니다.
   틱마다 바뀌는 상태는 World의 컴포넌트와 리소스에 두고, `World::capture_snapshot`이 전부 자동으로 담습니다.
@@ -327,7 +329,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **오디오**: 장치 없이 틱마다 믹싱하고 장치는 결과를 받아 재생만 하며, 게임은 `SoundPlayRequest`로만 소리를 냅니다.
   시뮬레이션은 소리의 상태를 읽지 않습니다.
   믹서는 직접 만들었습니다: kira와 firewheel은 자기 그래프와 스레드로 돌아 틱 단위로 재현할 수 없습니다.
-  `AudioEngine`은 장치를 모르고, 스피커(`plana_platform`의 `Speaker`, SDL3)는 `AudioDevice`로 잇습니다.
+  `AudioEngine`은 장치를 모르고, 스피커(`plana_platform`의 `Speaker`, SDL3)는 `runtime`이 `AudioDevice`로 잇습니다.
   장치의 시계와 게임의 시계는 조금씩 어긋나므로 `Pacer`가 한 틱에 믹싱할 양을 조절합니다.
   방향은 `panner` 한 곳에서 냅니다: 스피커면 좌우 음량, 플레이어가 헤드폰을 켜면(`SoundSettingsRequest`의 `headphones`) 머리 전달 함수(HRTF)입니다.
   HRTF만 필요해서 Steam Audio 같은 라이브러리 대신 믹서 안에서 직접 필터를 겁니다: 반사나 경로 계산까지 필요해지면 다시 비교합니다.
@@ -361,6 +363,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   멈춤은 시간이 0인 틱이고, 도구가 멈추는 것과 게임이 멈추는 것(일시정지)은 따로 걸립니다.
   멈춘 틱에는 게임 로직이 돌지 않고, 게임이 멈춘 틱에는 그 일시정지에 딸린 시스템(메뉴)만 돕니다.
   엔진 시스템도 멈추는 것이 기본이고, 멈춘 동안 돌아야 하는 시스템만 등록할 때 `in_pause`로 밝힙니다.
+  물리는 멈춘 동안 시간만 흐르지 않고, `TeleportRequest`처럼 자리를 옮기는 요청은 그때도 실행합니다.
 - **세이브 슬롯** (`save_game`): 게임은 요청으로 저장·불러오기·삭제하고 다음 틱에 `SaveSlotResultMessage`로 결과를, `SaveSlots`로 지금 있는 슬롯을 읽습니다.
   세이브 파일은 시뮬레이션 밖의 것이라, 리플레이와 되감기는 파일을 읽거나 쓰지 않고 기록된 답을 되풀이합니다.
 - **씬보다 오래 사는 데이터**: 게임이 씬을 부르면 기본값으로 되돌릴지(`Reset`) 그대로 둘지(`Keep`)를 게임 리소스 타입마다 `#[resource(on_scene_load = ..)]`에 적습니다.
@@ -500,8 +503,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   중계가 창 없이 따로 띄운 엔진은 세션이 끝나거나 정한 시간(Editor Preferences) 동안 도구 호출이 없으면 중계가 끕니다: MCP에는 에이전트의 작업이 끝났다는 신호가 없습니다.
   첫 메시지는 실행마다 만든 토큰이고, RPC의 파일 경로는 VFS 논리 경로만 받습니다(막는 대상은 웹 페이지와 다른 OS 계정).
 - **입력 포커스**: 사람의 입력은 뷰포트에 포커스가 있을 때만, 에이전트와 테스트의 입력은 언제나 게임에 갑니다.
-- **실행 파일**: 만드는 동안에는 프로그램 `plana` 하나가 `--game <이름>`으로 게임의 라이브러리를 열고, 플레이어는 게임마다 있는 파일 하나짜리 프로그램(`games/<이름>/src/main.rs`)을 받습니다.
-  엔진 밖의 게임만 `plana_player`와 라이브러리 파일들로 이루어진 패키지가 됩니다.
+- **실행 파일**: 만드는 동안에는 프로그램 `plana` 하나가 `--game <이름>`으로 게임의 라이브러리를 열고, 플레이어는 `plana --package`가 만든 패키지를 받습니다: `plana_player`에 게임의 이름을 붙인 프로그램, 엔진과 게임의 라이브러리, `Data/`.
+  저장소 안의 게임이면 엔진과 게임을 지금 소스로 release 빌드해 넣습니다.
   플레이어의 프로그램은 `plana_launch`만 링크해 `agent`·`editor`·Slang이 없고, 입력 기록과 Hot Reload도 하지 않습니다.
 - **엔진 밖의 게임**: 엔진을 설치해 쓰는 사람의 게임은 아무 데나 있는 폴더이고, `--game`에 그 경로를 줍니다(이름만 주면 `games/`의 게임).
   엔진 업데이트는 그 폴더를 건드리지 않습니다.
@@ -639,12 +642,12 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 
 | 하려는 일 | 명령 |
 | --- | --- |
-| 빌드 후 Editor / 실행기 메뉴 (Windows) | `run_plana.bat` / `run_plana.bat menu` |
+| 빌드 후 Editor (Windows) | `run_plana.bat`, 게임은 `run_plana.bat <이름>` |
 | 게임 플레이하기 | `cargo build` 뒤 `target/debug/plana --game <이름>` |
 | 게임을 Editor로 열기 | `target/debug/plana --game <이름> --editor` |
-| 새 게임 | 저장소 안: `scripts/dev/new_game.py <이름>`, 엔진 밖: `plana --new-game <폴더>` |
-| 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `scripts/dev/package_game.py <이름> --output <폴더>` |
-| 게임 JSON 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
+| 새 게임 | `plana --new-game <폴더>` (저장소 안은 `games/<이름>`) |
+| 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `plana --game <이름> --package <폴더>` (저장소에서는 `cargo-about` 필요) |
+| 게임 JSON과 로컬 전용 씬 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
 | 게임 하나의 테스트 | `cargo test -p <게임>` |
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
@@ -653,13 +656,11 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | 파티클 후보 나란히 비교 | `scripts/capture/particle_preview.py` |
 | 오프라인 영상 → MP4 | `plana --scene <씬> --write-movie <폴더> --frames <N>`, `scripts/capture/encode_movie.py <폴더>` |
 | 실시간 창 녹화 (소리 포함) | `scripts/capture/record_realtime.ps1` |
-| 캡처 PNG의 재현 정보 | `scripts/capture/capture_info.py` |
 | 모션 품질 / 변형을 실제 모캡과 비교하며 다듬기 | `cargo test -p third_person_sample motion::quality -- --nocapture` / `scripts/capture/motion_variants.py measure <폴더>` |
 | 빠진 동작의 모션 클립 찾아 심사하기 / 추가한 클립의 효과 재기 | `scripts/capture/motion_clips.py find` / `scripts/capture/motion_variants.py clips` |
 | 모든 샘플 플레이테스트 | `scripts/ci/playtests.py` |
 | 도구 한 번 호출 | `plana --game <이름> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"Path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
 | 내비게이션 굽기 | `--rpc`로 `sim_step`(1프레임) 다음 `navigation_bake` |
-| 로컬 전용 씬 점검 | `scripts/dev/smoke_scenes.py` |
 | 배포본 만들기·공개 | 사용자가 받는 파일이 바뀐 main 커밋에서 CI가 모두 통과하면 GitHub Actions의 `Release`가 스스로 실행 (`scripts/release/`. 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받고, 그 키는 `main`만 쓸 수 있는 environment `release`에 있음) |
 | 잘못 나간 배포본 되돌리기 | main에서 되돌리면 CI 통과 뒤 `Release`가 실행됨 (런처는 옛 버전을 받지 않으므로 되돌린 상태가 새 버전으로 나감) |
 | 인스톨러와 런처 빌드 | `cargo build -p plana_launcher --profile shipping` |

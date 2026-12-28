@@ -5,6 +5,7 @@ use plana_anim::runtime::AnimationWorldState;
 use plana_core::asset_path::ScenePath;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::hash::hash_string64;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -13,7 +14,6 @@ use plana_gameplay::game_state::{GameState, GameStateChangeRequest, SceneLoadReq
 use plana_gameplay::player::MAX_PLAYER_SLOTS;
 use plana_gameplay::save_game::SaveContents;
 use plana_physics::physics_world::PhysicsWorld;
-use plana_platform::files::Files;
 use plana_render_extract::RenderExtractor;
 use plana_world::draw_pose::DrawnCamera;
 use plana_world::prefab::authoring::{EditedScene, apply_instance_edits, put_edits_into_scene};

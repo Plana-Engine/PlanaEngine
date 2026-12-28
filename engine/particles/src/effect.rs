@@ -5,9 +5,9 @@ use plana_core::angle::Degrees;
 use plana_core::asset_path::{MaterialPath, MeshPath, TexturePath};
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::json_library::{JsonDocument, JsonLibrary};
 use plana_core::math::{Vec2, Vec3, Vec4};
 use plana_core::{NamedEnum, Reflect};
-use plana_platform::json_library::{JsonDocument, JsonLibrary};
 
 use crate::parse::parse_effect;
 use crate::values::{OverLife, Range};

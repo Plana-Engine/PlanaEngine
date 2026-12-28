@@ -1,5 +1,6 @@
-//! The program in an installed engine, which plays, builds and packages a game that lies elsewhere. The compiler, the
-//! cooker and the player are scripts, which Windows cannot start; `check_release.py` does the same with the real ones.
+//! The program in an installed engine, which plays, builds and packages a game that lies elsewhere, and in a checkout,
+//! which packages its games. The compiler, the cooker and the player are scripts, which Windows cannot start;
+//! `check_release.py` does the same with the real ones.
 
 use std::fs;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
@@ -199,4 +200,90 @@ fn a_package_is_made_in_a_new_folder_outside_the_game() {
 
     fs::remove_file(engine.path("engine/plana_player")).unwrap();
     engine.fail(&package("second"), "plana_player is missing");
+}
+
+/// Stands in for cargo in a checkout, and for all that it builds there.
+const CHECKOUT_CARGO: &str = r#"#!/bin/sh
+echo "$*" >> "ROOT/built.txt"
+if [ "$1" = about ]; then
+    if [ -f "ROOT/no_about" ]; then exit 1; fi
+    for last; do :; done
+    echo licenses > "$last"
+    exit 0
+fi
+mkdir -p target/release
+cd target/release
+cp "ROOT/cook.sh" plana_cooker
+cp "ROOT/play.sh" plana_player
+printf '#!/bin/sh\nmkdir -p "$2"\necho "$*" >> "ROOT/shaders.txt"\n' > plana
+chmod +x plana
+echo new > DYLIB
+echo new > GAME
+"#;
+
+#[test]
+fn a_game_of_the_checkout_is_packaged_from_a_new_release_build() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    let checkout = root.join("checkout");
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let repository = repository.canonicalize().unwrap();
+    let script = |text: &str| {
+        text.replace("ROOT", root.to_str().unwrap())
+            .replace("ENGINE", root.to_str().unwrap())
+            .replace("plana_star", "plana_template_3d")
+            .replace("DYLIB", &library_file_name("plana_dylib"))
+            .replace("GAME", &library_file_name("template_3d"))
+    };
+    write_program(&root.join("bin/cargo"), &script(CHECKOUT_CARGO));
+    write_program(&root.join("cook.sh"), &script(COOKER));
+    write_program(&root.join("play.sh"), PLAYER);
+    let programs = checkout.join("target/debug");
+    fs::create_dir_all(checkout.join("games")).unwrap();
+    fs::create_dir_all(checkout.join("engine/render")).unwrap();
+    fs::create_dir_all(&programs).unwrap();
+    fs::write(checkout.join("Cargo.lock"), "").unwrap();
+    for part in [
+        "games/template_3d",
+        "engine/render/shaders",
+        "engine/content",
+    ] {
+        symlink(repository.join(part), checkout.join(part)).unwrap();
+    }
+    fs::copy(env!("CARGO_BIN_EXE_plana"), programs.join("plana")).unwrap();
+    for library in ["plana_dylib", "template_3d"].map(library_file_name) {
+        fs::copy(built_libraries().join(&library), programs.join(&library)).unwrap();
+    }
+    let package = |output: &str| {
+        let path = std::env::var("PATH").unwrap();
+        let path = format!("{}:{path}", root.join("bin").display());
+        let mut plana = Command::new(programs.join("plana"));
+        plana.current_dir(&root).env("PATH", path);
+        plana.args(["--game", "template_3d", "--package", output]);
+        let answer = plana.output().unwrap();
+        let log = String::from_utf8([answer.stdout, answer.stderr].concat()).unwrap();
+        (answer.status.success(), log)
+    };
+    let read = |file: &str| fs::read_to_string(root.join(file)).unwrap_or_default();
+
+    let (is_done, log) = package("checkout/out");
+    assert!(!is_done && log.contains("outside the checkout"), "{log}");
+    assert_eq!(read("built.txt"), "");
+    fs::write(root.join("no_about"), "").unwrap();
+    let (is_done, log) = package("out");
+    assert!(!is_done && log.contains("cargo install"), "{log}");
+    assert!(!read("built.txt").contains("build "), "{log}");
+    fs::remove_file(root.join("no_about")).unwrap();
+
+    let (is_done, log) = package("out");
+    assert!(is_done, "{log}");
+    assert!(read("built.txt").ends_with("build --color never --locked --release\n"));
+    for library in ["plana_dylib", "template_3d"].map(library_file_name) {
+        assert_eq!(read(&format!("out/{library}")), "new\n");
+    }
+    assert_eq!(read("out/played.txt"), "--content-check\n");
+    let licenses = "checkout/target/package/licenses/libraries.txt";
+    assert_eq!(read(licenses), "licenses\n");
+    let shaders = read("shaders.txt");
+    assert!(shaders.contains("games/template_3d/content"), "{shaders}");
 }

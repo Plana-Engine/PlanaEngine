@@ -1,5 +1,5 @@
 use plana_core::error::ErrorCode;
-use plana_platform::input::{InputFrame, KeyCode, TextEdit, TextInputFrame};
+use plana_core::input::{InputFrame, KeyCode, TextEdit, TextInputFrame};
 use plana_platform::platform::{
     Platform, PlatformConfig, TextInputArea, TextInputState, encode_bmp_rgb24,
 };

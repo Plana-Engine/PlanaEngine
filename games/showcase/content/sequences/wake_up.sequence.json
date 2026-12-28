@@ -1,0 +1,83 @@
+{
+  "SchemaVersion": 1,
+  "LockPlayerInput": true,
+  "Tracks": [
+    {
+      "Name": "Camera",
+      "Type": "Camera",
+      "Keys": [
+        {
+          "FovYDeg": 40.0,
+          "Position": [0.0, 1.7, -4.8],
+          "Rotation": [-15.0, 180.0, 0.0],
+          "TimeSec": 0.0
+        },
+        {
+          "FovYDeg": 34.0,
+          "Position": [0.0, 1.6, -3.9],
+          "Rotation": [-17.0, 180.0, 0.0],
+          "TimeSec": 2.4
+        },
+        {
+          "FovYDeg": 55.0,
+          "Position": [-0.4, 0.25, -2.2],
+          "Rotation": [4.0, -170.0, 0.0],
+          "TimeSec": 2.4
+        },
+        {
+          "FovYDeg": 55.0,
+          "Position": [-0.35, 0.3, -2.0],
+          "Rotation": [28.0, -171.0, 0.0],
+          "TimeSec": 4.6
+        },
+        {
+          "FovYDeg": 36.0,
+          "Position": [-0.25, 1.1, -1.35],
+          "Rotation": [12.0, -169.0, 0.0],
+          "TimeSec": 4.6
+        },
+        {
+          "FovYDeg": 34.0,
+          "Position": [-0.27, 1.12, -1.3],
+          "Rotation": [13.0, -168.2, 0.8],
+          "TimeSec": 4.75
+        },
+        {
+          "FovYDeg": 33.0,
+          "Position": [-0.24, 1.09, -1.27],
+          "Rotation": [11.5, -169.6, -0.6],
+          "TimeSec": 4.9
+        },
+        {
+          "FovYDeg": 31.0,
+          "Position": [-0.2, 1.1, -1.1],
+          "Rotation": [13.0, -169.0, 0.0],
+          "TimeSec": 6.0
+        },
+        {
+          "FovYDeg": 50.0,
+          "Position": [0.0, 1.5, -4.4],
+          "Rotation": [-3.0, 180.0, 0.0],
+          "TimeSec": 6.0
+        },
+        {
+          "FovYDeg": 48.0,
+          "Position": [0.0, 1.5, -4.0],
+          "Rotation": [-3.0, 180.0, 0.0],
+          "TimeSec": 7.4
+        }
+      ]
+    },
+    {
+      "Name": "Actor",
+      "Type": "Animation",
+      "Clip": "engine://models/mpfb2_human/mpfb2_human.glb/anim_GetUpFaceDownCMU140_01",
+      "PreviewPrefab": "game://prefabs/sequence_showcase/mannequin.prefab.json"
+    },
+    {
+      "Type": "Audio",
+      "Sound": "game://audio/chaser_sting.wav",
+      "SoundCategory": "Effects"
+    }
+  ]
+}

@@ -92,7 +92,7 @@ pub struct BodyBuoyancyRequest {
 }
 impl Request for BodyBuoyancyRequest {}
 
-/// Puts an entity physics moves at a new place, stopped
+/// Puts an entity physics moves at a new place, stopped; carried out during a pause too
 #[derive(Clone, Debug, Reflect)]
 pub struct TeleportRequest {
     /// Body or character entity

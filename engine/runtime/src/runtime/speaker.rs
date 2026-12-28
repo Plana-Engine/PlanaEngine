@@ -1,7 +1,7 @@
 //! The speakers of a game with a window, and the ticks that keep up with them.
 
 use log::info;
-use plana_audio::{Pacer, target_buffered_frames};
+use plana_audio::{AudioDevice, Frame, Pacer, target_buffered_frames};
 use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::error::Result;
 use plana_platform::speaker::Speaker;
@@ -11,6 +11,17 @@ use crate::sounds::Audio;
 
 const MOST_BUFFERED_FRAMES: u32 = AUDIO_SAMPLE_RATE_HZ / 5;
 
+struct SpeakerDevice(Speaker);
+
+impl AudioDevice for SpeakerDevice {
+    fn queued_frames(&self) -> u64 {
+        self.0.queued_frames()
+    }
+    fn queue(&mut self, frames: &[Frame]) -> Result<()> {
+        self.0.queue(frames)
+    }
+}
+
 impl Runtime {
     pub(super) fn open_speaker(&mut self) -> Result<()> {
         let prefill = target_buffered_frames(self.config.tick_sec());
@@ -18,7 +29,7 @@ impl Runtime {
             && let Some(audio) = self.world.service_mut::<Audio>()
             && !audio.engine.has_output()
         {
-            let speaker = Box::new(Speaker::open()?);
+            let speaker = Box::new(SpeakerDevice(Speaker::open()?));
             audio
                 .engine
                 .start_output(speaker, MOST_BUFFERED_FRAMES, prefill)?;

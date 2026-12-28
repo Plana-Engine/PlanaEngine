@@ -13,10 +13,10 @@ use plana_asset::mesh::Mesh;
 use plana_asset::skeleton::Skeleton;
 use plana_asset::terrain::Terrain;
 use plana_asset::texture::Texture;
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
 use plana_platform::file_system::FileSystem;
-use plana_platform::files::Files;
 use plana_world::world::World;
 
 fn collect_paths(value: &Json, paths: &mut BTreeSet<String>) {

@@ -1,8 +1,7 @@
-"""Meshes and glTF files for the scripts that generate the engine's own models (generate_*_kit.py,
-generate_editor_camera.py). The same input always writes the same bytes. Standard library only."""
+"""Meshes and glTF files for the scripts that generate models. The same input always writes the same bytes. Standard
+library only."""
 
 import json
-import math
 import os
 import struct
 
@@ -11,21 +10,6 @@ ELEMENT_ARRAY_BUFFER = 34963
 UNSIGNED_INT = 5125
 FLOAT = 5126
 WHITE = (1.0, 1.0, 1.0, 1.0)
-
-
-def pbr(base, metallic, roughness, alpha=1.0, extensions=None, alpha_mode=None):
-    material = {
-        "pbrMetallicRoughness": {
-            "baseColorFactor": [round(c, 6) for c in base] + [alpha],
-            "metallicFactor": metallic,
-            "roughnessFactor": roughness,
-        }
-    }
-    if extensions:
-        material["extensions"] = extensions
-    if alpha_mode:
-        material["alphaMode"] = alpha_mode
-    return material
 
 
 class MeshBuilder:
@@ -47,43 +31,6 @@ class MeshBuilder:
         """corners counter-clockwise seen from the side `normal` points to."""
         base = [self.vertex(p, normal, uv) for p, uv in zip(corners, uvs, strict=True)]
         self.indices.extend((base[0], base[1], base[2], base[0], base[2], base[3]))
-
-
-def add_box(mesh, center, size, uv_per_m=None):
-    """Each face shows the whole texture, or with uv_per_m a part by its size, so a tiling texture keeps its scale."""
-    half = tuple(s * 0.5 for s in size)
-    for axis in range(3):
-        for sign in (-1.0, 1.0):
-            normal = [0.0, 0.0, 0.0]
-            normal[axis] = sign
-            u_axis, v_axis = (axis + 1) % 3, (axis + 2) % 3
-            corners = []
-            for du, dv in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-                p = list(center)
-                p[axis] += sign * half[axis]
-                p[u_axis] += du * half[u_axis] * sign
-                p[v_axis] += dv * half[v_axis]
-                corners.append(tuple(p))
-            if uv_per_m is None:
-                mesh.quad(corners, tuple(normal))
-            else:
-                mesh.quad(corners, tuple(normal), [(p[u_axis] * uv_per_m, p[v_axis] * uv_per_m) for p in corners])
-
-
-def add_sphere(mesh, center, radius, segments, rings):
-    first = len(mesh.positions)
-    for ring in range(rings + 1):
-        theta = math.pi * ring / rings
-        for segment in range(segments + 1):
-            phi = 2.0 * math.pi * segment / segments
-            d = (math.sin(theta) * math.sin(phi), math.cos(theta), math.sin(theta) * math.cos(phi))
-            mesh.vertex(tuple(center[i] + d[i] * radius for i in range(3)), d, (segment / segments, ring / rings))
-    stride = segments + 1
-    for ring in range(rings):
-        for segment in range(segments):
-            a = first + ring * stride + segment
-            b = a + stride
-            mesh.indices.extend((a, b, a + 1, a + 1, b, b + 1))
 
 
 class BinaryBuffer:

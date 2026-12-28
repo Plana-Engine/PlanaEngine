@@ -1,6 +1,6 @@
 use crate::Reflect;
 
-/// A game countdown a system advances with the tick's time
+/// A game countdown a system advances with the tick's time; a loaded save starts it from 0 again
 #[derive(Clone, Debug, PartialEq, Reflect)]
 pub struct GameTimer {
     #[field(default = 1.0, at_least = 0.001)]

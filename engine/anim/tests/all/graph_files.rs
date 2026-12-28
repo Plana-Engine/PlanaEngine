@@ -2,9 +2,9 @@ use plana_anim::graph::{AnimationGraph, Foot, blend_space_weights};
 use plana_core::asset_path::AnimationClipPath;
 use plana_core::error::{ErrorCode, Result};
 use plana_core::json::Json;
+use plana_core::json_library::JsonDocument;
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
-use plana_platform::json_library::JsonDocument;
 
 use crate::assert_near;
 use crate::stage::{BLEND_SPACE_GRAPH, Stage};

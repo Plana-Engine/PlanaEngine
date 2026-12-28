@@ -8,10 +8,10 @@ use parley::{
     FontContext, FontFamily, FontFamilyName, Layout, LayoutContext, OverflowWrap, StyleProperty,
     TextWrapMode, WordBreak,
 };
+use plana_core::files::Files;
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_core::ui_draw::NO_TEXTURE;
-use plana_platform::files::Files;
 use plana_world::components::ChildOf;
 use plana_world::entity::EntityId;
 use plana_world::query::Query;

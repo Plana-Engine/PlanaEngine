@@ -1,4 +1,4 @@
-//! The program of a game that ships: the game and the engine in one file, without the tools that made it.
+//! The program of a game that ships, without the tools that made it.
 
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -23,7 +23,7 @@ struct PlayerOptions {
     play: PlayOptions,
 }
 
-/// All that the `main` of a game does. `project` is the text of its `plana_project.json`.
+/// `project` is the text of its `plana_project.json`.
 pub fn run_game(game: Box<dyn Game>, project: &str) -> ExitCode {
     install_crash_handler(None);
     logging::start();

@@ -24,10 +24,10 @@ use plana_asset::format::{
     SubmeshRecord, TextureHeader, chunk, serialize_container,
 };
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::uuid::Uuid;
-use plana_platform::files::Files;
 
 const MANIFEST: &str = "cooked/asset_manifest.json";
 

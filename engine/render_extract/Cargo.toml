@@ -12,7 +12,6 @@ plana_asset.workspace = true
 plana_core.workspace = true
 plana_particles.workspace = true
 plana_physics.workspace = true
-plana_platform.workspace = true
 plana_render.workspace = true
 plana_water.workspace = true
 plana_world.workspace = true

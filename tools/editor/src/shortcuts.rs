@@ -6,8 +6,8 @@
 )]
 
 use plana_core::NamedEnum;
-use plana_platform::input::KeyCode::{self, *};
-use plana_platform::input::{InputFrame, KeySet};
+use plana_core::input::KeyCode::{self, *};
+use plana_core::input::{InputFrame, KeySet};
 use plana_platform::platform::read_key_label;
 
 use ShortcutCommand::*;

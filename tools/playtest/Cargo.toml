@@ -23,7 +23,6 @@ tempfile.workspace = true
 
 [dev-dependencies]
 first_person_sample = { path = "../../games/first_person_sample" }
-horror_sample = { path = "../../games/horror_sample" }
 plana_asset.workspace = true
 showcase = { path = "../../games/showcase" }
 template_3d = { path = "../../games/template_3d" }

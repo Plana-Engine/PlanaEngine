@@ -1,5 +1,5 @@
+use plana_core::input::KeyCode;
 use plana_core::math::Vec2;
-use plana_platform::input::KeyCode;
 
 use crate::yard::Yard;
 

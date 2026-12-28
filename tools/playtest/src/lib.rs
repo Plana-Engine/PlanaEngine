@@ -2,6 +2,7 @@
 //! and a save folder of its own.
 
 pub mod drawn;
+mod logged_errors;
 pub mod multiplayer;
 pub mod pictures;
 pub mod replays;
@@ -13,15 +14,16 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 
 use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
+use plana_cooker::video::{cook_video_file, is_video_extension};
 use plana_cooker::water_flow::{cook_water_flow_file, is_water_flow_file_name};
 use plana_core::error::Result;
+use plana_core::files::Files;
+use plana_core::input::{InputFrame, KeyCode, Keys};
 use plana_core::json::Json;
 use plana_core::math::{Quat, Vec2, WorldPosition};
 use plana_gameplay::game::Game;
 use plana_gameplay::ui::UiActionNames;
 use plana_physics::requests::TeleportRequest;
-use plana_platform::files::Files;
-use plana_platform::input::{InputFrame, KeyCode, Keys};
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_runtime::config::{GraphicsMode, RuntimeConfig};
 use plana_runtime::runtime::Runtime;
@@ -30,6 +32,8 @@ use plana_world::Component;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 use tempfile::TempDir;
+
+use crate::logged_errors::LoggedErrors;
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -40,6 +44,11 @@ fn cook_file(content: &Path, scheme: &str, file: &str) -> Result<()> {
     let key = format!("{scheme}{file}");
     if is_water_flow_file_name(file) {
         cook_water_flow_file(&source, &output, Some(&key), false)?;
+        return Ok(());
+    }
+    let extension = file.rfind('.').map_or("", |dot| &file[dot..]);
+    if is_video_extension(extension) {
+        cook_video_file(&source, &output, Some(&key), false)?;
         return Ok(());
     }
     let options = GltfCookOptions {
@@ -69,7 +78,7 @@ fn cook_characters() {
     });
 }
 
-/// The characters, colliders and rivers that a game brings itself; a river after its terrain. Call it once, before the
+/// The characters, colliders, rivers and videos that a game brings itself; a river after its terrain. Call it once, before the
 /// first `Playtest`.
 pub fn cook_files_of(game: &str, files: &[&str]) {
     let content = repository().join("games").join(game).join("content");
@@ -121,8 +130,10 @@ impl Held<'_> {
     };
 }
 
+/// A test fails when the engine logs an error in it.
 pub struct Playtest {
     runtime: Runtime,
+    errors: LoggedErrors,
     held_keys: Keys,
     pub saves: TempDir,
 }
@@ -164,11 +175,14 @@ impl Playtest {
     }
 
     fn start(game: Box<dyn Game>, change: impl FnOnce(&mut RuntimeConfig)) -> Result<Self> {
+        let errors = LoggedErrors::of_this_thread();
         let saves = tempfile::tempdir().expect("a folder for saves");
         let mut config = game_config(game.name(), saves.path());
         change(&mut config);
+        let runtime = Runtime::new(config, Some(game)).inspect_err(|_| errors.forget())?;
         Ok(Self {
-            runtime: Runtime::new(config, Some(game))?,
+            runtime,
+            errors,
             held_keys: Keys::default(),
             saves,
         })
@@ -221,6 +235,7 @@ impl Playtest {
         };
         self.runtime.platform().inject_input(input);
         assert_eq!(self.runtime.step_frames(1).expect("a frame runs"), 1);
+        self.errors.assert_none();
     }
 
     /// Reads every open screen as the game would show it: its styles, texts, actions and what it binds.

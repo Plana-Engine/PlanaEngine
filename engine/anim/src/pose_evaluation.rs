@@ -314,7 +314,9 @@ fn finish_action(item: &mut WorkItem) {
         return;
     }
     let duration_sec = graph.state_clip.duration_sec();
-    let played_to_end = duration_sec > 1e-4 && run.state_local_time_sec >= duration_sec;
+    // The last step goes its whole way, so that a character moved by the clip keeps its speed.
+    let next_step_sec = run.state_local_time_sec + item.playback_delta_sec;
+    let played_to_end = duration_sec > 1e-4 && next_step_sec > duration_sec;
     if !played_to_end && !matches!(graph.state_clip, ClipRef::Failed) {
         return;
     }

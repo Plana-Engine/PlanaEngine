@@ -314,14 +314,14 @@ class SessionEngineTest(unittest.TestCase):
         self.assertEqual(json.loads(first.handle(tool_call(4)))["result"], {"engine": "window"})
 
     def test_an_own_engine_opens_the_game_of_the_running_one(self):
-        self.start_engine("window", 1000, game="horror_sample")
+        self.start_engine("window", 1000, game="showcase")
         self.relay().handle(tool_call(1))
         session = self.relay()
         content = json.loads(session.handle(tool_call(2)))["result"]["content"]
-        self.assertIn("horror_sample", content[1]["text"])
-        self.assertEqual(session.last_own, plana_mcp.Engine(self.executable, "horror_sample"))
-        command = plana_mcp.Relay(self.directory).own_engine_command("plana", "horror_sample")
-        self.assertEqual(command, ["plana", "--mcp", "--game", "horror_sample"])
+        self.assertIn("showcase", content[1]["text"])
+        self.assertEqual(session.last_own, plana_mcp.Engine(self.executable, "showcase"))
+        command = plana_mcp.Relay(self.directory).own_engine_command("plana", "showcase")
+        self.assertEqual(command, ["plana", "--mcp", "--game", "showcase"])
         self.assertEqual(plana_mcp.Relay(self.directory).own_engine_command("plana", ""), ["plana", "--mcp"])
 
     def test_an_own_engine_that_cannot_draw_runs_without_pictures(self):

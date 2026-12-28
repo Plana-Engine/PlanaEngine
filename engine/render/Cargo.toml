@@ -11,11 +11,11 @@ half.workspace = true
 log.workspace = true
 plana_asset.workspace = true
 plana_core.workspace = true
-plana_platform.workspace = true
 plana_rhi.workspace = true
 rustc-hash.workspace = true
 
 [dev-dependencies]
+plana_platform.workspace = true
 plana_cooker.workspace = true
 plana_physics.workspace = true
 plana_pictures.workspace = true

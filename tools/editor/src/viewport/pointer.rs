@@ -1,9 +1,9 @@
 //! What the left button does in the 3D Viewport: it takes a handle of the gizmo, selects what is under the pointer, or
 //! draws a box around what to select.
 
+use plana_core::input::{InputFrame, KeyCode};
 use plana_core::math::Vec2;
 use plana_core::ui_draw::UiDrawList;
-use plana_platform::input::{InputFrame, KeyCode};
 use plana_world::components::GlobalTransform;
 use plana_world::entity::EntityId;
 use plana_world::prefab::Prefab;

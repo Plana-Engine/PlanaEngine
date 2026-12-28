@@ -1,11 +1,11 @@
 //! Where a frame between two ticks is drawn from.
 
 use plana_core::angle::Degrees;
+use plana_core::input::InputFrame;
 use plana_core::json_object;
 use plana_core::math::{Vec2, Vec3, WorldPosition, quat_from_pitch_yaw_roll_deg};
 use plana_gameplay::camera_rig::{ThirdPersonCamera, ThirdPersonCameraRuntime};
 use plana_gameplay::camera_shake::CameraShake;
-use plana_platform::input::InputFrame;
 use plana_runtime::config::HeadlessClock;
 use plana_world::components::{Camera, FollowLag, Projection, ProjectionKind, Transform};
 use plana_world::draw_pose::DrawnCamera;

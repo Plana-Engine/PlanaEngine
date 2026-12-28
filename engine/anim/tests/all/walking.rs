@@ -3,9 +3,12 @@ use plana_anim::components::{
 };
 use plana_anim::engine::AnimationEngine;
 use plana_anim::locomotion_adjustment::FootLock;
+use plana_anim::pose::bind_pose;
 use plana_anim::shown_pose::ShownPoses;
 use plana_asset::humanoid::BoneId;
+use plana_asset::skeleton::Joint;
 use plana_core::asset_path::AnimationClipPath;
+use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging::capture;
 use plana_core::math::{Mat4, Vec3, WorldPosition};
@@ -13,8 +16,14 @@ use plana_core::string_id::StringId;
 use plana_world::components::{GAMEPLAY_WRITE, Transform};
 
 use crate::mannequin::Mannequin;
-use crate::stage::{BASIC_MOTION_MATCHING_GRAPH, BLEND_SPACE_GRAPH, HUMAN, MadeCharacter, Stage};
-use crate::{TICK_SEC, assert_near, distance, skeleton};
+use crate::stage::{
+    BASIC_MOTION_MATCHING_GRAPH, BLEND_SPACE_GRAPH, HUMAN, MOTION_MATCHING_GRAPH, MadeCharacter,
+    Stage, avatar_of,
+};
+use crate::{
+    HIPS, LEFT_FOOT, LEFT_TOES, RIGHT_FOOT, RIGHT_TOES, TICK_SEC, assert_near, distance,
+    leg_skeleton, model_matrices, position, skeleton,
+};
 
 const WALK_MPS: f32 = 1.6;
 
@@ -168,6 +177,38 @@ fn a_fall_is_not_taken_for_a_step_down_on_landing() {
 }
 
 #[test]
+fn a_fast_fall_ends_in_the_hard_landing_that_fits_speed_and_fall() {
+    let landed_as = |fall_speed_mps: f32, speed_mps: f32| {
+        let mut mannequin = Mannequin::with_graph(MOTION_MATCHING_GRAPH);
+        let hard = |state: &str, fall_mps: f32, speed_mps: f32| {
+            json_object! {
+                "State": state, "MinFallSpeedMps": fall_mps, "MinSpeedMps": speed_mps,
+            }
+        };
+        let landings = Json::Array(vec![hard("GetUpBack", 8.0, 0.0), hard("Rolling", 8.0, 2.5)]);
+        let patch = json_object! {
+            "States": json_object! {"Jumping": json_object! {"HardLandings": landings}},
+        };
+        (mannequin.stage).patch_graph(MOTION_MATCHING_GRAPH, &patch);
+        for height_ticks in (0..20_u8).rev() {
+            let height_m = fall_speed_mps * TICK_SEC * f32::from(height_ticks);
+            mannequin.rise_to(height_m.into());
+            mannequin.walk_on(speed_mps);
+            mannequin.take_posture(if height_ticks > 0 {
+                Posture::Jumping
+            } else {
+                Posture::Grounded
+            });
+            mannequin.stage.ticks(1);
+        }
+        mannequin.stage.action(mannequin.entity)
+    };
+    assert_eq!(landed_as(6.0, 3.0), None);
+    assert_eq!(landed_as(10.0, 1.0), Some("GetUpBack"));
+    assert_eq!(landed_as(10.0, 3.0), Some("Rolling"));
+}
+
+#[test]
 fn slow_arms_also_stay_slow_when_a_state_starts() {
     let fast_m = fall_then_land(false, 0.0).hand_moves_m;
     let slow_m = fall_then_land(false, 0.4).hand_moves_m;
@@ -209,6 +250,45 @@ fn a_sudden_change_of_speed_moves_the_blend_space_over_a_few_ticks() {
     let running = strongest(&previous);
     assert!(previous[running] > 0.99);
     assert_ne!(running, strongest(&walking));
+}
+
+#[test]
+fn a_character_with_thick_soles_swings_its_feet_clear_of_the_floor() {
+    const SOLE_M: f32 = 0.05;
+    const RUN_MPS: f32 = 4.0;
+    let mut legs = leg_skeleton();
+    legs.joints[HIPS as usize].bind_translation.y += SOLE_M;
+    for (name, foot) in [("LeftToes", LEFT_FOOT), ("RightToes", RIGHT_FOOT)] {
+        legs.joints.push(Joint {
+            name: name.to_owned(),
+            parent: Some(foot),
+            bind_translation: Vec3::new(0.0, -0.07, -0.13),
+            ..Joint::default()
+        });
+    }
+    let standing = model_matrices(&legs, &bind_pose(&legs));
+    let mut stage = Stage::without_content();
+    let entity = stage.spawn_made(&MadeCharacter {
+        name: "thick_soles",
+        avatar: Some(avatar_of(
+            &legs,
+            &[
+                (BoneId::LeftToes, LEFT_TOES),
+                (BoneId::RightToes, RIGHT_TOES),
+            ],
+        )),
+        skeleton: legs,
+    });
+    stage.world.insert(entity, AnimationGraphPlayer::default());
+    for tick in 0..30_u8 {
+        let z = f64::from(-RUN_MPS * TICK_SEC * f32::from(tick));
+        stage.place(entity, WorldPosition::new(0.0, 0.0, z), 0.0);
+        stage.ticks(1);
+    }
+    for toes in [LEFT_TOES, RIGHT_TOES] {
+        let height_m = position(stage.model_matrices(entity), toes).y;
+        assert!(height_m > position(&standing, toes).y + 0.03);
+    }
 }
 
 #[test]

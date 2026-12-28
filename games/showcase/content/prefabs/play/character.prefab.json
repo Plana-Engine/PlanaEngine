@@ -1,0 +1,28 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "character",
+  "Entities": [
+    {
+      "Name": "Character",
+      "Components": {
+        "CharacterMoveInput": {},
+        "Interactor": {},
+        "InteractorOverrides": {},
+        "KeyRing": {},
+        "MemoLog": {},
+        "Perceivable": {},
+        "RunningNoise": {},
+        "Saved": {},
+        "Transform": {},
+        "CharacterController": {
+          "SprintSpeedMps": 4.5,
+          "WalkSpeedMps": 2.0
+        },
+        "FootstepSound": {
+          "Cue": "game://audio/footstep.soundcue.json"
+        }
+      }
+    }
+  ]
+}

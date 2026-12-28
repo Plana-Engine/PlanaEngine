@@ -317,10 +317,20 @@ fn leg_scale(joints: &HumanoidJoints) -> f32 {
 
 fn foot_lock_settings(joints: &HumanoidJoints) -> FootLockSettings {
     const CONTACT_MARGIN_M: f32 = 0.035;
+    const SWING_SOLE_HEIGHT_M: f32 = 0.04;
+    let default = FootLockSettings::default();
+    let standing_joint_height_m = if joints.legs[0].toes.is_some() {
+        joints.ball_height_m
+    } else {
+        joints.ankle_height_m
+    };
     FootLockSettings {
         ball_contact_height_m: joints.ball_height_m + CONTACT_MARGIN_M,
         ankle_contact_height_m: joints.ankle_height_m + CONTACT_MARGIN_M,
-        ..FootLockSettings::default()
+        swing_clearance_m: default
+            .swing_clearance_m
+            .max(standing_joint_height_m + SWING_SOLE_HEIGHT_M),
+        ..default
     }
 }
 

@@ -1,0 +1,14 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "patrol_point",
+  "Entities": [
+    {
+      "Name": "ChaserPatrolPoint",
+      "Components": {
+        "ChaserPatrolPoint": {},
+        "Transform": {}
+      }
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "fridge",
+  "Entities": [
+    {
+      "Name": "Fridge",
+      "Components": {
+        "Transform": {},
+        "AmbientSound": {
+          "Cue": "game://audio/fridge_hum.soundcue.json"
+        },
+        "Collider": {
+          "HalfExtentsM": [0.35, 0.95, 0.33],
+          "LocalOffsetM": [0.0, 0.95, 0.0],
+          "Surface": "Metal"
+        }
+      }
+    },
+    {
+      "Name": "Body",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Fridge"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [0.95, 0.93, 0.86, 1.0],
+          "UvScale": [0.3, 0.6]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.0, 0.95, 0.0],
+          "Scale": [0.7, 1.9, 0.64]
+        }
+      }
+    },
+    {
+      "Name": "Seam",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Fridge"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.0, 1.3, 0.325],
+          "Scale": [0.7, 0.015, 0.01]
+        }
+      }
+    },
+    {
+      "Name": "Handle",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Fridge"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [-0.27, 1.5, 0.35],
+          "Scale": [0.03, 0.25, 0.03]
+        }
+      }
+    },
+    {
+      "Name": "Handle_2",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Fridge"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [-0.27, 1.0, 0.35],
+          "Scale": [0.03, 0.4, 0.03]
+        }
+      }
+    }
+  ]
+}

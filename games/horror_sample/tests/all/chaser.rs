@@ -91,6 +91,33 @@ fn it_hears_the_player_run_behind_a_door_opens_it_and_gives_chase() {
     panic!("the chaser stands at {:?}", hotel.chaser_place());
 }
 
+/// Whether the chaser, with its back to the player, goes to search when the player tries the door from the corridor.
+fn hears_door(door: &str, (x, z): (f64, f64), chaser_at: WorldPosition) -> bool {
+    let mut hotel = Hotel::with_chaser();
+    hotel.stand_and_aim_at((x, z), door);
+    let away = chaser_at.offset_from(on_floor(x, z)).as_vec3();
+    let chaser = hotel.named("Chaser");
+    hotel.teleport(chaser, chaser_at, rotation_facing(away));
+    hotel.ticks(1);
+    assert_eq!(hotel.chaser_state(), ChaserState::Patrol);
+    hotel.tap_interact();
+    hotel.ticks(3);
+    hotel.chaser_state() == ChaserState::Search
+}
+
+#[test]
+fn it_hears_a_door_used_as_far_to_both_sides_but_not_through_a_wall() {
+    for (door, x) in [("OfficeDoor", -9.0), ("SecurityRoomDoor", 9.0)] {
+        let at_door = (x, -4.9);
+        let hears_from = |x, z| hears_door(door, at_door, on_floor(x, z));
+        for along_m in [-3.5, 3.5] {
+            assert!(hears_from(x + along_m, -5.0), "{door} {along_m}");
+        }
+        assert!(!hears_from(x - 5.0, -5.0), "{door}");
+        assert!(!hears_from(x, -2.3), "{door}");
+    }
+}
+
 const WARDROBE_X: f64 = 15.0;
 const INSIDE_WARDROBE: WorldPosition = WorldPosition::new(WARDROBE_X, 0.0, 9.4);
 const WARDROBE_DOOR: &str = "Wardrobe102Door";
@@ -279,13 +306,13 @@ fn a_key_taken_with_the_chaser_at_hand_does_not_load_into_the_same_catch() {
         };
         hotel.world.insert(key, place);
         let pickup = KeyPickup {
-            key: StringId::new("second_key"),
+            key: StringId::new("access_card"),
             ..KeyPickup::default()
         };
         hotel.world.insert(key, pickup);
         let take = InteractionActionItem {
             action: StringId::new("take"),
-            prompt: "take".to_owned(),
+            prompt: "prompt.take_access_card".to_owned(),
             ..InteractionActionItem::default()
         };
         let interactable = Interactable {

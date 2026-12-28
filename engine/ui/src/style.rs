@@ -2,12 +2,12 @@
 
 use plana_core::asset_path::SoundCuePath;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::math::{Vec2, Vec4};
 use plana_core::names::describe_unknown_name;
 use plana_core::reader::{FromJson as _, JsonObjectReader, read_object};
 use plana_core::string_id::StringId;
-use plana_platform::files::Files;
 use plana_world::{NamedEnum, Resource};
 use rustc_hash::FxHashMap;
 

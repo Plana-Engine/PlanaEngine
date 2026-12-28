@@ -1,4 +1,4 @@
-use crate::input::MAX_LOCAL_PLAYERS;
+use plana_core::input::MAX_LOCAL_PLAYERS;
 
 /// Which local player holds which gamepad. A gamepad stays with its player until it is unplugged. With fewer gamepads
 /// than players the later players get them, because player 0 also has the keyboard.

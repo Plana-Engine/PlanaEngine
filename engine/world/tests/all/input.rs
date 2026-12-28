@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use plana_core::reflect::FieldFilter;
 use plana_platform::file_system::{Access, FileSystem};
-use plana_platform::input_actions::InputBindingsParams;
-use plana_platform::input_prompts::InputPromptParams;
+use plana_world::input::actions::InputBindingsParams;
+use plana_world::input::prompts::InputPromptParams;
 use plana_world::tuning_file::{load_tuning_file, tuning_file_json};
 use plana_world::world::{TuningOwner, World};
 
@@ -12,7 +12,6 @@ fn the_bindings_file_of_a_game_replaces_the_defaults_and_is_written_the_same() {
     let games = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../games"));
     for game in [
         "first_person_sample",
-        "horror_sample",
         "showcase",
         "template_3d",
         "third_person_sample",

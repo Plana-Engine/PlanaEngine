@@ -1,11 +1,11 @@
 use log::info;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::Reflect;
 use plana_platform::disk::local_time_stamp_for_file_name;
-use plana_platform::files::Files;
 use plana_runtime::runtime::{FrameEnd, Runtime};
 
 use crate::EditorCommands;
@@ -39,7 +39,8 @@ pub fn commands() -> Vec<EditorCommand> {
         EditorCommand::query(
             "replay_inspect",
             "Replay progress and result (phase idle / playing / finished / stopped, tick, matches with expected and \
-             actual state hash) and what is being recorded now (start tick, ticks, changes a replay would not repeat)",
+             actual state hash; where it does not match, DifferentFields and the first of them in Differences: \
+             entity, field, recorded and replayed value) and what is being recorded now (start tick, ticks, changes a replay would not repeat)",
             inspect,
         ),
         EditorCommand::control(

@@ -1,9 +1,9 @@
 //! The Editor Preferences window: the language, the idle time of agents' engines and the key of every shortcut.
 
 use plana_core::NamedEnum as _;
+use plana_core::input::{InputFrame, KeyCode};
 use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
-use plana_platform::input::{InputFrame, KeyCode};
 use plana_ui::resources::UiRequestedAction;
 use plana_world::{Reflect, Resource};
 

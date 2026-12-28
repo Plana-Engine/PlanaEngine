@@ -38,6 +38,7 @@ use plana_ai::navigation::add_navigation;
 use plana_anim::engine::AnimationEngine;
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::{Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::pacing::{FixedStepper, FramePacer};
 use plana_core::uuid::Uuid;
@@ -50,15 +51,14 @@ use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::terrain::register_terrain;
 use plana_platform::crash::set_crash_report_note;
 use plana_platform::file_system::FileSystem;
-use plana_platform::files::Files;
-use plana_platform::input_actions::InputBindingsParams;
-use plana_platform::input_prompts::InputPromptParams;
 use plana_platform::platform::Platform;
 use plana_render_extract::{ParticleEngine, RenderExtractor};
 use plana_water::add_water;
 use plana_world::audio_clock::AudioClock;
 use plana_world::debug_draw::DebugDrawParams;
 use plana_world::draw_pose::DrawnCamera;
+use plana_world::input::actions::InputBindingsParams;
+use plana_world::input::prompts::InputPromptParams;
 use plana_world::player_settings::PlayerSettings;
 use plana_world::scheduler::Scheduler;
 use plana_world::time::{FixedTime, FrameTime};
@@ -94,7 +94,8 @@ pub use self::graphics::{FrameRecording, PictureSink, TOOL_LETTERS, UiImages};
 pub use self::input::InputOwner;
 pub use self::particle_edits::EditedEffect;
 pub use self::replay::{
-    RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind,
+    RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind, StateDifference,
+    find_state_differences,
 };
 pub use self::scene_files::{SavedScene, UnsavedScene};
 pub use self::scene_loading::{SceneLoadProgress, SceneStage};
@@ -425,7 +426,7 @@ fn pick_random_seed() -> u64 {
 }
 
 /// A world with the types of the engine and the game, and the systems that run over it.
-pub fn make_world(
+fn make_world(
     seed: u64,
     files: &Arc<FileSystem>,
     assets: &Arc<AssetManager>,

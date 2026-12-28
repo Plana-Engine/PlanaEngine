@@ -9,10 +9,10 @@ use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::MANIFEST_SCHEMA_VERSION;
 use plana_asset::humanoid::Avatar;
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::files::Files;
 use plana_core::json_object;
 use plana_core::math::{Mat4, Vec3};
 use plana_physics::physics_world::PhysicsWorld;
-use plana_platform::files::Files;
 use plana_render::scene::{RenderScene, SceneObject};
 use plana_render_extract::{FrameRequest, HistoryUse, ParticleEngine, RenderExtractor};
 use plana_world::components::{

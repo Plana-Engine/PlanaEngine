@@ -24,7 +24,6 @@ use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::{NIL_TEXT, Uuid};
 use plana_core::{bail, json_object};
-use plana_platform::files::Files;
 
 pub const SCHEMA_VERSION: i32 = 5;
 
@@ -293,10 +292,6 @@ pub fn load_scene_with(world: &mut World, file: &Json, edits: &InstanceEdits) ->
     warn_about_missing_parents(world);
     world.sync_transforms();
     Ok(())
-}
-
-pub fn load_scene_file(world: &mut World, files: &dyn Files, path: &str) -> Result<()> {
-    load_scene(world, &files.read_json(path).context("scene")?)
 }
 
 fn instance_members(world: &World) -> BTreeSet<Uuid> {
