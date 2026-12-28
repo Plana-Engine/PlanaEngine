@@ -2,6 +2,7 @@
 
 mod body_shapes;
 mod command_line;
+mod compression_cache;
 mod content;
 mod conventions;
 mod cooked_files;

@@ -6,6 +6,7 @@ use plana_core::logging::{self, History, Level};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use crate::compression_cache::CompressionCache;
 use crate::content::{self, ContentCook};
 use crate::files::{self, CookedFile};
 use crate::format::VideoHeader;
@@ -630,7 +631,13 @@ pub fn run(args: &[String]) -> u8 {
             return answer.exit_code() as u8;
         }
     };
-    match run_options(&options) {
+    let done = run_options(&options);
+    if options.compress_textures
+        && let Some(cache) = CompressionCache::of_this_person()
+    {
+        cache.remove_oldest();
+    }
+    match done {
         Ok(()) => 0,
         Err(error) => {
             eprintln!("Error: {error}");

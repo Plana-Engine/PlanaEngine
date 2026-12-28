@@ -113,7 +113,7 @@ pub fn cooked_file_name(content_hash: Uuid) -> String {
 }
 
 /// The time of a cooked file that the manifest does not list says when it was last needed.
-fn mark_as_needed_now(file: &Path) -> bool {
+pub fn mark_as_needed_now(file: &Path) -> bool {
     File::options()
         .write(true)
         .open(file)
