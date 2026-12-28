@@ -2,10 +2,10 @@
 # CI only: `apt-get update` on a GitHub Ubuntu runner, made to survive two runner-image faults that failed jobs which a
 # rerun passed:
 # - packages.microsoft.com answers 403 for its runner source, and `apt-get update` then exits 100 ("no longer
-#   signed"). CI installs nothing from it (Ubuntu archive and Mull's Cloudsmith repository only), so its source files
-#   are removed first.
+#   signed"). CI installs nothing from it (Ubuntu archive only), so its source files are
+#   removed first.
 # - Some runners come up without the Ubuntu archive in their apt sources, so `apt-get install` fails with "Unable to
-#   locate package ninja-build". When apt does not know ninja-build after the update, this adds the standard Ubuntu
+#   locate package nasm". When apt does not know nasm after the update, this adds the standard Ubuntu
 #   archive (universe included) and updates the package lists again.
 set -euo pipefail
 
@@ -17,10 +17,10 @@ for source in /etc/apt/sources.list.d/*; do
 done
 sudo apt-get update
 
-if apt-cache show ninja-build > /dev/null 2>&1; then
+if apt-cache show nasm > /dev/null 2>&1; then
     exit 0
 fi
-echo "::warning::apt does not know ninja-build; adding the Ubuntu archive sources and updating again."
+echo "::warning::apt does not know nasm; adding the Ubuntu archive sources and updating again."
 . /etc/os-release
 sudo tee /etc/apt/sources.list.d/plana-ubuntu-fallback.sources > /dev/null << SOURCES
 Types: deb
@@ -36,4 +36,4 @@ Components: main restricted universe multiverse
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 SOURCES
 sudo apt-get update
-apt-cache show ninja-build > /dev/null
+apt-cache show nasm > /dev/null

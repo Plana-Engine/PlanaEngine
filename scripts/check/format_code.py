@@ -13,7 +13,7 @@
     python3 -B scripts/check/format_code.py --check    # exit 1 if any file is not formatted (CI's Lint job)
     python3 -B scripts/check/format_code.py [--check] -- <files...>   # only the given files
 
-scripts/check/format.sh and scripts/check/format.ps1 start it. RUFF names another binary than the one on PATH. CI pins
+scripts/check/format.sh starts it. RUFF names another binary than the one on PATH. CI pins
 ruff 0.16.9. Standard library only.
 """
 
@@ -33,7 +33,7 @@ import format_json  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RUFF_VERSION = "0.16.9"
 FILES_PER_COMMAND = 200  # Windows limits the length of one command line.
-HOW_TO_FIX = "Run scripts/check/format.sh (or scripts/check/format.ps1); never format by hand"
+HOW_TO_FIX = "Run python -B scripts/check/format_code.py; never format by hand"
 
 
 def run(command: list[str], files: list[str]) -> bool:
