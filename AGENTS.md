@@ -48,6 +48,7 @@ cargo build   # all that is needed to play: target/debug/plana --game <name>
 ```
 
 Always write `--workspace`: without it cargo takes only the programs and the games.
+For one test too, `cargo test --workspace --test all <name>`: with `-p <crate>` cargo picks other features of the libraries, builds the engine a second time, and `target/debug/plana` may not start until the next `cargo build`.
 
 ## 3. Rules Only Review Catches
 
