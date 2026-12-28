@@ -55,7 +55,6 @@ pub enum FoldPose {
         aside: i16,
     },
     Knee(i16),
-    Foot(i16),
 }
 
 /// Where folds of two groups meet, the stronger ones win: cloth has slack for one set of folds.
@@ -69,7 +68,6 @@ pub enum FoldGroup {
     Waist = 4,
     WaistAside = 5,
     Knee = 6,
-    Foot = 7,
 }
 
 /// What the garment covers.
@@ -114,7 +112,6 @@ const LEANS: [i16; 3] = [-18, 0, 25];
 const TWISTS: [i16; 5] = [-30, -15, 0, 15, 30];
 const ASIDE: [i16; 3] = [-18, 0, 18];
 const KNEE_BENDS: [i16; 6] = [0, 15, 30, 60, 90, 130];
-const FOOT_BENDS: [i16; 3] = [-25, 0, 25];
 
 impl FoldPose {
     pub fn group(self) -> FoldGroup {
@@ -126,7 +123,6 @@ impl FoldPose {
             Self::Waist { .. } => FoldGroup::Waist,
             Self::WaistAside { .. } => FoldGroup::WaistAside,
             Self::Knee(_) => FoldGroup::Knee,
-            Self::Foot(_) => FoldGroup::Foot,
         }
     }
 
@@ -177,11 +173,6 @@ impl FoldPose {
     pub fn knee_turn(self) -> Quat {
         let bend = if let Self::Knee(bend) = self { bend } else { 0 };
         Quat::from_rotation_x(-radians(bend))
-    }
-
-    pub fn foot_turn(self) -> Quat {
-        let bend = if let Self::Foot(bend) = self { bend } else { 0 };
-        Quat::from_rotation_x(radians(bend))
     }
 }
 
@@ -241,12 +232,8 @@ pub fn fold_chains(parts: FoldParts) -> Vec<Vec<FoldPose>> {
         }
     }
     if parts.legs {
-        let bent = |bends: &[i16], pose: fn(i16) -> FoldPose| -> Vec<Vec<FoldPose>> {
-            let bends = bends.iter().filter(|&&bend| bend != 0);
-            bends.map(|&bend| vec![pose(bend)]).collect()
-        };
-        chains.extend(bent(&KNEE_BENDS, FoldPose::Knee));
-        chains.extend(bent(&FOOT_BENDS, FoldPose::Foot));
+        let bends = KNEE_BENDS.into_iter().filter(|&bend| bend != 0);
+        chains.extend(bends.map(|bend| vec![FoldPose::Knee(bend)]));
     }
     chains
 }
@@ -286,7 +273,6 @@ pub struct ArmTurns {
 pub struct LegTurns {
     pub upper: Quat,
     pub lower: Quat,
-    pub foot: Quat,
 }
 
 /// Collects the examples that make up a pose. What is left of the weights of a group is the rest pose.
@@ -385,12 +371,8 @@ impl<'a> PoseWeights<'a> {
 
     pub fn add_leg(&mut self, side: BodySide, turns: &LegTurns) {
         let knee_deg = -turn_vector_deg(turns.upper.inverse() * turns.lower).x;
-        let foot_deg = turn_vector_deg(turns.lower.inverse() * turns.foot).x;
         for (bend, share) in between(knee_deg, &KNEE_BENDS) {
             self.add(FoldPose::Knee(bend), Some(side), share);
-        }
-        for (bend, share) in between(foot_deg, &FOOT_BENDS) {
-            self.add(FoldPose::Foot(bend), Some(side), share);
         }
     }
 }

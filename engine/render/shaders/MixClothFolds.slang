@@ -19,7 +19,7 @@ float3 DecodeFolds(float3 Stored) {
 
 [shader("fragment")]
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
-    static const uint GroupCount = 8u;
+    static const uint GroupCount = 7u;
     const uint2 Texel = uint2(Input.Position.xy);
     const uint2 Tile = Texel / FoldTileTexels;
     const uint2 InTile = Texel % FoldTileTexels;

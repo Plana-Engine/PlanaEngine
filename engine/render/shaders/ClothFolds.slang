@@ -10,6 +10,10 @@ ClothFolds SampleClothFolds(GpuInstanceData Instance, float2 Uv, float TangentSi
     if (Instance.ClothFoldsBindlessIndex == InvalidBindlessIndex) {
         return Folds;
     }
+    const float2 InMap = (frac(Uv) - Instance.ClothFoldsFirstUv) / Instance.ClothFoldsUvSize;
+    if (any(InMap != saturate(InMap))) {
+        return Folds;
+    }
     const TableTexture Map = TableTexture(Instance.ClothFoldsBindlessIndex);
     float Width, Height;
     Map.GetDimensions(Width, Height);
@@ -17,7 +21,7 @@ ClothFolds SampleClothFolds(GpuInstanceData Instance, float2 Uv, float TangentSi
     const float LayerCount = round(Height / Width);
     const float Layer = (TangentSign > 0.0) ? LayerCount - 1.0 : 0.0;
     const float HalfTexel = 0.5 / Width;
-    const float2 InLayer = clamp(frac(Uv), HalfTexel, 1.0 - HalfTexel);
+    const float2 InLayer = clamp(InMap, HalfTexel, 1.0 - HalfTexel);
     const float3 Sampled =
         Map.SampleLevel(float2(InLayer.x, (InLayer.y + Layer) / LayerCount), 0.0).rgb;
     const float2 Slope = (Sampled.xy * 255.0 - 128.0) / 127.0 * Instance.ClothFoldStrength;

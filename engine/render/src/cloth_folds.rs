@@ -131,8 +131,7 @@ impl ClothFoldTable {
         cached.on_gpu.clone()
     }
 
-    /// Asks for the folds of a garment in this frame. Returns their texture and the fabric; none while nothing of them
-    /// is on the GPU.
+    /// Asks for the folds of a garment in this frame. Returns their texture; none while nothing of them is on the GPU.
     pub fn mix(
         &mut self,
         uploads: &mut Uploads<'_>,
@@ -140,7 +139,7 @@ impl ClothFoldTable {
         path: &str,
         poses: &Poses,
         bones: SkinnedBones,
-    ) -> Option<(u32, Fabric)> {
+    ) -> Option<(u32, Arc<ClothFolds>)> {
         let garment = self.find_or_load(uploads, path)?;
         let folds = &garment.folds;
         let weights = folds.weigh_examples(|joint| bone_turn(poses, bones, joint));
@@ -152,7 +151,7 @@ impl ClothFoldTable {
                 group: example.pose.group() as u32,
             })
             .collect();
-        let (fabric, layer_count) = (folds.header.fabric, folds.header.layer_count);
+        let (shown, layer_count) = (Arc::clone(folds), folds.header.layer_count);
         // The parts of a garment share its folds.
         let shows_this = |mixed: &MixedFolds| {
             let made_from = mixed.made_from.as_ref();
@@ -162,7 +161,7 @@ impl ClothFoldTable {
             .iter()
             .find(|mixed| shows_this(mixed))
         {
-            return Some((mixed.index, fabric));
+            return Some((mixed.index, shown));
         }
         // Garments come in the same order as in the last frame most of the time, and find their folds again.
         let mut free = self.mixed[self.used..].iter();
@@ -186,7 +185,7 @@ impl ClothFoldTable {
         self.used += 1;
         mixed.is_up_to_date = is_up_to_date;
         mixed.made_from = Some((garment, weights));
-        Some((mixed.index, fabric))
+        Some((mixed.index, shown))
     }
 
     /// The folds of this frame that changed.

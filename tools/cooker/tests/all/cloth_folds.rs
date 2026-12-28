@@ -39,7 +39,6 @@ impl Body {
                     BoneId::LeftHand,
                     BoneId::LeftUpperLeg,
                     BoneId::LeftLowerLeg,
-                    BoneId::LeftFoot,
                 ],
                 &mirrored as &dyn Fn(Vec3) -> Vec3,
             ),
@@ -50,7 +49,6 @@ impl Body {
                     BoneId::RightHand,
                     BoneId::RightUpperLeg,
                     BoneId::RightLowerLeg,
-                    BoneId::RightFoot,
                 ],
                 &|place| place,
             ),
@@ -60,7 +58,7 @@ impl Body {
                 arm = body.add(*bone, Some(arm), place(at));
             }
             let mut leg = hips;
-            for (bone, height_m) in bones[3..].iter().zip([0.9, 0.5, 0.1]) {
+            for (bone, height_m) in bones[3..].iter().zip([0.9, 0.5]) {
                 leg = body.add(*bone, Some(leg), place(Vec3::new(0.1, height_m, 0.0)));
             }
         }

@@ -329,6 +329,9 @@ struct GpuInstanceData {
     // Where the mesh stands in each copy; the model matrix then holds the space of the copies.
     Mat4 CopyLocalModel = Mat4(1.0f);
     u32 ClothFoldsBindlessIndex = 0xFFFFFFFFu;
+    // The square of the texture that has folds.
+    Vec2 ClothFoldsFirstUv = {0.0f, 0.0f};
+    f32 ClothFoldsUvSize = 1.0f;
     // Fades folds out that are too far away to be seen.
     f32 ClothFoldStrength = 1.0f;
     u32 Fabric = 0;

@@ -637,11 +637,7 @@ fn knee_folds() -> ClothFolds {
     }
     block |= alpha << 50 | alpha << 58;
     let blocks = FOLD_ATLAS_TILES_PER_ROW * (FOLD_TILE_TEXELS / 4).pow(2);
-    let leg = FoldLegBones {
-        upper: 0,
-        lower: 1,
-        foot: 1,
-    };
+    let leg = FoldLegBones { upper: 0, lower: 1 };
     ClothFolds {
         logical_path: KNEE_FOLDS.to_owned(),
         content_hash: Uuid::from_seed(1, 0),
@@ -651,6 +647,8 @@ fn knee_folds() -> ClothFolds {
             covers_legs: 1,
             layer_count: 1,
             tile_count: FOLD_ATLAS_TILES_PER_ROW,
+            first_uv: [0.0; 2],
+            uv_size: 1.0,
             bones: FoldBones {
                 hips: 0,
                 chest: 0,

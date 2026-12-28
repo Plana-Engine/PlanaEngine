@@ -88,6 +88,8 @@ struct FabricLook {
     settings: WrinkleSettings,
     slope: f32,
     crease: f32,
+    /// The sine of the angle below which cloth stays plain; three times more, and the folds are whole.
+    plain_below: f32,
 }
 
 /// A drawn garment has a few clear folds at the joints and plain cloth between them.
@@ -136,14 +138,19 @@ fn look_of(fabric: Fabric) -> FabricLook {
                 steps: 400,
                 ..cotton
             },
-            0.6,
-            0.3,
+            1.0 / FOLD_STRENGTH,
+            1.0 / FOLD_STRENGTH,
         ),
     };
     FabricLook {
         settings,
         slope: slope * FOLD_STRENGTH,
         crease: crease * FOLD_STRENGTH,
+        plain_below: if fabric == Fabric::Stocking {
+            0.03
+        } else {
+            0.08
+        },
     }
 }
 
@@ -180,11 +187,10 @@ impl<'a> FoldRig<'a> {
                 lower_direction: direction(lower, hand),
             })
         };
-        let leg = |upper, lower, foot| -> Result<FoldLegBones> {
+        let leg = |upper, lower| -> Result<FoldLegBones> {
             Ok(FoldLegBones {
                 upper: find(upper)?,
                 lower: find(lower)?,
-                foot: find(foot)?,
             })
         };
         let spine = find(BoneId::Spine)?;
@@ -200,12 +206,8 @@ impl<'a> FoldRig<'a> {
                 )?,
             ],
             legs: [
-                leg(BoneId::LeftUpperLeg, BoneId::LeftLowerLeg, BoneId::LeftFoot)?,
-                leg(
-                    BoneId::RightUpperLeg,
-                    BoneId::RightLowerLeg,
-                    BoneId::RightFoot,
-                )?,
+                leg(BoneId::LeftUpperLeg, BoneId::LeftLowerLeg)?,
+                leg(BoneId::RightUpperLeg, BoneId::RightLowerLeg)?,
             ],
         };
         Ok(Self {
@@ -261,7 +263,6 @@ impl<'a> FoldRig<'a> {
             turns.insert(arm.lower, side.mirror(lower));
             let leg = &self.bones.legs[index];
             turns.insert(leg.lower, pose.knee_turn());
-            turns.insert(leg.foot, pose.foot_turn());
         }
         let half_waist = Quat::from_scaled_axis(0.5 * pose.waist_turn());
         let still = JointMove {
@@ -302,6 +303,13 @@ impl<'a> FoldRig<'a> {
 struct Shares {
     arms_and_waist: f32,
     legs: f32,
+}
+
+/// The square of the texture that the map covers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct MapSquare {
+    first_uv: Vec2,
+    uv_size: f32,
 }
 
 /// A point of the map that lies in a triangle of the finest mesh.
@@ -375,8 +383,54 @@ fn join_cloth(triangles: &[[ClothCorner; 3]], shares: impl Fn(&ClothCorner) -> S
     Cloth { input, sources }
 }
 
+impl MapSquare {
+    /// Around the triangles of which a point has folds in any example.
+    fn around_folds(
+        garment: &Garment,
+        cloth: &Cloth,
+        finest: &WrinkleInput,
+        folds: &[PointFolds],
+    ) -> Self {
+        const EMPTY_RIM: f32 = 2.0 / FOLD_MAP_TEXELS as f32;
+        const SMALLEST: f32 = 0.02;
+        let has_folds: Vec<bool> = (0..finest.positions_m.len())
+            .into_par_iter()
+            .map(|point| {
+                folds
+                    .iter()
+                    .any(|folds| folds.slopes[point].length() > WEAKEST_SLOPE)
+            })
+            .collect();
+        let finest_per_source = finest.triangles.len() / cloth.sources.len();
+        let (mut low, mut high) = (Vec2::ONE, Vec2::ZERO);
+        for (source, fine) in cloth
+            .sources
+            .iter()
+            .zip(finest.triangles.chunks(finest_per_source))
+        {
+            if fine.as_flattened().iter().any(|&point| has_folds[point]) {
+                let corners = &garment.triangles[*source];
+                for corner in corners {
+                    let uv = (corner.uv - corners[0].uv.floor()).clamp(Vec2::ZERO, Vec2::ONE);
+                    (low, high) = (low.min(uv), high.max(uv));
+                }
+            }
+        }
+        let extent = (high - low).max_element().max(SMALLEST);
+        let uv_size = (extent * (1.0 + 2.0 * EMPTY_RIM)).min(1.0);
+        let first_uv = ((low + high - uv_size) * 0.5).clamp(Vec2::ZERO, Vec2::splat(1.0 - uv_size));
+        Self { first_uv, uv_size }
+    }
+}
+
 impl FoldMap {
-    fn new(garment: &Garment, cloth: &Cloth, finest: &WrinkleInput, levels: usize) -> Self {
+    fn new(
+        garment: &Garment,
+        cloth: &Cloth,
+        finest: &WrinkleInput,
+        levels: usize,
+        square: MapSquare,
+    ) -> Self {
         /// Samples along a side of a texel.
         const FINENESS: usize = 2;
         const FINE_TEXELS: usize = MAP_TEXELS * FINENESS;
@@ -403,7 +457,8 @@ impl FoldMap {
             };
             for (&points, shares) in fine.iter().zip(&shares_of_fine) {
                 let uvs = shares.map(|shares| {
-                    mix(shares, &|corner| (corner.uv - first_uv).extend(0.0)).truncate()
+                    let uv = mix(shares, &|corner| (corner.uv - first_uv).extend(0.0)).truncate();
+                    (uv - square.first_uv) / square.uv_size
                 });
                 let middle = shares.iter().sum::<Vec3>() / 3.0;
                 let normal = mix(middle, &|corner| corner.normal).normalize_or(Vec3::Y);
@@ -449,7 +504,12 @@ impl FoldMap {
         }
     }
 
-    fn draw(&self, slopes: &[Vec3], depths: &[f32], energies: &[f32]) -> Texels {
+    fn draw(&self, folds: &PointFolds) -> Texels {
+        let PointFolds {
+            slopes,
+            depths,
+            energies,
+        } = folds;
         let mut texels = vec![Vec4::ZERO; self.sample_counts.len()];
         for sample in &self.samples {
             let [a, b, c] = sample.points;
@@ -504,10 +564,17 @@ fn find_padding(sample_counts: &[f32]) -> Vec<(usize, usize)> {
     padding
 }
 
+/// An example at each point of the cloth, as it is stored.
+struct PointFolds {
+    slopes: Vec<Vec3>,
+    depths: Vec<f32>,
+    /// How strong the folds around are.
+    energies: Vec<f32>,
+}
+
 /// All that turns the solved folds of a garment into what is stored.
 struct FoldArtist<'a> {
     mesh: &'a WrinkleMesh,
-    map: &'a FoldMap,
     look: FabricLook,
     shares: Vec<Shares>,
     poses: Vec<FoldPose>,
@@ -529,8 +596,6 @@ impl FoldArtist<'_> {
 
     /// How the pose differs from the rest pose, and the rest pose from smooth cloth.
     fn draw_pose(&self, pose: FoldPose) -> DrawnFolds {
-        /// The sine of the angle below which cloth stays plain; three times more, and the folds are whole.
-        const PLAIN_BELOW: f32 = 0.08;
         /// So deep a fold is as dark as it gets.
         const DARKEST_DEPTH_M: f32 = 0.004;
         let Some(own) = self.folds_of(pose) else {
@@ -556,7 +621,7 @@ impl FoldArtist<'_> {
         }
         let strengths = self.measure_energy(&slopes);
         for ((slope, depth), strength) in slopes.iter_mut().zip(&mut depths).zip(strengths) {
-            let kept = smoothstep(PLAIN_BELOW, 4.0 * PLAIN_BELOW, strength);
+            let kept = smoothstep(self.look.plain_below, 4.0 * self.look.plain_below, strength);
             *slope *= kept * self.look.slope;
             *depth *= kept * self.look.crease / DARKEST_DEPTH_M;
         }
@@ -570,7 +635,7 @@ impl FoldArtist<'_> {
         energies.into_iter().map(f32::sqrt).collect()
     }
 
-    fn draw(&self, example: FoldExample) -> Texels {
+    fn draw(&self, example: FoldExample) -> PointFolds {
         let DrawnFolds {
             mut slopes,
             mut depths,
@@ -596,7 +661,11 @@ impl FoldArtist<'_> {
             depths[index] *= share;
         }
         let energies = self.measure_energy(&slopes);
-        self.map.draw(&slopes, &depths, &energies)
+        PointFolds {
+            slopes,
+            depths,
+            energies,
+        }
     }
 }
 
@@ -612,11 +681,14 @@ fn share_of(example: FoldExample, point: Vec3, shares: Shares) -> f32 {
     };
     let of_part = match example.pose {
         FoldPose::Rest => shares.arms_and_waist.max(shares.legs),
-        FoldPose::Knee(_) | FoldPose::Foot(_) => shares.legs,
+        FoldPose::Knee(_) => shares.legs,
         _ => shares.arms_and_waist,
     };
     of_side * of_part
 }
+
+/// Weaker folds nobody sees.
+const WEAKEST_SLOPE: f32 = 0.05;
 
 /// The tiles of all examples that have any folds.
 #[derive(Default)]
@@ -640,8 +712,6 @@ fn to_bytes(texel: Vec4) -> [u8; 4] {
 
 impl TileStore {
     fn add(&mut self, example: usize, texels: &Texels) {
-        /// Weaker ones nobody sees.
-        const WEAKEST_SLOPE: f32 = 0.05;
         for (tile, entries) in self.entries.iter_mut().enumerate() {
             let layer = tile / LAYER_TILES * LAYER_TEXELS;
             let (column, row) = (tile % TILES_PER_ROW, tile % LAYER_TILES / TILES_PER_ROW);
@@ -790,7 +860,6 @@ pub fn cook_cloth_folds(
         carriers.shares(joints.zip(corner.weights))
     });
     let mesh = WrinkleMesh::new(&cloth.input, &rig.pose(FoldPose::Rest), look.settings);
-    let map = FoldMap::new(garment, &cloth, mesh.finest(), levels);
     let chains = fold_chains(parts);
     let folds = chains
         .par_iter()
@@ -802,15 +871,17 @@ pub fn cook_cloth_folds(
     let artist = FoldArtist {
         shares: fade_shares(&mesh, &carriers, &rig),
         mesh: &mesh,
-        map: &map,
         look,
         poses: chains.into_iter().flatten().collect(),
         folds,
     };
-    let texels: Vec<Texels> = fold_examples(parts)
+    let folds: Vec<PointFolds> = fold_examples(parts)
         .into_par_iter()
         .map(|example| artist.draw(example))
         .collect();
+    let square = MapSquare::around_folds(garment, &cloth, mesh.finest(), &folds);
+    let map = FoldMap::new(garment, &cloth, mesh.finest(), levels, square);
+    let texels: Vec<Texels> = folds.par_iter().map(|folds| map.draw(folds)).collect();
     let mut store = TileStore {
         entries: vec![Vec::new(); map.layer_count * LAYER_TILES],
         tiles: Vec::new(),
@@ -818,13 +889,21 @@ pub fn cook_cloth_folds(
     for (example, texels) in texels.iter().enumerate() {
         store.add(example, texels);
     }
-    pack(garment.fabric, parts, &rig.bones, &store, source_hash)
+    pack(
+        garment.fabric,
+        parts,
+        &rig.bones,
+        square,
+        &store,
+        source_hash,
+    )
 }
 
 fn pack(
     fabric: Fabric,
     parts: FoldParts,
     bones: &FoldBones,
+    square: MapSquare,
     store: &TileStore,
     source_hash: Uuid,
 ) -> Result<Cooked> {
@@ -843,6 +922,8 @@ fn pack(
         covers_legs: parts.legs.into(),
         layer_count: format::count_u32(store.entries.len() / LAYER_TILES)?,
         tile_count: format::count_u32(tile_count)?,
+        first_uv: square.first_uv.to_array(),
+        uv_size: square.uv_size,
         bones: *bones,
     };
     let chunks = [

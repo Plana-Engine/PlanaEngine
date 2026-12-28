@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::cloth_folds::Fabric;
+use plana_asset::cloth_folds::ClothFolds;
 use plana_asset::water_flow::RiverBanks;
 use plana_core::asset_path::{AssetPath, PathKind};
 use plana_core::error::Result;
@@ -162,7 +162,7 @@ impl GpuAssets {
         self.textures.find_or_load(&mut uploads, path)
     }
 
-    /// The folds of a garment for a pose: their texture and the fabric. None for a material without folds, and while
+    /// The folds of a garment for a pose: their texture and what is in it. None for a material without folds, and while
     /// nothing of them is on the GPU.
     pub fn cloth_folds(
         &mut self,
@@ -171,7 +171,7 @@ impl GpuAssets {
         material_index: u32,
         (poses, bones): (&Poses, SkinnedBones),
         urgency: Urgency,
-    ) -> Option<(u32, Fabric)> {
+    ) -> Option<(u32, Arc<ClothFolds>)> {
         let path = self.materials.cloth_folds(material_index)?;
         let mut uploads = Uploads {
             gpu,

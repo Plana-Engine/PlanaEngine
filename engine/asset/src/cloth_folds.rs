@@ -13,7 +13,7 @@ use crate::fold_poses::{
 use crate::format::{AssetKind, Container, chunk};
 use crate::metadata::all_finite;
 
-/// Texels along a side of the folds of a whole garment.
+/// Texels along a side of the folds of a garment.
 pub const FOLD_MAP_TEXELS: u32 = 384;
 /// Only tiles with folds are stored. Whole blocks of 4.
 pub const FOLD_TILE_TEXELS: u32 = 12;
@@ -45,7 +45,6 @@ pub struct FoldArmBones {
 pub struct FoldLegBones {
     pub upper: u32,
     pub lower: u32,
-    pub foot: u32,
 }
 
 /// The joints whose turns choose the examples. Left before right.
@@ -68,6 +67,9 @@ pub struct ClothFoldsHeader {
     pub layer_count: u32,
     /// In the atlas, with those that fill its last row.
     pub tile_count: u32,
+    /// The map covers only the square of the texture that has folds.
+    pub first_uv: [f32; 2],
+    pub uv_size: f32,
     pub bones: FoldBones,
 }
 
@@ -95,6 +97,10 @@ impl ClothFolds {
             || header.tile_count == 0
         {
             bail!("a bad count of layers or tiles");
+        }
+        let [u, v] = header.first_uv;
+        if !all_finite(&[u, v, header.uv_size]) || header.uv_size <= 0.0 {
+            bail!("the folds cover no part of the texture");
         }
         let directions = header
             .bones
@@ -154,7 +160,6 @@ impl ClothFolds {
                 let turns = LegTurns {
                     upper: turn_of(leg.upper),
                     lower: turn_of(leg.lower),
-                    foot: turn_of(leg.foot),
                 };
                 found.add_leg(side, &turns);
             }

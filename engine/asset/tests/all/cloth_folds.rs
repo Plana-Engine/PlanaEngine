@@ -5,10 +5,10 @@ use plana_asset::fold_poses::{BodySide, FoldExample, FoldParts, FoldPose, fold_e
 use plana_core::math::{Quat, Vec3};
 use plana_core::uuid::Uuid;
 
-const JOINT_COUNT: usize = 12;
+const JOINT_COUNT: usize = 10;
 const HIPS: usize = 0;
 
-/// The joints: hips, chest, then upper arm, forearm, thigh, shin and foot of each side. The mesh rests with straight
+/// The joints: hips, chest, then upper arm, forearm, thigh and shin of each side. The mesh rests with straight
 /// arms to the sides.
 fn garment() -> ClothFolds {
     let arm = |upper, to_side: f32| FoldArmBones {
@@ -20,7 +20,6 @@ fn garment() -> ClothFolds {
     let leg = |upper| FoldLegBones {
         upper,
         lower: upper + 1,
-        foot: upper + 2,
     };
     ClothFolds {
         logical_path: String::new(),
@@ -31,11 +30,13 @@ fn garment() -> ClothFolds {
             covers_legs: 1,
             layer_count: 1,
             tile_count: 1,
+            first_uv: [0.0; 2],
+            uv_size: 1.0,
             bones: FoldBones {
                 hips: HIPS as u32,
                 chest: 1,
-                arms: [arm(2, -1.0), arm(7, 1.0)],
-                legs: [leg(4), leg(9)],
+                arms: [arm(2, -1.0), arm(6, 1.0)],
+                legs: [leg(4), leg(8)],
             },
         },
         examples: fold_examples(FoldParts {
@@ -53,12 +54,11 @@ fn turns_in(pose: FoldPose, body: Quat) -> [Quat; JOINT_COUNT] {
     let mut turns = [body; JOINT_COUNT];
     let hips = body * Quat::from_scaled_axis(pose.waist_turn());
     turns[HIPS] = hips;
-    for (side, first) in BodySide::BOTH.into_iter().zip([2, 7]) {
+    for (side, first) in BodySide::BOTH.into_iter().zip([2, 6]) {
         turns[first] = body * side.mirror(pose.upper_arm_turn());
         turns[first + 1] = turns[first] * side.mirror(pose.forearm_turn());
         turns[first + 2] = hips;
         turns[first + 3] = hips * pose.knee_turn();
-        turns[first + 4] = turns[first + 3] * pose.foot_turn();
     }
     turns
 }
@@ -92,7 +92,6 @@ fn a_bend_between_two_examples_is_shared_by_them() {
     let mut turns = turns_in(FoldPose::Rest, Quat::IDENTITY);
     // The left knee.
     turns[5] = Quat::from_rotation_x(-75.0_f32.to_radians());
-    turns[6] = turns[5];
     let weights = garment.weigh_examples(|joint| turns[joint as usize]);
     for (example, weight) in garment.examples.iter().zip(weights) {
         let expected = match example {
