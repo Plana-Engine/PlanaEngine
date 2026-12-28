@@ -3,9 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::asset_follower::{AssetFollower, ContentFolder, find_asset_names};
+use crate::asset_follower::{AssetFollower, ContentFolder};
 use crate::files::{self, cooked_path_of};
-use crate::used_assets::is_code;
+use plana_asset::named_assets::{find_asset_names, is_code};
 use plana_core::error::Result;
 use plana_platform::disk::read_file;
 use plana_platform::pak::PakFileList;

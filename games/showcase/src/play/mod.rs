@@ -37,7 +37,7 @@ pub enum PlayState {
 
 /// The scene's first-person camera rides on the character.
 fn spawn_players(mut spawns: PlayerSpawns) {
-    let character = PrefabPath::from_text("game://prefabs/play/character.prefab.json");
+    let character = PrefabPath::new("game://prefabs/play/character.prefab.json");
     for player in spawns.joining() {
         spawns.spawn_at_start(player, &character);
     }
@@ -75,12 +75,10 @@ pub fn register_types(types: &mut GameTypes) {
 
 pub fn add_systems(systems: &mut GameSystems) {
     systems.on_player_joined(spawn_players);
-    systems
-        .add(SystemStage::Input, apply_player_character_input)
-        .only_in(PlayState::Playing);
-    systems
-        .add(SystemStage::Gameplay, end_round)
-        .only_in(PlayState::Playing);
+    let mut playing = systems.during_state(PlayState::Playing);
+    playing.add(SystemStage::Input, apply_player_character_input);
+    playing.add(SystemStage::Gameplay, end_round);
+    playing.add(SystemStage::Input, quit_from_play);
     systems.on_exit(PlayState::Playing, stop_characters);
     goals::add_systems(systems);
     hud::add_systems(systems);
