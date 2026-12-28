@@ -211,7 +211,7 @@ ARCHITECTURE 1장 원칙(에셋의 안정적 ID)과 Editor 완료 조건(다시 
 - **Source 2**: 맵·모델 소스가 KeyValues3 텍스트이고 컴파일 결과만 바이너리입니다 [요약].
 
 **Plana의 위치**: `Uuid` 참조, 필드 플래그로 저장 대상 결정, 트랜잭션 패치, 필드 단위 Patch-Back은 Unity/Godot의 "바뀐 것만 저장"과 같은 방향입니다.
-프리팹(`.prefab.json`, 인스턴스 오버라이드, `prefab.apply`)은 프리팹 마일스톤에서 다룹니다.
+프리팹(`.prefab.json`, 인스턴스 오버라이드, `prefab.apply`)은 프리팹을 만들 때 다룹니다.
 
 **판단**:
 - **오버라이드 형식은 O3DE처럼 표준을 고르는 편이 낫습니다.**
