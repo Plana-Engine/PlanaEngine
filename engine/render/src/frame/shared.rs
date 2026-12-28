@@ -19,6 +19,7 @@ use crate::passes::sky_light::Sky;
 use crate::passes::sun_visibility::SunVisibilityTargets;
 use crate::reflection_probes::AroundProbes;
 use crate::toon::toon_look;
+use crate::uploads::Urgency;
 
 type Named<'a> = (&'static str, BindResource<'a>);
 
@@ -180,14 +181,21 @@ impl Frame<'_> {
     /// Draws the light of the sky and writes all that the passes share. The images of the view are not in it yet.
     pub(super) fn share(&mut self, content: &FrameContent) -> Result<SharedGroups> {
         let (gpu, scene, view) = (self.gpu, self.scene, self.view);
-        let sky_textures = self.load_sky_textures();
+        let environment = &scene.environment;
+        let sky_textures = self
+            .assets
+            .sky_textures(gpu, self.manager, environment, Urgency::Now);
         let world = &mut *self.world;
         let sky = Sky::new(scene, view.to_sun, sky_textures);
-        if world.sky_light.is_settled() || sky.panorama().is_none() {
+        let is_shown = world.sky_light.shows(&sky);
+        if is_shown && world.sky_light.is_settled() || sky.panorama().is_none() {
             self.assets.free_sky_panorama();
         }
-        let panorama = sky.panorama().filter(|_| !world.sky_light.shows(&sky));
-        let panorama_place = panorama.and_then(|panorama| self.assets.sky_panorama(gpu, panorama));
+        let panorama = sky.panorama().filter(|_| !is_shown);
+        let panorama_place = panorama.and_then(|panorama| {
+            self.assets
+                .sky_panorama(gpu, self.manager, panorama, Urgency::Now)
+        });
         let table = world.surfaces.lit_pipeline().shared_group(0)?;
         let table = self.assets.textures.group(gpu, table)?;
         world.sky_light.record(
@@ -236,8 +244,7 @@ impl Frame<'_> {
         let mut ray_scene = world.rays.as_mut().map(|rays| &mut rays.scene);
         ray_scene = ray_scene.filter(|_| content.traces_rays());
         if let Some(ray_scene) = &mut ray_scene {
-            let geometry = &self.assets.geometry;
-            ray_scene.place(gpu, geometry, instances, content.rays_hit_characters);
+            ray_scene.place(gpu, instances, content.rays_hit_characters);
         }
         world.particles.record_meshes(
             gpu,

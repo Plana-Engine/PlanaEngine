@@ -16,7 +16,7 @@ use crate::locomotion_pose::{
     match_phase_to_shown_pose, plays_state_clip, sample_graph_pose, state_start_sec,
     update_steady_gait_blend,
 };
-use crate::mmd_rig_solver::{sample_mmd_ik_enabled, solve_mmd_rig};
+use crate::mmd_rig_solver::{apply_appends_again, sample_mmd_ik_enabled, solve_mmd_rig};
 use crate::motion::{MotionRoot, RootHistory, TrajectoryState};
 use crate::motion_matching_pose::{
     advance_motion_matching, begin_motion_jump_inertialization, jumps_between_motions,
@@ -41,6 +41,7 @@ pub fn evaluate(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         pose_from_clips(item, scratch);
         apply_locomotion_adjustments(item);
         apply_look_at_and_hand_ik(item);
+        follow_adjusted_bones(item, scratch);
         let mesh_run = &mut *item.mesh_run;
         compute_skinning_matrices(
             &item.bound.skeleton,
@@ -493,6 +494,27 @@ fn solve_own_rig(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         skipped_appends,
         &mut item.mesh_run.local_poses,
         &mut scratch.mmd,
+    );
+}
+
+/// The bones that copy a turn, such as those that carry the leg mesh of an MMD model, copy it before the feet, the head
+/// and the hands are adjusted; they do so again after it.
+fn follow_adjusted_bones(item: &mut WorkItem, scratch: &mut WorkerScratch) {
+    let bound = &item.bound;
+    if bound.appends_after_adjustments.is_empty() {
+        return;
+    }
+    let mesh_run = &mut *item.mesh_run;
+    apply_appends_again(
+        &bound.skeleton,
+        &bound.appends_after_adjustments,
+        &mut mesh_run.local_poses,
+        &mut scratch.mmd,
+    );
+    compute_model_matrices(
+        &bound.skeleton,
+        &mesh_run.local_poses,
+        &mut mesh_run.model_matrices,
     );
 }
 

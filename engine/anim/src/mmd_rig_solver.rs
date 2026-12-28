@@ -82,6 +82,62 @@ pub fn solve_mmd_rig(
     stats
 }
 
+/// Applies these appends to a pose that changed since [`solve_mmd_rig`] solved it with the same `scratch`.
+/// `appends` are indices into the appends of the rig, in the order of its evaluation.
+pub fn apply_appends_again(
+    skeleton: &Skeleton,
+    appends: &[u32],
+    poses: &mut [JointTransform],
+    scratch: &mut MmdSolveScratch,
+) {
+    assert_eq!(
+        poses.len(),
+        scratch.joints.len(),
+        "solve_mmd_rig goes first"
+    );
+    for (joint, pose) in scratch.joints.iter_mut().zip(&*poses) {
+        if joint.append.is_none() {
+            joint.base_rotation = pose.rotation;
+        }
+    }
+    let mut solver = Solver {
+        skeleton,
+        poses,
+        joints: &mut scratch.joints,
+        model_matrices: &mut scratch.model_matrices,
+        path: &mut scratch.path,
+    };
+    for &index in appends {
+        let append = &skeleton.mmd_rig.appends[index as usize];
+        let joint = solver.joints[append.joint as usize];
+        let pose = &mut solver.poses[append.joint as usize];
+        if append.rotation {
+            pose.rotation = joint.base_rotation;
+        }
+        pose.translation -= joint.append_translation;
+        solver.apply_append(append);
+    }
+}
+
+/// Puts the bones of these appends back into the bind pose: a pose that no clip made has no other one to start from.
+/// `appends` are indices into the appends of the rig.
+pub fn rest_appends(skeleton: &Skeleton, appends: &[u32], poses: &mut [JointTransform]) {
+    for &index in appends {
+        let joint = skeleton.mmd_rig.appends[index as usize].joint as usize;
+        poses[joint].translation = skeleton.joints[joint].bind_translation;
+        poses[joint].rotation = skeleton.joints[joint].bind_rotation;
+    }
+}
+
+/// Applies these appends alone. `appends` are indices into the appends of the rig, in the order of its evaluation.
+pub fn apply_appends(skeleton: &Skeleton, appends: &[u32], poses: &mut [JointTransform]) {
+    let mut scratch = MmdSolveScratch::default();
+    let mut solver = Solver::new(skeleton, poses, &mut scratch);
+    for &index in appends {
+        solver.apply_append(&skeleton.mmd_rig.appends[index as usize]);
+    }
+}
+
 struct Solver<'a> {
     skeleton: &'a Skeleton,
     poses: &'a mut [JointTransform],
@@ -328,6 +384,36 @@ pub fn find_appends_above_humanoid_bones(skeleton: &Skeleton, avatar: &Avatar) -
     appends
         .filter(|(_, append)| is_above[append.joint as usize])
         .map(|(index, _)| index as u32)
+        .collect()
+}
+
+/// The appends that no humanoid bone and no IK chain depends on, in the order of evaluation.
+pub fn find_appends_after_adjustments(skeleton: &Skeleton, avatar: Option<&Avatar>) -> Vec<u32> {
+    let rig = &skeleton.mmd_rig;
+    let bones = avatar.into_iter().flat_map(|avatar| &avatar.bones);
+    let bones = bones.filter_map(|bone| bone.joint_index);
+    let chains = rig.ik_chains.iter().flat_map(|chain| {
+        let links = chain.links.iter().map(|link| link.joint);
+        links.chain([chain.ik_joint, chain.effector_joint])
+    });
+    let mut is_settled = vec![false; skeleton.joints.len()];
+    for joint in bones.chain(chains) {
+        let mut next = Some(joint);
+        while let Some(joint) = next.filter(|&joint| !is_settled[joint as usize]) {
+            is_settled[joint as usize] = true;
+            next = skeleton.joints[joint as usize].parent;
+        }
+    }
+    let append_of = |joint: &u32| {
+        rig.appends
+            .iter()
+            .rposition(|append| append.joint == *joint)
+    };
+    let order = rig.evaluation_order.iter();
+    order
+        .filter(|&&joint| !is_settled[joint as usize])
+        .filter_map(append_of)
+        .map(|index| index as u32)
         .collect()
 }
 
