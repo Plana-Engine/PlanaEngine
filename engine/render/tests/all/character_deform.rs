@@ -17,16 +17,19 @@ use plana_asset::format::{
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
+use plana_core::asset_path::MeshPath;
 use plana_core::math::{Mat3, Mat4, Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_render::scene::{
-    BonePaletteList, MorphWeight, ObjectShape, Placement, Poses, RenderScene, SceneObject,
-    SkinnedBones,
+    BonePaletteList, MorphWeight, ObjectShape, ParticleEmitter, ParticleShape, Placement, Poses,
+    RenderScene, SceneObject, SkinnedBones,
 };
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality, VisualizationMode};
 use plana_render::{Picture, Renderer};
 
+use crate::growth::square;
+use crate::particles::emitter;
 use crate::pictures::{
     add_material, assert_no_complaints, engine_assets, open_renderer, solid_box,
 };
@@ -616,6 +619,28 @@ fn a_character_is_deformed_by_the_vertices_of_the_level_of_detail_it_is_drawn_in
     let deformed = stage.renderer.frame_counts().deformed_vertices;
     assert_eq!(deformed, RING_COUNT * 2);
     assert_alike(&picture, &stage.draw(&expected, 4));
+}
+
+#[test]
+fn a_character_shows_its_new_pose_in_the_frame_that_moves_all_vertices_into_a_larger_buffer() {
+    let Some(mut stage) = Stage::open() else {
+        return;
+    };
+    let mut emitters = Vec::new();
+    // Each brings more vertices than the buffer holds at first, and together more than the other tests need.
+    for (key, angle_radians) in [(1, 0.9), (2, 0.0), (3, 0.9), (4, 0.0)] {
+        let path = stage.add_mesh(square(520));
+        emitters.push(ParticleEmitter {
+            shape: ParticleShape::Mesh(MeshPath::from_text(&path)),
+            max_particles: 1,
+            ..emitter(key, BEHIND_CAMERA)
+        });
+        let mut scene = empty_scene();
+        add_deformed(&mut scene, CENTER, &bent(angle_radians));
+        scene.particle_emitters.clone_from(&emitters);
+        let at_once = stage.draw(&scene, 1);
+        assert_alike(&at_once, &stage.draw(&scene, 1));
+    }
 }
 
 /// Folds of the same slope everywhere, for a left knee that is bent by 90 degrees.

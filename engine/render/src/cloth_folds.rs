@@ -117,7 +117,7 @@ pub struct ClothFoldTable {
     use_mark: u64,
 }
 
-fn upload_places(gpu: &Gpu, textures: &mut TextureTable, folds: &ClothFolds) -> u32 {
+fn upload_places(gpu: &Gpu, textures: &mut TextureTable, folds: &ClothFolds) -> Option<u32> {
     let row = folds.header.tiles_per_row;
     let size = (row, row * folds.header.layer_count);
     let bytes: Vec<u8> = folds
@@ -177,9 +177,10 @@ impl ClothFoldTable {
         cached.asset.update(uploads, path);
         if !cached.asset.is_uploaded
             && let Some(folds) = cached.asset.get()
+            && textures.has_room()
             && uploads.take(folds.atlas.len())
         {
-            let places = upload_places(uploads.gpu, textures, folds);
+            let places = upload_places(uploads.gpu, textures, folds)?;
             if let Some(old) = cached.places.replace(places) {
                 textures.remove(old);
             }
@@ -234,7 +235,7 @@ impl ClothFoldTable {
             let format = wgpu::TextureFormat::Rgba8Unorm;
             let target = uploads.gpu.target("folds of a garment", size, format);
             self.mixed.push(MixedFolds {
-                index: textures.add(&target.texture),
+                index: textures.add(&target.texture)?,
                 target,
                 tile_count,
                 made_from: None,

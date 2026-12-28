@@ -14,7 +14,7 @@ use crate::passes::SharedGroups;
 use crate::passes::probe_gi::ProbeGi;
 use crate::passes::ray_scene::SceneRays;
 use crate::reflection_probes::AroundProbes;
-use crate::toon::fill_toon_globals;
+use crate::toon::fill_toon_look;
 
 type Named<'a> = (&'static str, BindResource<'a>);
 
@@ -259,6 +259,7 @@ impl Frame<'_> {
         world
             .sea
             .prepare(gpu, scene, view, content.sea_vertices, &mut globals);
+        fill_toon_look(&mut globals, &scene.toon.shading, view.size.1);
         let around = AroundProbes {
             to_sun: view.to_sun,
             sky_changes: world.sky_light.changes,
@@ -282,12 +283,9 @@ impl Frame<'_> {
         globals.has_local_caster_maps = u32::from(world.local_shadows.characters().is_some());
         globals.has_scene_behind_color = u32::from(content.looks_behind);
         globals.has_fog_params = u32::from(world.fog.is_in_frame());
-        fill_toon_globals(
-            &mut globals,
-            &scene.toon.shading,
-            content.toon_passes,
-            view.size.1,
-        );
+        globals.has_toon_hair_depth = u32::from(content.toon_passes.hair_depth);
+        globals.has_toon_face_depth = u32::from(content.toon_passes.face_depth);
+        globals.has_toon_lid_depth = u32::from(content.toon_passes.lid_depth);
         globals
     }
 }

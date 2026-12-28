@@ -144,8 +144,11 @@ fn rust_value(kind: &str, value: &str) -> String {
     match kind {
         "Mat4" => "crate::gpu_types::IDENTITY".to_owned(),
         "f32" | "u32" | "i32" if value.starts_with(|c: char| c == '-' || c.is_ascii_digit()) => {
-            // Hexadecimal numbers end in an F that belongs to them.
-            let numbers = value.split(" / ").map(|n| n.trim_end_matches(['u', 'f']));
+            let without_suffix = |number: &str| match number.strip_prefix("0x") {
+                Some(digits) => format!("0x{}", digits.trim_end_matches('u')),
+                None => number.trim_end_matches(['u', 'f']).to_owned(),
+            };
+            let numbers = value.split(" / ").map(without_suffix);
             numbers.collect::<Vec<_>>().join(" / ")
         }
         "f32" | "u32" | "i32" => snake_case(value).to_uppercase(),
