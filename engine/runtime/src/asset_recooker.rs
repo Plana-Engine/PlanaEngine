@@ -36,7 +36,14 @@ pub struct AssetRecooker {
 
 pub struct CookedSource {
     pub key: String,
-    pub result: Result<()>,
+    pub outcome: CookOutcome,
+}
+
+pub enum CookOutcome {
+    Cooked,
+    Failed(Error),
+    /// It failed before, and is no source any more.
+    Gone,
 }
 
 impl AssetRecooker {
@@ -107,7 +114,7 @@ impl AssetRecooker {
                 let is_new = known.as_ref() != Some(&error.message);
                 let failed = CookedSource {
                     key: whole_run,
-                    result: Err(error),
+                    outcome: CookOutcome::Failed(error),
                 };
                 return is_new.then_some(failed).into_iter().collect();
             }
@@ -120,7 +127,7 @@ impl AssetRecooker {
         }
         let cooked = cooked.into_iter().map(|key| CookedSource {
             key,
-            result: Ok(()),
+            outcome: CookOutcome::Cooked,
         });
         let mut sources: Vec<CookedSource> = cooked.collect();
 
@@ -135,8 +142,15 @@ impl AssetRecooker {
             if known.get(key) != Some(error) {
                 sources.push(CookedSource {
                     key: key.clone(),
-                    result: Err(Error::invalid(error)),
+                    outcome: CookOutcome::Failed(Error::invalid(error)),
                 });
+            }
+        }
+        for key in known.into_keys() {
+            let is_told = |source: &CookedSource| source.key == key;
+            if !self.failed.contains_key(&key) && !sources.iter().any(is_told) {
+                let outcome = CookOutcome::Gone;
+                sources.push(CookedSource { key, outcome });
             }
         }
 

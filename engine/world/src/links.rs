@@ -142,6 +142,21 @@ pub fn find_changed_fields(source: &World, component: &str, old: &Json, new: &Js
     changed
 }
 
+/// Takes out of `patch` the components that the `old` file has and the game took from the live entity since: they stay
+/// away, and a patch holds only the fields that changed.
+pub fn leave_out_removed_components(live: &World, entity: EntityId, old: &Json, patch: &mut Json) {
+    let is_removed = |name: &str| {
+        let pool = live.pool_by_name(name);
+        old.contains(name) && pool.is_some_and(|pool| !pool.contains(entity))
+    };
+    let removed: Vec<_> = (patch.members().keys().filter(|name| is_removed(name)))
+        .cloned()
+        .collect();
+    for name in removed {
+        patch.remove(&name);
+    }
+}
+
 /// What turns the `old` components into the `new` ones: a patch, and the names of those that go.
 pub fn find_component_changes(source: &World, old: &Json, new: &Json) -> (Json, Vec<String>) {
     let mut patch = Json::object();

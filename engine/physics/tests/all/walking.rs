@@ -2,6 +2,7 @@
 
 use plana_core::angle::Degrees;
 use plana_core::json::Json;
+use plana_core::logging::capture;
 use plana_core::math::{Quat, Vec2, Vec3};
 use plana_core::string_id::StringId;
 use plana_physics::character::{
@@ -9,10 +10,11 @@ use plana_physics::character::{
 };
 use plana_physics::components::{
     BodyMotionKind, Collider, RigidBody, RigidBodyRuntime, Sensor, SensorEnteredMessage,
+    SensorRuntime,
 };
 use plana_physics::layers::CHARACTER_LAYER;
 use plana_physics::queries::{PhysicsQueryFilter, Raycast};
-use plana_physics::requests::CharacterJumpRequest;
+use plana_physics::requests::{CharacterJumpRequest, TeleportRequest};
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 
@@ -673,4 +675,41 @@ fn a_character_that_touches_a_wall_gets_along_it_from_every_distance() {
         let gone = 7.148 - walk.stage.position(walk.walker).x;
         assert!(gone > 2.0, "from {z}: {gone} m");
     }
+}
+
+#[test]
+fn a_sensor_on_a_character_goes_with_it_and_finds_what_is_near() {
+    let mut stage = Stage::new();
+    stage.floor();
+    let hero = stage.spawn_character([0.0; 3]);
+    stage.world.insert(hero, ball_of(3.0));
+    stage.world.insert(hero, Sensor::default());
+    let crate_near = stage.spawn_body([1.5, 0.5, 0.0], Collider::default(), kinematic());
+    let found = |stage: &Stage| -> Vec<_> {
+        let inside = &stage.world.expect::<SensorRuntime>(hero).inside;
+        inside.iter().filter_map(|found| found.entity).collect()
+    };
+    stage.step(5);
+    assert_eq!(found(&stage), [crate_near]);
+    // It still stands on the floor, with its own capsule.
+    let bounds = stage.physics().world().body_bounds(hero).next().unwrap();
+    assert!(bounds.half_extents_m.y < 1.5);
+    assert_near(stage.position(hero).y, 0.0, 0.05);
+
+    stage.world.send_request(TeleportRequest {
+        target: stage.world.entities().make_ref(hero),
+        position: place([20.0, 0.0, 0.0]),
+        rotation: Quat::IDENTITY,
+    });
+    stage.step(2);
+    assert_eq!(found(&stage), []);
+}
+
+#[test]
+fn a_collider_on_a_character_is_told_once() {
+    let mut walk = Walk::new();
+    (walk.stage.world).insert(walk.walker, ball_of(0.5));
+    let ((), logs) = capture(|| walk.step(30));
+    let told = logs.iter().filter(|(_, text)| text.contains("own capsule"));
+    assert_eq!(told.count(), 1);
 }

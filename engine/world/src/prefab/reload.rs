@@ -5,7 +5,7 @@ use std::rc::Rc;
 use super::{InstanceEntity, Prefab, PrefabLibrary, PrefabTemplate, erase_placement};
 use crate::components::{ChildOf, Name, Transform};
 use crate::entity::{EntityId, EntityRef};
-use crate::links::{find_component_changes, parent_of_entry};
+use crate::links::{find_component_changes, leave_out_removed_components, parent_of_entry};
 use crate::world::World;
 use plana_core::asset_path::PrefabPath;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -151,6 +151,7 @@ impl World {
     ) -> Result<()> {
         let (mut patch, mut removed) =
             find_component_changes(self, &old.components, &new.components);
+        leave_out_removed_components(self, part, &old.components, &mut patch);
         if is_root {
             patch.remove("ChildOf");
             removed.retain(|component| component != "ChildOf");

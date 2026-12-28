@@ -15,7 +15,7 @@ use plana_world::entity::{EntityId, EntityRef};
 use plana_world::scene::{SCHEMA_VERSION, hot_reload_scene, load_scene};
 use plana_world::world::World;
 
-use crate::list::ListTemplates;
+use crate::list::{ListTemplates, despawn_rows_of};
 use crate::resources::{FileOrder, InputFocus, UiScreenLayer, UiScreens};
 use crate::screen_file::{ScreenFile, check_screen_styles};
 use crate::style::UiStyles;
@@ -129,9 +129,16 @@ impl Screens {
         ui.set_resource(UiScreens { layers });
         ui.set_resource(order);
         let templates = next.iter().flat_map(|screen| &screen.templates);
-        self.templates = templates
+        let templates: ListTemplates = templates
             .map(|(path, template)| (path.clone(), template.clone()))
             .collect();
+        let has_changed = |&(path, old): &(&String, &Rc<Json>)| {
+            templates.get(path).is_some_and(|template| template != old)
+        };
+        let changed = self.templates.iter().filter(has_changed);
+        let changed: Vec<_> = changed.map(|(path, _)| path.clone()).collect();
+        despawn_rows_of(ui, &changed);
+        self.templates = templates;
         self.preview_item = preview_item;
         self.open = next;
         self.scene = Some(scene);

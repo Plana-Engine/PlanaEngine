@@ -532,3 +532,27 @@ fn each_level_of_a_game_lists_the_files_that_nothing_else_uses() {
     );
     assert!(levels.is_empty());
 }
+
+#[test]
+fn code_and_materials_that_name_local_content_are_refused() {
+    for (file, text) in [
+        (
+            DEMO_CODE,
+            r#"MeshPath::new("engine://local/models/private.glb/mesh_0")"#,
+        ),
+        (
+            DEMO_CODE,
+            r#"MeshPath::new("game://local/models/private.glb/mesh_0")"#,
+        ),
+        (
+            "samples/demo/content/materials/wall.material.json",
+            r#"{"albedo_texture": "game://local/wall.png"}"#,
+        ),
+    ] {
+        let folder = shipping_build();
+        folder.write(file, text);
+        let error = assert_fails(package(&folder), "://local/");
+        assert_eq!(error.code, ErrorCode::Refused);
+        assert!(!folder.path("package").exists());
+    }
+}

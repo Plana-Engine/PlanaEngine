@@ -382,6 +382,8 @@ pub struct Simulation {
     render_key_total: u64,
     /// Those whose `max_instances` was reached, to say it only once.
     overfull_effects: BTreeSet<String>,
+    /// Those that were to end and do not, likewise.
+    endless_effects: BTreeSet<String>,
 }
 
 impl Simulation {
@@ -453,6 +455,12 @@ impl Simulation {
         let has_restarted = self.use_current_effect(instance, files);
         if is_new || has_restarted {
             source.played_sec = 0.0;
+            if let Some(effect) = &instance.effect
+                && let Err(error) = effect.check_playback(source.playback)
+                && self.endless_effects.insert(effect.path.clone())
+            {
+                log::warn!("{error}");
+            }
         }
         if source.emitting && instance.effect.is_some() {
             instance.pending_bursts = instance

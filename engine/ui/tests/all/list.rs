@@ -10,7 +10,7 @@ use plana_world::Resource;
 use plana_world::components::{Name, Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
 
-use crate::support::{TestUi, Watched, assert_near, at, pointer, read_labels, replaced};
+use crate::support::{TestUi, Watched, assert_near, at, json, pointer, read_labels, replaced};
 
 #[derive(Clone, Debug, Reflect, Resource)]
 #[resource(on_scene_load = Reset)]
@@ -461,4 +461,40 @@ fn a_tree_must_be_a_virtual_list() {
     let mut test = make_outline();
     let error = test.load_error(&replaced(OUTLINE, r#", "virtual": true"#, ""));
     assert!(error.contains("virtual"), "{error}");
+}
+
+const BROWSER_PATH: &str = "game://ui/browser.ui.json";
+
+#[test]
+fn a_template_with_a_wrong_field_is_refused() {
+    let row = replaced(
+        FILE_ROW,
+        r#""height": "40px""#,
+        r#""height": "40px", "widht": "9px""#,
+    );
+    let files = vec!["a".to_owned()];
+    let mut test =
+        TestUi::with_files(&[("game://ui/row.ui.json", &row)]).with_game(Content { files });
+    let game = test.game.as_ref();
+    let loaded = (test.ui).load_screen(BROWSER_PATH, &json(BROWSER), game);
+    let refused = loaded.unwrap_err().message;
+    assert!(refused.contains("widht"), "{refused}");
+}
+
+#[test]
+fn a_reloaded_screen_shows_its_changed_row_template() {
+    let mut test = make_browser(BROWSER, FILE_ROW);
+    assert_eq!(test.area(row_of(&test, 0))[3], 40.0);
+    let taller = replaced(FILE_ROW, "40px", "60px");
+    test.files.0.set("game://ui/row.ui.json", taller.as_str());
+    let shown = test.ui.open_screens().next().unwrap().to_owned();
+    assert_eq!(
+        test.ui.template_paths().collect::<Vec<_>>(),
+        ["game://ui/row.ui.json"]
+    );
+    let game = test.game.as_ref();
+    (test.ui.reload_screen(&shown, &json(BROWSER), game)).unwrap();
+    test.update();
+    test.update();
+    assert_eq!(test.area(row_of(&test, 0))[3], 60.0);
 }

@@ -245,6 +245,21 @@ fn despawn_rows(ui: &mut World, list: EntityId) {
     ui.insert_with(&UiKey(()), list, UiListRuntime::default());
 }
 
+/// So that they are made anew from the templates of now.
+pub(crate) fn despawn_rows_of(ui: &mut World, templates: &[String]) {
+    let is_of = |list: &UiList| {
+        let mut paths = std::iter::once(&list.template).chain(&list.item_templates);
+        paths.any(|path| templates.contains(path))
+    };
+    let lists: Vec<_> = (ui.query::<(EntityId, &UiList)>().iter())
+        .filter(|(_, list)| is_of(list))
+        .map(|(entity, _)| entity)
+        .collect();
+    for list in lists {
+        despawn_rows(ui, list);
+    }
+}
+
 struct WantedRow {
     key: String,
     item: usize,

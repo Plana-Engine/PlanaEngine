@@ -672,7 +672,7 @@ pub fn cook_decoded_texture(
     })
 }
 
-fn read_image_semantic(image: &Path) -> Result<TextureSemantic> {
+pub fn read_image_semantic(image: &Path) -> Result<TextureSemantic> {
     let Some(text) = files::read_sidecar_of(image)? else {
         return Ok(TextureSemantic::BaseColorSrgb);
     };

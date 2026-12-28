@@ -154,3 +154,16 @@ fn a_file_that_fails_the_checks_changes_nothing() {
         "root uuid changed",
     );
 }
+
+#[test]
+fn a_reload_leaves_away_a_component_that_the_game_removed() {
+    let mut content = lamps();
+    let root = spawn(&mut content, OTHER, "Lamp", 0.0);
+    let shade_part = part(&mut content, root, SHADE).unwrap();
+    content.world.remove::<Mesh>(shade_part);
+    let mesh = r#"{"mesh_asset_path": "engine://primitives/sphere", "cast_shadows": false}"#;
+    let changed = lamp(BALL, &[shade("Shade", mesh)]);
+    (content.world.reload_prefab(&prefab_path("lamp"), &changed)).unwrap();
+    // Made again from the changed field alone, it would cast a shadow, which neither file says.
+    assert!(content.world.get::<Mesh>(shade_part).is_none());
+}

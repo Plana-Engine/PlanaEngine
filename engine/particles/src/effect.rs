@@ -7,7 +7,8 @@ use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_library::{JsonDocument, JsonLibrary};
 use plana_core::math::{Vec2, Vec3, Vec4};
-use plana_core::{NamedEnum, Reflect};
+use plana_core::particle_playback::ParticlePlayback;
+use plana_core::{NamedEnum, Reflect, bail};
 
 use crate::parse::parse_effect;
 use crate::values::{OverLife, Range};
@@ -62,6 +63,9 @@ pub struct Spawn {
 impl Spawn {
     pub fn spawns_over_time(&self) -> bool {
         self.rate_per_sec > 0.0 || self.burst_interval_sec > 0.0
+    }
+    fn has_no_end(&self) -> bool {
+        self.spawns_over_time() && self.duration_sec <= 0.0
     }
 }
 
@@ -484,6 +488,21 @@ impl Effect {
     /// Such an effect is previewed at night, where an emitter without light of its own cannot be seen.
     pub fn gives_light(&self) -> bool {
         self.emitters.iter().any(Emitter::gives_light)
+    }
+
+    /// Only an effect that ends can be played `Once` or on `Repeat`.
+    pub fn check_playback(&self, playback: ParticlePlayback) -> Result<()> {
+        let endless = self.emitters.iter().find(|it| it.spawn.has_no_end());
+        match endless.filter(|_| playback != ParticlePlayback::Continuous) {
+            Some(emitter) => bail!(
+                "{}: emitter '{}' spawns over time without an end, so {} leaves that out: give its spawn a \
+                 duration_sec",
+                self.path,
+                emitter.name,
+                playback.name()
+            ),
+            None => Ok(()),
+        }
     }
 }
 
