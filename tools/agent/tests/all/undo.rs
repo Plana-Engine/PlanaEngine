@@ -262,6 +262,26 @@ fn undo_names_each_kind_of_thing_it_put_back() {
 }
 
 #[test]
+fn only_a_step_of_the_drag_itself_is_raised_over_the_work_of_an_agent() {
+    let mut yard = Yard::plain();
+    let person = EditSource::Person;
+    yard.commands_mut().begin_undo_group(&person, Vec::new());
+    yard.agent_moves(LAMP, 1.0);
+    assert!(!yard.commands_mut().raise_undo_group(&person));
+
+    yard.move_to(POST, 1.0);
+    yard.agent_moves(LAMP, 2.0);
+    assert!(yard.commands_mut().raise_undo_group(&person));
+    yard.undo();
+    assert_eq!((yard.x_of(POST), yard.x_of(LAMP)), (0.0, 2.0));
+
+    yard.move_to(POST, 1.0);
+    yard.agent_moves(POST, 3.0);
+    assert!(!yard.commands_mut().raise_undo_group(&person));
+    assert_eq!(yard.x_of(POST), 3.0);
+}
+
+#[test]
 fn an_agent_cannot_edit_what_the_person_drags() {
     let mut yard = Yard::plain();
     let person = EditSource::Person;
