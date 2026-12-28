@@ -31,6 +31,7 @@ use plana_ui::{UiWorld, UiWorldConfig};
 use plana_world::Component;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
+use rayon::ThreadPoolBuilder;
 use tempfile::TempDir;
 
 use crate::logged_errors::LoggedErrors;
@@ -59,11 +60,20 @@ fn cook_file(content: &Path, scheme: &str, file: &str) -> Result<()> {
     Ok(())
 }
 
+/// On every core, also where `RAYON_NUM_THREADS` keeps the engine to one: minutes of work that no test looks at.
+fn cook_on_every_core<R: Send>(cook: impl FnOnce() -> R + Send) -> R {
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    let pool = ThreadPoolBuilder::new().num_threads(threads).build();
+    pool.expect("threads to cook on").install(cook)
+}
+
 fn cook_files(content: &Path, scheme: &str, files: &[&str]) {
-    for file in files {
-        cook_file(content, scheme, file)
-            .unwrap_or_else(|error| panic!("'{file}' does not cook: {error}"));
-    }
+    cook_on_every_core(|| {
+        for file in files {
+            cook_file(content, scheme, file)
+                .unwrap_or_else(|error| panic!("'{file}' does not cook: {error}"));
+        }
+    });
 }
 
 /// The characters that move in every sample. What only shows or sounds is not cooked: nothing here is drawn or heard.
