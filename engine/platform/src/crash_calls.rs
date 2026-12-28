@@ -196,8 +196,7 @@ mod system {
     };
     use windows_sys::Win32::System::Diagnostics::ProcessSnapshotting::{
         PSS_CAPTURE_THREAD_CONTEXT, PSS_CAPTURE_THREADS, PSS_CAPTURE_VA_CLONE,
-        PSS_CREATE_BREAKAWAY_OPTIONAL, PSS_CREATE_USE_VM_ALLOCATIONS, PssCaptureSnapshot,
-        PssFreeSnapshot,
+        PSS_CREATE_USE_VM_ALLOCATIONS, PssCaptureSnapshot, PssFreeSnapshot,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::System::RemoteDesktop::{
@@ -391,7 +390,6 @@ mod system {
                 PSS_CAPTURE_VA_CLONE
                     | PSS_CAPTURE_THREADS
                     | PSS_CAPTURE_THREAD_CONTEXT
-                    | PSS_CREATE_BREAKAWAY_OPTIONAL
                     | PSS_CREATE_USE_VM_ALLOCATIONS,
                 CONTEXT_ALL_AMD64,
                 &raw mut snapshot,
