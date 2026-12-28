@@ -151,16 +151,15 @@ fn the_code_of_a_game_is_built_when_the_game_opens() {
 
 #[test]
 fn a_wrong_asset_of_a_game_fails_its_check() {
-    if std::env::var_os("PLANA_SLANG_DIR").is_none() {
-        println!("SKIP: the Slang compiler is not here");
-        return;
-    }
+    const REASON: &str = "Some assets are wrong";
     let engine = InstalledEngine::new().with_tools();
     engine.succeed(&["--new-game", "star"]);
-    engine.succeed(&["--game", "./star", "--content-check"]);
-    fs::write(engine.path("star/content/wrong.png"), "").unwrap();
     let check = ["--game", "./star", "--content-check"];
-    engine.fail(&check, "Some assets are wrong");
+    // It can fail for what the engine's own content lacks when nobody cooked that.
+    let (_, log) = engine.run(&check);
+    assert!(!log.contains(REASON), "{log}");
+    fs::write(engine.path("star/content/wrong.png"), "").unwrap();
+    engine.fail(&check, REASON);
 }
 
 #[test]
