@@ -172,6 +172,9 @@ def collect_products_and_packs(
             paths = [f"{folder}/{name}" for name in names]
             packs[f"{game['Name']}_{level}"] = {path: shared.pop(path) for path in paths if path in shared}
         products += game_products(root, game, list(levels))
+    empty = [name for name, files in packs.items() if not files]
+    if empty:
+        raise ValueError(f"nothing to put in: {', '.join(empty)}. Build the engine first")
     return products, packs
 
 
@@ -244,9 +247,6 @@ def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict
     products, packs = collect_products_and_packs(
         root, arguments.bin, arguments.slang, arguments.runtime, arguments.licenses, arguments.code_tools
     )
-    empty = [name for name, files in packs.items() if not files]
-    if empty:
-        raise ValueError(f"nothing to put in: {', '.join(empty)}. Build the engine first")
     notes = [note.strip() for note in arguments.notes.split(";") if note.strip()]
     if not notes and arguments.previous:
         # Releases up to 0.1.59 name no commit; their tag is on it.
