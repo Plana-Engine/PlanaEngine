@@ -555,27 +555,27 @@
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B11": {
         "AimSituations": ["Turn"],
-        "Situations": ["Start", "Go", "Turn"]
+        "Situations": ["Go", "Turn"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B11Mirror": {
         "AimSituations": ["Turn"],
-        "Situations": ["Start", "Go", "Turn"]
+        "Situations": ["Go", "Turn"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B13": {
         "AimSituations": ["Turn", "TurnBack"],
-        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+        "Situations": ["Go", "Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn135_ACCAD_Male2_B13Mirror": {
         "AimSituations": ["Turn", "TurnBack"],
-        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+        "Situations": ["Go", "Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn180_Walk2_ACCAD_Male2_B15": {
         "AimSituations": ["Start", "Go", "Turn", "Stop"],
-        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+        "Situations": ["Go", "Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_WalkTurn180_Walk2_ACCAD_Male2_B15Mirror": {
         "AimSituations": ["Start", "Go", "Turn", "Stop"],
-        "Situations": ["Start", "Go", "Turn", "TurnBack"]
+        "Situations": ["Go", "Turn", "TurnBack"]
       },
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_AimRun180_Start_MB0": {
         "AimSituations": ["Start", "Go", "Turn"]
