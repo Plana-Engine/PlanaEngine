@@ -10,7 +10,7 @@ use plana_asset::lease::Lease;
 use plana_asset::mesh_geometry::MeshGeometry;
 use plana_asset::terrain::Terrain;
 use plana_core::math::{DVec3, Vec2, WorldPosition};
-use plana_physics::character::CharacterController;
+use plana_physics::character::CharacterMovement;
 use plana_physics::components::{BodyMotionKind, Collider, RigidBody};
 use plana_physics::terrain::{GroundCover, Terrain as TerrainLook};
 use plana_world::components::{GlobalTransform, Mesh};
@@ -180,7 +180,7 @@ fn falls_by_itself(world: &World, top: EntityId) -> bool {
     let falls = world.get::<RigidBody>(top).is_some_and(|body| {
         body.enabled && body.motion_kind == BodyMotionKind::Dynamic && body.gravity_scale > 0.0
     });
-    falls || world.has::<CharacterController>(top)
+    falls || world.has::<CharacterMovement>(top)
 }
 
 /// Checks the thing that the entity belongs to, on the triangles that are drawn. It floats when it touches nothing at

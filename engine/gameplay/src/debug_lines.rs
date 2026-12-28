@@ -6,7 +6,7 @@ use plana_anim::motion::MotionMatchingState;
 use plana_anim::runtime::{AnimationCacheRuntime, AnimatorRuntime};
 use plana_anim::shown_pose::ShownPoses;
 use plana_core::math::{DVec2, Mat4, Vec2, Vec3, Vec4, WorldPosition};
-use plana_physics::character::{CharacterController, CharacterMoveInput};
+use plana_physics::character::{CharacterMoveInput, CharacterMovement};
 use plana_world::components::{GlobalTransform, GlobalVisibility, Transform};
 use plana_world::debug_draw::{DebugDraw, DebugDrawParams, LineStyle};
 use plana_world::entity::EntityId;
@@ -228,7 +228,7 @@ fn draw_player_starts(
     if !params.player_starts || time.scene_started {
         return;
     }
-    let shape = CharacterController::default();
+    let shape = CharacterMovement::default();
     let radius_m = shape.capsule_radius_m;
     let half_height_m = radius_m + shape.standing_cylinder_half_height_m;
     let style = LineStyle::color(Vec4::new(0.35, 0.55, 1.0, 1.0));

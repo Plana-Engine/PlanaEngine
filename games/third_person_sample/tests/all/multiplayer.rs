@@ -1,6 +1,6 @@
 use plana_anim::components::LocomotionInputRuntime;
 use plana_core::math::{Vec2, WorldPosition};
-use plana_physics::character::CharacterControllerRuntime;
+use plana_physics::character::CharacterMovementRuntime;
 use plana_physics::requests::TeleportRequest;
 use plana_playtest::multiplayer::{ANN, BEN, GameTable};
 use third_person_sample::ThirdPersonSample;
@@ -21,7 +21,7 @@ fn two_people_walk_and_push_crates_in_one_level() {
     });
     let host = &table.host;
     let ben = host.character_of(BEN);
-    let seen_walk = host.world.expect::<CharacterControllerRuntime>(ben);
+    let seen_walk = host.world.expect::<CharacterMovementRuntime>(ben);
     assert!(seen_walk.speed_over_ground_mps > 1.0);
     let seen_input = host.world.expect::<LocomotionInputRuntime>(ben);
     assert!(seen_input.locomotion_speed_mps > 1.0);

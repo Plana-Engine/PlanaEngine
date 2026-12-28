@@ -1,8 +1,6 @@
 use plana_core::angle::Radians;
 use plana_core::string_id::StringId;
-use plana_physics::character::{
-    CharacterController, CharacterControllerRuntime, CharacterMoveInput,
-};
+use plana_physics::character::{CharacterMoveInput, CharacterMovement, CharacterMovementRuntime};
 use plana_physics::requests::CharacterJumpRequest;
 use plana_world::SystemParam;
 use plana_world::entity::EntityId;
@@ -67,8 +65,8 @@ pub fn apply_player_character_input(
     inputs: Res<PlayerInputs>,
     views: CharacterViews,
     mut characters: Query<(
-        &CharacterController,
-        Option<&CharacterControllerRuntime>,
+        &CharacterMovement,
+        Option<&CharacterMovementRuntime>,
         &mut CharacterMoveInput,
     )>,
     mut jumps: Sender<CharacterJumpRequest>,

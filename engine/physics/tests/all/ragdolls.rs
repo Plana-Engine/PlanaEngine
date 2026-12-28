@@ -3,7 +3,7 @@
 use std::f32::consts::PI;
 
 use plana_core::math::{Quat, Vec3, yaw_forward, yaw_rad_of};
-use plana_physics::character::{CharacterControllerRuntime, CharacterMovementState};
+use plana_physics::character::{CharacterMovementRuntime, CharacterMovementState};
 use plana_physics::components::{Collider, RigidBody};
 use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::ragdoll::{LIMB_COUNT, Ragdoll, RagdollRuntime, RagdollStart, RagdollState};
@@ -59,7 +59,7 @@ impl Fall {
     fn run(&self) -> &RagdollRuntime {
         self.stage.world.expect(self.hero)
     }
-    fn character(&self) -> &CharacterControllerRuntime {
+    fn character(&self) -> &CharacterMovementRuntime {
         self.stage.world.expect(self.hero)
     }
     fn limb_count(&self) -> usize {

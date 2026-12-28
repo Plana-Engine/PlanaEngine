@@ -15,7 +15,7 @@ use rapier3d_f64::prelude::Vector;
 
 use crate::bodies::Simulation;
 use crate::character::{
-    CharacterController, CharacterControllerRuntime, CharacterExternalControl, CharacterMoveInput,
+    CharacterExternalControl, CharacterMoveInput, CharacterMovement, CharacterMovementRuntime,
     CharacterMovementState, ground_move_limits_of,
 };
 use crate::components::PhysicsKey;
@@ -36,12 +36,12 @@ use crate::walker::Slide;
 pub(crate) struct Characters<'w> {
     steering: Steering<'w>,
     surfaces: Res<'w, SurfaceMaterialsParams>,
-    controllers: Query<'w, &'static CharacterController>,
+    movements: Query<'w, &'static CharacterMovement>,
     inputs: Query<'w, &'static CharacterMoveInput>,
     held: Query<'w, &'static CharacterExternalControl>,
     ragdolls: Query<'w, &'static RagdollRuntime>,
     transforms: Query<'w, &'static Transform>,
-    runtimes: Query<'w, &'static mut CharacterControllerRuntime>,
+    runtimes: Query<'w, &'static mut CharacterMovementRuntime>,
     requests: CharacterRequests<'w>,
 }
 
@@ -91,7 +91,7 @@ impl CharacterRequests<'_> {
 }
 
 /// A ragdoll or another system can move the entity instead; the character then has no collision of its own.
-pub(crate) fn controller_moves(is_held: bool, runtime: &CharacterControllerRuntime) -> bool {
+pub(crate) fn physics_moves(is_held: bool, runtime: &CharacterMovementRuntime) -> bool {
     use CharacterMovementState::{ExternalControl, Ragdoll};
     !is_held && !matches!(runtime.state, ExternalControl | Ragdoll)
 }
@@ -110,7 +110,7 @@ struct Mover<'a> {
     layers: &'a Layers,
     surfaces: &'a SurfaceMaterialsParams,
     entity: EntityId,
-    controller: CharacterController,
+    movement: CharacterMovement,
     delta_sec: f32,
 }
 
@@ -134,7 +134,7 @@ impl PhysicsWorld {
             if runtime.state == CharacterMovementState::RecoveringFromRagdoll && !gets_up {
                 runtime.state = CharacterMovementState::Grounded;
             }
-            let Some(controller) = world.controllers.get(entity).filter(|it| it.enabled) else {
+            let Some(movement) = world.movements.get(entity).filter(|it| it.enabled) else {
                 continue;
             };
             let Some(transform) = world.transforms.get(entity) else {
@@ -146,11 +146,11 @@ impl PhysicsWorld {
                 layers: &self.layers,
                 surfaces: &world.surfaces,
                 entity,
-                controller: controller.clone(),
+                movement: movement.clone(),
                 delta_sec,
             };
             if world.steering.is_elsewhere(entity) {
-                let is_moved = controller_moves(is_held, runtime);
+                let is_moved = physics_moves(is_held, runtime);
                 mover.follow_remote(runtime, transform, is_moved, entities.is_host());
                 continue;
             }
@@ -179,7 +179,7 @@ impl PhysicsWorld {
 
 impl Mover<'_> {
     fn gravity_mps2(&self) -> f32 {
-        GRAVITY_MPS2 * self.controller.gravity_scale
+        GRAVITY_MPS2 * self.movement.gravity_scale
     }
 
     fn snap_to(&mut self, transform: &Transform, velocity_mps: Vec3) {
@@ -190,14 +190,14 @@ impl Mover<'_> {
         });
     }
 
-    fn park(&mut self, runtime: &mut CharacterControllerRuntime, transform: &Transform) {
+    fn park(&mut self, runtime: &mut CharacterMovementRuntime, transform: &Transform) {
         // Only what is named here outlives the parking: timers, contacts and blocked velocity belong to the walk it left.
-        *runtime = CharacterControllerRuntime {
+        *runtime = CharacterMovementRuntime {
             state: runtime.state,
             velocity_mps: runtime.velocity_mps,
             ground_travel_m: runtime.ground_travel_m,
             using_crouch_shape: runtime.using_crouch_shape,
-            ..CharacterControllerRuntime::default()
+            ..CharacterMovementRuntime::default()
         };
         (self.simulation).edit_character(self.entity, |character| character.is_present = false);
         self.snap_to(transform, runtime.velocity_mps);
@@ -207,7 +207,7 @@ impl Mover<'_> {
     /// where this machine decides how things move.
     fn follow_remote(
         &mut self,
-        runtime: &CharacterControllerRuntime,
+        runtime: &CharacterMovementRuntime,
         transform: &Transform,
         is_moved: bool,
         is_host: bool,
@@ -254,7 +254,7 @@ impl Mover<'_> {
                 is_touching: true,
             });
         }
-        let step_down_m = self.controller.stick_to_floor_step_down_m.into();
+        let step_down_m = self.movement.stick_to_floor_step_down_m.into();
         let slides_down = ground.is_some_and(|ground| ground.is_steep);
         surface_before
             .filter(|_| !slides_down)
@@ -267,7 +267,7 @@ impl Mover<'_> {
 
     fn advance(
         &mut self,
-        runtime: &mut CharacterControllerRuntime,
+        runtime: &mut CharacterMovementRuntime,
         input: &CharacterMoveInput,
         asked: &Asked,
     ) {
@@ -294,7 +294,7 @@ impl Mover<'_> {
         (self.simulation).carry_character(entity, carrier, travel, layers);
 
         runtime.coyote_remaining_sec = if support.is_some() {
-            self.controller.coyote_time_sec
+            self.movement.coyote_time_sec
         } else {
             (runtime.coyote_remaining_sec - delta_sec).max(0.0)
         };
@@ -343,7 +343,7 @@ impl Mover<'_> {
             }
             velocity.y = take_off(velocity.y);
         } else if jumps {
-            velocity.y = take_off(ground_mps.y + self.controller.jump_velocity_mps);
+            velocity.y = take_off(ground_mps.y + self.movement.jump_velocity_mps);
         } else if touched.is_some() {
             velocity.y = ground_mps.y;
         } else {
@@ -382,7 +382,7 @@ impl Mover<'_> {
         }
         let stays_on_ground = support.is_some() && !leaves_ground;
         let ground = (self.simulation).find_ground(entity, stays_on_ground, layers);
-        let weight_mps = self.controller.character_mass_kg * gravity_mps2 * delta_sec;
+        let weight_mps = self.movement.character_mass_kg * gravity_mps2 * delta_sec;
         let weight = vector(Vec3::Y * weight_mps);
         let pressed = ground.as_ref().filter(|_| !leaves_ground);
         self.simulation.weigh_on(entity, pressed, weight);
@@ -410,16 +410,16 @@ impl Mover<'_> {
 
     fn update_jump_timers(
         &self,
-        runtime: &mut CharacterControllerRuntime,
+        runtime: &mut CharacterMovementRuntime,
         is_pressed: bool,
         has_support: bool,
     ) -> bool {
         const TICK_ROUNDING_SEC: f32 = 1e-4;
         let is_free = is_pressed && runtime.jump_takeoff_remaining_sec <= 0.0;
-        let pushes_off = is_free && has_support && self.controller.jump_takeoff_delay_sec > 0.0;
+        let pushes_off = is_free && has_support && self.movement.jump_takeoff_delay_sec > 0.0;
         let mut goes_off = is_free && !pushes_off;
         if pushes_off {
-            runtime.jump_takeoff_remaining_sec = self.controller.jump_takeoff_delay_sec;
+            runtime.jump_takeoff_remaining_sec = self.movement.jump_takeoff_delay_sec;
         }
         if runtime.jump_takeoff_remaining_sec > 0.0 {
             runtime.jump_takeoff_remaining_sec -= self.delta_sec;
@@ -429,14 +429,14 @@ impl Mover<'_> {
             }
         }
         runtime.jump_buffer_remaining_sec = if goes_off {
-            self.controller.jump_buffer_time_sec
+            self.movement.jump_buffer_time_sec
         } else {
             (runtime.jump_buffer_remaining_sec - self.delta_sec).max(0.0)
         };
         goes_off || runtime.jump_buffer_remaining_sec > 0.0
     }
 
-    fn update_crouch(&mut self, runtime: &mut CharacterControllerRuntime, wants_crouch: bool) {
+    fn update_crouch(&mut self, runtime: &mut CharacterMovementRuntime, wants_crouch: bool) {
         let has_room = || self.simulation.has_room_to_stand(self.entity, self.layers);
         if wants_crouch != runtime.using_crouch_shape && (wants_crouch || has_room()) {
             runtime.using_crouch_shape = wants_crouch;
@@ -459,9 +459,9 @@ impl Mover<'_> {
 
     fn turn_toward(&mut self, facing: Vec3, animation_turn_rad: Option<f32>) {
         let remaining_rad = yaw_rad_of(self.rotation().inverse() * facing);
-        let rate = self.controller.turn_speed_deg_per_sec.to_radians();
+        let rate = self.movement.turn_speed_deg_per_sec.to_radians();
         let own_step = facing_turn_step_rad(remaining_rad, rate, self.delta_sec);
-        let blend = self.controller.turn_follows_animation_blend;
+        let blend = self.movement.turn_follows_animation_blend;
         self.turn_by(animation_turn_rad.map_or(own_step, |turn_rad| {
             step_following_animation(remaining_rad, own_step, turn_rad, blend)
         }));
@@ -476,21 +476,21 @@ impl Mover<'_> {
         surface: Option<SurfaceType>,
         current_mps: Vec3,
     ) -> Vec3 {
-        let controller = &self.controller;
+        let movement = &self.movement;
         let rotation = self.rotation();
         let direction = if animation_turn_rad.is_some() && input.facing_yaw_rad.is_none() {
-            follow_facing(direction, rotation, controller.turn_follows_animation_blend)
+            follow_facing(direction, rotation, movement.turn_follows_animation_blend)
         } else {
             direction
         };
         let mut limits = GroundMoveLimits {
-            acceleration_mps2: controller.air_control_acceleration_mps2,
-            deceleration_mps2: controller.air_control_acceleration_mps2,
+            acceleration_mps2: movement.air_control_acceleration_mps2,
+            deceleration_mps2: movement.air_control_acceleration_mps2,
             ..GroundMoveLimits::default()
         };
         if let Some(surface) = surface {
             let traction = (self.surfaces.of(surface).traction_scale).clamp(0.15, 1.5);
-            limits = ground_move_limits_of(controller, input);
+            limits = ground_move_limits_of(movement, input);
             limits.acceleration_mps2 *= traction;
             limits.deceleration_mps2 *= traction;
             limits.full_speed_sec /= traction;
@@ -573,7 +573,7 @@ struct TickResult {
     delta_sec: f32,
 }
 
-fn store_results(runtime: &mut CharacterControllerRuntime, moved: &TickResult) {
+fn store_results(runtime: &mut CharacterMovementRuntime, moved: &TickResult) {
     const BLOCKED_HALF_LIFE_SEC: f32 = 0.05;
     let delta_sec = moved.delta_sec;
     runtime.ground_velocity_mps = moved.carrying_mps;

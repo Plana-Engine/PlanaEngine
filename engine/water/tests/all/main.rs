@@ -16,7 +16,7 @@ use plana_cooker::glb_writer::GlbWriter;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json_object;
 use plana_core::math::{Vec2, Vec3, WorldPosition};
-use plana_physics::character::{CharacterController, CharacterMoveInput};
+use plana_physics::character::{CharacterMoveInput, CharacterMovement};
 use plana_physics::components::{Collider, ColliderShapeKind, RigidBody};
 use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::ragdoll::{Ragdoll, RagdollStart};
@@ -181,7 +181,7 @@ impl Game {
     }
 
     fn spawn_character(&mut self, at: [f64; 3]) -> EntityId {
-        let entity = self.spawn("Character", at, CharacterController::default());
+        let entity = self.spawn("Character", at, CharacterMovement::default());
         self.world.insert(entity, CharacterMoveInput::default());
         let ragdoll = Ragdoll {
             auto_recover_when_settled: false,

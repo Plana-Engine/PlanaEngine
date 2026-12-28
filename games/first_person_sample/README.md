@@ -39,7 +39,7 @@ target\debug\plana --game first_person_sample --join 192.168.0.5:7777
 
 ## 구성
 
-- 이동·시점·상자 물리는 엔진 기능입니다: `CharacterController`, `FirstPersonCamera`(마우스 잠금 `lock_mouse`, 시점 한계·감도·화각도 이 컴포넌트 필드), `RigidBody`.
+- 이동·시점·상자 물리는 엔진 기능입니다: `CharacterMovement`, `FirstPersonCamera`(마우스 잠금 `lock_mouse`, 시점 한계·감도·화각도 이 컴포넌트 필드), `RigidBody`.
 - 플레이어의 몸은 마네킹(`Body`)이고 자기 1인칭 카메라에는 보이지 않으며(`first_person_sample.hide_own_body`), 총은 캐릭터가 가집니다.
   캐릭터 프리팹 `games/first_person_sample/content/prefabs/first_person_character.prefab.json` 안에 총(`Gun`, `ProjectileLauncher`)이 자식으로 들어 있고, 캐릭터의 `WeaponHolder`가 지금 든 무기를 가리킵니다.
   그래서 총은 캐릭터와 함께 생기고 함께 사라집니다.

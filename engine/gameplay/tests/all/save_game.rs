@@ -241,6 +241,24 @@ fn a_save_of_the_first_version_keeps_its_movers() {
 }
 
 #[test]
+fn a_save_of_the_second_version_keeps_its_characters() {
+    let world = game_world();
+    let hero = json_object! {
+        "Uuid": "00000000-0000-4000-8000-00000000000c",
+        "Components": json_object! {
+            "Transform": Json::object(),
+            "CharacterController": json_object! { "WalkSpeedMps": 2.5 },
+        },
+    };
+    let save = json_object! {
+        "SchemaVersion": 2, "Scene": SCENE, "Entities": vec![hero], "UuidCounter": 1,
+    };
+    let contents = read(save, &world).unwrap();
+    let movement = &contents.entities[0].components["CharacterMovement"];
+    assert_eq!(movement["WalkSpeedMps"].as_f64(), Some(2.5));
+}
+
+#[test]
 fn a_save_holds_marked_entities_with_their_children_and_who_steers_them() {
     let mut world = game_world();
     let hero = world.spawn("Hero");

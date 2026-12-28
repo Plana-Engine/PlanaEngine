@@ -2,7 +2,7 @@ use plana_core::asset_path::PrefabPath;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_gameplay::player::{PlayerInputs, Players};
-use plana_physics::character::CharacterController;
+use plana_physics::character::CharacterMovement;
 use plana_physics::components::{CollisionMessage, RigidBody};
 use plana_physics::queries::{Physics, PhysicsQueryFilter, ProbeShape, ShapeSweep};
 use plana_world::components::{ChildOf, ParticleBurstRequest};
@@ -20,7 +20,7 @@ use crate::{FirstPersonModel, Projectile, ProjectileLauncher, WeaponHolder};
 pub fn fire_projectiles(
     entities: &Entities,
     players: Players,
-    characters: Query<(&CharacterController, &WeaponHolder)>,
+    characters: Query<(&CharacterMovement, &WeaponHolder)>,
     mut launchers: Query<&mut ProjectileLauncher>,
     views: FirstPersonViews,
     models: Query<&FirstPersonModel>,
@@ -38,7 +38,7 @@ pub fn fire_projectiles(
         let Some(character) = players.controlled_by(player) else {
             continue;
         };
-        let Some((controller, holder)) = characters.get(character) else {
+        let Some((movement, holder)) = characters.get(character) else {
             continue;
         };
         let Some(launcher) = entities
@@ -47,7 +47,7 @@ pub fn fire_projectiles(
         else {
             continue;
         };
-        if !controller.enabled
+        if !movement.enabled
             || !launcher.enabled
             || launcher.cooldown_remaining_sec > 0.0
             || !inputs.for_player(player).was_action_pressed(fire)

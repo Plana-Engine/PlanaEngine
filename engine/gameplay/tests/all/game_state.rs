@@ -9,7 +9,7 @@ use plana_gameplay::game_state::{
 };
 use plana_gameplay::player::Player;
 use plana_gameplay::ui::{CloseScreenRequest, OpenScreenRequest};
-use plana_physics::character::{CharacterController, CharacterMoveInput};
+use plana_physics::character::{CharacterMoveInput, CharacterMovement};
 use plana_world::components::Transform;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
@@ -237,7 +237,7 @@ fn a_players_character_stops_when_the_state_that_moved_it_ends() {
     let mut add_walker = |name| {
         let walker = session.world.spawn(name);
         session.world.insert(walker, Transform::default());
-        session.world.insert(walker, CharacterController::default());
+        session.world.insert(walker, CharacterMovement::default());
         let asked = CharacterMoveInput {
             move_input: Vec2::new(0.0, 1.0),
             crouch: true,

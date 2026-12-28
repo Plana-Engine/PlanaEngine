@@ -169,10 +169,16 @@ pub fn slot_of_save_file(path: &str) -> Option<StringId> {
     save_slot_path(slot).is_ok().then_some(slot)
 }
 
-const UPGRADE_STEPS: &[SchemaUpgradeStep] = &[|root| {
-    upgrade::group_mover_poses(root);
-    Ok(())
-}];
+const UPGRADE_STEPS: &[SchemaUpgradeStep] = &[
+    |root| {
+        upgrade::group_mover_poses(root);
+        Ok(())
+    },
+    |root| {
+        upgrade::rename_character_controller(root);
+        Ok(())
+    },
+];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
 pub enum SaveScope {

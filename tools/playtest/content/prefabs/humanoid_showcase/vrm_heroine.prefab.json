@@ -6,8 +6,8 @@
       "Name": "VrmHeroine",
       "Components": {
         "Animator": {},
-        "CharacterController": {},
         "CharacterMoveInput": {},
+        "CharacterMovement": {},
         "Ragdoll": {},
         "Transform": {},
         "AnimationGraphPlayer": {

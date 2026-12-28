@@ -8,7 +8,7 @@
     "Animator": {
       "TransitionHalfLifeSec": 0.1
     },
-    "CharacterController": {
+    "CharacterMovement": {
       "AirControlAccelerationMps2": 1.4,
       "FaceBeforeAccelerating": true,
       "FacingResponseScale": 2.0,

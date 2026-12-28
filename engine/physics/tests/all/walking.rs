@@ -5,7 +5,7 @@ use plana_core::json::Json;
 use plana_core::math::{Quat, Vec2, Vec3};
 use plana_core::string_id::StringId;
 use plana_physics::character::{
-    CharacterController, CharacterControllerRuntime, CharacterExternalControl, CharacterMoveInput,
+    CharacterExternalControl, CharacterMoveInput, CharacterMovement, CharacterMovementRuntime,
 };
 use plana_physics::components::{
     BodyMotionKind, Collider, RigidBody, RigidBodyRuntime, Sensor, SensorEnteredMessage,
@@ -119,7 +119,7 @@ fn a_character_climbs_stairs_and_not_a_wall_higher_than_its_step() {
 fn a_slope_carries_a_character_up_to_its_limit() {
     for (slope_deg, climbs) in [(35.0_f32, true), (55.0, false)] {
         let mut walk = Walk::new();
-        walk.controller().max_slope_angle_deg = Degrees(45.0);
+        walk.movement().max_slope_angle_deg = Degrees(45.0);
         let ramp = walk.stage.spawn([0.0, 0.0, -5.0], box_of([3.0, 0.5, 6.0]));
         let turn = Quat::from_axis_angle(Vec3::new(1.0, 0.0, 0.0), slope_deg.to_radians());
         walk.stage.edit(ramp, |transform| transform.rotation = turn);
@@ -147,7 +147,7 @@ fn a_character_steps_over_a_low_steep_bank_onto_flat_ground() {
     let bank_rad = 50.0_f32.to_radians();
     for (height_m, climbs) in [(0.35_f32, true), (0.7, false)] {
         let mut walk = Walk::new();
-        walk.controller().max_slope_angle_deg = Degrees(45.0);
+        walk.movement().max_slope_angle_deg = Degrees(45.0);
         let half = height_m * 0.5;
         walk.stage
             .spawn([0.0, half.into(), -4.0], box_of([3.0, half, 3.0]));
@@ -310,8 +310,8 @@ fn a_jump_under_a_low_ceiling_falls_at_once() {
     let mut walk = Walk::new();
     walk.stage.spawn([0.0, 2.9, 0.0], box_of([50.0, 0.5, 50.0]));
     // Without grace periods a jump asked for on the ground still jumps.
-    walk.controller().coyote_time_sec = 0.0;
-    walk.controller().jump_buffer_time_sec = 0.0;
+    walk.movement().coyote_time_sec = 0.0;
+    walk.movement().jump_buffer_time_sec = 0.0;
     walk.step(20);
     walk.jump();
     walk.step(1);
@@ -437,8 +437,8 @@ fn a_character_pushes_another_ahead_and_walks_through_one_that_collides_with_non
     let ahead_m = |blocks: bool| {
         let mut walk = Walk::new();
         let standing = walk.stage.spawn_character([0.0, 0.0, -1.5]);
-        let controller = walk.stage.world.get_mut::<CharacterController>(standing);
-        controller.unwrap().collides_with_characters = blocks;
+        let movement = walk.stage.world.get_mut::<CharacterMovement>(standing);
+        movement.unwrap().collides_with_characters = blocks;
         walk.walk(0.0, 1.0, 1.6);
         walk.step(150);
         let walked = walk.stage.position(walk.walker).z;
@@ -491,9 +491,9 @@ fn a_changed_character_field_reaches_that_character_only() {
     stage.step(20);
     let before = top(&stage, -3.0);
     assert_near(before, 1.8, 0.05);
-    let controller = stage.world.get_mut::<CharacterController>(changed).unwrap();
-    controller.standing_cylinder_half_height_m -= 0.2;
-    controller.jump_velocity_mps = 3.0;
+    let movement = stage.world.get_mut::<CharacterMovement>(changed).unwrap();
+    movement.standing_cylinder_half_height_m -= 0.2;
+    movement.jump_velocity_mps = 3.0;
     stage.step(2);
     assert_near(top(&stage, -3.0), before - 0.4, 0.02);
     assert_near(top(&stage, 3.0), before, 0.02);
@@ -503,7 +503,7 @@ fn a_changed_character_field_reaches_that_character_only() {
     }
     stage.step(1);
     let rise = |entity| {
-        let runtime = stage.world.expect::<CharacterControllerRuntime>(entity);
+        let runtime = stage.world.expect::<CharacterMovementRuntime>(entity);
         f64::from(runtime.velocity_mps.y)
     };
     assert_near(rise(changed), 3.0, 0.3);

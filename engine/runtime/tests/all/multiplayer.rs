@@ -19,7 +19,7 @@ use plana_gameplay::player_spawn::PlayerSpawns;
 use plana_gameplay::save_game::{
     LoadGameRequest, SaveGameRequest, SaveSlotOperation, SaveSlotResultMessage,
 };
-use plana_physics::character::CharacterControllerRuntime;
+use plana_physics::character::CharacterMovementRuntime;
 use plana_platform::input::KeyCode;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_playtest::multiplayer::{ANN, BEN, GameMachine, GameTable};
@@ -163,7 +163,7 @@ impl Disk {
         };
         let place = || json_object! { "Transform": Json::object() };
         let mut hero = place();
-        hero.set("CharacterController", Json::object());
+        hero.set("CharacterMovement", Json::object());
         hero.set("CharacterMoveInput", Json::object());
         hero.set("Interactor", json_object! { "ProbeMode": "Proximity" });
         let mut enemy = place();
@@ -253,7 +253,7 @@ fn two_machines_play_one_game_each_steering_its_own_character() {
     let host = &table.host;
     let seen_walk = host
         .world
-        .expect::<CharacterControllerRuntime>(host.character_of(BEN));
+        .expect::<CharacterMovementRuntime>(host.character_of(BEN));
     assert!(seen_walk.speed_over_ground_mps > 1.0);
     assert!(seen_walk.is_grounded);
     table.guest.stick = Vec2::ZERO;

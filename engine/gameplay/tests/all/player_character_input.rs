@@ -4,9 +4,7 @@ use plana_core::math::{Vec2, Vec3};
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::player::{Player, PlayerInputs};
 use plana_gameplay::player_character_input::apply_player_character_input;
-use plana_physics::character::{
-    CharacterController, CharacterControllerRuntime, CharacterMoveInput,
-};
+use plana_physics::character::{CharacterMoveInput, CharacterMovement, CharacterMovementRuntime};
 use plana_physics::components::Collider;
 use plana_platform::input_actions::{ActionState, InputNameCatalog, ResolvedInputActions};
 use plana_world::entity::EntityId;
@@ -31,13 +29,13 @@ const CROUCH_MPS: f32 = 0.5;
 
 fn character(session: &mut Session, x: f64) -> EntityId {
     let entity = session.spawn_at("Character", x, 1.0, 0.0);
-    let controller = CharacterController {
+    let movement = CharacterMovement {
         walk_speed_mps: WALK_MPS,
         sprint_speed_mps: SPRINT_MPS,
         crouch_speed_mps: CROUCH_MPS,
-        ..CharacterController::default()
+        ..CharacterMovement::default()
     };
-    session.world.insert(entity, controller);
+    session.world.insert(entity, movement);
     session.world.insert(entity, CharacterMoveInput::default());
     entity
 }
@@ -103,7 +101,7 @@ fn a_player_walks_sprints_and_crouches_only_the_character_they_steer() {
     let crouched = input(&ACTIONS, &["crouch"], Vec2::ZERO);
     play(&mut session, 1, crouched, 10);
     assert!(asked(&session, own).crouch);
-    let run: &CharacterControllerRuntime = session.world.expect(own);
+    let run: &CharacterMovementRuntime = session.world.expect(own);
     assert!(run.using_crouch_shape);
     assert_eq!(asked(&session, own).move_speed_mps, CROUCH_MPS);
 

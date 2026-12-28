@@ -4,7 +4,7 @@ use plana_ai::navigation::components::{
 };
 use plana_core::logging::capture;
 use plana_core::math::Vec2;
-use plana_physics::character::{CharacterController, CharacterMoveInput};
+use plana_physics::character::{CharacterMoveInput, CharacterMovement};
 use plana_physics::components::BodyMotionKind;
 use plana_world::entity::EntityId;
 
@@ -15,7 +15,7 @@ const MOVE_SPEED_MPS: f32 = 4.0;
 impl Level {
     fn spawn_walker(&mut self, at: [f64; 3]) -> EntityId {
         let walker = self.spawn("Walker", at);
-        self.world.insert(walker, CharacterController::default());
+        self.world.insert(walker, CharacterMovement::default());
         let input = CharacterMoveInput {
             move_speed_mps: MOVE_SPEED_MPS,
             ..CharacterMoveInput::default()
@@ -173,7 +173,7 @@ fn an_agent_larger_than_the_mesh_is_made_for_is_named_once() {
     let mut level = Level::with_wall(3.0);
     let walker = level.spawn_walker([-3.0, 0.05, -3.0]);
     let giant = level.spawn_walker([-3.0, 0.05, 0.0]);
-    let size = (level.world).get_mut::<CharacterController>(giant).unwrap();
+    let size = (level.world).get_mut::<CharacterMovement>(giant).unwrap();
     size.capsule_radius_m = 0.8;
     let ((), logged) = capture(|| {
         for _ in 0..5 {

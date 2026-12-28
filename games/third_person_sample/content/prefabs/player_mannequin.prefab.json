@@ -15,7 +15,7 @@
         "Animator": {
           "TransitionHalfLifeSec": 0.05
         },
-        "CharacterController": {
+        "CharacterMovement": {
           "GravityScale": 1.4,
           "GroundAccelerationMps2": 12.0,
           "GroundDecelerationMps2": 13.0,

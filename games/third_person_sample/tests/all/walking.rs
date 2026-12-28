@@ -3,7 +3,7 @@ use plana_anim::runtime::{AnimationCacheRuntime, AnimatorRuntime};
 use plana_asset::humanoid::BoneId;
 use plana_core::asset_path::PrefabPath;
 use plana_core::string_id::StringId;
-use plana_physics::character::CharacterController;
+use plana_physics::character::CharacterMovement;
 use plana_platform::input::KeyCode;
 use plana_playtest::{Held, Playtest};
 use plana_world::prefab::SpawnOptions;
@@ -111,8 +111,8 @@ fn feet_stay_down_in_front_of_a_wall_and_a_ledge_is_a_fall_at_once() {
     let mut session = Session::new();
     build_course(&mut session);
     settle_at(&mut session, 0.0, 0.0, -3.0);
-    let controller = session.get::<CharacterController>(session.player);
-    let speed_up_sec = controller.walk_speed_mps / controller.ground_acceleration_mps2;
+    let movement = session.get::<CharacterMovement>(session.player);
+    let speed_up_sec = movement.walk_speed_mps / movement.ground_acceleration_mps2;
     session.walk_forward((f64::from(speed_up_sec) / TICK_SEC).ceil() as u64 + 4);
     assert!(posture(&session).locomotion_speed_mps > 1.0);
     for _ in 0..90 {

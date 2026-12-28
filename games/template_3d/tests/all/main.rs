@@ -4,7 +4,7 @@ mod replays;
 mod system_order;
 
 use plana_gameplay::player::Players;
-use plana_physics::character::CharacterController;
+use plana_physics::character::CharacterMovement;
 use plana_playtest::{Held, Playtest};
 use plana_world::prefab::Prefab;
 use template_3d::Template3d;
@@ -20,7 +20,7 @@ fn the_player_starts_at_the_player_start_and_walks() {
         play.get::<Prefab>(character).path.as_str(),
         "game://prefabs/player_character.prefab.json"
     );
-    assert!(play.world.has::<CharacterController>(character));
+    assert!(play.world.has::<CharacterMovement>(character));
 
     play.hold(60, Held::FORWARD);
     let place = play.position(character);

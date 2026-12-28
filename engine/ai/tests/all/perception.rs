@@ -2,7 +2,7 @@ use plana_ai::perception::{NoiseRequest, Perceivable, Perception, PerceptionRunt
 use plana_core::json::Json;
 use plana_core::math::Vec3;
 use plana_core::string_id::StringId;
-use plana_physics::character::CharacterController;
+use plana_physics::character::CharacterMovement;
 use plana_physics::components::Collider;
 use plana_platform::files::MemoryFiles;
 use plana_world::entity::EntityId;
@@ -148,7 +148,7 @@ fn a_bystander_hides_nobody_and_a_noise_made_inside_a_wall_is_behind_no_wall() {
     let mut senses = Senses::new();
     let target = senses.spawn_target([0.0, 0.0, -8.0]);
     let bystander = senses.scene.spawn("Bystander", [0.0, 0.0, -4.0]);
-    (senses.scene.world).insert(bystander, CharacterController::default());
+    (senses.scene.world).insert(bystander, CharacterMovement::default());
     senses.scene.tick();
     assert_eq!(senses.sees(), Some(target));
 

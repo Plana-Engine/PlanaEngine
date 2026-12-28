@@ -202,7 +202,7 @@ fn an_agent_plays_a_game_by_the_names_of_its_actions() {
                 { "MoveAxis": [-1.0, 0.0], "Repeat": 90 },
             ],
             "Observe": {
-                "Query": { "WithComponents": ["CharacterController"] }, "Input": true,
+                "Query": { "WithComponents": ["CharacterMovement"] }, "Input": true,
                 "Entities": [player, NOBODY], "EngineState": ["physics"],
             },
         }),

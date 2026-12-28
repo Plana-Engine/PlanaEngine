@@ -29,7 +29,7 @@ Physics anim.ragdoll_pose
 Physics gameplay.foot_placement
     <- gameplay.locomotion_input (after in gameplay.foot_placement)
 Physics gameplay.locomotion_input
-    <- physics.sync_to_world (reads Transform, CharacterControllerRuntime, RagdollRuntime)
+    <- physics.sync_to_world (reads Transform, CharacterMovementRuntime, RagdollRuntime)
 Physics gameplay.ragdoll_poses
     <- physics.sync_to_world (reads PhysicsWorld, RagdollRuntime)
 Physics physics.step
