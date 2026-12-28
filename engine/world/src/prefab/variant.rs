@@ -14,11 +14,11 @@ use crate::world::World;
 use plana_core::asset_path::PrefabPath;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::uuid::Uuid;
-use plana_platform::files::Files;
 
 const BASE_PREFAB: &str = "BasePrefab";
 

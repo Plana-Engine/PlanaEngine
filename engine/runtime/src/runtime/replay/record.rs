@@ -4,6 +4,7 @@ use log::{error, warn};
 use plana_anim::shown_pose::ShownPoses;
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::json_object;
 use plana_core::math::Mat4;
 use plana_core::reflect::FieldFilter;
 use plana_gameplay::game_state::GameState;
@@ -24,12 +25,22 @@ use crate::runtime::scenes::{PlayStart, empty_scene};
 use crate::runtime::tunings::all_tuning_files;
 use plana_core::hash::hash_bytes64;
 
+fn hash_text(bytes: &[u8]) -> String {
+    format!("fnv1a64:{:016x}", hash_bytes64(bytes))
+}
+
 impl Runtime {
     /// Two plays with the same hash are in the same state. What only the drawing changes is not part of it.
     pub fn simulation_state_hash(&self) -> String {
+        self.simulation_state().0
+    }
+
+    /// The hash, and what it was made of: each entity by its Uuid, and the game's resources.
+    pub fn simulation_state(&self) -> (String, Json) {
         let mut drawn = self.systems.written_components(SystemStage::FrameUpdate);
         drawn.extend(self.systems.written_components(SystemStage::Extract));
         let mut state: Vec<u8> = Vec::new();
+        let mut entities = Json::object();
         let poses = ShownPoses::of(&self.world);
         for entity in self.world.entities().all() {
             if self.world.has::<FreeFlyCamera>(entity) {
@@ -45,16 +56,24 @@ impl Runtime {
                 component.remove("TeleportSerial");
             }
             state.extend(json.to_compact_text().as_bytes());
+            let joints_start = state.len();
             let joints = poses.model_matrices(entity).iter();
             for number in joints.flat_map(Mat4::to_cols_array) {
                 state.extend(&number.to_le_bytes());
             }
+            if state.len() > joints_start {
+                json.set("PoseHash", hash_text(&state[joints_start..]));
+            }
+            let uuid = json.str_or("Uuid", "").to_owned();
+            json.remove("Uuid");
+            entities.set(&uuid, json);
         }
         let resources = self.world.game_resources_to_json(FieldFilter::All);
         if !resources.is_empty() {
             state.extend(resources.to_compact_text().as_bytes());
         }
-        format!("fnv1a64:{:016x}", hash_bytes64(&state))
+        let json = json_object! { "Entities": entities, "Resources": resources };
+        (hash_text(&state), json)
     }
 
     /// Called by every tick in which game time passes.
@@ -107,6 +126,7 @@ impl Runtime {
             game: self.game_name().map(str::to_owned),
             prefab_hashes: Json::object(),
             end_state_hash: None,
+            end_state: None,
         };
         Recording::new(play, self.scene.edits.record_count())
     }
@@ -193,7 +213,9 @@ impl Runtime {
         };
         let mut play = recording.play.clone();
         if !play.ticks.is_full() {
-            play.end_state_hash = Some(self.simulation_state_hash());
+            let (hash, state) = self.simulation_state();
+            play.end_state_hash = Some(hash);
+            play.end_state = Some(state);
         }
         for (path, hash) in self.world.prefabs.content_hashes() {
             play.prefab_hashes.set(path, format!("{hash:016x}"));

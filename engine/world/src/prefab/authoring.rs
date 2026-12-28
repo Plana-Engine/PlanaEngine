@@ -17,11 +17,11 @@ use crate::world::{MAX_PARENT_DEPTH, World};
 use plana_core::asset_path::PrefabPath;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::{NIL_TEXT, Uuid};
-use plana_platform::files::Files;
 
 type Renamed = BTreeMap<String, String>;
 

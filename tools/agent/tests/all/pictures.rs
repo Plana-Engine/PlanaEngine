@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use plana_agent::recorder::RecordingOptions;
 use plana_agent::screenshot::save_screenshot;
-use plana_audio::{Sound, SoundCategory, write_wav_pcm16};
+use plana_audio::{Sound, SoundCategory, encode_wav_pcm16};
 use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::error::ErrorCode;
 use plana_core::json::Json;
@@ -397,7 +397,11 @@ fn play_tone(studio: &mut Studio) {
         let phase = frame as f32 / AUDIO_SAMPLE_RATE_HZ as f32 * 1000.0;
         [0.5 * (phase * std::f32::consts::TAU).sin(), 0.0]
     });
-    write_wav_pcm16(&file, &samples.collect::<Vec<_>>()).unwrap();
+    std::fs::write(
+        &file,
+        encode_wav_pcm16(&samples.collect::<Vec<_>>()).unwrap(),
+    )
+    .unwrap();
     let sound = Arc::new(Sound::parse(std::fs::read(file).unwrap()).unwrap());
     let world = &mut studio.0.commands.runtime_mut().world;
     let audio = &mut world.service_mut::<Audio>().unwrap().engine;

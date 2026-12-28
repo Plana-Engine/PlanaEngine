@@ -1,8 +1,8 @@
 use horror_sample::settings::HorrorSettings;
+use plana_core::input::KeyCode;
 use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
 use plana_gameplay::ui::UiActionRequest;
-use plana_platform::input::KeyCode;
 use plana_playtest::Held;
 use plana_world::player_settings::{GraphicsQuality, GraphicsSettings};
 

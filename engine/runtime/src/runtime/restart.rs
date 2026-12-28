@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use plana_core::error::{Result, ResultContext};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
@@ -11,7 +12,6 @@ use plana_gameplay::game::Game;
 use plana_gameplay::save_game::{
     FastRestartRun, SaveScope, SavedPlayStart, fast_restart_to_json, save_game_from_json,
 };
-use plana_platform::files::Files;
 use plana_world::prefab::authoring::EditedScene;
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::scene::load_scene;

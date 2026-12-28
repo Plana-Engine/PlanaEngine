@@ -1,8 +1,8 @@
 //! The mouse and the commands that move the viewer camera, as in Unreal's viewport. The runtime flies it while the
 //! right button is held.
 
+use plana_core::input::{InputFrame, KeyCode};
 use plana_core::math::{Vec2, Vec3, WorldPosition};
-use plana_platform::input::{InputFrame, KeyCode};
 use plana_runtime::entity_bounds::{Bounds, measure_entities};
 use plana_world::components::GlobalTransform;
 

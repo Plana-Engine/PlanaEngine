@@ -22,7 +22,7 @@ pub use output::{AudioDevice, MIN_TARGET_BUFFERED_FRAMES, Pacer, target_buffered
 pub use sound::Sound;
 pub use spatial::{SpatialAttenuation, SpatialMix, decibels_to_gain};
 pub use summary::{SILENCE_DB, SoundLevel, SoundSummary};
-pub use wav::write_wav_pcm16;
+pub use wav::encode_wav_pcm16;
 
 pub const CHANNELS: usize = 2;
 

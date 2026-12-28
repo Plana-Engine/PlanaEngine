@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use plana_core::reflect::FieldFilter;
 use plana_platform::file_system::{Access, FileSystem};
-use plana_platform::input_actions::InputBindingsParams;
-use plana_platform::input_prompts::InputPromptParams;
+use plana_world::input::actions::InputBindingsParams;
+use plana_world::input::prompts::InputPromptParams;
 use plana_world::tuning_file::{load_tuning_file, tuning_file_json};
 use plana_world::world::{TuningOwner, World};
 

@@ -9,6 +9,7 @@ use plana_asset::lease::Lease;
 use plana_asset::skeleton::{Joint, Skeleton};
 use plana_core::angle::Degrees;
 use plana_core::asset_path::{SequencePath, SkeletonPath};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{
@@ -16,14 +17,13 @@ use plana_core::math::{
 };
 use plana_core::string_id::StringId;
 use plana_gameplay::game_state::{GamePauseRequest, GameStateChangeRequest};
-use plana_platform::files::Files;
-use plana_platform::input_actions::ResolvedInputActions;
 use plana_runtime::sequences::{SequenceService, TrackSpan};
 use plana_world::components::{
     Camera, DirectionalLight, DirectionalLightRuntime, Mesh, Projection, SequenceFinishedMessage,
     SequencePlayRequest, SequencePlayer, SequencePlayerRuntime, Transform,
 };
 use plana_world::entity::EntityId;
+use plana_world::input::actions::ResolvedInputActions;
 use plana_world::world_systems::choose_active_camera;
 
 use crate::arena::{ARENA, ArenaGame, Pause, Play, Round, TICK_SEC, write_text};

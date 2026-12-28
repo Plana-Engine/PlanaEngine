@@ -4,9 +4,9 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use plana_core::error::Result;
+use plana_core::files::MemoryFiles;
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, Reflect};
-use plana_platform::files::MemoryFiles;
 use plana_ui::resources::UiViewport;
 use plana_ui::{UiFrame, UiWorld, UiWorldConfig};
 use plana_world::Resource;

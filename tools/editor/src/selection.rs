@@ -1,6 +1,6 @@
 //! The entities that the person picked.
 
-use plana_platform::input::{KeyCode, KeySet};
+use plana_core::input::{KeyCode, KeySet};
 use plana_world::entity::EntityId;
 use plana_world::world::World;
 

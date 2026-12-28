@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use plana_core::error::{Result, ResultContext};
-use plana_platform::files::Files;
+use plana_core::files::Files;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, ShaderName, wgpu};
 use wgpu::{
     BlendState, ColorTargetState, CompareFunction, Face, StencilFaceState, StencilOperation,

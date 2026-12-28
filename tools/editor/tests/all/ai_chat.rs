@@ -11,13 +11,13 @@ use plana_agent::EditSource;
 use plana_agent::ai_chat::installer::AgentSource;
 use plana_agent::ai_chat::restart::RestartNote;
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::input::{InputFrame, KeyCode};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
 use plana_editor::EditorOptions;
 use plana_editor::panels::{ChatFolder, ChatOptions, EditorChat, EditorChatItem};
 use plana_platform::download::sha256_hex;
-use plana_platform::input::{InputFrame, KeyCode};
 use plana_world::components::Name;
 
 use crate::yard::{LAMP, POST, Yard, place};

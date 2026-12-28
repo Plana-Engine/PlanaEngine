@@ -2,7 +2,7 @@ use plana_audio::{SoundCategory, SoundCue, SoundPriority};
 use plana_core::asset_path::SoundPath;
 use plana_core::error::Result;
 use plana_core::json::Json;
-use plana_platform::json_library::JsonDocument;
+use plana_core::json_library::JsonDocument;
 
 fn parse(text: &str) -> Result<SoundCue> {
     let root = Json::parse(text.as_bytes()).unwrap();

@@ -5,6 +5,7 @@ mod bits;
 mod game_timer;
 mod ground_motion;
 mod json;
+mod json_library;
 mod logging;
 mod math;
 mod names;
