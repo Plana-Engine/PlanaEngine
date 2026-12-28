@@ -28,9 +28,9 @@ pub enum SectionKind {
     /// A module in the emitter's list of that name.
     Init,
     Update,
-    /// "Render" of that type.
+    /// "render" of that type.
     Render,
-    /// An object inside "Render".
+    /// An object inside "render".
     RenderOption,
 }
 
@@ -52,7 +52,8 @@ impl<T: Reflect> SectionValues for T {
 
 pub struct Section {
     pub kind: SectionKind,
-    /// Its name is a module's or renderer's type, or a render option's key.
+    /// A module's or renderer's type, or a render option's key.
+    pub name: &'static str,
     pub info: &'static TypeInfo,
     pub renderers: &'static [RenderKind],
     /// The values of an emitter that this section holds; what the emitter lacks is added.
@@ -80,11 +81,25 @@ impl Section {
         }
         Self {
             kind,
+            name: info.name,
             info,
             renderers,
             values,
             defaults,
             starts_with,
+        }
+    }
+
+    /// Of a Sprite; `key` is its field in `Sprite`.
+    fn new_render_option<T: Reflect>(
+        key: &'static str,
+        example: &T,
+        values: fn(&mut Emitter) -> &mut dyn SectionValues,
+    ) -> Self {
+        let section = Self::new(SectionKind::RenderOption, SPRITE, example, values);
+        Self {
+            name: key,
+            ..section
         }
     }
 
@@ -99,8 +114,8 @@ impl Section {
             properties[key].set("default", default.clone());
         }
         let renderers: Vec<_> = self.renderers.iter().map(|kind| kind.name()).collect();
-        schema.set("Renderers", renderers);
-        schema.set("StartsWith", self.starts_with.clone());
+        schema.set("renderers", renderers);
+        schema.set("starts_with", self.starts_with.clone());
         schema
     }
 }
@@ -140,7 +155,7 @@ macro_rules! render_values {
 }
 
 static SECTIONS: LazyLock<Vec<Section>> = LazyLock::new(|| {
-    use SectionKind::{Init, RenderOption, Update};
+    use SectionKind::{Init, Update};
     let default_texture = || TexturePath::from_text(DEFAULT_PARTICLE_TEXTURE);
     let noise = || TexturePath::from_text(DEFAULT_NOISE_TEXTURE);
     vec![
@@ -267,9 +282,8 @@ static SECTIONS: LazyLock<Vec<Section>> = LazyLock::new(|| {
             &Light::default(),
             render_values!(Light),
         ),
-        Section::new(
-            RenderOption,
-            SPRITE,
+        Section::new_render_option(
+            "flipbook",
             &Flipbook {
                 columns: 4,
                 rows: 4,
@@ -277,9 +291,8 @@ static SECTIONS: LazyLock<Vec<Section>> = LazyLock::new(|| {
             },
             |e| sprite(e).flipbook.get_or_insert_default(),
         ),
-        Section::new(
-            RenderOption,
-            SPRITE,
+        Section::new_render_option(
+            "six_way_light",
             &SixWayLight {
                 positive_texture: default_texture(),
                 negative_texture: default_texture(),
@@ -287,12 +300,11 @@ static SECTIONS: LazyLock<Vec<Section>> = LazyLock::new(|| {
             },
             |e| sprite(e).six_way_light.get_or_insert_default(),
         ),
-        Section::new(RenderOption, SPRITE, &Standing { height_ratio: 2.0 }, |e| {
+        Section::new_render_option("standing", &Standing { height_ratio: 2.0 }, |e| {
             sprite(e).standing.get_or_insert_default()
         }),
-        Section::new(
-            RenderOption,
-            SPRITE,
+        Section::new_render_option(
+            "uv_distortion",
             &UvDistortion {
                 texture: noise(),
                 strength: 0.05,
@@ -310,14 +322,14 @@ pub fn of_kind(kind: SectionKind) -> impl Iterator<Item = &'static Section> {
     SECTIONS.iter().filter(move |section| section.kind == kind)
 }
 pub fn find(kind: SectionKind, name: &str) -> Option<&'static Section> {
-    of_kind(kind).find(|section| section.info.name == name)
+    of_kind(kind).find(|section| section.name == name)
 }
 
-/// The renderers whose "Render" may have that key.
+/// The renderers whose "render" may have that key.
 pub fn renderers_with_key(key: &str) -> Vec<RenderKind> {
     let has_key = |section: &&Section| match section.kind {
         SectionKind::Render => section.info.find_field(key).is_some(),
-        SectionKind::RenderOption => section.info.name == key,
+        SectionKind::RenderOption => section.name == key,
         _ => false,
     };
     let owners = list().iter().filter(has_key);
@@ -332,16 +344,16 @@ pub fn json_schema() -> Json {
     let schemas_of = |kind| {
         let mut schemas = Json::object();
         for section in of_kind(kind) {
-            schemas.set(section.info.name, section.json_schema());
+            schemas.set(section.name, section.json_schema());
         }
         schemas
     };
     json_object! {
-        "Emitter": schemas_of(SectionKind::Emitter)["Emitter"].clone(),
-        "Spawn": schemas_of(SectionKind::Spawn)["Spawn"].clone(),
-        "Init": schemas_of(SectionKind::Init),
-        "Update": schemas_of(SectionKind::Update),
-        "Render": schemas_of(SectionKind::Render),
-        "RenderOptions": schemas_of(SectionKind::RenderOption),
+        "emitter": schemas_of(SectionKind::Emitter)["Emitter"].clone(),
+        "spawn": schemas_of(SectionKind::Spawn)["Spawn"].clone(),
+        "init": schemas_of(SectionKind::Init),
+        "update": schemas_of(SectionKind::Update),
+        "render": schemas_of(SectionKind::Render),
+        "render_options": schemas_of(SectionKind::RenderOption),
     }
 }

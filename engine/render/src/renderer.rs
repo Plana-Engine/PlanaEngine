@@ -516,21 +516,21 @@ impl Renderer {
         let (counts, probes) = (self.frame_counts, self.reflection_probe_counts());
         let particles = self.live_particle_counts();
         json_object! {
-            "Instances": counts.instances,
-            "Triangles": counts.triangles,
-            "SingleDraws": counts.single_draws,
-            "LocalLights": counts.local_lights,
-            "MostLightsInCluster": self.light_buffers.most_lights_in_cluster(),
-            "LocalShadows": counts.local_shadows,
-            "LightBeams": counts.light_beams,
-            "MeshCopies": counts.mesh_copies,
-            "DeformedVertices": counts.deformed_vertices,
-            "BuiltRayMeshes": counts.built_ray_meshes,
-            "ReflectionProbes": json_object! {
-                "InUse": probes.in_use, "Captures": probes.captures,
+            "instances": counts.instances,
+            "triangles": counts.triangles,
+            "single_draws": counts.single_draws,
+            "local_lights": counts.local_lights,
+            "most_lights_in_cluster": self.light_buffers.most_lights_in_cluster(),
+            "local_shadows": counts.local_shadows,
+            "light_beams": counts.light_beams,
+            "mesh_copies": counts.mesh_copies,
+            "deformed_vertices": counts.deformed_vertices,
+            "built_ray_meshes": counts.built_ray_meshes,
+            "reflection_probes": json_object! {
+                "in_use": probes.in_use, "captures": probes.captures,
             },
-            "LiveParticles": particles.map(|counts| counts.values().sum::<u32>()),
-            "AssetsLeft": self.has_assets_left(),
+            "live_particles": particles.map(|counts| counts.values().sum::<u32>()),
+            "assets_left": self.has_assets_left(),
         }
     }
 

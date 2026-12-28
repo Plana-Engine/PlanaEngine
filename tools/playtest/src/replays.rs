@@ -122,7 +122,7 @@ pub fn assert_replays_are_equal_at_every_frame_rate(
                 }
             }
             let ended = replay.inspect_replay();
-            let matches = &ended["Result"]["Matches"];
+            let matches = &ended["result"]["matches"];
             assert_eq!(matches, &Json::from(true), "{what}");
         }
     }

@@ -31,9 +31,9 @@ use crate::ui_world::UiPurpose;
 /// Where the screens of the Editor are.
 pub const EDITOR_SCREEN_FOLDER: &str = "engine://editor/ui/";
 
-const PREVIEW_ITEM: &str = "PreviewItem";
-const INPUT_MODE: &str = "InputMode";
-const CANCEL_ACTION: &str = "CancelAction";
+const PREVIEW_ITEM: &str = "preview_item";
+const INPUT_MODE: &str = "input_mode";
+const CANCEL_ACTION: &str = "cancel_action";
 
 pub(crate) struct ScreenFile {
     pub path: String,
@@ -57,22 +57,22 @@ pub(crate) struct ScreenRules<'a> {
 }
 
 fn entities(file: &Json) -> &[Json] {
-    file["Entities"].elements()
+    file["entities"].elements()
 }
 fn fields_of<T: Reflect>(entity: &Json) -> &Json {
-    &entity["Components"][T::NAME]
+    &entity["components"][T::NAME]
 }
 fn has<T: Reflect>(entity: &Json) -> bool {
-    entity["Components"].contains(T::NAME)
+    entity["components"].contains(T::NAME)
 }
 fn uuid_of(entity: &Json) -> &str {
-    entity.str_or("Uuid", "")
+    entity.str_or("uuid", "")
 }
 fn parent_uuid_of(entity: &Json) -> &str {
-    fields_of::<ChildOf>(entity).str_or("Parent", "")
+    fields_of::<ChildOf>(entity).str_or("parent", "")
 }
 fn name_of(entity: &Json) -> &str {
-    match entity.str_or("Name", "") {
+    match entity.str_or("name", "") {
         "" => uuid_of(entity),
         name => name,
     }
@@ -159,7 +159,7 @@ impl<'a> EntityTree<'a> {
         if !has::<Splitter>(entity) {
             return Ok(());
         }
-        let target = fields_of::<Splitter>(entity).str_or("Target", "");
+        let target = fields_of::<Splitter>(entity).str_or("target", "");
         let is_sibling = target != uuid_of(entity)
             && self
                 .by_uuid
@@ -178,10 +178,10 @@ impl<'a> EntityTree<'a> {
         if !has::<TextInput>(entity) {
             return Ok(());
         }
-        let is_one_line = fields_of::<TextInput>(entity)["MultiLine"].as_bool() != Some(true);
-        if is_one_line && fields_of::<Node>(entity).str_or("OverflowX", "") != "Scroll" {
+        let is_one_line = fields_of::<TextInput>(entity)["multi_line"].as_bool() != Some(true);
+        if is_one_line && fields_of::<Node>(entity).str_or("overflow_x", "") != "Scroll" {
             bail!(
-                r#"a one-line 'TextInput' scrolls sideways to its caret: its Node has "OverflowX": "Scroll""#
+                r#"a one-line 'TextInput' scrolls sideways to its caret: its Node has "overflow_x": "Scroll""#
             );
         }
         let texts = self.children_with::<Text>(entity);
@@ -195,14 +195,14 @@ impl<'a> EntityTree<'a> {
         if !is_one_line {
             return Ok(());
         }
-        if fields_of::<TextLayout>(text).str_or("LineBreak", "") != "NoWrap" {
+        if fields_of::<TextLayout>(text).str_or("line_break", "") != "NoWrap" {
             bail!(
-                r#"a one-line 'TextInput''s Text is one line: "TextLayout": {{"LineBreak": "NoWrap"}}"#
+                r#"a one-line 'TextInput''s Text is one line: "TextLayout": {{"line_break": "NoWrap"}}"#
             );
         }
-        if fields_of::<Node>(text)["FlexShrinkFactor"].as_f64() != Some(0.0) {
+        if fields_of::<Node>(text)["flex_shrink_factor"].as_f64() != Some(0.0) {
             bail!(
-                r#"a one-line 'TextInput''s Text keeps its whole line wide so the field can scroll: its Node has "FlexShrinkFactor": 0"#
+                r#"a one-line 'TextInput''s Text keeps its whole line wide so the field can scroll: its Node has "flex_shrink_factor": 0"#
             );
         }
         Ok(())
@@ -215,14 +215,14 @@ fn check_entity_ids(file: &Json) -> Result<()> {
         if !entity.is_object() {
             bail!("entity entry must be a JSON object");
         }
-        if !entity.contains("Uuid") {
+        if !entity.contains("uuid") {
             bail!(
                 r#"entity '{}' has no uuid: an entity without "Uuid" needs a name no other entity of the file has"#,
-                entity.str_or("Name", "")
+                entity.str_or("name", "")
             );
         }
         let Some(uuid) = Uuid::parse(uuid_of(entity)) else {
-            bail!("entity 'Uuid' is invalid");
+            bail!("entity 'uuid' is invalid");
         };
         if !seen.insert(uuid) {
             bail!("duplicate entity uuid '{uuid}'");
@@ -233,8 +233,8 @@ fn check_entity_ids(file: &Json) -> Result<()> {
 
 /// Every entity gets its UUID, and what they are to each other is checked.
 fn resolve_entities(rules: &ScreenRules, file: &mut Json, path: &str) -> Result<()> {
-    if !file["Entities"].is_array() {
-        bail!("a screen file needs an 'Entities' array");
+    if !file["entities"].is_array() {
+        bail!("a screen file needs an 'entities' array");
     }
     resolve_file_names(rules.ui, file, &format!("{path}#"))?;
     check_entity_ids(file)?;
@@ -252,16 +252,16 @@ fn check_content(rules: &ScreenRules, file: &Json) -> Result<()> {
     if !file.is_object() {
         bail!("a screen file is one JSON object");
     }
-    if file.str_or("Screen", "").is_empty() {
-        bail!(r#"a screen file names its screen: "Screen": "pause_menu""#);
+    if file.str_or("screen", "").is_empty() {
+        bail!(r#"a screen file names its screen: "screen": "pause_menu""#);
     }
-    for of_scene in ["SceneName", "RequiredGameModule"] {
+    for of_scene in ["scene_name", "required_game_module"] {
         if file.contains(of_scene) {
             bail!("'{of_scene}' belongs to scenes, not screens");
         }
     }
     for entity in entities(file) {
-        for component in entity["Components"].members().keys() {
+        for component in entity["components"].members().keys() {
             if !rules.components.contains(component.as_str()) {
                 bail!("'{component}' is not a UI component: a screen holds only UI components");
             }
@@ -272,14 +272,14 @@ fn check_content(rules: &ScreenRules, file: &Json) -> Result<()> {
 
 fn check_actions(file: &Json, action_names: &BTreeSet<StringId>) -> Result<()> {
     for entity in entities(file) {
-        let pressed = fields_of::<UiAction>(entity).str_or("Name", "");
-        let dropped = fields_of::<DropTarget>(entity).str_or("Action", "");
-        let finished = fields_of::<VideoNode>(entity).str_or("FinishedAction", "");
+        let pressed = fields_of::<UiAction>(entity).str_or("name", "");
+        let dropped = fields_of::<DropTarget>(entity).str_or("action", "");
+        let finished = fields_of::<VideoNode>(entity).str_or("finished_action", "");
         if has::<UiAction>(entity) && pressed.is_empty() {
-            bail!(r#"'UiAction' names its action: "Name": "memo.close""#);
+            bail!(r#"'UiAction' names its action: "name": "memo.close""#);
         }
         if has::<DropTarget>(entity) && dropped.is_empty() {
-            bail!(r#"'DropTarget' names its action: "Action": "editor.drop""#);
+            bail!(r#"'DropTarget' names its action: "action": "editor.drop""#);
         }
         for name in [pressed, dropped, finished] {
             if !name.is_empty() && !action_names.contains(&StringId::new(name)) {
@@ -311,7 +311,7 @@ fn read_preview_kind(item: &Json) -> Result<ItemKind> {
         Json::String(_) => FieldKind::String,
         _ if item.is_number() => FieldKind::F64,
         _ => {
-            bail!("PreviewItem is an object, string, number or boolean, like one item of the list")
+            bail!("preview_item is an object, string, number or boolean, like one item of the list")
         }
     };
     Ok(ItemKind { kind, fields: None })
@@ -321,7 +321,7 @@ fn read_input_mode(file: &Json) -> Result<UiInputMode> {
     match file.get(INPUT_MODE).map(Json::as_str) {
         None | Some(Some("game")) => Ok(UiInputMode::Game),
         Some(Some("menu")) => Ok(UiInputMode::Menu),
-        _ => bail!(r#"InputMode is "game" (the default) or "menu""#),
+        _ => bail!(r#"input_mode is "game" (the default) or "menu""#),
     }
 }
 
@@ -336,7 +336,7 @@ fn read_cancel_action(
     let action = StringId::new(file.str_or(CANCEL_ACTION, ""));
     if input_mode != UiInputMode::Menu || !action_names.contains(&action) {
         bail!(
-            r#"CancelAction is a UI action the game handles, and only a menu ("InputMode": "menu") has one"#
+            r#"cancel_action is a UI action the game handles, and only a menu ("input_mode": "menu") has one"#
         );
     }
     Ok(Some(action))
@@ -346,7 +346,7 @@ fn read_cancel_action(
 fn find_nested_item_kind(source: &UiBindSource, row: &ItemKind) -> Result<ItemKind> {
     if !source.is_item() || source.field.is_empty() || row.kind != FieldKind::Object {
         bail!(
-            r#"a list in a list template lists a field of its row's item, such as "item.Options""#
+            r#"a list in a list template lists a field of its row's item, such as "item.options""#
         );
     }
     let Some(fields) = row.fields else {
@@ -373,34 +373,34 @@ fn read_list_settings(
     row: Option<&ItemKind>,
 ) -> Result<ListSettings> {
     let list = fields_of::<UiList>(entity);
-    let from = UiBindSource::from_json(&list["From"], FieldFilter::All)?;
+    let from = UiBindSource::from_json(&list["from"], FieldFilter::All)?;
     let item = match row {
         Some(row) => find_nested_item_kind(&from, row)?,
         None => find_list_item_kind(rules.game, &from)?,
     };
-    let template = list.str_or("Template", "");
+    let template = list.str_or("template", "");
     if template.is_empty() {
-        bail!(r#"names its item file: "Template""#);
+        bail!(r#"names its item file: "template""#);
     }
     let mut template_paths = vec![template.to_owned()];
-    for other in list["ItemTemplates"].elements() {
+    for other in list["item_templates"].elements() {
         match other.as_str() {
             Some(path) if !path.is_empty() => template_paths.push(path.to_owned()),
-            _ => bail!("ItemTemplates are item file paths"),
+            _ => bail!("item_templates are item file paths"),
         }
     }
-    let is_virtual = list["Virtual"].as_bool().unwrap_or(false);
+    let is_virtual = list["virtual"].as_bool().unwrap_or(false);
     if has::<UiTree>(entity) && !is_virtual {
-        bail!(r#"the list of a UiTree is virtual: "Virtual": true"#);
+        bail!(r#"the list of a UiTree is virtual: "virtual": true"#);
     }
     if has::<UiTree>(entity) && item.kind != FieldKind::Object {
         bail!(r#"the items of a UiTree are objects with a whole-number "Depth""#);
     }
-    let scrolls = fields_of::<Node>(entity).str_or("OverflowY", "") == "Scroll"
+    let scrolls = fields_of::<Node>(entity).str_or("overflow_y", "") == "Scroll"
         && has::<ScrollPosition>(entity);
     if is_virtual && !scrolls {
         bail!(
-            r#"a virtual UiList scrolls: its Node has "OverflowY": "Scroll" and it has a ScrollPosition"#
+            r#"a virtual UiList scrolls: its Node has "overflow_y": "Scroll" and it has a ScrollPosition"#
         );
     }
     Ok(ListSettings {
@@ -422,7 +422,7 @@ fn check_template(
         if !may_hold_lists && has::<UiList>(entity) {
             bail!("lists nest one level");
         }
-        check_entity_bindings(&entity["Components"], rules.game, Some(item))?;
+        check_entity_bindings(&entity["components"], rules.game, Some(item))?;
     }
     if root_count != 1 {
         bail!("needs exactly one root");
@@ -491,7 +491,7 @@ fn read_templates(
 ) -> Result<ListTemplates> {
     let mut templates = BTreeMap::new();
     for entity in entities(file) {
-        check_entity_bindings(&entity["Components"], rules.game, preview_item)?;
+        check_entity_bindings(&entity["components"], rules.game, preview_item)?;
         if has::<UiList>(entity) {
             read_list(rules, entity, preview_item, &mut templates)?;
         }
@@ -508,8 +508,8 @@ fn read_templates(
 fn read_scene(rules: &ScreenRules, path: &str, file: &Json) -> Result<Json> {
     check_actions(file, rules.action_names)?;
     let mut scene = file.clone();
-    scene.set("SceneName", file["Screen"].clone());
-    for of_screen in ["Screen", PREVIEW_ITEM, INPUT_MODE, CANCEL_ACTION] {
+    scene.set("scene_name", file["screen"].clone());
+    for of_screen in ["screen", PREVIEW_ITEM, INPUT_MODE, CANCEL_ACTION] {
         scene.remove(of_screen);
     }
     resolve_entities(rules, &mut scene, path)?;
@@ -579,26 +579,26 @@ static STYLED: [Styled; 6] = [
 impl Styled {
     fn check(&self, entity: &Json, is_in_button: bool, styles: &UiStyles) -> Result<()> {
         let component = self.component;
-        let Some(fields) = entity["Components"].get(component) else {
+        let Some(fields) = entity["components"].get(component) else {
             return Ok(());
         };
         if component == Panel::NAME && has::<Button>(entity) {
-            if fields.contains("Style") {
-                bail!("'Panel' on a Button takes no 'Style': the Button's style names its panels");
+            if fields.contains("style") {
+                bail!("'Panel' on a Button takes no 'style': the Button's style names its panels");
             }
             return Ok(());
         }
         let takes_style_of_button =
-            component == Text::NAME && is_in_button && !fields.contains("Style");
+            component == Text::NAME && is_in_button && !fields.contains("style");
         // An endless slider has no track or thumb to draw.
-        let is_not_drawn = component == Slider::NAME && fields["Endless"].as_bool() == Some(true);
+        let is_not_drawn = component == Slider::NAME && fields["endless"].as_bool() == Some(true);
         if takes_style_of_button || is_not_drawn {
             return Ok(());
         }
-        let name = fields.str_or("Style", "");
+        let name = fields.str_or("style", "");
         let kind = self.kind;
         if name.is_empty() {
-            bail!(r#"'{component}' names a {kind} style: "Style": "<name>" (ui style files)"#);
+            bail!(r#"'{component}' names a {kind} style: "style": "<name>" (ui style files)"#);
         }
         if !(self.has_style)(styles, &StringId::new(name)) {
             bail!(
@@ -613,7 +613,7 @@ impl Styled {
 fn find_buttons(file: &Json) -> BTreeSet<&str> {
     let buttons = entities(file).iter().filter(|entity| has::<Button>(entity));
     buttons
-        .flat_map(|entity| [entity.str_or("Name", ""), uuid_of(entity)])
+        .flat_map(|entity| [entity.str_or("name", ""), uuid_of(entity)])
         .filter(|name| !name.is_empty())
         .collect()
 }
@@ -625,17 +625,17 @@ pub(crate) fn check_screen_styles(file: &Json, styles: &UiStyles) -> Result<()> 
         for styled in &STYLED {
             styled.check(entity, is_in_button, styles)?;
         }
-        let color = fields_of::<ImageNode>(entity).str_or("Color", "");
+        let color = fields_of::<ImageNode>(entity).str_or("color", "");
         if !color.is_empty() && !styles.palette.contains_key(&StringId::new(color)) {
             bail!("'ImageNode' color '{color}' is not a palette color");
         }
-        let bar = fields_of::<ScrollPosition>(entity).str_or("Bar", "");
+        let bar = fields_of::<ScrollPosition>(entity).str_or("bar", "");
         if !bar.is_empty() && !styles.scroll_bars.contains_key(&StringId::new(bar)) {
-            bail!("'ScrollPosition' bar '{bar}' is not one of ScrollBarStyles");
+            bail!("'ScrollPosition' bar '{bar}' is not one of scroll_bar_styles");
         }
         let slider = fields_of::<Slider>(entity);
-        let min = slider["Min"].as_f64().unwrap_or(0.0);
-        let max = slider["Max"].as_f64().unwrap_or(1.0);
+        let min = slider["min"].as_f64().unwrap_or(0.0);
+        let max = slider["max"].as_f64().unwrap_or(1.0);
         if max <= min {
             bail!("'Slider' max ({max}) must be above its min ({min})");
         }
@@ -645,9 +645,9 @@ pub(crate) fn check_screen_styles(file: &Json, styles: &UiStyles) -> Result<()> 
 
 /// What fills the {arguments} of the text, or `None` when a binding picks its key while the game runs.
 fn find_given_args(entity: &Json) -> Option<BTreeSet<String>> {
-    let args = fields_of::<Text>(entity)["Args"].members().keys();
+    let args = fields_of::<Text>(entity)["args"].members().keys();
     let mut given: BTreeSet<_> = args.cloned().collect();
-    for binding in fields_of::<UiBind>(entity)["Bindings"].elements() {
+    for binding in fields_of::<UiBind>(entity)["bindings"].elements() {
         match UiBinding::from_json(binding, FieldFilter::All).map(|binding| binding.to) {
             Ok(UiBindTarget::TextKey) => return None,
             Ok(UiBindTarget::TextArg(name)) => {
@@ -660,7 +660,7 @@ fn find_given_args(entity: &Json) -> Option<BTreeSet<String>> {
 }
 
 fn check_text(entity: &Json, strings: &UiStrings) -> Result<()> {
-    let key = fields_of::<Text>(entity).str_or("Key", "");
+    let key = fields_of::<Text>(entity).str_or("key", "");
     let Some(given) = find_given_args(entity).filter(|_| !key.is_empty()) else {
         return Ok(());
     };

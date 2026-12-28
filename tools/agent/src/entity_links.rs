@@ -16,9 +16,9 @@ fn show_link(world: &World, link: &mut Json) {
         return;
     };
     *link = if let Some(entity) = world.entities().find_by_uuid(uuid) {
-        json_object! { "Uuid": uuid.to_string(), "Name": world.name_of(entity) }
+        json_object! { "uuid": uuid.to_string(), "name": world.name_of(entity) }
     } else {
-        json_object! { "Uuid": uuid.to_string(), "Missing": true }
+        json_object! { "uuid": uuid.to_string(), "missing": true }
     };
 }
 
@@ -30,7 +30,7 @@ pub fn show_links_of(world: &World, info: &TypeInfo, fields: &mut Json) {
 /// The entity with all of its components, its links shown as in `show_links_of`.
 pub fn describe_entity(world: &World, entity: EntityId) -> Json {
     let mut described = world.entity_to_json(entity, FieldFilter::All);
-    visit_links(world, &mut described["Components"], |_, _, link| {
+    visit_links(world, &mut described["components"], |_, _, link| {
         show_link(world, link);
     });
     described
@@ -48,7 +48,7 @@ fn find_only_entity_named(world: &World, name: &str) -> Result<Uuid> {
     match found.as_slice() {
         [only] => Ok(*only),
         [] => bail!(
-            "'{name}' is neither a uuid nor the name of an entity (world_query NameContains finds names)"
+            "'{name}' is neither a uuid nor the name of an entity (world_query name_contains finds names)"
         ),
         several => {
             let listed: Vec<_> = several
@@ -76,7 +76,7 @@ pub fn read_link(world: &World, asked: &Json) -> Result<Option<Uuid>> {
         return Ok(None);
     }
     let target = if asked.is_object() {
-        &asked["Uuid"]
+        &asked["uuid"]
     } else {
         asked
     };
@@ -121,7 +121,7 @@ pub fn resolve_links(world: &World, mut components: Json) -> Result<Json> {
 /// The living entity that a command is about, by its UUID or by a name only it has.
 pub fn find_target(world: &World, name_or_uuid: &str) -> Result<EntityId> {
     if name_or_uuid.is_empty() {
-        bail!("'Uuid' is empty; give the entity's uuid or name");
+        bail!("'uuid' is empty; give the entity's uuid or name");
     }
     let uuid = read_link(world, &Json::from(name_or_uuid))?;
     let found = uuid.and_then(|uuid| world.entities().find_by_uuid(uuid));

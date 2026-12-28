@@ -27,7 +27,7 @@ const ENTITIES_PER_ENEMY: usize = 2;
 
 fn capsule() -> Json {
     json_object! {
-        "Mesh": json_object! { "MeshAssetPath": "engine://primitives/capsule" },
+        "Mesh": json_object! { "mesh_asset_path": "engine://primitives/capsule" },
     }
 }
 fn walking_mannequin() -> Json {
@@ -35,22 +35,22 @@ fn walking_mannequin() -> Json {
     let clip = "engine://models/mpfb2_human/mpfb2_human.glb/anim_WalkFast";
     body.set(
         "AnimationClipPlayer",
-        json_object! { "ClipAssetPath": clip },
+        json_object! { "clip_asset_path": clip },
     );
     body
 }
 fn mannequin_with_graph() -> Json {
     let mut body = mannequin();
     let graph = "engine://animation_graphs/humanoid_blend_space.animgraph.json";
-    body.set("AnimationGraphPlayer", json_object! { "Graph": graph });
+    body.set("AnimationGraphPlayer", json_object! { "graph": graph });
     body
 }
 fn mannequin() -> Json {
     let part = |name: &str| format!("engine://models/ual_mannequin/ual_mannequin.glb/{name}");
     json_object! {
-        "Mesh": json_object! { "MeshAssetPath": part("mesh_Mannequin") },
+        "Mesh": json_object! { "mesh_asset_path": part("mesh_Mannequin") },
         "SkinnedMesh": json_object! {
-            "AvatarAssetPath": part("avatar"), "SkeletonAssetPath": part("skeleton"),
+            "avatar_asset_path": part("avatar"), "skeleton_asset_path": part("skeleton"),
         },
         "Animator": Json::object(),
     }
@@ -60,9 +60,9 @@ fn mannequin() -> Json {
 fn enemy_prefab(body: &Json) -> Json {
     let mut enemy = json_object! {
         "Transform": Json::object(),
-        "Collider": json_object! { "Shape": "Capsule" },
+        "Collider": json_object! { "shape": "Capsule" },
         "RigidBody": json_object! {
-            "GravityScale": 0.0, "InitialLinearVelocityMps": vec![1.0, 0.0, 0.0],
+            "gravity_scale": 0.0, "initial_linear_velocity_mps": vec![1.0, 0.0, 0.0],
         },
     };
     for (name, component) in body.members() {
@@ -70,15 +70,15 @@ fn enemy_prefab(body: &Json) -> Json {
     }
     let weapon = json_object! {
         "Transform": Json::object(),
-        "ChildOf": json_object! { "Parent": "Enemy" },
-        "Mesh": json_object! { "MeshAssetPath": "engine://primitives/box" },
+        "ChildOf": json_object! { "parent": "Enemy" },
+        "Mesh": json_object! { "mesh_asset_path": "engine://primitives/box" },
     };
     json_object! {
-        "SchemaVersion": 5,
-        "SceneName": "enemy",
-        "Entities": vec![
-            json_object! { "Name": "Enemy", "Components": enemy },
-            json_object! { "Name": "Weapon", "Components": weapon },
+        "schema_version": 5,
+        "scene_name": "enemy",
+        "entities": vec![
+            json_object! { "name": "Enemy", "components": enemy },
+            json_object! { "name": "Weapon", "components": weapon },
         ],
     }
 }

@@ -23,13 +23,13 @@ fn error_code(answer: &Json) -> Option<i64> {
 fn requests_are_answered_in_order_until_one_fails() {
     let (succeeded, answers) = run(&[
         r#"{"jsonrpc":"2.0","id":"a","method":"log_read"}"#,
-        r#"{"jsonrpc":"2.0","id":2,"method":"log_read","params":{"Limit":0}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"log_read","params":{"limit":0}}"#,
         r#"{"jsonrpc":"2.0","id":3,"method":"log_read"}"#,
     ]);
     assert!(!succeeded);
     assert_eq!(answers.len(), 2);
     assert_eq!(answers[0]["id"].as_str(), Some("a"));
-    assert!(answers[0]["result"].contains("Lines"));
+    assert!(answers[0]["result"].contains("lines"));
     assert_eq!(answers[1]["id"].as_i64(), Some(2));
     assert_eq!(error_code(&answers[1]), Some(-32602));
 }
@@ -54,7 +54,7 @@ fn the_commands_are_listed_as_in_mcp() {
         .iter()
         .find(|tool| tool.str_or("name", "") == "sim_step");
     let step = step.expect("sim_step is listed");
-    assert!(step["inputSchema"]["properties"].contains("Frames"));
+    assert!(step["inputSchema"]["properties"].contains("frames"));
     assert!(step.str_or("description", "").contains("[control:"));
 }
 

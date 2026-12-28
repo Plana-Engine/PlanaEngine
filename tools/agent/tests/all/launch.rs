@@ -50,16 +50,16 @@ fn a_playtest_that_misses_its_goal_ends_the_run_as_failed() {
     let files = engine.folder.path().join("content/playtests");
     std::fs::create_dir_all(&files).unwrap();
     let mut run = |name: &str, frames: u64| {
-        let step = r#"{"Do": "Step", "DurationSec": 0.1}"#;
+        let step = r#"{"do": "Step", "duration_sec": 0.1}"#;
         let check = format!(
-            r#"{{"Tool": "perf_inspect", "Path": "/FramesExecuted", "AtLeast": {frames}}}"#
+            r#"{{"tool": "perf_inspect", "path": "/frames_executed", "at_least": {frames}}}"#
         );
         let text = format!(
-            r#"{{"SchemaVersion": 1, "Title": "Frames", "Steps": [{step}], "Goal": [{check}]}}"#
+            r#"{{"schema_version": 1, "title": "Frames", "steps": [{step}], "goal": [{check}]}}"#
         );
         std::fs::write(files.join(format!("{name}.playtest.json")), text).unwrap();
         let request = format!(
-            r#"{{"method": "playtest_run", "params": {{"Path": "engine://playtests/{name}.playtest.json"}}}}"#
+            r#"{{"method": "playtest_run", "params": {{"path": "engine://playtests/{name}.playtest.json"}}}}"#
         );
         let options = AgentOptions::default();
         options
@@ -112,7 +112,7 @@ fn frames_until_quit(frames: FrameRun) -> u64 {
             let mut client = Client::new(&door);
             let mut count = || {
                 let told = client.ask("perf_inspect", Json::object()).unwrap();
-                told["result"]["FramesExecuted"].as_u64().unwrap()
+                told["result"]["frames_executed"].as_u64().unwrap()
             };
             let end = Instant::now() + Duration::from_millis(200);
             while count() == 0 && Instant::now() < end {

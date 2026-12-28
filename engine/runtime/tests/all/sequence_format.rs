@@ -14,21 +14,21 @@ fn parse(text: &str) -> Result<SequenceDescription, String> {
     SequenceDescription::parse(&json, "test").map_err(|error| error.message)
 }
 fn refusal(tracks: &str) -> String {
-    parse(&format!(r#"{{"SchemaVersion": 1, "Tracks": [{tracks}]}}"#))
+    parse(&format!(r#"{{"schema_version": 1, "tracks": [{tracks}]}}"#))
         .expect_err(&format!("accepted {tracks}"))
 }
 
 #[test]
 fn every_type_of_track_is_read() {
     let sequence = parse(
-        r#"{"SchemaVersion": 1, "LockPlayerInput": true, "Tracks": [
-        {"Name": "Camera", "Type": "Camera", "Keys": [
-            {"TimeSec": 0.0, "Position": [0, 1, 4], "Rotation": [0, 90, 0], "FovYDeg": 40},
-            {"TimeSec": 1.0, "Position": [0, 1, 2]},
-            {"TimeSec": 1.0, "Position": [5, 1, 0]}]},
-        {"Name": "Monster", "Type": "Animation", "Clip": "game://animations/roar"},
-        {"Name": "Sun", "Type": "Light", "Clip": "engine://motions/sun"},
-        {"Type": "Audio", "Sound": "game://audio/test_tone.wav", "OffsetSec": 0.5}]}"#,
+        r#"{"schema_version": 1, "lock_player_input": true, "tracks": [
+        {"name": "Camera", "type": "Camera", "keys": [
+            {"time_sec": 0.0, "position": [0, 1, 4], "rotation": [0, 90, 0], "fov_y_deg": 40},
+            {"time_sec": 1.0, "position": [0, 1, 2]},
+            {"time_sec": 1.0, "position": [5, 1, 0]}]},
+        {"name": "Monster", "type": "Animation", "clip": "game://animations/roar"},
+        {"name": "Sun", "type": "Light", "clip": "engine://motions/sun"},
+        {"type": "Audio", "sound": "game://audio/test_tone.wav", "offset_sec": 0.5}]}"#,
     )
     .unwrap();
     assert!(sequence.lock_player_input && !sequence.hold_at_end);
@@ -58,58 +58,58 @@ fn every_type_of_track_is_read() {
 
 #[test]
 fn a_file_that_cannot_play_is_refused() {
-    const CLIP: &str = r#""Clip": "engine://a""#;
-    let origin = r#""Position": [0, 0, 0]"#;
+    const CLIP: &str = r#""clip": "engine://a""#;
+    let origin = r#""position": [0, 0, 0]"#;
     let keys = |times: &[f32]| {
         let keys = times
             .iter()
-            .map(|time| format!(r#"{{"TimeSec": {time}, {origin}}}"#));
+            .map(|time| format!(r#"{{"time_sec": {time}, {origin}}}"#));
         let keys = keys.collect::<Vec<_>>().join(", ");
-        format!(r#"{{"Name": "C", "Type": "Camera", "Keys": [{keys}]}}"#)
+        format!(r#"{{"name": "C", "type": "Camera", "keys": [{keys}]}}"#)
     };
     for (track, reason) in [
         (
-            r#"{"Name": "C", "Type": "Camera"}"#.to_owned(),
+            r#"{"name": "C", "type": "Camera"}"#.to_owned(),
             "either clip or keys",
         ),
         (
             format!(
-                r#"{{"Name": "C", "Type": "Camera", {CLIP}, "Keys": [{{"TimeSec": 0, {origin}}}]}}"#
+                r#"{{"name": "C", "type": "Camera", {CLIP}, "keys": [{{"time_sec": 0, {origin}}}]}}"#
             ),
             "either clip or keys",
         ),
         (
-            format!(r#"{{"Type": "Animation", {CLIP}}}"#),
-            "Name: names the entity",
+            format!(r#"{{"type": "Animation", {CLIP}}}"#),
+            "name: names the entity",
         ),
         (
-            r#"{"Name": "A", "Type": "Animation"}"#.to_owned(),
+            r#"{"name": "A", "type": "Animation"}"#.to_owned(),
             "has a clip and no keys",
         ),
-        (r#"{"Type": "Audio"}"#.to_owned(), "has a sound"),
+        (r#"{"type": "Audio"}"#.to_owned(), "has a sound"),
         (
             format!(
-                r#"{{"Name": "L", "Type": "Light", {CLIP}, "PreviewPrefab": "game://prefabs/b.prefab.json"}}"#
+                r#"{{"name": "L", "type": "Light", {CLIP}, "preview_prefab": "game://prefabs/b.prefab.json"}}"#
             ),
-            "only an Animation track has a PreviewPrefab",
+            "only an Animation track has a preview_prefab",
         ),
         (
-            format!(r#"{{"Name": "A", "Type": "Animation", {CLIP}, "Sound": "engine://b"}}"#),
+            format!(r#"{{"name": "A", "type": "Animation", {CLIP}, "sound": "engine://b"}}"#),
             "only an Audio",
         ),
         (
-            format!(r#"{{"Name": "A", "Type": "Animation", {CLIP}, "SoundCategory": "Ui"}}"#),
+            format!(r#"{{"name": "A", "type": "Animation", {CLIP}, "sound_category": "Ui"}}"#),
             "only an Audio",
         ),
         (
             format!(
-                r#"{{"Name": "A", "Type": "Animation", {CLIP}}}, {{"Name": "A", "Type": "Light", {CLIP}}}"#
+                r#"{{"name": "A", "type": "Animation", {CLIP}}}, {{"name": "A", "type": "Light", {CLIP}}}"#
             ),
             "names another track too",
         ),
         (
             format!(
-                r#"{{"Name": "A", "Type": "Camera", {CLIP}}}, {{"Name": "B", "Type": "Camera", {CLIP}}}"#
+                r#"{{"name": "A", "type": "Camera", {CLIP}}}, {{"name": "B", "type": "Camera", {CLIP}}}"#
             ),
             "one Camera track",
         ),
@@ -118,20 +118,20 @@ fn a_file_that_cannot_play_is_refused() {
         (keys(&[-1.0]), "a time from 0"),
         (
             format!(
-                r#"{{"Name": "C", "Type": "Camera", "Keys": [{{"TimeSec": 0, {origin}, "FovYDeg": 0}}]}}"#
+                r#"{{"name": "C", "type": "Camera", "keys": [{{"time_sec": 0, {origin}, "fov_y_deg": 0}}]}}"#
             ),
-            "FovYDeg",
+            "fov_y_deg",
         ),
         (
-            format!(r#"{{"Name": "C", "Type": "Spline", {CLIP}}}"#),
+            format!(r#"{{"name": "C", "type": "Spline", {CLIP}}}"#),
             "Spline",
         ),
     ] {
         let message = refusal(&track);
         assert!(message.contains(reason), "{track}\n{message}");
     }
-    assert!(parse(r#"{"SchemaVersion": 2, "Tracks": []}"#).is_err());
-    assert!(parse(r#"{"SchemaVersion": 1}"#).is_err());
+    assert!(parse(r#"{"schema_version": 2, "tracks": []}"#).is_err());
+    assert!(parse(r#"{"schema_version": 1}"#).is_err());
 }
 
 #[test]

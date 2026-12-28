@@ -1,110 +1,110 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "character_tab",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "character_tab",
+  "entities": [
     {
-      "Name": "character_tab",
-      "Components": {
+      "name": "character_tab",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "toon_tab"
+          "style": "toon_tab"
         },
         "Node": {
-          "AlignItems": "Center",
-          "FlexShrinkFactor": 0.0,
-          "Height": "52px",
-          "Padding.Left": "22px",
-          "Padding.Right": "22px"
+          "align_items": "Center",
+          "flex_shrink_factor": 0.0,
+          "height": "52px",
+          "padding.left": "22px",
+          "padding.right": "22px"
         },
         "UiAction": {
-          "Name": "toon_showcase.choose_character"
+          "name": "toon_showcase.choose_character"
         },
         "UiTransition": {
-          "DurationSec": 0.12
+          "duration_sec": 0.12
         }
       }
     },
     {
-      "Name": "label",
-      "Components": {
+      "name": "label",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "character_tab"
+          "parent": "character_tab"
         },
         "Text": {
-          "Key": "toon_showcase.character",
-          "Style": "toon_tab"
+          "key": "toon_showcase.character",
+          "style": "toon_tab"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Name",
-              "To": "Text.Args.name"
+              "from": "item.name",
+              "to": "Text.args.name"
             }
           ]
         }
       }
     },
     {
-      "Name": "current",
-      "Components": {
+      "name": "current",
+      "components": {
         "Visibility": {},
         "ChildOf": {
-          "Parent": "character_tab"
+          "parent": "character_tab"
         },
         "Node": {
-          "AlignItems": "Center",
-          "Height": "100%",
-          "JustifyContent": "FlexStart",
-          "Left": "0px",
-          "Padding.Left": "22px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "100%"
+          "align_items": "Center",
+          "height": "100%",
+          "justify_content": "FlexStart",
+          "left": "0px",
+          "padding.left": "22px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         },
         "Panel": {
-          "Style": "toon_on"
+          "style": "toon_on"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Current",
-              "To": "Visibility.Value"
+              "from": "item.current",
+              "to": "Visibility.value"
             }
           ]
         }
       }
     },
     {
-      "Name": "label_on",
-      "Components": {
+      "name": "label_on",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "current"
+          "parent": "current"
         },
         "Text": {
-          "Key": "toon_showcase.character",
-          "Style": "toon_tab_on"
+          "key": "toon_showcase.character",
+          "style": "toon_tab_on"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Name",
-              "To": "Text.Args.name"
+              "from": "item.name",
+              "to": "Text.args.name"
             }
           ]
         }
       }
     }
   ],
-  "PreviewItem": {
-    "Name": "toon_2a7",
-    "Current": false
+  "preview_item": {
+    "name": "toon_2a7",
+    "current": false
   }
 }

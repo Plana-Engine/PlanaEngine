@@ -1,25 +1,25 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "night",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "night",
+  "entities": [
     {
-      "Name": "Night",
-      "Components": {
+      "name": "Night",
+      "components": {
         "DirectionalLight": {
-          "Color": [0.7, 0.78, 1],
-          "IlluminanceLux": 0.3,
-          "ShadowCascadeCount": 2,
-          "ShadowMaxDistanceM": 40
+          "color": [0.7, 0.78, 1],
+          "illuminance_lux": 0.3,
+          "shadow_cascade_count": 2,
+          "shadow_max_distance_m": 40
         },
         "Environment": {
-          "GroundColor": [0.02, 0.02, 0.02],
-          "SkyHorizonColor": [0.08, 0.1, 0.16],
-          "SkyLuminanceNits": 0.05,
-          "SkyZenithColor": [0.02, 0.03, 0.08]
+          "ground_color": [0.02, 0.02, 0.02],
+          "sky_horizon_color": [0.08, 0.1, 0.16],
+          "sky_luminance_nits": 0.05,
+          "sky_zenith_color": [0.02, 0.03, 0.08]
         },
         "Transform": {
-          "Rotation": [-50.0, 30.0, 0.0]
+          "rotation": [-50.0, 30.0, 0.0]
         }
       }
     }

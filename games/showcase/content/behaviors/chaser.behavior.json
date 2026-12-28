@@ -1,38 +1,38 @@
 {
-  "SchemaVersion": 1,
-  "InitialState": "patrol",
-  "Transitions": [
+  "schema_version": 1,
+  "initial_state": "patrol",
+  "transitions": [
     {
-      "From": "patrol",
-      "To": "chase",
-      "When": "SeesTarget"
+      "from": "patrol",
+      "to": "chase",
+      "when": "SeesTarget"
     },
     {
-      "From": "patrol",
-      "To": "search",
-      "When": "HearsNoise"
+      "from": "patrol",
+      "to": "search",
+      "when": "HearsNoise"
     },
     {
-      "AfterSec": 8.0,
-      "From": "chase",
-      "To": "search",
-      "When": "NotSeenFor"
+      "after_sec": 8.0,
+      "from": "chase",
+      "to": "search",
+      "when": "NotSeenFor"
     },
     {
-      "From": "search",
-      "To": "chase",
-      "When": "SeesTarget"
+      "from": "search",
+      "to": "chase",
+      "when": "SeesTarget"
     },
     {
-      "From": "search",
-      "To": "search",
-      "When": "HearsNoise"
+      "from": "search",
+      "to": "search",
+      "when": "HearsNoise"
     },
     {
-      "AfterSec": 15.0,
-      "From": "search",
-      "To": "patrol",
-      "When": "TimeInState"
+      "after_sec": 15.0,
+      "from": "search",
+      "to": "patrol",
+      "when": "TimeInState"
     }
   ]
 }

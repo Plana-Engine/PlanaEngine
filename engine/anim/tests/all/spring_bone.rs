@@ -833,9 +833,9 @@ fn the_tuning_is_patched_by_the_names_of_its_fields() {
     let mut world = World::new(1);
     world.register_tuning::<SpringBoneTuning>(TuningOwner::Engine);
     let patch = json_object! {
-        "Substeps": 4,
-        "Wind.Strength": 0.8,
-        "Wind.Direction": vec![0.0, 0.0, -1.0],
+        "substeps": 4,
+        "wind.strength": 0.8,
+        "wind.direction": vec![0.0, 0.0, -1.0],
     };
     world.patch_tuning("spring_bone", &patch).unwrap();
     let tuning = world.resource::<SpringBoneTuning>().unwrap();

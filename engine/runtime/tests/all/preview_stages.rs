@@ -33,12 +33,12 @@ pub fn add_stage_prefabs(disk: &Disk) {
 fn start() -> Play {
     let disk = Disk::new();
     add_stage_prefabs(&disk);
-    let mesh = json_object! { "MeshAssetPath": "engine://primitives/box" };
+    let mesh = json_object! { "mesh_asset_path": "engine://primitives/box" };
     let root = json_object! { "Transform": Json::object(), "Mesh": mesh };
     let mut lid = json_object! { "Transform": at(0.0) };
     lid.set(
         "ChildOf",
-        json_object! { "Parent": uuid(BOX_ROOT).to_string() },
+        json_object! { "parent": uuid(BOX_ROOT).to_string() },
     );
     let parts = vec![entity(BOX_ROOT, "Box", root), entity(LID, "Lid", lid)];
     write(&disk.game(), "prefabs/box.prefab.json", &file(5, parts));
@@ -61,7 +61,7 @@ fn a_prefab_is_opened_on_a_stage_that_a_save_leaves_out() {
     play.edit_x(LID, 1.5);
     play.save_scene(BOX).unwrap();
     let saved = play.files().read_json(BOX).unwrap();
-    assert_eq!(saved["Entities"].elements().len(), 2);
+    assert_eq!(saved["entities"].elements().len(), 2);
     assert!(play.scene_edits().is_empty());
 }
 

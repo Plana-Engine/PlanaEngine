@@ -130,7 +130,7 @@ fn a_play_that_began_with_a_save_replays_from_it() {
     load(&mut play, "auto");
     play.walk(0, 30);
     let recording = play.build_replay().unwrap();
-    assert!(recording.contains("StartSave"));
+    assert!(recording.contains("start_save"));
     play.start_replay(&recording, Some(0.0)).unwrap();
     play.watch();
     assert_eq!(play.matches_recording(), Some(true));
@@ -141,7 +141,7 @@ fn the_settings_of_the_player_are_kept_for_the_next_start() {
     let mut play = Play::new();
     play.walk(0, 5);
     let recording = play.build_replay().unwrap();
-    let volume = json_object! { "MasterVolume": 0.25 };
+    let volume = json_object! { "master_volume": 0.25 };
     play.send_recorded_request("SoundSettingsRequest", &volume)
         .unwrap();
     play.frames(2);

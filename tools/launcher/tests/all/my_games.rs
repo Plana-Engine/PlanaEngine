@@ -10,12 +10,12 @@ use plana_platform::known_games::remember_game;
 
 use crate::session::{Engine, put};
 
-const PROJECT: &str = r#"{"Name": "star", "DisplayName": "Star"}"#;
+const PROJECT: &str = r#"{"name": "star", "display_name": "Star"}"#;
 const SCRIPT: &str = r#"#!/bin/sh
 echo "$@" >> "$(dirname "$0")/started.txt"
 case "$*" in
     *bad_game*) echo "[ERROR][Cli] the game is broken" >&2; exit 1 ;;
-    --new-game*) mkdir -p "$2"; echo '{"Name": "star", "DisplayName": "Star"}' > "$2/plana_project.json" ;;
+    --new-game*) mkdir -p "$2"; echo '{"name": "star", "display_name": "Star"}' > "$2/plana_project.json" ;;
 esac
 "#;
 

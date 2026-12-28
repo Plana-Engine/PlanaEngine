@@ -1,108 +1,108 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "red_key",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "red_key",
+  "entities": [
     {
-      "Name": "KeyItem",
-      "Components": {
+      "name": "KeyItem",
+      "components": {
         "Saved": {},
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [0.15, 0.05, 0.15],
-          "LocalOffsetM": [0, 0.05, 0],
-          "Surface": "Metal"
+          "half_extents_m": [0.15, 0.05, 0.15],
+          "local_offset_m": [0, 0.05, 0],
+          "surface": "Metal"
         },
         "GoalOnUse": {
-          "Goal": "take_key"
+          "goal": "take_key"
         },
         "Interactable": {
-          "Actions": [
+          "actions": [
             {
-              "Action": "take",
-              "Prompt": "prompt.take_red_key"
+              "action": "take",
+              "prompt": "prompt.take_red_key"
             }
           ]
         },
         "KeyPickup": {
-          "Key": "red_key",
-          "PickUpSound": "game://audio/key_pickup.soundcue.json"
+          "key": "red_key",
+          "pick_up_sound": "game://audio/key_pickup.soundcue.json"
         }
       }
     },
     {
-      "Name": "Bow",
-      "Components": {
+      "name": "Bow",
+      "components": {
         "ChildOf": {
-          "Parent": "KeyItem"
+          "parent": "KeyItem"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [0.95, 0.75, 0.35, 1.0]
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.95, 0.75, 0.35, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/cylinder"
+          "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Transform": {
-          "Position": [0.0, 0.012, 0.05],
-          "Scale": [0.05, 0.012, 0.05]
+          "position": [0.0, 0.012, 0.05],
+          "scale": [0.05, 0.012, 0.05]
         }
       }
     },
     {
-      "Name": "Shaft",
-      "Components": {
+      "name": "Shaft",
+      "components": {
         "ChildOf": {
-          "Parent": "KeyItem"
+          "parent": "KeyItem"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [0.95, 0.75, 0.35, 1.0]
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.95, 0.75, 0.35, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.012, -0.01],
-          "Scale": [0.012, 0.012, 0.1]
+          "position": [0.0, 0.012, -0.01],
+          "scale": [0.012, 0.012, 0.1]
         }
       }
     },
     {
-      "Name": "Bit",
-      "Components": {
+      "name": "Bit",
+      "components": {
         "ChildOf": {
-          "Parent": "KeyItem"
+          "parent": "KeyItem"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
-          "TintColor": [0.95, 0.75, 0.35, 1.0]
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.95, 0.75, 0.35, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.014, 0.012, -0.045],
-          "Scale": [0.024, 0.012, 0.02]
+          "position": [0.014, 0.012, -0.045],
+          "scale": [0.024, 0.012, 0.02]
         }
       }
     },
     {
-      "Name": "Tag",
-      "Components": {
+      "name": "Tag",
+      "components": {
         "ChildOf": {
-          "Parent": "KeyItem"
+          "parent": "KeyItem"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [0.8, 0.04, 0.02, 1.0]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.8, 0.04, 0.02, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.008, 0.115],
-          "Scale": [0.045, 0.008, 0.08]
+          "position": [0.0, 0.008, 0.115],
+          "scale": [0.045, 0.008, 0.08]
         }
       }
     }

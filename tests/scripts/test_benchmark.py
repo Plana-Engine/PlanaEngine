@@ -10,17 +10,17 @@ import benchmark
 
 
 def numbers(frames, total_ms, gpu_ms=None):
-    gpu = {"GraphicsActive": True} if gpu_ms is None else {"GraphicsActive": True, "FrameTimeMs": gpu_ms}
+    gpu = {"graphics_active": True} if gpu_ms is None else {"graphics_active": True, "frame_time_ms": gpu_ms}
     return {
-        "FrameWallTimeMs": {"TimedFrames": frames, "TotalMs": total_ms, "RecentP99Ms": 1.0},
-        "Ticks": {"AvgTickMs": 1.0},
-        "Gpu": gpu,
+        "frame_wall_time_ms": {"timed_frames": frames, "total_ms": total_ms, "recent_p99_ms": 1.0},
+        "ticks": {"avg_tick_ms": 1.0},
+        "gpu": gpu,
     }
 
 
 def judge(before, after, instances=1):
     measurement = benchmark.Measurement("scene", [], [], 1)
-    return benchmark.judge(benchmark.Result(measurement, before, [], after, {"Instances": instances}), 60.0, 6.0)
+    return benchmark.judge(benchmark.Result(measurement, before, [], after, {"instances": instances}), 60.0, 6.0)
 
 
 class BenchmarkTests(unittest.TestCase):
@@ -51,17 +51,17 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_a_comparison_reads_the_graphics_card_in_many_frames(self):
         def sample(**passes):
-            drawn = [{"Name": name, "DurationMs": ms} for name, ms in passes.items()]
-            return {"Gpu": {"FrameTimeMs": sum(passes.values()), "Passes": drawn}}
+            drawn = [{"name": name, "duration_ms": ms} for name, ms in passes.items()]
+            return {"gpu": {"frame_time_ms": sum(passes.values()), "passes": drawn}}
 
         after = {
             **sample(sky=1.0),
-            "FrameWallTimeMs": {"RecentP50Ms": 4.0, "RecentP95Ms": 5.0},
-            "Ticks": {"AvgTickMs": 1.0},
-            "Memory": {"GpuUsedMb": 300.0, "GpuParts": [{"Name": "depth", "Mb": 15.8}]},
+            "frame_wall_time_ms": {"recent_p50_ms": 4.0, "recent_p95_ms": 5.0},
+            "ticks": {"avg_tick_ms": 1.0},
+            "memory": {"gpu_used_mb": 300.0, "gpu_parts": [{"name": "depth", "mb": 15.8}]},
         }
-        drawn = {"Instances": 3, "Triangles": 40}
-        answers = [{"Tick": 1}, sample(sky=1.0, fog=2.0), sample(sky=5.0, fog=4.0)]
+        drawn = {"instances": 3, "triangles": 40}
+        answers = [{"tick": 1}, sample(sky=1.0, fog=2.0), sample(sky=5.0, fog=4.0)]
         round_ = benchmark.summarize(benchmark.Result(None, {}, answers, after, drawn))
         self.assertEqual(round_["numbers"]["GPU, ms"], 3.0)
         self.assertEqual(round_["passes"], {"sky": 1.0, "fog": 2.0})

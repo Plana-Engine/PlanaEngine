@@ -853,7 +853,7 @@ pub fn settle_water_flow(
     }
     bail!(
         "the water did not settle in {:.0} simulated seconds: the flow still changes by {:.1} % and {:.1} % of the \
-         inflow has not left; check that it has a way out, or raise MaxDurationSec",
+         inflow has not left; check that it has a way out, or raise max_duration_sec",
         flow.simulated_sec,
         flow.flow_change * 100.0,
         flow.inflow_imbalance * 100.0

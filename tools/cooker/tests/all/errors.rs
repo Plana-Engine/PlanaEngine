@@ -208,7 +208,7 @@ fn a_gltf_cook_names_the_cooked_file_or_manifest_it_cannot_write() {
 
 #[test]
 fn a_damaged_manifest_fails_every_cook_and_stays_as_it_is() {
-    const DAMAGED: &str = r#"{"Assets": {"engine://models/other/mesh_0"#;
+    const DAMAGED: &str = r#"{"assets": {"engine://models/other/mesh_0"#;
     let folder = ContentFolder::new();
     let manifest = folder.write("cooked/asset_manifest.json", DAMAGED);
     let model = Triangle::default().cook(&folder);
@@ -233,7 +233,7 @@ fn cooks_running_at_the_same_time_all_end_up_in_the_manifest() {
         }
     });
     let manifest = folder.manifest();
-    let assets = &manifest["Assets"];
+    let assets = &manifest["assets"];
     assert!((0..COOK_COUNT).all(|index| assets.contains(&key(index))));
 }
 
@@ -260,7 +260,7 @@ fn cooking_a_model_again_drops_the_assets_it_no_longer_has_and_keeps_other_model
     let new_clip = cook(KEY, "run");
     assert_ne!(old_clip, new_clip);
     let manifest = folder.manifest();
-    let assets = &manifest["Assets"];
+    let assets = &manifest["assets"];
     assert!(!assets.contains(&old_clip));
     assert!(assets.contains(&new_clip));
     assert!(assets.contains(&other_clip));
@@ -278,7 +278,7 @@ fn the_material_and_texture_that_a_model_lost_leave_the_manifest() {
         };
         folder.cook_model(&triangle.write(&folder, "."), KEY);
         let manifest = folder.manifest();
-        let keys = manifest["Assets"].members().keys().cloned();
+        let keys = manifest["assets"].members().keys().cloned();
         keys.collect::<Vec<_>>()
     };
     let plain = cook(Triangle::default().primitives, "");
@@ -349,7 +349,7 @@ fn a_texture_that_a_material_or_sidecar_names_must_cook() {
 
     folder.write(
         "triangle.gltf.cook.json",
-        r#"{"Materials": [{"Match": "Face", "FaceSdf": "face_sfd.png"}]}"#,
+        r#"{"materials": [{"match": "Face", "face_sdf": "face_sfd.png"}]}"#,
     );
     let face = Triangle {
         primitives: WITH_MATERIAL,

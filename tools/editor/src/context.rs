@@ -297,12 +297,12 @@ impl EditorContext<'_> {
 
     /// `changed` holds the fields that the person changed.
     pub fn edit_component(&mut self, entity: Uuid, component: &str, changed: &Json) {
-        let mut params = json_object! { "Uuid": entity.to_string() };
+        let mut params = json_object! { "uuid": entity.to_string() };
         if component == Name::NAME {
-            params.set("Name", changed["Name"].clone());
+            params.set("name", changed["name"].clone());
         } else {
-            params.set("KeepWorldTransform", component == ChildOf::NAME);
-            params["Components"].set(component, changed.clone());
+            params.set("keep_world_transform", component == ChildOf::NAME);
+            params["components"].set(component, changed.clone());
         }
         let before = read_component(self.world(), entity, component);
         self.run("entity_patch", &params);
@@ -330,8 +330,8 @@ impl EditorContext<'_> {
     }
 
     pub fn save_tuning(&mut self, name: &str) {
-        if let Ok(saved) = self.invoke("tuning_save", &json_object! { "Domain": name }) {
-            self.say_with("editor.status.saved", [("name", saved["Path"].clone())]);
+        if let Ok(saved) = self.invoke("tuning_save", &json_object! { "domain": name }) {
+            self.say_with("editor.status.saved", [("name", saved["path"].clone())]);
         }
     }
 

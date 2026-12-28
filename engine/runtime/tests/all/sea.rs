@@ -68,8 +68,8 @@ fn cook_beach(disk: &Disk) {
     disk.write("game/beach.gltf", model);
     disk.write(
         "game/beach.shore.json",
-        r#"{"Terrain": "game://models/beach.gltf", "CellSizeM": 0.5, "WaveDirectionXz": [0.2, -1.0],
-            "LowestLevelM": -1.0, "HighestLevelM": 1.0}"#,
+        r#"{"terrain": "game://models/beach.gltf", "cell_size_m": 0.5, "wave_direction_xz": [0.2, -1.0],
+            "lowest_level_m": -1.0, "highest_level_m": 1.0}"#,
     );
     let game = disk.game();
     let cooked = game.join("cooked");
@@ -103,7 +103,7 @@ fn look_at_waves(has_beach: bool) -> Option<Vec<(f64, u32)>> {
         ..Material::default()
     };
     let _in_use = play.assets().add_made(WATER, material);
-    let exact_colors = json_object! { "AntiAliasing": "None", "AutoExposureEnabled": false };
+    let exact_colors = json_object! { "anti_aliasing": "None", "auto_exposure_enabled": false };
     play.patch_tuning("render", &exact_colors).unwrap();
 
     let eye = WorldPosition::new(40.0, 55.0, -30.0);

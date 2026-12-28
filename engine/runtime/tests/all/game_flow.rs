@@ -171,7 +171,7 @@ fn a_play_that_begins_in_a_pause_replays_from_that_pause() {
         assert_eq!(play.diary(), "+Menu-Menu");
         let recording = play.build_replay().unwrap();
         if !new_code {
-            assert_eq!(recording.str_or("StartGamePause", ""), "Menu");
+            assert_eq!(recording.str_or("start_game_pause", ""), "Menu");
         }
         play.go_to(Round::Second);
         play.repeat(&recording);
@@ -195,7 +195,7 @@ fn a_replay_pauses_where_the_game_did_whatever_state_it_starts_from() {
     let ticks = play.world.resource::<Answers>().unwrap().pause_ticks;
     assert!((8..=9).contains(&ticks), "{ticks}");
     let recording = play.build_replay().unwrap();
-    assert_eq!(recording.str_or("StartGameState", ""), "Second");
+    assert_eq!(recording.str_or("start_game_state", ""), "Second");
 
     play.open_menu();
     play.repeat(&recording);
@@ -209,7 +209,7 @@ fn a_replay_pauses_where_the_game_did_whatever_state_it_starts_from() {
     assert!(!play.is_paused_by_game());
     play.frames(4);
     let fresh = play.build_replay().unwrap();
-    assert_eq!(fresh.str_or("StartGameState", ""), "");
+    assert_eq!(fresh.str_or("start_game_state", ""), "");
     play.go_to(Round::First);
     play.open_menu();
     play.repeat(&fresh);
@@ -284,8 +284,8 @@ fn a_replay_starts_with_the_resources_the_game_keeps_across_scenes() {
     let mut play = play_with_a_diary();
     play.frames(3);
     let recording = play.build_replay().unwrap();
-    let kept = &recording["StartKeptResources"];
-    assert_eq!(kept["Diary"].str_or("Text", ""), "better");
+    let kept = &recording["start_kept_resources"];
+    assert_eq!(kept["Diary"].str_or("text", ""), "better");
     assert!(!kept.contains("Score"));
     play.write_diary("changed later");
     play.repeat(&recording);
@@ -421,8 +421,8 @@ fn a_save_and_a_load_in_one_tick_load_the_save_that_was_there() {
         assert_eq!(play.score(), 2, "{saved}");
     }
     let other = play.files().read_json("save://other.save.json").unwrap();
-    let score = &other["GameResources"]["Score"];
-    assert_eq!(score["Sparks"].as_u64(), Some(9));
+    let score = &other["game_resources"]["Score"];
+    assert_eq!(score["sparks"].as_u64(), Some(9));
 }
 
 #[test]
@@ -444,8 +444,8 @@ fn a_save_has_the_marked_entities_as_they_were_and_the_scene_has_the_rest() {
     play.save("rooms");
     play.frames(1);
     let written = play.files().read_json("save://rooms.save.json").unwrap();
-    assert_eq!(written["Entities"].elements().len(), 2);
-    assert_eq!(written["Players"].elements().len(), 1);
+    assert_eq!(written["entities"].elements().len(), 2);
+    assert_eq!(written["players"].elements().len(), 1);
 
     play.walk(5, 20);
     let ember = play.world.find_by_name("Ember").unwrap();
@@ -481,13 +481,13 @@ fn a_door_saved_while_it_opens_opens_to_the_end_after_a_load() {
     let disk = Disk::new();
     let door = json_object! {
         "Transform": at(0.0), "Saved": Json::object(),
-        "KinematicMover": json_object! { "MoveDurationSec": 0.5 },
+        "KinematicMover": json_object! { "move_duration_sec": 0.5 },
     };
     let path = disk.game().join("scenes/arena.scene.json");
     let mut scene = Json::parse(&std::fs::read(&path).unwrap()).unwrap();
-    let mut entities = scene["Entities"].elements().to_vec();
+    let mut entities = scene["entities"].elements().to_vec();
     entities.push(entity(DOOR, "Door", door));
-    scene.set("Entities", Json::from(entities));
+    scene.set("entities", Json::from(entities));
     write(&disk.game(), "scenes/arena.scene.json", &scene);
     let config = disk.config();
     let mut play = Play::play_game(FlowGame, disk, config);

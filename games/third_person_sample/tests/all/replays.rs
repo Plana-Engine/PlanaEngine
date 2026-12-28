@@ -45,7 +45,7 @@ fn a_recorded_play_ends_in_the_same_state_in_another_engine() {
     play_around(&mut play);
     let hash = play.simulation_state_hash();
     let recording = play.build_replay().unwrap();
-    assert_eq!(recording.str_or("EndStateHash", ""), hash);
+    assert_eq!(recording.str_or("end_state_hash", ""), hash);
 
     let mut other = before_first_tick();
     let text = recording.to_canonical_text();

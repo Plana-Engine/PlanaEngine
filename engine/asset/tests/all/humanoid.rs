@@ -83,13 +83,13 @@ fn upper_body_bones_and_expression_names() {
 #[test]
 fn an_avatar_file_with_wrong_value_types_is_refused_with_a_reason() {
     let malformed = br#"{
-        "SchemaVersion": "bad_type",
-        "SkeletonPath": null,
-        "Bones": {"hips": {"JointName": null, "JointIndex": "bad"}},
-        "Sockets": [{"Name": null, "ParentBone": 123, "LocalOffset": ["bad"]}],
-        "Expressions": [{"IsBinary": "nope", "Morphs": [{"Mesh": null, "Index": "x"}]}]
+        "schema_version": "bad_type",
+        "skeleton_path": null,
+        "bones": {"hips": {"joint_name": null, "joint_index": "bad"}},
+        "sockets": [{"name": null, "parent_bone": 123, "local_offset": ["bad"]}],
+        "expressions": [{"is_binary": "nope", "morphs": [{"mesh": null, "index": "x"}]}]
     }"#;
     let error = Avatar::from_json_text(malformed, None).unwrap_err();
     assert_eq!(error.code, ErrorCode::InvalidData);
-    assert!(error.to_string().contains("SchemaVersion"), "{error}");
+    assert!(error.to_string().contains("schema_version"), "{error}");
 }

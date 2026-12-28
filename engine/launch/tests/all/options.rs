@@ -25,8 +25,8 @@ fn try_parse(arguments: &str) -> Result<PlayOptions, String> {
 
 fn project() -> GameProject {
     GameProject::parse(
-        r#"{"SchemaVersion": 1, "Name": "pond", "DisplayName": "Pond", "DefaultScene": "game://scenes/pond.scene.json",
-            "Languages": ["ko", "en"], "DefaultLanguage": "en", "FixedTickHz": 30, "UiReferenceHeightPixels": 720}"#,
+        r#"{"schema_version": 1, "name": "pond", "display_name": "Pond", "default_scene": "game://scenes/pond.scene.json",
+            "languages": ["ko", "en"], "default_language": "en", "fixed_tick_hz": 30, "ui_reference_height_pixels": 720}"#,
     )
     .unwrap()
 }

@@ -9,8 +9,8 @@ fn read<T: FieldValue>(text: &str) -> plana_core::error::Result<T> {
 #[test]
 fn terrain_layers_keep_their_order_and_need_a_material() {
     let terrain: Terrain = read(
-        r#"{"Layers": [{"MaterialAssetPath": "game://materials/grass", "TileSizeM": 3.0},
-            {"MaterialAssetPath": "game://materials/rock"}]}"#,
+        r#"{"layers": [{"material_asset_path": "game://materials/grass", "tile_size_m": 3.0},
+            {"material_asset_path": "game://materials/rock"}]}"#,
     )
     .unwrap();
     let layers = terrain.layers.iter();
@@ -24,7 +24,7 @@ fn terrain_layers_keep_their_order_and_need_a_material() {
             ("game://materials/rock", 2.0)
         ]
     );
-    assert!(read::<TerrainLayer>(r#"{"TileSizeM": 2.0}"#).is_err());
-    let flat = r#"{"MaterialAssetPath": "game://materials/grass", "TileSizeM": 0.0}"#;
+    assert!(read::<TerrainLayer>(r#"{"tile_size_m": 2.0}"#).is_err());
+    let flat = r#"{"material_asset_path": "game://materials/grass", "tile_size_m": 0.0}"#;
     assert!(read::<TerrainLayer>(flat).is_err());
 }

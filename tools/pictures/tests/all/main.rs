@@ -70,7 +70,7 @@ fn only_pictures_that_do_not_fit_are_renewed() {
 fn a_png_keeps_its_metadata_and_its_pixels() {
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("new/picture.png");
-    let metadata = json_object! { "Scene": "game://scenes/무대.scene.json" };
+    let metadata = json_object! { "scene": "game://scenes/무대.scene.json" };
     save_png(&file, &gray_but_for(3, 7), Some(&metadata)).unwrap();
     let text = read_png_metadata(&file).unwrap();
     assert_eq!(text, Some(metadata.to_canonical_text()));

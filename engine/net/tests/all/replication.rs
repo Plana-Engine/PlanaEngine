@@ -74,11 +74,11 @@ struct Score {
     wave: u32,
 }
 
-const CRATE: &str = r#"{"SchemaVersion": 5, "Entities": [
-    {"Uuid": "11111111-1111-4111-8111-111111111111", "Name": "Crate", "Components": {
-        "Transform": {}, "Life": {"Points": 50.0}, "Replicated": {}}},
-    {"Uuid": "22222222-2222-4222-8222-222222222222", "Name": "Lid", "Components": {
-        "Transform": {}, "ChildOf": {"Parent": "11111111-1111-4111-8111-111111111111"}, "Replicated": {}}}]}"#;
+const CRATE: &str = r#"{"schema_version": 5, "entities": [
+    {"uuid": "11111111-1111-4111-8111-111111111111", "name": "Crate", "components": {
+        "Transform": {}, "Life": {"points": 50.0}, "Replicated": {}}},
+    {"uuid": "22222222-2222-4222-8222-222222222222", "name": "Lid", "components": {
+        "Transform": {}, "ChildOf": {"parent": "11111111-1111-4111-8111-111111111111"}, "Replicated": {}}}]}"#;
 
 fn crate_path() -> PrefabPath {
     PrefabPath::from_text("game://prefabs/crate.prefab.json")

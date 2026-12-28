@@ -44,16 +44,16 @@ impl Stage {
             write(
                 "scenes/capture.scene.json",
                 &format!(
-                    r#"{{"SchemaVersion": 5, "SceneName": "capture", "Entities": [
-                        {{"Uuid": "{CAMERA}", "Name": "ShotCamera", "Components": {{
-                            "Transform": {{"Position": [0, 1.5, -4]}}, "Camera": {{"IsActive": true}},
-                            "Projection": {{"FovYDeg": 40}}}}}}]}}"#
+                    r#"{{"schema_version": 5, "scene_name": "capture", "entities": [
+                        {{"uuid": "{CAMERA}", "name": "ShotCamera", "components": {{
+                            "Transform": {{"position": [0, 1.5, -4]}}, "Camera": {{"is_active": true}},
+                            "Projection": {{"fov_y_deg": 40}}}}}}]}}"#
                 ),
             );
             write(
                 "sequences/held_shot.sequence.json",
-                r#"{"SchemaVersion": 1, "Tracks": [{"Name": "Shot", "Type": "Camera", "Keys": [
-                    {"TimeSec": 0, "Position": [0, 1.5, -4]}, {"TimeSec": 10, "Position": [0, 1.5, -4]}]}]}"#,
+                r#"{"schema_version": 1, "tracks": [{"name": "Shot", "type": "Camera", "keys": [
+                    {"time_sec": 0, "position": [0, 1.5, -4]}, {"time_sec": 10, "position": [0, 1.5, -4]}]}]}"#,
             );
             config.scene = Some(SCENE.to_owned());
         });
@@ -123,8 +123,8 @@ fn restoring_a_capture_puts_the_camera_the_tuning_and_the_scene_back() {
     const PATH: &str = "capture/moment.png";
     let mut stage = Stage::new();
     let render = |tone_mapper: &str, mode: &str| {
-        let patch = json_object! { "ToneMapper": tone_mapper, "VisualizationMode": mode };
-        json_object! { "Domain": "render", "Patch": patch }
+        let patch = json_object! { "tone_mapper": tone_mapper, "visualization_mode": mode };
+        json_object! { "domain": "render", "patch": patch }
     };
     let captured_place = WorldPosition::new(3.0, 2.0, 1.0);
     stage.place(stage.camera, captured_place);
@@ -132,52 +132,52 @@ fn restoring_a_capture_puts_the_camera_the_tuning_and_the_scene_back() {
     stage.frames(3);
 
     let metadata = stage.metadata();
-    assert_eq!(metadata["Scene"].as_str(), Some(SCENE));
-    assert_eq!(metadata.get("GameModule"), Some(&Json::Null));
-    assert_eq!(metadata["FixedTickHz"].as_u32(), Some(60));
+    assert_eq!(metadata["scene"].as_str(), Some(SCENE));
+    assert_eq!(metadata.get("game_module"), Some(&Json::Null));
+    assert_eq!(metadata["fixed_tick_hz"].as_u32(), Some(60));
     let ticks = stage.engine.commands.runtime().tick();
-    assert_eq!(metadata["SimTick"].as_u64(), Some(ticks));
-    let camera = &metadata["Camera"];
-    assert_eq!(camera["Uuid"].as_str(), Some(CAMERA));
-    assert_eq!(camera["Name"].as_str(), Some("ShotCamera"));
-    let components = &camera["Components"];
+    assert_eq!(metadata["sim_tick"].as_u64(), Some(ticks));
+    let camera = &metadata["camera"];
+    assert_eq!(camera["uuid"].as_str(), Some(CAMERA));
+    assert_eq!(camera["name"].as_str(), Some("ShotCamera"));
+    let components = &camera["components"];
     let names: Vec<_> = components.members().keys().collect();
     assert_eq!(names, ["Camera", "Projection", "Transform"]);
-    let drawn = &metadata["DrawnCamera"];
-    assert!((number(&drawn["FovYDeg"]) - 40.0).abs() < 1e-4);
-    assert_eq!(drawn["Position"], components["Transform"]["Position"]);
-    let tuning = &metadata["Tuning"];
-    assert!(tuning["spring_bone"].contains("ReferenceRateHz"));
+    let drawn = &metadata["drawn_camera"];
+    assert!((number(&drawn["fov_y_deg"]) - 40.0).abs() < 1e-4);
+    assert_eq!(drawn["position"], components["Transform"]["position"]);
+    let tuning = &metadata["tuning"];
+    assert!(tuning["spring_bone"].contains("reference_rate_hz"));
     stage.save(PATH, Some(&metadata));
 
-    let path = || json_object! { "Path": PATH };
+    let path = || json_object! { "path": PATH };
     let read = stage.call("capture_read", path());
     let as_written = Json::parse(metadata.to_canonical_text().as_bytes()).unwrap();
-    assert_eq!(read["Metadata"], as_written);
+    assert_eq!(read["metadata"], as_written);
 
     stage.place(stage.camera, WorldPosition::new(-9.0, 0.0, 9.0));
     stage.call("tuning_patch", render("Neutral", "Lit"));
     let restored = stage.call("capture_restore", path());
     for key in [
-        "SceneLoaded",
-        "CameraRestored",
-        "SameCommit",
-        "SameConfig",
-        "SameTickRate",
+        "scene_loaded",
+        "camera_restored",
+        "same_commit",
+        "same_config",
+        "same_tick_rate",
     ] {
         assert_eq!(restored[key].as_bool(), Some(true), "{key}");
     }
-    assert_eq!(restored["CameraUuid"].as_str(), Some(CAMERA));
-    assert!(restored["Warnings"].is_empty());
-    let look_at = &restored["DrawnView"]["LookAt"];
+    assert_eq!(restored["camera_uuid"].as_str(), Some(CAMERA));
+    assert!(restored["warnings"].is_empty());
+    let look_at = &restored["drawn_view"]["look_at"];
     assert_eq!(number(&look_at[0]), 3.0);
 
     stage.find_camera();
     assert_eq!(stage.camera_position(), captured_place);
     let now = stage.metadata();
-    let render_now = &now["Tuning"]["render"];
+    let render_now = &now["tuning"]["render"];
     assert_eq!(render_now, &tuning["render"]);
-    assert_eq!(render_now["ToneMapper"].as_str(), Some("Aces"));
+    assert_eq!(render_now["tone_mapper"].as_str(), Some("Aces"));
     let runtime = stage.engine.commands.runtime();
     assert!(runtime.scene_edits().is_empty());
 
@@ -201,25 +201,25 @@ fn restoring_seeks_the_sequences_and_tells_what_it_could_not_do() {
     stage.frames(2);
 
     let mut metadata = stage.metadata();
-    assert_eq!(metadata["Sequences"].elements().len(), 1);
-    metadata["Sequences"].push(json_object! { "Uuid": 5 });
+    assert_eq!(metadata["sequences"].elements().len(), 1);
+    metadata["sequences"].push(json_object! { "uuid": 5 });
     let unknown = "018f3a10-0000-4000-8000-0000000000ff";
-    metadata["Camera"].set("Uuid", unknown);
+    metadata["camera"].set("uuid", unknown);
     stage.save(PATH, Some(&metadata));
 
-    let params = || json_object! { "Path": PATH, "LoadScene": false };
+    let params = || json_object! { "path": PATH, "load_scene": false };
     let restored = stage.call("capture_restore", params());
-    assert_eq!(restored["SceneLoaded"].as_bool(), Some(false));
-    assert_eq!(restored["SequencesSeeked"].as_u32(), Some(1));
-    assert!(number(&restored["FramesStepped"]) >= 1.0);
-    assert_eq!(restored["CameraUuid"].as_str(), Some(CAMERA));
-    let warnings = restored["Warnings"].elements();
+    assert_eq!(restored["scene_loaded"].as_bool(), Some(false));
+    assert_eq!(restored["sequences_seeked"].as_u32(), Some(1));
+    assert!(number(&restored["frames_stepped"]) >= 1.0);
+    assert_eq!(restored["camera_uuid"].as_str(), Some(CAMERA));
+    let warnings = restored["warnings"].elements();
     assert_eq!(warnings.len(), 2, "{}", restored.to_compact_text());
     let world = &stage.engine.commands.runtime().world;
     let run = world.expect::<SequencePlayerRuntime>(sequence);
     assert!(run.started && !run.playing);
 
-    metadata.set("Version", CAPTURE_VERSION + 1);
+    metadata.set("version", CAPTURE_VERSION + 1);
     stage.save(PATH, Some(&metadata));
     let refused = stage.engine.call("capture_restore", params()).unwrap_err();
     assert!(refused.message.contains("not supported"), "{refused}");
@@ -253,9 +253,9 @@ fn a_recording_tells_any_of_its_moments_and_plays_again() {
     let files = stage.engine.commands.runtime().files();
     files.write(VIDEO, "\0\0\0\x0cftypisom").unwrap();
     let read = |stage: &mut Stage, at_sec: f64| {
-        let params = json_object! { "Path": VIDEO, "AtSec": at_sec };
+        let params = json_object! { "path": VIDEO, "at_sec": at_sec };
         let answer = stage.engine.call("capture_read", params)?;
-        plana_core::error::Result::Ok(answer["Metadata"].clone())
+        plana_core::error::Result::Ok(answer["metadata"].clone())
     };
     let error = read(&mut stage, 0.0).unwrap_err();
     assert!(error.message.contains("plana_capture"), "{error}");
@@ -264,36 +264,39 @@ fn a_recording_tells_any_of_its_moments_and_plays_again() {
     append_mp4_metadata(&file, &metadata).unwrap();
 
     let entity = |moment: &Json, name: &str| {
-        let mut entities = moment["Entities"].elements().iter();
-        let found = entities.find(|entity| entity["Name"].as_str() == Some(name));
-        found.map(|entity| number(&entity["Position"][1]))
+        let mut entities = moment["entities"].elements().iter();
+        let found = entities.find(|entity| entity["name"].as_str() == Some(name));
+        found.map(|entity| number(&entity["position"][1]))
     };
     let early = read(&mut stage, 0.11).unwrap();
-    assert_eq!(early["AtSec"].as_f64(), Some(0.1));
-    let transform = &early["Camera"]["Components"]["Transform"];
-    assert_eq!(number(&transform["Position"][0]), 2.0);
+    assert_eq!(early["at_sec"].as_f64(), Some(0.1));
+    let transform = &early["camera"]["components"]["Transform"];
+    assert_eq!(number(&transform["position"][0]), 2.0);
     assert_eq!(entity(&early, "Crate"), Some(0.0));
     let late = read(&mut stage, 99.0).unwrap();
     assert_eq!(entity(&late, "Crate"), Some(3.0));
     // Only what moves at some time is told.
     assert_eq!(entity(&late, "Rock"), None);
-    let recording = &late["Recording"];
-    assert_eq!(recording["Moments"].as_u32(), Some(6));
-    let moments = metadata["Recording"]["Moments"].elements();
-    let gone: Vec<_> = moments.iter().map(|m| m.contains("EntitiesGone")).collect();
+    let recording = &late["recording"];
+    assert_eq!(recording["moments"].as_u32(), Some(6));
+    let moments = metadata["recording"]["moments"].elements();
+    let gone: Vec<_> = moments
+        .iter()
+        .map(|m| m.contains("entities_gone"))
+        .collect();
     assert_eq!(gone, [false, false, false, true, false, false]);
-    assert!(number(&late["FrameMs"]) > 0.0);
-    let jumped = recording["Log"].elements().iter();
-    let mut jumped = jumped.filter(|line| line.str_or("Message", "") == "the crate jumped");
-    assert_eq!(jumped.next().unwrap()["AtSec"].as_f64(), Some(0.25));
+    assert!(number(&late["frame_ms"]) > 0.0);
+    let jumped = recording["log"].elements().iter();
+    let mut jumped = jumped.filter(|line| line.str_or("message", "") == "the crate jumped");
+    assert_eq!(jumped.next().unwrap()["at_sec"].as_f64(), Some(0.25));
 
-    let moment = json_object! { "Path": VIDEO, "AtSec": 0.2, "LoadScene": false };
+    let moment = json_object! { "path": VIDEO, "at_sec": 0.2, "load_scene": false };
     stage.call("capture_restore", moment);
     assert_eq!(stage.camera_position().x, 4.0);
 
-    let play = json_object! { "Path": VIDEO, "RunToEnd": true };
+    let play = json_object! { "path": VIDEO, "run_to_end": true };
     let played = stage.call("replay_play", play);
-    assert_eq!(played["TickCount"].as_u32(), Some(12));
-    let status = &played["Status"];
-    assert_eq!(status["Phase"].as_str(), Some("finished"));
+    assert_eq!(played["tick_count"].as_u32(), Some(12));
+    let status = &played["status"];
+    assert_eq!(status["phase"].as_str(), Some("finished"));
 }

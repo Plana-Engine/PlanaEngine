@@ -1,77 +1,77 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "piece_67",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "piece_67",
+  "entities": [
     {
-      "Name": "Piece67",
-      "Components": {
+      "name": "Piece67",
+      "components": {
         "Transform": {},
         "BreakAway": {
-          "DelaySec": 5.711,
-          "Dust": "game://prefabs/magic_showcase/piece_dust.prefab.json"
+          "delay_sec": 5.711,
+          "dust": "game://prefabs/magic_showcase/piece_dust.prefab.json"
         },
         "Collider": {
-          "Enabled": false,
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_piece_67",
-          "OverrideFriction": 0.75,
-          "OverrideRestitution": 0.08,
-          "Shape": "ConvexHull"
+          "enabled": false,
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_piece_67",
+          "override_friction": 0.75,
+          "override_restitution": 0.08,
+          "shape": "ConvexHull"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_piece_67"
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_piece_67"
         },
         "RigidBody": {
-          "Enabled": false,
-          "InitialAngularVelocityRadPerSec": [-1.7, 1.66, -5.52],
-          "InitialLinearVelocityMps": [3.44, 5.16, -8.51],
-          "MassKg": 10.1
+          "enabled": false,
+          "initial_angular_velocity_rad_per_sec": [-1.7, 1.66, -5.52],
+          "initial_linear_velocity_mps": [3.44, 5.16, -8.51],
+          "mass_kg": 10.1
         }
       }
     },
     {
-      "Name": "Glow_seams_67",
-      "Components": {
+      "name": "Glow_seams_67",
+      "components": {
         "ChildOf": {
-          "Parent": "Piece67"
+          "parent": "Piece67"
         },
         "Grow": {
-          "DelaySec": 5.565,
-          "GrowSec": 0.02,
-          "HoldSec": 0.19,
-          "Scale": [1, 1, 1],
-          "ShrinkSec": 0.04
+          "delay_sec": 5.565,
+          "grow_sec": 0.02,
+          "hold_sec": 0.19,
+          "scale": [1, 1, 1],
+          "shrink_sec": 0.04
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_seam_67"
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_seam_67"
         },
         "Transform": {
-          "Position": [0, 0, 0],
-          "Rotation": [0, 0, 0],
-          "Scale": [0.001, 0.001, 0.001]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [0.001, 0.001, 0.001]
         }
       }
     },
     {
-      "Name": "Glow_hot_67",
-      "Components": {
+      "name": "Glow_hot_67",
+      "components": {
         "ChildOf": {
-          "Parent": "Piece67"
+          "parent": "Piece67"
         },
         "Grow": {
-          "DelaySec": 5.707,
-          "GrowSec": 0.02,
-          "HoldSec": 0.2,
-          "Scale": [1, 1, 1],
-          "ShrinkSec": 0.5
+          "delay_sec": 5.707,
+          "grow_sec": 0.02,
+          "hold_sec": 0.2,
+          "scale": [1, 1, 1],
+          "shrink_sec": 0.5
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_hot_67"
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_hot_67"
         },
         "Transform": {
-          "Position": [0, 0, 0],
-          "Rotation": [0, 0, 0],
-          "Scale": [0.001, 0.001, 0.001]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [0.001, 0.001, 0.001]
         }
       }
     }

@@ -61,9 +61,9 @@ impl Play {
         self.point(Some(Vec2::new(x, y)), false).pointer
     }
     fn show_screen(&mut self, components: Json) {
-        let node = json_object! { "Name": "node", "Components": components };
+        let node = json_object! { "name": "node", "components": components };
         let screen = json_object! {
-            "SchemaVersion": 5, "Screen": "hud", "Entities": Json::from(vec![node]),
+            "schema_version": 5, "screen": "hud", "entities": Json::from(vec![node]),
         };
         let path = "game://ui/hud.ui.json";
         self.ui_mut().load_screen(path, &screen, None).unwrap();
@@ -131,14 +131,14 @@ fn there_is_no_pointer_outside_the_view_or_without_a_camera() {
 #[test]
 fn the_pointer_knows_that_it_is_over_the_ui_which_keeps_its_press() {
     let (mut play, _) = start();
-    let fire = json_object! { "Actions": json_object! {
+    let fire = json_object! { "actions": json_object! {
         "fire": Json::from(vec![Json::from("MouseLeft")]),
     } };
-    let contexts = json_object! { "Contexts": json_object! { "Default": fire } };
+    let contexts = json_object! { "contexts": json_object! { "Default": fire } };
     play.patch_tuning("input_bindings", &contexts).unwrap();
     play.show_screen(json_object! {
-        "Node": json_object! { "PositionType": "Absolute", "Width": "50%", "Height": "100%" },
-        "Button": json_object! { "Style": "button" },
+        "Node": json_object! { "position_type": "Absolute", "width": "50%", "height": "100%" },
+        "Button": json_object! { "style": "button" },
     });
     let mut click = |x| {
         let seen = play.point(Some(Vec2::new(x, 200.0)), true);
@@ -155,9 +155,9 @@ fn ui_at_a_place_in_the_world_sits_there_and_is_clicked() {
     let (mut play, _) = start();
     let place = vec![Json::from(105.0), Json::from(0.0), Json::from(-50.0)];
     play.show_screen(json_object! {
-        "Node": json_object! { "PositionType": "Absolute", "Width": "40px", "Height": "40px" },
-        "Button": json_object! { "Style": "button" },
-        "UiWorldAnchor": json_object! { "Position": Json::from(place) },
+        "Node": json_object! { "position_type": "Absolute", "width": "40px", "height": "40px" },
+        "Button": json_object! { "style": "button" },
+        "UiWorldAnchor": json_object! { "position": Json::from(place) },
     });
     let ui = play.ui().world();
     let node: &NodeRuntime = ui.expect(ui.find_by_name("node").unwrap());

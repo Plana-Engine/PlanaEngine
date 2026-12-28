@@ -27,19 +27,19 @@ const MENU: &str = "game://ui/menu.ui.json";
 const STYLES: &str = "engine://ui/default_styles.json";
 
 const MENU_FILE: &str = r#"{
-  "SchemaVersion": 5, "Screen": "menu", "InputMode": "menu", "CancelAction": "menu.resume",
-  "Entities": [
-    {"Name": "resume", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "100px"},
-      "Panel": {}, "Button": {"Style": "button"}, "UiAction": {"Name": "menu.resume"}}},
-    {"Name": "resume_label", "Components": {
-      "Node": {}, "Text": {"Key": "menu.resume"}, "ChildOf": {"Parent": "resume"}}},
-    {"Name": "quit", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "300px", "Width": "400px", "Height": "100px"},
-      "Panel": {}, "Button": {"Style": "button"}, "UiAction": {"Name": "menu.quit"}}},
-    {"Name": "locked", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "500px", "Width": "400px", "Height": "100px"},
-      "Panel": {}, "Button": {"Style": "button", "Disabled": true}, "UiAction": {"Name": "menu.quit"}}}
+  "schema_version": 5, "screen": "menu", "input_mode": "menu", "cancel_action": "menu.resume",
+  "entities": [
+    {"name": "resume", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
+      "Panel": {}, "Button": {"style": "button"}, "UiAction": {"name": "menu.resume"}}},
+    {"name": "resume_label", "components": {
+      "Node": {}, "Text": {"key": "menu.resume"}, "ChildOf": {"parent": "resume"}}},
+    {"name": "quit", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "100px"},
+      "Panel": {}, "Button": {"style": "button"}, "UiAction": {"name": "menu.quit"}}},
+    {"name": "locked", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "500px", "width": "400px", "height": "100px"},
+      "Panel": {}, "Button": {"style": "button", "disabled": true}, "UiAction": {"name": "menu.quit"}}}
   ]
 }"#;
 const ON_RESUME: Vec2 = Vec2::new(300.0, 150.0);
@@ -117,7 +117,7 @@ fn start(disk: &Disk, change: impl FnOnce(&mut RuntimeConfig)) -> Runtime {
 
 fn send_screen(engine: &mut Runtime, request: &str, path: &str) {
     engine
-        .send_recorded_request(request, &json_object! { "Path": path })
+        .send_recorded_request(request, &json_object! { "path": path })
         .unwrap();
     engine.step_frame().unwrap();
 }
@@ -166,14 +166,14 @@ fn a_menu_takes_the_input_and_the_game_hears_what_was_pressed() {
 fn a_press_that_the_ui_used_is_not_the_games_while_held_or_let_go_either() {
     let disk = Disk::with_menu();
     let over_the_game = MENU_FILE
-        .replace(r#""InputMode": "menu", "#, "")
-        .replace(r#""CancelAction": "menu.resume","#, "");
+        .replace(r#""input_mode": "menu", "#, "")
+        .replace(r#""cancel_action": "menu.resume","#, "");
     disk.write("game/ui/hud.ui.json", &over_the_game);
     let mut engine = start(&disk, |_| {});
-    let fire = json_object! { "Actions": json_object! {
+    let fire = json_object! { "actions": json_object! {
         "fire": Json::from(vec![Json::from("MouseLeft")]),
     } };
-    let contexts = json_object! { "Contexts": json_object! { "Default": fire } };
+    let contexts = json_object! { "contexts": json_object! { "Default": fire } };
     engine.patch_tuning("input_bindings", &contexts).unwrap();
     engine.load_ui_screen("game://ui/hud.ui.json").unwrap();
     engine.step_frame().unwrap();
@@ -236,7 +236,7 @@ fn a_replay_presses_the_recorded_buttons_and_starts_with_the_screens_open_then()
         }
     }
     let result = engine.inspect_replay();
-    assert_eq!(result["Result"]["Matches"].as_bool(), Some(true));
+    assert_eq!(result["result"]["matches"].as_bool(), Some(true));
     assert_eq!((log(&engine).quit, log(&engine).resumed), (1, 1));
     assert_eq!(engine.open_screens(), [""; 0]);
 }
@@ -245,9 +245,9 @@ fn a_replay_presses_the_recorded_buttons_and_starts_with_the_screens_open_then()
 fn a_rewind_shows_the_screens_of_that_time() {
     let mut play = Play::on(Disk::with_menu(), |_| {});
     play.walk(0, 150);
-    let menu = json_object! { "Path": MENU };
+    let menu = json_object! { "path": MENU };
     // The arena has no such actions, so its own screen.
-    let plain = r#"{"SchemaVersion": 5, "Screen": "menu", "Entities": [{"Name": "a", "Components": {"Node": {}}}]}"#;
+    let plain = r#"{"schema_version": 5, "screen": "menu", "entities": [{"name": "a", "components": {"Node": {}}}]}"#;
     play.files().write(MENU, plain).unwrap();
     play.send_recorded_request(OpenScreenRequest::NAME, &menu)
         .unwrap();
@@ -262,9 +262,9 @@ fn a_rewind_shows_the_screens_of_that_time() {
 #[test]
 fn a_changed_screen_is_shown_at_once_and_a_broken_change_is_not() {
     let screen = |style: &str| {
-        let panel = format!(r#""Node": {{}}, "Panel": {{"Style": "{style}"}}"#);
-        let title = format!(r#"{{"Name": "title", "Components": {{{panel}}}}}"#);
-        format!(r#"{{"SchemaVersion": 5, "Screen": "menu", "Entities": [{title}]}}"#)
+        let panel = format!(r#""Node": {{}}, "Panel": {{"style": "{style}"}}"#);
+        let title = format!(r#"{{"name": "title", "components": {{{panel}}}}}"#);
+        format!(r#"{{"schema_version": 5, "screen": "menu", "entities": [{title}]}}"#)
     };
     let disk = Disk::with_menu();
     disk.write("game/ui/menu.ui.json", screen("panel"));
@@ -297,15 +297,15 @@ fn changed_styles_and_texts_are_shown_at_once_and_broken_styles_are_not() {
     let palette = |color: &str, panels: &str| {
         let styles: Vec<_> = panels
             .split(' ')
-            .map(|panel| format!(r#""{panel}": {{"BackgroundColor": "it"}}"#))
+            .map(|panel| format!(r#""{panel}": {{"background_color": "it"}}"#))
             .collect();
         let styles = styles.join(", ");
-        format!(r#"{{"Palette": {{"it": [{color}, 1]}}, "PanelStyles": {{{styles}}}}}"#)
+        format!(r#"{{"palette": {{"it": [{color}, 1]}}, "panel_styles": {{{styles}}}}}"#)
     };
     disk.write("engine/ui/default_styles.json", palette("1, 1, 1", "a b"));
-    let screen = r#"{"SchemaVersion": 5, "Screen": "menu", "Entities": [
-        {"Name": "a", "Components": {"Node": {}, "Panel": {"Style": "a"}}},
-        {"Name": "b", "Components": {"Node": {}, "Panel": {"Style": "b"}}}]}"#;
+    let screen = r#"{"schema_version": 5, "screen": "menu", "entities": [
+        {"name": "a", "components": {"Node": {}, "Panel": {"style": "a"}}},
+        {"name": "b", "components": {"Node": {}, "Panel": {"style": "b"}}}]}"#;
     disk.write("game/ui/menu.ui.json", screen);
     disk.write("game/localization/ko.json", r#"{"play": "시작"}"#);
     let mut engine = start(&disk, |config| {
@@ -367,15 +367,15 @@ fn the_ui_starts_in_a_language_of_the_game_never_one_it_lacks() {
 #[test]
 fn keys_and_typing_edit_the_text_of_a_field_and_not_the_game() {
     let disk = Disk::with_menu();
-    let field = r#"{"SchemaVersion": 5, "Screen": "menu", "Entities": [
-        {"Name": "field", "Components": {
-          "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "100px",
-                   "OverflowX": "Scroll"},
-          "Panel": {}, "Button": {"Style": "text_input"}, "ScrollPosition": {},
-          "TextInput": {"Style": "text_input"}}},
-        {"Name": "value", "Components": {
-          "Node": {"FlexShrinkFactor": 0}, "Text": {"Key": "empty", "Style": "body"}, "TextLayout": {"LineBreak": "NoWrap"},
-          "ChildOf": {"Parent": "field"}}}]}"#;
+    let field = r#"{"schema_version": 5, "screen": "menu", "entities": [
+        {"name": "field", "components": {
+          "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px",
+                   "overflow_x": "Scroll"},
+          "Panel": {}, "Button": {"style": "text_input"}, "ScrollPosition": {},
+          "TextInput": {"style": "text_input"}}},
+        {"name": "value", "components": {
+          "Node": {"flex_shrink_factor": 0}, "Text": {"key": "empty", "style": "body"}, "TextLayout": {"line_break": "NoWrap"},
+          "ChildOf": {"parent": "field"}}}]}"#;
     disk.write("game/ui/menu.ui.json", field);
     let mut engine = start(&disk, |config| config.ui.screen = Some(MENU.to_owned()));
     engine.step_frame().unwrap();

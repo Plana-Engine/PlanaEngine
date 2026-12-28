@@ -12,7 +12,7 @@ and the rest); use it to look at and change the game, and capture a frame to che
 warnings and errors after a change. Each message starts with [Plana Editor] lines describing the current game, scene, \
 selection, simulation tick and speed, new log problems, and an undo the person did (the Undo button takes back your \
 last reply: its world edits and the files it changed). When the person says something just looked wrong, call \
-replay_save right away (the engine keeps the input since the scene started), then replay_play it with WatchLastSec \
+replay_save right away (the engine keeps the input since the scene started), then replay_play it with watch_last_sec \
 (e.g. 10) to see it again and inspect the paused end; replay_inspect tells whether it reproduced. Follow AGENTS.md. \
 Save the scene only when the person asks. Do not call engine_quit unless the person asks. Actions that need approval \
 show buttons to the person. This executable is running, so do not build it yourself (the link would fail): after \

@@ -1,28 +1,28 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "shot_feet",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "shot_feet",
+  "entities": [
     {
-      "Name": "ShotFeet",
-      "Components": {
+      "name": "ShotFeet",
+      "components": {
         "Exposure": {},
         "Transform": {},
         "Camera": {
-          "IsActive": false
+          "is_active": false
         },
         "PostProcess": {
-          "Ao.Enabled": true,
-          "Bloom.Enabled": true,
-          "Bloom.IntensityScale": 0.08,
-          "ColorGrading.Enabled": true,
-          "ColorGrading.HighlightTint": [1.04, 1.01, 0.96],
-          "ColorGrading.Saturation": 1.06,
-          "ColorGrading.ShadowTint": [0.95, 0.97, 1.06]
+          "ao.enabled": true,
+          "bloom.enabled": true,
+          "bloom.intensity_scale": 0.08,
+          "color_grading.enabled": true,
+          "color_grading.highlight_tint": [1.04, 1.01, 0.96],
+          "color_grading.saturation": 1.06,
+          "color_grading.shadow_tint": [0.95, 0.97, 1.06]
         },
         "Projection": {
-          "FarPlaneM": 300.0,
-          "FovYDeg": 36.0,
-          "NearPlaneM": 0.05
+          "far_plane_m": 300.0,
+          "fov_y_deg": 36.0,
+          "near_plane_m": 0.05
         }
       }
     }

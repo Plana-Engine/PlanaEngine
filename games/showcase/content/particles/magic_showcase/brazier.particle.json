@@ -1,51 +1,51 @@
 {
-  "SchemaVersion": 1,
-  "Emitters": [
+  "schema_version": 1,
+  "emitters": [
     {
-      "Name": "flame",
-      "MaxParticles": 12,
-      "Init": [
+      "name": "flame",
+      "max_particles": 12,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [1.3, 1.9]
+          "type": "Lifetime",
+          "sec": {
+            "random": [1.3, 1.9]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.16
+          "type": "SpawnSphere",
+          "radius_m": 0.16
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.75, 1.1]
+          "type": "Size",
+          "m": {
+            "random": [0.75, 1.1]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 150,
-        "SortPriority": 0,
-        "Texture": "game://particles/textures/magic_showcase/brazier_8x8.png",
-        "Flipbook": {
-          "Columns": 8,
-          "FramesPerSec": 17,
-          "RandomStartFrame": true,
-          "Rows": 8
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 150,
+        "sort_priority": 0,
+        "texture": "game://particles/textures/magic_showcase/brazier_8x8.png",
+        "flipbook": {
+          "columns": 8,
+          "frames_per_sec": 17,
+          "random_start_frame": true,
+          "rows": 8
         },
-        "Standing": {
-          "HeightRatio": 2.1
+        "standing": {
+          "height_ratio": 2.1
         }
       },
-      "Spawn": {
-        "RatePerSec": 4.5
+      "spawn": {
+        "rate_per_sec": 4.5
       },
-      "Update": [
+      "update": [
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [1, 0.8, 0.6, 0]
@@ -68,57 +68,57 @@
       ]
     },
     {
-      "Name": "sparks",
-      "MaxParticles": 40,
-      "Init": [
+      "name": "sparks",
+      "max_particles": 40,
+      "init": [
         {
-          "Type": "Lifetime",
-          "Sec": {
-            "Random": [0.8, 1.8]
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.8, 1.8]
           }
         },
         {
-          "Type": "SpawnSphere",
-          "RadiusM": 0.2
+          "type": "SpawnSphere",
+          "radius_m": 0.2
         },
         {
-          "Type": "ConeVelocity",
-          "HalfAngleDeg": 20,
-          "SpeedMps": {
-            "Random": [0.8, 2.2]
+          "type": "ConeVelocity",
+          "half_angle_deg": 20,
+          "speed_mps": {
+            "random": [0.8, 2.2]
           }
         },
         {
-          "Type": "Size",
-          "M": {
-            "Random": [0.008, 0.016]
+          "type": "Size",
+          "m": {
+            "random": [0.008, 0.016]
           }
         }
       ],
-      "Render": {
-        "Type": "Sprite",
-        "BlendMode": "Additive",
-        "EmissiveNits": 300,
-        "SortPriority": 0,
-        "VelocityStretchSec": 0.03
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 300,
+        "sort_priority": 0,
+        "velocity_stretch_sec": 0.03
       },
-      "Spawn": {
-        "RatePerSec": 14
+      "spawn": {
+        "rate_per_sec": 14
       },
-      "Update": [
+      "update": [
         {
-          "Type": "Drag",
-          "PerSec": 0.6
+          "type": "Drag",
+          "per_sec": 0.6
         },
         {
-          "Type": "Turbulence",
-          "ScaleM": 0.5,
-          "StrengthMps2": 3
+          "type": "Turbulence",
+          "scale_m": 0.5,
+          "strength_mps2": 3
         },
         {
-          "Type": "ColorOverLife",
-          "Color": {
-            "Gradient": [
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
               [
                 0,
                 [1, 0.62, 0.25, 1]

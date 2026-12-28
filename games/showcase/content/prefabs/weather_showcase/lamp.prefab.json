@@ -1,59 +1,59 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "lamp",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "lamp",
+  "entities": [
     {
-      "Name": "Lamp",
-      "Components": {
+      "name": "Lamp",
+      "components": {
         "Transform": {}
       }
     },
     {
-      "Name": "Post",
-      "Components": {
+      "name": "Post",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Lamp"
+          "parent": "Lamp"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/weather_showcase/street_lamp/street_lamp.glb"
+          "mesh_asset_path": "game://models/weather_showcase/street_lamp/street_lamp.glb"
         }
       }
     },
     {
-      "Name": "Glow",
-      "Components": {
+      "name": "Glow",
+      "components": {
         "ChildOf": {
-          "Parent": "Lamp"
+          "parent": "Lamp"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/lamp_glow.material.json"
+          "material_asset_path": "game://materials/material_showcase/lamp_glow.material.json"
         },
         "Mesh": {
-          "CastShadows": false,
-          "MeshAssetPath": "engine://primitives/sphere"
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/sphere"
         },
         "Transform": {
-          "Position": [0, 3.275, 0],
-          "Scale": [0.06, 0.075, 0.06]
+          "position": [0, 3.275, 0],
+          "scale": [0.06, 0.075, 0.06]
         }
       }
     },
     {
-      "Name": "Light",
-      "Components": {
+      "name": "Light",
+      "components": {
         "ChildOf": {
-          "Parent": "Lamp"
+          "parent": "Lamp"
         },
         "PointLight": {
-          "CastShadows": true,
-          "Color": [1.0, 0.74, 0.44],
-          "IntensityLm": 60000.0,
-          "RangeM": 12.0
+          "cast_shadows": true,
+          "color": [1.0, 0.74, 0.44],
+          "intensity_lm": 60000.0,
+          "range_m": 12.0
         },
         "Transform": {
-          "Position": [0, 3.1, 0]
+          "position": [0, 3.1, 0]
         }
       }
     }

@@ -8,18 +8,18 @@ use plana_world::world::World;
 
 use crate::support::{TestUi, assert_near, frame};
 
-const COLUMN: &str = r#"{"Node": {"Width": "100%", "Height": "100%", "FlexDirection": "Column"}}"#;
-const BOX: &str = r#"{"Node": {"Height": "100px"}}"#;
+const COLUMN: &str = r#"{"Node": {"width": "100%", "height": "100%", "flex_direction": "Column"}}"#;
+const BOX: &str = r#"{"Node": {"height": "100px"}}"#;
 
 #[test]
 fn a_padded_column_gives_a_growing_child_what_a_fixed_one_leaves() {
     let mut test = TestUi::new();
     let root = test.spawn(
-        r#"{"Node": {"Width": "100%", "Height": "100%", "FlexDirection": "Column", "Padding.Left": "10px",
-            "Padding.Right": "10px", "Padding.Top": "10px", "Padding.Bottom": "10px"}}"#,
+        r#"{"Node": {"width": "100%", "height": "100%", "flex_direction": "Column", "padding.left": "10px",
+            "padding.right": "10px", "padding.top": "10px", "padding.bottom": "10px"}}"#,
     );
-    let top = test.spawn_in(root, r#"{"Node": {"Height": "200px"}}"#);
-    let rest = test.spawn_in(root, r#"{"Node": {"FlexGrowFactor": 1}}"#);
+    let top = test.spawn_in(root, r#"{"Node": {"height": "200px"}}"#);
+    let rest = test.spawn_in(root, r#"{"Node": {"flex_grow_factor": 1}}"#);
     test.update();
     assert_eq!(test.area(root), [0.0, 0.0, 1920.0, 1080.0]);
     assert_eq!(test.area(top), [10.0, 10.0, 1900.0, 200.0]);
@@ -34,12 +34,12 @@ fn a_padded_column_gives_a_growing_child_what_a_fixed_one_leaves() {
 #[test]
 fn a_row_takes_percentages_gaps_and_an_absolute_child() {
     let mut test = TestUi::new();
-    let root = test.spawn(r#"{"Node": {"Width": "100%", "Height": "100%", "ColumnGap": "20px"}}"#);
-    let left = test.spawn_in(root, r#"{"Node": {"Width": "25%"}}"#);
-    let right = test.spawn_in(root, r#"{"Node": {"FlexGrowFactor": 1}}"#);
+    let root = test.spawn(r#"{"Node": {"width": "100%", "height": "100%", "column_gap": "20px"}}"#);
+    let left = test.spawn_in(root, r#"{"Node": {"width": "25%"}}"#);
+    let right = test.spawn_in(root, r#"{"Node": {"flex_grow_factor": 1}}"#);
     let floating = test.spawn_in(
         right,
-        r#"{"Node": {"PositionType": "Absolute", "Left": "100px", "Top": "50px", "Width": "10px", "Height": "10px"}}"#,
+        r#"{"Node": {"position_type": "Absolute", "left": "100px", "top": "50px", "width": "10px", "height": "10px"}}"#,
     );
     test.update();
     assert_eq!(test.area(left), [0.0, 0.0, 480.0, 1080.0]);
@@ -51,7 +51,7 @@ fn a_row_takes_percentages_gaps_and_an_absolute_child() {
 fn a_box_around_the_corner_of_the_display_keeps_its_size() {
     let mut test = TestUi::new();
     let sign = test.spawn(
-        r#"{"Node": {"PositionType": "Absolute", "Left": "-18.5px", "Top": "0px", "Width": "37px", "Height": "9px"}}"#,
+        r#"{"Node": {"position_type": "Absolute", "left": "-18.5px", "top": "0px", "width": "37px", "height": "9px"}}"#,
     );
     test.update();
     assert_eq!(test.area(sign), [-18.0, 0.0, 37.0, 9.0]);
@@ -60,7 +60,7 @@ fn a_box_around_the_corner_of_the_display_keeps_its_size() {
 #[test]
 fn the_reference_resolution_fits_into_any_display_and_the_user_scales_it_further() {
     let mut test = TestUi::new();
-    let square = test.spawn(r#"{"Node": {"Width": "100px", "Height": "100px"}}"#);
+    let square = test.spawn(r#"{"Node": {"width": "100px", "height": "100px"}}"#);
     for (width, height, factor) in [
         (1920, 1080, 1.0),
         (2560, 1080, 1.0),
@@ -99,20 +99,20 @@ fn roots_sit_inside_the_safe_area() {
 #[test]
 fn shown_nodes_with_a_color_are_drawn_in_the_order_of_their_z_index() {
     let mut test = TestUi::with_styles(
-        r#"{"Palette": {"red": [1, 0, 0, 1], "blue": [0, 0, 1, 1], "green": [0, 1, 0, 0.5]},
-            "PanelStyles": {"red_blue": {"BackgroundColor": "red", "BorderColor": "blue"},
-                            "green": {"BackgroundColor": "green"}}}"#,
+        r#"{"palette": {"red": [1, 0, 0, 1], "blue": [0, 0, 1, 1], "green": [0, 1, 0, 0.5]},
+            "panel_styles": {"red_blue": {"background_color": "red", "border_color": "blue"},
+                            "green": {"background_color": "green"}}}"#,
     );
     let root = test.spawn(COLUMN);
     let node =
-        r#""Node": {"Height": "100px", "BorderPixels": 4, "BorderRadiusPixels": [8, 8, 8, 8]}"#;
+        r#""Node": {"height": "100px", "border_pixels": 4, "border_radius_pixels": [8, 8, 8, 8]}"#;
     let upper = test.spawn_in(
         root,
-        &format!(r#"{{{node}, "Panel": {{"Style": "red_blue"}}, "ZIndex": {{"Value": 1}}}}"#),
+        &format!(r#"{{{node}, "Panel": {{"style": "red_blue"}}, "ZIndex": {{"value": 1}}}}"#),
     );
     let lower = test.spawn_in(
         root,
-        &format!(r#"{{{node}, "Panel": {{"Style": "green"}}}}"#),
+        &format!(r#"{{{node}, "Panel": {{"style": "green"}}}}"#),
     );
     test.update();
     assert_eq!(test.commands().len(), 2);
@@ -128,13 +128,13 @@ fn shown_nodes_with_a_color_are_drawn_in_the_order_of_their_z_index() {
     let order = [root, lower, upper].map(|node| test.placed(node).stack_index);
     assert_eq!(order, [0, 1, 2]);
 
-    test.set(upper, r#"{"Visibility": {"Value": "Hidden"}}"#);
+    test.set(upper, r#"{"Visibility": {"value": "Hidden"}}"#);
     test.update();
     assert_eq!(test.commands().len(), 1);
     assert!(!test.placed(upper).shown);
     assert_eq!(test.placed(lower).position_pixels.y, 100.0);
 
-    test.set(upper, r#"{"Node": {"Display": "None"}}"#);
+    test.set(upper, r#"{"Node": {"display": "None"}}"#);
     test.update();
     assert_eq!(test.placed(lower).position_pixels.y, 0.0);
 }
@@ -142,24 +142,24 @@ fn shown_nodes_with_a_color_are_drawn_in_the_order_of_their_z_index() {
 #[test]
 fn a_visible_child_of_a_hidden_parent_is_drawn_but_not_one_of_an_undisplayed_parent() {
     let mut test = TestUi::with_styles(
-        r#"{"Palette": {"white": [1, 1, 1, 1]}, "PanelStyles": {"white": {"BackgroundColor": "white"}}}"#,
+        r#"{"palette": {"white": [1, 1, 1, 1]}, "panel_styles": {"white": {"background_color": "white"}}}"#,
     );
     let root = test.spawn(COLUMN);
     let parent = test.spawn_in(
         root,
-        r#"{"Node": {"Height": "50px"}, "Visibility": {"Value": "Hidden"}}"#,
+        r#"{"Node": {"height": "50px"}, "Visibility": {"value": "Hidden"}}"#,
     );
-    let white = r#"{"Node": {"Height": "50px"}, "Panel": {"Style": "white"}}"#;
+    let white = r#"{"Node": {"height": "50px"}, "Panel": {"style": "white"}}"#;
     let inherits = test.spawn_in(parent, white);
     let shows = test.spawn_in(parent, white);
-    test.set(shows, r#"{"Visibility": {"Value": "Visible"}}"#);
+    test.set(shows, r#"{"Visibility": {"value": "Visible"}}"#);
     test.update();
     assert!(!test.placed(parent).shown);
     assert!(!test.placed(inherits).shown);
     assert!(test.placed(shows).shown);
     assert_eq!(test.commands().len(), 1);
 
-    test.set(parent, r#"{"Node": {"Display": "None"}}"#);
+    test.set(parent, r#"{"Node": {"display": "None"}}"#);
     test.update();
     assert!(!test.placed(shows).shown);
     assert_eq!(test.commands(), []);
@@ -171,11 +171,11 @@ fn the_draw_order_of_siblings_follows_z_index_edits_and_never_changes_the_layout
     let root = test.spawn(COLUMN);
     let first = test.spawn_in(root, BOX);
     let second = test.spawn_in(root, BOX);
-    test.set(first, r#"{"ZIndex": {"Value": 1}}"#);
+    test.set(first, r#"{"ZIndex": {"value": 1}}"#);
     test.update();
     assert!(test.placed(first).stack_index > test.placed(second).stack_index);
 
-    test.set(first, r#"{"ZIndex": {"Value": 0}}"#);
+    test.set(first, r#"{"ZIndex": {"value": 0}}"#);
     test.update();
     assert!(test.placed(first).stack_index < test.placed(second).stack_index);
     assert_eq!(test.placed(first).position_pixels.y, 0.0);
@@ -184,7 +184,7 @@ fn the_draw_order_of_siblings_follows_z_index_edits_and_never_changes_the_layout
 
 #[test]
 fn a_node_that_hides_or_loses_its_only_child_forgets_an_absolute_one() {
-    const FLOATING: &str = r#"{"Node": {"PositionType": "Absolute", "Width": "10px"}}"#;
+    const FLOATING: &str = r#"{"Node": {"position_type": "Absolute", "width": "10px"}}"#;
     let mut test = TestUi::new();
     let root = test.spawn(COLUMN);
     for hides in [false, true] {
@@ -193,7 +193,7 @@ fn a_node_that_hides_or_loses_its_only_child_forgets_an_absolute_one() {
         test.update();
         assert_eq!(test.area(floating)[2], 10.0);
         if hides {
-            test.set(holder, r#"{"Node": {"Display": "None"}}"#);
+            test.set(holder, r#"{"Node": {"display": "None"}}"#);
             test.update();
         }
         test.world().despawn(floating);
@@ -210,17 +210,17 @@ fn layout_follows_despawns_and_new_parents() {
     let second = test.spawn_in(root, BOX);
     let panel = test.spawn_in(
         root,
-        r#"{"Node": {"PositionType": "Absolute", "Left": "500px", "Top": "500px", "Width": "300px",
-            "Height": "100px", "FlexDirection": "Column"}}"#,
+        r#"{"Node": {"position_type": "Absolute", "left": "500px", "top": "500px", "width": "300px",
+            "height": "100px", "flex_direction": "Column"}}"#,
     );
     test.update();
     assert_eq!(test.placed(second).position_pixels.y, 100.0);
-    assert_eq!(test.ui.inspect()["LayoutNodes"].as_u64(), Some(4));
+    assert_eq!(test.ui.inspect()["layout_nodes"].as_u64(), Some(4));
 
     test.world().despawn(first);
     test.update();
     assert_eq!(test.placed(second).position_pixels.y, 0.0);
-    assert_eq!(test.ui.inspect()["LayoutNodes"].as_u64(), Some(3));
+    assert_eq!(test.ui.inspect()["layout_nodes"].as_u64(), Some(3));
 
     test.move_into(second, panel);
     test.update();
@@ -232,7 +232,7 @@ fn layout_follows_despawns_and_new_parents() {
 
     test.world().despawn(root);
     test.update();
-    assert_eq!(test.ui.inspect()["LayoutNodes"].as_u64(), Some(1));
+    assert_eq!(test.ui.inspect()["layout_nodes"].as_u64(), Some(1));
 }
 
 #[test]
@@ -242,15 +242,15 @@ fn a_page_that_is_not_displayed_can_lose_what_stood_absolutely_in_it() {
     let page = test.spawn_in(root, BOX);
     let badge = test.spawn_in(
         page,
-        r#"{"Node": {"PositionType": "Absolute", "Width": "10px", "Height": "10px"}}"#,
+        r#"{"Node": {"position_type": "Absolute", "width": "10px", "height": "10px"}}"#,
     );
     test.update();
-    test.set(page, r#"{"Node": {"Display": "None"}}"#);
+    test.set(page, r#"{"Node": {"display": "None"}}"#);
     test.update();
     assert_eq!(test.area(badge)[2..], [0.0, 0.0]);
     test.world().despawn(badge);
     test.update();
-    test.set(page, r#"{"Node": {"Display": "Flex"}}"#);
+    test.set(page, r#"{"Node": {"display": "Flex"}}"#);
     test.update();
     assert_eq!(test.area(page), [0.0, 0.0, 1920.0, 100.0]);
 }
@@ -273,7 +273,7 @@ fn worlds_share_nothing() {
     assert!(game.pool_by_name("Node").is_none());
 
     let mut other = TestUi::new();
-    let square = r#"{"Node": {"Width": "100px", "Height": "100px"}}"#;
+    let square = r#"{"Node": {"width": "100px", "height": "100px"}}"#;
     let mine = test.spawn(square);
     let theirs = other.spawn(square);
     test.update();
@@ -291,9 +291,9 @@ fn the_clock_advances_every_frame_and_inspect_reports_the_ui() {
     assert_eq!(time.frame, 2);
     assert!((time.elapsed_sec - 2.0 / 60.0).abs() < 1e-9);
     let report = test.ui.inspect();
-    assert_eq!(report["Frame"].as_u64(), Some(2));
-    assert_eq!(report["ScaleFactor"].as_f64(), Some(1.0));
-    assert!(report["Systems"].is_object());
+    assert_eq!(report["frame"].as_u64(), Some(2));
+    assert_eq!(report["scale_factor"].as_f64(), Some(1.0));
+    assert!(report["systems"].is_object());
 }
 
 #[test]

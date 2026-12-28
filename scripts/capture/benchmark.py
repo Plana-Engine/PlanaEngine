@@ -68,43 +68,43 @@ def colonnade():
     """A camera, a sun and 16 x 16 pillars of the PBR test kit."""
     entities = [
         {
-            "Name": "BenchCamera",
-            "Components": {
-                "Camera": {"IsActive": True},
-                "Projection": {"FovYDeg": 60.0, "NearPlaneM": 0.1, "FarPlaneM": 1000.0},
-                "Exposure": {"Ev100": 14.5},
-                "Transform": {"Position": [0.0, 7.5, -22.0], "Rotation": [-22.5, 180.0, 0.0]},
+            "name": "BenchCamera",
+            "components": {
+                "Camera": {"is_active": True},
+                "Projection": {"fov_y_deg": 60.0, "near_plane_m": 0.1, "far_plane_m": 1000.0},
+                "Exposure": {"ev100": 14.5},
+                "Transform": {"position": [0.0, 7.5, -22.0], "rotation": [-22.5, 180.0, 0.0]},
             },
         },
         {
-            "Name": "BenchSunAndSky",
-            "Components": {
-                "Transform": {"Rotation": [-51.4618, -123.1785, 0.0]},
+            "name": "BenchSunAndSky",
+            "components": {
+                "Transform": {"rotation": [-51.4618, -123.1785, 0.0]},
                 "DirectionalLight": {
-                    "Color": [1.0, 0.96, 0.89],
-                    "IlluminanceLux": 100000.0,
-                    "ShadowCascadeCount": 4,
-                    "ShadowMaxDistanceM": 85.0,
-                    "ShadowNormalBiasM": 0.025,
+                    "color": [1.0, 0.96, 0.89],
+                    "illuminance_lux": 100000.0,
+                    "shadow_cascade_count": 4,
+                    "shadow_max_distance_m": 85.0,
+                    "shadow_normal_bias_m": 0.025,
                 },
                 "Environment": {
-                    "SkyZenithColor": [0.09, 0.26, 0.68],
-                    "SkyHorizonColor": [0.58, 0.75, 0.95],
-                    "GroundColor": [0.15, 0.14, 0.13],
-                    "SkyLuminanceNits": 27800.0,
+                    "sky_zenith_color": [0.09, 0.26, 0.68],
+                    "sky_horizon_color": [0.58, 0.75, 0.95],
+                    "ground_color": [0.15, 0.14, 0.13],
+                    "sky_luminance_nits": 27800.0,
                 },
             },
         },
         {
-            "Name": "BenchFloor",
-            "Components": {
-                "Mesh": {"MeshAssetPath": "engine://primitives/plane"},
+            "name": "BenchFloor",
+            "components": {
+                "Mesh": {"mesh_asset_path": "engine://primitives/plane"},
                 "MaterialOverride": {
-                    "MaterialAssetPath": "engine://materials/checker",
-                    "TintColor": [0.82, 0.84, 0.86, 1.0],
-                    "UvScale": [24.0, 24.0],
+                    "material_asset_path": "engine://materials/checker",
+                    "tint_color": [0.82, 0.84, 0.86, 1.0],
+                    "uv_scale": [24.0, 24.0],
                 },
-                "Transform": {"Scale": [80.0, 1.0, 80.0]},
+                "Transform": {"scale": [80.0, 1.0, 80.0]},
             },
         },
     ]
@@ -113,19 +113,19 @@ def colonnade():
             place = [(column - 7.5) * 2.8, 0.0, (row - 7.5) * 2.8]
             entities.append(
                 {
-                    "Name": f"Pillar_{column}_{row}",
-                    "Components": {
-                        "Mesh": {"MeshAssetPath": "engine://models/pbr_test_kit/pbr_test_kit.gltf"},
-                        "Transform": {"Position": place},
+                    "name": f"Pillar_{column}_{row}",
+                    "components": {
+                        "Mesh": {"mesh_asset_path": "engine://models/pbr_test_kit/pbr_test_kit.gltf"},
+                        "Transform": {"position": place},
                     },
                 }
             )
-    return {"SchemaVersion": 5, "SceneName": "benchmark_colonnade", "Entities": entities}
+    return {"schema_version": 5, "scene_name": "benchmark_colonnade", "entities": entities}
 
 
 def drawn_frames(count):
     """A longer step draws only its last frames."""
-    return [("sim_step", {"Frames": 1})] * count
+    return [("sim_step", {"frames": 1})] * count
 
 
 def scene_benchmark(scene, frames, least_instances):
@@ -150,8 +150,8 @@ def benchmarks_of(name, frames):
         game, _, scene = name.partition("/")
         measurement = Measurement(name, drawn_frames(WARMUP_FRAMES), drawn_frames(frames), 1)
         return [Benchmark(["--game", game, "--scene", f"game://scenes/{scene}.scene.json"], [measurement])]
-    playtest = ("playtest_run", {"Path": "game://playtests/escape.playtest.json"})
-    checkpoint = ("world_send_request", {"Type": "LoadGameRequest", "Fields": {"Slot": "checkpoint"}})
+    playtest = ("playtest_run", {"path": "game://playtests/escape.playtest.json"})
+    checkpoint = ("world_send_request", {"type": "LoadGameRequest", "fields": {"slot": "checkpoint"}})
     measurements = [
         Measurement("showcase: escape playtest", drawn_frames(WARMUP_FRAMES), [playtest], 1),
         Measurement("showcase: escape checkpoint", [checkpoint, *drawn_frames(WARMUP_FRAMES)], drawn_frames(frames), 1),
@@ -177,8 +177,8 @@ def requests_of(benchmark):
     calls = []
     for measurement in benchmark.measurements:
         calls += [*measurement.setup, ("perf_reset", {}), ("perf_inspect", {})]
-        calls += [*measurement.commands, ("perf_inspect", {}), ("engine_state", {"Part": "render"})]
-    calls.append(("engine_state", {"Part": "rhi"}))
+        calls += [*measurement.commands, ("perf_inspect", {}), ("engine_state", {"part": "render"})]
+    calls.append(("engine_state", {"part": "rhi"}))
     return [
         {"jsonrpc": "2.0", "id": number, "method": method, "params": params}
         for number, (method, params) in enumerate(calls)
@@ -223,20 +223,20 @@ def run(plana, benchmark, size, folder, checkout=REPO_ROOT):
 def judge(result, least_fps, most_gpu_ms):
     """(a line of numbers, what is wrong with them)"""
     measurement, before, _, after, drawn = result
-    before_times, after_times = before["FrameWallTimeMs"], after["FrameWallTimeMs"]
-    frames = after_times["TimedFrames"] - before_times["TimedFrames"]
-    frame_ms = (after_times["TotalMs"] - before_times["TotalMs"]) / max(frames, 1)
+    before_times, after_times = before["frame_wall_time_ms"], after["frame_wall_time_ms"]
+    frames = after_times["timed_frames"] - before_times["timed_frames"]
+    frame_ms = (after_times["total_ms"] - before_times["total_ms"]) / max(frames, 1)
     fps = 1000.0 / max(frame_ms, 1e-3)
-    gpu_ms = after["Gpu"].get("FrameTimeMs")
+    gpu_ms = after["gpu"].get("frame_time_ms")
     gpu = "no GPU time" if gpu_ms is None else f"GPU {gpu_ms:.2f} ms"
     line = (
         f"{measurement.name}: {frames} frames, {frame_ms:.2f} ms ({fps:.0f} FPS), "
-        f"p99 {after_times['RecentP99Ms']:.2f} ms, {gpu}, tick {after['Ticks']['AvgTickMs']:.2f} ms, "
-        f"{drawn['Instances']} instances"
+        f"p99 {after_times['recent_p99_ms']:.2f} ms, {gpu}, tick {after['ticks']['avg_tick_ms']:.2f} ms, "
+        f"{drawn['instances']} instances"
     )
     problems = []
-    if drawn["Instances"] < measurement.least_instances:
-        problems.append(f"it drew {drawn['Instances']} instances, not the {measurement.least_instances} it is about")
+    if drawn["instances"] < measurement.least_instances:
+        problems.append(f"it drew {drawn['instances']} instances, not the {measurement.least_instances} it is about")
     if fps < least_fps:
         problems.append(f"{fps:.1f} FPS is below {least_fps:g}")
     if most_gpu_ms > 0 and gpu_ms is None:
@@ -248,30 +248,30 @@ def judge(result, least_fps, most_gpu_ms):
 
 def summarize(result):
     """{group: {name: number}} of one round."""
-    after, memory = result.after, result.after["Memory"]
-    samples = [answer["Gpu"] for answer in [*result.answers, after] if (answer.get("Gpu") or {}).get("Passes")]
-    names = {drawn["Name"] for sample in samples for drawn in sample["Passes"]}
+    after, memory = result.after, result.after["memory"]
+    samples = [answer["gpu"] for answer in [*result.answers, after] if (answer.get("gpu") or {}).get("passes")]
+    names = {drawn["name"] for sample in samples for drawn in sample["passes"]}
     passes = {name: [] for name in sorted(names)}
     for sample in samples:
-        times = {drawn["Name"]: drawn["DurationMs"] for drawn in sample["Passes"]}
+        times = {drawn["name"]: drawn["duration_ms"] for drawn in sample["passes"]}
         for name, found in passes.items():
             found.append(times.get(name, 0.0))
     numbers = {
-        "frame p50, ms": after["FrameWallTimeMs"]["RecentP50Ms"],
-        "frame p95, ms": after["FrameWallTimeMs"]["RecentP95Ms"],
-        "tick, ms": after["Ticks"]["AvgTickMs"],
-        "GPU, ms": statistics.median(sample["FrameTimeMs"] for sample in samples) if samples else None,
-        "process memory, MB": memory.get("ProcessMb"),
-        "GPU memory, MB": memory.get("GpuUsedMb"),
-        "GPU memory reserved, MB": memory.get("GpuReservedMb"),
+        "frame p50, ms": after["frame_wall_time_ms"]["recent_p50_ms"],
+        "frame p95, ms": after["frame_wall_time_ms"]["recent_p95_ms"],
+        "tick, ms": after["ticks"]["avg_tick_ms"],
+        "GPU, ms": statistics.median(sample["frame_time_ms"] for sample in samples) if samples else None,
+        "process memory, MB": memory.get("process_mb"),
+        "GPU memory, MB": memory.get("gpu_used_mb"),
+        "GPU memory reserved, MB": memory.get("gpu_reserved_mb"),
         # Less drawn is not faster.
-        "instances": result.drawn["Instances"],
-        "triangles": result.drawn["Triangles"],
+        "instances": result.drawn["instances"],
+        "triangles": result.drawn["triangles"],
     }
     return {
         "numbers": {name: number for name, number in numbers.items() if number is not None},
         "passes": {name: statistics.median(times) for name, times in passes.items()},
-        "memory": {part["Name"]: part["Mb"] for part in memory.get("GpuParts", [])},
+        "memory": {part["name"]: part["mb"] for part in memory.get("gpu_parts", [])},
     }
 
 
@@ -331,7 +331,7 @@ def compare(sides, benchmark, size, folder):
             own = benchmark._replace(arguments=[*benchmark.arguments, *saves])
             answers = run(program, own, size, folder, checkout)
             rounds[side].append([summarize(result) for result in results_of(benchmark, answers)])
-    print(f"drawn with {answers[-1]['Name']}")
+    print(f"drawn with {answers[-1]['name']}")
     for place, measurement in enumerate(benchmark.measurements):
         before, after = ([entry[place] for entry in of_side] for of_side in rounds)
         title = f"{measurement.name}, median of {ROUNDS} rounds (least to most)"

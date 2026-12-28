@@ -128,10 +128,10 @@ impl AgentServer {
     }
     pub fn inspect(&self) -> Json {
         json_object! {
-            "BoundPort": self.port,
-            "TotalConnectionsAccepted": self.gate.accepted.load(Ordering::Relaxed),
-            "RejectedConnections": self.gate.rejected.load(Ordering::Relaxed),
-            "TokenFile": self.token_file.as_deref().map(path_text),
+            "bound_port": self.port,
+            "total_connections_accepted": self.gate.accepted.load(Ordering::Relaxed),
+            "rejected_connections": self.gate.rejected.load(Ordering::Relaxed),
+            "token_file": self.token_file.as_deref().map(path_text),
         }
     }
 }
@@ -300,11 +300,11 @@ impl Gate {
             );
         }
         let params = &request["params"];
-        if !is_token(&self.token, params.str_or("Token", "")) {
+        if !is_token(&self.token, params.str_or("token", "")) {
             return refuse(LOGIN_REFUSED, "invalid agent token");
         }
         let mut held = None;
-        if params["Claim"].as_bool() == Some(true) {
+        if params["claim"].as_bool() == Some(true) {
             held = self.claim.take();
             if held.is_none() {
                 return refuse(ENGINE_HELD, "another agent session holds this engine");
@@ -312,9 +312,9 @@ impl Gate {
         }
         let program = std::env::current_exe().unwrap_or_default();
         let result = json_object! {
-            "Authenticated": true,
-            "Executable": path_text(&program),
-            "Game": self.game.as_deref(),
+            "authenticated": true,
+            "executable": path_text(&program),
+            "game": self.game.as_deref(),
         };
         let answer = json_object! { "jsonrpc": "2.0", "id": id.clone(), "result": result };
         Some(Ok((answer, held)))

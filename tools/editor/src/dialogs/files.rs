@@ -266,7 +266,7 @@ impl Dialog for MakePrefab {
         let Some(path) = complete_typed(cx, &state.text, PREFAB) else {
             return Next::Stay;
         };
-        let params = json_object! { "Uuid": self.target.to_string(), "Path": path.as_str() };
+        let params = json_object! { "uuid": self.target.to_string(), "path": path.as_str() };
         if let Err(error) = cx.invoke("prefab_create", &params) {
             return state.fail(error.message);
         }
@@ -311,7 +311,7 @@ impl Dialog for MakePrefabVariant {
         let Some(path) = complete_typed(cx, &state.text, PREFAB) else {
             return Next::Stay;
         };
-        let params = json_object! { "Base": self.base.as_str(), "Path": path.as_str() };
+        let params = json_object! { "base": self.base.as_str(), "path": path.as_str() };
         if let Err(error) = cx.invoke("prefab_create_variant", &params) {
             return state.fail(error.message);
         }
@@ -347,7 +347,7 @@ impl Dialog for NewParticleEffect {
         let Some(path) = complete_typed(cx, &state.text, PARTICLE_EFFECT) else {
             return Next::Stay;
         };
-        let params = json_object! { "Path": path.as_str(), "CopyOf": self.copy_of.as_str() };
+        let params = json_object! { "path": path.as_str(), "copy_of": self.copy_of.as_str() };
         if let Err(error) = cx.invoke("particle_create", &params) {
             return state.fail(error.message);
         }
