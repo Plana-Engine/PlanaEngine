@@ -13,7 +13,7 @@ const REACH_M: f64 = 150.0;
 const SENSOR_COLOR: Vec4 = Vec4::new(0.95, 0.78, 0.20, 1.0);
 const LIMB_COLOR: Vec4 = Vec4::new(1.0, 0.38, 0.22, 1.0);
 
-pub(crate) fn debug_draw(
+pub fn debug_draw(
     params: Res<DebugDrawParams>,
     physics: Srv<PhysicsWorld>,
     mut lines: SrvMut<DebugDraw>,

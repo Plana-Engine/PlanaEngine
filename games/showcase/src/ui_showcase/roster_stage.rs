@@ -4,6 +4,7 @@ use plana_anim::components::{AnimationActionRequest, Expression};
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::{FloatExt, Quat, Vec3, rotation_facing, smoothing_blend};
 use plana_core::string_id::StringId;
+use plana_gameplay::camera_rig::step_camera_rigs;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_world::components::{Camera, DepthOfField, Transform};
 use plana_world::entity::EntityId;
@@ -168,7 +169,7 @@ pub fn register_types(types: &mut GameTypes) {
 pub fn add_systems(systems: &mut GameSystems) {
     systems
         .add(SystemStage::Gameplay, act_hero)
-        .after("gameplay.step_camera_rigs")
+        .after(step_camera_rigs)
         .after(update_roster)
         .after(film_bench);
     systems.add(SystemStage::Gameplay, greet_hero);

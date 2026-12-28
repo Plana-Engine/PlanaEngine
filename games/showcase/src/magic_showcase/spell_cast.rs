@@ -4,6 +4,7 @@
 use plana_anim::components::HandIk;
 use plana_core::asset_path::PrefabPath;
 use plana_core::math::{Vec3, WorldPosition, rotation_facing};
+use plana_gameplay::character_systems::move_by_root_motion;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_world::components::{GlobalTransform, Transform};
 use plana_world::entity::{EntityId, EntityRef};
@@ -175,5 +176,5 @@ pub fn add_systems(systems: &mut GameSystems) {
     systems
         .add(SystemStage::PrePhysics, fly_bolts)
         .after(cast_spells)
-        .after("gameplay.root_motion_handoff");
+        .after(move_by_root_motion);
 }

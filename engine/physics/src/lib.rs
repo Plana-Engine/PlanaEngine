@@ -20,7 +20,7 @@ mod sensors;
 mod shapes;
 mod slide;
 pub mod surface;
-mod systems;
+pub mod systems;
 mod tag;
 pub mod teleports;
 pub mod terrain;
