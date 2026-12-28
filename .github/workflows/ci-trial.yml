@@ -1,0 +1,124 @@
+name: CI trial
+on:
+  push:
+    branches: ["claude/project-thread-ey2elq"]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: '0'
+jobs:
+  cold:
+    name: cold ${{ matrix.os }} ${{ matrix.what }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, what: test, run: "cargo test --workspace --no-run --locked --timings" }
+          - { os: windows-2025, what: clippy, run: "cargo clippy --workspace --all-targets --locked --timings -- -D warnings" }
+          - { os: ubuntu-24.04, what: coverage, run: "cargo llvm-cov --no-report --workspace --exclude-from-test plana_render --exclude-from-test plana_playtest --exclude-from-test showcase --exclude-from-test plana_runtime --locked --timings -- --skip ''" }
+          - { os: ubuntu-24.04, what: packages, run: "cargo build --locked --timings" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      COLD: "true"
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 1 }
+      - run: rustup toolchain install --no-self-update
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          choco install nasm --yes --no-progress
+          echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
+          powershell -c "Get-MpComputerStatus | Select RealTimeProtectionEnabled, AntivirusEnabled; Get-PSDrive -PSProvider FileSystem"
+      - if: runner.os == 'Linux'
+        run: |
+          scripts/ci/apt_update.sh
+          sudo apt-get install -y --no-install-recommends nasm ffmpeg libvulkan1 mesa-vulkan-drivers xvfb \
+            libx11-dev libxcursor-dev libxi-dev libxtst-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev
+      - if: matrix.what == 'coverage'
+        run: |
+          rustup component add llvm-tools
+          cargo install --locked cargo-llvm-cov@0.9.4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: trial-${{ matrix.what }}
+          save-if: ${{ env.COLD == 'true' }}
+      - shell: bash
+        run: ${{ matrix.run }}
+      - if: always()
+        shell: bash
+        run: |
+          python - <<'P'
+          import glob, json, os, re
+          for f in glob.glob("target/**/cargo-timings/cargo-timing.html", recursive=True):
+              units = json.loads(re.search(r"const UNIT_DATA = (\[.*?\]);\n", open(f, encoding="utf-8").read(), re.S)[1])
+              print("UNITS", f, len(units), "sum", round(sum(u["duration"] for u in units)))
+              for u in sorted(units, key=lambda u: -u["duration"])[:70]:
+                  print("U", round(u["duration"], 1), "at", round(u["start"], 1), u["name"], u["target"])
+          for top in ("target", "target/debug", "target/debug/build", "target/llvm-cov-target/debug"):
+              if os.path.isdir(top):
+                  for e in sorted(os.listdir(top))[:12]:
+                      p = os.path.join(top, e)
+                      size = sum(os.path.getsize(os.path.join(d, n)) for d, _, ns in os.walk(p) for n in ns) if os.path.isdir(p) else os.path.getsize(p)
+                      print("SIZE", p, round(size / 1e6), "MB")
+          P
+  warm:
+    needs: cold
+    if: ${{ !cancelled() }}
+    name: warm ${{ matrix.os }} ${{ matrix.what }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, what: test, run: "cargo test --workspace --no-run --locked --timings" }
+          - { os: windows-2025, what: clippy, run: "cargo clippy --workspace --all-targets --locked --timings -- -D warnings" }
+          - { os: ubuntu-24.04, what: coverage, run: "cargo llvm-cov --no-report --workspace --exclude-from-test plana_render --exclude-from-test plana_playtest --exclude-from-test showcase --exclude-from-test plana_runtime --locked --timings -- --skip ''" }
+          - { os: ubuntu-24.04, what: packages, run: "cargo build --locked --timings" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      COLD: "false"
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 1 }
+      - run: rustup toolchain install --no-self-update
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          choco install nasm --yes --no-progress
+          echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
+          powershell -c "Get-MpComputerStatus | Select RealTimeProtectionEnabled, AntivirusEnabled; Get-PSDrive -PSProvider FileSystem"
+      - if: runner.os == 'Linux'
+        run: |
+          scripts/ci/apt_update.sh
+          sudo apt-get install -y --no-install-recommends nasm ffmpeg libvulkan1 mesa-vulkan-drivers xvfb \
+            libx11-dev libxcursor-dev libxi-dev libxtst-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev
+      - if: matrix.what == 'coverage'
+        run: |
+          rustup component add llvm-tools
+          cargo install --locked cargo-llvm-cov@0.9.4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: trial-${{ matrix.what }}
+          save-if: ${{ env.COLD == 'true' }}
+      - shell: bash
+        run: ${{ matrix.run }}
+      - if: always()
+        shell: bash
+        run: |
+          python - <<'P'
+          import glob, json, os, re
+          for f in glob.glob("target/**/cargo-timings/cargo-timing.html", recursive=True):
+              units = json.loads(re.search(r"const UNIT_DATA = (\[.*?\]);\n", open(f, encoding="utf-8").read(), re.S)[1])
+              print("UNITS", f, len(units), "sum", round(sum(u["duration"] for u in units)))
+              for u in sorted(units, key=lambda u: -u["duration"])[:70]:
+                  print("U", round(u["duration"], 1), "at", round(u["start"], 1), u["name"], u["target"])
+          for top in ("target", "target/debug", "target/debug/build", "target/llvm-cov-target/debug"):
+              if os.path.isdir(top):
+                  for e in sorted(os.listdir(top))[:12]:
+                      p = os.path.join(top, e)
+                      size = sum(os.path.getsize(os.path.join(d, n)) for d, _, ns in os.walk(p) for n in ns) if os.path.isdir(p) else os.path.getsize(p)
+                      print("SIZE", p, round(size / 1e6), "MB")
+          P
