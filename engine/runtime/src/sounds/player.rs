@@ -13,6 +13,7 @@ use plana_core::asset_path::SoundCuePath;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{FloatExt, WorldPosition};
+use plana_core::random::RandomStream;
 use plana_physics::queries::{Physics, PhysicsQueryFilter, Raycast};
 use plana_platform::file_system::FileSystem;
 use plana_world::components::{
@@ -23,7 +24,7 @@ use plana_world::entity::{EntityId, EntityRef};
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
 use plana_world::world::Entities;
-use plana_world::world::params::{Messages, Res, ResMut, Sender, SrvMut, Taker};
+use plana_world::world::params::{Messages, Res, ResMut, Sender, SrvMut, Taker, TickRandom};
 use plana_world::world_systems::ActiveCamera;
 use plana_world::{Resource, SystemParam};
 
@@ -38,8 +39,9 @@ const OCCLUSION_EMITTER_CLEARANCE_M: f64 = 0.5;
 const OPEN_LOW_PASS_HZ: f32 = 20_000.0;
 const REVERB_CHANGE_SEC: f32 = 0.3;
 const DRY_REVERB_DECAY_SEC: f32 = 1.0;
+const AMBIENT_WAIT_SALT: u64 = 1;
 
-/// Numbers the random draws of a play: which sound of a cue, its volume, how long an ambient sound waits.
+/// Numbers the random draws of a play: which sound of a cue, and its volume.
 #[derive(Clone, Copy, Debug, Default, Resource)]
 #[resource(key = RuntimeKey)]
 pub struct SoundRandomState {
@@ -56,13 +58,13 @@ impl SoundRandomState {
         value = value.wrapping_mul(0x846C_A68B);
         value ^ (value >> 16)
     }
+}
 
-    fn next_wait_sec(&mut self, ambient: &AmbientSound) -> f32 {
-        let fraction = self.next() as f32 / u32::MAX as f32;
-        let low = ambient.min_interval_sec.min(ambient.max_interval_sec);
-        let high = ambient.min_interval_sec.max(ambient.max_interval_sec);
-        low + fraction * (high - low)
-    }
+/// How often sounds start depends on what is heard, so it must not change these times.
+fn choose_wait_sec(ambient: &AmbientSound, random: &mut RandomStream) -> f32 {
+    let low = ambient.min_interval_sec.min(ambient.max_interval_sec);
+    let high = ambient.min_interval_sec.max(ambient.max_interval_sec);
+    random.next_f32_in(low, high)
 }
 
 /// How much a sound matters when more want to play than the limits allow.
@@ -375,7 +377,7 @@ impl SoundPlayer {
         ambients: &mut AmbientSounds,
         scene: &Surroundings,
         delta_sec: f32,
-        random: &mut SoundRandomState,
+        random: &TickRandom,
         starts: &mut Vec<Start>,
     ) {
         for (entity, ambient, run) in ambients {
@@ -401,13 +403,14 @@ impl SoundPlayer {
                             .is_some_and(|playing| playing.id == emitter.id)
                 })
             } else {
+                let mut random = random.stream(emitter.id, AMBIENT_WAIT_SALT);
                 let wait_sec = run
                     .wait_sec
-                    .unwrap_or_else(|| random.next_wait_sec(ambient));
+                    .unwrap_or_else(|| choose_wait_sec(ambient, &mut random));
                 let left_sec = wait_sec - delta_sec;
                 let is_due = left_sec <= 0.0;
                 let next_sec = if is_due {
-                    random.next_wait_sec(ambient)
+                    choose_wait_sec(ambient, &mut random)
                 } else {
                     0.0
                 };
@@ -500,6 +503,7 @@ pub fn play_sounds(
     mut audio: SrvMut<Audio>,
     mut requests: Taker<SoundPlayRequest>,
     mut random: ResMut<SoundRandomState>,
+    tick_random: TickRandom,
     mut ambients: AmbientSounds,
     scene: Surroundings,
     time: Res<FixedTime>,
@@ -520,7 +524,7 @@ pub fn play_sounds(
         starts.extend(player.prepare(&wanted, &scene));
     }
     player.stop_unheard_loops(&mut audio.engine, &ambients, &scene);
-    player.start_ambient_sounds(&mut ambients, &scene, delta_sec, &mut random, &mut starts);
+    player.start_ambient_sounds(&mut ambients, &scene, delta_sec, &tick_random, &mut starts);
     player.start_loudest_first(starts, &mut audio, &mut random);
     player.update_reverb(scene.reverb_zone(), delta_sec, &mut audio.engine);
     player.update_voices(&scene, delta_sec, &mut audio.engine);

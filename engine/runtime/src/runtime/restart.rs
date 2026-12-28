@@ -9,6 +9,7 @@ use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game::Game;
+use plana_gameplay::player::MAX_PLAYER_SLOTS;
 use plana_gameplay::save_game::{
     FastRestartRun, SaveScope, SavedPlayStart, fast_restart_to_json, save_game_from_json,
 };
@@ -54,8 +55,11 @@ impl Runtime {
             tick: self.simulation.tick,
             random_seed: self.world.entities().seed(),
             paused: self.simulation.paused,
+            local_players: self.local_players,
             play_start: self.play_start.as_ref().map(|start| SavedPlayStart {
                 scene: start.scene.clone(),
+                scene_name: start.scene_name.clone(),
+                required_game_module: start.required_game_module.clone(),
                 tick: start.tick,
                 scene_edits: start.scene_edits.to_json(),
             }),
@@ -99,6 +103,8 @@ impl Runtime {
         let edits = read_edits(&run.scene_edits);
         let play_start = run.play_start.map(|start| PlayStart {
             scene: start.scene,
+            scene_name: start.scene_name,
+            required_game_module: start.required_game_module,
             tick: start.tick,
             scene_edits: read_edits(&start.scene_edits),
         });
@@ -121,7 +127,12 @@ impl Runtime {
             instance_edits: SceneEditSet::default(),
             skipped: Vec::<Uuid>::new(),
         };
-        self.load_world(path, text, &unedited, Some(contents))?;
+        // The scene load joins this many players.
+        let players = run.local_players.clamp(1, MAX_PLAYER_SLOTS as u32);
+        let players_before = std::mem::replace(&mut self.local_players, players);
+        self.load_world(path, text, &unedited, Some(contents))
+            .inspect_err(|_| self.local_players = players_before)?;
+        self.platform.set_local_player_count(players as usize);
         for (name, fields) in run.unsaved_tuning.members() {
             for (field, value) in fields.members() {
                 let mut patch = json_object! {};
