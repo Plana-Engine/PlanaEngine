@@ -37,6 +37,7 @@ JPEG_QUALITY = 88
 class GroundScan:
     asset: str
     sha256: tuple[str, str, str, str]
+    relief: float = 1.0
 
     def downloads(self):
         base = f"{POLY_HAVEN_FILES}/Textures/jpg/1k/{self.asset}"
@@ -79,6 +80,7 @@ GROUNDS = (
             "40a5ac438f23ea454ff45f3f62f0fe4ac5b89c42fd070d10e7d41c51252caf88",
             "3f39beb6caf6e5547902d01703e57f1da207bb2f3f7b423efc0cae755fcf5b4d",
         ),
+        relief=0.35,  # Wet, the full relief of the scan mirrors the sky like waves.
     ),
     GroundScan(
         "brown_mud_leaves_01",
@@ -194,7 +196,7 @@ def write_grounds():
         normal.convert("RGB").save(directory / f"{scan.asset}_normal.jpg", quality=JPEG_QUALITY)
         orm.convert("RGB").save(directory / f"{scan.asset}_orm.jpg", quality=JPEG_QUALITY)
         maps = (f"{scan.asset}_color.png", f"{scan.asset}_normal.jpg", f"{scan.asset}_orm.jpg")
-        material = gltf.add_material(scan.asset, *maps)
+        material = gltf.add_material(scan.asset, *maps, relief=scan.relief)
         up = np.tile([0.0, 1.0, 0.0], (3, 1))
         gltf.add_mesh(scan.asset, Part(corners, up, corners[:, [0, 2]], np.array([[0, 1, 2]]), material))
     gltf.write(directory / "ground.gltf")

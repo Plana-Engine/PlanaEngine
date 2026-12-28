@@ -56,7 +56,8 @@
     {
       "name": "dry_grass",
       "normalTexture": {
-        "index": 1
+        "index": 1,
+        "scale": 1.0
       },
       "occlusionTexture": {
         "index": 0

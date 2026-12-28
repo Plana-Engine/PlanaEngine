@@ -75,7 +75,8 @@
     {
       "name": "withered_grass",
       "normalTexture": {
-        "index": 1
+        "index": 1,
+        "scale": 1.0
       },
       "occlusionTexture": {
         "index": 0
@@ -92,7 +93,8 @@
     {
       "name": "brown_mud",
       "normalTexture": {
-        "index": 4
+        "index": 4,
+        "scale": 0.35
       },
       "occlusionTexture": {
         "index": 3
@@ -109,7 +111,8 @@
     {
       "name": "brown_mud_leaves_01",
       "normalTexture": {
-        "index": 7
+        "index": 7,
+        "scale": 1.0
       },
       "occlusionTexture": {
         "index": 6
