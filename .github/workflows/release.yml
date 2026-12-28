@@ -1,8 +1,9 @@
 name: Release
 
 # Builds what people without the source get and makes it this repository's latest release, where every installed launcher
-# finds it. main-health.yml starts it when CI passed on a commit of main that changes something they receive. One release
-# runs at a time, and the next one takes everything that was merged meanwhile.
+# finds it. main-health.yml starts it when CI passed on a commit of main that changes something they receive; a
+# person starts the first one in Rust. One release runs at a time, and the next one takes everything that was merged
+# meanwhile.
 # On another branch it only tries the build: the artifact `release` holds what would be released, unsigned.
 # To take a bad release back, revert on main: launchers accept no older version. Never delete a release:
 # later ones point to the packs that did not change since.
