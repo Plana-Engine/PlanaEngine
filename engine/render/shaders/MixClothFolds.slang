@@ -3,9 +3,8 @@ import GpuTypes;
 
 struct MixClothFoldsBindings {
     Texture2D Atlas;
-    StructuredBuffer<uint> EntryStart;
-    StructuredBuffer<uint> Entry;
-    StructuredBuffer<GpuFoldWeight> Weight;
+    StructuredBuffer<uint> PartStart;
+    StructuredBuffer<GpuFoldPart> Part;
 };
 [[vk::binding(0, 3)]] ParameterBlock<MixClothFoldsBindings> Pass;
 
@@ -23,7 +22,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     const uint2 Texel = uint2(Input.Position.xy);
     const uint2 Tile = Texel / FoldTileTexels;
     const uint2 InTile = Texel % FoldTileTexels;
-    const uint TileIndex = Tile.y * FoldShownTilesPerRow + Tile.x;
+    const uint TileIndex = Push.FirstTile + Tile.y * FoldShownTilesPerRow + Tile.x;
 
     float3 Folds[GroupCount];
     // Of the strength of the folds: the mean square, the mean, and the sum of the squared parts.
@@ -32,14 +31,10 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         Folds[Group] = float3(0.0);
         Strength[Group] = float3(0.0);
     }
-    const uint End = Pass.EntryStart[TileIndex + 1u];
-    for (uint Index = Pass.EntryStart[TileIndex]; Index < End; ++Index) {
-        const uint Entry = Pass.Entry[Index];
-        const GpuFoldWeight Example = Pass.Weight[Push.FirstWeight + (Entry >> 24u)];
-        if (Example.Weight <= 0.0) {
-            continue;
-        }
-        const uint Stored = Entry & 0xFFFFFFu;
+    const uint End = Pass.PartStart[TileIndex + 1u];
+    for (uint Index = Pass.PartStart[TileIndex]; Index < End; ++Index) {
+        const GpuFoldPart Example = Pass.Part[Index];
+        const uint Stored = Example.AtlasTile;
         const uint2 Place = uint2(Stored % FoldAtlasTilesPerRow, Stored / FoldAtlasTilesPerRow) * FoldTileTexels;
         const float4 Sampled = Pass.Atlas.Load(int3(int2(Place + InTile), 0));
         const float Part = Example.Weight * Sampled.a;

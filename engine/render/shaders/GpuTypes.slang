@@ -1011,14 +1011,16 @@ static const u32 FoldAtlasTilesPerRow = 128u;
 static const u32 FabricKnit = 2u;
 static const u32 FabricStocking = 4u;
 
-struct GpuFoldWeight {
+// A tile of an example that is part of the pose.
+struct GpuFoldPart {
     f32 Weight = 0.0f;
     // Of `FoldGroup`.
     u32 Group = 0;
+    u32 AtlasTile = 0;
 };
 
 struct MixClothFoldsPushConstants {
-    u32 FirstWeight = 0;
+    u32 FirstTile = 0;
 };
 
 struct WaterRipplesPushConstants {

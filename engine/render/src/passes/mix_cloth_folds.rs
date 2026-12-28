@@ -6,11 +6,12 @@ use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, StorageBuffer};
 
 use super::draw_fullscreen;
 use crate::cloth_folds::ClothFoldTable;
-use crate::gpu_types::{GpuFoldWeight, MixClothFoldsPushConstants};
+use crate::gpu_types::{GpuFoldPart, MixClothFoldsPushConstants};
 
 pub struct MixClothFolds {
     pipeline: RenderPipeline,
-    weights: StorageBuffer<GpuFoldWeight>,
+    part_starts: StorageBuffer<u32>,
+    parts: StorageBuffer<GpuFoldPart>,
 }
 
 impl MixClothFolds {
@@ -20,7 +21,8 @@ impl MixClothFolds {
                 targets: &[Some(wgpu::TextureFormat::Rgba8Unorm.into())],
                 ..RenderRecipe::fullscreen("MixClothFolds", "FragmentMain")
             })?,
-            weights: StorageBuffer::new(gpu, "weights of fold examples"),
+            part_starts: StorageBuffer::new(gpu, "fold tiles"),
+            parts: StorageBuffer::new(gpu, "parts of folds"),
         })
     }
 
@@ -30,27 +32,29 @@ impl MixClothFolds {
         encoder: &mut wgpu::CommandEncoder,
         folds: &ClothFoldTable,
     ) -> Result<()> {
-        let weights: Vec<_> = folds
+        let (mut starts, mut parts) = (vec![0], Vec::new());
+        let mixes: Vec<_> = folds
             .changed()
-            .flat_map(|mix| mix.weights.iter().copied())
+            .map(|mix| {
+                let first_tile = starts.len() as u32 - 1;
+                mix.list_parts(&mut starts, &mut parts);
+                (mix, first_tile)
+            })
             .collect();
-        if weights.is_empty() {
+        if mixes.is_empty() {
             return Ok(());
         }
-        self.weights.write(gpu, &weights);
-        let mut first_weight = 0;
-        for mix in folds.changed() {
-            let garment = mix.garment;
+        self.part_starts.write(gpu, &starts);
+        self.parts.write(gpu, &parts);
+        for (mix, first_tile) in mixes {
             let reads = [
-                ("Atlas", (&garment.atlas).into()),
-                ("EntryStart", (&garment.entry_starts.buffer).into()),
-                ("Entry", (&garment.entries.buffer).into()),
-                ("Weight", (&self.weights.buffer).into()),
+                ("Atlas", (&mix.garment.atlas).into()),
+                ("PartStart", (&self.part_starts.buffer).into()),
+                ("Part", (&self.parts.buffer).into()),
             ];
             let own = self.pipeline.bind(gpu, 3, &reads)?;
-            let constants = MixClothFoldsPushConstants { first_weight };
+            let constants = MixClothFoldsPushConstants { first_tile };
             draw_fullscreen(encoder, mix.target, &self.pipeline, &own, &constants);
-            first_weight += mix.weights.len() as u32;
         }
         Ok(())
     }

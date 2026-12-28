@@ -9,9 +9,9 @@ use plana_asset::cloth_folds::{
     FOLD_TILE_TEXELS, Fabric,
 };
 use plana_core::math::{Mat4, Quat, extract_rotation};
-use plana_rhi::{Gpu, StorageBuffer, TargetTexture, wgpu};
+use plana_rhi::{Gpu, TargetTexture, wgpu};
 
-use crate::gpu_types::{self, GpuFoldWeight};
+use crate::gpu_types::{self, GpuFoldPart};
 use crate::scene::{Poses, SkinnedBones};
 use crate::textures::{TextureTable, create_texture};
 use crate::uploads::{AssetInUse, Uploads};
@@ -29,8 +29,6 @@ const _: () = assert!(
 pub struct Garment {
     folds: Arc<ClothFolds>,
     pub atlas: wgpu::TextureView,
-    pub entry_starts: StorageBuffer<u32>,
-    pub entries: StorageBuffer<u32>,
 }
 
 impl Garment {
@@ -42,15 +40,8 @@ impl Garment {
         );
         let format = wgpu::TextureFormat::Bc7RgbaUnorm;
         let atlas = create_texture(gpu, &folds.logical_path, size, format, &[&folds.atlas]);
-        let list = |label, values: &[u32]| {
-            let mut buffer = StorageBuffer::new(gpu, label);
-            buffer.write(gpu, values);
-            buffer
-        };
         Self {
             atlas: atlas.create_view(&wgpu::TextureViewDescriptor::default()),
-            entry_starts: list("fold tiles", &folds.entry_starts),
-            entries: list("folds of tiles", &folds.entries),
             folds: Arc::clone(folds),
         }
     }
@@ -70,7 +61,8 @@ struct MixedFolds {
     tile_count: u32,
     /// In the table of textures.
     index: u32,
-    made_from: Option<(Arc<Garment>, Vec<GpuFoldWeight>)>,
+    /// The garment and how much of each example.
+    made_from: Option<(Arc<Garment>, Vec<f32>)>,
     is_up_to_date: bool,
 }
 
@@ -85,8 +77,35 @@ pub struct ShownFolds {
 /// What `MixClothFolds` has to draw.
 pub struct FoldMix<'a> {
     pub garment: &'a Garment,
-    pub weights: &'a [GpuFoldWeight],
+    weights: &'a [f32],
     pub target: &'a wgpu::TextureView,
+}
+
+impl FoldMix<'_> {
+    /// Adds what the pose takes from the examples, and for each tile where that ends.
+    pub fn list_parts(&self, ends: &mut Vec<u32>, parts: &mut Vec<GpuFoldPart>) {
+        let folds = &self.garment.folds;
+        for tile in folds.entry_starts.windows(2) {
+            for entry in &folds.entries[tile[0] as usize..tile[1] as usize] {
+                let example = (entry >> 24) as usize;
+                if self.weights[example] > 0.0 {
+                    parts.push(GpuFoldPart {
+                        weight: self.weights[example],
+                        group: folds.examples[example].pose.group() as u32,
+                        atlas_tile: entry & 0xFF_FFFF,
+                    });
+                }
+            }
+            ends.push(parts.len() as u32);
+        }
+    }
+}
+
+/// Whether nobody could tell the folds of two poses apart.
+fn look_alike(weights: &[f32], others: &[f32]) -> bool {
+    const SMALLEST_SEEN: f32 = 0.05;
+    let both = weights.iter().zip(others);
+    both.map(|(a, b)| (a - b).abs()).sum::<f32>() < SMALLEST_SEEN
 }
 
 #[derive(Default)]
@@ -182,14 +201,6 @@ impl ClothFoldTable {
         let (garment, places) = self.find_or_load(uploads, textures, path)?;
         let folds = &garment.folds;
         let weights = folds.weigh_examples(|joint| bone_turn(poses, bones, joint));
-        let weights: Vec<_> = weights
-            .into_iter()
-            .zip(&folds.examples)
-            .map(|(weight, example)| GpuFoldWeight {
-                weight,
-                group: example.pose.group() as u32,
-            })
-            .collect();
         let (fabric, tile_count) = (folds.header.fabric, folds.header.shown_tile_count);
         let shown = |texture| ShownFolds {
             texture,
@@ -199,7 +210,9 @@ impl ClothFoldTable {
         // The parts of a garment share its folds.
         let shows_this = |mixed: &MixedFolds| {
             let made_from = mixed.made_from.as_ref();
-            made_from.is_some_and(|(known, last)| Arc::ptr_eq(known, &garment) && *last == weights)
+            made_from.is_some_and(|(known, last)| {
+                Arc::ptr_eq(known, &garment) && look_alike(last, &weights)
+            })
         };
         if let Some(mixed) = self.mixed[..self.used]
             .iter()
@@ -208,8 +221,9 @@ impl ClothFoldTable {
             return Some(shown(mixed.index));
         }
         // Garments come in the same order as in the last frame most of the time, and find their folds again.
-        let mut free = self.mixed[self.used..].iter();
-        let found = free.position(|mixed| mixed.tile_count == tile_count);
+        let free = &self.mixed[self.used..];
+        let found = free.iter().position(shows_this);
+        let found = found.or_else(|| free.iter().position(|mixed| mixed.tile_count == tile_count));
         let place = found.map_or(self.mixed.len(), |found| self.used + found);
         if place == self.mixed.len() {
             let rows = tile_count / FOLD_SHOWN_TILES_PER_ROW;
@@ -232,7 +246,9 @@ impl ClothFoldTable {
         let mixed = &mut self.mixed[self.used];
         self.used += 1;
         mixed.is_up_to_date = is_up_to_date;
-        mixed.made_from = Some((garment, weights));
+        if !is_up_to_date {
+            mixed.made_from = Some((garment, weights));
+        }
         Some(shown(mixed.index))
     }
 
