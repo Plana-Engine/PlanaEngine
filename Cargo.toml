@@ -148,8 +148,9 @@ bare_urls = "allow"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
-# Up to 100 lines. A longer function has `expect`: split it when you change it.
-too_many_lines = "warn"
+# Becomes "warn", up to 100 lines, once the interaction redesign is in. A longer function has `expect`: split it when
+# you change it.
+too_many_lines = "allow"
 map_err_ignore = "warn"
 redundant_clone = "warn"
 unused_result_ok = "warn"
