@@ -3,10 +3,9 @@
 .cook.json files to <file>.cook.json (hero.cook.json to hero.glb.cook.json).
 
 CI never sees the gitignored scenes under engine/content/local/, so a format change cannot update them in its own
-commit. scripts/dev/smoke_scenes.py calls this on each local scene that no
-longer loads. This is the only scene migrator: a change that renames or removes a reflected field, or changes the scene
-format in another way, adds its step here in the same commit. A step is deleted once every committed file has passed it
-and no uncommitted old file is left.
+commit: run this on them when `plana --content-check` says that their format is old. This is the only scene migrator: a
+change that renames or removes a reflected field, or changes the scene format in another way, adds its step here in the
+same commit. A step is deleted once every committed file has passed it and no uncommitted old file is left.
 
     python scripts/content/migrate_scenes.py engine/content/local
     python scripts/content/migrate_scenes.py path/to/file.scene.json

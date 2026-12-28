@@ -1,7 +1,7 @@
 //! Particles across rewinds and repeated pictures of a running game.
 
 use plana_core::uuid::Uuid;
-use plana_particles::simulation::EmitterState;
+use plana_particles::simulation::{EffectInstance, EmitterState};
 use plana_platform::platform::PlatformMode;
 use plana_render::Picture;
 use plana_render_extract::ParticleInstances;
@@ -137,6 +137,24 @@ fn a_rewind_shows_the_particles_that_were_there_at_first() {
     let rewound = play.draw_settled_picture().unwrap();
     let difference = mean_difference(&first, &rewound);
     assert!(difference < 2.0e-4, "it differs by {difference}");
+}
+
+#[test]
+fn each_effect_says_how_many_of_its_particles_live_on_the_gpu() {
+    let Some(mut play) = open(three_effects(), PlatformMode::Headless) else {
+        return;
+    };
+    play.load_scene(SCENE).unwrap();
+    play.frames(60);
+    // The GPU's counts arrive a few frames later.
+    let effects = play.world.resource::<ParticleInstances>().unwrap();
+    let live = effects.by_entity.values();
+    let live: Vec<u64> = live.map(EffectInstance::live_particle_count).collect();
+    assert_eq!(live.len(), 3);
+    assert!(
+        live.iter().all(|count| (10..=45).contains(count)),
+        "{live:?}"
+    );
 }
 
 #[test]

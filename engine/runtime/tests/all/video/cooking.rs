@@ -25,6 +25,15 @@ fn only_av1_in_ivf_is_cooked() {
     problem(&TWO_COLORS[..32]);
     assert!(changed(8, b"VP90").contains("VP90"));
     assert!(changed(12, &[63, 0]).contains("63x64"));
+
+    // The time of the second frame, behind the size and the bytes of the first.
+    let first_size = u32::from_le_bytes(*TWO_COLORS[32..].first_chunk().unwrap());
+    let second_time = 32 + 12 + first_size as usize + 4;
+    let late = |ticks: u64| changed(second_time, &ticks.to_le_bytes());
+    assert!(late(1 << 20).contains("not in presentation order"));
+    let days: u32 = 24 * 60 * 60;
+    assert!(changed(20, &days.to_le_bytes()).contains("longer than"));
+    assert!(changed(20, &u32::MAX.to_le_bytes()).contains("longer than"));
 }
 
 fn has_ffmpeg() -> bool {

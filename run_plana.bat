@@ -1,23 +1,6 @@
 @echo off
-setlocal
-cd /d "%~dp0"
-
-rem No arguments: build what changed, then open the Editor (scripts\dev\launcher.ps1 -Action editor).
-rem "run_plana.bat menu" opens the interactive launcher; other arguments go to launcher.ps1 (-Action game:<name>).
-set "LAUNCHER=%~dp0scripts\dev\launcher.ps1"
-if "%~1"=="" goto editor
-if /i "%~1"=="menu" goto menu
-powershell -NoProfile -ExecutionPolicy Bypass -File "%LAUNCHER%" %*
-exit /b %ERRORLEVEL%
-
-:editor
-powershell -NoProfile -ExecutionPolicy Bypass -File "%LAUNCHER%" -Action editor
-goto done
-
-:menu
-powershell -NoProfile -ExecutionPolicy Bypass -File "%LAUNCHER%"
-
-:done
+rem Builds what changed, then opens the Editor. "run_plana.bat <game>" opens a game of games\ in it.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\dev\open_editor.ps1" %*
 set "CODE=%ERRORLEVEL%"
 if not "%CODE%"=="0" pause
 exit /b %CODE%
