@@ -5,6 +5,7 @@ fails --check unchanged, and formatting it makes the check pass. Python is skipp
 import contextlib
 import io
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -68,6 +69,13 @@ class FormatCodeTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
     def test_python(self):
         self.assert_check_fails_until_formatted("scripts/spaced.py")
+
+    def test_new_files_are_found_and_ignored_ones_are_not(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        (self.root / ".gitignore").write_text("/docs/\n", encoding="utf-8")
+        files = format_code.repository_files()
+        self.assertIn("engine/content/scenes/flat.scene.json", files)
+        self.assertNotIn("docs/two_sentences.md", files)
 
     def test_other_files_are_left_out(self):
         for name in ("package.json",):
