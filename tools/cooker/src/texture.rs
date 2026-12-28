@@ -9,7 +9,7 @@ use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, ImageResult, L
 use memchr::memmem;
 use rayon::prelude::*;
 use rustbcx::bc7decomp::ColorRgba;
-use rustbcx::bc7enc::{Bc7Enc, CompressBlockParams};
+use rustbcx::bc7e::{Bc7e, CompressBlockParams};
 use rustbcx::rgbcx::{self, BC4_USE_MODE8_FLAG};
 
 use crate::files::{self, CookedFile};
@@ -329,17 +329,15 @@ impl BlockRowEncoder<'_> {
         }
     }
 
-    fn encode_bc7(&self, blocks: &mut [[u8; BLOCK_BYTES]]) {
-        let encoder = Bc7Enc::new();
-        let mut parameters = CompressBlockParams::new();
-        parameters.init_linear_weights();
-        // All 64 ways to split a block in two gain at most 0.6 dB over the 8 that fit most blocks, for twice the time.
-        parameters.max_partitions = 8;
+    fn encode_bc7(
+        &self,
+        blocks: &mut [[u8; BLOCK_BYTES]],
+        encoder: Bc7e,
+        settings: &CompressBlockParams,
+    ) {
         for (index, block) in blocks.iter_mut().enumerate() {
             let texels = self.texels(index).map(ColorRgba::from);
-            encoder
-                .compress_block(block, &texels, &parameters)
-                .expect("the parameters allow every block");
+            encoder.compress_block(block, &texels, settings);
         }
     }
 }
@@ -351,6 +349,14 @@ fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Vec<u8> {
     let blocks_per_row = (size.width as usize).div_ceil(BLOCK_TEXELS);
     let row_count = (size.height as usize).div_ceil(BLOCK_TEXELS);
     let mut blocks = vec![[0; BLOCK_BYTES]; blocks_per_row * row_count];
+    // Quality counts for every channel alike, because textures also hold data. `fast` and `veryfast` ruin a few images
+    // with thin lines, such as a crosshair. `basic` without its last refinement and without the two modes that opaque
+    // blocks seldom need takes 40% of its time and loses less than 0.5 dB.
+    let mut bc7_settings = CompressBlockParams::basic(false);
+    bc7_settings.uber_level = 0;
+    bc7_settings.opaque_settings.use_mode[4] = false;
+    bc7_settings.opaque_settings.use_mode[5] = false;
+    let bc7_encoder = Bc7e::new();
     blocks
         .par_chunks_mut(blocks_per_row)
         .enumerate()
@@ -363,7 +369,7 @@ fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Vec<u8> {
             if format == PixelFormat::Bc5Unorm {
                 encoder.encode_bc5(blocks);
             } else {
-                encoder.encode_bc7(blocks);
+                encoder.encode_bc7(blocks, bc7_encoder, &bc7_settings);
             }
         });
     blocks.into_flattened()

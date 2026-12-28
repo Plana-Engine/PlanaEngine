@@ -2,13 +2,11 @@
 
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::reflect::{FieldFilter, Reflect as _};
+use plana_core::reflect::Reflect as _;
 use plana_core::uuid::Uuid;
 use plana_world::components::ChildOf;
 use plana_world::entity::EntityId;
-use plana_world::links::{parse_link, visit_links};
 use plana_world::prefab::authoring::{copy_entities, find_instance_of};
-use plana_world::world::World;
 
 use crate::context::EditorContext;
 use crate::names::{entity_label, uuid_text};
@@ -18,22 +16,10 @@ use crate::shortcuts::ShortcutCommand;
 /// How an edit of several entities went.
 #[derive(Default)]
 struct SelectedEdits {
-    done_count: usize,
+    /// What the command answered for each one that was done.
+    answers: Vec<Json>,
     /// Why each of the others was refused.
     refused: Vec<String>,
-}
-
-/// The fields of living entities that name one of these.
-fn count_links_to(world: &World, targets: &[Uuid]) -> usize {
-    let mut count = 0;
-    for entity in world.entities().all() {
-        let mut fields = world.entity_to_json(entity, FieldFilter::All);
-        visit_links(world, &mut fields["Components"], |_, _, link| {
-            let target = link.as_str().and_then(parse_link);
-            count += usize::from(target.is_some_and(|target| targets.contains(&target)));
-        });
-    }
-    count
 }
 
 pub(crate) fn read_uuids(texts: &Json) -> Vec<Uuid> {
@@ -96,7 +82,7 @@ impl EditorContext<'_> {
             let mut result = SelectedEdits::default();
             for params in &edits {
                 match cx.invoke(command, params) {
-                    Ok(_) => result.done_count += 1,
+                    Ok(answer) => result.answers.push(answer),
                     Err(error) => result.refused.push(error.message),
                 }
             }
@@ -210,24 +196,27 @@ impl EditorContext<'_> {
         let world = self.world();
         let roots = self.list_topmost_selected();
         let name = entity_label(world, roots[0]);
-        let gone = world.with_descendants(&roots).into_iter();
-        let gone: Vec<_> = gone
-            .filter_map(|entity| world.entities().uuid(entity))
-            .collect();
         let removed = self.edit_each_selected("entity_despawn", |_, _| Some(Json::object()));
-        if removed.done_count == 0 {
+        if removed.answers.is_empty() {
             return;
         }
         self.selection.forget_dead(&self.commands.runtime().world);
         let keys = self.describe_key(ShortcutCommand::Undo).into();
-        if removed.done_count == 1 && removed.refused.is_empty() {
+        if removed.answers.len() == 1 && removed.refused.is_empty() {
             let values = [("name", name.into()), ("keys", keys)];
             self.say_with("editor.status.deleted", values);
         } else {
-            let values = [("count", removed.done_count.into()), ("keys", keys)];
+            let values = [("count", removed.answers.len().into()), ("keys", keys)];
             self.say_with("editor.status.deleted_several", values);
         }
-        let broken = count_links_to(self.world(), &gone);
+        let links = removed.answers.iter();
+        let links = links.flat_map(|answer| answer["BrokenLinks"].elements());
+        // An entity deleted after the one that it named is gone too.
+        let holders = links.filter_map(|link| Uuid::parse(link.str_or("Uuid", "")));
+        let entities = self.world().entities();
+        let broken = holders
+            .filter(|&holder| entities.find_by_uuid(holder).is_some())
+            .count();
         if broken > 0 {
             let note = self.text_with("editor.status.links_broken", [("count", broken.into())]);
             self.add_status(&format!("; {note}"));
@@ -262,8 +251,8 @@ impl EditorContext<'_> {
             }
             Some(params)
         });
-        if attached.done_count > 0 && !attached.refused.is_empty() {
-            let count = [("count", attached.done_count.into())];
+        if !attached.answers.is_empty() && !attached.refused.is_empty() {
+            let count = [("count", attached.answers.len().into())];
             self.show_error(self.text_with("editor.status.attached", count));
             self.add_refused(&attached);
         }

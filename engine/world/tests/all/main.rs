@@ -8,6 +8,7 @@ mod prefab;
 mod prefab_reload;
 mod prefab_scene;
 mod prefab_variant;
+mod queries;
 mod runtime_components;
 mod scene;
 mod scene_edits;

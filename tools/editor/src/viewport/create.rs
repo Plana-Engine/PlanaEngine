@@ -191,7 +191,7 @@ impl CreateKind {
             return choose_active_camera(world).entity;
         }
         let pool = world.pool_by_name(self.component?)?;
-        pool.members().dense().first().copied()
+        pool.members().iter().next()
     }
 
     /// How far a primitive reaches below its origin.

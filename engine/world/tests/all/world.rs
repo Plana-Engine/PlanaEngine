@@ -453,7 +453,7 @@ fn free_slots_and_queries_keep_the_order_of_entities() {
 }
 
 #[test]
-fn a_pool_sorts_again_only_when_its_members_change() {
+fn the_membership_revision_changes_only_with_the_members() {
     let mut world = World::new(1);
     let [a, b, c, d] = ["a", "b", "c", "d"].map(|name| world.spawn(name));
     [c, a, b]

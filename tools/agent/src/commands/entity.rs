@@ -10,6 +10,7 @@ use plana_core::reflect::{FieldFilter, FieldValue, Reflect};
 use plana_core::uuid::Uuid;
 use plana_world::components::{GlobalTransform, Name};
 use plana_world::entity::{EntityId, EntityRef};
+use plana_world::links::find_links_to;
 use plana_world::prefab::authoring::{EntityCopies, find_instance_of};
 use plana_world::prefab::{PendingSpawn, SpawnOptions};
 use plana_world::world::World;
@@ -80,7 +81,8 @@ pub fn commands(world: &World) -> Vec<EditorCommand> {
         EditorCommand::edit(
             "entity_despawn",
             "Despawn an entity with its children (entities whose ChildOf chain leads to it); returns every removed \
-             uuid in DespawnedUuids",
+             uuid in DespawnedUuids. BrokenLinks is there only when fields of other entities still name one of \
+             them: the entity (Uuid, Name) and the Field of each, to point elsewhere or clear if that was not meant",
             despawn,
         ),
         EditorCommand::edit(
@@ -343,8 +345,21 @@ fn despawn(editor: &mut WorldEditor, params: Target) -> Result<Json> {
     let entity = find_target(editor.world(), &params.uuid)?;
     let uuid = uuid_text(editor.world(), entity);
     let removed = editor.despawn(entity)?;
+    let world = editor.world();
+    let broken = find_links_to(world, &removed).into_iter().map(|link| {
+        json_object! {
+            "Uuid": uuid_text(world, link.entity),
+            "Name": world.name_of(link.entity),
+            "Field": link.field,
+        }
+    });
+    let broken: Vec<_> = broken.collect();
     let removed: Vec<_> = removed.iter().map(Uuid::to_string).collect();
-    Ok(json_object! { "Uuid": uuid, "DespawnedUuids": removed })
+    let mut answer = json_object! { "Uuid": uuid, "DespawnedUuids": removed };
+    if !broken.is_empty() {
+        answer.set("BrokenLinks", broken);
+    }
+    Ok(answer)
 }
 
 #[derive(Clone, Debug, Reflect)]

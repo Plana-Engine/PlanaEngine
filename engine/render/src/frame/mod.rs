@@ -117,7 +117,10 @@ impl Frame<'_> {
         let content = self.gather()?;
         let mut shared = self.share(&content)?;
         self.lap("sky light");
-        self.record_shadows(&content, &shared)?;
+        // The shadow maps still hold the same scene while only the probes gather light, and rays do not read them.
+        if purpose != FramePurpose::Light || self.world.reflection_probes.is_capturing() {
+            self.record_shadows(&content, &shared)?;
+        }
         self.lap("shadows");
         let built_ray_meshes = self.record_rays(&content, &mut shared)?;
         self.lap("rays");

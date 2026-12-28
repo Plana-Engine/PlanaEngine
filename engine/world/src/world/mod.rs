@@ -195,23 +195,18 @@ impl World {
             .iter()
             .filter_map(|&entity| self.entities.uuid(entity))
             .collect();
-        let Some(links) = self.pool::<ChildOf>() else {
-            return found;
-        };
+        let links = self.query::<(EntityId, &ChildOf)>();
         loop {
-            let visited = &self.entities.visited;
-            visited.set(visited.get() + links.values().len() as u64);
-            let mut level: Vec<_> = std::iter::zip(links.members().dense(), links.values())
+            let level: Vec<_> = links
+                .iter()
                 .filter(|(_, child_of)| {
                     child_of
                         .parent
                         .is_some_and(|parent| included.contains(&parent.id))
                 })
-                .filter_map(|(&entity, _)| Some((entity, self.entities.uuid(entity)?)))
+                .filter_map(|(entity, _)| Some((entity, self.entities.uuid(entity)?)))
                 .filter(|(_, uuid)| !included.contains(uuid))
                 .collect();
-            // By index, so that the order does not depend on the order the links were made in.
-            level.sort_unstable();
             if level.is_empty() {
                 return found;
             }
@@ -315,7 +310,7 @@ impl World {
 
     fn add_follower(&mut self, input: usize, runtime: usize) {
         self.followers[input].push(runtime);
-        for entity in self.pools.at(input).members().dense().to_vec() {
+        for entity in self.pools.at(input).members().iter().collect::<Vec<_>>() {
             self.pools.at_mut(runtime).add_default_if_missing(entity);
         }
     }
