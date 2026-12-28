@@ -25,11 +25,11 @@ pub fn commands(world: &World) -> Vec<EditorCommand> {
     vec![
         EditorCommand::query(
             "world_query",
-            "The one way to read the World: alive entities and their component values (filters, Limit/Offset; Limit 0 \
-             lists none), IncludeResources for every World resource (tunings by tuning_patch domain, game resources by \
-             type name), Schemas [\"PointLight\"] for the fields of component, request and message types. Pass \
-             ShowComponents when you need only some: every component of every entity is a very long answer. A field \
-             that links to an entity shows {Uuid, Name}, {Uuid, Missing: true} when that entity is gone, or null; \
+            "The one way to read the World: alive entities and their component values (filters, limit/offset; limit 0 \
+             lists none), include_resources for every World resource (tunings by tuning_patch domain, game resources by \
+             type name), schemas [\"PointLight\"] for the fields of component, request and message types. Pass \
+             show_components when you need only some: every component of every entity is a very long answer. A field \
+             that links to an entity shows {uuid, name}, {uuid, missing: true} when that entity is gone, or null; \
              every tool that sets one takes the entity's name, its uuid when several share the name, or null. Engine \
              internals outside the World are engine_state, one entity's engine internals entity_inspect, timings \
              perf_inspect. World \"ui\" reads the UI world instead: the open screens' entities, NodeRuntime their \
@@ -39,7 +39,7 @@ pub fn commands(world: &World) -> Vec<EditorCommand> {
         EditorCommand::query(
             "engine_state",
             "Engine internals that are not World data, by part: 'runtime' (default) is the run itself (paused, \
-             GamePaused, play speed, rewind, frame counts), 'all' every part (very long); what the renderer drew last \
+             game_paused, play speed, rewind, frame counts), 'all' every part (very long); what the renderer drew last \
              ('render'), the graphics card ('rhi'), assets, physics and animation caches, the schedule \
              ('systems'), the input resolved last frame, the audio device and clock ('audio'), the World's storage counts ('world'). 'game' is the running game module, its scene match and the \
              game state it is in; 'ui' the open UI screens (bottom first, input mode, cancel action) and the focused \
@@ -49,31 +49,31 @@ pub fn commands(world: &World) -> Vec<EditorCommand> {
             state,
         )
         .with_parameter_schema(
-            "Part",
+            "part",
             json_object! { "type": "string", "enum": known_parts() },
         ),
         EditorCommand::query(
             "entity_inspect",
             "One entity's engine internals: physics (body, character, ragdoll) and anim (graph, blend space, IK, \
-             retarget, morphs; motion matching: the situation, what decided it, the closest clips and their costs). Its component values are world_query {Uuid}",
+             retarget, morphs; motion matching: the situation, what decided it, the closest clips and their costs). Its component values are world_query {uuid}",
             inspect_entity,
         ),
         EditorCommand::control(
             "world_send_request",
-            "Send a one-shot command to an engine system, the same request game code sends (start a roll: Type \
-             AnimationActionRequest, Fields {Target: \"Hero\", StateName: \"Rolling\"}). The next tick's consumer \
-             takes it; nothing is saved to the scene. world_query Schemas [<type>] describes a request's fields",
+            "Send a one-shot command to an engine system, the same request game code sends (start a roll: type \
+             AnimationActionRequest, fields {target: \"Hero\", state_name: \"Rolling\"}). The next tick's consumer \
+             takes it; nothing is saved to the scene. world_query schemas [<type>] describes a request's fields",
             send_request,
         )
-        .with_parameter_schema("Type", names_of(world.request_types())),
+        .with_parameter_schema("type", names_of(world.request_types())),
         EditorCommand::query(
             "world_read_messages",
-            "Read what happened in the last tick: the messages of one type that engine and game systems wrote (Type \
+            "Read what happened in the last tick: the messages of one type that engine and game systems wrote (type \
              CollisionMessage: contacts and trigger overlaps; AnimationNotifyMessage: footsteps). Step with sim_step, \
-             then read; each tick starts empty. world_query Schemas [<type>] describes a message's fields",
+             then read; each tick starts empty. world_query schemas [<type>] describes a message's fields",
             read_messages,
         )
-        .with_parameter_schema("Type", names_of(world.message_types())),
+        .with_parameter_schema("type", names_of(world.message_types())),
     ]
 }
 
@@ -181,11 +181,11 @@ fn query(commands: &EditorCommands, params: Query) -> Result<Json> {
         QueriedWorld::Game => &runtime.world,
         QueriedWorld::Ui => runtime.ui().world(),
     };
-    let required = find_pools(world, &params.with_components).context("WithComponents")?;
-    let excluded = find_pools(world, &params.without_components).context("WithoutComponents")?;
+    let required = find_pools(world, &params.with_components).context("with_components")?;
+    let excluded = find_pools(world, &params.without_components).context("without_components")?;
     let shows_all = params.show_components == ["all"];
     if !shows_all {
-        find_pools(world, &params.show_components).context("ShowComponents")?;
+        find_pools(world, &params.show_components).context("show_components")?;
     }
     let schemas = describe_schemas(world, &params.schemas)?;
 
@@ -206,20 +206,20 @@ fn query(commands: &EditorCommands, params: Query) -> Result<Json> {
     let describe = |&entity: &EntityId| {
         if shown.is_empty() {
             return json_object! {
-                "Uuid": world.entities().expect_uuid(entity).to_string(),
-                "Name": world.name_of(entity),
-                "Tag": tag_of(world, entity),
+                "uuid": world.entities().expect_uuid(entity).to_string(),
+                "name": world.name_of(entity),
+                "tag": tag_of(world, entity),
             };
         }
         let mut described = describe_entity(world, entity);
         if !shows_all {
             let mut kept = Json::object();
-            for (name, component) in described["Components"].members() {
+            for (name, component) in described["components"].members() {
                 if shown.contains(name) {
                     kept.set(name.as_str(), component.clone());
                 }
             }
-            described.set("Components", kept);
+            described.set("components", kept);
         }
         described
     };
@@ -228,16 +228,16 @@ fn query(commands: &EditorCommands, params: Query) -> Result<Json> {
         .skip(params.offset as usize)
         .take(params.limit as usize);
     let mut answer = json_object! {
-        "SceneName": &*world.scene_name,
-        "TotalAlive": alive_count,
-        "MatchedCount": matched.len(),
-        "Entities": page.map(describe).collect::<Vec<_>>(),
+        "scene_name": &*world.scene_name,
+        "total_alive": alive_count,
+        "matched_count": matched.len(),
+        "entities": page.map(describe).collect::<Vec<_>>(),
     };
     if params.include_resources {
-        answer.set("Resources", describe_resources(world));
+        answer.set("resources", describe_resources(world));
     }
     if !params.schemas.is_empty() {
-        answer.set("Schemas", schemas);
+        answer.set("schemas", schemas);
     }
     Ok(answer)
 }
@@ -271,8 +271,8 @@ fn inspect_entity(commands: &EditorCommands, params: Target) -> Result<Json> {
     let world = &runtime.world;
     let entity = find_target(world, &params.uuid)?;
     let mut answer = json_object! {
-        "Uuid": world.entities().expect_uuid(entity).to_string(),
-        "Name": world.name_of(entity),
+        "uuid": world.entities().expect_uuid(entity).to_string(),
+        "name": world.name_of(entity),
     };
     for (part, inner) in runtime.inspect_entity(entity).members() {
         answer.set(part.as_str(), inner.clone());
@@ -322,7 +322,7 @@ fn send_request(commands: &mut EditorCommands, params: SendRequest) -> Result<Js
     commands
         .runtime_mut()
         .send_recorded_request(&name, &fields)?;
-    Ok(json_object! { "Sent": true, "Type": name })
+    Ok(json_object! { "sent": true, "type": name })
 }
 
 #[derive(Clone, Debug, Reflect)]
@@ -347,5 +347,5 @@ fn read_messages(commands: &EditorCommands, params: ReadMessages) -> Result<Json
     for fields in &mut messages {
         show_links_of(world, info, fields);
     }
-    Ok(json_object! { "Type": name, "Messages": messages })
+    Ok(json_object! { "type": name, "messages": messages })
 }

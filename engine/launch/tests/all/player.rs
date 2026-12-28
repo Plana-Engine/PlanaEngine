@@ -14,8 +14,8 @@ impl Game for Pond {
     fn add_systems(&self, _: &mut GameSystems) {}
 }
 
-const PROJECT: &str = r#"{"SchemaVersion": 1, "Name": "pond", "DisplayName": "Pond",
-    "DefaultScene": "engine://scenes/default_sandbox.scene.json", "Languages": ["ko"], "DefaultLanguage": "ko"}"#;
+const PROJECT: &str = r#"{"schema_version": 1, "name": "pond", "display_name": "Pond",
+    "default_scene": "engine://scenes/default_sandbox.scene.json", "languages": ["ko"], "default_language": "ko"}"#;
 
 fn run(arguments: &str) -> ExitCode {
     let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../content");

@@ -23,7 +23,7 @@ impl Fog {
 }
 
 /// Draws the sky from the air of an Earth-like planet and the direction of the sun, which also colors the sunlight.
-/// IlluminanceLux of the sun is then its light above the air (about 128000), and of the Environment only GroundColor is
+/// illuminance_lux of the sun is then its light above the air (about 128000), and of the Environment only ground_color is
 /// used.
 #[derive(Clone, Debug, PartialEq, Reflect, Component)]
 #[component(root_only, requires(Environment))]
@@ -37,7 +37,7 @@ pub struct SkyAtmosphere {
 }
 
 /// Gives the sky of SkyAtmosphere a painted look: its colors are multiplied by these factors, and 1 leaves them as in
-/// nature. HighSun holds from 30 degrees above the horizon, LowSun at 3 degrees and SetSun from 6 degrees below it;
+/// nature. high_sun holds from 30 degrees above the horizon, low_sun at 3 degrees and set_sun from 6 degrees below it;
 /// between them the factors blend. The light on the ground and on the clouds follows.
 #[derive(Clone, Debug, PartialEq, Reflect, Component)]
 #[component(root_only, requires(SkyAtmosphere))]

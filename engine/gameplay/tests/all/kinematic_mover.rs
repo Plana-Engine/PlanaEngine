@@ -96,7 +96,7 @@ fn it_moves_to_an_offset_from_its_rest_and_back_and_says_when_it_arrives() {
     assert_eq!(run.reached, 1);
 
     let uuid = run.session.world.entities().uuid(run.entity).unwrap();
-    let home = json_object! {"Mover": uuid.to_string()};
+    let home = json_object! {"mover": uuid.to_string()};
     run.session
         .world
         .send_request_json("MoverMoveRequest", &home)

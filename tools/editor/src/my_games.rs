@@ -94,7 +94,7 @@ fn usual_place() -> PathBuf {
 /// The first scene of the game in this folder.
 fn read_first_scene(game: &Path) -> Option<GameScene> {
     let project = read_json_file(&game.join(PROJECT_FILE)).ok()?;
-    let scene = project.get("DefaultScene").and_then(Json::as_str)?;
+    let scene = project.get("default_scene").and_then(Json::as_str)?;
     Some(GameScene {
         game: path_text(game),
         path: scene.to_owned(),

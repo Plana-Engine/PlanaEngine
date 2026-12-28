@@ -18,7 +18,7 @@ fn each_room_rings_with_its_own_reverb() {
         play.move_character(on_floor(x, z));
         play.ticks(SEC);
         let state = play.world.service::<Audio>().unwrap().engine.inspect();
-        let heard_sec = state["EffectsReverb"]["DecaySec"].as_f32().unwrap();
+        let heard_sec = state["effects_reverb"]["decay_sec"].as_f32().unwrap();
         assert!((heard_sec - decay_sec).abs() < 0.01, "{heard_sec}");
     }
 }
@@ -56,7 +56,7 @@ fn the_headphone_switch_rings_in_front_and_behind_with_each_kind_of_sound() {
     let mut play = OnFoot::start("sound");
     let headphones = |play: &OnFoot| {
         let state = play.world.service::<Audio>().unwrap().engine.inspect();
-        state["Headphones"].as_bool().unwrap()
+        state["headphones"].as_bool().unwrap()
     };
     let front = WorldPosition::new(1.0, 0.7, 0.55);
     for (prompt, chosen, is_on) in [
@@ -80,10 +80,10 @@ fn the_headphone_switch_rings_in_front_and_behind_with_each_kind_of_sound() {
         for _ in 0..8 * SEC {
             play.ticks(1);
             let state = play.world.service::<Audio>().unwrap().engine.inspect();
-            for stream in state["Streams"].elements() {
-                if stream["Name"].as_str() == Some("game://audio/sleigh_bells.wav") {
-                    let is_right = stream["Pan"].as_f32().unwrap() > 0.0;
-                    rings.insert(stream["Handle"].as_u64().unwrap(), is_right);
+            for stream in state["streams"].elements() {
+                if stream["name"].as_str() == Some("game://audio/sleigh_bells.wav") {
+                    let is_right = stream["pan"].as_f32().unwrap() > 0.0;
+                    rings.insert(stream["handle"].as_u64().unwrap(), is_right);
                 }
             }
         }

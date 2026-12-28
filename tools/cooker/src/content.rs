@@ -156,7 +156,7 @@ pub fn cook_content(
 
 /// Every asset has the key of its source, or one below it: a model's meshes, materials and clips.
 fn remove_assets_of(manifest: &mut Json, source_key: &str) {
-    for table in ["Assets", "Models"] {
+    for table in ["assets", "models"] {
         manifest[table].members_mut().retain(|key, _| {
             let rest = key.strip_prefix(source_key);
             !rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
@@ -179,14 +179,14 @@ struct Record {
 impl Record {
     fn read(options: &ContentCook) -> Result<Self> {
         let last = read_json_file(&options.output.join(RECORD_FILE)).unwrap_or_default();
-        let cooker = match last["Cooker"].as_str() {
+        let cooker = match last["cooker"].as_str() {
             Some(cooker) if options.while_running => cooker.to_owned(),
             _ => describe_this_cooker(options.compress_textures)?,
         };
         let mut sources = BTreeMap::new();
-        let known = last["Sources"].members().keys().cloned().collect();
-        if last.str_or("Cooker", "") == cooker {
-            for (source, files) in last["Sources"].members() {
+        let known = last["sources"].members().keys().cloned().collect();
+        if last.str_or("cooker", "") == cooker {
+            for (source, files) in last["sources"].members() {
                 let files = files.members().iter();
                 let files = files.map(|(file, stamp)| (file.clone(), stamp_from_json(stamp)));
                 sources.insert(source.clone(), files.collect());
@@ -231,7 +231,7 @@ impl Record {
             }
             sources.set(source, files);
         }
-        let record = json_object! { "Cooker": self.cooker.clone(), "Sources": sources };
+        let record = json_object! { "cooker": self.cooker.clone(), "sources": sources };
         let text = record.to_compact_text();
         write_file_atomic(&output.join(RECORD_FILE), text.as_bytes())
     }
@@ -251,14 +251,14 @@ fn describe_this_cooker(compress_textures: bool) -> Result<String> {
 fn stamp_to_json(stamp: &FileStamp) -> Json {
     let time = stamp.write_time.duration_since(UNIX_EPOCH);
     let time_ns = time.unwrap_or_default().as_nanos() as i64;
-    json_object! { "Time": time_ns, "Size": stamp.size_bytes }
+    json_object! { "time": time_ns, "size": stamp.size_bytes }
 }
 
 fn stamp_from_json(stamp: &Json) -> Option<FileStamp> {
-    let time_ns = stamp["Time"].as_u64()?;
+    let time_ns = stamp["time"].as_u64()?;
     Some(FileStamp {
         write_time: UNIX_EPOCH + std::time::Duration::from_nanos(time_ns),
-        size_bytes: stamp["Size"].as_u64()?,
+        size_bytes: stamp["size"].as_u64()?,
     })
 }
 

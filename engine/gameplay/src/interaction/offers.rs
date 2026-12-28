@@ -148,7 +148,7 @@ impl<T> Offer<'_, T> {
         prompt.clone_into(&mut self.judged.option.prompt);
     }
 
-    /// How long it takes this character, in place of the action's DurationSec: a medkit revives faster.
+    /// How long it takes this character, in place of the action's duration_sec: a medkit revives faster.
     pub fn set_duration(&mut self, sec: f32) {
         self.judged.option.duration_sec = sec.max(0.0);
     }

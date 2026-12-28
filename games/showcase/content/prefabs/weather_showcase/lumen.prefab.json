@@ -1,25 +1,25 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "lumen",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "lumen",
+  "entities": [
     {
-      "Name": "Lumen",
-      "Components": {
+      "name": "Lumen",
+      "components": {
         "Animator": {},
         "Transform": {},
         "AnimationGraphPlayer": {
-          "Graph": "game://animation_graphs/hero_lumen.animgraph.json"
+          "graph": "game://animation_graphs/hero_lumen.animgraph.json"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/avatar_lumen/avatar_lumen.vrm"
+          "mesh_asset_path": "game://models/avatar_lumen/avatar_lumen.vrm"
         },
         "SkinnedMesh": {
-          "AvatarAssetPath": "game://models/avatar_lumen/avatar_lumen.vrm/avatar",
-          "SkeletonAssetPath": "game://models/avatar_lumen/avatar_lumen.vrm/skeleton"
+          "avatar_asset_path": "game://models/avatar_lumen/avatar_lumen.vrm/avatar",
+          "skeleton_asset_path": "game://models/avatar_lumen/avatar_lumen.vrm/skeleton"
         },
         "SpringBone": {
-          "WindScale": 0.8
+          "wind_scale": 0.8
         }
       }
     }

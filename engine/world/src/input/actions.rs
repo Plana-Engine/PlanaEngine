@@ -752,23 +752,23 @@ impl ResolvedInputActions {
             .collect();
         let pointer = self.pointer.map_or(Json::Null, |pointer| {
             json_object! {
-                "Pixels": pointer.pixels.to_json(FieldFilter::All),
-                "RayOrigin": pointer.ray_origin.to_json(FieldFilter::All),
-                "RayDirection": pointer.ray_direction.to_json(FieldFilter::All),
-                "OverUi": pointer.over_ui,
+                "pixels": pointer.pixels.to_json(FieldFilter::All),
+                "ray_origin": pointer.ray_origin.to_json(FieldFilter::All),
+                "ray_direction": pointer.ray_direction.to_json(FieldFilter::All),
+                "over_ui": pointer.over_ui,
             }
         });
         json_object! {
-            "ActiveContext": self.active_context.text(),
-            "UiOverlayActive": self.ui_overlay_active,
-            "WindowFocused": self.window_focused,
-            "MoveVector": self.move_vector.to_json(FieldFilter::All),
-            "LookDelta": self.look_delta.to_json(FieldFilter::All),
-            "ActionsDown": names(|state| state.down),
-            "ActionsPressed": names(|state| state.pressed),
-            "ActionsReleased": names(|state| state.released),
-            "Axes": Json::Object(axes),
-            "Pointer": pointer,
+            "active_context": self.active_context.text(),
+            "ui_overlay_active": self.ui_overlay_active,
+            "window_focused": self.window_focused,
+            "move_vector": self.move_vector.to_json(FieldFilter::All),
+            "look_delta": self.look_delta.to_json(FieldFilter::All),
+            "actions_down": names(|state| state.down),
+            "actions_pressed": names(|state| state.pressed),
+            "actions_released": names(|state| state.released),
+            "axes": Json::Object(axes),
+            "pointer": pointer,
         }
     }
 }
@@ -776,7 +776,6 @@ impl ResolvedInputActions {
 /// Turns the frames of one player into actions.
 #[derive(Default)]
 pub struct InputActionMap {
-    last_resolved: ResolvedInputActions,
     /// With the revision of the bindings it was made from.
     known_names: Option<(u64, Arc<InputNameCatalog>)>,
     reported_missing_context: StringId,
@@ -843,11 +842,6 @@ impl InputActionMap {
                     .map(|(name, axis)| (*name, curve.axis(axis, frame))),
             );
         }
-        self.last_resolved = resolved.clone();
         resolved
-    }
-
-    pub fn last_resolved(&self) -> &ResolvedInputActions {
-        &self.last_resolved
     }
 }

@@ -104,7 +104,7 @@ fn an_engine_without_a_renderer_takes_no_pictures() {
     for error in refused {
         assert_eq!(error.code, ErrorCode::Unsupported);
     }
-    assert!(play.capture_metadata()["DrawnCamera"].is_null());
+    assert!(play.capture_metadata()["drawn_camera"].is_null());
 }
 
 #[test]
@@ -128,9 +128,9 @@ fn a_settled_picture_shows_the_world_and_does_not_depend_on_what_was_drawn_befor
     assert_eq!((play.tick(), play.simulation_state_hash()), (tick, state));
 
     let known = play.capture_metadata();
-    assert_eq!(known["SimTick"].as_u64(), Some(tick));
-    assert_eq!(known["Camera"]["Name"].as_str(), Some("Eye"));
-    assert!(known["DrawnCamera"]["Position"].is_array());
+    assert_eq!(known["sim_tick"].as_u64(), Some(tick));
+    assert_eq!(known["camera"]["name"].as_str(), Some("Eye"));
+    assert!(known["drawn_camera"]["position"].is_array());
 }
 
 #[test]
@@ -165,11 +165,11 @@ fn a_recording_gets_every_frame_in_even_steps_until_its_sink_fails() {
 
 const HUD: &str = "game://ui/hud.ui.json";
 const HUD_FILE: &str = r#"{
-  "SchemaVersion": 5, "Screen": "hud",
-  "Entities": [
-    {"Name": "bar", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "100px"},
-      "Panel": {"Style": "button"}}}
+  "schema_version": 5, "screen": "hud",
+  "entities": [
+    {"name": "bar", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
+      "Panel": {"style": "button"}}}
   ]
 }"#;
 

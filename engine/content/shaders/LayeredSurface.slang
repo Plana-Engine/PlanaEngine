@@ -1,13 +1,13 @@
 // One scanned base made wet, dirty, worn or repainted without another texture.
 //
-// CustomParams of the material: x wetness, y dirt, z wear, each 0-1; w kind (the Kind* values below).
+// custom_params of the material: x wetness, y dirt, z wear, each 0-1; w kind (the Kind* values below).
 // Its roughness says how matt a paint is: about 0.4 is a gloss for metal, 1 a wall paint.
-// ShaderParams of an entity's MaterialOverride: x wetness, y dirt, z wear, each added to the material's; w moves the
+// shader_params of an entity's MaterialOverride: x wetness, y dirt, z wear, each added to the material's; w moves the
 // pattern by that many meters, so that two copies of a prop differ.
-// The base color's alpha is the scan's height, 0 low to 1 high. CustomTexture is the layer noise: r broad patches,
+// The base color's alpha is the scan's height, 0 low to 1 high. custom_texture is the layer noise: r broad patches,
 // g fine grain, b spots, a vertical streaks, each spread evenly over 0-1, so that a threshold is a coverage.
 // Two optional masks of a model: the vertex color's alpha falls from 1 to 0 where dirt gathers, in corners and where
-// water runs down; CustomMaskTexture, made by scripts/content/bake_surface_aging.py, places wear, stains and dirt.
+// water runs down; custom_mask_texture, made by scripts/content/bake_surface_aging.py, places wear, stains and dirt.
 // The layers lie in world space: neighbouring walls continue each other, but a moving object slides through them.
 
 import SceneBindings;

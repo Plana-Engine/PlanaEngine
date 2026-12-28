@@ -1,90 +1,90 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "trophy",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "trophy",
+  "entities": [
     {
-      "Name": "Trophy",
-      "Components": {
+      "name": "Trophy",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [0.25, 0.45, 0.25],
-          "LocalOffsetM": [0.0, 0.45, 0.0],
-          "Surface": "Concrete"
+          "half_extents_m": [0.25, 0.45, 0.25],
+          "local_offset_m": [0.0, 0.45, 0.0],
+          "surface": "Concrete"
         }
       }
     },
     {
-      "Name": "Plinth",
-      "Components": {
+      "name": "Plinth",
+      "components": {
         "ChildOf": {
-          "Parent": "Trophy"
+          "parent": "Trophy"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [0.2, 0.2, 0.2, 1.0],
-          "UvScale": [0.25, 0.45]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.2, 0.2, 0.2, 1.0],
+          "uv_scale": [0.25, 0.45]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.45, 0.0],
-          "Scale": [0.5, 0.9, 0.5]
+          "position": [0.0, 0.45, 0.0],
+          "scale": [0.5, 0.9, 0.5]
         }
       }
     },
     {
-      "Name": "Step",
-      "Components": {
+      "name": "Step",
+      "components": {
         "ChildOf": {
-          "Parent": "Trophy"
+          "parent": "Trophy"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [0.1, 0.1, 0.1, 1.0],
-          "UvScale": [0.31, 0.31]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.1, 0.1, 0.1, 1.0],
+          "uv_scale": [0.31, 0.31]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.03, 0.0],
-          "Scale": [0.62, 0.06, 0.62]
+          "position": [0.0, 0.03, 0.0],
+          "scale": [0.62, 0.06, 0.62]
         }
       }
     },
     {
-      "Name": "Lantern",
-      "Components": {
+      "name": "Lantern",
+      "components": {
         "ChildOf": {
-          "Parent": "Trophy"
+          "parent": "Trophy"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/Lantern_01/Lantern_01.glb"
+          "mesh_asset_path": "game://models/Lantern_01/Lantern_01.glb"
         },
         "Transform": {
-          "Position": [0.0, 0.9, 0.0]
+          "position": [0.0, 0.9, 0.0]
         }
       }
     },
     {
-      "Name": "Light",
-      "Components": {
+      "name": "Light",
+      "components": {
         "ChildOf": {
-          "Parent": "Trophy"
+          "parent": "Trophy"
         },
         "SpotLight": {
-          "CastShadows": true,
-          "Color": [1, 0.8, 0.5],
-          "InnerConeDeg": 12,
-          "IntensityLm": 1500,
-          "OuterConeDeg": 24,
-          "RangeM": 5
+          "cast_shadows": true,
+          "color": [1, 0.8, 0.5],
+          "inner_cone_deg": 12,
+          "intensity_lm": 1500,
+          "outer_cone_deg": 24,
+          "range_m": 5
         },
         "Transform": {
-          "Position": [0.0, 2.8, 0.2],
-          "Rotation": [-90.0, 0.0, 0.0]
+          "position": [0.0, 2.8, 0.2],
+          "rotation": [-90.0, 0.0, 0.0]
         }
       }
     }

@@ -87,14 +87,14 @@ impl Stage {
 
 fn burst_only() -> Json {
     one_emitter(
-        r#"{"Spawn": {"BurstCount": 12}, "Init": [{"Type": "Lifetime", "Sec": 0.5}, {"Type": "Size", "M": 0.2}]}"#,
+        r#"{"spawn": {"burst_count": 12}, "init": [{"type": "Lifetime", "sec": 0.5}, {"type": "Size", "m": 0.2}]}"#,
     )
 }
 
 #[test]
 fn continuous_emission_follows_the_rate_in_game_time() {
     let mut stage = Stage::playing(&one_emitter(
-        r#"{"Spawn": {"RatePerSec": 30.0}, "Init": [{"Type": "Lifetime", "Sec": 10.0}]}"#,
+        r#"{"spawn": {"rate_per_sec": 30.0}, "init": [{"type": "Lifetime", "sec": 10.0}]}"#,
     ));
     stage.add(ParticlePlayback::Continuous);
     stage.advance(60);
@@ -113,11 +113,11 @@ fn continuous_emission_follows_the_rate_in_game_time() {
         .set_live_particle_counts(&HashMap::from([(key, 17), (key + 1, 4)]));
     assert_eq!(stage.instances.live_particle_count(), 17);
     let shown = stage.simulation.inspect(&stage.instances);
-    let instance = &shown["Instances"].elements()[0];
-    assert_eq!(instance["LiveParticles"], Json::from(17));
-    assert_eq!(instance["SpawnedTotal"], Json::from(45));
-    let effect = &shown["Effects"].elements()[0];
-    assert_eq!(effect["Emitters"], json(r#"["burst"]"#));
+    let instance = &shown["instances"].elements()[0];
+    assert_eq!(instance["live_particles"], Json::from(17));
+    assert_eq!(instance["spawned_total"], Json::from(45));
+    let effect = &shown["effects"].elements()[0];
+    assert_eq!(effect["emitters"], json(r#"["burst"]"#));
     stage.instances.set_live_particle_counts(&HashMap::new());
     assert_eq!(stage.instances.live_particle_count(), 0);
 }
@@ -125,8 +125,8 @@ fn continuous_emission_follows_the_rate_in_game_time() {
 #[test]
 fn a_burst_interval_repeats_the_burst_while_the_effect_emits() {
     let mut stage = Stage::playing(&one_emitter(
-        r#"{"Spawn": {"BurstCount": 5, "BurstIntervalSec": 0.5, "DurationSec": 1.0},
-            "Init": [{"Type": "Lifetime", "Sec": 0.25}]}"#,
+        r#"{"spawn": {"burst_count": 5, "burst_interval_sec": 0.5, "duration_sec": 1.0},
+            "init": [{"type": "Lifetime", "sec": 0.25}]}"#,
     ));
     stage.add(ParticlePlayback::Continuous);
     for (frames, expected) in [(1, 5), (1, 5), (4, 15)] {
@@ -152,9 +152,9 @@ fn a_burst_interval_repeats_the_burst_while_the_effect_emits() {
 
 #[test]
 fn bursts_due_over_a_long_frame_start_at_once_at_most_the_emitters_capacity() {
-    let init = r#""Init": [{"Type": "Lifetime", "Sec": 0.25}]"#;
+    let init = r#""init": [{"type": "Lifetime", "sec": 0.25}]"#;
     let mut stage = Stage::playing(&one_emitter(&format!(
-        r#"{{"Spawn": {{"BurstCount": 5, "BurstIntervalSec": 0.5}}, {init}}}"#
+        r#"{{"spawn": {{"burst_count": 5, "burst_interval_sec": 0.5}}, {init}}}"#
     )));
     stage.add(ParticlePlayback::Continuous);
     stage.advance_by(1, 10.0);
@@ -163,7 +163,7 @@ fn bursts_due_over_a_long_frame_start_at_once_at_most_the_emitters_capacity() {
     assert_eq!(stage.only().spawned_total(), 105);
 
     let mut tiny = Stage::playing(&one_emitter(&format!(
-        r#"{{"Spawn": {{"BurstCount": 1, "BurstIntervalSec": 1e-9}}, {init}}}"#
+        r#"{{"spawn": {{"burst_count": 1, "burst_interval_sec": 1e-9}}, {init}}}"#
     )));
     tiny.add(ParticlePlayback::Continuous);
     tiny.advance_by(1, 0.25);
@@ -174,7 +174,7 @@ fn bursts_due_over_a_long_frame_start_at_once_at_most_the_emitters_capacity() {
 
 #[test]
 fn more_requested_particles_than_a_count_holds_do_not_wrap() {
-    let mut stage = Stage::playing(&one_emitter(r#"{"Spawn": {"BurstCount": 4000000000}}"#));
+    let mut stage = Stage::playing(&one_emitter(r#"{"spawn": {"burst_count": 4000000000}}"#));
     stage.add(ParticlePlayback::Continuous);
     stage.sources[0].requested_bursts = 3;
     stage.advance(1);
@@ -217,7 +217,7 @@ fn a_once_effect_starts_at_its_entitys_place_along_its_forward() {
 #[test]
 fn a_once_effect_emits_for_its_duration() {
     let mut stage = Stage::playing(&one_emitter(
-        r#"{"Spawn": {"RatePerSec": 60.0, "DurationSec": 0.5}, "Init": [{"Type": "Lifetime", "Sec": 0.25}]}"#,
+        r#"{"spawn": {"rate_per_sec": 60.0, "duration_sec": 0.5}, "init": [{"type": "Lifetime", "sec": 0.25}]}"#,
     ));
     let once = stage.add(ParticlePlayback::Once);
     stage.advance(20);
@@ -233,13 +233,13 @@ fn a_once_effect_emits_for_its_duration() {
 #[test]
 fn a_delayed_emitter_starts_later_and_keeps_its_once_effect_playing() {
     let mut stage = Stage::playing(&json(
-        r#"{"SchemaVersion": 1, "Emitters": [
-            {"Name": "burst", "Spawn": {"BurstCount": 3},
-             "Init": [{"Type": "Lifetime", "Sec": 0.25}], "Render": {"Type": "Sprite"}},
-            {"Name": "late_burst", "Spawn": {"BurstCount": 5, "DelaySec": 0.5},
-             "Init": [{"Type": "Lifetime", "Sec": 0.25}], "Render": {"Type": "Sprite"}},
-            {"Name": "late_stream", "Spawn": {"RatePerSec": 60.0, "DurationSec": 0.25, "DelaySec": 0.5},
-             "Init": [{"Type": "Lifetime", "Sec": 0.25}], "Render": {"Type": "Sprite"}}]}"#,
+        r#"{"schema_version": 1, "emitters": [
+            {"name": "burst", "spawn": {"burst_count": 3},
+             "init": [{"type": "Lifetime", "sec": 0.25}], "render": {"type": "Sprite"}},
+            {"name": "late_burst", "spawn": {"burst_count": 5, "delay_sec": 0.5},
+             "init": [{"type": "Lifetime", "sec": 0.25}], "render": {"type": "Sprite"}},
+            {"name": "late_stream", "spawn": {"rate_per_sec": 60.0, "duration_sec": 0.25, "delay_sec": 0.5},
+             "init": [{"type": "Lifetime", "sec": 0.25}], "render": {"type": "Sprite"}}]}"#,
     ));
     let once = stage.add(ParticlePlayback::Once);
     stage.advance(28);
@@ -256,9 +256,9 @@ fn a_delayed_emitter_starts_later_and_keeps_its_once_effect_playing() {
 #[test]
 fn one_once_effect_over_max_instances_ends_the_oldest() {
     let mut effect = one_emitter(
-        r#"{"Spawn": {"RatePerSec": 60.0, "DurationSec": 1.0}, "Init": [{"Type": "Lifetime", "Sec": 0.25}]}"#,
+        r#"{"spawn": {"rate_per_sec": 60.0, "duration_sec": 1.0}, "init": [{"type": "Lifetime", "sec": 0.25}]}"#,
     );
-    effect.set("MaxInstances", 2);
+    effect.set("max_instances", 2);
     let mut stage = Stage::playing(&effect);
     let first = stage.add(ParticlePlayback::Once);
     stage.advance(1);
@@ -278,7 +278,7 @@ fn one_once_effect_over_max_instances_ends_the_oldest() {
 #[test]
 fn pauses_reloads_and_destroyed_effect_entities() {
     let mut effect = burst_only();
-    let set = |effect: &mut Json, key: &str, value: Json| match &mut effect["Emitters"] {
+    let set = |effect: &mut Json, key: &str, value: Json| match &mut effect["emitters"] {
         Json::Array(emitters) => emitters[0].set(key, value),
         _ => panic!("a list"),
     };
@@ -299,8 +299,8 @@ fn pauses_reloads_and_destroyed_effect_entities() {
 
     set(
         &mut effect,
-        "Update",
-        json(r#"[{"Type": "Drag", "PerSec": 3.0}]"#),
+        "update",
+        json(r#"[{"type": "Drag", "per_sec": 3.0}]"#),
     );
     stage.load(&effect);
     stage.advance(1);
@@ -310,7 +310,7 @@ fn pauses_reloads_and_destroyed_effect_entities() {
     assert_ne!(reloaded_key, first.render_key);
     assert_eq!(reloaded.spawned_total(), 0);
     assert_eq!(reloaded.age_sec, TICK_SEC);
-    set(&mut effect, "Name", Json::from("renamed"));
+    set(&mut effect, "name", Json::from("renamed"));
     stage.load(&effect);
     stage.advance(1);
     assert_ne!(stage.only().states[0].render_key, reloaded_key);
@@ -326,7 +326,7 @@ fn pauses_reloads_and_destroyed_effect_entities() {
 fn an_edited_effect_keeps_its_particles_while_its_emitters_stay_the_same_ones() {
     let stream = |rate: u32, max: u32| {
         one_emitter(&format!(
-            r#"{{"MaxParticles": {max}, "Spawn": {{"RatePerSec": {rate}}}}}"#
+            r#"{{"max_particles": {max}, "spawn": {{"rate_per_sec": {rate}}}}}"#
         ))
     };
     let mut stage = Stage::playing(&stream(60, 64));
@@ -354,7 +354,7 @@ fn an_edited_effect_keeps_its_particles_while_its_emitters_stay_the_same_ones() 
 #[test]
 fn a_frame_keeps_every_step_taken_for_it() {
     let mut stage = Stage::playing(&one_emitter(
-        r#"{"Spawn": {"RatePerSec": 120.0}, "Init": [{"Type": "Lifetime", "Sec": 0.5}]}"#,
+        r#"{"spawn": {"rate_per_sec": 120.0}, "init": [{"type": "Lifetime", "sec": 0.5}]}"#,
     ));
     stage.add(ParticlePlayback::Continuous);
     stage.advance(1);
@@ -381,7 +381,7 @@ fn a_frame_keeps_every_step_taken_for_it() {
 #[test]
 fn instances_put_back_from_a_snapshot_leave_the_drawn_particles_behind() {
     let mut stage = Stage::playing(&one_emitter(
-        r#"{"Spawn": {"RatePerSec": 100.0}, "Init": [{"Type": "Lifetime", "Sec": 0.5}]}"#,
+        r#"{"spawn": {"rate_per_sec": 100.0}, "init": [{"type": "Lifetime", "sec": 0.5}]}"#,
     ));
     stage.add(ParticlePlayback::Continuous);
     stage.advance(3);
@@ -415,7 +415,7 @@ fn an_effect_played_again_spawns_the_same_particles() {
         spawns
     }
     let effect = one_emitter(
-        r#"{"Spawn": {"RatePerSec": 90.0}, "Init": [{"Type": "Lifetime", "Sec": 0.5}]}"#,
+        r#"{"spawn": {"rate_per_sec": 90.0}, "init": [{"type": "Lifetime", "sec": 0.5}]}"#,
     );
     let mut stage = Stage::playing(&effect);
     stage.add(ParticlePlayback::Continuous);

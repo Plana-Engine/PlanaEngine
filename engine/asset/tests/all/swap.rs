@@ -29,7 +29,7 @@ impl Cooked {
     }
 
     fn count_loads(&self) -> Option<u64> {
-        self.assets.inspect()["CompletedAsyncLoads"].as_u64()
+        self.assets.inspect()["completed_async_loads"].as_u64()
     }
 }
 
@@ -85,7 +85,7 @@ fn a_manifest_leaves_unused_unchanged_and_made_assets_alone() {
 
     cooked.load_routes(&[("engine://rock", TWO), ("engine://made", TWO)]);
     assert_eq!(cooked.count_loads(), loads_before);
-    assert_eq!(cooked.assets.inspect()["AliveMeshes"].as_u64(), Some(1));
+    assert_eq!(cooked.assets.inspect()["alive_meshes"].as_u64(), Some(1));
 }
 
 #[test]
@@ -113,8 +113,8 @@ fn a_manifest_keeps_what_another_manifest_names() {
     let cooked = cooked_meshes();
     cooked.load_routes(&[("engine://rock", ONE)]);
     let other = json_object! {
-        "SchemaVersion": MANIFEST_SCHEMA_VERSION,
-        "Assets": json_object! {"engine://tree": ONE},
+        "schema_version": MANIFEST_SCHEMA_VERSION,
+        "assets": json_object! {"engine://tree": ONE},
     };
     cooked
         .files

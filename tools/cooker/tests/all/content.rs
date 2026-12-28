@@ -72,19 +72,19 @@ impl Game {
         for (file, text) in [
             (
                 "models/chair/triangle.gltf.cook.json",
-                r#"{"Materials": [{"Match": "*", "Ramp": "../ramps/warm.tga"}]}"#,
+                r#"{"materials": [{"match": "*", "ramp": "../ramps/warm.tga"}]}"#,
             ),
             ("imported/crate.fbx", TRIANGLE_FBX),
-            ("materials/base.material.json", r#"{"Roughness": 0.5}"#),
+            ("materials/base.material.json", r#"{"roughness": 0.5}"#),
             (
                 "materials/middle.material.json",
-                r#"{"Parent": "base.material.json"}"#,
+                r#"{"parent": "base.material.json"}"#,
             ),
             (
                 "materials/child.material.json",
-                r#"{"Parent": "middle.material.json"}"#,
+                r#"{"parent": "middle.material.json"}"#,
             ),
-            ("materials/other.material.json", r#"{"Roughness": 0.25}"#),
+            ("materials/other.material.json", r#"{"roughness": 0.25}"#),
         ] {
             game.write(file, text);
         }
@@ -141,7 +141,7 @@ impl Game {
     fn assets(&self) -> Vec<String> {
         let manifest = self.folder.path("content/cooked/asset_manifest.json");
         let manifest = crate::read_json(&manifest);
-        manifest["Assets"].members().keys().cloned().collect()
+        manifest["assets"].members().keys().cloned().collect()
     }
 }
 
@@ -161,7 +161,7 @@ fn a_change_cooks_exactly_what_reads_the_file() {
     game.assert_cooks(&["models/ramps/warm.tga", "models/chair/triangle.gltf"]);
     game.write("imported/images/crate.tga", tga(9));
     game.assert_cooks(&["imported/images/crate.tga", "imported/crate.fbx"]);
-    game.write("materials/base.material.json", r#"{"Roughness": 0.75}"#);
+    game.write("materials/base.material.json", r#"{"roughness": 0.75}"#);
     game.assert_cooks(&[
         "materials/base.material.json",
         "materials/middle.material.json",
@@ -189,7 +189,7 @@ fn a_new_file_that_a_cook_would_have_read_cooks_again() {
     game.try_cook(false).1.unwrap();
     game.write(
         "models/table/triangle.gltf.cook.json",
-        r#"{"Materials": [{"Match": "*", "Roughness": 0.1}]}"#,
+        r#"{"materials": [{"match": "*", "roughness": 0.1}]}"#,
     );
     game.assert_cooks(&["models/table/triangle.gltf"]);
     game.write("imported/late.tga", tga(4));
@@ -231,7 +231,7 @@ fn a_cook_beside_a_running_engine_leaves_what_the_engine_may_use() {
     let content = game.folder.path("content");
     let other = content.join("materials/other.material.json");
     std::fs::remove_file(&other).unwrap();
-    game.write("materials/child.material.json", r#"{"Roughness": 0.25}"#);
+    game.write("materials/child.material.json", r#"{"roughness": 0.25}"#);
 
     let options = Options {
         content: Some(content.clone()),
@@ -267,7 +267,7 @@ fn a_cook_beside_a_running_engine_leaves_what_the_engine_may_use() {
 fn assets_cooked_on_their_own_stay_in_the_manifest() {
     let game = Game::new();
     let own = "game://local/rock.material.json";
-    game.write("local/rock.material.json", r#"{"Roughness": 0.5}"#);
+    game.write("local/rock.material.json", r#"{"roughness": 0.5}"#);
     let output = game.folder.path("content/cooked");
     let options = Options {
         output: Some(output),

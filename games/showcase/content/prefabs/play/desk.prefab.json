@@ -1,136 +1,136 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "desk",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "desk",
+  "entities": [
     {
-      "Name": "Desk",
-      "Components": {
+      "name": "Desk",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [0.8, 0.39, 0.33],
-          "LocalOffsetM": [0.0, 0.39, 0.03],
-          "Surface": "Wood"
+          "half_extents_m": [0.8, 0.39, 0.33],
+          "local_offset_m": [0.0, 0.39, 0.03],
+          "surface": "Wood"
         }
       }
     },
     {
-      "Name": "Top",
-      "Components": {
+      "name": "Top",
+      "components": {
         "ChildOf": {
-          "Parent": "Desk"
+          "parent": "Desk"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.42, 0.27, 0.17, 1.0],
-          "UvScale": [1.6, 0.72]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.42, 0.27, 0.17, 1.0],
+          "uv_scale": [1.6, 0.72]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.76, 0.0],
-          "Scale": [1.6, 0.04, 0.72]
+          "position": [0.0, 0.76, 0.0],
+          "scale": [1.6, 0.04, 0.72]
         }
       }
     },
     {
-      "Name": "Leg",
-      "Components": {
+      "name": "Leg",
+      "components": {
         "ChildOf": {
-          "Parent": "Desk"
+          "parent": "Desk"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.42, 0.27, 0.17, 1.0],
-          "UvScale": [0.66, 0.74]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.42, 0.27, 0.17, 1.0],
+          "uv_scale": [0.66, 0.74]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [-0.74, 0.37, 0.0],
-          "Scale": [0.06, 0.74, 0.66]
+          "position": [-0.74, 0.37, 0.0],
+          "scale": [0.06, 0.74, 0.66]
         }
       }
     },
     {
-      "Name": "Side",
-      "Components": {
+      "name": "Side",
+      "components": {
         "ChildOf": {
-          "Parent": "Desk"
+          "parent": "Desk"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.42, 0.27, 0.17, 1.0],
-          "UvScale": [0.66, 0.74]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.42, 0.27, 0.17, 1.0],
+          "uv_scale": [0.66, 0.74]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.14, 0.37, 0.0],
-          "Scale": [0.04, 0.74, 0.66]
+          "position": [0.14, 0.37, 0.0],
+          "scale": [0.04, 0.74, 0.66]
         }
       }
     },
     {
-      "Name": "Leg_2",
-      "Components": {
+      "name": "Leg_2",
+      "components": {
         "ChildOf": {
-          "Parent": "Desk"
+          "parent": "Desk"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.42, 0.27, 0.17, 1.0],
-          "UvScale": [0.66, 0.74]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.42, 0.27, 0.17, 1.0],
+          "uv_scale": [0.66, 0.74]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.76, 0.37, 0.0],
-          "Scale": [0.06, 0.74, 0.66]
+          "position": [0.76, 0.37, 0.0],
+          "scale": [0.06, 0.74, 0.66]
         }
       }
     },
     {
-      "Name": "Cabinet",
-      "Components": {
+      "name": "Cabinet",
+      "components": {
         "ChildOf": {
-          "Parent": "Desk"
+          "parent": "Desk"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.336, 0.21600000000000003, 0.136, 1.0],
-          "UvScale": [0.6, 0.64]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.336, 0.21600000000000003, 0.136, 1.0],
+          "uv_scale": [0.6, 0.64]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.45, 0.29, 0.0],
-          "Scale": [0.6, 0.58, 0.64]
+          "position": [0.45, 0.29, 0.0],
+          "scale": [0.6, 0.58, 0.64]
         }
       }
     },
     {
-      "Name": "Back",
-      "Components": {
+      "name": "Back",
+      "components": {
         "ChildOf": {
-          "Parent": "Desk"
+          "parent": "Desk"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
-          "TintColor": [0.42, 0.27, 0.17, 1.0],
-          "UvScale": [0.86, 0.45]
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.42, 0.27, 0.17, 1.0],
+          "uv_scale": [0.86, 0.45]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [-0.3, 0.5, 0.31],
-          "Scale": [0.86, 0.45, 0.03]
+          "position": [-0.3, 0.5, 0.31],
+          "scale": [0.86, 0.45, 0.03]
         }
       }
     }

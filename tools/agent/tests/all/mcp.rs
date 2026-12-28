@@ -41,8 +41,8 @@ fn a_client_learns_the_tools() {
             .find(|tool| tool.str_or("name", "") == "log_read")
             .unwrap();
         let parameters = &log_read["inputSchema"]["properties"];
-        assert_eq!(parameters["Limit"]["default"].as_u64(), Some(50));
-        assert!(!parameters["Contains"].contains("default"));
+        assert_eq!(parameters["limit"]["default"].as_u64(), Some(50));
+        assert!(!parameters["contains"].contains("default"));
     });
 }
 
@@ -72,12 +72,12 @@ fn the_catalog_for_later_clients_lists_the_same_tools() {
 fn a_failed_call_is_an_answer_that_says_why() {
     with_server(|door| {
         let mut client = Client::new(door);
-        let result = call(&mut client, "log_read", json_object! { "Limt": 3 });
+        let result = call(&mut client, "log_read", json_object! { "limt": 3 });
         assert_eq!(result["isError"].as_bool(), Some(true));
         let error = result["structuredContent"].str_or("error", "");
-        assert!(error.contains("Limit"), "{error}");
+        assert!(error.contains("limit"), "{error}");
         let text = result["content"][0].str_or("text", "");
-        assert!(text.contains("Limit"), "{text}");
+        assert!(text.contains("limit"), "{text}");
 
         // Not run with the arguments left out.
         let params = json_object! { "name": "engine_quit", "arguments": "all" };
@@ -94,10 +94,10 @@ fn an_answer_brings_the_new_warnings_once() {
         let mut client = Client::new(door);
         let told = |client: &mut Client| {
             let answer = call(client, "debug_draw", Json::object());
-            let problems = &answer["structuredContent"]["NewLogProblems"];
-            let lines = problems["Lines"].elements().iter();
+            let problems = &answer["structuredContent"]["new_log_problems"];
+            let lines = problems["lines"].elements().iter();
             lines
-                .filter(|line| line.str_or("Message", "") == "the kettle boils over")
+                .filter(|line| line.str_or("message", "") == "the kettle boils over")
                 .count()
         };
         assert_eq!(told(&mut client), 0);

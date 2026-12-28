@@ -130,12 +130,12 @@ fn a_rebuild_needs_the_ai_chat_that_carries_it_out() {
     let answer = engine
         .call("engine_rebuild_restart", Json::object())
         .unwrap();
-    assert_eq!(answer["RestartScheduled"].as_bool(), Some(true));
+    assert_eq!(answer["restart_scheduled"].as_bool(), Some(true));
     let taken = engine.commands.requested_rebuild_restart();
     assert_eq!(taken, Some(RebuildRestart::GoOn));
     assert_eq!(engine.commands.requested_rebuild_restart(), None);
 
-    let fresh = json_object! { "Fresh": true };
+    let fresh = json_object! { "fresh": true };
     engine.call("engine_rebuild_restart", fresh).unwrap();
     engine.commands.take_rebuild_restarts(false);
     assert_eq!(engine.commands.requested_rebuild_restart(), None);

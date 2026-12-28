@@ -166,24 +166,24 @@ impl Recorder {
             Json::Array(numbers.map(|number| rounded(number, 6).into()).collect())
         };
         traces.push(json_object! {
-            "Name": take.name.as_str(),
-            "StartStandTicks": take.stand_ticks,
-            "ActionTick": action_tick as u64,
-            "Animation": list(&|body| body.animation.as_str().into()),
-            "Clip": list(&|body| body.motion_clip.map_or(-1, |clip| clip as i64).into()),
-            "SearchCost": list(&|body| rounded(f64::from(body.search_costs[0].total()), 3).into()),
-            "BestCostParts": list(&|body| {
+            "name": take.name.as_str(),
+            "start_stand_ticks": take.stand_ticks,
+            "action_tick": action_tick as u64,
+            "animation": list(&|body| body.animation.as_str().into()),
+            "clip": list(&|body| body.motion_clip.map_or(-1, |clip| clip as i64).into()),
+            "search_cost": list(&|body| rounded(f64::from(body.search_costs[0].total()), 3).into()),
+            "best_cost_parts": list(&|body| {
                 let best = &body.search_costs[1];
                 json_object! {
-                    "Pose": best.foot_position + best.foot_velocity + best.hips_velocity,
-                    "Way": best.trajectory_position,
-                    "Facing": best.trajectory_direction,
-                    "PastWay": best.past_trajectory_position + best.past_trajectory_direction,
-                    "Gait": best.gait_mismatch,
+                    "pose": best.foot_position + best.foot_velocity + best.hips_velocity,
+                    "way": best.trajectory_position,
+                    "facing": best.trajectory_direction,
+                    "past_way": best.past_trajectory_position + best.past_trajectory_direction,
+                    "gait": best.gait_mismatch,
                 }
             }),
-            "CapsuleM": points(&|body| vec![body.capsule]),
-            "BonesM": points(&|body| body.traced.to_vec()),
+            "capsule_m": points(&|body| vec![body.capsule]),
+            "bones_m": points(&|body| body.traced.to_vec()),
         });
     }
 
@@ -387,36 +387,36 @@ impl Recorder {
             values.set(name, rounded(metric.value(), 3));
             if let Some(worst) = &metric.worst {
                 let moment = json_object! {
-                    "Value": rounded(worst.value, 3),
-                    "StartStandTicks": worst.stand_ticks,
-                    "Tick": worst.tick as u64,
-                    "TimeSec": rounded(worst.tick as f64 * TICK_SEC, 3),
-                    "Animation": worst.animation.as_str(),
+                    "value": rounded(worst.value, 3),
+                    "start_stand_ticks": worst.stand_ticks,
+                    "tick": worst.tick as u64,
+                    "time_sec": rounded(worst.tick as f64 * TICK_SEC, 3),
+                    "animation": worst.animation.as_str(),
                 };
                 moments.set(name, moment);
             }
         }
         let metrics = json_object! {
-            "Variant": variant.id.as_str(),
-            "Title": variant.title.as_str(),
-            "Metrics": values,
-            "WorstMoments": moments,
+            "variant": variant.id.as_str(),
+            "title": variant.title.as_str(),
+            "metrics": values,
+            "worst_moments": moments,
         };
         let movement = self.session.get::<CharacterMovement>(self.session.player);
         let trace = json_object! {
-            "TickSec": TICK_SEC,
-            "Bones": Json::Array(TRACED_BONES.map(|bone| bone.name().into()).to_vec()),
-            "Controller": json_object! {
-                "WalkSpeedMps": movement.walk_speed_mps,
-                "SprintSpeedMps": movement.sprint_speed_mps,
-                "GroundAccelerationMps2": movement.ground_acceleration_mps2,
-                "GroundFullSpeedSec": movement.ground_full_speed_sec,
-                "GroundDecelerationMps2": movement.ground_deceleration_mps2,
-                "TurnSpeedDegPerSec": movement.turn_speed_deg_per_sec,
-                "GroundTurnFrictionPerSec": movement.ground_turn_friction_per_sec,
-                "FaceBeforeAccelerating": movement.face_before_accelerating,
+            "tick_sec": TICK_SEC,
+            "bones": Json::Array(TRACED_BONES.map(|bone| bone.name().into()).to_vec()),
+            "controller": json_object! {
+                "walk_speed_mps": movement.walk_speed_mps,
+                "sprint_speed_mps": movement.sprint_speed_mps,
+                "ground_acceleration_mps2": movement.ground_acceleration_mps2,
+                "ground_full_speed_sec": movement.ground_full_speed_sec,
+                "ground_deceleration_mps2": movement.ground_deceleration_mps2,
+                "turn_speed_deg_per_sec": movement.turn_speed_deg_per_sec,
+                "ground_turn_friction_per_sec": movement.ground_turn_friction_per_sec,
+                "face_before_accelerating": movement.face_before_accelerating,
             },
-            "Scenarios": Json::Array(self.traces.unwrap_or_default()),
+            "scenarios": Json::Array(self.traces.unwrap_or_default()),
         };
         std::fs::create_dir_all(folder).unwrap();
         let file = |kind: &str| folder.join(format!("{}.{kind}.json", variant.id));

@@ -1,4 +1,4 @@
 {
-  "SchemaVersion": 1,
-  "Sounds": ["engine://audio/blip.wav"]
+  "schema_version": 1,
+  "sounds": ["engine://audio/blip.wav"]
 }

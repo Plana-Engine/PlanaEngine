@@ -1,205 +1,205 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "gate",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "gate",
+  "entities": [
     {
-      "Name": "Gate",
-      "Components": {
+      "name": "Gate",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [0.05, 0.6, 1.05],
-          "LocalOffsetM": [0.0, 0.64, 0.0],
-          "Surface": "Metal"
+          "half_extents_m": [0.05, 0.6, 1.05],
+          "local_offset_m": [0.0, 0.64, 0.0],
+          "surface": "Metal"
         },
         "GoalOnUse": {
-          "Goal": "block_way"
+          "goal": "block_way"
         },
         "Interactable": {
-          "MaxDistanceM": 2.5,
-          "Actions": [
+          "max_distance_m": 2.5,
+          "actions": [
             {
-              "Action": "open",
-              "Prompt": "prompt.block_way"
+              "action": "open",
+              "prompt": "prompt.block_way"
             },
             {
-              "Action": "close",
-              "Prompt": "prompt.free_way"
+              "action": "close",
+              "prompt": "prompt.free_way"
             }
           ]
         },
         "KinematicMover": {
-          "MoveDurationSec": 0.7
+          "move_duration_sec": 0.7
         },
         "NavigationObstacle": {
-          "HalfExtentsM": [1.0, 0.7, 0.15]
+          "half_extents_m": [1.0, 0.7, 0.15]
         },
         "RigidBody": {
-          "MotionKind": "Kinematic"
+          "motion_kind": "Kinematic"
         },
         "SlidingPart": {
-          "OpenDistanceM": 2.0,
-          "SlideSound": "game://audio/drawer_slide.soundcue.json"
+          "open_distance_m": 2.0,
+          "slide_sound": "game://audio/drawer_slide.soundcue.json"
         }
       }
     },
     {
-      "Name": "Panel",
-      "Components": {
+      "name": "Panel",
+      "components": {
         "ChildOf": {
-          "Parent": "Gate"
+          "parent": "Gate"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "TintColor": [0.9, 0.12, 0.05, 1.0],
-          "UvScale": [2.1, 1.2]
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.9, 0.12, 0.05, 1.0],
+          "uv_scale": [2.1, 1.2]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.64, 0.0],
-          "Scale": [0.06, 1.2, 2.1]
+          "position": [0.0, 0.64, 0.0],
+          "scale": [0.06, 1.2, 2.1]
         }
       }
     },
     {
-      "Name": "Stripe",
-      "Components": {
+      "name": "Stripe",
+      "components": {
         "ChildOf": {
-          "Parent": "Gate"
+          "parent": "Gate"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [1, 0.7, 0.02, 1.0],
-          "UvScale": [0.16, 1.12]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [1, 0.7, 0.02, 1.0],
+          "uv_scale": [0.16, 1.12]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.64, -0.84],
-          "Scale": [0.075, 1.12, 0.16]
+          "position": [0.0, 0.64, -0.84],
+          "scale": [0.075, 1.12, 0.16]
         }
       }
     },
     {
-      "Name": "Stripe_2",
-      "Components": {
+      "name": "Stripe_2",
+      "components": {
         "ChildOf": {
-          "Parent": "Gate"
+          "parent": "Gate"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [0.03, 0.03, 0.03, 1.0],
-          "UvScale": [0.16, 1.12]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.03, 0.03, 0.03, 1.0],
+          "uv_scale": [0.16, 1.12]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.64, -0.42],
-          "Scale": [0.075, 1.12, 0.16]
+          "position": [0.0, 0.64, -0.42],
+          "scale": [0.075, 1.12, 0.16]
         }
       }
     },
     {
-      "Name": "Stripe_3",
-      "Components": {
+      "name": "Stripe_3",
+      "components": {
         "ChildOf": {
-          "Parent": "Gate"
+          "parent": "Gate"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [1, 0.7, 0.02, 1.0],
-          "UvScale": [0.16, 1.12]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [1, 0.7, 0.02, 1.0],
+          "uv_scale": [0.16, 1.12]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.64, 0.0],
-          "Scale": [0.075, 1.12, 0.16]
+          "position": [0.0, 0.64, 0.0],
+          "scale": [0.075, 1.12, 0.16]
         }
       }
     },
     {
-      "Name": "Stripe_4",
-      "Components": {
+      "name": "Stripe_4",
+      "components": {
         "ChildOf": {
-          "Parent": "Gate"
+          "parent": "Gate"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [0.03, 0.03, 0.03, 1.0],
-          "UvScale": [0.16, 1.12]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.03, 0.03, 0.03, 1.0],
+          "uv_scale": [0.16, 1.12]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.64, 0.42],
-          "Scale": [0.075, 1.12, 0.16]
+          "position": [0.0, 0.64, 0.42],
+          "scale": [0.075, 1.12, 0.16]
         }
       }
     },
     {
-      "Name": "Stripe_5",
-      "Components": {
+      "name": "Stripe_5",
+      "components": {
         "ChildOf": {
-          "Parent": "Gate"
+          "parent": "Gate"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
-          "TintColor": [1, 0.7, 0.02, 1.0],
-          "UvScale": [0.16, 1.12]
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [1, 0.7, 0.02, 1.0],
+          "uv_scale": [0.16, 1.12]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.64, 0.84],
-          "Scale": [0.075, 1.12, 0.16]
+          "position": [0.0, 0.64, 0.84],
+          "scale": [0.075, 1.12, 0.16]
         }
       }
     },
     {
-      "Name": "Bar",
-      "Components": {
+      "name": "Bar",
+      "components": {
         "ChildOf": {
-          "Parent": "Gate"
+          "parent": "Gate"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "TintColor": [0.1, 0.1, 0.1, 1.0],
-          "UvScale": [0.1, 2.14]
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.1, 0.1, 0.1, 1.0],
+          "uv_scale": [0.1, 2.14]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.06, 0.0],
-          "Scale": [0.1, 0.07, 2.14]
+          "position": [0.0, 0.06, 0.0],
+          "scale": [0.1, 0.07, 2.14]
         }
       }
     },
     {
-      "Name": "Bar_2",
-      "Components": {
+      "name": "Bar_2",
+      "components": {
         "ChildOf": {
-          "Parent": "Gate"
+          "parent": "Gate"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "TintColor": [0.1, 0.1, 0.1, 1.0],
-          "UvScale": [0.1, 2.14]
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.1, 0.1, 0.1, 1.0],
+          "uv_scale": [0.1, 2.14]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 1.22, 0.0],
-          "Scale": [0.1, 0.07, 2.14]
+          "position": [0.0, 1.22, 0.0],
+          "scale": [0.1, 0.07, 2.14]
         }
       }
     }

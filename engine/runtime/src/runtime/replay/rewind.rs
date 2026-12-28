@@ -240,7 +240,7 @@ impl Runtime {
         }
         let time_sec = running.recorded.ticks.time_sec(running.end_tick);
         info!("Rewound to {time_sec:.2} s of game time");
-        json_object! { "EndTick": self.simulation.tick }
+        json_object! { "end_tick": self.simulation.tick }
     }
 
     /// A rewind goes back to a world without the edits made after `scene`, but the open scene keeps them.

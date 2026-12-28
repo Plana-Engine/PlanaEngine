@@ -171,22 +171,22 @@ impl SoundSummary {
             .iter()
             .map(|level| {
                 json_object! {
-                    "StartSec": level.start_sec,
-                    "RmsDb": tenths(level.rms_db),
-                    "Balance": hundredths(level.balance),
+                    "start_sec": level.start_sec,
+                    "rms_db": tenths(level.rms_db),
+                    "balance": hundredths(level.balance),
                 }
             })
             .collect();
         json_object! {
-            "PeakDb": tenths(self.peak_db),
-            "RmsDb": tenths(self.rms_db),
-            "Balance": hundredths(self.balance),
-            "ClippedSamples": self.clipped_samples,
-            "SilentSec": hundredths(self.silent_sec),
-            "LowShare": hundredths(self.low_share),
-            "MiddleShare": hundredths(self.middle_share),
-            "HighShare": hundredths(self.high_share),
-            "Levels": levels,
+            "peak_db": tenths(self.peak_db),
+            "rms_db": tenths(self.rms_db),
+            "balance": hundredths(self.balance),
+            "clipped_samples": self.clipped_samples,
+            "silent_sec": hundredths(self.silent_sec),
+            "low_share": hundredths(self.low_share),
+            "middle_share": hundredths(self.middle_share),
+            "high_share": hundredths(self.high_share),
+            "levels": levels,
         }
     }
 }

@@ -1,41 +1,41 @@
 {
-  "SchemaVersion": 5,
-  "CancelAction": "showcase.quit",
-  "InputMode": "menu",
-  "Screen": "film",
-  "Entities": [
+  "schema_version": 5,
+  "cancel_action": "showcase.quit",
+  "input_mode": "menu",
+  "screen": "film",
+  "entities": [
     {
-      "Name": "film",
-      "Components": {
+      "name": "film",
+      "components": {
         "Node": {
-          "Height": "100%",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "100%"
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         }
       }
     },
     {
-      "Name": "back",
-      "Components": {
+      "name": "back",
+      "components": {
         "ChildOf": {
-          "Parent": "film"
+          "parent": "film"
         },
         "Node": {
-          "Left": "36px",
-          "PositionType": "Absolute",
-          "Top": "1024px"
+          "left": "36px",
+          "position_type": "Absolute",
+          "top": "1024px"
         },
         "Text": {
-          "Key": "film.back",
-          "Style": "bar_text"
+          "key": "film.back",
+          "style": "bar_text"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiOpacity": {
-          "Value": 0.5
+          "value": 0.5
         }
       }
     }

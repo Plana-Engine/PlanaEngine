@@ -1,33 +1,33 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "player_camera",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "player_camera",
+  "entities": [
     {
-      "Name": "PlayerCamera",
-      "Components": {
+      "name": "PlayerCamera",
+      "components": {
         "Camera": {},
         "Saved": {},
         "Transform": {},
         "Exposure": {
-          "Ev100": 4.3
+          "ev100": 4.3
         },
         "FirstPersonCamera": {
-          "EyeOffsetM": [0, 1.6, 0]
+          "eye_offset_m": [0, 1.6, 0]
         },
         "PostProcess": {
-          "Ao.Enabled": true,
-          "Bloom.Enabled": true,
-          "Bloom.IntensityScale": 0.05,
-          "ColorGrading.Contrast": 1.05,
-          "ColorGrading.Enabled": true,
-          "ColorGrading.HighlightTint": [1.03, 1.0, 0.95],
-          "ColorGrading.ShadowTint": [0.94, 0.98, 1.06]
+          "ao.enabled": true,
+          "bloom.enabled": true,
+          "bloom.intensity_scale": 0.05,
+          "color_grading.contrast": 1.05,
+          "color_grading.enabled": true,
+          "color_grading.highlight_tint": [1.03, 1.0, 0.95],
+          "color_grading.shadow_tint": [0.94, 0.98, 1.06]
         },
         "Projection": {
-          "FarPlaneM": 120,
-          "FovYDeg": 70,
-          "NearPlaneM": 0.05
+          "far_plane_m": 120,
+          "fov_y_deg": 70,
+          "near_plane_m": 0.05
         }
       }
     }

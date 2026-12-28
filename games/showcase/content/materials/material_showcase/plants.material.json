@@ -1,6 +1,6 @@
 {
-  "SchemaVersion": 1,
-  "BaseColor": [1, 1, 1, 1],
-  "Metallic": 0.0,
-  "Roughness": 0.62
+  "schema_version": 1,
+  "base_color": [1, 1, 1, 1],
+  "metallic": 0.0,
+  "roughness": 0.62
 }

@@ -521,7 +521,7 @@ impl GltfCookJob<'_> {
         if self.joint_nodes.is_empty() {
             if !self.sidecar.humanoid_bones.is_empty() {
                 let model = path_text(self.model_path);
-                bail!("the cook sidecar has HumanoidBones, but '{model}' has no skeleton");
+                bail!("the cook sidecar has humanoid_bones, but '{model}' has no skeleton");
             }
             return Ok(());
         }
@@ -594,24 +594,24 @@ impl GltfCookJob<'_> {
         let mut nodes = Json::array();
         for node in &model.nodes {
             let mut entry = json_object! {
-                "Name": node.name.as_str(),
-                "Mesh": node.mesh.as_str(),
-                "Matrix": node.local_to_model.to_cols_array().to_vec(),
+                "name": node.name.as_str(),
+                "mesh": node.mesh.as_str(),
+                "matrix": node.local_to_model.to_cols_array().to_vec(),
             };
             if let Some(skeleton) = &node.skeleton {
-                entry.set("Skeleton", skeleton);
+                entry.set("skeleton", skeleton);
             }
             nodes.push(entry);
         }
-        let mut entry = json_object! { "Nodes": nodes };
+        let mut entry = json_object! { "nodes": nodes };
         if let Some(skeleton) = &model.skeleton {
-            entry.set("Skeleton", skeleton);
+            entry.set("skeleton", skeleton);
         }
         if let Some(avatar) = &model.avatar {
-            entry.set("Avatar", avatar);
+            entry.set("avatar", avatar);
         }
         if !model.animations.is_empty() {
-            entry.set("Animations", model.animations.clone());
+            entry.set("animations", model.animations.clone());
         }
         entry
     }
@@ -627,23 +627,23 @@ impl GltfCookJob<'_> {
         update_manifest(self.output, |manifest| {
             erase_assets_of_model(manifest, &self.prefix);
             for (key, entry) in self.cooked_assets.members() {
-                manifest["Assets"].set(key, entry.clone());
+                manifest["assets"].set(key, entry.clone());
             }
-            manifest["Models"].set(&self.prefix, model_entry);
+            manifest["models"].set(&self.prefix, model_entry);
         })
         .context("Failed writing asset_manifest.json")
     }
 }
 
 fn erase_assets_of_model(manifest: &mut Json, model_key: &str) {
-    let models = manifest["Models"].clone();
+    let models = manifest["models"].clone();
     let is_of_model = |key: &str| {
         let part = key.strip_prefix(model_key);
         let part = part.and_then(|part| part.strip_prefix('/'));
         // A model of the folder below has a key of its own.
         key == model_key || part.is_some_and(|part| !part.contains('/')) && !models.contains(key)
     };
-    let assets = manifest["Assets"].members_mut();
+    let assets = manifest["assets"].members_mut();
     assets.retain(|key, _| !is_of_model(key));
 }
 

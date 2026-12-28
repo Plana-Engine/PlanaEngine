@@ -1,81 +1,81 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "lamp",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "lamp",
+  "entities": [
     {
-      "Name": "Lamp",
-      "Components": {
+      "name": "Lamp",
+      "components": {
         "Transform": {}
       }
     },
     {
-      "Name": "Cord",
-      "Components": {
+      "name": "Cord",
+      "components": {
         "ChildOf": {
-          "Parent": "Lamp"
+          "parent": "Lamp"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json"
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json"
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/cylinder"
+          "mesh_asset_path": "engine://primitives/cylinder"
         },
         "Transform": {
-          "Position": [0.0, -0.2, 0.0],
-          "Scale": [0.02, 0.4, 0.02]
+          "position": [0.0, -0.2, 0.0],
+          "scale": [0.02, 0.4, 0.02]
         }
       }
     },
     {
-      "Name": "Shade",
-      "Components": {
+      "name": "Shade",
+      "components": {
         "ChildOf": {
-          "Parent": "Lamp"
+          "parent": "Lamp"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "TintColor": [0.05, 0.12, 0.11, 1.0]
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.05, 0.12, 0.11, 1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/cone"
+          "mesh_asset_path": "engine://primitives/cone"
         },
         "Transform": {
-          "Position": [0.0, -0.5, 0.0],
-          "Scale": [0.5, 0.2, 0.5]
+          "position": [0.0, -0.5, 0.0],
+          "scale": [0.5, 0.2, 0.5]
         }
       }
     },
     {
-      "Name": "Bulb",
-      "Components": {
+      "name": "Bulb",
+      "components": {
         "ChildOf": {
-          "Parent": "Lamp"
+          "parent": "Lamp"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/light_bulb/light_bulb.glb"
+          "mesh_asset_path": "game://models/light_bulb/light_bulb.glb"
         },
         "Transform": {
-          "Position": [0.0, -0.6, 0.0],
-          "Scale": [0.12, 0.12, 0.12]
+          "position": [0.0, -0.6, 0.0],
+          "scale": [0.12, 0.12, 0.12]
         }
       }
     },
     {
-      "Name": "Light",
-      "Components": {
+      "name": "Light",
+      "components": {
         "ChildOf": {
-          "Parent": "Lamp"
+          "parent": "Lamp"
         },
         "PointLight": {
-          "CastShadows": true,
-          "Color": [1, 0.8, 0.56],
-          "IntensityLm": 1600,
-          "RangeM": 11,
-          "SourceMesh": "Bulb"
+          "cast_shadows": true,
+          "color": [1, 0.8, 0.56],
+          "intensity_lm": 1600,
+          "range_m": 11,
+          "source_mesh": "Bulb"
         },
         "Transform": {
-          "Position": [0.0, -0.66, 0.0]
+          "position": [0.0, -0.66, 0.0]
         }
       }
     }

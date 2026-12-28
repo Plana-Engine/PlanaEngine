@@ -8,39 +8,39 @@ use crate::{message, parse};
 #[test]
 fn canonical_text_is_stable_and_one_value_a_line() {
     let value = json_object! {
-        "Zeta": 1,
-        "Components": json_object! { "Transform": json_object! {
-            "Scale": vec![1_f32, 1.0, 1.0],
-            "Position": Json::Array(vec![Json::from(0.1_f32), Json::from(2.0), Json::from(-3.5)]),
+        "zeta": 1,
+        "components": json_object! { "Transform": json_object! {
+            "scale": vec![1_f32, 1.0, 1.0],
+            "position": Json::Array(vec![Json::from(0.1_f32), Json::from(2.0), Json::from(-3.5)]),
         }},
-        "Alpha": "가나다 \"quoted\"",
-        "EmptyObject": Json::object(),
-        "Flag": true,
-        "Nothing": Json::Null,
-        "Tiny": 2.5e-7,
-        "Big": 1.0e20,
-        "DoubleOnly": 0.1,
-        "List": vec![json_object! { "B": 2, "A": 1 }],
+        "alpha": "가나다 \"quoted\"",
+        "empty_object": Json::object(),
+        "flag": true,
+        "nothing": Json::Null,
+        "tiny": 2.5e-7,
+        "big": 1.0e20,
+        "double_only": 0.1,
+        "list": vec![json_object! { "b": 2, "a": 1 }],
     };
     let expected = r#"{
-  "Alpha": "가나다 \"quoted\"",
-  "Big": 1.0e20,
-  "DoubleOnly": 0.1,
-  "EmptyObject": {},
-  "Flag": true,
-  "Nothing": null,
-  "Tiny": 2.5e-7,
-  "Zeta": 1,
-  "Components": {
+  "alpha": "가나다 \"quoted\"",
+  "big": 1.0e20,
+  "double_only": 0.1,
+  "empty_object": {},
+  "flag": true,
+  "nothing": null,
+  "tiny": 2.5e-7,
+  "zeta": 1,
+  "components": {
     "Transform": {
-      "Position": [0.1, 2.0, -3.5],
-      "Scale": [1.0, 1.0, 1.0]
+      "position": [0.1, 2.0, -3.5],
+      "scale": [1.0, 1.0, 1.0]
     }
   },
-  "List": [
+  "list": [
     {
-      "A": 1,
-      "B": 2
+      "a": 1,
+      "b": 2
     }
   ]
 }
@@ -51,8 +51,8 @@ fn canonical_text_is_stable_and_one_value_a_line() {
 
 #[test]
 fn the_keys_that_say_what_an_object_is_come_first() {
-    let header = parse(r#"{"Entities": [], "Name": {"X": 1}, "SchemaVersion": 5, "A": 1}"#);
-    let expected = "{\n  \"SchemaVersion\": 5,\n  \"Name\": {\n    \"X\": 1\n  },\n  \"A\": 1,\n  \"Entities\": []\n}\n";
+    let header = parse(r#"{"entities": [], "name": {"x": 1}, "schema_version": 5, "a": 1}"#);
+    let expected = "{\n  \"schema_version\": 5,\n  \"name\": {\n    \"x\": 1\n  },\n  \"a\": 1,\n  \"entities\": []\n}\n";
     assert_eq!(header.to_canonical_text(), expected);
 }
 
@@ -92,12 +92,12 @@ fn committed_content_files_are_canonical() {
 #[test]
 fn compact_text_is_one_line() {
     assert_eq!(
-        parse(r#"{"Id": 1, "Ok": true}"#).to_compact_text(),
-        r#"{"Id":1,"Ok":true}"#
+        parse(r#"{"id": 1, "ok": true}"#).to_compact_text(),
+        r#"{"id":1,"ok":true}"#
     );
     assert_eq!(
-        parse(r#"{"B": 1, "A": [1.5, "x", null, false]}"#).to_compact_text(),
-        r#"{"A":[1.5,"x",null,false],"B":1}"#
+        parse(r#"{"b": 1, "a": [1.5, "x", null, false]}"#).to_compact_text(),
+        r#"{"a":[1.5,"x",null,false],"b":1}"#
     );
     assert_eq!(Json::from(f64::NAN).to_compact_text(), "null");
     assert_eq!(
@@ -111,47 +111,47 @@ fn compact_text_is_one_line() {
 #[test]
 fn comments_are_skipped_but_not_inside_strings() {
     let parsed = parse(
-        "{ /* asset */ \"Path\": \"engine://textures/stone\", \"Pattern\": \"a/*b*/c\" // literal\n}",
+        "{ /* asset */ \"path\": \"engine://textures/stone\", \"pattern\": \"a/*b*/c\" // literal\n}",
     );
-    assert_eq!(parsed.str_or("Path", ""), "engine://textures/stone");
-    assert_eq!(parsed.str_or("Pattern", ""), "a/*b*/c");
+    assert_eq!(parsed.str_or("path", ""), "engine://textures/stone");
+    assert_eq!(parsed.str_or("pattern", ""), "a/*b*/c");
 }
 
 #[test]
 fn readers_check_the_type() {
     let value = parse(
-        r#"{"Flag": true, "Small": 7, "Negative": -3, "Big": 18446744073709551615, "Float": 2.5, "Huge": 1e300,
-            "Text": "hi", "List": [1, 2]}"#,
+        r#"{"flag": true, "small": 7, "negative": -3, "big": 18446744073709551615, "float": 2.5, "huge": 1e300,
+            "text": "hi", "list": [1, 2]}"#,
     );
     let get = |key: &str| &value[key];
-    assert_eq!(get("Flag").as_bool(), Some(true));
-    assert_eq!(get("Small").as_bool(), None);
+    assert_eq!(get("flag").as_bool(), Some(true));
+    assert_eq!(get("small").as_bool(), None);
     assert_eq!(
         (
-            get("Small").as_i32(),
-            get("Small").as_u32(),
-            get("Small").as_f32()
+            get("small").as_i32(),
+            get("small").as_u32(),
+            get("small").as_f32()
         ),
         (Some(7), Some(7), Some(7.0))
     );
     assert_eq!(
-        (get("Negative").as_i64(), get("Negative").as_u64()),
+        (get("negative").as_i64(), get("negative").as_u64()),
         (Some(-3), None)
     );
     assert_eq!(
-        (get("Big").as_u64(), get("Big").as_i64()),
+        (get("big").as_u64(), get("big").as_i64()),
         (Some(u64::MAX), None)
     );
     assert_eq!(
-        (get("Float").as_f64(), get("Float").as_i64()),
+        (get("float").as_f64(), get("float").as_i64()),
         (Some(2.5), None)
     );
-    assert!(get("Huge").as_f64().is_some() && get("Huge").as_f32().is_none());
-    assert_eq!(get("List")[1].as_i32(), Some(2));
+    assert!(get("huge").as_f64().is_some() && get("huge").as_f32().is_none());
+    assert_eq!(get("list")[1].as_i32(), Some(2));
     assert!(
-        get("List")[2].is_null() && get("Missing").is_null() && get("Text").elements().is_empty()
+        get("list")[2].is_null() && get("missing").is_null() && get("text").elements().is_empty()
     );
-    assert_eq!(value.str_or("Small", "none"), "none");
+    assert_eq!(value.str_or("small", "none"), "none");
 }
 
 #[test]
@@ -170,7 +170,7 @@ fn a_key_given_twice_in_one_object_is_an_error_at_the_second() {
         twice,
         "parse error at line 3, column 3: the object already has a member with this key"
     );
-    assert!(Json::parse(br#"{"K": {"K": 1}, "L": [{"K": 1}, {"K": 2}]}"#).is_ok());
+    assert!(Json::parse(br#"{"k": {"k": 1}, "l": [{"k": 1}, {"k": 2}]}"#).is_ok());
 }
 
 #[test]
@@ -188,28 +188,28 @@ fn an_f32_keeps_its_value_as_its_shortest_decimal() {
         assert_eq!(Json::from(number).as_f32(), Some(number));
     }
     for position in [1_234_567.125, 131_072.062_5, 65_536.031_25] {
-        let text = json_object! { "X": position }.to_canonical_text();
-        assert_eq!(parse(&text)["X"].as_f64(), Some(position));
+        let text = json_object! { "x": position }.to_canonical_text();
+        assert_eq!(parse(&text)["x"].as_f64(), Some(position));
     }
 }
 
 #[test]
 fn values_are_built_changed_and_erased() {
     let mut built = Json::Null;
-    built["A"].set("B", 1);
-    assert_eq!(built, json_object! { "A": json_object! { "B": 1 } });
-    built.remove("Other");
-    built.remove("A");
+    built["a"].set("b", 1);
+    assert_eq!(built, json_object! { "a": json_object! { "b": 1 } });
+    built.remove("other");
+    built.remove("a");
     assert!(built.is_object() && built.is_empty());
     let mut list = Json::Null;
     list.push(1);
     list.push("two");
-    list.remove("A");
+    list.remove("a");
     assert_eq!(list, parse(r#"[1, "two"]"#));
     list[0] = Json::from("one");
     assert_eq!(list[0].as_str(), Some("one"));
     assert_ne!(parse("[1, 2]"), parse("[1, 3]"));
-    assert_ne!(parse(r#"{"A": 1}"#), parse(r#"{"B": 1}"#));
+    assert_ne!(parse(r#"{"a": 1}"#), parse(r#"{"b": 1}"#));
 }
 
 #[test]
@@ -222,10 +222,10 @@ fn text_nested_so_deep_that_visiting_it_would_use_up_the_stack_is_refused() {
 
 #[test]
 fn a_number_that_no_file_can_hold_is_found_with_its_place() {
-    let mut json = parse(r#"{"A": [1.0, {"B": 2.0}], "C": 3.0}"#);
+    let mut json = parse(r#"{"a": [1.0, {"b": 2.0}], "c": 3.0}"#);
     assert_eq!(json.find_not_finite(), None);
-    json["A"][1]["B"] = Json::from(f64::NAN);
-    assert_eq!(json.find_not_finite().as_deref(), Some("A[1].B"));
-    json["A"][0] = Json::from(f32::INFINITY);
-    assert_eq!(json.find_not_finite().as_deref(), Some("A[0]"));
+    json["a"][1]["b"] = Json::from(f64::NAN);
+    assert_eq!(json.find_not_finite().as_deref(), Some("a[1].b"));
+    json["a"][0] = Json::from(f32::INFINITY);
+    assert_eq!(json.find_not_finite().as_deref(), Some("a[0]"));
 }

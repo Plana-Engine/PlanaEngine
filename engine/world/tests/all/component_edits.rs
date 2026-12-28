@@ -5,7 +5,7 @@ use plana_world::world::World;
 
 use crate::{fails, parse, patch};
 
-const MOVE: &str = r#"{"Transform": {"Position": [1.0, 2.0, 3.0]}}"#;
+const MOVE: &str = r#"{"Transform": {"position": [1.0, 2.0, 3.0]}}"#;
 
 #[test]
 fn edits_by_name_say_why_they_are_refused() {
@@ -47,9 +47,9 @@ fn edits_by_name_say_why_they_are_refused() {
         "engine state",
     );
     fails(
-        patch(&mut world, entity, r#"{"Transform": {"Position": "up"}}"#),
+        patch(&mut world, entity, r#"{"Transform": {"position": "up"}}"#),
         ErrorCode::InvalidData,
-        "Position",
+        "position",
     );
     assert!(!world.has::<Transform>(entity));
 
@@ -68,7 +68,7 @@ fn edits_by_name_say_why_they_are_refused() {
     patch(
         &mut world,
         entity,
-        r#"{"Transform": {"Position": [4.0, 5.0, 6.0]}}"#,
+        r#"{"Transform": {"position": [4.0, 5.0, 6.0]}}"#,
     )
     .unwrap();
     assert!(world.has::<Transform>(entity) && world.has::<GlobalTransform>(entity));
@@ -90,7 +90,7 @@ fn only_a_real_change_advances_the_transform_revision() {
         .unwrap()
         .set(Transform::default());
     world.insert(entity, Transform::default());
-    assert!(patch(&mut world, entity, r#"{"Transform": {"Position": "up"}}"#).is_err());
+    assert!(patch(&mut world, entity, r#"{"Transform": {"position": "up"}}"#).is_err());
     assert_eq!(revision(&world), before);
 
     world.sync_transforms();
@@ -106,7 +106,7 @@ fn a_refused_batch_changes_nothing() {
     let mut world = World::new(1);
     let entity = world.spawn("Box");
     let invalid =
-        r#"{"Transform": {"Position": [2.0, 0.0, 0.0]}, "Visibility": {"Value": "invalid"}}"#;
+        r#"{"Transform": {"position": [2.0, 0.0, 0.0]}, "Visibility": {"value": "invalid"}}"#;
     assert!(patch(&mut world, entity, invalid).is_err());
     assert!(!world.has::<Transform>(entity) && !world.has::<GlobalTransform>(entity));
 
@@ -118,7 +118,7 @@ fn a_refused_batch_changes_nothing() {
         patch(
             &mut world,
             entity,
-            r#"{"Transform": {"Position": [2.0, 0.0, 0.0]}, "Unknown": {}}"#
+            r#"{"Transform": {"position": [2.0, 0.0, 0.0]}, "unknown": {}}"#
         )
         .is_err()
     );
@@ -127,7 +127,7 @@ fn a_refused_batch_changes_nothing() {
     assert!(!world.has::<Visibility>(entity));
 
     let valid =
-        r#"{"Transform": {"Position": [2.0, 0.0, 0.0]}, "Visibility": {"Value": "Hidden"}}"#;
+        r#"{"Transform": {"position": [2.0, 0.0, 0.0]}, "Visibility": {"value": "Hidden"}}"#;
     patch(&mut world, entity, valid).unwrap();
     assert_eq!(world.query::<&Transform>().revision(), before + 1);
     world.sync_transforms();

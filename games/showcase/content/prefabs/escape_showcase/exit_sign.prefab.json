@@ -1,47 +1,47 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "exit_sign",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "exit_sign",
+  "entities": [
     {
-      "Name": "ExitSign",
-      "Components": {
+      "name": "ExitSign",
+      "components": {
         "Transform": {}
       }
     },
     {
-      "Name": "Case",
-      "Components": {
+      "name": "Case",
+      "components": {
         "ChildOf": {
-          "Parent": "ExitSign"
+          "parent": "ExitSign"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "UvScale": [0.7, 0.26]
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "uv_scale": [0.7, 0.26]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Scale": [0.7, 0.26, 0.08]
+          "scale": [0.7, 0.26, 0.08]
         }
       }
     },
     {
-      "Name": "Glow",
-      "Components": {
+      "name": "Glow",
+      "components": {
         "ChildOf": {
-          "Parent": "ExitSign"
+          "parent": "ExitSign"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/play/glow_green.material.json"
+          "material_asset_path": "game://materials/play/glow_green.material.json"
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 0.0, 0.045],
-          "Scale": [0.62, 0.18, 0.01]
+          "position": [0.0, 0.0, 0.045],
+          "scale": [0.62, 0.18, 0.01]
         }
       }
     }

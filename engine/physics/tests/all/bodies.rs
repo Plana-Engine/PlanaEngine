@@ -555,10 +555,10 @@ fn every_kind_of_shape_is_drawn_and_inspected() {
     stage.step(1);
     let physics = stage.world.resource::<PhysicsWorld>().unwrap();
     let shown = physics.inspect(&stage.world);
-    assert_eq!(shown["TotalBodies"], Json::from(2));
-    assert_eq!(shown["Characters"][0]["State"], Json::from("Falling"));
+    assert_eq!(shown["total_bodies"], Json::from(2));
+    assert_eq!(shown["characters"][0]["state"], Json::from("Falling"));
     let shown = physics.inspect_entity(&stage.world, body);
-    assert_eq!(shown["RigidBody"]["Layer"], Json::from("default"));
+    assert_eq!(shown["RigidBody"]["layer"], Json::from("default"));
     let shown = physics.inspect_entity(&stage.world, hero);
-    assert_eq!(shown["Character"]["Grounded"], Json::from(false));
+    assert_eq!(shown["character"]["grounded"], Json::from(false));
 }

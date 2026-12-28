@@ -1,52 +1,52 @@
 {
-  "SchemaVersion": 5,
-  "CancelAction": "showcase.quit",
-  "InputMode": "menu",
-  "Screen": "variant_bar",
-  "Entities": [
+  "schema_version": 5,
+  "cancel_action": "showcase.quit",
+  "input_mode": "menu",
+  "screen": "variant_bar",
+  "entities": [
     {
-      "Name": "variant_bar",
-      "Components": {
+      "name": "variant_bar",
+      "components": {
         "Node": {
-          "Height": "100%",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "100%"
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         }
       }
     },
     {
-      "Name": "bar",
-      "Components": {
+      "name": "bar",
+      "components": {
         "ChildOf": {
-          "Parent": "variant_bar"
+          "parent": "variant_bar"
         },
         "Node": {
-          "AlignItems": "Center",
-          "ColumnGap": "2px",
-          "Height": "36px",
-          "Left": "36px",
-          "PositionType": "Absolute",
-          "Top": "1024px"
+          "align_items": "Center",
+          "column_gap": "2px",
+          "height": "36px",
+          "left": "36px",
+          "position_type": "Absolute",
+          "top": "1024px"
         },
         "Panel": {
-          "Style": "bar_glass"
+          "style": "bar_glass"
         }
       }
     },
     {
-      "Name": "variants",
-      "Components": {
+      "name": "variants",
+      "components": {
         "ChildOf": {
-          "Parent": "bar"
+          "parent": "bar"
         },
         "Node": {
-          "ColumnGap": "2px"
+          "column_gap": "2px"
         },
         "UiList": {
-          "From": "LevelVariants.Variants",
-          "Template": "game://ui/level_variants/button.ui.json"
+          "from": "LevelVariants.variants",
+          "template": "game://ui/level_variants/button.ui.json"
         }
       }
     }

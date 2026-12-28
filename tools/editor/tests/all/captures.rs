@@ -86,7 +86,7 @@ fn the_panels_are_in_the_picture_that_an_agent_takes() {
         return;
     };
     let capture = |yard: &mut Yard, name: &str| {
-        let params = json_object! { "Path": format!("capture/{name}") };
+        let params = json_object! { "path": format!("capture/{name}") };
         let agent = EditSource::Agent("test".to_owned());
         yard.commands
             .invoke("render_capture", &params, &agent)
@@ -117,12 +117,12 @@ fn reflections_are_captured_again_when_the_scene_is_edited() {
     let captures = |yard: &mut Yard| {
         yard.step(20);
         let report = yard.commands.runtime().inspect_part("render").unwrap();
-        report["ReflectionProbes"]["Captures"].as_u64()
+        report["reflection_probes"]["captures"].as_u64()
     };
     let probe = json_object! { "Transform": Json::object(), "ReflectionProbe": Json::object() };
     yard.run(
         "entity_spawn",
-        json_object! { "Name": "Probe", "Components": probe },
+        json_object! { "name": "Probe", "components": probe },
     );
     let before = captures(&mut yard);
     assert!(before > Some(0));
