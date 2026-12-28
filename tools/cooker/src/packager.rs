@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use memchr::memmem;
 
 use crate::files::{self, cooked_path_of, list_cooked_paths, load_manifest, manifest_path_in};
-use crate::used_assets::{EDITOR_CONTENT_PREFIX, GameFolders, find_used_engine_assets};
+use crate::used_assets::{GameFolders, find_used_engine_assets};
+use plana_asset::named_assets::EDITOR_CONTENT_PREFIX;
 use plana_asset::source_files::{is_only_read_cooked, is_only_read_cooked_in_engine};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};

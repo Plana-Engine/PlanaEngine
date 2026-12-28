@@ -60,7 +60,9 @@ impl Game for FlowGame {
         ArenaGame.add_systems(systems);
         systems.on_enter(Pause::Menu, enter_menu);
         systems.on_exit(Pause::Menu, leave_menu);
-        systems.add(Gameplay, count_in_menu).only_in(Pause::Menu);
+        systems
+            .during_state(Pause::Menu)
+            .add(Gameplay, count_in_menu);
         systems.add(Gameplay, hear_answers).after(count_in_menu);
     }
 }
