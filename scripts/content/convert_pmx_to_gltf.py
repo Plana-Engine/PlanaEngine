@@ -7,7 +7,7 @@ ignored path (`engine/content/local/models/<asset>/converted/`) and never commit
 What it produces:
   <name>.gltf / <name>.bin   skinned mesh (one primitive per PMX material), vertex morph targets
                              (sparse), COLOR_0 alpha = PMX per-vertex edge scale (outline width),
-                             humanoid joints renamed to VRM-style names for HumanoidAutoMapper,
+                             humanoid joints renamed to VRM-style names that the engine recognizes,
                              and a `VRMC_springBone` extension built from the MMD rigid bodies
                              (dynamic bodies -> spring chains with `extras.plana.maxAngle` / `rigid` from the
                              joint limits, kinematic bodies -> colliders per collision group), or from
@@ -58,7 +58,7 @@ from pmx_reader import (  # noqa: E402
 
 MMD_UNIT_TO_METERS = 0.08
 
-# MMD standard bone names -> VRM humanoid names recognized by the cooker's HumanoidAutoMapper.
+# MMD standard bone names -> VRM humanoid names that the engine recognizes.
 HUMANOID_BONE_NAMES = {
     "腰": "Hips",
     "上半身": "Spine",
@@ -865,7 +865,7 @@ def add_vertex_attributes(builder, vertices, node_of_bone):
         "max": [max(position[i] for position in positions) for i in range(3)],
     }
     skins = [skin_weights(vertex, node_of_bone) for vertex in vertices]
-    # COLOR_0 alpha = PMX per-vertex edge scale -> CharacterOutlinePass width.
+    # COLOR_0 alpha = PMX per-vertex edge scale -> width of the outline.
     colors = [(1.0, 1.0, 1.0, max(0.0, min(1.0, vertex.edge_scale))) for vertex in vertices]
     return {
         "POSITION": add(GLTF_FLOAT, "<3f", "VEC3", positions, bounds),

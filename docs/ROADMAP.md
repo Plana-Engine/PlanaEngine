@@ -114,7 +114,7 @@ flowchart LR
   - ECS 규모 대응: M15 기준선으로 병목을 찾아 풀고 결정적 순회 순서는 지킵니다.
   - NavMesh 경로 없이 서로 밀어내며 몰려오는 군중 이동, 한 번에 많은 스폰·삭제
   - 스킨 캐릭터 대량 그리기(GPU 스킨 캐시), 월드에 뜨는 피해 숫자
-- **후보** ([Unity ECS](research/UNITY_ECS_COMPARISON.md)·[Bevy ECS](research/BEVY_ECS_COMPARISON.md) 비교): 블록 단위 변경 버전, `SyncTransforms` 증분화, 시스템 병렬 실행, 프리팹 해석 캐시.
+- **후보** ([Unity ECS](research/UNITY_ECS_COMPARISON.md)·[Bevy ECS](research/BEVY_ECS_COMPARISON.md) 비교): 블록 단위 변경 버전, `sync_transforms` 증분화, 시스템 병렬 실행, 프리팹 해석 캐시.
 - **완료 조건**: 움직이는 적 수천이 화면에 있을 때 60 FPS, ECS 규모 벤치마크가 M15 기준선보다 나음
 
 ---
@@ -151,7 +151,7 @@ flowchart LR
 - **네트워크에서 남은 것**: 원격 래그돌, 사람 ID 확인, 보내는 양 줄이기.
 - **방**: 방 만들기·참가 화면.
 - **인터넷 접속**: 방 찾기, 초대, 연결 중계는 무료이고 엔진과 스토어를 가리지 않는 Epic Online Services(EOS)에 맡깁니다.
-  EOS를 부르는 코드는 `INetTransport` 구현과 방 서비스 구현 안에만 두어, 다른 서비스로 바꿔도 게임 코드와 상태 복제는 그대로입니다.
+  EOS를 부르는 코드는 `Transport` 구현과 방 서비스 구현 안에만 두어, 다른 서비스로 바꿔도 게임 코드와 상태 복제는 그대로입니다.
   세이브와 플레이어 ID는 우리 것을 쓰고 EOS ID는 연결만 합니다.
   같은 네트워크의 PC와 자동 테스트는 EOS 없이 접속합니다.
 - **전투**
@@ -178,7 +178,7 @@ flowchart LR
 **목표**: 차량을 만들고, 빠르게 움직이는 카메라와 긴 야외 코스를 감당합니다.
 여기서 만든 지형과 식생을 Stage 10의 오픈월드가 이어 씁니다.
 
-- **이미 있음**: 모션 블러, 데칼, 입력 기록·재생, 높이 그림으로 만드는 지형(충돌, LOD, 땅 재질 섞기), 지형을 따라 풀과 꽃을 대량으로 심는 `GroundCoverComponent`, 바람, 잎을 뚫고 나오는 빛.
+- **이미 있음**: 모션 블러, 데칼, 입력 기록·재생, 높이 그림으로 만드는 지형(충돌, LOD, 땅 재질 섞기), 지형을 따라 풀과 꽃을 대량으로 심는 `GroundCover`, 바람, 잎을 뚫고 나오는 빛.
 - **새로 필요**
   - 바퀴·서스펜션·구동계는 엔진 물리(Rapier의 `DynamicRayCastVehicleController`)이고, 운전 입력과 튜닝은 게임입니다.
   - 차량 카메라, 엔진음, AI 운전자, 진동

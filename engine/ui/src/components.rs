@@ -207,7 +207,7 @@ pub struct NodeRuntime {
     pub content_size_pixels: Vec2,
     /// Applied scroll
     pub scroll_offset_pixels: Vec2,
-    /// Center after UiTransforms
+    /// Center after its UiTransform
     pub draw_center_pixels: Vec2,
     #[field(default = Vec2::splat(1.0))]
     pub draw_scale: Vec2,

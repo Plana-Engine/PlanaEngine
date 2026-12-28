@@ -1,5 +1,5 @@
-// Up to four ground materials mixed over a terrain. The engine makes its material: custom_texture holds how much of
-// each layer lies where, custom_params the size of one repeat of each layer in meters.
+// Up to four ground materials mixed over a terrain. The engine makes its material: CustomTexture holds how much of
+// each layer lies where, CustomParams the size of one repeat of each layer in meters.
 //
 // The layers lie in world space, from above on flat ground and from the side on slopes. The alpha of a layer's base
 // color is its height, 0 low to 1 high: where two layers meet, the higher parts of one stick out of the other.
