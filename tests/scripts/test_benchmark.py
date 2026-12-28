@@ -75,12 +75,12 @@ class BenchmarkTests(unittest.TestCase):
 
         before = [
             round_of(4.0, 0.1, depth=16.0, bloom=5.0, old=1.0),
-            round_of(4.4, 0.2, depth=16.0, bloom=5.0, old=1.0),
+            round_of(4.4, 0.3, depth=16.0, bloom=5.0, old=1.0),
         ]
-        after = [round_of(2.0, 0.2, depth=8.0, bloom=5.0, new=2.0), round_of(2.2, 0.1, depth=8.0, bloom=5.0, new=2.0)]
+        after = [round_of(2.0, 0.2, depth=8.0, bloom=5.0, new=2.0), round_of(2.2, 0.4, depth=8.0, bloom=5.0, new=2.0)]
         expected = [
             "  frame p50, ms: 4.20 (4.00 to 4.40) -> 2.10 (2.00 to 2.20)  -50.0%",
-            "  tick, ms: 0.15 (0.10 to 0.20) -> 0.15 (0.10 to 0.20)  noise",
+            "  tick, ms: 0.20 (0.10 to 0.30) -> 0.30 (0.20 to 0.40)  noise",
             "  instances: 3.00 (3.00 to 3.00) -> 3.00 (3.00 to 3.00)  same",
             "GPU passes, ms: no change",
             "GPU memory, MB, largest changes:",
