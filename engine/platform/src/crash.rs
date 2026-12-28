@@ -8,7 +8,7 @@ use std::fmt::Write;
 use std::fs::File;
 use std::io::Write as _;
 use std::panic::{AssertUnwindSafe, PanicHookInfo, catch_unwind};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -20,8 +20,6 @@ use plana_core::logging;
 
 use crate::crash_calls::{self, PreparedProgram};
 use crate::disk::{path_text, real_path};
-use crate::file_system::user_data_folder;
-use crate::process::executable_folder;
 
 /// The program to start once a crash is reported.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,12 +57,8 @@ fn change_state(change: impl FnOnce(&mut CrashState)) {
     );
 }
 
-/// Reports go to `folder`, or else to `default_crash_report_folder`. Installed once for the rest of the program.
-pub fn install_crash_handler(folder: Option<&Path>) {
-    let folder = folder.map_or_else(
-        || default_crash_report_folder(&executable_folder()),
-        Path::to_owned,
-    );
+/// Reports go to `folder`. Installed once for the rest of the program.
+pub fn install_crash_handler(folder: PathBuf) {
     if let Err(error) = std::fs::create_dir_all(&folder) {
         log::error!(
             "'{}' cannot be created for crash reports: {error}",
@@ -88,20 +82,6 @@ pub fn install_crash_handler(folder: Option<&Path>) {
 /// `None` while no handler is installed.
 pub fn crash_report_folder() -> Option<PathBuf> {
     STATE.read().ok()?.folder.clone()
-}
-
-/// The scratch folder of a checkout, else the person's data folder.
-pub fn default_crash_report_folder(executable_folder: &Path) -> PathBuf {
-    let is_checkout = |folder: &&Path| {
-        ["Cargo.toml", "engine/content"]
-            .iter()
-            .all(|name| folder.join(name).exists())
-    };
-    if let Some(checkout) = executable_folder.ancestors().find(is_checkout) {
-        return checkout.join("scratch/crashes");
-    }
-    let folder = user_data_folder("plana").unwrap_or_else(|| executable_folder.to_owned());
-    folder.join("crashes")
 }
 
 /// One line that every later report holds.

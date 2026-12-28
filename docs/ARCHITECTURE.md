@@ -90,7 +90,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | Crate | 하는 일 | 쓰는 모듈 |
 | --- | --- | --- |
 | `plana_core` | Reflection, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath`, 수학, 콘텐츠를 읽는 `Files`, 키와 스틱의 상태 | 없음 |
-| `plana_platform` | 창, 입력 장치, 디스크와 `.pak`, 자식 프로세스, 다운로드, 크래시 보고 | `core` |
+| `plana_platform` | 창, 입력 장치, 디스크와 `.pak`, 자식 프로세스, 다운로드, 로그 파일과 크래시 보고 | `core` |
 | `plana_asset` | CPU에서만 하는 비동기 에셋 로딩, 쿠킹 형식 | `core` |
 | `plana_rhi` | wgpu 장치, Slang 셰이더 컴파일과 캐시 | `core`, `platform` |
 | `plana_render` | 렌더 패스, PBR과 Toon. `RenderScene`만 그림 | `core`, `asset`, `rhi` |
@@ -145,6 +145,9 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **다운로드**: 인증서는 OS가 믿는 것을 쓰고, 끊긴 다운로드는 받은 곳부터 이어 받아 SHA-256으로 확인합니다.
 - **크래시 리포트**: 핸들러를 설치한 프로그램에서는 `panic`도 크래시라서 리포트를 남기고 끝납니다.
   `platform`에서 `unsafe`는 OS와 SDL을 직접 부르는 `crash_calls.rs`, `headphones.rs`, `process_tree.rs`, `sdl_calls.rs`에만 있습니다.
+- **플레이어 PC의 기록**: 패키지된 게임은 콘솔이 없어서 로그를 언제나 파일로 씁니다(`log_file`).
+  로그(`logs/`)와 크래시 리포트(`crashes/`)는 세이브와 같은 게임 폴더(Windows는 `%LOCALAPPDATA%\<게임>`)에 있어 폴더 하나만 받으면 됩니다.
+  로그는 최근 파일 10개, 하나에 1 MB까지만 남습니다.
 
 ### 3.2 `plana_rhi`, `plana_render`, `plana_render_extract`
 - **wgpu 위에 얇게**: GPU는 wgpu로만 쓰고, 셰이더는 Slang 하나입니다.
