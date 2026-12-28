@@ -6,6 +6,7 @@
 The scans come from Poly Haven, which publishes under CC0 1.0. The same input always writes the same files.
 """
 
+import argparse
 import math
 import os
 import pathlib
@@ -449,6 +450,7 @@ def write_plants():
 
 
 def main():
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     sources = [*GROUNDS, *SCANNED_MODELS]
     download_all(sources, DOWNLOADS)
     write_terrain()
