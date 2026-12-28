@@ -16,7 +16,6 @@ use plana_audio::{AudioEngine, StreamHandle};
 use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::angle::Degrees;
 use plana_core::asset_path::SequencePath;
-use plana_core::error::Result;
 use plana_core::json_library::JsonLibrary;
 use plana_core::math::{Quat, Vec3, quat_from_pitch_yaw_roll_deg};
 use plana_core::string_id::StringId;
@@ -73,13 +72,6 @@ pub struct SequenceService {
 impl Service for SequenceService {
     const SERVICE_NAME: &'static str = "SequenceService";
     type Key = RuntimeKey;
-    type Saved = ();
-    fn capture(&self) -> Result<()> {
-        Ok(())
-    }
-    fn restore(&mut self, (): &()) -> Result<()> {
-        Ok(())
-    }
 }
 
 /// The part of a track on the time line.

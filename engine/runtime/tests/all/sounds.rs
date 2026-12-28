@@ -9,7 +9,7 @@ use plana_core::math::{Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_gameplay::game_state::{GamePauseRequest, GameStateChangeRequest};
 use plana_physics::components::Collider;
-use plana_runtime::sounds::{Audio, SoundPlayer, WeatherSounds, inspect_sounds};
+use plana_runtime::sounds::{Audio, SoundPlayer, inspect_sounds};
 use plana_world::audio_clock::AudioClock;
 use plana_world::components::{
     AmbientSound, AmbientSoundRuntime, Camera, FootstepSound, Projection, ReverbZone,
@@ -548,10 +548,7 @@ fn rain_is_heard_and_muffled_under_a_roof() {
         ..Weather::default()
     };
     room.world.insert(weather, raining);
-    let heard = |room: &Room, key| {
-        let sounds = room.world.service::<WeatherSounds>().unwrap();
-        number(&sounds.inspect(), key)
-    };
+    let heard = |room: &Room, key| number(&inspect_sounds(&room.world)["Weather"], key);
     let rain = |room: &Room, key| {
         let rain = streams(room)
             .into_iter()
@@ -710,10 +707,7 @@ fn thunder_comes_as_late_and_as_dull_as_its_lightning_is_far() {
     let weather = room.world.spawn("Weather");
     room.world.insert(weather, Weather::default());
     room.frames(10);
-    let thunders = |room: &Room| {
-        let sounds = room.world.service::<WeatherSounds>().unwrap();
-        number(&sounds.inspect(), "Thunders")
-    };
+    let thunders = |room: &Room| number(&inspect_sounds(&room.world)["Weather"], "Thunders");
     assert_eq!(thunders(&room), 0.0);
 
     let tick_sec = room.world.resource::<FixedTime>().unwrap().delta_sec;
@@ -731,4 +725,26 @@ fn thunder_comes_as_late_and_as_dull_as_its_lightning_is_far() {
     assert_near(number(&thunder, "LowPassHz"), 20_000.0 / 1.0_f32.exp());
     room.frames(70);
     assert_eq!((thunders(&room), room.stream_count()), (0.0, 0));
+}
+
+#[test]
+fn a_thunder_that_was_on_its_way_is_heard_after_a_rewind() {
+    let mut room = Room::new();
+    write_tone(&room, "engine/audio/weather/thunder_near.wav", 1.0);
+    let weather = room.world.spawn("Weather");
+    room.world.insert(weather, Weather::default());
+    room.frames(100);
+    let tick_sec = room.world.resource::<FixedTime>().unwrap().delta_sec;
+    let flash = json_object! { "LightningAgeSec": -tick_sec, "LightningDistanceM": 1200.0 };
+    let state = json_object! { "WeatherRuntime": flash };
+    let world = &mut room.world;
+    world.restore_engine_state_json(weather, &state).unwrap();
+    room.frames(60);
+
+    let back = room.rewind(140.0 * f64::from(tick_sec));
+    assert!(back.from_keyframe_sec.is_some());
+    assert_eq!(room.stream_count(), 0);
+    room.set_paused(false);
+    room.frames(180);
+    assert!(number(&only_stream(&room), "Gain") > 0.0);
 }

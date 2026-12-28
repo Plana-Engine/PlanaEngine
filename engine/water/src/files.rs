@@ -27,13 +27,6 @@ pub struct WaterFiles {
 impl Service for WaterFiles {
     const SERVICE_NAME: &'static str = "WaterService";
     type Key = WaterKey;
-    type Saved = ();
-    fn capture(&self) -> Result<()> {
-        Ok(())
-    }
-    fn restore(&mut self, (): &()) -> Result<()> {
-        Ok(())
-    }
 }
 
 impl WaterFiles {

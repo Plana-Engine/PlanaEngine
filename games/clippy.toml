@@ -13,6 +13,9 @@ disallowed-types = [
     { path = "std::fs::File", reason = "game data comes from assets, tunings and saves" },
     { path = "std::process::Command", reason = "a game starts no programs" },
 ]
+disallowed-macros = [
+    { path = "std::thread_local", reason = "keep state in a component or a resource" },
+]
 disallowed-methods = [
     { path = "std::thread::spawn", reason = "a system runs on the tick" },
     { path = "std::thread::scope", reason = "a system runs on the tick" },

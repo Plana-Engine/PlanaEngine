@@ -15,12 +15,13 @@ use plana_core::ui_draw::NO_TEXTURE;
 use plana_world::components::ChildOf;
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
-use plana_world::world::Entities;
 use plana_world::world::params::{Res, SrvMut};
+use plana_world::world::{Entities, Service};
 use rustc_hash::FxHashMap;
 use skrifa::instance::{LocationRef, Size};
 use skrifa::{FontRef, MetadataProvider as _};
 
+use crate::UiKey;
 use crate::components::{
     NodeRuntime, Text, TextInput, TextInputRuntime, TextLayout, TextRuntime, UiCaretStop,
     UiJustifyText, UiLineBreak,
@@ -95,7 +96,10 @@ pub(crate) struct TextService {
     pub reported: ReportedOnce,
 }
 
-crate::service!(TextService, "UiText");
+impl Service for TextService {
+    const SERVICE_NAME: &'static str = "UiText";
+    type Key = UiKey;
+}
 
 /// Japanese and Chinese write no spaces; Korean does, so its lines break there.
 fn is_hangul(character: char) -> bool {

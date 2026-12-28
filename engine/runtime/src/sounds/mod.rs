@@ -30,8 +30,7 @@ use plana_world::world::{Service, World};
 
 pub use self::player::SoundPlayer;
 use self::player::{SoundRandomState, play_footsteps, play_sounds};
-pub use self::weather::WeatherSounds;
-use self::weather::play_weather_sounds;
+use self::weather::{ComingThunders, WeatherSounds, play_weather_sounds};
 use crate::sequences::SequenceService;
 
 /// The mixer, and the sound files that were read for it.
@@ -43,24 +42,18 @@ pub struct Audio {
     assets: Arc<AssetManager>,
 }
 
-macro_rules! outside_simulation {
-    ($type:ty, $name:literal) => {
-        impl Service for $type {
-            const SERVICE_NAME: &'static str = $name;
-            type Key = RuntimeKey;
-            type Saved = ();
-            fn capture(&self) -> Result<()> {
-                Ok(())
-            }
-            fn restore(&mut self, (): &()) -> Result<()> {
-                Ok(())
-            }
-        }
-    };
+impl Service for Audio {
+    const SERVICE_NAME: &'static str = "Audio";
+    type Key = RuntimeKey;
 }
-outside_simulation!(Audio, "Audio");
-outside_simulation!(SoundPlayer, "SoundPlayer");
-outside_simulation!(WeatherSounds, "WeatherSounds");
+impl Service for SoundPlayer {
+    const SERVICE_NAME: &'static str = "SoundPlayer";
+    type Key = RuntimeKey;
+}
+impl Service for WeatherSounds {
+    const SERVICE_NAME: &'static str = "WeatherSounds";
+    type Key = RuntimeKey;
+}
 
 impl Audio {
     fn new(files: Arc<FileSystem>, assets: Arc<AssetManager>) -> Self {
@@ -140,7 +133,9 @@ pub fn inspect_sounds(world: &World) -> Json {
         state.set("SoundVoices", player.inspect());
     }
     if let Some(weather) = world.service::<WeatherSounds>() {
-        state.set("Weather", weather.inspect());
+        let coming = world.resource::<ComingThunders>();
+        let coming = coming.map_or(0, |coming| coming.0.len());
+        state.set("Weather", weather.inspect(coming));
     }
     if let Some(clock) = world.resource::<AudioClock>() {
         let clock = json_object! {
@@ -208,7 +203,7 @@ pub(crate) fn add_sounds(
     files: Arc<FileSystem>,
     assets: Arc<AssetManager>,
 ) {
-    world.set_resource(SoundRandomState::default());
+    restart_sound_state(world);
     world.set_service(SoundPlayer::new(files.clone()));
     world.set_service(WeatherSounds::default());
     world.set_service(Audio::new(files, assets));
@@ -225,7 +220,8 @@ pub(crate) fn add_sounds(
         .in_pause(WhilePaused::RunsInAnyPause);
 }
 
-/// The random numbers of the sounds start over with each scene.
-pub(crate) fn restart_sound_randomness(world: &mut World) {
+/// The random numbers of the sounds start over with each scene, and no thunder comes from the one before.
+pub(crate) fn restart_sound_state(world: &mut World) {
     world.set_resource(SoundRandomState::default());
+    world.set_resource(ComingThunders::default());
 }

@@ -4,7 +4,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
-use plana_core::error::Result;
 use plana_core::files::Files;
 use plana_core::math::{Vec4, WorldPosition};
 use plana_render::camera::Camera as RenderCamera;
@@ -120,13 +119,6 @@ impl RenderExtractor {
 impl Service for RenderExtractor {
     const SERVICE_NAME: &'static str = "RenderExtractor";
     type Key = RenderExtractKey;
-    type Saved = ();
-    fn capture(&self) -> Result<()> {
-        Ok(())
-    }
-    fn restore(&mut self, (): &()) -> Result<()> {
-        Ok(())
-    }
 }
 
 /// Everything that a scene is made of.

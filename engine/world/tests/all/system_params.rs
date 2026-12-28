@@ -1,7 +1,6 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use plana_core::error::Result;
 use plana_core::logging::capture;
 use plana_core::math::WorldPosition;
 use plana_core::reflect::FieldFilter;
@@ -26,13 +25,6 @@ struct Counter {
 impl Service for Counter {
     const SERVICE_NAME: &'static str = "Counter";
     type Key = Open;
-    type Saved = ();
-    fn capture(&self) -> Result<()> {
-        Ok(())
-    }
-    fn restore(&mut self, (): &()) -> Result<()> {
-        Ok(())
-    }
 }
 
 #[derive(Clone, Debug, Reflect)]
