@@ -126,7 +126,7 @@ def check_build(root: Path, bin_folder: Path, work: Path) -> None:
         return list(packs[name])
 
     # Under the names that this system looks for, which no pack has.
-    for file in [*libraries, bin_folder / "plana_cooker", bin_folder / "plana_player"]:
+    for file in [*libraries, *(bin_folder / name for name in ["plana", "plana_cooker", "plana_player"])]:
         link(file, work / "engine" / file.name)
     check_products(products, list(packs), unpack, work / "engine")
     for name, game in games.items():
