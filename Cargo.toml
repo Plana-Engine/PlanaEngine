@@ -89,6 +89,10 @@ wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulka
 # The version of wgpu, tao and wry, with all that they and the launcher need of it: the engine links it with the same
 # features, else a rebuild of the engine alone compiles wgpu and all above it again after a build of the workspace.
 windows = { version = "0.62", features = [
+    "Graphics_Imaging",
+    "Media_Editing",
+    "Media_MediaProperties",
+    "Storage_Streams",
     "Win32_Devices_Display",
     "Win32_Devices_HumanInterfaceDevice",
     "Win32_Foundation",

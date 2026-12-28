@@ -21,14 +21,13 @@ use plana_world::debug_draw::DebugDrawParams;
 use crate::EditorCommands;
 use crate::capture_metadata::append_mp4_metadata;
 use crate::commands::paths::find_writable_capture_png;
-use crate::image_sheet::{PixelRect, draw_part, filled_picture};
+use crate::image_sheet::StillSheet;
 use crate::recording::RecordingMetadata;
 use crate::video_writer::VideoWriter;
 use crate::world_editor::refused;
 use plana_pictures::file::save_png;
 
 const MAX_CELL_WIDTH: u32 = 480;
-const MAX_COLUMNS: u32 = 4;
 
 #[derive(Clone, Debug)]
 pub struct RecordingOptions {
@@ -77,7 +76,7 @@ struct Film {
     /// Where the runtime leaves the picture of each frame.
     newest: Rc<Cell<Option<Picture>>>,
     frames: u32,
-    sheet: Sheet,
+    sheet: StillSheet,
     metadata: RecordingMetadata,
     was_paused: bool,
     showed_cameras: bool,
@@ -95,61 +94,6 @@ struct Writing {
     file: PathBuf,
     metadata: Json,
     report: Json,
-}
-
-struct Sheet {
-    picture: Picture,
-    columns: u32,
-    cell: (u32, u32),
-    stills: Vec<Json>,
-}
-
-impl Sheet {
-    fn new(still_count: u32) -> Self {
-        Self {
-            picture: filled_picture(0, 0, 0),
-            columns: f64::from(still_count).sqrt().ceil().min(MAX_COLUMNS.into()) as u32,
-            cell: (0, 0),
-            stills: Vec::new(),
-        }
-    }
-
-    fn draw(&mut self, picture: &Picture, still_count: u32, at_sec: f64) {
-        let index = self.stills.len() as u32;
-        if index == 0 {
-            let width = picture.width.min(MAX_CELL_WIDTH);
-            self.cell = (width, (width * picture.height / picture.width).max(1));
-            let rows = still_count.div_ceil(self.columns);
-            self.picture = filled_picture(width * self.columns, self.cell.1 * rows, 0);
-        }
-        let (width, height) = self.cell;
-        let (column, row) = (index % self.columns, index / self.columns);
-        let from = PixelRect {
-            width: picture.width,
-            height: picture.height,
-            ..PixelRect::default()
-        };
-        let to = PixelRect {
-            x: column * width,
-            y: row * height,
-            width,
-            height,
-        };
-        draw_part(picture, from, &mut self.picture, to);
-        self.stills.push(json_object! {
-            "AtSec": at_sec,
-            "Column": column,
-            "Row": row,
-        });
-    }
-
-    /// A recording that ends early leaves rows empty.
-    fn cut_empty_rows(&mut self) {
-        let rows = (self.stills.len() as u32).div_ceil(self.columns);
-        self.picture.height = rows * self.cell.1;
-        let bytes = self.picture.width as usize * self.picture.height as usize * 4;
-        self.picture.rgba8.truncate(bytes);
-    }
 }
 
 impl Film {
@@ -307,7 +251,7 @@ impl EditorCommands {
             runtime.restart_effects();
         }
         self.recorder.state = State::Filming(Box::new(Film {
-            sheet: Sheet::new(options.still_count),
+            sheet: StillSheet::new(options.still_count, MAX_CELL_WIDTH),
             options,
             sheet_file,
             video,
@@ -409,8 +353,7 @@ impl EditorCommands {
         let is_last = film.frames + 1 == film.options.frame_count;
         film.metadata.add_frame(self, is_last);
         if film.is_still_due() {
-            let still_count = film.options.still_count;
-            film.sheet.draw(&picture, still_count, film.seconds());
+            film.sheet.draw(&picture, film.seconds());
         }
         if let Err(error) = film.add_to_video(&picture) {
             film.stop(self.runtime_mut());

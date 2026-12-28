@@ -1,7 +1,7 @@
 //! PNG files, with what the picture was taken of inside them.
 
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{BufRead, BufReader, Cursor, Seek};
 use std::path::Path;
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -39,20 +39,22 @@ pub fn save_png(path: &Path, picture: &Picture, metadata: Option<&Json>) -> Resu
     write_file_atomic(path, &bytes)
 }
 
-type Reader = png::Reader<BufReader<File>>;
-
-fn open_png(path: &Path) -> Result<Reader> {
+fn open_png(path: &Path) -> Result<png::Reader<BufReader<File>>> {
     let file = File::open(path).map_err(|error| {
         let message = format!("'{}' could not be read: {error}", path_text(path));
         Error::new(ErrorCode::IoFailed, message)
     })?;
-    let mut decoder = png::Decoder::new(BufReader::new(file));
+    start_decoding(BufReader::new(file)).map_err(|error| cannot_decode(path, &error))
+}
+
+fn start_decoding<R: BufRead + Seek>(
+    source: R,
+) -> std::result::Result<png::Reader<R>, png::DecodingError> {
+    let mut decoder = png::Decoder::new(source);
     decoder.set_transformations(
         png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
     );
-    decoder
-        .read_info()
-        .map_err(|error| cannot_decode(path, &error))
+    decoder.read_info()
 }
 
 fn cannot_decode(path: &Path, error: &png::DecodingError) -> Error {
@@ -61,12 +63,21 @@ fn cannot_decode(path: &Path, error: &png::DecodingError) -> Error {
 }
 
 pub fn read_png(path: &Path) -> Result<Picture> {
-    let mut reader = open_png(path)?;
-    let too_large = || Error::new(ErrorCode::InvalidData, "the picture is too large");
-    let mut pixels = vec![0; reader.output_buffer_size().ok_or_else(too_large)?];
-    let info = reader
-        .next_frame(&mut pixels)
-        .map_err(|error| cannot_decode(path, &error))?;
+    read_pixels(open_png(path)?).map_err(|error| cannot_decode(path, &error))
+}
+
+pub fn decode_png(bytes: &[u8]) -> Result<Picture> {
+    start_decoding(Cursor::new(bytes))
+        .and_then(read_pixels)
+        .map_err(|error| Error::new(ErrorCode::InvalidData, format!("PNG: {error}")))
+}
+
+fn read_pixels<R: BufRead + Seek>(
+    mut reader: png::Reader<R>,
+) -> std::result::Result<Picture, png::DecodingError> {
+    let size = reader.output_buffer_size();
+    let mut pixels = vec![0; size.ok_or(png::DecodingError::LimitsExceeded)?];
+    let info = reader.next_frame(&mut pixels)?;
     let rgba8 = if info.color_type == png::ColorType::GrayscaleAlpha {
         let gray = pixels.as_chunks::<2>().0.iter();
         gray.flat_map(|&[gray, alpha]| [gray, gray, gray, alpha])
