@@ -14,6 +14,7 @@ use crate::limbs::{ActiveRagdoll, RagdollMotion};
 use crate::physics_world::PhysicsWorld;
 use crate::queries::{Physics, PhysicsQueryFilter, Raycast};
 use crate::ragdoll::{Ragdoll, RagdollLimbPose, RagdollRuntime, RagdollStart, RagdollState};
+use crate::walker::Presence;
 
 /// Where a lying body would stand.
 #[derive(Clone, Copy, Debug)]
@@ -282,7 +283,7 @@ impl Simulation {
 
     fn stand_character(&mut self, entity: EntityId, position: WorldPosition, rotation: Quat) {
         self.teleport_character(entity, position, rotation);
-        self.edit_character(entity, |character| character.is_present = true);
+        self.edit_character(entity, |character| character.presence = Presence::Walks);
     }
 }
 

@@ -17,7 +17,7 @@ use plana_physics::requests::{
 use plana_world::components::Transform;
 use plana_world::entity::{EntityId, EntityRef};
 
-use crate::{Stage, assert_near, box_of, place};
+use crate::{Stage, assert_near, ball_of, box_of, place};
 
 const LOWER_LIMBS: [usize; 4] = [4, 6, 8, 10];
 
@@ -423,6 +423,57 @@ fn a_body_drifts_with_the_current_and_falls_once_the_water_is_gone() {
     let height_m = stage.position(raft).y;
     stage.step(30);
     assert_near(height_m - stage.position(raft).y, 1.2, 0.1);
+}
+
+fn of_mass(mass_kg: f32) -> RigidBody {
+    RigidBody {
+        mass_kg,
+        ..RigidBody::default()
+    }
+}
+
+#[test]
+fn sleeping_float_falls_when_the_water_is_gone() {
+    let mut stage = Stage::new();
+    let raft = stage.spawn_body([0.0, 10.0, 0.0], Collider::default(), of_mass(500.0));
+    step_in_water(&mut stage, raft, 10.0, 1200);
+    assert!(!stage.physics().world().is_body_active(raft));
+    assert_near(stage.position(raft).y, 10.0, 0.05);
+    stage.step(60);
+    let y = stage.position(raft).y;
+    assert!(y < 9.0, "it hangs in the air at {y}");
+}
+
+#[test]
+fn beach_ball_let_go_under_water_does_not_fly_away() {
+    let mut stage = Stage::new();
+    let ball = of_mass(0.1);
+    let ball = stage.spawn_body([0.0, 8.0, 0.0], ball_of(0.2), ball);
+    let mut highest_m = f64::MIN;
+    for _ in 0..1200 {
+        step_in_water(&mut stage, ball, 10.0, 1);
+        highest_m = highest_m.max(stage.position(ball).y - 10.0);
+    }
+    assert!(highest_m > 0.0, "it did not come up");
+    assert!(highest_m < 5.0, "it flew {highest_m} m high");
+}
+
+#[test]
+fn light_ball_comes_to_rest_on_still_water() {
+    let mut stage = Stage::new();
+    let ball = stage.spawn_body([0.0, 11.0, 0.0], ball_of(0.3), of_mass(1.0));
+    step_in_water(&mut stage, ball, 10.0, 1200);
+    let (mut lowest_m, mut highest_m) = (f64::MAX, f64::MIN);
+    for _ in 0..300 {
+        step_in_water(&mut stage, ball, 10.0, 1);
+        lowest_m = lowest_m.min(stage.position(ball).y);
+        highest_m = highest_m.max(stage.position(ball).y);
+    }
+    let bounce_m = highest_m - lowest_m;
+    assert!(
+        bounce_m < 0.05,
+        "after 20 s it still bounces by {bounce_m} m"
+    );
 }
 
 #[test]
