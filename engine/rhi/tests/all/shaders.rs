@@ -175,5 +175,5 @@ fn surface_code_is_built_with_the_shaders_of_its_own_engine() {
         let name = compiler.write_code("game://River.slang", &code).unwrap();
         built.push(compiler.build(&name).unwrap().spirv);
     }
-    assert!(built[0] != built[1]);
+    assert_ne!(built[0], built[1]);
 }
