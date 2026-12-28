@@ -6,6 +6,7 @@ use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 
+use crate::mcp::describe_tools;
 use crate::{EditSource, EditorCommands};
 
 const PARSE_ERROR: i32 = -32700;
@@ -13,6 +14,8 @@ const INVALID_REQUEST: i32 = -32600;
 const METHOD_NOT_FOUND: i32 = -32601;
 const INVALID_PARAMS: i32 = -32602;
 const INTERNAL_ERROR: i32 = -32603;
+/// Named and answered as in MCP.
+const LIST_TOOLS: &str = "tools/list";
 /// The request was right, but the engine could not do it.
 const FAILED: i32 = -32000;
 
@@ -114,6 +117,10 @@ fn answer(commands: &mut EditorCommands, request: &Json, source: &EditSource) ->
     let Some(method) = request["method"].as_str() else {
         return failure(id, INVALID_REQUEST, "Missing or non-string 'method' field");
     };
+    if method == LIST_TOOLS {
+        let tools = describe_tools(commands);
+        return json_object! { "jsonrpc": "2.0", "id": id.clone(), "result": tools };
+    }
     let no_params = Json::object();
     let params = match &request["params"] {
         Json::Null => &no_params,

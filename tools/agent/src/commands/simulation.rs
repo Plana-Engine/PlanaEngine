@@ -1,11 +1,16 @@
+use std::fmt::Write as _;
+use std::time::{Duration, Instant};
+
+use log::info;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::input::InputFrame;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::Reflect;
-use plana_runtime::runtime::{FrameEnd, Runtime};
+use plana_runtime::runtime::{FrameEnd, Runtime, SceneStage};
 use plana_world::components::SequencePlayerRuntime;
+use plana_world::system::SystemStage;
 
 use super::simulation_input::{SimulatedInput, StagedInputs, stage_inputs};
 use crate::EditorCommands;
@@ -111,10 +116,72 @@ fn check_not_rewinding(runtime: &Runtime) -> Result<()> {
     Ok(())
 }
 
+/// Tells whoever waits for many frames how far they are and what takes the time.
+struct StepProgress {
+    count: u32,
+    began: Instant,
+    /// The first frame loads and prepares what the others only use.
+    first_done: Option<Instant>,
+    last_told: Instant,
+}
+
+impl StepProgress {
+    const EVERY: Duration = Duration::from_secs(5);
+
+    fn start(runtime: &Runtime, count: u32) -> Self {
+        let now = Instant::now();
+        if runtime.has_graphics() && runtime.scene_load_progress().stage != SceneStage::Shown {
+            info!(
+                "sim_step: the first of {count} frames loads the scene's models and textures and prepares its shaders"
+            );
+        }
+        Self {
+            count,
+            began: now,
+            first_done: None,
+            last_told: now,
+        }
+    }
+
+    fn tell_if_due(&mut self, runtime: &Runtime, done: u32) {
+        let now = Instant::now();
+        if done == 0 {
+            return;
+        }
+        let first_done = *self.first_done.get_or_insert(now);
+        if now - self.last_told < Self::EVERY {
+            return;
+        }
+        self.last_told = now;
+        let count = self.count;
+        let ran = (now - self.began).as_secs_f64();
+        if done == 1 {
+            info!("sim_step: 1 of {count} frames after {ran:.0} s");
+            return;
+        }
+        let frame_sec = (now - first_done).as_secs_f64() / f64::from(done - 1);
+        let left_sec = frame_sec * f64::from(count - done);
+        let mut text = format!(
+            "sim_step: {done} of {count} frames after {ran:.0} s, about {left_sec:.0} s left ({:.0} ms a frame",
+            frame_sec * 1000.0
+        );
+        if let Some(last) = runtime.frame_times().recent().last() {
+            let drawn_ms = last.stage_ms(SystemStage::Extract) + last.stage_ms(SystemStage::Render);
+            let share = 100.0 * drawn_ms / last.wall_ms.max(f64::MIN_POSITIVE);
+            if runtime.has_graphics() {
+                let _ = write!(text, ", {share:.0}% of it drawing");
+            }
+        }
+        info!("{text})");
+    }
+}
+
 /// Each input enters the engine with its own frame, so none is left waiting when the engine stops early.
 fn run_frames(commands: &mut EditorCommands, count: u32, inputs: Vec<InputFrame>) -> Result<u32> {
     let mut inputs = inputs.into_iter();
+    let mut progress = StepProgress::start(commands.runtime(), count);
     for frame in 0..count {
+        progress.tell_if_due(commands.runtime(), frame);
         if let Some(input) = inputs.next() {
             commands.runtime_mut().platform().inject_game_input(input);
         }

@@ -7,13 +7,14 @@ use plana_core::json::Json;
 use plana_core::math::Vec2;
 use plana_gameplay::game::Game;
 use plana_runtime::config::{HeadlessClock, RuntimeConfig};
+use plana_runtime::runtime::find_state_differences;
 
 use crate::{Held, Playtest};
 
 const COMPARED_EVERY_TICKS: u64 = 15;
 
 /// The state of the play after some of its ticks.
-type States = BTreeMap<u64, String>;
+type States = BTreeMap<u64, (String, Json)>;
 
 fn start(game: Box<dyn Game>, scene: Option<&str>, clock: HeadlessClock) -> Playtest {
     Playtest::before_first_tick(game, |config: &mut RuntimeConfig| {
@@ -70,7 +71,7 @@ fn note_state(play: &Playtest, states: &mut States) {
     if tick.is_multiple_of(COMPARED_EVERY_TICKS) {
         states
             .entry(tick)
-            .or_insert_with(|| play.simulation_state_hash());
+            .or_insert_with(|| play.simulation_state());
     }
 }
 
@@ -99,7 +100,7 @@ pub fn assert_replays_are_equal_at_every_frame_rate(
         let recorded_states = play_around(&mut play);
         let recording = play.build_replay().expect("the play was recorded");
         drop(play);
-        let different: BTreeSet<_> = recorded_states.values().collect();
+        let different: BTreeSet<_> = recorded_states.values().map(|(hash, _)| hash).collect();
         assert_eq!(different.len(), recorded_states.len(), "something moves");
 
         for clock in replay_clocks {
@@ -109,13 +110,17 @@ pub fn assert_replays_are_equal_at_every_frame_rate(
             let warnings = started.expect("the replay starts").warnings;
             assert_eq!(warnings, Vec::<String>::new(), "{what}");
             let states = watch(&mut replay);
-            let is_same = |(tick, state): (&u64, &String)| {
-                recorded_states
-                    .get(tick)
-                    .is_none_or(|recorded| recorded == state)
-            };
-            let first_other_tick = states.iter().find(|state| !is_same(*state));
-            assert_eq!(first_other_tick, None, "{what}");
+            for (tick, (hash, state)) in &states {
+                let recorded = recorded_states.get(tick);
+                if let Some((_, recorded)) = recorded.filter(|(recorded, _)| recorded != hash) {
+                    let (count, first) = find_state_differences(recorded, state, 10);
+                    let first: Vec<_> = first.iter().map(ToString::to_string).collect();
+                    let first = first.join("\n");
+                    panic!(
+                        "{what}: at tick {tick} {count} fields differ, the first ones are\n{first}"
+                    );
+                }
+            }
             let ended = replay.inspect_replay();
             let matches = &ended["Result"]["Matches"];
             assert_eq!(matches, &Json::from(true), "{what}");
