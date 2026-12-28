@@ -1,4 +1,4 @@
-name: Trial of run_plana.bat
+name: Trial of the README commands
 on:
   push:
     branches: ["claude/project-thread-si6otg"]
@@ -16,23 +16,26 @@ jobs:
           winget --version
           winget uninstall --id Kitware.CMake --silent --disable-interactivity
           rustup self uninstall -y
-          Remove-Item "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          foreach ($t in "cargo","cmake","nasm") { "${t}: " + (Get-Command $t -ErrorAction SilentlyContinue).Source }
           exit 0
-      - name: First run
-        shell: cmd
-        run: run_plana.bat < nul
-        continue-on-error: true
-      - name: Second run, in a new terminal
-        if: always()
-        shell: cmd
-        run: run_plana.bat < nul
-        continue-on-error: true
-      - name: What is there
-        if: always()
+      - name: Install as the README says
         shell: powershell
         run: |
-          [Environment]::GetEnvironmentVariable("Path","User")
-          [Environment]::GetEnvironmentVariable("PLANA_SLANG_DIR","User")
-          Get-ChildItem target\debug\plana.exe
-          Get-Content scratch\logs\*.log -Tail 20
+          winget install --accept-source-agreements --accept-package-agreements --disable-interactivity Rustlang.Rustup Kitware.CMake NASM.NASM Shader-slang.slang
+          "exit code $LASTEXITCODE"
+          exit 0
+      - name: What is there in a new terminal
+        shell: powershell
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
+          foreach ($t in "cargo","cmake","nasm","slangc") { "${t}: " + (Get-Command $t -ErrorAction SilentlyContinue).Source }
+          slangc -v
+          Get-ChildItem "$env:ProgramFiles\NASM","$env:LOCALAPPDATA\bin\NASM" -ErrorAction SilentlyContinue | Select-Object FullName
+          Add-Content $env:GITHUB_PATH ([Environment]::GetEnvironmentVariable("Path","User"))
+          exit 0
+      - name: Build in a new terminal
+        shell: powershell
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
+          cargo build
+          if ($LASTEXITCODE) { exit 1 }
+          target\debug\plana --help | Select-Object -First 5
