@@ -13,11 +13,21 @@ struct ToneMapBindings {
     Texture2D Bloom;
     StructuredBuffer<ToneCurveSettings> ToneCurve;
     Texture3D Lut;
-    Texture3D TonyLut;
 };
 [[vk::binding(0, 3)]] ParameterBlock<ToneMapBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<ToneMapPushConstants> Push;
+
+// The first and the last color of a cube are in the middle of its outer texels.
+struct ColorCube {
+    Texture3D Colors;
+    SamplerState Clamp;
+    float Size;
+
+    float3 Sample(float3 Coordinate) {
+        return Colors.SampleLevel(Clamp, (saturate(Coordinate) * (Size - 1.0) + 0.5) / Size, 0.0).rgb;
+    }
+};
 
 float SampleLocalExposure(float2 Uv, float Ev) {
     const float3 Position = float3(Uv * float2(LocalExposureGridSize.xy) - 0.5, EvToLocalExposureSlice(Ev));
@@ -113,8 +123,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float3 Exposed = Hdr * Exposure;
     const ToneCurveSettings Curve =
         Pass.ToneCurve[0];
-    const ColorCube TonyLut = {Pass.TonyLut, Pass.LinearClamp, TonyLutSize};
-    float3 Mapped = ApplyToneMapper(Exposed, Push.ToneMapOperator, Curve, TonyLut);
+    float3 Mapped = ApplyToneMapper(Exposed, Push.ToneMapOperator, Curve);
 
     if (Push.ColorGradingEnabled != 0u) {
         Mapped = ApplyColorGrading(Mapped);

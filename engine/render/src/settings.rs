@@ -61,11 +61,8 @@ pub enum ToneMapOperator {
     Aces,
     Agx,
     Neutral,
-    Gt,
-    AgxPunchy,
     #[default]
     Gt7,
-    TonyMcMapface,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
@@ -516,27 +513,6 @@ pub struct ToneCurveSettings {
     /// Neutral: how fast compressed highlights turn white
     #[field(default = 0.15, range(0.0, 1.0))]
     pub neutral_desaturation_strength: f32,
-    /// AgxPunchy: contrast power
-    #[field(default = 1.35, range(0.5, 3.0))]
-    pub agx_punchy_exponent: f32,
-    /// AgxPunchy: saturation
-    #[field(default = 1.4, range(0.0, 3.0))]
-    pub agx_punchy_saturation: f32,
-    /// Gt: slope of the linear section
-    #[field(default = 1.0, range(0.5, 2.0))]
-    pub gt_contrast: f32,
-    /// Gt: where the linear section starts (below it the toe)
-    #[field(default = 0.22, range(0.01, 0.9))]
-    pub gt_linear_start_ratio: f32,
-    /// Gt: length of the linear section (above it the shoulder)
-    #[field(default = 0.4, range(0.0, 0.9))]
-    pub gt_linear_length_fraction: f32,
-    /// Gt: toe power (higher = deeper blacks)
-    #[field(default = 1.33, range(1.0, 3.0))]
-    pub gt_toe_exponent: f32,
-    /// Gt: brightness added to black
-    #[field(range(0.0, 0.2))]
-    pub gt_pedestal_fraction: f32,
     /// Gt7: brightest output in nits (higher = later highlight compression)
     #[field(default = 250.0, range(100.0, 1000.0))]
     pub gt7_paper_white_nits: f32,

@@ -6,8 +6,8 @@ use plana_core::error::Result;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, StorageBuffer, TargetTexture};
 
-use crate::color_luts::ColorLuts;
 use crate::globals::FrameView;
+use crate::grading_cube::GradingCube;
 use crate::passes::bloom::{Bloom, BloomChain, Glow};
 use crate::passes::depth_of_field::DepthOfField;
 use crate::passes::exposure::{Exposure, LocalExposure};
@@ -41,7 +41,7 @@ pub struct PostProcess {
     local_exposure: LocalExposure,
     bloom: Bloom,
     tone_mapping: ToneMapping,
-    luts: ColorLuts,
+    grading_cube: GradingCube,
     tone_curve: StorageBuffer<ToneCurveSettings>,
 }
 
@@ -109,7 +109,7 @@ impl PostProcess {
             local_exposure: LocalExposure::new(gpu)?,
             bloom: Bloom::new(gpu)?,
             tone_mapping: ToneMapping::new(gpu)?,
-            luts: ColorLuts::new(gpu),
+            grading_cube: GradingCube::default(),
             tone_curve: StorageBuffer::new(gpu, "tone curve"),
         })
     }
@@ -158,9 +158,8 @@ impl PostProcess {
         color =
             self.motion_blur
                 .record(gpu, encoder, settings, inputs, color, &targets.motion_blur)?;
-        self.exposure.record(
-            gpu, encoder, settings, inputs, color, tone_curve, &self.luts,
-        )?;
+        self.exposure
+            .record(gpu, encoder, settings, inputs, color, tone_curve)?;
         let exposure = self.exposure.state();
         let local_exposure = self
             .local_exposure
@@ -205,7 +204,7 @@ impl PostProcess {
             settings,
             inputs,
             &look,
-            &mut self.luts,
+            &mut self.grading_cube,
             &targets.tone_mapping,
         )
     }
