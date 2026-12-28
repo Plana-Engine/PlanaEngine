@@ -78,7 +78,6 @@ pub fn add_systems(systems: &mut GameSystems) {
     let mut playing = systems.during_state(PlayState::Playing);
     playing.add(SystemStage::Input, apply_player_character_input);
     playing.add(SystemStage::Gameplay, end_round);
-    playing.add(SystemStage::Input, quit_from_play);
     systems.on_exit(PlayState::Playing, stop_characters);
     goals::add_systems(systems);
     hud::add_systems(systems);

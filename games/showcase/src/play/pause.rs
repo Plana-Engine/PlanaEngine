@@ -70,10 +70,10 @@ pub fn register_types(types: &mut GameTypes) {
 
 pub fn add_systems(systems: &mut GameSystems) {
     systems
-        .add(SystemStage::Input, use_menu_key)
-        .only_in(PlayState::Playing);
+        .during_state(PlayState::Playing)
+        .add(SystemStage::Input, use_menu_key);
     // While the game is paused, only the systems of the pause run.
     systems
-        .add(SystemStage::Gameplay, use_pause_menu)
-        .only_in(PlayPause::PauseMenu);
+        .during_state(PlayPause::PauseMenu)
+        .add(SystemStage::Gameplay, use_pause_menu);
 }
