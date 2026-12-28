@@ -46,7 +46,7 @@ impl MotionDatabase {
         let moved_m = to.position_m - from.position_m;
         let moved_m = Vec2::new(moved_m.x, moved_m.z);
         let speed_mps = moved_m.length() / stretch_sec.max(1e-3);
-        let faces_rad = (from.yaw_rad + to.yaw_rad) * 0.5;
+        let faces_rad = f32::midpoint(from.yaw_rad, to.yaw_rad);
         ClipGait {
             speed_mps,
             way_rad: (speed_mps > STANDING_MPS)
