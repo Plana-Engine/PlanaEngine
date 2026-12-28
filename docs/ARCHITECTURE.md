@@ -640,7 +640,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 
 | 하려는 일 | 명령 |
 | --- | --- |
-| 빌드 후 Editor (Windows) | `run_plana.bat`, 게임은 `run_plana.bat <이름>` |
+| 빌드 후 Editor (Windows, 없는 빌드 도구도 설치) | `run_plana.bat`, 게임은 `run_plana.bat <이름>` |
+| Linux에서 빌드 준비 | rustup, `apt install cmake nasm`, `scripts/ci/install_slang.sh`에 적힌 버전의 Slang을 풀고 `PLANA_SLANG_DIR`로 그 폴더 지정 |
 | 게임 플레이하기 | `cargo build` 뒤 `target/debug/plana --game <이름>` |
 | 게임을 Editor로 열기 | `target/debug/plana --game <이름> --editor` |
 | 새 게임 | `plana --new-game <폴더>` (저장소 안은 `games/<이름>`) |

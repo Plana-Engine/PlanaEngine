@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Builds what changed, then opens the Editor or brings the one that is open to the front. run_plana.bat starts it.
+    Installs the build tools that are missing, builds what changed, then opens the Editor or brings the one that is open to the front. run_plana.bat starts it.
 .EXAMPLE
     run_plana.bat
     run_plana.bat third_person_sample
@@ -132,6 +132,71 @@ function Confirm-PreviousBuild {
     return [Console]::ReadKey($true).Key -eq [ConsoleKey]::Y
 }
 
+# Terminals keep the search path they started with, and the installer of nasm adds nothing to it.
+function Update-SearchPath {
+    $Machine, $User = "Machine", "User" | ForEach-Object { [Environment]::GetEnvironmentVariable("Path", $_) }
+    $env:Path = (@($env:Path, $Machine, $User) -join ";").TrimEnd(";")
+    if (Get-Command nasm -ErrorAction SilentlyContinue) { return }
+    $Nasm = "$env:ProgramFiles\NASM", "$env:LOCALAPPDATA\bin\NASM" | Where-Object { Test-Path "$_\nasm.exe" } | Select-Object -First 1
+    if ($Nasm) {
+        [Environment]::SetEnvironmentVariable("Path", (@($User, $Nasm) | Where-Object { $_ }) -join ";", "User")
+        $env:Path += ";$Nasm"
+    }
+}
+
+function Test-CppTools {
+    $VsWhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+    return (Test-Path $VsWhere) -and
+        [bool](& $VsWhere -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
+}
+
+function Install-MissingTools {
+    $Tools = @(
+        @{ Id = "Rustlang.Rustup"; Test = { Get-Command cargo -ErrorAction SilentlyContinue } }
+        @{ Id = "Kitware.CMake"; Test = { Get-Command cmake -ErrorAction SilentlyContinue } }
+        @{ Id = "NASM.NASM"; Test = { Get-Command nasm -ErrorAction SilentlyContinue } }
+        @{
+            Id = "Microsoft.VisualStudio.2022.BuildTools"
+            Test = { Test-CppTools }
+            Override = "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+        }
+    )
+    Update-SearchPath
+    foreach ($Tool in $Tools) {
+        if (& $Tool.Test) { continue }
+        Write-Host "[준비] 빌드에 필요한 $($Tool.Id) 패키지를 설치합니다..." -ForegroundColor Yellow
+        $Options = @("--exact", "--source", "winget", "--accept-source-agreements", "--accept-package-agreements")
+        if ($Tool.Override) { $Options += "--override", $Tool.Override }
+        & winget install --id $Tool.Id @Options | Out-Host
+        Update-SearchPath
+        if (-not (& $Tool.Test)) { throw "$($Tool.Id) 패키지를 설치하지 못했습니다. 직접 설치한 뒤 다시 실행해 주세요." }
+    }
+
+    # The version that CI tests with.
+    $Pinned = Get-Content -Raw (Join-Path $RepoRoot "scripts\ci\install_slang.sh")
+    $Version = [regex]::Match($Pinned, 'VERSION=(\S+)').Groups[1].Value
+    $Sha256 = [regex]::Match($Pinned, 'windows-x86_64\.zip"\s+sha256=(\w+)').Groups[1].Value
+    $Slang = Join-Path $env:LOCALAPPDATA "PlanaEngine\slang-$Version"
+    if (-not (Test-Path "$Slang\bin\slangc.exe")) {
+        Write-Host "[준비] 셰이더 컴파일러 Slang ${Version}을(를) 받습니다..." -ForegroundColor Yellow
+        $Zip = "$Slang.zip"
+        $Unpacked = "$Slang.unpacked"
+        if (Test-Path $Unpacked) { Remove-Item -Recurse -Force $Unpacked }
+        New-Item -ItemType Directory -Force -Path $Unpacked | Out-Null
+        & curl.exe -fL --retry 5 -o $Zip "https://github.com/shader-slang/slang/releases/download/v$Version/slang-$Version-windows-x86_64.zip"
+        if ($LASTEXITCODE -ne 0) { throw "Slang을 받지 못했습니다." }
+        if ((Get-FileHash -Algorithm SHA256 $Zip).Hash -ne $Sha256) { throw "받은 Slang 파일이 올바르지 않습니다." }
+        & "$env:SystemRoot\System32\tar.exe" -xf $Zip -C $Unpacked
+        if ($LASTEXITCODE -ne 0) { throw "Slang의 압축을 풀지 못했습니다." }
+        Remove-Item $Zip
+        Move-Item $Unpacked $Slang
+    }
+    if ($env:PLANA_SLANG_DIR -ne $Slang) {
+        $env:PLANA_SLANG_DIR = $Slang
+        [Environment]::SetEnvironmentVariable("PLANA_SLANG_DIR", $Slang, "User")
+    }
+}
+
 # cargo finds out what changed and builds only that.
 function Invoke-Build {
     Write-Host "[빌드] 바뀐 코드를 빌드합니다..." -ForegroundColor Yellow
@@ -191,6 +256,12 @@ function Start-Editor {
 }
 
 Wait-ForOtherRun
+try {
+    Install-MissingTools
+} catch {
+    Write-Host "[오류] $_" -ForegroundColor Red
+    exit 1
+}
 if (-not (Invoke-Build)) { exit 1 }
 $Open = @(Get-SceneEditors)
 $Outdated = @($Open | Where-Object { Test-WindowOutdated -Proc $_ })
