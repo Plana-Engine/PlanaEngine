@@ -14,7 +14,9 @@ use plana_platform::file_system::{Access, FileSystem};
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
-use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, ShaderSource, find_shader_compiler};
+use plana_rhi::{
+    Gpu, GpuConfig, ShaderCompiler, ShaderSource, can_tests_draw, find_shader_compiler,
+};
 
 /// Everything that the tests of this process logged from warnings on.
 static LOGGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -103,24 +105,20 @@ pub fn open_renderer() -> Option<MutexGuard<'static, Renderer>> {
     Some(renderer)
 }
 
-/// `None` on a machine without one.
+/// `None` on a machine that cannot draw.
 pub fn shader_compiler() -> Option<ShaderCompiler> {
-    let Some(program) = find_shader_compiler() else {
-        println!("SKIP: the Slang compiler is not here");
-        return None;
-    };
-    Some(ShaderCompiler {
-        program,
+    can_tests_draw().then(|| ShaderCompiler {
+        program: find_shader_compiler().unwrap(),
         shader_folder: Path::new(env!("CARGO_MANIFEST_DIR")).join("shaders"),
         cache_folder: Path::new(env!("CARGO_TARGET_TMPDIR")).join("shader_cache"),
     })
 }
 
 fn make_renderer() -> Option<Renderer> {
-    make_renderer_with(shader_compiler()?.into())
+    Some(make_renderer_with(shader_compiler()?.into()))
 }
 
-pub fn make_renderer_with(shaders: ShaderSource) -> Option<Renderer> {
+pub fn make_renderer_with(shaders: ShaderSource) -> Renderer {
     static LOGGER: ComplaintLogger = ComplaintLogger;
     if log::set_logger(&LOGGER).is_ok() {
         log::set_max_level(log::LevelFilter::Warn);
@@ -130,18 +128,10 @@ pub fn make_renderer_with(shaders: ShaderSource) -> Option<Renderer> {
         shaders,
         pipeline_cache_file: None,
     };
-    match Gpu::open(config) {
-        Ok(gpu) => {
-            let mut renderer = Renderer::new(gpu).unwrap();
-            let files = engine_assets();
-            renderer.finish_passes(files.files().as_ref()).unwrap();
-            Some(renderer)
-        }
-        Err(error) => {
-            println!("SKIP: {error}");
-            None
-        }
-    }
+    let mut renderer = Renderer::new(Gpu::open(config).unwrap()).unwrap();
+    let files = engine_assets();
+    renderer.finish_passes(files.files().as_ref()).unwrap();
+    renderer
 }
 
 pub fn object(id: u64, mesh: BuiltinMesh, position: WorldPosition) -> SceneObject {

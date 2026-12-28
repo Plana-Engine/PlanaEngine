@@ -4,16 +4,13 @@ mod window;
 
 use std::path::Path;
 
-use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
+use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, can_tests_draw, find_shader_compiler};
 
 /// The shaders of the engine, built into the cache of the tests.
+/// `None` on a machine that cannot draw.
 fn shader_compiler() -> Option<ShaderCompiler> {
-    let Some(program) = find_shader_compiler() else {
-        println!("SKIP: the Slang compiler is not here");
-        return None;
-    };
-    Some(ShaderCompiler {
-        program,
+    can_tests_draw().then(|| ShaderCompiler {
+        program: find_shader_compiler().unwrap(),
         shader_folder: Path::new(env!("CARGO_MANIFEST_DIR")).join("../render/shaders"),
         cache_folder: Path::new(env!("CARGO_TARGET_TMPDIR")).join("shader_cache"),
     })
@@ -25,11 +22,5 @@ fn open_gpu() -> Option<Gpu> {
         shaders: shader_compiler()?.into(),
         pipeline_cache_file: None,
     };
-    match Gpu::open(config) {
-        Ok(gpu) => Some(gpu),
-        Err(error) => {
-            println!("SKIP: {error}");
-            None
-        }
-    }
+    Some(Gpu::open(config).unwrap())
 }
