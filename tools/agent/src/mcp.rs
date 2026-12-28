@@ -131,6 +131,12 @@ impl ServerHandler for AgentService {
     }
 }
 
+/// The answer to `tools/list` for those who do not speak MCP.
+pub(crate) fn describe_tools(commands: &mut EditorCommands) -> Json {
+    let tools = ListToolsResult::with_all_items(list_tools(commands));
+    from_serde(serde_json::to_value(tools).expect("the tools are plain JSON"))
+}
+
 fn list_tools(commands: &mut EditorCommands) -> Vec<Tool> {
     let told = commands.list();
     let told = told.iter().filter(|command| !command.for_editor_only);

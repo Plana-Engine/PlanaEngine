@@ -38,8 +38,17 @@ impl LoggedErrors {
         }
     }
 
+    /// For a runtime that did not start: whoever asked for it has its error, as on a machine that cannot draw.
+    pub fn forget(&self) {
+        self.take();
+    }
+
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *self.texts.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
     pub fn assert_none(&self) {
-        let texts = std::mem::take(&mut *self.texts.lock().unwrap_or_else(PoisonError::into_inner));
+        let texts = self.take();
         assert!(texts.is_empty(), "the engine logged errors: {texts:#?}");
     }
 }

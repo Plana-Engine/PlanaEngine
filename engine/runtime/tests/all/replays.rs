@@ -6,7 +6,7 @@ use plana_platform::input_actions::ResolvedInputActions;
 use plana_runtime::config::InputRecording;
 use plana_world::time::{FixedTime, FrameTime};
 
-use crate::arena::{ARENA, CAVE, CRATE, Play, TICK_SEC, file, write};
+use crate::arena::{ARENA, CAVE, CRATE, Play, TICK_SEC, file, uuid, write};
 
 fn warnings(play: &mut Play, recording: &Json) -> String {
     let started = play.start_replay(recording, Some(0.0)).unwrap();
@@ -63,6 +63,53 @@ fn a_replay_ends_in_the_recorded_state() {
     let again = other.build_replay().unwrap();
     assert_eq!(again.str_or("EndStateHash", ""), hash);
     assert_eq!(again["Ticks"], recording["Ticks"]);
+}
+
+#[test]
+fn a_replay_that_ends_differently_names_the_fields() {
+    let mut play = Play::new();
+    play.edit_x(CRATE, 6.0);
+    play.walk(0, 60);
+    let recording = play.build_replay().unwrap();
+    let crate_uuid = uuid(CRATE).to_string();
+    let result_with = |change: &dyn Fn(&mut Json)| {
+        let other = with(&recording, |recording| {
+            recording.set("EndStateHash", "fnv1a64:0");
+            change(recording.entry_object("EndState").entry_object("Entities"));
+        });
+        let text = other.to_canonical_text();
+        let mut play = Play::new();
+        play.start_replay(&Json::parse(text.as_bytes()).unwrap(), None)
+            .unwrap();
+        play.watch();
+        assert_eq!(play.matches_recording(), Some(false));
+        play.inspect_replay()["Result"].clone()
+    };
+
+    let same = result_with(&|_| {});
+    assert_eq!(same["DifferentFields"].as_u64(), Some(0));
+
+    let moved = result_with(&|entities| {
+        let entity = entities.entry_object(&crate_uuid);
+        let place = entity.entry_object("Components").entry_object("Transform");
+        let mut moved = place["Position"].elements().to_vec();
+        moved[0] = 7.5.into();
+        place.set("Position", moved);
+    });
+    let differences = moved["Differences"].elements();
+    assert_eq!(moved["DifferentFields"].as_u64(), Some(1));
+    let first = &differences[0];
+    assert_eq!(first.str_or("Uuid", ""), crate_uuid);
+    assert_eq!(first.str_or("Field", ""), "Transform.Position[0]");
+    assert_eq!(first["Recorded"].as_f64(), Some(7.5));
+    assert!((first["Replayed"].as_f64().unwrap() - 6.0).abs() < 1.0e-6);
+
+    let new = result_with(&|entities| entities.remove(&crate_uuid));
+    assert_eq!(new["DifferentFields"].as_u64(), Some(1));
+    let first = &new["Differences"].elements()[0];
+    assert_eq!(first.str_or("Uuid", ""), crate_uuid);
+    assert_eq!(first.str_or("Field", "?"), "");
+    assert!(first["Recorded"].is_null() && !first["Replayed"].is_empty());
 }
 
 #[test]

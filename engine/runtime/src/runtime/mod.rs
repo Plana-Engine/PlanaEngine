@@ -94,7 +94,8 @@ pub use self::graphics::{FrameRecording, PictureSink, TOOL_LETTERS, UiImages};
 pub use self::input::InputOwner;
 pub use self::particle_edits::EditedEffect;
 pub use self::replay::{
-    RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind,
+    RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind, StateDifference,
+    find_state_differences,
 };
 pub use self::scene_files::{SavedScene, UnsavedScene};
 pub use self::scene_loading::{SceneLoadProgress, SceneStage};
