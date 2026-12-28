@@ -64,8 +64,8 @@ fn open_lobby_door() -> Hotel {
     hotel.walk(40);
     hotel.ticks(20);
     assert_eq!(hotel.focused(), Some(door));
-    assert_eq!(hotel.focus().selected_action, StringId::named("open"));
-    assert_eq!(hotel.focus().prompt, "prompt.open_door");
+    assert_eq!(hotel.offered().action.text(), "open");
+    assert_eq!(hotel.offered().prompt, "prompt.open_door");
     hotel.interact();
     assert!(hotel.door("LobbyDoor").open);
     let open = hotel.get::<Transform>(door).rotation;
@@ -91,7 +91,7 @@ fn the_office_stays_locked_until_the_player_brings_its_key() {
     let mut hotel = Hotel::in_round();
     let key = hotel.named("OfficeKeyItem");
     hotel.stand_and_aim_at(AT_OFFICE, "OfficeDoor");
-    assert_eq!(hotel.focus().prompt, "prompt.open_door");
+    assert_eq!(hotel.offered().prompt, "prompt.open_door");
     hotel.interact();
     assert!(!hotel.door("OfficeDoor").open);
 
@@ -100,7 +100,7 @@ fn the_office_stays_locked_until_the_player_brings_its_key() {
     assert_eq!(hotel.keys(), ["office_key"]);
 
     hotel.stand_and_aim_at(AT_OFFICE, "OfficeDoor");
-    assert_eq!(hotel.focus().prompt, "prompt.unlock_door");
+    assert_eq!(hotel.offered().prompt, "prompt.unlock_door");
     hotel.interact();
     let door = hotel.door("OfficeDoor");
     assert!(door.open && door.unlocked);
