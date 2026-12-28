@@ -252,6 +252,7 @@ fn step(commands: &mut EditorCommands, params: Step) -> Result<Json> {
         );
     }
     let paused = commands.runtime().is_paused();
+    let first_tick = commands.runtime().tick();
     commands.runtime_mut().step_while_paused(frames);
     let executed = run_frames(commands, frames, inputs)?;
     if commands.is_stop_asked() {
@@ -270,7 +271,9 @@ fn step(commands: &mut EditorCommands, params: Step) -> Result<Json> {
         "GamePaused": runtime.is_paused_by_game(),
     };
     if paused {
-        answer.set("PausedTicksStepped", frames - runtime.pending_steps());
+        // Another agent may step at the same time, or load a scene.
+        let stepped = runtime.tick().saturating_sub(first_tick);
+        answer.set("PausedTicksStepped", stepped);
     }
     if !action_contexts.is_empty() || !axis_contexts.is_empty() {
         let resolved = json_object! { "Actions": action_contexts, "Axes": axis_contexts };

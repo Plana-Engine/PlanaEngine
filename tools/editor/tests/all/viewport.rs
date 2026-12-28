@@ -334,6 +334,30 @@ fn escape_and_undo_take_a_gizmo_drag_back() {
 }
 
 #[test]
+fn escape_takes_the_drag_back_and_not_what_an_agent_did_during_it() {
+    let mut yard = two_boxes();
+    yard.select(&[LEFT]);
+    let start = yard.place_of(LEFT);
+    let (grab, raised) = grab_arrow_up(&yard, LEFT, 0.5);
+    yard.point(grab, true, true, &[]);
+    yard.point(raised, true, false, &[]);
+    let renamed = json_object! { "Uuid": RIGHT, "Name": "crate" };
+    let agent = EditSource::agent("chat");
+    (yard.commands.invoke("entity_patch", &renamed, &agent)).unwrap();
+    yard.mouse(
+        raised,
+        &[KeyCode::MouseLeft],
+        Some(KeyCode::Escape),
+        Vec2::ZERO,
+        0.0,
+    );
+    yard.point(raised, false, true, &[]);
+    assert_eq!(yard.place_of(LEFT), start);
+    assert_eq!(yard.name_of(RIGHT), "crate");
+    assert_eq!(yard.count_steps(), 1);
+}
+
+#[test]
 fn keys_and_toolbar_buttons_change_what_a_gizmo_drag_does() {
     let mut yard = two_boxes();
     yard.select(&[LEFT]);

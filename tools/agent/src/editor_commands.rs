@@ -188,6 +188,10 @@ impl EditorCommands {
         }
         self.undo.end_group(source);
     }
+    /// Makes what the source did in its open group the newest step, if nothing stands in the way. Returns whether it is.
+    pub fn raise_undo_group(&mut self, source: &EditSource) -> bool {
+        self.undo.raise_open_step(source, &self.runtime)
+    }
     pub(crate) fn undo_newest(&mut self) -> UndoResult {
         self.undo.undo(&mut self.runtime)
     }
@@ -319,10 +323,7 @@ impl EditorCommands {
 
     /// Plays until the player or an agent quits.
     pub fn run(&mut self) -> Result<()> {
-        while self.step_frame()? == FrameEnd::Continue {
-            // The log tells how it went.
-            save_screenshot_on_key_press(&mut self.runtime);
-        }
+        while self.step_frame()? == FrameEnd::Continue {}
         Ok(())
     }
 
