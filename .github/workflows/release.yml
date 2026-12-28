@@ -105,7 +105,7 @@ jobs:
         run: |
           $contents = @("engine/content") + (Get-ChildItem games/*/content -Directory).FullName
           foreach ($content in $contents) {
-            target/release/plana_cooker.exe --content $content
+            target/release/plana_cooker.exe --content $content --compress-textures
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
 
