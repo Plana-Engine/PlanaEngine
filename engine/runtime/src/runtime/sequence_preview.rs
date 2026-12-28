@@ -71,7 +71,7 @@ impl Runtime {
         if time_sec.is_some_and(|time_sec| !time_sec.is_finite() || time_sec < 0.0) {
             return Err(Error::new(
                 ErrorCode::InvalidData,
-                "TimeSec must be a time from 0",
+                "time_sec must be a time from 0",
             ));
         }
         let entity = self.world.entities().find_by_uuid(player);

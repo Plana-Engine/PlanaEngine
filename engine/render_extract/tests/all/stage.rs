@@ -42,14 +42,14 @@ impl Files for StageFiles {
         if path != MANIFEST {
             return Err(Error::new(ErrorCode::NotFound, path));
         }
-        let part = |mesh: &str| json_object! {"Mesh": format!("{SKINNED_MODEL}/{mesh}")};
+        let part = |mesh: &str| json_object! {"mesh": format!("{SKINNED_MODEL}/{mesh}")};
         let model = json_object! {
-            "Skeleton": format!("{SKINNED_MODEL}/skeleton"),
-            "Nodes": vec![part("body"), part("hair")],
+            "skeleton": format!("{SKINNED_MODEL}/skeleton"),
+            "nodes": vec![part("body"), part("hair")],
         };
         let manifest = json_object! {
-            "SchemaVersion": MANIFEST_SCHEMA_VERSION,
-            "Models": json_object! {"engine://test/hero.glb": model},
+            "schema_version": MANIFEST_SCHEMA_VERSION,
+            "models": json_object! {"engine://test/hero.glb": model},
         };
         Ok(manifest.to_compact_text().into_bytes())
     }

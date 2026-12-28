@@ -53,7 +53,7 @@ impl CommandQueue {
 /// The commands of `World::commands`: they change every component that is not engine state.
 pub enum Anything {}
 
-/// That a system may insert and remove `T`: `W` lists it. `Place` is where, for the compiler only.
+/// That a system may insert and remove `T`: `w` lists it. `Place` is where, for the compiler only.
 #[diagnostic::on_unimplemented(message = "`Commands<{Self}>` does not list `{T}`")]
 pub trait Includes<T, Place> {}
 impl<T> Includes<T, ()> for Anything {}
@@ -73,7 +73,7 @@ includes! {
     (A B C D E F): 1 A, 2 B, 3 C, 4 D, 5 E, 6 F;
 }
 
-/// `W` lists the components that it inserts and removes: `Commands<(Health, Shield)>`.
+/// `w` lists the components that it inserts and removes: `Commands<(Health, Shield)>`.
 pub struct Commands<'w, W = ()> {
     entities: &'w Entities,
     queue: &'w RefCell<CommandQueue>,

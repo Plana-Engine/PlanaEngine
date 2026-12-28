@@ -81,7 +81,7 @@ fn pick_active_camera(
             .map_or("<unnamed>", |name| &name.name);
         warn!(
             "Several active cameras share the highest Order; using '{name}' (the lowest uuid). Give the others \
-             IsActive false or a lower Order"
+             is_active false or a lower Order"
         );
     }
     choice.entity

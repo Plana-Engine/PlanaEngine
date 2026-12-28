@@ -17,12 +17,12 @@ const UPGRADE_STEPS: &[SchemaUpgradeStep] = &[let_headphones_be_automatic];
 
 /// They were only on or off.
 fn let_headphones_be_automatic(root: &mut Json) -> Result<()> {
-    let sound = root.get_mut("Sound");
-    let Some(headphones) = sound.and_then(|sound| sound.get_mut("Headphones")) else {
+    let sound = root.get_mut("sound");
+    let Some(headphones) = sound.and_then(|sound| sound.get_mut("headphones")) else {
         return Ok(());
     };
     let Some(is_on) = headphones.as_bool() else {
-        bail!("Sound.Headphones: must be true or false");
+        bail!("sound.headphones: must be true or false");
     };
     *headphones = if is_on { "On" } else { "Off" }.into();
     Ok(())
@@ -123,8 +123,8 @@ pub struct PlayerSettings {
 impl PlayerSettings {
     pub fn to_json(&self) -> Json {
         let mut root = json_object! {
-            "SchemaVersion": current_schema_version(UPGRADE_STEPS),
-            "Graphics": self.graphics.to_json(FieldFilter::All),
+            "schema_version": current_schema_version(UPGRADE_STEPS),
+            "graphics": self.graphics.to_json(FieldFilter::All),
         };
         let defaults = SoundSettings::default().to_json(FieldFilter::All);
         let mut sound = self.sound.to_json(FieldFilter::All);
@@ -132,7 +132,7 @@ impl PlayerSettings {
             .members_mut()
             .retain(|key, value| defaults.get(key) != Some(value));
         if !sound.is_empty() {
-            root.set("Sound", sound);
+            root.set("sound", sound);
         }
         root
     }
@@ -143,10 +143,10 @@ impl PlayerSettings {
     pub fn from_json_upgrading(mut root: Json, steps: &[SchemaUpgradeStep]) -> Result<Self> {
         upgrade_schema_version(&mut root, steps).context("settings")?;
         let (graphics, sound) = read_object(&root, "settings", |reader| {
-            reader.skip("SchemaVersion");
-            let graphics = reader.find("Graphics");
-            let graphics = graphics.ok_or_else(|| reader.error("Graphics", "is required"))?;
-            Ok((graphics, reader.find("Sound")))
+            reader.skip("schema_version");
+            let graphics = reader.find("graphics");
+            let graphics = graphics.ok_or_else(|| reader.error("graphics", "is required"))?;
+            Ok((graphics, reader.find("sound")))
         })?;
         Ok(Self {
             graphics: read_whole(graphics, FieldFilter::All).context("settings")?,

@@ -1,32 +1,32 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "waterfall_view",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "waterfall_view",
+  "entities": [
     {
-      "Name": "WaterfallView",
-      "Components": {
+      "name": "WaterfallView",
+      "components": {
         "FreeFlyCamera": {},
         "Transform": {},
         "Camera": {
-          "IsActive": true
+          "is_active": true
         },
         "Exposure": {
-          "Ev100": 12.6
+          "ev100": 12.6
         },
         "PostProcess": {
-          "Ao.Enabled": true,
-          "Bloom.Enabled": true,
-          "Bloom.IntensityScale": 0.05,
-          "ColorGrading.Enabled": true,
-          "ColorGrading.HighlightTint": [1.03, 1.01, 0.97],
-          "ColorGrading.Saturation": 1.05,
-          "ColorGrading.ShadowTint": [1.03, 1.0, 0.94]
+          "ao.enabled": true,
+          "bloom.enabled": true,
+          "bloom.intensity_scale": 0.05,
+          "color_grading.enabled": true,
+          "color_grading.highlight_tint": [1.03, 1.01, 0.97],
+          "color_grading.saturation": 1.05,
+          "color_grading.shadow_tint": [1.03, 1.0, 0.94]
         },
         "Projection": {
-          "FarPlaneM": 300.0,
-          "FovYDeg": 40.0,
-          "NearPlaneM": 0.05
+          "far_plane_m": 300.0,
+          "fov_y_deg": 40.0,
+          "near_plane_m": 0.05
         }
       }
     }

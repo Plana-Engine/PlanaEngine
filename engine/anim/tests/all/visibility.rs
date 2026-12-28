@@ -14,10 +14,10 @@ fn inspected(stage: &Stage, key: &str) -> u64 {
     engine.inspect(&stage.world)[key].as_u64().unwrap()
 }
 fn held(stage: &Stage) -> u64 {
-    inspected(stage, "LastThrottledEntities")
+    inspected(stage, "last_throttled_entities")
 }
 fn steps(stage: &Stage) -> u64 {
-    inspected(stage, "StepsExecuted")
+    inspected(stage, "steps_executed")
 }
 
 /// How many poses of four ticks were held.

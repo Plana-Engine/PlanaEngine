@@ -46,24 +46,24 @@ impl PrefabEntity {
     }
 
     fn read(entry: &JsonObjectReader) -> Result<Self> {
-        let uuid: String = entry.required("Uuid")?;
-        let name = entry.get_or_default("Name")?;
-        let components = match entry.find("Components") {
+        let uuid: String = entry.required("uuid")?;
+        let name = entry.get_or_default("name")?;
+        let components = match entry.find("components") {
             Some(found) if !found.is_object() => {
-                return Err(entry.error("Components", "must be an object"));
+                return Err(entry.error("components", "must be an object"));
             }
             Some(found) => found.clone(),
             None => Json::object(),
         };
         let uuid = parse_link(&uuid).ok_or_else(|| {
             entry.error(
-                "Uuid",
+                "uuid",
                 "must be a valid uuid (every prefab entity keeps its own fixed uuid)",
             )
         })?;
         Ok(Self {
             uuid,
-            parent: Uuid::parse(components["ChildOf"].str_or("Parent", "")),
+            parent: Uuid::parse(components["ChildOf"].str_or("parent", "")),
             name,
             components,
         })
@@ -151,21 +151,21 @@ struct PrefabFile {
 
 fn read_prefab_file(document: &Json) -> Result<PrefabFile> {
     let file = read_object(document, "prefab", |root| {
-        let schema_version = root.required("SchemaVersion")?;
-        root.get::<String>("SceneName")?;
+        let schema_version = root.required("schema_version")?;
+        root.get::<String>("scene_name")?;
         let required_game_module = read_required_game_module(root)?;
-        if !root.has("Entities") {
-            return Err(root.error("Entities", "is required"));
+        if !root.has("entities") {
+            return Err(root.error("entities", "is required"));
         }
         Ok(PrefabFile {
             schema_version,
             required_game_module,
-            entities: root.array("Entities", PrefabEntity::read)?,
+            entities: root.array("entities", PrefabEntity::read)?,
         })
     })?;
     if file.schema_version != SCHEMA_VERSION {
         bail!(
-            "SchemaVersion must be {SCHEMA_VERSION} (prefabs use the scene file format; convert with python \
+            "schema_version must be {SCHEMA_VERSION} (prefabs use the scene file format; convert with python \
              scripts/content/migrate_scenes.py)"
         );
     }

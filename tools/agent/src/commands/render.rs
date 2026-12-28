@@ -40,10 +40,10 @@ pub fn commands() -> Vec<EditorCommand> {
             "render_capture",
             "Save what the window shows as a PNG: the scene and the game's UI, and in the Editor the whole window with \
              its panels. capture_compare shows what changed between two of them. Paths are logical VFS paths only: \
-             write PNGs under 'capture/<name>.png' (absolute and '..' paths are rejected). VisualizationMode renders \
+             write PNGs under 'capture/<name>.png' (absolute and '..' paths are rejected). visualization_mode renders \
              this one capture in a Visualization mode and then restores the current one (colors: world_query \
-             IncludeResources: render VisualizationMode description). To keep a mode on, tuning_patch render \
-             {\"VisualizationMode\": ...}. The PNG metadata records the mode",
+             include_resources: render visualization_mode description). To keep a mode on, tuning_patch render \
+             {\"visualization_mode\": ...}. The PNG metadata records the mode",
             capture,
         ),
         EditorCommand::control(
@@ -52,13 +52,13 @@ pub fn commands() -> Vec<EditorCommand> {
              fit it, quarter / front / right on top, back / left / top below, always from the same places so two \
              sheets compare before and after an edit. Moves no camera. Uses the scene's own light; other entities may \
              stand in the way (a prefab open by itself has none). A closer look from one side is render_capture with \
-             View: this result's Position and LookAt",
+             view: this result's position and look_at",
             turnaround,
         ),
         EditorCommand::control(
             "render_record",
             "Record a few seconds of the viewport: one PNG sheet of stills spread over the time, which shows how \
-             something moves at a glance, and an .mp4 beside it when Path ends in .mp4 (needs ffmpeg), with the game's \
+             something moves at a glance, and an .mp4 beside it when path ends in .mp4 (needs ffmpeg), with the game's \
              sound. The answer's sound part says in numbers what a listener would hear: loudness and peak in dB (0 is \
              full scale, -60 and below silence), left/right balance (-1 to 1), clipped samples (crackling), \
              low/middle/high shares and the levels every quarter second. The game runs on at its exact speed however \
@@ -70,7 +70,7 @@ pub fn commands() -> Vec<EditorCommand> {
             "prefab_thumbnail",
             "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it from the front as the active \
              camera sees, captures and removes it again. Meant for engine://editor/scenes/prefab_thumbnail.scene.json \
-             (a camera and a light only). Path is a logical VFS path such as 'capture/thumbnails/<name>.png'",
+             (a camera and a light only). path is a logical VFS path such as 'capture/thumbnails/<name>.png'",
             thumbnail,
         )
         .only_for_editor(),
@@ -96,7 +96,7 @@ impl View {
     fn pose(&self) -> Result<Transform> {
         const LEAST_DISTANCE_M: f64 = 1e-3;
         if self.look_at.offset_from(self.position).length() < LEAST_DISTANCE_M {
-            bail!("View: 'Position' and 'LookAt' are the same point");
+            bail!("View: 'position' and 'look_at' are the same point");
         }
         let mut pose = Transform {
             position: self.position,
@@ -162,23 +162,23 @@ fn capture(commands: &mut EditorCommands, params: Capture) -> Result<Json> {
         Ok((picture, runtime.capture_metadata()))
     })?;
     if let Some(view) = &params.view {
-        metadata.set("View", Reflect::to_json(view, FieldFilter::All));
+        metadata.set("view", Reflect::to_json(view, FieldFilter::All));
     }
     if let Some(file) = &file {
         save_png(file, &picture, Some(&metadata))?;
     }
-    let mode = &metadata["Tuning"]["render"]["VisualizationMode"];
+    let mode = &metadata["tuning"]["render"]["visualization_mode"];
     let mut answer = json_object! {
-        "Width": picture.width,
-        "Height": picture.height,
-        "Path": file.map(|file| path_text(&file)),
-        "MeanLuminance": mean_luminance(&picture),
-        "CenterPixelRgba": center_pixel(&picture),
-        "VisualizationMode": mode.clone(),
+        "width": picture.width,
+        "height": picture.height,
+        "path": file.map(|file| path_text(&file)),
+        "mean_luminance": mean_luminance(&picture),
+        "center_pixel_rgba": center_pixel(&picture),
+        "visualization_mode": mode.clone(),
     };
     if params.include_base64 {
         let png = encode_png(&picture, Some(&metadata))?;
-        answer.set("PngBase64", STANDARD.encode(png));
+        answer.set("png_base64", STANDARD.encode(png));
     }
     Ok(answer)
 }
@@ -231,7 +231,7 @@ fn turnaround(commands: &mut EditorCommands, params: Turnaround) -> Result<Json>
         let root = runtime.find_open_prefab_root();
         root.ok_or_else(|| {
             Error::invalid(
-                "'Uuid' of the entity to look at is required while a scene, not a prefab, is loaded",
+                "'uuid' of the entity to look at is required while a scene, not a prefab, is loaded",
             )
         })?
     } else {
@@ -266,22 +266,22 @@ fn turnaround(commands: &mut EditorCommands, params: Turnaround) -> Result<Json>
     let views: Vec<_> = views
         .map(|(((name, _), pose), index)| {
             json_object! {
-                "Name": *name,
-                "Column": index % TURNAROUND_COLUMNS,
-                "Row": index / TURNAROUND_COLUMNS,
-                "Position": pose.position.to_json(FieldFilter::All),
+                "name": *name,
+                "column": index % TURNAROUND_COLUMNS,
+                "row": index / TURNAROUND_COLUMNS,
+                "position": pose.position.to_json(FieldFilter::All),
             }
         })
         .collect();
     Ok(json_object! {
-        "Path": path_text(&file),
-        "Width": sheet.width,
-        "Height": sheet.height,
-        "CellPixels": cell_pixels,
-        "Views": views,
-        "LookAt": numbers(bounds.center()),
-        "BoundsMin": numbers(bounds.min),
-        "BoundsMax": numbers(bounds.max),
+        "path": path_text(&file),
+        "width": sheet.width,
+        "height": sheet.height,
+        "cell_pixels": cell_pixels,
+        "views": views,
+        "look_at": numbers(bounds.center()),
+        "bounds_min": numbers(bounds.min),
+        "bounds_max": numbers(bounds.max),
     })
 }
 
@@ -430,11 +430,11 @@ fn thumbnail(commands: &mut EditorCommands, params: Thumbnail) -> Result<Json> {
     let picture = picture?;
     save_png(&file, &picture, None)?;
     Ok(json_object! {
-        "Prefab": params.prefab,
-        "Path": path_text(&file),
-        "Width": picture.width,
-        "Height": picture.height,
-        "BoundsMin": numbers(bounds.min),
-        "BoundsMax": numbers(bounds.max),
+        "prefab": params.prefab,
+        "path": path_text(&file),
+        "width": picture.width,
+        "height": picture.height,
+        "bounds_min": numbers(bounds.min),
+        "bounds_max": numbers(bounds.max),
     })
 }

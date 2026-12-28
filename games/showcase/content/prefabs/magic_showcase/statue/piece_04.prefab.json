@@ -1,60 +1,60 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "piece_04",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "piece_04",
+  "entities": [
     {
-      "Name": "Piece4",
-      "Components": {
+      "name": "Piece4",
+      "components": {
         "Transform": {},
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_piece_4"
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_piece_4"
         }
       }
     },
     {
-      "Name": "Glow_hot_4",
-      "Components": {
+      "name": "Glow_hot_4",
+      "components": {
         "ChildOf": {
-          "Parent": "Piece4"
+          "parent": "Piece4"
         },
         "Grow": {
-          "DelaySec": 5.707,
-          "GrowSec": 0.02,
-          "HoldSec": 0.71,
-          "Scale": [1, 1, 1],
-          "ShrinkSec": 0.35
+          "delay_sec": 5.707,
+          "grow_sec": 0.02,
+          "hold_sec": 0.71,
+          "scale": [1, 1, 1],
+          "shrink_sec": 0.35
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_hot_4"
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_hot_4"
         },
         "Transform": {
-          "Position": [0, 0, 0],
-          "Rotation": [0, 0, 0],
-          "Scale": [0.001, 0.001, 0.001]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [0.001, 0.001, 0.001]
         }
       }
     },
     {
-      "Name": "Glow_warm_4",
-      "Components": {
+      "name": "Glow_warm_4",
+      "components": {
         "ChildOf": {
-          "Parent": "Piece4"
+          "parent": "Piece4"
         },
         "Grow": {
-          "DelaySec": 5.707,
-          "GrowSec": 0.02,
-          "HoldSec": 4.22,
-          "Scale": [1, 1, 1],
-          "ShrinkSec": 0.7
+          "delay_sec": 5.707,
+          "grow_sec": 0.02,
+          "hold_sec": 4.22,
+          "scale": [1, 1, 1],
+          "shrink_sec": 0.7
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/broken_statue/broken_statue.glb/mesh_warm_4"
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_warm_4"
         },
         "Transform": {
-          "Position": [0, 0, 0],
-          "Rotation": [0, 0, 0],
-          "Scale": [0.001, 0.001, 0.001]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [0.001, 0.001, 0.001]
         }
       }
     }

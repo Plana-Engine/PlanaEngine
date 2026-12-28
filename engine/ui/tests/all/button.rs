@@ -9,19 +9,19 @@ use plana_ui::style::UiStyles;
 
 use crate::support::{TestUi, asked, at, id, json};
 
-const MENU: &str = r#"{"SchemaVersion": 5, "Screen": "menu", "InputMode": "menu", "CancelAction": "menu.resume",
-  "Entities": [
-    {"Name": "resume", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "100px"},
-      "Panel": {}, "Button": {"Style": "button"}, "UiAction": {"Name": "menu.resume"}}},
-    {"Name": "resume_label", "Components": {
-      "Node": {}, "Text": {"Key": "menu.resume"}, "ChildOf": {"Parent": "resume"}}},
-    {"Name": "quit", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "300px", "Width": "400px", "Height": "100px"},
-      "Panel": {}, "Button": {"Style": "button"}, "UiAction": {"Name": "menu.quit"}}},
-    {"Name": "locked", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "500px", "Width": "400px", "Height": "100px"},
-      "Panel": {}, "Button": {"Style": "button", "Disabled": true}, "UiAction": {"Name": "menu.quit"}}}]}"#;
+const MENU: &str = r#"{"schema_version": 5, "screen": "menu", "input_mode": "menu", "cancel_action": "menu.resume",
+  "entities": [
+    {"name": "resume", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
+      "Panel": {}, "Button": {"style": "button"}, "UiAction": {"name": "menu.resume"}}},
+    {"name": "resume_label", "components": {
+      "Node": {}, "Text": {"key": "menu.resume"}, "ChildOf": {"parent": "resume"}}},
+    {"name": "quit", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "100px"},
+      "Panel": {}, "Button": {"style": "button"}, "UiAction": {"name": "menu.quit"}}},
+    {"name": "locked", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "500px", "width": "400px", "height": "100px"},
+      "Panel": {}, "Button": {"style": "button", "disabled": true}, "UiAction": {"name": "menu.quit"}}}]}"#;
 
 const ON_RESUME: Vec2 = Vec2::new(300.0, 150.0);
 const ON_QUIT: Vec2 = Vec2::new(300.0, 350.0);
@@ -65,8 +65,8 @@ fn a_screen_names_only_actions_that_the_game_handles_and_styles_that_exist() {
     test.allow_actions(&["menu.quit", "menu.resume"]);
     test.load(MENU);
     let error = test.load_error(
-        r#"{"SchemaVersion": 5, "Screen": "menu", "Entities": [
-            {"Name": "a", "Components": {"Node": {}, "Button": {"Style": "no_such_style"}}}]}"#,
+        r#"{"schema_version": 5, "screen": "menu", "entities": [
+            {"name": "a", "components": {"Node": {}, "Button": {"style": "no_such_style"}}}]}"#,
     );
     assert!(error.contains("no_such_style"), "{error}");
 }
@@ -131,8 +131,8 @@ fn the_pointer_is_over_the_ui_on_a_button_and_anywhere_under_a_menu() {
 
     test.ui.clear_screens();
     let mut over_game = json(MENU);
-    over_game.remove("InputMode");
-    over_game.remove("CancelAction");
+    over_game.remove("input_mode");
+    over_game.remove("cancel_action");
     test.load_json(&over_game);
     test.update();
     assert!(test.point(ON_RESUME).pointer_over_ui);
@@ -203,10 +203,10 @@ fn the_pointer_takes_the_focus_away_only_once_it_is_on_a_button() {
 #[test]
 fn a_text_in_a_button_shows_the_style_of_the_look_unless_it_names_its_own() {
     let mut test = open_menu_in(TestUi::with_styles(
-        r#"{"ButtonStyles": {"button": {
-            "Normal": {"Panel": "button", "Text": "button"}, "Hovered": {"Panel": "button_hovered", "Text": "title"},
-            "Pressed": {"Panel": "button_pressed", "Text": "button"},
-            "Disabled": {"Panel": "button_disabled", "Text": "button"}}}}"#,
+        r#"{"button_styles": {"button": {
+            "normal": {"panel": "button", "text": "button"}, "hovered": {"panel": "button_hovered", "text": "title"},
+            "pressed": {"panel": "button_pressed", "text": "button"},
+            "disabled": {"panel": "button_disabled", "text": "button"}}}}"#,
     ));
     let label = test.entity("resume_label");
     test.update();
@@ -227,17 +227,17 @@ fn a_text_in_a_button_shows_the_style_of_the_look_unless_it_names_its_own() {
 fn of_two_nodes_at_one_place_the_later_one_in_the_file_is_on_top_also_after_a_reload() {
     let mut test = open_menu();
     let mut overlapping = json(MENU);
-    let entities = &mut overlapping["Entities"];
-    let node = |entity: &Json| entity["Components"]["Node"].clone();
+    let entities = &mut overlapping["entities"];
+    let node = |entity: &Json| entity["components"]["Node"].clone();
     let first = node(&entities[0]);
-    entities[2]["Components"].set("Node", first);
+    entities[2]["components"].set("Node", first);
     test.load_json(&overlapping);
     test.update();
     let click = tap(at(200.0, 150.0));
     let clicked = test.input(click.clone());
     assert_eq!(clicked.actions, [asked("menu.quit")]);
 
-    let entities = &mut overlapping["Entities"];
+    let entities = &mut overlapping["entities"];
     let (resume, quit) = (entities[0].clone(), entities[2].clone());
     entities[0] = quit;
     entities[2] = resume;

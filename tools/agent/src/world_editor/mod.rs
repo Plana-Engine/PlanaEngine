@@ -55,15 +55,15 @@ fn look_at(world: &mut World, entity: EntityId, target: WorldPosition) {
 /// The Collider fields that differ from the defaults, which fit the box.
 fn make_primitive_collider(mesh_path: &str) -> Json {
     match mesh_path {
-        SPHERE_MESH_PATH => json_object! { "Shape": "Sphere" },
-        CAPSULE_MESH_PATH => json_object! { "Shape": "Capsule" },
+        SPHERE_MESH_PATH => json_object! { "shape": "Sphere" },
+        CAPSULE_MESH_PATH => json_object! { "shape": "Capsule" },
         // The plane has no thickness: a thin box whose top is the plane.
         PLANE_MESH_PATH => json_object! {
-            "HalfExtentsM": vec![0.5, 0.05, 0.5],
-            "LocalOffsetM": vec![0.0, -0.05, 0.0],
+            "half_extents_m": vec![0.5, 0.05, 0.5],
+            "local_offset_m": vec![0.0, -0.05, 0.0],
         },
         CONE_MESH_PATH | CYLINDER_MESH_PATH | RAMP_MESH_PATH => {
-            json_object! { "Shape": "ConvexHull", "MeshAssetPath": mesh_path }
+            json_object! { "shape": "ConvexHull", "mesh_asset_path": mesh_path }
         }
         _ => Json::object(),
     }
@@ -73,7 +73,7 @@ fn make_primitive_collider(mesh_path: &str) -> Json {
 fn with_primitive(mesh_path: &str, components: Json) -> Json {
     let mut whole = json_object! {
         "Transform": Json::object(),
-        "Mesh": json_object! { "MeshAssetPath": mesh_path },
+        "Mesh": json_object! { "mesh_asset_path": mesh_path },
     };
     // A Collider works only on an entity without a parent.
     if changes::sets_no_parent(&components) {
@@ -192,13 +192,13 @@ impl<'a> WorldEditor<'a> {
         let mut components = match components {
             Json::Null => Json::object(),
             Json::Object(_) => components.clone(),
-            _ => bail!("'Components' must be a JSON object"),
+            _ => bail!("'components' must be a JSON object"),
         };
         if let Some(root) = self.runtime.find_open_prefab_root()
             && changes::sets_no_parent(&components)
         {
             let root = self.world().entities().expect_uuid(root);
-            components.set("ChildOf", json_object! { "Parent": root.to_string() });
+            components.set("ChildOf", json_object! { "parent": root.to_string() });
         }
         if let Some(mesh_path) = primitive {
             components = with_primitive(mesh_path, components);
@@ -244,7 +244,7 @@ impl<'a> WorldEditor<'a> {
         }
         if look_at_point.is_some() && spawn.options.parent.is_some() {
             return Err(Error::invalid(
-                "LookAt cannot be combined with Parent: the root's rotation is relative to its parent",
+                "look_at cannot be combined with Parent: the root's rotation is relative to its parent",
             ));
         }
         let prefab = spawn.prefab.as_str();

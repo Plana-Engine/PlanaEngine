@@ -1,28 +1,28 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "barrier",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "barrier",
+  "entities": [
     {
-      "Name": "Barrier",
-      "Components": {
+      "name": "Barrier",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [1.0, 0.45, 0.3],
-          "LocalOffsetM": [0.0, 0.45, 0.0],
-          "Surface": "Concrete"
+          "half_extents_m": [1.0, 0.45, 0.3],
+          "local_offset_m": [0.0, 0.45, 0.0],
+          "surface": "Concrete"
         }
       }
     },
     {
-      "Name": "Model",
-      "Components": {
+      "name": "Model",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Barrier"
+          "parent": "Barrier"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_barrier"
+          "mesh_asset_path": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_barrier"
         }
       }
     }

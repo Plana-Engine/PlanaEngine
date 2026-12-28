@@ -1,33 +1,33 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "day_sky",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "day_sky",
+  "entities": [
     {
-      "Name": "DaySky",
-      "Components": {
+      "name": "DaySky",
+      "components": {
         "Transform": {},
         "Environment": {
-          "SkyLuminanceNits": 9000.0,
-          "SkyTexturePath": "engine://skies/rural_asphalt_road_1k/rural_asphalt_road_1k.hdr",
-          "SkyYawDeg": 79.5
+          "sky_luminance_nits": 9000.0,
+          "sky_texture_path": "engine://skies/rural_asphalt_road_1k/rural_asphalt_road_1k.hdr",
+          "sky_yaw_deg": 79.5
         }
       }
     },
     {
-      "Name": "Sun",
-      "Components": {
+      "name": "Sun",
+      "components": {
         "ChildOf": {
-          "Parent": "DaySky"
+          "parent": "DaySky"
         },
         "DirectionalLight": {
-          "Color": [1, 0.95, 0.88],
-          "IlluminanceLux": 90000.0,
-          "ShadowMaxDistanceM": 45.0,
-          "ShadowNormalBiasM": 0.012
+          "color": [1, 0.95, 0.88],
+          "illuminance_lux": 90000.0,
+          "shadow_max_distance_m": 45.0,
+          "shadow_normal_bias_m": 0.012
         },
         "Transform": {
-          "Rotation": [-42, -125, 0]
+          "rotation": [-42, -125, 0]
         }
       }
     }

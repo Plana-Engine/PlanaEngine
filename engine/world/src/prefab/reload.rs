@@ -156,7 +156,7 @@ impl World {
     }
 
     fn spawn_added_part(&mut self, added: &InstanceEntity) -> Result<()> {
-        let parent = parent_of_entry(&json_object! { "Components": added.components.clone() });
+        let parent = parent_of_entry(&json_object! { "components": added.components.clone() });
         if parent.is_some_and(|parent| self.entities().find_by_uuid(parent).is_none()) {
             return Ok(());
         }

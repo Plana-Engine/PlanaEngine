@@ -45,7 +45,7 @@ DEFAULT_MAX_OWN_ENGINES = 3
 OWN_ENGINE_EXIT_WAIT_SEC = 10.0
 IDLE_CHECK_SEC = 30.0
 # EditorPreferences::IdleEngineExitMinutes, which the Editor writes only when it is not the default.
-IDLE_EXIT_KEY = "IdleEngineExitMinutes"
+IDLE_EXIT_KEY = "idle_engine_exit_minutes"
 DEFAULT_IDLE_EXIT_MINUTES = 15
 # While the engine a session holds is gone for less than this (an Editor rebuild-and-restart), the session does not
 # start its own.
@@ -321,11 +321,11 @@ class EngineConnection:
     def authenticate(self, token, claim):
         """The Engine that answers. EngineHeldError when claim is set and
         another agent session holds the engine."""
-        params = {"Token": token, "Claim": True} if claim else {"Token": token}
+        params = {"token": token, "claim": True} if claim else {"token": token}
         answer = self.call({"jsonrpc": "2.0", "id": "plana_mcp_auth", "method": "agent.auth", "params": params})
         result = answer.get("result") if isinstance(answer, dict) else None
-        if isinstance(result, dict) and result.get("Authenticated"):
-            return Engine(str(result.get("Executable") or ""), str(result.get("Game") or ""))
+        if isinstance(result, dict) and result.get("authenticated"):
+            return Engine(str(result.get("executable") or ""), str(result.get("game") or ""))
         self.close()
         if isinstance(answer, dict) and (answer.get("error") or {}).get("code") == ENGINE_HELD_CODE:
             raise EngineHeldError()

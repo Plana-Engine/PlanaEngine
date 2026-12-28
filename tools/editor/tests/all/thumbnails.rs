@@ -36,7 +36,7 @@ fn a_picture_is_old_once_anything_that_the_file_names_changed() {
     let folder = folder.path();
     let cooked = |mesh: &str| {
         format!(
-            r#"{{"SchemaVersion": 3, "Models": {{}}, "Assets": {{
+            r#"{{"schema_version": 3, "models": {{}}, "assets": {{
                 "game://models/oak.glb/mesh_0": "cooked/{mesh}.passet"}}}}"#
         )
     };
@@ -45,16 +45,16 @@ fn a_picture_is_old_once_anything_that_the_file_names_changed() {
         &[
             (
                 "tree.prefab.json",
-                r#"{"Base": "game://plant.prefab.json", "Leaves": ["game://leaf.material.json"]}"#,
+                r#"{"base": "game://plant.prefab.json", "leaves": ["game://leaf.material.json"]}"#,
             ),
             (
                 "plant.prefab.json",
-                r#"{"Mesh": "game://models/oak.glb/mesh_0", "Model": "game://models/oak.glb"}"#,
+                r#"{"mesh": "game://models/oak.glb/mesh_0", "model": "game://models/oak.glb"}"#,
             ),
             // A circle of names ends.
             (
                 "leaf.material.json",
-                r#"{"Color": 1, "Of": "game://tree.prefab.json"}"#,
+                r#"{"color": 1, "of": "game://tree.prefab.json"}"#,
             ),
             ("stone.prefab.json", "{}"),
             ("broken.prefab.json", "{"),
@@ -84,12 +84,12 @@ fn a_picture_is_old_once_anything_that_the_file_names_changed() {
     };
     assert!(!has_changed(&[(
         "stone.prefab.json",
-        r#"{"Name": "stone"}"#
+        r#"{"name": "stone"}"#
     )]));
-    assert!(has_changed(&[("leaf.material.json", r#"{"Color": 1.5}"#)]));
+    assert!(has_changed(&[("leaf.material.json", r#"{"color": 1.5}"#)]));
     assert!(has_changed(&[(
         "plant.prefab.json",
-        r#"{"Model": "game://models/oak.glb"}"#
+        r#"{"model": "game://models/oak.glb"}"#
     )]));
     assert!(!has_changed(&[("models/oak.glb", "not cooked yet")]));
     assert!(has_changed(&[(

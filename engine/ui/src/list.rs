@@ -112,7 +112,7 @@ struct Tree {
 impl Tree {
     fn read(ui: &World, list: EntityId, rows: &[UiListRow], items: &mut Items) -> Option<Self> {
         let settings = ui.get::<UiTree>(list)?;
-        let depth = |item: Rc<Json>| item["Depth"].as_f64().unwrap_or(0.0).max(0.0) as u32;
+        let depth = |item: Rc<Json>| item["depth"].as_f64().unwrap_or(0.0).max(0.0) as u32;
         let depths: Vec<u32> = (0..items.count())
             .map(|item| depth(items.at(item)))
             .collect();
@@ -198,10 +198,10 @@ fn find_shown_items(depths: &[u32], expanded: &[u32]) -> Vec<usize> {
 
 /// `None` when the row root of the template has no fixed height.
 pub(crate) fn find_template_row_height(template: &Json) -> Option<f32> {
-    let mut entries = template["Entities"].elements().iter();
-    let root = entries.find(|entry| !entry["Components"].contains(ChildOf::NAME))?;
-    let node = &root["Components"][Node::NAME];
-    match UiLength::from_json(&node["Height"], FieldFilter::All) {
+    let mut entries = template["entities"].elements().iter();
+    let root = entries.find(|entry| !entry["components"].contains(ChildOf::NAME))?;
+    let node = &root["components"][Node::NAME];
+    match UiLength::from_json(&node["height"], FieldFilter::All) {
         Ok(UiLength::Px(height)) if height > 0.0 => Some(height),
         _ => None,
     }
@@ -254,13 +254,13 @@ struct WantedRow {
 }
 
 fn pick_template(list: &UiList, item: &Json) -> usize {
-    let named = item["Template"].as_str();
+    let named = item["template"].as_str();
     let place = named.and_then(|named| list.item_templates.iter().position(|path| path == named));
     place.map_or(0, |place| place + 1)
 }
 
 fn row_key(item: &Json, index: usize) -> String {
-    let key = item["Key"].as_str().filter(|key| !key.is_empty());
+    let key = item["key"].as_str().filter(|key| !key.is_empty());
     key.map_or_else(|| index.to_string(), str::to_owned)
 }
 
@@ -420,21 +420,21 @@ pub(crate) fn sync_lists(ui: &mut World, templates: &ListTemplates, values: &mut
 
 /// Returns the root of the new entities.
 pub(crate) fn spawn_template(ui: &mut World, template: &Json, parent: EntityId) -> EntityId {
-    let entries = template["Entities"].elements();
+    let entries = template["entities"].elements();
     let spawned: Vec<_> = entries
         .iter()
-        .map(|entry| ui.spawn(entry.str_or("Name", "")))
+        .map(|entry| ui.spawn(entry.str_or("name", "")))
         .collect();
     let by_uuid: FxHashMap<&str, EntityId> = entries
         .iter()
         .zip(&spawned)
-        .map(|(entry, entity)| (entry.str_or("Uuid", ""), *entity))
+        .map(|(entry, entity)| (entry.str_or("uuid", ""), *entity))
         .collect();
     let mut root = parent;
     for (entry, entity) in entries.iter().zip(&spawned) {
-        let mut components = entry["Components"].clone();
+        let mut components = entry["components"].clone();
         let own_parent = components.get(ChildOf::NAME).map(|link| {
-            let uuid = link.str_or("Parent", "");
+            let uuid = link.str_or("parent", "");
             by_uuid.get(uuid).copied().unwrap_or(parent)
         });
         if own_parent.is_none() {

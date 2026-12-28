@@ -67,15 +67,15 @@ impl Material {
         {
             read_metadata(meta, |meta| {
                 let given = |path: &String| !path.is_empty();
-                material.source_name = meta.get_or_default("SourceName")?;
-                meta.object("Textures", |textures| {
+                material.source_name = meta.get_or_default("source_name")?;
+                meta.object("textures", |textures| {
                     for &(name, slot) in TextureSlot::ALL {
                         material.textures[slot] = textures.get(name)?.filter(given);
                     }
                     Ok(())
                 })?;
-                material.custom_shader = meta.get("CustomShaderPath")?.filter(given);
-                material.cloth_folds = meta.get("ClothFoldsPath")?.filter(given);
+                material.custom_shader = meta.get("custom_shader_path")?.filter(given);
+                material.cloth_folds = meta.get("cloth_folds_path")?.filter(given);
                 Ok(())
             })?;
         }

@@ -72,7 +72,7 @@ impl FieldValue for UiTextArgs {
     }
     fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
         let Json::Object(values) = value else {
-            bail!(r#"expected an object of named values, such as {{"Ammo": 12}}"#);
+            bail!(r#"expected an object of named values, such as {{"ammo": 12}}"#);
         };
         for (name, argument) in values {
             if !argument.is_string() && !argument.is_number() && argument.as_bool().is_none() {

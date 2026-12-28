@@ -133,11 +133,11 @@ impl WeatherSounds {
 
     pub(super) fn inspect(&self, coming_thunders: usize) -> Json {
         json_object! {
-            "RainGain": self.rain.gain,
-            "DownpourGain": self.downpour.gain,
-            "WindGain": self.wind.gain,
-            "Thunders": coming_thunders + self.thunders.len(),
-            "Openness": self.openness,
+            "rain_gain": self.rain.gain,
+            "downpour_gain": self.downpour.gain,
+            "wind_gain": self.wind.gain,
+            "thunders": coming_thunders + self.thunders.len(),
+            "openness": self.openness,
         }
     }
 

@@ -54,7 +54,7 @@ impl Film {
     fn new(mut session: Session, variant: &MotionVariant, folder: &Path) -> Self {
         variant.apply(&mut session).unwrap();
         session
-            .patch_tuning("debug_draw", &json_object! {"Locomotion": true})
+            .patch_tuning("debug_draw", &json_object! {"locomotion": true})
             .unwrap();
         session.ticks(10);
         Self {
@@ -107,8 +107,8 @@ impl Film {
     fn name(&mut self, scenarios: &[&str]) {
         let names = scenarios.iter().map(|&name| name.into()).collect();
         self.segments.push(json_object! {
-            "Scenarios": Json::Array(names),
-            "FirstFrame": self.folder.frame_count(),
+            "scenarios": Json::Array(names),
+            "first_frame": self.folder.frame_count(),
         });
         self.hips_before = None;
     }
@@ -152,11 +152,11 @@ impl Film {
             .hips_before
             .map_or(0.0, |before| (hips - before).length());
         self.frames.push(json_object! {
-            "LeftFootCm": foot_cm(0),
-            "RightFootCm": foot_cm(1),
-            "SpeedMps": rounded(body.capsule_speed_mps()),
-            "Animation": body.animation.as_str(),
-            "BodyPopCm": rounded(100.0 * pop_m),
+            "left_foot_cm": foot_cm(0),
+            "right_foot_cm": foot_cm(1),
+            "speed_mps": rounded(body.capsule_speed_mps()),
+            "animation": body.animation.as_str(),
+            "body_pop_cm": rounded(100.0 * pop_m),
         });
         self.hips_before = Some(hips);
     }
@@ -220,9 +220,9 @@ impl Film {
         self.stop_recording();
         self.folder.finish(self.sound).unwrap();
         let told = json_object! {
-            "FrameSec": TICK_SEC,
-            "Segments": Json::Array(self.segments),
-            "Frames": Json::Array(self.frames),
+            "frame_sec": TICK_SEC,
+            "segments": Json::Array(self.segments),
+            "frames": Json::Array(self.frames),
         };
         std::fs::write(timeline, told.to_canonical_text()).unwrap();
     }
@@ -268,13 +268,13 @@ fn a_film_shows_the_player_walk_and_tells_what_happens() {
 
     let read = |file: &Path| Json::parse(&std::fs::read(file).unwrap()).unwrap();
     let told = read(&timeline);
-    assert_eq!(told["Frames"].elements().len(), 15);
-    let last = &told["Frames"].elements()[14];
-    assert!(last["SpeedMps"].as_f64().unwrap() > 0.2, "{last:?}");
-    let segments = told["Segments"].elements();
-    assert_eq!(segments[1]["FirstFrame"].as_u64(), Some(12));
+    assert_eq!(told["frames"].elements().len(), 15);
+    let last = &told["frames"].elements()[14];
+    assert!(last["speed_mps"].as_f64().unwrap() > 0.2, "{last:?}");
+    let segments = told["segments"].elements();
+    assert_eq!(segments[1]["first_frame"].as_u64(), Some(12));
     let description = read(&movie.join("movie.json"));
-    assert_eq!(description["FrameCount"].as_u64(), Some(15));
+    assert_eq!(description["frame_count"].as_u64(), Some(15));
     let picture = |frame| std::fs::read(movie.join(format!("frame_{frame:06}.png"))).unwrap();
     assert_ne!(picture(1), picture(14));
 }

@@ -13,7 +13,7 @@ use crate::yard::{
 const NEW: &str = "game://prefabs/new.prefab.json";
 
 fn spawn_lamp(yard: &mut Yard) -> Value {
-    yard.run("prefab_spawn", json!({ "Path": LAMP }))
+    yard.run("prefab_spawn", json!({ "path": LAMP }))
 }
 
 #[test]
@@ -21,25 +21,25 @@ fn a_spawn_places_a_whole_instance() {
     let mut yard = Yard::with_prefabs();
     let alive = yard.world().entities().count();
     let params = json!({
-        "Path": LAMP, "Name": "PorchLamp", "Position": [4.0, 0.0, -2.0], "LookAt": [4.0, 0.0, 10.0],
+        "path": LAMP, "name": "PorchLamp", "position": [4.0, 0.0, -2.0], "look_at": [4.0, 0.0, 10.0],
     });
     let spawned = yard.run("prefab_spawn", params);
-    assert_eq!(spawned["Prefab"], LAMP);
-    assert_eq!(count(&spawned["EntityUuids"]), 2);
+    assert_eq!(spawned["prefab"], LAMP);
+    assert_eq!(count(&spawned["entity_uuids"]), 2);
     assert_eq!(yard.world().entities().count(), alive + 2);
 
-    let root_uuid = text(&spawned["EntityUuids"][0]);
+    let root_uuid = text(&spawned["entity_uuids"][0]);
     let root = yard.entity(root_uuid);
     assert_eq!(yard.world().name_of(root), "PorchLamp");
     let marker = yard.world().expect::<Prefab>(root);
     assert_eq!(marker.path.as_str(), LAMP);
     assert_eq!(yard.x_of(root_uuid), 4.0);
-    let bulb = yard.entity(text(&spawned["EntityUuids"][1]));
+    let bulb = yard.entity(text(&spawned["entity_uuids"][1]));
     assert_eq!(yard.world().parent_of(bulb), Some(root));
     // The prefab file brings the rest.
     assert_eq!(yard.runtime().scene_edits().len(), 1);
 
-    let on_top = json!({ "Path": LAMP, "Parent": root_uuid, "Position": [0.0, 2.0, 0.0] });
+    let on_top = json!({ "path": LAMP, "parent": root_uuid, "position": [0.0, 2.0, 0.0] });
     let on_top = yard.make("prefab_spawn", on_top);
     assert_eq!(yard.world().parent_of(yard.entity(&on_top)), Some(root));
 }
@@ -51,21 +51,21 @@ fn a_spawn_that_cannot_be_made_whole_changes_nothing() {
     let missing = "game://prefabs/missing.prefab.json";
     for (params, told) in [
         (
-            json!({ "Path": LAMP, "Uuid": FIRST_LAMP }),
+            json!({ "path": LAMP, "uuid": FIRST_LAMP }),
             "already used by entity 'Lamp'",
         ),
-        (json!({ "Path": missing }), missing),
+        (json!({ "path": missing }), missing),
         (
-            json!({ "Path": "game://scenes/lamp.prefab.json" }),
+            json!({ "path": "game://scenes/lamp.prefab.json" }),
             "has no file",
         ),
-        (json!({ "Path": LAMP, "Uuid": "nope" }), "Uuid"),
-        (json!({ "Path": LAMP, "Position": [1.0, 2.0] }), "Position"),
-        (json!({}), "Path"),
-        (json!({ "Path": LAMP, "Parent": "nope" }), "nope"),
+        (json!({ "path": LAMP, "uuid": "nope" }), "uuid"),
+        (json!({ "path": LAMP, "position": [1.0, 2.0] }), "position"),
+        (json!({}), "path"),
+        (json!({ "path": LAMP, "parent": "nope" }), "nope"),
         (
-            json!({ "Path": LAMP, "Parent": POST, "LookAt": [0.0, 0.0, 1.0] }),
-            "LookAt",
+            json!({ "path": LAMP, "parent": POST, "look_at": [0.0, 0.0, 1.0] }),
+            "look_at",
         ),
     ] {
         let refused = yard.refusal("prefab_spawn", params);
@@ -78,15 +78,15 @@ fn a_spawn_that_cannot_be_made_whole_changes_nothing() {
 fn a_copied_instance_has_its_own_parts_and_one_part_alone_is_not_copied() {
     let mut yard = Yard::with_prefabs();
     let spawned = spawn_lamp(&mut yard);
-    let (root, bulb) = (&spawned["EntityUuids"][0], &spawned["EntityUuids"][1]);
-    yard.refusal("entity_duplicate", json!({ "Uuid": bulb }));
+    let (root, bulb) = (&spawned["entity_uuids"][0], &spawned["entity_uuids"][1]);
+    yard.refusal("entity_duplicate", json!({ "uuid": bulb }));
 
     let edited = yard.runtime().scene_edits().len();
-    let copy = yard.run("entity_duplicate", json!({ "Uuid": root }));
-    assert_eq!(count(&copy["EntityUuids"]), 2);
-    let copied_root = yard.entity(text(&copy["EntityUuids"][0]));
+    let copy = yard.run("entity_duplicate", json!({ "uuid": root }));
+    assert_eq!(count(&copy["entity_uuids"]), 2);
+    let copied_root = yard.entity(text(&copy["entity_uuids"][0]));
     let members = yard.world().prefab_instance_members(copied_root);
-    assert_eq!(members, [uuid(text(&copy["EntityUuids"][1]))]);
+    assert_eq!(members, [uuid(text(&copy["entity_uuids"][1]))]);
     assert_eq!(yard.runtime().scene_edits().len(), edited + 1);
 }
 
@@ -102,11 +102,11 @@ impl Tower {
     fn new() -> Self {
         let mut yard = Yard::with_prefabs();
         yard.move_to(POST, 5.0);
-        let flag = json!({ "Name": "Flag", "Components": child_of(POST) });
+        let flag = json!({ "name": "Flag", "components": child_of(POST) });
         let flag = yard.make("entity_spawn", flag);
         let focus =
-            json!({ "Transform": {}, "Camera": {}, "DepthOfField": { "FocusTarget": flag } });
-        let watcher = json!({ "Name": "Watcher", "Components": focus });
+            json!({ "Transform": {}, "Camera": {}, "DepthOfField": { "focus_target": flag } });
+        let watcher = json!({ "name": "Watcher", "components": focus });
         let watcher = yard.make("entity_spawn", watcher);
         yard.save();
         Self {
@@ -116,7 +116,7 @@ impl Tower {
         }
     }
     fn create(&mut self) -> Value {
-        let params = json!({ "Uuid": POST, "Path": NEW });
+        let params = json!({ "uuid": POST, "path": NEW });
         self.yard.run("prefab_create", params)
     }
     fn focus(&self) -> Uuid {
@@ -139,7 +139,7 @@ fn a_made_prefab_stands_where_its_entities_stood_and_undo_puts_them_back() {
     let created = tower.create();
     let yard = &tower.yard;
     assert!(yard.file_of(NEW).exists());
-    assert_eq!(count(&created["EntityUuids"]), 2);
+    assert_eq!(count(&created["entity_uuids"]), 2);
     let post = yard.entity(POST);
     assert!(yard.world().has::<Prefab>(post));
     assert_eq!(yard.world().expect::<Name>(post).name, "Post");
@@ -156,8 +156,8 @@ fn a_made_prefab_stands_where_its_entities_stood_and_undo_puts_them_back() {
     assert_eq!(summary.prefab_files, 1);
 
     let undone = tower.yard.undo();
-    assert_eq!(count(&undone["Problems"]), 0);
-    assert!(text(&undone["Summary"]).contains("1 prefab files restored"));
+    assert_eq!(count(&undone["problems"]), 0);
+    assert!(text(&undone["summary"]).contains("1 prefab files restored"));
     assert!(!tower.yard.file_of(NEW).exists());
     assert_eq!(tower.focus(), uuid(&tower.flag));
     assert_eq!(tower.yard.capture(), before);
@@ -172,14 +172,14 @@ fn a_prefab_that_cannot_be_made_changes_nothing() {
     let again = "game://prefabs/again.prefab.json";
     for params in [
         // The file is there already.
-        json!({ "Uuid": POST, "Path": LAMP }),
+        json!({ "uuid": POST, "path": LAMP }),
         // It is an instance already.
-        json!({ "Uuid": POST, "Path": again }),
-        json!({ "Uuid": "nope", "Path": again }),
-        json!({ "Uuid": FENCE, "Path": again }),
-        json!({ "Uuid": tower.watcher, "Path": "game://scenes/x.json" }),
+        json!({ "uuid": POST, "path": again }),
+        json!({ "uuid": "nope", "path": again }),
+        json!({ "uuid": FENCE, "path": again }),
+        json!({ "uuid": tower.watcher, "path": "game://scenes/x.json" }),
         // It looks at an entity that would not be in the file.
-        json!({ "Uuid": tower.watcher, "Path": again }),
+        json!({ "uuid": tower.watcher, "path": again }),
     ] {
         yard.refusal("prefab_create", params);
         assert_eq!(yard.capture(), before);
@@ -194,20 +194,20 @@ fn an_unpacked_instance_is_plain_entities_until_undo() {
     tower.yard.save();
     let part = tower.part();
     let yard = &mut tower.yard;
-    yard.refusal("prefab_unpack", json!({ "Uuid": part }));
-    yard.run("prefab_unpack", json!({ "Uuid": POST }));
+    yard.refusal("prefab_unpack", json!({ "uuid": part }));
+    yard.run("prefab_unpack", json!({ "uuid": POST }));
     assert!(!yard.world().has::<Prefab>(yard.entity(POST)));
     let edits = to_value(&yard.runtime().scene_edits().to_json());
     let edits = edits.to_string();
     assert!(edits.contains(&part), "{edits}");
     yard.save();
     let flag = yard.read_entity(crate::yard::YARD, "Flag");
-    assert_eq!(flag["Uuid"], part);
-    assert_eq!(flag["Components"]["ChildOf"]["Parent"], "Post");
+    assert_eq!(flag["uuid"], part);
+    assert_eq!(flag["components"]["ChildOf"]["parent"], "Post");
     let post = yard.read_entity(crate::yard::YARD, "Post");
-    assert!(post["Components"].get("Prefab").is_none());
+    assert!(post["components"].get("Prefab").is_none());
 
-    assert_eq!(count(&yard.undo()["Problems"]), 0);
+    assert_eq!(count(&yard.undo()["problems"]), 0);
     assert!(yard.world().has::<Prefab>(yard.entity(POST)));
     assert!(is_instance_part(yard.world(), yard.entity(&part)));
 }
@@ -215,10 +215,10 @@ fn an_unpacked_instance_is_plain_entities_until_undo() {
 #[test]
 fn undo_takes_away_the_folders_that_the_file_needed() {
     let mut yard = Yard::with_prefabs();
-    let deep = json!({ "Uuid": POST, "Path": "game://prefabs/a/b/w.prefab.json" });
+    let deep = json!({ "uuid": POST, "path": "game://prefabs/a/b/w.prefab.json" });
     yard.run("prefab_create", deep);
     assert!(yard.file_of("game://prefabs/a/b").exists());
-    assert_eq!(count(&yard.undo()["Problems"]), 0);
+    assert_eq!(count(&yard.undo()["problems"]), 0);
     assert!(!yard.file_of("game://prefabs/a").exists());
     assert!(yard.file_of("game://prefabs").exists());
 }
@@ -231,8 +231,8 @@ fn undo_leaves_a_file_that_it_cannot_read_and_says_so() {
     std::fs::remove_file(&file).unwrap();
     std::fs::create_dir(&file).unwrap();
     let undone = tower.yard.undo();
-    assert_ne!(count(&undone["Problems"]), 0);
-    assert!(text(&undone["Problems"][0]).contains(NEW), "{undone}");
+    assert_ne!(count(&undone["problems"]), 0);
+    assert!(text(&undone["problems"][0]).contains(NEW), "{undone}");
     assert!(file.is_dir());
 }
 
@@ -240,30 +240,30 @@ fn undo_leaves_a_file_that_it_cannot_read_and_says_so() {
 fn a_prefab_made_under_the_name_of_a_deleted_one_holds_the_new_entities() {
     let mut yard = Yard::with_prefabs();
     let components =
-        json!({ "Transform": {}, "Mesh": { "MeshAssetPath": "engine://primitives/box" } });
-    let crate_params = json!({ "Name": "Crate", "Components": components });
+        json!({ "Transform": {}, "Mesh": { "mesh_asset_path": "engine://primitives/box" } });
+    let crate_params = json!({ "name": "Crate", "components": components });
     let made = yard.make("entity_spawn", crate_params);
-    yard.run("prefab_create", json!({ "Uuid": made, "Path": NEW }));
-    yard.run("entity_despawn", json!({ "Uuid": made }));
+    yard.run("prefab_create", json!({ "uuid": made, "path": NEW }));
+    yard.run("entity_despawn", json!({ "uuid": made }));
     std::fs::remove_file(yard.file_of(NEW)).unwrap();
-    yard.run("prefab_create", json!({ "Uuid": POST, "Path": NEW }));
+    yard.run("prefab_create", json!({ "uuid": POST, "path": NEW }));
     assert!(!yard.world().has::<Mesh>(yard.entity(POST)));
 }
 
 #[test]
 fn an_entity_under_an_instance_is_no_part_of_it() {
     let mut yard = Yard::with_prefabs();
-    let sign = json!({ "Name": "Sign", "Components": child_of(FIRST_LAMP) });
+    let sign = json!({ "name": "Sign", "components": child_of(FIRST_LAMP) });
     let sign = yard.make("entity_spawn", sign);
     let bulb = yard.bulb_of(FIRST_LAMP);
     assert_ne!(bulb, BULB);
     let of_bulb = yard.patch(&bulb, at(0.5));
-    let expected = json!({ "RootUuid": FIRST_LAMP, "Prefab": LAMP, "LiveInstances": 2 });
-    assert_eq!(of_bulb["PrefabInstance"], expected);
+    let expected = json!({ "root_uuid": FIRST_LAMP, "prefab": LAMP, "live_instances": 2 });
+    assert_eq!(of_bulb["prefab_instance"], expected);
     let of_root = yard.patch(FIRST_LAMP, at(3.0));
-    assert_eq!(of_root["PrefabInstance"], expected);
+    assert_eq!(of_root["prefab_instance"], expected);
     let of_sign = yard.patch(&sign, json!({ "Transform": {} }));
-    assert!(of_sign.get("PrefabInstance").is_none());
+    assert!(of_sign.get("prefab_instance").is_none());
     let sign = yard.world().expect::<ChildOf>(yard.entity(&sign));
     assert_eq!(sign.parent.unwrap().id, uuid(FIRST_LAMP));
 }

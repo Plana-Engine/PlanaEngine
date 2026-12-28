@@ -129,12 +129,12 @@ fn keys_with_one_cooked_file_share_the_asset() {
 fn the_sources_of_assets_are_listed_without_the_parts_of_models() {
     let cooked = Cooked::new();
     let manifest = json_object! {
-        "SchemaVersion": plana_asset::format::MANIFEST_SCHEMA_VERSION,
-        "Assets": json_object! {
+        "schema_version": plana_asset::format::MANIFEST_SCHEMA_VERSION,
+        "assets": json_object! {
             "engine://kit.glb/mesh_a/b": "cooked/one.passet",
             "engine://sky.png": "cooked/two.passet",
         },
-        "Models": json_object! {"engine://kit.glb": json_object! {"Nodes": Vec::<Json>::new()}},
+        "models": json_object! {"engine://kit.glb": json_object! {"nodes": Vec::<Json>::new()}},
     };
     cooked.files.set(MANIFEST, manifest.to_compact_text());
     cooked.assets.load_manifest(MANIFEST).unwrap();
@@ -156,7 +156,7 @@ fn a_key_must_name_its_content_root() {
         assert_eq!(lease.state(), LoadState::Failed, "{key}");
         assert!(assets.cooked_path(key).is_none());
     }
-    assert_eq!(assets.inspect()["AliveTextures"].as_u64(), Some(0));
+    assert_eq!(assets.inspect()["alive_textures"].as_u64(), Some(0));
 }
 
 #[test]
@@ -199,14 +199,14 @@ fn humanoid_skeleton() -> Skeleton {
 fn an_avatar_comes_from_its_file_or_from_the_names_of_the_joints() {
     let cooked = Cooked::new();
     let model = json_object! {
-        "Skeleton": "engine://hero/skeleton",
-        "Avatar": "engine://hero/avatar",
-        "Nodes": Vec::<plana_core::json::Json>::new(),
+        "skeleton": "engine://hero/skeleton",
+        "avatar": "engine://hero/avatar",
+        "nodes": Vec::<plana_core::json::Json>::new(),
     };
     let manifest = json_object! {
-        "SchemaVersion": plana_asset::format::MANIFEST_SCHEMA_VERSION,
-        "Assets": json_object! {"engine://hero/avatar": "cooked/hero.avatar.json"},
-        "Models": json_object! {"engine://hero": model},
+        "schema_version": plana_asset::format::MANIFEST_SCHEMA_VERSION,
+        "assets": json_object! {"engine://hero/avatar": "cooked/hero.avatar.json"},
+        "models": json_object! {"engine://hero": model},
     };
     cooked.files.set(MANIFEST, manifest.to_compact_text());
     let mut named = Avatar::from_joint_names(&humanoid_skeleton());
@@ -274,12 +274,12 @@ fn the_geometry_of_a_model_is_all_its_meshes_in_place() {
         for (index, value) in [(0, 1.0), (5, 1.0), (10, 1.0), (15, 1.0), (12, x)] {
             matrix[index] = value;
         }
-        json_object! {"Name": "Part", "Mesh": "engine://kit/mesh_0", "Matrix": matrix}
+        json_object! {"name": "Part", "mesh": "engine://kit/mesh_0", "matrix": matrix}
     };
     let manifest = json_object! {
-        "SchemaVersion": plana_asset::format::MANIFEST_SCHEMA_VERSION,
-        "Assets": json_object! {"engine://kit/mesh_0": "cooked/one.passet"},
-        "Models": json_object! {"engine://kit": json_object! {"Nodes": vec![node(2.0), node(5.0)]}},
+        "schema_version": plana_asset::format::MANIFEST_SCHEMA_VERSION,
+        "assets": json_object! {"engine://kit/mesh_0": "cooked/one.passet"},
+        "models": json_object! {"engine://kit": json_object! {"nodes": vec![node(2.0), node(5.0)]}},
     };
     cooked.files.set(MANIFEST, manifest.to_compact_text());
     cooked.assets.load_manifest(MANIFEST).unwrap();

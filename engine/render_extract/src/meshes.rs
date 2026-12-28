@@ -129,7 +129,7 @@ impl RigidMeshes<'_> {
             {
                 make.problems.report(format!(
                     "Entity '{}' draws the skinned model '{path}' with a Mesh alone: add a SkinnedMesh (its \
-                     SkeletonAssetPath) to pose it; it is not drawn until then",
+                     skeleton_asset_path) to pose it; it is not drawn until then",
                     frame.name_of(entity)
                 ));
                 continue;

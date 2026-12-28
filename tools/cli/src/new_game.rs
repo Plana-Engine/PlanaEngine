@@ -1,7 +1,6 @@
 //! Makes the folder of a new game from the engine's template, and later gives it code of its own.
 //!
-//! Beside the template in the engine's sources a game is a crate of their workspace: it has code and tests from the
-//! start, and `cargo build` builds it.
+//! It lies outside the engine's folder, whose `games/` holds only the engine's samples.
 
 use std::path::Path;
 
@@ -15,7 +14,6 @@ use crate::game::{GameFolder, TEMPLATE};
 
 const TEMPLATE_STRUCT: &str = "Template3d";
 const TEMPLATE_DISPLAY_NAME: &str = "빈 게임";
-const SYSTEM_ORDER: &str = "system_order.txt";
 const TEMPLATE_CODE: &str = include_str!("../../../games/template_3d/src/lib.rs");
 const MANIFEST: &str = include_str!("new_game/Cargo.toml.template");
 const AGENTS: &str = include_str!("new_game/AGENTS.md");
@@ -66,49 +64,6 @@ fn renamed(text: &str, name: &str) -> String {
         .replace(TEMPLATE_STRUCT, &struct_name(name))
 }
 
-/// Why no crate of this workspace can have the name.
-fn explain_taken_name(workspace: &Path, name: &str) -> Result<Option<&'static str>> {
-    let locked = read_file(&workspace.join("Cargo.lock"))?;
-    let line = format!("name = \"{name}\"");
-    let is_library = String::from_utf8_lossy(&locked)
-        .lines()
-        .any(|locked| locked == line);
-    let is_part = ["engine", "tools"]
-        .iter()
-        .any(|folder| workspace.join(folder).join(name).is_dir());
-    Ok(if is_library {
-        Some("is taken: the engine uses a library of that name")
-    } else if is_part {
-        Some("is taken: a part of the engine has that name")
-    } else {
-        None
-    })
-}
-
-/// The reviewed order of the systems as its test writes it, by name within each stage, which another name of the game
-/// changes.
-fn sort_systems(text: &str) -> String {
-    let mut stages = Vec::new();
-    let mut systems: Vec<(usize, String)> = Vec::new();
-    for line in text.split_inclusive('\n') {
-        if line.starts_with(' ')
-            && let Some((_, system)) = systems.last_mut()
-        {
-            system.push_str(line);
-            continue;
-        }
-        let stage = line.split(' ').next().unwrap_or_default();
-        let known = stages.iter().position(|known| *known == stage);
-        let place = known.unwrap_or_else(|| {
-            stages.push(stage);
-            stages.len() - 1
-        });
-        systems.push((place, line.to_owned()));
-    }
-    systems.sort();
-    systems.into_iter().map(|(_, system)| system).collect()
-}
-
 fn is_free(folder: &Path) -> bool {
     match std::fs::read_dir(folder) {
         Ok(mut files) => files.next().is_none(),
@@ -124,38 +79,35 @@ pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> 
     if let Some(problem) = explain_bad_name(&name) {
         return Err(Error::invalid(format!("'{name}' {problem}")));
     }
+    // `template` is in the `games/` of the engine's folder.
+    let engine = template.ancestors().nth(2).map(real_path);
+    if engine.is_some_and(|engine| real_path(&folder).starts_with(engine)) {
+        let message = format!(
+            "{} is in the engine's folder; a game lies outside it",
+            path_text(&folder)
+        );
+        return Err(Error::new(ErrorCode::Refused, message));
+    }
     if !is_free(&folder) {
         let message = format!("{} already holds files", path_text(&folder));
         return Err(Error::new(ErrorCode::Refused, message));
     }
     let display_name = display_name.unwrap_or(&name);
-    let games = template.parent().map(real_path);
-    let is_in_workspace = has_own_code(template) && folder.parent().map(real_path) == games;
-    if is_in_workspace {
-        let workspace = games.as_deref().and_then(Path::parent);
-        if let Some(problem) = explain_taken_name(workspace.unwrap_or(template), &name)? {
-            return Err(Error::invalid(format!("'{name}' {problem}")));
-        }
-        copy_template(template, &folder, &name, display_name)
-    } else {
-        copy_template(
-            &template.join("content"),
-            &folder.join("content"),
-            &name,
-            display_name,
-        )
-    }
+    copy_template(
+        &template.join("content"),
+        &folder.join("content"),
+        &name,
+        display_name,
+    )
     .context("the template was not copied")?;
 
     let mut project = read_project(template)?;
-    project.set("Name", &*name);
-    project.set("DisplayName", display_name);
-    project.set("Description", "");
-    if !is_in_workspace {
-        let agents = AGENTS.replace("{display_name}", display_name);
-        write(&folder.join("AGENTS.md"), &agents)?;
-        write(&folder.join(".gitignore"), IGNORED_BY_GIT)?;
-    }
+    project.set("name", &*name);
+    project.set("display_name", display_name);
+    project.set("description", "");
+    let agents = AGENTS.replace("{display_name}", display_name);
+    write(&folder.join("AGENTS.md"), &agents)?;
+    write(&folder.join(".gitignore"), IGNORED_BY_GIT)?;
     // Last: with it the folder is a game.
     write(&folder.join(PROJECT_FILE), &project.to_canonical_text())?;
     log::info!("Made the game '{name}' in {}", path_text(&folder));
@@ -191,10 +143,7 @@ fn copy_template(from: &Path, to: &Path, name: &str, display_name: &str) -> Resu
         let bytes = read_file(&source)?;
         match std::str::from_utf8(&bytes) {
             Ok(text) => {
-                let mut text = renamed(text, name).replace(TEMPLATE_DISPLAY_NAME, display_name);
-                if source.ends_with(SYSTEM_ORDER) {
-                    text = sort_systems(&text);
-                }
+                let text = renamed(text, name).replace(TEMPLATE_DISPLAY_NAME, display_name);
                 write(&target, &text)?;
             }
             Err(_) => write_file_atomic(&target, &bytes)?,

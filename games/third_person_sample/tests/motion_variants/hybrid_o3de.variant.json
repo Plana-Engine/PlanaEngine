@@ -1,20 +1,20 @@
 {
-  "FlatOnly": true,
-  "Title": "Hybrid: blend space steady gait, O3DE motion matching starts, stops and turns",
-  "PlayerComponents": {
+  "flat_only": true,
+  "title": "Hybrid: blend space steady gait, O3DE motion matching starts, stops and turns",
+  "player_components": {
     "AnimationGraphPlayer": {
-      "Graph": "engine://animation_graphs/humanoid_hybrid.animgraph.json"
+      "graph": "engine://animation_graphs/humanoid_hybrid.animgraph.json"
     },
     "Animator": {
-      "TransitionHalfLifeSec": 0.1
+      "transition_half_life_sec": 0.1
     },
     "CharacterMovement": {
-      "FaceBeforeAccelerating": true,
-      "GroundAccelerationMps2": 3.0,
-      "GroundDecelerationMps2": 3.0,
-      "GroundTurnFrictionPerSec": 3.0,
-      "TurnSpeedDegPerSec": 270.0,
-      "WalkSpeedMps": 1.25
+      "face_before_accelerating": true,
+      "ground_acceleration_mps2": 3.0,
+      "ground_deceleration_mps2": 3.0,
+      "ground_turn_friction_per_sec": 3.0,
+      "turn_speed_deg_per_sec": 270.0,
+      "walk_speed_mps": 1.25
     }
   }
 }

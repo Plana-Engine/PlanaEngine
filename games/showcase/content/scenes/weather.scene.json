@@ -1,260 +1,260 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "weather",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "weather",
+  "entities": [
     {
-      "Name": "Workshop1",
-      "Components": {
+      "name": "Workshop1",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/workshop.prefab.json"
+          "path": "game://prefabs/weather_showcase/workshop.prefab.json"
         },
         "Transform": {
-          "Position": [-8, 0, 0]
+          "position": [-8, 0, 0]
         }
       }
     },
     {
-      "Name": "Workshop2",
-      "Components": {
+      "name": "Workshop2",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/workshop.prefab.json"
+          "path": "game://prefabs/weather_showcase/workshop.prefab.json"
         },
         "Transform": {
-          "Position": [-4, 0, 0]
+          "position": [-4, 0, 0]
         }
       }
     },
     {
-      "Name": "Workshop3",
-      "Components": {
+      "name": "Workshop3",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/workshop.prefab.json"
+          "path": "game://prefabs/weather_showcase/workshop.prefab.json"
         },
         "Transform": {
-          "Position": [0, 0, 0]
+          "position": [0, 0, 0]
         }
       }
     },
     {
-      "Name": "Workshop4",
-      "Components": {
+      "name": "Workshop4",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/workshop.prefab.json"
+          "path": "game://prefabs/weather_showcase/workshop.prefab.json"
         },
         "Transform": {
-          "Position": [4, 0, 0]
+          "position": [4, 0, 0]
         }
       }
     },
     {
-      "Name": "Workshop5",
-      "Components": {
+      "name": "Workshop5",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/workshop.prefab.json"
+          "path": "game://prefabs/weather_showcase/workshop.prefab.json"
         },
         "Transform": {
-          "Position": [8, 0, 0]
+          "position": [8, 0, 0]
         }
       }
     },
     {
-      "Name": "RowEnd",
-      "Components": {
+      "name": "RowEnd",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/material_showcase/row_end.prefab.json"
+          "path": "game://prefabs/material_showcase/row_end.prefab.json"
         },
         "Transform": {
-          "Position": [8, 0, 0]
+          "position": [8, 0, 0]
         }
       }
     },
     {
-      "Name": "Yard",
-      "Components": {
+      "name": "Yard",
+      "components": {
         "Transform": {},
         "Prefab": {
-          "Path": "game://prefabs/material_showcase/yard.prefab.json"
+          "path": "game://prefabs/material_showcase/yard.prefab.json"
         }
       }
     },
     {
-      "Name": "Sky",
-      "Components": {
+      "name": "Sky",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/sky.prefab.json"
+          "path": "game://prefabs/weather_showcase/sky.prefab.json"
         },
         "Transform": {
-          "Rotation": [-13, 68, 0]
+          "rotation": [-13, 68, 0]
         }
       }
     },
     {
-      "Name": "Weather",
-      "Components": {
+      "name": "Weather",
+      "components": {
         "Transform": {},
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/weather.prefab.json"
+          "path": "game://prefabs/weather_showcase/weather.prefab.json"
         }
       }
     },
     {
-      "Name": "StreetReflection",
-      "Components": {
+      "name": "StreetReflection",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/street_reflection.prefab.json"
+          "path": "game://prefabs/weather_showcase/street_reflection.prefab.json"
         },
         "Transform": {
-          "Position": [0, 3.4, 8.2]
+          "position": [0, 3.4, 8.2]
         }
       }
     },
     {
-      "Name": "Shelter",
-      "Components": {
+      "name": "Shelter",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/shelter.prefab.json"
+          "path": "game://prefabs/weather_showcase/shelter.prefab.json"
         },
         "Transform": {
-          "Position": [-3.4, -0.14, 6.1]
+          "position": [-3.4, -0.14, 6.1]
         }
       }
     },
     {
-      "Name": "ShelterRoof",
-      "Components": {
+      "name": "ShelterRoof",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/cover.prefab.json"
+          "path": "game://prefabs/weather_showcase/cover.prefab.json"
         },
         "Transform": {
-          "Position": [-3.4, 2.36, 6.1],
-          "Scale": [4.4, 0.12, 2.2]
+          "position": [-3.4, 2.36, 6.1],
+          "scale": [4.4, 0.12, 2.2]
         }
       }
     },
     {
-      "Name": "ShelterBack",
-      "Components": {
+      "name": "ShelterBack",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/cover.prefab.json"
+          "path": "game://prefabs/weather_showcase/cover.prefab.json"
         },
         "Transform": {
-          "Position": [-3.4, 1.06, 5.25],
-          "Scale": [4.2, 2.4, 0.06]
+          "position": [-3.4, 1.06, 5.25],
+          "scale": [4.2, 2.4, 0.06]
         }
       }
     },
     {
-      "Name": "ShelterSide",
-      "Components": {
+      "name": "ShelterSide",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/cover.prefab.json"
+          "path": "game://prefabs/weather_showcase/cover.prefab.json"
         },
         "Transform": {
-          "Position": [-5.5, 1.06, 6.1],
-          "Scale": [0.06, 2.4, 1.7]
+          "position": [-5.5, 1.06, 6.1],
+          "scale": [0.06, 2.4, 1.7]
         }
       }
     },
     {
-      "Name": "Lamp",
-      "Components": {
+      "name": "Lamp",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/lamp.prefab.json"
+          "path": "game://prefabs/weather_showcase/lamp.prefab.json"
         },
         "Transform": {
-          "Position": [0.35, -0.14, 5.6]
+          "position": [0.35, -0.14, 5.6]
         }
       }
     },
     {
-      "Name": "LampRight",
-      "Components": {
+      "name": "LampRight",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/lamp.prefab.json"
+          "path": "game://prefabs/weather_showcase/lamp.prefab.json"
         },
         "Transform": {
-          "Position": [7.4, -0.14, 5.6]
+          "position": [7.4, -0.14, 5.6]
         }
       }
     },
     {
-      "Name": "PlanterCalathea",
-      "Components": {
+      "name": "PlanterCalathea",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/planter_calathea.prefab.json"
+          "path": "game://prefabs/weather_showcase/planter_calathea.prefab.json"
         },
         "Transform": {
-          "Position": [1.6, -0.14, 5.6],
-          "Rotation": [0, 0, 0]
+          "position": [1.6, -0.14, 5.6],
+          "rotation": [0, 0, 0]
         }
       }
     },
     {
-      "Name": "PlanterPeriwinkle",
-      "Components": {
+      "name": "PlanterPeriwinkle",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/planter_periwinkle.prefab.json"
+          "path": "game://prefabs/weather_showcase/planter_periwinkle.prefab.json"
         },
         "Transform": {
-          "Position": [3.05, -0.14, 5.6]
+          "position": [3.05, -0.14, 5.6]
         }
       }
     },
     {
-      "Name": "Tree",
-      "Components": {
+      "name": "Tree",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/planter_pachira.prefab.json"
+          "path": "game://prefabs/weather_showcase/planter_pachira.prefab.json"
         },
         "Transform": {
-          "Position": [4.3, -0.14, 5.55],
-          "Rotation": [0, 30, 0]
+          "position": [4.3, -0.14, 5.55],
+          "rotation": [0, 30, 0]
         }
       }
     },
     {
-      "Name": "Hydrant",
-      "Components": {
+      "name": "Hydrant",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/hydrant.prefab.json"
+          "path": "game://prefabs/weather_showcase/hydrant.prefab.json"
         },
         "Transform": {
-          "Position": [5.6, -0.14, 5.9],
-          "Rotation": [0, -20, 0]
+          "position": [5.6, -0.14, 5.9],
+          "rotation": [0, -20, 0]
         }
       }
     },
     {
-      "Name": "Flora",
-      "Components": {
+      "name": "Flora",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/flora.prefab.json"
+          "path": "game://prefabs/weather_showcase/flora.prefab.json"
         },
         "Transform": {
-          "Position": [-0.75, -0.14, 7.5],
-          "Rotation": [0, 186, 0]
+          "position": [-0.75, -0.14, 7.5],
+          "rotation": [0, 186, 0]
         }
       }
     },
     {
-      "Name": "Lumen",
-      "Components": {
+      "name": "Lumen",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/lumen.prefab.json"
+          "path": "game://prefabs/weather_showcase/lumen.prefab.json"
         },
         "Transform": {
-          "Position": [-2.7, -0.14, 6.2],
-          "Rotation": [0, 165, 0]
+          "position": [-2.7, -0.14, 6.2],
+          "rotation": [0, 165, 0]
         }
       }
     },
     {
-      "Name": "Camera",
-      "Components": {
+      "name": "Camera",
+      "components": {
         "Transform": {},
         "Prefab": {
-          "Path": "game://prefabs/weather_showcase/camera.prefab.json"
+          "path": "game://prefabs/weather_showcase/camera.prefab.json"
         }
       }
     }

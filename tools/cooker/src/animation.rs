@@ -19,12 +19,12 @@ pub fn cook_animation_data(clip: &AnimationClip, source_hash: Uuid) -> Result<Co
         total_time_float_count: clip.keyframe_times.len() as u32,
         total_value_float_count: clip.keyframe_values.len() as u32,
     };
-    let mut meta = json_object! { "ClipName": &clip.clip_name };
+    let mut meta = json_object! { "clip_name": &clip.clip_name };
     if let Some(avatar) = &clip.source_avatar_path {
-        meta.set("SourceAvatar", avatar);
+        meta.set("source_avatar", avatar);
     }
     if clip.source_hips_height_m > 0.0 {
-        meta.set("SourceHipsHeightM", clip.source_hips_height_m);
+        meta.set("source_hips_height_m", clip.source_hips_height_m);
     }
     let meta = meta.to_compact_text();
     let names = Json::from(clip.channel_target_names.clone()).to_compact_text();

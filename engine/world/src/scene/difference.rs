@@ -45,14 +45,14 @@ pub fn apply_world_difference(live: &mut World, from: &World, to: &World) -> Res
         let old = json_of(from, uuid);
         let old_components = old
             .as_ref()
-            .map(|old| &old["Components"])
+            .map(|old| &old["components"])
             .cloned()
             .unwrap_or_default();
-        let (changed, removed) = find_component_changes(live, &old_components, &new["Components"]);
+        let (changed, removed) = find_component_changes(live, &old_components, &new["components"]);
         live.patch_components_json(target, &changed, FieldFilter::Saved)?;
         live.remove_components_by_name(target, &removed)?;
-        let name = new.str_or("Name", "");
-        if old.is_some_and(|old| old.str_or("Name", "") != name) {
+        let name = new.str_or("name", "");
+        if old.is_some_and(|old| old.str_or("name", "") != name) {
             live.insert(
                 target,
                 Name {

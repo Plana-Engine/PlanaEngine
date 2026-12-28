@@ -30,7 +30,7 @@ fn every_effect_of_the_engine_and_its_games_reads() {
             panic!("{}: {}", path.display(), error.message);
         }
         let mut read_back = patch::to_keyed(&effect);
-        read_back.remove("EmitterOrder");
+        read_back.remove("emitter_order");
         let same = patch::patch(&effect, &read_back).expect("what was read can be sent back");
         assert_eq!(same, effect, "{}", path.display());
     }

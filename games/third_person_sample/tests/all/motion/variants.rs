@@ -50,20 +50,20 @@ impl MotionVariant {
         read_object(root, id, |variant| {
             Ok(Self {
                 id: id.to_owned(),
-                title: variant.required("Title")?,
-                flat_only: variant.get_or_default("FlatOnly")?,
-                player_components: object_at(variant, "PlayerComponents")?,
-                tuning_patches: variant.array("TuningPatches", |patch| {
-                    let fields = object_at(patch, "Fields")?;
+                title: variant.required("title")?,
+                flat_only: variant.get_or_default("flat_only")?,
+                player_components: object_at(variant, "player_components")?,
+                tuning_patches: variant.array("tuning_patches", |patch| {
+                    let fields = object_at(patch, "fields")?;
                     if fields.is_empty() {
-                        return Err(patch.error("Fields", "names no field"));
+                        return Err(patch.error("fields", "names no field"));
                     }
                     Ok(TuningPatch {
-                        domain: patch.required("Domain")?,
+                        domain: patch.required("domain")?,
                         fields,
                     })
                 })?,
-                graph_patch: object_at(variant, "GraphPatch")?,
+                graph_patch: object_at(variant, "graph_patch")?,
             })
         })
     }
@@ -95,7 +95,7 @@ impl MotionVariant {
         let world = session.world_and_edits().0;
         world
             .patch_components_json(player, &self.player_components, FieldFilter::Editable)
-            .context(format!("{}: PlayerComponents", self.id))?;
+            .context(format!("{}: player_components", self.id))?;
         if !self.graph_patch.is_empty() {
             let path = session.get::<AnimationGraphPlayer>(player).graph.clone();
             let path = path.expect("the player plays a graph");
@@ -104,11 +104,11 @@ impl MotionVariant {
             let world = session.world_and_edits().0;
             let engine = world.service_mut::<AnimationEngine>().unwrap();
             let set = engine.graphs.set_json(path.as_str(), &graph);
-            set.context(format!("{}: GraphPatch", self.id))?;
+            set.context(format!("{}: graph_patch", self.id))?;
         }
         for patch in &self.tuning_patches {
             let patched = session.patch_tuning(&patch.domain, &patch.fields);
-            patched.context(format!("{}: TuningPatches: {}", self.id, patch.domain))?;
+            patched.context(format!("{}: tuning_patches: {}", self.id, patch.domain))?;
         }
         Ok(())
     }
@@ -134,19 +134,19 @@ fn every_committed_variant_reads() {
 #[test]
 fn a_variant_file_names_its_mistake() {
     let right =
-        r#"{"Title": "t", "FlatOnly": true, "GraphPatch": {"BlendWeightHalfLifeSec": 0.1}}"#;
+        r#"{"title": "t", "flat_only": true, "graph_patch": {"blend_weight_half_life_sec": 0.1}}"#;
     assert!(parse(right).unwrap().flat_only);
     for (text, named) in [
-        (r#"{"Title": "t", "FlatOnyl": true}"#, "FlatOnyl"),
+        (r#"{"title": "t", "flat_onyl": true}"#, "flat_onyl"),
         (
-            r#"{"Title": "t", "PlayerComponents": []}"#,
-            "PlayerComponents",
+            r#"{"title": "t", "player_components": []}"#,
+            "player_components",
         ),
-        (r#"{"Title": "t", "GraphPatch": []}"#, "GraphPatch"),
-        (r#"{"FlatOnly": true}"#, "Title"),
+        (r#"{"title": "t", "graph_patch": []}"#, "graph_patch"),
+        (r#"{"flat_only": true}"#, "title"),
         (
-            r#"{"Title": "t", "TuningPatches": [{"Domain": "spring_bone"}]}"#,
-            "Fields",
+            r#"{"title": "t", "tuning_patches": [{"domain": "spring_bone"}]}"#,
+            "fields",
         ),
     ] {
         let error = parse(text).err().unwrap().message;
@@ -159,14 +159,14 @@ fn a_variant_sets_the_fields_of_the_player_and_patches_the_graph_it_plays() {
     const GRAPH: &str = "engine://animation_graphs/humanoid_hybrid.animgraph.json";
     let mut session = Session::new();
     let patched = r#"{
-        "Title": "t",
-        "PlayerComponents": {
-            "AnimationGraphPlayer": {"Graph": "engine://animation_graphs/humanoid_hybrid.animgraph.json"},
-            "Animator": {"TransitionHalfLifeSec": 0.125},
-            "CharacterMovement": {"TurnSpeedDegPerSec": 123.0}
+        "title": "t",
+        "player_components": {
+            "AnimationGraphPlayer": {"graph": "engine://animation_graphs/humanoid_hybrid.animgraph.json"},
+            "Animator": {"transition_half_life_sec": 0.125},
+            "CharacterMovement": {"turn_speed_deg_per_sec": 123.0}
         },
-        "TuningPatches": [{"Domain": "spring_bone", "Fields": {"ReferenceRateHz": 21.0}}],
-        "GraphPatch": {"BlendWeightHalfLifeSec": 0.25}
+        "tuning_patches": [{"domain": "spring_bone", "fields": {"reference_rate_hz": 21.0}}],
+        "graph_patch": {"blend_weight_half_life_sec": 0.25}
     }"#;
     parse(patched).unwrap().apply(&mut session).unwrap();
     let player = session.player;
@@ -187,14 +187,14 @@ fn a_variant_sets_the_fields_of_the_player_and_patches_the_graph_it_plays() {
     assert_eq!(tuning.reference_rate_hz, 21.0);
 
     for (key, wrong) in [
-        ("GraphPatch", r#"{"NoSuchField": 1}"#),
-        ("PlayerComponents", r#"{"Animator": {"NoSuchField": 1}}"#),
+        ("graph_patch", r#"{"no_such_field": 1}"#),
+        ("player_components", r#"{"Animator": {"no_such_field": 1}}"#),
         (
-            "TuningPatches",
-            r#"[{"Domain": "no_such_domain", "Fields": {"A": 1}}]"#,
+            "tuning_patches",
+            r#"[{"domain": "no_such_domain", "fields": {"a": 1}}]"#,
         ),
     ] {
-        let variant = parse(&format!(r#"{{"Title": "t", "{key}": {wrong}}}"#)).unwrap();
+        let variant = parse(&format!(r#"{{"title": "t", "{key}": {wrong}}}"#)).unwrap();
         let error = variant.apply(&mut session).unwrap_err().message;
         assert!(error.contains(key), "{error}");
     }

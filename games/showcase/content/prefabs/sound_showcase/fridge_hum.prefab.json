@@ -1,14 +1,14 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "fridge_hum",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "fridge_hum",
+  "entities": [
     {
-      "Name": "FridgeHum",
-      "Components": {
+      "name": "FridgeHum",
+      "components": {
         "Transform": {},
         "AmbientSound": {
-          "Cue": "game://audio/fridge_hum.soundcue.json"
+          "cue": "game://audio/fridge_hum.soundcue.json"
         }
       }
     }

@@ -16,15 +16,15 @@ impl Yard {
         let components = json_object! { "Transform": place(x, 0.0, 0.0) };
         self.run(
             "entity_patch",
-            json_object! { "Uuid": uuid, "Components": components },
+            json_object! { "uuid": uuid, "components": components },
         );
         self.step(1);
     }
     pub fn set_adaptation(&mut self, per_sec: f64) {
-        let patch = json_object! { "ExposureAdaptationPerSec": per_sec };
+        let patch = json_object! { "exposure_adaptation_per_sec": per_sec };
         self.run(
             "tuning_patch",
-            json_object! { "Domain": "render", "Patch": patch },
+            json_object! { "domain": "render", "patch": patch },
         );
     }
     pub fn adaptation(&self) -> f32 {
@@ -57,7 +57,7 @@ fn a_change_is_saved_picked_and_discarded_by_itself() {
     let rows = yard.changes().rows;
     assert_eq!(rows[0].label, "Lamp");
     assert!(
-        rows[1].value.contains("Transform.Position"),
+        rows[1].value.contains("Transform.position"),
         "{}",
         rows[1].value
     );
@@ -83,10 +83,10 @@ fn a_change_is_saved_picked_and_discarded_by_itself() {
 fn settings_and_materials_are_listed_too() {
     let mut yard = Yard::with_toon_kit(&yard());
     yard.set_adaptation(0.25);
-    let hair = json_object! { "Role": "Hair" };
+    let hair = json_object! { "role": "Hair" };
     yard.run(
         "material_patch",
-        json_object! { "Path": CLOTH, "Patch": hair },
+        json_object! { "path": CLOTH, "patch": hair },
     );
     yard.step(1);
     yard.click("tab_changes");
@@ -111,7 +111,7 @@ fn settings_and_materials_are_listed_too() {
 #[test]
 fn a_change_made_after_an_undo_is_listed() {
     let mut yard = Yard::new();
-    yard.run("entity_spawn", json_object! { "Name": "Fence" });
+    yard.run("entity_spawn", json_object! { "name": "Fence" });
     yard.step(1);
     yard.click("tab_changes");
     yard.press(KeyCode::KeyZ, &[KeyCode::LeftControl]);
@@ -123,7 +123,7 @@ fn a_change_made_after_an_undo_is_listed() {
 #[test]
 fn the_line_of_a_deleted_entity_says_how_it_comes_back() {
     let mut yard = Yard::new();
-    yard.run("entity_despawn", json_object! { "Uuid": POST });
+    yard.run("entity_despawn", json_object! { "uuid": POST });
     yard.step(1);
     yard.click("tab_changes");
     yard.click("changes_pick");
@@ -142,10 +142,10 @@ fn layers(yard: &Yard) -> String {
 #[test]
 fn a_discard_takes_an_added_layer_away() {
     let mut yard = Yard::new();
-    let patch = json_object! { "Layers": json_object! { "ghost": Json::object() } };
+    let patch = json_object! { "layers": json_object! { "ghost": Json::object() } };
     yard.run(
         "tuning_patch",
-        json_object! { "Domain": "physics_layers", "Patch": patch },
+        json_object! { "domain": "physics_layers", "patch": patch },
     );
     yard.step(1);
     assert!(layers(&yard).contains("ghost"));

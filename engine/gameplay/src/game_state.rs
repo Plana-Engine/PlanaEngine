@@ -118,7 +118,7 @@ impl GameState {
 /// example. A scene that a running game loads does not change its state
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct InitialGameState {
-    /// A name from GameState.States
+    /// A name from GameState.states
     pub state: StringId,
 }
 
@@ -126,7 +126,7 @@ pub struct InitialGameState {
 /// the state it is over
 #[derive(Clone, Debug, Reflect)]
 pub struct GameStateChangeRequest {
-    /// State to enter: a name from GameState.States
+    /// State to enter: a name from GameState.states
     pub next: StringId,
 }
 impl Request for GameStateChangeRequest {}
@@ -142,7 +142,7 @@ impl GameStateChangeRequest {
 /// Pauses the game, changes its pause, or resumes it; its flow state stays
 #[derive(Clone, Debug, Reflect)]
 pub struct GamePauseRequest {
-    /// Pause to enter: a name from GameState.PauseStates; without one the game resumes
+    /// Pause to enter: a name from GameState.pause_states; without one the game resumes
     pub next: Option<StringId>,
 }
 impl Request for GamePauseRequest {}
@@ -176,7 +176,7 @@ impl Request for GameQuitRequest {}
 /// Despawns the entity and its children when the game leaves a flow state
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct DespawnOnExit {
-    /// Game state or pause (a name from GameState.States or PauseStates) whose end removes the entity
+    /// Game state or pause (a name from GameState.states or pause_states) whose end removes the entity
     pub state: StringId,
 }
 

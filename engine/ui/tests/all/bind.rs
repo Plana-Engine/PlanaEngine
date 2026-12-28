@@ -40,25 +40,25 @@ fn names(names: &[&str]) -> Vec<String> {
     names.iter().map(|&name| name.into()).collect()
 }
 
-const HUD: &str = r#"{"SchemaVersion": 5, "Screen": "hud", "Entities": [
-    {"Name": "root", "Components": {"Node": {"Width": "100%", "Height": "100%", "FlexDirection": "Column"}}},
-    {"Name": "prompt", "Components": {
-      "Node": {"Height": "60px"}, "Panel": {"Style": "panel"}, "Text": {"Key": "hud.ammo", "Style": "body"},
-      "Visibility": {"Value": "Inherited"},
-      "UiBind": {"Bindings": [
-        {"To": "Text.Args.ammo", "From": "Hud.Ammo"}, {"To": "Text.Key", "From": "Hud.Prompt"},
-        {"To": "Panel.Style", "From": "Hud.PanelStyle"}, {"To": "Visibility.Value", "From": "Hud.Shown"}]},
-      "ChildOf": {"Parent": "root"}}},
-    {"Name": "inventory", "Components": {
-      "Node": {"FlexDirection": "Column"}, "UiList": {"From": "Hud.Items", "Template": "game://ui/slot.ui.json"},
-      "ChildOf": {"Parent": "root"}}}]}"#;
+const HUD: &str = r#"{"schema_version": 5, "screen": "hud", "entities": [
+    {"name": "root", "components": {"Node": {"width": "100%", "height": "100%", "flex_direction": "Column"}}},
+    {"name": "prompt", "components": {
+      "Node": {"height": "60px"}, "Panel": {"style": "panel"}, "Text": {"key": "hud.ammo", "style": "body"},
+      "Visibility": {"value": "Inherited"},
+      "UiBind": {"bindings": [
+        {"to": "Text.args.ammo", "from": "Hud.ammo"}, {"to": "Text.key", "from": "Hud.prompt"},
+        {"to": "Panel.style", "from": "Hud.panel_style"}, {"to": "Visibility.value", "from": "Hud.shown"}]},
+      "ChildOf": {"parent": "root"}}},
+    {"name": "inventory", "components": {
+      "Node": {"flex_direction": "Column"}, "UiList": {"from": "Hud.items", "template": "game://ui/slot.ui.json"},
+      "ChildOf": {"parent": "root"}}}]}"#;
 
 const SLOT_FILE: &str = "game://ui/slot.ui.json";
-const SLOT: &str = r#"{"SchemaVersion": 5, "Screen": "slot", "Entities": [
-    {"Name": "slot", "Components": {"Node": {"Height": "40px"}, "Panel": {"Style": "button"}}},
-    {"Name": "label", "Components": {
-      "Node": {}, "Text": {"Key": "empty", "Style": "body"},
-      "UiBind": {"Bindings": [{"To": "Text.Key", "From": "item"}]}, "ChildOf": {"Parent": "slot"}}}]}"#;
+const SLOT: &str = r#"{"schema_version": 5, "screen": "slot", "entities": [
+    {"name": "slot", "components": {"Node": {"height": "40px"}, "Panel": {"style": "button"}}},
+    {"name": "label", "components": {
+      "Node": {}, "Text": {"key": "empty", "style": "body"},
+      "UiBind": {"bindings": [{"to": "Text.key", "from": "item"}]}, "ChildOf": {"parent": "slot"}}}]}"#;
 
 fn make_hud(slot: &str) -> TestUi {
     TestUi::with_files(&[(SLOT_FILE, slot)]).with_game(hud("press_e", &[]))
@@ -165,9 +165,9 @@ fn a_list_keeps_a_copy_of_its_template_for_every_item() {
 #[test]
 fn rows_lie_in_the_order_of_their_items_when_a_new_one_takes_the_place_of_a_gone_entity() {
     let mut test = make_hud(SLOT);
-    let banner = r#"{"SchemaVersion": 5, "Screen": "banner", "Entities": [
-        {"Name": "banner", "Components": {"Node": {"Height": "10px"}}},
-        {"Name": "line", "Components": {"Node": {"Height": "10px"}, "ChildOf": {"Parent": "banner"}}}]}"#;
+    let banner = r#"{"schema_version": 5, "screen": "banner", "entities": [
+        {"name": "banner", "components": {"Node": {"height": "10px"}}},
+        {"name": "line", "components": {"Node": {"height": "10px"}, "ChildOf": {"parent": "banner"}}}]}"#;
     for (path, screen) in [
         ("game://ui/banner.ui.json", banner),
         ("game://ui/hud.ui.json", HUD),
@@ -186,9 +186,9 @@ fn rows_lie_in_the_order_of_their_items_when_a_new_one_takes_the_place_of_a_gone
 
 #[test]
 fn a_control_in_a_row_asks_for_its_action_with_the_item() {
-    let slot = r#"{"SchemaVersion": 5, "Screen": "slot", "Entities": [{"Name": "slot", "Components": {
-        "Node": {"Height": "40px", "Width": "200px"}, "Panel": {}, "Button": {"Style": "button"},
-        "UiAction": {"Name": "slot.use"}}}]}"#;
+    let slot = r#"{"schema_version": 5, "screen": "slot", "entities": [{"name": "slot", "components": {
+        "Node": {"height": "40px", "width": "200px"}, "Panel": {}, "Button": {"style": "button"},
+        "UiAction": {"name": "slot.use"}}}]}"#;
     let mut test = make_hud(slot);
     test.allow_actions(&["slot.use"]);
     test.load(HUD);
@@ -220,19 +220,19 @@ const BOOL_ROW: &str = "game://ui/bool_row.ui.json";
 
 fn row_template(name: &str, height: &str) -> String {
     format!(
-        r#"{{"SchemaVersion": 5, "Screen": "{name}", "Entities": [{{"Name": "{name}", "Components": {{
-            "Node": {{"Height": "{height}", "Width": "200px"}}, "Text": {{"Key": "{{label}}", "Style": "body"}},
-            "UiBind": {{"Bindings": [{{"To": "Text.Args.label", "From": "item.Label"}}]}}}}}}]}}"#
+        r#"{{"schema_version": 5, "screen": "{name}", "entities": [{{"name": "{name}", "components": {{
+            "Node": {{"height": "{height}", "width": "200px"}}, "Text": {{"key": "{{label}}", "style": "body"}},
+            "UiBind": {{"bindings": [{{"to": "Text.args.label", "from": "item.label"}}]}}}}}}]}}"#
     )
 }
 
 #[test]
 fn an_item_can_name_another_template_of_its_list() {
-    let screen = r#"{"SchemaVersion": 5, "Screen": "rows", "Entities": [{"Name": "rows", "Components": {
-        "Node": {"Width": "400px", "Height": "300px", "FlexDirection": "Column", "OverflowY": "Scroll"},
+    let screen = r#"{"schema_version": 5, "screen": "rows", "entities": [{"name": "rows", "components": {
+        "Node": {"width": "400px", "height": "300px", "flex_direction": "Column", "overflow_y": "Scroll"},
         "ScrollPosition": {},
-        "UiList": {"From": "FieldRows.Rows", "Template": "game://ui/text_row.ui.json",
-                   "ItemTemplates": ["game://ui/bool_row.ui.json"], "Virtual": true}}}]}"#;
+        "UiList": {"from": "FieldRows.rows", "template": "game://ui/text_row.ui.json",
+                   "item_templates": ["game://ui/bool_row.ui.json"], "virtual": true}}}]}"#;
     let row = |template: &str, label: &str| FieldRow {
         template: template.into(),
         label: label.into(),
@@ -265,8 +265,8 @@ fn an_item_can_name_another_template_of_its_list() {
 
 fn one_node(components: &str) -> String {
     format!(
-        r#"{{"SchemaVersion": 5, "Screen": "one", "Entities": [
-            {{"Name": "one", "Components": {{"Node": {{}}, {components}}}}}]}}"#
+        r#"{{"schema_version": 5, "screen": "one", "entities": [
+            {{"name": "one", "components": {{"Node": {{}}, {components}}}}}]}}"#
     )
 }
 
@@ -275,28 +275,28 @@ fn a_binding_must_fit_the_game_and_its_node() {
     let mut test = make_hud(SLOT);
     let bound_text = |to: &str, from: &str| {
         format!(
-            r#""Text": {{"Key": "a", "Style": "body"}}, "UiBind": {{"Bindings": [{{"To": "{to}", "From": "{from}"}}]}}"#
+            r#""Text": {{"key": "a", "style": "body"}}, "UiBind": {{"bindings": [{{"to": "{to}", "from": "{from}"}}]}}"#
         )
     };
     let list = |from: &str, template: &str| {
-        format!(r#""UiList": {{"From": "{from}", "Template": "game://ui/{template}.ui.json"}}"#)
+        format!(r#""UiList": {{"from": "{from}", "template": "game://ui/{template}.ui.json"}}"#)
     };
-    let shown = r#""Visibility": {"Value": "Inherited"},
-        "UiBind": {"Bindings": [{"To": "Visibility.Value", "From": "Hud.Prompt"}]}"#;
-    let styled = r#""UiBind": {"Bindings": [{"To": "Panel.Style", "From": "Hud.PanelStyle"}]}"#;
+    let shown = r#""Visibility": {"value": "Inherited"},
+        "UiBind": {"bindings": [{"to": "Visibility.value", "from": "Hud.prompt"}]}"#;
+    let styled = r#""UiBind": {"bindings": [{"to": "Panel.style", "from": "Hud.panel_style"}]}"#;
     for (components, reason) in [
-        (bound_text("Text.Key", "Score.Value"), "Score.Value"),
-        (bound_text("Text.Key", "Hud.Score"), "Hud.Score"),
-        (bound_text("Text.Key", "Hud.Ammo"), "Hud.Ammo"),
+        (bound_text("Text.key", "score.value"), "score.value"),
+        (bound_text("Text.key", "Hud.score"), "Hud.score"),
+        (bound_text("Text.key", "Hud.ammo"), "Hud.ammo"),
         (
-            bound_text("Text.Args.aim", "Hud.AimOffset"),
-            "Hud.AimOffset",
+            bound_text("Text.args.aim", "Hud.aim_offset"),
+            "Hud.aim_offset",
         ),
-        (shown.into(), "Hud.Prompt"),
+        (shown.into(), "Hud.prompt"),
         (styled.into(), "Panel"),
-        (bound_text("Text.Key", "item"), "item"),
-        (list("Hud.Ammo", "slot"), "Hud.Ammo"),
-        (list("Hud.Items", "missing"), "missing.ui.json"),
+        (bound_text("Text.key", "item"), "item"),
+        (list("Hud.ammo", "slot"), "Hud.ammo"),
+        (list("Hud.items", "missing"), "missing.ui.json"),
         (list("item", "slot"), "item"),
     ] {
         let error = test.load_error(&one_node(&components));
@@ -313,24 +313,24 @@ fn the_template_of_a_list_is_checked_with_the_screen() {
     let mut test = make_hud(SLOT);
     let one = |components: &str| {
         format!(
-            r#"{{"SchemaVersion": 5, "Screen": "slot", "Entities": [
-                {{"Name": "a", "Components": {{"Node": {{}} {components}}}}}]}}"#
+            r#"{{"schema_version": 5, "screen": "slot", "entities": [
+                {{"name": "a", "components": {{"Node": {{}} {components}}}}}]}}"#
         )
     };
-    let two_roots = replaced(SLOT, r#", "ChildOf": {"Parent": "slot"}"#, "");
-    let no_parent = replaced(SLOT, r#"{"Parent": "slot"}"#, r#"{"Parent": "missing"}"#);
-    let unnamed = replaced(SLOT, r#""Name": "label", "#, "");
+    let two_roots = replaced(SLOT, r#", "ChildOf": {"parent": "slot"}"#, "");
+    let no_parent = replaced(SLOT, r#"{"parent": "slot"}"#, r#"{"parent": "missing"}"#);
+    let unnamed = replaced(SLOT, r#""name": "label", "#, "");
     for (slot, reason) in [
         (two_roots, "root"),
-        (replaced(SLOT, r#""item""#, r#""item.Name""#), "item.Name"),
-        (one(r#", "Panel": {"Style": "missing"}"#), "missing"),
+        (replaced(SLOT, r#""item""#, r#""item.name""#), "item.name"),
+        (one(r#", "Panel": {"style": "missing"}"#), "missing"),
         (
-            one(r#", "UiList": {"From": "Hud.Items", "Template": "game://ui/slot.ui.json"}"#),
+            one(r#", "UiList": {"from": "Hud.items", "template": "game://ui/slot.ui.json"}"#),
             "UiList",
         ),
         (unnamed, "needs a name"),
         (no_parent, "missing"),
-        (r#"{"SchemaVersion": 5,"#.into(), "slot.ui.json"),
+        (r#"{"schema_version": 5,"#.into(), "slot.ui.json"),
     ] {
         test.files.0.set(SLOT_FILE, slot.clone());
         let error = test.load_error(HUD);
@@ -356,10 +356,10 @@ fn a_binding_in_a_row_names_a_field_of_the_item_with_a_fitting_type() {
         done: false,
     };
     let screen =
-        one_node(r#""UiList": {"From": "TypedRows.Rows", "Template": "game://ui/slot.ui.json"}"#);
+        one_node(r#""UiList": {"from": "TypedRows.rows", "template": "game://ui/slot.ui.json"}"#);
     let slot = |field: &str| replaced(SLOT, r#""item""#, &format!(r#""item.{field}""#));
     let mut test =
-        TestUi::with_files(&[(SLOT_FILE, &slot("Title"))]).with_game(TypedRows { rows: vec![row] });
+        TestUi::with_files(&[(SLOT_FILE, &slot("title"))]).with_game(TypedRows { rows: vec![row] });
     test.load(&screen);
     for wrong in ["Titel", "Done"] {
         test.files.0.set(SLOT_FILE, slot(wrong));
@@ -375,7 +375,7 @@ fn a_template_opened_alone_shows_its_preview_item() {
     assert!(error.contains("item"), "{error}");
     let previewed = |item: &str| {
         let mut slot = json(SLOT);
-        slot.set("PreviewItem", json(item));
+        slot.set("preview_item", json(item));
         slot
     };
     test.load_json(&previewed(r#""sword""#));
@@ -394,10 +394,10 @@ fn a_template_opened_alone_shows_its_preview_item() {
     assert_eq!(item_keys(&test), ["potion"]);
 
     test.load(
-        r#"{"SchemaVersion": 5, "Screen": "bag", "PreviewItem": {"Things": ["sword", "shield"]}, "Entities": [
-            {"Name": "bag", "Components": {"Node": {}}},
-            {"Name": "inventory", "Components": {"Node": {}, "ChildOf": {"Parent": "bag"},
-                "UiList": {"From": "item.Things", "Template": "game://ui/slot.ui.json"}}}]}"#,
+        r#"{"schema_version": 5, "screen": "bag", "preview_item": {"things": ["sword", "shield"]}, "entities": [
+            {"name": "bag", "components": {"Node": {}}},
+            {"name": "inventory", "components": {"Node": {}, "ChildOf": {"parent": "bag"},
+                "UiList": {"from": "item.things", "template": "game://ui/slot.ui.json"}}}]}"#,
     );
     test.update();
     assert_eq!(item_keys(&test), ["sword", "shield"]);
@@ -424,21 +424,21 @@ fn bindings_set_the_place_and_size_of_nodes_and_what_controls_hold() {
         disabled: true,
     });
     test.load(
-        r#"{"SchemaVersion": 5, "Screen": "meter", "Entities": [
-        {"Name": "track", "Components": {"Node": {"Width": "400px", "Height": "40px"}}},
-        {"Name": "fill", "Components": {
-          "ChildOf": {"Parent": "track"}, "Node": {"Width": "0px", "Height": "0px"},
-          "UiBind": {"Bindings": [{"To": "Node.Width", "From": "Meter.Fill"},
-            {"To": "Node.Height", "From": "Meter.Top"}]}}},
-        {"Name": "tile", "Components": {
-          "ChildOf": {"Parent": "track"},
-          "Node": {"PositionType": "Absolute", "Width": "20px", "Height": "20px"}, "Button": {"Style": "button"},
-          "DragSource": {"Payload": ""}, "TextureNode": {"Texture": ""}, "DrawingNode": {"Drawing": ""},
-          "UiBind": {"Bindings": [{"To": "Node.Left", "From": "Meter.Left"}, {"To": "Node.Top", "From": "Meter.Top"},
-            {"To": "DragSource.Payload", "From": "Meter.Payload"},
-            {"To": "TextureNode.Texture", "From": "Meter.Payload"},
-            {"To": "DrawingNode.Drawing", "From": "Meter.Payload"},
-            {"To": "Button.Disabled", "From": "Meter.Disabled"}]}}}]}"#,
+        r#"{"schema_version": 5, "screen": "meter", "entities": [
+        {"name": "track", "components": {"Node": {"width": "400px", "height": "40px"}}},
+        {"name": "fill", "components": {
+          "ChildOf": {"parent": "track"}, "Node": {"width": "0px", "height": "0px"},
+          "UiBind": {"bindings": [{"to": "Node.width", "from": "Meter.fill"},
+            {"to": "Node.height", "from": "Meter.top"}]}}},
+        {"name": "tile", "components": {
+          "ChildOf": {"parent": "track"},
+          "Node": {"position_type": "Absolute", "width": "20px", "height": "20px"}, "Button": {"style": "button"},
+          "DragSource": {"payload": ""}, "TextureNode": {"texture": ""}, "DrawingNode": {"drawing": ""},
+          "UiBind": {"bindings": [{"to": "Node.left", "from": "Meter.left"}, {"to": "Node.top", "from": "Meter.top"},
+            {"to": "DragSource.payload", "from": "Meter.payload"},
+            {"to": "TextureNode.texture", "from": "Meter.payload"},
+            {"to": "DrawingNode.drawing", "from": "Meter.payload"},
+            {"to": "Button.disabled", "from": "Meter.disabled"}]}}}]}"#,
     );
     test.update();
     let size = |test: &TestUi| {
@@ -469,13 +469,13 @@ struct Drawer {
 fn a_binding_takes_a_node_out_of_the_layout_and_puts_it_back() {
     let mut test = TestUi::new().with_game(Drawer { open: false });
     test.load(
-        r#"{"SchemaVersion": 5, "Screen": "drawer", "Entities": [
-        {"Name": "column", "Components": {
-          "Node": {"Width": "400px", "Height": "300px", "FlexDirection": "Column"}}},
-        {"Name": "view", "Components": {"ChildOf": {"Parent": "column"}, "Node": {"FlexGrowFactor": 1}}},
-        {"Name": "drawer", "Components": {
-          "ChildOf": {"Parent": "column"}, "Node": {"Height": "100px", "FlexShrinkFactor": 0},
-          "UiBind": {"Bindings": [{"To": "Node.Display", "From": "Drawer.Open"}]}}}]}"#,
+        r#"{"schema_version": 5, "screen": "drawer", "entities": [
+        {"name": "column", "components": {
+          "Node": {"width": "400px", "height": "300px", "flex_direction": "Column"}}},
+        {"name": "view", "components": {"ChildOf": {"parent": "column"}, "Node": {"flex_grow_factor": 1}}},
+        {"name": "drawer", "components": {
+          "ChildOf": {"parent": "column"}, "Node": {"height": "100px", "flex_shrink_factor": 0},
+          "UiBind": {"bindings": [{"to": "Node.display", "from": "Drawer.open"}]}}}]}"#,
     );
     let height = |test: &TestUi, name: &str| test.area(test.entity(name))[3];
     test.update();
@@ -510,20 +510,20 @@ fn bindings_move_and_fade_a_node_and_play_its_clip_again() {
         hits: 0,
     });
     test.load(
-        r#"{"SchemaVersion": 5, "Screen": "needle", "Entities": [
-        {"Name": "needle", "Components": {
+        r#"{"schema_version": 5, "screen": "needle", "entities": [
+        {"name": "needle", "components": {
           "Node": {}, "UiTransform": {}, "UiOpacity": {},
-          "UiBind": {"Bindings": [{"To": "UiTransform.TranslationPixels", "From": "Needle.Offset"},
-            {"To": "UiTransform.Scale", "From": "Needle.Scale"},
-            {"To": "UiTransform.Rotation", "From": "Needle.AngleDeg"},
-            {"To": "UiOpacity.Value", "From": "Needle.Opacity"}]}}},
-        {"Name": "stamp", "Components": {
-          "Node": {}, "UiAnimation": {"Keys": [{"TimeSec": 0, "Opacity": 0}, {"TimeSec": 1}]},
-          "UiBind": {"Bindings": [{"To": "UiAnimation.ReplayTrigger", "From": "Needle.Hits"}]}}},
-        {"Name": "bump", "Components": {
+          "UiBind": {"bindings": [{"to": "UiTransform.translation_pixels", "from": "Needle.offset"},
+            {"to": "UiTransform.scale", "from": "Needle.scale"},
+            {"to": "UiTransform.rotation", "from": "Needle.angle_deg"},
+            {"to": "UiOpacity.value", "from": "Needle.opacity"}]}}},
+        {"name": "stamp", "components": {
+          "Node": {}, "UiAnimation": {"keys": [{"time_sec": 0, "opacity": 0}, {"time_sec": 1}]},
+          "UiBind": {"bindings": [{"to": "UiAnimation.replay_trigger", "from": "Needle.hits"}]}}},
+        {"name": "bump", "components": {
           "Node": {},
-          "UiAnimation": {"Autoplay": false, "Keys": [{"TimeSec": 0, "Opacity": 0}, {"TimeSec": 1}]},
-          "UiBind": {"Bindings": [{"To": "UiAnimation.ReplayTrigger", "From": "Needle.Hits"}]}}}]}"#,
+          "UiAnimation": {"autoplay": false, "keys": [{"time_sec": 0, "opacity": 0}, {"time_sec": 1}]},
+          "UiBind": {"bindings": [{"to": "UiAnimation.replay_trigger", "from": "Needle.hits"}]}}}]}"#,
     );
     let opacities_after = |test: &mut TestUi, delta_sec: f64| {
         test.update_after(delta_sec);
@@ -547,12 +547,12 @@ fn bindings_move_and_fade_a_node_and_play_its_clip_again() {
 
 #[test]
 fn a_splitter_in_a_row_resizes_a_node_of_its_own_row() {
-    let slot = r#"{"SchemaVersion": 5, "Screen": "slot", "Entities": [
-        {"Name": "row", "Components": {"Node": {"Height": "40px"}}},
-        {"Name": "left", "Components": {"Node": {"Width": "120px"}, "ChildOf": {"Parent": "row"}}},
-        {"Name": "divider", "Components": {
-          "Node": {"Width": "8px"}, "Button": {"Style": "button"}, "Splitter": {"Target": "left"},
-          "ChildOf": {"Parent": "row"}}}]}"#;
+    let slot = r#"{"schema_version": 5, "screen": "slot", "entities": [
+        {"name": "row", "components": {"Node": {"height": "40px"}}},
+        {"name": "left", "components": {"Node": {"width": "120px"}, "ChildOf": {"parent": "row"}}},
+        {"name": "divider", "components": {
+          "Node": {"width": "8px"}, "Button": {"style": "button"}, "Splitter": {"target": "left"},
+          "ChildOf": {"parent": "row"}}}]}"#;
     let mut test = open_hud(slot);
     show_items(&mut test, &["a", "b"]);
     let world = test.ui.world();

@@ -90,8 +90,8 @@ fn ticks_with_root_motion(stage: &mut Stage, entity: EntityId, count: usize) {
 #[test]
 fn a_one_shot_action_goes_on_to_its_next_state_and_ends_with_the_last_clip() {
     let (mut stage, heroine) = heroine();
-    let chain = json_object! {"States": json_object! {
-        "Rolling": json_object! {"OnFinish": "GetUpBack"},
+    let chain = json_object! {"states": json_object! {
+        "Rolling": json_object! {"on_finish": "GetUpBack"},
     }};
     stage.patch_graph(BLEND_SPACE_GRAPH, &chain);
     stage.ticks(4);
@@ -115,8 +115,8 @@ fn a_one_shot_action_goes_on_to_its_next_state_and_ends_with_the_last_clip() {
 #[test]
 fn a_one_shot_action_whose_clip_did_not_load_still_ends() {
     let (mut stage, heroine) = heroine();
-    let missing = json_object! {"States": json_object! {
-        "Rolling": json_object! {"Clip": "engine://test_graph/missing_clip"},
+    let missing = json_object! {"states": json_object! {
+        "Rolling": json_object! {"clip": "engine://test_graph/missing_clip"},
     }};
     stage.patch_graph(BLEND_SPACE_GRAPH, &missing);
     stage.ticks(4);
@@ -129,8 +129,8 @@ fn a_one_shot_action_whose_clip_did_not_load_still_ends() {
 #[test]
 fn an_upper_body_action_whose_clip_did_not_load_still_ends() {
     let (mut stage, heroine) = heroine();
-    let missing = json_object! {"UpperBodyLayers": json_object! {
-        "HitRecoil": json_object! {"Clip": "engine://test_graph/missing_clip"},
+    let missing = json_object! {"upper_body_layers": json_object! {
+        "HitRecoil": json_object! {"clip": "engine://test_graph/missing_clip"},
     }};
     stage.patch_graph(BLEND_SPACE_GRAPH, &missing);
     stage.ticks(4);
@@ -144,7 +144,7 @@ fn an_upper_body_action_whose_clip_did_not_load_still_ends() {
 fn an_action_plays_a_clip_loaded_before_it_and_one_that_the_graph_lacks_is_ignored() {
     let (mut stage, heroine) = heroine();
     stage.ticks(4);
-    let clips_alive = |stage: &Stage| stage.assets.inspect()["AliveAnimations"].as_u64();
+    let clips_alive = |stage: &Stage| stage.assets.inspect()["alive_animations"].as_u64();
     let loaded_before = clips_alive(&stage);
     assert!(loaded_before > Some(0));
     ask(&mut stage, heroine, ROLL);
@@ -447,6 +447,68 @@ fn root_motion_walks_where_the_clip_turned_to_and_starts_over_for_a_new_avatar()
     assert!(distance(moved(&stage, start), back) < 0.06);
 }
 
+/// The entity takes a step of its root motion one tick later than the pose that belongs to it.
+#[test]
+fn the_shown_body_is_where_its_clip_has_it_before_the_entity_took_the_step() {
+    let hips = skeleton(&[("Hips", None, Vec3::new(0.0, 0.94, 0.0))]);
+    let walker = MadeCharacter {
+        name: "walker",
+        avatar: Some(avatar_of(&hips, &[(BoneId::Hips, 0)])),
+        skeleton: hips,
+    };
+    let walk = AnimationClip {
+        duration_sec: 1.0,
+        keyframe_times: vec![0.0, 1.0],
+        keyframe_values: vec![0.0, 0.94, 0.0, 0.0, 0.94, -3.0],
+        channels: vec![AnimationChannelRecord {
+            target_joint_index: 0,
+            target_property: TargetProperty::Translation,
+            interpolation: Interpolation::Linear,
+            sample_count: 2,
+            ..AnimationChannelRecord::default()
+        }],
+        ..AnimationClip::default()
+    };
+    let mut stage = Stage::new();
+    let entity = stage.spawn_made(&walker);
+    let start = WorldPosition::new(30.0, 0.0, 30.0);
+    stage.place(entity, start, 0.0);
+    play_with_root_motion(&mut stage, entity, walk);
+    for _ in 0..40 {
+        let stands = stage.world.expect::<Transform>(entity).position;
+        ticks_with_root_motion(&mut stage, entity, 1);
+        let shown = stands.offset_from(start).as_vec3() + stage.bone_position(entity, BoneId::Hips);
+        assert_near(shown.z, -3.0 * stage.run(entity).current_time_sec, 0.002);
+    }
+}
+
+#[test]
+fn a_body_that_gets_up_neither_hovers_nor_sinks_into_the_ground() {
+    for (state, model) in [
+        ("GetUpFront", HUMAN),
+        ("GetUpBack", HUMAN),
+        ("GetUpFront", VROID),
+    ] {
+        let mut stage = Stage::new();
+        let fallen = stage.spawn_with_graph("Fallen", model, BLEND_SPACE_GRAPH);
+        stage.ticks(4);
+        ask(&mut stage, fallen, state);
+        ticks_with_root_motion(&mut stage, fallen, 30);
+        for _ in 30..120 {
+            ticks_with_root_motion(&mut stage, fallen, 1);
+            assert_eq!(stage.action(fallen), Some(state));
+            let joints = stage.model_matrices(fallen).iter().skip(1);
+            let lowest_m = joints
+                .map(|joint| joint.w_axis.y)
+                .fold(f32::INFINITY, f32::min);
+            assert!(
+                (-0.04..0.1).contains(&lowest_m),
+                "{state} of {model}: {lowest_m} m"
+            );
+        }
+    }
+}
+
 #[test]
 fn dropping_what_can_be_made_again_keeps_the_pose() {
     let shown_after_a_drop = |drops: bool| {
@@ -473,22 +535,22 @@ fn a_character_shows_its_state_and_saves_only_its_settings() {
     stage.ticks(4);
     let components = |filter| {
         let entity = stage.world.entity_to_json(heroine, filter);
-        entity["Components"].clone()
+        entity["components"].clone()
     };
     let (saved, all) = (components(FieldFilter::Saved), components(FieldFilter::All));
-    assert!(saved["AnimationGraphPlayer"].contains("Graph"));
+    assert!(saved["AnimationGraphPlayer"].contains("graph"));
     assert!(all.contains("AnimatorRuntime"));
     assert!(!saved.contains("AnimatorRuntime"));
 
     let engine: &AnimationEngine = stage.world.service().unwrap();
     let shown: Json = engine.inspect_entity(&stage.world, heroine);
-    assert_eq!(shown["ActiveState"].as_str(), Some("Grounded"));
+    assert_eq!(shown["active_state"].as_str(), Some("Grounded"));
     for key in [
-        "BlendSpace2d",
-        "Avatar",
-        "RetargetBindings",
-        "ActiveMorphs",
-        "IkState",
+        "blend_space_2d",
+        "avatar",
+        "retarget_bindings",
+        "active_morphs",
+        "ik_state",
     ] {
         assert!(shown.contains(key), "{key}");
     }
@@ -498,8 +560,8 @@ fn a_character_shows_its_state_and_saves_only_its_settings() {
 fn a_graph_can_be_changed_while_it_plays() {
     let (mut stage, _) = heroine();
     stage.ticks(1);
-    let soft = json_object! {"UpperBodyLayers": json_object! {
-        "Wave": json_object! {"ChestFeather": 0.95},
+    let soft = json_object! {"upper_body_layers": json_object! {
+        "Wave": json_object! {"chest_feather": 0.95},
     }};
     stage.patch_graph(BLEND_SPACE_GRAPH, &soft);
     let graph = stage.graph(BLEND_SPACE_GRAPH);

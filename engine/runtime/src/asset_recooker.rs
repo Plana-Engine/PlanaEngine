@@ -113,7 +113,7 @@ impl AssetRecooker {
             }
         };
 
-        let mut cooked = keys_in(&report["Cooked"]);
+        let mut cooked = keys_in(&report["cooked"]);
         self.cooked_count += cooked.len() as u64;
         if self.failed.contains_key(&whole_run) {
             cooked.push(whole_run);
@@ -124,7 +124,7 @@ impl AssetRecooker {
         });
         let mut sources: Vec<CookedSource> = cooked.collect();
 
-        let failed = report["Failed"].members().iter();
+        let failed = report["failed"].members().iter();
         let failed = failed.map(|(key, error)| {
             let error = error.as_str().unwrap_or_default();
             (key.clone(), error.to_owned())
@@ -141,7 +141,7 @@ impl AssetRecooker {
         }
 
         let now = Some(Instant::now());
-        let deleted = keys_in(&report["Deleted"]).into_iter();
+        let deleted = keys_in(&report["deleted"]).into_iter();
         let deleted = deleted.map(|key| {
             let since = self.deleted.get(&key).copied().unwrap_or(now);
             (key, since)
@@ -168,8 +168,8 @@ impl AssetRecooker {
     }
     pub fn inspect(&self) -> Json {
         json_object! {
-            "IsCooking": self.cooking.is_some(),
-            "Cooked": self.cooked_count,
+            "is_cooking": self.cooking.is_some(),
+            "cooked": self.cooked_count,
         }
     }
 }
