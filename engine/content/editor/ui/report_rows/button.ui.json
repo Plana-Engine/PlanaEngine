@@ -1,59 +1,59 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "editor_report_button",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "editor_report_button",
+  "entities": [
     {
-      "Name": "row",
-      "Components": {
+      "name": "row",
+      "components": {
         "Node": {
-          "AlignItems": "Center",
-          "FlexDirection": "Row",
-          "Height": "20px"
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "height": "20px"
         }
       }
     },
     {
-      "Name": "report_button",
-      "Components": {
+      "name": "report_button",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_tool"
+          "style": "editor_tool"
         },
         "ChildOf": {
-          "Parent": "row"
+          "parent": "row"
         },
         "Node": {
-          "AlignItems": "Center",
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "FlexShrinkFactor": 0,
-          "Height": "18px",
-          "JustifyContent": "Center",
-          "Padding.Left": "10px",
-          "Padding.Right": "10px"
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "18px",
+          "justify_content": "Center",
+          "padding.left": "10px",
+          "padding.right": "10px"
         },
         "UiAction": {
-          "Name": "editor.report_button"
+          "name": "editor.report_button"
         }
       }
     },
     {
-      "Name": "button_text",
-      "Components": {
+      "name": "button_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "report_button"
+          "parent": "report_button"
         },
         "Text": {
-          "Key": "editor.text"
+          "key": "editor.text"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Label",
-              "To": "Text.Args.text"
+              "from": "item.label",
+              "to": "Text.args.text"
             }
           ]
         }

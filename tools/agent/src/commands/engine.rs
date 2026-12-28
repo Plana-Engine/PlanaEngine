@@ -40,7 +40,7 @@ fn quit(commands: &mut EditorCommands, _: Quit) -> Result<Json> {
     commands.check_no_work_lost(WorkLostBy::Quitting)?;
     commands.request_quit();
     info!("Received engine_quit request");
-    Ok(json_object! { "Quitting": true })
+    Ok(json_object! { "quitting": true })
 }
 
 #[derive(Clone, Debug, Reflect)]
@@ -65,5 +65,5 @@ fn rebuild_restart(commands: &mut EditorCommands, params: Rebuild) -> Result<Jso
     };
     commands.request_rebuild_restart(restart)?;
     info!("Received engine_rebuild_restart request ({restart:?})");
-    Ok(json_object! { "RestartScheduled": true, "Next": next })
+    Ok(json_object! { "restart_scheduled": true, "next": next })
 }

@@ -1,73 +1,73 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "screen",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "screen",
+  "entities": [
     {
-      "Name": "Screen",
-      "Components": {
+      "name": "Screen",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [2.0, 1.1, 0.06],
-          "LocalOffsetM": [0.0, 2.1, 0.0],
-          "Surface": "Metal"
+          "half_extents_m": [2.0, 1.1, 0.06],
+          "local_offset_m": [0.0, 2.1, 0.0],
+          "surface": "Metal"
         }
       }
     },
     {
-      "Name": "Bezel",
-      "Components": {
+      "name": "Bezel",
+      "components": {
         "ChildOf": {
-          "Parent": "Screen"
+          "parent": "Screen"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
-          "UvScale": [4.0, 2.16]
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "uv_scale": [4.0, 2.16]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 2.1, 0.0],
-          "Scale": [4.0, 2.16, 0.1]
+          "position": [0.0, 2.1, 0.0],
+          "scale": [4.0, 2.16, 0.1]
         }
       }
     },
     {
-      "Name": "Picture",
-      "Components": {
+      "name": "Picture",
+      "components": {
         "ChildOf": {
-          "Parent": "Screen"
+          "parent": "Screen"
         },
         "MaterialOverride": {
-          "MaterialAssetPath": "game://materials/play/screen.material.json",
-          "UvScale": [1.0, -1.0]
+          "material_asset_path": "game://materials/play/screen.material.json",
+          "uv_scale": [1.0, -1.0]
         },
         "Mesh": {
-          "MeshAssetPath": "engine://primitives/box"
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
-          "Position": [0.0, 2.1, 0.053],
-          "Scale": [3.84, 1.96, 0.004]
+          "position": [0.0, 2.1, 0.053],
+          "scale": [3.84, 1.96, 0.004]
         }
       }
     },
     {
-      "Name": "Projector",
-      "Components": {
+      "name": "Projector",
+      "components": {
         "ChildOf": {
-          "Parent": "Screen"
+          "parent": "Screen"
         },
         "SpotLight": {
-          "CastShadows": false,
-          "Color": [0.8, 0.9, 1],
-          "InnerConeDeg": 17,
-          "IntensityLm": 9000,
-          "OuterConeDeg": 21,
-          "RangeM": 9
+          "cast_shadows": false,
+          "color": [0.8, 0.9, 1],
+          "inner_cone_deg": 17,
+          "intensity_lm": 9000,
+          "outer_cone_deg": 21,
+          "range_m": 9
         },
         "Transform": {
-          "Position": [0.0, 2.1, 5.5]
+          "position": [0.0, 2.1, 5.5]
         }
       }
     }

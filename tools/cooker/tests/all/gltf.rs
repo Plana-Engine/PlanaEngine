@@ -160,8 +160,8 @@ fn textures_with_the_same_texels_are_one_cooked_file_and_the_same_in_every_cook(
         assert_eq!(summary.textures, 2);
         let manifest = folder.manifest();
         let file_of = |texture: &str| {
-            let asset = &manifest["Assets"][texture];
-            asset.str_or("CookedPath", "").to_owned()
+            let asset = &manifest["assets"][texture];
+            asset.str_or("cooked_path", "").to_owned()
         };
         let first = file_of("game://twins.gltf/tex_0_albedo");
         assert_eq!(file_of("game://twins.gltf/tex_1_albedo"), first);
@@ -248,7 +248,7 @@ fn the_cook_measures_where_each_vertex_lies_on_its_iris() {
     let folder = ContentFolder::new();
     folder.write(
         "eyes.glb.cook.json",
-        r#"{"Materials": [{"Match": "Iris", "ShadingModel": "Toon", "Role": "Eye", "EyeParallax": true}]}"#,
+        r#"{"materials": [{"match": "Iris", "shading_model": "Toon", "role": "Eye", "eye_parallax": true}]}"#,
     );
     folder.cook_model(&folder.write("eyes.glb", glb.finish()), KEY);
     let mesh = folder.load::<Mesh>(&format!("{KEY}/mesh_0"));

@@ -16,7 +16,7 @@ use crate::game_state::GameState;
 pub(super) fn drop_unknown(root: &mut Json, world: &World) -> Vec<String> {
     let mut dropper = Dropper::default();
     dropper.drop_game_state(root, world);
-    if let Some(resources) = root.get_mut("GameResources")
+    if let Some(resources) = root.get_mut("game_resources")
         && resources.is_object()
     {
         dropper.drop_from_members(
@@ -29,10 +29,10 @@ pub(super) fn drop_unknown(root: &mut Json, world: &World) -> Vec<String> {
             },
         );
     }
-    if let Some(Json::Array(entities)) = root.get_mut("Entities") {
+    if let Some(Json::Array(entities)) = root.get_mut("entities") {
         for components in entities
             .iter_mut()
-            .filter_map(|entity| entity.get_mut("Components"))
+            .filter_map(|entity| entity.get_mut("components"))
             .filter(|components| components.is_object())
         {
             dropper.drop_from_members(
@@ -59,16 +59,16 @@ struct Dropper {
 impl Dropper {
     fn drop_game_state(&mut self, root: &mut Json, world: &World) {
         let named = |root: &Json, key: &str| root[key].as_str().map(StringId::new);
-        if let Some(state) = named(root, "GameState")
+        if let Some(state) = named(root, "game_state")
             && !has_state(world, state)
         {
             self.dropped.insert(format!(
                 "game state '{state}': not a state of this game; the game starts in the state its scene begins in"
             ));
-            root.remove("GameState");
-            root.remove("GamePause");
+            root.remove("game_state");
+            root.remove("game_pause");
         }
-        if let Some(pause) = named(root, "GamePause")
+        if let Some(pause) = named(root, "game_pause")
             && !world
                 .resource::<GameState>()
                 .is_some_and(|states| states.has_pause(pause))
@@ -76,7 +76,7 @@ impl Dropper {
             self.dropped.insert(format!(
                 "game pause '{pause}': not a pause of this game; the game starts unpaused"
             ));
-            root.remove("GamePause");
+            root.remove("game_pause");
         }
     }
 

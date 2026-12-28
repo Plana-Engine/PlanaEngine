@@ -1,273 +1,273 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "third_person_sample",
-  "SceneName": "third_person_sample",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "third_person_sample",
+  "scene_name": "third_person_sample",
+  "entities": [
     {
-      "Name": "PlayerCamera",
-      "Components": {
+      "name": "PlayerCamera",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/player_camera.prefab.json"
+          "path": "game://prefabs/third_person_sample/player_camera.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 2.6, 3.6]
+          "position": [0.0, 2.6, 3.6]
         }
       }
     },
     {
-      "Name": "SunAndSky",
-      "Components": {
+      "name": "SunAndSky",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/sun_and_sky.prefab.json"
+          "path": "game://prefabs/third_person_sample/sun_and_sky.prefab.json"
         },
         "Transform": {
-          "Rotation": [-51.4113, -46.302, 0.0]
+          "rotation": [-51.4113, -46.302, 0.0]
         }
       }
     },
     {
-      "Name": "Ground",
-      "Components": {
+      "name": "Ground",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/ground.prefab.json"
+          "path": "game://prefabs/third_person_sample/ground.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 0.0, -10.0],
-          "Scale": [80.0, 1.0, 80.0]
+          "position": [0.0, 0.0, -10.0],
+          "scale": [80.0, 1.0, 80.0]
         }
       }
     },
     {
-      "Name": "Riser1",
-      "Components": {
+      "name": "Riser1",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/riser.prefab.json"
+          "path": "game://prefabs/third_person_sample/riser.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 0.3, -5.0],
-          "Scale": [3.0, 0.6, 2.0]
+          "position": [0.0, 0.3, -5.0],
+          "scale": [3.0, 0.6, 2.0]
         }
       }
     },
     {
-      "Name": "Riser2",
-      "Components": {
+      "name": "Riser2",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/riser_2.prefab.json"
+          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 0.6, -7.0],
-          "Scale": [3.0, 1.2, 2.0]
+          "position": [0.0, 0.6, -7.0],
+          "scale": [3.0, 1.2, 2.0]
         }
       }
     },
     {
-      "Name": "Stair1",
-      "Components": {
+      "name": "Stair1",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/riser_2.prefab.json"
+          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
         },
         "Transform": {
-          "Position": [-7.0, 0.1, -3.225],
-          "Scale": [3.0, 0.2, 0.45]
+          "position": [-7.0, 0.1, -3.225],
+          "scale": [3.0, 0.2, 0.45]
         }
       }
     },
     {
-      "Name": "Stair2",
-      "Components": {
+      "name": "Stair2",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/riser_2.prefab.json"
+          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
         },
         "Transform": {
-          "Position": [-7.0, 0.2, -3.675],
-          "Scale": [3.0, 0.4, 0.45]
+          "position": [-7.0, 0.2, -3.675],
+          "scale": [3.0, 0.4, 0.45]
         }
       }
     },
     {
-      "Name": "Stair3",
-      "Components": {
+      "name": "Stair3",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/riser_2.prefab.json"
+          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
         },
         "Transform": {
-          "Position": [-7.0, 0.3, -4.125],
-          "Scale": [3.0, 0.6, 0.45]
+          "position": [-7.0, 0.3, -4.125],
+          "scale": [3.0, 0.6, 0.45]
         }
       }
     },
     {
-      "Name": "Stair4",
-      "Components": {
+      "name": "Stair4",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/riser_2.prefab.json"
+          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
         },
         "Transform": {
-          "Position": [-7.0, 0.4, -4.575],
-          "Scale": [3.0, 0.8, 0.45]
+          "position": [-7.0, 0.4, -4.575],
+          "scale": [3.0, 0.8, 0.45]
         }
       }
     },
     {
-      "Name": "Stair5",
-      "Components": {
+      "name": "Stair5",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/riser_2.prefab.json"
+          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
         },
         "Transform": {
-          "Position": [-7.0, 0.5, -5.025],
-          "Scale": [3.0, 1.0, 0.45]
+          "position": [-7.0, 0.5, -5.025],
+          "scale": [3.0, 1.0, 0.45]
         }
       }
     },
     {
-      "Name": "Stair6",
-      "Components": {
+      "name": "Stair6",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/riser_2.prefab.json"
+          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
         },
         "Transform": {
-          "Position": [-7.0, 0.6, -5.475],
-          "Scale": [3.0, 1.2, 0.45]
+          "position": [-7.0, 0.6, -5.475],
+          "scale": [3.0, 1.2, 0.45]
         }
       }
     },
     {
-      "Name": "StairLanding",
-      "Components": {
+      "name": "StairLanding",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/riser.prefab.json"
+          "path": "game://prefabs/third_person_sample/riser.prefab.json"
         },
         "Transform": {
-          "Position": [-7.0, 0.6, -7.2],
-          "Scale": [3.0, 1.2, 3.0]
+          "position": [-7.0, 0.6, -7.2],
+          "scale": [3.0, 1.2, 3.0]
         }
       }
     },
     {
-      "Name": "Slope10Deg",
-      "Components": {
+      "name": "Slope10Deg",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/slope_10_deg.prefab.json"
+          "path": "game://prefabs/third_person_sample/slope_10_deg.prefab.json"
         },
         "Transform": {
-          "Position": [-12.0, 0.75, -7.7465],
-          "Scale": [3.0, 1.5, 8.5069]
+          "position": [-12.0, 0.75, -7.7465],
+          "scale": [3.0, 1.5, 8.5069]
         }
       }
     },
     {
-      "Name": "Slope20Deg",
-      "Components": {
+      "name": "Slope20Deg",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/slope_20_deg.prefab.json"
+          "path": "game://prefabs/third_person_sample/slope_20_deg.prefab.json"
         },
         "Transform": {
-          "Position": [-15.0, 0.75, -9.9394],
-          "Scale": [3.0, 1.5, 4.1212]
+          "position": [-15.0, 0.75, -9.9394],
+          "scale": [3.0, 1.5, 4.1212]
         }
       }
     },
     {
-      "Name": "Slope30Deg",
-      "Components": {
+      "name": "Slope30Deg",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/slope_30_deg.prefab.json"
+          "path": "game://prefabs/third_person_sample/slope_30_deg.prefab.json"
         },
         "Transform": {
-          "Position": [-18.0, 0.75, -10.701],
-          "Scale": [3.0, 1.5, 2.5981]
+          "position": [-18.0, 0.75, -10.701],
+          "scale": [3.0, 1.5, 2.5981]
         }
       }
     },
     {
-      "Name": "SlopePlatform",
-      "Components": {
+      "name": "SlopePlatform",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/riser.prefab.json"
+          "path": "game://prefabs/third_person_sample/riser.prefab.json"
         },
         "Transform": {
-          "Position": [-15.0, 0.75, -13.5],
-          "Scale": [9.0, 1.5, 3.0]
+          "position": [-15.0, 0.75, -13.5],
+          "scale": [9.0, 1.5, 3.0]
         }
       }
     },
     {
-      "Name": "Crate1",
-      "Components": {
+      "name": "Crate1",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/crate.prefab.json"
+          "path": "game://prefabs/third_person_sample/crate.prefab.json"
         },
         "Transform": {
-          "Position": [6.0, 0.4, -3.0],
-          "Scale": [0.8, 0.8, 0.8]
+          "position": [6.0, 0.4, -3.0],
+          "scale": [0.8, 0.8, 0.8]
         }
       }
     },
     {
-      "Name": "Crate2",
-      "Components": {
+      "name": "Crate2",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/crate.prefab.json"
+          "path": "game://prefabs/third_person_sample/crate.prefab.json"
         },
         "Transform": {
-          "Position": [4.9, 0.4, -3.0],
-          "Scale": [0.8, 0.8, 0.8]
+          "position": [4.9, 0.4, -3.0],
+          "scale": [0.8, 0.8, 0.8]
         }
       }
     },
     {
-      "Name": "Crate3",
-      "Components": {
+      "name": "Crate3",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/crate.prefab.json"
+          "path": "game://prefabs/third_person_sample/crate.prefab.json"
         },
         "Transform": {
-          "Position": [5.45, 1.2, -3.0],
-          "Scale": [0.8, 0.8, 0.8]
+          "position": [5.45, 1.2, -3.0],
+          "scale": [0.8, 0.8, 0.8]
         }
       }
     },
     {
-      "Name": "PlayerStart",
-      "Components": {
+      "name": "PlayerStart",
+      "components": {
         "Transform": {},
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/player_start.prefab.json"
+          "path": "game://prefabs/third_person_sample/player_start.prefab.json"
         }
       }
     },
     {
-      "Name": "PlayerStart2",
-      "Components": {
+      "name": "PlayerStart2",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/player_start.prefab.json"
+          "path": "game://prefabs/third_person_sample/player_start.prefab.json"
         },
         "Transform": {
-          "Position": [1.5, 0.0, 0.0]
+          "position": [1.5, 0.0, 0.0]
         }
       }
     },
     {
-      "Name": "PlayerStart3",
-      "Components": {
+      "name": "PlayerStart3",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/player_start.prefab.json"
+          "path": "game://prefabs/third_person_sample/player_start.prefab.json"
         },
         "Transform": {
-          "Position": [-1.5, 0.0, 0.0]
+          "position": [-1.5, 0.0, 0.0]
         }
       }
     },
     {
-      "Name": "PlayerStart4",
-      "Components": {
+      "name": "PlayerStart4",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/third_person_sample/player_start.prefab.json"
+          "path": "game://prefabs/third_person_sample/player_start.prefab.json"
         },
         "Transform": {
-          "Position": [3.0, 0.0, 0.0]
+          "position": [3.0, 0.0, 0.0]
         }
       }
     }

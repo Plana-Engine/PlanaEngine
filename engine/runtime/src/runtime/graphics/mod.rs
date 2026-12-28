@@ -185,9 +185,9 @@ impl Runtime {
         };
         let mut state = graphics.renderer.inspect();
         let (width, height) = self.picture_size();
-        state.set("Width", width);
-        state.set("Height", height);
-        state.set("Pictures", graphics.pictures);
+        state.set("width", width);
+        state.set("height", height);
+        state.set("pictures", graphics.pictures);
         state
     }
 

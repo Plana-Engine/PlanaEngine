@@ -58,10 +58,10 @@ impl ContentFolder {
         })
     }
     pub fn assets(&self) -> &Json {
-        &self.manifest["Assets"]
+        &self.manifest["assets"]
     }
     pub fn models(&self) -> &Json {
-        &self.manifest["Models"]
+        &self.manifest["models"]
     }
     pub fn file_of(&self, name: &str) -> PathBuf {
         self.folder

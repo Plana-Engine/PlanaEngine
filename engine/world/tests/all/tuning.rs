@@ -49,7 +49,7 @@ fn rate(world: &World) -> f32 {
     world.resource::<SpringParams>().unwrap().reference_rate_hz
 }
 fn file(rate_hz: f64) -> Json {
-    json_object! { "SchemaVersion": 1, "Values": json_object! { "ReferenceRateHz": rate_hz } }
+    json_object! { "schema_version": 1, "values": json_object! { "reference_rate_hz": rate_hz } }
 }
 
 #[test]
@@ -58,17 +58,17 @@ fn a_tuning_loads_only_its_file_format_and_patches_only_fields() {
     replace_tuning_from_file(&mut world, NAME, file(10.0)).unwrap();
     for text in [
         "[]",
-        r#"{"SchemaVersion": 2}"#,
-        r#"{"Values": {"ReferenceRateHz": 12.0}}"#,
-        r#"{"SchemaVersion": 1, "Values": {"ReferenceRateHz": 0.5}}"#,
+        r#"{"schema_version": 2}"#,
+        r#"{"values": {"reference_rate_hz": 12.0}}"#,
+        r#"{"schema_version": 1, "values": {"reference_rate_hz": 0.5}}"#,
     ] {
         assert!(
             replace_tuning_from_file(&mut world, NAME, parse(text)).is_err(),
             "{text}"
         );
     }
-    let custom = parse(r#"{"SchemaVersion": 1, "Custom": {}}"#);
-    assert!(message(replace_tuning_from_file(&mut world, NAME, custom)).contains("Custom"));
+    let custom = parse(r#"{"schema_version": 1, "custom": {}}"#);
+    assert!(message(replace_tuning_from_file(&mut world, NAME, custom)).contains("custom"));
     assert!(world.patch_tuning(NAME, &Json::array()).is_err());
     assert!(world.patch_tuning(NAME, &file(12.0)).is_err());
     assert_eq!(rate(&world), 10.0);
@@ -89,21 +89,21 @@ fn the_revision_goes_on_with_every_write() {
         last = now;
     };
     world
-        .patch_tuning(NAME, &json_object! { "ReferenceRateHz": 30.0 })
+        .patch_tuning(NAME, &json_object! { "reference_rate_hz": 30.0 })
         .unwrap();
     check(&world, true, 30.0);
     assert!(
         world
-            .patch_tuning(NAME, &json_object! { "ReferenceRateHz": 0.5 })
+            .patch_tuning(NAME, &json_object! { "reference_rate_hz": 0.5 })
             .is_err()
     );
     check(&world, false, 30.0);
-    replace_tuning_from_file(&mut world, NAME, json_object! { "SchemaVersion": 1 }).unwrap();
+    replace_tuning_from_file(&mut world, NAME, json_object! { "schema_version": 1 }).unwrap();
     check(&world, true, 60.0);
     world
         .patch_tuning(
             NAME,
-            &json_object! { "ReferenceRateHz": 50.0, "ShowsBones": true },
+            &json_object! { "reference_rate_hz": 50.0, "shows_bones": true },
         )
         .unwrap();
     check(&world, true, 50.0);
@@ -119,26 +119,26 @@ fn a_file_holds_only_changed_values() {
     check_tuning_file(slot, file(10.0)).unwrap();
     assert_eq!(
         message(check_tuning_file(slot, file(60.0))),
-        "'ReferenceRateHz' repeats its default; a tuning file holds only changed values"
+        "'reference_rate_hz' repeats its default; a tuning file holds only changed values"
     );
 
     let files = MemoryFiles::default();
     world
         .patch_tuning(
             NAME,
-            &json_object! { "ReferenceRateHz": 55.0, "ShowsBones": true },
+            &json_object! { "reference_rate_hz": 55.0, "shows_bones": true },
         )
         .unwrap();
     let unsaved =
         |world: &World| find_unsaved_tuning_fields(world, world.find_tuning(NAME).unwrap());
     assert_eq!(
         unsaved(&world).to_compact_text(),
-        r#"{"ReferenceRateHz":55.0}"#
+        r#"{"reference_rate_hz":55.0}"#
     );
     save_tuning_file(&mut world, NAME, &files, PATH).unwrap();
     assert!(unsaved(&world).is_empty());
-    let values = files.read_json(PATH).unwrap()["Values"].to_compact_text();
-    assert_eq!(values, r#"{"ReferenceRateHz":55.0}"#);
+    let values = files.read_json(PATH).unwrap()["values"].to_compact_text();
+    assert_eq!(values, r#"{"reference_rate_hz":55.0}"#);
     world.replace_tuning(NAME, &Json::object()).unwrap();
     load_tuning_file(&mut world, NAME, &files, PATH).unwrap();
     assert_eq!(rate(&world), 55.0);
@@ -163,27 +163,27 @@ fn a_file_that_could_not_be_read_is_not_overwritten() {
 #[test]
 fn an_old_file_is_upgraded_before_it_applies() {
     fn wrap_actions(root: &mut Json) -> Result<()> {
-        let actions = root["Actions"].clone();
+        let actions = root["actions"].clone();
         if !actions.is_object() {
             bail!("actions: missing");
         }
         root.set(
-            "Values",
-            json_object! { "Contexts": json_object! { "Default": actions } },
+            "values",
+            json_object! { "contexts": json_object! { "Default": actions } },
         );
-        root.remove("Actions");
+        root.remove("actions");
         Ok(())
     }
     let mut world = World::new(1);
     world.register_tuning::<BindingParams>(TuningOwner::Game);
-    let old = parse(r#"{"SchemaVersion": 1, "Actions": {"Flashlight": ["KeyF"]}}"#);
+    let old = parse(r#"{"schema_version": 1, "actions": {"flashlight": ["KeyF"]}}"#);
     replace_tuning_from_file_upgrading(&mut world, "input_bindings", old, &[wrap_actions]).unwrap();
     let values = world
         .tuning_to_json("input_bindings", FieldFilter::Saved)
         .to_compact_text();
     assert_eq!(
         values,
-        r#"{"Contexts":{"Default":{"Flashlight":["KeyF"]}}}"#
+        r#"{"contexts":{"Default":{"flashlight":["KeyF"]}}}"#
     );
 }
 
@@ -192,10 +192,10 @@ fn a_file_of_named_entries_holds_only_those_that_differ() {
     const BINDINGS: &str = "input_bindings";
     let mut world = World::new(1);
     world.register_tuning::<BindingParams>(TuningOwner::Engine);
-    let contexts = parse(r#"{"Contexts": {"Driving": {"brake": ["Space"]}}}"#);
+    let contexts = parse(r#"{"contexts": {"Driving": {"brake": ["Space"]}}}"#);
     world.patch_tuning(BINDINGS, &contexts).unwrap();
     let written = tuning_file_json(&world, BINDINGS);
-    let names = written["Values"]["Contexts"].members();
+    let names = written["values"]["contexts"].members();
     assert_eq!(names.keys().collect::<Vec<_>>(), ["Driving"]);
 
     let before = world.tuning_to_json(BINDINGS, FieldFilter::InFile);

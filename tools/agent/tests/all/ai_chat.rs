@@ -128,9 +128,9 @@ fn a_file_adds_agents_to_the_built_in_ones() {
     assert_eq!(ids(&builtin), ["claude", "codex", "antigravity"]);
     assert!(builtin.iter().all(|agent| agent.registry_id.is_some()));
 
-    let text = r#"{"Agents": [
-        {"Id": "codex", "DisplayName": "Codex (local build)", "Commands": [["node", "codex.js", "--acp"]]},
-        {"Id": "my_agent", "Commands": [["my-agent"]], "RegistryId": "my-acp", "PreferredModeIds": ["auto"]}
+    let text = r#"{"agents": [
+        {"id": "codex", "display_name": "Codex (local build)", "commands": [["node", "codex.js", "--acp"]]},
+        {"id": "my_agent", "commands": [["my-agent"]], "registry_id": "my-acp", "preferred_mode_ids": ["auto"]}
     ]}"#;
     std::fs::write(&file, text).unwrap();
     let agents = load_agents(&file).unwrap();
@@ -142,8 +142,8 @@ fn a_file_adds_agents_to_the_built_in_ones() {
     assert_eq!(agents[3].preferred_mode_ids, ["auto"]);
 
     for (text, reason) in [
-        (r#"{"Agents": [{"Id": "no_command"}]}"#, "Commands"),
-        (r#"{"Agents": 5}"#, r#"needs an "Agents" array"#),
+        (r#"{"agents": [{"id": "no_command"}]}"#, "commands"),
+        (r#"{"agents": 5}"#, r#"needs an "agents" array"#),
     ] {
         std::fs::write(&file, text).unwrap();
         let error = load_agents(&file).unwrap_err();
@@ -240,9 +240,9 @@ fn the_revision_changes_only_with_the_entries() {
     chat.clear();
     chat.apply_line("not json");
     assert!(!changed(&chat));
-    let note = chat.add_note(EntryKind::Status, "Connected");
+    let note = chat.add_note(EntryKind::Status, "connected");
     assert!(changed(&chat));
-    chat.change_note(note, "Connected");
+    chat.change_note(note, "connected");
     assert!(!changed(&chat));
     chat.change_note(note, "Connected again");
     assert!(changed(&chat));
@@ -329,7 +329,7 @@ fn a_person_talks_to_the_agent() {
     );
     let results = of_kind(&chat, EntryKind::ToolResult { failed: false });
     assert_eq!(results[0].text, "engine: world_query");
-    assert_eq!(results[0].detail, r#"{"EntityCount": 3}"#);
+    assert_eq!(results[0].detail, r#"{"entity_count": 3}"#);
 
     chat.send("show setup", "");
     wait_until_idle(&mut chat);
@@ -663,12 +663,12 @@ fn a_permission_question_shows_all_that_the_tool_would_do() {
         json_object! {"toolCallId": "d", "rawInput": input},
     );
     assert_eq!(asked.detail, "{ make; }\ncwd: /srv");
-    let input = json_object! {"Uuid": "u", "Depth": 2};
+    let input = json_object! {"uuid": "u", "depth": 2};
     let asked = ask(
         &mut chat,
         json_object! {"toolCallId": "c", "rawInput": input},
     );
-    assert_eq!(asked.detail, r#"{"Depth":2,"Uuid":"u"}"#);
+    assert_eq!(asked.detail, r#"{"depth":2,"uuid":"u"}"#);
 
     // The question names only the call; what it changes was told before.
     let change = json_object! {

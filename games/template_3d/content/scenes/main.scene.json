@@ -1,91 +1,91 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "template_3d",
-  "SceneName": "main",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "template_3d",
+  "scene_name": "main",
+  "entities": [
     {
-      "Name": "SunAndSky",
-      "Components": {
+      "name": "SunAndSky",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/sun_and_sky.prefab.json"
+          "path": "game://prefabs/sun_and_sky.prefab.json"
         },
         "Transform": {
-          "Rotation": [-51.4113, -46.302, 0.0]
+          "rotation": [-51.4113, -46.302, 0.0]
         }
       }
     },
     {
-      "Name": "Ground",
-      "Components": {
+      "name": "Ground",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/ground.prefab.json"
+          "path": "game://prefabs/ground.prefab.json"
         },
         "Transform": {
-          "Scale": [80.0, 1.0, 80.0]
+          "scale": [80.0, 1.0, 80.0]
         }
       }
     },
     {
-      "Name": "Crate",
-      "Components": {
+      "name": "Crate",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/crate.prefab.json"
+          "path": "game://prefabs/crate.prefab.json"
         },
         "Transform": {
-          "Position": [2.0, 0.5, -5.0]
+          "position": [2.0, 0.5, -5.0]
         }
       }
     },
     {
-      "Name": "PlayerCamera",
-      "Components": {
+      "name": "PlayerCamera",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/player_camera.prefab.json"
+          "path": "game://prefabs/player_camera.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 1.6, 0.0]
+          "position": [0.0, 1.6, 0.0]
         }
       }
     },
     {
-      "Name": "PlayerStart",
-      "Components": {
+      "name": "PlayerStart",
+      "components": {
         "Transform": {},
         "Prefab": {
-          "Path": "game://prefabs/player_start.prefab.json"
+          "path": "game://prefabs/player_start.prefab.json"
         }
       }
     },
     {
-      "Name": "PlayerStart2",
-      "Components": {
+      "name": "PlayerStart2",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/player_start.prefab.json"
+          "path": "game://prefabs/player_start.prefab.json"
         },
         "Transform": {
-          "Position": [2.0, 0.0, 0.0]
+          "position": [2.0, 0.0, 0.0]
         }
       }
     },
     {
-      "Name": "PlayerStart3",
-      "Components": {
+      "name": "PlayerStart3",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/player_start.prefab.json"
+          "path": "game://prefabs/player_start.prefab.json"
         },
         "Transform": {
-          "Position": [-2.0, 0.0, 0.0]
+          "position": [-2.0, 0.0, 0.0]
         }
       }
     },
     {
-      "Name": "PlayerStart4",
-      "Components": {
+      "name": "PlayerStart4",
+      "components": {
         "Prefab": {
-          "Path": "game://prefabs/player_start.prefab.json"
+          "path": "game://prefabs/player_start.prefab.json"
         },
         "Transform": {
-          "Position": [4.0, 0.0, 0.0]
+          "position": [4.0, 0.0, 0.0]
         }
       }
     }

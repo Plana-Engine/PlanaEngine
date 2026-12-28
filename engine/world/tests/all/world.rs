@@ -242,12 +242,12 @@ fn a_link_to_nothing_is_the_nil_uuid_in_files() {
                 ..DepthOfField::default()
             },
         );
-        let fields = format!(r#"{{"DepthOfField": {{"FocusTarget": {none}}}}}"#);
+        let fields = format!(r#"{{"DepthOfField": {{"focus_target": {none}}}}}"#);
         patch(&mut world, camera, &fields).unwrap();
         assert!(world.expect::<DepthOfField>(camera).focus_target.is_none());
         let saved = world.entity_to_json(camera, FieldFilter::Saved);
-        let depth_of_field = &saved["Components"]["DepthOfField"];
-        assert_eq!(depth_of_field.str_or("FocusTarget", ""), NIL_TEXT);
+        let depth_of_field = &saved["components"]["DepthOfField"];
+        assert_eq!(depth_of_field.str_or("focus_target", ""), NIL_TEXT);
     }
 }
 
@@ -274,7 +274,7 @@ fn a_patch_with_an_unknown_component_changes_nothing() {
             trigger_radius: 12.5,
         },
     );
-    let edit = r#"{"QuestMarker": {"QuestStage": 99}, "NonExistentComponent": {"Foo": 1}}"#;
+    let edit = r#"{"QuestMarker": {"quest_stage": 99}, "NonExistentComponent": {"foo": 1}}"#;
     fails(
         patch(&mut world, hero, edit),
         ErrorCode::NotFound,
@@ -353,7 +353,7 @@ fn a_link_saves_the_uuid_and_finds_the_entity_again() {
     );
     let saved = world.entity_to_json(camera, FieldFilter::Saved);
     assert_eq!(
-        saved["Components"]["DepthOfField"].str_or("FocusTarget", ""),
+        saved["components"]["DepthOfField"].str_or("focus_target", ""),
         id.to_string()
     );
     let other = Uuid::from_seed(77, 2);
@@ -362,7 +362,7 @@ fn a_link_saves_the_uuid_and_finds_the_entity_again() {
     patch(
         &mut world,
         camera,
-        &format!(r#"{{"DepthOfField": {{"FocusTarget": "{other}"}}}}"#),
+        &format!(r#"{{"DepthOfField": {{"focus_target": "{other}"}}}}"#),
     )
     .unwrap();
     let patched = world.expect::<DepthOfField>(camera).focus_target.unwrap();

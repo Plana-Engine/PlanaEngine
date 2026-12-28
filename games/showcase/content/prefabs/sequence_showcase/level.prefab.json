@@ -1,19 +1,19 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "level",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "level",
+  "entities": [
     {
-      "Name": "Level",
-      "Components": {
+      "name": "Level",
+      "components": {
         "Transform": {},
         "GiVolume": {
-          "HalfExtentsM": [6.2, 2.6, 5.7],
-          "ProbeSpacingM": 1.0
+          "half_extents_m": [6.2, 2.6, 5.7],
+          "probe_spacing_m": 1.0
         },
         "PlayLevel": {
-          "Name": "sequence",
-          "Goals": ["watch_cutscene", "watch_video"]
+          "name": "sequence",
+          "goals": ["watch_cutscene", "watch_video"]
         }
       }
     }

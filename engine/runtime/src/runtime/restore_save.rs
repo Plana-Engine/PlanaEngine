@@ -31,7 +31,7 @@ fn restore_entity(world: &mut World, saved: &SavedEntity, scope: SaveScope) -> R
             let name = std::slice::from_ref(*name);
             world.check_components_removable(name).is_ok()
         };
-        let not_saved: Vec<String> = current["Components"]
+        let not_saved: Vec<String> = current["components"]
             .members()
             .keys()
             .filter(|name| !saved.components.contains(name))

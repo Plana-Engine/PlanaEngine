@@ -88,10 +88,10 @@ pub struct CookSidecar {
 }
 
 fn read_rule(rule: &JsonObjectReader) -> Result<MaterialRule> {
-    let name = rule.get_nullable("Name")?;
-    let pattern = rule.get_or("Match", "*".to_owned())?;
-    if name.is_some() && rule.has("Match") {
-        return Err(rule.error("Match", "cannot be used together with name"));
+    let name = rule.get_nullable("name")?;
+    let pattern = rule.get_or("match", "*".to_owned())?;
+    if name.is_some() && rule.has("match") {
+        return Err(rule.error("match", "cannot be used together with name"));
     }
     let mut texture_files = BTreeMap::new();
     for texture in &SIDECAR_TEXTURES {
@@ -111,7 +111,7 @@ fn read_rule(rule: &JsonObjectReader) -> Result<MaterialRule> {
         pattern,
         texture_files,
         look_fields,
-        fabric: rule.get("Fabric")?,
+        fabric: rule.get("fabric")?,
     })
 }
 
@@ -140,19 +140,19 @@ pub fn parse_cook_sidecar(text: &[u8]) -> Result<CookSidecar> {
     const NAME: &str = "cook sidecar";
     let root = Json::parse(text).context("not valid JSON")?;
     let parsed = read_object(&root, NAME, |sidecar| {
-        let outline_normals = sidecar.get_or_default("OutlineNormals")?;
+        let outline_normals = sidecar.get_or_default("outline_normals")?;
         // Table sizes convert_pmx_to_gltf.py writes for people; the cooker reads the rig from the glTF itself.
-        sidecar.skip("Mmd");
+        sidecar.skip("mmd");
         Ok(CookSidecar {
             outline_normals,
-            materials: sidecar.array("Materials", read_rule)?,
+            materials: sidecar.array("materials", read_rule)?,
             humanoid_bones: sidecar
-                .object("HumanoidBones", read_humanoid_bones)?
+                .object("humanoid_bones", read_humanoid_bones)?
                 .unwrap_or_default(),
         })
     })?;
     for (index, rule) in parsed.materials.iter().enumerate() {
-        let path = format!("{NAME}.Materials[{index}]");
+        let path = format!("{NAME}.materials[{index}]");
         apply_material_rule(&rule.look_fields, &MaterialRecord::default(), &path)?;
     }
     Ok(parsed)
@@ -168,7 +168,7 @@ pub fn parse_image_cook_sidecar(text: &[u8]) -> Result<ImageCookSidecar> {
     let root = Json::parse(text).context("not valid JSON")?;
     read_object(&root, "image cook sidecar", |sidecar| {
         Ok(ImageCookSidecar {
-            unrelated_channels: sidecar.get_or_default("UnrelatedChannels")?,
+            unrelated_channels: sidecar.get_or_default("unrelated_channels")?,
         })
     })
 }

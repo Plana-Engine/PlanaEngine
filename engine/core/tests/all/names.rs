@@ -25,7 +25,7 @@ fn the_closest_name_is_the_one_that_is_meant() {
     let keys = ["ArrowUp", "KeyA", "KeyE", "KeyW", "LeftShift"];
     let closest = |name| find_closest_name(name, keys);
     assert_eq!(
-        ["W", "E", "Shift", "keya"].map(closest),
+        ["w", "E", "Shift", "keya"].map(closest),
         [Some("KeyW"), Some("KeyE"), Some("LeftShift"), Some("KeyA")]
     );
     assert_eq!(["zzzz", ""].map(closest), [None, None]);

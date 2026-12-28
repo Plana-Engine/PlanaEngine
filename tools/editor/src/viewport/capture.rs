@@ -90,7 +90,7 @@ impl EditorContext<'_> {
     pub(crate) fn report_ended_recording(&mut self) {
         match self.commands.take_ended_recording() {
             Some(Ok(report)) => {
-                let file = report.str_or("VideoPath", report.str_or("SheetPath", ""));
+                let file = report.str_or("video_path", report.str_or("sheet_path", ""));
                 self.say_with("editor.status.recorded", [("file", file.into())]);
             }
             Some(Err(failure)) => {

@@ -1,503 +1,503 @@
 {
-  "ButtonStyles": {
+  "button_styles": {
     "bar": {
-      "Disabled": {
-        "Panel": "bar_clear",
-        "Text": "bar_text"
+      "disabled": {
+        "panel": "bar_clear",
+        "text": "bar_text"
       },
-      "Hovered": {
-        "Panel": "white_panel",
-        "Text": "bar_text_on"
+      "hovered": {
+        "panel": "white_panel",
+        "text": "bar_text_on"
       },
-      "Normal": {
-        "Panel": "bar_clear",
-        "Text": "bar_text"
+      "normal": {
+        "panel": "bar_clear",
+        "text": "bar_text"
       },
-      "Pressed": {
-        "Panel": "white_panel",
-        "Text": "bar_text_on"
+      "pressed": {
+        "panel": "white_panel",
+        "text": "bar_text_on"
       }
     },
     "bench_row": {
-      "Disabled": {
-        "Panel": "bench_clear",
-        "Text": "bench_label"
+      "disabled": {
+        "panel": "bench_clear",
+        "text": "bench_label"
       },
-      "Hovered": {
-        "Panel": "bench_row",
-        "Text": "bench_label_on"
+      "hovered": {
+        "panel": "bench_row",
+        "text": "bench_label_on"
       },
-      "Normal": {
-        "Panel": "bench_clear",
-        "Text": "bench_label"
+      "normal": {
+        "panel": "bench_clear",
+        "text": "bench_label"
       },
-      "Pressed": {
-        "Panel": "bench_row",
-        "Text": "bench_label_on"
+      "pressed": {
+        "panel": "bench_row",
+        "text": "bench_label_on"
       }
     },
     "doc_plain": {
-      "Disabled": {
-        "Panel": "doc_none",
-        "Text": "doc_pen"
+      "disabled": {
+        "panel": "doc_none",
+        "text": "doc_pen"
       },
-      "Hovered": {
-        "Panel": "doc_tint",
-        "Text": "doc_pen"
+      "hovered": {
+        "panel": "doc_tint",
+        "text": "doc_pen"
       },
-      "Normal": {
-        "Panel": "doc_none",
-        "Text": "doc_pen"
+      "normal": {
+        "panel": "doc_none",
+        "text": "doc_pen"
       },
-      "Pressed": {
-        "Panel": "doc_tint",
-        "Text": "doc_pen"
+      "pressed": {
+        "panel": "doc_tint",
+        "text": "doc_pen"
       }
     },
     "doc_row": {
-      "Disabled": {
-        "Panel": "doc_none",
-        "Text": "doc_pen"
+      "disabled": {
+        "panel": "doc_none",
+        "text": "doc_pen"
       },
-      "Hovered": {
-        "Panel": "doc_tint",
-        "Text": "doc_pen"
+      "hovered": {
+        "panel": "doc_tint",
+        "text": "doc_pen"
       },
-      "Normal": {
-        "Panel": "doc_none",
-        "Text": "doc_pen"
+      "normal": {
+        "panel": "doc_none",
+        "text": "doc_pen"
       },
-      "Pressed": {
-        "Panel": "doc_tint",
-        "Text": "doc_pen"
+      "pressed": {
+        "panel": "doc_tint",
+        "text": "doc_pen"
       }
     },
     "doc_submit": {
-      "Disabled": {
-        "Panel": "doc_press",
-        "Text": "doc_stamp"
+      "disabled": {
+        "panel": "doc_press",
+        "text": "doc_stamp"
       },
-      "Hovered": {
-        "Panel": "doc_press_on",
-        "Text": "doc_stamp_on"
+      "hovered": {
+        "panel": "doc_press_on",
+        "text": "doc_stamp_on"
       },
-      "Normal": {
-        "Panel": "doc_press",
-        "Text": "doc_stamp"
+      "normal": {
+        "panel": "doc_press",
+        "text": "doc_stamp"
       },
-      "Pressed": {
-        "Panel": "doc_press_on",
-        "Text": "doc_stamp_on"
+      "pressed": {
+        "panel": "doc_press_on",
+        "text": "doc_stamp_on"
       }
     },
     "doc_words": {
-      "Disabled": {
-        "Panel": "doc_none",
-        "Text": "doc_print"
+      "disabled": {
+        "panel": "doc_none",
+        "text": "doc_print"
       },
-      "Hovered": {
-        "Panel": "doc_tint",
-        "Text": "doc_print"
+      "hovered": {
+        "panel": "doc_tint",
+        "text": "doc_print"
       },
-      "Normal": {
-        "Panel": "doc_none",
-        "Text": "doc_print"
+      "normal": {
+        "panel": "doc_none",
+        "text": "doc_print"
       },
-      "Pressed": {
-        "Panel": "doc_tint",
-        "Text": "doc_print"
+      "pressed": {
+        "panel": "doc_tint",
+        "text": "doc_print"
       }
     },
     "hero_node": {
-      "Disabled": {
-        "Panel": "hero_node",
-        "Text": "hero_tab"
+      "disabled": {
+        "panel": "hero_node",
+        "text": "hero_tab"
       },
-      "Hovered": {
-        "Panel": "hero_node_known",
-        "Text": "hero_tab"
+      "hovered": {
+        "panel": "hero_node_known",
+        "text": "hero_tab"
       },
-      "Normal": {
-        "Panel": "hero_node",
-        "Text": "hero_tab"
+      "normal": {
+        "panel": "hero_node",
+        "text": "hero_tab"
       },
-      "Pressed": {
-        "Panel": "hero_node_known",
-        "Text": "hero_tab"
+      "pressed": {
+        "panel": "hero_node_known",
+        "text": "hero_tab"
       }
     },
     "hero_plain": {
-      "Disabled": {
-        "Panel": "hero_clear",
-        "Text": "hero_tab"
+      "disabled": {
+        "panel": "hero_clear",
+        "text": "hero_tab"
       },
-      "Hovered": {
-        "Panel": "hero_glow",
-        "Text": "hero_tab"
+      "hovered": {
+        "panel": "hero_glow",
+        "text": "hero_tab"
       },
-      "Normal": {
-        "Panel": "hero_clear",
-        "Text": "hero_tab"
+      "normal": {
+        "panel": "hero_clear",
+        "text": "hero_tab"
       },
-      "Pressed": {
-        "Panel": "hero_glow",
-        "Text": "hero_tab"
+      "pressed": {
+        "panel": "hero_glow",
+        "text": "hero_tab"
       }
     },
     "hero_plate": {
-      "Disabled": {
-        "Panel": "hero_plate_off",
-        "Text": "hero_button_off"
+      "disabled": {
+        "panel": "hero_plate_off",
+        "text": "hero_button_off"
       },
-      "Hovered": {
-        "Panel": "hero_plate_lit",
-        "Text": "hero_button_on"
+      "hovered": {
+        "panel": "hero_plate_lit",
+        "text": "hero_button_on"
       },
-      "Normal": {
-        "Panel": "hero_plate",
-        "Text": "hero_button"
+      "normal": {
+        "panel": "hero_plate",
+        "text": "hero_button"
       },
-      "Pressed": {
-        "Panel": "hero_plate_lit",
-        "Text": "hero_button_on"
+      "pressed": {
+        "panel": "hero_plate_lit",
+        "text": "hero_button_on"
       }
     },
     "hero_round": {
-      "Disabled": {
-        "Panel": "hero_clear",
-        "Text": "hero_tab"
+      "disabled": {
+        "panel": "hero_clear",
+        "text": "hero_tab"
       },
-      "Hovered": {
-        "Panel": "hero_strip",
-        "Text": "hero_tab"
+      "hovered": {
+        "panel": "hero_strip",
+        "text": "hero_tab"
       },
-      "Normal": {
-        "Panel": "hero_clear",
-        "Text": "hero_tab"
+      "normal": {
+        "panel": "hero_clear",
+        "text": "hero_tab"
       },
-      "Pressed": {
-        "Panel": "hero_strip",
-        "Text": "hero_tab"
+      "pressed": {
+        "panel": "hero_strip",
+        "text": "hero_tab"
       }
     },
     "material_sign": {
-      "Disabled": {
-        "Panel": "yellow",
-        "Text": "material_sign"
+      "disabled": {
+        "panel": "yellow",
+        "text": "material_sign"
       },
-      "Hovered": {
-        "Panel": "ivory",
-        "Text": "material_sign"
+      "hovered": {
+        "panel": "ivory",
+        "text": "material_sign"
       },
-      "Normal": {
-        "Panel": "yellow",
-        "Text": "material_sign"
+      "normal": {
+        "panel": "yellow",
+        "text": "material_sign"
       },
-      "Pressed": {
-        "Panel": "ivory",
-        "Text": "material_sign"
+      "pressed": {
+        "panel": "ivory",
+        "text": "material_sign"
       }
     },
     "material_slider": {
-      "Disabled": {
-        "Panel": "material_none",
-        "Text": "material_view"
+      "disabled": {
+        "panel": "material_none",
+        "text": "material_view"
       },
-      "Hovered": {
-        "Panel": "material_track",
-        "Text": "material_view"
+      "hovered": {
+        "panel": "material_track",
+        "text": "material_view"
       },
-      "Normal": {
-        "Panel": "material_none",
-        "Text": "material_view"
+      "normal": {
+        "panel": "material_none",
+        "text": "material_view"
       },
-      "Pressed": {
-        "Panel": "material_track",
-        "Text": "material_view"
+      "pressed": {
+        "panel": "material_track",
+        "text": "material_view"
       }
     },
     "material_tab": {
-      "Disabled": {
-        "Panel": "material_none",
-        "Text": "material_tab"
+      "disabled": {
+        "panel": "material_none",
+        "text": "material_tab"
       },
-      "Hovered": {
-        "Panel": "red",
-        "Text": "material_tab"
+      "hovered": {
+        "panel": "red",
+        "text": "material_tab"
       },
-      "Normal": {
-        "Panel": "material_none",
-        "Text": "material_tab"
+      "normal": {
+        "panel": "material_none",
+        "text": "material_tab"
       },
-      "Pressed": {
-        "Panel": "red",
-        "Text": "material_tab"
+      "pressed": {
+        "panel": "red",
+        "text": "material_tab"
       }
     },
     "material_view": {
-      "Disabled": {
-        "Panel": "material_none",
-        "Text": "material_view"
+      "disabled": {
+        "panel": "material_none",
+        "text": "material_view"
       },
-      "Hovered": {
-        "Panel": "red",
-        "Text": "material_view"
+      "hovered": {
+        "panel": "red",
+        "text": "material_view"
       },
-      "Normal": {
-        "Panel": "material_none",
-        "Text": "material_view"
+      "normal": {
+        "panel": "material_none",
+        "text": "material_view"
       },
-      "Pressed": {
-        "Panel": "red",
-        "Text": "material_view"
+      "pressed": {
+        "panel": "red",
+        "text": "material_view"
       }
     },
     "min_label": {
-      "Disabled": {
-        "Panel": "min_none",
-        "Text": "min_label"
+      "disabled": {
+        "panel": "min_none",
+        "text": "min_label"
       },
-      "Hovered": {
-        "Panel": "min_none",
-        "Text": "min_label_on"
+      "hovered": {
+        "panel": "min_none",
+        "text": "min_label_on"
       },
-      "Normal": {
-        "Panel": "min_none",
-        "Text": "min_label"
+      "normal": {
+        "panel": "min_none",
+        "text": "min_label"
       },
-      "Pressed": {
-        "Panel": "min_none",
-        "Text": "min_label_on"
+      "pressed": {
+        "panel": "min_none",
+        "text": "min_label_on"
       }
     },
     "min_menu": {
-      "Disabled": {
-        "Panel": "min_none",
-        "Text": "min_menu"
+      "disabled": {
+        "panel": "min_none",
+        "text": "min_menu"
       },
-      "Hovered": {
-        "Panel": "min_none",
-        "Text": "min_menu_on"
+      "hovered": {
+        "panel": "min_none",
+        "text": "min_menu_on"
       },
-      "Normal": {
-        "Panel": "min_none",
-        "Text": "min_menu"
+      "normal": {
+        "panel": "min_none",
+        "text": "min_menu"
       },
-      "Pressed": {
-        "Panel": "min_none",
-        "Text": "min_menu_on"
+      "pressed": {
+        "panel": "min_none",
+        "text": "min_menu_on"
       }
     },
     "poster_button": {
-      "Disabled": {
-        "Panel": "black",
-        "Text": "poster_button"
+      "disabled": {
+        "panel": "black",
+        "text": "poster_button"
       },
-      "Hovered": {
-        "Panel": "red",
-        "Text": "poster_button_ivory"
+      "hovered": {
+        "panel": "red",
+        "text": "poster_button_ivory"
       },
-      "Normal": {
-        "Panel": "black_soft",
-        "Text": "poster_button"
+      "normal": {
+        "panel": "black_soft",
+        "text": "poster_button"
       },
-      "Pressed": {
-        "Panel": "red",
-        "Text": "poster_button_ivory"
+      "pressed": {
+        "panel": "red",
+        "text": "poster_button_ivory"
       }
     },
     "poster_button_yellow": {
-      "Disabled": {
-        "Panel": "yellow",
-        "Text": "poster_button_black"
+      "disabled": {
+        "panel": "yellow",
+        "text": "poster_button_black"
       },
-      "Hovered": {
-        "Panel": "ivory",
-        "Text": "poster_button_black"
+      "hovered": {
+        "panel": "ivory",
+        "text": "poster_button_black"
       },
-      "Normal": {
-        "Panel": "yellow",
-        "Text": "poster_button_black"
+      "normal": {
+        "panel": "yellow",
+        "text": "poster_button_black"
       },
-      "Pressed": {
-        "Panel": "ivory",
-        "Text": "poster_button_black"
+      "pressed": {
+        "panel": "ivory",
+        "text": "poster_button_black"
       }
     },
     "poster_menu": {
-      "Disabled": {
-        "Panel": "clear",
-        "Text": "poster_menu"
+      "disabled": {
+        "panel": "clear",
+        "text": "poster_menu"
       },
-      "Hovered": {
-        "Panel": "black",
-        "Text": "poster_menu_on"
+      "hovered": {
+        "panel": "black",
+        "text": "poster_menu_on"
       },
-      "Normal": {
-        "Panel": "clear",
-        "Text": "poster_menu"
+      "normal": {
+        "panel": "clear",
+        "text": "poster_menu"
       },
-      "Pressed": {
-        "Panel": "black",
-        "Text": "poster_menu_on"
+      "pressed": {
+        "panel": "black",
+        "text": "poster_menu_on"
       }
     },
     "poster_page": {
-      "Disabled": {
-        "Panel": "clear",
-        "Text": "poster_page"
+      "disabled": {
+        "panel": "clear",
+        "text": "poster_page"
       },
-      "Hovered": {
-        "Panel": "black",
-        "Text": "poster_page_on"
+      "hovered": {
+        "panel": "black",
+        "text": "poster_page_on"
       },
-      "Normal": {
-        "Panel": "clear",
-        "Text": "poster_page"
+      "normal": {
+        "panel": "clear",
+        "text": "poster_page"
       },
-      "Pressed": {
-        "Panel": "black",
-        "Text": "poster_page_on"
+      "pressed": {
+        "panel": "black",
+        "text": "poster_page_on"
       }
     },
     "poster_row": {
-      "Disabled": {
-        "Panel": "invisible",
-        "Text": "poster_row"
+      "disabled": {
+        "panel": "invisible",
+        "text": "poster_row"
       },
-      "Hovered": {
-        "Panel": "ivory",
-        "Text": "poster_row"
+      "hovered": {
+        "panel": "ivory",
+        "text": "poster_row"
       },
-      "Normal": {
-        "Panel": "invisible",
-        "Text": "poster_row"
+      "normal": {
+        "panel": "invisible",
+        "text": "poster_row"
       },
-      "Pressed": {
-        "Panel": "ivory",
-        "Text": "poster_row"
+      "pressed": {
+        "panel": "ivory",
+        "text": "poster_row"
       }
     },
     "scan_button": {
-      "Disabled": {
-        "Panel": "scan_frame_dim",
-        "Text": "scan_text"
+      "disabled": {
+        "panel": "scan_frame_dim",
+        "text": "scan_text"
       },
-      "Hovered": {
-        "Panel": "scan_line",
-        "Text": "scan_button_on"
+      "hovered": {
+        "panel": "scan_line",
+        "text": "scan_button_on"
       },
-      "Normal": {
-        "Panel": "scan_frame_dim",
-        "Text": "scan_text"
+      "normal": {
+        "panel": "scan_frame_dim",
+        "text": "scan_text"
       },
-      "Pressed": {
-        "Panel": "scan_line",
-        "Text": "scan_button_on"
+      "pressed": {
+        "panel": "scan_line",
+        "text": "scan_button_on"
       }
     },
     "toon_leave": {
-      "Disabled": {
-        "Panel": "toon_bar",
-        "Text": "toon_tab"
+      "disabled": {
+        "panel": "toon_bar",
+        "text": "toon_tab"
       },
-      "Hovered": {
-        "Panel": "toon_hover",
-        "Text": "toon_tab"
+      "hovered": {
+        "panel": "toon_hover",
+        "text": "toon_tab"
       },
-      "Normal": {
-        "Panel": "toon_bar",
-        "Text": "toon_tab"
+      "normal": {
+        "panel": "toon_bar",
+        "text": "toon_tab"
       },
-      "Pressed": {
-        "Panel": "toon_hover",
-        "Text": "toon_tab"
+      "pressed": {
+        "panel": "toon_hover",
+        "text": "toon_tab"
       }
     },
     "toon_slider": {
-      "Disabled": {
-        "Panel": "toon_none",
-        "Text": "toon_tab"
+      "disabled": {
+        "panel": "toon_none",
+        "text": "toon_tab"
       },
-      "Hovered": {
-        "Panel": "toon_none",
-        "Text": "toon_tab"
+      "hovered": {
+        "panel": "toon_none",
+        "text": "toon_tab"
       },
-      "Normal": {
-        "Panel": "toon_none",
-        "Text": "toon_tab"
+      "normal": {
+        "panel": "toon_none",
+        "text": "toon_tab"
       },
-      "Pressed": {
-        "Panel": "toon_none",
-        "Text": "toon_tab"
+      "pressed": {
+        "panel": "toon_none",
+        "text": "toon_tab"
       }
     },
     "toon_tab": {
-      "Disabled": {
-        "Panel": "toon_none",
-        "Text": "toon_tab"
+      "disabled": {
+        "panel": "toon_none",
+        "text": "toon_tab"
       },
-      "Hovered": {
-        "Panel": "toon_hover",
-        "Text": "toon_tab"
+      "hovered": {
+        "panel": "toon_hover",
+        "text": "toon_tab"
       },
-      "Normal": {
-        "Panel": "toon_none",
-        "Text": "toon_tab"
+      "normal": {
+        "panel": "toon_none",
+        "text": "toon_tab"
       },
-      "Pressed": {
-        "Panel": "toon_hover",
-        "Text": "toon_tab"
+      "pressed": {
+        "panel": "toon_hover",
+        "text": "toon_tab"
       }
     },
     "wood_button": {
-      "Disabled": {
-        "Panel": "wood_brass",
-        "Text": "wood_button"
+      "disabled": {
+        "panel": "wood_brass",
+        "text": "wood_button"
       },
-      "Hovered": {
-        "Panel": "wood_cream",
-        "Text": "wood_button"
+      "hovered": {
+        "panel": "wood_cream",
+        "text": "wood_button"
       },
-      "Normal": {
-        "Panel": "wood_brass",
-        "Text": "wood_button"
+      "normal": {
+        "panel": "wood_brass",
+        "text": "wood_button"
       },
-      "Pressed": {
-        "Panel": "wood_cream",
-        "Text": "wood_button"
+      "pressed": {
+        "panel": "wood_cream",
+        "text": "wood_button"
       }
     },
     "wood_drawer": {
-      "Disabled": {
-        "Panel": "wood_none",
-        "Text": "wood_count"
+      "disabled": {
+        "panel": "wood_none",
+        "text": "wood_count"
       },
-      "Hovered": {
-        "Panel": "wood_glow",
-        "Text": "wood_count"
+      "hovered": {
+        "panel": "wood_glow",
+        "text": "wood_count"
       },
-      "Normal": {
-        "Panel": "wood_none",
-        "Text": "wood_count"
+      "normal": {
+        "panel": "wood_none",
+        "text": "wood_count"
       },
-      "Pressed": {
-        "Panel": "wood_glow",
-        "Text": "wood_count"
+      "pressed": {
+        "panel": "wood_glow",
+        "text": "wood_count"
       }
     }
   },
-  "CheckboxStyles": {
+  "checkbox_styles": {
     "doc_checkbox": {
-      "BorderPixels": 0,
-      "Box": "doc_box",
-      "BoxSizePixels": 54,
-      "Check": "doc_check",
-      "CheckInsetPixels": 0,
-      "CornerRadiusPixels": 0
+      "border_pixels": 0,
+      "box": "doc_box",
+      "box_size_pixels": 54,
+      "check": "doc_check",
+      "check_inset_pixels": 0,
+      "corner_radius_pixels": 0
     }
   },
-  "Palette": {
+  "palette": {
     "bar_clear": [0.0627, 0.0745, 0.1098, 0.0],
     "bar_glass": [0.0627, 0.0745, 0.1098, 0.72],
     "bar_white": [0.9569, 0.9451, 0.9176, 1],
@@ -575,948 +575,948 @@
     "yellow": [1.0, 0.7686, 0.0, 1.0],
     "yellow_deep": [0.9412, 0.6902, 0.0, 1.0]
   },
-  "PanelStyles": {
+  "panel_styles": {
     "bar_clear": {
-      "BackgroundColor": "bar_clear"
+      "background_color": "bar_clear"
     },
     "bar_glass": {
-      "BackgroundColor": "bar_glass"
+      "background_color": "bar_glass"
     },
     "bench_clear": {
-      "BackgroundColor": "bench_clear"
+      "background_color": "bench_clear"
     },
     "bench_disc": {
-      "BackgroundColor": "bench_disc"
+      "background_color": "bench_disc"
     },
     "bench_faint": {
-      "BackgroundColor": "bench_faint"
+      "background_color": "bench_faint"
     },
     "bench_flash": {
-      "BackgroundColor": "bench_flash"
+      "background_color": "bench_flash"
     },
     "bench_glow": {
-      "BackgroundColor": "glow",
-      "BackgroundDirection": [1, 0],
-      "BackgroundEndColor": "glow_clear"
+      "background_color": "glow",
+      "background_direction": [1, 0],
+      "background_end_color": "glow_clear"
     },
     "bench_gold": {
-      "BackgroundColor": "bench_gold"
+      "background_color": "bench_gold"
     },
     "bench_line": {
-      "BackgroundColor": "bench_line"
+      "background_color": "bench_line"
     },
     "bench_red": {
-      "BackgroundColor": "bench_red"
+      "background_color": "bench_red"
     },
     "bench_row": {
-      "BackgroundColor": "bench_row"
+      "background_color": "bench_row"
     },
     "bench_soft": {
-      "BackgroundColor": "bench_soft"
+      "background_color": "bench_soft"
     },
     "bench_track": {
-      "BackgroundColor": "bench_track"
+      "background_color": "bench_track"
     },
     "bench_white": {
-      "BackgroundColor": "bench_white"
+      "background_color": "bench_white"
     },
     "black": {
-      "BackgroundColor": "black"
+      "background_color": "black"
     },
     "black_soft": {
-      "BackgroundColor": "black_soft"
+      "background_color": "black_soft"
     },
     "blue": {
-      "BackgroundColor": "blue"
+      "background_color": "blue"
     },
     "board": {
-      "BackgroundColor": "black"
+      "background_color": "black"
     },
     "clear": {
-      "BackgroundColor": "clear"
+      "background_color": "clear"
     },
     "doc_box": {
-      "Image": "game://ui/ui_showcase/paper/box.png"
+      "image": "game://ui/ui_showcase/paper/box.png"
     },
     "doc_check": {
-      "Image": "game://ui/ui_showcase/paper/pen_check.png"
+      "image": "game://ui/ui_showcase/paper/pen_check.png"
     },
     "doc_dusk": {
-      "BackgroundColor": "doc_dusk"
+      "background_color": "doc_dusk"
     },
     "doc_line": {
-      "Image": "game://ui/ui_showcase/paper/pen_line.png"
+      "image": "game://ui/ui_showcase/paper/pen_line.png"
     },
     "doc_mark": {
-      "BackgroundColor": "doc_mark"
+      "background_color": "doc_mark"
     },
     "doc_none": {
-      "BackgroundColor": "clear"
+      "background_color": "clear"
     },
     "doc_pen": {
-      "BackgroundColor": "doc_pen"
+      "background_color": "doc_pen"
     },
     "doc_press": {
-      "Image": "game://ui/ui_showcase/paper/press.png"
+      "image": "game://ui/ui_showcase/paper/press.png"
     },
     "doc_press_on": {
-      "Image": "game://ui/ui_showcase/paper/press_on.png"
+      "image": "game://ui/ui_showcase/paper/press_on.png"
     },
     "doc_slip": {
-      "Image": "game://ui/ui_showcase/paper/slip.png"
+      "image": "game://ui/ui_showcase/paper/slip.png"
     },
     "doc_thumb": {
-      "Image": "game://ui/ui_showcase/paper/pen_mark.png"
+      "image": "game://ui/ui_showcase/paper/pen_mark.png"
     },
     "doc_tint": {
-      "BackgroundColor": "doc_tint"
+      "background_color": "doc_tint"
     },
     "flap": {
-      "BackgroundColor": "flap"
+      "background_color": "flap"
     },
     "hero_clear": {
-      "BackgroundColor": "hero_clear"
+      "background_color": "hero_clear"
     },
     "hero_dim": {
-      "BackgroundColor": "hero_dim"
+      "background_color": "hero_dim"
     },
     "hero_glow": {
-      "BackgroundColor": "glow",
-      "BackgroundDirection": [1, 0],
-      "BackgroundEndColor": "glow_clear"
+      "background_color": "glow",
+      "background_direction": [1, 0],
+      "background_end_color": "glow_clear"
     },
     "hero_gold": {
-      "BackgroundColor": "hero_gold"
+      "background_color": "hero_gold"
     },
     "hero_gold_soft": {
-      "BackgroundColor": "hero_gold_soft"
+      "background_color": "hero_gold_soft"
     },
     "hero_ink": {
-      "BackgroundColor": "hero_ink"
+      "background_color": "hero_ink"
     },
     "hero_line": {
-      "BackgroundColor": "hero_line"
+      "background_color": "hero_line"
     },
     "hero_night": {
-      "BackgroundColor": "hero_night"
+      "background_color": "hero_night"
     },
     "hero_node": {
-      "Image": "game://ui/ui_showcase/hero/node.png"
+      "image": "game://ui/ui_showcase/hero/node.png"
     },
     "hero_node_known": {
-      "Image": "game://ui/ui_showcase/hero/node_known.png"
+      "image": "game://ui/ui_showcase/hero/node_known.png"
     },
     "hero_plate": {
-      "Image": "game://ui/ui_showcase/hero/plate.png"
+      "image": "game://ui/ui_showcase/hero/plate.png"
     },
     "hero_plate_lit": {
-      "Image": "game://ui/ui_showcase/hero/plate_lit.png"
+      "image": "game://ui/ui_showcase/hero/plate_lit.png"
     },
     "hero_plate_off": {
-      "Image": "game://ui/ui_showcase/hero/plate_off.png"
+      "image": "game://ui/ui_showcase/hero/plate_off.png"
     },
     "hero_scrim": {
-      "BackgroundColor": "scrim_clear",
-      "BackgroundEndColor": "scrim"
+      "background_color": "scrim_clear",
+      "background_end_color": "scrim"
     },
     "hero_soft": {
-      "BackgroundColor": "hero_soft"
+      "background_color": "hero_soft"
     },
     "hero_strip": {
-      "BackgroundColor": "hero_strip"
+      "background_color": "hero_strip"
     },
     "hero_white": {
-      "BackgroundColor": "hero_white"
+      "background_color": "hero_white"
     },
     "hinge": {
-      "BackgroundColor": "hinge"
+      "background_color": "hinge"
     },
     "invisible": {
-      "BackgroundColor": "clear"
+      "background_color": "clear"
     },
     "ivory": {
-      "BackgroundColor": "ivory"
+      "background_color": "ivory"
     },
     "material_bar": {
-      "BackgroundColor": "material_bar"
+      "background_color": "material_bar"
     },
     "material_none": {
-      "BackgroundColor": "clear"
+      "background_color": "clear"
     },
     "material_track": {
-      "BackgroundColor": "material_track"
+      "background_color": "material_track"
     },
     "min_line": {
-      "BackgroundColor": "min_line"
+      "background_color": "min_line"
     },
     "min_none": {
-      "BackgroundColor": "clear"
+      "background_color": "clear"
     },
     "min_ring": {
-      "BorderColor": "min_solid"
+      "border_color": "min_solid"
     },
     "min_solid": {
-      "BackgroundColor": "min_solid"
+      "background_color": "min_solid"
     },
     "play_crosshair": {
-      "BackgroundColor": "play_crosshair"
+      "background_color": "play_crosshair"
     },
     "play_dim": {
-      "BackgroundColor": "play_dim"
+      "background_color": "play_dim"
     },
     "play_scrim": {
-      "BackgroundColor": "play_scrim"
+      "background_color": "play_scrim"
     },
     "red": {
-      "BackgroundColor": "red"
+      "background_color": "red"
     },
     "red_deep": {
-      "BackgroundColor": "red_deep"
+      "background_color": "red_deep"
     },
     "scan_dark": {
-      "BackgroundColor": "scan_dark"
+      "background_color": "scan_dark"
     },
     "scan_dim": {
-      "BackgroundColor": "scan_dim"
+      "background_color": "scan_dim"
     },
     "scan_flash": {
-      "BackgroundColor": "scan_flash"
+      "background_color": "scan_flash"
     },
     "scan_frame": {
-      "BorderColor": "scan_line"
+      "border_color": "scan_line"
     },
     "scan_frame_dim": {
-      "BorderColor": "scan_dim"
+      "border_color": "scan_dim"
     },
     "scan_line": {
-      "BackgroundColor": "scan_line"
+      "background_color": "scan_line"
     },
     "scan_warn": {
-      "BackgroundColor": "scan_warn"
+      "background_color": "scan_warn"
     },
     "toon_bar": {
-      "BackgroundColor": "toon_glass"
+      "background_color": "toon_glass"
     },
     "toon_hover": {
-      "BackgroundColor": "toon_track"
+      "background_color": "toon_track"
     },
     "toon_none": {
-      "BackgroundColor": "clear"
+      "background_color": "clear"
     },
     "toon_on": {
-      "BackgroundColor": "toon_white"
+      "background_color": "toon_white"
     },
     "white_panel": {
-      "BackgroundColor": "bar_white"
+      "background_color": "bar_white"
     },
     "wood_brass": {
-      "BackgroundColor": "wood_brass"
+      "background_color": "wood_brass"
     },
     "wood_cream": {
-      "BackgroundColor": "wood_cream"
+      "background_color": "wood_cream"
     },
     "wood_dark": {
-      "BackgroundColor": "wood_dark"
+      "background_color": "wood_dark"
     },
     "wood_glow": {
-      "BackgroundColor": "wood_glow"
+      "background_color": "wood_glow"
     },
     "wood_muted": {
-      "BackgroundColor": "wood_muted"
+      "background_color": "wood_muted"
     },
     "wood_none": {
-      "BackgroundColor": "clear"
+      "background_color": "clear"
     },
     "wood_pick": {
-      "BorderColor": "wood_brass"
+      "border_color": "wood_brass"
     },
     "wood_tag": {
-      "BackgroundColor": "wood_tag"
+      "background_color": "wood_tag"
     },
     "yellow": {
-      "BackgroundColor": "yellow"
+      "background_color": "yellow"
     },
     "yellow_deep": {
-      "BackgroundColor": "yellow_deep"
+      "background_color": "yellow_deep"
     }
   },
-  "SliderStyles": {
+  "slider_styles": {
     "doc_slider": {
-      "CornerRadiusPixels": 0,
-      "Fill": "doc_line",
-      "Thumb": "doc_thumb",
-      "ThumbSizePixels": [44, 56],
-      "Track": "doc_none",
-      "TrackThicknessPixels": 9
+      "corner_radius_pixels": 0,
+      "fill": "doc_line",
+      "thumb": "doc_thumb",
+      "thumb_size_pixels": [44, 56],
+      "track": "doc_none",
+      "track_thickness_pixels": 9
     },
     "hero_slider": {
-      "CornerRadiusPixels": 6,
-      "Fill": "hero_line",
-      "Thumb": "hero_gold",
-      "ThumbSizePixels": [12, 12],
-      "Track": "hero_line",
-      "TrackThicknessPixels": 1
+      "corner_radius_pixels": 6,
+      "fill": "hero_line",
+      "thumb": "hero_gold",
+      "thumb_size_pixels": [12, 12],
+      "track": "hero_line",
+      "track_thickness_pixels": 1
     },
     "material_slider": {
-      "CornerRadiusPixels": 0,
-      "Fill": "yellow",
-      "Thumb": "yellow",
-      "ThumbSizePixels": [14, 34],
-      "Track": "material_track",
-      "TrackThicknessPixels": 8
+      "corner_radius_pixels": 0,
+      "fill": "yellow",
+      "thumb": "yellow",
+      "thumb_size_pixels": [14, 34],
+      "track": "material_track",
+      "track_thickness_pixels": 8
     },
     "toon_slider": {
-      "CornerRadiusPixels": 3,
-      "Fill": "toon_on",
-      "Thumb": "toon_on",
-      "ThumbSizePixels": [22, 22],
-      "Track": "toon_hover",
-      "TrackThicknessPixels": 6
+      "corner_radius_pixels": 3,
+      "fill": "toon_on",
+      "thumb": "toon_on",
+      "thumb_size_pixels": [22, 22],
+      "track": "toon_hover",
+      "track_thickness_pixels": 6
     }
   },
-  "TextInputStyles": {
+  "text_input_styles": {
     "doc_input": {
-      "Caret": "doc_pen",
-      "CaretWidthPixels": 3,
-      "Placeholder": "doc_placeholder",
-      "Selection": "doc_mark"
+      "caret": "doc_pen",
+      "caret_width_pixels": 3,
+      "placeholder": "doc_placeholder",
+      "selection": "doc_mark"
     }
   },
-  "TextStyles": {
+  "text_styles": {
     "bar_muted": {
-      "Color": "ivory",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 18
+      "color": "ivory",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 18
     },
     "bar_number": {
-      "Color": "ivory",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "SizePixels": 18
+      "color": "ivory",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "size_pixels": 18
     },
     "bar_text": {
-      "Color": "ivory",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "SizePixels": 18
+      "color": "ivory",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "size_pixels": 18
     },
     "bar_text_on": {
-      "Color": "black",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "SizePixels": 18
+      "color": "black",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "size_pixels": 18
     },
     "bench_cost": {
-      "Color": "bench_white",
-      "Font": "game://fonts/ChakraPetch-Medium.ttf",
-      "SizePixels": 28
+      "color": "bench_white",
+      "font": "game://fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 28
     },
     "bench_cost_short": {
-      "Color": "bench_red",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 28
+      "color": "bench_red",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 28
     },
     "bench_done": {
-      "Color": "bench_gold",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 28
+      "color": "bench_gold",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 28
     },
     "bench_hold": {
-      "Color": "bench_white",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 28
+      "color": "bench_white",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 28
     },
     "bench_label": {
-      "Color": "bench_soft",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 26
+      "color": "bench_soft",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 26
     },
     "bench_label_on": {
-      "Color": "bench_white",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 26
+      "color": "bench_white",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 26
     },
     "bench_name": {
-      "Color": "bench_white",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "SizePixels": 46
+      "color": "bench_white",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "size_pixels": 46
     },
     "bench_note": {
-      "Color": "bench_soft",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "LineHeightFactor": 1.55,
-      "SizePixels": 25
+      "color": "bench_soft",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "line_height_factor": 1.55,
+      "size_pixels": 25
     },
     "bench_place": {
-      "Color": "bench_gold",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 21
+      "color": "bench_gold",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 21
     },
     "bench_scrap": {
-      "Color": "bench_white",
-      "Font": "game://fonts/ChakraPetch-Medium.ttf",
-      "SizePixels": 44
+      "color": "bench_white",
+      "font": "game://fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 44
     },
     "bench_small": {
-      "Color": "bench_soft",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 22
+      "color": "bench_soft",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 22
     },
     "bench_stat": {
-      "Color": "bench_soft",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 23
+      "color": "bench_soft",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 23
     },
     "bench_title": {
-      "Color": "bench_white",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "SizePixels": 60
+      "color": "bench_white",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "size_pixels": 60
     },
     "doc_field": {
-      "Color": "doc_pen",
-      "Font": "game://fonts/ShowcasePen-Regular.ttf",
-      "SizePixels": 58
+      "color": "doc_pen",
+      "font": "game://fonts/ShowcasePen-Regular.ttf",
+      "size_pixels": 58
     },
     "doc_fine": {
-      "Color": "doc_print",
-      "Font": "game://fonts/SongMyung-Regular.ttf",
-      "SizePixels": 20
+      "color": "doc_print",
+      "font": "game://fonts/SongMyung-Regular.ttf",
+      "size_pixels": 20
     },
     "doc_head": {
-      "Color": "doc_print",
-      "Font": "game://fonts/SongMyung-Regular.ttf",
-      "SizePixels": 70
+      "color": "doc_print",
+      "font": "game://fonts/SongMyung-Regular.ttf",
+      "size_pixels": 70
     },
     "doc_no": {
-      "Color": "doc_print",
-      "Font": "game://fonts/SongMyung-Regular.ttf",
-      "SizePixels": 27
+      "color": "doc_print",
+      "font": "game://fonts/SongMyung-Regular.ttf",
+      "size_pixels": 27
     },
     "doc_pen": {
-      "Color": "doc_pen",
-      "Font": "game://fonts/ShowcasePen-Regular.ttf",
-      "SizePixels": 46
+      "color": "doc_pen",
+      "font": "game://fonts/ShowcasePen-Regular.ttf",
+      "size_pixels": 46
     },
     "doc_pen_body": {
-      "Color": "doc_pen",
-      "Font": "game://fonts/ShowcasePen-Regular.ttf",
-      "LineHeightFactor": 1.24,
-      "SizePixels": 42
+      "color": "doc_pen",
+      "font": "game://fonts/ShowcasePen-Regular.ttf",
+      "line_height_factor": 1.24,
+      "size_pixels": 42
     },
     "doc_placeholder": {
-      "Color": "doc_pen_soft",
-      "Font": "game://fonts/ShowcasePen-Regular.ttf",
-      "SizePixels": 46
+      "color": "doc_pen_soft",
+      "font": "game://fonts/ShowcasePen-Regular.ttf",
+      "size_pixels": 46
     },
     "doc_print": {
-      "Color": "doc_print",
-      "Font": "game://fonts/SongMyung-Regular.ttf",
-      "SizePixels": 26
+      "color": "doc_print",
+      "font": "game://fonts/SongMyung-Regular.ttf",
+      "size_pixels": 26
     },
     "doc_stamp": {
-      "Color": "doc_red",
-      "Font": "game://fonts/SongMyung-Regular.ttf",
-      "SizePixels": 36
+      "color": "doc_red",
+      "font": "game://fonts/SongMyung-Regular.ttf",
+      "size_pixels": 36
     },
     "doc_stamp_on": {
-      "Color": "doc_cream",
-      "Font": "game://fonts/SongMyung-Regular.ttf",
-      "SizePixels": 36
+      "color": "doc_cream",
+      "font": "game://fonts/SongMyung-Regular.ttf",
+      "size_pixels": 36
     },
     "doc_tab": {
-      "Color": "doc_tab",
-      "Font": "game://fonts/SongMyung-Regular.ttf",
-      "SizePixels": 27
+      "color": "doc_tab",
+      "font": "game://fonts/SongMyung-Regular.ttf",
+      "size_pixels": 27
     },
     "hero_big": {
-      "Color": "hero_white",
-      "Font": "game://fonts/GowunBatang-Bold.ttf",
-      "SizePixels": 46
+      "color": "hero_white",
+      "font": "game://fonts/GowunBatang-Bold.ttf",
+      "size_pixels": 46
     },
     "hero_bonus": {
-      "Color": "hero_gold",
-      "Font": "game://fonts/GildaDisplay-Regular.ttf",
-      "SizePixels": 24
+      "color": "hero_gold",
+      "font": "game://fonts/GildaDisplay-Regular.ttf",
+      "size_pixels": 24
     },
     "hero_button": {
-      "Color": "hero_gold",
-      "Font": "game://fonts/GowunBatang-Bold.ttf",
-      "SizePixels": 28
+      "color": "hero_gold",
+      "font": "game://fonts/GowunBatang-Bold.ttf",
+      "size_pixels": 28
     },
     "hero_button_off": {
-      "Color": "hero_dim",
-      "Font": "game://fonts/GowunBatang-Bold.ttf",
-      "SizePixels": 28
+      "color": "hero_dim",
+      "font": "game://fonts/GowunBatang-Bold.ttf",
+      "size_pixels": 28
     },
     "hero_button_on": {
-      "Color": "hero_ink",
-      "Font": "game://fonts/GowunBatang-Bold.ttf",
-      "SizePixels": 28
+      "color": "hero_ink",
+      "font": "game://fonts/GowunBatang-Bold.ttf",
+      "size_pixels": 28
     },
     "hero_head": {
-      "Color": "hero_white",
-      "Font": "game://fonts/GowunBatang-Regular.ttf",
-      "SizePixels": 25
+      "color": "hero_white",
+      "font": "game://fonts/GowunBatang-Regular.ttf",
+      "size_pixels": 25
     },
     "hero_label": {
-      "Color": "hero_soft",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "SizePixels": 25
+      "color": "hero_soft",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "size_pixels": 25
     },
     "hero_latin": {
-      "Color": "hero_gold",
-      "Font": "game://fonts/GildaDisplay-Regular.ttf",
-      "SizePixels": 21
+      "color": "hero_gold",
+      "font": "game://fonts/GildaDisplay-Regular.ttf",
+      "size_pixels": 21
     },
     "hero_level": {
-      "Color": "hero_white",
-      "Font": "game://fonts/GildaDisplay-Regular.ttf",
-      "SizePixels": 84
+      "color": "hero_white",
+      "font": "game://fonts/GildaDisplay-Regular.ttf",
+      "size_pixels": 84
     },
     "hero_level_max": {
-      "Color": "hero_dim",
-      "Font": "game://fonts/GildaDisplay-Regular.ttf",
-      "SizePixels": 28
+      "color": "hero_dim",
+      "font": "game://fonts/GildaDisplay-Regular.ttf",
+      "size_pixels": 28
     },
     "hero_line_text": {
-      "Color": "hero_white",
-      "Font": "game://fonts/GowunBatang-Regular.ttf",
-      "LineHeightFactor": 1.6,
-      "SizePixels": 35
+      "color": "hero_white",
+      "font": "game://fonts/GowunBatang-Regular.ttf",
+      "line_height_factor": 1.6,
+      "size_pixels": 35
     },
     "hero_name": {
-      "Color": "hero_white",
-      "Font": "game://fonts/GowunBatang-Bold.ttf",
-      "SizePixels": 80
+      "color": "hero_white",
+      "font": "game://fonts/GowunBatang-Bold.ttf",
+      "size_pixels": 80
     },
     "hero_node_level": {
-      "Color": "hero_soft",
-      "Font": "game://fonts/GildaDisplay-Regular.ttf",
-      "SizePixels": 18
+      "color": "hero_soft",
+      "font": "game://fonts/GildaDisplay-Regular.ttf",
+      "size_pixels": 18
     },
     "hero_quote": {
-      "Color": "hero_white",
-      "Font": "game://fonts/GowunBatang-Regular.ttf",
-      "LineHeightFactor": 1.6,
-      "SizePixels": 27
+      "color": "hero_white",
+      "font": "game://fonts/GowunBatang-Regular.ttf",
+      "line_height_factor": 1.6,
+      "size_pixels": 27
     },
     "hero_small": {
-      "Color": "hero_soft",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "SizePixels": 20
+      "color": "hero_soft",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "size_pixels": 20
     },
     "hero_tab": {
-      "Color": "hero_soft",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "SizePixels": 25
+      "color": "hero_soft",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "size_pixels": 25
     },
     "hero_tab_on": {
-      "Color": "hero_white",
-      "Font": "game://fonts/GowunBatang-Bold.ttf",
-      "SizePixels": 31
+      "color": "hero_white",
+      "font": "game://fonts/GowunBatang-Bold.ttf",
+      "size_pixels": 31
     },
     "hero_text": {
-      "Color": "hero_white",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "LineHeightFactor": 1.7,
-      "SizePixels": 24
+      "color": "hero_white",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "line_height_factor": 1.7,
+      "size_pixels": 24
     },
     "hero_title": {
-      "Color": "hero_soft",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "SizePixels": 24
+      "color": "hero_soft",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "size_pixels": 24
     },
     "hero_value": {
-      "Color": "hero_white",
-      "Font": "game://fonts/GildaDisplay-Regular.ttf",
-      "SizePixels": 30
+      "color": "hero_white",
+      "font": "game://fonts/GildaDisplay-Regular.ttf",
+      "size_pixels": 30
     },
     "material_head": {
-      "Color": "material_note",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 20
+      "color": "material_note",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 20
     },
     "material_label": {
-      "Color": "ivory",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 24
+      "color": "ivory",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 24
     },
     "material_note": {
-      "Color": "ivory",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 25
+      "color": "ivory",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 25
     },
     "material_sign": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 34
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 34
     },
     "material_tab": {
-      "Color": "ivory",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 40
+      "color": "ivory",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 40
     },
     "material_tab_on": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 40
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 40
     },
     "material_title": {
-      "Color": "yellow",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 122
+      "color": "yellow",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 122
     },
     "material_value": {
-      "Color": "yellow",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 30
+      "color": "yellow",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 30
     },
     "material_view": {
-      "Color": "ivory",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 24
+      "color": "ivory",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 24
     },
     "material_view_on": {
-      "Color": "black",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 24
+      "color": "black",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 24
     },
     "min_body": {
-      "Color": "min_text",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "LineHeightFactor": 1.65,
-      "SizePixels": 27
+      "color": "min_text",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "line_height_factor": 1.65,
+      "size_pixels": 27
     },
     "min_label": {
-      "Color": "min_text",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "SizePixels": 25
+      "color": "min_text",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "size_pixels": 25
     },
     "min_label_on": {
-      "Color": "min_text",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 25
+      "color": "min_text",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 25
     },
     "min_menu": {
-      "Color": "min_text",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "SizePixels": 40
+      "color": "min_text",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "size_pixels": 40
     },
     "min_menu_on": {
-      "Color": "min_text",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 40
+      "color": "min_text",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 40
     },
     "min_name": {
-      "Color": "min_text",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "SizePixels": 84
+      "color": "min_text",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "size_pixels": 84
     },
     "min_small": {
-      "Color": "min_muted",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 20
+      "color": "min_muted",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 20
     },
     "min_title": {
-      "Color": "min_text",
-      "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
-      "SizePixels": 132
+      "color": "min_text",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
+      "size_pixels": 132
     },
     "play_caught": {
-      "Color": "ivory",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 96
+      "color": "ivory",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 96
     },
     "play_goal": {
-      "Color": "ivory",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 24
+      "color": "ivory",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 24
     },
     "play_goal_done": {
-      "Color": "yellow",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 24
+      "color": "yellow",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 24
     },
     "play_key": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 28
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 28
     },
     "play_memo": {
-      "Color": "black",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "LineHeightFactor": 1.5,
-      "SizePixels": 28
+      "color": "black",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "line_height_factor": 1.5,
+      "size_pixels": 28
     },
     "play_note": {
-      "Color": "ivory",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 24
+      "color": "ivory",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 24
     },
     "play_prompt": {
-      "Color": "ivory",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 26
+      "color": "ivory",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 26
     },
     "play_thought": {
-      "Color": "ivory",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 28
+      "color": "ivory",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 28
     },
     "play_thought_black": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 28
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 28
     },
     "play_time": {
-      "Color": "yellow",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 30
+      "color": "yellow",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 30
     },
     "play_title": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 46
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 46
     },
     "poster_amount": {
-      "Color": "yellow",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 58
+      "color": "yellow",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 58
     },
     "poster_back": {
-      "Color": "blue_deep",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 900
+      "color": "blue_deep",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 900
     },
     "poster_board_title": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 170
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 170
     },
     "poster_body": {
-      "Color": "yellow",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "LineHeightFactor": 1.5,
-      "SizePixels": 29
+      "color": "yellow",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "line_height_factor": 1.5,
+      "size_pixels": 29
     },
     "poster_button": {
-      "Color": "yellow",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 42
+      "color": "yellow",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 42
     },
     "poster_button_black": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 42
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 42
     },
     "poster_button_ivory": {
-      "Color": "ivory",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 42
+      "color": "ivory",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 42
     },
     "poster_count": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 36
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 36
     },
     "poster_count_on": {
-      "Color": "ivory",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 52
+      "color": "ivory",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 52
     },
     "poster_flap": {
-      "Color": "ivory",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 54
+      "color": "ivory",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 54
     },
     "poster_flap_yellow": {
-      "Color": "yellow",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 50
+      "color": "yellow",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 50
     },
     "poster_giant": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 400
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 400
     },
     "poster_giant_ivory": {
-      "Color": "ivory",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 310
+      "color": "ivory",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 310
     },
     "poster_grade": {
-      "Color": "yellow",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 520
+      "color": "yellow",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 520
     },
     "poster_grade_letter": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 330
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 330
     },
     "poster_head": {
-      "Color": "yellow",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 30
+      "color": "yellow",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 30
     },
     "poster_huge": {
-      "Color": "ivory",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 250
+      "color": "ivory",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 250
     },
     "poster_line": {
-      "Color": "ivory",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 50
+      "color": "ivory",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 50
     },
     "poster_menu": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 58
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 58
     },
     "poster_menu_ivory": {
-      "Color": "ivory",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 44
+      "color": "ivory",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 44
     },
     "poster_menu_on": {
-      "Color": "yellow",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 58
+      "color": "yellow",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 58
     },
     "poster_page": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 44
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 44
     },
     "poster_page_on": {
-      "Color": "yellow",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 44
+      "color": "yellow",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 44
     },
     "poster_row": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 62
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 62
     },
     "poster_row_on": {
-      "Color": "yellow",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 86
+      "color": "yellow",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 86
     },
     "poster_score": {
-      "Color": "yellow",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 150
+      "color": "yellow",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 150
     },
     "poster_small": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 30
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 30
     },
     "poster_small_ivory": {
-      "Color": "ivory",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 30
+      "color": "ivory",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 30
     },
     "poster_style": {
-      "Color": "black",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 22
+      "color": "black",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 22
     },
     "poster_style_on": {
-      "Color": "ivory",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 22
+      "color": "ivory",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 22
     },
     "poster_tag": {
-      "Color": "ivory",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 22
+      "color": "ivory",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 22
     },
     "poster_title": {
-      "Color": "black",
-      "Font": "game://fonts/GasoekOne-Regular.ttf",
-      "SizePixels": 440
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 440
     },
     "scan_big": {
-      "Color": "scan_line",
-      "Font": "game://fonts/ChakraPetch-Medium.ttf",
-      "SizePixels": 64
+      "color": "scan_line",
+      "font": "game://fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 64
     },
     "scan_button_on": {
-      "Color": "scan_ink",
-      "Font": "game://fonts/Orbit-Regular.ttf",
-      "SizePixels": 24
+      "color": "scan_ink",
+      "font": "game://fonts/Orbit-Regular.ttf",
+      "size_pixels": 24
     },
     "scan_note": {
-      "Color": "scan_line",
-      "Font": "game://fonts/Orbit-Regular.ttf",
-      "LineHeightFactor": 1.5,
-      "SizePixels": 24
+      "color": "scan_line",
+      "font": "game://fonts/Orbit-Regular.ttf",
+      "line_height_factor": 1.5,
+      "size_pixels": 24
     },
     "scan_number": {
-      "Color": "scan_line",
-      "Font": "game://fonts/ChakraPetch-Medium.ttf",
-      "SizePixels": 26
+      "color": "scan_line",
+      "font": "game://fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 26
     },
     "scan_small": {
-      "Color": "scan_dim",
-      "Font": "game://fonts/Orbit-Regular.ttf",
-      "SizePixels": 19
+      "color": "scan_dim",
+      "font": "game://fonts/Orbit-Regular.ttf",
+      "size_pixels": 19
     },
     "scan_text": {
-      "Color": "scan_line",
-      "Font": "game://fonts/Orbit-Regular.ttf",
-      "SizePixels": 24
+      "color": "scan_line",
+      "font": "game://fonts/Orbit-Regular.ttf",
+      "size_pixels": 24
     },
     "scan_tick": {
-      "Color": "scan_line",
-      "Font": "game://fonts/ChakraPetch-Medium.ttf",
-      "SizePixels": 20
+      "color": "scan_line",
+      "font": "game://fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 20
     },
     "scan_warn": {
-      "Color": "scan_ink",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 28
+      "color": "scan_ink",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 28
     },
     "toon_head": {
-      "Color": "toon_soft",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 20
+      "color": "toon_soft",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 20
     },
     "toon_tab": {
-      "Color": "toon_white",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 24
+      "color": "toon_white",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 24
     },
     "toon_tab_on": {
-      "Color": "toon_ink",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 24
+      "color": "toon_ink",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 24
     },
     "wood_body": {
-      "Color": "wood_cream",
-      "Font": "game://fonts/SongMyung-Regular.ttf",
-      "LineHeightFactor": 1.55,
-      "SizePixels": 30
+      "color": "wood_cream",
+      "font": "game://fonts/SongMyung-Regular.ttf",
+      "line_height_factor": 1.55,
+      "size_pixels": 30
     },
     "wood_button": {
-      "Color": "wood_dark",
-      "Font": "game://fonts/SongMyung-Regular.ttf",
-      "SizePixels": 34
+      "color": "wood_dark",
+      "font": "game://fonts/SongMyung-Regular.ttf",
+      "size_pixels": 34
     },
     "wood_count": {
-      "Color": "wood_cream",
-      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "SizePixels": 24
+      "color": "wood_cream",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 24
     },
     "wood_small": {
-      "Color": "wood_muted",
-      "Font": "game://fonts/SongMyung-Regular.ttf",
-      "SizePixels": 26
+      "color": "wood_muted",
+      "font": "game://fonts/SongMyung-Regular.ttf",
+      "size_pixels": 26
     },
     "wood_title": {
-      "Color": "wood_cream",
-      "Font": "game://fonts/SongMyung-Regular.ttf",
-      "SizePixels": 58
+      "color": "wood_cream",
+      "font": "game://fonts/SongMyung-Regular.ttf",
+      "size_pixels": 58
     }
   }
 }

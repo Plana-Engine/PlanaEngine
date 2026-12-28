@@ -92,14 +92,14 @@ def read_released_games(root: Path) -> list[dict]:
 
 def game_product(game: dict) -> dict:
     return {
-        "name": game["Name"],
-        "display_name": game["DisplayName"],
-        "description": game["Description"],
+        "name": game["name"],
+        "display_name": game["display_name"],
+        "description": game["description"],
         "executable": ENGINE,
-        "game": game["Name"],
-        "default_scene": game["DefaultScene"],
+        "game": game["name"],
+        "default_scene": game["default_scene"],
         "is_game": True,
-        "packs": [] if game["Name"] in GAMES_FOR_ALL else [f"{game['Name']}_program", game["Name"]],
+        "packs": [] if game["name"] in GAMES_FOR_ALL else [f"{game['name']}_program", game["name"]],
     }
 
 
@@ -108,7 +108,7 @@ def game_products(root: Path, game: dict, levels: list[str]) -> list[dict]:
     product = game_product(game)
     if not levels:
         return [product]
-    language = root / "games" / game["Name"] / "content" / "localization" / f"{game['DefaultLanguage']}.json"
+    language = root / "games" / game["name"] / "content" / "localization" / f"{game['default_language']}.json"
     texts = json.loads(language.read_text(encoding="utf-8"))
     for text in [f"level.{level}{ending}" for level in levels for ending in ["", ".note"]]:
         if text not in texts:
@@ -116,11 +116,11 @@ def game_products(root: Path, game: dict, levels: list[str]) -> list[dict]:
     return [
         product
         | {
-            "name": f"{game['Name']}_{level}",
-            "display_name": f"{texts['level.' + level]} {game['DisplayName']}",
+            "name": f"{game['name']}_{level}",
+            "display_name": f"{texts['level.' + level]} {game['display_name']}",
             "description": texts[f"level.{level}.note"],
             "default_scene": f"game://scenes/{level}.scene.json",
-            "packs": [*product["packs"], f"{game['Name']}_{level}"],
+            "packs": [*product["packs"], f"{game['name']}_{level}"],
         }
         for level in levels
     ]
@@ -163,17 +163,17 @@ def collect_products_and_packs(
     packs["cooked"] = {f"content/cooked/{path.relative_to(cooked).as_posix()}": path for path in cooked_files(content)}
     for game in read_released_games(root):
         # Apart from the content, which changes far less often than the program.
-        program = "program" if game["Name"] in GAMES_FOR_ALL else f"{game['Name']}_program"
-        packs.setdefault(program, {})[f"{game['Name']}.dll"] = bin_folder / f"{game['Name']}.dll"
-        project = f"games/{game['Name']}/plana_project.json"
-        folder = f"games/{game['Name']}/content"
+        program = "program" if game["name"] in GAMES_FOR_ALL else f"{game['name']}_program"
+        packs.setdefault(program, {})[f"{game['name']}.dll"] = bin_folder / f"{game['name']}.dll"
+        project = f"games/{game['name']}/plana_project.json"
+        folder = f"games/{game['name']}/content"
         shared = {path.relative_to(root).as_posix(): path for path in content_files(root, root / folder)}
         shared[project] = root / project
-        packs[game["Name"]] = shared
-        levels = list_level_files(root, bin_folder, game["Name"]) if game["Name"] in GAMES_WITH_LEVELS else {}
+        packs[game["name"]] = shared
+        levels = list_level_files(root, bin_folder, game["name"]) if game["name"] in GAMES_WITH_LEVELS else {}
         for level, names in levels.items():
             paths = [f"{folder}/{name}" for name in names]
-            packs[f"{game['Name']}_{level}"] = {path: shared.pop(path) for path in paths if path in shared}
+            packs[f"{game['name']}_{level}"] = {path: shared.pop(path) for path in paths if path in shared}
         products += game_products(root, game, list(levels))
     empty = [name for name, files in packs.items() if not files]
     if empty:

@@ -183,9 +183,10 @@ fn load_textures(
     manager: &AssetManager,
     assets: &mut GpuAssets,
     emitter: &ParticleEmitter,
+    urgency: Urgency,
 ) -> EmitterTextures {
     let mut load =
-        |path: Option<&TexturePath>| assets.texture(gpu, manager, path?.as_str(), Urgency::Now);
+        |path: Option<&TexturePath>| assets.texture(gpu, manager, path?.as_str(), urgency);
     // Without an amount nothing dissolves.
     let dissolve = emitter.dissolve.as_ref();
     let dissolve = dissolve.filter(|dissolve| !dissolve.amount.is_empty());
@@ -197,6 +198,23 @@ fn load_textures(
         emission: load(emitter.emission_texture.as_ref()),
         distortion: load(emitter.distortion_texture.as_ref()),
         dissolve: dissolve.and_then(|dissolve| load(Some(&dissolve.texture))),
+    }
+}
+
+/// Brings what the emitters show to the GPU, as much as fits into a frame.
+pub fn prepare_assets(
+    gpu: &Gpu,
+    manager: &AssetManager,
+    assets: &mut GpuAssets,
+    scene: &RenderScene,
+) {
+    let urgency = scene.urgency();
+    for emitter in &scene.particle_emitters {
+        load_textures(gpu, manager, assets, emitter, urgency);
+        if let ParticleShape::Mesh(path) = &emitter.shape {
+            let material = emitter.material.as_deref();
+            mesh_parts(gpu, manager, assets, path.as_str(), material, urgency);
+        }
     }
 }
 
@@ -319,7 +337,7 @@ impl Particles {
         let mut ray_instance_count = 0;
         let mut draws = 0;
         for (emitter, run) in scene.particle_emitters.iter().zip(run_of) {
-            let textures = load_textures(gpu, source.manager, assets, emitter);
+            let textures = load_textures(gpu, source.manager, assets, emitter, Urgency::Now);
             let slots = self.slots.of(emitter);
             let camera = source.view.camera.world_origin;
             let mut packed = gpu_emitter(emitter, &textures, slots.anchor, camera);

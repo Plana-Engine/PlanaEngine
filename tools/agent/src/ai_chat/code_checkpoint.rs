@@ -29,13 +29,21 @@ pub enum FileBefore {
     Missing,
 }
 
+/// A file when the reply ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileAfter {
+    /// The hash of what it held, or `None` when the reply deleted it.
+    Known(Option<String>),
+    /// It could not be read, so nobody can tell whether it changed since.
+    Unreadable,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangedFile {
     /// From the repository's root, as all paths here.
     pub path: String,
     pub before: FileBefore,
-    /// `None` when the reply deleted it.
-    pub hash_after: Option<String>,
+    pub after: FileAfter,
 }
 
 /// A file that was not as committed when the reply began. The storage folder has a copy of it, under its number.
@@ -113,7 +121,7 @@ impl CodeCheckpoint {
     /// What an undo brings back for this file is what it holds now.
     fn keep(&mut self, path: String) -> Result<()> {
         let file = self.repository.join(&path);
-        let hash = hash_of(&file);
+        let hash = hash_of(&file)?;
         let place = self.kept.iter().position(|kept| kept.path == path);
         let place = place.unwrap_or(self.kept.len());
         if hash.is_some() {
@@ -161,10 +169,13 @@ impl CodeCheckpoint {
         let is_known = |path: &String| !self.was_ignored(path);
         candidates.extend(after.changed.into_iter().filter(is_known));
         for path in candidates {
-            let hash_after = hash_of(&self.repository.join(&path));
+            let after = match hash_of(&self.repository.join(&path)) {
+                Ok(hash) => FileAfter::Known(hash),
+                Err(_) => FileAfter::Unreadable,
+            };
             let kept = self.kept.iter().find(|kept| kept.path == path);
             let before = match kept {
-                Some(kept) if kept.hash == hash_after => continue,
+                Some(kept) if after == FileAfter::Known(kept.hash.clone()) => continue,
                 Some(KeptFile { hash: Some(_), .. }) => FileBefore::Saved,
                 None if committed.contains(path.as_str()) => FileBefore::Committed,
                 _ => FileBefore::Missing,
@@ -172,7 +183,7 @@ impl CodeCheckpoint {
             self.changed.push(ChangedFile {
                 path,
                 before,
-                hash_after,
+                after,
             });
         }
         // The other copies only take disk space.
@@ -217,11 +228,24 @@ impl CodeCheckpoint {
         }
         for changed in &self.changed {
             let path = &changed.path;
-            if hash_of(&self.repository.join(path)) != changed.hash_after {
-                undo.skipped.push(path.clone());
-                continue;
-            }
-            match self.restore(changed) {
+            let is_as_the_reply_left_it = match &changed.after {
+                FileAfter::Known(after) => {
+                    hash_of(&self.repository.join(path)).map(|now| now == *after)
+                }
+                FileAfter::Unreadable => Err(Error::new(
+                    ErrorCode::IoFailed,
+                    "it could not be read when the reply ended, so it was left as it is",
+                )),
+            };
+            let restored = match is_as_the_reply_left_it {
+                Ok(true) => self.restore(changed),
+                Ok(false) => {
+                    undo.skipped.push(path.clone());
+                    continue;
+                }
+                Err(error) => Err(error),
+            };
+            match restored {
                 Ok(()) => {
                     undo.restored.push(path.clone());
                     undo.needs_rebuild |= is_built_file(path);
@@ -264,51 +288,62 @@ impl CodeCheckpoint {
     fn to_json(&self) -> Json {
         let with_hash = |mut file: Json, hash: &Option<String>| {
             if let Some(hash) = hash {
-                file.set("Hash", hash);
+                file.set("hash", hash);
             }
             file
         };
         let kept = self.kept.iter();
-        let kept = kept.map(|kept| with_hash(json_object! {"Path": &kept.path}, &kept.hash));
+        let kept = kept.map(|kept| with_hash(json_object! {"path": &kept.path}, &kept.hash));
         let changed = self.changed.iter().map(|changed| {
             let file = json_object! {
-                "Path": &changed.path,
-                "Before": changed.before.name(),
+                "path": &changed.path,
+                "before": changed.before.name(),
             };
-            with_hash(file, &changed.hash_after)
+            match &changed.after {
+                FileAfter::Known(hash) => with_hash(file, hash),
+                FileAfter::Unreadable => {
+                    let mut file = file;
+                    file.set("unreadable", true);
+                    file
+                }
+            }
         });
         json_object! {
-            "Repository": path_text(&self.repository),
-            "Storage": path_text(&self.storage),
-            "HeadBefore": &self.head_before,
-            "HeadMoved": self.head_moved,
-            "Finished": self.is_finished,
-            "IgnoredBefore": self.ignored_before.iter().collect::<Vec<_>>(),
-            "Kept": kept.collect::<Vec<_>>(),
-            "Changed": changed.collect::<Vec<_>>(),
+            "repository": path_text(&self.repository),
+            "storage": path_text(&self.storage),
+            "head_before": &self.head_before,
+            "head_moved": self.head_moved,
+            "finished": self.is_finished,
+            "ignored_before": self.ignored_before.iter().collect::<Vec<_>>(),
+            "kept": kept.collect::<Vec<_>>(),
+            "changed": changed.collect::<Vec<_>>(),
         }
     }
 
     fn from_json(checkpoint: &JsonObjectReader) -> Result<Self> {
-        let ignored: Vec<String> = checkpoint.required("IgnoredBefore")?;
+        let ignored: Vec<String> = checkpoint.required("ignored_before")?;
         Ok(Self {
-            repository: checkpoint.required::<String>("Repository")?.into(),
-            storage: checkpoint.required::<String>("Storage")?.into(),
-            head_before: checkpoint.required("HeadBefore")?,
-            head_moved: checkpoint.required("HeadMoved")?,
-            is_finished: checkpoint.required("Finished")?,
+            repository: checkpoint.required::<String>("repository")?.into(),
+            storage: checkpoint.required::<String>("storage")?.into(),
+            head_before: checkpoint.required("head_before")?,
+            head_moved: checkpoint.required("head_moved")?,
+            is_finished: checkpoint.required("finished")?,
             ignored_before: ignored.into_iter().collect(),
-            kept: checkpoint.array("Kept", |kept| {
+            kept: checkpoint.array("kept", |kept| {
                 Ok(KeptFile {
-                    path: kept.required("Path")?,
-                    hash: kept.get("Hash")?,
+                    path: kept.required("path")?,
+                    hash: kept.get("hash")?,
                 })
             })?,
-            changed: checkpoint.array("Changed", |changed| {
+            changed: checkpoint.array("changed", |changed| {
                 Ok(ChangedFile {
-                    path: changed.required("Path")?,
-                    before: changed.required("Before")?,
-                    hash_after: changed.get("Hash")?,
+                    path: changed.required("path")?,
+                    before: changed.required("before")?,
+                    after: if changed.get("unreadable")?.unwrap_or(false) {
+                        FileAfter::Unreadable
+                    } else {
+                        FileAfter::Known(changed.get("hash")?)
+                    },
                 })
             })?,
         })
@@ -324,7 +359,7 @@ pub fn read_checkpoints(folder: &Path) -> Result<Vec<CodeCheckpoint>> {
     let file = checkpoints_file(folder);
     match read_json_file(&file) {
         Ok(json) => read_object(&json, path_text(&file), |list| {
-            list.array("Checkpoints", CodeCheckpoint::from_json)
+            list.array("checkpoints", CodeCheckpoint::from_json)
         }),
         Err(error) if error.code == ErrorCode::NotFound => Ok(Vec::new()),
         Err(error) => Err(error),
@@ -333,7 +368,7 @@ pub fn read_checkpoints(folder: &Path) -> Result<Vec<CodeCheckpoint>> {
 
 pub fn write_checkpoints(folder: &Path, checkpoints: &[CodeCheckpoint]) -> Result<()> {
     let list: Vec<Json> = checkpoints.iter().map(CodeCheckpoint::to_json).collect();
-    let json = json_object! {"Checkpoints": list};
+    let json = json_object! {"checkpoints": list};
     let text = json.to_canonical_text();
     write_file_atomic(&checkpoints_file(folder), text.as_bytes())
 }
@@ -401,7 +436,16 @@ impl GitStatus {
 }
 
 /// `None` for what is not a file: a missing path, a folder, a link to a folder.
-fn hash_of(file: &Path) -> Option<String> {
-    file.is_file()
-        .then(|| sha256_hex_of_file(file).unwrap_or_default())
+fn hash_of(file: &Path) -> Result<Option<String>> {
+    match std::fs::metadata(file) {
+        Ok(metadata) if metadata.is_file() => sha256_hex_of_file(file).map(Some),
+        Ok(_) => Ok(None),
+        Err(error) => match error.kind() {
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => Ok(None),
+            _ => {
+                let message = format!("'{}' cannot be read: {error}", path_text(file));
+                Err(Error::new(ErrorCode::IoFailed, message))
+            }
+        },
+    }
 }

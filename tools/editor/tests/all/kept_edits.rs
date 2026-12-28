@@ -22,7 +22,7 @@ fn keep_edits(folder: &Path, options: &mut EditorOptions) {
 fn kept_by_a_crash() -> (Yard, String) {
     let mut yard = Yard::with_options(keep_edits);
     let components = json_object! { "Transform": place(3.0, 0.0, 0.0) };
-    let params = json_object! { "Uuid": POST, "Components": components };
+    let params = json_object! { "uuid": POST, "components": components };
     yard.run("entity_patch", params);
     let later = Instant::now() + Duration::from_mins(1);
     yard.commands.keep_unsaved_edits(later);
@@ -85,7 +85,7 @@ fn a_prefab_window_gets_its_edits_back_when_the_prefab_opens_again() {
     let mut yard = Yard::with_options(keep_edits);
     yard.open(crate::yard::LAMP);
     let later = Instant::now() + Duration::from_mins(1);
-    yard.run("entity_spawn", json_object! { "Name": "Added" });
+    yard.run("entity_spawn", json_object! { "name": "Added" });
     yard.step(1);
     yard.commands.keep_unsaved_edits(later);
     let windows = yard.folder.path().join("unsaved_window_edits");

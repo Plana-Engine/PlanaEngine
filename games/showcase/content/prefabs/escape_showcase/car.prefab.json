@@ -1,28 +1,28 @@
 {
-  "SchemaVersion": 5,
-  "RequiredGameModule": "showcase",
-  "SceneName": "car",
-  "Entities": [
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "car",
+  "entities": [
     {
-      "Name": "Car",
-      "Components": {
+      "name": "Car",
+      "components": {
         "Transform": {},
         "Collider": {
-          "HalfExtentsM": [1.0, 0.75, 2.3],
-          "LocalOffsetM": [0.0, 0.75, 0.0],
-          "Surface": "Metal"
+          "half_extents_m": [1.0, 0.75, 2.3],
+          "local_offset_m": [0.0, 0.75, 0.0],
+          "surface": "Metal"
         }
       }
     },
     {
-      "Name": "Model",
-      "Components": {
+      "name": "Model",
+      "components": {
         "Transform": {},
         "ChildOf": {
-          "Parent": "Car"
+          "parent": "Car"
         },
         "Mesh": {
-          "MeshAssetPath": "game://models/covered_car/covered_car.glb/mesh_car"
+          "mesh_asset_path": "game://models/covered_car/covered_car.glb/mesh_car"
         }
       }
     }

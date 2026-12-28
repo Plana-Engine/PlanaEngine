@@ -22,11 +22,11 @@ fn gray(width: u32, height: u32) -> Picture {
 fn metadata() -> Json {
     Json::parse(
         br#"{
-            "Version": 2, "Scene": "engine://scenes/sandbox.scene.json", "FixedTickHz": 60, "TimeSec": 1.0,
-            "Sequences": [], "Tuning": {"render": {"VisualizationMode": "Lit", "BloomIntensity": 0.5}},
-            "DrawnCamera": {
-                "Position": [0, 1.5, 4], "Forward": [0, 0, -1], "Up": [0, 1, 0],
-                "Orthographic": false, "FovYDeg": 40
+            "version": 2, "scene": "engine://scenes/sandbox.scene.json", "fixed_tick_hz": 60, "time_sec": 1.0,
+            "sequences": [], "tuning": {"render": {"visualization_mode": "Lit", "bloom_intensity": 0.5}},
+            "drawn_camera": {
+                "position": [0, 1.5, 4], "forward": [0, 0, -1], "up": [0, 1, 0],
+                "orthographic": false, "fov_y_deg": 40
             }
         }"#,
     )
@@ -51,7 +51,7 @@ impl Captures {
         save_png(&file, picture, Some(metadata)).unwrap();
     }
     fn compare(&mut self, path: &str) -> Result<Json> {
-        let params = json_object! { "Before": BEFORE, "After": AFTER, "Path": path };
+        let params = json_object! { "before": BEFORE, "after": AFTER, "path": path };
         self.engine.call("capture_compare", params)
     }
 }
@@ -66,32 +66,32 @@ fn the_changed_part_is_shown_before_after_and_as_a_difference() {
         }
     }
     let mut brighter = metadata();
-    brighter["Tuning"]["render"].set("BloomIntensity", 0.8);
+    brighter["tuning"]["render"].set("bloom_intensity", 0.8);
     let mut captures = Captures::new(&before);
     captures.save(AFTER, &after, &brighter);
 
     let answer = captures.compare("capture/sheet.png").unwrap();
-    assert!(!answer.contains("Warning"));
-    let ratio = answer["ChangedPixelRatio"].as_f64();
+    assert!(!answer.contains("warning"));
+    let ratio = answer["changed_pixel_ratio"].as_f64();
     assert_eq!(ratio, Some(200.0 / (160.0 * 80.0)));
-    let settings = &answer["ChangedSettings"];
+    let settings = &answer["changed_settings"];
     assert_eq!(settings.members().len(), 1);
-    let bloom = &settings["Tuning.render.BloomIntensity"];
-    assert_eq!(bloom["After"].as_f64(), Some(0.8));
+    let bloom = &settings["tuning.render.bloom_intensity"];
+    assert_eq!(bloom["after"].as_f64(), Some(0.8));
 
     // Reviewed for these two pictures.
     let near = |key: &str, expected: f64| {
         let measured = answer[key].as_f64().unwrap();
         assert!((measured - expected).abs() < 1e-9, "{key} {measured}");
     };
-    near("Rmse", 0.024_509_803_921_568_575);
-    near("Ssim", 0.988_303_200_248_991_1);
+    near("rmse", 0.024_509_803_921_568_575);
+    near("ssim", 0.988_303_200_248_991_1);
 
-    let part = |key: &str| answer["ShownPart"][key].as_u32().unwrap();
-    let (left, top, width, height) = (part("X"), part("Y"), part("Width"), part("Height"));
+    let part = |key: &str| answer["shown_part"][key].as_u32().unwrap();
+    let (left, top, width, height) = (part("x"), part("y"), part("width"), part("height"));
     assert!(left <= 100 && left + width >= 120, "{left} {width}");
     assert!(top <= 30 && top + height >= 40, "{top} {height}");
-    let sheet = read_png(answer["Path"].as_str().unwrap().as_ref()).unwrap();
+    let sheet = read_png(answer["path"].as_str().unwrap().as_ref()).unwrap();
     assert_eq!((sheet.width, sheet.height), (width * 3 + 16, height));
     let red = |cell: u32| {
         let x = cell * (width + 8) + 110 - left;
@@ -106,7 +106,7 @@ fn an_edit_that_changed_nothing_is_told_from_a_weak_one() {
     let mut captures = Captures::new(&before);
     captures.save(AFTER, &before, &metadata());
     let answer = captures.compare("capture/sheet.png").unwrap();
-    let warning = answer.str_or("Warning", "");
+    let warning = answer.str_or("warning", "");
     assert!(warning.contains("did not reach this picture"), "{warning}");
     assert!(captures.compare(BEFORE).is_err());
 
@@ -116,7 +116,7 @@ fn an_edit_that_changed_nothing_is_told_from_a_weak_one() {
     }
     captures.save(AFTER, &after, &metadata());
     let answer = captures.compare("capture/sheet.png").unwrap();
-    let warning = answer.str_or("Warning", "");
+    let warning = answer.str_or("warning", "");
     assert!(warning.contains("at most 5 of 255"), "{warning}");
 }
 
@@ -131,27 +131,27 @@ fn captures_that_differ_in_more_than_the_edit_are_refused() {
         assert!(error.message.contains(expected), "{error}");
     };
     let same = || gray(64, 32);
-    let other_scene = |changed: &mut Json| changed.set("Scene", "engine://scenes/day.scene.json");
-    assert_refused(same(), &other_scene, "- Scene: ");
-    let later = |changed: &mut Json| changed.set("TimeSec", 1.5);
-    assert_refused(same(), &later, "sim_step Frames=60,");
+    let other_scene = |changed: &mut Json| changed.set("scene", "engine://scenes/day.scene.json");
+    assert_refused(same(), &other_scene, "- scene: ");
+    let later = |changed: &mut Json| changed.set("time_sec", 1.5);
+    assert_refused(same(), &later, "sim_step frames=60,");
     let moved = |changed: &mut Json| {
         let position = vec![0.0, 1.5, 4.1];
-        changed["DrawnCamera"].set("Position", position);
+        changed["drawn_camera"].set("position", position);
     };
     assert_refused(same(), &moved, "- camera: ");
-    let from_a_view = |changed: &mut Json| changed.set("View", Json::object());
+    let from_a_view = |changed: &mut Json| changed.set("view", Json::object());
     assert_refused(same(), &from_a_view, "- camera: ");
     let wireframe = |changed: &mut Json| {
-        let render = &mut changed["Tuning"]["render"];
-        render.set("VisualizationMode", "Wireframe");
+        let render = &mut changed["tuning"]["render"];
+        render.set("visualization_mode", "Wireframe");
     };
-    assert_refused(same(), &wireframe, "- VisualizationMode: ");
+    assert_refused(same(), &wireframe, "- visualization_mode: ");
     let larger = "- image size: 64x32 vs 64x40";
     assert_refused(gray(64, 40), &|_| {}, larger);
     let without_place = |changed: &mut Json| {
-        changed.remove("TimeSec");
-        changed.set("DrawnCamera", Json::Null);
+        changed.remove("time_sec");
+        changed.set("drawn_camera", Json::Null);
     };
     let again = "take it again with render_capture";
     assert_refused(same(), &without_place, again);

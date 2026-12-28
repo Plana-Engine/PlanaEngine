@@ -621,20 +621,20 @@ impl FileSystem {
             .iter()
             .map(|mount| {
                 json_object! {
-                    "Alias": mount.alias.as_str(),
-                    "PhysicalRoot": path_text(&mount.root),
-                    "Priority": mount.priority,
-                    "Writable": mount.writable,
-                    "CookedOnly": mount.cooked_only,
-                    "Pak": mount.pak.is_some(),
+                    "alias": mount.alias.as_str(),
+                    "physical_root": path_text(&mount.root),
+                    "priority": mount.priority,
+                    "writable": mount.writable,
+                    "cooked_only": mount.cooked_only,
+                    "pak": mount.pak.is_some(),
                 }
             })
             .collect();
         json_object! {
-            "ExecutableDir": path_text(&self.executable_folder),
-            "ReadCount": self.read_count.load(Ordering::Relaxed),
-            "WriteCount": self.write_count(),
-            "Mounts": Json::from(mounts),
+            "executable_dir": path_text(&self.executable_folder),
+            "read_count": self.read_count.load(Ordering::Relaxed),
+            "write_count": self.write_count(),
+            "mounts": Json::from(mounts),
         }
     }
 }

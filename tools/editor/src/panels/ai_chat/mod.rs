@@ -338,7 +338,7 @@ impl AiChat {
         let (errors, warnings) = self.count_new_problems(cx);
         if errors + warnings > 0 {
             context += &format!(
-                "\n[Plana Editor] log: {errors} new errors, {warnings} new warnings (log_read AfterSequence={})",
+                "\n[Plana Editor] log: {errors} new errors, {warnings} new warnings (log_read after_sequence={})",
                 self.log_seen_until
             );
         }

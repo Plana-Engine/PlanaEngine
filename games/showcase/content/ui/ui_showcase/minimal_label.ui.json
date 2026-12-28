@@ -1,110 +1,110 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "minimal_label",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "minimal_label",
+  "entities": [
     {
-      "Name": "minimal_label",
-      "Components": {
+      "name": "minimal_label",
+      "components": {
         "UiWorldAnchor": {},
         "Node": {
-          "Height": "0px",
-          "Left": "0px",
-          "PositionType": "Absolute",
-          "Top": "0px",
-          "Width": "0px"
+          "height": "0px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "0px"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.LabelPosition",
-              "To": "UiWorldAnchor.Position"
+              "from": "item.label_position",
+              "to": "UiWorldAnchor.position"
             }
           ]
         }
       }
     },
     {
-      "Name": "label",
-      "Components": {
+      "name": "label",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "min_label"
+          "style": "min_label"
         },
         "ChildOf": {
-          "Parent": "minimal_label"
+          "parent": "minimal_label"
         },
         "Node": {
-          "AlignItems": "Center",
-          "Height": "40px",
-          "JustifyContent": "Center",
-          "Left": "-80px",
-          "PositionType": "Absolute",
-          "Top": "-20px",
-          "Width": "160px"
+          "align_items": "Center",
+          "height": "40px",
+          "justify_content": "Center",
+          "left": "-80px",
+          "position_type": "Absolute",
+          "top": "-20px",
+          "width": "160px"
         },
         "UiAction": {
-          "Name": "ui_showcase.select_item"
+          "name": "ui_showcase.select_item"
         },
         "UiTransition": {
-          "DurationSec": 0.12
+          "duration_sec": 0.12
         }
       }
     },
     {
-      "Name": "label_text",
-      "Components": {
+      "name": "label_text",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "label"
+          "parent": "label"
         },
         "Text": {
-          "Key": "item.compass"
+          "key": "item.compass"
         },
         "TextLayout": {
-          "LineBreak": "NoWrap"
+          "line_break": "NoWrap"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.NameKey",
-              "To": "Text.Key"
+              "from": "item.name_key",
+              "to": "Text.key"
             }
           ]
         }
       }
     },
     {
-      "Name": "dot",
-      "Components": {
+      "name": "dot",
+      "components": {
         "Visibility": {},
         "ChildOf": {
-          "Parent": "minimal_label"
+          "parent": "minimal_label"
         },
         "Node": {
-          "BorderRadiusPixels": [4, 4, 4, 4],
-          "Height": "8px",
-          "Left": "-4px",
-          "PositionType": "Absolute",
-          "Top": "24px",
-          "Width": "8px"
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "8px",
+          "left": "-4px",
+          "position_type": "Absolute",
+          "top": "24px",
+          "width": "8px"
         },
         "Panel": {
-          "Style": "min_solid"
+          "style": "min_solid"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Selected",
-              "To": "Visibility.Value"
+              "from": "item.selected",
+              "to": "Visibility.value"
             }
           ]
         }
       }
     }
   ],
-  "PreviewItem": {
-    "LabelPosition": [0, 0, 0],
-    "NameKey": "item.compass",
-    "Selected": true
+  "preview_item": {
+    "label_position": [0, 0, 0],
+    "name_key": "item.compass",
+    "selected": true
   }
 }

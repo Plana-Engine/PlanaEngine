@@ -1,63 +1,63 @@
 {
-  "OutlineNormals": true,
-  "HumanoidBones": {
+  "outline_normals": true,
+  "humanoid_bones": {
     "leftToes": "J_Bip_L_ToeBase",
     "rightToes": "J_Bip_R_ToeBase"
   },
-  "Materials": [
+  "materials": [
     {
-      "Match": "*",
-      "ShadingModel": "Toon"
+      "match": "*",
+      "shading_model": "Toon"
     },
     {
-      "Match": "Face_SKIN",
-      "Role": "Face"
+      "match": "Face_SKIN",
+      "role": "Face"
     },
     {
-      "Match": "Ear_SKIN",
-      "Role": "Skin"
+      "match": "Ear_SKIN",
+      "role": "Skin"
     },
     {
-      "Match": "Body_SKIN",
-      "Role": "Skin"
+      "match": "Body_SKIN",
+      "role": "Skin"
     },
     {
-      "Match": "Hair",
-      "Role": "Hair"
+      "match": "Hair",
+      "role": "Hair"
     },
     {
-      "Match": "Brow",
-      "Role": "Brow"
+      "match": "Brow",
+      "role": "Brow"
     },
     {
-      "EyeParallax": true,
-      "Match": "EyeIris",
-      "Role": "Eye"
+      "eye_parallax": true,
+      "match": "EyeIris",
+      "role": "Eye"
     },
     {
-      "Match": "EyeHighlight",
-      "PaintedEyeHighlights": true,
-      "Role": "Eye"
+      "match": "EyeHighlight",
+      "painted_eye_highlights": true,
+      "role": "Eye"
     },
     {
-      "Match": "EyeWhite",
-      "Role": "Eye"
+      "match": "EyeWhite",
+      "role": "Eye"
     },
     {
-      "Match": "MachineLeg",
-      "Role": "Cloth",
-      "ToonControl": "leg_control.png"
+      "match": "MachineLeg",
+      "role": "Cloth",
+      "toon_control": "leg_control.png"
     },
     {
-      "FabricSheen": true,
-      "Match": "Rag_CLOTH",
-      "Role": "Cloth",
-      "ToonControl": "armor_control.png"
+      "fabric_sheen": true,
+      "match": "Rag_CLOTH",
+      "role": "Cloth",
+      "toon_control": "armor_control.png"
     },
     {
-      "Match": "Armor",
-      "Role": "Cloth",
-      "ToonControl": "armor_control.png"
+      "match": "Armor",
+      "role": "Cloth",
+      "toon_control": "armor_control.png"
     }
   ]
 }

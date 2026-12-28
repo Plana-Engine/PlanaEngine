@@ -160,11 +160,11 @@ struct Sample {
 fn a_replicated_field_travels_and_the_others_do_not() {
     let info = Sample::info();
     assert!(info.has_replicated_field());
-    assert!(info.find_field("Local").unwrap().replication.is_none());
+    assert!(info.find_field("local").unwrap().replication.is_none());
     let index = info
         .fields
         .iter()
-        .position(|field| field.key == "Position")
+        .position(|field| field.key == "position")
         .unwrap();
     let replication = info.fields[index].replication.unwrap();
     assert_eq!(

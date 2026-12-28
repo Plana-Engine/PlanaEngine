@@ -81,7 +81,7 @@ impl Cooked {
         for (key, path) in routes {
             assets.set(key, *path);
         }
-        let manifest = json_object! {"SchemaVersion": MANIFEST_SCHEMA_VERSION, "Assets": assets};
+        let manifest = json_object! {"schema_version": MANIFEST_SCHEMA_VERSION, "assets": assets};
         self.files.set(MANIFEST, manifest.to_compact_text());
         self.assets.load_manifest(MANIFEST).unwrap();
     }
