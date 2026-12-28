@@ -45,7 +45,7 @@ pub const fn build_mark() -> [u8; MARK_SIZE] {
     bytes
 }
 
-/// Makes the crate of a game one that a running engine can load: `game_library!(HorrorSample);`
+/// Makes the crate of a game one that a running engine can load: `game_library!(Showcase);`
 #[macro_export]
 macro_rules! game_library {
     ($game:expr) => {

@@ -31,6 +31,8 @@ members = [
     "tools/playtest",
     "tests/repository",
 ]
+# A deleted game: checkouts in which it was played still have its cooked files, and Cargo refuses such a folder.
+exclude = ["games/horror_sample"]
 # What `cargo build` makes: all that a person needs to play the games and to edit them.
 default-members = ["games/*", "tools/cli", "tools/cooker", "engine/launch"]
 
