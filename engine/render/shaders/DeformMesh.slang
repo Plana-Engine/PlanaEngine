@@ -27,6 +27,7 @@ struct MorphDeltaVertex {
 
 struct DeformMeshBindings {
     StructuredBuffer<float4x4> BonePalette;
+    StructuredBuffer<GpuDeformJobSet> JobSet;
     StructuredBuffer<GpuDeformJob> Job;
     RWStructuredBuffer<MeshVertex> Vertex;
     StructuredBuffer<GpuActiveMorphChannel> ActiveMorph;
@@ -51,11 +52,31 @@ float3 NormalizeOrZero(float3 Value) {
     return dot(Value, Value) > 1e-12 ? normalize(Value) : float3(0.0, 0.0, 0.0);
 }
 
+GpuDeformJobSet FindJobSet(uint Group) {
+    uint Found = 0u;
+    uint End = Push.SetCount;
+    while (End - Found > 1u) {
+        const uint Middle = (Found + End) / 2u;
+        if (Pass.JobSet[Middle].FirstGroup <= Group) {
+            Found = Middle;
+        } else {
+            End = Middle;
+        }
+    }
+    return Pass.JobSet[Found];
+}
+
 [shader("compute")]
 [numthreads(DeformGroupSize, 1, 1)]
-void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
-    const uint Vertex = DispatchThreadId.x;
-    const GpuDeformJob Job = Pass.Job[Push.FirstJob + DispatchThreadId.y];
+void ComputeMain(uint3 GroupId : SV_GroupID, uint ThreadInGroup : SV_GroupIndex) {
+    const uint Group = GroupId.y * DeformGroupsPerRow + GroupId.x;
+    if (Group >= Push.GroupCount) {
+        return;
+    }
+    const GpuDeformJobSet JobSet = FindJobSet(Group);
+    const uint GroupInSet = Group - JobSet.FirstGroup;
+    const uint Vertex = GroupInSet % JobSet.GroupsPerJob * DeformGroupSize + ThreadInGroup;
+    const GpuDeformJob Job = Pass.Job[JobSet.FirstJob + GroupInSet / JobSet.GroupsPerJob];
     if (Vertex >= Job.VertexCount) {
         return;
     }

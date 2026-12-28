@@ -31,7 +31,6 @@ pub enum ColliderShapeKind {
     Box,
     Sphere,
     Capsule,
-    Cylinder,
     ConvexHull,
     StaticTriangleMesh,
     Terrain,
@@ -113,10 +112,10 @@ pub struct Collider {
     /// Box unscaled half-extents [hx, hy, hz] (multiplied by Transform.Scale)
     #[field(default = Vec3::splat(0.5), at_least = 0.0, step = 0.01)]
     pub half_extents_m: Vec3,
-    /// Sphere, Capsule, or Cylinder radius in meters
+    /// Sphere or Capsule radius in meters
     #[field(default = 0.5, at_least = 0.0, step = 0.01)]
     pub radius_m: f32,
-    /// Capsule cylindrical segment half-height or Cylinder half-height in meters
+    /// Half the height of a Capsule's straight part in meters
     #[field(default = 0.5, at_least = 0.0, step = 0.01)]
     pub cylinder_half_height_m: f32,
     /// Shape center offset in local entity space

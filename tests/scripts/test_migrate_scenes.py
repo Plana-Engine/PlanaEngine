@@ -49,6 +49,26 @@ class MigrateScenesTest(unittest.TestCase):
             migrated = json.loads(scene.read_text(encoding="utf-8"))
         self.assertEqual(migrated["Entities"][0]["Components"], {"Animator": {}})
 
+    def test_a_cylinder_collider_becomes_a_capsule_a_hull_or_a_box(self):
+        mesh = {"MeshAssetPath": "game://models/barrel.glb/mesh_0"}
+        cylinder = {"Shape": "Cylinder", "RadiusM": 0.3, "CylinderHalfHeightM": 0.4, "Surface": "Wood"}
+        long = {"Collider": cylinder | {"RadiusM": 0.1}, "Mesh": mesh}
+        flat = {"Collider": cylinder | {"LocalOffsetM": [0, 0.4, 0]}, "Mesh": mesh}
+        scene = {"Entities": [{"Components": part} for part in (long, flat, {"Collider": dict(cylinder)})]}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "old.scene.json"
+            path.write_text(json.dumps(scene), encoding="utf-8")
+            self.assertTrue(migrate_scenes.migrate(path, Path(directory) / "backups"))
+            entities = json.loads(path.read_text(encoding="utf-8"))["Entities"]
+        self.assertEqual(
+            [entity["Components"]["Collider"] for entity in entities],
+            [
+                {"Shape": "Capsule", "RadiusM": 0.1, "CylinderHalfHeightM": 0.3, "Surface": "Wood"},
+                {"Shape": "ConvexHull", "Surface": "Wood"} | mesh,
+                {"HalfExtentsM": [0.3, 0.4, 0.3], "Surface": "Wood"},
+            ],
+        )
+
     def test_turns_axis_switches_into_a_source_list(self):
         def bindings(axis: dict) -> dict:
             return {"contexts": {"Default": {"axes": {"steer": axis}}}}

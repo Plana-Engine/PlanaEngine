@@ -3,12 +3,12 @@
 use plana_core::error::Result;
 use plana_rhi::wgpu;
 use plana_rhi::wgpu::util::DrawIndexedIndirectArgs;
-use plana_rhi::{BindResource, ComputePipeline, Gpu, ShaderEntry};
+use plana_rhi::{BindResource, ComputePipeline, Gpu, ShaderEntry, StorageBuffer};
 
 use super::SharedGroups;
 use crate::draw_lists::DrawList;
 use crate::frustum::Frustum;
-use crate::gpu_types::{CULL_FILTER_WITHOUT_LIGHT_SOURCES, CullPushConstants};
+use crate::gpu_types::{CULL_FILTER_WITHOUT_LIGHT_SOURCES, CullPushConstants, GpuCullView};
 
 pub struct CullView {
     pub list: DrawList,
@@ -19,6 +19,7 @@ pub struct CullView {
 
 pub struct Culling {
     pipeline: ComputePipeline,
+    views: StorageBuffer<GpuCullView>,
     draws: wgpu::Buffer,
     counts: wgpu::Buffer,
     instance_count: u32,
@@ -38,6 +39,7 @@ impl Culling {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         Ok(Self {
             pipeline: gpu.compute_pipeline(&ShaderEntry::new("CullInstances", "ComputeMain"))?,
+            views: StorageBuffer::new(gpu, "cull views"),
             draws: draw_buffer(gpu, 64),
             counts: gpu.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("draw counts"),
@@ -83,7 +85,10 @@ impl Culling {
         if self.draws.size() < needed * size_of::<DrawIndexedIndirectArgs>() as u64 {
             self.draws = draw_buffer(gpu, instance_count);
         }
+        let gpu_views: Vec<_> = views.iter().map(|view| self.gpu_view(view)).collect();
+        self.views.write(gpu, &gpu_views);
         let own = [
+            ("Views", BindResource::from(&self.views.buffer)),
             ("Count", BindResource::Buffer(&self.counts)),
             ("Indirect", BindResource::Buffer(&self.draws)),
         ];
@@ -91,23 +96,27 @@ impl Culling {
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
         shared.set_for_computing(&mut pass, &self.pipeline);
         pass.set_bind_group(3, &own, &[]);
-        for view in views {
-            let mut filter_flags = view.list.cull_filter();
-            if view.leaves_out_light_sources {
-                filter_flags |= CULL_FILTER_WITHOUT_LIGHT_SOURCES;
-            }
-            let constants = CullPushConstants {
-                frustum_planes: view.frustum.to_arrays(),
-                instance_count,
-                count_element_index: view.list.index(),
-                indirect_base_offset: self.first_draw(view.list),
-                filter_flags,
-                culling_enabled: u32::from(enabled),
-            };
-            pass.set_immediates(0, bytemuck::bytes_of(&constants));
-            pass.dispatch_workgroups(instance_count.div_ceil(64), 1, 1);
-        }
+        let constants = CullPushConstants {
+            instance_count,
+            culling_enabled: u32::from(enabled),
+        };
+        pass.set_immediates(0, bytemuck::bytes_of(&constants));
+        // All views at once: wgpu lets each dispatch wait for the one before it when both write the same buffer.
+        pass.dispatch_workgroups(instance_count.div_ceil(64), views.len() as u32, 1);
         Ok(())
+    }
+
+    fn gpu_view(&self, view: &CullView) -> GpuCullView {
+        let mut filter_flags = view.list.cull_filter();
+        if view.leaves_out_light_sources {
+            filter_flags |= CULL_FILTER_WITHOUT_LIGHT_SOURCES;
+        }
+        GpuCullView {
+            frustum_planes: view.frustum.to_arrays(),
+            count_element_index: view.list.index(),
+            indirect_base_offset: self.first_draw(view.list),
+            filter_flags,
+        }
     }
 
     /// With the pipeline, its groups and the buffers of the meshes already set.
