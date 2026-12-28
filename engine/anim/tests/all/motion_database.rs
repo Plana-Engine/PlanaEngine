@@ -3,7 +3,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use plana_anim::motion::{
     Activity, ActivityRules, ArrivalRules, FEATURE_COUNT, FeatureJoints, FeatureWeights, Features,
-    GaitQuery, Goal, MotionDatabase, MotionRoot, PAST_TIMES_SEC, PlaybackVariant, RootHistory,
+    GaitQuery, GaitScale, Goal, MotionDatabase, MotionRoot, PAST_TIMES_SEC, RootHistory,
     SearchExclusion, ShownPose, SourceClip, SourceRule, TRAJECTORY_TIMES_SEC, Trajectory, feature,
     label_activities,
 };
@@ -115,7 +115,7 @@ impl Walker {
     }
 }
 
-fn database_of(clips: &[Walker], variants: &[PlaybackVariant], aims: &[bool]) -> MotionDatabase {
+fn database_of(clips: &[Walker], aims: &[bool]) -> MotionDatabase {
     let skeleton = walker_skeleton();
     let sources: Vec<SourceClip> = (0..clips.len())
         .map(|clip| SourceClip {
@@ -127,7 +127,6 @@ fn database_of(clips: &[Walker], variants: &[PlaybackVariant], aims: &[bool]) ->
         &skeleton,
         &JOINTS,
         &sources,
-        variants,
         &|clip: usize, time_sec: f32, pose: &mut Vec<JointTransform>, _: &mut WorkerScratch| {
             clips[clip].sample(&skeleton, time_sec, pose);
         },
@@ -136,7 +135,7 @@ fn database_of(clips: &[Walker], variants: &[PlaybackVariant], aims: &[bool]) ->
     )
 }
 fn database(clips: &[Walker]) -> MotionDatabase {
-    database_of(clips, &[], &[])
+    database_of(clips, &[])
 }
 
 /// A feature as it was before it was scaled.
@@ -337,7 +336,7 @@ fn an_aim_clip_faces_where_its_shoulders_do_and_may_go_another_way() {
         chest_turn_rad: -sixty_rad,
         ..walker(1.0)
     };
-    let database = database_of(&[walker(1.0), to_the_left], &[], &[false, true]);
+    let database = database_of(&[walker(1.0), to_the_left], &[false, true]);
     assert_near(database.root_at(1, 1.0).yaw_rad, -sixty_rad, 0.01);
 
     let toward = |travel_deg: f32| Goal {
@@ -420,7 +419,7 @@ fn the_past_of_a_way_is_where_the_character_came_from() {
             let delta_sec = if tick == 0 { 0.0 } else { 1.0 / rate_hz };
             history.record(DVec2::new(-f64::from(time_sec), 0.0), FRAC_PI_2, delta_sec);
         }
-        let past = history.past().unwrap();
+        let past = history.past(1.0).unwrap();
         for (point, ago_sec) in PAST_TIMES_SEC.into_iter().enumerate() {
             assert_near(past.positions_m[point].x, 0.0, 1e-3);
             assert_near(past.positions_m[point].y, ago_sec, 0.01);
@@ -435,7 +434,9 @@ fn the_past_of_a_way_is_where_the_character_came_from() {
         let delta_sec = if tick == 0 { 0.0 } else { TICK_SEC };
         turning.record(DVec2::new(cos - 1.0, -sin), time_sec, delta_sec);
     }
-    let curve = turning.past().unwrap();
+    let halved = turning.past(2.0).unwrap().positions_m[2];
+    let curve = turning.past(1.0).unwrap();
+    assert_near(halved.length() * 2.0, curve.positions_m[2].length(), 1e-5);
     assert_near(yaw_rad_of_xz(curve.directions[2]), -far_sec, 0.01);
     assert!(curve.positions_m[2].x < -0.1);
     assert_near(
@@ -445,46 +446,37 @@ fn the_past_of_a_way_is_where_the_character_came_from() {
     );
 
     let mut fresh = RootHistory::default();
-    assert!(fresh.past().is_none());
+    assert!(fresh.past(1.0).is_none());
     fresh.record(DVec2::new(3.0, 4.0), 1.0, 0.0);
-    assert_near(fresh.past().unwrap().positions_m[2].length(), 0.0, 1e-5);
+    assert_near(fresh.past(1.0).unwrap().positions_m[2].length(), 0.0, 1e-5);
 }
 
 #[test]
-fn variants_play_clips_faster_and_with_longer_strides() {
-    let clips = [walker(1.0), walker(1.0).turning(0.5)];
-    let fast_variant = PlaybackVariant {
-        playback_scale: 1.5,
-        travel_speed_scale: 2.25,
+fn the_steady_speeds_leave_out_turns_and_aim_clips() {
+    let clips = [walker(1.0), walker(3.0).turning(0.5), walker(2.0)];
+    let database = database_of(&clips, &[false, false, true]);
+    let [speed_mps] = database.steady_speeds_mps[..] else {
+        panic!("{:?}", database.steady_speeds_mps);
     };
-    let database = database_of(&clips, &[PlaybackVariant::default(), fast_variant], &[]);
-    assert_eq!(database.clips.len(), 4);
-    assert_eq!(database.clips[1].source, 0);
-    assert_eq!(database.clips[1].variant, fast_variant);
-    assert_eq!(database.clips[2].source, 1);
-    let mut of_fast = database.frames.iter().filter(|frame| frame.clip == 1);
-    assert_eq!(of_fast.clone().count(), 51);
-    assert_near(of_fast.next_back().unwrap().time_sec, 2.5, 1e-4);
+    assert_near(speed_mps, 1.0, 1e-3);
+}
 
-    let frame = |clip| database.frame_at(clip, 1.0).unwrap();
-    let hips_z = feature::HIPS_VELOCITY + 2;
-    assert_near(raw(&database, frame(0), hips_z), -1.0, 1e-3);
-    assert_near(raw(&database, frame(1), hips_z), -2.25, 1e-2);
-    assert_near(
-        raw(&database, frame(1), feature::TRAJECTORY_POSITION + 5),
-        -2.25,
-        1e-2,
+#[test]
+fn a_gait_fits_another_speed_with_faster_steps_first_and_longer_ones_for_the_rest() {
+    let fit = |speed_mps, size| GaitScale::for_speed(speed_mps, size, &[1.25, 3.7], 0.12);
+    assert_eq!(fit(1.3, 1.0), GaitScale::default());
+    let brisk = fit(1.5, 1.0);
+    assert_near(brisk.playback, 1.2, 1e-4);
+    assert_near(brisk.travel, 1.0, 1e-4);
+    let sprint = fit(7.4, 1.0);
+    assert_near(sprint.playback, 1.3, 1e-4);
+    assert_near(sprint.speed(), 2.0, 1e-4);
+    assert_near(fit(2.5, 1.0).speed() * 3.7, 2.5, 1e-4); // a slow run, not a hasty walk
+    assert_eq!(fit(7.4, 2.0), GaitScale::of_size(2.0));
+    assert_eq!(
+        GaitScale::for_speed(3.0, 1.0, &[], 0.12),
+        GaitScale::default()
     );
-    let far_direction_x = feature::TRAJECTORY_DIRECTION + 4;
-    assert_near(
-        raw(&database, frame(3), far_direction_x),
-        -0.75_f32.sin(),
-        1e-3,
-    );
-
-    let query = query(&database, frame(1), &ahead(2.25));
-    assert_eq!(best_clip(&database, &query), 1);
-    assert_eq!(self::database(&clips).clips.len(), 2);
 }
 
 #[test]
@@ -528,7 +520,7 @@ fn the_root_of_a_clip_does_not_sway_and_its_running_frames_are_known() {
         ..walker(1.0)
     };
     let database = database(&[swaying, walker(2.5).hopping()]);
-    let roots = &database.source_roots[0];
+    let roots = &database.roots[0];
     assert!(roots.len() > 60);
     for root in &roots[15..roots.len() - 15] {
         assert!(root.position_m.x.abs() < 0.02, "{root:?}");
@@ -640,8 +632,7 @@ fn a_search_asks_for_a_gait_and_leaves_out_clips_and_their_ends() {
     assert!(database.frames[kept.frame].remaining_sec >= 1.5);
     assert!(search_with_remaining(100.0).is_none());
 
-    let best_source =
-        database.clips[database.frames[best(&database, &query, &by_speed)].clip].source;
+    let best_clip_of_all = database.frames[best(&database, &query, &by_speed)].clip;
     let search_without = |is_left_out: &dyn Fn(usize) -> bool| {
         let rule_of = |source| SourceRule {
             cost: 0.0,
@@ -653,9 +644,9 @@ fn a_search_asks_for_a_gait_and_leaves_out_clips_and_their_ends() {
         };
         database.search(&query, None, &gait)
     };
-    let other = search_without(&|source| source == best_source).unwrap();
+    let other = search_without(&|source| source == best_clip_of_all).unwrap();
     let other_clip = database.frames[other.frame].clip;
-    assert_ne!(database.clips[other_clip].source, best_source);
+    assert_ne!(other_clip, best_clip_of_all);
     assert!(search_without(&|_| true).is_none());
 }
 

@@ -14,7 +14,7 @@ use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::string_id::StringId;
 
 use crate::components::Posture;
-use crate::motion::{ActivityRules, ArrivalRules, FeatureWeights, PlaybackVariant};
+use crate::motion::{ActivityRules, ArrivalRules, FeatureWeights};
 use crate::runtime::AnimatorRuntime;
 use crate::turn_around::TurnAroundDescription;
 
@@ -154,7 +154,6 @@ pub struct MotionClip {
 #[derive(Clone, Debug)]
 pub struct MotionMatchingDescription {
     pub clips: Vec<MotionClip>,
-    pub variants: Vec<PlaybackVariant>,
     pub search_interval_sec: f32,
     pub min_cost_improvement: f32,
     pub upper_body_pose_jump_half_life_sec: f32,
@@ -199,7 +198,6 @@ impl Default for MotionMatchingDescription {
     fn default() -> Self {
         Self {
             clips: Vec::new(),
-            variants: Vec::new(),
             search_interval_sec: 0.1,
             min_cost_improvement: 0.25,
             upper_body_pose_jump_half_life_sec: 0.0,
@@ -581,17 +579,6 @@ fn read_motion_matching(reader: &Reader) -> Result<MotionMatchingDescription> {
             "MaxSpeedChangeRatio",
             default.max_speed_change_ratio,
         )?,
-        variants: reader.array("Variants", |reader| {
-            let default = PlaybackVariant::default();
-            Ok(PlaybackVariant {
-                playback_scale: positive(reader, "PlaybackScale", default.playback_scale)?,
-                travel_speed_scale: positive(
-                    reader,
-                    "TravelSpeedScale",
-                    default.travel_speed_scale,
-                )?,
-            })
-        })?,
         predict_from_intent: reader.get_or("PredictFromIntent", default.predict_from_intent)?,
         steady_gait_blend: reader.get_or("SteadyGaitBlend", default.steady_gait_blend)?,
         gait_from_speed: reader.get_or("GaitFromSpeed", default.gait_from_speed)?,

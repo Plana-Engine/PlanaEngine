@@ -207,7 +207,8 @@ pub struct LocomotionFrame {
     pub uses_clip_contacts: bool,
     pub clip_contacts: [bool; 2],
     pub foot_floor_m: [f32; 2],
-    pub plays_recorded_gait: bool,
+    /// How much longer than recorded the steps of motion matching are. None while the blend space plays.
+    pub recorded_stride_scale: Option<f32>,
 }
 
 impl Default for LocomotionFrame {
@@ -222,7 +223,7 @@ impl Default for LocomotionFrame {
             uses_clip_contacts: false,
             clip_contacts: [false; 2],
             foot_floor_m: [0.0; 2],
-            plays_recorded_gait: false,
+            recorded_stride_scale: None,
         }
     }
 }
@@ -493,7 +494,9 @@ impl LocomotionAdjustmentState {
             return;
         };
         if frame.time_passes() {
-            let leans = frame.grounded && !frame.uses_clip_contacts && !frame.plays_recorded_gait;
+            let leans = frame.grounded
+                && !frame.uses_clip_contacts
+                && frame.recorded_stride_scale.is_none();
             let motion = if leans {
                 *motion
             } else {
@@ -667,11 +670,13 @@ impl LocomotionAdjustmentState {
         let clip_direction =
             Vec3::new(clip_velocity_mps.x, 0.0, clip_velocity_mps.y) / clip_speed_mps;
         let (mut direction, mut goal_ratio) = (clip_direction, 1.0);
-        if !frame.plays_recorded_gait && speed_mps >= settings.min_speed_mps && speed_mps > 0.0 {
-            goal_ratio = (speed_mps / clip_speed_mps)
-                .clamp(settings.min_stride_ratio, settings.max_stride_ratio);
+        if let Some(stride_scale) = frame.recorded_stride_scale {
+            goal_ratio = stride_scale;
+        } else if speed_mps >= settings.min_speed_mps && speed_mps > 0.0 {
+            goal_ratio = speed_mps / clip_speed_mps;
             direction = Vec3::new(local.x, 0.0, local.z) / speed_mps;
         }
+        let goal_ratio = goal_ratio.clamp(settings.min_stride_ratio, settings.max_stride_ratio);
         let left = share_left(frame.delta_sec.max(0.0), settings.half_life_sec);
         self.stride_ratio = goal_ratio.lerp(self.stride_ratio, left);
         let ratio = self.stride_ratio;

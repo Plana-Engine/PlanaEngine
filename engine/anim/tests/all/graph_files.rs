@@ -49,7 +49,7 @@ fn a_bad_graph_is_refused_with_the_place_of_the_fault() {
         r#"{"UpperBodyLayers": {"wave": {"Clip": "engine://a/wave", "SpineFeather": 2}}}"#,
         &["SpineFeather"],
     );
-    refuses(r#"{"MotionMatching": {"Variants": 3}}"#, &["Variants"]);
+    refuses(r#"{"MotionMatching": {"TurnClips": 3}}"#, &["TurnClips"]);
     refuses(
         r#"{"TurnAround": {"DurationSec": "long"}}"#,
         &["DurationSec"],
@@ -94,8 +94,7 @@ const MOTION_MATCHING: &str = r#"{"MotionMatching": {
     "RootFollowHalfLifeSec": 0.3, "RootPullRatio": 0.25, "MaxRootYawOffsetDeg": 150, "GaitMismatchCost": 5,
     "RunSpeedMps": 2.0, "PredictFromIntent": true, "ActivityMismatchCost": 3.0, "TorsoLeadRatio": 0.4,
     "GaitFromSpeed": true, "GaitFlightAlsoRuns": true, "MinRemainingSec": 0.3,
-    "TurnClips": ["a/anim_Y"], "TurnClipMinDeg": 120, "MaxTorsoLeadDeg": 30,
-    "Variants": [{"PlaybackScale": 1.3, "TravelSpeedScale": 1.8}]}}"#;
+    "TurnClips": ["a/anim_Y"], "TurnClipMinDeg": 120, "MaxTorsoLeadDeg": 30}}"#;
 
 fn with(root: &str, fields: &str) -> Result<AnimationGraph> {
     let mut root = Json::parse(root.as_bytes()).unwrap();
@@ -127,9 +126,6 @@ fn a_graph_reads_its_motion_matching() {
     );
     assert_eq!(matching.min_remaining_sec, 0.3);
     assert_eq!(matching.turn_clip_min_deg, 120.0);
-    assert_eq!(matching.variants.len(), 1);
-    assert_eq!(matching.variants[0].playback_scale, 1.3);
-    assert_eq!(matching.variants[0].travel_speed_scale, 1.8);
 
     let empty = parse("{}").unwrap().motion_matching;
     assert!(!empty.is_enabled());
@@ -167,7 +163,6 @@ fn a_graph_reads_its_motion_matching() {
     for bad in [
         r#"{"SearchIntervalSec": -1}"#,
         r#"{"ClipCosts": {"a/anim_Z": 1}}"#,
-        r#"{"Variants": [{"PlaybackScale": 0}]}"#,
         r#"{"RootPullRatio": -0.5}"#,
         r#"{"MinRemainingSec": -0.1}"#,
         r#"{"TurnClips": ["a/anim_Z"]}"#,
