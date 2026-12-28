@@ -8,7 +8,7 @@ use std::time::Instant;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_dylib::ENGINE_BUILD;
 use plana_platform::disk::{path_text, read_file};
-use plana_platform::process::{ChildProcess, executable_folder};
+use plana_platform::process::{ChildProcess, executable_folder, find_executable_on_path};
 
 use crate::engine_files::{ENGINE_DYLIB, EngineFiles};
 use crate::game_library::library_file_name;
@@ -66,13 +66,11 @@ impl GameBuild {
     /// every crate. Stops a build that still runs.
     pub fn start(&mut self, workspace: &Path, packages: &[&str]) -> Result<()> {
         self.cancel();
-        let mut cargo = Command::new("cargo");
-        cargo.current_dir(workspace);
-        cargo.args(["build", "--color", "never", "--profile", &self.profile]);
+        let mut cargo = checkout_build(workspace);
+        cargo.args(["--profile", &self.profile]);
         for package in packages {
             cargo.args(["--package", package]);
         }
-        without_cargo_run(&mut cargo);
         self.run(cargo)
     }
 
@@ -206,11 +204,39 @@ pub fn release_build(checkout: &Path) -> Command {
         ];
         EngineFiles::of(names.map(|name| programs.join(name))).make_room();
     }
+    let mut cargo = checkout_build(checkout);
+    cargo.args(["--locked", "--release"]);
+    cargo
+}
+
+fn checkout_build(checkout: &Path) -> Command {
     let mut cargo = Command::new("cargo");
     cargo.current_dir(checkout);
-    cargo.args(["build", "--color", "never", "--locked", "--release"]);
+    cargo.args(["build", "--color", "never"]);
+    if let Some(nasm) = find_nasm_outside_path() {
+        cargo.env("NASM", nasm);
+    }
     without_cargo_run(&mut cargo);
     cargo
+}
+
+/// The installer of NASM does not add its folder to PATH; the build of the video decoder reads `NASM` as well.
+/// `scripts/dev/open_editor.ps1` looks in the same places, before there is a program to do it.
+fn find_nasm_outside_path() -> Option<PathBuf> {
+    if !cfg!(windows)
+        || std::env::var_os("NASM").is_some()
+        || find_executable_on_path("nasm").is_some()
+    {
+        return None;
+    }
+    let places = [
+        ("ProgramFiles", "NASM/nasm.exe"),
+        ("LOCALAPPDATA", "bin/NASM/nasm.exe"),
+    ];
+    let mut programs = places
+        .into_iter()
+        .filter_map(|(folder, file)| Some(Path::new(&std::env::var_os(folder)?).join(file)));
+    programs.find(|program| program.is_file())
 }
 
 /// Takes out what a `cargo run` that started this program set for it.

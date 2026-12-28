@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use plana_core::json_object;
+use plana_gameplay::game::Game;
 use plana_runtime::runtime::{ContentProblem, Runtime};
 
 use crate::arena::{ArenaGame, Disk, write};
@@ -155,4 +156,24 @@ fn every_wrong_json_file_is_named_with_its_field_and_the_right_ones_are_not() {
         check.problems
     );
     assert!(check.checked_files > WRONG_FILES.len());
+}
+
+#[test]
+fn local_files_of_the_engine_are_wrong_only_without_a_game() {
+    const LOCAL: &str = "engine://local/prefabs/old.prefab.json";
+    const SHARED: &str = "engine://prefabs/old.prefab.json";
+    let disk = Disk::new();
+    for path in ["local/prefabs/old.prefab.json", "prefabs/old.prefab.json"] {
+        write(&disk.folder.path().join("engine"), path, &json_object! {});
+    }
+    let wrong_files = |game: Option<Box<dyn Game>>| -> Vec<String> {
+        let mut config = disk.config();
+        config.scene = config.scene.filter(|_| game.is_some());
+        let engine = Runtime::new(config, game).unwrap();
+        let problems = engine.check_content().problems.into_iter();
+        let paths = problems.map(|problem| problem.path);
+        paths.filter(|path| path.contains("old.prefab")).collect()
+    };
+    assert_eq!(wrong_files(Some(Box::new(ArenaGame))), [SHARED]);
+    assert_eq!(wrong_files(None), [LOCAL, SHARED]);
 }

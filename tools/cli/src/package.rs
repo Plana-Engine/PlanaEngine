@@ -150,14 +150,11 @@ fn copy_folder(from: &Path, to: &Path, chosen: impl Fn(&Path) -> bool) -> Result
     Ok(())
 }
 
-/// The error is what the program wrote when it failed.
+/// The error is what the program says is wrong.
 pub(crate) fn run_step(command: Command) -> Result<()> {
     let done = run(command, &AtomicBool::new(false), || ())?;
     if done.exit_code == 0 {
         return Ok(());
     }
-    let mut lines = done.output_lines;
-    lines.extend(done.error_lines);
-    let last = lines.split_off(lines.len().saturating_sub(20));
-    Err(Error::new(ErrorCode::InvalidData, last.join("\n")))
+    Err(Error::new(ErrorCode::InvalidData, done.engine_error()))
 }

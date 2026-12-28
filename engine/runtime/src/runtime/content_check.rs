@@ -40,6 +40,8 @@ pub struct ContentCheck {
     pub problems: Vec<ContentProblem>,
 }
 
+const LOCAL_ENGINE_CONTENT: &str = "engine://local/";
+
 /// The cooker reads or writes the first ones and stops the build at a wrong one; only the tools read playtests.
 const SUFFIXES_READ_ELSEWHERE: [&str; 7] = [
     ".material.json",
@@ -138,6 +140,8 @@ fn collect_content_paths<'a>(value: &'a Json, found: &mut BTreeSet<&'a str>) {
 }
 
 impl Runtime {
+    /// With a game open, `engine://local/` is left out: it lies on some computers only, and no game may be packaged with
+    /// it. Without one it is read too.
     pub fn check_content(&self) -> ContentCheck {
         // Compared by their listed names: Windows opens a file whose name differs in upper and lower case.
         let roots = ["engine://", "game://"].into_iter();
@@ -149,7 +153,8 @@ impl Runtime {
             let is_json = std::path::Path::new(path)
                 .extension()
                 .is_some_and(|extension| extension == "json");
-            if !is_json || is_read_elsewhere(path) {
+            let is_of_no_game = self.game.is_some() && path.starts_with(LOCAL_ENGINE_CONTENT);
+            if !is_json || is_read_elsewhere(path) || is_of_no_game {
                 continue;
             }
             check.checked_files += 1;
