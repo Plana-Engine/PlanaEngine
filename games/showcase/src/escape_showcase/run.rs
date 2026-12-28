@@ -59,6 +59,6 @@ pub fn register_types(types: &mut GameTypes) {
 
 pub fn add_systems(systems: &mut GameSystems) {
     systems
-        .add(SystemStage::Gameplay, time_run)
-        .only_in(PlayState::Playing);
+        .during_state(PlayState::Playing)
+        .add(SystemStage::Gameplay, time_run);
 }

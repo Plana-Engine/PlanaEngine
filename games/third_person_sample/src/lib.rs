@@ -46,7 +46,7 @@ pub struct FallRespawn {
 pub struct FallRespawnPending {}
 
 fn mannequin() -> PrefabPath {
-    PrefabPath::from_text("game://prefabs/player_mannequin.prefab.json")
+    PrefabPath::new("game://prefabs/player_mannequin.prefab.json")
 }
 
 fn spawn_players(mut spawns: PlayerSpawns) {

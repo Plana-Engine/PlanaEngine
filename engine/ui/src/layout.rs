@@ -702,6 +702,10 @@ fn compute_boxes(
         if params.parent_node(entity).is_none() {
             style = fill_area(style, &node);
         }
+        if params.tooltips.contains(entity) && node.width == UiLength::Auto {
+            // As wide as its text, however narrow its button is.
+            style.size.width = Dimension::max_content();
+        }
         service.update_box(entity, style, frame)?;
     }
     service.renew_boxes_that_lost_a_child(tree)?;

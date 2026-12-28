@@ -159,6 +159,66 @@ fn every_wrong_json_file_is_named_with_its_field_and_the_right_ones_are_not() {
 }
 
 #[test]
+fn the_content_paths_in_the_code_of_the_game_are_checked() {
+    let disk = Disk::new();
+    let folder = disk.game().parent().unwrap().to_owned();
+    let code = r#"
+        // The cards lie in game://ui/cards.
+        let hum = SoundCuePath::new("engine://audio/hum.soundcue.json");
+        let shape = MeshPath::new(
+            "engine://primitives/box");
+        let scene = ScenePath::new("game://scenes/arena.scene.json");
+        let card = format!("game://ui/cards/{name}.png");
+        let is_ours = path.starts_with("game://");
+        let scene = ScenePath::new("game://scenes/arnea.scene.json");
+        let hum = "engine://audio/hum.soundcue.json";
+        let shape = MeshPath::new("engine://primitives/bix");
+        let icon = format!("engine://ui/{name}.png");
+        let floor = PrefabPath::new("engine://editor/prefabs/floor.prefab.json");
+    "#;
+    std::fs::create_dir_all(folder.join("src/rooms")).unwrap();
+    std::fs::create_dir_all(folder.join("tests")).unwrap();
+    std::fs::write(folder.join("src/rooms/hall.rs"), code).unwrap();
+    std::fs::write(folder.join("tests/all.rs"), r#"open("game://nothing")"#).unwrap();
+    let mut config = disk.config();
+    let engine_content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../content");
+    config.files.content_root = Some(engine_content);
+    let engine = Runtime::new(config, Some(Box::new(ArenaGame))).unwrap();
+    let of_code = || -> Vec<ContentProblem> {
+        let problems = engine.check_content().problems.into_iter();
+        problems
+            .filter(|problem| problem.path.starts_with("src/"))
+            .collect()
+    };
+    assert_eq!(
+        of_code(),
+        [],
+        "a folder without a Cargo.toml is no game with code"
+    );
+
+    std::fs::write(folder.join("Cargo.toml"), "").unwrap();
+    let expected = [
+        (
+            10,
+            "'engine://audio/hum.soundcue.json' is in a plain string",
+        ),
+        (
+            11,
+            "no such file or cooked asset (upper and lower case count): 'engine://primitives/bix'",
+        ),
+        (12, "'engine://ui/' is only the start of a name"),
+        (13, "only the Editor has"),
+        (9, "'game://scenes/arnea.scene.json'"),
+    ];
+    let problems = of_code();
+    assert_eq!(problems.len(), expected.len(), "{problems:#?}");
+    for (problem, (line, message)) in problems.iter().zip(expected) {
+        assert_eq!(problem.path, format!("src/rooms/hall.rs:{line}"));
+        assert!(problem.message.contains(message), "{}", problem.message);
+    }
+}
+
+#[test]
 fn local_files_of_the_engine_are_wrong_only_without_a_game() {
     const LOCAL: &str = "engine://local/prefabs/old.prefab.json";
     const SHARED: &str = "engine://prefabs/old.prefab.json";

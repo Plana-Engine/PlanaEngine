@@ -41,7 +41,7 @@ pub enum PlayState {
 fn spawn_players(mut spawns: PlayerSpawns, levels: Query<&PlayLevel>) {
     let own = levels.first().and_then(|level| level.character.clone());
     let character =
-        own.unwrap_or_else(|| PrefabPath::from_text("game://prefabs/play/character.prefab.json"));
+        own.unwrap_or_else(|| PrefabPath::new("game://prefabs/play/character.prefab.json"));
     for player in spawns.joining() {
         spawns.spawn_at_start(player, &character);
     }
@@ -88,16 +88,11 @@ pub fn register_types(types: &mut GameTypes) {
 
 pub fn add_systems(systems: &mut GameSystems) {
     systems.on_player_joined(spawn_players);
-    systems
-        .add(SystemStage::Input, apply_player_character_input)
-        .only_in(PlayState::Playing);
-    systems
-        .add(SystemStage::Gameplay, end_round)
-        .only_in(PlayState::Playing);
+    let mut playing = systems.during_state(PlayState::Playing);
+    playing.add(SystemStage::Input, apply_player_character_input);
+    playing.add(SystemStage::Gameplay, end_round);
+    playing.add(SystemStage::Input, quit_from_play);
     systems.on_exit(PlayState::Playing, stop_characters);
-    systems
-        .add(SystemStage::Input, quit_from_play)
-        .only_in(PlayState::Playing);
     goals::add_systems(systems);
     hud::add_systems(systems);
     checkpoints::add_systems(systems);
