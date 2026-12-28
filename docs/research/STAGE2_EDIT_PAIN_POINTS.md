@@ -1,6 +1,6 @@
 # Stage 2 편집·제작 불편 목록
 
-> 기준: PlanaEngine `main` 7e3d1988 (2026-12-10).
+> 기준: PlanaEngine `main` 7e3d1988(C++로 만들던 때).
 > 분석 문서이며 설계 결정이 아닙니다.
 > 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본이고, 이 목록은 ROADMAP의 에디터 명령·에디터 범위를 다시 정할 때(Stage 3 종료 재계획) 입력으로 씁니다.
 

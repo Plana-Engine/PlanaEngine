@@ -1,6 +1,6 @@
 # 재사용 가능한 게임 상호작용 시스템 조사
 
-> 2026-12-17 · PlanaEngine `main` 기준 커밋 `babe30c2`
+> PlanaEngine `main` 기준 커밋 `babe30c2`(C++로 만들던 때)
 > 현재 구현과 외부 사례를 비교한 참고 자료입니다.
 > 설계 결정과 개발 계획의 원본은 [ARCHITECTURE](../ARCHITECTURE.md)와 [ROADMAP](../ROADMAP.md)입니다.
 
@@ -22,11 +22,11 @@
 
 | 지점 | 소스에서 확인한 내용 | 확장할 때 고려할 점 |
 |---|---|---|
-| [상호작용 타입](../../engine/gameplay/include/plana/gameplay/Interaction.h) | 대상은 안내 문구, 최대 거리, 활성 여부를 가집니다. 사용자의 런타임 상태에는 대상과 안내 문구가 남습니다. | 한 대상의 여러 행동을 구분할 식별자가 없습니다. |
-| [탐색과 입력](../../engine/gameplay/src/Interaction.cpp) | 물리 처리 뒤 활성 카메라에서 구를 쓸어 첫 충돌을 찾습니다. 사용자와 접점 사이의 거리는 도달 거리와 대상 최대 거리 중 작은 값 이하여야 합니다. | 앞의 장애물에 가린 대상을 선택하지 않는 성질을 유지해야 합니다. 여러 주체가 한 활성 카메라를 공유하는 구조도 검토 대상입니다. |
-| [문](../../games/horror_sample/src/Doors.cpp) | 플레이어 입력과 추격자의 경로 차단 메시지가 모두 `UseDoor`로 이어집니다. 잠긴 경우에도 소리와 소음 요청을 처리합니다. | 공통 실행 규칙을 이미 재사용하는 사례입니다. |
-| [열쇠](../../games/horror_sample/src/Keys.cpp) | 열쇠를 지급하고 획득 메시지를 쓴 뒤 대상 삭제를 예약합니다. | 동시 사용을 도입하면 같은 틱의 중복 지급 여부를 검증해야 합니다. |
-| [HUD](../../games/horror_sample/src/Hud.cpp) | 선택한 대상의 안내 문구를 표시하고 이미 읽은 메모는 본문을 보여 줍니다. | 행동 안내와 게임 고유의 표시 규칙을 구분할 수 있습니다. |
+| [상호작용 타입](https://github.com/Plana-Engine/PlanaEngine/blob/babe30c2f1e68aee1eff82269c69b4e58548bffa/engine/gameplay/include/plana/gameplay/Interaction.h) | 대상은 안내 문구, 최대 거리, 활성 여부를 가집니다. 사용자의 런타임 상태에는 대상과 안내 문구가 남습니다. | 한 대상의 여러 행동을 구분할 식별자가 없습니다. |
+| [탐색과 입력](https://github.com/Plana-Engine/PlanaEngine/blob/babe30c2f1e68aee1eff82269c69b4e58548bffa/engine/gameplay/src/Interaction.cpp) | 물리 처리 뒤 활성 카메라에서 구를 쓸어 첫 충돌을 찾습니다. 사용자와 접점 사이의 거리는 도달 거리와 대상 최대 거리 중 작은 값 이하여야 합니다. | 앞의 장애물에 가린 대상을 선택하지 않는 성질을 유지해야 합니다. 여러 주체가 한 활성 카메라를 공유하는 구조도 검토 대상입니다. |
+| [문](https://github.com/Plana-Engine/PlanaEngine/blob/babe30c2f1e68aee1eff82269c69b4e58548bffa/games/horror_sample/src/Doors.cpp) | 플레이어 입력과 추격자의 경로 차단 메시지가 모두 `UseDoor`로 이어집니다. 잠긴 경우에도 소리와 소음 요청을 처리합니다. | 공통 실행 규칙을 이미 재사용하는 사례입니다. |
+| [열쇠](https://github.com/Plana-Engine/PlanaEngine/blob/babe30c2f1e68aee1eff82269c69b4e58548bffa/games/horror_sample/src/Keys.cpp) | 열쇠를 지급하고 획득 메시지를 쓴 뒤 대상 삭제를 예약합니다. | 동시 사용을 도입하면 같은 틱의 중복 지급 여부를 검증해야 합니다. |
+| [HUD](https://github.com/Plana-Engine/PlanaEngine/blob/babe30c2f1e68aee1eff82269c69b4e58548bffa/games/horror_sample/src/Hud.cpp) | 선택한 대상의 안내 문구를 표시하고 이미 읽은 메모는 본문을 보여 줍니다. | 행동 안내와 게임 고유의 표시 규칙을 구분할 수 있습니다. |
 
 현재 `InteractionMessage`는 플레이어, 사용자, 대상을 전달합니다.
 각 게임 시스템은 대상에 자신이 처리하는 컴포넌트가 있는지 살핍니다.
@@ -152,7 +152,7 @@ AI의 후보 갱신 빈도를 낮추더라도 실행 시 검증은 유지합니�
 | 착석·탑승이 필요할 때 | 접근 위치, 방향, 동작 정렬 | 접근 실패나 애니메이션 중단 후에도 다시 사용 가능 |
 | 네트워크 플레이를 도입할 때 | 서버 재검증, 중복 입력 처리, 확정 결과 전달 | 늦게 도착한 입력과 중복 입력이 월드 상태를 다시 바꾸지 않음 |
 
-기존 [상호작용 테스트](../../tests/gameplay/TestInteraction.cpp)의 탐색·비활성·일시정지 사례와 [공포 샘플 테스트](../../tests/games/horror_sample/TestHorrorSample.cpp)를 회귀 검증의 출발점으로 삼습니다.
+기존 [상호작용 테스트](https://github.com/Plana-Engine/PlanaEngine/blob/babe30c2f1e68aee1eff82269c69b4e58548bffa/tests/gameplay/TestInteraction.cpp)의 탐색·비활성·일시정지 사례와 [공포 샘플 테스트](https://github.com/Plana-Engine/PlanaEngine/blob/babe30c2f1e68aee1eff82269c69b4e58548bffa/tests/games/horror_sample/TestHorrorSample.cpp)를 회귀 검증의 출발점으로 삼습니다.
 공통 동작은 엔진 테스트에서, 열쇠 지급과 잠긴 문 소음은 게임 테스트에서 검증합니다.
 명명된 입력만으로 진행하는 헤드리스 시나리오도 유지합니다.
 

@@ -290,8 +290,8 @@ float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragmentCoordinat
     float3 Accumulated = float3(0.0, 0.0, 0.0);
     float NdotV = saturate(dot(N, V));
     float RimShape = pow(1.0 - NdotV, 4.0);
-    float DiffuseScale = Globals.ToonLightParams.x / Pi;
-    float ValuePreserve = saturate(Globals.GetLocalValueKeep());
+    float DiffuseScale = Globals.Toon.DirectScale / Pi;
+    float ValuePreserve = saturate(Globals.Toon.LocalValuePreserveBlend);
     uint2 OffsetCount = LoadLocalLightCluster(Globals, FragmentCoordinate, P);
     for (uint Item = 0u; Item < OffsetCount.y; ++Item) {
         uint LightIndex = LoadClusterLightIndex(Globals, OffsetCount.x + Item);

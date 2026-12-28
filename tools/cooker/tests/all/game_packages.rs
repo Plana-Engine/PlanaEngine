@@ -331,11 +331,6 @@ fn only_the_cooked_game_assets_of_now_say_which_engine_assets_a_game_uses() {
     write_cooked_assets(&folder, game_content, &[gate]);
     folder.write(&format!("{game_content}/cooked/older_build.passet"), moss);
     assert_eq!(packed_assets(&folder, &assets), [BUTTON_ICON, rust]);
-
-    write_cooked_assets(&folder, "engine/content", &assets);
-    // The check in every build does not read them: together they can be larger than the memory.
-    fs::remove_file(folder.path(&format!("{game_content}/cooked/asset0.passet"))).unwrap();
-    assert_eq!(check(&folder, "--check-game", "games/demo"), 0);
 }
 
 #[test]
@@ -367,19 +362,8 @@ fn a_package_leaves_out_the_engine_files_that_need_an_asset_the_game_does_not_us
     assert_eq!(packed_prefabs(), ["hero", "plain", "typo"]);
 }
 
-/// Runs a check of the source folder against the engine content.
-fn check(folder: &ContentFolder, option: &str, source: &str) -> u8 {
-    let [source, content] = [folder.path(source), folder.path("engine/content")];
-    run_cooker(&[
-        option,
-        source.to_str().unwrap(),
-        "--input",
-        content.to_str().unwrap(),
-    ])
-}
-
 #[test]
-fn a_game_that_names_an_engine_asset_that_does_not_exist_fails_its_check_and_its_package() {
+fn a_game_that_names_an_engine_asset_that_does_not_exist_is_not_packaged() {
     let new_game = || {
         let folder = shipping_build();
         for content in ["engine/content", "bin/content"] {
@@ -404,8 +388,7 @@ fn a_game_that_names_an_engine_asset_that_does_not_exist_fails_its_check_and_its
         );
         folder
     };
-    let is_right = |folder: &ContentFolder| check(folder, "--check-game", "games/demo") == 0;
-    assert!(is_right(&new_game()));
+    package(&new_game()).unwrap();
 
     for (file, text, name) in [
         (
@@ -436,35 +419,8 @@ fn a_game_that_names_an_engine_asset_that_does_not_exist_fails_its_check_and_its
     ] {
         let folder = new_game();
         folder.write(&format!("games/demo/{file}"), text);
-        assert!(!is_right(&folder), "{text}");
         assert_fails(package(&folder), &format!("'{name}'"));
         assert!(!folder.path("package").exists());
-    }
-}
-
-#[test]
-fn engine_code_names_cooked_engine_assets_only_in_the_list_of_them() {
-    let folder = ContentFolder::new();
-    let assets = [
-        ("engine://particles/smoke", ""),
-        ("engine://editor/models/camera", ""),
-    ];
-    write_cooked_assets(&folder, "engine/content", &assets);
-    folder.write(
-        "engine/core/src/engine_assets.rs",
-        r#"SMOKE = "engine://particles/smoke";"#,
-    );
-    folder.write(
-        "engine/ui/src/text.rs",
-        r#"path.starts_with("engine://"); load("engine://fonts/a.otf"); load("engine://editor/models/camera");"#,
-    );
-    assert_eq!(check(&folder, "--check-engine", "engine"), 0);
-    for code in [
-        r#"load("engine://particles/smoke");"#,
-        r#""engine://particles/""#,
-    ] {
-        folder.write("engine/ui/src/text.rs", code);
-        assert_eq!(check(&folder, "--check-engine", "engine"), 1);
     }
 }
 

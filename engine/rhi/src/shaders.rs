@@ -246,13 +246,10 @@ impl ShaderCompiler {
 
     fn files_of(&self, shader: &ShaderName, title: &str) -> PathBuf {
         let mut hash = Sha256::new();
-        hash.update(self.program.to_string_lossy().as_bytes());
-        hash.update(
-            self.shader_folder
-                .join(&shader.file)
-                .to_string_lossy()
-                .as_bytes(),
-        );
+        // Surface code lies in the cache, which many engine folders share, and imports the shaders of its own engine.
+        for path in [&self.program, &self.shader_folder, &shader.file] {
+            hash.update(path.to_string_lossy().as_bytes());
+        }
         self.cache_folder
             .join(format!("{title}-{}", to_hex(&hash.finalize()[..6])))
     }

@@ -1,6 +1,6 @@
 # 게임 엔진 설계 비교 분석 (Unreal 외)
 
-> 기준: PlanaEngine `main` e128321.
+> 기준: PlanaEngine `main` e128321(C++로 만들던 때).
 > 분석 문서이며 설계 결정이 아닙니다.
 > 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > Unreal Actor/Mass/UE6는 [UNREAL_ECS_COMPARISON.md](UNREAL_ECS_COMPARISON.md)에서 다루므로 여기서는 반복하지 않습니다.

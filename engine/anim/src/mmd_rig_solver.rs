@@ -302,8 +302,8 @@ impl<'a> Solver<'a> {
             }
             let mut rotation = self.poses[link.joint as usize].rotation
                 * Quat::from_axis_angle(axis.normalize(), angle_rad);
-            if let Some((low, high)) = link.limits {
-                rotation = from_euler_xyz(to_euler_xyz(rotation).max(low).min(high));
+            if let Some(limits) = link.limits {
+                rotation = from_euler_xyz(to_euler_xyz(rotation).clamp(limits.min(), limits.max()));
             }
             self.set_rotation(link.joint, rotation.normalize());
         }
@@ -319,7 +319,8 @@ struct Hinge {
 
 impl Hinge {
     fn of(link: &IkLink) -> Option<Self> {
-        let (low, high) = link.limits?;
+        let limits = link.limits?;
+        let (low, high) = (limits.min(), limits.max());
         let mut free = (0..3).filter(|&axis| low[axis] != 0.0 || high[axis] != 0.0);
         let axis = free.next()?;
         free.next().is_none().then(|| Self {

@@ -8,7 +8,7 @@ use plana_core::string_id::StringId;
 use plana_physics::character::CharacterMoveInput;
 use plana_world::components::{GAMEPLAY_WRITE, GameplayKey};
 use plana_world::entity::EntityId;
-use plana_world::query::{Query, With};
+use plana_world::query::Query;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{SystemStage, WhilePaused};
 use plana_world::world::params::{Res, ResMut, Sender, Taker};
@@ -41,8 +41,8 @@ pub struct StateScreenItem {
 pub struct GameState {
     /// Every state of the game, in order
     pub states: Vec<StringId>,
-    /// State a scene with a GameStart enters on its first tick
-    pub initial: StringId,
+    /// State a scene begins in, unless its InitialGameState names another
+    pub default: StringId,
     /// State the game is in
     pub current: Option<StringId>,
     /// State left this tick
@@ -114,10 +114,13 @@ impl GameState {
     }
 }
 
-/// Starts the game in this scene: the first tick enters the game's initial state (its title, for example). A scene
-/// without one stays in no game state until the game asks for one.
+/// The game state that a play started in this scene begins in, instead of the game's default state: the title, for
+/// example. A scene that a running game loads does not change its state
 #[derive(Clone, Debug, Reflect, Component)]
-pub struct GameStart {}
+pub struct InitialGameState {
+    /// A name from GameState.States
+    pub state: StringId,
+}
 
 /// Leaves the game's flow state and enters the next one, also when it is the same state (a restart). A pause ends with
 /// the state it is over
@@ -178,7 +181,7 @@ pub struct DespawnOnExit {
 }
 
 pub fn register_game_state_types(world: &mut World) {
-    world.register::<GameStart>();
+    world.register::<InitialGameState>();
     world.register::<DespawnOnExit>();
     world.register_request::<GameStateChangeRequest>();
     world.register_request::<GamePauseRequest>();
@@ -188,7 +191,7 @@ pub fn register_game_state_types(world: &mut World) {
 
 pub(crate) fn change_game_state(
     state: Option<ResMut<GameState>>,
-    starts: Query<EntityId, With<GameStart>>,
+    initial_states: Query<&InitialGameState>,
     mut state_requests: Taker<GameStateChangeRequest>,
     mut pause_requests: Taker<GamePauseRequest>,
     entities: &Entities,
@@ -204,8 +207,20 @@ pub(crate) fn change_game_state(
         return;
     };
     state.forget_changes();
-    let is_starting = state.current.is_none() && starts.first().is_some();
-    let mut next = is_starting.then_some(state.initial);
+    let mut next = None;
+    if state.current.is_none() {
+        next = Some(state.default);
+        if let Some(initial) = initial_states.first() {
+            if state.has(initial.state) {
+                next = Some(initial.state);
+            } else {
+                error!(
+                    "InitialGameState names '{}', which is no state of the game; it starts in '{}'",
+                    initial.state, state.default
+                );
+            }
+        }
+    }
     if let Some(asked) = asked {
         if state.has(asked.next) {
             next = Some(asked.next);

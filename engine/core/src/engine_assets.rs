@@ -1,5 +1,5 @@
-//! The only place where engine code names cooked engine assets (`plana_cooker --check-engine` fails the build
-//! otherwise). Every game package holds them, because no file of the game names them.
+//! The only place where engine code names cooked engine assets (a test of the cooker fails otherwise). Every game package
+//! holds them, because no file of the game names them.
 
 pub const INPUT_PROMPT_IMAGE_FOLDER: &str = "engine://ui/input_prompts/";
 pub const DEFAULT_PARTICLE_TEXTURE: &str = "engine://particles/textures/soft_circle.png";

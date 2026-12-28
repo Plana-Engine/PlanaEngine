@@ -246,7 +246,7 @@ impl Sea {
         let to_sea = water.rotation.inverse();
         let camera = to_sea * camera.offset_from(water.position).as_vec3();
         let ahead = to_sea * view.camera.forward;
-        let half_extents = sea.half_extents_xz_m;
+        let half_extents = sea.half_extents_xz_m.max(Vec2::ZERO);
         let passed_sec = sea.time_sec - std::mem::replace(&mut self.last_time_sec, sea.time_sec);
         self.grid = Some(SeaMeshPushConstants {
             output_vertex_base,

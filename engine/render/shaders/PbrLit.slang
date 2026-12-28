@@ -135,7 +135,7 @@ PbrVertexOutput EvaluatePbrVertex(
         float3 RawOutlineN = ModelDirections.TransformNormal(OutlineLocalN);
         float3 OutlineN = (dot(RawOutlineN, RawOutlineN) > 1e-12) ? normalize(RawOutlineN) : N;
 
-        float FlattenViewZ = saturate(Globals.ToonIndirectRangeAndOutline.w);
+        float FlattenViewZ = saturate(Globals.Toon.OutlineFlattenViewZBlend);
         if (FlattenViewZ > 1e-3) {
             float3 ViewRight = Globals.CameraRelativeView[0].xyz;
             float3 ViewUp = Globals.CameraRelativeView[1].xyz;
@@ -148,7 +148,6 @@ PbrVertexOutput EvaluatePbrVertex(
             }
         }
 
-        float4 OutlineParams = Globals.ToonOutlineParams;
         float OutlineViewDepth = max(-mul(Globals.CameraRelativeView, CameraRelativePosition).z, 0.01);
         float PixelWorld =
             2.0 * SceneViewHalfExtentAt(Globals, OutlineViewDepth).y / max(Globals.ViewportSizeAndInverse.y, 1.0);
@@ -156,12 +155,14 @@ PbrVertexOutput EvaluatePbrVertex(
         if ((Instance.Flags & InstanceFlagColor0) != 0u) {
             WidthScale *= VColor.a;
         }
-        float Fade = 1.0 - smoothstep(OutlineParams.z, max(OutlineParams.w, OutlineParams.z + 0.01),
+        float Fade = 1.0 - smoothstep(Globals.Toon.OutlineFadeStartM,
+                                      max(Globals.Toon.OutlineFadeEndM, Globals.Toon.OutlineFadeStartM + 0.01),
                                       OutlineViewDepth);
-        float WidthWorld = min(OutlineParams.x * PixelWorld, OutlineParams.y) * WidthScale * Fade;
+        float WidthWorld =
+            min(Globals.Toon.OutlineWidthPixels * PixelWorld, Globals.Toon.OutlineMaxWidthM) * WidthScale * Fade;
         CameraRelativePosition.xyz += OutlineN * WidthWorld;
         PreviousCameraRelativePosition.xyz += OutlineN * WidthWorld;
-        OutlineDepthBias = Globals.ToonOutlineColorAndBias.w;
+        OutlineDepthBias = Globals.Toon.OutlineDepthBiasNdc;
     }
 
     PbrVertexOutput Out;
@@ -354,7 +355,7 @@ float ComputeSpecularOcclusion(float NdotV, float Ao, float Roughness) {
 
 float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 CameraRelativePosition,
                              float3 GeomNormal, float3 LightDirection, uint ReceiverCharacter) {
-    if (Globals.HasShadowArray == 0u || CascadeIndex >= Globals.CascadeCount) {
+    if (CascadeIndex >= Globals.CascadeCount) {
         return 1.0;
     }
 
@@ -390,7 +391,7 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 
 
 float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 GeomNormal,
                                 float3 LightDirection, uint ReceiverCharacter = NoCharacter) {
-    if (Globals.HasShadowArray == 0u || Globals.CascadeCount == 0u) {
+    if (Globals.CascadeCount == 0u) {
         return 1.0;
     }
 
@@ -943,13 +944,10 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         float3 F0 = lerp(lerp(Evaluated.DielectricF0, BaseColor.rgb, Metallic), WaterSpecular, WaterCoverage);
         float F90 = lerp(lerp(Material.DielectricSpecular.a, 1.0, Metallic), 1.0, WaterCoverage);
 
-        float2 EnvironmentBrdf = float2(1.0 - Roughness, 0.02);
-        if (Globals.HasBrdfLut != 0u) {
-            EnvironmentBrdf = Lighting.BrdfLut
-                          .SampleLevel(Lighting.LinearClamp,
-                              float2(NdotV, Evaluated.Footprint.WidenRoughness(Roughness)), 0.0)
-                          .rg;
-        }
+        const float2 EnvironmentBrdf =
+            Lighting.BrdfLut
+                .SampleLevel(Lighting.LinearClamp, float2(NdotV, Evaluated.Footprint.WidenRoughness(Roughness)), 0.0)
+                .rg;
 
         PbrSurface Surface;
         Surface.N = N;
@@ -992,8 +990,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         }
         const float ProbeRelight = RelightProbeReflection(Gi, SampleBlendedIrradiance(Globals, Probes, R));
         float3 PrefilteredSpecular =
-            SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, R, Roughness * PrefilteredCubeMaxLod,
-                                  Irradiance) *
+            SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, R, Roughness * PrefilteredCubeMaxLod) *
             ProbeRelight;
 
         float HorizonOcclusion = saturate(1.0 + dot(R, GeomN));
@@ -1026,7 +1023,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
             float3 CoatR = reflect(-V, Surface.GeomN);
             float3 CoatProbe =
                 SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, CoatR,
-                                      Surface.ClearcoatRoughness * PrefilteredCubeMaxLod, Irradiance) *
+                                      Surface.ClearcoatRoughness * PrefilteredCubeMaxLod) *
                 ProbeRelight *
                 ComputeSpecularOcclusion(Surface.ClearcoatNdotV, ScreenAo, Surface.ClearcoatRoughness);
             float3 Coat = (CoatProbe * (1.0 - ScreenReflection.a) +
@@ -1304,7 +1301,7 @@ PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
             .SampleBias(Input.Uv0, Globals.MaterialMipBias).rgb *
         Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale * Globals.CameraExposure;
     float3 RichBase = lerp(BaseColor.rgb, BaseColor.rgb * BaseColor.rgb, 0.40);
-    float3 Tint = lerp(Globals.ToonOutlineColorAndBias.rgb, Material.OutlineColor.rgb,
+    float3 Tint = lerp(Globals.Toon.OutlineTint, Material.OutlineColor.rgb,
                        saturate(Material.OutlineColor.a));
     ToonKeyLight Key = EvaluateToonKeyLight(Globals, Input.CameraRelativePosition, normalize(Input.WorldNormal),
                                             Instance.GetShadowCharacter());
@@ -1316,7 +1313,7 @@ PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
     float3 Irradiance =
         SampleToonIrradiance(Globals, Probes, Input.CameraRelativePosition, V, float3(0.0, 1.0, 0.0));
     float3 Light =
-        Key.Radiance * (KeyVisibility * Globals.ToonLightParams.x / Pi) * 0.6 + Irradiance * Globals.ToonLightParams.y;
+        Key.Radiance * (KeyVisibility * Globals.Toon.DirectScale / Pi) * 0.6 + Irradiance * Globals.Toon.AmbientScale;
 
     float2 Velocity = float2(2.0, 2.0);
     if (Input.CurrentUnjitteredClip.w > 1e-3 && Input.PreviousUnjitteredClip.w > 1e-3) {

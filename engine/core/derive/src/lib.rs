@@ -431,6 +431,9 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
                 fn schema() -> crate_::json::Json {
                     <Self as crate_::reflect::Reflect>::info().json_schema()
                 }
+                fn fit_inside(value: &mut crate_::json::Json) -> bool {
+                    value.is_object() && !<Self as crate_::reflect::Reflect>::info().fit_to_limits(value).is_empty()
+                }
                 fn reflected() -> Option<&'static crate_::reflect::TypeInfo> {
                     Some(<Self as crate_::reflect::Reflect>::info())
                 }

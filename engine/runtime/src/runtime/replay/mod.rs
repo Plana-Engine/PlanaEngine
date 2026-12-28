@@ -31,7 +31,9 @@ pub use differences::{StateDifference, find_state_differences};
 use super::Runtime;
 use crate::input_log::ActionSpan;
 use crate::players::LocalPersons;
-use crate::recording::{AtTick, OutsideChange, PlayRecording, unreplayable_changes_to_json};
+use crate::recording::{
+    AtTick, OutsideChange, PlayRecording, TuningChange, unreplayable_changes_to_json,
+};
 use crate::sounds::{Release, release_sounds};
 
 const MAX_RECORDING_SEC: f64 = 3600.0;
@@ -168,8 +170,6 @@ pub(super) struct RunningReplay {
     /// Until then many ticks run in each frame.
     fast_until_tick: u64,
     end_tick: u64,
-    /// The tuning as people had it. The replayed ticks run with the values of their time.
-    live_tuning: Json,
     /// `None` when a recording is watched.
     rewind: Option<RewindOrigin>,
 }
@@ -199,8 +199,6 @@ pub(super) struct EndedReplay {
     end_tick: u64,
     /// `None` when it was stopped before its end.
     result: Option<Json>,
-    /// Set while the end of a watched recording still shows with the tuning of its time.
-    live_tuning: Option<Json>,
 }
 
 #[derive(Default)]
@@ -230,13 +228,6 @@ impl Replay {
             return Err(Error::new(ErrorCode::Refused, message));
         }
         Ok(())
-    }
-    pub fn live_tuning_mut(&mut self) -> Option<&mut Json> {
-        match self {
-            Self::Running(running) => Some(&mut running.live_tuning),
-            Self::Ended(ended) => ended.live_tuning.as_mut(),
-            Self::None => None,
-        }
     }
 }
 
@@ -336,7 +327,6 @@ impl Runtime {
                 self.config.tick_hz
             );
         }
-        let live_tuning = self.live_tuning();
         let warnings = self.restore_recorded_start(&recorded)?;
         let tick_count = recorded.ticks.tick_count();
         let watched_ticks = watch_last_sec.map_or(tick_count, |sec| {
@@ -353,7 +343,6 @@ impl Runtime {
             next_change: 0,
             fast_until_tick,
             end_tick: tick_count,
-            live_tuning,
             rewind: None,
         });
         let start_tick = self.simulation.tick;
@@ -454,8 +443,10 @@ impl Runtime {
         self.world.set_resource(SaveSlots {
             slots: start.save_slots.clone(),
         });
+        self.world.begin_tuning_replay();
         for (name, file) in start.tuning.members() {
-            if let Err(error) = self.replace_tuning(name, file) {
+            let change = TuningChange::File(file.clone());
+            if let Err(error) = self.replay_tuning_change(name, &change) {
                 let problem = error.message;
                 warnings.push(format!("tuning '{name}' was not restored: {problem}"));
             }
@@ -477,26 +468,14 @@ impl Runtime {
     }
 
     pub fn stop_replay(&mut self) {
-        let live_tuning = match std::mem::take(&mut self.replay) {
-            Replay::None => None,
-            Replay::Running(running) => {
-                self.replay = Replay::Ended(EndedReplay {
-                    next_tick: running.next_tick,
-                    end_tick: running.end_tick,
-                    result: None,
-                    live_tuning: None,
-                });
-                Some(running.live_tuning)
-            }
-            Replay::Ended(mut ended) => {
-                let live_tuning = ended.live_tuning.take();
-                self.replay = Replay::Ended(ended);
-                live_tuning
-            }
-        };
-        if let Some(live_tuning) = live_tuning {
-            self.restore_live_tuning(&live_tuning);
+        if let Replay::Running(running) = &self.replay {
+            self.replay = Replay::Ended(EndedReplay {
+                next_tick: running.next_tick,
+                end_tick: running.end_tick,
+                result: None,
+            });
         }
+        self.go_back_to_live_tunings();
     }
 
     pub fn is_replaying(&self) -> bool {
@@ -520,7 +499,7 @@ impl Runtime {
                 OutsideChange::Tuning { name, change } => (
                     "the change of tuning",
                     name,
-                    self.change_tuning(name, change.clone()),
+                    self.replay_tuning_change(name, change),
                 ),
             };
             if let Err(error) = repeated {
@@ -570,18 +549,15 @@ impl Runtime {
         };
         self.simulation.paused = true;
         self.simulation.pending_steps = 0;
-        let (result, live_tuning) = match &running.rewind {
-            Some(origin) => (self.finish_rewind(&running, origin), None),
-            None => (
-                self.compare_with_recording(&running.recorded),
-                Some(running.live_tuning),
-            ),
+        // The end of a watched recording still shows with the tuning of its time, until it is left.
+        let result = match &running.rewind {
+            Some(origin) => self.finish_rewind(&running, origin),
+            None => self.compare_with_recording(&running.recorded),
         };
         self.replay = Replay::Ended(EndedReplay {
             next_tick: running.next_tick,
             end_tick: running.end_tick,
             result: Some(result),
-            live_tuning,
         });
     }
 

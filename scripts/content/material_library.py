@@ -1,19 +1,12 @@
 #!/usr/bin/env python3
-"""Builds the material library: a few CC0 scans, and every variant of them (wet, dirty, worn, painted) from one shader.
+"""Puts materials of the material library into a game: a few CC0 scans, and every variant of them (wet, dirty, worn,
+painted) from one shader.
 
-    python scripts/content/material_library.py  # needs cargo, Pillow and numpy
-    python scripts/content/material_library.py --only brick,metal --no-compress  # while tuning a material
-    python scripts/capture/lookdev_capture.py --label library --presets day,night,indoor \\
-        --scene-dir engine://local/scenes/material_library
+    python scripts/content/material_library.py --game games/<name> --pick brick/wet,metal/rusted  # Pillow and numpy
 
-    python scripts/content/material_library.py --game games/<name> --pick brick/wet,metal/rusted
-
-The last one puts only the picked materials into a game's content/materials/library/, to be committed with the game; its
-build cooks them. The rest writes a showroom, all of it gitignored (AGENTS.md rule `local-only-content`):
-  downloads/material_library/                    the downloaded files, checked against the sha256 below and reused
-  engine/content/local/material_library/<scan>/         README.md, maps.glb and one .material.json per variant
-  engine/content/cooked/                                keys engine://material_library/<scan>/<variant>
-  engine/content/local/scenes/material_library/         the showroom under three lights, one Shot_<scan> camera per scan
+Only the picked materials go into the game's content/materials/library/, to be committed with the game: a folder for
+each scan with README.md, maps.glb and one .material.json per variant. The downloaded files are checked against their
+sha256 and kept in downloads/material_library/. The `material` level of games/showcase shows such materials.
 
 engine/content/shaders/LayeredSurface.slang makes the variants; engine/content/shaders/CeramicTile.slang needs no scan
 at all. The scans come from Poly Haven, which publishes under CC0 1.0. `tile_m` is the size of one repeat in meters: a
@@ -23,7 +16,6 @@ surface W meters wide takes a MaterialOverride UvScale of W / tile_m.
 import argparse
 import itertools
 import json
-import math
 import os
 import pathlib
 import struct
@@ -32,22 +24,12 @@ from dataclasses import dataclass
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "check"))
-from cc0_assets import (  # noqa: E402
-    LOCAL_CONTENT,
-    POLY_HAVEN_FILES,
-    cook,
-    download_all,
-    look_rotation,
-    write_readme,
-)
+from cc0_assets import POLY_HAVEN_FILES, download_all, write_readme  # noqa: E402
 from downloads_directory import downloads_directory  # noqa: E402
 from format_json import write_canonical  # noqa: E402
 
 DOWNLOADS = downloads_directory() / "material_library"
-LIBRARY = LOCAL_CONTENT / "material_library"
-LIBRARY_KEY = "engine://material_library"
 GAME_LIBRARY = "materials/library"
-SCENES = LOCAL_CONTENT / "scenes" / "material_library"
 PINS = json.loads(pathlib.Path(__file__).with_name("material_library_pins.json").read_text(encoding="utf-8"))
 
 MINERAL, PAINTED, WOOD, CLOTH, STEEL, PLASTER = range(6)  # the Kind* values of LayeredSurface.slang
@@ -262,20 +244,6 @@ def write_library(chosen, directory, library_key, texture_size):
             write_canonical(folder / f"{variant.name}.material.json", material_of(base, variant, library_key))
 
 
-def cook_library(bases, compression):
-    noise = LIBRARY / "layer_noise.png"
-    if noise.is_file():
-        cook(noise, f"{LIBRARY_KEY}/layer_noise.png", *compression)
-    cook(pathlib.Path(__file__).with_name("shader_ball") / "shader_ball.gltf", BALL_KEY)
-    for base in bases:
-        print(f"[material_library] cooking {base.name}")
-        if base.scan is not None:
-            cook(LIBRARY / base.name / "maps.glb", f"{LIBRARY_KEY}/{base.name}/maps.glb", *compression)
-        for variant in base.variants:
-            source = LIBRARY / base.name / f"{variant.name}.material.json"
-            cook(source, f"{LIBRARY_KEY}/{base.name}/{variant.name}.material.json")
-
-
 def pick_variants(text):
     """[(base, variants)] of a comma list of <base>/<variant>, or <base> for all its variants."""
     bases = {base.name: base for base in LIBRARY_BASES}
@@ -292,162 +260,20 @@ def pick_variants(text):
     return [(bases[name], tuple(variants.values())) for name, variants in picked.items()]
 
 
-STATION_SPACING_M = 14.0
-SAMPLE_SPACING_M = 1.5
-PANEL_M = (1.4, 1.7)
-SLAB_DEPTH_M = 1.3
-BALL_KEY = f"{LIBRARY_KEY}/shader_ball"
-BALL_SCALE = 0.62
-BALL_UV_M = 1.9  # meters of surface under one UV unit of the shader ball at scale 1
-
-
-def entity(name, **components):
-    return {"Name": name, "Components": components}
-
-
-def sample(base, variant, x):
-    """A wall panel, a floor slab and a shader ball, all at the scan's real size. Seen from -Z."""
-    key = f"{LIBRARY_KEY}/{base.name}/{variant.name}.material.json"
-    width, height = PANEL_M
-
-    def material(u_m, v_m):
-        return {"MaterialAssetPath": key, "UvScale": [round(u_m / base.tile_m, 4), round(v_m / base.tile_m, 4)]}
-
-    label = f"{base.name}_{variant.name}"
-    box = {"MeshAssetPath": "engine://primitives/box"}
-    ball_m = BALL_UV_M * BALL_SCALE
-    return [
-        entity(f"Wall_{label}", Mesh=box, MaterialOverride=material(width, height),
-               Transform={"Position": [x, height * 0.5, 0.05], "Scale": [width, height, 0.1]}),
-        entity(f"Floor_{label}", Mesh=box, MaterialOverride=material(width, SLAB_DEPTH_M),
-               Transform={"Position": [x, 0.0, -0.5 * SLAB_DEPTH_M], "Scale": [width, 0.06, SLAB_DEPTH_M]}),
-        entity(f"Ball_{label}", Mesh={"MeshAssetPath": BALL_KEY}, MaterialOverride=material(ball_m, ball_m),
-               Transform={"Position": [x, 0.03, -0.62], "Scale": [BALL_SCALE] * 3}),
-    ]  # fmt: skip
-
-
-def station_x(index):
-    return index * STATION_SPACING_M
-
-
-def shot(name, position, target, ev100, is_active, fov_y_deg):
-    offset = [t - p for t, p in zip(target, position, strict=True)]
-    camera = entity(
-        f"Shot_{name}",
-        Camera={} if is_active else {"IsActive": False},
-        DepthOfField={"ApertureFStop": 64.0, "FocusDistanceM": round(math.hypot(*offset), 4)},
-        Exposure={"Ev100": ev100},
-        PostProcess={"Ao.Enabled": True, "Bloom.Enabled": True, "Bloom.IntensityScale": 0.03},
-        Projection={"FarPlaneM": 300.0, "FovYDeg": fov_y_deg, "NearPlaneM": 0.05},
-        Transform={"Position": position, "Rotation": look_rotation(position, target)},
-    )
-    if is_active:
-        camera["Components"]["FreeFlyCamera"] = {}
-    return camera
-
-
-def day_lights():
-    # The sun stands where the panorama shows it, as in fetch_material_samples.py.
-    return [entity(
-        "SunAndSky",
-        DirectionalLight={"Color": [1.0, 0.96, 0.9], "ContactShadowLengthM": 0.15, "IlluminanceLux": 94000.0,
-                          "ShadowMaxDistanceM": 30.0, "ShadowNormalBiasM": 0.012},
-        Environment={"SkyLuminanceNits": 15000.0,
-                     "SkyTexturePath": "engine://skies/rural_asphalt_road_1k/rural_asphalt_road_1k.hdr",
-                     "SkyYawDeg": 79.5},
-        Transform={"Rotation": [-45.44, -136.52, 0.0]},
-    )]  # fmt: skip
-
-
-def night_lights():
-    lights = [entity(
-        "MoonAndSky",
-        DirectionalLight={"Color": [0.62, 0.72, 1.0], "IlluminanceLux": 6.0, "ShadowMaxDistanceM": 30.0},
-        Environment={"GroundColor": [0.05, 0.05, 0.06], "SkyHorizonColor": [0.08, 0.1, 0.2],
-                     "SkyLuminanceNits": 0.6, "SkyZenithColor": [0.02, 0.04, 0.12]},
-        Transform={"Rotation": [-37.0, -150.0, 0.0]},
-    )]  # fmt: skip
-    for index, base in enumerate(LIBRARY_BASES):
-        position = [station_x(index) + 2.6, 2.7, -2.4]
-        lights.append(entity(
-            f"StreetLamp_{base.name}",
-            SpotLight={"CastShadows": True, "Color": [1.0, 0.78, 0.52], "InnerConeDeg": 40.0,
-                       "IntensityLm": 9000.0, "OuterConeDeg": 65.0, "VolumetricScale": 0.0},
-            Transform={"Position": position,
-                       "Rotation": look_rotation(position, [station_x(index) - 0.6, 0.5, -0.2])},
-        ))  # fmt: skip
-    return lights
-
-
-def indoor_lights():
-    lights = [entity(
-        "Room",
-        Environment={"GroundColor": [0.25, 0.22, 0.19], "SkyHorizonColor": [0.62, 0.6, 0.56],
-                     "SkyLuminanceNits": 25.0, "SkyZenithColor": [0.5, 0.5, 0.5]},
-        Transform={},
-    )]  # fmt: skip
-    for index, base in enumerate(LIBRARY_BASES):
-        # A ceiling lamp close to the wall: its grazing light shows every bump.
-        position = [station_x(index), 2.9, -0.75]
-        lights.append(entity(
-            f"CeilingLamp_{base.name}",
-            SpotLight={"CastShadows": True, "Color": [1.0, 0.95, 0.88], "InnerConeDeg": 55.0,
-                       "IntensityLm": 9000.0, "OuterConeDeg": 78.0, "VolumetricScale": 0.0},
-            Transform={"Position": position, "Rotation": [-90.0, 0.0, 0.0]},
-        ))  # fmt: skip
-    return lights
-
-
-def write_scene(name, ev100, lights):
-    entities = []
-    for index, base in enumerate(LIBRARY_BASES):
-        center = station_x(index)
-        entities.append(shot(base.name, [center, 1.55, -8.2], [center, 0.8, -0.3], ev100, index == 0, 20.0))
-        near = [round(center + SAMPLE_SPACING_M * 0.5, 4), 0.95, -3.0]
-        entities.append(shot(f"{base.name}_near", near, [near[0], 0.55, -0.1], ev100, False, 30.0))
-    entities += lights
-    entities.append(entity(
-        "Ground", Mesh={"MeshAssetPath": "engine://primitives/box"},
-        MaterialOverride={"TintColor": [0.16, 0.16, 0.16, 1.0]},
-        Transform={"Position": [station_x(len(LIBRARY_BASES) // 2), -0.06, 0.0], "Scale": [300.0, 0.1, 60.0]},
-    ))  # fmt: skip
-    for index, base in enumerate(LIBRARY_BASES):
-        for column, variant in enumerate(base.variants):
-            # +X is on the left of a viewer at -Z.
-            x = station_x(index) + ((len(base.variants) - 1) * 0.5 - column) * SAMPLE_SPACING_M
-            entities += sample(base, variant, round(x, 4))
-    SCENES.mkdir(parents=True, exist_ok=True)
-    write_canonical(SCENES / f"lookdev_{name}.scene.json", {
-        "SchemaVersion": 5, "SceneName": f"material_library_{name}", "Entities": entities})  # fmt: skip
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", default="", help="comma list of materials to build (default: all)")
-    parser.add_argument("--no-compress", action="store_true", help="skip the slow BC7/BC5 encoding")
-    parser.add_argument("--game", type=pathlib.Path, help="game folder that gets the materials of --pick")
-    parser.add_argument("--pick", default="", help="with --game: comma list of <material>/<variant>, or <material>")
+    parser.add_argument("--game", type=pathlib.Path, required=True, help="game folder that gets the materials")
+    parser.add_argument("--pick", required=True, help="comma list of <material>/<variant>, or <material>")
     parser.add_argument("--texture-size", type=int, default=2048, help="largest width of a map, in pixels")
     args = parser.parse_args()
-    if bool(args.game) != bool(args.pick):
-        parser.error("--game and --pick go together")
-    if args.game:
-        if not (args.game / "plana_project.json").is_file():
-            sys.exit(f"{args.game} is not a game folder: it has no plana_project.json")
-        chosen = pick_variants(args.pick)
-        write_library(chosen, args.game / "content" / GAME_LIBRARY, f"game://{GAME_LIBRARY}", args.texture_size)
-        for base, variants in chosen:
-            for variant in variants:
-                key = f"game://{GAME_LIBRARY}/{base.name}/{variant.name}.material.json"
-                print(f"{key}  (UvScale = meters / {base.tile_m})")
-        return
-
-    bases = [base for base, _ in pick_variants(args.only)] or LIBRARY_BASES
-    write_library([(base, base.variants) for base in bases], LIBRARY, LIBRARY_KEY, args.texture_size)
-    cook_library(bases, [] if args.no_compress else ["--compress-textures"])
-    write_scene("day", 14.3, day_lights())
-    write_scene("night", 5.0, night_lights())
-    write_scene("indoor", 7.0, indoor_lights())
+    if not (args.game / "plana_project.json").is_file():
+        sys.exit(f"{args.game} is not a game folder: it has no plana_project.json")
+    chosen = pick_variants(args.pick)
+    write_library(chosen, args.game / "content" / GAME_LIBRARY, f"game://{GAME_LIBRARY}", args.texture_size)
+    for base, variants in chosen:
+        for variant in variants:
+            key = f"game://{GAME_LIBRARY}/{base.name}/{variant.name}.material.json"
+            print(f"{key}  (UvScale = meters / {base.tile_m})")
 
 
 if __name__ == "__main__":
