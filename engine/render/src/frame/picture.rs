@@ -7,8 +7,12 @@ use super::content::FrameContent;
 use super::shared::lit_gi;
 use super::{Frame, surface_draws};
 use crate::draw_lists::Moment;
+use crate::passes::particle_refraction::SHIFT_FORMAT;
+use crate::passes::probe_gi::ProbeGi;
 use crate::passes::rect_light_visibility::RectLightVisibilityTargets;
+use crate::passes::screen_occlusion::ScreenOcclusionTargets;
 use crate::passes::screen_reflections::ReflectionInputs;
+use crate::passes::sun_visibility::SunVisibilityTargets;
 use crate::passes::toon::record_eyes_through_hair;
 use crate::passes::{SharedGroups, clear};
 use crate::post_process::PictureInputs;
@@ -80,23 +84,30 @@ impl Frame<'_> {
         let targets = &mut *self.targets;
         let surfaces = &targets.surfaces;
         let depth = &surfaces.depth.read_view;
-        let normal_roughness = &surfaces.normal_roughness.read_view;
         if let Some(rays) = world.rays.as_ref().filter(|_| content.traced.sun) {
-            let own = &targets.sun_visibility;
+            let own = targets
+                .sun_visibility
+                .get_or_insert_with(|| SunVisibilityTargets::new(gpu, view.size));
             rays.sun_visibility
                 .record(gpu, encoder, shared, view, depth, own)?;
         }
         if content.has_occlusion {
-            let own = &targets.occlusion;
+            let own = targets
+                .occlusion
+                .get_or_insert_with(|| ScreenOcclusionTargets::new(gpu, view.size));
             world
                 .occlusion
                 .record(gpu, encoder, scene, view, depth, own)?;
         }
-        if content.has_reflections || content.looks_up_gi() || content.traced.rect_lights {
-            world
-                .surfaces
-                .record_normal_roughness(encoder, shared, &draws, surfaces);
-        }
+        let normals = surfaces.normal_roughness.as_ref();
+        let Some(normals) = normals.filter(|_| content.reads_normals()) else {
+            targets.reflections.forget();
+            return Ok(());
+        };
+        world
+            .surfaces
+            .record_normal_roughness(encoder, shared, &draws, surfaces, normals);
+        let normal_roughness = &normals.read_view;
         if let Some(rays) = world.rays.as_ref().filter(|_| content.traced.rect_lights) {
             let own = targets
                 .rect_light_visibility
@@ -112,7 +123,9 @@ impl Frame<'_> {
             )?;
         }
         if let Some(gi) = lit_gi(world, content).filter(|_| content.looks_up_gi()) {
-            let own = &targets.gi_lookup;
+            let own = targets
+                .gi_lookup
+                .get_or_insert_with(|| ProbeGi::lookup_target(gpu, view.size));
             gi.look_up(gpu, encoder, shared, view, depth, normal_roughness, own)?;
         }
 
@@ -129,6 +142,7 @@ impl Frame<'_> {
                 shared,
                 &draws,
                 surfaces,
+                normals,
                 glass_depth,
                 &content.glass(),
             );
@@ -186,15 +200,20 @@ impl Frame<'_> {
         of_view: &SharedGroups,
     ) -> Result<wgpu::TextureView> {
         let (gpu, scene, encoder) = (self.gpu, self.scene, &mut self.encoder);
-        let targets = &self.targets.surfaces;
+        let view_size = self.view.size;
+        let all_targets = &mut *self.targets;
+        let targets = &all_targets.surfaces;
         let depth = &targets.depth.read_view;
-        let shift = &self.targets.shift;
         let particles = &mut self.world.particles;
         particles.record_sprites(gpu, encoder, of_view, depth)?;
-        if content.looks_behind {
-            targets.copy_behind(encoder);
+        if let Some(behind) = targets.behind.as_ref().filter(|_| content.looks_behind) {
+            targets.copy_behind(encoder, behind);
         }
-        if !scene.particle_emitters.is_empty() {
+        let shift = (!scene.particle_emitters.is_empty()).then(|| {
+            let make = || gpu.target("particle shift", view_size, SHIFT_FORMAT);
+            &*all_targets.shift.get_or_insert_with(make)
+        });
+        if let Some(shift) = shift {
             clear(encoder, &shift.view);
         }
         let world = &mut *self.world;
@@ -212,7 +231,7 @@ impl Frame<'_> {
                         .record_transparent(encoder, of_view, &draws, targets, &run);
                 }
                 TransparentRun::Emitters(_) => {
-                    if let Some(run) = particle_runs.next() {
+                    if let (Some(run), Some(shift)) = (particle_runs.next(), shift) {
                         world
                             .particles
                             .record_run(encoder, of_view, run, targets, &shift.view);
@@ -221,7 +240,8 @@ impl Frame<'_> {
             }
         }
         let bends_view = |emitter: &ParticleEmitter| emitter.refraction_strength > 0.0;
-        let color = if scene.particle_emitters.iter().any(bends_view) {
+        let bending = shift.filter(|_| scene.particle_emitters.iter().any(bends_view));
+        let color = if let Some(shift) = bending {
             let refraction = &mut world.particle_refraction;
             refraction.record(gpu, encoder, &targets.color, &shift.read_view)?
         } else {

@@ -9,6 +9,7 @@ use crate::camera::Projection;
 use crate::gpu_types::DofPushConstants;
 use crate::post_process::PictureInputs;
 use crate::settings::{DepthOfFieldSettings, REFERENCE_HEIGHT_PIXELS};
+use crate::surface_pipelines::HDR_FORMAT;
 
 pub struct DepthOfField {
     blur: RenderPipeline,
@@ -29,7 +30,7 @@ impl DepthOfField {
         settings: &DepthOfFieldSettings,
         inputs: &PictureInputs<'_>,
         color: &'a wgpu::TextureView,
-        target: &'a TargetTexture,
+        target: &'a mut Option<TargetTexture>,
     ) -> Result<&'a wgpu::TextureView> {
         // The rays of an orthographic view meet in no lens.
         let Projection::Perspective { fov_y_radians } = inputs.view.camera.projection else {
@@ -58,6 +59,8 @@ impl DepthOfField {
         };
         let reads = [("Hdr", color.into()), ("Depth", inputs.depth.into())];
         let group = self.blur.bind(gpu, 3, &reads)?;
+        let size = inputs.view.size;
+        let target = target.get_or_insert_with(|| gpu.target("depth of field", size, HDR_FORMAT));
         draw_fullscreen(encoder, &target.view, &self.blur, &group, &constants);
         Ok(&target.read_view)
     }

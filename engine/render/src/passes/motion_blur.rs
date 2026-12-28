@@ -9,6 +9,7 @@ use crate::camera::Projection;
 use crate::gpu_types::MotionBlurPushConstants;
 use crate::post_process::PictureInputs;
 use crate::settings::{PostProcessSettings, REFERENCE_HEIGHT_PIXELS};
+use crate::surface_pipelines::HDR_FORMAT;
 
 pub struct MotionBlur {
     blur: RenderPipeline,
@@ -29,7 +30,7 @@ impl MotionBlur {
         settings: &PostProcessSettings,
         inputs: &PictureInputs<'_>,
         color: &'a wgpu::TextureView,
-        target: &'a TargetTexture,
+        target: &'a mut Option<TargetTexture>,
     ) -> Result<&'a wgpu::TextureView> {
         let blur = &settings.motion_blur;
         if !blur.enabled || blur.shutter_fraction <= 0.0 {
@@ -58,6 +59,8 @@ impl MotionBlur {
             ("Depth", inputs.depth.into()),
         ];
         let group = self.blur.bind(gpu, 3, &reads)?;
+        let size = inputs.view.size;
+        let target = target.get_or_insert_with(|| gpu.target("motion blur", size, HDR_FORMAT));
         draw_fullscreen(encoder, &target.view, &self.blur, &group, &constants);
         Ok(&target.read_view)
     }

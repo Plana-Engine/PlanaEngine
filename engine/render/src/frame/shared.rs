@@ -94,10 +94,10 @@ impl Frame<'_> {
             reflections,
             ..
         } = &*self.targets;
-        let mut light = vec![
-            ("PrepassDepth", (&surfaces.depth.read_view).into()),
-            ("SceneBehindColor", (&surfaces.behind.view).into()),
-        ];
+        let mut light = vec![("PrepassDepth", (&surfaces.depth.read_view).into())];
+        if let Some(behind) = surfaces.behind.as_ref().filter(|_| content.looks_behind) {
+            light.push(("SceneBehindColor", (&behind.read_view).into()));
+        }
         let toon_passes = content.toon_passes;
         for (name, is_drawn, target) in [
             ("ToonHairDepth", toon_passes.hair_depth, &toon.hair),
@@ -107,10 +107,10 @@ impl Frame<'_> {
             let target = target.as_ref().filter(|_| is_drawn);
             light.push((name, target.map(|target| &target.read_view).into()));
         }
-        if content.traced.sun {
-            light.push(("SunVisibility", sun_visibility.finished().into()));
+        if let Some(own) = sun_visibility.as_ref().filter(|_| content.traced.sun) {
+            light.push(("SunVisibility", own.finished().into()));
         }
-        if content.has_occlusion {
+        if let Some(occlusion) = occlusion.as_ref().filter(|_| content.has_occlusion) {
             light.push(("ScreenOcclusion", (&occlusion.finished.read_view).into()));
         }
         if let Some(own) = rect_light_visibility
@@ -120,7 +120,7 @@ impl Frame<'_> {
             light.push(("RectLightDiffuse", own.diffuse().into()));
             light.push(("RectLightSpecular", own.specular().into()));
         }
-        if content.looks_up_gi() {
+        if let Some(gi_lookup) = gi_lookup.as_ref().filter(|_| content.looks_up_gi()) {
             light.push(("GiLookup", (&gi_lookup.read_view).into()));
         }
         if content.has_reflections {
@@ -152,7 +152,7 @@ impl Frame<'_> {
         )?;
         world
             .sky_cover
-            .place(&scene.weather, view.camera.world_origin);
+            .place(gpu, &scene.weather, view.camera.world_origin);
         world.fog.prepare(gpu, scene, &view, &content.lights.beams);
         let camera = view.camera.world_origin;
         world
@@ -165,8 +165,14 @@ impl Frame<'_> {
         world
             .local_shadows
             .set_marks_characters(gpu, marks_characters);
+        let surfaces = &mut self.targets.surfaces;
+        if content.reads_normals() {
+            surfaces.prepare_normal_roughness(gpu, view.size);
+        }
+        if content.looks_behind {
+            surfaces.prepare_behind(gpu, view.size);
+        }
         if content.has_reflecting_glass() {
-            let surfaces = &mut self.targets.surfaces;
             surfaces.prepare_reflector_depth(gpu, view.size);
         }
         self.targets

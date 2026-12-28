@@ -76,6 +76,11 @@ impl FrameContent {
         self.has_gi() && self.has_objects()
     }
 
+    /// Some pass of the screen lighting reads the normals and roughness of the surfaces.
+    pub fn reads_normals(&self) -> bool {
+        self.has_reflections || self.looks_up_gi() || self.traced.rect_lights
+    }
+
     pub fn has_objects(&self) -> bool {
         !self.instances.data.is_empty()
     }
