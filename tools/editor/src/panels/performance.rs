@@ -4,7 +4,7 @@
 use plana_core::json::Json;
 use plana_core::reflect::NamedEnum;
 use plana_core::string_id::StringId;
-use plana_runtime::runtime::{FrameTimes, TimedFrame};
+use plana_runtime::runtime::{FrameTimes, TimedFrame, megabytes};
 use plana_ui::resources::UiRequestedAction;
 use plana_ui::values::UiLength;
 use plana_world::system::SystemStage;
@@ -176,6 +176,28 @@ fn list_gpu_passes(cx: &EditorContext) -> Vec<EditorReportItem> {
     rows
 }
 
+fn list_gpu_memory(cx: &EditorContext) -> Vec<EditorReportItem> {
+    let Some(memory) = cx.runtime().gpu_memory() else {
+        return Vec::new();
+    };
+    let show_mb = |bytes| format!("{:.1}", megabytes(bytes));
+    let values = [
+        ("used", show_mb(memory.used_bytes).into()),
+        ("reserved", show_mb(memory.reserved_bytes).into()),
+    ];
+    let mut rows = vec![muted(line(
+        cx.text_with("editor.profiler.gpu_memory", values),
+    ))];
+    for part in &memory.parts {
+        rows.push(line(format!(
+            "  {} : {} MB",
+            part.name,
+            show_mb(part.bytes)
+        )));
+    }
+    rows
+}
+
 impl Performance {
     fn pick_frame(&mut self, cx: &mut EditorContext, asked: &UiRequestedAction) {
         let bar = asked.item().and_then(|bar| self.bar_frames.get(bar));
@@ -228,6 +250,7 @@ impl Panel for Performance {
         }
         rows.extend(list_systems(cx));
         rows.extend(list_gpu_passes(cx));
+        rows.extend(list_gpu_memory(cx));
         let view = cx.shell.view::<EditorProfiler>();
         view.frame_bars = bars;
         view.rows = rows;

@@ -1,4 +1,5 @@
-"""Tests for scripts/capture/benchmark.py: which answers belong to a measurement, and what fails it."""
+"""Tests for scripts/capture/benchmark.py: which answers belong to a measurement, what fails it, and
+what a comparison tells."""
 
 import sys
 import unittest
@@ -19,19 +20,20 @@ def numbers(frames, total_ms, gpu_ms=None):
 
 def judge(before, after, instances=1):
     measurement = benchmark.Measurement("scene", [], [], 1)
-    return benchmark.judge((measurement, before, after, {"Instances": instances}), 60.0, 6.0)
+    return benchmark.judge(benchmark.Result(measurement, before, [], after, {"Instances": instances}), 60.0, 6.0)
 
 
 class BenchmarkTests(unittest.TestCase):
     def test_each_measurement_gets_the_answers_around_its_own_commands(self):
-        for name in ("pbr", "toon", "escape"):
-            for bench in benchmark.benchmarks_of(name, 7):
+        for name in ("pbr", "toon", "escape", "showcase/explosion/night"):
+            for bench in map(benchmark.with_samples, benchmark.benchmarks_of(name, 27)):
                 requests = benchmark.requests_of(bench)
                 results = benchmark.results_of(bench, requests)
                 self.assertEqual([result[0] for result in results], bench.measurements)
-                for measurement, before, after, drawn in results:
+                for measurement, before, answers, after, drawn in results:
                     between = requests[before["id"] + 1 : after["id"]]
                     self.assertEqual([(call["method"], call["params"]) for call in between], measurement.commands)
+                    self.assertEqual(answers, between)
                     self.assertEqual((before["method"], after["method"]), ("perf_inspect", "perf_inspect"))
                     self.assertEqual(drawn["method"], "engine_state")
 
@@ -46,6 +48,45 @@ class BenchmarkTests(unittest.TestCase):
         self.assertIn("above 6", judge(before, numbers(10, 50.0, 7.0))[1][0])
         self.assertIn("gives no times", judge(before, numbers(10, 50.0))[1][0])
         self.assertIn("drew 0 instances", judge(before, numbers(10, 50.0, 4.0), instances=0)[1][0])
+
+    def test_a_comparison_reads_the_graphics_card_in_many_frames(self):
+        def sample(**passes):
+            drawn = [{"Name": name, "DurationMs": ms} for name, ms in passes.items()]
+            return {"Gpu": {"FrameTimeMs": sum(passes.values()), "Passes": drawn}}
+
+        after = {
+            **sample(sky=1.0),
+            "FrameWallTimeMs": {"RecentP50Ms": 4.0, "RecentP95Ms": 5.0},
+            "Ticks": {"AvgTickMs": 1.0},
+            "Memory": {"GpuUsedMb": 300.0, "GpuParts": [{"Name": "depth", "Mb": 15.8}]},
+        }
+        drawn = {"Instances": 3, "Triangles": 40}
+        answers = [{"Tick": 1}, sample(sky=1.0, fog=2.0), sample(sky=5.0, fog=4.0)]
+        round_ = benchmark.summarize(benchmark.Result(None, {}, answers, after, drawn))
+        self.assertEqual(round_["numbers"]["GPU, ms"], 3.0)
+        self.assertEqual(round_["passes"], {"sky": 1.0, "fog": 2.0})
+        self.assertEqual(round_["memory"], {"depth": 15.8})
+        self.assertNotIn("GPU memory reserved, MB", round_["numbers"])
+
+    def test_a_comparison_shows_the_noise_and_the_largest_changes_first(self):
+        def round_of(frame_ms, **memory):
+            return {"numbers": {"frame p50, ms": frame_ms}, "passes": {"sky": 1.0}, "memory": memory}
+
+        before = [round_of(4.0, depth=16.0, bloom=5.0, old=1.0), round_of(4.4, depth=16.0, bloom=5.0, old=1.0)]
+        after = [round_of(2.0, depth=8.0, bloom=5.0, new=2.0), round_of(2.2, depth=8.0, bloom=5.0, new=2.0)]
+        expected = [
+            "  frame p50, ms: 4.20 (4.00 to 4.40) -> 2.10 (2.00 to 2.20)  -50.0%",
+            "GPU passes, ms: no change",
+            "GPU memory, MB, largest changes:",
+            "  depth: 16.0 (16.0 to 16.0) -> 8.0 (8.0 to 8.0)  -50.0%",
+            "  new: 0.0 (0.0 to 0.0) -> 2.0 (2.0 to 2.0)  new",
+            "  old: 1.0 (1.0 to 1.0) -> 0.0 (0.0 to 0.0)  -100.0%",
+        ]
+        self.assertEqual(benchmark.describe_change(before, after), expected)
+        # A commit from before perf_inspect told what the memory is for.
+        for entry in before:
+            entry["memory"] = {}
+        self.assertEqual(benchmark.describe_change(before, after), expected[:2])
 
 
 if __name__ == "__main__":
