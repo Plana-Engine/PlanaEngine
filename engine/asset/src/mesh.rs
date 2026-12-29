@@ -6,6 +6,7 @@ use crate::format::{
 };
 use crate::mesh_codec::{read_triangles, read_vertices};
 use crate::metadata::{all_finite, name_at, read_string_list};
+use crate::uv_stretch::meters_per_uv;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::uuid::Uuid;
@@ -28,6 +29,8 @@ pub struct Mesh {
     /// The deltas of all vertices for the first target, then for the next.
     pub morph_deltas: Vec<MorphDelta>,
     pub indices: Vec<u32>,
+    /// Of each submesh, as `uv_stretch::meters_per_uv`. Empty for a mesh that was not read from a cooked file.
+    pub meters_per_uv: Vec<Option<f32>>,
     /// None when nothing glows.
     pub emission: Option<MeshEmission>,
 }
@@ -60,6 +63,8 @@ impl Mesh {
             bail!("the mesh bounds are not finite");
         }
         mesh.check_submeshes()?;
+        let stretch = |submesh| mesh.measure_uv(submesh);
+        mesh.meters_per_uv = mesh.submeshes.iter().map(stretch).collect();
         for skin in mesh
             .skin_vertices
             .iter_mut()
@@ -77,6 +82,18 @@ impl Mesh {
             mesh.material_paths = read_string_list(paths, "MaterialSlots")?;
         }
         Ok(mesh)
+    }
+
+    fn measure_uv(&self, submesh: &SubmeshRecord) -> Option<f32> {
+        let finest = &submesh.lods[0];
+        let first = finest.first_index as usize;
+        let indices = &self.indices[first..first + finest.index_count as usize];
+        let corner = |index: u32| {
+            let vertex = &self.vertices[(submesh.base_vertex + index) as usize];
+            (vertex.position.into(), vertex.uv0.into())
+        };
+        let triangles = indices.as_chunks::<3>().0.iter();
+        meters_per_uv(triangles.map(|corners| corners.map(corner)))
     }
 
     fn check_submeshes(&self) -> Result<()> {

@@ -55,7 +55,8 @@ impl MeshPlaces {
         geometry.morph_deltas.free(self.morph_deltas);
     }
 
-    fn part(&self, mesh: &Mesh, submesh: &SubmeshRecord) -> MeshPart {
+    fn part(&self, mesh: &Mesh, submesh_index: usize) -> MeshPart {
+        let submesh = &mesh.submeshes[submesh_index];
         let sides = Vec3::from(submesh.bounds_max) - Vec3::from(submesh.bounds_min);
         let longest_side_m = sides.x.max(sides.y).max(sides.z);
         let lod_count = submesh.lod_count.clamp(1, MAX_MESH_LODS as u32) as usize;
@@ -90,6 +91,7 @@ impl MeshPlaces {
             material_index: submesh.material_slot,
             center,
             radius_m,
+            meters_per_uv: mesh.meters_per_uv.get(submesh_index).copied().flatten(),
         }
     }
 }
@@ -241,7 +243,7 @@ impl CachedMesh {
         self.asset.is_uploaded = true;
         match MeshPlaces::upload(uploads, geometry, &mesh) {
             Ok(places) => {
-                let parts = mesh.submeshes.iter().map(|part| places.part(&mesh, part));
+                let parts = (0..mesh.submeshes.len()).map(|index| places.part(&mesh, index));
                 let uploaded = UploadedMesh {
                     parts: parts.collect(),
                     places,
@@ -313,9 +315,10 @@ mod tests {
         submesh.lods[0].index_count = 6;
         let mesh = Mesh {
             indices: vec![0, 1, 2, 2, 1, 3],
+            submeshes: vec![submesh],
             ..Mesh::default()
         };
-        let part = MeshPlaces::default().part(&mesh, &submesh);
+        let part = MeshPlaces::default().part(&mesh, 0);
         assert_eq!(part.lods[0].vertex_count, 4);
     }
 }
