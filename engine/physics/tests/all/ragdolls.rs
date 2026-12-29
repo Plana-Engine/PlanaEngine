@@ -581,3 +581,30 @@ fn a_ragdoll_whose_arm_starts_in_a_wall_gets_up_in_the_end() {
     let run = stage.world.expect::<RagdollRuntime>(hero);
     assert_eq!(run.state, RagdollState::Inactive, "after 30 s: {run:?}");
 }
+
+#[test]
+fn a_body_that_falls_beside_a_wall_does_not_hang_in_it() {
+    for (wall_m, turn) in [
+        (0.42, 0.0),
+        (0.42, 0.8),
+        (0.45, 0.2),
+        (0.5, 1.05),
+        (0.5, 1.85),
+    ] {
+        let mut fall = Fall::new();
+        let beside = [-wall_m, 1.5, 0.0];
+        fall.stage.spawn(beside, box_of([0.1, 1.5, 10.0]));
+        fall.stage.edit(fall.hero, |transform| {
+            transform.rotation = Quat::from_axis_angle(Vec3::Y, turn * PI);
+        });
+        fall.stage.step(5);
+        fall.start(Vec3::ZERO);
+        fall.stage.step(480);
+        let run = fall.run();
+        assert_eq!(
+            run.state,
+            RagdollState::Inactive,
+            "{wall_m} m, {turn}: {run:?}"
+        );
+    }
+}

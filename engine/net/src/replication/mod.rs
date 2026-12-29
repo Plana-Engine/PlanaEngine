@@ -512,13 +512,15 @@ impl WorldReplication {
             };
             take_lacking(world, &self.types, entity, item);
             self.apply_owner(world, entity, id, item);
-            if let Some(place) = world.get::<Transform>(entity) {
-                item.track.advance(playback_tick, place);
-            }
             if owner_of(world, entity) == self.local_peer {
+                // A place that came later says that another machine steers again; that news can come after it.
+                let handed_over_by = item.owner.as_ref().map(|owner| owner.packet_number);
+                item.track.clear_until(handed_over_by.unwrap_or(u32::MAX));
                 self.apply_fields(world, entity, item, OwnerFields::Skip);
-                item.track.clear();
             } else {
+                if let Some(place) = world.get::<Transform>(entity) {
+                    item.track.advance(playback_tick, place);
+                }
                 self.apply_fields(world, entity, item, OwnerFields::Include);
                 apply_track(world, entity, playback_tick, item);
             }

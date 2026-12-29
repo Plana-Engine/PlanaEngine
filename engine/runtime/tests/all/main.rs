@@ -34,6 +34,7 @@ mod sea;
 mod sequence_format;
 mod sequence_preview;
 mod sequences;
+mod sessions_at_random;
 mod sounds;
 mod ui;
 mod ui_pictures;

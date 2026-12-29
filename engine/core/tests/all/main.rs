@@ -10,6 +10,7 @@ mod logging;
 mod math;
 mod names;
 mod pacing;
+mod random_plays;
 mod reader;
 mod reflection;
 mod scene_files;
