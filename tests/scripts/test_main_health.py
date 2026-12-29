@@ -26,9 +26,7 @@ def run(conclusion: str, attempt: int = 1) -> dict:
 
 
 class MainHealthTest(unittest.TestCase):
-    def report(
-        self, finished: dict, issue: dict | None = None, changed=("engine/a.rs",), released=("installer",)
-    ) -> list[tuple]:
+    def report(self, finished: dict, issue: dict | None = None, changed=("engine/a.rs",)) -> list[tuple]:
         """Every call that changes something on GitHub."""
         answers = {
             "issues?": [] if issue is None else [issue],
@@ -62,7 +60,7 @@ class MainHealthTest(unittest.TestCase):
             if arguments[0] == "workflow":
                 changes.append(arguments)
             if arguments[0] == "release":
-                return json.dumps({"version": "0.1.60", "commit": "released", **dict.fromkeys(released, {})})
+                return json.dumps({"commit": "released"})
             return LOG
 
         with (
@@ -94,9 +92,6 @@ class MainHealthTest(unittest.TestCase):
         closed, release = self.report(run("success"), {"title": main_health.TITLE, "number": 3})
         self.assertEqual(closed[0], "issues/3")
         self.assertEqual(release, ("workflow", "run", "release.yml", "--ref", "main", "-f", "commit=new"))
-
-    def test_a_person_starts_the_first_release_in_rust(self):
-        self.assertEqual(self.report(run("success"), released=()), [])
 
     def test_nothing_is_released_when_people_receive_no_change(self):
         changed = (
