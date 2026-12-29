@@ -3409,6 +3409,7 @@ dependencies = [
  "plana_core",
  "plana_platform",
  "plana_render",
+ "plana_rhi",
  "png",
  "tempfile",
 ]
