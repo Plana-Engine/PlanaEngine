@@ -20,7 +20,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 };
 use webview2_com::ProcessFailedEventHandler;
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, HANDLE, HLOCAL, HWND, LocalFree, RECT,
+    CloseHandle, ERROR_ALREADY_EXISTS, HANDLE, HLOCAL, HWND, LocalFree, RECT, WAIT_OBJECT_0,
 };
 use windows::Win32::Graphics::Dwm::{
     DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
@@ -48,13 +48,16 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::LibraryLoader::{
     LOAD_LIBRARY_SEARCH_SYSTEM32, SetDefaultDllDirectories,
 };
-use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+};
 use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_LocalAppData, FOLDERID_Programs, FOLDERID_System, IShellLinkW,
     KF_FLAG_DEFAULT, SHGetKnownFolderPath, ShellExecuteW, ShellLink,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetClientRect, SW_RESTORE, SW_SHOWNORMAL, SetForegroundWindow, ShowWindow,
+    FindWindowW, GetClientRect, GetWindowThreadProcessId, IsWindow, SW_RESTORE, SW_SHOWNORMAL,
+    SetForegroundWindow, ShowWindow,
 };
 use windows::core::{BOOL, GUID, HSTRING, Interface as _, PCWSTR, PWSTR, w};
 use windows_registry::CURRENT_USER;
@@ -351,17 +354,30 @@ pub fn find_graphics_adapter() -> GraphicsAdapter {
     }
 }
 
-/// False when no installer and no launcher is open.
+/// Whether an installer or a launcher is open, which then comes to the front.
+///
+/// One that starts its newer launcher still has its window until it ends, so this waits for that a moment.
 pub fn focus_open_window() -> bool {
-    // SAFETY: the text lives until the call returns, and a window that is gone by then only makes a call fail.
+    const LONGEST_END_MS: u32 = 3000;
+    // SAFETY: the text and the process id live until the calls return, the process is closed once, and a window that
+    // is gone by then only makes a call fail.
     unsafe {
-        let Ok(window) = FindWindowW(&HSTRING::from(WINDOW_CLASS), None) else {
-            return false;
-        };
-        _ = ShowWindow(window, SW_RESTORE);
-        _ = SetForegroundWindow(window);
+        while let Ok(window) = FindWindowW(&HSTRING::from(WINDOW_CLASS), None) {
+            _ = ShowWindow(window, SW_RESTORE);
+            _ = SetForegroundWindow(window);
+            let mut id = 0;
+            GetWindowThreadProcessId(window, Some(&raw mut id));
+            let Ok(process) = OpenProcess(PROCESS_SYNCHRONIZE, false, id) else {
+                return IsWindow(Some(window)).as_bool();
+            };
+            let waited = WaitForSingleObject(process, LONGEST_END_MS);
+            _ = CloseHandle(process);
+            if waited != WAIT_OBJECT_0 {
+                return true;
+            }
+        }
     }
-    true
+    false
 }
 
 fn handle(window: &Window) -> HWND {
