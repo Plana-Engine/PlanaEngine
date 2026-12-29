@@ -191,6 +191,7 @@ impl RenderExtractor {
         let sim_tick = frame.time.latest_tick;
         let mut scene = RenderScene {
             wait_for_assets: request.wait_for_assets,
+            sim_tick,
             delta_sec: frame.tick.step_sec as f32,
             elapsed_sec: (sim_tick as f64 * frame.tick.step_sec) as f32,
             material_overrides: request.material_overrides.clone(),
