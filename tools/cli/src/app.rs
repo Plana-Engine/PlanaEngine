@@ -11,9 +11,9 @@ use plana_agent::server::AgentServer;
 use plana_core::error::Result;
 use plana_core::logging::History;
 use plana_launch::player::report_content_check;
-use plana_platform::disk::path_text;
+use plana_platform::disk::{path_text, real_path};
 use plana_platform::file_system::FileSystem;
-use plana_platform::known_games::{default_list_file, remember_game};
+use plana_platform::known_games::KnownGames;
 use plana_runtime::runtime::Runtime;
 use plana_runtime::shader_cooking::cook_shaders;
 
@@ -46,7 +46,8 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     if let Some(folder) = &options.task.new_game {
         let name = options.task.display_name.as_deref();
         let template = find_samples_folder().unwrap_or_default().join(TEMPLATE);
-        return end_task(make_game(&template, folder, name));
+        let made = make_game(&template, folder, name);
+        return end_task(made.map(|folder| remember_game(&folder, KnownGames::remember)));
     }
     let folder = match options.game.as_deref().map(find_game).transpose() {
         Ok(folder) => folder,
@@ -60,12 +61,13 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
             return end_task(package_game(folder, output));
         }
     }
-    if options.edit.editor
-        && let Some(game) = folder.as_ref().filter(|game| game.is_outside)
-        && let Some(list) = default_list_file()
-        && let Err(error) = remember_game(&list, &game.path)
-    {
-        log::warn!("The launcher will not list the game: {}", error.message);
+    if let Some(game) = folder.as_ref().filter(|game| game.is_outside) {
+        let remember = if options.edit.editor {
+            KnownGames::put_first
+        } else {
+            KnownGames::remember
+        };
+        remember_game(&game.path, remember);
     }
     let opened = folder.as_ref().map(|game| game.open(options.edit.editor));
     let (library, game) = match opened.transpose() {
@@ -108,6 +110,16 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         return fail("Some assets are wrong: what the cooker says above", 1);
     }
     done.unwrap_or_else(|error| fail(&error.message, 1))
+}
+
+/// For the lists of the launcher and the Editor.
+fn remember_game(game: &Path, remember: impl FnOnce(&KnownGames, &Path) -> Result<()>) {
+    let Some(known) = KnownGames::of_this_person() else {
+        return;
+    };
+    if let Err(error) = remember(&known, &real_path(game)) {
+        log::warn!("The launcher may not list the game: {}", error.message);
+    }
 }
 
 fn end_task(done: Result<()>) -> ExitCode {

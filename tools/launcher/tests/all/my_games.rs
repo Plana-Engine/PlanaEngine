@@ -4,9 +4,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use plana_launcher::my_games::{CODE_TOOLS, MyGame, list_my_games};
+use plana_launcher::my_games::{CODE_TOOLS, list_my_games};
 use plana_launcher::session::{LauncherPhase, ProductMode};
-use plana_platform::known_games::remember_game;
+use plana_platform::known_games::KnownGames;
 
 use crate::session::{Engine, put};
 
@@ -132,20 +132,19 @@ fn a_game_that_cannot_start_says_why() {
 }
 
 #[test]
-fn games_that_are_gone_are_not_listed() {
+fn a_folder_with_a_broken_project_is_no_game() {
     let folder = tempfile::tempdir().unwrap();
-    let list = folder.path().join("known_games.json");
-    assert_eq!(list_my_games(&list), []);
-    let names = ["first", "second", "deleted"];
-    let games = names.map(|name| folder.path().join(name));
-    for game in &games {
-        put(&game.join("plana_project.json"), PROJECT);
-        remember_game(&list, game).unwrap();
-    }
-    remember_game(&list, &games[0]).unwrap();
-    fs::remove_dir_all(&games[2]).unwrap();
-    let listed = list_my_games(&list);
-    let folders: Vec<_> = listed.iter().map(|game| &game.folder).collect();
-    assert_eq!(folders, [&games[0], &games[1]]);
-    assert_eq!(MyGame::read(&games[2]), None);
+    let known = KnownGames {
+        list_file: folder.path().join("known_games.json"),
+        usual_folders: vec![folder.path().join("games")],
+    };
+    assert_eq!(list_my_games(&known), []);
+    put(&folder.path().join("games/broken/plana_project.json"), "{");
+    put(
+        &folder.path().join("games/star/plana_project.json"),
+        PROJECT,
+    );
+    let listed = list_my_games(&known);
+    let names: Vec<_> = listed.iter().map(|game| &*game.display_name).collect();
+    assert_eq!(names, ["Star"]);
 }

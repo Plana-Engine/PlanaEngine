@@ -233,27 +233,35 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         LauncherPhase::Uninstalling,
     ];
     for ((state, context), page) in shown.iter().zip(drawn) {
-        let is_empty = page.str_or("main-button", "").is_empty();
-        assert_eq!(
-            is_empty,
-            without_button.contains(&state.phase),
-            "{context:?} {state:?}"
-        );
+        for tab in ["showcase", "my_games", "new_game"] {
+            let is_empty = page[tab].str_or("main-button", "").is_empty();
+            let expected = without_button.contains(&state.phase);
+            assert_eq!(is_empty, expected, "{tab} {context:?} {state:?}");
+        }
     }
-    assert_eq!(drawn[0]["product-title"], Json::from("Editor"));
-    assert_eq!(drawn[0]["product-description"], Json::from("Makes games"));
-    assert_eq!(drawn[0]["news-title"], Json::from("News 2"));
-    assert_eq!(drawn[0]["game-list"], Json::from(""));
-    assert_eq!(drawn[13]["game-list"], Json::from("별편집플레이패키징"));
-    assert!(drawn[9].str_or("message", "").contains("설치된 버전"));
+    let showcase = |state: usize, place: &str| drawn[state]["showcase"].str_or(place, "");
+    let mine = |state: usize, place: &str| drawn[state]["my_games"].str_or(place, "");
+    assert_eq!(drawn[0].str_or("first", ""), "showcase");
+    assert_eq!(showcase(0, "product-title"), "UI");
+    assert_eq!(showcase(0, "product-description"), "Shows menus");
+    assert_eq!(showcase(0, "showcase-list"), "UI");
+    assert_eq!(showcase(0, "news-title"), "News 2");
+    assert_eq!(showcase(0, "main-button"), "플레이");
+    assert_eq!(mine(0, "game-list"), "");
+    assert_eq!(mine(0, "main-button"), "새 게임 만들기");
+    assert_eq!(mine(13, "game-list"), "별");
+    assert_eq!(mine(13, "product-title"), "별");
+    assert_eq!(mine(13, "product-description"), "/games/star");
+    assert_eq!(mine(13, "main-button"), "편집");
+    assert!(showcase(9, "message").contains("설치된 버전"));
     for failed in [10, 17] {
-        assert!(drawn[failed].str_or("message", "").contains("damaged"));
+        assert!(mine(failed, "message").contains("damaged"));
     }
-    assert_eq!(drawn[1]["install-folder"], Json::from("/engine"));
-    assert_eq!(drawn[1]["main-button"], Json::from("설치"));
-    assert_eq!(drawn[3]["main-button"], Json::from("확인하는 중"));
-    assert_eq!(drawn[15]["main-button"], Json::from("에디터 열기"));
-    assert_eq!(drawn[16]["main-button"], Json::from("다시 시도"));
+    assert_eq!(mine(1, "install-folder"), "/engine");
+    assert_eq!(mine(1, "main-button"), "설치");
+    assert_eq!(mine(3, "main-button"), "확인하는 중");
+    assert_eq!(showcase(15, "main-button"), "플레이");
+    assert_eq!(mine(16, "main-button"), "다시 시도");
     let without_network = "서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
-    assert_eq!(drawn[16]["message"], Json::from(without_network));
+    assert_eq!(mine(16, "message"), without_network);
 }

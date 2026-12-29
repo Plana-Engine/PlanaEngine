@@ -7,12 +7,11 @@ use std::sync::atomic::AtomicBool;
 
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_platform::disk::{path_text, read_json_file};
-use plana_platform::known_games::read_known_games;
+use plana_platform::known_games::{KnownGames, PROJECT_FILE};
 use plana_platform::process::run;
 
 /// The product that builds games with code of their own (`scripts/release/build_release.py`).
 pub const CODE_TOOLS: &str = "code_tools";
-const PROJECT_FILE: &str = "plana_project.json";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MyGame {
@@ -38,9 +37,8 @@ impl MyGame {
     }
 }
 
-/// Without those that were deleted or moved.
-pub fn list_my_games(list_file: &Path) -> Vec<MyGame> {
-    let folders = read_known_games(list_file);
+pub fn list_my_games(known: &KnownGames) -> Vec<MyGame> {
+    let folders = known.find();
     folders
         .iter()
         .filter_map(|folder| MyGame::read(folder))

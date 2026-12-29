@@ -6,8 +6,8 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
-use plana_launch::project::PROJECT_FILE;
 use plana_platform::disk::{path_text, real_path};
+use plana_platform::known_games::PROJECT_FILE;
 use plana_platform::pak::PACKAGE_DATA_FOLDER_NAME;
 use plana_platform::process::run;
 use plana_runtime::game_build::{OutsideProfile, outside_library};

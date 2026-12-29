@@ -7,8 +7,9 @@ use std::time::Instant;
 use plana_core::error::{Error, Result};
 use plana_core::names::describe_unknown_name;
 use plana_gameplay::game::Game;
-use plana_launch::project::{GameProject, PROJECT_FILE};
+use plana_launch::project::GameProject;
 use plana_platform::disk::{path_text, real_path};
+use plana_platform::known_games::is_game;
 use plana_platform::process::{executable_folder, run};
 use plana_runtime::game_build::{OutsideProfile, has_own_code, outside_build, outside_library};
 use plana_runtime::game_library::{GameLibrary, library_file_name};
@@ -33,7 +34,7 @@ pub fn find_samples_folder() -> Option<PathBuf> {
 fn list_games(games: &Path) -> Vec<String> {
     let folders = std::fs::read_dir(games).into_iter().flatten().flatten();
     let mut names: Vec<_> = folders
-        .filter(|folder| folder.path().join(PROJECT_FILE).is_file())
+        .filter(|folder| is_game(&folder.path()))
         .map(|folder| folder.file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();

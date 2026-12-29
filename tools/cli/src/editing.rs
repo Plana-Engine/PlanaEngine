@@ -15,6 +15,7 @@ use plana_editor::preferences::default_preferences_file;
 use plana_editor::{ChatOptions, EditorOptions, ProgramStart, RebuildOptions, RunningEditor};
 use plana_launch::options::WINDOW;
 use plana_platform::crash::set_crash_notice;
+use plana_platform::known_games::KnownGames;
 use plana_platform::platform::show_error;
 use plana_platform::process::wait_for_process_exit;
 use plana_runtime::game_library::GameLibrary;
@@ -143,6 +144,7 @@ impl EditOptions {
                     .collect(),
                 agent_port: program.agent_port,
                 samples_folder: find_samples_folder(),
+                known_games: KnownGames::of_this_person(),
             }),
             starts_after_crash: !program.ends_by_itself,
             // An installed engine has no code to build.
