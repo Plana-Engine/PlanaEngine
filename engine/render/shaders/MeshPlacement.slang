@@ -69,6 +69,11 @@ public WindMoment CurrentWind(GpuSceneGlobals Globals) {
     return { Globals.WindVelocityMps, Globals.WindGustStrength, Globals.WindTravelM.xy, Globals.WindSec.x, false };
 }
 
+// Leans the plants as far as the wind does on average.
+public WindMoment StillWind(GpuSceneGlobals Globals) {
+    return { Globals.WindVelocityMps, 0.0, float2(0.0, 0.0), 0.0, false };
+}
+
 public WindMoment PreviousWind(GpuSceneGlobals Globals) {
     return { Globals.WindVelocityMps, Globals.WindGustStrength, Globals.WindTravelM.zw, Globals.WindSec.y, true };
 }

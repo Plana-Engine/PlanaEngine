@@ -211,6 +211,8 @@ static const u32 CullFilterFragmentCasters = 1024u;
 static const u32 CullFilterStopsRain = 2048u;
 static const u32 CullFilterAlphaMask = 4096u;
 static const u32 CullFilterWithoutAlphaMask = 8192u;
+static const u32 CullFilterPlants = 16384u;
+static const u32 CullFilterWithoutPlants = 32768u;
 
 static const u32 MainBucketDoubleSidedBit = 1u;
 static const u32 MainBucketToonBit = 2u;
@@ -667,6 +669,8 @@ struct DepthPyramidBuildPushConstants {
 
 struct ShadowPushConstants {
     Mat4 LightViewProj = Mat4(1.0f);
+    // For a map that is kept: what trembles would flip between two poses each time that it is drawn anew.
+    u32 HoldsPlantsStill = 0;
 };
 
 // What later passes need of a deformed vertex besides the vertex itself.

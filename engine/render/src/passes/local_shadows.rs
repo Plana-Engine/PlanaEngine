@@ -6,7 +6,7 @@ use plana_rhi::wgpu;
 
 use super::SharedGroups;
 use super::culling::Culling;
-use super::shadows::{CHARACTER_FORMAT, CasterPipelines};
+use super::shadows::{CHARACTER_FORMAT, CasterPipelines, EMPTY};
 use crate::draw_lists::DrawList;
 use crate::geometry::Geometry;
 use crate::gpu_types::{ShadowPushConstants, columns};
@@ -100,6 +100,7 @@ impl LocalShadows {
             encoder,
             &atlas.layer,
             characters,
+            EMPTY,
             |pass, pipeline, casters| {
                 geometry.set_on(pass);
                 shared.set_for_drawing(pass, pipeline);
@@ -109,6 +110,8 @@ impl LocalShadows {
                     pass.set_viewport(x, y, size, size, 0.0, 1.0);
                     let constants = ShadowPushConstants {
                         light_view_proj: columns(&view.view_projection),
+                        holds_plants_still: 0,
+                        padding0: [0; 3],
                     };
                     pass.set_immediates(0, bytemuck::bytes_of(&constants));
                     culling.draw(pass, DrawList::LocalShadow { index, casters });

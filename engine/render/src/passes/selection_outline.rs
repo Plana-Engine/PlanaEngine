@@ -75,6 +75,8 @@ impl SelectionOutline {
         shared.set_for_drawing(&mut pass, &self.mask);
         let constants = ShadowPushConstants {
             light_view_proj: columns(&view.view_projection),
+            holds_plants_still: 0,
+            padding0: [0; 3],
         };
         pass.set_immediates(0, bytemuck::bytes_of(&constants));
         for &index in &instances.selected {
