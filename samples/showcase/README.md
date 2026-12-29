@@ -2,7 +2,7 @@
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
 레벨 하나가 씬 하나이고, 런처나 에디터에서 고른 레벨이 바로 열립니다.
-지금 있는 레벨은 상호작용, AI, 연출, 소리, 짧은 탈출 게임, 겨울 습지, UI, 재질, 날씨, 연기, 폭발, 모닥불, 마법, 물, 카툰 렌더링이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
+지금 있는 레벨은 상호작용, AI, 연출, 소리, 짧은 탈출 게임, 겨울 습지, UI, 재질, 날씨, 연기, 폭발, 모닥불, 마법, 메시 파괴, 물, 카툰 렌더링이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
 장르 예제(`first_person_sample`, `third_person_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
 `run_plana.bat showcase`은 빌드하고 Editor로 열고, `cargo build` 뒤에 `target\debug\plana --game showcase`를 실행하면 바로 플레이합니다.
 
@@ -204,6 +204,23 @@
 `SpellCaster` 하나에 시전, 화살, 폭발 프리팹과 표적을 넣으면 다른 씬에서도 같은 마법을 씁니다.
 화면 공간 반사는 그래픽 설정을 따르며 기본값은 꺼짐입니다.
 
+## Destruction Showcase
+
+쇠공을 던져 콘크리트 벽, 기둥, 방호벽, 나무통, 유리를 부수는 마당입니다.
+벽에는 구멍이 나고, 기둥은 맞은 곳 위가 쓰러지고, 나무통은 통째로 부서집니다.
+
+| 입력 | 동작 |
+| --- | --- |
+| 왼쪽 마우스 버튼 | 가리킨 곳으로 쇠공 던지기 |
+| 오른쪽 마우스 버튼을 누른 채 마우스와 `W` `A` `S` `D` | 둘러보기 |
+| `R` | 모두 다시 세우기 |
+| `Esc` | 끝내기 |
+
+- 모델을 부서지게 하려면 옆의 `.cook.json`에 `fracture`의 재질을 적고, 프리팹에 `Breakable`을 붙입니다.
+- `iron_balls.rs`는 공이 곧 닿을 물체에 `BreakRequest`를 보내기만 합니다.
+  조각, 쓰러짐, 먼지, 사라지는 때는 엔진이 맡습니다.
+- 벽, 기둥, 유리와 틀은 `python scripts/content/generate_breakable_props.py`로 만들고, 콘크리트 텍스처는 Poly Haven의 CC0입니다.
+
 ## 구성
 
 - `quit_action.rs`가 `showcase.quit`을 받아 게임을 끝냅니다.
@@ -213,6 +230,7 @@
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.
 - 화면 하나가 프리팹 하나(`samples/showcase/content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.
 - 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Roster`(캐릭터창), `roster_stage.rs`(그 카메라와 표정과 인사), `Workbench`.
+- `destruction_showcase/iron_balls.rs`가 쇠공과 다시 세우기를 맡습니다.
 - `magic_showcase/`에서 `spell_cast.rs`가 마법 한 번을, `timed_effects.rs`가 빛과 조각의 시간차 동작을, `film_shots.rs`가 카메라 컷과 되풀이를 맡습니다.
 - 폰트(`samples/showcase/content/fonts/`)는 모두 SIL OFL 1.1, 아이콘은 Phosphor(MIT), 모델은 Poly Haven과 VRoid의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.
 

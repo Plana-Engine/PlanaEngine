@@ -1,6 +1,7 @@
 //! Levels that each show one part of the engine.
 
 pub mod ai_showcase;
+pub mod destruction_showcase;
 pub mod escape_showcase;
 pub mod interaction_showcase;
 pub mod level_variants;
@@ -18,6 +19,7 @@ pub mod weather_showcase;
 
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 
+use crate::destruction_showcase::iron_balls;
 use crate::magic_showcase::{film_shots, spell_cast, timed_effects};
 use crate::material_showcase::aged_units;
 use crate::sequence_showcase::stage;
@@ -47,6 +49,7 @@ impl Game for Showcase {
         spell_cast::register_types(types);
         timed_effects::register_types(types);
         film_shots::register_types(types);
+        iron_balls::register_types(types);
         ui_pages::register_types(types);
         bag::register_types(types);
         schedule::register_types(types);
@@ -77,6 +80,7 @@ impl Game for Showcase {
         spell_cast::add_systems(systems);
         timed_effects::add_systems(systems);
         film_shots::add_systems(systems);
+        iron_balls::add_systems(systems);
         ui_pages::add_systems(systems);
         bag::add_systems(systems);
         schedule::add_systems(systems);

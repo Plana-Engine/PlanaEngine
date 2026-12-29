@@ -13,6 +13,9 @@ PrePhysics gameplay.ragdoll_activation
     <- showcase.direct_camera (reads Transform)
 PrePhysics showcase.break_pieces
     <- showcase.end_and_start (after in showcase.break_pieces)
+PrePhysics showcase.break_what_is_ahead
+    <- gameplay.step_kinematic_movers (reads Transform)
+    <- showcase.break_pieces (reads RigidBody, Collider)
 PrePhysics showcase.cast_spells
 PrePhysics showcase.direct_camera
     <- showcase.move_parts (after in showcase.direct_camera)
@@ -117,6 +120,7 @@ Gameplay showcase.slide_parts
     <- showcase.use_doors (after in showcase.slide_parts)
 Gameplay showcase.spawn_chaser
     <- showcase.save_checkpoint (reads Checkpoint)
+Gameplay showcase.throw_balls
 Gameplay showcase.time_run
     <- showcase.reach_exit (reads ExitReachedMessage)
 Gameplay showcase.turn_page

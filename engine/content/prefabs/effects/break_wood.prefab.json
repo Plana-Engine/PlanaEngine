@@ -1,0 +1,18 @@
+{
+  "schema_version": 5,
+  "scene_name": "break_wood",
+  "entities": [
+    {
+      "name": "Dust",
+      "components": {
+        "ParticleEffect": {
+          "effect_path": "engine://particles/break_wood.particle.json",
+          "playback": "Once"
+        },
+        "Transform": {
+          "rotation": [90, 0, 0]
+        }
+      }
+    }
+  ]
+}

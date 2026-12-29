@@ -52,6 +52,8 @@ impl PhysicsWorld {
             "tracked_entities": simulation.bodies.len(),
             "tracked_characters": simulation.characters.len(),
             "tracked_ragdolls": simulation.ragdolls.len(),
+            "broken_entities": simulation.breaking.broken.len(),
+            "falling_parts": simulation.falling_count(),
             "characters": list(characters),
             "ragdolls": list(ragdolls),
             "last_step_contacts": simulation.contacts.len(),
@@ -78,6 +80,13 @@ impl PhysicsWorld {
                 "angular_velocity": numbers(moved.angvel().as_vec3()),
             };
             shown.set("RigidBody", body);
+        }
+        if let Some(broken) = simulation.breaking.broken.get(&entity) {
+            let breakable = json_object! {
+                "standing_pieces": broken.standing_count(),
+                "falling_parts": broken.bodies().count(),
+            };
+            shown.set("Breakable", breakable);
         }
         let runtime = world.get::<CharacterMovementRuntime>(entity);
         if let (Some(character), Some(runtime)) = (simulation.characters.get(&entity), runtime) {

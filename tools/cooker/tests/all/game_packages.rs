@@ -300,6 +300,36 @@ fn a_package_holds_the_cooked_engine_assets_that_the_game_names_and_what_those_n
     }
 }
 
+/// The engine finds the pieces by the name of the model or mesh, which does not name them.
+#[test]
+fn a_package_holds_the_pieces_of_what_breaks_and_their_dust() {
+    let folder = shipping_build();
+    folder.write(
+        "engine/content/prefabs/dust.prefab.json",
+        r#"{"texture": "engine://textures/dust.png"}"#,
+    );
+    let assets = [
+        (BUTTON_ICON, ""),
+        (
+            "engine://models/wall/fracture",
+            "engine://models/wall/piece_0",
+        ),
+        ("engine://models/wall/mesh_0", ""),
+        (
+            "engine://models/wall/mesh_0/fracture",
+            r#""engine://models/wall/piece_0" "engine://prefabs/dust.prefab.json""#,
+        ),
+        ("engine://models/wall/piece_0", ""),
+        ("engine://textures/dust.png", ""),
+    ];
+    write_cooked_assets(&folder, "bin/content", &assets);
+    let names = |indices: &[usize]| -> Vec<&str> { indices.iter().map(|&i| assets[i].0).collect() };
+    folder.write(LEVEL, r#"{"mesh": "engine://models/wall/mesh_0"}"#);
+    assert_eq!(packed_assets(&folder, &assets), names(&[0, 2, 3, 4, 5]));
+    folder.write(LEVEL, r#"{"mesh": "engine://models/wall"}"#);
+    assert_eq!(packed_assets(&folder, &assets), names(&[0, 1, 2, 3, 4, 5]));
+}
+
 #[test]
 fn cooked_files_lie_in_a_package_in_the_order_of_the_assets_they_hold() {
     let folder = shipping_build();

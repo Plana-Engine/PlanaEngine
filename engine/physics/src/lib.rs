@@ -1,6 +1,9 @@
 //! Bodies, collisions, characters and ragdolls, on Rapier.
 
 mod bodies;
+pub mod breakable;
+mod breakable_step;
+mod breaking;
 mod buoyancy;
 pub mod character;
 mod character_step;

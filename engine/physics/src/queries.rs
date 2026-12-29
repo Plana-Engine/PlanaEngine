@@ -253,7 +253,8 @@ impl<'w> Physics<'w> {
 
     /// The moving bodies that a sensor touches, in order.
     pub(crate) fn find_inside(&self, sensor: EntityId, layers: LayerMask) -> Vec<EntityId> {
-        let Some(sensor) = (self.physics.collider_of(sensor)).filter(|found| found.is_sensor())
+        let Some(sensor) =
+            (self.physics.colliders_of(sensor).next()).filter(|found| found.is_sensor())
         else {
             return Vec::new();
         };
@@ -451,14 +452,17 @@ impl<'w> Physics<'w> {
         entity: EntityId,
         from: WorldPosition,
     ) -> Option<WorldPosition> {
-        let collider = self
-            .physics
-            .collider_of(entity)
-            .filter(|_| is_finite(from))?;
-        let closest = collider
-            .shape()
-            .project_point(collider.position(), point(from), true);
-        Some(position_of(closest.point))
+        let from = Some(point(from)).filter(|from| from.is_finite())?;
+        let colliders = self.physics.colliders_of(entity);
+        let points = colliders.map(|collider| {
+            let closest = collider
+                .shape()
+                .project_point(collider.position(), from, true);
+            closest.point
+        });
+        let distance = |at: &Vector| at.distance_squared(from);
+        let nearest = points.min_by(|a, b| distance(a).total_cmp(&distance(b)))?;
+        Some(position_of(nearest))
     }
 
     /// The triangles of every body that stands still and blocks.

@@ -40,6 +40,8 @@ Physics physics.sync_to_world
     <- physics.step (after in physics.sync_to_world)
 Physics world.sync_transforms
     <- physics.sync_to_world (reads Transform)
+PostPhysics ai.rebuild_after_a_break
+PostPhysics gameplay.raise_dust
 PostPhysics gameplay.step_follow_lags
 Gameplay ai.perceive
     <- world.sync_camera_transforms (reads GlobalTransform)

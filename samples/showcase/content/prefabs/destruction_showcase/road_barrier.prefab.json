@@ -1,0 +1,22 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "road_barrier",
+  "entities": [
+    {
+      "name": "RoadBarrier",
+      "components": {
+        "Breakable": {},
+        "Transform": {},
+        "Collider": {
+          "mesh_asset_path": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_barrier",
+          "shape": "StaticTriangleMesh",
+          "surface": "Concrete"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_barrier"
+        }
+      }
+    }
+  ]
+}

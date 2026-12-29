@@ -31,6 +31,15 @@ pub(crate) struct ColliderShape {
 }
 
 impl ColliderShape {
+    pub fn of_hull(shape: SharedShape, at: Vector) -> Self {
+        Self {
+            shape,
+            pose: Pose::from_translation(at),
+            meshes: Vec::new(),
+            terrain: None,
+        }
+    }
+
     /// Its asset changed on disk since.
     pub fn is_outdated(&self) -> bool {
         let is_unloaded = |state| state == LoadState::Unloaded;

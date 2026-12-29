@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "cull_distance_m": 80.0,
+  "max_instances": 32,
+  "emitters": [
+    {
+      "name": "dust",
+      "max_particles": 4,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.7, 1.5]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.5, 0.9]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.2
+        },
+        {
+          "type": "ConeVelocity",
+          "half_angle_deg": 165,
+          "speed_mps": {
+            "random": [1.0, 4.5]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [0.5, 0.42, 0.32, 0.3],
+              [0.62, 0.53, 0.42, 0.6]
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
+          },
+          "speed_deg_per_sec": {
+            "random": [-12, 12]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "lighting": "Lit",
+        "sort_priority": 0,
+        "texture": "engine://particles/textures/campfire_smoke_8x8.png",
+        "flipbook": {
+          "columns": 8,
+          "frames_per_sec": 14,
+          "random_start_frame": true,
+          "rows": 8
+        }
+      },
+      "spawn": {
+        "burst_count": 4
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [0, 0.12, 0]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 2.8
+        },
+        {
+          "type": "Turbulence",
+          "scale_m": 1.1,
+          "strength_mps2": 0.8
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.4],
+              [0.12, 1.1],
+              [0.4, 1.7],
+              [1, 2.6]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [1, 1, 1, 0]
+              ],
+              [
+                0.04,
+                [1, 1, 1, 1]
+              ],
+              [
+                0.3,
+                [1, 1, 1, 0.55]
+              ],
+              [
+                1,
+                [1, 1, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "splinters",
+      "max_particles": 22,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.9, 1.6]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.03, 0.13]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.22
+        },
+        {
+          "type": "ConeVelocity",
+          "half_angle_deg": 95,
+          "speed_mps": {
+            "random": [1.5, 6.0]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [0.28, 0.19, 0.11, 1],
+              [0.5, 0.37, 0.24, 1]
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
+          },
+          "speed_deg_per_sec": {
+            "random": [-700, 700]
+          }
+        }
+      ],
+      "render": {
+        "type": "Mesh",
+        "mesh": "engine://models/explosion_debris/explosion_debris.gltf/mesh_shard"
+      },
+      "spawn": {
+        "burst_count": 22
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [0, -9.81, 0]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 0.4
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 1],
+              [0.85, 1],
+              [1, 0]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

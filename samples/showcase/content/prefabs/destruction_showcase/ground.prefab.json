@@ -1,0 +1,19 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "ground",
+  "entities": [
+    {
+      "name": "Ground",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [60, 0.25, 60],
+          "local_offset_m": [0, -0.25, 0],
+          "shape": "Box",
+          "surface": "Concrete"
+        }
+      }
+    }
+  ]
+}

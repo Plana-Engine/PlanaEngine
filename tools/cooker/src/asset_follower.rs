@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::files::{cooked_path_of, load_manifest, manifest_path_in};
+use plana_asset::fracture::fracture_key;
 use plana_asset::named_assets::find_asset_names;
 use plana_core::error::Result;
 use plana_core::json::Json;
@@ -102,6 +103,10 @@ impl<'a> AssetFollower<'a> {
     }
 
     fn follow_name(&mut self, name: &str) -> Result<()> {
+        let fracture = fracture_key(name);
+        if self.content.assets().contains(&fracture) {
+            self.add(fracture);
+        }
         if let Some(asset) = self.content.assets().get(name) {
             let cooked_path = cooked_path_of(asset);
             self.cooked_paths.insert(cooked_path.to_owned());
