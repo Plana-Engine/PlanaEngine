@@ -2,6 +2,7 @@
 """Test for scripts/release/build_release.py: what a release holds and what an update downloads."""
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -194,6 +195,60 @@ class BuildReleaseTest(unittest.TestCase):
         self.assertEqual({name for name, tag in tags.items() if tag == "v2"}, {"content"})
         self.assertTrue((self.folder / "2/content.tar.gz").exists())
         self.assertFalse((self.folder / "2/program.tar.gz").exists())
+
+    def change(self, **texts: str) -> None:
+        for name, text in texts.items():
+            write(self.root / f"engine/content/{name}.json", text)
+        git(self.root, "add", *(f"engine/content/{name}.json" for name in texts))
+
+    def build_content(self, version: str, previous: str | None = None) -> tuple[dict, dict[str, str]]:
+        """The pack `content`, and which release's archive has each of its files."""
+        manifest = self.build(version, self.folder / previous / "manifest.json" if previous else None)
+        [pack] = [pack for pack in manifest["packs"] if pack["name"] == "content"]
+        archives = build_release.archives_of(pack)
+        places = {}
+        for file in pack["files"]:
+            archive = archives[file.get("earlier_archive", len(archives) - 1)]
+            places[Path(file["path"]).stem] = archive["release_tag"]
+            with tarfile.open(self.folder / archive["release_tag"][1:] / archive["file_name"]) as tar:
+                packed = tar.extractfile(file["path"]).read()
+            self.assertEqual(hashlib.sha256(packed).hexdigest(), file["sha256"])
+        return pack, places
+
+    def test_an_update_has_only_the_files_that_changed(self) -> None:
+        self.change(big="b" * 100, middle="m" * 20, small="s" * 5)
+        first, _ = self.build_content("1")
+        self.assertNotIn("earlier_archives", first)
+
+        self.change(middle="n" * 20)
+        second, places = self.build_content("2", "1")
+        self.assertEqual(places, {"a.scene": "v1", "big": "v1", "middle": "v2", "small": "v1"})
+        self.assertEqual(second["earlier_archives"], [first["archive"]])
+        with tarfile.open(self.folder / "2/content.tar.gz") as archive:
+            self.assertEqual(archive.getnames(), ["content/middle.json"])
+
+        self.change(small="t" * 5)
+        _, places = self.build_content("3", "2")
+        self.assertEqual(places, {"a.scene": "v1", "big": "v1", "middle": "v2", "small": "v3"})
+
+        # As large as what is still used of both archives before it, but not of the first.
+        self.change(new="n" * 25)
+        fourth, places = self.build_content("4", "3")
+        self.assertEqual(places, {"a.scene": "v1", "big": "v1", "middle": "v4", "small": "v4", "new": "v4"})
+        self.assertEqual(fourth["earlier_archives"], [first["archive"]])
+
+        self.change(big="c" * 100)
+        fifth, _ = self.build_content("5", "4")
+        self.assertNotIn("earlier_archives", fifth)
+
+    def test_a_removed_file_needs_no_new_archive(self) -> None:
+        self.change(big="b" * 100)
+        first, _ = self.build_content("1")
+        git(self.root, "rm", "--cached", "engine/content/big.json")
+        second, places = self.build_content("2", "1")
+        self.assertEqual(places, {"a.scene": "v1"})
+        self.assertEqual(second["archive"], first["archive"])
+        self.assertFalse((self.folder / "2/content.tar.gz").exists())
 
     def test_news_are_the_changes_since_the_last_release(self) -> None:
         self.build("1")

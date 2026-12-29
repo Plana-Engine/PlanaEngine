@@ -6,7 +6,7 @@ name: Release
 # meanwhile.
 # On another branch it only tries the build: the artifact `release` holds what would be released, unsigned.
 # To take a bad release back, revert on main: launchers accept no older version. Never delete a release:
-# later ones point to the packs that did not change since.
+# later ones point to the files that did not change since.
 on:
   workflow_dispatch:
     inputs:

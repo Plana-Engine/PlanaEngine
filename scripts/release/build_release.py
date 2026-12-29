@@ -7,7 +7,7 @@
         --previous manifest.json --output ../release
 
 Writes to --output: PlanaEngineSetup.exe (the one file to hand out), the launcher that it fetches, one .tar.gz per pack
-that changed since --previous, manifest.json and contents.txt, the list of everything a user receives.
+with what changed in it since --previous, manifest.json and contents.txt, the list of everything a user receives.
 Only files that git tracks, cooker output and build output go in, and the script stops when local-only content could
 have been cooked. .github/workflows/release.yml runs it and uploads the result.
 """
@@ -208,16 +208,48 @@ def write_archive(files: dict[str, Path], archive: Path) -> None:
                 tar.addfile(entry, source)
 
 
+def archives_of(pack: dict) -> list[dict]:
+    """Oldest first. A file's `earlier_archive` counts in them; a file without one is in the last."""
+    return [*pack.get("earlier_archives", []), pack["archive"]]
+
+
 def build_pack(name: str, files: dict[str, Path], previous: dict | None, tag: str, output: Path) -> dict:
-    """The previous release's entry when no file changed, so nobody downloads the pack again; else a new archive."""
+    """Writes an archive of the files that the previous release's archives do not have, so an update stays small.
+
+    `archive` is the newest one: a launcher from before `earlier_archives` finds files missing in it and stops, where an
+    older one would leave it with old files under the new version.
+    """
     entries = [
         {"path": path, "size": files[path].stat().st_size, "sha256": hash_of(files[path])} for path in sorted(files)
     ]
-    if previous is not None and previous["files"] == entries:
-        return previous
-    archive = output / f"{name}.tar.gz"
-    write_archive(files, archive)
-    return {"name": name, "archive": describe_asset(archive, tag), "files": entries}
+    archives = archives_of(previous) if previous else []
+    found = {
+        (file["path"], file["sha256"]): file.get("earlier_archive", len(archives) - 1)
+        for file in (previous["files"] if previous else [])
+    }
+    changed = [entry for entry in entries if (entry["path"], entry["sha256"]) not in found]
+    kept = [
+        (archive, [entry for entry in entries if found.get((entry["path"], entry["sha256"])) == index])
+        for index, archive in enumerate(archives)
+    ]
+    if changed or not archives:
+        # Takes in the archives it outgrows: a first installation downloads few of them and little that is outdated.
+        while kept and total_size(kept[-1][1]) <= total_size(changed):
+            changed += kept.pop()[1]
+        kept = [(archive, still_used) for archive, still_used in kept if still_used]
+        file = output / f"{name}.tar.gz"
+        write_archive({entry["path"]: files[entry["path"]] for entry in changed}, file)
+        kept.append((describe_asset(file, tag), changed))
+    for index, (_, still_used) in enumerate(kept[:-1]):
+        for entry in still_used:
+            entry["earlier_archive"] = index
+    earlier = [archive for archive, _ in kept[:-1]]
+    pack = {"name": name, "archive": kept[-1][0], "files": entries}
+    return pack | ({"earlier_archives": earlier} if earlier else {})
+
+
+def total_size(entries: list[dict]) -> int:
+    return sum(entry["size"] for entry in entries)
 
 
 def describe_asset(path: Path, tag: str) -> dict:
@@ -227,11 +259,10 @@ def describe_asset(path: Path, tag: str) -> dict:
 def describe_contents(manifest: dict) -> str:
     lines = []
     for pack in manifest["packs"]:
-        archive = pack["archive"]
-        lines.append(
-            f"[{pack['name']}] {len(pack['files'])} files, {archive['size'] / 1e6:.1f} MB to download, "
-            f"uploaded in {archive['release_tag']}"
+        archives = ", ".join(
+            f"{archive['size'] / 1e6:.1f} MB uploaded in {archive['release_tag']}" for archive in archives_of(pack)
         )
+        lines.append(f"[{pack['name']}] {len(pack['files'])} files: {archives}")
         lines += [f"  {file['path']} ({file['size']:,} bytes)" for file in pack["files"]]
     return "\n".join(lines) + "\n"
 

@@ -14,7 +14,8 @@ use plana_platform::file_system::ai_agents_folder;
 use plana_platform::process::{WatchedProcess, hide_console};
 
 use crate::installation::{
-    Installation, find_installed_product, list_chosen_products, list_missing_packs, move_file,
+    Installation, MissingPack, find_installed_product, list_chosen_products, list_missing_packs,
+    move_file,
 };
 use crate::manifest::{ReleaseAsset, ReleaseManifest, ReleaseProduct, Version};
 use crate::my_games::{CODE_TOOLS, MyGame, no_game_in, package_folder, run_engine};
@@ -290,7 +291,7 @@ impl LauncherSession {
     /// Finds changed and missing files and installs them again.
     pub fn repair(&mut self) {
         self.start_job(LauncherPhase::Verifying, |shared, stop| {
-            if shared.installation.mark_damaged_packs()? == 0 {
+            if shared.installation.mark_damaged_files()? == 0 {
                 return Ok(());
             }
             shared.state().phase = LauncherPhase::Downloading;
@@ -590,22 +591,26 @@ impl Shared {
         }
         let missing = list_missing_packs(installed.as_ref(), &latest, &products);
 
-        let sizes = missing.iter().map(|pack| pack.archive.size);
-        self.state().download.total_bytes = sizes.sum();
+        let assets = missing.iter().flat_map(MissingPack::archives);
+        self.state().download.total_bytes = assets.map(|asset| asset.size).sum();
         // Every download first: the installed engine stays usable until all of the new one is here.
         let mut speed = SpeedMeter::new();
         let archives = missing
             .iter()
-            .map(|pack| self.download_asset(&pack.archive, stop, &mut speed))
+            .map(|pack| {
+                let assets = pack.archives().into_iter();
+                let downloads = assets.map(|asset| self.download_asset(asset, stop, &mut speed));
+                downloads.collect::<Result<Vec<_>>>()
+            })
             .collect::<Result<Vec<_>>>()?;
 
         self.refuse_while_running(installed.as_ref())?;
         self.state().phase = LauncherPhase::Installing;
         let mut kept_count = 0;
-        for (pack, archive) in missing.iter().zip(&archives) {
+        for (pack, archives) in missing.iter().zip(&archives) {
             kept_count += self
                 .installation
-                .install_pack(&latest, pack, archive, stop)?;
+                .install_pack(&latest, pack, archives, stop)?;
         }
         kept_count += self.installation.finish_update(&latest, &products)?;
         self.state().kept_change_count = kept_count;

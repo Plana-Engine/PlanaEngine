@@ -38,8 +38,8 @@ impl fmt::Display for Version {
     }
 }
 
-/// A file uploaded to a release. A file that did not change keeps the tag of the older release that holds it, so an
-/// update downloads only what changed.
+/// A file uploaded to a release. What did not change keeps the tag of the older release that holds it, so an update
+/// downloads only what changed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReleaseAsset {
     pub release_tag: String,
@@ -54,19 +54,30 @@ pub struct ReleaseFile {
     pub path: String,
     pub size: u64,
     pub sha256: String,
+    /// Which of the pack's `earlier_archives` has it. `None` for `archive`.
+    pub earlier_archive: Option<u32>,
 }
 
-/// One `.tar.gz`: a part of the engine that changes together (`scripts/release/build_release.py` decides the split).
+/// A part of the engine that changes together (`scripts/release/build_release.py` decides the split).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReleasePack {
     pub name: String,
+    /// What changed last; the whole pack where there are no earlier ones.
     pub archive: ReleaseAsset,
+    /// Of older releases. They still have the files that did not change since, and outdated ones.
+    pub earlier_archives: Vec<ReleaseAsset>,
     pub files: Vec<ReleaseFile>,
 }
 
 impl ReleasePack {
     pub fn unpacked_size(&self) -> u64 {
         self.files.iter().map(|file| file.size).sum()
+    }
+
+    pub fn archive_of(&self, file: &ReleaseFile) -> &ReleaseAsset {
+        file.earlier_archive.map_or(&self.archive, |index| {
+            &self.earlier_archives[index as usize]
+        })
     }
 }
 
@@ -121,7 +132,7 @@ impl ReleaseManifest {
                 release_date: manifest.required("release_date")?,
                 title: manifest.get_or_default("title")?,
                 notes: manifest.get_or_default("notes")?,
-                launcher: read_asset(manifest, "launcher")?,
+                launcher: read_required_asset(manifest, "launcher")?,
                 products: manifest.array("products", read_product)?,
                 packs: manifest.array("packs", read_pack)?,
             })
@@ -176,16 +187,18 @@ fn read_sha256(reader: &JsonObjectReader) -> Result<String> {
     Ok(hash)
 }
 
-fn read_asset(reader: &JsonObjectReader, key: &str) -> Result<ReleaseAsset> {
-    let asset = reader.object(key, |asset| {
-        Ok(ReleaseAsset {
-            release_tag: read_inside_path(asset, "release_tag")?,
-            file_name: read_inside_path(asset, "file_name")?,
-            size: asset.required("size")?,
-            sha256: read_sha256(asset)?,
-        })
-    })?;
+fn read_required_asset(reader: &JsonObjectReader, key: &str) -> Result<ReleaseAsset> {
+    let asset = reader.object(key, read_asset)?;
     asset.ok_or_else(|| reader.error(key, "is required"))
+}
+
+fn read_asset(asset: &JsonObjectReader) -> Result<ReleaseAsset> {
+    Ok(ReleaseAsset {
+        release_tag: read_inside_path(asset, "release_tag")?,
+        file_name: read_inside_path(asset, "file_name")?,
+        size: asset.required("size")?,
+        sha256: read_sha256(asset)?,
+    })
 }
 
 fn read_product(product: &JsonObjectReader) -> Result<ReleaseProduct> {
@@ -202,16 +215,23 @@ fn read_product(product: &JsonObjectReader) -> Result<ReleaseProduct> {
 }
 
 fn read_pack(pack: &JsonObjectReader) -> Result<ReleasePack> {
+    let earlier_archives = pack.array("earlier_archives", read_asset)?;
     Ok(ReleasePack {
         name: pack.required("name")?,
-        archive: read_asset(pack, "archive")?,
+        archive: read_required_asset(pack, "archive")?,
         files: pack.array("files", |file| {
+            let earlier_archive: Option<u32> = file.get("earlier_archive")?;
+            if earlier_archive.is_some_and(|index| index as usize >= earlier_archives.len()) {
+                return Err(file.error("earlier_archive", "the pack has fewer archives"));
+            }
             Ok(ReleaseFile {
                 path: read_inside_path(file, "path")?,
                 size: file.required("size")?,
                 sha256: read_sha256(file)?,
+                earlier_archive,
             })
         })?,
+        earlier_archives,
     })
 }
 
@@ -242,11 +262,17 @@ fn write_product(product: &ReleaseProduct) -> Json {
 
 fn write_pack(pack: &ReleasePack) -> Json {
     let write_file = |file: &ReleaseFile| {
-        json_object! { "path": &file.path, "size": file.size, "sha256": &file.sha256 }
+        let mut written =
+            json_object! { "path": &file.path, "size": file.size, "sha256": &file.sha256 };
+        if let Some(index) = file.earlier_archive {
+            written.set("earlier_archive", index);
+        }
+        written
     };
     json_object! {
         "name": &pack.name,
         "archive": write_asset(&pack.archive),
+        "earlier_archives": pack.earlier_archives.iter().map(write_asset).collect::<Vec<_>>(),
         "files": pack.files.iter().map(write_file).collect::<Vec<_>>(),
     }
 }

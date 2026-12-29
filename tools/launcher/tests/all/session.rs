@@ -136,6 +136,11 @@ impl Engine {
     }
 
     pub fn add_pack(&self, name: &str, files: Files) {
+        self.add_pack_after(name, files, None);
+    }
+
+    /// With the files of `earlier`, the same pack of an older release, that are not among `files`.
+    fn add_pack_after(&self, name: &str, files: Files, earlier: Option<&ReleasePack>) {
         let latest = &mut self.offer().latest;
         let version = latest.version.clone().unwrap();
         let mut archive = tar::Builder::new(flate2::write::GzEncoder::new(
@@ -151,6 +156,24 @@ impl Engine {
                 .unwrap();
         }
         let bytes = archive.into_inner().unwrap().finish().unwrap();
+        let mut earlier_archives = Vec::new();
+        let mut old_files = Vec::new();
+        if let Some(earlier) = earlier {
+            earlier_archives.clone_from(&earlier.earlier_archives);
+            earlier_archives.push(earlier.archive.clone());
+            old_files.clone_from(&earlier.files);
+            old_files.retain(|old| files.iter().all(|(path, _)| *path != old.path));
+            for old in &mut old_files {
+                old.earlier_archive
+                    .get_or_insert(earlier.earlier_archives.len() as u32);
+            }
+        }
+        let new_files = files.iter().map(|(path, text)| ReleaseFile {
+            path: (*path).to_owned(),
+            size: text.len() as u64,
+            sha256: sha256_hex(text.as_bytes()),
+            earlier_archive: None,
+        });
         let file_name = format!("{name}{version}.tar.gz");
         fs::create_dir_all(&self.releases.folder).unwrap();
         fs::write(self.releases.folder.join(&file_name), &bytes).unwrap();
@@ -162,14 +185,8 @@ impl Engine {
                 size: bytes.len() as u64,
                 sha256: sha256_hex(&bytes),
             },
-            files: files
-                .iter()
-                .map(|(path, text)| ReleaseFile {
-                    path: (*path).to_owned(),
-                    size: text.len() as u64,
-                    sha256: sha256_hex(text.as_bytes()),
-                })
-                .collect(),
+            earlier_archives,
+            files: new_files.chain(old_files).collect(),
         });
     }
 
@@ -304,6 +321,83 @@ fn an_update_downloads_only_the_packs_that_changed() {
     assert_eq!(engine.file("plana.exe").as_deref(), Some("program 2"));
     assert!(!engine.has_file("old.dll"));
     assert_eq!(engine.kept_changes(), NONE);
+}
+
+/// Releases 1 to 3 of a pack; each later one changes one file.
+fn offer_third_release(engine: &Engine) {
+    for (version, path) in [("2", "content/a.json"), ("3", "content/b.json")] {
+        let content = engine.offer().latest.find_pack("content").unwrap().clone();
+        let program = engine.offer().latest.find_pack("program").unwrap().clone();
+        engine.offer_release(version);
+        engine.offer().latest.packs.push(program);
+        let text = format!("{path} {version}");
+        engine.add_pack_after("content", &[(path, &text)], Some(&content));
+    }
+}
+
+#[test]
+fn an_update_downloads_only_the_archives_with_files_that_changed() {
+    let mut engine = Engine::new();
+    engine.update();
+    engine.downloaded();
+    engine.put_file("content/b.json", "my b");
+    offer_third_release(&engine);
+    engine.update();
+    let state = engine.state();
+    assert_eq!(state.failure, None);
+    assert_eq!(state.download.done_bytes, state.download.total_bytes);
+    assert_eq!(engine.installed_version().as_deref(), Some("3"));
+    assert_eq!(engine.downloaded(), ["content2.tar.gz", "content3.tar.gz"]);
+    let text_of = |path| engine.file(path).unwrap();
+    assert_eq!(text_of("content/a.json"), "content/a.json 2");
+    assert_eq!(text_of("content/b.json"), "content/b.json 3");
+    assert_eq!(engine.kept_changes(), ["my b"]);
+
+    engine.put_file("content/a.json", "broken");
+    engine.session.repair();
+    engine.session.wait_until_idle();
+    assert_eq!(engine.downloaded(), ["content2.tar.gz"]);
+    assert_eq!(
+        engine.file("content/a.json").as_deref(),
+        Some("content/a.json 2")
+    );
+}
+
+#[test]
+fn a_first_installation_takes_every_file_from_the_archive_that_has_its_newest_version() {
+    let mut engine = Engine::new();
+    offer_third_release(&engine);
+    let content = engine.offer().latest.packs[1].clone();
+    let program = engine.offer().latest.packs[0].clone();
+    engine.offer_release("4");
+    engine.offer().latest.packs.push(program);
+    engine.add_pack_after("content", &[("content/c.json", "c")], Some(&content));
+    engine.update();
+    // No file of the first archive is in use any more.
+    let expected = [
+        "program1.tar.gz",
+        "content2.tar.gz",
+        "content3.tar.gz",
+        "content4.tar.gz",
+    ];
+    assert_eq!(engine.downloaded(), expected);
+    let texts = ["a", "b", "c"].map(|name| engine.file(&format!("content/{name}.json")).unwrap());
+    assert_eq!(texts, ["content/a.json 2", "content/b.json 3", "c"]);
+}
+
+#[test]
+fn a_pack_that_only_lost_files_downloads_nothing() {
+    let mut engine = Engine::new();
+    engine.update();
+    engine.downloaded();
+    engine.offer().latest.version = Some("2".parse().unwrap());
+    engine.offer().latest.packs[0].files.pop();
+    engine.check();
+    assert_eq!(engine.phase(), LauncherPhase::UpdateAvailable);
+    engine.update();
+    assert_eq!(engine.phase(), LauncherPhase::Ready);
+    assert_eq!(engine.downloaded(), NONE);
+    assert!(!engine.has_file("old.dll"));
 }
 
 #[test]
