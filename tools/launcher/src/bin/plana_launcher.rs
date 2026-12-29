@@ -11,12 +11,12 @@ mod launcher {
     use plana_core::json::Json;
     use plana_launcher::desktop::{
         delete_launcher_after_exit, find_install_folder, focus_open_window, free_bytes,
-        list_version_and_size, open_in_shell, show_error, take_libraries_from_the_system_only,
-        unregister_install,
+        launcher_data_folder, list_version_and_size, open_in_shell, register_game_files,
+        show_error, take_libraries_from_the_system_only, unregister_install,
     };
     use plana_launcher::graphics_check::GraphicsCheck;
     use plana_launcher::manifest::{ReleaseManifest, ReleasePack};
-    use plana_launcher::my_games::{MyGame, list_my_games};
+    use plana_launcher::my_games::{ClickedGame, MyGame, list_my_games};
     use plana_launcher::page::{PageAction, PageContext, PageMode, page_json};
     use plana_launcher::session::{
         LAUNCHER_FILE_NAME, LauncherPhase, LauncherSession, LauncherState, ProductMode,
@@ -24,7 +24,7 @@ mod launcher {
     };
     use plana_launcher::window::{Program, show_or_explain};
     use plana_platform::disk::real_path;
-    use plana_platform::known_games::default_list_file;
+    use plana_platform::known_games::{KnownGames, PROJECT_EXTENSION};
     use plana_platform::process::{executable_folder, launch};
     use tao::window::Window;
 
@@ -36,6 +36,10 @@ mod launcher {
         notice: Option<String>,
         graphics: GraphicsCheck,
         my_games: Vec<MyGame>,
+        clicked_game: ClickedGame,
+        /// The window makes room once the Editor or the game starts.
+        is_opening_game: bool,
+        is_update_check_due: bool,
         tick_count: u32,
         /// What Windows' list of installed apps shows.
         listed: Option<Arc<ReleaseManifest>>,
@@ -50,10 +54,32 @@ mod launcher {
 
     pub fn run() -> ExitCode {
         take_libraries_from_the_system_only();
+        let clicked_game = ClickedGame {
+            file: launcher_data_folder().join("clicked_game.txt"),
+        };
+        let project_file = std::env::args_os()
+            .nth(1)
+            .map(PathBuf::from)
+            .filter(|file| {
+                let extension = file.extension();
+                extension.is_some_and(|extension| extension == PROJECT_EXTENSION)
+            });
+        if let Some(file) = &project_file
+            && let Err(error) = clicked_game.leave(file)
+        {
+            show_error(&format!("게임을 열지 못했습니다: {error}"));
+            return ExitCode::FAILURE;
+        }
         if focus_open_window() {
             return ExitCode::SUCCESS;
         }
+        if project_file.is_none() {
+            // One that no launcher took before it ended.
+            clicked_game.take();
+        }
         let folder = executable_folder();
+        // Explorer starts it in the folder of the clicked file, and the engine would inherit that.
+        _ = std::env::set_current_dir(&folder);
         if find_install_folder().is_none_or(|installed| real_path(&installed) != real_path(&folder))
         {
             show_error(
@@ -71,6 +97,9 @@ mod launcher {
             notice: None,
             graphics: GraphicsCheck::default(),
             my_games: read_my_games(),
+            clicked_game,
+            is_opening_game: false,
+            is_update_check_due: false,
             tick_count: 0,
             listed: None,
             after_closing: None,
@@ -80,7 +109,12 @@ mod launcher {
         } else if has_argument("--install") {
             program.session.update(None);
         } else {
-            program.session.check_for_update();
+            program.is_update_check_due = true;
+        }
+        if program.mode == PageMode::Launcher
+            && let Err(error) = register_game_files(&launcher)
+        {
+            log::warn!("{error}");
         }
         let shown = show_or_explain(&mut program);
         // The new one waits in focus_open_window() until this one has ended.
@@ -98,7 +132,7 @@ mod launcher {
     }
 
     fn read_my_games() -> Vec<MyGame> {
-        default_list_file().map_or_else(Vec::new, |file| list_my_games(&file))
+        KnownGames::of_this_person().map_or_else(Vec::new, |known| list_my_games(&known))
     }
 
     fn choose_folder(title: &str, window: &Window) -> Option<PathBuf> {
@@ -129,6 +163,27 @@ mod launcher {
             }
         }
 
+        fn open_game(&mut self, folder: PathBuf, mode: ProductMode) {
+            self.is_opening_game = true;
+            self.session.open_game(folder, mode);
+        }
+
+        /// What waits for the job before it.
+        fn start_next_job(&mut self, state: &LauncherState, window: &Window) {
+            if self.mode != PageMode::Launcher || state.phase.is_busy() {
+                return;
+            }
+            if std::mem::take(&mut self.is_opening_game) && state.failure.is_none() {
+                window.set_minimized(true);
+            }
+            if let Some(game) = self.clicked_game.take() {
+                self.open_game(game, ProductMode::Edit);
+            } else if self.is_update_check_due && state.failure.is_none() {
+                self.is_update_check_due = false;
+                self.session.check_for_update();
+            }
+        }
+
         fn start(&mut self, product: &str, mode: ProductMode, window: &Window) {
             let started = self.session.start_product(product, mode);
             if started.is_ok() {
@@ -154,6 +209,7 @@ mod launcher {
             }
             let state = self.session.state();
             self.list_what_is_installed(&state);
+            self.start_next_job(&state, window);
             // The new one opens a window, which must not cover what the person started meanwhile.
             if state.is_launcher_new
                 && state.phase != LauncherPhase::Checking
@@ -197,16 +253,17 @@ mod launcher {
                 PageAction::MakeGame(name, display_name) => {
                     if let Some(chosen) = choose_folder("새 게임 폴더를 만들 위치", window)
                     {
+                        self.is_opening_game = true;
                         self.session.make_game(chosen.join(name), display_name);
                     }
                 }
                 PageAction::ChooseGame => {
                     if let Some(game) = choose_folder("게임 폴더 고르기", window) {
-                        self.session.open_game(game, ProductMode::Edit);
+                        self.open_game(game, ProductMode::Edit);
                     }
                 }
-                PageAction::EditGame(game) => self.session.open_game(game, ProductMode::Edit),
-                PageAction::PlayGame(game) => self.session.open_game(game, ProductMode::Play),
+                PageAction::EditGame(game) => self.open_game(game, ProductMode::Edit),
+                PageAction::PlayGame(game) => self.open_game(game, ProductMode::Play),
                 PageAction::PackageGame(game) => {
                     if let Some(chosen) = choose_folder("패키지를 넣을 위치", window) {
                         self.session.package_game(game, chosen);

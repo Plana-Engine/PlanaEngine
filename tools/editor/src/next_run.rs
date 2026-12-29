@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use log::warn;
 use plana_platform::crash::{Relaunch, set_crash_relaunch};
 use plana_platform::disk::{path_text, write_file_atomic};
+use plana_platform::known_games::KnownGames;
 use plana_platform::process::{stop_process, wait_for_process_exit};
 
 pub const AFTER_RESTART: &str = "--after-restart";
@@ -27,6 +28,8 @@ pub struct ProgramStart {
     pub agent_port: Option<u16>,
     /// Has a folder for each game that the program can open.
     pub samples_folder: Option<PathBuf>,
+    /// Finds the games that lie elsewhere.
+    pub known_games: Option<KnownGames>,
 }
 
 impl ProgramStart {
@@ -229,6 +232,7 @@ mod tests {
             arguments: arguments.split_whitespace().map(str::to_owned).collect(),
             agent_port: Some(4000),
             samples_folder: None,
+            known_games: None,
         }
     }
 

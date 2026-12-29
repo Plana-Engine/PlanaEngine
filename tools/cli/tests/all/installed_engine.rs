@@ -7,6 +7,8 @@ use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use plana_platform::disk::real_path;
+use plana_platform::known_games::KnownGames;
 use plana_runtime::game_library::library_file_name;
 use tempfile::TempDir;
 
@@ -104,6 +106,8 @@ impl InstalledEngine {
     fn run(&self, arguments: &[&str]) -> (Option<i32>, String) {
         let mut plana = Command::new(self.path("engine/plana"));
         plana.current_dir(self.0.path()).args(arguments);
+        // Else the test's games stand in the list of whoever runs it.
+        plana.env("XDG_DATA_HOME", self.path("user"));
         let answer = plana.output().unwrap();
         let log = String::from_utf8([answer.stdout, answer.stderr].concat()).unwrap();
         (answer.status.code(), log)
@@ -137,6 +141,32 @@ fn a_game_without_code_plays_without_a_compiler() {
     fs::remove_file(engine.path("engine").join(template)).unwrap();
     let play = ["--game", "template_3d", "--frames", "2"];
     engine.fail(&play, "'template_3d' is not built");
+}
+
+#[test]
+fn a_game_is_remembered_once_it_is_made_or_run() {
+    let engine = InstalledEngine::new();
+    let known = KnownGames {
+        list_file: engine.path("user/plana/known_games.json"),
+        usual_folders: Vec::new(),
+    };
+    let [star, moon] = ["star", "far/moon"].map(|game| real_path(&engine.path(game)));
+    engine.succeed(&["--new-game", "star"]);
+    assert_eq!(known.find(), [&*star]);
+    engine.succeed(&["--new-game", "far/moon"]);
+    assert_eq!(known.find(), [&*star, &*moon]);
+    fs::remove_file(&known.list_file).unwrap();
+    engine.succeed(&["--game", "far/moon", "--frames", "2"]);
+    engine.succeed(&["--game", "engine/samples/template_3d", "--frames", "2"]);
+    assert_eq!(known.find(), [moon]);
+}
+
+#[test]
+fn an_engine_without_samples_says_where_it_looked_for_them() {
+    let engine = InstalledEngine::new();
+    fs::remove_file(engine.path("engine/samples")).unwrap();
+    let programs = engine.path("engine").display().to_string();
+    engine.fail(&["--new-game", "star"], &programs);
 }
 
 #[test]
@@ -217,7 +247,7 @@ fn a_package_is_made_in_a_new_folder_outside_the_game() {
     let [star, dylib] = ["star", "plana_dylib"].map(library_file_name);
     let expected = ["Data", &dylib, &star, &libstd, "plana_star", "played.txt"];
     assert_eq!(files, expected);
-    assert!(engine.path("out/Data/plana_project.json").is_file());
+    assert!(engine.path("out/Data/star.plana").is_file());
     assert_eq!(engine.read("out/played.txt"), "--content-check\n");
     let made = engine.path("star/target/package");
     assert!(made.join("licenses/glam.txt").is_file());

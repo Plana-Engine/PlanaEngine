@@ -26,13 +26,39 @@
     </div>
   </header>
 
-  <nav id="products" class="for-launcher" aria-label="실행할 프로그램"></nav>
+  <nav id="tabs" class="for-launcher">
+    <button data-tab="showcase">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 4.5h15v11h-15zM8 7.5l5 2.5-5 2.5z"/></svg>
+      쇼케이스
+    </button>
+    <button data-tab="my_games">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 15.5v-11h5l2 2h8v9z"/></svg>
+      내 게임
+    </button>
+    <button data-tab="new_game">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M3.5 10h13"/></svg>
+      새 게임
+    </button>
+  </nav>
+
+  <aside class="for-launcher">
+    <ul id="showcase-list" class="for-showcase" aria-label="쇼케이스"></ul>
+    <ul id="game-list" class="for-my-games" aria-label="내 게임"></ul>
+    <button data-action="choose_game" id="choose-game-button" class="for-my-games plain">다른 폴더의 게임 열기</button>
+  </aside>
 
   <main>
     <section class="for-launcher product">
       <h1 id="product-title"></h1>
       <div class="panel">
         <p id="product-description"></p>
+        <form id="new-game" class="for-new-game">
+          <label for="game-title">게임 이름</label>
+          <input id="game-title" required maxlength="60" placeholder="별빛 모험" autocomplete="off">
+          <label for="game-name">폴더 이름</label>
+          <input id="game-name" required maxlength="40" pattern="[a-z][a-z0-9_]*" placeholder="star_adventure" autocomplete="off" spellcheck="false">
+          <p>영어 소문자, 숫자, 밑줄(_)만 쓰고 소문자로 시작합니다.</p>
+        </form>
         <div id="news">
           <h2><span id="news-title"></span><time id="news-date"></time></h2>
           <ul id="news-notes"></ul>
@@ -60,22 +86,15 @@
       </div>
     </section>
 
-    <section id="my-games" class="for-launcher" aria-labelledby="my-games-title">
-      <div class="heading">
-        <h2 id="my-games-title">내 게임</h2>
-        <button id="new-game-button" class="plain">새 게임</button>
-        <button data-action="choose_game" id="choose-game-button" class="plain">폴더 열기</button>
-      </div>
-      <p id="no-games">새 게임을 만들거나, 만들던 게임의 폴더를 여세요.</p>
-      <ul id="game-list"></ul>
-    </section>
-
     <section class="action">
       <div id="graphics" hidden>
         <p id="graphics-text"></p>
         <button id="driver-button" class="plain">드라이버 업데이트</button>
       </div>
-      <p id="message" role="status"></p>
+      <div id="message-line">
+        <p id="message" role="status"></p>
+        <button data-action="update" id="update-button" class="plain">업데이트</button>
+      </div>
       <div id="progress" hidden>
         <p><span id="progress-name"></span><strong id="progress-percent"></strong></p>
         <div class="bar"><i id="progress-bar"></i></div>
@@ -83,6 +102,8 @@
       </div>
       <div class="buttons">
         <button id="main-button" class="main"></button>
+        <button id="play-game-button" class="for-my-games wide">플레이</button>
+        <button id="package-game-button" class="for-my-games wide">패키징</button>
         <button id="remove-button" class="for-launcher square" aria-label="삭제" title="삭제" data-confirm="remove">
           <svg viewBox="0 0 20 20"><path d="M3.5 5.5h13M8 5.5v-2h4v2m-7 0 .7 11h8.6l.7-11M8.5 8.5v5m3-5v5"/></svg>
         </button>
@@ -110,21 +131,6 @@
       <button id="confirm-cancel" class="plain">취소</button>
       <button id="confirm-accept" class="main"></button>
     </div>
-  </dialog>
-
-  <dialog id="new-game">
-    <form method="dialog">
-      <h2>새 게임</h2>
-      <label for="game-title">게임 이름</label>
-      <input id="game-title" required maxlength="60" placeholder="별빛 모험" autocomplete="off">
-      <label for="game-name">폴더 이름</label>
-      <input id="game-name" required maxlength="40" pattern="[a-z][a-z0-9_]*" placeholder="star_adventure" autocomplete="off" spellcheck="false">
-      <p>영어 소문자, 숫자, 밑줄(_)만 쓰고 소문자로 시작합니다. 다음 단계에서 폴더를 둘 위치를 고릅니다.</p>
-      <div class="buttons">
-        <button type="button" id="new-game-cancel" class="plain">취소</button>
-        <button type="submit" class="main">위치 고르기</button>
-      </div>
-    </form>
   </dialog>
 </div>
 <script src="launcher.js"></script>

@@ -5,6 +5,7 @@ What a person changed and what the AI changed land in the same history and are u
 
 ## First things to try
 - Open a scene in File > Load Scene..., by its picture and file path.
+  The scenes of your games in other folders are listed there too.
 - Run the game with {keys:play_pause} or the play button at the top.
 - {keys:stop} stops it and brings back the world as it was when you pressed play.
 - Save what you changed with {keys:save_scene}.

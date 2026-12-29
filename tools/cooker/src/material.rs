@@ -19,6 +19,7 @@ use plana_core::reflect::NamedEnum;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file};
 use plana_platform::file_system::{FileSystem, FileSystemConfig};
+use plana_platform::known_games::is_game;
 
 const INSTANCE_SCHEMA_VERSION: u32 = 1;
 const MAX_PARENT_DEPTH: usize = 16;
@@ -144,8 +145,8 @@ fn find_engine_file(content_root: &Path, relative: &str) -> PathBuf {
     if let Some(engine) = of_checkout.filter(|engine| engine.is_dir()) {
         return engine.join(relative);
     }
-    let is_game = content_root.with_file_name("plana_project.json").is_file();
-    let of_this_engine = is_game.then(|| {
+    let is_of_game = content_root.parent().is_some_and(is_game);
+    let of_this_engine = is_of_game.then(|| {
         let files = FileSystem::open(&FileSystemConfig::default());
         files.find_mounted_loose_file(&format!("engine://{relative}"))
     });

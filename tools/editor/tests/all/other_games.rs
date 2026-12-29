@@ -4,8 +4,10 @@ use std::path::Path;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_editor::dialogs::LoadScene;
-use plana_editor::other_games::{GameScene, list_scenes_of_other_games};
+use plana_editor::other_games::{GameScene, list_scenes_of_samples};
 use plana_editor::{EditorOptions, ProgramStart, RunningEditor};
+use plana_platform::disk::{path_text, real_path};
+use plana_platform::known_games::KnownGames;
 use plana_runtime::game_library::library_file_name;
 
 use crate::yard::Yard;
@@ -31,12 +33,15 @@ fn has_line(yard: &Yard, text: &str) -> bool {
         .any(|line| line.label.contains(text))
 }
 
-/// The yard beside a game "mill" whose library `is_built`. The Editor starts itself as `editor.sh`.
+/// The person's own game "racing" too. The yard beside a game "mill" whose library `is_built`. The Editor starts itself as `editor.sh`.
 fn yard_beside_mill(is_built: bool) -> Yard {
     let mut yard = Yard::new();
     let folder = yard.folder.path().to_owned();
     let games = folder.join("samples");
     add_game(&games, "mill", &["mill.scene.json"]);
+    let own_games = folder.join("PlanaGames");
+    add_game(&own_games, "racing", &["main.scene.json"]);
+    fs::write(own_games.join("racing/racing.plana"), "{}").unwrap();
     if is_built {
         fs::write(folder.join(library_file_name("mill")), "built").unwrap();
     }
@@ -46,6 +51,10 @@ fn yard_beside_mill(is_built: bool) -> Yard {
         start: Some(ProgramStart {
             program: folder.join("editor.sh"),
             samples_folder: Some(games),
+            known_games: Some(KnownGames {
+                list_file: folder.join("known_games.json"),
+                usual_folders: vec![folder.join("PlanaGames")],
+            }),
             ..ProgramStart::default()
         }),
         ..EditorOptions::default()
@@ -86,13 +95,32 @@ fn the_scenes_of_the_other_games_are_listed_by_game() {
         path: path.to_owned(),
     };
     assert_eq!(
-        list_scenes_of_other_games(folder.path(), Some("open")),
+        list_scenes_of_samples(folder.path(), Some("open")),
         [
             scene("barn", "game://scenes/d.scene.json"),
             scene("mill", "game://scenes/a/c.scene.json"),
             scene("mill", "game://scenes/b.scene.json"),
         ]
     );
+}
+
+#[test]
+fn the_persons_own_games_are_listed_without_being_opened_before() {
+    let mut yard = yard_beside_mill(false);
+    let mut editor = yard.editor.borrow_mut();
+    editor.act(&mut yard.commands, |cx, _| cx.open_dialog(LoadScene));
+    drop(editor);
+    yard.step(2);
+    yard.click("dialog_field");
+    yard.type_text("racing");
+    let game = path_text(&real_path(&yard.folder.path().join("PlanaGames/racing")));
+    let tile = yard.dialog().tiles.last().unwrap().clone();
+    assert_eq!(tile.path, format!("{game}: game://scenes/main.scene.json"));
+    assert_eq!(tile.name, "racing - main");
+    yard.click("dialog_confirm");
+    yard.step(1);
+    assert!(yard.shows("dialog_confirm"));
+    assert!(has_line(&yard, &format!("reopen in {game}")));
 }
 
 #[test]

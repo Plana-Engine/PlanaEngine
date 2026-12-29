@@ -111,7 +111,7 @@ button svg {
 .shade {
   background:
     linear-gradient(180deg, rgb(0 0 0 / 45%), transparent 90px),
-    radial-gradient(ellipse 560px 420px at 220px 600px, rgb(0 0 0 / 55%), transparent);
+    radial-gradient(ellipse 560px 420px at 460px 600px, rgb(0 0 0 / 55%), transparent);
 }
 
 /* Window */
@@ -159,61 +159,117 @@ header {
   background: #c42b1c;
 }
 
-/* Programs */
+/* What the launcher is for, and the list of the chosen tab */
 
-#products {
+#tabs {
   position: absolute;
   inset: 0 auto 0 0;
   z-index: 2;
   flex-direction: column;
-  gap: 14px;
-  width: 80px;
-  overflow-y: auto;
-  scrollbar-width: none;
-  padding-top: 72px;
+  width: 96px;
+  padding-top: 64px;
+  background: #0f1013;
+}
+
+#tabs button {
+  position: relative;
+  height: 76px;
+  color: var(--muted);
+}
+
+#tabs svg {
+  width: 24px;
+  height: 24px;
+  margin-bottom: 6px;
+}
+
+#tabs button:hover,
+#tabs button[aria-pressed="true"] {
+  color: var(--text);
+}
+
+#tabs button[aria-pressed="true"] {
+  background: var(--panel);
+  font-weight: 700;
+}
+
+#tabs button[aria-pressed="true"]::before,
+aside li button[aria-pressed="true"]::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--accent);
+  content: "";
+}
+
+aside {
+  position: absolute;
+  inset: 0 auto 0 96px;
+  z-index: 2;
+  flex-direction: column;
+  width: 224px;
+  padding-top: 64px;
   background: var(--panel);
 }
 
-#products button {
-  position: relative;
-  width: 52px;
-  height: 52px;
-  margin: 0 auto;
+[data-tab="new_game"] aside {
+  visibility: hidden;
 }
 
-#products img {
+aside ul {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-color: rgb(255 255 255 / 40%) transparent;
+  scrollbar-width: thin;
+}
+
+aside li button {
+  position: relative;
   display: block;
   width: 100%;
-  height: 100%;
-  border-radius: 10px;
-  opacity: 0.55;
-  transition: opacity 0.15s;
+  height: 48px;
+  padding: 0 16px;
+  overflow: hidden;
+  color: var(--muted);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-#products button:hover img,
-#products button[aria-pressed="true"] img {
-  opacity: 1;
+aside li button:hover,
+aside li button[aria-pressed="true"] {
+  background: #2b2d34;
+  color: var(--text);
 }
 
-#products .absent img {
+aside li button:focus-visible {
+  outline-offset: -2px;
+}
+
+aside img {
+  width: 32px;
+  height: 32px;
+  margin-right: 12px;
+  border-radius: 6px;
+  vertical-align: middle;
+}
+
+aside .absent img {
   filter: grayscale(1);
+  opacity: 0.55;
 }
 
-#products button[aria-pressed="true"]::before {
-  position: absolute;
-  left: -14px;
-  top: 12px;
-  width: 3px;
-  height: 28px;
-  background: var(--accent);
-  content: "";
+#choose-game-button {
+  margin: 12px 16px 16px;
 }
 
 /* Chosen program and news */
 
 .product {
   position: absolute;
-  left: 120px;
+  left: 360px;
   bottom: 40px;
   width: 380px;
 }
@@ -320,70 +376,18 @@ dd {
   color: var(--text);
 }
 
-/* The person's own games */
-
-#my-games {
-  position: absolute;
-  top: 72px;
-  right: 40px;
-  width: 440px;
-  padding: 16px 18px;
-  border-radius: 4px;
-  background: var(--panel);
-}
-
-#my-games .heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-#my-games h2 {
-  flex: 1;
-}
-
-#my-games p {
-  margin-top: 10px;
-  color: var(--muted);
-}
-
-#my-games ul {
-  max-height: 288px;
-  margin-top: 10px;
-  overflow-y: auto;
-  list-style: none;
-  scrollbar-color: rgb(255 255 255 / 40%) transparent;
-  scrollbar-width: thin;
-}
-
-#my-games li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 0;
-  border-top: 1px solid var(--line);
-}
-
-#my-games li span {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#my-games .plain {
-  height: 34px;
-  padding: 0 12px;
-}
-
-#my-games .plain:disabled {
-  color: #6e7078;
-}
+/* A new game */
 
 #new-game label {
   display: block;
   margin-top: 16px;
   color: var(--muted);
+}
+
+#new-game p {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 #new-game input {
@@ -420,6 +424,7 @@ dd {
 
 .buttons {
   display: flex;
+  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -448,17 +453,27 @@ dd {
   cursor: default;
 }
 
+.wide {
+  height: 60px;
+  padding: 0 16px;
+  border-radius: 4px;
+  background: var(--panel);
+}
+
 .square {
+  flex: none;
   width: 60px;
   height: 60px;
   border-radius: 4px;
   background: var(--panel);
 }
 
+.wide:disabled,
 .square:disabled {
   color: #6e7078;
 }
 
+.wide:hover:not(:disabled),
 .square:hover:not(:disabled),
 #menu-button[aria-expanded="true"] {
   background: #2b2d34;
@@ -476,8 +491,14 @@ dd {
   background: #3a3c45;
 }
 
-#message {
+#message-line {
+  display: flex;
+  gap: 8px;
   margin-bottom: 10px;
+}
+
+#message {
+  flex: 1;
   padding: 10px 14px;
   border-radius: 4px;
   background: var(--panel);
@@ -499,7 +520,7 @@ dd {
   background: #4b1019;
 }
 
-#message:empty {
+#message-line:has(#message:empty) {
   display: none;
 }
 
@@ -616,10 +637,6 @@ dialog p {
   color: var(--muted);
 }
 
-dialog .buttons {
-  justify-content: flex-end;
-}
-
 dialog .main {
   flex: none;
   height: 40px;
@@ -641,16 +658,14 @@ dialog .main {
   display: block;
 }
 
-[data-mode="launcher"] #products {
+[data-mode="launcher"] :is(#tabs, aside) {
   display: flex;
 }
 
-[data-mode="launcher"] .brand {
-  padding-left: 100px;
-}
-
-[data-mode="launcher"] header {
-  padding-left: 0;
+body:not([data-tab="showcase"]) .for-showcase,
+body:not([data-tab="my_games"]) .for-my-games,
+body:not([data-tab="new_game"]) .for-new-game {
+  display: none;
 }
 
 [data-mode="install"] .shade,

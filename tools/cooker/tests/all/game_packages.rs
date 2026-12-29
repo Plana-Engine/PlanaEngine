@@ -79,7 +79,7 @@ fn shipping_build() -> ContentFolder {
                 "not redistributable",
             ),
             ("engine/content/editor/ui/shell.ui.json", "{}"),
-            ("samples/demo/plana_project.json", r#"{"name": "demo"}"#),
+            ("samples/demo/demo.plana", r#"{"name": "demo"}"#),
             (LEVEL, "{}"),
             ("samples/demo/content/local/scenes/test.scene.json", "{}"),
             (DEMO_CODE, "fn demo() {}"),

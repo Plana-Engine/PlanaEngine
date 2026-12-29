@@ -384,7 +384,7 @@ fn a_binding_in_a_row_names_a_field_of_the_item_with_a_fitting_type() {
 fn a_template_opened_alone_shows_its_preview_item() {
     let mut test = make_hud(SLOT);
     let error = test.load_error(SLOT);
-    assert!(error.contains("item"), "{error}");
+    assert!(error.contains("preview_item"), "{error}");
     let previewed = |item: &str| {
         let mut slot = json(SLOT);
         slot.set("preview_item", json(item));

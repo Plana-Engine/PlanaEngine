@@ -1,11 +1,16 @@
-use plana_core::error::ErrorCode;
+use std::cell::Cell;
+
+use plana_core::error::{ErrorCode, Result};
+use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging::capture;
 use plana_world::components::{Camera, ChildOf, DepthOfField, Mesh, Transform};
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::prefab::Prefab;
-use plana_world::prefab::authoring::{apply_instance_edits, take_instance_edits};
+use plana_world::prefab::authoring::{
+    apply_instance_edits, put_edits_into_scene, take_instance_edits,
+};
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::scene::{hot_reload_scene, load_scene, scene_to_json};
 use plana_world::{Component, Reflect};
@@ -75,6 +80,39 @@ fn saved(content: &Content, name: &str) -> Json {
         .iter()
         .find(|entry| entry.str_or("name", "") == name);
     entry.unwrap()["components"].clone()
+}
+
+#[derive(Default)]
+struct CountedReads(Cell<usize>);
+
+impl Files for CountedReads {
+    fn read(&self, _path: &str) -> Result<Vec<u8>> {
+        self.0.set(self.0.get() + 1);
+        Ok(TURRET.into())
+    }
+    fn write(&self, _path: &str, _text: &str) -> Result<()> {
+        unreachable!("only read")
+    }
+    fn list(&self, _folder: &str, _suffix: &str) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+#[test]
+fn a_scene_without_edits_reads_no_prefab_before_it_loads() {
+    let (content, files) = (turrets(), CountedReads::default());
+    let scene = scene_of(&[
+        turret(FIRST, "TurretA", 3.0),
+        turret(SECOND, "TurretB", 6.0),
+    ]);
+    let edited = put_edits_into_scene(
+        &content.world,
+        &files,
+        scene.clone(),
+        SceneEditSet::default(),
+    );
+    assert!(edited.scene == scene && edited.instance_edits.is_empty());
+    assert_eq!(files.0.get(), 0);
 }
 
 #[test]

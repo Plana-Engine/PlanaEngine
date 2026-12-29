@@ -266,8 +266,8 @@ def main():
     parser.add_argument("--pick", required=True, help="comma list of <material>/<variant>, or <material>")
     parser.add_argument("--texture-size", type=int, default=2048, help="largest width of a map, in pixels")
     args = parser.parse_args()
-    if not (args.game / "plana_project.json").is_file():
-        sys.exit(f"{args.game} is not a game folder: it has no plana_project.json")
+    if not any(args.game.glob("*.plana")):
+        sys.exit(f"{args.game} is not a game folder: it has no .plana file")
     chosen = pick_variants(args.pick)
     write_library(chosen, args.game / "content" / GAME_LIBRARY, f"game://{GAME_LIBRARY}", args.texture_size)
     for base, variants in chosen:

@@ -10,7 +10,7 @@ fn template() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/template_3d")
 }
 
-fn make(folder: &Path, display_name: Option<&str>) -> Result<()> {
+fn make(folder: &Path, display_name: Option<&str>) -> Result<PathBuf> {
     make_game(&template(), folder, display_name)
 }
 
@@ -132,4 +132,18 @@ fn no_new_game_lies_in_the_engines_folder() {
         assert!(error.message.contains("outside"), "{}", error.message);
         assert!(!game.exists());
     }
+}
+
+#[test]
+fn a_game_from_before_plana_files_opens_and_has_one_afterwards() {
+    let folder = tempfile::tempdir().unwrap();
+    let game = folder.path().join("space_race");
+    make(&game, None).unwrap();
+    let project_file = game.join("space_race.plana");
+    let old = game.join("plana_project.json");
+    fs::rename(&project_file, &old).unwrap();
+    let found = find_game(game.to_str().unwrap()).unwrap();
+    assert_eq!(found.project.name, "space_race");
+    assert!(project_file.is_file());
+    assert!(!old.exists());
 }

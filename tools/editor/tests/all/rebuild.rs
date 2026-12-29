@@ -97,6 +97,7 @@ fn options(folder: &Path, options: &mut EditorOptions) {
         arguments: vec!["--editor".to_owned(), "--scene=old".to_owned()],
         agent_port: Some(4321),
         samples_folder: None,
+        known_games: None,
     };
     write_agents(folder, two_agents());
     options.chat = Some(ChatOptions {

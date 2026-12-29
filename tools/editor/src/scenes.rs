@@ -16,7 +16,7 @@ use crate::other_games::Reopen;
 use crate::panels::Panels;
 use crate::thumbnails::ThumbnailSource;
 
-const SCENE_FOLDERS: [&str; 4] = [
+pub(crate) const SCENE_FOLDERS: [&str; 4] = [
     "engine://scenes",
     "game://scenes",
     "engine://local/scenes",
@@ -119,7 +119,7 @@ impl EditorContext<'_> {
                 detail: String::new(),
                 tile: Some(DialogTile {
                     group: game_group.clone(),
-                    name: describe_file_name(&scene.path).to_owned(),
+                    name: scene.title(),
                     picture,
                 }),
                 run: Box::new(move |cx, _| cx.open_dialog(Reopen::new(scene))),

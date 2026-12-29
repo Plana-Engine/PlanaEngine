@@ -1,12 +1,12 @@
 //! The launcher and the person's own games. The engine is a script that writes down how it was started.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use plana_launcher::my_games::{CODE_TOOLS, MyGame, list_my_games};
+use plana_launcher::my_games::{CODE_TOOLS, ClickedGame, list_my_games};
 use plana_launcher::session::{LauncherPhase, ProductMode};
-use plana_platform::known_games::remember_game;
+use plana_platform::known_games::KnownGames;
 
 use crate::session::{Engine, put};
 
@@ -15,7 +15,7 @@ const SCRIPT: &str = r#"#!/bin/sh
 echo "$@" >> "$(dirname "$0")/started.txt"
 case "$*" in
     *bad_game*) echo "[ERROR][Cli] the game is broken" >&2; exit 1 ;;
-    --new-game*) mkdir -p "$2"; echo '{"name": "star", "display_name": "Star"}' > "$2/plana_project.json" ;;
+    --new-game*) mkdir -p "$2"; echo '{"name": "star", "display_name": "Star"}' > "$2/star.plana" ;;
 esac
 "#;
 
@@ -64,7 +64,7 @@ fn a_new_game_opens_in_the_editor() {
 fn the_tools_for_code_come_with_the_first_game_that_has_some() {
     let (mut engine, games) = install();
     let folder = games.join("star");
-    put(&folder.join("plana_project.json"), PROJECT);
+    put(&folder.join("star.plana"), PROJECT);
     let compiler = engine.session.installation().engine_folder();
     let compiler = compiler.join("rust/bin/cargo");
     engine.session.open_game(folder.clone(), ProductMode::Play);
@@ -84,7 +84,7 @@ fn the_tools_for_code_come_with_the_first_game_that_has_some() {
 fn a_package_goes_into_a_new_folder() {
     let (mut engine, games) = install();
     let folder = games.join("star");
-    put(&folder.join("plana_project.json"), PROJECT);
+    put(&folder.join("star.plana"), PROJECT);
     let chosen = engine.folder.path().join("packages");
     fs::create_dir_all(chosen.join("star")).unwrap();
     engine.session.package_game(folder, chosen.clone());
@@ -108,14 +108,14 @@ fn what_the_engine_says_is_wrong_is_shown() {
     engine.session.open_game(games, ProductMode::Edit);
     engine.session.wait_until_idle();
     let failure = engine.state().failure.unwrap();
-    assert!(failure.message.contains("holds no plana_project.json"));
+    assert!(failure.message.contains("holds no .plana file"));
 }
 
 #[test]
 fn a_game_that_cannot_start_says_why() {
     let (mut engine, games) = install();
     let folder = games.join("bad_game");
-    put(&folder.join("plana_project.json"), PROJECT);
+    put(&folder.join("star.plana"), PROJECT);
     engine.session.open_game(folder, ProductMode::Play);
     engine.session.wait_until_idle();
     assert_eq!(engine.state().failure, None);
@@ -132,20 +132,29 @@ fn a_game_that_cannot_start_says_why() {
 }
 
 #[test]
-fn games_that_are_gone_are_not_listed() {
+fn a_folder_with_a_broken_project_is_no_game() {
     let folder = tempfile::tempdir().unwrap();
-    let list = folder.path().join("known_games.json");
-    assert_eq!(list_my_games(&list), []);
-    let names = ["first", "second", "deleted"];
-    let games = names.map(|name| folder.path().join(name));
-    for game in &games {
-        put(&game.join("plana_project.json"), PROJECT);
-        remember_game(&list, game).unwrap();
-    }
-    remember_game(&list, &games[0]).unwrap();
-    fs::remove_dir_all(&games[2]).unwrap();
-    let listed = list_my_games(&list);
-    let folders: Vec<_> = listed.iter().map(|game| &game.folder).collect();
-    assert_eq!(folders, [&games[0], &games[1]]);
-    assert_eq!(MyGame::read(&games[2]), None);
+    let known = KnownGames {
+        list_file: folder.path().join("known_games.json"),
+        usual_folders: vec![folder.path().join("games")],
+    };
+    assert_eq!(list_my_games(&known), []);
+    put(&folder.path().join("games/broken/broken.plana"), "{");
+    put(&folder.path().join("games/star/star.plana"), PROJECT);
+    let listed = list_my_games(&known);
+    let names: Vec<_> = listed.iter().map(|game| &*game.display_name).collect();
+    assert_eq!(names, ["Star"]);
+}
+
+#[test]
+fn a_clicked_game_is_taken_once() {
+    let folder = tempfile::tempdir().unwrap();
+    let clicked = ClickedGame {
+        file: folder.path().join("launcher/clicked_game.txt"),
+    };
+    assert_eq!(clicked.take(), None);
+    clicked.leave(Path::new("/games/pond/pond.plana")).unwrap();
+    clicked.leave(Path::new("/games/내 별/star.plana")).unwrap();
+    assert_eq!(clicked.take(), Some(PathBuf::from("/games/내 별")));
+    assert_eq!(clicked.take(), None);
 }
