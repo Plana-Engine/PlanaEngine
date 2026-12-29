@@ -1,5 +1,6 @@
 {
   "schema_version": 5,
+  "input_mode": "game",
   "screen": "scan_hud",
   "entities": [
     {

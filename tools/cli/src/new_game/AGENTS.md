@@ -31,6 +31,15 @@
     `Visibility`는 자리를 남깁니다.
   - 캐릭터의 손에 무기 붙이기: 무기를 캐릭터의 자식으로 두고 `BoneSocket`에 소켓이나 관절의 이름을 적습니다.
   - 공격 범위처럼 눈으로 확인할 선: `mut lines: SrvMut<DebugDraw>`를 받는 시스템에서 `lines.wire_sphere(...)`.
+- 화면은 모두 일시정지 메뉴와 같은 방법으로 만듭니다: `src/pause.rs`(코드를 만들면 생깁니다), `content/ui/pause_menu.ui.json`, `content/localization/ko.json`.
+  - 타이틀, 플레이, 결과처럼 함께 보이지 않는 화면은 `PlayState`의 상태로 나누고 `types.screen(상태, 화면)`으로 잇습니다.
+    한 화면 안에서 bool로 숨기고 보이지 않습니다.
+    게임을 멈추는 것도 직접 만든 bool이 아니라 `GamePauseRequest`입니다.
+  - 화면에 보일 값은 읽기만 하는 함수가 만드는 ViewModel로, 버튼이 하는 일은 `UiActions` enum으로 잇습니다.
+    ViewModel은 완성된 문장이 아니라 수와 상태를 담고, 규칙은 다시 계산하지 않고 게임이 정한 답을 읽습니다.
+  - 플레이어가 읽는 글은 코드나 화면 파일이 아니라 `content/localization`에 키로 적고, 바뀌는 값은 `{percent}`처럼 넣습니다.
+  - 자리는 부모의 가운데나 가장자리(`justify_content`, `align_items`, `right`, `bottom`)와 `%`로 정합니다.
+    1920에 맞춘 `left`는 21:9 화면에서 한쪽으로 쏠립니다.
 - `Query`로 받은 `Transform`은 필드에 바로 대입할 수 없고 `transform.edit(|it| it.position = next)`로 바꿉니다.
 - 게임 규칙의 테스트는 `tests/all/main.rs`에 적고 `plana --game <이 폴더> --test`로 돌립니다.
   테스트에서도 게임의 crate와 엔진의 crate를 이름으로 쓸 수 있고, 하나라도 실패하면 종료 코드가 1입니다.
