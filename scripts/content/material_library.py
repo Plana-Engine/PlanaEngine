@@ -2,11 +2,11 @@
 """Puts materials of the material library into a game: a few CC0 scans, and every variant of them (wet, dirty, worn,
 painted) from one shader.
 
-    python scripts/content/material_library.py --game games/<name> --pick brick/wet,metal/rusted  # Pillow and numpy
+    python scripts/content/material_library.py --game samples/<name> --pick brick/wet,metal/rusted  # Pillow and numpy
 
 Only the picked materials go into the game's content/materials/library/, to be committed with the game: a folder for
 each scan with README.md, maps.glb and one .material.json per variant. The downloaded files are checked against their
-sha256 and kept in downloads/material_library/. The `material` level of games/showcase shows such materials.
+sha256 and kept in downloads/material_library/. The `material` level of samples/showcase shows such materials.
 
 engine/content/shaders/LayeredSurface.slang makes the variants; engine/content/shaders/CeramicTile.slang needs no scan
 at all. The scans come from Poly Haven, which publishes under CC0 1.0. `tile_m` is the size of one repeat in meters: a

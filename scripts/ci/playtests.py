@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plays every sample game's AI playtests (games/<game>/content/playtests/*.playtest.json) and leaves a report.
+"""Plays every sample game's AI playtests (samples/<game>/content/playtests/*.playtest.json) and leaves a report.
 
     python3 scripts/ci/playtests.py --output scratch/playtests [--runs 3]
 
@@ -27,7 +27,7 @@ VIDEO_SIZE = (640, 360)
 
 
 def find_scenarios(games_root: Path) -> list[tuple[str, str]]:
-    """Returns (game, scenario name) for every games/<game>/content/playtests/<name>.playtest.json, sorted."""
+    """Returns (game, scenario name) for every samples/<game>/content/playtests/<name>.playtest.json, sorted."""
     found = []
     for path in sorted(games_root.glob("*/content/playtests/*.playtest.json")):
         found.append((path.parts[-4], path.name.removesuffix(".playtest.json")))
@@ -231,9 +231,9 @@ def main() -> int:
     if plana is None:
         print(why_not, file=sys.stderr)
         return 1
-    scenarios = find_scenarios(REPO_ROOT / "games")
+    scenarios = find_scenarios(REPO_ROOT / "samples")
     if not scenarios:
-        print("no games/*/content/playtests/*.playtest.json found", file=sys.stderr)
+        print("no samples/*/content/playtests/*.playtest.json found", file=sys.stderr)
         return 1
     entries = [
         play(Path(plana).resolve(), args.output.resolve(), game, name, args.runs, args.video_sec)

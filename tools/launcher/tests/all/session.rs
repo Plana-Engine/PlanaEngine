@@ -200,7 +200,7 @@ impl Engine {
                 is_game: true,
                 packs: vec!["game_program".to_owned(), name.to_owned()],
             });
-            self.add_pack(name, &[(&format!("games/{name}.json"), name)]);
+            self.add_pack(name, &[(&format!("samples/{name}.json"), name)]);
         }
         self.add_pack("game_program", &[("game.exe", "game")]);
     }
@@ -373,8 +373,8 @@ fn a_game_comes_when_the_user_asks_and_goes_when_the_user_removes_it() {
 
     engine.get("ui");
     assert!(engine.has_file("game.exe"));
-    assert!(engine.has_file("games/ui.json"));
-    assert!(!engine.has_file("games/toon.json"));
+    assert!(engine.has_file("samples/ui.json"));
+    assert!(!engine.has_file("samples/toon.json"));
     let context = PageContext {
         mode: PageMode::Launcher,
         install_folder: engine.folder.path(),
@@ -393,10 +393,10 @@ fn a_game_comes_when_the_user_asks_and_goes_when_the_user_removes_it() {
     assert_eq!(to_download, Some(toon.archive.size));
 
     engine.get("toon");
-    engine.put_file("games/ui.json", "my ui");
+    engine.put_file("samples/ui.json", "my ui");
     engine.remove("ui");
     assert_eq!(engine.phase(), LauncherPhase::Ready);
-    assert!(!engine.has_file("games/ui.json"));
+    assert!(!engine.has_file("samples/ui.json"));
     assert_eq!(engine.kept_changes(), ["my ui"]);
     assert!(engine.has_file("game.exe"));
     engine.remove("toon");
@@ -414,8 +414,8 @@ fn an_update_brings_the_chosen_games_only() {
     engine.add_levels();
     engine.update();
     assert_eq!(engine.installed_version().as_deref(), Some("2"));
-    assert!(engine.has_file("games/ui.json"));
-    assert!(!engine.has_file("games/toon.json"));
+    assert!(engine.has_file("samples/ui.json"));
+    assert!(!engine.has_file("samples/toon.json"));
 }
 
 #[test]
@@ -437,8 +437,8 @@ fn an_engine_from_before_games_could_be_chosen_keeps_all_of_them() {
         }
         engine.update();
         assert_eq!(engine.file("game.exe").as_deref(), Some("game"));
-        assert!(engine.has_file("games/ui.json"));
-        assert!(engine.has_file("games/toon.json"));
+        assert!(engine.has_file("samples/ui.json"));
+        assert!(engine.has_file("samples/toon.json"));
         assert_eq!(engine.kept_changes(), NONE);
     }
 }
@@ -549,7 +549,7 @@ fn a_game_that_an_older_launcher_installed_opens() {
     assert_eq!(installed.products, latest.products);
     assert!(installed.find_pack("ui").is_some());
     assert!(installed.find_pack("toon").is_none());
-    assert_eq!(engine.file("games/ui.json").as_deref(), Some("ui"));
+    assert_eq!(engine.file("samples/ui.json").as_deref(), Some("ui"));
 }
 
 #[test]
@@ -632,7 +632,7 @@ fn an_update_waits_for_the_engine_to_close() {
     assert!(engine.state().is_engine_running);
 
     engine.offer().latest.version = Some("2".parse().unwrap());
-    engine.add_pack("samples", &[("games/a.json", "a")]);
+    engine.add_pack("samples", &[("samples/a.json", "a")]);
     engine.update();
     assert_eq!(engine.failure_code(), Some(ErrorCode::Refused));
     assert_eq!(engine.installed_version().as_deref(), Some("1"));

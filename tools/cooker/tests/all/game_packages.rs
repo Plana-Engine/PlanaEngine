@@ -12,8 +12,8 @@ use plana_platform::pak::{PACKAGE_DATA_FOLDER_NAME, PakIndex, read_pak_index};
 
 use crate::{ContentFolder, assert_fails, run_cooker};
 
-const LEVEL: &str = "games/demo/content/scenes/level.scene.json";
-const DEMO_CODE: &str = "games/demo/src/lib.rs";
+const LEVEL: &str = "samples/demo/content/scenes/level.scene.json";
+const DEMO_CODE: &str = "samples/demo/src/lib.rs";
 /// The names of button icons are put together at run time, so every package has them.
 const BUTTON_ICON: &str = "engine://ui/input_prompts/xbox/a";
 const HERO_MESH: &str = "engine://models/hero/mesh_0";
@@ -79,14 +79,14 @@ fn shipping_build() -> ContentFolder {
                 "not redistributable",
             ),
             ("engine/content/editor/ui/shell.ui.json", "{}"),
-            ("games/demo/plana_project.json", r#"{"name": "demo"}"#),
+            ("samples/demo/plana_project.json", r#"{"name": "demo"}"#),
             (LEVEL, "{}"),
-            ("games/demo/content/local/scenes/test.scene.json", "{}"),
+            ("samples/demo/content/local/scenes/test.scene.json", "{}"),
             (DEMO_CODE, "fn demo() {}"),
         ],
     );
     write_cooked_assets(&folder, "bin/content", &[]);
-    write_cooked_assets(&folder, "bin/games/demo/content", &[]);
+    write_cooked_assets(&folder, "bin/samples/demo/content", &[]);
     folder
 }
 
@@ -104,11 +104,11 @@ fn package_as(folder: &ContentFolder, game: &str) -> Result<GamePackageSummary> 
 }
 
 fn package(folder: &ContentFolder) -> Result<GamePackageSummary> {
-    package_as(folder, "games/demo")
+    package_as(folder, "samples/demo")
 }
 
 fn run_package(folder: &ContentFolder, output: &str) -> u8 {
-    let [game, content, bin, output] = ["games/demo", "engine/content", "bin", output]
+    let [game, content, bin, output] = ["samples/demo", "engine/content", "bin", output]
         .map(|name| folder.path(name).to_str().unwrap().to_owned());
     let args = [
         "--package",
@@ -215,7 +215,9 @@ fn a_game_whose_content_names_files_the_package_lacks_is_refused() {
         assert_eq!(run_package(&folder, "package"), 1);
         assert!(!folder.path("package").exists());
     }
-    let unknown = package_as(&shipping_build(), "games/other").err().unwrap();
+    let unknown = package_as(&shipping_build(), "samples/other")
+        .err()
+        .unwrap();
     assert_eq!(unknown.code, ErrorCode::NotFound);
 }
 
@@ -224,7 +226,7 @@ fn a_build_without_shaders_content_or_licenses_is_refused() {
     for missing in [
         "shaders/cooked",
         "content/cooked",
-        "games/demo/content/cooked",
+        "samples/demo/content/cooked",
         "licenses",
     ] {
         let folder = shipping_build();
@@ -306,7 +308,7 @@ fn cooked_files_lie_in_a_package_in_the_order_of_the_assets_they_hold() {
         ("game://models/gate/mesh_0", "gate"),
         ("game://models/rock/mesh_0", "rock"),
     ];
-    write_cooked_assets(&folder, "bin/games/demo/content", &assets);
+    write_cooked_assets(&folder, "bin/samples/demo/content", &assets);
     let mut files: Vec<_> = packed_files(&folder).into_iter().collect();
     files.sort_by_key(|(_, entry)| entry.offset_bytes);
     let paths = files.iter().map(|(path, _)| path.as_str());
@@ -323,7 +325,7 @@ fn only_the_cooked_game_assets_of_now_say_which_engine_assets_a_game_uses() {
     let moss = "engine://materials/moss";
     let assets = [(BUTTON_ICON, ""), (rust, ""), (moss, "")];
     write_cooked_assets(&folder, "bin/content", &assets);
-    let game_content = "bin/games/demo/content";
+    let game_content = "bin/samples/demo/content";
     let gate = (
         "game://models/gate/mesh_0",
         "\u{1} engine://materials/rust\u{2}",
@@ -380,7 +382,7 @@ fn a_game_that_names_an_engine_asset_that_does_not_exist_is_not_packaged() {
                         "material": "engine://materials/grid"}"#,
                 ),
                 (
-                    "games/demo/src/hero.rs",
+                    "samples/demo/src/hero.rs",
                     r#"// Not a name: engine://models/...
                     play(AnimationClipPath::new("engine://models/hero/anim_Walk")); draw(format!("game://ui/{name}"));"#,
                 ),
@@ -418,7 +420,7 @@ fn a_game_that_names_an_engine_asset_that_does_not_exist_is_not_packaged() {
         ),
     ] {
         let folder = new_game();
-        folder.write(&format!("games/demo/{file}"), text);
+        folder.write(&format!("samples/demo/{file}"), text);
         assert_fails(package(&folder), &format!("'{name}'"));
         assert!(!folder.path("package").exists());
     }

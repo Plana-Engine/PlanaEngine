@@ -35,7 +35,7 @@ fn has_line(yard: &Yard, text: &str) -> bool {
 fn yard_beside_mill(is_built: bool) -> Yard {
     let mut yard = Yard::new();
     let folder = yard.folder.path().to_owned();
-    let games = folder.join("games");
+    let games = folder.join("samples");
     add_game(&games, "mill", &["mill.scene.json"]);
     if is_built {
         fs::write(folder.join(library_file_name("mill")), "built").unwrap();
@@ -45,7 +45,7 @@ fn yard_beside_mill(is_built: bool) -> Yard {
         starts_paused: true,
         start: Some(ProgramStart {
             program: folder.join("editor.sh"),
-            games_folder: Some(games),
+            samples_folder: Some(games),
             ..ProgramStart::default()
         }),
         ..EditorOptions::default()

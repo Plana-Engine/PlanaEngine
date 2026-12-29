@@ -9,6 +9,8 @@ use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue};
 use plana_core::string_id::StringId;
 
+use crate::bound_field::{BOUND_FIELDS, BoundField};
+
 /// The item of the list row that a node is in.
 pub static LIST_ITEM: LazyLock<StringId> = LazyLock::new(|| StringId::new("item"));
 
@@ -63,86 +65,22 @@ impl FieldValue for UiBindSource {
     }
 }
 
-/// The field of a node that a binding writes.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What a binding writes.
+#[derive(Clone, Debug)]
 pub enum UiBindTarget {
     /// The value of a {name} place in the text.
     TextArg(String),
-    TextKey,
-    TextStyle,
-    PanelStyle,
-    ButtonStyle,
-    Image,
-    Visibility,
-    WorldAnchor,
-    CheckboxChecked,
-    SliderValue,
-    SliderEndless,
-    DropdownSelected,
-    TextInputText,
-    NodeLeft,
-    NodeTop,
-    NodeWidth,
-    NodeHeight,
-    NodeDisplay,
-    ButtonDisabled,
-    DragPayload,
-    Texture,
-    Drawing,
-    TransformTranslation,
-    TransformScale,
-    TransformRotation,
-    Opacity,
-    AnimationReplayTrigger,
-    TextVisibleRatio,
-    RadialFraction,
+    Field(&'static BoundField),
 }
 
-static NAMED_TARGETS: [(UiBindTarget, &str); 28] = [
-    (UiBindTarget::TextKey, "Text.key"),
-    (UiBindTarget::TextStyle, "Text.style"),
-    (UiBindTarget::PanelStyle, "Panel.style"),
-    (UiBindTarget::ButtonStyle, "Button.style"),
-    (UiBindTarget::Image, "ImageNode.image"),
-    (UiBindTarget::Visibility, "Visibility.value"),
-    (UiBindTarget::WorldAnchor, "UiWorldAnchor.position"),
-    (UiBindTarget::CheckboxChecked, "Checkbox.checked"),
-    (UiBindTarget::SliderValue, "Slider.value"),
-    (UiBindTarget::SliderEndless, "Slider.endless"),
-    (UiBindTarget::DropdownSelected, "Dropdown.selected"),
-    (UiBindTarget::TextInputText, "TextInput.text"),
-    (UiBindTarget::NodeLeft, "Node.left"),
-    (UiBindTarget::NodeTop, "Node.top"),
-    (UiBindTarget::NodeWidth, "Node.width"),
-    (UiBindTarget::NodeHeight, "Node.height"),
-    (UiBindTarget::NodeDisplay, "Node.display"),
-    (UiBindTarget::ButtonDisabled, "Button.disabled"),
-    (UiBindTarget::DragPayload, "DragSource.payload"),
-    (UiBindTarget::Texture, "TextureNode.texture"),
-    (UiBindTarget::Drawing, "DrawingNode.drawing"),
-    (
-        UiBindTarget::TransformTranslation,
-        "UiTransform.translation_pixels",
-    ),
-    (UiBindTarget::TransformScale, "UiTransform.scale"),
-    (UiBindTarget::TransformRotation, "UiTransform.rotation"),
-    (UiBindTarget::Opacity, "UiOpacity.value"),
-    (
-        UiBindTarget::AnimationReplayTrigger,
-        "UiAnimation.replay_trigger",
-    ),
-    (UiBindTarget::TextVisibleRatio, "TextLayout.visible_ratio"),
-    (UiBindTarget::RadialFraction, "UiRadialFill.fraction"),
-];
 const TEXT_ARG_PREFIX: &str = "Text.args.";
 
 impl std::fmt::Display for UiBindTarget {
     fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-        if let Self::TextArg(name) = self {
-            return write!(formatter, "{TEXT_ARG_PREFIX}{name}");
+        match self {
+            Self::TextArg(name) => write!(formatter, "{TEXT_ARG_PREFIX}{name}"),
+            Self::Field(field) => write!(formatter, "{}.{}", field.component, field.key),
         }
-        let named = NAMED_TARGETS.iter().find(|(target, _)| target == self);
-        formatter.write_str(named.expect("NAMED_TARGETS has every target").1)
     }
 }
 
@@ -154,10 +92,14 @@ impl std::str::FromStr for UiBindTarget {
         {
             return Ok(Self::TextArg(name.to_owned()));
         }
-        if let Some((target, _)) = NAMED_TARGETS.iter().find(|(_, name)| *name == text) {
-            return Ok(target.clone());
+        let mut targets = BOUND_FIELDS.iter().map(Self::Field);
+        if let Some(target) = targets.find(|target| target.to_string() == text) {
+            return Ok(target);
         }
-        let names: Vec<_> = NAMED_TARGETS.iter().map(|(_, name)| *name).collect();
+        let names: Vec<_> = BOUND_FIELDS
+            .iter()
+            .map(|field| Self::Field(field).to_string())
+            .collect();
         bail!(
             "'{text}' is not a target: {TEXT_ARG_PREFIX}<name>, {}",
             names.join(", ")
@@ -165,7 +107,7 @@ impl std::str::FromStr for UiBindTarget {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct UiBinding {
     pub to: UiBindTarget,
     pub from: UiBindSource,

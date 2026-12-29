@@ -27,7 +27,7 @@ failed, what you did not check and any risk, however long that makes the reply."
 /// After `INSTRUCTIONS`, in an engine that came from the installer.
 pub(super) const INSTALLED_ENGINE: &str = "
 This is an installed engine without its Rust source and AGENTS.md: change the game through the MCP server and the JSON \
-files in content/ and games/*/content/, and never call engine_rebuild_restart.";
+files in content/ and samples/*/content/, and never call engine_rebuild_restart.";
 
 /// After `INSTRUCTIONS`, for a game in a folder of its own.
 pub(super) const OUTSIDE_GAME: &str = "

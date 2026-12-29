@@ -4,7 +4,7 @@ Run it again after a model changed: it looks at the shapes in the .glb files, wr
 that wear the texture and the texture itself. surface_aging_recipes.json says which models share a texture, which
 other models only wear it (wearers), and how much the boards or slabs of a model differ in color (piece_tones).
 
-    python3 -B scripts/content/bake_surface_aging.py --game games/showcase
+    python3 -B scripts/content/bake_surface_aging.py --game samples/showcase
 """
 
 import argparse
@@ -47,7 +47,7 @@ def bake(recipe, content_directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--game", type=Path, required=True, help="folder of the game, such as games/showcase")
+    parser.add_argument("--game", type=Path, required=True, help="folder of the game, such as samples/showcase")
     parser.add_argument("--only", help="bake one recipe")
     arguments = parser.parse_args()
     recipes = json.loads(RECIPES_PATH.read_text(encoding="utf-8"))

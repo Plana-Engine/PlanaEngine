@@ -431,3 +431,17 @@ fn a_character_that_gets_another_model_goes_on_with_its_skeleton() {
         assert!((0.5..1.5).contains(&hips_m.y), "{graph}: {hips_m}");
     }
 }
+
+#[test]
+fn a_character_whose_first_pose_comes_from_motion_matching_stands_with_its_feet_below_it() {
+    for model in [HUMAN, VROID] {
+        let mut stage = Stage::new();
+        let entity = stage.spawn_with_graph("Newcomer", model, MOTION_MATCHING_GRAPH);
+        for _ in 0..60 {
+            stage.ticks(1);
+        }
+        let foot_m = |bone| stage.bone_position(entity, bone);
+        let apart_m = distance(foot_m(BoneId::LeftFoot), foot_m(BoneId::RightFoot));
+        assert!(apart_m < 0.3, "{model}: {apart_m} m");
+    }
+}

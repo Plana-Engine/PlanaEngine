@@ -33,7 +33,7 @@ rayon.workspace = true
 [dev-dependencies]
 plana_cooker.workspace = true
 plana_rhi.workspace = true
-showcase = { path = "../../games/showcase" }
+showcase = { path = "../../samples/showcase" }
 tempfile.workspace = true
 
 [lints]

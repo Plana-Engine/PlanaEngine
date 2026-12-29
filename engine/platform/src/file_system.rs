@@ -32,7 +32,7 @@ const COOKED_FOLDER: &str = "cooked/";
 pub struct FileSystemConfig {
     /// In place of the engine's own content folder.
     pub content_root: Option<PathBuf>,
-    /// The folder of the game in `games/`.
+    /// The folder of the game in `samples/`.
     pub game_name: String,
     /// The folder of the game when it lies elsewhere.
     pub game_folder: Option<PathBuf>,
@@ -182,6 +182,25 @@ pub fn user_data_folder(program: &str) -> Option<PathBuf> {
     Some(base?.join(program))
 }
 
+/// `user_data_folder`, or one beside the program where the system names none.
+fn person_folder(program: &str, executable_folder: &Path) -> PathBuf {
+    user_data_folder(program).unwrap_or_else(|| executable_folder.join(program))
+}
+
+/// For the reports of one kind, such as "logs", that a program leaves about its runs: in the scratch folder of a
+/// checkout, else beside the saves of `program`.
+pub fn report_folder(program: &str, kind: &str, executable_folder: &Path) -> PathBuf {
+    let is_checkout = |folder: &&Path| {
+        ["Cargo.toml", "engine/content"]
+            .iter()
+            .all(|name| folder.join(name).exists())
+    };
+    match executable_folder.ancestors().find(is_checkout) {
+        Some(checkout) => checkout.join("scratch").join(kind),
+        None => person_folder(program, executable_folder).join(kind),
+    }
+}
+
 /// The programs of the AI agents that the Editor downloads, one copy for every engine of this person. The launcher
 /// deletes it with the engine.
 pub fn ai_agents_folder() -> Option<PathBuf> {
@@ -312,7 +331,7 @@ impl FileSystem {
     ) {
         let content = root.join(engine_content);
         self.mount_folder("engine", &content, priority, Access::ReadWrite);
-        let game = root.join("games").join(&config.game_name).join("content");
+        let game = root.join("samples").join(&config.game_name).join("content");
         if !config.game_name.is_empty() && game.is_dir() {
             self.mount_folder("game", &game, priority, Access::ReadWrite);
         }
@@ -685,8 +704,7 @@ fn save_folder(config: &FileSystemConfig, repository: Option<&Path>) -> PathBuf 
     if let Some(repository) = repository {
         return repository.join("scratch/saves").join(game);
     }
-    let folder = user_data_folder(game).unwrap_or_else(|| config.executable_folder.join(game));
-    folder.join("saves")
+    person_folder(game, &config.executable_folder).join("saves")
 }
 
 fn list_loose_files(folder: &Path, prefix: &str, recursive: bool, keep: &mut impl FnMut(String)) {
