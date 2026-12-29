@@ -39,6 +39,7 @@ pub fn register_types(world: &mut World) {
     camera_shake::register_camera_shake_types(world);
     interaction::register_interaction_types(world);
     hits::register_hit_types(world);
+    character_systems::register_character_types(world);
 }
 
 pub fn add_systems(systems: &mut Scheduler) {

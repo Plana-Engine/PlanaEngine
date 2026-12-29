@@ -174,6 +174,7 @@ fn sync_from_world<'w>(
     sync_people(
         &mut physics,
         entities,
+        &steering,
         &mut characters,
         &mut transforms,
         &mut recovers,
@@ -257,6 +258,7 @@ fn sync_from_world<'w>(
 fn sync_people<'w>(
     physics: &mut PhysicsWorld,
     entities: &Entities,
+    steering: &Steering<'w>,
     characters: &mut CharacterSource<'w>,
     transforms: &mut Query<'w, &'static mut Transform>,
     recovers: &mut Taker<RagdollRecoverRequest>,
@@ -266,6 +268,7 @@ fn sync_people<'w>(
         transforms,
         ragdolls: &mut characters.ragdoll_runtimes,
         characters: &mut characters.runtimes,
+        steering,
     };
     physics.simulation.announce_ragdolls(&mut fallen);
     if time.delta_sec > 0.0 {
@@ -509,13 +512,13 @@ struct MovedParts<'w> {
     ragdoll_runtimes: Query<'w, &'static mut RagdollRuntime>,
 }
 
-fn sync_to_world(
+fn sync_to_world<'w>(
     mut physics: ResMut<PhysicsWorld>,
     time: Res<FixedTime>,
     entities: &Entities,
-    steering: Steering,
+    steering: Steering<'w>,
     held: Query<&CharacterExternalControl>,
-    moved: MovedParts,
+    moved: MovedParts<'w>,
 ) {
     let MovedParts {
         mut transforms,
@@ -528,6 +531,7 @@ fn sync_to_world(
         transforms: &mut transforms,
         ragdolls: &mut ragdoll_runtimes,
         characters: &mut characters,
+        steering: &steering,
     };
     physics.follow_ragdolls(entities, &ragdolls, fallen, time.delta_sec);
     let PhysicsWorld {

@@ -168,7 +168,7 @@ fn control_characters(mut characters: PlayerCharacters) {
     }
 }
 
-struct FieldGame;
+pub struct FieldGame;
 impl Game for FieldGame {
     fn name(&self) -> &'static str {
         "field"
@@ -199,7 +199,7 @@ impl Game for FieldGame {
 pub struct Disk(TempDir);
 
 impl Disk {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self::with_field(FIELD_SCENE)
     }
 
@@ -234,6 +234,10 @@ impl Disk {
         hero.set("CharacterMovement", Json::object());
         hero.set("CharacterMoveInput", Json::object());
         hero.set("Interactor", json_object! { "probe_mode": "Proximity" });
+        hero.set("Ragdoll", Json::object());
+        hero.set("Mesh", Json::object());
+        hero.set("SkinnedMesh", Json::object());
+        hero.set("Animator", Json::object());
         let mut enemy = place();
         enemy.set("Enemy", Json::object());
         let bindings = r#"{"schema_version": 1, "values": {"contexts": {
@@ -282,7 +286,7 @@ impl Disk {
     fn guest(&self, machine: &str) -> GameMachine {
         GameMachine::new(Box::new(FieldGame), BEN, self.config(machine, None))
     }
-    fn table(&self) -> GameTable {
+    pub fn table(&self) -> GameTable {
         let config = self.config("host", Some(FIELD));
         let host = GameMachine::new(Box::new(FieldGame), ANN, config);
         GameTable::new(host, self.guest("guest"))

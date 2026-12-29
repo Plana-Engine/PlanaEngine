@@ -22,6 +22,7 @@ mod performance;
 mod players;
 mod pointer;
 mod preview_stages;
+mod remote_characters;
 mod replays;
 mod restarts;
 mod rewinds;
