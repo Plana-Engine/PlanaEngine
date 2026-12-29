@@ -3,9 +3,10 @@ use plana_ai::navigation::components::{
     NavigationRebuildRequest, NavigationStopRequest,
 };
 use plana_core::logging::capture;
-use plana_core::math::Vec2;
+use plana_core::math::{Quat, Vec2, WorldPosition};
 use plana_physics::character::{CharacterMoveInput, CharacterMovement};
 use plana_physics::components::BodyMotionKind;
+use plana_physics::requests::TeleportRequest;
 use plana_world::entity::EntityId;
 
 use super::{Level, place};
@@ -33,12 +34,26 @@ impl Level {
         self.world.send_request(request);
     }
 
+    fn teleport(&mut self, walker: EntityId, position: WorldPosition) {
+        let target = self.world.entities().make_ref(walker);
+        self.world.send_request(TeleportRequest {
+            target,
+            position,
+            rotation: Quat::IDENTITY,
+        });
+    }
+
     fn agent(&self, walker: EntityId) -> &NavigationAgentRuntime {
         self.world.expect(walker)
     }
 
     fn move_input(&self, walker: EntityId) -> Vec2 {
         self.world.expect::<CharacterMoveInput>(walker).move_input
+    }
+
+    fn edit_agent_speed(&mut self, walker: EntityId, speed_mps: f32) {
+        let input = self.world.get_mut::<CharacterMoveInput>(walker);
+        input.unwrap().move_speed_mps = speed_mps;
     }
 
     /// A tick after which the walker goes where its input says, but not past `end_x`.
@@ -166,6 +181,72 @@ fn an_agent_that_cannot_get_past_a_locked_door_says_so() {
     }
     assert_eq!(level.agent(walker).status, Unreachable);
     assert_eq!(level.move_input(walker), Vec2::ZERO);
+}
+
+#[test]
+fn an_agent_sent_after_its_target_every_tick_learns_that_a_door_is_locked_and_tries_again() {
+    let mut level = Level::with_wall(3.0);
+    let door = level.spawn_box("Door", [0.0, 1.0, 4.5], [0.1, 1.0, 1.5]);
+    level.set_motion(door, BodyMotionKind::Kinematic);
+    let walker = level.spawn_walker([-3.0, 0.05, 3.0]);
+    level.tick();
+    let mut told = 0;
+    for tick in 0..600 {
+        let to_z = 3.0 + (f64::from(tick) * 0.05).sin();
+        level.send(walker, [3.0, 0.0, to_z]);
+        level.walk(walker, -0.4);
+        told += u32::from(level.agent(walker).status == Unreachable);
+    }
+    assert!((2..10).contains(&told), "{told}");
+}
+
+#[test]
+fn an_agent_that_runs_as_fast_as_its_target_is_not_stuck() {
+    let mut level = Level::with_wall(3.0);
+    let walker = level.spawn_walker([-5.0, 0.05, -5.0]);
+    level.edit_agent_speed(walker, 1.0);
+    level.tick();
+    for tick in 0..480 {
+        let to_z = -4.0 + f64::from(tick) / 60.0;
+        level.send(walker, [-5.0, 0.0, to_z]);
+        level.walk(walker, 6.0);
+        assert_eq!(level.agent(walker).status, Moving, "tick {tick}");
+    }
+}
+
+#[test]
+fn an_agent_that_fell_to_the_floor_below_has_not_arrived_upstairs() {
+    let mut level = Level::with_wall(-5.0);
+    level.spawn_box("Upstairs", [0.0, 3.0, 0.0], [6.0, 0.1, 6.0]);
+    let walker = level.spawn_walker([-5.0, 3.15, 0.0]);
+    level.tick();
+    level.send(walker, [5.0, 3.1, 0.0]);
+    for _ in 0..30 {
+        level.walk(walker, 6.0);
+    }
+    assert_eq!(level.agent(walker).status, Moving);
+    let mut below = level.position(walker);
+    below.y = 0.05;
+    level.teleport(walker, below);
+    for _ in 0..300 {
+        level.walk(walker, 6.0);
+        assert_ne!(level.agent(walker).status, Arrived);
+    }
+    assert!(level.position(walker).y < 1.0);
+}
+
+#[test]
+fn an_agent_that_was_teleported_looks_for_a_new_way_at_once() {
+    let mut level = Level::with_wall(3.0);
+    let walker = level.spawn_walker([-3.0, 0.05, -3.0]);
+    level.tick();
+    level.send(walker, [-3.0, 0.0, 5.0]);
+    level.walk(walker, 6.0);
+    assert_eq!(level.agent(walker).corners.len(), 2);
+    level.teleport(walker, place([3.0, 0.0, -3.0]));
+    level.tick();
+    level.tick();
+    assert!(level.agent(walker).corners.len() > 2);
 }
 
 #[test]

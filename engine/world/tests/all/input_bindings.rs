@@ -4,7 +4,7 @@ use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
 use plana_world::input::actions::{
     DEFAULT_INPUT_CONTEXT, FREE_FLY_CAMERA_INPUT_CONTEXT, InputActionMap, InputBindingsParams,
-    UI_CONFIRM_ACTION, UI_INPUT_CONTEXT,
+    UI_CONFIRM_ACTION, UI_INPUT_CONTEXT, UI_UP_ACTION,
 };
 
 use crate::{holding, id};
@@ -64,7 +64,7 @@ fn a_patch_adds_a_context_beside_the_engines() {
 }
 
 #[test]
-fn a_context_without_move_keys_is_written_with_null_and_reads_back() {
+fn a_patch_of_a_context_keeps_what_it_does_not_name_and_null_takes_the_move_keys_away() {
     let mut bindings = patched(WALK);
     patch(
         &mut bindings,
@@ -72,12 +72,24 @@ fn a_context_without_move_keys_is_written_with_null_and_reads_back() {
     );
     let walk = &bindings.contexts[&id("Walk")];
     assert_eq!(walk.r#move, None);
-    assert!(
-        walk.camera_look,
-        "a field the patch leaves out takes its default"
+    assert!(!walk.camera_look);
+    assert_eq!(
+        walk.actions[&id("jump")].0,
+        [KeyCode::Space, KeyCode::GamepadSouth]
     );
-    assert!(!walk.actions.contains_key(&id("jump")));
     assert_eq!(walk.actions[&id("crouch")].0, [KeyCode::KeyC]);
+
+    patch(
+        &mut bindings,
+        r#"{"contexts": {"Walk": {"actions": {"jump": []}}, "Ui": {"actions": {"ui_confirm": ["KeyF"]}}}}"#,
+    );
+    assert_eq!(bindings.find_action_keys(id("Walk"), id("jump")), []);
+    let menu = &bindings.contexts[&*UI_INPUT_CONTEXT].actions;
+    assert_eq!(menu[&*UI_CONFIRM_ACTION].0, [KeyCode::KeyF]);
+    assert_eq!(
+        menu[&*UI_UP_ACTION],
+        InputBindingsParams::default().contexts[&*UI_INPUT_CONTEXT].actions[&*UI_UP_ACTION]
+    );
 
     let saved = bindings.to_json(FieldFilter::Saved);
     assert!(saved["contexts"]["Walk"]["move"].is_null());

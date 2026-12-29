@@ -286,6 +286,24 @@ fn of_the_sources_of_an_axis_the_one_pushed_furthest_wins() {
 }
 
 #[test]
+fn an_axis_from_the_move_axis_takes_all_that_moves() {
+    let bindings = patched(
+        r#"{"contexts": {"Drive": {"move": {"left": ["KeyA"]}, "axes": {"steer": {"sources": ["MoveAxisX"]}}}}}"#,
+    );
+    let mut frame = InputFrame {
+        gamepad: Some(GamepadAnalog {
+            left_stick: Vec2::X,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert_eq!(resolve(&bindings, "Drive", &frame).axis(id("steer")), 1.0);
+    frame.gamepad = None;
+    frame.keys.down.insert(KeyCode::KeyA);
+    assert_eq!(resolve(&bindings, "Drive", &frame).axis(id("steer")), -1.0);
+}
+
+#[test]
 fn moving_takes_the_longest_of_the_injected_axis_the_stick_and_the_keys() {
     let mut bindings = InputBindingsParams::default();
     context(&mut bindings, "Default").r#move = Some(InputMoveBinding {
