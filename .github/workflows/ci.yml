@@ -43,7 +43,8 @@ concurrency:
 # job succeeded or was skipped.
 #   pull request   Lint, and Clippy on Linux, which also compiles every file
 #   merge queue    Lint, and Clippy and all tests on Linux and Windows, with the coverage of the changed lines
-#   push to main   Lint; the merge queue tested the same commit
+#   push to main   Lint; the merge queue tested the same commit. When a manifest changed, the tests are also built, to
+#                  save the built crates of others
 #   nightly        everything, the drawing tests on Windows too, mutation testing and the memory check
 jobs:
   changes:
@@ -115,11 +116,17 @@ jobs:
           # the diff holds this pull request and every pull request queued ahead of it.
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           linux=true
           tests=true
           if [ "$EVENT_NAME" = pull_request ]; then tests=false; fi
-          if [ "$EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then linux=false; tests=false; fi
+          if [ "$EVENT_NAME" = push ]; then
+            # Not the commit before: GitHub skips the runs of pushes that wait while another runs.
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha')
+            if git diff --quiet "$last" HEAD -- '*Cargo.toml' Cargo.lock rust-toolchain.toml .cargo; then linux=false; tests=false; fi
+          fi
           if [ -n "$BASE_SHA" ]; then
             changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
             echo "$changed"
@@ -144,13 +151,15 @@ jobs:
         name: Install the toolchain
         run: rustup toolchain install --no-self-update
 
-      # Built crates of others. Only main saves them: GitHub keeps 10 GB for the whole repository. The parts of the tests
-      # share one cache, saved by the part that needs the most of them.
+      # Built crates of others. Only main saves them: GitHub keeps 10 GB for the whole repository. Cargo builds them anew
+      # for another set of our crates (other features), so each set (`matrix.crates`) has a cache of its own, saved by the
+      # part of the same name.
       - &cargo-cache
         name: Restore built crates
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' && (!matrix.part || matrix.part == 'rest') }}
+          key: ${{ matrix.crates }}
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.part == matrix.crates }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -240,6 +249,9 @@ jobs:
         name: Install nasm
         shell: bash
         run: |
+          # aws-lc-sys names a file by the short form of its folder (AWS-LC~2.0), which differs from runner to runner, so
+          # Cargo built it anew each time. Without short names it takes the long one.
+          fsutil 8dot3name set C: 1
           choco install nasm --yes --no-progress
           echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
 
@@ -255,7 +267,14 @@ jobs:
       fail-fast: false
       matrix:
         # scripts/ci/test.sh says what is in each.
-        part: [renderer, light, looks, levels, runtime, rest]
+        include:
+          - { part: renderer, crates: renderer }
+          - { part: light, crates: renderer }
+          - { part: looks, crates: looks }
+          - { part: levels, crates: looks }
+          - { part: runtime, crates: runtime }
+          - { part: programs, crates: programs }
+          - { part: rest, crates: rest }
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -263,8 +282,6 @@ jobs:
       actions: write # Stop the merge queue run
     env:
       DRAWING: 'true'
-      # Counting the lines that run makes the tests slower, so only the runs that read the counts do it.
-      COVERAGE: ${{ github.event_name != 'push' }}
       PART: ${{ matrix.part }}
     steps:
       - *checkout
@@ -287,18 +304,17 @@ jobs:
         shell: bash
         run: scripts/ci/install_slang.sh "$RUNNER_TEMP/slang"
 
-      - name: Test
-        if: env.COVERAGE != 'true'
-        run: xvfb-run --auto-servernum scripts/ci/test.sh "$PART"
-
       - name: Install cargo-llvm-cov
-        if: env.COVERAGE == 'true'
         run: |
           rustup component add llvm-tools
           cargo install --locked cargo-llvm-cov@0.9.4
 
+      - name: Build the tests
+        if: github.event_name == 'push'
+        run: scripts/ci/test.sh --build --coverage "scratch/coverage/$PART.lcov" "$PART"
+
       - name: Test and count the lines that run
-        if: env.COVERAGE == 'true'
+        if: github.event_name != 'push'
         run: xvfb-run --auto-servernum scripts/ci/test.sh --coverage "scratch/coverage/$PART.lcov" "$PART"
 
       # Each reviewed picture, the drawn one and their difference side by side.
@@ -313,7 +329,7 @@ jobs:
           retention-days: 7
 
       - name: Upload the counts
-        if: env.COVERAGE == 'true'
+        if: github.event_name != 'push'
         uses: actions/upload-artifact@v7
         with:
           name: line-counts-${{ matrix.part }}
@@ -412,7 +428,17 @@ jobs:
       fail-fast: false
       matrix:
         # Mesa keeps no compiled shaders on Windows, so the parts that draw take half an hour each.
-        part: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["renderer", "light", "looks", "levels", "runtime", "rest"]' || '["all"]') }}
+        # These read the caches of the two others.
+        include: >-
+          ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[
+            { "part": "renderer", "crates": "engine" },
+            { "part": "light", "crates": "engine" },
+            { "part": "looks", "crates": "games" },
+            { "part": "levels", "crates": "games" },
+            { "part": "runtime", "crates": "engine" },
+            { "part": "programs", "crates": "engine" },
+            { "part": "rest", "crates": "engine" }
+          ]' || '[{ "part": "games", "crates": "games" }, { "part": "engine", "crates": "engine" }]') }}
     runs-on: windows-2025
     timeout-minutes: 120
     permissions:
@@ -439,7 +465,13 @@ jobs:
         if: env.DRAWING == 'true'
         run: choco install ffmpeg --yes --no-progress
 
+      - name: Build the tests
+        if: github.event_name == 'push'
+        shell: bash
+        run: scripts/ci/test.sh --build ${{ matrix.part }}
+
       - name: Test
+        if: github.event_name != 'push'
         shell: bash
         run: scripts/ci/test.sh ${{ matrix.part }}
 
@@ -447,7 +479,7 @@ jobs:
 
       # The Lint job runs them all; those of PowerShell scripts skip themselves there.
       - name: Tests of the scripts
-        if: matrix.part == 'all' || matrix.part == 'rest'
+        if: github.event_name != 'push' && (matrix.part == 'engine' || matrix.part == 'rest')
         shell: bash
         run: |
           python -m pip install numpy pillow

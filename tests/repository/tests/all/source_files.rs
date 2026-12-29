@@ -87,3 +87,51 @@ fn every_sample_is_built() {
         &forgotten.collect::<Vec<_>>(),
     );
 }
+
+/// Whether a manifest builds no test program for the library or a program in `src/`.
+fn leaves_out_unit_tests(manifest: &str) -> bool {
+    manifest.split("\n[").any(|section| {
+        let is_target = section.starts_with("lib]") || section.starts_with("[bin]]");
+        is_target && section.contains("\ntest = false") && !section.contains("tests/")
+    })
+}
+
+#[test]
+fn only_crates_with_unit_tests_build_a_program_for_them() {
+    let mut problems = Vec::new();
+    for path in ["engine", "tools", "samples"]
+        .iter()
+        .flat_map(|folder| files::list(folder, &["Cargo.toml"]))
+    {
+        let sources = path.replace("Cargo.toml", "src");
+        let has_tests = files::list(&sources, &[".rs"]).iter().any(|source| {
+            let text = files::read(source);
+            text.contains("#[test]") || text.contains("#[cfg(test)]")
+        });
+        match (has_tests, leaves_out_unit_tests(&files::read(&path))) {
+            (true, true) => problems.push(format!(
+                "{path}: `src/` has tests that never run; remove `test = false`"
+            )),
+            (false, false) => {
+                problems.push(format!("{path}: add `test = false` under `[lib]`"));
+            }
+            _ => {}
+        }
+    }
+    files::assert_no_problems(
+        "Cargo builds each library a second time for the tests in `src/`, so a crate without any says `test = false`:",
+        &problems,
+    );
+}
+
+#[test]
+fn a_program_for_tests_alone_leaves_out_no_unit_test() {
+    let lib = "[package]\nname = \"a\"\n\n[lib]\ntest = false\n";
+    let helper = "[package]\n\n[[bin]]\npath = \"tests/all/helper.rs\"\ntest = false\n";
+    assert!(leaves_out_unit_tests(lib));
+    assert!(leaves_out_unit_tests(
+        "[package]\n\n[[bin]]\nname = \"b\"\ntest = false\n"
+    ));
+    assert!(!leaves_out_unit_tests(helper));
+    assert!(!leaves_out_unit_tests("[package]\n\n[lib]\nname = \"a\"\n"));
+}

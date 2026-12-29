@@ -7,10 +7,12 @@ rust-version.workspace = true
 publish.workspace = true
 
 [lib]
+test = false
 name = "plana_cli"
 
 [[bin]]
 name = "plana"
+test = false
 path = "src/main.rs"
 
 [dependencies]

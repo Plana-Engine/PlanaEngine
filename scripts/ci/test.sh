@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# CI only: runs the tests, all of them or one part, so that CI can run the parts side by side. A new crate is in
-# `rest`.
-#   test.sh [--coverage <lcov file>] [renderer|light|looks|levels|runtime|rest]
+# CI only: runs one part of the tests, so that CI can run the parts side by side. `rest` is what no other part has, and
+# `engine` is all but `games`, so a new crate is in both.
+#   test.sh [--build] [--coverage <lcov file>] renderer|light|looks|levels|runtime|programs|rest|games|engine
+# With --build it only builds them.
 # With --coverage it also writes how often each line runs, for scripts/ci/coverage.sh; the documentation tests are left
 # out then.
 #
@@ -17,18 +18,26 @@ LOOKS=(plana_playtest showcase)
 # `levels` has these tests of them, and `looks` the others.
 LEVELS=(levels::)
 RUNTIME=(plana_runtime plana_agent)
+SAMPLES=(first_person_sample template_3d third_person_sample)
+PROGRAMS=(plana plana_editor "${SAMPLES[@]}")
+# The crates whose tests play whole games.
+GAMES=("${LOOKS[@]}" "${SAMPLES[@]}")
 
+build=false
+if [ "${1:-}" = --build ]; then
+    build=true
+    shift
+fi
 report=
 if [ "${1:-}" = --coverage ]; then
     report="$2"
     shift 2
 fi
-part="${1:-all}"
+part="$1"
 names=()
 targets=()
 
 case "$part" in
-    all) packages=(--workspace) ;;
     renderer)
         packages=("${RENDERER[@]/#/--package=}")
         names=("${LIGHT[@]/#/--skip=}")
@@ -46,11 +55,14 @@ case "$part" in
         names=("${LEVELS[@]}")
         ;;
     runtime) packages=("${RUNTIME[@]/#/--package=}") ;;
+    programs) packages=("${PROGRAMS[@]/#/--package=}") ;;
+    games) packages=("${GAMES[@]/#/--package=}") ;;
+    engine) packages=(--workspace "${GAMES[@]/#/--exclude=}") ;;
     rest)
-        others=("${RENDERER[@]}" "${LOOKS[@]}" "${RUNTIME[@]}")
+        others=("${RENDERER[@]}" "${LOOKS[@]}" "${RUNTIME[@]}" "${PROGRAMS[@]}")
         packages=(--workspace "${others[@]/#/--exclude=}")
         ;;
-    *) echo "usage: test.sh [--coverage <lcov file>] [renderer|light|looks|levels|runtime|rest]" >&2 && exit 2 ;;
+    *) echo "test.sh: no part $part" >&2 && exit 2 ;;
 esac
 
 if [ -n "$report" ]; then
@@ -66,6 +78,10 @@ if [ -n "$report" ]; then
     targets=(--tests)
     # Threads that count the same line wait for each other, which doubles the time of the slowest tests.
     export RAYON_NUM_THREADS=1
+fi
+if "$build"; then
+    cargo test "${targets[@]}" "${packages[@]}" --locked --no-run
+    exit
 fi
 log="${RUNNER_TEMP:-$(mktemp -d)}/tests.log"
 cargo test "${targets[@]}" "${packages[@]}" --locked --no-fail-fast -- --show-output "${names[@]}" 2>&1 | tee "$log"
