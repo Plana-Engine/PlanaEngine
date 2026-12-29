@@ -4,7 +4,7 @@
     python3 scripts/ci/coverage_summary.py REPORT... [--merged FILE] [--summary FILE] [--json FILE]
 
 scripts/ci/coverage.sh calls it. A line counts as covered when one of the jobs ran it; --merged writes such a report.
-A module is the first two parts of a file's path: engine/world, tools/editor, games/third_person_sample. Prints one
+A module is the first two parts of a file's path: engine/world, tools/editor, samples/third_person_sample. Prints one
 line with the total; --summary appends that line and the per-module table as Markdown (CI: $GITHUB_STEP_SUMMARY);
 --json writes the numbers for other tools (the daily quality report reads the `engine-coverage` artifact of the
 nightly run). No threshold: these are numbers to watch, the changed-line check is the gate.
@@ -71,7 +71,7 @@ def summarize(files: LineCounts) -> dict:
 def total_line(result: dict) -> str:
     return (
         f"Engine line coverage: {result['line_percent']}% "
-        f"({result['line_covered']} of {result['line_total']} lines in engine/, tools/, games/)"
+        f"({result['line_covered']} of {result['line_total']} lines in engine/, tools/, samples/)"
     )
 
 

@@ -8,7 +8,7 @@ use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_platform::process::{executable_folder, run_and_log};
 use plana_runtime::game_build::release_build;
 
-use crate::game::find_games_folder;
+use crate::game::find_samples_folder;
 use crate::package::{missing, run_step};
 
 pub(crate) struct EngineParts {
@@ -23,14 +23,14 @@ pub(crate) struct EngineParts {
 
 /// The checkout that the program was built in.
 pub(crate) fn find_checkout() -> Option<PathBuf> {
-    let root = find_games_folder()?.parent()?.to_owned();
+    let root = find_samples_folder()?.parent()?.to_owned();
     root.join("Cargo.lock").is_file().then_some(root)
 }
 
 impl EngineParts {
     pub fn installed() -> Result<Self> {
         let programs = executable_folder();
-        let games = find_games_folder().ok_or_else(|| missing("games/"))?;
+        let games = find_samples_folder().ok_or_else(|| missing("samples/"))?;
         Ok(Self {
             content: games.with_file_name("content"),
             shaders: programs.join("shaders"),

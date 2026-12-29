@@ -26,7 +26,7 @@ pub struct ProgramStart {
     /// Where agents outside the Editor find the engine. The next run has the same.
     pub agent_port: Option<u16>,
     /// Has a folder for each game that the program can open.
-    pub games_folder: Option<PathBuf>,
+    pub samples_folder: Option<PathBuf>,
 }
 
 impl ProgramStart {
@@ -73,7 +73,7 @@ impl ProgramStart {
         set_option(&mut next.arguments, AFTER_CRASH, Some(process.to_string()));
         next
     }
-    /// What `--game` says: a name in the games folder, or the folder of a game.
+    /// What `--game` says: a name in the samples folder, or the folder of a game.
     pub fn opened_game(&self) -> Option<&str> {
         let mut arguments = self.arguments.iter();
         while let Some(argument) = arguments.next() {
@@ -227,7 +227,7 @@ mod tests {
             program: "plana".into(),
             arguments: arguments.split_whitespace().map(str::to_owned).collect(),
             agent_port: Some(4000),
-            games_folder: None,
+            samples_folder: None,
         }
     }
 
@@ -246,7 +246,7 @@ mod tests {
     #[test]
     fn another_game_starts_with_its_own_content_and_chat() {
         let mut start = start();
-        let of_open_game = "--game third_person_sample --game-content-root=games/third_person_sample/content --ai-chat-dir ai_chat";
+        let of_open_game = "--game third_person_sample --game-content-root=samples/third_person_sample/content --ai-chat-dir ai_chat";
         let of_open_game = of_open_game.split_whitespace().map(str::to_owned);
         start.arguments.extend(of_open_game);
         let next = start.in_other_game("showcase", "game://scenes/c.scene.json", 22);

@@ -1,7 +1,7 @@
 use crate::files;
 
 const PATH_STARTS: [&str; 7] = [
-    "engine/", "tools/", "scripts/", "tests/", "docs/", "games/", ".github/",
+    "engine/", "tools/", "scripts/", "tests/", "docs/", "samples/", ".github/",
 ];
 /// Made by a person or by the cooker.
 const MADE_LATER: [&str; 2] = ["engine/content/local", "engine/content/cooked"];
@@ -51,10 +51,10 @@ fn may_be_missing(path: &str) -> bool {
 
 #[test]
 fn a_path_ends_at_its_placeholder() {
-    let line = "see `engine/ui/src/lib.rs`. games/<name>/content/*.json, tests/scripts/a_*.png, my/engine/x, main:engine/y";
+    let line = "see `engine/ui/src/lib.rs`. samples/<name>/content/*.json, tests/scripts/a_*.png, my/engine/x, main:engine/y";
     assert_eq!(
         named_paths(line),
-        ["engine/ui/src/lib.rs", "games", "tests/scripts"]
+        ["engine/ui/src/lib.rs", "samples", "tests/scripts"]
     );
 }
 
@@ -65,7 +65,7 @@ fn documents_name_only_files_that_exist() {
         .into_iter()
         .chain(files::list("docs", &[".md"]))
         .filter(|path| !path.starts_with("docs/research/"))
-        .chain(files::list("games", &[".md"]));
+        .chain(files::list("samples", &[".md"]));
     let mut problems = Vec::new();
     for document in documents {
         let folder = document.rsplit_once('/').map_or("", |(folder, _)| folder);

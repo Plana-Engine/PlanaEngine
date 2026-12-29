@@ -23,7 +23,7 @@ Columns, per period (a pull request counts in the period it was opened):
 - Failed main runs: CI runs on main pushes that failed (main was red).
 - Hotspots (below the table): source files ranked by main commits touching them in the last 28 days x their
   current line count, the change-frequency-times-size hotspot measure that tools like CodeScene build on.
-- Code columns: the last main commit of the period. Source = Rust under engine/, games/, tools/ (tests/ apart);
+- Code columns: the last main commit of the period. Source = Rust under engine/, samples/, tools/ (tests/ apart);
   tests = `#[test]` functions.
 """
 
@@ -45,7 +45,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 KST = datetime.timezone(datetime.timedelta(hours=9))
 CI_WORKFLOW = "ci.yml"
-SOURCE_DIRS = ("engine", "games", "tools")
+SOURCE_DIRS = ("engine", "samples", "games", "tools")  # samples/ was games/ until December 2026
 SOURCE_SUFFIXES = (".rs",)
 LARGE_FILE_LINES = 2000
 DOCS_ONLY_MINUTES = 5  # a merge queue run that ends sooner built nothing

@@ -23,10 +23,10 @@ members = [
     "engine/world",
     # The engine's samples, by name: a deleted one leaves its cooked files behind, and Cargo refuses a folder without a
     # crate. All other games lie outside this repository.
-    "games/first_person_sample",
-    "games/showcase",
-    "games/template_3d",
-    "games/third_person_sample",
+    "samples/first_person_sample",
+    "samples/showcase",
+    "samples/template_3d",
+    "samples/third_person_sample",
     "tools/agent",
     "tools/cli",
     "tools/cooker",
@@ -38,10 +38,10 @@ members = [
 ]
 # What `cargo build` makes: all that a person needs to play the games and to edit them.
 default-members = [
-    "games/first_person_sample",
-    "games/showcase",
-    "games/template_3d",
-    "games/third_person_sample",
+    "samples/first_person_sample",
+    "samples/showcase",
+    "samples/template_3d",
+    "samples/third_person_sample",
     "tools/cli",
     "tools/cooker",
     "engine/launch",

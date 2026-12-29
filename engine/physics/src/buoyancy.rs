@@ -114,70 +114,127 @@ fn float(
     density: Option<Real>,
     delta_sec: Real,
 ) -> bool {
-    // On level water a body at rest stays asleep, or everything that floats would be simulated for ever.
-    if !body.is_dynamic() || (body.is_sleeping() && !water.water_has_waves) {
+    if !body.is_dynamic() {
         return false;
     }
     let up = vector(water.water_normal).normalize_or(Vector::Y);
     let Some(collider) = body.colliders().first().map(|it| &colliders[*it]) else {
         return false;
     };
-    let Some(under) = submersion_of(collider, point(water.water_surface), up) else {
+    let flow = vector(water.water_velocity_mps);
+    // As deep as it is in the middle of the tick, or the late lift would throw a light body higher each time.
+    let rise = up * ((body.linvel() - flow).dot(up) * delta_sec * 0.5);
+    let Some(under) = submersion_of(collider, point(water.water_surface) - rise, up) else {
         return false;
     };
-    let mass = body.mass();
+    // That of the body itself lacks this step's water only after the next one.
+    let mass = collider.mass();
     let density = density.unwrap_or(mass / under.volume_m3);
     let water_per_body = WATER_KG_PER_M3 / density;
-    if body.is_sleeping() {
-        body.wake_up(true);
-    }
     // On its way up a body can hang almost still for a moment, which Rapier takes for rest.
     if water.water_has_waves || (water_per_body > 1.0 && under.fraction > 0.99) {
         body.activation_mut().time_since_can_sleep = 0.0;
     }
 
     let displaced = water_per_body * under.fraction;
-    // No drag may turn the movement round within the tick.
-    let slowed = |per_sec: Real| per_sec.min(1.0 / delta_sec);
-    let flow = vector(water.water_velocity_mps);
+    // A body has to move water to move, which matters for one far lighter than water: it would shoot into the air. With
+    // that mass it rises with 3 g at most.
+    let water_mass = mass * (displaced - 4.0).max(0.0);
+    body.set_additional_mass(water_mass, false);
+    let moved_mass = mass + water_mass;
     let against = flow - body.velocity_at_point(under.center);
     let speed = against.length();
     let area = area_against(collider, against.normalize_or_zero());
-    let drag_per_sec = 0.5 * WATER_KG_PER_M3 * DRAG * area * speed * under.fraction / mass;
-    let lift = Vector::Y * (-Real::from(GRAVITY_MPS2) * body.gravity_scale() * displaced);
-    body.add_force_at_point(
-        (lift + against * slowed(drag_per_sec)) * mass,
-        under.center,
-        false,
-    );
-    let bobbing = (flow - body.linvel()) * slowed(WAVE_DAMPING_PER_SEC * displaced);
-    body.add_force(bobbing * mass, false);
-    let turning = body.angvel() * (1.0 - slowed(TURN_DAMPING_PER_SEC * under.fraction) * delta_sec);
+    let drag = 0.5 * WATER_KG_PER_M3 * DRAG * area * speed * under.fraction;
+    let bobbing = WAVE_DAMPING_PER_SEC * displaced * mass;
+    // Together they may not turn the movement round within the tick.
+    let strongest = moved_mass / delta_sec;
+    let kept = (strongest / (drag + bobbing)).min(1.0);
+    let weight_per_kg = Vector::Y * (-Real::from(GRAVITY_MPS2) * body.gravity_scale());
+    let lift = weight_per_kg * (mass * displaced);
+    body.add_force_at_point(lift + against * (drag * kept), under.center, false);
+    // Gravity pulls at the added mass too, but water in water weighs nothing.
+    let bobbing = (flow - body.linvel()) * (bobbing * kept);
+    body.add_force(weight_per_kg * water_mass + bobbing, false);
+    let turned = (TURN_DAMPING_PER_SEC * under.fraction * delta_sec).min(1.0);
+    let turning = body.angvel() * (1.0 - turned);
     body.set_angvel(turning, false);
     true
 }
 
+/// The water around a body, as far as a change of it can wake the body.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct WaterOfBody {
+    /// How far the surface is above the body.
+    height_m: Real,
+    velocity_mps: Vector,
+}
+
+impl WaterOfBody {
+    fn of(body: &RigidBody, water: &BodyBuoyancyRequest) -> Self {
+        let up = vector(water.water_normal).normalize_or(Vector::Y);
+        Self {
+            height_m: (point(water.water_surface) - body.translation()).dot(up),
+            velocity_mps: vector(water.water_velocity_mps),
+        }
+    }
+
+    fn is_like(&self, other: &Self) -> bool {
+        const SAME_HEIGHT_M: Real = 0.005;
+        const SAME_VELOCITY_MPS: Real = 0.01;
+        (self.height_m - other.height_m).abs() < SAME_HEIGHT_M
+            && (self.velocity_mps - other.velocity_mps).length() < SAME_VELOCITY_MPS
+    }
+}
+
 impl Simulation {
-    /// The bodies that the water holds in the coming step; their forces end with it.
+    /// Lets the bodies float in the coming step and returns them; their forces end with it.
     pub(crate) fn float(
         &mut self,
-        entity: EntityId,
-        water: &BodyBuoyancyRequest,
+        waters: &[(EntityId, BodyBuoyancyRequest)],
         delta_sec: f32,
     ) -> Vec<RigidBodyHandle> {
-        let (bodies, density) = match (self.ragdolls.get(&entity), self.bodies.get(&entity)) {
-            (Some(ragdoll), _) => (ragdoll.limbs.to_vec(), Some(PERSON_KG_PER_M3)),
-            (None, Some(body)) => (vec![body.handle], None),
-            (None, None) => return Vec::new(),
-        };
-        let rapier = &mut self.rapier;
-        let delta_sec = Real::from(delta_sec);
-        (bodies.into_iter())
-            .filter(|handle| {
-                let body = &mut rapier.bodies[*handle];
-                float(body, &rapier.colliders, water, density, delta_sec)
-            })
-            .collect()
+        let mut left = std::mem::take(&mut self.water_of);
+        let mut floated = Vec::new();
+        for (entity, water) in waters {
+            let (bodies, density) = match (self.ragdolls.get(entity), self.bodies.get(entity)) {
+                (Some(ragdoll), _) => (ragdoll.limbs.to_vec(), Some(PERSON_KG_PER_M3)),
+                (None, Some(body)) => (vec![body.handle], None),
+                (None, None) => continue,
+            };
+            for handle in bodies {
+                let body = &mut self.rapier.bodies[handle];
+                let now = WaterOfBody::of(body, water);
+                let before = left.remove(&handle.into_raw_parts());
+                // On level water a body at rest stays asleep, or everything that floats would be simulated for ever.
+                if let Some(before) = before.filter(|before| {
+                    body.is_sleeping() && !water.water_has_waves && before.is_like(&now)
+                }) {
+                    self.water_of.insert(handle.into_raw_parts(), before);
+                    continue;
+                }
+                if body.is_sleeping() {
+                    body.wake_up(true);
+                }
+                if float(
+                    body,
+                    &self.rapier.colliders,
+                    water,
+                    density,
+                    delta_sec.into(),
+                ) {
+                    floated.push(handle);
+                }
+                self.water_of.insert(handle.into_raw_parts(), now);
+            }
+        }
+        for (index, generation) in left.into_keys() {
+            let dry = RigidBodyHandle::from_raw_parts(index, generation);
+            if self.rapier.bodies.contains(dry) {
+                self.rapier.wake_up(dry, true);
+            }
+        }
+        floated
     }
 
     pub(crate) fn end_floating(&mut self, floated: &[RigidBodyHandle]) {
@@ -185,6 +242,7 @@ impl Simulation {
             let body = &mut self.rapier.bodies[*body];
             body.reset_forces(false);
             body.reset_torques(false);
+            body.set_additional_mass(0.0, false);
         }
     }
 }

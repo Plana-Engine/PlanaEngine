@@ -72,12 +72,12 @@ fn a_material_has_what_its_file_says_and_the_rest_from_its_parent() {
 
     // A game's own file of the same name is not the engine's.
     folder.write(
-        "games/sample/content/materials/neon_base.material.json",
+        "samples/sample/content/materials/neon_base.material.json",
         r#"{"custom_shader": "game://shaders/Other.slang"}"#,
     );
     let of_game = cook(
         &folder,
-        "games/sample/content/materials/neon_game.material.json",
+        "samples/sample/content/materials/neon_game.material.json",
         r#"{"parent": "engine://materials/neon_base.material.json"}"#,
         "game://materials/neon_game",
     );

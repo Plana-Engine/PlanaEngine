@@ -25,7 +25,7 @@ const ENGINE_LOCAL_ROOT: &str = "engine://local/";
 pub struct GameFolders<'a> {
     pub engine_content: &'a Path,
     pub cooked_engine: &'a Path,
-    /// games/<name>: its code names assets too.
+    /// samples/<name>: its code names assets too.
     pub game: &'a Path,
 }
 
