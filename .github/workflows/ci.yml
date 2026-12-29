@@ -249,6 +249,9 @@ jobs:
         name: Install nasm
         shell: bash
         run: |
+          # aws-lc-sys names a file by the short form of its folder (AWS-LC~2.0), which differs from runner to runner, so
+          # Cargo built it anew each time. Without short names it takes the long one.
+          fsutil 8dot3name set C: 1
           choco install nasm --yes --no-progress
           echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
 

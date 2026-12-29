@@ -4,33 +4,11 @@ on:
     branches: ["claude/project-thread-ey2elq"]
 permissions:
   contents: read
-env:
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: '0'
 jobs:
-  names:
-    strategy:
-      fail-fast: false
-      matrix:
-        long: [true, false]
-        n: [1, 2, 3, 4]
+  bash:
     runs-on: windows-2025
-    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install --no-self-update
-      - if: matrix.long
+      - shell: bash
         run: |
           fsutil 8dot3name set C: 1
-      - shell: bash
-        run: |
-          choco install nasm --yes --no-progress
-          echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-        with:
-          key: names-${{ matrix.long }}
-          save-if: false
-      - shell: bash
-        run: |
-          cargo build --locked -p plana_platform -v 2>&1 | sed "s,\x1b\[[0-9;]*m,,g" | grep -E "^ *(Dirty|Compiling aws|Fresh aws|Finished|error)" | cut -c1-400 | sed 's/^/AA /'
-          grep -rahE "rerun-if-changed=.*universal" target/debug/build/aws-lc-sys/ | sort -u | sed 's/^/RR /'
+          fsutil 8dot3name query C:
