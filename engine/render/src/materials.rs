@@ -282,7 +282,7 @@ fn need_textures(textures: &mut TextureTable, data: &GpuMaterialData, pixels_per
         textures.need(texture, pixels_per_uv);
     }
     let detail = pixels_per_uv / data.detail_uv_scale.abs();
-    textures.need(data.detail_normal_bindless_index, detail);
+    textures.need(data.detail_bindless_index, detail);
     // The coordinates of these are no places on the mesh, or their exact values count.
     let looked_up = [
         data.ramp_bindless_index,
