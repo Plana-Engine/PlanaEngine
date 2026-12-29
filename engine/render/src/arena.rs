@@ -298,7 +298,8 @@ mod tests {
         let bytes = gpu.read_buffer(&arena.buffer).unwrap();
         let all: &[u32] = bytemuck::cast_slice(&bytes);
         for (place, values) in expected {
-            assert!(all[place.start as usize..place.end as usize] == values);
+            let is_there = all[place.start as usize..place.end as usize] == values;
+            assert!(is_there, "{place:?}");
         }
         gpu.check().unwrap();
     }

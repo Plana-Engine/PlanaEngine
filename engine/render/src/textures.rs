@@ -1,5 +1,6 @@
 //! Textures that materials name by their place in one table.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use plana_asset::format::PixelFormat;
@@ -133,9 +134,8 @@ pub enum TextureDetail {
     AsSeen,
 }
 
-/// A texture of an asset at its place in the table.
+/// A texture of an asset that has a place in the table. Several paths may name it.
 struct PlacedTexture {
-    place: u32,
     texture: Arc<Texture>,
     choices: MipChoices,
     /// None until the next `stream`.
@@ -145,7 +145,7 @@ struct PlacedTexture {
 
 struct CachedTexture {
     asset: AssetInUse<Texture>,
-    placed: Option<PlacedTexture>,
+    place: Option<u32>,
     last_use: u64,
 }
 
@@ -205,6 +205,8 @@ impl Places {
 pub struct TextureTable {
     places: Places,
     cached: FxHashMap<String, CachedTexture>,
+    /// By their places.
+    placed: BTreeMap<u32, PlacedTexture>,
     plan: DetailPlan,
     use_mark: u64,
 }
@@ -241,6 +243,7 @@ impl TextureTable {
                 has_said_no_room: false,
             },
             cached: FxHashMap::default(),
+            placed: BTreeMap::new(),
             plan: DetailPlan::default(),
             use_mark: 0,
         }
@@ -322,7 +325,7 @@ impl TextureTable {
         if !self.cached.contains_key(path) {
             let new = CachedTexture {
                 asset: AssetInUse::new(uploads.assets, path),
-                placed: None,
+                place: None,
                 last_use: self.use_mark,
             };
             self.cached.insert(path.to_owned(), new);
@@ -331,40 +334,73 @@ impl TextureTable {
         cached.last_use = self.use_mark;
         cached.asset.update(uploads, path);
         if !cached.asset.is_uploaded
-            && let Some(texture) = cached.asset.get()
+            && let Some(texture) = cached.asset.get().cloned()
         {
-            match mip_choices(uploads.gpu, texture) {
-                Ok(choices) => {
-                    let first = match detail {
-                        TextureDetail::Whole => self.plan.sharpest(&choices),
-                        TextureDetail::AsSeen => choices.coarsest(),
-                    };
-                    if !self.places.has_room() || !uploads.take(first.bytes as usize) {
-                        return cached.placed.as_ref().map(|placed| placed.place);
-                    }
-                    let mut new = PlacedTexture {
-                        place: self.places.find_free(),
-                        texture: Arc::clone(texture),
-                        choices,
-                        current: None,
-                        frames_with_too_many: 0,
-                    };
-                    if detail == TextureDetail::Whole {
-                        new.start_with(first, uploads.gpu, &mut self.places);
-                    }
-                    if let Some(old) = cached.placed.replace(new) {
-                        self.places.clear(old.place);
-                    }
-                }
+            let old = cached.place;
+            let placed = self.place(uploads, texture, detail);
+            if matches!(placed, Ok(None)) {
+                return old;
+            }
+            let cached = self.cached.get_mut(path)?;
+            cached.asset.is_uploaded = true;
+            match placed {
+                Ok(new) => cached.place = new,
                 Err(error) => log::warn!("The texture '{path}' is not shown: {error}"),
             }
-            cached.asset.is_uploaded = true;
+            if old.is_some() {
+                self.clear_unnamed();
+            }
         }
-        let place = cached.placed.as_ref()?.place;
+        let place = self.cached[path].place?;
         if detail == TextureDetail::Whole {
             self.need(place, f32::INFINITY);
         }
         Some(place)
+    }
+
+    /// The place that the texture has or gets. None while there is no room for it.
+    fn place(
+        &mut self,
+        uploads: &mut Uploads<'_>,
+        texture: Arc<Texture>,
+        detail: TextureDetail,
+    ) -> Result<Option<u32>> {
+        let mut placed = self.placed.iter();
+        if let Some((&place, _)) = placed.find(|(_, it)| Arc::ptr_eq(&it.texture, &texture)) {
+            return Ok(Some(place));
+        }
+        let choices = mip_choices(uploads.gpu, &texture)?;
+        let first = match detail {
+            TextureDetail::Whole => self.plan.sharpest(&choices),
+            TextureDetail::AsSeen => choices.coarsest(),
+        };
+        if !self.places.has_room() || !uploads.take(first.bytes as usize) {
+            return Ok(None);
+        }
+        let place = self.places.find_free();
+        let mut new = PlacedTexture {
+            texture,
+            choices,
+            current: None,
+            frames_with_too_many: 0,
+        };
+        if detail == TextureDetail::Whole {
+            new.start_with(first, uploads.gpu, place, &mut self.places);
+        }
+        self.placed.insert(place, new);
+        Ok(Some(place))
+    }
+
+    /// Frees the places of assets that no path names any more.
+    fn clear_unnamed(&mut self) {
+        let named = self.cached.values().filter_map(|cached| cached.place);
+        let named: BTreeSet<_> = named.collect();
+        for (place, _) in self
+            .placed
+            .extract_if(.., |place, _| !named.contains(place))
+        {
+            self.places.clear(place);
+        }
     }
 
     /// Something in this frame shows the texture this large: one unit of its coordinates covers that many pixels.
@@ -376,8 +412,7 @@ impl TextureTable {
 
     /// What the textures of assets take on the GPU.
     pub fn streamed_bytes(&self) -> u64 {
-        let placed = self.cached.values().filter_map(|it| it.placed.as_ref());
-        let current = placed.filter_map(|placed| placed.current);
+        let current = self.placed.values().filter_map(|placed| placed.current);
         current.map(|first| first.bytes).sum()
     }
 
@@ -388,14 +423,12 @@ impl TextureTable {
         const LINGER_FRAMES: u32 = 60;
         let Self {
             places,
-            cached,
+            placed,
             plan,
             ..
         } = self;
-        let placed = cached.values_mut().filter_map(|it| it.placed.as_mut());
-        let mut placed: Vec<_> = placed.collect();
-        for texture in &mut placed {
-            let has_too_many = texture.need(places).has_too_many();
+        for (&place, texture) in placed.iter_mut() {
+            let has_too_many = texture.need(place, places).has_too_many();
             texture.frames_with_too_many = if has_too_many {
                 texture.frames_with_too_many + 1
             } else {
@@ -404,38 +437,37 @@ impl TextureTable {
         }
         let needs: Vec<_> = placed
             .iter()
-            .map(|texture| TextureNeed {
+            .map(|(&place, texture)| TextureNeed {
                 lingers: texture.frames_with_too_many <= LINGER_FRAMES,
-                ..texture.need(places)
+                ..texture.need(place, places)
             })
             .collect();
         let chosen = plan.choose(&needs, available_bytes);
         let mut changes: Vec<_> = placed
-            .into_iter()
+            .iter_mut()
             .zip(chosen)
-            .filter(|(texture, first)| texture.current != Some(*first))
+            .filter(|((_, texture), first)| texture.current != Some(*first))
             .collect();
         // First what makes room, then what is missing, then what is most blurred.
-        changes.sort_by_key(|(texture, first)| {
+        changes.sort_by_key(|((_, texture), first)| {
             let missing = texture.current.map(|current| {
                 let has_too_many = current.mip < first.mip;
                 (!has_too_many, first.mip.wrapping_sub(current.mip))
             });
-            let rank = match missing {
+            match missing {
                 Some((false, _)) => (0, 0),
                 None => (1, 0),
                 Some((true, mips)) => (2, mips),
-            };
-            (rank, texture.place)
+            }
         });
-        for (texture, first) in changes {
+        for ((&place, texture), first) in changes {
             let coarsest = texture.choices.coarsest();
             // `find_or_load` has counted the smallest mips.
             let counted = texture.current.map_or(coarsest.bytes, |_| 0);
             if uploads.take((first.bytes - counted) as usize) {
-                texture.start_with(first, uploads.gpu, places);
+                texture.start_with(first, uploads.gpu, place, places);
             } else if texture.current.is_none() {
-                texture.start_with(coarsest, uploads.gpu, places);
+                texture.start_with(coarsest, uploads.gpu, place, places);
             }
         }
     }
@@ -450,30 +482,26 @@ impl TextureTable {
     /// As `MeshCache::free_unused`.
     pub fn free_unused(&mut self, is_kept: impl Fn(&str) -> bool) -> usize {
         let before = self.cached.len();
-        self.cached.retain(|path, cached| {
-            let stays = cached.last_use == self.use_mark || is_kept(path);
-            if let Some(placed) = cached.placed.as_ref().filter(|_| !stays) {
-                self.places.clear(placed.place);
-            }
-            stays
-        });
+        self.cached
+            .retain(|path, cached| cached.last_use == self.use_mark || is_kept(path));
+        self.clear_unnamed();
         before - self.cached.len()
     }
 }
 
 impl PlacedTexture {
-    fn need(&self, places: &Places) -> TextureNeed<'_> {
+    fn need(&self, place: u32, places: &Places) -> TextureNeed<'_> {
         TextureNeed {
             choices: &self.choices,
-            pixels_per_uv: places.list[self.place as usize].pixels_per_uv,
+            pixels_per_uv: places.list[place as usize].pixels_per_uv,
             current: self.current,
             lingers: false,
         }
     }
 
-    fn start_with(&mut self, first: FirstMip, gpu: &Gpu, places: &mut Places) {
+    fn start_with(&mut self, first: FirstMip, gpu: &Gpu, place: u32, places: &mut Places) {
         let texture = upload(gpu, &self.texture, first.mip);
-        places.fill(self.place, &texture, first.mip);
+        places.fill(place, &texture, first.mip);
         self.current = Some(first);
         self.frames_with_too_many = 0;
     }
