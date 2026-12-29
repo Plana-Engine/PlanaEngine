@@ -199,7 +199,7 @@ fn the_tests_of_a_game_run_with_the_compiler_of_the_engine() {
     engine.fail(&["--game", "template_3d", "--test"], "cargo test");
     engine.succeed(&["--game", "./star", "--add-code"]);
     engine.succeed(&test);
-    let asked = "test --color never --no-fail-fast\n";
+    let asked = "test --color never --no-fail-fast -- --show-output\n";
     assert_eq!(engine.read("engine/built.txt"), asked);
     fs::write(engine.path("star/src/lib.rs"), "broken").unwrap();
     engine.fail(&test, "error: broken code");

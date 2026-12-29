@@ -54,17 +54,17 @@ const WRONG_FILES: &[(&str, &str, &str)] = &[
     ),
     (
         "ui/shop.ui.json",
-        r#"{"schema_version": 5, "screen": "shop", "entities": [{"name": "A", "components": {"Text": {"key": "shop.titel", "style": "body"}}}]}"#,
+        r#"{"schema_version": 5, "screen": "shop", "entities": [{"name": "A", "components": {"Node": {}, "Text": {"key": "shop.titel", "style": "body"}}}]}"#,
         "shop.titel",
     ),
     (
         "ui/coins.ui.json",
-        r#"{"schema_version": 5, "screen": "coins", "entities": [{"name": "A", "components": {"Text": {"key": "shop.coins", "style": "body"}}}]}"#,
+        r#"{"schema_version": 5, "screen": "coins", "entities": [{"name": "A", "components": {"Node": {}, "Text": {"key": "shop.coins", "style": "body"}}}]}"#,
         "{count}",
     ),
     (
         "ui/price.ui.json",
-        r#"{"schema_version": 5, "screen": "price", "entities": [{"name": "A", "components": {"Text": {"key": "shop.coins", "args": {"count": 3, "cuont": 3}, "style": "body"}}}]}"#,
+        r#"{"schema_version": 5, "screen": "price", "entities": [{"name": "A", "components": {"Node": {}, "Text": {"key": "shop.coins", "args": {"count": 3, "cuont": 3}, "style": "body"}}}]}"#,
         "cuont",
     ),
     (
@@ -108,6 +108,11 @@ const WRONG_FILES: &[(&str, &str, &str)] = &[
         "ui/hint.ui.json",
         r#"{"schema_version": 5, "screen": "hint", "entities": [{"name": "Key", "components": {"Node": {}, "ImageNode": {}, "InputPrompt": {"action": "interct"}}}]}"#,
         "'InputPrompt': unknown input action 'interct'",
+    ),
+    (
+        "ui/keys.ui.json",
+        r#"{"schema_version": 5, "screen": "keys", "entities": [{"name": "Key", "components": {"Node": {}, "InputPrompt": {"action": "ui_confirm"}}}]}"#,
+        "'Key': InputPrompt needs ImageNode",
     ),
     (
         "ui/log.ui.json",
