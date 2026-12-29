@@ -19,6 +19,7 @@ use plana_world::{Component, Reflect};
 use super::percent;
 use super::scan::update_scan;
 use super::ui_pages::{UiPages, turn_page};
+use crate::input_action::InputAction;
 
 const PAGE: &str = "workbench";
 const SELECT_PART: &str = "ui_showcase.select_part";
@@ -165,11 +166,11 @@ impl BenchKeys {
         let mut keys = Self::default();
         for (_, player) in players.iter() {
             let input = inputs.for_player(player);
-            let is_pressed = |action| input.was_action_pressed(StringId::new(action));
-            keys.step += i64::from(is_pressed("next_item"));
-            keys.step -= i64::from(is_pressed("previous_item"));
-            keys.start_over |= is_pressed("start_over");
-            keys.build_held |= input.is_action_down(StringId::new("build_part"));
+            let is_pressed = |action: InputAction| input.was_action_pressed(action);
+            keys.step += i64::from(is_pressed(InputAction::NextItem));
+            keys.step -= i64::from(is_pressed(InputAction::PreviousItem));
+            keys.start_over |= is_pressed(InputAction::StartOver);
+            keys.build_held |= input.is_action_down(InputAction::BuildPart);
         }
         keys
     }

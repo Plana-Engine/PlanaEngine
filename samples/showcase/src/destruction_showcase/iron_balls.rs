@@ -2,7 +2,6 @@
 //! sends a BreakRequest for what a ball is about to hit.
 
 use plana_core::asset_path::{PrefabPath, ScenePath, UiScreenPath};
-use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::game_state::{GameQuitRequest, SceneLoadRequest};
 use plana_gameplay::player::{PlayerInputs, Players};
@@ -19,6 +18,8 @@ use plana_world::time::FixedTime;
 use plana_world::world::params::{Res, Sender};
 use plana_world::world::{Commands, Entities};
 use plana_world::{Component, Reflect};
+
+use crate::input_action::InputAction;
 
 /// Destruction showcase: the player's iron balls, and the scene that stands everything up again
 #[derive(Clone, Debug, Reflect, Component)]
@@ -65,10 +66,10 @@ fn throw_balls(
         }
         for (_, player) in players.iter() {
             let input = inputs.for_player(player);
-            if input.was_action_pressed(StringId::new("menu")) {
+            if input.was_action_pressed(InputAction::Menu) {
                 quits.send(GameQuitRequest {});
             }
-            if input.was_action_pressed(StringId::new("start_over")) {
+            if input.was_action_pressed(InputAction::StartOver) {
                 scenes.send(SceneLoadRequest {
                     path: Some(thrower.scene.clone()),
                     ..SceneLoadRequest::default()
@@ -76,7 +77,7 @@ fn throw_balls(
             }
             let pointer = input.pointer.filter(|pointer| !pointer.over_ui);
             if let Some(pointer) = pointer
-                && input.was_action_pressed(StringId::new("throw"))
+                && input.was_action_pressed(InputAction::Throw)
             {
                 let direction = pointer.ray_direction;
                 let start = pointer.ray_origin.translated(direction * START_M);

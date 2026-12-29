@@ -14,6 +14,7 @@ mod target;
 
 pub use offers::{Offer, Offers};
 
+use crate::input_names::EngineInputAction;
 use plana_core::bail;
 use plana_core::bits::{BitReader, BitWriter, Packed};
 use plana_core::error::{Error, Result, ResultContext};
@@ -22,7 +23,7 @@ use plana_core::names::describe_unknown_name;
 use plana_core::string_id::StringId;
 use plana_world::components::{GAMEPLAY_WRITE, GameplayKey};
 use plana_world::entity::EntityRef;
-use plana_world::input::actions::InputBindingsParams;
+use plana_world::input::actions::{InputBindingsParams, InputName as _};
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{System, SystemStage, WhilePaused};
 use plana_world::world::resources::NoOne;
@@ -97,7 +98,7 @@ pub struct InteractionActionItem {
     /// Localization string-table key shown while this option is selected
     pub prompt: String,
     /// Player input action that triggers this option
-    #[field(default = Some(StringId::new("interact")))]
+    #[field(default = Some(EngineInputAction::Interact.id()))]
     pub input_action: Option<StringId>,
     /// Higher priority options sort ahead and are selected first
     pub priority: i32,
@@ -305,7 +306,7 @@ pub struct Interactor {
     /// Optional Sensor entity gathering nearby candidates in Proximity modes
     pub proximity_sensor: Option<EntityRef>,
     /// Input action that cycles among multiple options on the focused target
-    #[field(default = Some(StringId::new("interact_next")))]
+    #[field(default = Some(EngineInputAction::InteractNext.id()))]
     pub cycle_input_action: Option<StringId>,
     /// Accessibility option turning Hold timed actions into Toggle while keeping duration_sec
     pub toggle_sustained_interactions: bool,

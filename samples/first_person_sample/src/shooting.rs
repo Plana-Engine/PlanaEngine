@@ -1,6 +1,5 @@
 use plana_core::asset_path::PrefabPath;
 use plana_core::math::{Quat, Vec3, WorldPosition};
-use plana_core::string_id::StringId;
 use plana_gameplay::player::{PlayerInputs, Players};
 use plana_physics::character::CharacterMovement;
 use plana_physics::components::{CollisionMessage, RigidBody};
@@ -14,7 +13,7 @@ use plana_world::world::params::{Messages, Res, Sender};
 use plana_world::world::{Commands, Entities};
 
 use crate::looks::FirstPersonViews;
-use crate::{FirstPersonModel, Projectile, ProjectileLauncher, WeaponHolder};
+use crate::{FirstPersonModel, InputAction, Projectile, ProjectileLauncher, WeaponHolder};
 
 #[allow(clippy::too_many_arguments)]
 pub fn fire_projectiles(
@@ -33,7 +32,6 @@ pub fn fire_projectiles(
             (launcher.cooldown_remaining_sec - time.delta_sec).max(0.0);
     }
 
-    let fire = StringId::new("primary_action");
     for (_, player) in players.iter() {
         let Some(character) = players.controlled_by(player) else {
             continue;
@@ -50,7 +48,9 @@ pub fn fire_projectiles(
         if !movement.enabled
             || !launcher.enabled
             || launcher.cooldown_remaining_sec > 0.0
-            || !inputs.for_player(player).was_action_pressed(fire)
+            || !inputs
+                .for_player(player)
+                .was_action_pressed(InputAction::PrimaryAction)
         {
             continue;
         }
