@@ -89,11 +89,14 @@ impl Default for UiTransform {
     }
 }
 impl UiTransform {
+    fn changes_nothing(&self) -> bool {
+        self.rotation.0 == 0.0
+            && self.scale == Vec2::splat(1.0)
+            && self.pivot == self.pivot_position
+    }
     fn placer(self) -> impl Fn(Vec2) -> Vec2 {
         let (sin, cos) = self.rotation.0.sin_cos();
-        let changes_nothing = self.rotation.0 == 0.0
-            && self.scale == Vec2::splat(1.0)
-            && self.pivot == self.pivot_position;
+        let changes_nothing = self.changes_nothing();
         move |point| {
             if changes_nothing {
                 return point;
@@ -108,6 +111,19 @@ impl UiTransform {
     }
     pub fn apply(&self, point: Vec2) -> Vec2 {
         self.placer()(point)
+    }
+    /// Where a point was before. What is scaled to nothing has no such place, and the result is then no number.
+    pub fn apply_inverse(&self, point: Vec2) -> Vec2 {
+        if self.changes_nothing() {
+            return point;
+        }
+        let (sin, cos) = self.rotation.0.sin_cos();
+        let offset = point - self.pivot_position;
+        let turned_back = Vec2::new(
+            offset.x * cos + offset.y * sin,
+            offset.y * cos - offset.x * sin,
+        );
+        self.pivot + turned_back / self.scale
     }
 }
 

@@ -308,3 +308,14 @@ fn a_node_changed_by_code_is_laid_out_again() {
     test.update();
     assert_eq!(test.area(child)[..2], [7.0, 0.0]);
 }
+
+#[test]
+fn a_root_stands_at_the_right_and_bottom_edge_that_it_names() {
+    let mut test = TestUi::new();
+    let root = test.spawn(
+        r#"{"Node": {"position_type": "Absolute", "right": "20px", "bottom": "20px",
+                    "width": "300px", "height": "100px"}}"#,
+    );
+    test.update();
+    assert_eq!(test.area(root), [1600.0, 960.0, 300.0, 100.0]);
+}

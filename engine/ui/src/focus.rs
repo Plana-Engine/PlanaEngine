@@ -21,7 +21,7 @@ use crate::resources::{
     InputFocus, NodeTree, UiInput, UiInputMode, UiInputResult, UiRequestedAction, UiScale,
     UiScreens, UiTime,
 };
-use crate::scrolling::{is_under, scroll_by, scroll_into_view};
+use crate::scrolling::{scroll_by, scroll_into_view};
 use crate::style::UiStyles;
 use crate::values::UiLength;
 
@@ -140,10 +140,6 @@ fn find_topmost<'a>(nodes: impl Iterator<Item = (EntityId, &'a NodeRuntime)>) ->
     topmost.map(|(entity, _)| entity)
 }
 
-fn center(placed: &NodeRuntime) -> Vec2 {
-    placed.position_pixels + placed.size_pixels * 0.5
-}
-
 /// The way in which a splitter's nodes stand side by side.
 #[derive(Clone, Copy)]
 enum Axis {
@@ -172,6 +168,12 @@ impl Targets {
 impl Controls<'_> {
     fn node(&self, entity: EntityId) -> Option<&NodeRuntime> {
         self.placed.get(entity)
+    }
+    /// Where the pointer is on the node as layout put it, before the node's moves.
+    fn pointer_on(&self, entity: EntityId, pointer_pixels: Vec2) -> Vec2 {
+        self.node(entity).map_or(pointer_pixels, |placed| {
+            placed.draw_transform().apply_inverse(pointer_pixels)
+        })
     }
     fn is_menu(&self, entity: EntityId) -> bool {
         self.menus.contains(entity)
@@ -287,7 +289,8 @@ impl Controls<'_> {
         let Some(slider) = self.sliders.get(entity) else {
             return;
         };
-        let thumb_x = pointer_pixels.x - self.pointer.thumb_offset_pixels;
+        let pointer_x = self.pointer_on(entity, pointer_pixels).x;
+        let thumb_x = pointer_x - self.pointer.thumb_offset_pixels;
         let range = slider.max - slider.min;
         let asked = if slider.endless {
             let travel_pixels =
@@ -306,12 +309,13 @@ impl Controls<'_> {
         let Some(slider) = self.sliders.get(entity) else {
             return;
         };
+        let pointer_x = self.pointer_on(entity, pointer_pixels).x;
         let thumb = self.slider_track(entity).map(|track| {
-            let offset = pointer_pixels.x - track.thumb_x(slider.fraction());
+            let offset = pointer_x - track.thumb_x(slider.fraction());
             (offset, 0.5 * track.thumb_size.x)
         });
         self.pointer.thumb_offset_pixels = if slider.endless {
-            pointer_pixels.x
+            pointer_x
         } else {
             thumb.map_or(
                 0.0,
@@ -369,7 +373,7 @@ impl Controls<'_> {
         let room = self.find_room_beside(entity, own, direction, axis);
         *self.splitter_states.get_mut(entity)? = SplitterRuntime {
             dragging: true,
-            start_pointer_pixels: axis.of(pointer_pixels),
+            start_pointer_pixels: axis.of(self.pointer_on(entity, pointer_pixels)),
             start_size_reference_pixels: size,
             largest_reference_pixels: size + room,
             direction,
@@ -382,7 +386,8 @@ impl Controls<'_> {
         let drag = self.splitter_states.get(entity).filter(|it| it.dragging)?;
         let target = self.popups.links.entities.resolve(&splitter.target)?;
         let axis = self.splitter_axis(entity);
-        let moved_pixels = axis.of(pointer_pixels) - drag.start_pointer_pixels;
+        let pointer = axis.of(self.pointer_on(entity, pointer_pixels));
+        let moved_pixels = pointer - drag.start_pointer_pixels;
         let moved = drag.direction * moved_pixels / self.scale.pixels_per_reference_pixel();
         let size = (drag.start_size_reference_pixels + moved)
             .min(drag.largest_reference_pixels)
@@ -547,7 +552,7 @@ impl Targets {
     fn can_focus(&self, ui: &Controls, button: EntityId) -> bool {
         self.buttons.contains(&button)
             && ui.is_enabled(button)
-            && ui.node(button).is_some_and(|placed| placed.shown)
+            && ui.node(button).is_some_and(NodeRuntime::is_visible)
     }
 }
 
@@ -593,9 +598,7 @@ impl Focusing<'_> {
     fn find_pointed(&self) -> Option<EntityId> {
         let pointer_pixels = self.ui.input.pointer_pixels?;
         find_topmost(self.ui.placed_buttons.iter().filter(|(entity, placed)| {
-            placed.shown
-                && is_under(placed, pointer_pixels)
-                && self.targets.buttons.contains(entity)
+            placed.is_under(pointer_pixels) && self.targets.buttons.contains(entity)
         }))
     }
 
@@ -609,7 +612,7 @@ impl Focusing<'_> {
         let scrollers = ui.scrolls.iter();
         let scrollers = scrollers.filter_map(|(entity, _)| Some((entity, ui.node(entity)?)));
         let scroller = find_topmost(scrollers.filter(|(entity, placed)| {
-            placed.shown
+            placed.is_visible()
                 && ui.scrolls_down(*entity)
                 && self.is_reachable(*entity)
                 && matches(*entity, placed)
@@ -626,7 +629,7 @@ impl Focusing<'_> {
         let Some(pointer_pixels) = self.ui.input.pointer_pixels.filter(|_| steps != 0.0) else {
             return;
         };
-        let scroller = self.find_scroller(pointed, |_, placed| is_under(placed, pointer_pixels));
+        let scroller = self.find_scroller(pointed, |_, placed| placed.is_under(pointer_pixels));
         let ui = &mut self.ui;
         if let Some(scroller) = scroller
             && let Some(placed) = ui.placed.get(scroller)
@@ -646,10 +649,10 @@ impl Focusing<'_> {
         let pointer_pixels = self.ui.input.pointer_pixels?;
         let node = self.find_scroller(pointed, |entity, _| {
             let bar = self.ui.scroll_bar(entity);
-            bar.is_some_and(|bar| bar.is_on_track(pointer_pixels))
+            bar.is_some_and(|bar| bar.is_on_track(self.ui.pointer_on(entity, pointer_pixels)))
         })?;
         let bar = self.ui.scroll_bar(node)?;
-        let on_thumb = pointer_pixels.y - bar.thumb_min.y;
+        let on_thumb = self.ui.pointer_on(node, pointer_pixels).y - bar.thumb_min.y;
         let hits_thumb = (0.0..=bar.thumb_size.y).contains(&on_thumb);
         self.ui.scroll_bar_drag.0 = Some(HeldScrollBar {
             node: self.ui.popups.links.entities.make_ref(node),
@@ -678,9 +681,10 @@ impl Focusing<'_> {
         }
         if let Some(bar) = ui.scroll_bar(node)
             && let Some(pointer_pixels) = ui.input.pointer_pixels
+            && let pointer = ui.pointer_on(node, pointer_pixels)
             && let Some((_, scroll)) = ui.scrolls.get_mut(node)
         {
-            let thumb_top = pointer_pixels.y - drag.grab_pixels - bar.track_min.y;
+            let thumb_top = pointer.y - drag.grab_pixels - bar.track_min.y;
             let fraction = if bar.travel_pixels > 0.0 {
                 (thumb_top / bar.travel_pixels).clamp(0.0, 1.0)
             } else {
@@ -706,7 +710,7 @@ impl Focusing<'_> {
             return false;
         };
         let moved = ui.pointer.moved_pixels;
-        let toward = if pointer_pixels.x < popup.position_pixels.x {
+        let toward = if pointer_pixels.x < popup.drawn_area().min_pixels.x {
             moved.x
         } else {
             -moved.x
@@ -821,7 +825,7 @@ impl Focusing<'_> {
             return;
         };
         let under = ui.drop_targets.iter().filter(|(entity, _, placed)| {
-            placed.shown && is_under(placed, pointer_pixels) && self.is_reachable(*entity)
+            placed.is_under(pointer_pixels) && self.is_reachable(*entity)
         });
         let target = find_topmost(under.map(|(entity, _, placed)| (entity, placed)));
         if let Some((entity, target, _)) = target.and_then(|target| ui.drop_targets.get(target))
@@ -875,9 +879,9 @@ impl Focusing<'_> {
         let control = control.map_or(pointed, |(source, _)| source);
         self.ui.result.pointer_used = true;
         self.activate(control, false);
-        let region = self.ui.node(region)?;
+        let pointer = self.ui.pointer_on(region, pointer_pixels);
         let scale = self.ui.scale.pixels_per_reference_pixel();
-        let place = (pointer_pixels - region.position_pixels) / scale;
+        let place = (pointer - self.ui.node(region)?.position_pixels) / scale;
         let node = self.ui.nodes.get_mut(menu)?;
         node.left = UiLength::Px(place.x);
         node.top = UiLength::Px(place.y);
@@ -943,7 +947,10 @@ impl Focusing<'_> {
 
     fn find_first(&self) -> Option<EntityId> {
         let buttons = self.ui.placed_buttons.iter();
-        let place = |placed: &NodeRuntime| (placed.position_pixels.y, placed.position_pixels.x);
+        let place = |placed: &NodeRuntime| {
+            let top_left = placed.drawn_area().min_pixels;
+            (top_left.y, top_left.x)
+        };
         let first = buttons
             .filter(|(entity, _)| self.can_focus(*entity))
             .min_by(|(_, a), (_, b)| {
@@ -954,9 +961,9 @@ impl Focusing<'_> {
     }
 
     fn find_neighbor(&self, from: EntityId, direction: Vec2) -> Option<EntityId> {
-        let start = center(self.ui.node(from)?);
+        let start = self.ui.node(from)?.draw_center_pixels;
         let score = |placed: &NodeRuntime| {
-            let offset = center(placed) - start;
+            let offset = placed.draw_center_pixels - start;
             let ahead = offset.dot(direction);
             let aside = (offset.x * direction.y - offset.y * direction.x).abs();
             (ahead > 0.5).then_some(ahead + 2.0 * aside)

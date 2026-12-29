@@ -1,6 +1,5 @@
 //! Scrolls a node that is larger inside than it is.
 
-use plana_core::math::Vec2;
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
 
@@ -55,11 +54,4 @@ pub(crate) fn scroll_into_view(
         let reference_pixels = pixels / scale.pixels_per_reference_pixel();
         scroll_by(scroll, view, reference_pixels, scale);
     }
-}
-
-/// Whether the pointer is on the part of the node that its parents let show.
-pub(crate) fn is_under(placed: &NodeRuntime, point: Vec2) -> bool {
-    let min = placed.position_pixels.max(placed.clip_min_pixels);
-    let max = (placed.position_pixels + placed.size_pixels).min(placed.clip_max_pixels);
-    (min.x..max.x).contains(&point.x) && (min.y..max.y).contains(&point.y)
 }

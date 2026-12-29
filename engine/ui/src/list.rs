@@ -1,5 +1,7 @@
 //! Keeps one row in each list for every item that shows.
 
+use std::borrow::Cow;
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 use plana_core::bail;
@@ -9,7 +11,7 @@ use plana_core::reflect::{FieldFilter, FieldKind, FieldValue as _, Reflect as _}
 use plana_world::components::{ChildOf, Visibility, VisibilityMode};
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::world::{GameField, World};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::UiKey;
 use crate::bind::{GameValues, ItemKind, find_game_field, item_shown_by};
@@ -104,7 +106,10 @@ fn find_rows_in_view(
 
 struct Tree {
     indent_reference_pixels: f32,
-    expanded: Vec<u32>,
+    /// By row key, sorted.
+    expanded: Vec<String>,
+    /// Of each item.
+    is_expanded: Vec<bool>,
     depths: Vec<u32>,
     shown_items: Vec<usize>,
 }
@@ -112,15 +117,27 @@ struct Tree {
 impl Tree {
     fn read(ui: &World, list: EntityId, rows: &[UiListRow], items: &mut Items) -> Option<Self> {
         let settings = ui.get::<UiTree>(list)?;
-        let depth = |item: Rc<Json>| item["depth"].as_f64().unwrap_or(0.0).max(0.0) as u32;
-        let depths: Vec<u32> = (0..items.count())
-            .map(|item| depth(items.at(item)))
-            .collect();
-        let expanded = read_expanded(ui, list, rows, depths.len());
+        let expanded = read_expanded(ui, list, rows);
+        let mut has_item = vec![false; expanded.len()];
+        let mut is_expanded = Vec::with_capacity(items.count());
+        let mut depths = Vec::with_capacity(items.count());
+        for index in 0..items.count() {
+            let item = items.at(index);
+            depths.push(item["depth"].as_f64().unwrap_or(0.0).max(0.0) as u32);
+            let place = expanded.binary_search_by(|key| (**key).cmp(&row_key(&item, index)));
+            if let Ok(place) = place {
+                has_item[place] = true;
+            }
+            is_expanded.push(place.is_ok());
+        }
+        let with_item = expanded.into_iter().zip(has_item);
         Some(Self {
             indent_reference_pixels: settings.indent_pixels,
-            shown_items: find_shown_items(&depths, &expanded),
-            expanded,
+            shown_items: find_shown_items(&depths, &is_expanded),
+            expanded: with_item
+                .filter_map(|(key, has)| has.then_some(key))
+                .collect(),
+            is_expanded,
             depths,
         })
     }
@@ -134,9 +151,14 @@ impl Tree {
 
     /// Shows in the toggles of the rows what is expanded.
     fn write(self, ui: &mut World, list: EntityId, rows: &[UiListRow]) {
-        for (toggle, item) in find_toggles(ui, rows) {
+        let toggles = find_toggles(ui, rows);
+        let toggles: Vec<_> = toggles
+            .iter()
+            .map(|(toggle, row)| (*toggle, row.item))
+            .collect();
+        for (toggle, item) in toggles {
             if let Some(checkbox) = ui.get_mut::<Checkbox>(toggle) {
-                checkbox.checked = self.expanded.binary_search(&item).is_ok();
+                checkbox.checked = self.is_expanded[item as usize];
             }
             let value = if self.has_children(item) {
                 VisibilityMode::Inherited
@@ -150,46 +172,44 @@ impl Tree {
     }
 }
 
-/// The toggles in the rows, with the items that they expand.
-fn find_toggles(ui: &World, rows: &[UiListRow]) -> Vec<(EntityId, u32)> {
-    let item_of: FxHashMap<EntityId, u32> = rows
+/// The toggles in the rows, with the rows that they expand.
+fn find_toggles<'r>(ui: &World, rows: &'r [UiListRow]) -> Vec<(EntityId, &'r UiListRow)> {
+    let row_of: FxHashMap<EntityId, &UiListRow> = rows
         .iter()
-        .filter_map(|row| Some((ui.entities().resolve(&row.entity)?, row.item)))
+        .filter_map(|row| Some((ui.entities().resolve(&row.entity)?, row)))
         .collect();
     let toggles = ui.query::<(EntityId, &TreeToggle)>();
     toggles
         .iter()
         .filter_map(|(toggle, _)| {
-            let item = ancestry(ui, toggle).find_map(|at| item_of.get(&at))?;
-            Some((toggle, *item))
+            let row = ancestry(ui, toggle).find_map(|at| row_of.get(&at))?;
+            Some((toggle, *row))
         })
         .collect()
 }
 
-fn read_expanded(ui: &World, list: EntityId, rows: &[UiListRow], count: usize) -> Vec<u32> {
+fn read_expanded(ui: &World, list: EntityId, rows: &[UiListRow]) -> Vec<String> {
     let state = ui.get::<UiTreeRuntime>(list);
     let mut expanded = state.map_or_else(Vec::new, |state| state.expanded.clone());
-    for (toggle, item) in find_toggles(ui, rows) {
+    for (toggle, row) in find_toggles(ui, rows) {
         let checked = ui.get::<Checkbox>(toggle).is_some_and(|it| it.checked);
-        match (checked, expanded.binary_search(&item)) {
-            (true, Err(place)) => expanded.insert(place, item),
+        match (checked, expanded.binary_search(&row.key)) {
+            (true, Err(place)) => expanded.insert(place, row.key.clone()),
             (false, Ok(place)) => {
                 expanded.remove(place);
             }
             _ => {}
         }
     }
-    expanded.retain(|item| (*item as usize) < count);
     expanded
 }
 
-fn find_shown_items(depths: &[u32], expanded: &[u32]) -> Vec<usize> {
+fn find_shown_items(depths: &[u32], is_expanded: &[bool]) -> Vec<usize> {
     let mut hidden_below = u32::MAX;
     let mut shown = Vec::new();
     for (item, depth) in depths.iter().enumerate() {
         if *depth <= hidden_below {
-            let is_expanded = expanded.binary_search(&(item as u32)).is_ok();
-            hidden_below = if is_expanded { u32::MAX } else { *depth };
+            hidden_below = if is_expanded[item] { u32::MAX } else { *depth };
             shown.push(item);
         }
     }
@@ -234,6 +254,10 @@ fn despawn_rows(ui: &mut World, list: EntityId) {
     if rows.rows.is_empty() {
         return;
     }
+    let emptied = UiListRuntime {
+        warned_of_equal_keys: rows.warned_of_equal_keys,
+        ..UiListRuntime::default()
+    };
     let rows: Vec<_> = rows
         .rows
         .iter()
@@ -242,7 +266,7 @@ fn despawn_rows(ui: &mut World, list: EntityId) {
     for row in rows {
         ui.despawn(row);
     }
-    ui.insert_with(&UiKey(()), list, UiListRuntime::default());
+    ui.insert_with(&UiKey(()), list, emptied);
 }
 
 /// So that they are made anew from the templates of now.
@@ -274,9 +298,10 @@ fn pick_template(list: &UiList, item: &Json) -> usize {
     place.map_or(0, |place| place + 1)
 }
 
-fn row_key(item: &Json, index: usize) -> String {
+/// What a row is kept by: its item's own key, or else the item's place.
+fn row_key(item: &Json, index: usize) -> Cow<'_, str> {
     let key = item["key"].as_str().filter(|key| !key.is_empty());
-    key.map_or_else(|| index.to_string(), str::to_owned)
+    key.map_or_else(|| index.to_string().into(), Cow::Borrowed)
 }
 
 /// The key of the row whose text is being typed.
@@ -294,31 +319,73 @@ fn find_typed_row(ui: &World, rows: &[UiListRow]) -> Option<String> {
     typed.map(|row| row.key.clone())
 }
 
-/// Despawns the other rows, and returns those that still show the same item by the same template, by item.
+/// Despawns the other rows, and returns those that still show the same item by the same template, by item. Of several
+/// rows with the same key, each goes on with the item at its place, or else with the next one.
 fn keep_wanted_rows(
     ui: &mut World,
     old: &[UiListRow],
     wanted: &[WantedRow],
 ) -> FxHashMap<usize, EntityId> {
-    let mut wanted_by_key: FxHashMap<&str, &WantedRow> = FxHashMap::default();
+    let mut wanted_by_key: FxHashMap<&str, VecDeque<&WantedRow>> = FxHashMap::default();
     for row in wanted {
-        wanted_by_key.entry(&row.key).or_insert(row);
+        wanted_by_key.entry(&row.key).or_default().push_back(row);
     }
     let mut kept = FxHashMap::default();
+    let mut moved = Vec::new();
     for row in old {
-        let Some(entity) = ui.entities().resolve(&row.entity) else {
-            continue;
-        };
-        match wanted_by_key.get(row.key.as_str()) {
-            Some(same)
-                if same.template == row.template as usize && !kept.contains_key(&same.item) =>
-            {
-                kept.insert(same.item, entity);
+        let same_key = wanted_by_key.entry(&row.key).or_default();
+        match same_key.iter().position(|it| it.item == row.item as usize) {
+            Some(place) => {
+                let same = same_key.remove(place);
+                keep_row(ui, row, same, &mut kept);
             }
-            _ => ui.despawn(entity),
+            None => moved.push(row),
         }
     }
+    for row in moved {
+        let same = wanted_by_key
+            .get_mut(&*row.key)
+            .and_then(VecDeque::pop_front);
+        keep_row(ui, row, same, &mut kept);
+    }
     kept
+}
+
+fn keep_row(
+    ui: &mut World,
+    row: &UiListRow,
+    wanted: Option<&WantedRow>,
+    kept: &mut FxHashMap<usize, EntityId>,
+) {
+    let Some(entity) = ui.entities().resolve(&row.entity) else {
+        return;
+    };
+    match wanted.filter(|wanted| wanted.template == row.template as usize) {
+        Some(wanted) => {
+            kept.insert(wanted.item, entity);
+        }
+        None => ui.despawn(entity),
+    }
+}
+
+/// Two items with one key cannot be told apart once they move.
+fn warn_of_equal_keys(ui: &World, list: EntityId, from: &UiBindSource, rows: &[WantedRow]) -> bool {
+    if ui
+        .get::<UiListRuntime>(list)
+        .is_some_and(|rows| rows.warned_of_equal_keys)
+    {
+        return true;
+    }
+    let mut keys = FxHashSet::default();
+    let Some(second) = rows.iter().find(|row| !keys.insert(&*row.key)) else {
+        return false;
+    };
+    log::warn!(
+        "UI list '{from}': several items have the key '{}'; give each its own, so that what is typed or expanded in a \
+         row stays with its item",
+        second.key
+    );
+    true
 }
 
 fn place_virtual_row(ui: &mut World, row: EntityId, top_pixels: f32, indent_pixels: f32) {
@@ -370,11 +437,7 @@ fn sync_list(ui: &mut World, templates: &ListTemplates, values: &mut GameValues,
         let item = tree.as_ref().map_or(place, |tree| tree.shown_items[place]);
         let value = items.at(item);
         WantedRow {
-            key: if row_height.is_some() {
-                row_key(&value, item)
-            } else {
-                item.to_string()
-            },
+            key: row_key(&value, item).into_owned(),
             item,
             template: pick_template(&source, &value),
             place,
@@ -393,7 +456,8 @@ fn sync_list(ui: &mut World, templates: &ListTemplates, values: &mut GameValues,
     let mut made = UiListRuntime {
         shown_item_count: shown_count as u32,
         row_height_reference_pixels: row_height.unwrap_or(0.0),
-        ..UiListRuntime::default()
+        warned_of_equal_keys: warn_of_equal_keys(ui, list, &source.from, &wanted),
+        rows: Vec::with_capacity(wanted.len()),
     };
     for row in wanted {
         let spawned = kept.get(&row.item).copied();

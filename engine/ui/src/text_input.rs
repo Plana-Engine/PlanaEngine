@@ -7,9 +7,9 @@ use plana_world::query::Query;
 use plana_world::world::params::{Res, ResMut};
 
 use crate::components::{
-    Button, InteractionRuntime, Node, NodeRuntime, ScrollPosition, TextInput, TextInputPress,
-    TextInputRuntime, TextInputState, TextRuntime, UiAction, UiCaretStop, UiInteraction,
-    UiOverflow,
+    Button, FollowedCaret, InteractionRuntime, Node, NodeRuntime, ScrollPosition, TextInput,
+    TextInputPress, TextInputRuntime, TextInputState, TextRuntime, UiAction, UiCaretStop,
+    UiInteraction, UiOverflow,
 };
 use crate::links::Links;
 use crate::resources::{
@@ -489,6 +489,7 @@ impl Field<'_, '_> {
         if length == 0 {
             return 0;
         }
+        let pointer_pixels = placed.draw_transform().apply_inverse(pointer_pixels);
         let place = pointer_pixels - placed.inside_padding().min_pixels;
         let last_line = text.line_count.saturating_sub(1);
         let line = (place.y / text.line_height_pixels.max(1.0)).floor() as u32;
@@ -553,8 +554,9 @@ impl Field<'_, '_> {
         self.result.navigation_used = true;
         let mut area = UiTextArea::default();
         if let Some(field) = self.view.placed.get(self.entity) {
-            area.min_pixels = field.position_pixels;
-            area.size_pixels = field.size_pixels;
+            let drawn = field.drawn_area();
+            area.min_pixels = drawn.min_pixels;
+            area.size_pixels = drawn.size_pixels;
             if let Some((text, placed)) = self.view.value_text(self.entity) {
                 let is_typed = !self.input.text.is_empty() || !self.state.composition.is_empty();
                 let caret = self.state.caret_byte + self.state.composition.len() as u32;
@@ -564,8 +566,8 @@ impl Field<'_, '_> {
                     0.0
                 };
                 let text_x = placed.inside_padding().min_pixels.x - field.position_pixels.x;
-                area.caret_offset_pixels =
-                    (text_x + caret_x).clamp(0.0, field.size_pixels.x.max(0.0));
+                area.caret_offset_pixels = ((text_x + caret_x) * field.draw_scale.x)
+                    .clamp(0.0, drawn.size_pixels.x.max(0.0));
             }
         }
         self.result.text_area = Some(area);
@@ -602,7 +604,7 @@ fn find_field_beside(
     let start = place(from)?;
     let mut found = None;
     for (entity, ..) in fields {
-        let is_usable = view.placed.get(entity).is_some_and(|placed| placed.shown)
+        let is_usable = view.placed.get(entity).is_some_and(NodeRuntime::is_visible)
             && view.buttons.get(entity).is_some_and(|it| !it.disabled)
             && around.is_none_or(|around| links.is_within(entity, around));
         let Some(place) = place(entity).filter(|_| is_usable) else {
@@ -713,7 +715,7 @@ pub(crate) fn follow_carets(
     mut fields: Query<(
         EntityId,
         &TextInput,
-        &TextInputRuntime,
+        &mut TextInputRuntime,
         &NodeRuntime,
         &mut ScrollPosition,
     )>,
@@ -729,6 +731,7 @@ pub(crate) fn follow_carets(
             continue;
         };
         if !state.editing {
+            state.followed_caret = None;
             scroll.offset_pixels.x = 0.0;
             if !input.read_only {
                 scroll.offset_pixels.y = 0.0;
@@ -739,9 +742,18 @@ pub(crate) fn follow_carets(
         let caret_width = style.map_or(0.0, |style| style.caret_width_pixels) * factor;
         let caret = state.caret_byte + state.composition.len() as u32;
         let caret = find_caret_stop(&text.caret_stops, caret);
+        let room = field.inside_padding();
+        // Until the caret moves, the wheel may scroll it out of view.
+        let followed = FollowedCaret {
+            moved_sec: state.caret_moved_sec,
+            stop: caret,
+            room_pixels: room.size_pixels,
+        };
+        if state.followed_caret.replace(followed) == Some(followed) {
+            continue;
+        }
         let line_height = text.line_height_pixels;
         let applied = field.scroll_offset_pixels;
-        let room = field.inside_padding();
         let caret_min = text_node.inside_padding().min_pixels + applied - room.min_pixels
             + Vec2::new(caret.x_pixels, caret.line as f32 * line_height);
         let caret_max = caret_min + Vec2::new(caret_width, line_height);

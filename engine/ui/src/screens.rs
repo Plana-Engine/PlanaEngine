@@ -16,7 +16,7 @@ use plana_world::scene::{SCHEMA_VERSION, hot_reload_scene, load_scene};
 use plana_world::world::World;
 
 use crate::list::{ListTemplates, despawn_rows_of};
-use crate::resources::{FileOrder, InputFocus, UiScreenLayer, UiScreens};
+use crate::resources::{FileOrder, InputFocus, UiInputMode, UiScreenLayer, UiScreens};
 use crate::screen_file::{ScreenFile, check_screen_styles};
 use crate::style::UiStyles;
 
@@ -64,7 +64,8 @@ fn make_layer(ui: &World, screen: &ScreenFile) -> UiScreenLayer {
     }
 }
 
-/// A screen that gets covered keeps its focus, and gets it back once it is on top again.
+/// A menu that gets covered by another keeps its focus, and gets it back once it is on top again. Screens that take no
+/// input leave the focus alone.
 fn move_focus_to_top(
     before: &[UiScreenLayer],
     after: &mut [UiScreenLayer],
@@ -75,14 +76,17 @@ fn move_focus_to_top(
             layer.saved_focus = kept.saved_focus;
         }
     }
-    let old_top = before.last().map(|layer| &layer.path);
-    if old_top == after.last().map(|layer| &layer.path) {
+    let is_menu = |layer: &&UiScreenLayer| layer.input_mode == UiInputMode::Menu;
+    let old_top = before.iter().rfind(is_menu).map(|layer| &layer.path);
+    let new_top = after.iter().rfind(is_menu);
+    if old_top == new_top.map(|layer| &layer.path) {
         return;
     }
+    let restored = new_top.and_then(|top| top.saved_focus);
     if let Some(covered) = after.iter_mut().find(|layer| Some(&layer.path) == old_top) {
         covered.saved_focus = *focus;
     }
-    *focus = after.last().and_then(|top| top.saved_focus);
+    *focus = restored;
 }
 
 impl Screens {

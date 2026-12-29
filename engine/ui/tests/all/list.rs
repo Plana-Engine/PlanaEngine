@@ -436,7 +436,7 @@ fn the_toggle_of_a_row_expands_and_collapses_its_item() {
     assert_eq!(row_items(&test), [0, 1, 4, 5]);
     let toggle: &Checkbox = test.get(in_row(&test, 0, "toggle"));
     assert!(toggle.checked);
-    assert_eq!(test.of::<UiTreeRuntime>("list").expanded, [0]);
+    assert_eq!(test.of::<UiTreeRuntime>("list").expanded, ["0"]);
     assert_eq!(test.area(row_of(&test, 4))[..2], [120.0, 180.0]);
 
     click_toggle(&mut test, 1);
@@ -452,7 +452,7 @@ fn the_toggle_of_a_row_expands_and_collapses_its_item() {
     test.game_mut::<Outline>().items.truncate(1);
     test.update();
     assert_eq!(row_items(&test), [0]);
-    assert_eq!(test.of::<UiTreeRuntime>("list").expanded, [0]);
+    assert_eq!(test.of::<UiTreeRuntime>("list").expanded, ["0"]);
     assert_eq!(toggle_shows(&test, 0), VisibilityMode::Hidden);
 }
 

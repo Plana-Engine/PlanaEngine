@@ -743,3 +743,55 @@ fn a_read_only_text_can_be_selected_and_copied() {
     assert_eq!(field.text(), "Mina");
     assert_eq!(field.asked, []);
 }
+
+fn field_screen(node: &str, input: &str, text_layout: &str) -> String {
+    format!(
+        r#"{{"schema_version": 5, "screen": "field", "input_mode": "menu", "entities": [
+        {{"name": "field", "components": {{
+          "Node": {{"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", {node}}},
+          "Panel": {{}}, "Button": {{"style": "text_input"}},
+          "TextInput": {{"style": "text_input", {input}}},
+          "ScrollPosition": {{}}, "UiAction": {{"name": "field.text"}}}}}},
+        {{"name": "value", "components": {{
+          "Node": {{"flex_shrink_factor": 0}}, "Text": {{"key": "placeholder", "style": "body"}},
+          "TextLayout": {{{text_layout}}}, "ChildOf": {{"parent": "field"}}}}}}]}}"#
+    )
+}
+fn open_field(screen: &str, text: &str) -> TestUi {
+    let mut test = TestUi::new();
+    test.allow_actions(&["field.text"]);
+    test.load(screen);
+    let field = test.entity("field");
+    test.world().get_mut::<TextInput>(field).unwrap().text = text.into();
+    test.update();
+    test.click_on("field");
+    assert!(test.of::<TextInputRuntime>("field").editing);
+    test
+}
+
+#[test]
+fn the_wheel_scrolls_a_field_that_is_typed_in() {
+    let screen = field_screen(
+        r#""height": "100px", "flex_direction": "Column", "overflow_x": "Clip", "overflow_y": "Scroll""#,
+        r#""max_characters": 1000, "multi_line": true"#,
+        "",
+    );
+    let mut test = open_field(&screen, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12");
+    test.key(|input| {
+        input.edits = vec![UiEditKey::SelectAll.into(), UiEditKey::Right.into()];
+    });
+    test.update();
+    test.update();
+    let bottom = test.of::<ScrollPosition>("field").offset_pixels.y;
+    assert!(bottom > 200.0, "the caret is at the end: {bottom}");
+    let used = test.input(UiInput {
+        wheel_steps: 1.0,
+        ..pointer(at(300.0, 150.0))
+    });
+    assert!(used.wheel_used);
+    for _ in 0..3 {
+        test.update();
+    }
+    let offset = test.of::<ScrollPosition>("field").offset_pixels.y;
+    assert!(offset < bottom - 50.0, "back at {offset} of {bottom}");
+}
