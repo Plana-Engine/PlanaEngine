@@ -6,13 +6,14 @@ use plana_core::string_id::StringId;
 use plana_core::ui_control::UiRowPlace;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::{Actions, UiActions};
+use plana_gameplay::view_text::percent;
 use plana_world::components::Transform;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::world::params::{Res, ResMut};
 use plana_world::{Component, Reflect, Resource, ViewModel};
 
-use super::percent;
+use super::item_picture;
 
 /// UI showcase: a thing the player carries
 #[derive(Clone, Debug, Reflect, Component)]
@@ -170,7 +171,7 @@ fn view_bag_item(
         note_key: format!("item.{kind}.note"),
         sort_key: format!("sort.{}", thing.sort),
         weight: format!("{:.1}", thing.weight_kg),
-        picture: format!("game://ui/ui_showcase/items/{kind}.png"),
+        picture: item_picture(kind),
         photo: format!("game://ui/ui_showcase/paper/photo_{kind}.png"),
         position: place.position,
     }

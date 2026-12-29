@@ -19,6 +19,7 @@ pub mod player_spawn;
 pub mod save_game;
 pub mod scene_loading;
 pub mod ui;
+pub mod view_text;
 
 use plana_world::scheduler::Scheduler;
 use plana_world::world::World;

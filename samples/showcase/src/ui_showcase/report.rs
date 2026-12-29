@@ -4,6 +4,7 @@
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::{Actions, UiActions};
+use plana_gameplay::view_text::with_commas;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
@@ -11,7 +12,6 @@ use plana_world::world::params::{Res, ResMut};
 use plana_world::{Component, Reflect, Resource, ViewModel};
 
 use super::ui_pages::{UiPages, turn_page};
-use super::with_commas;
 
 /// UI showcase: a line of the results
 #[derive(Clone, Debug, Reflect)]

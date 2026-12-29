@@ -9,6 +9,7 @@ use plana_gameplay::camera_rig::step_camera_rigs;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::player::{PlayerInputs, Players};
 use plana_gameplay::ui::{Actions, UiActions};
+use plana_gameplay::view_text::percent;
 use plana_world::components::{Camera, DepthOfField, PointLight, Transform};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
@@ -17,7 +18,6 @@ use plana_world::time::FixedTime;
 use plana_world::world::params::{Res, ResMut};
 use plana_world::{Component, Reflect, Resource, ViewModel};
 
-use super::percent;
 use super::scan::update_scan;
 use super::ui_pages::{UiPages, turn_page};
 use crate::input_action::InputAction;

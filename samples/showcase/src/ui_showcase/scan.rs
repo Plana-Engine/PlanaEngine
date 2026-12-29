@@ -8,6 +8,7 @@ use plana_gameplay::camera_rig::step_camera_rigs;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::player::{PlayerInputs, Players};
 use plana_gameplay::ui::{Actions, UiActions};
+use plana_gameplay::view_text::{percent, percent_number, pixels};
 use plana_world::components::{Camera, Projection, Transform};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
@@ -16,7 +17,6 @@ use plana_world::time::FixedTime;
 use plana_world::world::params::{Res, ResMut};
 use plana_world::{Component, Reflect, Resource, ViewModel};
 
-use super::percent;
 use super::ui_pages::{UiPages, turn_page};
 use crate::input_action::InputAction;
 
@@ -133,8 +133,8 @@ impl<'a> SeenTarget<'a> {
             name_key: format!("item.{}", self.target.kind),
             distance: format!("{:.2}", self.distance_m),
             position: self.middle,
-            frame_size: format!("{frame_pixels:.0}px"),
-            frame_offset: format!("{:.0}px", frame_pixels * -0.5),
+            frame_size: pixels(frame_pixels.round()),
+            frame_offset: pixels((frame_pixels * -0.5).round()),
             locked,
         }
     }
@@ -294,7 +294,7 @@ fn view_scan_lock(
         },
         name_key,
         fill: percent(read_part),
-        percent: format!("{:.0}", 100.0 * read_part),
+        percent: percent_number(read_part),
     }
 }
 
@@ -314,7 +314,7 @@ fn view_shield(cameras: Query<&ScanView>, scan: Res<Scan>) -> ShieldViewModel {
     };
     ShieldViewModel {
         fill: percent(scan.shield),
-        percent: format!("{:.0}", 100.0 * scan.shield),
+        percent: percent_number(scan.shield),
         low: scan.shield <= view.low_shield,
         hits: scan.hits,
     }

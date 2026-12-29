@@ -8,6 +8,8 @@ use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::{Component, Reflect, ViewModel};
 
+use super::item_picture;
+
 /// UI showcase: a thing in a drawer
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct StoredItem {
@@ -106,10 +108,6 @@ pub struct StoredItemViewModel {
     pub picture: String,
 }
 
-fn picture_of(item: &StoredItem) -> String {
-    format!("game://ui/ui_showcase/items/{}.png", item.kind)
-}
-
 fn view_storage(chests: Query<&Storage>, items: Query<&StoredItem>) -> StorageViewModel {
     let Some(chest) = chests.first() else {
         return StorageViewModel::default();
@@ -127,7 +125,7 @@ fn view_storage(chests: Query<&Storage>, items: Query<&StoredItem>) -> StorageVi
         let Some(drawer) = shown.drawers.get_mut(item.drawer as usize) else {
             continue;
         };
-        drawer.picture = picture_of(item);
+        drawer.picture = item_picture(item.kind);
         drawer.count = item.count;
         drawer.filled = true;
         drawer.several = item.count > 1;
@@ -150,7 +148,7 @@ fn view_stored_item(chests: Query<&Storage>, items: Query<&StoredItem>) -> Store
     StoredItemViewModel {
         name_key: format!("item.{}", item.kind),
         note_key: format!("item.{}.note", item.kind),
-        picture: picture_of(item),
+        picture: item_picture(item.kind),
     }
 }
 

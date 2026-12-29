@@ -11,13 +11,13 @@ use plana_core::string_id::StringId;
 use plana_core::ui_control::UiRowPlace;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::{Actions, UiActions};
+use plana_gameplay::view_text::{percent, pixels};
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
 use plana_world::world::params::{Res, ResMut};
 use plana_world::{Component, Reflect, Resource, SystemParam, ViewModel};
 
-use super::percent;
 use super::ui_pages::{UiPages, turn_page};
 
 const MOST_STARS: u32 = 5;
@@ -581,9 +581,9 @@ fn link_between(from: &HeroSkill, to: &HeroSkill) -> RosterLinkItem {
     let middle = (from.place + to.place) * 0.5;
     let length = way.length();
     RosterLinkItem {
-        left: format!("{:.1}px", middle.x - length * 0.5),
-        top: format!("{:.1}px", middle.y),
-        width: format!("{length:.1}px"),
+        left: pixels(middle.x - length * 0.5),
+        top: pixels(middle.y),
+        width: pixels(length),
         turn: Radians(way.y.atan2(way.x)).into(),
         lit: to.level > 0,
     }
@@ -681,8 +681,8 @@ impl<'a> Chosen<'a> {
     fn skill_items(&self) -> Vec<RosterSkillItem> {
         let skills = (0..).zip(&self.hero.skills);
         let items = skills.map(|(index, skill)| RosterSkillItem {
-            left: format!("{:.1}px", skill.place.x),
-            top: format!("{:.1}px", skill.place.y),
+            left: pixels(skill.place.x),
+            top: pixels(skill.place.y),
             icon: picture_of("icons", skill.icon, ".png"),
             level: format!("{}/{}", skill.level, skill.max_level),
             known: skill.level > 0,
