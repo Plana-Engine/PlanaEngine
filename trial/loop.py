@@ -9,6 +9,8 @@ def run(mode):
         return hex(done.returncode & 0xffffffff), done.stderr.splitlines()
     except subprocess.TimeoutExpired as error:
         return "hang", (error.stderr or b"").decode().splitlines()
+print("first run", run("base"), flush=True)
+assert run("base")[0] == "0x0"
 for mode in ["base", "leak", "leak_stills", "no_decode", "batch", "mta", "one_thread"]:
     end, results, places = time.time() + 110, collections.Counter(), collections.Counter()
     def many(_):
