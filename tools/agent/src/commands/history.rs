@@ -1,4 +1,4 @@
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::Reflect;
@@ -6,7 +6,6 @@ use plana_runtime::runtime::Runtime;
 
 use crate::command::EditorCommand;
 use crate::undo::{UndoResult, UndoStep};
-use crate::world_editor::refused;
 use crate::{EditSource, EditorCommands};
 
 pub fn commands() -> Vec<EditorCommand> {
@@ -27,7 +26,7 @@ pub fn commands() -> Vec<EditorCommand> {
             "edit_history",
             "List the undo history of the person and agents, newest first: each step's number, who made it (person or \
              agent and its session) and what it changed (entity, component.field, value before the step and now). \
-             RedoCount says how many undone steps edit_redo can bring back",
+             redo_count says how many undone steps edit_redo can bring back",
             history,
         ),
         EditorCommand::control(
@@ -47,7 +46,7 @@ pub(super) fn kind_of(source: &EditSource) -> &'static str {
 fn describe_changes(step: &UndoStep, runtime: &Runtime) -> Json {
     let changes = step.list_changes(runtime).into_iter().map(|change| {
         json_object! {
-            "Target": change.target, "What": change.what, "Before": change.before, "Now": change.now,
+            "target": change.target, "what": change.what, "before": change.before, "now": change.now,
         }
     });
     changes.collect::<Vec<_>>().into()
@@ -56,16 +55,16 @@ fn describe_changes(step: &UndoStep, runtime: &Runtime) -> Json {
 fn describe_result(result: &UndoResult) -> Json {
     let revived = result.revived.iter().map(ToString::to_string);
     json_object! {
-        "Summary": result.describe(),
-        "Problems": result.problems.clone(),
-        "RevivedUuids": revived.collect::<Vec<_>>(),
+        "summary": result.describe(),
+        "problems": result.problems.clone(),
+        "revived_uuids": revived.collect::<Vec<_>>(),
     }
 }
 
 fn check_may_take_back(commands: &EditorCommands, next: &UndoStep, action: &str) -> Result<()> {
     let source = commands.source();
     if source.is_agent() && next.source() != source {
-        return Err(refused(format!(
+        return Err(Error::refused(format!(
             "the next edit to {action} is not yours; only the person can {action} it (Ctrl+Z / Ctrl+Y)"
         )));
     }
@@ -73,7 +72,7 @@ fn check_may_take_back(commands: &EditorCommands, next: &UndoStep, action: &str)
         .undo_stack()
         .is_still_recorded_by_other(next, source)
     {
-        return Err(refused(format!(
+        return Err(Error::refused(format!(
             "the newest edit is part of an AI answer that goes on; {action} it once the answer is done"
         )));
     }
@@ -85,7 +84,7 @@ struct Nothing {}
 
 fn undo(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     let next = commands.undo_stack().steps().last();
-    let next = next.ok_or_else(|| refused("there is nothing to undo"))?;
+    let next = next.ok_or_else(|| Error::refused("there is nothing to undo"))?;
     check_may_take_back(commands, next, "undo")?;
     let by = kind_of(next.source());
     let mut undoable = next.clone();
@@ -94,15 +93,15 @@ fn undo(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     }
     let changes = describe_changes(&undoable, commands.runtime());
     let mut answer = describe_result(&commands.undo_newest());
-    answer.set("By", by);
-    answer.set("Changes", changes);
+    answer.set("by", by);
+    answer.set("changes", changes);
     Ok(answer)
 }
 
 fn redo(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     let stack = commands.undo_stack();
     let next = stack.undone().last().ok_or_else(|| {
-        refused(if stack.has_agent_dropped_redo() {
+        Error::refused(if stack.has_agent_dropped_redo() {
             "there is nothing to redo any more: the AI made a new edit after the undo"
         } else {
             "there is nothing to redo"
@@ -114,8 +113,8 @@ fn redo(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     // The step that would make the edit again describes the opposite of it.
     let made_again = commands.undo_stack().steps().last();
     let changes = made_again.map(|step| describe_changes(step, commands.runtime()));
-    answer.set("By", by);
-    answer.set("Changes", changes.unwrap_or_else(Json::array));
+    answer.set("by", by);
+    answer.set("changes", changes.unwrap_or_else(Json::array));
     Ok(answer)
 }
 
@@ -123,18 +122,18 @@ fn history(commands: &EditorCommands, _: Nothing) -> Result<Json> {
     let stack = commands.undo_stack();
     let steps = stack.steps().iter().enumerate().rev().map(|(place, step)| {
         let mut entry = json_object! {
-            "Step": place,
-            "By": kind_of(step.source()),
-            "Changes": describe_changes(step, commands.runtime()),
+            "step": place,
+            "by": kind_of(step.source()),
+            "changes": describe_changes(step, commands.runtime()),
         };
         if let EditSource::Agent(session) = step.source() {
-            entry.set("Session", session.as_str());
+            entry.set("session", session.as_str());
         }
         entry
     });
     Ok(json_object! {
-        "Steps": steps.collect::<Vec<_>>(),
-        "RedoCount": stack.undone().len(),
+        "steps": steps.collect::<Vec<_>>(),
+        "redo_count": stack.undone().len(),
     })
 }
 
@@ -152,11 +151,11 @@ fn revert(commands: &mut EditorCommands, params: Revert) -> Result<Json> {
             "there is no step {place}; edit_history lists {} steps (0 is the oldest)",
             steps.len()
         );
-        Error::new(ErrorCode::NotFound, message)
+        Error::not_found(message)
     })?;
     let source = commands.source().clone();
     if source.is_agent() && *step.source() != source {
-        return Err(refused(
+        return Err(Error::refused(
             "that step is not yours; only the person can take it back (Ctrl+Z in the Editor, newest first)",
         ));
     }

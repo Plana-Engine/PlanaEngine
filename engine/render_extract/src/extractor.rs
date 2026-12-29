@@ -28,6 +28,7 @@ use crate::particles::{ParticleInstances, extract_particles};
 use crate::render_tuning::RenderTuning;
 use crate::skinned_meshes::SkinnedMeshes;
 use crate::sky::Sky;
+use crate::soft_ground::{DrawnMarks, SoftGround};
 use crate::terrain::{DrawnTerrains, Terrains};
 use crate::viewer_camera::ViewerCamera;
 use crate::water::Water;
@@ -74,6 +75,7 @@ pub struct RenderExtractor {
     color_lut: ColorLutCache,
     light_sources: LightSourceMeshes,
     terrains: DrawnTerrains,
+    drawn_marks: DrawnMarks,
     drawn_water_tick: u64,
     /// Empty, with the memory of an earlier scene.
     spare_objects: Vec<SceneObject>,
@@ -92,6 +94,7 @@ impl RenderExtractor {
             color_lut: ColorLutCache::default(),
             light_sources: LightSourceMeshes::default(),
             terrains: DrawnTerrains::default(),
+            drawn_marks: DrawnMarks::default(),
             drawn_water_tick: 0,
             spare_objects: Vec::new(),
         }
@@ -132,6 +135,7 @@ pub(crate) struct SceneParts<'w> {
     toon: SceneToon<'w>,
     terrains: Terrains<'w>,
     water: Water<'w>,
+    soft_ground: SoftGround<'w>,
     rigid_meshes: RigidMeshes<'w>,
     skinned_meshes: SkinnedMeshes<'w>,
     tuning: Res<'w, RenderTuning>,
@@ -193,7 +197,7 @@ impl RenderExtractor {
             wait_for_assets: request.wait_for_assets,
             sim_tick,
             delta_sec: frame.tick.step_sec as f32,
-            elapsed_sec: (sim_tick as f64 * frame.tick.step_sec) as f32,
+            elapsed_sec: (frame.tick.game_sec + frame.tick.game_delta_sec()) as f32,
             material_overrides: request.material_overrides.clone(),
             objects: std::mem::take(&mut self.spare_objects),
             ..RenderScene::default()
@@ -226,6 +230,9 @@ impl RenderExtractor {
             .water
             .extract_contacts(request.history, drawn_tick, &mut scene);
         parts.sky.extract(frame, &mut scene);
+        parts
+            .soft_ground
+            .extract(frame, &mut self.drawn_marks, &mut scene);
 
         let mut no_history = MotionHistory::default();
         let motion = match request.history {
@@ -248,6 +255,7 @@ impl RenderExtractor {
         parts
             .rigid_meshes
             .extract(frame, &light_sources, on_ground, &mut make);
+        parts.rigid_meshes.extract_coming_pieces(&mut make);
         parts.water.extract_river_banks(frame, make.scene);
         parts.water.extract_sea(frame, &mut make);
         let face = parts.toon.get().face;

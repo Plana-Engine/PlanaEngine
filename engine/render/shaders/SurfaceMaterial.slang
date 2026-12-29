@@ -160,6 +160,8 @@ public struct SurfaceEvaluationOutput {
     // How little the temporal anti-aliasing may reuse of earlier frames where this surface is transparent: 0 for
     // still glass, 1 for a pattern that runs across the surface.
     public float Reactive;
+    // How well snow lies on it, from 0 to 1.
+    public float SnowHold;
 };
 
 // One of the materials that the surface's own material mixes.
@@ -184,6 +186,19 @@ public struct DefaultSurfaceMaterial : ISurfaceMaterial {
         Out.Ao = Input.Ao;
         Out.DielectricF0 = Input.DielectricF0;
         Out.Reactive = 0.0;
+        Out.SnowHold = 1.0;
         return Out;
     }
 };
+
+// The normal of a surface that rises by HeightM. Strength 0 leaves it flat.
+// M. Mikkelsen, "Bump mapping unparametrized surfaces on the GPU" (2010).
+public float3 BumpNormal(float3 N, float3 P, float HeightM, float Strength = 1.0) {
+    const float3 Dx = ddx(P);
+    const float3 Dy = ddy(P);
+    const float3 AcrossX = cross(Dy, N);
+    const float3 AcrossY = cross(N, Dx);
+    const float Area = dot(Dx, AcrossX);
+    const float3 Slope = sign(Area) * (ddx(HeightM) * AcrossX + ddy(HeightM) * AcrossY);
+    return normalize(max(abs(Area), 1e-12) * N - Slope * Strength);
+}

@@ -1,0 +1,21 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "stump",
+  "entities": [
+    {
+      "name": "Stump",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "mesh_asset_path": "game://models/marsh_showcase/tree_stump_01/tree_stump_01.gltf",
+          "shape": "StaticTriangleMesh",
+          "surface": "Wood"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/marsh_showcase/tree_stump_01/tree_stump_01.gltf"
+        }
+      }
+    }
+  ]
+}

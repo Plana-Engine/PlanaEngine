@@ -44,22 +44,22 @@ fn what_stands_in_a_river_is_dark_up_to_the_water() {
     let Some(mut scene) = scene else {
         return;
     };
-    scene.change_rendering(&json_object! { "AutoExposureEnabled": false });
+    scene.change_rendering(&json_object! { "auto_exposure_enabled": false });
     // Far above everything else.
     let at = |[y, z]: [f64; 2]| {
         let position = [0.0, y, z].map(Json::from).to_vec();
         let rotation = [0.0; 3].map(Json::from).to_vec();
-        json_object! { "Position": position, "Rotation": rotation }
+        json_object! { "position": position, "rotation": rotation }
     };
     let camera = json_object! {
-        "Transform": at([50.55, 2.5]), "Projection": json_object! { "FovYDeg": 40.0 },
+        "Transform": at([50.55, 2.5]), "Projection": json_object! { "fov_y_deg": 40.0 },
     };
     scene.change("MainCamera", &camera);
     let stone = json_object! {
         "Transform": at([50.5, 0.0]),
-        "Mesh": json_object! { "MeshAssetPath": "engine://primitives/box" },
+        "Mesh": json_object! { "mesh_asset_path": "engine://primitives/box" },
         // Smooth surfaces soak up no water.
-        "MaterialOverride": json_object! { "MaterialAssetPath": "engine://materials/default" },
+        "MaterialOverride": json_object! { "material_asset_path": "engine://materials/default" },
     };
     scene.add("Stone", &stone);
     let river = json_object! { "Transform": at([50.0, 0.0]), "River": Json::object() };
@@ -72,7 +72,7 @@ fn what_stands_in_a_river_is_dark_up_to_the_water() {
         [74, 26].map(|percent| i32::from(pixel(&picture, SIZE.0 / 2, SIZE.1 * percent / 100)[1]))
     };
     let [dry_foot, dry_top] = stone_brightness(&mut scene);
-    let flow = json_object! { "Flow": FLOW };
+    let flow = json_object! { "flow": FLOW };
     scene.change("River", &json_object! { "River": flow });
     let [wet_foot, wet_top] = stone_brightness(&mut scene);
     assert!(wet_foot < dry_foot - 15, "{wet_foot} {dry_foot}");

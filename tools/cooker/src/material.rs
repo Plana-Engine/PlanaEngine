@@ -2,15 +2,16 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use crate::files::{self, CookedFile};
+use crate::files::{self, CookedFile, sidecar_path_of};
 use crate::format::{self, AssetKind, Chunk, Cooked, TextureSlot, chunk};
+use crate::texture::{TextureSemantic, is_image_extension, read_image_semantic};
 use plana_asset::manifest::check_asset_key;
 use plana_asset::material::Material;
 use plana_asset::material_rule::{apply_material_rule, is_material_rule_field};
-use plana_asset::source_files::MATERIAL_SUFFIX;
+use plana_asset::source_files::{MATERIAL_SUFFIX, has_suffix, lower_extension};
 use plana_core::asset_path::check_form;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
@@ -21,7 +22,7 @@ use plana_platform::file_system::{FileSystem, FileSystemConfig};
 
 const INSTANCE_SCHEMA_VERSION: u32 = 1;
 const MAX_PARENT_DEPTH: usize = 16;
-const OWN_KEYS: [&str; 4] = ["SchemaVersion", "Parent", "CustomShader", "SourceName"];
+const OWN_KEYS: [&str; 4] = ["schema_version", "parent", "custom_shader", "source_name"];
 
 pub fn cook_material_data(material: &Material, source_hash: Uuid) -> Result<Cooked> {
     let mut textures = Json::object();
@@ -29,12 +30,12 @@ pub fn cook_material_data(material: &Material, source_hash: Uuid) -> Result<Cook
         textures.set(slot.name(), path);
     }
     let mut meta =
-        json_object! { "SourceName": material.source_name.as_str(), "Textures": textures };
+        json_object! { "source_name": material.source_name.as_str(), "textures": textures };
     if let Some(shader) = &material.custom_shader {
-        meta.set("CustomShaderPath", shader);
+        meta.set("custom_shader_path", shader);
     }
     if let Some(folds) = &material.cloth_folds {
-        meta.set("ClothFoldsPath", folds);
+        meta.set("cloth_folds_path", folds);
     }
     let meta = meta.to_compact_text();
     let chunks = [
@@ -45,13 +46,8 @@ pub fn cook_material_data(material: &Material, source_hash: Uuid) -> Result<Cook
         .context("material container")
 }
 
-pub fn is_material_file_name(file_name: &str) -> bool {
-    let lower = file_name.to_ascii_lowercase();
-    lower.len() > MATERIAL_SUFFIX.len() && lower.ends_with(MATERIAL_SUFFIX)
-}
-
 fn texture_key_of(slot: TextureSlot) -> String {
-    format!("{}Texture", slot.name())
+    format!("{}_texture", slot.name())
 }
 
 fn is_known_key(key: &str) -> bool {
@@ -118,19 +114,19 @@ fn apply_material_json(document: &Json, error_path: &str, material: &mut Materia
         bail!("{error_path}: unknown key '{unknown}'");
     }
     read_object_allowing_unknown(document, error_path, |fields| {
-        if let Some(version) = fields.get_nullable::<u32>("SchemaVersion")?
+        if let Some(version) = fields.get_nullable::<u32>("schema_version")?
             && version != INSTANCE_SCHEMA_VERSION
         {
             let message = format_args!(
-                "unsupported SchemaVersion {version} (expected {INSTANCE_SCHEMA_VERSION})"
+                "unsupported schema_version {version} (expected {INSTANCE_SCHEMA_VERSION})"
             );
-            return Err(fields.error("SchemaVersion", message));
+            return Err(fields.error("schema_version", message));
         }
-        if let Some(name) = fields.get("SourceName")? {
+        if let Some(name) = fields.get("source_name")? {
             material.source_name = name;
         }
         let shader = &mut material.custom_shader;
-        read_path(fields, "CustomShader", check_custom_shader, shader)?;
+        read_path(fields, "custom_shader", check_custom_shader, shader)?;
         for &(_, slot) in TextureSlot::ALL {
             let path = &mut material.textures[slot];
             read_path(fields, &texture_key_of(slot), check_texture_path, path)?;
@@ -141,12 +137,12 @@ fn apply_material_json(document: &Json, error_path: &str, material: &mut Materia
     Ok(())
 }
 
-/// `content_root` is the engine's own, or that of a game in the engine's `games/` or outside the engine.
+/// `content_root` is the engine's own, or that of a game in the engine's `samples/` or outside the engine.
 fn find_engine_file(content_root: &Path, relative: &str) -> PathBuf {
-    let games = content_root.parent().and_then(Path::parent);
-    let games = games.filter(|games| games.file_name().is_some_and(|name| name == "games"));
-    if let Some(engine) = games.and_then(Path::parent) {
-        return engine.join("engine/content").join(relative);
+    let checkout = content_root.ancestors().nth(3);
+    let of_checkout = checkout.map(|checkout| checkout.join("engine/content"));
+    if let Some(engine) = of_checkout.filter(|engine| engine.is_dir()) {
+        return engine.join(relative);
     }
     let is_game = content_root.with_file_name("plana_project.json").is_file();
     let of_this_engine = is_game.then(|| {
@@ -158,6 +154,18 @@ fn find_engine_file(content_root: &Path, relative: &str) -> PathBuf {
         .unwrap_or_else(|| content_root.join(relative))
 }
 
+/// Where the file `reference` ("engine://" or "game://") lies for the material file `material`; `None` when that is not
+/// in a content folder.
+fn find_content_file(material: &Path, reference: &str) -> Option<PathBuf> {
+    let mut folders = material.ancestors().skip(1);
+    let content_root =
+        folders.find(|folder| folder.file_name().is_some_and(|name| name == "content"))?;
+    match reference.strip_prefix("engine://") {
+        Some(relative) => Some(find_engine_file(content_root, relative)),
+        None => Some(content_root.join(reference.strip_prefix("game://")?)),
+    }
+}
+
 fn resolve_parent_path(child: &Path, reference: &str) -> Result<PathBuf> {
     if reference.is_empty() {
         bail!("Parent must not be empty");
@@ -165,28 +173,15 @@ fn resolve_parent_path(child: &Path, reference: &str) -> Result<PathBuf> {
     if reference.contains('\\') {
         bail!("Parent must use forward slashes");
     }
-    let engine_path = reference.strip_prefix("engine://");
-    if let Some(relative) = engine_path.or_else(|| reference.strip_prefix("game://")) {
-        if relative.contains("..") {
+    if reference.starts_with("engine://") || reference.starts_with("game://") {
+        if reference.contains("..") {
             bail!("Parent must not contain '..'");
         }
-        let folders = child.ancestors().skip(1);
-        let Some(content_root) = folders
-            .into_iter()
-            .find(|folder| folder.file_name().is_some_and(|n| n == "content"))
-        else {
-            return Err(Error::new(
-                ErrorCode::NotFound,
-                format!(
-                    "Cannot resolve '{reference}' because '{}' is not inside a content/ directory",
-                    path_text(child)
-                ),
-            ));
-        };
-        return Ok(if engine_path.is_some() {
-            find_engine_file(content_root, relative)
-        } else {
-            content_root.join(relative)
+        return find_content_file(child, reference).ok_or_else(|| {
+            Error::not_found(format!(
+                "Cannot resolve '{reference}' because '{}' is not inside a content/ directory",
+                path_text(child)
+            ))
         });
     }
     if Path::new(reference)
@@ -217,12 +212,12 @@ fn load_material_hierarchy(file: &Path, material: &mut Material) -> Result<Vec<S
         }
         seen.push(canonical);
         let document = parse_json_file(&current)?;
-        match &document["Parent"] {
+        match &document["parent"] {
             Json::Null => {}
             Json::String(parent) => {
                 next = Some(resolve_parent_path(&current, parent).context(path_text(&current))?);
             }
-            _ => bail!("{}: 'Parent' must be a string", path_text(&current)),
+            _ => bail!("{}: 'parent' must be a string", path_text(&current)),
         }
         documents.push((current, document));
     }
@@ -236,10 +231,40 @@ fn load_material_hierarchy(file: &Path, material: &mut Material) -> Result<Vec<S
         .collect())
 }
 
+/// Refuses an image of colors where the shader reads directions or amounts. Returns the files that say what the images
+/// hold.
+fn check_images_without_colors(input: &Path, material: &Material) -> Result<Vec<String>> {
+    let mut read_files = Vec::new();
+    for slot in [
+        TextureSlot::Normal,
+        TextureSlot::DetailNormal,
+        TextureSlot::Orm,
+    ] {
+        let Some(path) = &material.textures[slot] else {
+            continue;
+        };
+        // The cook of a model knows what its textures are for.
+        let is_image = is_image_extension(&lower_extension(Path::new(path)));
+        let Some(image) = find_content_file(input, path).filter(|_| is_image) else {
+            continue;
+        };
+        read_files.extend([path_text(&image), path_text(&sidecar_path_of(&image))]);
+        if image.is_file() && read_image_semantic(&image)? == TextureSemantic::BaseColorSrgb {
+            bail!(
+                r#"{}: '{path}' is cooked as an image of colors, which bends its values: write {{"unrelated_channels": true}} into '{}'"#,
+                texture_key_of(slot),
+                path_text(&sidecar_path_of(&image))
+            );
+        }
+    }
+    Ok(read_files)
+}
+
 pub struct MaterialCookSummary {
     pub key: String,
     pub custom_shader: Option<String>,
-    pub parent_files: Vec<String>,
+    /// Its parents, and the images it checked.
+    pub read_files: Vec<String>,
     pub file: CookedFile,
 }
 
@@ -250,14 +275,14 @@ pub fn cook_material_file(
     force: bool,
 ) -> Result<MaterialCookSummary> {
     if !input.is_file() {
-        return Err(Error::new(
-            ErrorCode::NotFound,
-            format!("Material file not found: '{}'", path_text(input)),
-        ));
+        return Err(Error::not_found(format!(
+            "Material file not found: '{}'",
+            path_text(input)
+        )));
     }
     let file_name = files::file_name_text(input);
     let key = files::choose_key(key, "materials", input)?;
-    let source_name = if is_material_file_name(&file_name) {
+    let source_name = if has_suffix(&file_name, MATERIAL_SUFFIX) {
         file_name[..file_name.len() - MATERIAL_SUFFIX.len()].to_owned()
     } else {
         input
@@ -271,7 +296,8 @@ pub fn cook_material_file(
         source_name,
         ..Material::default()
     };
-    let parent_files = load_material_hierarchy(input, &mut material)?;
+    let mut read_files = load_material_hierarchy(input, &mut material)?;
+    read_files.extend(check_images_without_colors(input, &material)?);
     let cooked = cook_material_data(&material, Uuid::from_name(&material.logical_path))?;
     let file = files::write_cooked_asset(
         output,
@@ -283,7 +309,7 @@ pub fn cook_material_file(
     Ok(MaterialCookSummary {
         key: material.logical_path,
         custom_shader: material.custom_shader,
-        parent_files,
+        read_files,
         file,
     })
 }

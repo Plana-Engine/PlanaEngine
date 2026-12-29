@@ -131,6 +131,11 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         installed: None,
         ..in_phase(LauncherPhase::Checking)
     };
+    let later_check = LauncherState {
+        phase: LauncherPhase::Checking,
+        latest: None,
+        ..ready.clone()
+    };
     let downloading = LauncherState {
         download: DownloadProgress {
             done_bytes: 1,
@@ -150,8 +155,14 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
     let offline = LauncherState {
         is_offline: true,
         latest: None,
-        failure: Some(Error::new(ErrorCode::NotFound, "no network")),
+        failure: Some(Error::not_found("no network")),
         ..ready.clone()
+    };
+    let mut without_its_files = Arc::unwrap_or_clone(news("2"));
+    without_its_files.products[0].packs = vec!["not here".to_owned()];
+    let offline_without_product = LauncherState {
+        installed: Some(Arc::new(without_its_files)),
+        ..offline.clone()
     };
     let failed = LauncherState {
         failure: Some(Error::new(ErrorCode::Internal, "damaged")),
@@ -190,6 +201,8 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         (ready.clone(), old_graphics),
         (ready.clone(), with_games),
         (ready, uninstaller),
+        (later_check, launcher),
+        (offline_without_product, launcher),
     ];
     let phases = LauncherPhase::ALL.iter().map(|(_, phase)| *phase);
     shown.extend(phases.map(|phase| (in_phase(phase), launcher)));
@@ -199,11 +212,11 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         .map(|(state, context)| page_json(state, *context))
         .collect();
     let report = draw_page(&browser, &Json::from(pages));
-    assert_eq!(report["Errors"], Json::array());
-    assert_eq!(report["UnknownNames"], Json::array());
-    assert_eq!(report["Actions"], Json::from(vec!["loaded", "drawn"]));
+    assert_eq!(report["errors"], Json::array());
+    assert_eq!(report["unknown_names"], Json::array());
+    assert_eq!(report["actions"], Json::from(vec!["loaded", "drawn"]));
 
-    let drawn = report["Drawn"].elements();
+    let drawn = report["drawn"].elements();
     assert_eq!(drawn.len(), shown.len());
     let without_button = [
         LauncherPhase::Installing,
@@ -228,4 +241,9 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
     assert_eq!(drawn[13]["game-list"], Json::from("별편집플레이패키징"));
     assert_eq!(drawn[1]["install-folder"], Json::from("/engine"));
     assert_eq!(drawn[1]["main-button"], Json::from("설치"));
+    assert_eq!(drawn[3]["main-button"], Json::from("확인하는 중"));
+    assert_eq!(drawn[15]["main-button"], Json::from("에디터 열기"));
+    assert_eq!(drawn[16]["main-button"], Json::from("다시 시도"));
+    let without_network = "서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
+    assert_eq!(drawn[16]["message"], Json::from(without_network));
 }

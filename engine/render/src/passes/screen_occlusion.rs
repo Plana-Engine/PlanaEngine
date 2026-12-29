@@ -66,6 +66,7 @@ fn constants_of(scene: &RenderScene, view: &FrameView) -> ScreenOcclusionPushCon
         contact_thickness_m: advanced.contact_shadow_thickness_m,
         contact_thickness_per_m: advanced.contact_shadow_thickness_per_m,
         contact_step_count: advanced.contact_shadow_steps.clamp(1, 128),
+        padding0: [0; 1],
     }
 }
 
@@ -100,12 +101,12 @@ impl ScreenOcclusion {
     ) -> Result<()> {
         let constants = constants_of(scene, view);
         let depth = ("Depth", depth.into());
-        let group = self.trace.bind(gpu, 3, &[depth])?;
+        let group = self.trace.bind(gpu, &[depth])?;
         let traced = &targets.traced;
         draw_fullscreen(encoder, &traced.view, &self.trace, &group, &constants);
 
         let source = ("Source", (&traced.read_view).into());
-        let group = self.denoise.bind(gpu, 3, &[depth, source])?;
+        let group = self.denoise.bind(gpu, &[depth, source])?;
         let finished = &targets.finished.view;
         draw_fullscreen(encoder, finished, &self.denoise, &group, &constants);
         Ok(())

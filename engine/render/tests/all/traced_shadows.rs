@@ -235,6 +235,7 @@ fn particles_that_are_meshes_throw_a_sun_shadow_for_as_long_as_they_live() {
             count: 1,
             seed: 0,
             origin,
+            previous_origin: origin,
             axis: Vec3::Y,
         };
         scene.particle_frame = key * 1000;

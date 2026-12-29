@@ -20,7 +20,7 @@ use crate::ies;
 use crate::sidecar::parse_image_cook_sidecar;
 use plana_asset::source_files::lower_extension;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::hash::mix_bits;
 use plana_core::math::{Vec3, Vec4};
 use plana_core::srgb;
@@ -672,7 +672,7 @@ pub fn cook_decoded_texture(
     })
 }
 
-fn read_image_semantic(image: &Path) -> Result<TextureSemantic> {
+pub fn read_image_semantic(image: &Path) -> Result<TextureSemantic> {
     let Some(text) = files::read_sidecar_of(image)? else {
         return Ok(TextureSemantic::BaseColorSrgb);
     };
@@ -747,8 +747,5 @@ pub fn cook_image_file(
 
 /// Fails with the code that callers give a file that is not there.
 pub fn missing_file(path: &Path) -> Error {
-    Error::new(
-        ErrorCode::NotFound,
-        format!("'{}' does not exist", path_text(path)),
-    )
+    Error::not_found(format!("'{}' does not exist", path_text(path)))
 }

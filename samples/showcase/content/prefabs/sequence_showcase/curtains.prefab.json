@@ -1,0 +1,1653 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "curtains",
+  "entities": [
+    {
+      "name": "Curtains",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Fold",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.9143, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_2",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.7429, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_3",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.5714, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_4",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.4, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_5",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.2286, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_6",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.0571, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_7",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-1.8857, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_8",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-1.7143, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_9",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-1.5429, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_10",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-1.3714, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_11",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-1.2, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_12",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-1.0286, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_13",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-0.8571, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_14",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-0.6857, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_15",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-0.5143, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_16",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-0.3429, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_17",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-0.1714, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_18",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_19",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.1714, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_20",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.3429, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_21",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.5143, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_22",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.6857, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_23",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.8571, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_24",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [1.0286, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_25",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [1.2, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_26",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [1.3714, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_27",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [1.5429, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_28",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [1.7143, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_29",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [1.8857, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_30",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.0571, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_31",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.2286, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_32",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.4, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_33",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.5714, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_34",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.7429, 2.4, -1.47],
+          "scale": [0.2, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_35",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.9143, 2.4, -1.53],
+          "scale": [0.14, 3.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_36",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-3.01, 2.3, 1.32],
+          "scale": [0.14, 3.7, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_37",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.83, 2.3, 1.38],
+          "scale": [0.2, 3.7, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_38",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.65, 2.3, 1.32],
+          "scale": [0.14, 3.7, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_39",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.47, 2.3, 1.38],
+          "scale": [0.2, 3.7, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_40",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.29, 2.3, 1.32],
+          "scale": [0.14, 3.7, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_41",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.29, 2.3, 1.32],
+          "scale": [0.14, 3.7, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_42",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.47, 2.3, 1.38],
+          "scale": [0.2, 3.7, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_43",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.65, 2.3, 1.32],
+          "scale": [0.14, 3.7, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_44",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.83, 2.3, 1.38],
+          "scale": [0.2, 3.7, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_45",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [3.01, 2.3, 1.32],
+          "scale": [0.14, 3.7, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_46",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-3.0139, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_47",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.8417, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_48",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.6694, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_49",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.4972, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_50",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.325, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_51",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-2.1528, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_52",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-1.9806, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_53",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-1.8083, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_54",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-1.6361, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_55",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-1.4639, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_56",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-1.2917, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_57",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-1.1194, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_58",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-0.9472, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_59",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-0.775, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_60",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-0.6028, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_61",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-0.4306, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_62",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-0.2583, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_63",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [-0.0861, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_64",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0861, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_65",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.2583, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_66",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.4306, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_67",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.6028, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_68",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.775, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_69",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.9472, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_70",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [1.1194, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_71",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [1.2917, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_72",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [1.4639, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_73",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [1.6361, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_74",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [1.8083, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_75",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [1.9806, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_76",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.1528, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_77",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.325, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_78",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.4972, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_79",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.6694, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_80",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.434, 0.013999999999999999, 0.020999999999999998, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [2.8417, 3.95, 1.47],
+          "scale": [0.14, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Fold_81",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.62, 0.02, 0.03, 1.0],
+          "uv_scale": [2.0, 6.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [3.0139, 3.95, 1.53],
+          "scale": [0.2, 0.6, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Pelmet",
+      "components": {
+        "ChildOf": {
+          "parent": "Curtains"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.9, 0.62, 0.2, 1.0],
+          "uv_scale": [6.4, 0.36]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 4.3, 1.5],
+          "scale": [6.4, 0.14, 0.36]
+        }
+      }
+    }
+  ]
+}

@@ -129,8 +129,9 @@ impl Bloom {
                 threshold: glow.threshold,
                 soft_knee: glow.soft_knee,
                 scatter: glow.scatter,
+                padding0: [0; 1],
             };
-            let group = pipeline.bind(gpu, 3, reads)?;
+            let group = pipeline.bind(gpu, reads)?;
             draw_fullscreen(encoder, &target.view, pipeline, &group, &constants);
             Ok(())
         };

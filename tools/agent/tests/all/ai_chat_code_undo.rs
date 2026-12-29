@@ -228,12 +228,74 @@ fn failures_say_what_went_wrong() {
     assert!(error.message.starts_with("git status failed"), "{error}");
 
     assert_eq!(read_checkpoints(&plain).unwrap(), []);
-    std::fs::write(plain.join("checkpoints.json"), r#"{"Checkpoints": [{}]}"#).unwrap();
+    std::fs::write(plain.join("checkpoints.json"), r#"{"checkpoints": [{}]}"#).unwrap();
     let error = read_checkpoints(&plain).unwrap_err();
     assert!(error.message.contains("checkpoints.json"), "{error}");
     let occupied = repository.folder().join("level.txt");
     let error = write_checkpoints(&occupied, &[]).unwrap_err();
     assert_eq!(error.code, ErrorCode::IoFailed);
+}
+
+/// Nobody can read the file, not even root, until `make_readable`.
+struct UnreadableFile {
+    #[cfg(windows)]
+    held: std::fs::File,
+    #[cfg(unix)]
+    file: PathBuf,
+}
+
+impl UnreadableFile {
+    #[cfg(windows)]
+    fn new(file: PathBuf) -> Self {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let mut alone = std::fs::OpenOptions::new();
+        let held = alone.read(true).share_mode(0).open(file).unwrap();
+        Self { held }
+    }
+    #[cfg(windows)]
+    fn make_readable(self) {
+        drop(self.held);
+    }
+
+    /// A link to itself takes the file's place.
+    #[cfg(unix)]
+    fn new(file: PathBuf) -> Self {
+        std::fs::rename(&file, Self::place_outside(&file)).unwrap();
+        std::os::unix::fs::symlink(&file, &file).unwrap();
+        Self { file }
+    }
+    #[cfg(unix)]
+    fn make_readable(self) {
+        std::fs::rename(Self::place_outside(&self.file), &self.file).unwrap();
+    }
+    /// Beside the repository, in whose folder the file is.
+    #[cfg(unix)]
+    fn place_outside(file: &Path) -> PathBuf {
+        file.ancestors().nth(2).unwrap().join("held_file")
+    }
+}
+
+#[test]
+fn a_file_that_cannot_be_read_is_left_as_it_is() {
+    let repository = Repository::new();
+    let mut reply = repository.begin_reply();
+    repository.write("new.txt", "n");
+    reply.finish().unwrap();
+    let unreadable = UnreadableFile::new(repository.folder().join("new.txt"));
+    let undo = reply.undo();
+    assert!(undo.restored.is_empty() && undo.skipped.is_empty());
+    assert_eq!(undo.problems.len(), 1);
+
+    reply.finish().unwrap();
+    let storage = repository.storage();
+    write_checkpoints(&storage, std::slice::from_ref(&reply)).unwrap();
+    assert_eq!(read_checkpoints(&storage).unwrap(), [reply.clone()]);
+    assert_eq!(reply.undo().problems.len(), 1);
+    unreadable.make_readable();
+    let undo = reply.undo();
+    assert!(undo.restored.is_empty() && undo.skipped.is_empty());
+    assert_eq!(undo.problems.len(), 1);
+    assert_eq!(repository.read("new.txt"), "n");
 }
 
 #[test]
@@ -253,7 +315,7 @@ fn only_what_a_persons_command_wrote_is_the_persons_file() {
     let mut engine = TestEngine::new();
     let path = "engine://scenes/yard.scene.json";
     let mut save = |source: &EditSource| {
-        let params = json_object! {"Path": path};
+        let params = json_object! {"path": path};
         engine
             .commands
             .invoke("scene_save", &params, source)

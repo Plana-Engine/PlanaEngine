@@ -144,6 +144,14 @@ jobs:
         name: Install the toolchain
         run: rustup toolchain install --no-self-update
 
+      # Built crates of others. Only main saves them: GitHub keeps 10 GB for the whole repository. The parts of the tests
+      # share one cache, saved by the part that needs the most of them.
+      - &cargo-cache
+        name: Restore built crates
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && (!matrix.part || matrix.part == 'rest') }}
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -175,13 +183,6 @@ jobs:
           tar -xzf "$RUNNER_TEMP/deny.tar.gz" -C "$RUNNER_TEMP"
           "$RUNNER_TEMP/$name/cargo-deny" --workspace check
 
-      # Report only: lists copy-pasted blocks in the job summary and never fails.
-      - name: Report copy-pasted code (jscpd)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        timeout-minutes: 10
-        run: python3 -I scripts/ci/duplicate_report.py --summary "$GITHUB_STEP_SUMMARY"
-
       # The last step of every required job. One failure already decides a merge queue run, but the queue drops the pull
       # request only when the run ends, and until then the run holds its runners and every entry behind it waits. So the
       # first failure cancels the other jobs, and the `CI` job reports the failure at once. A pull request run goes on
@@ -210,24 +211,11 @@ jobs:
       - *checkout
       - *toolchain
 
-      # nasm builds the AV1 decoder. Without the X11 headers SDL is built without windows (engine/platform/sdl.cmake), and
-      # the tests of windows skip themselves; xvfb is their screen. A test of the UI needs a font with Chinese characters.
-      - &linux-packages
-        name: Install nasm, ffmpeg, Vulkan on the CPU and a screen
-        run: |
-          sudo rm -f /var/lib/man-db/auto-update
-          scripts/ci/apt_update.sh
-          sudo apt-get install -y --no-install-recommends nasm ffmpeg libvulkan1 mesa-vulkan-drivers xvfb \
-            libx11-dev libxcursor-dev libxi-dev libxtst-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev \
-            libfontconfig1 fonts-wqy-microhei
+      # It builds the AV1 decoder.
+      - name: Install nasm
+        run: scripts/ci/install_packages.sh nasm
 
-      # Built crates of others. Only main saves them: GitHub keeps 10 GB for the whole repository. The parts of the tests
-      # share one cache, saved by the part that needs the most of them.
-      - &cargo-cache
-        name: Restore built crates
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' && (!matrix.part || matrix.part == 'rest') }}
+      - *cargo-cache
 
       - &clippy
         name: Clippy
@@ -281,7 +269,16 @@ jobs:
     steps:
       - *checkout
       - *toolchain
-      - *linux-packages
+
+      # nasm builds the AV1 decoder. Without the X11 headers SDL is built without windows (engine/platform/sdl.cmake), and
+      # the tests of windows skip themselves; xvfb is their screen. A test of the UI needs a font with Chinese characters.
+      - &linux-packages
+        name: Install nasm, ffmpeg, Vulkan on the CPU and a screen
+        run: >
+          scripts/ci/install_packages.sh nasm ffmpeg libvulkan1 mesa-vulkan-drivers xvfb
+          libx11-dev libxcursor-dev libxi-dev libxtst-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev
+          libfontconfig1 fonts-wqy-microhei
+
       - *cargo-cache
 
       - &slang
@@ -470,10 +467,7 @@ jobs:
       - *toolchain
 
       - name: Install nasm, ffmpeg and a font with Chinese characters
-        run: |
-          sudo rm -f /var/lib/man-db/auto-update
-          scripts/ci/apt_update.sh
-          sudo apt-get install -y --no-install-recommends nasm ffmpeg libfontconfig1 fonts-wqy-microhei
+        run: scripts/ci/install_packages.sh nasm ffmpeg libfontconfig1 fonts-wqy-microhei
 
       - name: Install cargo-mutants
         run: cargo install --locked cargo-mutants@27.1.0

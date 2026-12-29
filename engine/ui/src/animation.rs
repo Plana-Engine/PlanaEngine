@@ -5,7 +5,7 @@ use plana_world::query::Query;
 use plana_world::world::params::Res;
 
 use crate::components::{
-    Panel, TextRuntime, UiAnimation, UiAnimationKey, UiAnimationPose, UiAnimationRun,
+    NodeRuntime, Panel, TextRuntime, UiAnimation, UiAnimationKey, UiAnimationPose, UiAnimationRun,
     UiAnimationRuntime, UiEasing, UiOpacity, UiTransform, UiTransition, UiTransitionRun,
     UiTransitionRuntime, UiTransitionValues,
 };
@@ -82,14 +82,14 @@ pub(crate) fn run_transitions(
             shown: wanted,
             start_sec: now_sec,
         });
+        let progress = (now_sec - run.start_sec) / f64::from(transition.duration_sec);
+        let alpha = transition.easing.ease((progress as f32).clamp(0.0, 1.0));
+        run.shown = run.from.blend(&run.to, alpha);
         if wanted != run.to {
             run.from = run.shown;
             run.to = wanted;
             run.start_sec = now_sec;
         }
-        let progress = (now_sec - run.start_sec) / f64::from(transition.duration_sec);
-        let alpha = transition.easing.ease((progress as f32).clamp(0.0, 1.0));
-        run.shown = run.from.blend(&run.to, alpha);
     }
 }
 
@@ -145,11 +145,18 @@ fn pose_clip(keys: &[UiAnimationKey], time_sec: f64) -> UiAnimationPose {
 }
 
 pub(crate) fn play_clips(
-    mut nodes: Query<(&UiAnimation, &mut UiAnimationRuntime)>,
+    mut nodes: Query<(&UiAnimation, &NodeRuntime, &mut UiAnimationRuntime)>,
     time: Res<UiTime>,
 ) {
     let now_sec = time.elapsed_sec;
-    for (clip, state) in &mut nodes {
+    for (clip, node, state) in &mut nodes {
+        // A clip waits for its node to show, so that it is seen from its start.
+        if !node.shown && clip.autoplay {
+            state.run = None;
+        }
+        if !node.shown && (clip.autoplay || state.run.is_some()) {
+            continue;
+        }
         let start_sec = match &state.run {
             Some(run) if run.replay_trigger == clip.replay_trigger => run.start_sec,
             Some(_) => Some(now_sec),

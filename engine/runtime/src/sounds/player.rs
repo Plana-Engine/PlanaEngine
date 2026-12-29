@@ -12,19 +12,20 @@ use plana_audio::{
 use plana_core::asset_path::SoundCuePath;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{FloatExt, WorldPosition};
+use plana_core::math::{FloatExt, Vec3, WorldPosition};
 use plana_core::random::RandomStream;
+use plana_physics::ground_marks::{GroundUnder, Grounds};
 use plana_physics::queries::{Physics, PhysicsQueryFilter, Raycast};
 use plana_platform::file_system::FileSystem;
 use plana_world::components::{
-    AmbientSound, AmbientSoundRuntime, FootstepSound, GlobalTransform, ReverbZone, RuntimeKey,
-    SoundPlayRequest,
+    AmbientSound, AmbientSoundRuntime, ChildOf, FootstepSound, GlobalTransform, ReverbZone,
+    RuntimeKey, SoundPlayRequest,
 };
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
-use plana_world::world::Entities;
 use plana_world::world::params::{Messages, Res, ResMut, Sender, SrvMut, Taker, TickRandom};
+use plana_world::world::{Entities, MAX_PARENT_DEPTH};
 use plana_world::world_systems::ActiveCamera;
 use plana_world::{Resource, SystemParam};
 
@@ -126,6 +127,7 @@ pub struct Surroundings<'w> {
     entities: &'w Entities,
     camera: Res<'w, ActiveCamera>,
     places: Query<'w, &'static GlobalTransform>,
+    parents: Query<'w, &'static ChildOf>,
     reverb_zones: Query<'w, (&'static ReverbZone, &'static GlobalTransform)>,
     physics: Physics<'w>,
 }
@@ -148,20 +150,43 @@ impl Surroundings<'_> {
             })
     }
 
+    fn is_part_of(&self, part: EntityId, whole: EntityId) -> bool {
+        let parent_of = |entity: &EntityId| {
+            let link = self.parents.get(*entity)?.parent.as_ref()?;
+            self.entities.resolve(link)
+        };
+        std::iter::successors(Some(part), parent_of)
+            .take(MAX_PARENT_DEPTH as usize + 1)
+            .any(|above| above == whole)
+    }
+
+    /// The bodies of the thing that sounds are no wall: those above its emitter and those under it.
     fn is_behind_wall(&self, listener: WorldPosition, voice: &Start) -> bool {
         let emitter = voice.emitter.as_ref();
         let emitter = emitter.and_then(|emitter| self.entities.resolve(emitter));
-        let ray = Raycast::between(
-            listener,
-            voice.position,
-            OCCLUSION_EMITTER_CLEARANCE_M,
-            PhysicsQueryFilter {
-                layers: self.physics.world().wall_layers(),
-                ignore: emitter.as_slice(),
-                ..PhysicsQueryFilter::default()
-            },
-        );
-        self.physics.raycast_closest(&ray).is_some()
+        let mut own_bodies = Vec::from_iter(emitter);
+        loop {
+            let ray = Raycast::between(
+                listener,
+                voice.position,
+                OCCLUSION_EMITTER_CLEARANCE_M,
+                PhysicsQueryFilter {
+                    layers: self.physics.world().wall_layers(),
+                    ignore: &own_bodies,
+                    ..PhysicsQueryFilter::default()
+                },
+            );
+            let Some(hit) = self.physics.raycast_closest(&ray) else {
+                return false;
+            };
+            let is_own = emitter.is_some_and(|emitter| {
+                self.is_part_of(emitter, hit.entity) || self.is_part_of(hit.entity, emitter)
+            });
+            if !is_own || own_bodies.contains(&hit.entity) {
+                return true;
+            }
+            own_bodies.push(hit.entity);
+        }
     }
 
     /// The smallest zone around the listener.
@@ -229,9 +254,9 @@ impl SoundPlayer {
 
     pub fn inspect(&self) -> Json {
         json_object! {
-            "Playing": self.voices.len(),
-            "Max": MAX_VOICES,
-            "RequestsOverLimit": self.limited_count,
+            "playing": self.voices.len(),
+            "max": MAX_VOICES,
+            "requests_over_limit": self.limited_count,
         }
     }
 
@@ -476,21 +501,39 @@ impl SoundPlayer {
     }
 }
 
+/// None where the walker's own sound fits.
+fn soft_ground_cue(ground: &GroundUnder) -> Option<&'static str> {
+    const LEAST_SNOW_M: f32 = 0.015;
+    const LEAST_MUD_M: f32 = 0.02;
+    if ground.snow_depth_m > LEAST_SNOW_M {
+        Some("engine://audio/ground/snow_step.soundcue.json")
+    } else if ground.mud_depth_m > LEAST_MUD_M {
+        Some("engine://audio/ground/mud_step.soundcue.json")
+    } else {
+        None
+    }
+}
+
 pub fn play_footsteps(
     notifies: Messages<AnimationNotifyMessage>,
-    walkers: Query<&FootstepSound>,
+    walkers: Query<(&FootstepSound, &GlobalTransform)>,
+    grounds: Grounds,
     entities: &Entities,
     mut requests: Sender<SoundPlayRequest>,
 ) {
     for notify in notifies.iter() {
         let walker = entities.resolve(&notify.source);
-        let sound = walker.and_then(|walker| walkers.find(walker));
-        if let Some(sound) = sound
+        if let Some(walker) = walker
+            && let Some((sound, place)) = walkers.find(walker)
             && let Some(cue) = &sound.cue
             && notify.event_name.text().starts_with("Footstep")
         {
+            const REACH_M: f32 = 1.5;
+            let from = place.position.translated(0.5 * REACH_M * Vec3::Y);
+            let ground = grounds.below(from, REACH_M, &[walker]);
+            let soft = ground.as_ref().and_then(soft_ground_cue);
             requests.send(SoundPlayRequest {
-                cue: cue.clone(),
+                cue: soft.map_or_else(|| cue.clone(), SoundCuePath::from_text),
                 emitter: Some(notify.source),
                 ..SoundPlayRequest::default()
             });

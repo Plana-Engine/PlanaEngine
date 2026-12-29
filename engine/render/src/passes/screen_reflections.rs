@@ -145,6 +145,7 @@ fn constants_of(
         refine_step_count: advanced.screen_reflection_refine_steps.min(16),
         screen_edge_fade: advanced.screen_reflection_edge_fade_fraction.max(0.001),
         thickness_per_m: advanced.screen_reflection_thickness_per_m,
+        padding0: [0; 1],
     }
 }
 
@@ -215,7 +216,7 @@ impl ScreenReflections {
         let depth = ("Depth", inputs.depth.into());
         let normal_roughness = ("NormalRoughness", inputs.normal_roughness.into());
         let history = ("History", inputs.last_picture.into());
-        let group = trace.bind(gpu, 3, &[depth, normal_roughness, history])?;
+        let group = trace.bind(gpu, &[depth, normal_roughness, history])?;
         let into = [&images.traced.view, &images.hit_distance.view];
         draw_fullscreen_with(encoder, into, trace, shared, &group, &constants);
 
@@ -233,7 +234,7 @@ impl ScreenReflections {
             ("History", last.map(|last| &last.color.read_view).into()),
             ("Recent", last.map(|last| &last.recent.read_view).into()),
         ];
-        let group = resolve.bind(gpu, 3, &reads)?;
+        let group = resolve.bind(gpu, &reads)?;
         let Accumulated { color, recent } = &images.accumulated[current];
         let into = [&color.view, &recent.view];
         draw_fullscreen_with(encoder, into, resolve, shared, &group, &constants);

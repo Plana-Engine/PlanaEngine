@@ -133,12 +133,9 @@ fn emitter_path(emitter: &Emitter) -> Bounds {
 
 /// An effect that ends is played again and again.
 fn playback_of(effect: &Effect) -> ParticlePlayback {
-    let goes_on =
-        |emitter: &Emitter| emitter.spawn.spawns_over_time() && emitter.spawn.duration_sec <= 0.0;
-    if effect.emitters.iter().any(goes_on) {
-        ParticlePlayback::Continuous
-    } else {
-        ParticlePlayback::Repeat
+    match effect.check_playback(ParticlePlayback::Repeat) {
+        Ok(()) => ParticlePlayback::Repeat,
+        Err(_) => ParticlePlayback::Continuous,
     }
 }
 

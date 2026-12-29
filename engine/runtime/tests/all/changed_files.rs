@@ -29,7 +29,7 @@ fn lamp(bulb_x: f64) -> Json {
     let mut bulb = json_object! { "Transform": at(bulb_x) };
     bulb.set(
         "ChildOf",
-        json_object! { "Parent": uuid(LAMP_ROOT).to_string() },
+        json_object! { "parent": uuid(LAMP_ROOT).to_string() },
     );
     let root = json_object! { "Transform": Json::object() };
     file(
@@ -39,11 +39,11 @@ fn lamp(bulb_x: f64) -> Json {
 }
 fn variant_of_lamp(bulb_x: Option<f64>) -> Json {
     let bulb = bulb_x.map(|x| {
-        json_object! { "Name": "Bulb", "Components": json_object! { "Transform": at(x) } }
+        json_object! { "name": "Bulb", "components": json_object! { "Transform": at(x) } }
     });
     json_object! {
-        "SchemaVersion": SCHEMA, "BasePrefab": LAMP,
-        "Entities": Json::from(bulb.into_iter().collect::<Vec<_>>()),
+        "schema_version": SCHEMA, "base_prefab": LAMP,
+        "entities": Json::from(bulb.into_iter().collect::<Vec<_>>()),
     }
 }
 /// The crate and the post of the arena, with other places and names.
@@ -89,7 +89,7 @@ fn edit_bulb_x(play: &mut Play, x: f64) {
     let (world, edits) = play.world_and_edits();
     let mut place = world.get_mut::<Transform>(bulb).unwrap();
     place.edit(|place| place.position.x = x);
-    edits.record_fields(world, bulb, "Transform", &["Position"]);
+    edits.record_fields(world, bulb, "Transform", &["position"]);
 }
 
 /// The arena with a lamp in it.
@@ -97,8 +97,8 @@ fn start_with_placed_lamp() -> Play {
     let disk = Disk::new();
     write(&disk.game(), "prefabs/lamp.prefab.json", &lamp(1.0));
     let mut scene = arena_with("Post", 5.0);
-    let placed = json_object! { "Prefab": json_object! { "Path": LAMP } };
-    let Some(Json::Array(entities)) = scene.get_mut("Entities") else {
+    let placed = json_object! { "Prefab": json_object! { "path": LAMP } };
+    let Some(Json::Array(entities)) = scene.get_mut("entities") else {
         unreachable!("the scene has entities");
     };
     entities.push(entity(30, "PlacedLamp", placed));
@@ -113,11 +113,11 @@ fn a_changed_scene_file_and_tuning_file_reach_the_running_game() {
     assert_eq!(files_reloaded_in_a_frame(&mut play), 0);
 
     let mut changed = arena_with("Lantern", 6.0);
-    if let Some(Json::Array(entities)) = changed.get_mut("Entities") {
+    if let Some(Json::Array(entities)) = changed.get_mut("entities") {
         entities.push(entity(9, "Added", json_object! { "Transform": at(1.0) }));
     }
     write_scene(&play, &changed);
-    let speed = json_object! { "SchemaVersion": 1, "Values": json_object! { "SpeedMps": 7.0 } };
+    let speed = json_object! { "schema_version": 1, "values": json_object! { "speed_mps": 7.0 } };
     write(&play.disk.game(), "tuning/hero.json", &speed);
     assert_eq!(files_reloaded_in_a_frame(&mut play), 1);
     assert_eq!(name_of(&play, POST), "Lantern");
@@ -134,19 +134,19 @@ fn a_changed_scene_file_and_tuning_file_reach_the_running_game() {
 fn a_changed_tuning_file_keeps_the_unsaved_values() {
     let disk = Disk::new();
     let write_tuning = |values: Json| {
-        let file = json_object! { "SchemaVersion": 1, "Values": values };
+        let file = json_object! { "schema_version": 1, "values": values };
         write(&disk.game(), "tuning/hero.json", &file);
     };
-    write_tuning(json_object! { "StaggerMps": 0.25 });
+    write_tuning(json_object! { "stagger_mps": 0.25 });
     let folder = disk.game();
     let mut play = Play::on(disk, |config| config.hot_reload = true);
     let stagger = |play: &Play| {
         let params = play.world.tuning_to_json("hero", FieldFilter::Saved);
-        params["StaggerMps"].as_f64().unwrap()
+        params["stagger_mps"].as_f64().unwrap()
     };
     play.set_speed(9.0);
     let file = json_object! {
-        "SchemaVersion": 1, "Values": json_object! { "StaggerMps": 0.5 },
+        "schema_version": 1, "values": json_object! { "stagger_mps": 0.5 },
     };
     write(&folder, "tuning/hero.json", &file);
     assert_eq!(files_reloaded_in_a_frame(&mut play), 1);
@@ -170,7 +170,7 @@ fn a_tuning_file_broken_at_the_start_is_loaded_once_it_is_corrected() {
     let disk = Disk::new();
     std::fs::write(disk.game().join("tuning/hero.json"), "{ not json").unwrap();
     let mut play = Play::on(disk, |config| config.hot_reload = true);
-    let speed = json_object! { "SchemaVersion": 1, "Values": json_object! { "SpeedMps": 7.0 } };
+    let speed = json_object! { "schema_version": 1, "values": json_object! { "speed_mps": 7.0 } };
     write(&play.disk.game(), "tuning/hero.json", &speed);
     assert_eq!(files_reloaded_in_a_frame(&mut play), 1);
     assert_eq!(play.speed(), 7.0);
@@ -201,7 +201,7 @@ fn asking_for_a_reload_of_all_files_says_how_many_it_took_in() {
 fn a_scene_file_broken_from_outside_is_not_saved_over() {
     let mut play = start();
     assert!(play.file_problems().is_empty());
-    let half_written = r#"{"SchemaVersion": 5, "Entities": ["#;
+    let half_written = r#"{"schema_version": 5, "entities": ["#;
     write_text(&play, ARENA, half_written);
     play.frames(6);
     assert!(play.file_problems().contains_key(ARENA));
@@ -440,13 +440,13 @@ fn a_prefab_opens_by_itself_and_is_saved_as_one() {
     assert!(error.message.contains("has the wrong name"), "{error}");
     play.save_scene(LAMP).unwrap();
     assert!(play.scene_edits().is_empty());
-    assert_eq!(read(&play, LAMP)["Entities"].elements().len(), 2);
+    assert_eq!(read(&play, LAMP)["entities"].elements().len(), 2);
 
     // Two roots are no prefab.
     let mut two_roots = lamp(2.0);
-    let entities = two_roots.get_mut("Entities");
+    let entities = two_roots.get_mut("entities");
     if let Some(Json::Array(entities)) = entities {
-        let components = entities[1].get_mut("Components").unwrap();
+        let components = entities[1].get_mut("components").unwrap();
         components.remove("ChildOf");
     }
     write_lamp(&play, &two_roots);
@@ -480,8 +480,95 @@ fn an_open_variant_shows_the_parts_of_its_base_and_saves_what_differs() {
     edit_bulb_x(&mut play, 3.0);
     play.save_scene(TALL_LAMP).unwrap();
     let expected = variant_of_lamp(Some(3.0));
-    assert_eq!(&read(&play, TALL_LAMP)["Entities"], &expected["Entities"]);
+    assert_eq!(&read(&play, TALL_LAMP)["entities"], &expected["entities"]);
     write_lamp(&play, &lamp(4.0));
     assert_eq!(files_reloaded_in_a_frame(&mut play), 1);
     assert_eq!(bulb_x(&play), 3.0);
+}
+
+#[test]
+fn a_tuning_file_changed_during_a_replay_counts_after_it() {
+    let disk = Disk::new();
+    let game = disk.game();
+    write(&game, "tuning/hero.json", &hero_speed(5.0));
+    let mut play = Play::on(disk, |config| config.hot_reload = true);
+    play.walk(0, 30);
+    let recording = play.build_replay().unwrap();
+    write(&game, "tuning/hero.json", &hero_speed(7.0));
+    play.frames(1);
+    assert_eq!(play.speed(), 7.0);
+
+    play.start_replay(&recording, None).unwrap();
+    play.frames(1);
+    assert_eq!(play.speed(), 5.0);
+    write(&game, "tuning/hero.json", &hero_speed(8.0));
+    play.frames(1);
+    assert!(play.is_replaying());
+    play.stop_replay();
+    assert_eq!(play.speed(), 8.0);
+}
+fn hero_speed(mps: f64) -> Json {
+    json_object! { "schema_version": 1, "values": json_object! { "speed_mps": mps } }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_error_of_a_source_that_is_deleted_goes_with_it() {
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::time::{Duration, Instant};
+
+    const BROKEN: &str = "game://textures/broken.png";
+    let disk = Disk::new();
+    let folder = disk.folder.path().to_owned();
+    let image = disk.game().join("textures/broken.png");
+    std::fs::create_dir_all(disk.game().join("textures")).unwrap();
+    std::fs::create_dir_all(disk.game().join("cooked")).unwrap();
+    std::fs::write(&image, "no image").unwrap();
+    std::fs::write(disk.game().join("cooked/cooked_sources.json"), "{}").unwrap();
+    // Reports what `plana_cooker` does: a source that never cooked is not in its record, so it is not "deleted".
+    let report = folder.join("report.json");
+    let write_report = |failed: &str| {
+        let text = format!(r#"{{"cooked": [], "failed": {{{failed}}}, "deleted": []}}"#);
+        std::fs::write(&report, text).unwrap();
+    };
+    write_report(&format!(r#""{BROKEN}": "not an image""#));
+    let cooker = folder.join("cooker.sh");
+    let runs = folder.join("runs");
+    let script = format!(
+        "#!/bin/sh\necho run >> '{}'\ncat '{}'\n",
+        runs.display(),
+        report.display()
+    );
+    std::fs::write(&cooker, script).unwrap();
+    std::fs::set_permissions(&cooker, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mut play = Play::on(disk, |config| {
+        config.hot_reload = true;
+        config.asset_cooker = Some(cooker);
+    });
+    let mut frames_until = |limit_sec: u64, is_done: &dyn Fn(&Play) -> bool| {
+        let start = Instant::now();
+        while !is_done(&play) && start.elapsed() < Duration::from_secs(limit_sec) {
+            play.frames(1);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        is_done(&play)
+    };
+    let is_told = |play: &Play| play.file_problems().contains_key(BROKEN);
+    assert!(frames_until(60, &is_told));
+
+    let run_count = || {
+        std::fs::read_to_string(&runs)
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
+    let runs_before = run_count();
+    write_report("");
+    std::fs::remove_file(&image).unwrap();
+    assert!(frames_until(60, &|_| run_count() > runs_before));
+    assert!(
+        frames_until(5, &|play| !is_told(play)),
+        "the file is gone, and its error is still told"
+    );
 }

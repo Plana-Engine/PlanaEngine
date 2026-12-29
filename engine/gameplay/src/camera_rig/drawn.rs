@@ -3,8 +3,8 @@
 use plana_core::math::{DVec3, FloatExt, Quat, Vec2, WorldPosition};
 use plana_physics::queries::Physics;
 use plana_world::components::{
-    Camera, ChildOf, FollowLagRuntime, FreeFlyCamera, GlobalTransform, Projection, RuntimeKey,
-    Transform,
+    Camera, CameraRuntime, ChildOf, FollowLagRuntime, FreeFlyCamera, GlobalTransform, Projection,
+    RuntimeKey, Transform,
 };
 use plana_world::draw_pose::{DrawnCamera, TickBlends};
 use plana_world::entity::EntityId;
@@ -68,6 +68,7 @@ pub(super) struct DrawnRigs<'w> {
     third_person: ThirdPersonRigs<'w>,
     first_person: FirstPersonRigs<'w>,
     free_fly: Query<'w, &'static FreeFlyCamera>,
+    shown: Query<'w, &'static CameraRuntime>,
 }
 
 impl DrawnRigs<'_> {
@@ -140,7 +141,9 @@ impl DrawnRigs<'_> {
             return tick.clone();
         }
         let mut pose = self.ticks.blend(camera, tick);
-        if self.time.is_between_ticks() {
+        let is_in_sequence =
+            (self.shown.get(camera)).is_some_and(|run| run.before_sequence.is_some());
+        if self.time.is_between_ticks() && !is_in_sequence {
             if let Some(view) = self.third_person_view(camera) {
                 pose.position = view.position;
                 pose.rotation = view.rotation;
@@ -187,7 +190,7 @@ fn apply_blend(drawn: &mut DrawnCamera) {
         return;
     }
     let linear = (drawn.blend_elapsed_sec / drawn.blend_duration_sec) as f32;
-    let eased = linear * linear * (3.0 - 2.0 * linear);
+    let eased = linear.smoothstep(0.0, 1.0);
     let (from, pose) = (&drawn.blend_from_pose, &mut drawn.pose);
     pose.position = from.position + pose.position.offset_from(from.position) * f64::from(eased);
     pose.rotation = from.rotation.slerp(pose.rotation, eased);

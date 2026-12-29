@@ -4,7 +4,7 @@ use std::io::stdout;
 use std::path::PathBuf;
 
 use clap::Args;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_platform::platform::PlatformMode;
 use plana_runtime::runtime::FrameEnd;
 
@@ -46,7 +46,7 @@ pub enum FrameRun {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RunEnd {
     Done,
-    /// A request failed, or its result says `"Passed": false`.
+    /// A request failed, or its result says `"passed": false`.
     RequestFailed,
 }
 
@@ -66,7 +66,7 @@ impl AgentOptions {
         if let Some(path) = &self.rpc_file {
             let text = std::fs::read_to_string(path).map_err(|error| {
                 let message = format!("--rpc-file {}: {error}", path.display());
-                Error::new(ErrorCode::NotFound, message)
+                Error::not_found(message)
             })?;
             let lines = text.lines().map(str::trim);
             let lines = lines.filter(|line| !line.is_empty() && !line.starts_with('#'));

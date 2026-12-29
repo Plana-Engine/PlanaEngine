@@ -2,7 +2,9 @@
 
 use std::path::Path;
 
+use plana_core::json::Json;
 use plana_core::json_object;
+use plana_gameplay::game::Game;
 use plana_runtime::runtime::{ContentProblem, Runtime};
 
 use crate::arena::{ArenaGame, Disk, write};
@@ -12,57 +14,57 @@ const WRONG_FILES: &[(&str, &str, &str)] = &[
     ("prefabs/broken.prefab.json", "{", "parse error"),
     (
         "prefabs/lamp.prefab.json",
-        r#"{"SchemaVersion": 5, "Entities": [{"Name": "Lamp", "Components": {"Transform": {"Positoin": [0, 0, 0]}}}]}"#,
-        "Positoin",
+        r#"{"schema_version": 5, "entities": [{"name": "Lamp", "components": {"Transform": {"positoin": [0, 0, 0]}}}]}"#,
+        "positoin",
     ),
     (
         "scenes/yard.scene.json",
-        r#"{"SchemaVersion": 5, "Entities": [{"Name": "Lamp", "Components": {"Lihgt": {}}}]}"#,
+        r#"{"schema_version": 5, "entities": [{"name": "Lamp", "components": {"Lihgt": {}}}]}"#,
         "Lihgt",
     ),
     (
         "particles/sparks.particle.json",
-        r#"{"SchemaVersion": 1, "Emitters": 3}"#,
-        "Emitters",
+        r#"{"schema_version": 1, "emitters": 3}"#,
+        "emitters",
     ),
     (
         "audio/hit.soundcue.json",
-        r#"{"SchemaVersion": 1, "Sounds": ["engine://audio/hum.wav"], "Volme": 1}"#,
-        "Volme",
+        r#"{"schema_version": 1, "sounds": ["engine://audio/hum.wav"], "volme": 1}"#,
+        "volme",
     ),
     (
         "behaviors/guard.behavior.json",
-        r#"{"SchemaVersion": 1, "InitialState": "a", "States": 3}"#,
-        "States",
+        r#"{"schema_version": 1, "initial_state": "a", "states": 3}"#,
+        "states",
     ),
     (
         "sequences/intro.sequence.json",
-        r#"{"SchemaVersion": 1, "Tracks": 3}"#,
-        "Tracks",
+        r#"{"schema_version": 1, "tracks": 3}"#,
+        "tracks",
     ),
     (
         "animation/hero.animgraph.json",
-        r#"{"Staets": {}}"#,
-        "Staets",
+        r#"{"staets": {}}"#,
+        "staets",
     ),
     (
         "ui/hud.ui.json",
-        r#"{"SchemaVersion": 5, "Screen": "hud", "Entities": [{"Name": "A", "Components": {"Txt": {}}}]}"#,
+        r#"{"schema_version": 5, "screen": "hud", "entities": [{"name": "A", "components": {"Txt": {}}}]}"#,
         "Txt",
     ),
     (
         "ui/shop.ui.json",
-        r#"{"SchemaVersion": 5, "Screen": "shop", "Entities": [{"Name": "A", "Components": {"Text": {"Key": "shop.titel", "Style": "body"}}}]}"#,
+        r#"{"schema_version": 5, "screen": "shop", "entities": [{"name": "A", "components": {"Text": {"key": "shop.titel", "style": "body"}}}]}"#,
         "shop.titel",
     ),
     (
         "ui/coins.ui.json",
-        r#"{"SchemaVersion": 5, "Screen": "coins", "Entities": [{"Name": "A", "Components": {"Text": {"Key": "shop.coins", "Style": "body"}}}]}"#,
+        r#"{"schema_version": 5, "screen": "coins", "entities": [{"name": "A", "components": {"Text": {"key": "shop.coins", "style": "body"}}}]}"#,
         "{count}",
     ),
     (
         "ui/price.ui.json",
-        r#"{"SchemaVersion": 5, "Screen": "price", "Entities": [{"Name": "A", "Components": {"Text": {"Key": "shop.coins", "Args": {"count": 3, "cuont": 3}, "Style": "body"}}}]}"#,
+        r#"{"schema_version": 5, "screen": "price", "entities": [{"name": "A", "components": {"Text": {"key": "shop.coins", "args": {"count": 3, "cuont": 3}, "style": "body"}}}]}"#,
         "cuont",
     ),
     (
@@ -70,47 +72,72 @@ const WRONG_FILES: &[(&str, &str, &str)] = &[
         r#"{"shop.coins": "{cuont} pièces"}"#,
         "shop.coins",
     ),
-    ("ui/styles.json", r#"{"Txt": {}}"#, "Txt"),
+    ("ui/styles.json", r#"{"txt": {}}"#, "txt"),
     ("localization/en.json", r#"{"menu.play": 3}"#, "menu.play"),
     (
         "tuning/input_bindngs.json",
-        r#"{"SchemaVersion": 1, "Values": {}}"#,
+        r#"{"schema_version": 1, "values": {}}"#,
         "game://tuning/input_bindings.json",
     ),
     (
         "tuning/render.json",
-        r#"{"SchemaVersion": 1, "Values": {"NoSuch": 1}}"#,
-        "NoSuch",
+        r#"{"schema_version": 1, "values": {"no_such": 1}}"#,
+        "no_such",
     ),
     (
         "prefabs/crate.prefab.json",
-        r#"{"SchemaVersion": 5, "Entities": [{"Name": "Crate", "Components": {"Transform": {}, "Mesh": {"MeshAssetPath": "engine://primitives/Box"}}}]}"#,
+        r#"{"schema_version": 5, "entities": [{"name": "Crate", "components": {"Transform": {}, "Mesh": {"mesh_asset_path": "engine://primitives/Box"}}}]}"#,
         "'engine://primitives/Box'",
     ),
     (
         "audio/step.soundcue.json",
-        r#"{"SchemaVersion": 1, "Sounds": ["game://audio/setp.wav"]}"#,
+        r#"{"schema_version": 1, "sounds": ["game://audio/setp.wav"]}"#,
         "'game://audio/setp.wav'",
     ),
     (
         "prefabs/chest.prefab.json",
-        r#"{"SchemaVersion": 5, "Entities": [{"Name": "Chest", "Components": {"Transform": {}, "Interactable": {"Actions": [{"Action": "opne"}]}}}]}"#,
+        r#"{"schema_version": 5, "entities": [{"name": "Chest", "components": {"Transform": {}, "Interactable": {"actions": [{"action": "opne"}]}}}]}"#,
         "unknown interaction action 'opne' (known: open); a game adds",
     ),
     (
         "scenes/cellar.scene.json",
-        r#"{"SchemaVersion": 5, "Entities": [{"Name": "Lever", "Components": {"Transform": {}, "Interactable": {"Actions": [{"Action": "open", "InputAction": "interct"}]}}}]}"#,
+        r#"{"schema_version": 5, "entities": [{"name": "Lever", "components": {"Transform": {}, "Interactable": {"actions": [{"action": "open", "input_action": "interct"}]}}}]}"#,
         "unknown input action 'interct'",
     ),
     (
         "ui/hint.ui.json",
-        r#"{"SchemaVersion": 5, "Screen": "hint", "Entities": [{"Name": "Key", "Components": {"Node": {}, "ImageNode": {}, "InputPrompt": {"Action": "interct"}}}]}"#,
+        r#"{"schema_version": 5, "screen": "hint", "entities": [{"name": "Key", "components": {"Node": {}, "ImageNode": {}, "InputPrompt": {"action": "interct"}}}]}"#,
         "'InputPrompt': unknown input action 'interct'",
     ),
     (
         "ui/log.ui.json",
-        r#"{"SchemaVersion": 5, "Screen": "log", "Entities": [{"Name": "Log", "Components": {"Node": {}, "ScrollPosition": {"Bar": "scrol"}}}]}"#,
+        r#"{"schema_version": 5, "screen": "log", "entities": [{"name": "Log", "components": {"Node": {}, "ScrollPosition": {"bar": "scrol"}}}]}"#,
         "'ScrollPosition' bar 'scrol'",
+    ),
+    (
+        "ui/pause.ui.json",
+        r#"{"schema_version": 5, "screen": "pause", "entities": [{"name": "A", "components": {"Node": {"widht": "9px"}}}]}"#,
+        "widht",
+    ),
+    (
+        "prefabs/fire.prefab.json",
+        r#"{"schema_version": 5, "entities": [{"name": "Fire", "components": {"Transform": {}, "ParticleEffect": {"effect_path": "game://particles/endless.particle.json", "playback": "Once"}}}]}"#,
+        "emitter 'smoke' spawns over time without an end",
+    ),
+    (
+        "scenes/kitchen.scene.json",
+        r#"{"schema_version": 5, "entities": [{"name": "Fire", "components": {"Transform": {}, "ParticleEffect": {"effect_path": "game://particles/endless.particle.json", "playback": "Repeat"}}}]}"#,
+        "emitter 'smoke' spawns over time without an end",
+    ),
+    (
+        "prefabs/hero.prefab.json",
+        r#"{"schema_version": 5, "entities": [{"name": "Hero", "components": {"Transform": {}, "CharacterMovement": {}, "Collider": {}}}]}"#,
+        "'Hero': a Collider beside a CharacterMovement",
+    ),
+    (
+        "scenes/hall.scene.json",
+        r#"{"schema_version": 5, "entities": [{"name": "Hero", "components": {"Transform": {}, "CharacterMovement": {}, "Collider": {}}}]}"#,
+        "'Hero': a Collider beside a CharacterMovement",
     ),
     ("notes.json", "{}", "nothing in the engine reads this file"),
 ];
@@ -125,6 +152,15 @@ fn every_wrong_json_file_is_named_with_its_field_and_the_right_ones_are_not() {
     }
     let texts = json_object! { "shop.coins": "동전 {count}개" };
     write(&disk.game(), "localization/ko.json", &texts);
+    let endless = Json::parse(
+        br#"{"schema_version": 1, "emitters": [{"name": "smoke", "spawn": {"rate_per_sec": 10.0},
+            "init": [{"type": "Lifetime", "sec": 1.0}], "render": {"type": "Sprite"}}]}"#,
+    );
+    write(
+        &disk.game(),
+        "particles/endless.particle.json",
+        &endless.unwrap(),
+    );
     let mut config = disk.config();
     let engine_content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../content");
     config.files.content_root = Some(engine_content);
@@ -155,4 +191,84 @@ fn every_wrong_json_file_is_named_with_its_field_and_the_right_ones_are_not() {
         check.problems
     );
     assert!(check.checked_files > WRONG_FILES.len());
+}
+
+#[test]
+fn the_content_paths_in_the_code_of_the_game_are_checked() {
+    let disk = Disk::new();
+    let folder = disk.game().parent().unwrap().to_owned();
+    let code = r#"
+        // The cards lie in game://ui/cards.
+        let hum = SoundCuePath::new("engine://audio/hum.soundcue.json");
+        let shape = MeshPath::new(
+            "engine://primitives/box");
+        let scene = ScenePath::new("game://scenes/arena.scene.json");
+        let card = format!("game://ui/cards/{name}.png");
+        let is_ours = path.starts_with("game://");
+        let scene = ScenePath::new("game://scenes/arnea.scene.json");
+        let hum = "engine://audio/hum.soundcue.json";
+        let shape = MeshPath::new("engine://primitives/bix");
+        let icon = format!("engine://ui/{name}.png");
+        let floor = PrefabPath::new("engine://editor/prefabs/floor.prefab.json");
+    "#;
+    std::fs::create_dir_all(folder.join("src/rooms")).unwrap();
+    std::fs::create_dir_all(folder.join("tests")).unwrap();
+    std::fs::write(folder.join("src/rooms/hall.rs"), code).unwrap();
+    std::fs::write(folder.join("tests/all.rs"), r#"open("game://nothing")"#).unwrap();
+    let mut config = disk.config();
+    let engine_content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../content");
+    config.files.content_root = Some(engine_content);
+    let engine = Runtime::new(config, Some(Box::new(ArenaGame))).unwrap();
+    let of_code = || -> Vec<ContentProblem> {
+        let problems = engine.check_content().problems.into_iter();
+        problems
+            .filter(|problem| problem.path.starts_with("src/"))
+            .collect()
+    };
+    assert_eq!(
+        of_code(),
+        [],
+        "a folder without a Cargo.toml is no game with code"
+    );
+
+    std::fs::write(folder.join("Cargo.toml"), "").unwrap();
+    let expected = [
+        (
+            10,
+            "'engine://audio/hum.soundcue.json' is in a plain string",
+        ),
+        (
+            11,
+            "no such file or cooked asset (upper and lower case count): 'engine://primitives/bix'",
+        ),
+        (12, "'engine://ui/' is only the start of a name"),
+        (13, "only the Editor has"),
+        (9, "'game://scenes/arnea.scene.json'"),
+    ];
+    let problems = of_code();
+    assert_eq!(problems.len(), expected.len(), "{problems:#?}");
+    for (problem, (line, message)) in problems.iter().zip(expected) {
+        assert_eq!(problem.path, format!("src/rooms/hall.rs:{line}"));
+        assert!(problem.message.contains(message), "{}", problem.message);
+    }
+}
+
+#[test]
+fn local_files_of_the_engine_are_wrong_only_without_a_game() {
+    const LOCAL: &str = "engine://local/prefabs/old.prefab.json";
+    const SHARED: &str = "engine://prefabs/old.prefab.json";
+    let disk = Disk::new();
+    for path in ["local/prefabs/old.prefab.json", "prefabs/old.prefab.json"] {
+        write(&disk.folder.path().join("engine"), path, &json_object! {});
+    }
+    let wrong_files = |game: Option<Box<dyn Game>>| -> Vec<String> {
+        let mut config = disk.config();
+        config.scene = config.scene.filter(|_| game.is_some());
+        let engine = Runtime::new(config, game).unwrap();
+        let problems = engine.check_content().problems.into_iter();
+        let paths = problems.map(|problem| problem.path);
+        paths.filter(|path| path.contains("old.prefab")).collect()
+    };
+    assert_eq!(wrong_files(Some(Box::new(ArenaGame))), [SHARED]);
+    assert_eq!(wrong_files(None), [LOCAL, SHARED]);
 }

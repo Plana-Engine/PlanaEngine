@@ -17,7 +17,9 @@ use plana_core::json_object;
 use plana_core::math::Vec2;
 use plana_editor::EditorOptions;
 use plana_editor::panels::{ChatFolder, ChatOptions, EditorChat, EditorChatItem};
+use plana_pictures::file::read_png;
 use plana_platform::download::sha256_hex;
+use plana_platform::platform::ClipboardImage;
 use plana_world::components::Name;
 
 use crate::yard::{LAMP, POST, Yard, place};
@@ -27,20 +29,20 @@ const MISSING_AGENT: &str = "plana_no_such_agent_command";
 
 fn agent(id: &str, name: &str, command: &[&str]) -> Json {
     json_object! {
-        "Id": id,
-        "DisplayName": name,
-        "Commands": Json::Array(vec![command.to_vec().into()]),
-        "SetupHint": "Install the test agent.",
+        "id": id,
+        "display_name": name,
+        "commands": Json::Array(vec![command.to_vec().into()]),
+        "setup_hint": "Install the test agent.",
     }
 }
 /// It is offered by the registry too.
 fn downloaded_agent() -> Json {
     let mut agent = agent("claude", "Test Agent", &[MISSING_AGENT]);
-    agent.set("RegistryId", "ready");
+    agent.set("registry_id", "ready");
     agent
 }
 pub fn write_agents(yard: &Path, agents: Vec<Json>) {
-    let agents = json_object! { "Agents": Json::Array(agents) };
+    let agents = json_object! { "agents": Json::Array(agents) };
     let folder = yard.join("ai_chat");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("agents.json"), agents.to_canonical_text()).unwrap();
@@ -51,16 +53,16 @@ struct NoInternet;
 
 impl AgentSource for NoInternet {
     fn fetch_text(&self, url: &str, _: &AtomicBool) -> Result<String> {
-        Err(Error::new(ErrorCode::NotFound, format!("no {url}")))
+        Err(Error::not_found(format!("no {url}")))
     }
     fn fetch_size_bytes(&self, url: &str) -> Result<u64> {
-        Err(Error::new(ErrorCode::NotFound, format!("no {url}")))
+        Err(Error::not_found(format!("no {url}")))
     }
     fn download(&self, url: &str, _: &Path, _: &AtomicBool, _: &mut dyn FnMut(u64)) -> Result<()> {
-        Err(Error::new(ErrorCode::NotFound, format!("no {url}")))
+        Err(Error::not_found(format!("no {url}")))
     }
     fn run(&self, _: std::process::Command, _: &AtomicBool, _: &mut dyn FnMut()) -> Result<()> {
-        Err(Error::new(ErrorCode::NotFound, "no npm"))
+        Err(Error::not_found("no npm"))
     }
 }
 
@@ -95,8 +97,6 @@ impl ChatYard {
         let mut chat = Self(Yard::with_options(|folder, options| {
             write_agents(folder, two_agents());
             let mut chat = chat_options(folder);
-            // Only in a repository does it start without a click.
-            chat.repository = Some(folder.to_owned());
             chat.connects_at_start = true;
             options.chat = Some(chat);
             prepare(&folder.join("ai_chat"), options);
@@ -119,6 +119,11 @@ impl ChatYard {
             std::thread::sleep(Duration::from_millis(5));
         }
         self.0.step(2);
+    }
+    /// The files that go with the next message.
+    fn attached(&self) -> Vec<String> {
+        let files = self.view().files.into_iter();
+        files.map(|file| file.name).collect()
     }
     pub fn is_connected(&self) -> bool {
         self.view().status.text() == "editor.chat.connected"
@@ -170,7 +175,7 @@ impl ChatYard {
         Json::parse(&fs::read(file).unwrap()).unwrap()
     }
     fn saved_session(&self) -> String {
-        self.saved_chat().str_or("SessionId", "").to_owned()
+        self.saved_chat().str_or("session_id", "").to_owned()
     }
 }
 
@@ -181,7 +186,7 @@ pub fn two_agents() -> Vec<Json> {
     ]
 }
 fn save_chat(folder: &Path, session: &str) {
-    let chat = json_object! { "Agent": "claude", "SessionId": session };
+    let chat = json_object! { "agent": "claude", "session_id": session };
     fs::write(folder.join("session.json"), chat.to_canonical_text()).unwrap();
 }
 
@@ -205,14 +210,6 @@ fn without_a_connection_the_button_starts_the_agent() {
     chat.0.click("chat_button");
     chat.wait_until(ChatYard::is_connected);
     assert!(chat.view().button_disabled);
-}
-
-#[test]
-fn an_engine_without_its_code_starts_no_agent_by_itself() {
-    let mut chat = ChatYard::with(two_agents(), |_, options| options.connects_at_start = true);
-    chat.0.step(10);
-    assert_eq!(chat.view().status.text(), "editor.chat.not_connected");
-    assert_eq!(chat.view().rows, []);
 }
 
 #[test]
@@ -254,12 +251,17 @@ fn a_restart_continues_the_conversation_and_does_not_take_the_keyboard() {
     let mut chat = ChatYard::connecting(|folder, _| {
         save_chat(folder, "earlier-session");
         let note = RestartNote {
-            person_messages: vec!["sent before the restart".to_owned()],
+            person_messages: vec!["sent before the restart".into()],
             ..RestartNote::default()
         };
         note.write(&folder.join("restart.json")).unwrap();
         fs::create_dir(folder.join("undo")).unwrap();
         fs::write(folder.join("undo/draft.txt"), "typed before it").unwrap();
+        fs::write(
+            folder.join("undo/draft_files.txt"),
+            "/art/rock.png\n/art/plan.md",
+        )
+        .unwrap();
         fs::write(
             folder.join("undo/pending_notice.txt"),
             "[Plana Editor] kept",
@@ -276,6 +278,7 @@ fn a_restart_continues_the_conversation_and_does_not_take_the_keyboard() {
     chat.say("after it");
     chat.wait_until(|chat| chat.has_reached("after it"));
     assert!(chat.has_reached("typed before it"));
+    assert!(chat.has_reached("attached: /art/rock.png\n[Plana Editor] attached: /art/plan.md"));
     assert!(!chat.has_reached("typed elsewhere"));
 }
 
@@ -310,7 +313,7 @@ fn after_a_crash_the_conversation_and_the_unsaved_edits_go_on() {
         });
     };
     let mut yard = Yard::with_options(keep_edits);
-    yard.run("entity_spawn", json_object! { "Name": "Kept" });
+    yard.run("entity_spawn", json_object! { "name": "Kept" });
     yard.commands
         .keep_unsaved_edits(Instant::now() + Duration::from_mins(1));
     let kept = fs::read(edits(yard.folder.path())).expect("the edits are kept");
@@ -384,7 +387,7 @@ impl AgentSource for FakeInternet {
         on_bytes: &mut dyn FnMut(u64),
     ) -> Result<()> {
         if !self.has_program.load(Ordering::Relaxed) {
-            return Err(Error::new(ErrorCode::NotFound, format!("no {url}")));
+            return Err(Error::not_found(format!("no {url}")));
         }
         on_bytes(fs::copy(FAKE_AGENT, target).unwrap());
         while self.hangs.load(Ordering::Relaxed) && !stop.load(Ordering::Relaxed) {
@@ -468,10 +471,65 @@ fn an_agent_is_picked_from_a_list_and_gets_nothing_of_the_others_conversation() 
     chat.0.step(2);
     assert_eq!(chat.view().agent, "Second Agent");
     assert_eq!(chat.rows_with("hello"), []);
-    chat.0.click("chat_button");
     chat.wait_until(ChatYard::has_choices);
-    assert_eq!(chat.saved_chat().str_or("Agent", ""), "codex");
+    assert_eq!(chat.saved_chat().str_or("agent", ""), "codex");
     assert_eq!(chat.saved_session(), "");
+}
+
+#[test]
+fn an_agent_that_is_picked_from_the_list_is_downloaded_without_another_question() {
+    let internet = FakeInternet::default();
+    internet.has_program.store(true, Ordering::Relaxed);
+    let mut missing = downloaded_agent();
+    missing.set("id", "codex");
+    let first = agent("claude", "First Agent", &[FAKE_AGENT]);
+    let mut chat = ChatYard::with(vec![first, missing], |_, options| {
+        options.agent_source = Arc::new(internet);
+        options.connects_at_start = true;
+    });
+    chat.say("do it in steps");
+    chat.wait_until(|chat| chat.view().show_context && chat.is_connected());
+    chat.0.click("chat_agent");
+    chat.pick_in_dialog("Test Agent");
+    chat.0.click("dialog_confirm");
+    chat.0.step(1);
+    assert!(!chat.view().show_context && !chat.view().show_mode);
+    assert!(!chat.has_choices());
+    chat.wait_until(ChatYard::is_connected);
+    assert_eq!(chat.rows_with("Downloaded Test Agent").len(), 1);
+}
+
+#[test]
+fn an_engine_starts_with_the_agent_that_was_picked_in_another_one() {
+    let shared = tempfile::tempdir().unwrap();
+    let engine = |session: Option<&str>| {
+        ChatYard::with(two_agents(), |folder, options| {
+            options.agents_folder = shared.path().to_owned();
+            options.connects_at_start = true;
+            if let Some(session) = session {
+                save_chat(&folder.join("ai_chat"), session);
+            }
+        })
+    };
+    let mut first = engine(None);
+    first.wait_until(ChatYard::is_connected);
+    first.0.click("chat_agent");
+    first.pick_in_dialog("Second");
+    first.wait_until(ChatYard::is_connected);
+
+    // A file that cannot be read is as good as none.
+    let picked = shared.path().join("picked_agent.json");
+    let written = fs::read(&picked).unwrap();
+    fs::write(&picked, "{").unwrap();
+    let mut without = engine(None);
+    without.wait_until(ChatYard::is_connected);
+    assert_eq!(without.view().agent, "First Agent");
+    fs::write(&picked, written).unwrap();
+
+    // It talked to the first agent the last time.
+    let mut other = engine(Some("old-session"));
+    other.wait_until(ChatYard::is_connected);
+    assert_eq!(other.view().agent, "Second Agent");
 }
 
 #[test]
@@ -480,7 +538,7 @@ fn a_picked_mode_is_kept_for_the_next_chat() {
     chat.0.click("chat_mode");
     chat.pick_in_dialog("Accept");
     chat.wait_until(|chat| chat.view().mode == "Accept edits");
-    assert_eq!(chat.saved_chat().str_or("Mode", ""), "acceptEdits");
+    assert_eq!(chat.saved_chat().str_or("mode", ""), "acceptEdits");
     chat.0.click("chat_new");
     chat.wait_until(|chat| chat.is_connected() && chat.view().mode == "Accept edits");
 }
@@ -553,7 +611,7 @@ fn a_message_has_several_lines_and_up_brings_it_back() {
 }
 
 #[test]
-fn a_file_that_is_dropped_on_the_chat_goes_into_the_message() {
+fn files_that_are_dropped_on_the_chat_go_with_the_next_message() {
     let mut chat = ChatYard::new();
     chat.0.click("chat_input");
     chat.0.type_text("look at this");
@@ -563,11 +621,50 @@ fn a_file_that_is_dropped_on_the_chat_goes_into_the_message() {
     };
     let window = chat.0.commands.runtime_mut().platform();
     window.inject_input(pointer);
-    window.inject_opened_file("/art/rock.png");
+    for file in ["/art/tree.png", "/art/rock.png", "/art/rock.png"] {
+        window.inject_opened_file(file);
+    }
     chat.0.step(2);
     assert!(!chat.has_dialog());
+    assert_eq!(chat.attached(), ["tree.png", "rock.png"]);
+
+    // The first one is taken out again.
+    chat.0.click("file");
+    assert_eq!(chat.attached(), ["rock.png"]);
+    chat.0.click("chat_input");
     chat.0.submit();
-    chat.wait_until(|chat| chat.has_reached("look at this\n/art/rock.png"));
+    chat.wait_until(|chat| {
+        chat.has_reached("look at this\n[Plana Editor] attached: /art/rock.png")
+    });
+    assert_eq!(chat.attached(), [""; 0]);
+    let sent = chat.rows_with("look at this\nAttached: rock.png");
+    assert_eq!(sent.len(), 1);
+}
+
+#[test]
+fn a_pasted_picture_goes_with_the_next_message_until_a_new_chat() {
+    let mut chat = ChatYard::new();
+    let file = chat.0.folder.path().join("ai_chat/pasted/pasted_1.png");
+    let window = chat.0.commands.runtime_mut().platform();
+    window.inject_clipboard_image(ClipboardImage::Pixels {
+        width: 2,
+        height: 1,
+        rgba8: vec![255; 8],
+    });
+    chat.0.click("chat_input");
+    let window = chat.0.commands.runtime_mut().platform();
+    window.inject_text_edit_key(KeyCode::Insert, true);
+    chat.0.step(2);
+    assert_eq!(chat.attached(), ["pasted_1.png"]);
+    // Without a word.
+    chat.0.submit();
+    chat.wait_until(|chat| chat.has_reached("ai_chat/pasted/pasted_1.png") && chat.is_connected());
+    assert_eq!(read_png(&file).unwrap().width, 2);
+
+    chat.0.click("chat_new");
+    chat.0.click("dialog_confirm");
+    chat.0.step(2);
+    assert!(!file.exists());
 }
 
 #[test]
@@ -618,8 +715,8 @@ fn the_ai_is_told_what_is_open_what_is_selected_and_what_the_person_did() {
     assert!(told.contains("simulation=paused"), "{told}");
 
     let moved = json_object! {
-        "Uuid": POST,
-        "Components": json_object! { "Transform": place(3.0, 0.0, 0.0) },
+        "uuid": POST,
+        "components": json_object! { "Transform": place(3.0, 0.0, 0.0) },
     };
     let agent = EditSource::agent("ai_chat");
     chat.0
@@ -638,7 +735,7 @@ fn the_ai_is_told_what_is_open_what_is_selected_and_what_the_person_did() {
     );
     let log_note = "[Plana Editor] log: ";
     let after = told.split_once(log_note).expect("the error is told").1;
-    let told_after = &after[after.find("AfterSequence=").unwrap()..];
+    let told_after = &after[after.find("after_sequence=").unwrap()..];
     let told_after = told_after.lines().next().unwrap().to_owned();
 
     let runtime = chat.0.commands.runtime_mut();
@@ -655,7 +752,7 @@ fn the_ai_is_told_what_is_open_what_is_selected_and_what_the_person_did() {
     assert!(!told.contains(&told_after), "{told}");
 
     const CAMPFIRE: &str = "engine://particles/campfire.particle.json";
-    chat.0.run("scene_load", json_object! { "Path": CAMPFIRE });
+    chat.0.run("scene_load", json_object! { "path": CAMPFIRE });
     chat.0.step(2);
     chat.0.click_at(chat.0.outliner_row(0), &[]);
     chat.say_and_wait("in the effect");

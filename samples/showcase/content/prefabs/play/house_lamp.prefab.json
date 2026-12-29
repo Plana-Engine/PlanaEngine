@@ -1,0 +1,16 @@
+{
+  "schema_version": 5,
+  "base_prefab": "game://prefabs/play/lamp.prefab.json",
+  "required_game_module": "showcase",
+  "entities": [
+    {
+      "name": "Light",
+      "components": {
+        "PointLight": {
+          "intensity_lm": 9000,
+          "range_m": 16
+        }
+      }
+    }
+  ]
+}

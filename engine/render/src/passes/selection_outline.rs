@@ -1,6 +1,7 @@
 //! The line around the objects that are selected in the tools.
 
 use plana_core::error::Result;
+use plana_rhi::OWN_GROUP;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, TargetTexture};
 
@@ -74,6 +75,8 @@ impl SelectionOutline {
         shared.set_for_drawing(&mut pass, &self.mask);
         let constants = ShadowPushConstants {
             light_view_proj: columns(&view.view_projection),
+            holds_plants_still: 0,
+            padding0: [0; 3],
         };
         pass.set_immediates(0, bytemuck::bytes_of(&constants));
         for &index in &instances.selected {
@@ -84,14 +87,14 @@ impl SelectionOutline {
         drop(pass);
 
         let reads = [("Mask", (&mask.read_view).into())];
-        let group = self.outline.bind(gpu, 3, &reads)?;
+        let group = self.outline.bind(gpu, &reads)?;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("selection outline"),
             color_attachments: &[Some(color_attachment(&target.view, None))],
             ..Default::default()
         });
         pass.set_pipeline(&self.outline.pipeline);
-        pass.set_bind_group(3, &group, &[]);
+        pass.set_bind_group(OWN_GROUP, &group, &[]);
         let constants = SelectionOutlinePushConstants {
             inverse_resolution: [1.0 / view.size.0 as f32, 1.0 / view.size.1 as f32],
             ..Default::default()

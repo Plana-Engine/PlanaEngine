@@ -26,13 +26,14 @@ use plana_world::world_systems::ActiveCamera;
 
 use crate::clips::{ClipRef, GraphClips, RetargetRigs};
 use crate::components::{
-    AnimationActionRequest, AnimationClipPlayer, AnimationExternalDriveRequest,
-    AnimationGraphPlayer, AnimationNotifyMessage, AnimationUpperBodyActionRequest, Animator,
-    Expression, FootPlacementRuntime, HandIk, LeaderPose, LocomotionInputRuntime, LookAtIk,
-    Posture, SkinnedMesh, SpringBone,
+    AnimationClipPlayer, AnimationExternalDriveRequest, AnimationGraphPlayer,
+    AnimationMontageRequest, AnimationNotifyMessage, Animator, Expression, FootPlacementRuntime,
+    HandIk, LeaderPose, LocomotionInputRuntime, LookAtIk, MontageSlot, Posture, SkinnedMesh,
+    SpringBone,
 };
 use crate::evaluation::{
-    Animated, EntityPlace, PlayedClip, PlayedGraph, Player, SwingingBones, UpperLayer, WorkItem,
+    Animated, EntityPlace, PlayedClip, PlayedGraph, Player, Posing, SwingingBones, UpperLayer,
+    WorkItem,
 };
 use crate::graph::{AnimationGraph, AnimationGraphs, StateClip, UpperBodyLayer};
 use crate::pose_evaluation::evaluate;
@@ -265,15 +266,13 @@ impl RequiredPoses {
 #[system_param(key = AnimationKey)]
 pub struct AnimationRequests<'w> {
     drives: Taker<'w, AnimationExternalDriveRequest>,
-    actions: Taker<'w, AnimationActionRequest>,
-    upper_body_actions: Taker<'w, AnimationUpperBodyActionRequest>,
+    montages: Taker<'w, AnimationMontageRequest>,
 }
 
-/// The last request of each kind for an entity counts.
+/// The last drive of an entity and the last montage of each of its slots count.
 struct TickRequests {
     drives: HashMap<EntityId, AnimationExternalDriveRequest>,
-    actions: HashMap<EntityId, Option<StringId>>,
-    upper_body_actions: HashMap<EntityId, AnimationUpperBodyActionRequest>,
+    montages: HashMap<(EntityId, MontageSlot), Option<StringId>>,
 }
 
 impl TickRequests {
@@ -282,11 +281,11 @@ impl TickRequests {
             drives: (requests.drives.take().into_iter())
                 .filter_map(|drive| Some((entities.resolve(&drive.target)?, drive)))
                 .collect(),
-            actions: (requests.actions.take().into_iter())
-                .filter_map(|action| Some((entities.resolve(&action.target)?, action.state_name)))
-                .collect(),
-            upper_body_actions: (requests.upper_body_actions.take().into_iter())
-                .filter_map(|action| Some((entities.resolve(&action.target)?, action)))
+            montages: (requests.montages.take().into_iter())
+                .filter_map(|asked| {
+                    let entity = entities.resolve(&asked.target)?;
+                    Some(((entity, asked.slot), asked.montage))
+                })
                 .collect(),
         }
     }
@@ -360,12 +359,11 @@ struct Character<'a> {
 
 /// What this tick does with a character.
 enum Next {
-    /// It shows the pose of a leader, is hidden or its skeleton is not loaded.
+    /// It shows the pose of a leader, its skeleton is not loaded, or nothing plays while it is hidden.
     Nothing,
-    /// A small one is posed every second tick.
-    Throttle,
     Evaluate {
-        since_last_sec: f32,
+        posing: Posing,
+        since_last_pose_sec: f32,
     },
 }
 
@@ -555,12 +553,7 @@ impl<'a> Character<'a> {
         if !tick.time.is_paused() {
             self.run.pending_root_motion = RootMotionDelta::default();
         }
-        if !self.run.clock_started {
-            self.run.current_time_sec = self
-                .animator
-                .map_or(0.0, |animator| animator.start_time_sec);
-            self.run.clock_started = tick.time.has_time_moved();
-        }
+        self.start_clock(tick);
         self.warn_unknown_names(shared);
         self.apply_requests(tick);
 
@@ -573,9 +566,14 @@ impl<'a> Character<'a> {
             return;
         }
         self.mesh_run.shows_leader_pose = false;
-        if !self.needs_pose {
+        if !self.needs_pose && self.animator.is_none() {
             return;
         }
+        let skeleton_before = self
+            .cache
+            .bound
+            .as_ref()
+            .map(|bound| bound.skeleton.clone());
         let Some(bound) = bind_skeleton(
             self.mesh,
             self.cache,
@@ -584,6 +582,12 @@ impl<'a> Character<'a> {
         ) else {
             return;
         };
+        let is_other_skeleton =
+            skeleton_before.is_some_and(|before| !Arc::ptr_eq(&before, &bound.skeleton));
+        if is_other_skeleton || !self.run.fits_joints(bound.skeleton.joints.len()) {
+            self.run.forget_poses();
+            *self.mesh_run = SkinnedMeshRuntime::default();
+        }
         self.mesh_run.avatar.clone_from(&bound.avatar);
         if self.is_driven() {
             self.run.current_time_sec = self.run.external_time_sec;
@@ -598,7 +602,24 @@ impl<'a> Character<'a> {
         });
         self.run.only_seen_small =
             self.mesh_run.looks_small && !self.hosts_socket && self.can_wait();
-        self.next = self.take_evaluation_time(tick);
+        self.next = self.plan_pose(tick);
+    }
+
+    /// The clock starts with the character and with every other clip of its clip player.
+    fn start_clock(&mut self, tick: &Tick) {
+        let clip = self
+            .clip_player
+            .and_then(|player| player.clip_asset_path.as_ref());
+        if clip != self.run.clock_clip_path.as_ref() {
+            self.run.clock_clip_path = clip.cloned();
+            self.run.clock_started = false;
+        }
+        if !self.run.clock_started {
+            self.run.current_time_sec = self
+                .animator
+                .map_or(0.0, |animator| animator.start_time_sec);
+            self.run.clock_started = tick.time.has_time_moved();
+        }
     }
 
     fn is_driven(&self) -> bool {
@@ -622,20 +643,22 @@ impl<'a> Character<'a> {
         if tick.time.delta_sec > 0.0 || drive.is_some() {
             self.run.external_drive_applied = drive.is_some();
         }
-        let action = requests.actions.get(&self.entity).copied();
-        if let Some(state) = action.filter(|&state| self.can_play_action(state)) {
-            self.run.action_restart = state == self.run.action_state_name;
-            self.run.action_state_name = state;
-            self.run.action_in_air = self.input.posture == Posture::Jumping;
+        let asked = |slot| requests.montages.get(&(self.entity, slot)).copied();
+        let (full_body, upper_body) = (asked(MontageSlot::FullBody), asked(MontageSlot::UpperBody));
+        if let Some(montage) =
+            full_body.filter(|&montage| self.can_play_montage(montage, MontageSlot::FullBody))
+        {
+            self.run.full_body_montage_restarts =
+                montage.is_some() && montage == self.run.full_body_montage;
+            self.run.full_body_montage = montage;
+            self.run.full_body_montage_in_air = self.input.posture == Posture::Jumping;
         }
-        let upper = requests.upper_body_actions.get(&self.entity);
-        if let Some(upper) = upper.filter(|upper| {
-            (upper.action_name).is_none_or(|name| self.can_play_upper_body_action(name))
-        }) {
-            self.run.upper_body_action_name = upper.action_name;
-            self.run.upper_body_action_weight = upper.weight;
+        if let Some(montage) =
+            upper_body.filter(|&montage| self.can_play_montage(montage, MontageSlot::UpperBody))
+        {
+            self.run.upper_body_montage = montage;
             self.run.upper_body_time_sec = 0.0;
-            self.run.active_upper_body_action = None;
+            self.run.active_upper_body_layer = None;
         }
         self.land_hard();
         self.run
@@ -645,7 +668,7 @@ impl<'a> Character<'a> {
     fn land_hard(&mut self) {
         let lands = self.run.active_state == Posture::Jumping
             && self.input.posture == Posture::Grounded
-            && self.run.action_state_name.is_none();
+            && self.run.full_body_montage.is_none();
         let Some(graph) = self.graph.as_ref().filter(|_| lands) else {
             return;
         };
@@ -656,27 +679,44 @@ impl<'a> Character<'a> {
             landing.hard_landing(fall_speed_mps, self.input.locomotion_speed_mps)
         });
         if hard.is_some() {
-            self.run.action_state_name = hard;
+            self.run.full_body_montage = hard;
             // The clip bends the knees itself.
             self.run.locomotion.fall_speed_mps = 0.0;
         }
     }
 
-    fn can_play_action(&self, state: Option<StringId>) -> bool {
-        let name = state.map_or("", StringId::text);
-        if self.graph_player.is_none() {
+    fn can_play_montage(&self, montage: Option<StringId>, slot: MontageSlot) -> bool {
+        if self.graph_player.is_none() && slot == MontageSlot::FullBody {
             log::warn!(
-                "AnimationActionRequest '{name}' ignored: the entity plays no animation graph"
+                "AnimationMontageRequest '{}' ignored: the entity plays no animation graph, which the slot FullBody \
+                 needs",
+                montage.map_or("", StringId::text)
             );
             return false;
         }
-        let is_known = |graph: &Arc<AnimationGraph>| {
-            state.is_none_or(|state| graph.states.contains_key(&state))
+        let Some(name) = montage.filter(|&montage| !is_clip_path(montage)) else {
+            return true;
         };
-        let can_play = self.graph.as_ref().is_none_or(is_known);
+        let has_state = |graph: &Arc<AnimationGraph>| graph.states.contains_key(&name);
+        let is_state = self.graph.as_ref().is_some_and(has_state);
+        let is_layer = self.has_upper_body_layer(name);
+        let (can_play, wanted, hint) = match slot {
+            MontageSlot::FullBody if is_layer => (
+                is_state,
+                "state",
+                "; it is an upper body layer, for the slot UpperBody",
+            ),
+            MontageSlot::FullBody => (is_state, "state", ""),
+            MontageSlot::UpperBody if is_state => (
+                is_layer,
+                "upper body layer",
+                "; it is a state, for the slot FullBody",
+            ),
+            MontageSlot::UpperBody => (is_layer, "upper body layer", ""),
+        };
         if !can_play {
             log::warn!(
-                "AnimationActionRequest ignored: animation graph '{}' has no state '{name}'",
+                "AnimationMontageRequest ignored: animation graph '{}' has no {wanted} '{name}'{hint}",
                 self.graph_path()
             );
         }
@@ -689,21 +729,9 @@ impl<'a> Character<'a> {
         path.unwrap_or_default()
     }
 
-    fn has_upper_body_layer(&self, action: StringId) -> bool {
-        let is_known = |graph: &Arc<AnimationGraph>| graph.upper_body_layers.contains_key(&action);
-        is_clip_path(action) || self.graph.as_ref().is_some_and(is_known)
-    }
-
-    fn can_play_upper_body_action(&self, action: StringId) -> bool {
-        let can_play = self.has_upper_body_layer(action);
-        if !can_play {
-            log::warn!(
-                "AnimationUpperBodyActionRequest ignored: '{}' is neither a clip path nor an upper body layer of the \
-                 entity's animation graph",
-                action.text()
-            );
-        }
-        can_play
+    fn has_upper_body_layer(&self, name: StringId) -> bool {
+        let is_known = |graph: &Arc<AnimationGraph>| graph.upper_body_layers.contains_key(&name);
+        self.graph.as_ref().is_some_and(is_known)
     }
 
     fn warn_unknown_names(&self, shared: &Shared) {
@@ -721,13 +749,18 @@ impl<'a> Character<'a> {
             && !graph.states.contains_key(&state)
             && player.override_clip_path.is_none()
         {
-            warn("AnimationGraphPlayer CustomStateName", state, "such state");
+            warn(
+                "AnimationGraphPlayer custom_state_name",
+                state,
+                "such state",
+            );
         }
-        let action = self
+        let layer = self
             .animator
-            .and_then(|animator| animator.upper_body_action);
-        if let Some(action) = action.filter(|&action| !self.has_upper_body_layer(action)) {
-            warn("Animator UpperBodyAction", action, "such upper body layer");
+            .and_then(|animator| animator.upper_body_layer)
+            .filter(|&layer| !is_clip_path(layer) && !self.has_upper_body_layer(layer));
+        if let Some(layer) = layer {
+            warn("Animator upper_body_layer", layer, "such upper body layer");
         }
     }
 
@@ -757,7 +790,7 @@ impl<'a> Character<'a> {
         if rig.joints_over_budget > 0 {
             log::warn!(
                 "SpringBone budget of {max_joints} joints per entity leaves {} swinging joints unsimulated; raise \
-                 MaxJointsPerEntity of the spring_bone tuning",
+                 max_joints_per_entity of the spring_bone tuning",
                 rig.joints_over_budget
             );
         }
@@ -768,55 +801,52 @@ impl<'a> Character<'a> {
         });
     }
 
-    /// Only a pose that is just looked at may wait: root motion, actions and what hangs on a bone feed the game.
+    /// What hangs on a bone and a body moved by physics feed the game.
     fn can_wait(&self) -> bool {
         let run = &*self.run;
-        if self.mesh_run.model_matrices.is_empty()
-            || run.ragdoll_driven
-            || run.upper_body_action_name.is_some()
-        {
-            return false;
-        }
-        let state = self
-            .graph
-            .as_ref()
-            .and_then(|graph| graph.find_target_state(run));
-        let moves_entity = self
-            .clip_player
-            .is_some_and(|player| player.extract_root_motion)
-            || state.is_some_and(|(_, state)| state.extract_root_motion);
-        self.animator.is_none()
-            || (!moves_entity
-                && !matches!(run.target_state, Posture::CustomState | Posture::Ragdoll))
+        !self.mesh_run.model_matrices.is_empty()
+            && !run.ragdoll_driven
+            && (self.animator.is_none() || run.target_state != Posture::Ragdoll)
     }
 
-    /// The time of a skipped tick is added to the next evaluation.
-    fn take_evaluation_time(&mut self, tick: &Tick) -> Next {
+    /// The time of a pose that was left out is added to the next one.
+    fn plan_pose(&mut self, tick: &Tick) -> Next {
         let delta_sec = tick.time.delta_sec;
-        if delta_sec <= 0.0 {
+        if !self.needs_pose {
+            self.run.since_last_pose_sec = 0.0;
             return Next::Evaluate {
-                since_last_sec: delta_sec,
+                posing: Posing::Hidden,
+                since_last_pose_sec: 0.0,
             };
         }
-        self.run.accumulated_throttle_sec += delta_sec;
+        if delta_sec <= 0.0 {
+            return Next::Evaluate {
+                posing: Posing::Now,
+                since_last_pose_sec: delta_sec,
+            };
+        }
+        self.run.since_last_pose_sec += delta_sec;
         let turn = u64::from(self.entity.index) + tick.state.steps_executed;
         if self.run.only_seen_small && !turn.is_multiple_of(2) {
-            return Next::Throttle;
+            return Next::Evaluate {
+                posing: Posing::NextTick,
+                since_last_pose_sec: 0.0,
+            };
         }
         Next::Evaluate {
-            since_last_sec: std::mem::take(&mut self.run.accumulated_throttle_sec),
+            posing: Posing::Now,
+            since_last_pose_sec: std::mem::take(&mut self.run.since_last_pose_sec),
         }
     }
 
     fn evaluate(mut self, tick: &Tick, shared: &Shared) -> Evaluated {
         let mut result = Evaluated::default();
-        let since_last_evaluation_sec = match self.next {
-            Next::Nothing => return result,
-            Next::Throttle => {
-                result.stats.throttled_entities = 1;
-                return result;
-            }
-            Next::Evaluate { since_last_sec } => since_last_sec,
+        let Next::Evaluate {
+            posing,
+            since_last_pose_sec,
+        } = self.next
+        else {
+            return result;
         };
         let Some(bound) = self.cache.bound.clone() else {
             return result;
@@ -840,7 +870,9 @@ impl<'a> Character<'a> {
         };
         let mut item = WorkItem {
             entity: self.entity,
-            since_last_evaluation_sec,
+            delta_sec: tick.time.delta_sec,
+            posing,
+            since_last_pose_sec,
             held_by_tools: tick.time.is_paused_by_tools(),
             bound,
             external_drive: self.animator.is_some() && self.run.external_drive_applied,
@@ -861,11 +893,14 @@ impl<'a> Character<'a> {
                 }),
             spring,
             root_offset: None,
+            root_motion: None,
+            upper_body_pose_sec: None,
             notifies: Vec::new(),
             hold_ragdoll_pose: false,
             animated_pose: false,
             matrices_current: false,
             playback_delta_sec: 0.0,
+            pose_playback_delta_sec: 0.0,
             previous_time_sec: 0.0,
         };
         let thread = rayon::current_thread_index().map_or(0, |index| index + 1);
@@ -875,8 +910,11 @@ impl<'a> Character<'a> {
             .unwrap_or_else(PoisonError::into_inner);
         evaluate(&mut item, &mut scratch);
 
-        result.stats.evaluated_entities = 1;
-        result.stats.evaluated_joints = item.mesh_run.skinning_matrices.matrices().len();
+        if posing == Posing::Now {
+            result.stats.evaluated_entities = 1;
+            result.stats.evaluated_joints = item.mesh_run.skinning_matrices.matrices().len();
+        }
+        result.stats.throttled_entities = u32::from(posing == Posing::NextTick);
         result.notifies = item.notifies;
         result
     }
@@ -894,7 +932,13 @@ impl<'a> Character<'a> {
             state.looping = true;
             state
         };
+        static CLIP_MONTAGE: StateClip = StateClip::DEFAULT;
         static NO_LAYER: UpperBodyLayer = UpperBodyLayer::DEFAULT;
+        static UPPER_BODY_CLIP_MONTAGE: UpperBodyLayer = {
+            let mut layer = UpperBodyLayer::DEFAULT;
+            layer.looping = false;
+            layer
+        };
         let animator = self.animator?;
         let (assets, rigs) = (&shared.assets, &shared.rigs);
         let cache = &mut *self.cache;
@@ -907,19 +951,22 @@ impl<'a> Character<'a> {
             settings: &NO_LAYER,
             clip: ClipRef::default(),
         };
-        if let Some(action) = run.target_upper_body_action
+        if let Some(layer) = run.target_upper_body_layer
             && run.target_upper_body_weight > 1e-3
         {
             let of_graph = graph_clips.and_then(|(graph_use, clips)| {
-                let settings = graph_use.graph.upper_body_layers.get(&action)?;
-                Some((settings, clips.upper_body.get(&action)?))
+                let settings = graph_use.graph.upper_body_layers.get(&layer)?;
+                Some((settings, clips.upper_body.get(&layer)?))
             });
             if let Some((settings, clip)) = of_graph {
                 upper_layer.settings = settings;
                 upper_layer.clip = clip.clone();
-            } else if is_clip_path(action) {
+            } else if is_clip_path(layer) {
+                if run.upper_body_montage.is_some() {
+                    upper_layer.settings = &UPPER_BODY_CLIP_MONTAGE;
+                }
                 let slot = &mut cache.upper_body_clip;
-                upper_layer.clip = slot.resolve(action.text(), bound, assets, rigs, wait);
+                upper_layer.clip = slot.resolve(layer.text(), bound, assets, rigs, wait);
             }
         }
 
@@ -950,13 +997,16 @@ impl<'a> Character<'a> {
         } else if let (Some(player), Some((graph_use, clips))) = (self.graph_player, graph_clips) {
             let graph = &*graph_use.graph;
             let mut played = PlayedGraph::new(graph, clips, run);
-            if run.target_state == Posture::CustomState
-                && let Some(path) = &player.override_clip_path
-                && graph.find_target_state(run).is_none()
-            {
-                played.state = &LOOPING_OVERRIDE;
-                let slot = &mut cache.override_clip;
-                played.state_clip = slot.resolve(path.as_str(), bound, assets, rigs, wait);
+            if run.target_state == Posture::CustomState && graph.find_target_state(run).is_none() {
+                let (state, path) = match run.full_body_montage {
+                    Some(clip) => (&CLIP_MONTAGE, Some(clip.text())),
+                    None => (&LOOPING_OVERRIDE, player.override_clip_path.as_deref()),
+                };
+                if let Some(path) = path {
+                    played.state = state;
+                    let slot = &mut cache.clip_outside_graph;
+                    played.state_clip = slot.resolve(path, bound, assets, rigs, wait);
+                }
             }
             Player::Graph(played)
         } else {
@@ -970,8 +1020,8 @@ impl<'a> Character<'a> {
     }
 }
 
-fn is_clip_path(upper_body_action: StringId) -> bool {
-    upper_body_action.text().contains('/')
+fn is_clip_path(name: StringId) -> bool {
+    name.text().contains('/')
 }
 
 impl EntityPlace {

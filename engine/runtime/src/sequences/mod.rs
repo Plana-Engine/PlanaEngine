@@ -18,13 +18,15 @@ use plana_core::angle::Degrees;
 use plana_core::asset_path::SequencePath;
 use plana_core::json_library::JsonLibrary;
 use plana_core::math::{Quat, Vec3, quat_from_pitch_yaw_roll_deg};
+use plana_core::names::file_name;
 use plana_core::string_id::StringId;
 use plana_platform::file_system::FileSystem;
 use plana_world::SystemParam;
 use plana_world::components::{
-    CAMERA_MAX_FOV_Y, CAMERA_MIN_FOV_Y, Camera, CameraRuntime, DirectionalLightRuntime,
-    GlobalTransform, Projection, RUNTIME_WRITE, RuntimeKey, SequenceFinishedMessage,
-    SequencePlayRequest, SequencePlayer, SequencePlayerRuntime, Transform,
+    BoneSocketRuntime, CAMERA_MAX_FOV_Y, CAMERA_MIN_FOV_Y, Camera, CameraBeforeSequence,
+    CameraRuntime, ChildOf, DirectionalLightRuntime, GlobalTransform, Projection, RUNTIME_WRITE,
+    RuntimeKey, SequenceFinishedMessage, SequencePlayRequest, SequencePlayer,
+    SequencePlayerRuntime, Transform,
 };
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
@@ -156,7 +158,7 @@ fn spans_of(track: &SequenceTrack, open: &OpenTrack) -> Vec<TrackSpan> {
             vec![TrackSpan {
                 start_sec: 0.0,
                 end_sec: f64::from(clip.duration_sec),
-                label: file_name(path.as_str()),
+                label: file_name(path.as_str()).to_owned(),
             }]
         }
         (
@@ -169,17 +171,12 @@ fn spans_of(track: &SequenceTrack, open: &OpenTrack) -> Vec<TrackSpan> {
             let span = open.sound.as_ref().map(|open| TrackSpan {
                 start_sec: start_sec.max(0.0),
                 end_sec: (start_sec + open.length_sec).max(0.0),
-                label: file_name(sound.as_str()),
+                label: file_name(sound.as_str()).to_owned(),
             });
             span.into_iter().collect()
         }
         _ => Vec::new(),
     }
-}
-
-fn file_name(path: &str) -> String {
-    let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
-    name.to_owned()
 }
 
 fn shots(cuts: impl Iterator<Item = f32>, end_sec: f32) -> Vec<TrackSpan> {
@@ -205,10 +202,13 @@ fn last_time_sec(keys: &[CameraKey]) -> f32 {
 type Cameras<'w> = Query<
     'w,
     (
+        EntityId,
         &'static mut Camera,
         &'static mut CameraRuntime,
         &'static mut Transform,
         Option<&'static mut Projection>,
+        Option<&'static ChildOf>,
+        Option<&'static BoneSocketRuntime>,
     ),
 >;
 type SequencePlayers<'w> = Query<
@@ -227,6 +227,7 @@ type SequencePlayers<'w> = Query<
 struct Stage<'w> {
     entities: &'w Entities,
     cameras: Cameras<'w>,
+    places: Query<'w, &'static GlobalTransform>,
     lights: Query<'w, &'static mut DirectionalLightRuntime>,
     drives: Sender<'w, AnimationExternalDriveRequest>,
     audio: SrvMut<'w, Audio>,
@@ -273,10 +274,10 @@ fn play_sequences(
             warn!("SequencePlayRequest dropped: entity {target} has no SequencePlayer");
             continue;
         };
-        if let Some(time_sec) = play.time_sec
+        if let Some(time_sec) = play.seek_sec()
             && !(time_sec.is_finite() && time_sec >= 0.0)
         {
-            warn!("SequencePlayRequest dropped: TimeSec {time_sec} is not a time from 0");
+            warn!("SequencePlayRequest dropped: time_sec {time_sec} is not a time from 0");
             continue;
         }
         plays.insert(target, play);
@@ -286,7 +287,7 @@ fn play_sequences(
         light.color_keyed = false;
         light.rotation_keyed = false;
     }
-    stage.give_back_cameras();
+    let given_back = stage.give_back_cameras();
     service.open.retain(|&player, open| {
         let is_there = players.contains(player);
         if !is_there {
@@ -299,7 +300,7 @@ fn play_sequences(
         let was_at_end = run.at_end;
         service.step(entity, player, run, anchor, play, &time, &mut stage);
         if run.at_end
-            && (!was_at_end || play.is_some())
+            && (!was_at_end || play.is_some_and(|play| play.seek_sec().is_some()))
             && let Some(sequence) = &player.sequence
         {
             finished.write(SequenceFinishedMessage {
@@ -308,6 +309,7 @@ fn play_sequences(
             });
         }
     }
+    stage.cut_cameras_no_longer_shown(&given_back);
 }
 
 impl SequenceService {
@@ -338,7 +340,7 @@ impl SequenceService {
             run.started = true;
             run.playing = true;
         }
-        if starts_by_itself || play.is_some_and(|play| play.time_sec.is_some() || !run.started) {
+        if starts_by_itself || play.is_some_and(|play| play.seek_sec().is_some() || !run.started) {
             warn_about_unbound_tracks(player, &description, stage.entities);
         }
         let clips_sec = open.load_clips(&description, &self.assets, time.deterministic, run);
@@ -480,7 +482,7 @@ impl OpenSequence {
     }
 }
 
-/// Another sequence plays from its own start, and until time first moves PlayOnStart still counts as it is now.
+/// Another sequence plays from its own start, and until time first moves play_on_start still counts as it is now.
 fn follow_authored_start(
     player: &SequencePlayer,
     time: &FixedTime,
@@ -511,11 +513,11 @@ fn advance(
     starts_this_tick: bool,
 ) -> Moment {
     let previous_sec = run.time_sec;
-    let seek_sec = play.and_then(|play| play.time_sec);
+    let seek_sec = play.and_then(SequencePlayRequest::seek_sec);
     if let Some(play) = play {
         run.started = true;
         run.at_end = run.at_end && seek_sec.is_none();
-        run.playing = !play.paused && !run.at_end;
+        run.playing = play.plays() && !run.at_end;
     }
     if let Some(seek_sec) = seek_sec {
         run.exact_time_sec = f64::from(seek_sec);
@@ -558,12 +560,30 @@ fn warn_about_unbound_tracks(
 
 impl Stage<'_> {
     /// Every tick gives the cameras back first and takes the ones it shows again, so no way a sequence can end keeps
-    /// one.
-    fn give_back_cameras(&mut self) {
-        for (camera, run, _, _) in &mut self.cameras {
-            if run.taken_by_sequence {
-                camera.is_active = run.was_active_before_sequence;
-                *run = CameraRuntime::default();
+    /// one. Returns those that were given back.
+    fn give_back_cameras(&mut self) -> Vec<EntityId> {
+        let mut given_back = Vec::new();
+        for (entity, camera, run, mut place, projection, ..) in &mut self.cameras {
+            let Some(before) = run.before_sequence.take() else {
+                continue;
+            };
+            camera.is_active = before.is_active;
+            place.set(before.place);
+            if let Some((projection, before)) = projection.zip(before.projection) {
+                *projection = before;
+            }
+            given_back.push(entity);
+        }
+        given_back
+    }
+
+    /// The view jumps from the sequence back to the game.
+    fn cut_cameras_no_longer_shown(&mut self, given_back: &[EntityId]) {
+        for &entity in given_back {
+            if let Some((_, camera, run, ..)) = self.cameras.get_mut(entity)
+                && run.before_sequence.is_none()
+            {
+                camera.mark_cut();
             }
         }
     }
@@ -630,21 +650,42 @@ impl Stage<'_> {
         moment: Moment,
         run: &mut SequencePlayerRuntime,
     ) {
-        let Some((camera, camera_run, mut place, projection)) = self.cameras.get_mut(entity) else {
+        let Some((_, camera, camera_run, mut place, projection, child_of, socket)) =
+            self.cameras.get_mut(entity)
+        else {
             return;
         };
-        if !camera_run.taken_by_sequence {
-            camera_run.taken_by_sequence = true;
-            camera_run.was_active_before_sequence = camera.is_active;
+        if camera_run.before_sequence.is_none() {
+            camera_run.before_sequence = Some(CameraBeforeSequence {
+                is_active: camera.is_active,
+                place: place.clone(),
+                projection: projection.as_deref().cloned(),
+            });
             camera.is_active = true;
         }
         let Some(pose) = pose else {
             return;
         };
-        place.edit(|place| {
-            place.position = anchor.position.translated(anchor.rotation * pose.position);
-            place.rotation = (anchor.rotation * pose.rotation).normalize();
-        });
+        let shown = GlobalTransform {
+            position: anchor.position.translated(anchor.rotation * pose.position),
+            rotation: (anchor.rotation * pose.rotation).normalize(),
+            ..GlobalTransform::default()
+        };
+        let parent = child_of.and_then(|link| self.entities.resolve(&link.parent));
+        let local = match parent.and_then(|parent| self.places.get(parent)) {
+            Some(parent) => shown.relative_to(parent, socket),
+            None => Some(Transform {
+                position: shown.position,
+                rotation: shown.rotation,
+                ..Transform::default()
+            }),
+        };
+        if let Some(local) = local {
+            place.edit(|place| {
+                place.position = local.position;
+                place.rotation = local.rotation;
+            });
+        }
         if let Some((projection, fov_y)) = projection.zip(pose.fov_y) {
             projection.fov_y_deg = Degrees(fov_y.0.clamp(CAMERA_MIN_FOV_Y.0, CAMERA_MAX_FOV_Y.0));
         }
@@ -675,12 +716,12 @@ fn key_light(light: &mut DirectionalLightRuntime, clip: &AnimationClip, time_sec
         let channel = find_channel(clip, TargetProperty::EntityField, Some(name))?;
         ChannelKeys::new(clip, channel)
     };
-    let color = keys_of("DirectionalLight.Color").and_then(|keys| keys.sample_array(time_sec));
+    let color = keys_of("DirectionalLight.color").and_then(|keys| keys.sample_array(time_sec));
     if let Some([r, g, b]) = color {
         light.color = Vec3::new(r, g, b);
         light.color_keyed = true;
     }
-    let rotation = keys_of("Transform.Rotation").and_then(|keys| keys.sample_array(time_sec));
+    let rotation = keys_of("Transform.rotation").and_then(|keys| keys.sample_array(time_sec));
     if let Some([w, x, y, z]) = rotation {
         let rotation = Quat::from_xyzw(x, y, z, w);
         if rotation.dot(rotation) > 1e-8 {

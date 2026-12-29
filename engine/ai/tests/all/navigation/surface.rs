@@ -1,10 +1,14 @@
 use plana_ai::navigation::components::{NavigationObstacle, NavigationRebuildRequest};
 use plana_ai::navigation::navigation_mesh::{NavigationMesh, NavigationMeshConfig, Reuse};
 use plana_ai::navigation::navigation_state::NavigationState;
+use plana_asset::fracture::FractureMaterial;
+use plana_core::asset_path::PrefabPath;
 use plana_core::json::Json;
 use plana_core::math::{Quat, Vec3};
+use plana_physics::breakable::BrokenMessage;
 use plana_physics::components::{BodyMotionKind, Collider, Sensor};
 use plana_physics::queries::Physics;
+use plana_world::system::SystemStage;
 use plana_world::time::{FixedTime, TimePause};
 
 use super::{Level, place};
@@ -98,6 +102,37 @@ fn the_mesh_is_also_built_and_rebuilt_while_the_game_is_paused() {
     level.tick();
     level.tick();
     assert_eq!(level.way_across().len(), 2);
+}
+
+#[test]
+fn a_hole_in_a_wall_is_a_way_through() {
+    let mut level = Level::with_wall(6.0);
+    level.world.register_message::<BrokenMessage>();
+    level.tick();
+    assert!(!level.has_way_across());
+    let wall = level.world.find_by_name("Wall").unwrap();
+    let broken = |had_fallen| BrokenMessage {
+        entity: level.world.entities().make_ref(wall),
+        positions: vec![place([0.0, 1.0, 0.0])],
+        had_fallen,
+        standing_count: 0,
+        material: FractureMaterial::Stone,
+        dust: PrefabPath::default(),
+    };
+    let (hit, rubble) = (broken(false), broken(true));
+    level.world.despawn(wall);
+    for (message, is_open) in [(rubble, false), (hit, true)] {
+        level.world.clear_messages();
+        level.world.write_message(message);
+        level
+            .systems
+            .run_stage(SystemStage::PostPhysics, &mut level.world)
+            .unwrap();
+        for _ in 0..3 {
+            level.tick();
+        }
+        assert_eq!(level.has_way_across(), is_open);
+    }
 }
 
 #[test]

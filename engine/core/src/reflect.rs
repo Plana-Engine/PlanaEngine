@@ -2,12 +2,13 @@
 //! `#[derive(Reflect)]` writes all of it from the struct itself.
 
 use std::collections::BTreeMap;
+use std::ops::BitOr;
 
 pub use plana_derive::{NamedEnum, Reflect};
 
 use crate::angle::{Degrees, Radians};
 use crate::bits::{BitReader, BitWriter};
-use crate::error::{Error, ErrorCode, Result};
+use crate::error::{Error, Result};
 use crate::json::Json;
 use crate::math::{self, Quat, Vec2, Vec3, Vec4, WorldPosition};
 use crate::names::describe_unknown_name;
@@ -89,6 +90,10 @@ pub trait FieldValue: Sized {
     fn reflected() -> Option<&'static TypeInfo> {
         None
     }
+    /// Brings the fields of the structs inside a value of this type to their limits. Returns whether that changed it.
+    fn fit_inside(_value: &mut Json) -> bool {
+        false
+    }
     /// Of an array; `element_to_json` reads one of its elements.
     fn element_count(&self) -> usize {
         0
@@ -131,6 +136,7 @@ pub struct FieldInfo {
     pub kind: FieldKind,
     pub element_kind: FieldKind,
     pub element_type: fn() -> Option<&'static TypeInfo>,
+    fit_inside: fn(&mut Json) -> bool,
     pub flags: FieldFlags,
     pub enum_names: Vec<&'static str>,
     pub minimum: Option<f64>,
@@ -141,7 +147,7 @@ pub struct FieldInfo {
     pub value_when_set: Option<Json>,
     /// Every machine of a multiplayer game sees the field.
     pub replication: Option<Replication>,
-    /// Writing the field keeps the entries of a map that the new value does not name.
+    /// Writing the field keeps what the new value does not name: entries of a map, and fields of a struct in it.
     pub keeps_unnamed_entries: bool,
     schema: fn() -> Json,
 }
@@ -154,6 +160,7 @@ impl FieldInfo {
             kind: T::KIND,
             element_kind: T::ELEMENT_KIND,
             element_type: T::element_type,
+            fit_inside: T::fit_inside,
             flags: FieldFlags::default(),
             enum_names: T::enum_names(),
             minimum: None,
@@ -179,6 +186,7 @@ impl FieldInfo {
             kind: self.kind,
             element_kind: self.element_kind,
             element_type: self.element_type,
+            fit_inside: self.fit_inside,
             value_when_set: Some(T::default().read_field(place, FieldFilter::Saved)),
             schema: self.schema,
             ..T::info().fields[place].clone()
@@ -205,6 +213,24 @@ impl FieldInfo {
     /// Whether the field may hold the value, as far as its limits say.
     pub fn check(&self, value: &Json) -> Result<()> {
         check_limits(self.minimum, self.maximum, value)
+    }
+
+    /// A whole number without limits, a text or a name is always one that a file can hold.
+    fn may_not_fit(&self) -> bool {
+        match self.kind {
+            FieldKind::Array | FieldKind::Object => true,
+            FieldKind::Bool
+            | FieldKind::String
+            | FieldKind::StringId
+            | FieldKind::EntityRef
+            | FieldKind::Enum => false,
+            _ => !self.kind.is_whole_number() || self.minimum.is_some() || self.maximum.is_some(),
+        }
+    }
+
+    /// Brings every number of the value to the nearest one that `check` allows. Returns whether that changed it.
+    fn fit(&self, value: &mut Json) -> bool {
+        fit_numbers(self.minimum, self.maximum, value) | (self.fit_inside)(value)
     }
 
     pub fn json_schema(&self) -> Json {
@@ -246,6 +272,30 @@ fn numbers_in(schema: &mut Json) -> &mut Json {
 
 fn has_limits(kind: FieldKind) -> bool {
     kind.is_number() || matches!(kind, FieldKind::Vec2 | FieldKind::Vec3 | FieldKind::Vec4)
+}
+
+fn fit_numbers(minimum: Option<f64>, maximum: Option<f64>, value: &mut Json) -> bool {
+    if minimum.is_none() && maximum.is_none() {
+        return false;
+    }
+    if let Json::Array(elements) = value {
+        let fit = |element| fit_numbers(minimum, maximum, element);
+        return elements.iter_mut().map(fit).fold(false, BitOr::bitor);
+    }
+    let Some(number) = value.as_f64() else {
+        return false;
+    };
+    let limit = match (minimum, maximum) {
+        (Some(minimum), _) if number < minimum => minimum,
+        (_, Some(maximum)) if number > maximum => maximum,
+        _ => return false,
+    };
+    *value = match value {
+        Json::Integer(_) => Json::Integer(limit as i64),
+        Json::Unsigned(_) => Json::Unsigned(limit as u64),
+        _ => Json::Number(limit),
+    };
+    true
 }
 
 pub fn check_limits(minimum: Option<f64>, maximum: Option<f64>, value: &Json) -> Result<()> {
@@ -352,6 +402,17 @@ impl TypeInfo {
         self.fields.iter().any(|field| field.replication.is_some())
     }
 
+    /// Brings the values of a struct of this type to its limits, which reading them checks. Returns the changed fields.
+    pub fn fit_to_limits(&self, values: &mut Json) -> Vec<&'static str> {
+        let mut changed = Vec::new();
+        for field in self.fields.iter().filter(|field| field.may_not_fit()) {
+            if values.contains(field.key) && field.fit(&mut values[field.key]) {
+                changed.push(field.key);
+            }
+        }
+        changed
+    }
+
     pub fn check_required_fields(&self, object: &Json) -> Result<()> {
         for field in self.fields.iter().filter(|field| field.flags.required) {
             if object[field.key].is_null() {
@@ -403,7 +464,7 @@ pub trait Reflect: Clone + Default + 'static {
     /// Of the field at `index`, when it is an array.
     fn count_elements(&self, index: usize) -> usize;
     fn read_element(&self, index: usize, element: usize, filter: FieldFilter) -> Json;
-    /// Stores the value without checking the field's limits; `patch` checks them.
+    /// Stores the value without checking the field's limits; `patch` checks them, `fit_to_limits` keeps to them.
     fn write_field(&mut self, index: usize, value: &Json, filter: FieldFilter) -> Result<()>;
     /// Only a field with `FieldInfo::replication` travels between machines.
     fn pack_field(&self, index: usize, writer: &mut BitWriter);
@@ -417,6 +478,26 @@ pub trait Reflect: Clone + Default + 'static {
             }
         }
         object
+    }
+
+    /// Brings the values to their limits, which reading them from JSON checks. Returns the changed fields; refuses a
+    /// value with a number that is not finite.
+    fn fit_to_limits(&mut self) -> Result<Vec<&'static str>> {
+        let mut changed = Vec::new();
+        for (index, field) in Self::info().fields.iter().enumerate() {
+            if !field.may_not_fit() {
+                continue;
+            }
+            let mut value = self.read_field(index, FieldFilter::All);
+            if let Some(place) = value.find_not_finite() {
+                bail!("{}{place} is not a finite number", field.key);
+            }
+            if field.fit(&mut value) {
+                self.write_field(index, &value, FieldFilter::All)?;
+                changed.push(field.key);
+            }
+        }
+        Ok(changed)
     }
 
     /// Writes the fields that `patch` names: all of them, or none when one is refused.
@@ -442,10 +523,7 @@ pub trait Reflect: Clone + Default + 'static {
                 } else {
                     "transient field is not saved in files"
                 };
-                return Err(Error::new(
-                    ErrorCode::Refused,
-                    format!("{name}.{key}: {reason}"),
-                ));
+                return Err(Error::refused(format!("{name}.{key}: {reason}")));
             }
         }
         let mut edited = self.clone();
@@ -749,6 +827,15 @@ impl<T: FieldValue> FieldValue for Vec<T> {
     fn element_type() -> Option<&'static TypeInfo> {
         T::reflected()
     }
+    fn fit_inside(value: &mut Json) -> bool {
+        let Json::Array(elements) = value else {
+            return false;
+        };
+        elements
+            .iter_mut()
+            .map(T::fit_inside)
+            .fold(false, BitOr::bitor)
+    }
     fn element_count(&self) -> usize {
         self.len()
     }
@@ -782,8 +869,25 @@ impl<T: FieldValue> FieldValue for BTreeMap<StringId, T> {
         };
         value.members().iter().map(read).collect()
     }
+    fn fit_inside(value: &mut Json) -> bool {
+        let Json::Object(entries) = value else {
+            return false;
+        };
+        entries
+            .values_mut()
+            .map(T::fit_inside)
+            .fold(false, BitOr::bitor)
+    }
     fn merge(&mut self, value: &Json, filter: FieldFilter) -> Result<()> {
-        self.extend(Self::from_json(value, filter)?);
+        let added = Self::from_json(value, filter)?;
+        for (name, entry) in added {
+            match self.get_mut(&name) {
+                Some(known) => known.merge(&value[name.text()], filter)?,
+                None => {
+                    self.insert(name, entry);
+                }
+            }
+        }
         Ok(())
     }
     fn schema() -> Json {
@@ -806,11 +910,21 @@ impl<T: FieldValue + Default> FieldValue for Option<T> {
             T::from_json(value, filter).map(Some)
         }
     }
+    fn merge(&mut self, value: &Json, filter: FieldFilter) -> Result<()> {
+        match (self.as_mut(), Self::from_json(value, filter)?) {
+            (Some(known), Some(_)) => known.merge(value, filter)?,
+            (_, read) => *self = read,
+        }
+        Ok(())
+    }
     fn schema() -> Json {
         if T::NONE_TEXT.is_some() {
             return T::schema();
         }
         json_object! { "anyOf": vec![T::schema(), json_object! { "type": "null" }] }
+    }
+    fn fit_inside(value: &mut Json) -> bool {
+        T::fit_inside(value)
     }
     fn value_when_set() -> Option<Json> {
         T::NONE_TEXT

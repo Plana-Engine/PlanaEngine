@@ -96,17 +96,17 @@ impl JsonDocument for SequenceDescription {
 
     fn parse(root: &Json, path: &str) -> Result<Self> {
         let sequence = read_object(root, path, |reader| {
-            if reader.required::<i32>("SchemaVersion")? != SCHEMA_VERSION {
+            if reader.required::<i32>("schema_version")? != SCHEMA_VERSION {
                 let expected = format!("expected {SCHEMA_VERSION}");
-                return Err(reader.error("SchemaVersion", expected));
+                return Err(reader.error("schema_version", expected));
             }
-            if !reader.has("Tracks") {
-                return Err(reader.error("Tracks", "missing required key"));
+            if !reader.has("tracks") {
+                return Err(reader.error("tracks", "missing required key"));
             }
             Ok(Self {
-                lock_player_input: reader.get_or_default("LockPlayerInput")?,
-                hold_at_end: reader.get_or_default("HoldAtEnd")?,
-                tracks: reader.array("Tracks", read_track)?,
+                lock_player_input: reader.get_or_default("lock_player_input")?,
+                hold_at_end: reader.get_or_default("hold_at_end")?,
+                tracks: reader.array("tracks", read_track)?,
             })
         })?;
         sequence.check_tracks(path)?;
@@ -115,11 +115,11 @@ impl JsonDocument for SequenceDescription {
 
     fn inspect(&self, out: &mut Json) {
         let tracks = self.tracks.iter().map(|track| {
-            json_object! { "Name": track.name.map_or("", StringId::text), "Type": track.track_type().name() }
+            json_object! { "name": track.name.map_or("", StringId::text), "type": track.track_type().name() }
         });
-        out.set("Tracks", tracks.collect::<Vec<_>>());
-        out.set("LockPlayerInput", self.lock_player_input);
-        out.set("HoldAtEnd", self.hold_at_end);
+        out.set("tracks", tracks.collect::<Vec<_>>());
+        out.set("lock_player_input", self.lock_player_input);
+        out.set("hold_at_end", self.hold_at_end);
     }
 }
 
@@ -128,36 +128,36 @@ impl SequenceDescription {
         let mut names = BTreeSet::new();
         for (index, track) in self.tracks.iter().enumerate() {
             if let Some(name) = track.name.filter(|&name| !names.insert(name)) {
-                bail!("{path}.Tracks[{index}].Name: '{name}' names another track too");
+                bail!("{path}.tracks[{index}].name: '{name}' names another track too");
             }
         }
         let is_camera = |track: &&SequenceTrack| track.track_type() == TrackType::Camera;
         if self.tracks.iter().filter(is_camera).count() > 1 {
-            bail!("{path}.Tracks: one Camera track per sequence (cut with two keys at one time)");
+            bail!("{path}.tracks: one Camera track per sequence (cut with two keys at one time)");
         }
         Ok(())
     }
 }
 
 fn read_track(reader: &JsonObjectReader) -> Result<SequenceTrack> {
-    let name = reader.get::<StringId>("Name")?;
-    let track_type: TrackType = reader.required("Type")?;
-    let clip: Option<AnimationClipPath> = reader.get("Clip")?;
-    let sound: Option<SoundPath> = reader.get("Sound")?;
-    let category: Option<SoundCategory> = reader.get("SoundCategory")?;
-    let offset_sec: Option<f32> = reader.get("OffsetSec")?;
-    let preview_prefab: Option<PrefabPath> = reader.get("PreviewPrefab")?;
-    let keys = reader.array("Keys", read_key)?;
+    let name = reader.get::<StringId>("name")?;
+    let track_type: TrackType = reader.required("type")?;
+    let clip: Option<AnimationClipPath> = reader.get("clip")?;
+    let sound: Option<SoundPath> = reader.get("sound")?;
+    let category: Option<SoundCategory> = reader.get("sound_category")?;
+    let offset_sec: Option<f32> = reader.get("offset_sec")?;
+    let preview_prefab: Option<PrefabPath> = reader.get("preview_prefab")?;
+    let keys = reader.array("keys", read_key)?;
 
     if preview_prefab.is_some() && track_type != TrackType::Animation {
         return Err(reader.error(
-            "PreviewPrefab",
-            "only an Animation track has a PreviewPrefab",
+            "preview_prefab",
+            "only an Animation track has a preview_prefab",
         ));
     }
     if track_type == TrackType::Audio {
         let (Some(sound), None, true) = (sound, clip, keys.is_empty()) else {
-            return Err(reader.error("Type", "an Audio track has a sound and no clip or keys"));
+            return Err(reader.error("type", "an Audio track has a sound and no clip or keys"));
         };
         let content = TrackContent::Audio {
             sound,
@@ -167,11 +167,11 @@ fn read_track(reader: &JsonObjectReader) -> Result<SequenceTrack> {
         return Ok(SequenceTrack { name, content });
     }
     if sound.is_some() || category.is_some() || offset_sec.is_some() {
-        return Err(reader.error("Type", "only an Audio track has a sound"));
+        return Err(reader.error("type", "only an Audio track has a sound"));
     }
     if name.is_none() {
-        let expected = "names the entity it moves, as the player's Bindings link it";
-        return Err(reader.error("Name", expected));
+        let expected = "names the entity it moves, as the player's bindings link it";
+        return Err(reader.error("name", expected));
     }
     let content = match (track_type, clip) {
         (TrackType::Camera, None) if !keys.is_empty() => {
@@ -180,7 +180,7 @@ fn read_track(reader: &JsonObjectReader) -> Result<SequenceTrack> {
         }
         (TrackType::Camera, Some(clip)) if keys.is_empty() => TrackContent::CameraClip(clip),
         (TrackType::Camera, _) => {
-            return Err(reader.error("Type", "a Camera track has either clip or keys"));
+            return Err(reader.error("type", "a Camera track has either clip or keys"));
         }
         (TrackType::Light, Some(clip)) if keys.is_empty() => TrackContent::Light(clip),
         (_, Some(clip)) if keys.is_empty() => TrackContent::Animation {
@@ -189,26 +189,26 @@ fn read_track(reader: &JsonObjectReader) -> Result<SequenceTrack> {
         },
         _ => {
             let name = track_type.name();
-            return Err(reader.error("Type", format!("a {name} track has a clip and no keys")));
+            return Err(reader.error("type", format!("a {name} track has a clip and no keys")));
         }
     };
     Ok(SequenceTrack { name, content })
 }
 
 fn read_key(reader: &JsonObjectReader) -> Result<CameraKey> {
-    let time_sec: f32 = reader.required("TimeSec")?;
+    let time_sec: f32 = reader.required("time_sec")?;
     if time_sec < 0.0 {
-        return Err(reader.error("TimeSec", "must be a time from 0"));
+        return Err(reader.error("time_sec", "must be a time from 0"));
     }
-    let fov_y = reader.get("FovYDeg")?.map(Degrees);
+    let fov_y = reader.get("fov_y_deg")?.map(Degrees);
     if fov_y.is_some_and(|fov_y| fov_y.0 <= 0.0) {
-        return Err(reader.error("FovYDeg", "must be above 0"));
+        return Err(reader.error("fov_y_deg", "must be above 0"));
     }
     Ok(CameraKey {
         time_sec,
         pose: CameraPose {
-            position: reader.required("Position")?,
-            rotation: quat_from_pitch_yaw_roll_deg(reader.get_or_default("Rotation")?),
+            position: reader.required("position")?,
+            rotation: quat_from_pitch_yaw_roll_deg(reader.get_or_default("rotation")?),
             fov_y,
         },
     })
@@ -218,14 +218,14 @@ fn check_keys(reader: &JsonObjectReader, keys: &[CameraKey]) -> Result<()> {
     for (index, pair) in keys.windows(2).enumerate() {
         if pair[1].time_sec < pair[0].time_sec {
             let index = index + 1;
-            return Err(reader.error("Keys", format!("[{index}]: keys go in time order")));
+            return Err(reader.error("keys", format!("[{index}]: keys go in time order")));
         }
     }
     for (index, group) in keys.windows(3).enumerate() {
         if group[0].time_sec == group[2].time_sec {
             let index = index + 2;
             let problem = format!("[{index}]: at most two keys (a cut) share a time");
-            return Err(reader.error("Keys", problem));
+            return Err(reader.error("keys", problem));
         }
     }
     Ok(())

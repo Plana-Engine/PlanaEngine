@@ -17,8 +17,8 @@ use plana_world::{Reflect, Resource};
 
 use crate::Session;
 
-const HERO: &str = r#"{"SchemaVersion": 5, "Entities": [
-    {"Uuid": "11111111-1111-4111-8111-111111111111", "Name": "Hero", "Components": {"Transform": {}}}]}"#;
+const HERO: &str = r#"{"schema_version": 5, "entities": [
+    {"uuid": "11111111-1111-4111-8111-111111111111", "name": "Hero", "components": {"Transform": {}}}]}"#;
 
 fn hero() -> PrefabPath {
     PrefabPath::from_text("game://prefabs/hero.prefab.json")
@@ -91,8 +91,11 @@ fn add_player_at(world: &mut World, x: f64, z: f64) -> EntityId {
     character
 }
 fn free_start(world: &mut World) -> Option<f64> {
+    let new_player = world.spawn("New player");
     let spawns = world.split::<PlayerSpawns>();
-    spawns.find_free_start().map(|start| start.position.x)
+    spawns
+        .find_free_start(new_player)
+        .map(|start| start.position.x)
 }
 fn character_of(world: &World, player: EntityId) -> Option<EntityId> {
     world
@@ -177,4 +180,19 @@ fn a_join_runs_once_and_waits_while_tools_pause() {
     session.ticks(3);
     assert_eq!(joins(&session), 1);
     assert_eq!(character_of(&session.world, player), None);
+}
+
+#[test]
+fn a_player_who_died_at_the_only_start_comes_back_there() {
+    let mut session = arena();
+    add_start(&mut session.world, at(0.0, 0.0));
+    let player = join(&mut session.world);
+    session.tick();
+    let first = character_of(&session.world, player).expect("a character");
+    let mut spawns = session.world.split::<PlayerSpawns>();
+    spawns.spawn_at_start(player, &hero());
+    session.world.despawn(first);
+    session.ticks(2);
+    let second = character_of(&session.world, player).expect("a new character");
+    assert_ne!(second, first);
 }

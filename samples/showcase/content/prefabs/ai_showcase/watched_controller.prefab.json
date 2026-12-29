@@ -1,0 +1,13 @@
+{
+  "schema_version": 5,
+  "base_prefab": "game://prefabs/ai_showcase/chaser_controller.prefab.json",
+  "required_game_module": "showcase",
+  "entities": [
+    {
+      "name": "ChaserController",
+      "components": {
+        "ShownThoughts": {}
+      }
+    }
+  ]
+}

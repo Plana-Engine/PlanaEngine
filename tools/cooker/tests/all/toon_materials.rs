@@ -112,3 +112,37 @@ fn a_cooked_toon_model_has_the_parts_and_pictures_that_its_look_needs() {
     assert_eq!(hair.header.vertex_flags & expected, expected);
     assert_eq!(hair.extra_vertices.len(), hair.vertices.len());
 }
+
+#[test]
+fn a_white_shade_over_the_picture_of_the_lit_side_leaves_the_shade_to_the_ramp() {
+    let folder = ContentFolder::new();
+    folder.copy("particles/textures/leaf.png", "lit.png");
+    folder.copy("models/toon_test_kit/ramp_cloth.png", "shade.png");
+    let material = |color: &str, picture: u32| {
+        format!(
+            r#"{{"pbrMetallicRoughness": {{"baseColorTexture": {{"index": 0}}}},
+                "extensions": {{"VRMC_materials_mtoon": {{
+                    "shadeColorFactor": {color}, "shadeMultiplyTexture": {{"index": {picture}}}}}}}}}"#
+        )
+    };
+    let materials = [
+        material("[1, 1, 1]", 0),
+        material("[1, 0.8, 0.8]", 0),
+        material("[1, 1, 1]", 1),
+    ]
+    .join(",");
+    let model = folder.write(
+        "shades.gltf",
+        format!(
+            r#"{{"asset": {{"version": "2.0"}}, "materials": [{materials}],
+                "images": [{{"uri": "lit.png"}}, {{"uri": "shade.png"}}],
+                "textures": [{{"source": 0}}, {{"source": 1}}]}}"#
+        ),
+    );
+    folder.cook_model(&model, "game://shades");
+    let has_shade_color = [0, 1, 2].map(|index| {
+        let material = folder.load::<Material>(&format!("game://shades/mat_{index}"));
+        material.record.toon_flags & toon_flag::HAS_SHADE_COLOR != 0
+    });
+    assert_eq!(has_shade_color, [false, true, true]);
+}

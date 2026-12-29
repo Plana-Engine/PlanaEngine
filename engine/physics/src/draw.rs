@@ -8,6 +8,7 @@ use rapier3d_f64::prelude::{Collider, TypedShape, Vector};
 use crate::components::{BodyMotionKind, CollisionMessage};
 use crate::convert::{position_of, quat_of};
 use crate::physics_world::PhysicsWorld;
+use crate::walker::Presence;
 
 const REACH_M: f64 = 150.0;
 const SENSOR_COLOR: Vec4 = Vec4::new(0.95, 0.78, 0.20, 1.0);
@@ -60,7 +61,21 @@ impl Pen<'_> {
             };
             self.collider(&colliders[body.collider], color);
         }
-        for character in simulation.characters.values().filter(|it| it.is_present) {
+        for broken in simulation.breaking.broken.values() {
+            for piece in broken.colliders() {
+                self.collider(&colliders[piece], color_of(BodyMotionKind::Static));
+            }
+            for body in broken.bodies() {
+                for piece in simulation.rapier.bodies[body].colliders() {
+                    self.collider(&colliders[*piece], color_of(BodyMotionKind::Dynamic));
+                }
+            }
+        }
+        for character in simulation
+            .characters
+            .values()
+            .filter(|it| it.presence == Presence::Walks)
+        {
             let color = if character.is_standing() {
                 Vec4::new(0.30, 1.0, 0.55, 1.0)
             } else {
@@ -128,7 +143,11 @@ impl Pen<'_> {
                 self.velocity(body.position, moved.linvel().as_vec3());
             }
         }
-        for character in simulation.characters.values().filter(|it| it.is_present) {
+        for character in simulation
+            .characters
+            .values()
+            .filter(|it| it.presence == Presence::Walks)
+        {
             let middle = &simulation.rapier.colliders[character.collider];
             let middle = position_of(middle.translation());
             self.velocity(middle, character.velocity_mps);

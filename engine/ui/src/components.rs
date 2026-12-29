@@ -3,7 +3,7 @@
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::{Vec2, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
-use plana_core::ui_draw::UiQuad;
+use plana_core::ui_draw::{self, UiQuad};
 use plana_world::components::Visibility;
 use plana_world::entity::EntityRef;
 use plana_world::{Component, NamedEnum, Reflect};
@@ -173,6 +173,18 @@ impl NodeArea {
         let (min, max) = (self.min_pixels, self.max_pixels());
         is_inside(pixels.x, min.x, max.x) && is_inside(pixels.y, min.y, max.y)
     }
+    /// The upright box around the area once it is moved.
+    pub(crate) fn moved_by(&self, transform: &ui_draw::UiTransform) -> Self {
+        let (min, max) = (self.min_pixels, self.max_pixels());
+        let corners = [min, Vec2::new(max.x, min.y), max, Vec2::new(min.x, max.y)];
+        let [first, others @ ..] = corners.map(|corner| transform.apply(corner));
+        let min = others.into_iter().fold(first, Vec2::min);
+        let max = others.into_iter().fold(first, Vec2::max);
+        Self {
+            min_pixels: min,
+            size_pixels: max - min,
+        }
+    }
     /// `sides` are left, top, right, bottom.
     fn without(self, sides: Vec4) -> Self {
         let near = Vec2::new(sides.x, sides.y);
@@ -184,7 +196,8 @@ impl NodeArea {
     }
 }
 
-/// Where layout put a Node, in display pixels
+/// Where layout put a Node, and from draw_center_pixels on where it is drawn after its own and its parents' moves, in
+/// display pixels
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = UiKey, runtime_of = Node)]
 pub struct NodeRuntime {
@@ -199,10 +212,6 @@ pub struct NodeRuntime {
     /// Drawn: displayed and visible up the parent chain
     #[field(default = true)]
     pub shown: bool,
-    /// Top-left of the drawn area
-    pub clip_min_pixels: Vec2,
-    /// Bottom-right of the drawn area
-    pub clip_max_pixels: Vec2,
     /// Extent of the children
     pub content_size_pixels: Vec2,
     /// Applied scroll
@@ -214,18 +223,52 @@ pub struct NodeRuntime {
     pub draw_rotation: Radians,
     #[field(default = 1.0)]
     pub draw_opacity: f32,
+    /// Top-left of what its parents let show
+    pub clip_min_pixels: Vec2,
+    /// Bottom-right of what its parents let show
+    pub clip_max_pixels: Vec2,
     /// Draw order, 0 first
     pub stack_index: u32,
 }
 
 impl NodeRuntime {
-    /// Where children show: the node without its border.
-    pub fn inside_border(&self) -> NodeArea {
-        let whole = NodeArea {
+    fn whole(&self) -> NodeArea {
+        NodeArea {
             min_pixels: self.position_pixels,
             size_pixels: self.size_pixels,
+        }
+    }
+    /// From where layout put the node to where it is drawn.
+    pub fn draw_transform(&self) -> ui_draw::UiTransform {
+        ui_draw::UiTransform {
+            pivot: self.position_pixels + self.size_pixels * 0.5,
+            pivot_position: self.draw_center_pixels,
+            scale: self.draw_scale,
+            rotation: self.draw_rotation,
+        }
+    }
+    /// The upright box around the node as it is drawn.
+    pub fn drawn_area(&self) -> NodeArea {
+        self.whole().moved_by(&self.draw_transform())
+    }
+    /// Whether a point of the display is on the drawn node, where its parents let it show.
+    pub fn is_under(&self, pixels: Vec2) -> bool {
+        let clip = NodeArea {
+            min_pixels: self.clip_min_pixels,
+            size_pixels: self.clip_max_pixels - self.clip_min_pixels,
         };
-        whole.without(Vec4::splat(self.border_pixels))
+        self.is_visible()
+            && clip.contains(pixels)
+            && self
+                .whole()
+                .contains(self.draw_transform().apply_inverse(pixels))
+    }
+    pub fn is_visible(&self) -> bool {
+        self.shown && self.draw_opacity > 0.0
+    }
+    /// Where children show: the node without its border.
+    pub fn inside_border(&self) -> NodeArea {
+        self.whole().without(Vec4::splat(self.border_pixels))
     }
     /// Where the node's own content goes: without its border and padding.
     pub fn inside_padding(&self) -> NodeArea {
@@ -251,7 +294,7 @@ pub struct Panel {
 pub struct ScrollPosition {
     /// Right and down, in reference pixels
     pub offset_pixels: Vec2,
-    /// ScrollBarStyles name of the bar drawn while the content is taller than the box, its width kept free on the
+    /// scroll_bar_styles name of the bar drawn while the content is taller than the box, its width kept free on the
     /// right; empty = none
     pub bar: Option<StringId>,
 }
@@ -417,7 +460,7 @@ pub struct UiAnimation {
     pub keys: Vec<UiAnimationKey>,
     /// Start over after the last key; otherwise hold it
     pub r#loop: bool,
-    /// Off holds the last key until ReplayTrigger changes
+    /// Off holds the last key until replay_trigger changes
     #[field(default = true)]
     pub autoplay: bool,
     /// Plays the keys again whenever this changes
@@ -745,6 +788,16 @@ pub struct TextInputRuntime {
     /// Letters typed one after another undo together.
     #[field(skip)]
     pub in_typing_run: bool,
+    /// Where the field scrolled to its caret last, so that it does so again only once the caret moves.
+    #[field(skip)]
+    pub followed_caret: Option<FollowedCaret>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FollowedCaret {
+    pub moved_sec: f64,
+    pub stop: UiCaretStop,
+    pub room_pixels: Vec2,
 }
 
 /// Text from the string table shown in a Node
@@ -828,10 +881,10 @@ pub struct UiList {
     pub from: UiBindSource,
     /// Item .ui.json file
     pub template: String,
-    /// Other item files an item object picks by naming one in its "Template" field (an editor's bool and number rows);
+    /// Other item files an item object picks by naming one in its "template" field (an editor's bool and number rows);
     /// other items use Template
     pub item_templates: Vec<String>,
-    /// Makes only the rows in view: the list scrolls (OverflowY Scroll, ScrollPosition) and every template's root has
+    /// Makes only the rows in view: the list scrolls (overflow_y Scroll, ScrollPosition) and every template's root has
     /// the same fixed px height
     pub r#virtual: bool,
 }
@@ -849,8 +902,8 @@ pub struct UiTree {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = UiKey, runtime_of = UiTree)]
 pub struct UiTreeRuntime {
-    /// Array indexes of the expanded items
-    pub expanded: Vec<u32>,
+    /// The rows' keys of the expanded items, sorted
+    pub expanded: Vec<String>,
 }
 
 /// The Checkbox that expands its tree row's item
@@ -864,7 +917,7 @@ pub struct UiListRow {
     pub entity: EntityRef,
     /// The array item it shows
     pub item: u32,
-    /// The file it copies: 0 for Template, n for ItemTemplates[n - 1]
+    /// The file it copies: 0 for Template, n for item_templates[n - 1]
     pub template: u32,
     /// What it is kept by: its item's key, or the item's index
     pub key: String,
@@ -879,4 +932,7 @@ pub struct UiListRuntime {
     pub shown_item_count: u32,
     /// A virtual list's row height in reference pixels; 0 when every item has a row
     pub row_height_reference_pixels: f32,
+    /// To say it only once
+    #[field(skip)]
+    pub warned_of_equal_keys: bool,
 }

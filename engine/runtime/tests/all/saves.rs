@@ -6,7 +6,7 @@ use plana_gameplay::save_game::{
     DeleteSaveRequest, LoadGameRequest, SaveGameRequest, SaveSlotResultMessage, SaveSlots,
 };
 use plana_runtime::runtime::Runtime;
-use plana_world::player_settings::SoundSettings;
+use plana_world::player_settings::{SoundSettings, SoundSettingsRequest};
 
 use crate::arena::{ARENA, ArenaGame, CAVE, CRATE, Play};
 
@@ -130,7 +130,7 @@ fn a_play_that_began_with_a_save_replays_from_it() {
     load(&mut play, "auto");
     play.walk(0, 30);
     let recording = play.build_replay().unwrap();
-    assert!(recording.contains("StartSave"));
+    assert!(recording.contains("start_save"));
     play.start_replay(&recording, Some(0.0)).unwrap();
     play.watch();
     assert_eq!(play.matches_recording(), Some(true));
@@ -141,7 +141,7 @@ fn the_settings_of_the_player_are_kept_for_the_next_start() {
     let mut play = Play::new();
     play.walk(0, 5);
     let recording = play.build_replay().unwrap();
-    let volume = json_object! { "MasterVolume": 0.25 };
+    let volume = json_object! { "master_volume": 0.25 };
     play.send_recorded_request("SoundSettingsRequest", &volume)
         .unwrap();
     play.frames(2);
@@ -158,4 +158,42 @@ fn the_settings_of_the_player_are_kept_for_the_next_start() {
 
     let next = Runtime::new(play.disk.config(), Some(Box::new(ArenaGame))).unwrap();
     assert_eq!(heard(&next), chosen);
+}
+
+#[test]
+fn a_volume_asked_for_past_its_limit_does_not_lose_the_settings() {
+    let mut play = Play::new();
+    play.world.send_request(SoundSettingsRequest {
+        music_volume: Some(0.5),
+        ..SoundSettingsRequest::default()
+    });
+    play.frames(2);
+    assert_eq!(sound_settings(&play).music_volume, 0.5);
+    let quieter = 0.0 - 0.1;
+    play.world.send_request(SoundSettingsRequest {
+        master_volume: Some(quieter),
+        ..SoundSettingsRequest::default()
+    });
+    play.frames(2);
+    assert!(play.files().exists("save://settings.json"));
+
+    let sound = sound_settings(&play);
+    assert_eq!((sound.master_volume, sound.music_volume), (0.0, 0.5));
+    // A request that is no number changes nothing.
+    play.world.send_request(SoundSettingsRequest {
+        ui_volume: Some(f32::NAN),
+        ..SoundSettingsRequest::default()
+    });
+    play.frames(2);
+    assert_eq!(sound_settings(&play).ui_volume, sound.ui_volume);
+
+    let next = Runtime::new(play.disk.config(), Some(Box::new(ArenaGame))).unwrap();
+    assert_eq!(
+        sound_settings(&next).music_volume,
+        0.5,
+        "the next start threw all settings away"
+    );
+}
+fn sound_settings(play: &Runtime) -> SoundSettings {
+    play.world.resource::<SoundSettings>().unwrap().clone()
 }

@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 REPOSITORY = Path(os.path.dirname(os.path.abspath(__file__))).parent.parent
-SCENE_FOLDERS = ["engine/content", "tests", "games"]
+SCENE_FOLDERS = ["engine/content", "tests", "samples"]
 
 
 def committed_scenes() -> list[Path]:
@@ -31,9 +31,9 @@ class CommittedScenesTest(unittest.TestCase):
         scenes = committed_scenes()
         self.assertTrue(scenes, "no committed scenes found")
         for path in scenes:
-            entities = json.loads(path.read_text(encoding="utf-8")).get("Entities", [])
+            entities = json.loads(path.read_text(encoding="utf-8")).get("entities", [])
             inline = [
-                entity.get("Name", entity.get("Uuid")) for entity in entities if "Prefab" not in entity["Components"]
+                entity.get("name", entity.get("uuid")) for entity in entities if "Prefab" not in entity["components"]
             ]
             with self.subTest(scene=path.relative_to(REPOSITORY).as_posix()):
                 self.assertEqual(

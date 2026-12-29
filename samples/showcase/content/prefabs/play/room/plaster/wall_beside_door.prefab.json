@@ -1,0 +1,100 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "wall_beside_door",
+  "entities": [
+    {
+      "name": "Wall",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [0.24, 1.5, 0.1],
+          "local_offset_m": [0.0, 1.5, 0.0],
+          "surface": "Concrete"
+        }
+      }
+    },
+    {
+      "name": "Body",
+      "components": {
+        "ChildOf": {
+          "parent": "Wall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "shader_params": [0, 0.12, 0.05, 0],
+          "tint_color": [1.0, 0.95, 0.84, 1.0],
+          "uv_scale": [0.24, 1.5]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, 0.0],
+          "scale": [0.48, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Band",
+      "components": {
+        "ChildOf": {
+          "parent": "Wall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "shader_params": [0, 0.1, 0.1, 0],
+          "tint_color": [0.1, 0.2, 0.19, 1.0],
+          "uv_scale": [0.24, 0.55]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.55, 0.0],
+          "scale": [0.48, 1.1, 0.23]
+        }
+      }
+    },
+    {
+      "name": "Rail",
+      "components": {
+        "ChildOf": {
+          "parent": "Wall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.42, 0.27, 0.17, 1.0],
+          "uv_scale": [0.48, 0.27]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 1.12, 0.0],
+          "scale": [0.48, 0.05, 0.27]
+        }
+      }
+    },
+    {
+      "name": "Skirting",
+      "components": {
+        "ChildOf": {
+          "parent": "Wall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.42, 0.27, 0.17, 1.0],
+          "uv_scale": [0.48, 0.26]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.07, 0.0],
+          "scale": [0.48, 0.14, 0.26]
+        }
+      }
+    }
+  ]
+}

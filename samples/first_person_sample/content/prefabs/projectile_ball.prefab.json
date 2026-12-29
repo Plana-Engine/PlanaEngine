@@ -1,0 +1,27 @@
+{
+  "schema_version": 5,
+  "required_game_module": "first_person_sample",
+  "scene_name": "projectile_ball",
+  "entities": [
+    {
+      "name": "ProjectileBall",
+      "components": {
+        "Projectile": {},
+        "Transform": {},
+        "Collider": {
+          "shape": "Sphere"
+        },
+        "MaterialOverride": {
+          "tint_color": [0.95, 0.78, 0.2, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/sphere"
+        },
+        "RigidBody": {
+          "continuous_collision_detection": true,
+          "linear_damping_per_sec": 0.02
+        }
+      }
+    }
+  ]
+}

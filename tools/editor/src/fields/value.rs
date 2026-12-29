@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::names::file_name;
 use plana_core::reflect::{FieldInfo, FieldKind};
 use plana_core::string_id::StringId;
 use plana_core::ui_control::{UiControlValue, UiTextEdit};
@@ -144,8 +145,11 @@ pub(crate) fn name_in_group(field: &FieldInfo) -> &'static str {
 /// A file by its name alone, because a list is too narrow for paths; two files of one name keep theirs.
 fn show_option(options: &[&str], option: &str) -> String {
     fn name_of(path: &str) -> &str {
-        let file = path.contains("://").then(|| path.rsplit('/').next());
-        file.flatten().unwrap_or(path)
+        if path.contains("://") {
+            file_name(path)
+        } else {
+            path
+        }
     }
     let alike = options
         .iter()
@@ -373,8 +377,11 @@ impl FieldValue {
     pub(crate) fn check_typed(&self, asked: &UiRequestedAction) -> Option<ValueNotice> {
         let is_axis = axis_of(asked.action).is_some();
         let is_typed = is_axis || asked.action.text() == "editor.field_text";
-        if self.is_unset || !is_typed || asked.value == UiControlValue::TextEdit(UiTextEdit::Typed)
-        {
+        let goes_on = matches!(
+            asked.value,
+            UiControlValue::TextEdit(UiTextEdit::Typed | UiTextEdit::PastedNoText)
+        );
+        if self.is_unset || !is_typed || goes_on {
             return None;
         }
         if !is_axis && !self.field.kind.is_number() {

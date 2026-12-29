@@ -2,13 +2,13 @@
 
 mod dropping;
 mod reading;
-mod upgrade;
 mod writing;
 
 use plana_core::asset_path::{Scene, ScenePath, check_form};
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::names::file_name;
 use plana_core::names::is_file_name_character;
 use plana_core::person_id::PersonId;
 use plana_core::reader::JsonObjectReader;
@@ -165,20 +165,11 @@ pub fn save_slot_path(slot: StringId) -> Result<String> {
 /// `None` for a file that is no save slot.
 pub fn slot_of_save_file(path: &str) -> Option<StringId> {
     let name = path.strip_suffix(SLOT_FILE_SUFFIX)?;
-    let slot = StringId::new(name.rsplit('/').next().unwrap_or(name));
+    let slot = StringId::new(file_name(name));
     save_slot_path(slot).is_ok().then_some(slot)
 }
 
-const UPGRADE_STEPS: &[SchemaUpgradeStep] = &[
-    |root| {
-        upgrade::group_mover_poses(root);
-        Ok(())
-    },
-    |root| {
-        upgrade::rename_character_controller(root);
-        Ok(())
-    },
-];
+const UPGRADE_STEPS: &[SchemaUpgradeStep] = &[];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
 pub enum SaveScope {
@@ -234,6 +225,9 @@ pub struct SavedPlayStart {
 #[derive(Clone, Debug)]
 pub struct FastRestartRun {
     pub tick: u64,
+    pub game_sec: f64,
+    /// Ticks in which the scene played.
+    pub scene_ticks: u32,
     pub random_seed: u64,
     pub paused: bool,
     pub local_players: u32,
@@ -250,12 +244,15 @@ pub struct FastRestartRun {
     pub unsaved_materials: Json,
     /// What the systems were asked for and did not take yet, as `World::waiting_requests_to_json` gives it.
     pub waiting_requests: Json,
+    pub open_screens: Vec<String>,
 }
 
 impl Default for FastRestartRun {
     fn default() -> Self {
         Self {
             tick: 0,
+            game_sec: 0.0,
+            scene_ticks: 0,
             random_seed: 0,
             paused: false,
             local_players: 1,
@@ -266,39 +263,43 @@ impl Default for FastRestartRun {
             unsaved_particle_effects: Json::object(),
             unsaved_materials: Json::object(),
             waiting_requests: Json::Array(Vec::new()),
+            open_screens: Vec::new(),
         }
     }
 }
 
 impl FastRestartRun {
     fn write(&self, root: &mut Json) {
-        root.set("Tick", self.tick);
-        root.set("RandomSeed", self.random_seed);
-        root.set("Paused", self.paused);
-        root.set("LocalPlayers", self.local_players);
-        root.set("Played", self.play_start.is_some());
+        root.set("tick", self.tick);
+        root.set("game_sec", self.game_sec);
+        root.set("scene_ticks", self.scene_ticks);
+        root.set("random_seed", self.random_seed);
+        root.set("paused", self.paused);
+        root.set("local_players", self.local_players);
+        root.set("played", self.play_start.is_some());
         root.set(
-            "NewSceneName",
+            "new_scene_name",
             self.new_scene_name.clone().unwrap_or_default(),
         );
-        root.set("SceneEdits", self.scene_edits.clone());
+        root.set("scene_edits", self.scene_edits.clone());
         if let Some(start) = &self.play_start {
-            root.set("PlayStartScene", start.scene.clone().unwrap_or_default());
-            root.set("PlayStartSceneName", start.scene_name.clone());
+            root.set("play_start_scene", start.scene.clone().unwrap_or_default());
+            root.set("play_start_scene_name", start.scene_name.clone());
             root.set(
-                "PlayStartGameModule",
+                "play_start_game_module",
                 start.required_game_module.clone().unwrap_or_default(),
             );
-            root.set("PlayStartTick", start.tick);
-            root.set("PlayStartSceneEdits", start.scene_edits.clone());
+            root.set("play_start_tick", start.tick);
+            root.set("play_start_scene_edits", start.scene_edits.clone());
         }
-        root.set("UnsavedTuning", self.unsaved_tuning.clone());
+        root.set("unsaved_tuning", self.unsaved_tuning.clone());
         root.set(
-            "UnsavedParticleEffects",
+            "unsaved_particle_effects",
             self.unsaved_particle_effects.clone(),
         );
-        root.set("UnsavedMaterials", self.unsaved_materials.clone());
-        root.set("WaitingRequests", self.waiting_requests.clone());
+        root.set("unsaved_materials", self.unsaved_materials.clone());
+        root.set("waiting_requests", self.waiting_requests.clone());
+        root.set("open_screens", self.open_screens.clone());
     }
 
     fn read(reader: &JsonObjectReader) -> Result<Self> {
@@ -311,29 +312,32 @@ impl FastRestartRun {
             Ok(text.filter(|text| !text.is_empty()))
         };
         let play_start = SavedPlayStart {
-            scene: text("PlayStartScene")?,
-            scene_name: reader.get_or_default("PlayStartSceneName")?,
-            required_game_module: text("PlayStartGameModule")?,
+            scene: text("play_start_scene")?,
+            scene_name: reader.get_or_default("play_start_scene_name")?,
+            required_game_module: text("play_start_game_module")?,
             tick: check_tick(
                 reader,
-                "PlayStartTick",
-                reader.get_or_default("PlayStartTick")?,
+                "play_start_tick",
+                reader.get_or_default("play_start_tick")?,
             )?,
-            scene_edits: object("PlayStartSceneEdits"),
+            scene_edits: object("play_start_scene_edits"),
         };
-        let played: bool = reader.get_or_default("Played")?;
+        let played: bool = reader.get_or_default("played")?;
         Ok(Self {
-            tick: check_tick(reader, "Tick", reader.get_or_default("Tick")?)?,
-            random_seed: reader.get_or_default("RandomSeed")?,
-            paused: reader.get_or_default("Paused")?,
-            local_players: reader.get_or("LocalPlayers", 1)?,
+            tick: check_tick(reader, "tick", reader.get_or_default("tick")?)?,
+            game_sec: reader.get_or_default("game_sec")?,
+            scene_ticks: reader.get_or_default("scene_ticks")?,
+            random_seed: reader.get_or_default("random_seed")?,
+            paused: reader.get_or_default("paused")?,
+            local_players: reader.get_or("local_players", 1)?,
             play_start: played.then_some(play_start),
-            new_scene_name: text("NewSceneName")?,
-            scene_edits: object("SceneEdits"),
-            unsaved_tuning: object("UnsavedTuning"),
-            unsaved_particle_effects: object("UnsavedParticleEffects"),
-            unsaved_materials: object("UnsavedMaterials"),
-            waiting_requests: reader.find("WaitingRequests").cloned().unwrap_or_default(),
+            new_scene_name: text("new_scene_name")?,
+            scene_edits: object("scene_edits"),
+            unsaved_tuning: object("unsaved_tuning"),
+            unsaved_particle_effects: object("unsaved_particle_effects"),
+            unsaved_materials: object("unsaved_materials"),
+            waiting_requests: reader.find("waiting_requests").cloned().unwrap_or_default(),
+            open_screens: reader.get_or_default("open_screens")?,
         })
     }
 }

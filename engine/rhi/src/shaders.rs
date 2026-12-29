@@ -152,13 +152,17 @@ const OPTIONS: &[&str] = &[
     "spirv",
     "-profile",
     "spirv_1_5",
-    "-force-glsl-scalar-layout",
     "-fvk-use-entrypoint-name",
     "-matrix-layout-column-major",
     // Reading a member of a struct that only some callers fill, and a texture index that varies within a draw.
     "-warnings-disable",
     "41012,39001",
 ];
+
+/// While a game is made. Leaves it to the graphics driver, as `spirv-opt` takes half of the time of a build.
+const FAST_BUILD: &str = "-O0";
+/// For players. Drivers do not catch up everywhere: transparent water draws 16% faster.
+const FAST_CODE: &str = "-O1";
 
 impl ShaderCompiler {
     /// Those of the shader folder that something is drawn with.
@@ -212,9 +216,9 @@ impl ShaderCompiler {
     }
 
     fn cook_one(&self, shader: &ShaderName, folder: &Path) -> Result<()> {
-        self.build(shader)?;
+        self.build_with(FAST_CODE, shader)?;
         let title = shader.title();
-        let built = self.files_of(shader, &title);
+        let built = self.files_of(FAST_CODE, shader, &title);
         for kind in ["spv", "json"] {
             let to = folder.join(format!("{title}.{kind}"));
             std::fs::copy(built.with_extension(kind), &to).map_err(|error| {
@@ -225,9 +229,13 @@ impl ShaderCompiler {
     }
 
     pub fn build(&self, shader: &ShaderName) -> Result<BuiltShader> {
+        self.build_with(FAST_BUILD, shader)
+    }
+
+    fn build_with(&self, optimization: &str, shader: &ShaderName) -> Result<BuiltShader> {
         let title = shader.title();
-        self.find_in_cache(shader, &title)
-            .map_or_else(|| self.compile(shader, &title), Ok)
+        self.find_in_cache(optimization, shader, &title)
+            .map_or_else(|| self.compile(optimization, shader, &title), Ok)
             .context(format_args!("Shader {title}"))
     }
 
@@ -245,22 +253,25 @@ impl ShaderCompiler {
         Ok(ShaderName { file, define: None })
     }
 
-    fn files_of(&self, shader: &ShaderName, title: &str) -> PathBuf {
+    fn files_of(&self, optimization: &str, shader: &ShaderName, title: &str) -> PathBuf {
         let mut hash = Sha256::new();
-        hash.update(self.program.to_string_lossy().as_bytes());
-        hash.update(
-            self.shader_folder
-                .join(&shader.file)
-                .to_string_lossy()
-                .as_bytes(),
-        );
+        // Surface code lies in the cache, which many engine folders share, and imports the shaders of its own engine.
+        for path in [&self.program, &self.shader_folder, &shader.file] {
+            hash.update(path.to_string_lossy().as_bytes());
+        }
+        hash.update(optimization);
         self.cache_folder
             .join(format!("{title}-{}", to_hex(&hash.finalize()[..6])))
     }
 
     /// The SPIR-V, the report and what they were made of lie side by side.
-    fn find_in_cache(&self, shader: &ShaderName, title: &str) -> Option<BuiltShader> {
-        let files = self.files_of(shader, title);
+    fn find_in_cache(
+        &self,
+        optimization: &str,
+        shader: &ShaderName,
+        title: &str,
+    ) -> Option<BuiltShader> {
+        let files = self.files_of(optimization, shader, title);
         let made_of = std::fs::read_to_string(files.with_extension("sources")).ok()?;
         let (hash, sources) = made_of.split_once('\n')?;
         let sources: Vec<PathBuf> = sources.lines().map(PathBuf::from).collect();
@@ -298,7 +309,7 @@ impl ShaderCompiler {
         Some(to_hex(&hash.finalize()))
     }
 
-    fn compile(&self, shader: &ShaderName, title: &str) -> Result<BuiltShader> {
+    fn compile(&self, optimization: &str, shader: &ShaderName, title: &str) -> Result<BuiltShader> {
         std::fs::create_dir_all(&self.cache_folder).map_err(|error| {
             let folder = self.cache_folder.display();
             Error::new(ErrorCode::IoFailed, format!("{folder}: {error}"))
@@ -318,6 +329,7 @@ impl ShaderCompiler {
             .arg("-I")
             .arg(&self.shader_folder)
             .args(OPTIONS)
+            .arg(optimization)
             .arg("-o")
             .arg(files.with_extension("spv"))
             .arg("-reflection-json")
@@ -353,7 +365,7 @@ impl ShaderCompiler {
                 .collect::<Vec<_>>()
                 .join("\n")
         });
-        Self::keep(&files, &self.files_of(shader, title), made_of);
+        Self::keep(&files, &self.files_of(optimization, shader, title), made_of);
         Ok(built)
     }
 }

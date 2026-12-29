@@ -18,7 +18,8 @@ use crate::effect::{Effect, EffectLibrary, Emitter, Spawn};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct DelayedBursts {
-    in_sec: f32,
+    /// The age of the effect at which they come.
+    at_sec: f32,
     count: u32,
 }
 
@@ -48,20 +49,19 @@ impl EmitterState {
         self.spawned_total = self.spawned_total.saturating_add(count.into());
     }
 
-    fn emit_requested_bursts(&mut self, spawn: &Spawn, requested: u32, emits: bool, step_sec: f32) {
+    fn emit_requested_bursts(&mut self, spawn: &Spawn, requested: u32, emits: bool, age_sec: f32) {
         if requested > 0 {
             self.delayed_bursts.push(DelayedBursts {
-                in_sec: spawn.delay_sec,
+                at_sec: age_sec + spawn.delay_sec,
                 count: requested,
             });
         }
         let mut due = 0_u32;
         self.delayed_bursts.retain_mut(|bursts| {
-            let is_due = bursts.in_sec <= 0.0;
+            let is_due = age_sec >= bursts.at_sec;
             if is_due {
                 due = due.saturating_add(bursts.count);
             }
-            bursts.in_sec -= step_sec;
             !is_due
         });
         if due > 0 && emits {
@@ -118,6 +118,9 @@ pub struct EffectInstance {
     /// One for each of the effect's emitters.
     pub states: Vec<EmitterState>,
     pub origin: WorldPosition,
+    /// Where the last frame left it, so that a fast effect fills its path. As `origin` after a jump.
+    previous_origin: WorldPosition,
+    teleport_serial: u32,
     pub axis: Vec3,
     pub age_sec: f32,
     /// Since the entity is gone or no longer plays it.
@@ -135,6 +138,8 @@ impl EffectInstance {
             effect: None,
             states: Vec::new(),
             origin: source.origin,
+            previous_origin: source.origin,
+            teleport_serial: source.teleport_serial,
             axis: source.axis,
             age_sec: 0.0,
             detached_for_sec: None,
@@ -163,7 +168,7 @@ impl EffectInstance {
         lifetimes.fold(0.0, f32::max)
     }
 
-    /// When a `Once` effect has emitted everything.
+    /// When an effect that plays once has emitted everything.
     fn emission_end_sec(&self) -> f32 {
         let ends = self.emitters().iter().map(|emitter| {
             let spawn = &emitter.spawn;
@@ -197,7 +202,7 @@ impl EffectInstance {
             let is_followed = !self.is_detached();
             for (emitter, state) in effect.emitters.iter().zip(&mut self.states) {
                 let spawn = &emitter.spawn;
-                state.emit_requested_bursts(spawn, requested, self.emitting, step_sec);
+                state.emit_requested_bursts(spawn, requested, self.emitting, self.age_sec);
                 let emitted_sec = self.age_sec - spawn.delay_sec;
                 let emits = self.emitting
                     && is_followed
@@ -226,6 +231,11 @@ impl EffectInstance {
             count: state.step_spawn_count,
             seed: spawn_seed(self.entity, &emitter.name, state.spawned_total),
             origin: self.origin,
+            previous_origin: if emitter.moves_with_effect {
+                self.origin
+            } else {
+                self.previous_origin
+            },
             axis: self.axis,
         })
     }
@@ -235,20 +245,20 @@ impl EffectInstance {
         let emitters: Vec<_> = states
             .map(|(emitter, state)| {
                 json_object! {
-                    "Name": emitter.name.as_str(),
-                    "LiveParticles": state.live_particles,
-                    "SpawnedTotal": state.spawned_total,
+                    "name": emitter.name.as_str(),
+                    "live_particles": state.live_particles,
+                    "spawned_total": state.spawned_total,
                 }
             })
             .collect();
         json_object! {
-            "EntityUuid": self.entity.to_string(),
-            "EffectPath": self.effect_path.as_deref(),
-            "Detached": self.is_detached(),
-            "LiveParticles": self.live_particle_count(),
-            "SpawnedTotal": self.spawned_total(),
-            "AgeSec": self.age_sec,
-            "Emitters": emitters,
+            "entity_uuid": self.entity.to_string(),
+            "effect_path": self.effect_path.as_deref(),
+            "detached": self.is_detached(),
+            "live_particles": self.live_particle_count(),
+            "spawned_total": self.spawned_total(),
+            "age_sec": self.age_sec,
+            "emitters": emitters,
         }
     }
 }
@@ -274,6 +284,7 @@ pub struct SpawnBatch {
     pub count: u32,
     pub seed: u32,
     pub origin: WorldPosition,
+    pub previous_origin: WorldPosition,
     pub axis: Vec3,
 }
 
@@ -316,6 +327,7 @@ impl Instances {
         self.by_entity.retain(|_, instance| {
             instance.advance(step.delta_sec);
             step.spawns.extend(instance.spawns());
+            instance.previous_origin = instance.origin;
             instance
                 .detached_for_sec
                 .is_none_or(|for_sec| for_sec < instance.longest_lifetime_sec())
@@ -347,6 +359,8 @@ pub struct Source {
     pub entity: Uuid,
     pub effect_path: Option<ParticleEffectPath>,
     pub origin: WorldPosition,
+    /// Changes when it jumps to a place without passing what lies between.
+    pub teleport_serial: u32,
     pub axis: Vec3,
     pub emitting: bool,
     pub playback: ParticlePlayback,
@@ -360,6 +374,7 @@ impl Source {
             entity,
             effect_path: None,
             origin: WorldPosition::default(),
+            teleport_serial: 0,
             axis: Vec3::NEG_Z,
             emitting: true,
             playback: ParticlePlayback::Continuous,
@@ -369,7 +384,7 @@ impl Source {
     }
 }
 
-/// A `Once` or `Repeat` effect that is still going.
+/// An effect with an end that is still going.
 struct Playing {
     effect: Arc<Effect>,
     entity: Uuid,
@@ -382,11 +397,13 @@ pub struct Simulation {
     render_key_total: u64,
     /// Those whose `max_instances` was reached, to say it only once.
     overfull_effects: BTreeSet<String>,
+    /// Those that were to end and do not, likewise.
+    endless_effects: BTreeSet<String>,
 }
 
 impl Simulation {
-    /// Makes the instances follow their entities; an instance without one is detached. Returns the entities to despawn:
-    /// their `Once` effect is over, or too many play.
+    /// Makes the instances follow their entities; an instance without one is detached. Returns the entities whose
+    /// effect is over: it has played once, or too many play.
     pub fn step(
         &mut self,
         instances: &mut Instances,
@@ -395,8 +412,11 @@ impl Simulation {
         tick_sec: f32,
         paused: bool,
     ) -> BTreeSet<Uuid> {
-        for instance in instances.by_entity.values_mut() {
-            instance.detached_for_sec.get_or_insert(0.0);
+        let followed: BTreeSet<Uuid> = sources.iter().map(|source| source.entity).collect();
+        for (entity, instance) in &mut instances.by_entity {
+            if !followed.contains(entity) {
+                instance.detached_for_sec.get_or_insert(0.0);
+            }
         }
         let mut ended = BTreeSet::new();
         let mut playing = Vec::new();
@@ -445,14 +465,29 @@ impl Simulation {
             is_new = true;
             *instance = EffectInstance::new(source);
         }
-        instance.detached_for_sec = None;
+        // Its last particles were still there when the entity began to play it again.
+        let has_come_back = instance.detached_for_sec.take().is_some();
+        if has_come_back || instance.teleport_serial != source.teleport_serial {
+            instance.teleport_serial = source.teleport_serial;
+            instance.previous_origin = source.origin;
+        }
         instance.emitting = source.emitting;
         instance.playback = source.playback;
         instance.origin = source.origin;
         instance.axis = source.axis;
+        if has_come_back && source.playback != ParticlePlayback::Continuous {
+            is_new = true;
+            instance.restart();
+        }
         let has_restarted = self.use_current_effect(instance, files);
         if is_new || has_restarted {
             source.played_sec = 0.0;
+            if let Some(effect) = &instance.effect
+                && let Err(error) = effect.check_playback(source.playback)
+                && self.endless_effects.insert(effect.path.clone())
+            {
+                log::warn!("{error}");
+            }
         }
         if source.emitting && instance.effect.is_some() {
             instance.pending_bursts = instance
@@ -503,7 +538,7 @@ impl Simulation {
             ended.extend(same[..too_many].iter().map(|oldest| oldest.entity));
             if too_many > 0 && self.overfull_effects.insert(effect.path.clone()) {
                 log::warn!(
-                    "{}: more than MaxInstances {} Once or Repeat effects at a time; the oldest end early",
+                    "{}: more than max_instances {} effects with an end at a time; the oldest end early",
                     effect.path,
                     effect.max_instances
                 );
@@ -550,10 +585,10 @@ impl Simulation {
         let playing = instances.by_entity.values().map(EffectInstance::inspect);
         let steps = instances.frame_steps.iter();
         json_object! {
-            "LiveParticles": instances.live_particle_count(),
-            "FrameDeltaSec": steps.map(|step| step.delta_sec).sum::<f32>(),
-            "Instances": playing.collect::<Vec<_>>(),
-            "Effects": self.effects.inspect(),
+            "live_particles": instances.live_particle_count(),
+            "frame_delta_sec": steps.map(|step| step.delta_sec).sum::<f32>(),
+            "instances": playing.collect::<Vec<_>>(),
+            "effects": self.effects.inspect(),
         }
     }
 }

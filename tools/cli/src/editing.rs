@@ -19,7 +19,7 @@ use plana_platform::platform::show_error;
 use plana_platform::process::wait_for_process_exit;
 use plana_runtime::game_library::GameLibrary;
 
-use crate::game::{GameFolder, find_games_folder};
+use crate::game::{GameFolder, find_samples_folder};
 
 #[derive(Args, Clone, Debug, Default)]
 pub struct EditOptions {
@@ -142,7 +142,7 @@ impl EditOptions {
                     .map(|argument| argument.to_string_lossy().into_owned())
                     .collect(),
                 agent_port: program.agent_port,
-                games_folder: find_games_folder(),
+                samples_folder: find_samples_folder(),
             }),
             starts_after_crash: !program.ends_by_itself,
             // An installed engine has no code to build.

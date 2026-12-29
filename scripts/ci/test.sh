@@ -16,7 +16,7 @@ LIGHT=(fog:: light_clusters:: lighting:: local_shadows:: probe_gi:: rays:: refle
 LOOKS=(plana_playtest showcase)
 # `levels` has these tests of them, and `looks` the others.
 LEVELS=(levels::)
-RUNTIME=(plana_runtime)
+RUNTIME=(plana_runtime plana_agent)
 
 report=
 if [ "${1:-}" = --coverage ]; then
@@ -25,6 +25,7 @@ if [ "${1:-}" = --coverage ]; then
 fi
 part="${1:-all}"
 names=()
+targets=()
 
 case "$part" in
     all) packages=(--workspace) ;;
@@ -46,23 +47,28 @@ case "$part" in
         ;;
     runtime) packages=("${RUNTIME[@]/#/--package=}") ;;
     rest)
-        # cargo-llvm-cov's own --exclude also leaves the crate out of the report.
-        exclude="$([ -n "$report" ] && echo --exclude-from-test || echo --exclude)"
         others=("${RENDERER[@]}" "${LOOKS[@]}" "${RUNTIME[@]}")
-        packages=(--workspace "${others[@]/#/$exclude=}")
+        packages=(--workspace "${others[@]/#/--exclude=}")
         ;;
     *) echo "usage: test.sh [--coverage <lcov file>] [renderer|light|looks|levels|runtime|rest]" >&2 && exit 2 ;;
 esac
 
 if [ -n "$report" ]; then
-    command=(cargo llvm-cov --no-report)
+    # shellcheck source=/dev/null
+    source <(cargo llvm-cov show-env --sh)
+    if [ "$part" = looks ] || [ "$part" = levels ]; then
+        # These cook whole games, which takes five times as long while the lines of the cooker are counted. Its own tests
+        # are in `rest`.
+        crates="${__CARGO_LLVM_COV_RUSTC_WRAPPER_CRATE_NAMES:?cargo-llvm-cov names the crates that it counts elsewhere}"
+        crates="$(tr , '\n' <<< "$crates" | grep --invert-match --line-regexp plana_cooker | paste --serial --delimiters=,)"
+        export __CARGO_LLVM_COV_RUSTC_WRAPPER_CRATE_NAMES="$crates"
+    fi
+    targets=(--tests)
     # Threads that count the same line wait for each other, which doubles the time of the slowest tests.
     export RAYON_NUM_THREADS=1
-else
-    command=(cargo test)
 fi
 log="${RUNNER_TEMP:-$(mktemp -d)}/tests.log"
-"${command[@]}" "${packages[@]}" --locked --no-fail-fast -- --show-output "${names[@]}" 2>&1 | tee "$log"
+cargo test "${targets[@]}" "${packages[@]}" --locked --no-fail-fast -- --show-output "${names[@]}" 2>&1 | tee "$log"
 
 if [ -n "${PLANA_SLANG_DIR:-}" ] && grep --quiet '^SKIP: ' "$log"; then
     echo "::error::Tests skipped themselves: $(grep '^SKIP: ' "$log" | sort | uniq --count)"
@@ -70,5 +76,7 @@ if [ -n "${PLANA_SLANG_DIR:-}" ] && grep --quiet '^SKIP: ' "$log"; then
 fi
 if [ -n "$report" ]; then
     mkdir -p "$(dirname "$report")"
-    cargo llvm-cov report --lcov --output-path "$report"
+    # A program that is stopped while it writes its counts leaves a broken file. Without those counts its lines are
+    # uncovered at worst.
+    cargo llvm-cov report --failure-mode all --lcov --output-path "$report"
 fi

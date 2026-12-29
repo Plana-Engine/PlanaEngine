@@ -1,6 +1,5 @@
 //! What the shaders need to know about each object of a scene, and which of them the GPU cannot draw by itself.
 
-use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -9,6 +8,7 @@ use plana_asset::format::{PartRole, ShadingModel, toon_flag, vertex_flag};
 use plana_core::math::{Mat3, Mat4, Quat, Vec3, Vec4, WorldPosition, safe_normalize};
 use plana_core::reflect::NamedEnum;
 use plana_rhi::Gpu;
+use rustc_hash::FxHashMap;
 
 use crate::assets::GpuAssets;
 use crate::camera::{Camera, ViewShape};
@@ -22,17 +22,19 @@ use crate::gpu_types::{
     INSTANCE_FLAG_CUSTOM_SHADER, INSTANCE_FLAG_DEFORMED, INSTANCE_FLAG_DOUBLE_SIDED,
     INSTANCE_FLAG_HAIR_STENCIL, INSTANCE_FLAG_HAS_EXTRA, INSTANCE_FLAG_LIGHT_SOURCE,
     INSTANCE_FLAG_OUTLINE, INSTANCE_FLAG_OUTLINE_NORMAL, INSTANCE_FLAG_OVERRIDE_SHADING,
-    INSTANCE_FLAG_PARTICLE, INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1, INSTANCE_LOD_LEVEL_SHIFT,
-    INSTANCE_OVERRIDE_MODEL_SHIFT, MATERIAL_FLAG_ALPHA_BLEND, MATERIAL_FLAG_ALPHA_MASK,
-    MATERIAL_FLAG_DOUBLE_SIDED, columns,
+    INSTANCE_FLAG_PARTICLE, INSTANCE_FLAG_SNOW, INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1,
+    INSTANCE_LOD_LEVEL_SHIFT, INSTANCE_OVERRIDE_MODEL_SHIFT, MATERIAL_FLAG_ALPHA_BLEND,
+    MATERIAL_FLAG_ALPHA_MASK, MATERIAL_FLAG_DOUBLE_SIDED, columns,
 };
 use crate::materials::{BuiltinMaterial, MaterialTable};
+use crate::passes::snow_mesh;
 use crate::scene::{
     EyeLook, FaceFrame, MeshCopies, MeshCopyGroup, ObjectShape, RenderScene, SceneObject,
     ShadingOverride,
 };
-use crate::settings::{ToonShadingParams, Wind};
+use crate::settings::ToonShadingParams;
 use crate::transparent_order::{Transparent, TransparentItem};
+use crate::uploads::Urgency;
 
 /// Rounded down to what the caster maps can tell apart.
 const MAX_CHARACTER_ID: u32 = 255;
@@ -146,16 +148,23 @@ impl Bounds {
     }
 }
 
-/// How far the wind can carry the top of a mesh that is this high.
-fn wind_reach_m(material: &GpuMaterialData, wind: &Wind, height_m: f32) -> f32 {
+/// How far the wind, and bodies that push plants, can carry the top of a mesh that is this high.
+fn wind_reach_m(material: &GpuMaterialData, scene: &RenderScene, height_m: f32) -> f32 {
     const REFERENCE_WIND_MPS: f32 = 10.0;
     const SWAY_SHARE: f32 = 0.25;
     if material.wind_bend <= 0.0 && material.wind_flutter_m <= 0.0 {
         return 0.0;
     }
+    let wind = &scene.wind;
     let push =
         wind.velocity_mps.length() / REFERENCE_WIND_MPS * (1.0 + wind.gustiness + SWAY_SHARE);
-    (push * material.wind_bend * height_m * height_m).min(height_m) + push * material.wind_flutter_m
+    let is_pushed = material.wind_bend > 0.0 && !scene.plant_pushes.is_empty();
+    let bend_m = if is_pushed {
+        height_m
+    } else {
+        (push * material.wind_bend * height_m * height_m).min(height_m)
+    };
+    bend_m + push * material.wind_flutter_m
 }
 
 /// From the camera to the nearest place of what lies in the bounds.
@@ -374,6 +383,19 @@ pub struct ParticleMeshes {
     pub instances: Range<usize>,
     /// Of each particle, one instance for each.
     pub part_count: usize,
+    /// The parts of each level of detail, from fine to coarse. The GPU picks a level for each particle.
+    pub levels: Vec<Vec<LodRange>>,
+}
+
+/// All parts at each level that any of them has. A part without that many stays at its coarsest.
+fn levels_of(parts: &[MeshPart]) -> Vec<Vec<LodRange>> {
+    let most = parts.iter().map(|part| part.lod_count).max().unwrap_or(0);
+    (0..most)
+        .map(|level| {
+            let at_level = |part: &MeshPart| part.lods[level.min(part.lod_count - 1)];
+            parts.iter().map(at_level).collect()
+        })
+        .collect()
 }
 
 /// The instances of a frame.
@@ -413,9 +435,9 @@ struct Filler<'a> {
     assets: &'a mut GpuAssets,
     instances: Instances,
     /// All parts of one character have the same id, so that a toon surface can tell its own casters from the rest.
-    character_ids: HashMap<u64, u32>,
+    character_ids: FxHashMap<u64, u32>,
     character_count: u32,
-    shaders: HashMap<String, Arc<str>>,
+    shaders: FxHashMap<String, Arc<str>>,
 }
 
 /// What is the same for all parts of an object, some of it made when the first part needs it.
@@ -432,9 +454,9 @@ impl Instances {
             source,
             assets,
             instances: Self::default(),
-            character_ids: HashMap::new(),
+            character_ids: FxHashMap::default(),
             character_count: 0,
-            shaders: HashMap::new(),
+            shaders: FxHashMap::default(),
         };
         // Most objects have one part.
         let object_count = source.scene.objects.len();
@@ -442,6 +464,10 @@ impl Instances {
         filler.instances.vertex_counts.reserve(object_count);
         for object in &source.scene.objects {
             filler.add_object(object);
+        }
+        for path in &source.scene.coming_meshes {
+            let (winding, urgency) = (Winding::AsCooked, Urgency::WhenReady);
+            (filler.assets).mesh(source.gpu, source.manager, *path, None, winding, urgency);
         }
         filler.instances
     }
@@ -502,6 +528,7 @@ impl Instances {
         self.particle_meshes.push(ParticleMeshes {
             instances: first as usize..self.data.len(),
             part_count: parts.len(),
+            levels: levels_of(parts),
         });
         first
     }
@@ -583,6 +610,23 @@ impl Filler<'_> {
                         self.add_parts(&mut prepared, &[part]);
                     }
                     Err(error) => log::warn!("The sea is not drawn: {error}"),
+                }
+            }
+            ObjectShape::Snow => {
+                let Some(ground) = &source.scene.snow_ground else {
+                    return;
+                };
+                match self.assets.geometry.snow_grid(source.gpu) {
+                    Ok(mut part) => {
+                        let header = &ground.terrain.header;
+                        part.center = snow_mesh::grid_center(ground, source.camera.world_origin);
+                        part.center.y = f32::midpoint(header.lowest_m, header.highest_m);
+                        part.radius_m = snow_mesh::grid_radius_m()
+                            + 0.5 * (header.highest_m - header.lowest_m)
+                            + source.scene.weather.snow_depth_m;
+                        self.add_parts(&mut prepared, &[part]);
+                    }
+                    Err(error) => log::warn!("The snow is not drawn: {error}"),
                 }
             }
         }
@@ -679,7 +723,7 @@ impl Filler<'_> {
         } else {
             (part.center.length() + part.radius_m) * world_scale
         };
-        bounds.radius_m += wind_reach_m(&material, &scene.wind, height_m);
+        bounds.radius_m += wind_reach_m(&material, scene, height_m);
 
         let shading = PartShading::new(object, &material);
         let mut flags = object_flags(object)
@@ -709,6 +753,11 @@ impl Filler<'_> {
             tint_color: object.tint_color.to_array(),
             shader_params: object.shader_params.to_array(),
             uv_scale: object.uv_scale.to_array(),
+            coating: [
+                object.coating.snow,
+                object.coating.mud,
+                object.coating.height_m,
+            ],
             emission_scale: object.emission_scale.to_array(),
             first_index: lod.first_index,
             index_count: lod.index_count,
@@ -752,9 +801,18 @@ impl Filler<'_> {
             self.fold_cloth(object, part, &bounds, &mut instance);
         }
         let is_sea = matches!(object.shape, ObjectShape::Sea);
-        if is_sea {
+        let is_snow = matches!(object.shape, ObjectShape::Snow);
+        if is_sea || is_snow {
+            let deform = &mut self.instances.deform;
+            instance.deformed_vertex_base = deform.add_room(lod.vertex_count);
+            let place = if is_sea {
+                &mut deform.sea_vertex_base
+            } else {
+                flags |= INSTANCE_FLAG_SNOW;
+                &mut deform.snow_vertex_base
+            };
+            *place = Some(instance.deformed_vertex_base);
             flags |= INSTANCE_FLAG_DEFORMED;
-            instance.deformed_vertex_base = self.instances.deform.add_sea();
         }
         instance.flags = flags;
 
@@ -860,9 +918,11 @@ pub fn pack_mesh_copy(copy: &crate::scene::MeshCopy) -> crate::gpu_types::GpuMes
 
 #[cfg(test)]
 mod tests {
+    use plana_asset::format::MAX_MESH_LODS;
     use plana_core::math::Vec2;
 
     use super::*;
+    use crate::geometry::MorphPlace;
 
     fn ball(center: Vec3, radius_m: f32) -> Bounds {
         Bounds {
@@ -870,6 +930,36 @@ mod tests {
             radius_m,
             rest_radius_m: radius_m,
         }
+    }
+
+    #[test]
+    fn a_part_with_fewer_levels_stays_at_its_coarsest() {
+        let part = |index_counts: &[u32]| {
+            let mut lods = [LodRange::default(); MAX_MESH_LODS];
+            for (lod, &index_count) in lods.iter_mut().zip(index_counts) {
+                lod.index_count = index_count;
+            }
+            MeshPart {
+                lods,
+                lod_count: index_counts.len(),
+                base_vertex: 0,
+                extra_vertex_base: 0,
+                skin_vertex_base: 0,
+                morph: MorphPlace::default(),
+                vertex_flags: 0,
+                material_index: 0,
+                center: Vec3::ZERO,
+                radius_m: 1.0,
+            }
+        };
+        let levels = levels_of(&[part(&[90, 30, 9]), part(&[60, 6])]);
+        let index_counts = levels
+            .iter()
+            .map(|parts| parts.iter().map(|lod| lod.index_count).collect::<Vec<_>>());
+        assert_eq!(
+            index_counts.collect::<Vec<_>>(),
+            [[90, 60], [30, 6], [9, 6]]
+        );
     }
 
     #[test]

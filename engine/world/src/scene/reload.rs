@@ -9,7 +9,7 @@ use super::{
 };
 use crate::components::Name;
 use crate::entity::EntityId;
-use crate::links::{find_changed_fields, uuid_of_entry};
+use crate::links::{find_changed_fields, leave_out_removed_components, uuid_of_entry};
 use crate::prefab::{Prefab, is_instance_root_component};
 use crate::world::World;
 use log::warn;
@@ -20,7 +20,7 @@ use plana_core::uuid::Uuid;
 type EntriesByUuid<'a> = BTreeMap<Uuid, &'a Json>;
 
 fn prefab_path_of(components: &Json) -> &str {
-    components["Prefab"].str_or("Path", "")
+    components["Prefab"].str_or("path", "")
 }
 
 /// A patch of its components would leave the old prefab's parts behind and bring in none of the new one's, so an
@@ -41,7 +41,7 @@ fn despawn_entities_of_changed_prefabs(
             .map_or("", |marker| marker.path.as_str());
         let changed_in_file = previous
             .get(&entry.uuid)
-            .is_none_or(|old| prefab_path_of(&old["Components"]) != new_path);
+            .is_none_or(|old| prefab_path_of(&old["components"]) != new_path);
         if changed_in_file && live_path != new_path {
             let members = world.with_descendants(&[entity]);
             despawned.extend(
@@ -117,13 +117,14 @@ fn restore_dropped_references(
     }
 }
 
+/// Returns whether it wrote the `Transform`.
 fn patch_entity_from_entry(
     world: &mut World,
     entity: EntityId,
     entry: &SceneEntry,
     previous: Option<&Json>,
-) -> Result<()> {
-    if previous.is_none_or(|previous| previous.str_or("Name", "") != entry.name) {
+) -> Result<bool> {
+    if previous.is_none_or(|previous| previous.str_or("name", "") != entry.name) {
         if entry.name.is_empty() {
             world.remove::<Name>(entity);
         } else {
@@ -135,7 +136,7 @@ fn patch_entity_from_entry(
             );
         }
     }
-    let previous = previous.and_then(|previous| previous.get("Components"));
+    let previous = previous.and_then(|previous| previous.get("components"));
     let mut changed = previous.map_or_else(
         || entry.components.clone(),
         |old| find_changed_components(world, old, &entry.components),
@@ -158,13 +159,21 @@ fn patch_entity_from_entry(
             .filter(|(component, _)| !is_instance_root_component(component));
         of_prefab.for_each(|(component, fields)| expected.set(component, fields.clone()));
     }
+    if let Some(previous) = previous {
+        leave_out_removed_components(world, entity, previous, &mut changed);
+    }
     apply_saved_components(world, entity, &changed)?;
     remove_components_missing_in_file(world, entity, &expected, previous);
-    Ok(())
+    Ok(changed.contains("Transform"))
 }
 
 /// `previous` is the file as it was when the scene was read last; without it, every entity counts as the file's.
-pub fn hot_reload_scene(world: &mut World, file: &Json, previous: Option<&Json>) -> Result<()> {
+/// Returns the entities that were there and whose `Transform` it wrote.
+pub fn hot_reload_scene(
+    world: &mut World,
+    file: &Json,
+    previous: Option<&Json>,
+) -> Result<Vec<EntityId>> {
     let mut root = file.clone();
     resolve_file_names(world, &mut root, "")?;
     let mut previous_root = previous.cloned().unwrap_or_default();
@@ -174,7 +183,7 @@ pub fn hot_reload_scene(world: &mut World, file: &Json, previous: Option<&Json>)
     let scene = SceneFile::read(&root)?;
     load_scene(&mut staging_world(world), &root)?;
 
-    let previous_entries: EntriesByUuid = previous_root["Entities"]
+    let previous_entries: EntriesByUuid = previous_root["entities"]
         .elements()
         .iter()
         .filter_map(|entry| Some((uuid_of_entry(entry)?, entry)))
@@ -185,11 +194,16 @@ pub fn hot_reload_scene(world: &mut World, file: &Json, previous: Option<&Json>)
         .clone_from(&scene.required_game_module);
     let made_again = despawn_entities_of_changed_prefabs(world, &scene.entities, &previous_entries);
 
+    let mut moved = Vec::new();
     let mut placed: Vec<PlacedPrefab> = Vec::new();
     for entry in &scene.entities {
         let previous = previous_entries.get(&entry.uuid).copied();
         match world.entities().find_by_uuid(entry.uuid) {
-            Some(existing) => patch_entity_from_entry(world, existing, entry, previous)?,
+            Some(existing) => {
+                if patch_entity_from_entry(world, existing, entry, previous)? {
+                    moved.push(existing);
+                }
+            }
             // The game or an edit removed it.
             None if previous.is_some() && !made_again.contains(&entry.uuid) => {}
             None => spawn_entry(world, entry, &mut placed)?,
@@ -210,5 +224,5 @@ pub fn hot_reload_scene(world: &mut World, file: &Json, previous: Option<&Json>)
         }
     }
     world.sync_transforms();
-    Ok(())
+    Ok(moved)
 }

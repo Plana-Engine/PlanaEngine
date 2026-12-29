@@ -1,0 +1,135 @@
+{
+  "schema_version": 5,
+  "input_mode": "game",
+  "screen": "goal_item",
+  "entities": [
+    {
+      "name": "goal_row",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row"
+        }
+      }
+    },
+    {
+      "name": "goal_open",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "goal_row"
+        },
+        "Node": {
+          "padding.bottom": "7px",
+          "padding.left": "24px",
+          "padding.right": "20px",
+          "padding.top": "5px"
+        },
+        "Panel": {
+          "style": "play_dim"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.open",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "goal_open_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "goal_open"
+        },
+        "Text": {
+          "key": "goal.read_memo",
+          "style": "play_goal"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.text_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "goal_done",
+      "components": {
+        "ChildOf": {
+          "parent": "goal_row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "14px",
+          "flex_direction": "Row",
+          "padding.bottom": "7px",
+          "padding.left": "0px",
+          "padding.right": "20px",
+          "padding.top": "5px"
+        },
+        "Panel": {
+          "style": "play_dim"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.reached",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "goal_mark",
+      "components": {
+        "ChildOf": {
+          "parent": "goal_done"
+        },
+        "Node": {
+          "height": "34px",
+          "width": "10px"
+        },
+        "Panel": {
+          "style": "yellow"
+        }
+      }
+    },
+    {
+      "name": "goal_done_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "goal_done"
+        },
+        "Text": {
+          "key": "goal.read_memo",
+          "style": "play_goal_done"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.text_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "open": true,
+    "reached": false,
+    "text_key": "goal.read_memo"
+  }
+}

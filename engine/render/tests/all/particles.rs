@@ -17,7 +17,9 @@ use plana_render::scene::{
 };
 use plana_render::settings::AntiAliasingMode;
 
-use crate::pictures::{assert_no_complaints, engine_assets, open_renderer, sunlit_shapes};
+use crate::pictures::{
+    assert_no_complaints, engine_assets, made_texture, open_renderer, sunlit_shapes,
+};
 use crate::post_process::{assert_frames_look_like, assert_frames_with_assets_look_like};
 
 const STEP_SEC: f32 = 1.0 / 60.0;
@@ -107,6 +109,7 @@ fn emit(scene: &mut RenderScene, frame: u32, emitters: Vec<(ParticleEmitter, u32
         count: *count,
         seed: emitter.key as u32 * 1000 + frame,
         origin: emitter.origin,
+        previous_origin: emitter.origin,
         axis: emitter.axis,
     });
     scene.particle_steps = vec![ParticleStep {
@@ -234,7 +237,15 @@ fn sprites_fly_collide_and_glow() {
 fn ribbons_and_meshes_fly() {
     assert_frames_look_like([
         ("particles_ribbon", 24, |scene, frame| {
-            let turn = 0.25 * f64::from(frame);
+            let places = |frame: u32| {
+                let turn = 0.25 * f64::from(frame);
+                let high = turn.sin();
+                [
+                    WorldPosition::new(turn.cos(), 0.9 + 0.3 * high, 1.0 + 0.5 * high),
+                    WorldPosition::new(-turn.cos(), 0.5, 1.2),
+                ]
+            };
+            let [ribbon_at, lit_at] = places(frame);
             let ribbon = ParticleEmitter {
                 shape: ParticleShape::Ribbon,
                 axis: Vec3::Y,
@@ -246,20 +257,21 @@ fn ribbons_and_meshes_fly() {
                 color_min: Vec4::new(0.3, 0.6, 1.0, 1.0),
                 color_max: Vec4::new(0.3, 0.6, 1.0, 1.0),
                 emissive_scale: 2.0,
-                ..emitter(
-                    21,
-                    WorldPosition::new(turn.cos(), 0.9 + 0.3 * turn.sin(), 1.0 + 0.5 * turn.sin()),
-                )
+                ..emitter(21, ribbon_at)
             };
             let lit = ParticleEmitter {
                 key: 22,
                 effect_key: 22,
-                origin: WorldPosition::new(-turn.cos(), 0.5, 1.2),
+                origin: lit_at,
                 emissive_scale: 0.0,
                 lit: true,
                 ..ribbon.clone()
             };
             emit(scene, frame, vec![(ribbon, 2), (lit, 1)]);
+            let spawns = &mut scene.particle_steps[0].spawns;
+            for (spawn, before) in spawns.iter_mut().zip(places(frame.saturating_sub(1))) {
+                spawn.previous_origin = before;
+            }
         }),
         ("particles_meshes", 24, |scene, frame| {
             let once = u32::from(frame == 0);
@@ -578,4 +590,26 @@ fn sunlit_shapes_with(emitters: &[(&ParticleEmitter, u32)], frame: u32) -> Rende
     let emitters = emitters.iter().map(|(emitter, _)| ((*emitter).clone(), 0));
     emit(&mut scene, frame - 1, emitters.collect());
     scene
+}
+
+#[test]
+fn a_loading_scene_brings_the_textures_of_its_particles_to_the_gpu() {
+    const PATH: &str = "engine://tests/texture_of_particles";
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let _texture = assets.add_made(PATH, made_texture(4, 4, vec![vec![255; 64]]));
+    let sprite = ParticleEmitter {
+        texture: Some(TexturePath::from_text(PATH)),
+        ..fire(1)
+    };
+    let mut scene = sunlit_shapes();
+    // Its picture shows no step, which the next test would take for its own.
+    scene.particle_emitters = vec![sprite];
+    while !renderer.prepare_assets(&scene, &assets).unwrap() {}
+    let loaded = renderer.asset_counts().uploads;
+    renderer.draw(&scene, &assets, (64, 64)).unwrap();
+    assert_eq!(renderer.asset_counts().uploads, loaded);
+    assert_no_complaints();
 }

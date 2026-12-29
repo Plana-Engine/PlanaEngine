@@ -1,6 +1,5 @@
 //! What a frame draws, and which of the passes that not every frame needs.
 
-use plana_core::engine_assets::CLOUD_TOWERS_TEXTURE;
 use plana_core::error::Result;
 
 use super::{Frame, FrameCounts};
@@ -15,13 +14,11 @@ use crate::passes::probe_gi::ProbeGi;
 use crate::passes::rect_light_visibility::RectLightVisibility;
 use crate::passes::screen_occlusion::ScreenOcclusion;
 use crate::passes::screen_reflections::ScreenReflections;
-use crate::passes::sky_light::SkyTextures;
 use crate::scene::RenderScene;
 use crate::settings::AntiAliasingMode;
 use crate::shadow_cascades::ShadowCascades;
 use crate::toon::ToonPasses;
 use crate::transparent_order::{TransparentRun, transparent_runs};
-use crate::uploads::Urgency;
 
 /// One ray for each pixel is noise until the frames are blended.
 fn traces_shadows(scene: &RenderScene) -> bool {
@@ -48,6 +45,8 @@ pub struct FrameContent {
     pub waits_for_surface_code: bool,
     /// Where the vertices of the sea go among all vertices, and among the moved ones of the frame.
     pub sea_vertices: Option<(u32, u32)>,
+    /// The same for the snow on the ground.
+    pub snow_vertices: Option<(u32, u32)>,
 
     pub traced: TracedLight,
     /// Those to the sun hit only what throws a shadow into the picture.
@@ -151,12 +150,13 @@ impl Frame<'_> {
         let rays_hit_characters =
             rays_go_anywhere || traced.sun && environment.sun_intensity_below_clouds() > 0.0;
 
-        self.assets.begin_frame(&scene.material_overrides);
+        let freed_indices = self.assets.begin_frame(&scene.material_overrides);
+        if let Some(rays) = &mut world.rays {
+            rays.scene.forget_triangles(gpu, &freed_indices);
+        }
         world
             .sun_shadows
             .resize(gpu, environment.shadow_map_resolution);
-        let resolution = world.sun_shadows.resolution();
-        let cascades = ShadowCascades::new(&camera, view.to_sun, environment, resolution);
         let mut slots = SlotFinder {
             assets: self.assets,
             gpu,
@@ -186,6 +186,11 @@ impl Frame<'_> {
             manager: self.manager,
         };
         let mut instances = Instances::new(&source, self.assets);
+        let has_plants = instances.has_copies_with_shadows;
+        let cascades =
+            world
+                .sun_shadows
+                .place_cascades(gpu, &camera, view.to_sun, environment, has_plants);
         let geometry = &mut self.assets.geometry;
         let moved = world
             .deform
@@ -218,7 +223,7 @@ impl Frame<'_> {
             scene,
             &instances.deform,
         )?;
-        let folds = &self.assets.cloth_folds;
+        let folds = &mut self.assets.cloth_folds;
         world
             .mix_cloth_folds
             .record(gpu, &mut self.encoder, folds)?;
@@ -238,7 +243,9 @@ impl Frame<'_> {
                 .check(scene, &instances, self.assets.materials.revision);
         }
         let mut singles = instances.singles.iter();
-        let sea_vertices = instances.deform.sea_vertex_base;
+        let places_of = |place: u32| (moved + place, place);
+        let sea_vertices = instances.deform.sea_vertex_base.map(places_of);
+        let snow_vertices = instances.deform.snow_vertex_base.map(places_of);
         Ok(FrameContent {
             looks_behind: singles.any(|draw| draw.is_transparent && draw.custom_shader.is_some()),
             toon_passes: ToonPasses::of_frame(&scene.toon.shading, &instances),
@@ -250,7 +257,8 @@ impl Frame<'_> {
             traced,
             rays_hit_characters,
             waits_for_surface_code: !has_surface_code,
-            sea_vertices: sea_vertices.map(|place| (moved + place, place)),
+            sea_vertices,
+            snow_vertices,
             drops: if view.shows_air {
                 falling_drops(&scene.weather)
             } else {
@@ -262,21 +270,5 @@ impl Frame<'_> {
             instances,
             transparent_runs,
         })
-    }
-
-    pub(super) fn load_sky_textures(&mut self) -> SkyTextures {
-        let environment = &self.scene.environment;
-        let mut textures = SkyTextures::default();
-        if environment.sky_atmosphere.is_none() {
-            if let Some(path) = &environment.sky_texture_path {
-                let panorama = self.manager.load_now(path.as_str());
-                textures.panorama = Some(panorama).filter(|panorama| panorama.get().is_some());
-            }
-        } else if environment.cloud_cover > 0.0 {
-            textures.cloud_towers =
-                self.assets
-                    .texture(self.gpu, self.manager, CLOUD_TOWERS_TEXTURE, Urgency::Now);
-        }
-        textures
     }
 }

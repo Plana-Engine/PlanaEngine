@@ -1,0 +1,69 @@
+{
+  "schema_version": 5,
+  "input_mode": "game",
+  "screen": "caught",
+  "entities": [
+    {
+      "name": "caught_root",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Column",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "row_gap": "18px",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "play_scrim"
+        }
+      }
+    },
+    {
+      "name": "caught_band",
+      "components": {
+        "ChildOf": {
+          "parent": "caught_root"
+        },
+        "Node": {
+          "padding.bottom": "22px",
+          "padding.left": "64px",
+          "padding.right": "64px",
+          "padding.top": "14px"
+        },
+        "Panel": {
+          "style": "red"
+        }
+      }
+    },
+    {
+      "name": "caught_heading",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "caught_band"
+        },
+        "Text": {
+          "key": "screen.caught",
+          "style": "play_caught"
+        }
+      }
+    },
+    {
+      "name": "caught_hint",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "caught_root"
+        },
+        "Text": {
+          "key": "screen.caught_hint",
+          "style": "play_note"
+        }
+      }
+    }
+  ]
+}

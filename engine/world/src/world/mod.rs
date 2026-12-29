@@ -34,7 +34,7 @@ use crate::prefab::PrefabLibrary;
 use crate::query::{Query, QueryFilter, ReadOnlyQueryData};
 use commands::CommandQueue;
 use params::{SystemParam, WorldParts};
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, Reflect as _, TypeInfo};
@@ -217,7 +217,8 @@ impl World {
         }
     }
 
-    /// Takes everything out; what is registered stays registered.
+    /// Takes everything out; what is registered stays registered. The UUIDs go on, so a link that something kept never
+    /// finds a stranger.
     pub fn clear(&mut self) {
         self.pools.iter_mut().for_each(AnyPool::clear);
         self.entities.clear();
@@ -523,24 +524,18 @@ impl World {
                 components.set(info.name, values);
             }
         }
-        json_object! { "Uuid": uuid.to_string(), "Name": self.name_of(entity), "Components": components }
+        json_object! { "uuid": uuid.to_string(), "name": self.name_of(entity), "components": components }
     }
 
     fn authored_pool(&self, name: &str) -> Result<usize> {
         let Some(&place) = self.pools_by_name.get(name) else {
-            return Err(Error::new(
-                ErrorCode::NotFound,
-                format!("unknown component type '{name}'"),
-            ));
+            return Err(Error::not_found(format!("unknown component type '{name}'")));
         };
         if self.pools.at(place).is_owned() {
-            return Err(Error::new(
-                ErrorCode::Refused,
-                format!(
-                    "{name} is engine state only its module changes; send that module a request instead \
+            return Err(Error::refused(format!(
+                "{name} is engine state only its module changes; send that module a request instead \
                      (world_send_request)"
-                ),
-            ));
+            )));
         }
         Ok(place)
     }
@@ -573,10 +568,7 @@ impl World {
         if self.entities.is_alive(entity) {
             return Ok(());
         }
-        Err(Error::new(
-            ErrorCode::NotFound,
-            "target entity is not alive",
-        ))
+        Err(Error::not_found("target entity is not alive"))
     }
 
     /// Whether the components can be patched like this, on the entity or (without one) on a new one.
@@ -590,7 +582,7 @@ impl World {
             self.check_alive(entity)?;
         }
         if !components.is_object() {
-            plana_core::bail!("'Components' must be a JSON object");
+            plana_core::bail!("'components' must be a JSON object");
         }
         self.patched(entity, components, filter, Self::authored_pool)
             .map(|_| ())
@@ -605,7 +597,7 @@ impl World {
     ) -> Result<()> {
         self.check_alive(entity)?;
         if !components.is_object() {
-            plana_core::bail!("'Components' must be a JSON object");
+            plana_core::bail!("'components' must be a JSON object");
         }
         let patched = self.patched(Some(entity), components, filter, Self::authored_pool)?;
         let changed: Vec<_> = patched.iter().map(|&(place, _)| place).collect();
@@ -638,14 +630,11 @@ impl World {
     pub fn check_components_removable(&self, names: &[String]) -> Result<()> {
         for name in names {
             let Some(pool) = self.pool_by_name(name) else {
-                return Err(Error::new(
-                    ErrorCode::NotFound,
-                    format!("unknown component type '{name}'"),
-                ));
+                return Err(Error::not_found(format!("unknown component type '{name}'")));
             };
             if pool.is_owned() {
                 let message = format!("{name} is engine state only its module adds or removes");
-                return Err(Error::new(ErrorCode::Refused, message));
+                return Err(Error::refused(message));
             }
         }
         Ok(())
@@ -668,17 +657,17 @@ impl World {
             counts.set(pool.info().name, pool.len());
         }
         json_object! {
-            "SceneName": &self.scene_name,
-            "RequiredGameModule": self.required_game_module.as_deref(),
-            "RandomSeed": self.entities.seed,
-            "LocalPeer": self.entities.local_peer,
-            "UuidCounter": self.uuid_counter(),
-            "AliveEntities": self.entities.count(),
-            "AllocatedEntitySlots": self.entities.slot_count(),
-            "RecycledEntitySlots": self.entities.free_count(),
-            "ComponentCounts": counts,
-            "ResourceCount": self.resources.len(),
-            "DebugDraw": self.service::<DebugDraw>().map_or(Json::Null, DebugDraw::inspect),
+            "scene_name": &self.scene_name,
+            "required_game_module": self.required_game_module.as_deref(),
+            "random_seed": self.entities.seed,
+            "local_peer": self.entities.local_peer,
+            "uuid_counter": self.uuid_counter(),
+            "alive_entities": self.entities.count(),
+            "allocated_entity_slots": self.entities.slot_count(),
+            "recycled_entity_slots": self.entities.free_count(),
+            "component_counts": counts,
+            "resource_count": self.resources.len(),
+            "debug_draw": self.service::<DebugDraw>().map_or(Json::Null, DebugDraw::inspect),
         }
     }
 }

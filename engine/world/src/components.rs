@@ -176,7 +176,7 @@ pub struct PreviousGlobalTransformRuntime {
 
 /// The entity's parent: its Transform is relative to the parent, and despawning the parent despawns it
 #[derive(Clone, Debug, PartialEq, Reflect, Component)]
-#[component(by_value)]
+#[component(by_value, only_by_commands)]
 pub struct ChildOf {
     /// Parent entity UUID
     #[field(replicated)]
@@ -300,13 +300,13 @@ pub struct Environment {
     #[field(default = 28000.0)]
     pub sky_luminance_nits: f32,
     /// Cooked HDR panorama (equirectangular .hdr) that replaces the gradient colors as the visible sky and the
-    /// ambient (IBL) light; its values are multiplied by SkyLuminanceNits. A sun in it casts no direct light: aim a
+    /// ambient (IBL) light; its values are multiplied by sky_luminance_nits. A sun in it casts no direct light: aim a
     /// DirectionalLight the same way. Empty = gradient
     pub sky_texture_path: Option<TexturePath>,
-    /// Turns the SkyTexturePath panorama about +Y (positive = left); at 0 its center is toward -Z
+    /// Turns the sky_texture_path panorama about +Y (positive = left); at 0 its center is toward -Z
     #[field(slider(-180.0, 180.0))]
     pub sky_yaw_deg: Degrees,
-    /// Moves plants whose material has WindBend or WindFlutterM: a breeze ~ 3, a storm ~ 20, 0 = still
+    /// Moves plants whose material has wind_bend or wind_flutter_m: a breeze ~ 3, a storm ~ 20, 0 = still
     #[field(default = 3.0, at_least = 0.0)]
     pub wind_speed_mps: f32,
     /// Where the wind blows to, also the wind of the Weather, turned about +Y (positive = left); 0 = toward -Z
@@ -321,10 +321,10 @@ pub struct Environment {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Transform))]
 pub struct Camera {
-    /// Can be the active camera (the active one is the IsActive camera with the highest Order)
+    /// Can be the active camera (the active one is the is_active camera with the highest Order)
     #[field(default = true)]
     pub is_active: bool,
-    /// Of the IsActive cameras, the highest Order is the active camera
+    /// Of the is_active cameras, the highest Order is the active camera
     pub order: i32,
     /// Seconds the view eases from the previous active camera to this one when this one becomes active; 0 = cut
     #[field(at_least = 0.0)]
@@ -334,12 +334,20 @@ pub struct Camera {
     pub cut_serial: u32,
 }
 
-/// Whether a sequence shows this camera, and the IsActive it gets back afterwards (runtime only)
+/// What a camera gets back when no sequence shows it any more
+#[derive(Clone, Debug, Reflect)]
+pub struct CameraBeforeSequence {
+    pub is_active: bool,
+    pub place: Transform,
+    pub projection: Option<Projection>,
+}
+
+/// Whether a sequence shows this camera (runtime only)
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = RuntimeKey, runtime_of = Camera)]
 pub struct CameraRuntime {
-    pub taken_by_sequence: bool,
-    pub was_active_before_sequence: bool,
+    /// Set while a sequence moves the camera, so its rig does not.
+    pub before_sequence: Option<CameraBeforeSequence>,
 }
 
 /// Perspective or orthographic projection of a camera
@@ -349,7 +357,7 @@ pub struct Projection {
     /// Perspective (field of view) or Orthographic (fixed view height, no foreshortening)
     #[field(default = ProjectionKind::Perspective)]
     pub kind: ProjectionKind,
-    /// Vertical field of view in degrees (Perspective); a camera rig writes its own FovDeg here every tick
+    /// Vertical field of view in degrees (Perspective); a camera rig writes its own fov_deg here every tick
     #[field(default = Degrees(55.0), range(CAMERA_MIN_FOV_Y.0, CAMERA_MAX_FOV_Y.0), step = 0.5)]
     pub fov_y_deg: Degrees,
     /// Meters seen from the bottom to the top of the screen (Orthographic)
@@ -377,7 +385,7 @@ pub struct Exposure {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Camera))]
 pub struct DepthOfField {
-    /// Focus distance along the view axis in meters while no FocusTarget is set or found
+    /// Focus distance along the view axis in meters while no focus_target is set or found
     #[field(default = 2.0, at_least = 0.05, step = 0.05)]
     pub focus_distance_m: f32,
     /// Lens aperture f-number (smaller = shallower depth of field)
@@ -386,7 +394,7 @@ pub struct DepthOfField {
     /// Sensor height in millimeters (24 = full frame)
     #[field(default = 24.0, range(4.0, 100.0), step = 0.5)]
     pub sensor_height_mm: f32,
-    /// Entity kept in focus (humanoids: face center); unset = FocusDistanceM
+    /// Entity kept in focus (humanoids: face center); unset = focus_distance_m
     pub focus_target: Option<EntityRef>,
     /// Exponential focus-pull rate in 1/s (0 = snap each frame; ~4..10 = cinematic rack focus)
     #[field(at_least = 0.0, step = 0.1)]
@@ -567,7 +575,7 @@ pub struct Decal {
     /// How much of the texture's coverage replaces the surface (0 = invisible)
     #[field(default = 1.0, range(0.0, 1.0), step = 0.05)]
     pub opacity: f32,
-    /// Roughness the covered surface moves toward by RoughnessBlend
+    /// Roughness the covered surface moves toward by roughness_blend
     #[field(default = 0.5, range(0.0, 1.0), step = 0.05)]
     pub roughness: f32,
     /// How far the covered surface's roughness moves toward Roughness (0 = keeps its own)
@@ -647,12 +655,13 @@ pub struct ParticleEffect {
     /// Content path of the .particle.json effect file
     pub effect_path: Option<ParticleEffectPath>,
     /// Continuous: emits while visible. Once: plays the effect once (a burst, then each emitter's duration) and
-    /// despawns the entity. Repeat: plays it once, then again after its last particle has died
+    /// removes this component. OnceThenDespawn: the same, then despawns the entity, for one made only for the effect.
+    /// Repeat: plays it once, then again after its last particle has died
     #[field(default = ParticlePlayback::Continuous)]
     pub playback: ParticlePlayback,
 }
 
-/// Fixed-tick time a Once or Repeat particle effect has played (written by render_extract.particles_step)
+/// Fixed-tick time a particle effect with an end has played (written by render_extract.particles_step)
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = RenderExtractKey, runtime_of = ParticleEffect)]
 pub struct ParticleEffectRuntime {
@@ -671,7 +680,7 @@ pub struct SequencePlayerRuntime {
     pub at_end: bool,
     pub time_sec: f32,
     pub duration_sec: f32,
-    /// TimeSec before it is rounded: what each tick adds to
+    /// time_sec before it is rounded: what each tick adds to
     pub exact_time_sec: f64,
     pub cut_count: u32,
     pub seek_count: u32,
@@ -726,16 +735,50 @@ pub struct Replicated {
     pub despawned_here: bool,
 }
 
-/// Moves a sequence player to a time and plays from there (Paused: holds there); no time: pauses or resumes in place
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+pub enum SequenceAction {
+    #[default]
+    PlayFromStart,
+    /// From TimeSec
+    PlayFrom,
+    /// Shows the moment at TimeSec and stands there
+    HoldAt,
+    Pause,
+    /// Goes on after a Pause or a HoldAt; a sequence that is over stays so
+    Resume,
+}
+
+/// Plays, holds, pauses or resumes a sequence player
 #[derive(Clone, Debug, Reflect)]
 pub struct SequencePlayRequest {
     /// Entity with a SequencePlayer
     pub target: EntityRef,
-    /// Sequence time to start from; empty keeps the player's time
+    pub action: SequenceAction,
+    /// Sequence time for PlayFrom and HoldAt
     #[field(at_least = 0.0)]
-    pub time_sec: Option<f32>,
-    /// Hold at TimeSec instead of playing
-    pub paused: bool,
+    pub time_sec: f32,
+}
+
+impl SequencePlayRequest {
+    pub fn play_from_start(target: EntityRef) -> Self {
+        Self {
+            target,
+            ..Self::default()
+        }
+    }
+
+    /// The time the sequence jumps to. None: it stays where it is.
+    pub fn seek_sec(&self) -> Option<f32> {
+        match self.action {
+            SequenceAction::PlayFromStart => Some(0.0),
+            SequenceAction::PlayFrom | SequenceAction::HoldAt => Some(self.time_sec),
+            SequenceAction::Pause | SequenceAction::Resume => None,
+        }
+    }
+
+    pub fn plays(&self) -> bool {
+        !matches!(self.action, SequenceAction::HoldAt | SequenceAction::Pause)
+    }
 }
 impl Request for SequencePlayRequest {}
 
@@ -746,7 +789,7 @@ pub struct SoundPlayRequest {
     pub cue: SoundCuePath,
     /// Entity it plays at and follows; without one it plays in 2D
     pub emitter: Option<EntityRef>,
-    /// Added to the cue's VolumeDb, such as louder for a harder hit; 0 plays the cue as it is
+    /// Added to the cue's volume_db, such as louder for a harder hit; 0 plays the cue as it is
     pub volume_db: f32,
 }
 impl Request for SoundPlayRequest {}
@@ -786,6 +829,9 @@ macro_rules! pose {
             }
             pub fn transform_point3(&self, local: Vec3) -> WorldPosition {
                 self.position.translated(self.transform_vector(local))
+            }
+            pub fn inverse_transform_point3(&self, world: WorldPosition) -> Vec3 {
+                self.rotation.inverse() * world.offset_from(self.position).as_vec3() / self.scale
             }
         }
     };
@@ -854,6 +900,33 @@ impl SequencePlayerRuntime {
 }
 
 impl GlobalTransform {
+    /// The place that a child of `parent` needs to be here. `None` under a parent without a size.
+    pub fn relative_to(
+        &self,
+        parent: &Self,
+        socket: Option<&BoneSocketRuntime>,
+    ) -> Option<Transform> {
+        let to_parent = parent.rotation.inverse();
+        let offset = to_parent.as_dquat() * self.position.offset_from(parent.position);
+        let mut offset = offset / parent.scale.as_dvec3();
+        let mut rotation = to_parent * self.rotation;
+        let mut scale = self.scale / parent.scale;
+        if let Some(socket) = socket.filter(|socket| socket.found) {
+            let to_socket = socket.rotation.inverse();
+            offset = to_socket.as_dquat() * (offset - socket.offset_m.as_dvec3())
+                / socket.scale.as_dvec3();
+            rotation = to_socket * rotation;
+            scale /= socket.scale;
+        }
+        let place = Transform {
+            position: WorldPosition::default() + offset,
+            rotation: rotation.normalize(),
+            scale,
+            ..Transform::default()
+        };
+        (offset.is_finite() && scale.is_finite()).then_some(place)
+    }
+
     pub(crate) fn of_child(&self, local: &Transform, socket: Option<&BoneSocketRuntime>) -> Self {
         let mut offset = local
             .position

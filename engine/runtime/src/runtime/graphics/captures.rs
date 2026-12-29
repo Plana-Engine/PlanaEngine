@@ -15,7 +15,7 @@ use plana_world::world_systems::ActiveCamera;
 use super::super::Runtime;
 
 pub(super) fn no_renderer() -> Error {
-    let message = "a picture needs an engine that was started with a renderer";
+    let message = "the engine draws nothing on this machine or was started without (start with --render or --window)";
     Error::new(ErrorCode::Unsupported, message)
 }
 
@@ -87,9 +87,7 @@ impl Runtime {
 
     /// Every frame drawn from now on takes `frame_sec` and goes to the sink.
     pub fn start_recording_frames(&mut self, recording: FrameRecording) -> Result<()> {
-        if self.graphics.is_none() {
-            return Err(no_renderer());
-        }
+        self.require_graphics()?;
         self.stop_recording_frames();
         let replaced_camera = recording.view.as_ref().map(|view| self.look_from(view));
         self.frame_recording = Some(RunningRecording {
@@ -130,12 +128,10 @@ impl Runtime {
 
     /// Poses follow what tools have changed since the last tick.
     fn prepare_capture(&mut self, wait_for_assets: bool) -> Result<()> {
-        if self.graphics.is_none() {
-            return Err(no_renderer());
-        }
+        self.require_graphics()?;
         if self.is_minimized() {
             let message = "the window is minimized, so nothing is drawn";
-            return Err(Error::new(ErrorCode::Refused, message));
+            return Err(Error::refused(message));
         }
         if wait_for_assets {
             // An engine that only answers requests runs no frame between a saved file and its capture.
@@ -264,12 +260,9 @@ impl Runtime {
         replaced
     }
 
-    fn set_viewer_camera(&mut self, camera: ViewerCamera) {
+    fn set_viewer_camera(&mut self, mut camera: ViewerCamera) {
         let shown = self.viewer_camera_mut();
-        let cut_serial = shown.cut_serial.wrapping_add(1);
-        *shown = ViewerCamera {
-            cut_serial,
-            ..camera
-        };
+        camera.cut_serial = shown.cut_serial.wrapping_add(1);
+        *shown = camera;
     }
 }

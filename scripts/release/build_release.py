@@ -30,6 +30,7 @@ MAX_NEWS_LINES = 8
 INSTALLER_FILE_NAME = "PlanaEngineSetup.exe"
 LAUNCHER_FILE_NAME = "PlanaLauncher.exe"
 ENGINE = "plana.exe"
+COOK_RECORD = "cooked_sources.json"  # Which files the cooker read for each asset.
 PROGRAM_FILES = [ENGINE, "plana_dylib.dll", "plana_cooker.exe", "plana_player.exe"]
 # What compiling to SPIR-V needs of the 180 MB of a Slang release.
 SLANG_FILES = ["slangc.exe", "slang.dll", "slang-compiler.dll", "slang-glslang.dll"]
@@ -62,16 +63,24 @@ def hash_of(path: Path) -> str:
 
 
 def find_local_only_content(root: Path) -> list[Path]:
-    return [path for path in [root / "engine/content" / "local", *root.glob("games/*/content/local")] if path.exists()]
+    return [
+        path for path in [root / "engine/content" / "local", *root.glob("samples/*/content/local")] if path.exists()
+    ]
 
 
-def content_files(root: Path, folder: Path) -> list[Path]:
-    return tracked_files(root, folder.relative_to(root).as_posix()) + cooked_files(folder)
+def content_files(content: Path, root: Path) -> list[Path]:
+    """Without what only the cooker reads, such as images and models. Materials and their shaders are read again."""
+    record = content / "cooked" / COOK_RECORD
+    # The cooker writes none where it found nothing to cook.
+    sources = json.loads(record.read_text(encoding="utf-8"))["sources"] if record.is_file() else {}
+    read_by_cooker = {content / name for files in sources.values() for name in files}
+    tracked = tracked_files(root, content.relative_to(root).as_posix())
+    return [path for path in tracked if path not in read_by_cooker or path.suffix in {".json", ".slang"}]
 
 
 def cooked_files(content: Path) -> list[Path]:
     """Without the cooker's record of the sources, which have other write times once they are installed."""
-    return [path for path in files_below(content / "cooked") if path.name != "cooked_sources.json"]
+    return [path for path in files_below(content / "cooked") if path.name != COOK_RECORD]
 
 
 def tracked_files(root: Path, folder: str) -> list[Path]:
@@ -86,20 +95,20 @@ def files_below(folder: Path) -> list[Path]:
 
 
 def read_released_games(root: Path) -> list[dict]:
-    projects = sorted(root.glob("games/*/plana_project.json"))
+    projects = sorted(root.glob("samples/*/plana_project.json"))
     return [json.loads(path.read_text(encoding="utf-8")) for path in projects]
 
 
 def game_product(game: dict) -> dict:
     return {
-        "name": game["Name"],
-        "display_name": game["DisplayName"],
-        "description": game["Description"],
+        "name": game["name"],
+        "display_name": game["display_name"],
+        "description": game["description"],
         "executable": ENGINE,
-        "game": game["Name"],
-        "default_scene": game["DefaultScene"],
+        "game": game["name"],
+        "default_scene": game["default_scene"],
         "is_game": True,
-        "packs": [] if game["Name"] in GAMES_FOR_ALL else [f"{game['Name']}_program", game["Name"]],
+        "packs": [] if game["name"] in GAMES_FOR_ALL else [f"{game['name']}_program", game["name"]],
     }
 
 
@@ -108,7 +117,7 @@ def game_products(root: Path, game: dict, levels: list[str]) -> list[dict]:
     product = game_product(game)
     if not levels:
         return [product]
-    language = root / "games" / game["Name"] / "content" / "localization" / f"{game['DefaultLanguage']}.json"
+    language = root / "samples" / game["name"] / "content" / "localization" / f"{game['default_language']}.json"
     texts = json.loads(language.read_text(encoding="utf-8"))
     for text in [f"level.{level}{ending}" for level in levels for ending in ["", ".note"]]:
         if text not in texts:
@@ -116,11 +125,11 @@ def game_products(root: Path, game: dict, levels: list[str]) -> list[dict]:
     return [
         product
         | {
-            "name": f"{game['Name']}_{level}",
-            "display_name": f"{texts['level.' + level]} {game['DisplayName']}",
+            "name": f"{game['name']}_{level}",
+            "display_name": f"{texts['level.' + level]} {game['display_name']}",
             "description": texts[f"level.{level}.note"],
             "default_scene": f"game://scenes/{level}.scene.json",
-            "packs": [*product["packs"], f"{game['Name']}_{level}"],
+            "packs": [*product["packs"], f"{game['name']}_{level}"],
         }
         for level in levels
     ]
@@ -128,7 +137,7 @@ def game_products(root: Path, game: dict, levels: list[str]) -> list[dict]:
 
 def list_level_files(root: Path, bin_folder: Path, game: str) -> dict[str, list[str]]:
     """Level name -> the files, relative to the game's content folder, that no other level uses."""
-    cooker = [bin_folder / "plana_cooker.exe", "--list-level-files", "--input", root / "games" / game]
+    cooker = [bin_folder / "plana_cooker.exe", "--list-level-files", "--input", root / "samples" / game]
     return json.loads(subprocess.run(cooker, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout)
 
 
@@ -157,23 +166,26 @@ def collect_products_and_packs(
 
     content = root / "engine/content"
     packs["content"] = {
-        f"content/{path.relative_to(content).as_posix()}": path for path in tracked_files(root, "engine/content")
+        f"content/{path.relative_to(content).as_posix()}": path for path in content_files(content, root)
     }
     cooked = content / "cooked"
     packs["cooked"] = {f"content/cooked/{path.relative_to(cooked).as_posix()}": path for path in cooked_files(content)}
     for game in read_released_games(root):
         # Apart from the content, which changes far less often than the program.
-        program = "program" if game["Name"] in GAMES_FOR_ALL else f"{game['Name']}_program"
-        packs.setdefault(program, {})[f"{game['Name']}.dll"] = bin_folder / f"{game['Name']}.dll"
-        project = f"games/{game['Name']}/plana_project.json"
-        folder = f"games/{game['Name']}/content"
-        shared = {path.relative_to(root).as_posix(): path for path in content_files(root, root / folder)}
+        program = "program" if game["name"] in GAMES_FOR_ALL else f"{game['name']}_program"
+        packs.setdefault(program, {})[f"{game['name']}.dll"] = bin_folder / f"{game['name']}.dll"
+        project = f"samples/{game['name']}/plana_project.json"
+        folder = f"samples/{game['name']}/content"
+        shared = {
+            path.relative_to(root).as_posix(): path
+            for path in [*content_files(root / folder, root), *cooked_files(root / folder)]
+        }
         shared[project] = root / project
-        packs[game["Name"]] = shared
-        levels = list_level_files(root, bin_folder, game["Name"]) if game["Name"] in GAMES_WITH_LEVELS else {}
+        packs[game["name"]] = shared
+        levels = list_level_files(root, bin_folder, game["name"]) if game["name"] in GAMES_WITH_LEVELS else {}
         for level, names in levels.items():
             paths = [f"{folder}/{name}" for name in names]
-            packs[f"{game['Name']}_{level}"] = {path: shared.pop(path) for path in paths if path in shared}
+            packs[f"{game['name']}_{level}"] = {path: shared.pop(path) for path in paths if path in shared}
         products += game_products(root, game, list(levels))
     empty = [name for name, files in packs.items() if not files]
     if empty:
@@ -230,9 +242,13 @@ def git_lines(root: Path, *arguments: str) -> list[str]:
 
 
 def list_changes(root: Path, released: str) -> list[str]:
-    """The newest merged changes since a released commit, without the numbers of their pull requests."""
-    subjects = git_lines(root, "log", f"--max-count={MAX_NEWS_LINES}", "--format=%s", f"{released}..HEAD")
-    return [re.sub(r" \(#\d+\)$", "", subject) for subject in subjects]
+    """The newest merged changes since a released commit, without the numbers of their pull requests.
+
+    The launcher is in Korean, so a change with an English title is no news.
+    """
+    subjects = git_lines(root, "log", "--format=%s", f"{released}..HEAD")
+    korean = [subject for subject in subjects if re.search("[가-힣]", subject)]
+    return [re.sub(r" \(#\d+\)$", "", subject) for subject in korean[:MAX_NEWS_LINES]]
 
 
 def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict:

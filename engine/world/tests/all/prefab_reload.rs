@@ -14,26 +14,27 @@ const OTHER: &str = "8e3cad6f-4a5b-4c93-9d24-3f6a8b0c2e57";
 
 fn shade(name: &str, mesh: &str) -> String {
     format!(
-        r#"{{"Uuid": "{SHADE}", "Name": "{name}", "Components": {{
-            "Transform": {{"Position": [0.0, 1.0, 0.0]}}, "ChildOf": {{"Parent": "{LAMP}"}}, "Mesh": {mesh}}}}}"#
+        r#"{{"uuid": "{SHADE}", "name": "{name}", "components": {{
+            "Transform": {{"position": [0.0, 1.0, 0.0]}}, "ChildOf": {{"parent": "{LAMP}"}}, "Mesh": {mesh}}}}}"#
     )
 }
 fn lamp(root_components: &str, others: &[String]) -> Json {
-    let root = format!(r#"{{"Uuid": "{LAMP}", "Name": "Lamp", "Components": {root_components}}}"#);
+    let root = format!(r#"{{"uuid": "{LAMP}", "name": "Lamp", "components": {root_components}}}"#);
     let entities = [&[root], others].concat().join(",");
     parse(&format!(
-        r#"{{"SchemaVersion": 5, "Entities": [{entities}]}}"#
+        r#"{{"schema_version": 5, "entities": [{entities}]}}"#
     ))
 }
-const BALL: &str = r#"{"Transform": {}, "Mesh": {"MeshAssetPath": "engine://primitives/sphere"}}"#;
+const BALL: &str =
+    r#"{"Transform": {}, "Mesh": {"mesh_asset_path": "engine://primitives/sphere"}}"#;
 fn first_version() -> Json {
-    let mesh = r#"{"MeshAssetPath": "engine://primitives/box", "CastShadows": false}"#;
+    let mesh = r#"{"mesh_asset_path": "engine://primitives/box", "cast_shadows": false}"#;
     lamp(BALL, &[shade("Shade", mesh)])
 }
 fn switch(parent: &str) -> String {
     format!(
-        r#"{{"Uuid": "{SWITCH}", "Name": "Switch", "Components": {{
-            "Transform": {{"Position": [0.2, 0.5, 0.0]}}, "ChildOf": {{"Parent": "{parent}"}}}}}}"#
+        r#"{{"uuid": "{SWITCH}", "name": "Switch", "components": {{
+            "Transform": {{"position": [0.2, 0.5, 0.0]}}, "ChildOf": {{"parent": "{parent}"}}}}}}"#
     )
 }
 
@@ -73,8 +74,8 @@ fn only_what_the_file_changed_is_patched_in_every_instance() {
         },
     );
 
-    let boxed = r#"{"MeshAssetPath": "engine://primitives/box"}"#;
-    let root = format!(r#"{{"Transform": {{"Position": [9.0, 9.0, 9.0]}}, "Mesh": {boxed}}}"#);
+    let boxed = r#"{"mesh_asset_path": "engine://primitives/box"}"#;
+    let root = format!(r#"{{"Transform": {{"position": [9.0, 9.0, 9.0]}}, "Mesh": {boxed}}}"#);
     let version_2 = lamp(&root, &[shade("Glass", boxed), switch(LAMP)]);
     content.world.reload_prefab(&path, &version_2).unwrap();
     for root in [first, second] {
@@ -103,7 +104,7 @@ fn only_what_the_file_changed_is_patched_in_every_instance() {
     assert_eq!(world.entities().count(), 6);
 
     let version_3 = lamp(
-        r#"{"Transform": {"Position": [9.0, 9.0, 9.0]}}"#,
+        r#"{"Transform": {"position": [9.0, 9.0, 9.0]}}"#,
         &[shade("Glass", boxed)],
     );
     content.world.reload_prefab(&path, &version_3).unwrap();
@@ -133,11 +134,11 @@ fn a_file_that_fails_the_checks_changes_nothing() {
     let mut content = lamps();
     let root = spawn(&mut content, LAMP, "LampA", 0.0);
     let path = prefab_path("lamp");
-    let broken = lamp(BALL, &[shade("Shade", r#"{"NoSuchField": 1}"#)]);
+    let broken = lamp(BALL, &[shade("Shade", r#"{"no_such_field": 1}"#)]);
     fails(
         content.world.reload_prefab(&path, &broken),
         ErrorCode::InvalidData,
-        "NoSuchField",
+        "no_such_field",
     );
     let shade_now = part(&mut content, root, SHADE).unwrap();
     let mesh = content.world.expect::<Mesh>(shade_now);
@@ -152,4 +153,17 @@ fn a_file_that_fails_the_checks_changes_nothing() {
         ErrorCode::Refused,
         "root uuid changed",
     );
+}
+
+#[test]
+fn a_reload_leaves_away_a_component_that_the_game_removed() {
+    let mut content = lamps();
+    let root = spawn(&mut content, OTHER, "Lamp", 0.0);
+    let shade_part = part(&mut content, root, SHADE).unwrap();
+    content.world.remove::<Mesh>(shade_part);
+    let mesh = r#"{"mesh_asset_path": "engine://primitives/sphere", "cast_shadows": false}"#;
+    let changed = lamp(BALL, &[shade("Shade", mesh)]);
+    (content.world.reload_prefab(&prefab_path("lamp"), &changed)).unwrap();
+    // Made again from the changed field alone, it would cast a shadow, which neither file says.
+    assert!(content.world.get::<Mesh>(shade_part).is_none());
 }

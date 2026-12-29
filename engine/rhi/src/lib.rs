@@ -12,16 +12,19 @@ mod readback;
 mod reflection;
 mod shaders;
 mod surface;
+mod tests_that_draw;
 mod vulkan;
 
 pub use device::{Gpu, GpuConfig, RayTracing, StorageBuffer, TargetTexture, check_graphics};
 pub use gpu_timer::{GpuTimer, GpuTimes, PassTime};
 pub use memory::{GpuMemory, MemoryPart};
 pub use pipelines::{
-    BindResource, ComputePipeline, GroupLayout, Pipeline, RenderPipeline, RenderRecipe, ShaderEntry,
+    BindResource, ComputePipeline, GroupLayout, OWN_GROUP, Pipeline, RenderPipeline, RenderRecipe,
+    ShaderEntry,
 };
 pub use rays::{MeshBuffers, RayInstance, RayMesh, RayMeshMotion, RayScene, RayTriangles};
 pub use readback::Readback;
 pub use shaders::{ReadShaderFile, ShaderCompiler, ShaderName, ShaderSource, find_shader_compiler};
 pub use surface::{VSync, Window, WindowPicture, WindowSurface};
+pub use tests_that_draw::{can_tests_draw, do_tests_draw_on_a_card};
 pub use wgpu;

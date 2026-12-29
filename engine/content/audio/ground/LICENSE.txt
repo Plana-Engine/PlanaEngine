@@ -1,0 +1,12 @@
+Sounds of soft ground and plants, made from recordings that their authors released under CC0 1.0
+(https://creativecommons.org/publicdomain/zero/1.0/) on OpenGameArt.org:
+
+snow_step_*.wav                "42 Snow and Gravel Footsteps", recorded by Corsica_S, cut by Iwan Gabovitch
+                               https://opengameart.org/content/42-snow-and-gravel-footsteps
+mud_step_*.wav                 "Different steps on wood, stone, leaves, gravel and mud" (mud02) over a slowed-down
+                               and muffled step of the set above, with bubbles made by our own code
+                               https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+plant_rustle_*.wav             "20 Rustles (dry leaves)" by Iwan Gabovitch
+                               https://opengameart.org/content/20-rustles-dry-leaves
+
+Changed for PlanaEngine: cut, filtered and leveled.

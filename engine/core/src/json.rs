@@ -182,6 +182,10 @@ impl Json {
             _ => &[],
         }
     }
+    /// The texts of an array; what is no text is left out.
+    pub fn texts(&self) -> impl Iterator<Item = &str> {
+        self.elements().iter().filter_map(Json::as_str)
+    }
     pub fn members(&self) -> &BTreeMap<String, Json> {
         match self {
             Json::Object(members) => members,
@@ -480,7 +484,7 @@ fn push_spaces(count: usize, out: &mut String) {
 }
 
 fn lead_rank(key: &str) -> usize {
-    const LEAD_KEYS: [&str; 5] = ["SchemaVersion", "Name", "Type", "Do", "Tool"];
+    const LEAD_KEYS: [&str; 5] = ["schema_version", "name", "type", "do", "tool"];
     LEAD_KEYS
         .iter()
         .position(|lead| *lead == key)

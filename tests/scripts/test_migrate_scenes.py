@@ -16,7 +16,7 @@ import migrate_scenes  # noqa: E402
 
 class MigrateScenesTest(unittest.TestCase):
     def test_renames_old_keys_once_and_keeps_a_backup(self):
-        old = {"entities": [{"components": {"Animator": {"old_speed": 2.0, "gone": 1, "playing": True}}}]}
+        old = {"Entities": [{"Components": {"Animator": {"OldSpeed": 2.0, "Gone": 1, "Playing": True}}}]}
         renames = {"Animator": {"OldSpeed": "PlaybackSpeed", "Gone": None}}
         with tempfile.TemporaryDirectory() as directory:
             scene = Path(directory) / "old.scene.json"
@@ -25,16 +25,16 @@ class MigrateScenesTest(unittest.TestCase):
             with mock.patch.object(migrate_scenes, "RENAMED_FIELDS", renames):
                 self.assertTrue(migrate_scenes.migrate(scene, backups))
                 self.assertFalse(migrate_scenes.migrate(scene, backups))
-            animator = json.loads(scene.read_text(encoding="utf-8"))["Entities"][0]["Components"]["Animator"]
-            self.assertEqual(animator, {"PlaybackSpeed": 2.0, "Playing": True})
+            animator = json.loads(scene.read_text(encoding="utf-8"))["entities"][0]["components"]["Animator"]
+            self.assertEqual(animator, {"playback_speed": 2.0, "playing": True})
             saved = list(backups.rglob("old.scene.json"))
             self.assertEqual([json.loads(path.read_text(encoding="utf-8")) for path in saved], [old])
 
     def test_renames_components_and_the_fields_inside_their_lists(self):
         old = {
             "CharacterController": {"CrouchCapsuleHalfHeightM": 0.3},
-            "UiClip": {"play_count": 1},
-            "Interactable": {"actions": [{"action": "take", "one_taker_per_tick": True}]},
+            "UiClip": {"PlayCount": 1},
+            "Interactable": {"Actions": [{"Action": "take", "OneTakerPerTick": True}]},
         }
         with tempfile.TemporaryDirectory() as directory:
             scene = Path(directory) / "old.scene.json"
@@ -42,20 +42,20 @@ class MigrateScenesTest(unittest.TestCase):
             self.assertTrue(migrate_scenes.migrate(scene, Path(directory) / "backups"))
             migrated = json.loads(scene.read_text(encoding="utf-8"))
         expected = {
-            "CharacterMovement": {"CrouchCylinderHalfHeightM": 0.3},
-            "UiAnimation": {"ReplayTrigger": 1},
-            "Interactable": {"Actions": [{"Action": "take"}]},
+            "CharacterMovement": {"crouch_cylinder_half_height_m": 0.3},
+            "UiAnimation": {"replay_trigger": 1},
+            "Interactable": {"actions": [{"action": "take"}]},
         }
-        self.assertEqual(migrated["Entities"][0]["Components"], expected)
+        self.assertEqual(migrated["entities"][0]["components"], expected)
 
     def test_drops_removed_components(self):
         with tempfile.TemporaryDirectory() as directory:
             scene = Path(directory) / "old.scene.json"
-            old = {"entities": [{"components": {"Animator": {}, "FootLock": {"enabled": False}, "CrouchPose": {}}}]}
+            old = {"Entities": [{"Components": {"Animator": {}, "FootLock": {"Enabled": False}, "CrouchPose": {}}}]}
             scene.write_text(json.dumps(old), encoding="utf-8")
             self.assertTrue(migrate_scenes.migrate(scene, Path(directory) / "backups"))
             migrated = json.loads(scene.read_text(encoding="utf-8"))
-        self.assertEqual(migrated["Entities"][0]["Components"], {"Animator": {}})
+        self.assertEqual(migrated["entities"][0]["components"], {"Animator": {}})
 
     def test_groups_the_clips_of_a_motion_matching_graph_by_situation(self):
         old = {
@@ -70,23 +70,23 @@ class MigrateScenesTest(unittest.TestCase):
             graph.write_text(json.dumps({"MotionMatching": old}), encoding="utf-8")
             self.assertTrue(migrate_scenes.migrate(graph, Path(directory) / "backups"))
             self.assertFalse(migrate_scenes.migrate(graph, Path(directory) / "backups"))
-            migrated = json.loads(graph.read_text(encoding="utf-8"))["MotionMatching"]
+            migrated = json.loads(graph.read_text(encoding="utf-8"))["motion_matching"]
         turns = ["Start", "Turn", "TurnBack"]
         clips = {
             "a/anim_walk": {},
-            "a/anim_turn": {"Situations": turns, "AimSituations": turns, "Cost": 2},
-            "a/anim_strafe": {"AimSituations": ["Stand", "Start", "Go", "Turn", "TurnBack", "Stop"]},
+            "a/anim_turn": {"situations": turns, "aim_situations": turns, "cost": 2},
+            "a/anim_strafe": {"aim_situations": ["Stand", "Start", "Go", "Turn", "TurnBack", "Stop"]},
         }
-        self.assertEqual(migrated, {"Clips": clips})
+        self.assertEqual(migrated, {"clips": clips})
 
     def test_a_mirrored_clip_of_motion_matching_is_listed_once(self):
         def migrated(clips):
-            graph = {"MotionMatching": {"Clips": clips}}
+            graph = {"motion_matching": {"clips": clips}}
             migrate_scenes.list_mirrored_clips_once(graph)
-            return graph["MotionMatching"]["Clips"]
+            return graph["motion_matching"]["clips"]
 
-        turn = {"Situations": ["Turn"], "Cost": 2}
-        once = {"a/anim_turn": turn, "a/anim_idle": {"Mirrored": False}}
+        turn = {"situations": ["Turn"], "cost": 2}
+        once = {"a/anim_turn": turn, "a/anim_idle": {"mirrored": False}}
         self.assertEqual(migrated({"a/anim_turn": turn, "a/anim_turnMirror": dict(turn), "a/anim_idle": {}}), once)
         self.assertEqual(migrated({"a/anim_turn": turn}), {"a/anim_turn": turn})
         with self.assertRaisesRegex(ValueError, "a/anim_turn and its mirror differ"):
@@ -102,41 +102,42 @@ class MigrateScenesTest(unittest.TestCase):
             path = Path(directory) / "old.scene.json"
             path.write_text(json.dumps(scene), encoding="utf-8")
             self.assertTrue(migrate_scenes.migrate(path, Path(directory) / "backups"))
-            entities = json.loads(path.read_text(encoding="utf-8"))["Entities"]
+            entities = json.loads(path.read_text(encoding="utf-8"))["entities"]
         self.assertEqual(
-            [entity["Components"]["Collider"] for entity in entities],
+            [entity["components"]["Collider"] for entity in entities],
             [
-                {"Shape": "Capsule", "RadiusM": 0.1, "CylinderHalfHeightM": 0.3, "Surface": "Wood"},
-                {"Shape": "ConvexHull", "Surface": "Wood"} | mesh,
-                {"HalfExtentsM": [0.3, 0.4, 0.3], "Surface": "Wood"},
+                {"shape": "Capsule", "radius_m": 0.1, "cylinder_half_height_m": 0.3, "surface": "Wood"},
+                {"shape": "ConvexHull", "surface": "Wood", "mesh_asset_path": mesh["MeshAssetPath"]},
+                {"half_extents_m": [0.3, 0.4, 0.3], "surface": "Wood"},
             ],
         )
 
-    def test_turns_axis_switches_into_a_source_list(self):
-        def bindings(axis: dict) -> dict:
-            return {"contexts": {"Default": {"axes": {"steer": axis}}}}
+    def test_moves_root_motion_to_the_component_that_names_the_clip(self):
+        def scene(is_enabled: bool) -> dict:
+            parts = {"Animator": {"EnableRootMotion": is_enabled}, "AnimationClipPlayer": {"Looping": False}}
+            return {"Entities": [{"Components": parts}]}
 
-        old = bindings({"use_left_stick_x": True, "use_right_trigger": False, "max_value": 1.0})
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "input_bindings.json"
-            path.write_text(json.dumps({"active_context": "Default"} | old), encoding="utf-8")
-            self.assertTrue(migrate_scenes.migrate(path, Path(directory) / "backups"))
-            self.assertFalse(migrate_scenes.migrate(path, Path(directory) / "backups"))
-            migrated = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual(
-            migrated, {"Contexts": {"Default": {"Axes": {"steer": {"Sources": ["LeftStickX"], "MaxValue": 1.0}}}}}
-        )
+        for is_enabled, player in (
+            (False, {"looping": False}),
+            (True, {"looping": False, "extract_root_motion": True}),
+        ):
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "old.scene.json"
+                path.write_text(json.dumps(scene(is_enabled)), encoding="utf-8")
+                self.assertTrue(migrate_scenes.migrate(path, Path(directory) / "backups"))
+                migrated = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(migrated["entities"][0]["components"], {"Animator": {}, "AnimationClipPlayer": player})
 
     def test_gives_the_numbers_of_toon_params_their_names(self):
-        old = {"materials": [{"match": "Hair", "toon_params": [0.6, 1.0, 0.0]}, {"match": "Skin", "outline": True}]}
+        old = {"Materials": [{"Match": "Hair", "ToonParams": [0.6, 1.0, 0.0]}, {"Match": "Skin", "Outline": True}]}
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "model.cook.json"
             path.write_text(json.dumps(old), encoding="utf-8")
             self.assertTrue(migrate_scenes.migrate(path, Path(directory) / "backups"))
             self.assertFalse(migrate_scenes.migrate(path, Path(directory) / "backups"))
             migrated = json.loads(path.read_text(encoding="utf-8"))
-        hair = {"Match": "Hair", "OutlineWidthScale": 0.6, "SpecularScale": 0.0}
-        self.assertEqual(migrated, {"Materials": [hair, {"Match": "Skin", "Outline": True}]})
+        hair = {"match": "Hair", "outline_width_scale": 0.6, "specular_scale": 0.0}
+        self.assertEqual(migrated, {"materials": [hair, {"match": "Skin", "outline": True}]})
 
     def test_gives_meshes_their_names_and_leaves_what_has_none(self):
         meshes = [{"name": "Body"}, {"name": "left leg.001"}, {}, {"name": "Body"}]
@@ -157,7 +158,7 @@ class MigrateScenesTest(unittest.TestCase):
             self.assertTrue(migrate_scenes.migrate(scene, Path(directory) / "backups"))
             self.assertFalse(migrate_scenes.migrate(scene, Path(directory) / "backups"))
             migrated = json.loads(scene.read_text(encoding="utf-8"))
-        self.assertEqual(migrated["Entities"][0]["Paths"], list(renamed.values()))
+        self.assertEqual(migrated["entities"][0]["paths"], list(renamed.values()))
 
     def test_gives_cooked_asset_paths_their_file_extension(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -190,7 +191,7 @@ class MigrateScenesTest(unittest.TestCase):
             self.assertTrue(migrate_scenes.migrate(scene, Path(directory) / "backups"))
             self.assertFalse(migrate_scenes.migrate(scene, Path(directory) / "backups"))
             migrated = json.loads(scene.read_text(encoding="utf-8"))
-        self.assertEqual(migrated["Entities"][0]["Paths"], list(renamed.values()))
+        self.assertEqual(migrated["entities"][0]["paths"], list(renamed.values()))
 
     def test_names_a_cook_sidecar_after_its_whole_file(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -211,33 +212,42 @@ class MigrateScenesTest(unittest.TestCase):
 
     def test_names_keys_like_the_fields_and_keeps_chosen_names(self):
         old = {
-            "schema_version": 5,
-            "entities": [
+            "SchemaVersion": 5,
+            "Entities": [
                 {
-                    "name": "hud",
-                    "components": {
-                        "Node": {"margin_left": "4px"},
-                        "Text": {"key": "hud.ammo", "args": {"count": "3"}},
-                        "UiBind": {"fields": [{"from": "Hud.ammo_count", "to": "Text.args.count"}]},
+                    "Name": "Hud",
+                    "Components": {
+                        "Node": {"Margin.Left": "4px"},
+                        "Text": {"Key": "hud.ammo", "Args": {"Count": "3"}},
+                        "UiBind": {"Fields": [{"From": "Hud.AmmoCount", "To": "Text.Args.Count"}]},
                     },
                 }
             ],
+            "States": {"Jumping": {"PlaybackScale": 1.0}},
+            "Check": {"Path": "/Entities/0/Components/Door/IsOpen"},
         }
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "hud.ui.json"
             path.write_text(json.dumps(old), encoding="utf-8")
             self.assertTrue(migrate_scenes.migrate(path, Path(directory) / "backups"))
             self.assertFalse(migrate_scenes.migrate(path, Path(directory) / "backups"))
-            entity = json.loads(path.read_text(encoding="utf-8"))["Entities"][0]
-        self.assertEqual(entity["Name"], "hud")
-        self.assertEqual(
-            entity["Components"],
-            {
-                "Node": {"Margin.Left": "4px"},
-                "Text": {"Key": "hud.ammo", "Args": {"count": "3"}},
-                "UiBind": {"Fields": [{"From": "Hud.AmmoCount", "To": "Text.Args.count"}]},
-            },
-        )
+            migrated = json.loads(path.read_text(encoding="utf-8"))
+        expected = {
+            "schema_version": 5,
+            "entities": [
+                {
+                    "name": "Hud",
+                    "components": {
+                        "Node": {"margin.left": "4px"},
+                        "Text": {"key": "hud.ammo", "args": {"Count": "3"}},
+                        "UiBind": {"fields": [{"from": "Hud.ammo_count", "to": "Text.args.Count"}]},
+                    },
+                }
+            ],
+            "states": {"Jumping": {"playback_scale": 1.0}},
+            "check": {"path": "/entities/0/components/Door/is_open"},
+        }
+        self.assertEqual(migrated, expected)
 
     def test_refuses_old_schema_versions(self):
         crate = {"Components": {"Transform": {}}}

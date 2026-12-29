@@ -7,6 +7,7 @@ use plana_core::asset_path::AssetPath;
 use plana_core::asset_path::PREFAB_SUFFIX;
 use plana_core::files::Files as _;
 use plana_core::json_object;
+use plana_core::names::file_name;
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_platform::file_system::FileSystem;
@@ -14,7 +15,7 @@ use plana_platform::file_system::FileSystem;
 use super::rename::{describe_target, show_only_target};
 use crate::context::{EditorContext, EditorTask};
 use crate::dialogs::{ChoiceList, Dialog, DialogState, EditorDialog, Next};
-use crate::names::{PARTICLE_EFFECT_SUFFIX, SCENE_SUFFIX, file_name};
+use crate::names::{PARTICLE_EFFECT_SUFFIX, SCENE_SUFFIX};
 use crate::scenes::is_in_scene_folder;
 
 /// Where a file goes, and what kind it is, when a person types only its name.
@@ -266,7 +267,7 @@ impl Dialog for MakePrefab {
         let Some(path) = complete_typed(cx, &state.text, PREFAB) else {
             return Next::Stay;
         };
-        let params = json_object! { "Uuid": self.target.to_string(), "Path": path.as_str() };
+        let params = json_object! { "uuid": self.target.to_string(), "path": path.as_str() };
         if let Err(error) = cx.invoke("prefab_create", &params) {
             return state.fail(error.message);
         }
@@ -311,7 +312,7 @@ impl Dialog for MakePrefabVariant {
         let Some(path) = complete_typed(cx, &state.text, PREFAB) else {
             return Next::Stay;
         };
-        let params = json_object! { "Base": self.base.as_str(), "Path": path.as_str() };
+        let params = json_object! { "base": self.base.as_str(), "path": path.as_str() };
         if let Err(error) = cx.invoke("prefab_create_variant", &params) {
             return state.fail(error.message);
         }
@@ -347,7 +348,7 @@ impl Dialog for NewParticleEffect {
         let Some(path) = complete_typed(cx, &state.text, PARTICLE_EFFECT) else {
             return Next::Stay;
         };
-        let params = json_object! { "Path": path.as_str(), "CopyOf": self.copy_of.as_str() };
+        let params = json_object! { "path": path.as_str(), "copy_of": self.copy_of.as_str() };
         if let Err(error) = cx.invoke("particle_create", &params) {
             return state.fail(error.message);
         }

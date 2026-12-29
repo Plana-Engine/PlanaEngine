@@ -230,6 +230,13 @@ impl FinishedProcess {
             told.join("\n")
         }
     }
+
+    /// What a cargo command that failed says is wrong: what it wrote from the first error on.
+    pub fn cargo_error(&self) -> String {
+        let is_error = |line: &String| line.starts_with("error");
+        let first = self.error_lines.iter().position(is_error);
+        self.error_lines[first.unwrap_or(0)..].join("\n")
+    }
 }
 
 /// Runs a program without input to its end. `Cancelled` once `stop` is set, which ends the program.
@@ -238,22 +245,45 @@ pub fn run(
     stop: &AtomicBool,
     mut while_running: impl FnMut(),
 ) -> Result<FinishedProcess> {
+    run_and_read(command, stop, |_| while_running())
+}
+
+/// Runs a program without input to its end, and logs what it writes as errors, such as the progress of cargo, at once.
+pub fn run_and_log(command: Command) -> Result<FinishedProcess> {
+    run_and_read(command, &AtomicBool::new(false), |new_lines| {
+        for line in new_lines {
+            log::info!("{line}");
+        }
+    })
+}
+
+/// `while_running` gets the lines that the program wrote as errors since the last time.
+fn run_and_read(
+    command: Command,
+    stop: &AtomicBool,
+    mut while_running: impl FnMut(&[String]),
+) -> Result<FinishedProcess> {
     let mut process = ChildProcess::start(command)?;
     process.close_input();
+    let mut error_lines = Vec::new();
     let exit_code = loop {
-        if let Some(code) = process.exit_code() {
+        // Asked first: what the program wrote before it ended is then there to be taken.
+        let exit_code = process.exit_code();
+        let new_lines = process.take_error_lines();
+        while_running(&new_lines);
+        error_lines.extend(new_lines);
+        if let Some(code) = exit_code {
             break code;
         }
         if stop.load(Ordering::Relaxed) {
             return Err(Error::new(ErrorCode::Cancelled, "stopped"));
         }
-        while_running();
         sleep(Duration::from_millis(10));
     };
     Ok(FinishedProcess {
         exit_code,
         output_lines: process.take_output_lines(),
-        error_lines: process.take_error_lines(),
+        error_lines,
     })
 }
 

@@ -2,15 +2,11 @@ use log::Level;
 use plana_core::asset_path::UiScreenPath;
 use plana_core::json_object;
 use plana_core::logging::capture;
-use plana_core::math::Vec2;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::game_state::{
-    DespawnOnExit, GamePauseRequest, GameStart, GameState, GameStateChangeRequest,
+    DespawnOnExit, GamePauseRequest, GameState, GameStateChangeRequest, InitialGameState,
 };
-use plana_gameplay::player::Player;
 use plana_gameplay::ui::{CloseScreenRequest, OpenScreenRequest};
-use plana_physics::character::{CharacterMoveInput, CharacterMovement};
-use plana_world::components::Transform;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
@@ -49,6 +45,7 @@ struct FlowLog {
     pause_exited: u32,
     pause_ticks: u32,
     other_ticks: u32,
+    waiting_ticks: u32,
 }
 
 fn enter_menu(mut log: ResMut<FlowLog>) {
@@ -86,6 +83,11 @@ fn count_other(mut log: ResMut<FlowLog>) {
     log.other_ticks += 1;
 }
 
+fn wait(mut log: ResMut<FlowLog>, state: Res<GameState>) {
+    assert!(!state.is_in(Flow::Playing));
+    log.waiting_ticks += 1;
+}
+
 struct FlowGame;
 impl Game for FlowGame {
     fn name(&self) -> &'static str {
@@ -104,16 +106,20 @@ impl Game for FlowGame {
         systems.on_exit(Flow::Menu, exit_menu);
         systems.on_enter(Flow::Playing, enter_playing);
         systems
-            .add(SystemStage::PrePhysics, play)
-            .only_in(Flow::Playing);
+            .during_state(Flow::Playing)
+            .add(SystemStage::PrePhysics, play);
         systems.on_enter(Flow::GameOver, enter_game_over);
         systems.on_enter(Pause::Paused, enter_pause);
         systems.on_exit(Pause::Paused, exit_pause);
         systems
-            .add(SystemStage::Input, run_pause_menu)
-            .only_in(Pause::Paused);
+            .during_state(Pause::Paused)
+            .add(SystemStage::Input, run_pause_menu);
+        systems
+            .during_state([Flow::Menu, Flow::GameOver])
+            .add(SystemStage::PrePhysics, wait);
         systems
             .add(SystemStage::PrePhysics, count_other)
+            .before(wait)
             .before("flow_game.play");
     }
 }
@@ -127,10 +133,7 @@ fn log_of(session: &Session) -> &FlowLog {
 }
 
 fn started() -> Session {
-    let mut session = Session::new(&FlowGame);
-    let start = session.world.spawn("GameStart");
-    session.world.insert(start, GameStart {});
-    session
+    Session::new(&FlowGame)
 }
 
 fn mark(session: &mut Session, name: &str, state: &str) -> plana_world::entity::EntityId {
@@ -177,7 +180,7 @@ fn systems_follow_the_state_and_marked_entities_leave_with_it() {
 
     session
         .world
-        .send_request_json("GameStateChangeRequest", &json_object! {"Next": "Nowhere"})
+        .send_request_json("GameStateChangeRequest", &json_object! {"next": "Nowhere"})
         .unwrap();
     session.tick();
     assert_eq!(session.state().current, Some(id("Playing")));
@@ -189,6 +192,7 @@ fn systems_follow_the_state_and_marked_entities_leave_with_it() {
     assert_eq!(session.state().entered, Some(id("Playing")));
     assert_eq!(log_of(&session).playing_entered, 2);
     assert_eq!(log_of(&session).playing_ticks, 3);
+    assert_eq!(log_of(&session).waiting_ticks, 2);
 
     session
         .world
@@ -206,6 +210,7 @@ fn systems_follow_the_state_and_marked_entities_leave_with_it() {
         .send_request(GameStateChangeRequest::to(Flow::Menu));
     session.tick();
     assert_eq!(log_of(&session).menu_entered, 2);
+    assert_eq!(log_of(&session).waiting_ticks, 3, "in Menu and in GameOver");
     assert!(!session.world.entities().is_alive(level));
 }
 
@@ -231,58 +236,43 @@ fn a_request_before_the_first_tick_enters_that_state_instead() {
     assert_eq!(log_of(&mistaken).menu_entered, 1);
 }
 
-#[test]
-fn a_players_character_stops_when_the_state_that_moved_it_ends() {
+fn started_in(state: &str) -> Session {
     let mut session = started();
-    let mut add_walker = |name| {
-        let walker = session.world.spawn(name);
-        session.world.insert(walker, Transform::default());
-        session.world.insert(walker, CharacterMovement::default());
-        let asked = CharacterMoveInput {
-            move_input: Vec2::new(0.0, 1.0),
-            crouch: true,
-            ..CharacterMoveInput::default()
-        };
-        session.world.insert(walker, asked);
-        walker
-    };
-    let [hero, npc] = ["Hero", "Npc"].map(&mut add_walker);
-    let player = session.world.spawn("Player");
-    let controlled = session.world.entities().make_ref(hero);
-    session.world.insert(
-        player,
-        Player {
-            controlled: Some(controlled),
-            ..Player::default()
-        },
-    );
+    let title = session.world.spawn("Title");
     session
         .world
-        .send_request(GameStateChangeRequest::to(Flow::GameOver));
+        .insert(title, InitialGameState { state: id(state) });
     session.tick();
-
-    let asked = |walker| session.world.expect::<CharacterMoveInput>(walker);
-    assert_eq!(asked(hero).move_input, Vec2::ZERO);
-    assert!(!asked(hero).crouch);
-    assert_eq!(asked(npc).move_input, Vec2::new(0.0, 1.0));
-    assert!(asked(npc).crouch);
+    session
 }
 
 #[test]
-fn a_scene_without_a_game_start_enters_no_state_until_the_game_asks() {
-    let mut session = Session::new(&FlowGame);
-    session.ticks(3);
-    assert!(session.state().current.is_none());
-    session
-        .world
-        .send_request(GamePauseRequest::to(Pause::Paused));
+fn a_scene_begins_in_the_default_state_or_in_the_one_it_names() {
+    let mut session = started();
     session.tick();
-    assert!(!session.state().is_paused());
-    session
-        .world
-        .send_request(GameStateChangeRequest::to(Flow::Playing));
-    session.tick();
+    assert_eq!(session.state().current, Some(id("Menu")));
+
+    let mut session = started_in("Playing");
     assert_eq!(session.state().current, Some(id("Playing")));
+    assert_eq!(log_of(&session).playing_entered, 1);
+    assert_eq!(log_of(&session).menu_entered, 0);
+
+    session
+        .world
+        .send_request(GameStateChangeRequest::to(Flow::GameOver));
+    session.ticks(3);
+    assert_eq!(session.state().current, Some(id("GameOver")));
+}
+
+#[test]
+fn a_scene_that_names_an_unknown_state_says_so_and_begins_in_the_default_one() {
+    let (session, lines) = capture(|| started_in("Plying"));
+    assert_eq!(session.state().current, Some(id("Menu")));
+    assert!(
+        lines
+            .iter()
+            .any(|(level, text)| *level == Level::Error && text.contains("'Plying'"))
+    );
 }
 
 #[test]

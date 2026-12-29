@@ -1,0 +1,58 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "top",
+  "entities": [
+    {
+      "name": "Top",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [0.6, 0.03, 0.5],
+          "local_offset_m": [0.0, 2.16, 0.02],
+          "surface": "Wood"
+        }
+      }
+    },
+    {
+      "name": "Board",
+      "components": {
+        "ChildOf": {
+          "parent": "Top"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.36, 0.2, 0.12, 1.0],
+          "uv_scale": [1.2, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 2.16, 0.02],
+          "scale": [1.2, 0.06, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Crown",
+      "components": {
+        "ChildOf": {
+          "parent": "Top"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.252, 0.13999999999999999, 0.08399999999999999, 1.0],
+          "uv_scale": [1.3, 1.06]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 2.24, 0.0],
+          "scale": [1.3, 0.1, 1.06]
+        }
+      }
+    }
+  ]
+}

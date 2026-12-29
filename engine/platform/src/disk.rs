@@ -9,6 +9,7 @@ use std::time::SystemTime;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::hash::hash_string64;
 use plana_core::json::Json;
 
 /// A path as messages, files and commands show it: with `/` on every system.
@@ -213,10 +214,10 @@ impl ExclusiveFileLock {
         let file = Self::open(path)?;
         match file.try_lock() {
             Ok(()) => Ok(Self { file }),
-            Err(TryLockError::WouldBlock) => Err(Error::new(
-                ErrorCode::Refused,
-                format!("'{}' is held by another process", path_text(path)),
-            )),
+            Err(TryLockError::WouldBlock) => Err(Error::refused(format!(
+                "'{}' is held by another process",
+                path_text(path)
+            ))),
             Err(TryLockError::Error(error)) => Err(Self::cannot_lock(path, &error)),
         }
     }
@@ -242,4 +243,14 @@ impl Drop for ExclusiveFileLock {
     fn drop(&mut self) {
         _ = self.file.unlock();
     }
+}
+
+/// Whoever changes the manifest of a folder of cooked files holds the lock of this file.
+pub fn cooked_lock_file(cooked_folder: &Path) -> PathBuf {
+    // In the temporary folder: everything inside a cooked folder ships with the game.
+    let folder = std::path::absolute(cooked_folder).unwrap_or_else(|_| cooked_folder.to_owned());
+    std::env::temp_dir().join(format!(
+        "plana_cook_{:016x}.lock",
+        hash_string64(&path_text(&real_path(&folder)))
+    ))
 }

@@ -871,6 +871,45 @@ fn a_player_among_several_seats_is_offered_a_free_one() {
 }
 
 #[test]
+fn an_action_of_a_character_that_leaves_its_seat_ends_at_once() {
+    let mut room = Room::new();
+    room.offer([held("repair", 1.0)]);
+    room.step_quietly();
+    room.press();
+    room.step_quietly();
+    room.hold();
+    room.step_quietly();
+    assert!(room.is_busy());
+    room.release(room.character);
+    room.hold();
+    room.step_quietly();
+    assert_eq!(room.canceled(), [InteractionCancelReason::Canceled]);
+    for _ in 0..90 {
+        room.step_quietly();
+    }
+}
+
+#[test]
+fn each_of_ten_items_taken_in_one_tick_is_told() {
+    let mut room = Room::with_npcs_only();
+    let npc = room.spawn_npc(1, 0.0);
+    let items: Vec<_> = (0..10_u8)
+        .map(|index| {
+            let x = f64::from(index) * 0.15 - 0.7;
+            let size = Vec3::splat(0.05);
+            room.spawn_target("Item", [x, 0.5, 1.0], size, [action("take")])
+        })
+        .collect();
+    room.step_quietly();
+    for &item in &items {
+        room.ask(npc, item, "take");
+    }
+    assert_eq!(room.step().len(), items.len());
+    room.step_quietly();
+    assert!(room.focus_of(npc).events.len() <= 16);
+}
+
+#[test]
 fn every_start_has_one_end() {
     let mut room = Room::new();
     let started = |room: &Room| room.written::<InteractionStartedMessage>().len();

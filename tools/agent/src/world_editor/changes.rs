@@ -1,5 +1,5 @@
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec3, WorldPosition};
@@ -11,7 +11,7 @@ use plana_world::prefab::Prefab;
 use plana_world::prefab::authoring::check_part_stays_in_instance;
 use plana_world::world::World;
 
-use super::{WorldEditor, field_names, refused};
+use super::{WorldEditor, field_names};
 
 /// What someone asks to change of one entity.
 #[derive(Clone, Debug, Default)]
@@ -44,7 +44,7 @@ impl EntityChanges {
         let sets = |component| self.components.contains(component);
         self.look_at.is_some()
             || sets("Transform")
-            || sets("Mesh")
+            || sets("mesh")
             || sets("ChildOf")
             || self.loses_parent()
     }
@@ -55,19 +55,19 @@ impl EntityChanges {
 
 /// The parent that `components` name, when they name one.
 fn parent_in(components: &Json) -> Option<Uuid> {
-    let parent = components["ChildOf"]["Parent"].as_str()?;
+    let parent = components["ChildOf"]["parent"].as_str()?;
     Uuid::parse(parent)
 }
 
 pub(super) fn sets_no_parent(components: &Json) -> bool {
-    let parent = components["ChildOf"].get("Parent");
+    let parent = components["ChildOf"].get("parent");
     parent.is_none_or(|parent| parent.as_str().is_some_and(str::is_empty))
         || (parent.is_some_and(Json::is_string) && parent_in(components).is_none())
 }
 
 /// The parent the entity has once the components are applied.
 fn parent_after(world: &World, entity: Option<EntityId>, components: &Json) -> Option<Uuid> {
-    if components["ChildOf"].contains("Parent") {
+    if components["ChildOf"].contains("parent") {
         return parent_in(components);
     }
     let child_of = world.get::<ChildOf>(entity?)?;
@@ -83,7 +83,7 @@ fn check_editable(world: &World, changes: &EntityChanges) -> Result<()> {
     for component in changed {
         let pool = world.pool_by_name(component);
         if pool.is_some_and(|pool| pool.info().fixed_at_spawn) {
-            return Err(refused(format!(
+            return Err(Error::refused(format!(
                 "{component} is set when the entity is made and stays: spawn another entity instead (a prefab with \
                  prefab_spawn)"
             )));
@@ -99,8 +99,8 @@ fn check_parenting(world: &World, entity: Option<EntityId>, changes: &EntityChan
     };
     if changes.look_at.is_some() {
         bail!(
-            "LookAt cannot aim an entity with a ChildOf parent (its rotation is relative to the parent); set \
-             Transform.Rotation in the parent's space instead"
+            "look_at cannot aim an entity with a ChildOf parent (its rotation is relative to the parent); set \
+             Transform.rotation in the parent's space instead"
         );
     }
     let present = entity.and_then(|entity| world.find_root_only(entity));
@@ -129,7 +129,7 @@ fn check_parent_lasts(
     let parent = parent_in(&changes.components);
     let parent = parent.and_then(|parent| world.entities().find_by_uuid(parent));
     if parent.is_some_and(is_of_game) {
-        return Err(refused(
+        return Err(Error::refused(
             "the game made that parent, so it goes away with Stop; pick a parent that is in the scene",
         ));
     }
@@ -151,7 +151,7 @@ fn with_kept_place(
         return Ok(changes);
     }
     if changes.components.contains("Transform") {
-        bail!("KeepWorldTransform writes Transform itself; give only one of them");
+        bail!("keep_world_transform writes Transform itself; give only one of them");
     }
     let parent = if loses_parent {
         None
@@ -166,21 +166,14 @@ fn with_kept_place(
         ..Transform::default()
     };
     if let Some(parent) = parent.and_then(|parent| world.get::<GlobalTransform>(parent)) {
-        if parent.scale.to_array().contains(&0.0) {
-            return Err(refused(
-                "the new parent has a zero scale, so no place can be kept",
-            ));
-        }
-        let to_parent = parent.rotation.inverse();
-        let offset = to_parent.as_dquat() * place.position.offset_from(parent.position);
-        local.position = WorldPosition::default() + offset / parent.scale.as_dvec3();
-        local.rotation = (to_parent * place.rotation).normalize();
-        local.scale = place.scale / parent.scale;
+        local = place.relative_to(parent, None).ok_or_else(|| {
+            Error::refused("the new parent has a zero scale, so no place can be kept")
+        })?;
     }
     let transform = json_object! {
-        "Position": local.position.to_json(FieldFilter::Editable),
-        "Rotation": local.rotation.to_json(FieldFilter::Editable),
-        "Scale": local.scale.to_json(FieldFilter::Editable),
+        "position": local.position.to_json(FieldFilter::Editable),
+        "rotation": local.rotation.to_json(FieldFilter::Editable),
+        "scale": local.scale.to_json(FieldFilter::Editable),
     };
     if changes.components.is_null() {
         changes.components = Json::object();
@@ -275,7 +268,7 @@ impl WorldEditor<'_> {
             let mut turned = place.cloned().unwrap_or_default();
             turned.look_at(target, Vec3::Y);
             let rotation = turned.rotation.to_json(FieldFilter::Editable);
-            let components = json_object! { "Transform": json_object! { "Rotation": rotation } };
+            let components = json_object! { "Transform": json_object! { "rotation": rotation } };
             self.apply_fields(entity, &components)?;
         }
         Ok(())
@@ -290,7 +283,7 @@ impl WorldEditor<'_> {
             step.record_component_removed(self.runtime, entity, component);
         }
         if changes.look_at.is_some() {
-            step.record_fields(self.runtime, entity, "Transform", &["Rotation"]);
+            step.record_fields(self.runtime, entity, "Transform", &["rotation"]);
         }
     }
 
@@ -329,7 +322,7 @@ impl WorldEditor<'_> {
         let uuid = self.world().entities().expect_uuid(entity);
         if let Some(edits) = self.scene_edits().find(uuid) {
             let fields = if edits.is_spawned() {
-                edits.spawned_entry["Components"].get(component)
+                edits.spawned_entry["components"].get(component)
             } else {
                 edits.changed_fields.get(component)
             };
@@ -355,9 +348,9 @@ impl WorldEditor<'_> {
         if !components.is_null() {
             world.check_components_json(entity, components, FieldFilter::Editable)?;
         }
-        if changes.look_at.is_some() && components["Transform"].contains("Rotation") {
+        if changes.look_at.is_some() && components["Transform"].contains("rotation") {
             bail!(
-                "LookAt and Transform.Rotation both set the entity's rotation; give only one of them"
+                "look_at and Transform.rotation both set the entity's rotation; give only one of them"
             );
         }
         world.check_components_removable(&changes.remove_components)?;
@@ -373,7 +366,7 @@ impl WorldEditor<'_> {
         check_parent_lasts(world, entity, changes)?;
         world
             .check_rules_after(entity, components, &changes.remove_components)
-            .map_err(|error| Error::new(ErrorCode::Refused, error.message))
+            .map_err(|error| Error::refused(error.message))
     }
 
     /// Everything a person puts into an open prefab hangs under its root; what the preview stage holds is no part of
@@ -396,7 +389,7 @@ impl WorldEditor<'_> {
                 return self.check_not_open_prefab_root(root, "put under a parent");
             }
             if changes.look_at.is_some() || changes.components.contains("Transform") {
-                return Err(refused(
+                return Err(Error::refused(
                     "the root's Transform is not part of a prefab: each placed instance has its own; move, turn or \
                      scale the parts under the root instead",
                 ));
@@ -405,14 +398,14 @@ impl WorldEditor<'_> {
         }
         if changes.loses_parent() || (sets_parent && sets_no_parent(&changes.components)) {
             let root = world.entities().expect_uuid(root);
-            return Err(refused(format!(
+            return Err(Error::refused(format!(
                 "a part of the open prefab needs a ChildOf parent inside it (its root is {root})"
             )));
         }
         let parent = parent_in(&changes.components);
         let parent = parent.and_then(|parent| world.entities().find_by_uuid(parent));
         if parent.is_some_and(|parent| world.is_spawned_at_runtime(parent)) {
-            return Err(refused(
+            return Err(Error::refused(
                 "that parent belongs to the preview stage, which is never saved; pick a parent inside the open prefab",
             ));
         }

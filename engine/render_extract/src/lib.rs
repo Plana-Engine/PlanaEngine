@@ -15,6 +15,7 @@ mod post_process;
 mod render_tuning;
 mod skinned_meshes;
 mod sky;
+mod soft_ground;
 mod terrain;
 mod terrain_mesh;
 mod toon;

@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::error::{Error, Result, ResultContext as _};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec3, WorldPosition};
@@ -10,7 +10,6 @@ use plana_runtime::runtime::Runtime;
 
 use super::player_view::{PlayerView, find_position};
 use super::scenario::{Action, Check, HeldInput, Scenario, Step, Target};
-use crate::world_editor::refused;
 use crate::{EditSource, EditorCommands};
 
 /// How often a step looks at the world again: to steer, and to see whether it is over.
@@ -49,7 +48,7 @@ struct Played {
 
 impl Played {
     fn passed(&self) -> bool {
-        self.report["Passed"].as_bool() == Some(true)
+        self.report["passed"].as_bool() == Some(true)
     }
 }
 
@@ -57,18 +56,18 @@ fn describe_frame_budget(runtime: &Runtime) -> Json {
     let times = runtime.frame_times();
     let config = runtime.config();
     json_object! {
-        "TargetFrameMs": config.fixed_frame_sec().unwrap_or_default() * 1000.0,
-        "LongFrameThresholdMs": runtime.long_frame_ms(),
-        "TimedFrames": times.frames.count,
-        "LongFrames": times.long_frames,
-        "AverageFrameMs": times.frames.average_ms(),
-        "P95FrameMs": times.recent_percentile_ms(0.95),
-        "P99FrameMs": times.recent_percentile_ms(0.99),
-        "MaxFrameMs": times.frames.max_ms,
-        "TickBudgetMs": config.tick_sec() * 1000.0,
-        "AverageTickMs": times.ticks.average_ms(),
-        "MaxTickMs": times.ticks.max_ms,
-        "DroppedSimTimeSec": runtime.stats().dropped_sec,
+        "target_frame_ms": config.fixed_frame_sec().unwrap_or_default() * 1000.0,
+        "long_frame_threshold_ms": runtime.long_frame_ms(),
+        "timed_frames": times.frames.count,
+        "long_frames": times.long_frames,
+        "average_frame_ms": times.frames.average_ms(),
+        "p95_frame_ms": times.recent_percentile_ms(0.95),
+        "p99_frame_ms": times.recent_percentile_ms(0.99),
+        "max_frame_ms": times.frames.max_ms,
+        "tick_budget_ms": config.tick_sec() * 1000.0,
+        "average_tick_ms": times.ticks.average_ms(),
+        "max_tick_ms": times.ticks.max_ms,
+        "dropped_sim_time_sec": runtime.stats().dropped_sec,
     }
 }
 
@@ -89,9 +88,9 @@ impl Run<'_> {
         let end = self.ticks + ticks;
         let mut input = first_frame;
         while self.ticks < end {
-            let step = json_object! { "Frames": 1, "Inputs": vec![input] };
-            if self.call("sim_step", &step)?["FramesExecuted"].as_u64() == Some(0) {
-                return Err(refused("the engine is closing"));
+            let step = json_object! { "frames": 1, "inputs": vec![input] };
+            if self.call("sim_step", &step)?["frames_executed"].as_u64() == Some(0) {
+                return Err(Error::refused("the engine is closing"));
             }
             self.frames += 1;
             self.ticks += u64::from(self.commands.runtime().stats().last_frame_ticks);
@@ -126,7 +125,7 @@ impl Run<'_> {
         let answer = self.call(&check.tool, &check.params)?;
         let Some(actual) = check.find_actual(&answer) else {
             let message = format!("{check}: the path names nothing in the result");
-            return Err(Error::new(ErrorCode::NotFound, message));
+            return Err(Error::not_found(message));
         };
         let is_met = check.is_met(&actual);
         Ok(Found { actual, is_met })
@@ -137,8 +136,8 @@ impl Run<'_> {
             let found = self.evaluate(check)?;
             if found.is_met {
                 let actual = found.actual.to_compact_text();
-                let message = format!("FailIf[{index}] is true ({check} is {actual})");
-                return Err(refused(message));
+                let message = format!("fail_if[{index}] is true ({check} is {actual})");
+                return Err(Error::refused(message));
             }
         }
         Ok(())
@@ -149,7 +148,7 @@ impl Run<'_> {
         let point = find_position(world, target)?;
         let view = PlayerView::read(world)?;
         let look = view.look_along(point.offset_from(view.eye).as_vec3());
-        self.advance(1, json_object! { "LookDelta": look }, &Json::object())
+        self.advance(1, json_object! { "look_delta": look }, &Json::object())
     }
 
     fn move_to(
@@ -169,12 +168,12 @@ impl Run<'_> {
             let toward = Vec3::new(toward.x, 0.0, toward.z);
             distance_m = toward.length();
             feet = view.feet;
-            frame.set("LookDelta", view.turn_along(toward));
+            frame.set("look_delta", view.turn_along(toward));
             Ok(distance_m <= within_m)
         })?;
         match end {
             StepEnd::Reached => Ok(()),
-            StepEnd::TimeIsUp => Err(refused(format!(
+            StepEnd::TimeIsUp => Err(Error::refused(format!(
                 "did not get within {within_m} m in {max_sec} s: still {distance_m:.2} m away, at \
                  [{:.2}, {:.2}, {:.2}]",
                 feet.x, feet.y, feet.z
@@ -193,7 +192,9 @@ impl Run<'_> {
             StepEnd::Reached => Ok(()),
             StepEnd::TimeIsUp => {
                 let actual = actual.to_compact_text();
-                Err(refused(format!("{check} stayed {actual} for {max_sec} s")))
+                Err(Error::refused(format!(
+                    "{check} stayed {actual} for {max_sec} s"
+                )))
             }
         }
     }
@@ -221,7 +222,7 @@ impl Run<'_> {
                 if found.is_met {
                     return Ok(());
                 }
-                Err(refused(format!(
+                Err(Error::refused(format!(
                     "{check} is {}, wanted {} {}",
                     found.actual.to_compact_text(),
                     check.compare.name(),
@@ -237,16 +238,16 @@ impl Run<'_> {
         let done = self.run_action(&step.action);
         let done = done.and_then(|()| self.check_fail_if());
         let mut entry = json_object! {
-            "Step": index,
-            "Do": step.action.name(),
-            "Ok": done.is_ok(),
-            "SimSec": (self.ticks - ticks_before) as f64 * self.tick_sec,
+            "step": index,
+            "do": step.action.name(),
+            "ok": done.is_ok(),
+            "sim_sec": (self.ticks - ticks_before) as f64 * self.tick_sec,
         };
         if let Some(label) = &step.label {
-            entry.set("Label", label.as_str());
+            entry.set("label", label.as_str());
         }
         if let Err(error) = &done {
-            entry.set("Reason", error.message.as_str());
+            entry.set("reason", error.message.as_str());
         }
         (entry, done)
     }
@@ -256,14 +257,14 @@ impl Run<'_> {
         let found = self.evaluate(check);
         let is_met = found.as_ref().is_ok_and(|found| found.is_met);
         let mut entry = json_object! {
-            "Tool": check.tool.as_str(), "Path": check.path.as_str(), "Ok": is_met,
+            "tool": check.tool.as_str(), "path": check.path.as_str(), "ok": is_met,
         };
         entry.set(check.compare.name(), check.compare.value());
         match found {
-            Ok(found) => entry.set("Actual", found.actual),
+            Ok(found) => entry.set("actual", found.actual),
             Err(error) => {
-                entry.set("Actual", Json::Null);
-                entry.set("Reason", error.message);
+                entry.set("actual", Json::Null);
+                entry.set("reason", error.message);
             }
         }
         (entry, is_met)
@@ -275,9 +276,9 @@ impl Run<'_> {
         let start = Instant::now();
         let scenario = self.scenario;
         let mut failure = scene.and_then(|scene| {
-            let loaded = self.call("scene_load", &json_object! { "Path": scene });
+            let loaded = self.call("scene_load", &json_object! { "path": scene });
             let reason = loaded.err()?.message;
-            Some(json_object! { "Step": 0, "Reason": reason })
+            Some(json_object! { "step": 0, "reason": reason })
         });
         let mut steps = Vec::new();
         for (index, step) in scenario.steps.iter().enumerate() {
@@ -287,7 +288,7 @@ impl Run<'_> {
             let (entry, done) = self.run_step(index, step);
             steps.push(entry);
             let reason = done.err().map(|error| error.message);
-            failure = reason.map(|reason| json_object! { "Step": index, "Reason": reason });
+            failure = reason.map(|reason| json_object! { "step": index, "reason": reason });
         }
         let checked: Vec<_> = scenario
             .goal
@@ -296,26 +297,26 @@ impl Run<'_> {
             .collect();
         if failure.is_none() && checked.iter().any(|(_, is_met)| !is_met) {
             let reason = "the steps ran but the goal was not reached";
-            failure = Some(json_object! { "Reason": reason });
+            failure = Some(json_object! { "reason": reason });
         }
         let goal: Vec<_> = checked.into_iter().map(|(entry, _)| entry).collect();
         let alive_entities = self.commands.runtime().world.entities().count();
         let mut report = json_object! {
-            "Title": scenario.title.as_str(),
-            "Passed": failure.is_none(),
-            "Frames": self.frames,
-            "SimSec": self.ticks as f64 * self.tick_sec,
-            "WallSec": start.elapsed().as_secs_f64(),
-            "AliveEntities": alive_entities,
-            "Steps": steps,
-            "Goal": goal,
+            "title": scenario.title.as_str(),
+            "passed": failure.is_none(),
+            "frames": self.frames,
+            "sim_sec": self.ticks as f64 * self.tick_sec,
+            "wall_sec": start.elapsed().as_secs_f64(),
+            "alive_entities": alive_entities,
+            "steps": steps,
+            "goal": goal,
         };
         if let Some(failure) = failure {
-            report.set("Failure", failure);
+            report.set("failure", failure);
         }
         let runtime = self.commands.runtime();
-        report.set("FrameBudget", describe_frame_budget(runtime));
-        report.set("Performance", runtime.inspect_performance(MOST_SYSTEMS));
+        report.set("frame_budget", describe_frame_budget(runtime));
+        report.set("performance", runtime.inspect_performance(MOST_SYSTEMS));
         Played {
             report,
             frames: self.frames,
@@ -339,14 +340,14 @@ impl Run<'_> {
             total_frames += last.frames;
             total_ticks += last.ticks;
             is_stable &= last.alive_entities == baseline;
-            let mut summary = json_object! { "Run": summaries.len() + 1 };
+            let mut summary = json_object! { "run": summaries.len() + 1 };
             for key in [
-                "Passed",
-                "Frames",
-                "SimSec",
-                "WallSec",
-                "AliveEntities",
-                "Failure",
+                "passed",
+                "frames",
+                "sim_sec",
+                "wall_sec",
+                "alive_entities",
+                "failure",
             ] {
                 if let Some(value) = last.report.get(key) {
                     summary.set(key, value.clone());
@@ -364,26 +365,26 @@ impl Run<'_> {
         }
         let alive_entities = last.alive_entities;
         let mut report = last.report;
-        report.set("Passed", passed_runs == runs && is_stable);
-        report.set("Frames", total_frames);
-        report.set("SimSec", total_ticks as f64 * self.tick_sec);
-        report.set("WallSec", start.elapsed().as_secs_f64());
-        if !is_stable && !report.contains("Failure") {
+        report.set("passed", passed_runs == runs && is_stable);
+        report.set("frames", total_frames);
+        report.set("sim_sec", total_ticks as f64 * self.tick_sec);
+        report.set("wall_sec", start.elapsed().as_secs_f64());
+        if !is_stable && !report.contains("failure") {
             let reason = format!(
-                "soak AliveEntities drifted from {baseline} after run 1 to {alive_entities}"
+                "soak alive_entities drifted from {baseline} after run 1 to {alive_entities}"
             );
-            report.set("Failure", json_object! { "Reason": reason });
+            report.set("failure", json_object! { "reason": reason });
         }
         let soak = json_object! {
-            "RunsRequested": runs,
-            "RunsCompleted": summaries.len(),
-            "RunsPassed": passed_runs,
-            "EntityCountStable": is_stable,
-            "BaselineAliveEntities": baseline,
-            "FinalAliveEntities": alive_entities,
-            "Runs": summaries,
+            "runs_requested": runs,
+            "runs_completed": summaries.len(),
+            "runs_passed": passed_runs,
+            "entity_count_stable": is_stable,
+            "baseline_alive_entities": baseline,
+            "final_alive_entities": alive_entities,
+            "runs": summaries,
         };
-        report.set("Soak", soak);
+        report.set("soak", soak);
         report
     }
 }
@@ -392,8 +393,8 @@ impl Run<'_> {
 fn scene_to_repeat(runtime: &Runtime, scenario: &Scenario) -> Result<String> {
     let scene = scenario.scene.as_deref().or(runtime.scene_path());
     scene.map(str::to_owned).ok_or_else(|| {
-        refused(
-            "playtest_run with Runs > 1 needs a loaded scene or a scenario 'Scene' to reload between \
+        Error::refused(
+            "playtest_run with runs > 1 needs a loaded scene or a scenario 'scene' to reload between \
              runs",
         )
     })

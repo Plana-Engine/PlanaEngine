@@ -129,9 +129,8 @@ impl Reply {
             let answer = commands.invoke(command, params, &EditSource::Person);
             match &answer {
                 Ok(answer) => {
-                    done.push(answer.str_or("Summary", "").to_owned());
-                    let told = answer["Problems"].elements().iter();
-                    problems.extend(told.filter_map(Json::as_str).map(str::to_owned));
+                    done.push(answer.str_or("summary", "").to_owned());
+                    problems.extend(answer["problems"].texts().map(str::to_owned));
                 }
                 Err(error) => problems.push(error.message.clone()),
             }
@@ -156,7 +155,7 @@ impl Reply {
                 continue;
             }
             let listed = count(commands);
-            if !run(commands, "edit_revert", &json_object! { "Step": place }) {
+            if !run(commands, "edit_revert", &json_object! { "step": place }) {
                 return;
             }
             self.world_edits = None;

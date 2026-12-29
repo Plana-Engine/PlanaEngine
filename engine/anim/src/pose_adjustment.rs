@@ -21,10 +21,11 @@ use crate::locomotion_adjustment::{
     CrouchSettings, FootGround, FootLockSettings, LandingSettings, LeanSettings, Leg,
     LocomotionAdjustmentState, LocomotionFrame, LocomotionJoints, StrideWarpingSettings,
 };
+use crate::motion::MotionRoot;
 use crate::pose::{
     JointTransform, PoseEdit, compute_model_matrices, safe_inverse_scale, turn_joint,
 };
-use crate::runtime::RootYawBase;
+use crate::runtime::{RootStep, RootYawBase};
 use crate::sampling::{hips_position, hips_yaw_rad, to_joint_delta};
 use crate::scratch::WorkerScratch;
 use crate::two_bone_ik::{Bend, EndGoal, LookAtIk, TwoBoneIk, solve_look_at, solve_two_bone_ik};
@@ -108,19 +109,21 @@ fn measure_root_delta(
     scratch: &mut WorkerScratch,
 ) -> RootDelta {
     let duration_sec = span.clip.duration_sec();
-    let now = HipsPose::of(item, &item.mesh_run.local_poses);
     let mut hips_at = |time_sec: f32| HipsPose::sampled(item, &span.clip, time_sec, scratch);
     if !span.looping {
         let from_sec = span.previous_time_sec.clamp(0.0, duration_sec);
-        return if span.time_sec.clamp(0.0, duration_sec) > from_sec {
-            hips_at(from_sec).delta_to(now, start_yaw_rad)
+        let to_sec = span.time_sec.clamp(0.0, duration_sec);
+        return if to_sec > from_sec {
+            hips_at(from_sec).delta_to(hips_at(to_sec), start_yaw_rad)
         } else {
             RootDelta::default()
         };
     }
     let from_sec = span.previous_time_sec.rem_euclid(duration_sec);
+    let to_sec = span.time_sec.rem_euclid(duration_sec);
     let before = hips_at(from_sec);
-    if span.time_sec.rem_euclid(duration_sec) >= from_sec {
+    let now = hips_at(to_sec);
+    if to_sec >= from_sec {
         return before.delta_to(now, start_yaw_rad);
     }
     let to_end = before.delta_to(hips_at(duration_sec), start_yaw_rad);
@@ -133,7 +136,8 @@ fn measure_root_delta(
 }
 
 /// Takes the way and, where the clip has a start to turn back to, the turn of the clip out of the pose.
-fn hold_hips_over_root(item: &mut WorkItem, start_yaw_rad: Option<f32>) {
+pub fn hold_hips_over_root(item: &mut WorkItem, scratch: &mut WorkerScratch, clip: &ClipRef) {
+    let start_yaw_rad = clip_start_yaw_rad(item, clip, scratch);
     let skeleton = &item.bound.skeleton;
     let joints = &item.bound.joints;
     let pose = &mut item.mesh_run.local_poses;
@@ -143,10 +147,9 @@ fn hold_hips_over_root(item: &mut WorkItem, start_yaw_rad: Option<f32>) {
     let to_bind = Vec3::new(bind.x - current.x, 0.0, bind.z - current.z);
     let delta = to_joint_delta(skeleton, hips, pose, to_bind);
     pose[hips as usize].translation += delta;
-
-    let Some(start_yaw_rad) = start_yaw_rad else {
+    if !has_length(clip) {
         return;
-    };
+    }
     let t_pose_rotation = joints.hips_t_pose_rotation.unwrap_or(Quat::IDENTITY);
     let yaw_rad = hips_yaw_rad(skeleton, joints.hips, t_pose_rotation, pose);
     let turned_rad = wrap_signed_rad(yaw_rad - start_yaw_rad);
@@ -158,6 +161,10 @@ fn hold_hips_over_root(item: &mut WorkItem, start_yaw_rad: Option<f32>) {
             Quat::from_axis_angle(Vec3::Y, -turned_rad),
         );
     }
+}
+
+fn has_length(clip: &ClipRef) -> bool {
+    clip.duration_sec() > 1e-4
 }
 
 fn bind_position(skeleton: &Skeleton, joint: u32) -> Vec3 {
@@ -172,14 +179,13 @@ fn bind_position(skeleton: &Skeleton, joint: u32) -> Vec3 {
 }
 
 /// Hands the way that the clip moves its hips to the entity.
-pub fn extract_root_motion(
+pub fn move_entity_by_clip(
     item: &mut WorkItem,
     scratch: &mut WorkerScratch,
     span: &RootMotionSpan,
 ) {
-    let start_yaw_rad = clip_start_yaw_rad(item, &span.clip, scratch);
-    let has_length = span.clip.duration_sec() > 1e-4;
-    let delta = if has_length && item.playback_delta_sec > 0.0 {
+    let delta = if has_length(&span.clip) && item.playback_delta_sec > 0.0 {
+        let start_yaw_rad = clip_start_yaw_rad(item, &span.clip, scratch);
         measure_root_delta(item, span, start_yaw_rad, scratch)
     } else {
         RootDelta::default()
@@ -187,7 +193,26 @@ pub fn extract_root_motion(
     let translation_m = Vec3::new(delta.translation_m.x, 0.0, delta.translation_m.z);
     let pending = &mut item.run.pending_root_motion;
     pending.add_move(translation_m, delta.yaw_rad);
-    hold_hips_over_root(item, has_length.then_some(start_yaw_rad));
+}
+
+/// The entity takes the step of its clip in the next tick. Until then the pose shows it, so that a planted foot stands
+/// still.
+pub fn show_pending_step(item: &mut WorkItem, scratch: &mut WorkerScratch) {
+    let Some(step) = item.run.pending_root_motion.entity_step else {
+        return;
+    };
+    if step == RootStep::default() {
+        return;
+    }
+    let skeleton = &item.bound.skeleton;
+    let hips = item.bound.joints.hips.unwrap_or(skeleton.root_joint_index);
+    let pose = &mut item.mesh_run.local_poses;
+    compute_model_matrices(skeleton, pose, &mut scratch.model_matrices);
+    let step = MotionRoot {
+        position_m: step.translation_m,
+        yaw_rad: step.yaw_rad,
+    };
+    step.apply_to(skeleton, hips, &scratch.model_matrices, pose);
 }
 
 /// With `additive_reference` the layer adds how far it is from that pose; without, it replaces the pose.
@@ -221,20 +246,20 @@ pub fn blend_upper_body_layer(
     }
 }
 
-pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) {
-    let weight = item.run.target_upper_body_weight;
-    let Some(action) = item.run.target_upper_body_action.filter(|_| weight > 1e-3) else {
-        item.run.active_upper_body_action = None;
+pub fn advance_upper_body_layer(item: &mut WorkItem) {
+    let shown = item.run.target_upper_body_weight > 1e-3;
+    let Some(name) = item.run.target_upper_body_layer.filter(|_| shown) else {
+        item.run.active_upper_body_layer = None;
         item.run.upper_body_time_sec = 0.0;
         return;
     };
     let Some(layer) = item.animated.as_ref().map(|animated| &animated.upper_layer) else {
         return;
     };
-    let settings = layer.settings;
-    if matches!(layer.clip, ClipRef::Failed) && !settings.looping {
-        if item.run.active_upper_body_action.replace(action) != Some(action) {
-            finish_upper_body_action(item, action);
+    let looping = layer.settings.looping;
+    if matches!(layer.clip, ClipRef::Failed) && !looping {
+        if item.run.active_upper_body_layer.replace(name) != Some(name) {
+            finish_upper_body_layer(item, name);
         }
         return;
     }
@@ -243,18 +268,35 @@ pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) 
     }
     let duration_sec = layer.clip.duration_sec();
     let run = &mut *item.run;
-    if run.active_upper_body_action != Some(action) {
-        if !settings.looping {
+    if run.active_upper_body_layer != Some(name) {
+        if !looping {
             run.upper_body_time_sec = 0.0;
         }
-        run.active_upper_body_action = Some(action);
+        run.active_upper_body_layer = Some(name);
     }
     let previous_time_sec = run.upper_body_time_sec;
     run.upper_body_time_sec += item.playback_delta_sec;
-    if settings.looping {
+    if looping {
         run.upper_body_time_sec = precise_loop_time_sec(run.upper_body_time_sec, duration_sec);
     }
+    let time_sec = run.upper_body_time_sec;
+    item.upper_body_pose_sec = Some(time_sec);
+    let ends_now = !looping
+        && item.playback_delta_sec > 0.0
+        && duration_sec > 1e-4
+        && time_sec >= duration_sec
+        && previous_time_sec < duration_sec;
+    if ends_now {
+        finish_upper_body_layer(item, name);
+    }
+}
 
+pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) {
+    let layer = item.animated.as_ref().map(|animated| &animated.upper_layer);
+    let (Some(layer), Some(time_sec)) = (layer, item.upper_body_pose_sec) else {
+        return;
+    };
+    let settings = layer.settings;
     let skeleton = &*item.bound.skeleton;
     let WorkerScratch {
         pose_c: layer_pose,
@@ -270,7 +312,6 @@ pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) 
         settings.chest_feather_weight,
         bone_mask,
     );
-    let time_sec = run.upper_body_time_sec;
     layer
         .clip
         .sample(skeleton, time_sec, settings.looping, layer_pose, sampling);
@@ -282,32 +323,22 @@ pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) 
         layer_pose,
         settings.additive.then_some(reference.as_slice()),
         bone_mask,
-        weight,
+        item.run.target_upper_body_weight,
     );
-
-    let ends_now = !settings.looping
-        && item.playback_delta_sec > 0.0
-        && duration_sec > 1e-4
-        && time_sec >= duration_sec
-        && previous_time_sec < duration_sec;
-    if ends_now {
-        finish_upper_body_action(item, action);
-    }
 }
 
-fn finish_upper_body_action(item: &mut WorkItem, action: StringId) {
+fn finish_upper_body_layer(item: &mut WorkItem, name: StringId) {
     item.notifies.push(AnimationNotifyMessage {
-        event_name: StringId::new(&format!("UpperBodyFinished:{action}")),
+        event_name: StringId::new(&format!("UpperBodyFinished:{name}")),
         normalized_phase: 1.0,
         locomotion_speed_mps: item.input.locomotion_speed_mps,
         ..AnimationNotifyMessage::default()
     });
     let run = &mut *item.run;
-    if run.upper_body_action_name == Some(action) {
-        run.upper_body_action_name = None;
-        run.upper_body_action_weight = 0.0;
+    if run.upper_body_montage == Some(name) {
+        run.upper_body_montage = None;
         run.upper_body_time_sec = 0.0;
-        run.active_upper_body_action = None;
+        run.active_upper_body_layer = None;
     }
 }
 
@@ -373,7 +404,7 @@ fn locomotion_frame(item: &WorkItem) -> LocomotionFrame {
         entity_rotation: item.place.rotation,
         entity_scale: item.place.scale,
         delta_sec: if is_playing {
-            item.since_last_evaluation_sec.max(0.0)
+            item.since_last_pose_sec.max(0.0)
         } else {
             0.0
         },

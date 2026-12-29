@@ -19,15 +19,11 @@ import unittest
 import zlib
 from importlib.util import find_spec
 from pathlib import Path
-from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 CAPTURE_DIRECTORY = os.path.join(ROOT, "scripts", "capture")
 sys.path.insert(0, os.path.join(ROOT, "scripts", "content"))
 sys.path.insert(0, CAPTURE_DIRECTORY)
-import city_alley_kit  # noqa: E402
-import fetch_city_alley  # noqa: E402
-import fetch_material_samples  # noqa: E402
 import lookdev_capture  # noqa: E402
 
 
@@ -63,93 +59,22 @@ class LookDevCaptureTest(unittest.TestCase):
             {image["file"] for image in images if image["view"] == "Lit"},
             {"day_full.png", "day_kit.png", "night_full.png", "night_kit.png"},
         )
-        saved = [c for c in commands if c["method"] == "render_capture" and c["params"].get("Path")]
+        saved = [c for c in commands if c["method"] == "render_capture" and c["params"].get("path")]
         self.assertEqual(len(saved), len(images))
         self.assertEqual(sum(1 for c in commands if c["method"] == "render_capture"), len(images) * 3)
         self.assertEqual(
-            [c["params"]["Path"] for c in commands if c["method"] == "scene_load"],
+            [c["params"]["path"] for c in commands if c["method"] == "scene_load"],
             ["engine://scenes/lookdev_night.scene.json"],
         )
         self.assertEqual(commands[0]["method"], "tuning_patch")
-        index = next(i for i, c in enumerate(commands) if c["params"].get("Path") == "capture/day_kit.png")
+        index = next(i for i, c in enumerate(commands) if c["params"].get("path") == "capture/day_kit.png")
         patches = [c for c in commands[:index] if c["method"] == "entity_patch"][-4:]
         cameras = lookdev_capture.shot_cameras(
             os.path.join(ROOT, "engine", "content", "scenes", "lookdev_day.scene.json"),
             os.path.join(ROOT, "engine", "content"),
         )
-        active = [c["params"]["Uuid"] for c in patches if c["params"]["Components"]["Camera"]["IsActive"]]
+        active = [c["params"]["uuid"] for c in patches if c["params"]["components"]["Camera"]["is_active"]]
         self.assertEqual(active, [cameras["kit"]])
-
-
-class MaterialSamplesTest(unittest.TestCase):
-    def test_shader_ball_preserves_geometry_and_tiles_the_original_uvs(self):
-        source = fetch_material_samples.SHADER_BALL
-        template = json.loads(source.read_text(encoding="utf-8"))
-        original = source.with_name(template["buffers"][0]["uri"]).read_bytes()
-        material = next(item for item in fetch_material_samples.MATERIALS if item.name == "car_paint")
-        with tempfile.TemporaryDirectory() as directory:
-            path = fetch_material_samples.write_gltf(material, Path(directory), "orm.png")
-            model = json.loads(path.read_text(encoding="utf-8"))
-            data = path.with_name(model["buffers"][0]["uri"]).read_bytes()
-        self.assertEqual(model["materials"][0]["extensions"], material.extensions)
-        self.assertEqual(model["meshes"][0]["primitives"][0]["material"], 0)
-        self.assertEqual(model["accessors"], template["accessors"])
-        self.assertEqual(model["bufferViews"], template["bufferViews"])
-        self.assertEqual(len(data), model["buffers"][0]["byteLength"])
-        positions, normals, uvs, indices = model["accessors"]
-        self.assertEqual(positions["min"][1], 0.0)
-        self.assertAlmostEqual(positions["max"][1], 0.84, places=5)
-        self.assertEqual(positions["count"], normals["count"])
-        self.assertEqual(positions["count"], uvs["count"])
-        self.assertEqual(indices["count"] % 3, 0)
-        view = model["bufferViews"][uvs["bufferView"]]
-        start = view["byteOffset"]
-        end = start + view["byteLength"]
-        self.assertEqual(original[:start], data[:start])
-        self.assertEqual(original[end:], data[end:])
-        for offset in range(start, end, 4):
-            expected = struct.unpack_from("<f", original, offset)[0] * material.repeats
-            self.assertAlmostEqual(struct.unpack_from("<f", data, offset)[0], expected, places=6)
-
-    def test_shader_ball_triangles_face_outward(self):
-        source = fetch_material_samples.SHADER_BALL
-        model = json.loads(source.read_text(encoding="utf-8"))
-        data = source.with_name(model["buffers"][0]["uri"]).read_bytes()
-        primitive = model["meshes"][0]["primitives"][0]
-
-        def unpack(index, layout):
-            accessor = model["accessors"][index]
-            view = model["bufferViews"][accessor["bufferView"]]
-            start = view["byteOffset"]
-            self.assertEqual(view["byteLength"], accessor["count"] * struct.calcsize(layout))
-            return list(struct.iter_unpack(layout, data[start : start + view["byteLength"]]))
-
-        positions = unpack(primitive["attributes"]["POSITION"], "<3f")
-        normals = unpack(primitive["attributes"]["NORMAL"], "<3f")
-        indices = [index for (index,) in unpack(primitive["indices"], "<H")]
-        for first in range(0, len(indices), 3):
-            a, b, c = (positions[index] for index in indices[first : first + 3])
-            ab = [b[i] - a[i] for i in range(3)]
-            ac = [c[i] - a[i] for i in range(3)]
-            cross = [ab[(i + 1) % 3] * ac[(i + 2) % 3] - ab[(i + 2) % 3] * ac[(i + 1) % 3] for i in range(3)]
-            self.assertGreaterEqual(sum(cross[i] * normals[indices[first]][i] for i in range(3)), -1e-9)
-
-    def test_level_shows_every_material_and_is_captured(self):
-        scene = fetch_material_samples.build_scene()
-        self.assertEqual(set(lookdev_capture.LOCAL_PRESETS), {scene["SceneName"]})
-        shown = [entity["Components"].get("Mesh", {}).get("MeshAssetPath") for entity in scene["Entities"]]
-        for material in fetch_material_samples.MATERIALS:
-            self.assertEqual(shown.count(f"engine://materials/{material.name}"), 1)
-        with tempfile.TemporaryDirectory() as content_root:
-            logical, physical = lookdev_capture.scene_file(content_root, "engine://scenes", scene["SceneName"])
-            self.assertEqual(
-                os.path.join(ROOT, "engine", "content", logical.removeprefix("engine://")).replace("\\", "/"),
-                fetch_material_samples.SCENE_PATH.as_posix(),
-            )
-            os.makedirs(os.path.dirname(physical))
-            with open(physical, "w", encoding="utf-8") as handle:
-                json.dump(scene, handle)
-            self.assertEqual(len(lookdev_capture.shot_cameras(physical, content_root)), 8)
 
 
 class MaterialLibraryTest(unittest.TestCase):
@@ -171,9 +96,9 @@ class MaterialLibraryTest(unittest.TestCase):
             materials = [self.library.material_of(base, variant, "game://library") for variant in base.variants]
             self.assertEqual(len({json.dumps(material) for material in materials}), len(materials), base.name)
             for material in materials:
-                shader = material["CustomShader"].removeprefix("engine://")
+                shader = material["custom_shader"].removeprefix("engine://")
                 self.assertTrue(os.path.isfile(os.path.join(ROOT, "engine", "content", shader)), shader)
-                self.assertEqual(material.get("AlbedoTexture"), materials[0].get("AlbedoTexture"))
+                self.assertEqual(material.get("albedo_texture"), materials[0].get("albedo_texture"))
 
     def test_a_game_gets_only_what_it_picks(self):
         picked = self.library.pick_variants("brick/wet, ceramic_tile,brick/worn")
@@ -246,13 +171,6 @@ class MaterialLibraryTest(unittest.TestCase):
         painted = np.asarray(maps.paint_over_yellow(Image.fromarray(scan), (0.06, 0.16, 0.12))).astype(int)
         self.assertGreater(painted[0, 0, 1], painted[0, 0, 0] + 30)
         self.assertLessEqual(abs(painted[0, 7] - scan[0, 7]).max(), 1)
-
-    def test_showroom_has_a_camera_for_every_material(self):
-        with tempfile.TemporaryDirectory() as directory, mock.patch.object(self.library, "SCENES", Path(directory)):
-            self.library.write_scene("day", 14.3, self.library.day_lights())
-            path = os.path.join(directory, "lookdev_day.scene.json")
-            cameras = lookdev_capture.shot_cameras(path, directory)
-        self.assertEqual(len(cameras), 2 * len(self.library.LIBRARY_BASES))
 
 
 @unittest.skipUnless(find_spec("numpy") and find_spec("PIL"), "needs numpy and Pillow")
@@ -359,35 +277,6 @@ class PieceTonesTest(unittest.TestCase):
         self.assertTrue((tones[0] == tones[1]).all() and (tones[2] == tones[3]).all())
         self.assertGreater(np.ptp(tones[[0, 2, 4], 1]), 0.05)
         self.assertTrue(((tones >= 0.4) & (tones <= 1.0)).all())
-
-
-class CityAlleyTest(unittest.TestCase):
-    def test_kit_triangles_face_outward(self):
-        for name, build in city_alley_kit.PARTS.items():
-            for positions, normals, uvs, indices in build().primitives.values():
-                self.assertEqual({len(positions)}, {len(normals), len(uvs)})
-                for first in range(0, len(indices), 3):
-                    a, b, c = (positions[index] for index in indices[first : first + 3])
-                    face = city_alley_kit.cross(city_alley_kit.sub(b, a), city_alley_kit.sub(c, a))
-                    normal = normals[indices[first]]
-                    self.assertGreater(sum(x * y for x, y in zip(face, normal, strict=True)), 0.0, name)
-
-    def test_euler_degrees_reads_back_the_rotation(self):
-        for angles in ((20.0, -130.0, 45.0), (-60.0, 15.0, -170.0), (90.0, 25.0, 0.0), (0.0, 180.0, 0.0)):
-            turn = fetch_city_alley.rotation_matrix(*angles)
-            again = fetch_city_alley.rotation_matrix(*fetch_city_alley.euler_degrees(turn))
-            for row, row_again in zip(turn, again, strict=True):
-                for value, value_again in zip(row, row_again, strict=True):
-                    self.assertAlmostEqual(value, value_again, places=6)
-
-    def test_every_model_file_has_one_place_and_a_pin(self):
-        for asset, model in fetch_city_alley.MODELS.items():
-            names = [name for name, _, _ in model.downloads()]
-            self.assertEqual(len(names), len(set(names)))
-            self.assertIn(f"{asset}/{asset}_2k.gltf", names)
-            for _, _, sha256 in model.downloads():
-                self.assertRegex(sha256, "^[0-9a-f]{64}$")
-        self.assertLessEqual(set(fetch_city_alley.MATERIAL_EDITS), set(fetch_city_alley.MODELS))
 
 
 class LookDevCompareTest(unittest.TestCase):

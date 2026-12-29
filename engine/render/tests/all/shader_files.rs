@@ -13,7 +13,8 @@ use plana_render::{Picture, Renderer, cook_shaders};
 use plana_rhi::ShaderSource;
 
 use crate::pictures::{
-    MadeMaterial, assert_no_complaints, make_renderer_with, shader_compiler, sunlit_shapes,
+    MadeMaterial, assert_no_complaints, largest_difference, make_renderer_with, shader_compiler,
+    sunlit_shapes,
 };
 
 const SIZE: (u32, u32) = (96, 64);
@@ -102,9 +103,7 @@ fn changed_code_draws_after_a_reload_and_code_with_a_mistake_changes_nothing() {
     };
     let game = Game::new("game://shaders/Changed.slang");
     game.write(&paint("float4(0.8, 0.0, 0.0, 1.0)"));
-    let Some(mut renderer) = make_renderer_with(compiler.into()) else {
-        return;
-    };
+    let mut renderer = make_renderer_with(compiler.into());
     let [red, green, _] = middle(&game.draw(&mut renderer));
     assert!(red > green);
     assert_eq!(
@@ -168,16 +167,14 @@ fn cooked_shaders_draw_the_same_without_a_compiler() {
     let files = std::fs::read_dir(&cooked).unwrap().count();
     assert_eq!(files, count * 2, "code and report of each");
 
-    let Some(mut renderer) = make_renderer_with(compiler.into()) else {
-        return;
-    };
+    let mut renderer = make_renderer_with(compiler.into());
     let built = game.draw(&mut renderer);
     drop(renderer);
     let read = move |name: &str| {
         let bytes = std::fs::read(Path::new(&cooked).join(name));
         bytes.map_err(|error| plana_core::error::Error::invalid(error.to_string()))
     };
-    let mut renderer = make_renderer_with(ShaderSource::Cooked(Box::new(read))).unwrap();
+    let mut renderer = make_renderer_with(ShaderSource::Cooked(Box::new(read)));
     // The scene does not wait for this box, so its own look comes in a later frame.
     game.scene.wait_for_assets = false;
     let started = Instant::now();
@@ -191,7 +188,9 @@ fn cooked_shaders_draw_the_same_without_a_compiler() {
         std::thread::sleep(Duration::from_millis(5));
     }
     renderer.forget_last_frame();
-    let is_same = game.draw(&mut renderer) == built;
-    assert!(is_same, "the cooked shaders draw something else");
+    // Only cooked shaders are optimized, which may round the last bit of a color otherwise.
+    let drawn = game.draw(&mut renderer);
+    let difference = largest_difference(&drawn, &built);
+    assert!(difference <= 1, "a color is {difference} of 255 apart");
     assert_no_complaints();
 }

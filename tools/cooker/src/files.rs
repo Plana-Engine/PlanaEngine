@@ -10,14 +10,15 @@ use std::time::{Duration, SystemTime};
 use crate::format::{AssetKind, ContainerHeader, Cooked, MANIFEST_SCHEMA_VERSION, SCHEMA_VERSION};
 use plana_asset::manifest::check_asset_key;
 use plana_asset::source_files::SIDECAR_SUFFIX;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
-use plana_core::hash::hash_string64;
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reader::{read_object, read_object_allowing_unknown};
 use plana_core::reflect::NamedEnum;
 use plana_core::uuid::Uuid;
-use plana_platform::disk::{ExclusiveFileLock, path_text, read_file, real_path, write_file_atomic};
+use plana_platform::disk::{
+    ExclusiveFileLock, cooked_lock_file, path_text, read_file, write_file_atomic,
+};
 use plana_platform::pak::PakSource;
 
 /// A cooked file that the manifest no longer lists stays this long, for running engines that still read it.
@@ -77,14 +78,11 @@ pub fn read_sidecar_of(source: &Path) -> Result<Option<Vec<u8>>> {
             continue;
         };
         if !path.with_file_name(described).exists() {
-            return Err(Error::new(
-                ErrorCode::NotFound,
-                format!(
-                    "'{}' describes the file '{described}', which is not beside it. Name it after the whole file, such \
+            return Err(Error::not_found(format!(
+                "'{}' describes the file '{described}', which is not beside it. Name it after the whole file, such \
                      as hero.glb{SIDECAR_SUFFIX} (scripts/content/migrate_scenes.py renames old ones)",
-                    path_text(&path)
-                ),
-            ));
+                path_text(&path)
+            )));
         }
     }
     let sidecar = sidecar_path_of(source);
@@ -113,7 +111,7 @@ pub fn name_parts<'a>(
     let keep = |character: char| match character {
         ' ' | '.' => Some('_'),
         '_' | '-' => Some(character),
-        _ => character.is_ascii_alphanumeric().then_some(character),
+        _ => character.is_alphanumeric().then_some(character),
     };
     let mut copies: BTreeMap<String, u32> = BTreeMap::new();
     let name_part = |(index, name): (usize, &str)| {
@@ -202,7 +200,7 @@ pub fn write_cooked_file(output: &Path, cooked: &Cooked, force: bool) -> Result<
             return Ok(true);
         }
         // Another cooker could be about to remove it.
-        let _lock = ExclusiveFileLock::acquire(&manifest_lock_file(output))
+        let _lock = ExclusiveFileLock::acquire(&cooked_lock_file(output))
             .context("failed locking manifest")?;
         if mark_as_needed_now(&path) {
             return Ok(true);
@@ -218,7 +216,7 @@ pub fn manifest_path_in(output: &Path) -> PathBuf {
 
 pub fn load_manifest(file: &Path) -> Result<Json> {
     let empty = json_object! {
-        "SchemaVersion": MANIFEST_SCHEMA_VERSION, "Assets": Json::object(), "Models": Json::object(),
+        "schema_version": MANIFEST_SCHEMA_VERSION, "assets": Json::object(), "models": Json::object(),
     };
     if !file.is_file() {
         return Ok(empty);
@@ -229,7 +227,7 @@ pub fn load_manifest(file: &Path) -> Result<Json> {
     ))?;
     // Another version may hold other keys, so it is read before the rest.
     let schema_version = read_object_allowing_unknown(&parsed, "asset manifest", |manifest| {
-        manifest.get_or("SchemaVersion", 0_u32)
+        manifest.get_or("schema_version", 0_u32)
     })?;
     if schema_version != MANIFEST_SCHEMA_VERSION {
         log::warn!(
@@ -240,8 +238,8 @@ pub fn load_manifest(file: &Path) -> Result<Json> {
         return Ok(empty);
     }
     read_object(&parsed, "asset manifest", |manifest| {
-        manifest.skip("SchemaVersion");
-        for table in ["Assets", "Models"] {
+        manifest.skip("schema_version");
+        for table in ["assets", "models"] {
             if manifest.find(table).is_some_and(|value| !value.is_object()) {
                 return Err(manifest.error(table, "must be an object"));
             }
@@ -249,7 +247,7 @@ pub fn load_manifest(file: &Path) -> Result<Json> {
         Ok(())
     })?;
     let mut manifest = parsed;
-    for table in ["Assets", "Models"] {
+    for table in ["assets", "models"] {
         manifest[table].members_mut();
     }
     Ok(manifest)
@@ -257,9 +255,9 @@ pub fn load_manifest(file: &Path) -> Result<Json> {
 
 pub fn manifest_asset_entry(content_hash: Uuid, kind: AssetKind) -> Json {
     json_object! {
-        "CookedPath": format!("cooked/{}", cooked_file_name(content_hash)),
-        "ContentHash": content_hash.to_string(),
-        "Kind": kind.name(),
+        "cooked_path": format!("cooked/{}", cooked_file_name(content_hash)),
+        "content_hash": content_hash.to_string(),
+        "kind": kind.name(),
     }
 }
 
@@ -267,31 +265,22 @@ pub fn manifest_asset_entry(content_hash: Uuid, kind: AssetKind) -> Json {
 pub fn cooked_path_of(manifest_asset: &Json) -> &str {
     manifest_asset
         .as_str()
-        .unwrap_or_else(|| manifest_asset.str_or("CookedPath", ""))
+        .unwrap_or_else(|| manifest_asset.str_or("cooked_path", ""))
 }
 
 /// The cooked path of every asset in the manifest.
 pub fn list_cooked_paths(manifest: &Json) -> BTreeSet<String> {
-    manifest["Assets"]
+    manifest["assets"]
         .members()
         .values()
         .map(|asset| cooked_path_of(asset).to_owned())
         .collect()
 }
 
-pub fn manifest_lock_file(output: &Path) -> PathBuf {
-    // In the temporary folder: everything inside a cooked directory ships with the game.
-    let folder = real_path(&std::path::absolute(output).unwrap_or_else(|_| output.to_owned()));
-    std::env::temp_dir().join(format!(
-        "plana_cook_{:016x}.lock",
-        hash_string64(&path_text(&folder))
-    ))
-}
-
-/// The only way to change the manifest: reads it, applies the change and writes it while no other cooker process can.
+/// The only way to cook into the manifest: reads it, applies the change and writes it while no other cooker process can.
 pub fn update_manifest(output: &Path, change: impl FnOnce(&mut Json)) -> Result<()> {
-    let _lock = ExclusiveFileLock::acquire(&manifest_lock_file(output))
-        .context("failed locking manifest")?;
+    let _lock =
+        ExclusiveFileLock::acquire(&cooked_lock_file(output)).context("failed locking manifest")?;
     let file = manifest_path_in(output);
     let mut manifest = load_manifest(&file).context("failed reading manifest")?;
     let listed_before = list_cooked_paths(&manifest);
@@ -307,7 +296,7 @@ pub fn update_manifest(output: &Path, change: impl FnOnce(&mut Json)) -> Result<
         mark_as_needed_now(&output.join(Path::new(path).file_name().unwrap_or_default()));
     }
     // The time of the lock file says when old files were last removed.
-    let lock_file = manifest_lock_file(output);
+    let lock_file = cooked_lock_file(output);
     if is_older_than(&lock_file, MIN_UNLISTED_AGE) && mark_as_needed_now(&lock_file) {
         remove_old_unlisted_files(output, &listed);
     }
@@ -331,7 +320,7 @@ pub fn write_cooked_asset(
     let skipped_up_to_date =
         write_cooked_file(output, cooked, force).context("failed writing cooked file")?;
     update_manifest(output, |manifest| {
-        manifest["Assets"].set(key, manifest_asset_entry(cooked.hash, kind));
+        manifest["assets"].set(key, manifest_asset_entry(cooked.hash, kind));
     })?;
     Ok(CookedFile {
         skipped_up_to_date,
@@ -348,7 +337,7 @@ pub fn find_cooked_path_made_from(
     source_hash: Uuid,
 ) -> Option<String> {
     let manifest = load_manifest(&manifest_path_in(output)).ok()?;
-    let cooked_path = manifest["Assets"][key]["CookedPath"].as_str()?.to_owned();
+    let cooked_path = manifest["assets"][key]["cooked_path"].as_str()?.to_owned();
     let mut header = [0; size_of::<ContainerHeader>()];
     File::open(output.join(Path::new(&cooked_path).file_name()?))
         .ok()?

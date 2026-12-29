@@ -1,0 +1,75 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "screen",
+  "entities": [
+    {
+      "name": "Screen",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [2.0, 1.1, 0.06],
+          "local_offset_m": [0.0, 2.1, 0.0],
+          "surface": "Metal"
+        }
+      }
+    },
+    {
+      "name": "Bezel",
+      "components": {
+        "ChildOf": {
+          "parent": "Screen"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "uv_scale": [4.0, 2.16]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 2.1, 0.0],
+          "scale": [4.0, 2.16, 0.1]
+        }
+      }
+    },
+    {
+      "name": "Picture",
+      "components": {
+        "ChildOf": {
+          "parent": "Screen"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/play/screen.material.json",
+          "uv_scale": [1.0, -1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 2.1, 0.053],
+          "scale": [3.84, 1.96, 0.004]
+        }
+      }
+    },
+    {
+      "name": "Projector",
+      "components": {
+        "ChildOf": {
+          "parent": "Screen"
+        },
+        "SpotLight": {
+          "cast_shadows": false,
+          "color": [0.8, 0.9, 1],
+          "inner_cone_deg": 17,
+          "intensity_lm": 9000,
+          "outer_cone_deg": 21,
+          "range_m": 9
+        },
+        "Transform": {
+          "position": [0.0, 2.1, 5.5]
+        }
+      }
+    }
+  ]
+}

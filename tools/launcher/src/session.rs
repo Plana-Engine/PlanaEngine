@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use plana_core::NamedEnum;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_platform::download::sha256_hex_of_file;
+use plana_platform::file_system::ai_agents_folder;
 use plana_platform::process::{hide_console, launch};
 
 use crate::installation::{
@@ -187,7 +188,12 @@ impl LauncherSession {
         let version = option_env!("PLANA_RELEASE_VERSION").unwrap_or("0.0.0");
         let version = version.parse().expect("the build names a release");
         let source = Arc::new(GitHubReleases);
-        Self::new(Installation::new(folder), program, version, source)
+        Self::new(
+            Installation::new(folder, ai_agents_folder()),
+            program,
+            version,
+            source,
+        )
     }
 
     pub fn installation(&self) -> &Installation {
@@ -310,7 +316,7 @@ impl LauncherSession {
         let installed = self.shared.state().installed.clone();
         let Some(product) = find_installed_product(installed.as_deref(), name) else {
             let message = format!("'{name}' is not installed");
-            return Err(Error::new(ErrorCode::NotFound, message));
+            return Err(Error::not_found(message));
         };
         let program = self
             .installation()
@@ -447,10 +453,7 @@ impl Shared {
 
     fn refuse_while_running(&self, installed: Option<&ReleaseManifest>) -> Result<()> {
         if installed.is_some_and(|installed| self.installation.is_any_product_running(installed)) {
-            return Err(Error::new(
-                ErrorCode::Refused,
-                "close the Editor and the games first",
-            ));
+            return Err(Error::refused("close the Editor and the games first"));
         }
         Ok(())
     }

@@ -1,0 +1,102 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "desk_lamp",
+  "entities": [
+    {
+      "name": "DeskLamp",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Foot",
+      "components": {
+        "ChildOf": {
+          "parent": "DeskLamp"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.05, 0.12, 0.11, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0, 0.012, 0.0],
+          "scale": [0.16, 0.024, 0.16]
+        }
+      }
+    },
+    {
+      "name": "Arm",
+      "components": {
+        "ChildOf": {
+          "parent": "DeskLamp"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.9, 0.7, 0.35, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0, 0.2, 0.0],
+          "scale": [0.015, 0.38, 0.015]
+        }
+      }
+    },
+    {
+      "name": "Shade",
+      "components": {
+        "ChildOf": {
+          "parent": "DeskLamp"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.05, 0.2, 0.14, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cone"
+        },
+        "Transform": {
+          "position": [0.0, 0.4, 0.0],
+          "scale": [0.24, 0.13, 0.24]
+        }
+      }
+    },
+    {
+      "name": "Bulb",
+      "components": {
+        "ChildOf": {
+          "parent": "DeskLamp"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/light_bulb/light_bulb.glb"
+        },
+        "Transform": {
+          "position": [0.0, 0.35, 0.0],
+          "scale": [0.055, 0.055, 0.055]
+        }
+      }
+    },
+    {
+      "name": "Light",
+      "components": {
+        "ChildOf": {
+          "parent": "DeskLamp"
+        },
+        "PointLight": {
+          "color": [1, 0.76, 0.5],
+          "intensity_lm": 220,
+          "range_m": 3.5,
+          "source_mesh": "Bulb"
+        },
+        "Transform": {
+          "position": [0.0, 0.31, 0.0]
+        }
+      }
+    }
+  ]
+}

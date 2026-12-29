@@ -88,7 +88,7 @@ fn unevenness(place_m: Vec2, size_m: f32, wave: i32, kind: Vary) -> f32 {
     let at = place_m / size_m;
     let corner = Vec2::new(at.x.floor(), at.y.floor());
     let within = at - corner;
-    let blend = |along: f32| along * along * (3.0 - 2.0 * along);
+    let blend = |along: f32| along.smoothstep(0.0, 1.0);
     let (x, z) = (corner.x as i32 as u32, corner.y as i32 as u32);
     let (next_x, next_z) = (x.wrapping_add(1), z.wrapping_add(1));
     let seed = (wave as u32).wrapping_mul(8).wrapping_add(kind as u32);

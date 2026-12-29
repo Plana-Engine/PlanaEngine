@@ -31,9 +31,9 @@ pub fn parse_description(text: &[u8]) -> Result<TerrainDescription> {
     let root = Json::parse(text)?;
     read_object(&root, "terrain", |terrain| {
         Ok(TerrainDescription {
-            cell_size_m: terrain.required("CellSizeM")?,
-            lowest_m: terrain.required("LowestM")?,
-            highest_m: terrain.required("HighestM")?,
+            cell_size_m: terrain.required("cell_size_m")?,
+            lowest_m: terrain.required("lowest_m")?,
+            highest_m: terrain.required("highest_m")?,
         })
     })
 }
@@ -116,10 +116,6 @@ fn pack(terrain: &Terrain, source_hash: Uuid) -> Result<Cooked> {
         ),
     ];
     format::serialize_container(AssetKind::Terrain, source_hash, &chunks)
-}
-
-pub fn is_terrain_file_name(name: &str) -> bool {
-    name.len() > TERRAIN_SUFFIX.len() && name.to_ascii_lowercase().ends_with(TERRAIN_SUFFIX)
 }
 
 pub struct TerrainCookSummary {

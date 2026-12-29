@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use plana_core::logging::{Context, in_context};
 use plana_platform::crash::{
-    Relaunch, catch_panic, crash_report_folder, default_crash_report_folder, find_crash_report,
-    install_crash_handler, set_crash_relaunch, set_crash_report_note,
+    Relaunch, catch_panic, crash_report_folder, find_crash_report, install_crash_handler,
+    set_crash_relaunch, set_crash_report_note,
 };
 use plana_platform::process::{FinishedProcess, run, wait_for_process_exit};
 
@@ -26,7 +26,7 @@ fn crash_probe() {
     let Some(folder) = std::env::var_os(FOLDER).map(PathBuf::from) else {
         return;
     };
-    install_crash_handler(Some(&folder));
+    install_crash_handler(folder.clone());
     set_crash_report_note("random seed: 42".to_owned());
     // Only the program that the crashed one started has one argument more.
     let mut arguments = std::env::args();
@@ -98,11 +98,14 @@ fn probe_aborts() {
 #[inline(never)]
 fn probe_breaks_the_heap() {
     if cfg!(windows) {
-        let layout = Layout::from_size_align(64, 8).unwrap();
-        // SAFETY: none. It overwrites what the heap keeps before the block.
+        // Windows keeps small blocks in another way, without this checksum.
+        let layout = Layout::from_size_align(100_000, 8).unwrap();
+        // SAFETY: none. It breaks the checksum of what the heap keeps before the block. Other bytes there would fit their
+        // checksum in one run of 256, and the heap would follow them to a wrong address.
         unsafe {
             let block = System.alloc(layout);
-            block.sub(16).write_bytes(b'A', 16);
+            let checksum = block.sub(5);
+            *checksum = !*checksum;
             System.dealloc(block, layout);
         }
         // The callstack names this function only when the call above is not its last.
@@ -272,21 +275,6 @@ fn a_crash_starts_the_asked_program_which_finds_the_report_and_can_crash_in_turn
 }
 
 #[test]
-fn reports_go_to_the_checkouts_scratch_folder_or_to_the_persons_data_folder() {
-    assert_eq!(
-        crash_report_folder(),
-        None,
-        "tests do not install the handler"
-    );
-    let folder = temporary_folder();
-    let checkout = folder.path().join("checkout");
-    put(&checkout.join("Cargo.toml"), "");
-    std::fs::create_dir_all(checkout.join("engine/content")).unwrap();
-    let built = checkout.join("target/debug");
-    assert_eq!(
-        default_crash_report_folder(&built),
-        checkout.join("scratch/crashes")
-    );
-    let installed = default_crash_report_folder(&folder.path().join("installed"));
-    assert!(installed.ends_with("crashes") && !installed.starts_with(&checkout));
+fn tests_do_not_install_the_handler() {
+    assert_eq!(crash_report_folder(), None);
 }

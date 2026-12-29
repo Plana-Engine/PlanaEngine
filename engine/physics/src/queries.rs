@@ -14,11 +14,12 @@ use rapier3d_f64::prelude::{
 
 use crate::components::BodyMotionKind;
 use crate::convert::{point, pose, position_of, vector};
-use crate::layers::LayerMask;
+use crate::layers::{LayerMask, Layers};
 use crate::physics_world::PhysicsWorld;
 use crate::shapes::append_triangles;
 use crate::surface::SurfaceType;
 use crate::tag::Tag;
+use crate::walker::Presence;
 
 /// Which kinds of bodies a query finds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -221,28 +222,50 @@ impl<'w> Physics<'w> {
             && !filter.ignore.contains(&entity)
     }
 
+    /// Something else than physics moves it, so it is nothing to bump into.
+    fn is_held_character(&self, collider: &Collider) -> bool {
+        let layers = LayerMask(collider.collision_groups().memberships.bits());
+        let characters = &self.physics.simulation.characters;
+        layers == LayerMask::of(Layers::CHARACTER)
+            && (characters.get(&Tag::of(collider).entity))
+                .is_some_and(|character| character.presence == Presence::Held)
+    }
+
     fn with_pipeline<T>(
         &self,
         filter: &PhysicsQueryFilter,
         ask: impl FnOnce(QueryPipeline) -> T,
     ) -> T {
-        let finds = |_: ColliderHandle, collider: &Collider| self.finds(filter, collider);
+        let finds =
+            |collider: &Collider| self.finds(filter, collider) && !self.is_held_character(collider);
+        self.with_colliders(&finds, ask)
+    }
+
+    fn with_colliders<T>(
+        &self,
+        finds: &dyn Fn(&Collider) -> bool,
+        ask: impl FnOnce(QueryPipeline) -> T,
+    ) -> T {
+        let finds = |_: ColliderHandle, collider: &Collider| finds(collider);
         let filter = rapier3d_f64::prelude::QueryFilter::new().predicate(&finds);
         ask(self.physics.rapier().query_pipeline_with_filter(filter))
     }
 
     /// The moving bodies that a sensor touches, in order.
     pub(crate) fn find_inside(&self, sensor: EntityId, layers: LayerMask) -> Vec<EntityId> {
-        let Some(sensor) = (self.physics.collider_of(sensor)).filter(|found| found.is_sensor())
-        else {
+        // What a sensor on a character looks for is around it, not the character itself.
+        let itself = [sensor];
+        let Some(sensor) = self.physics.sensor_of(sensor) else {
             return Vec::new();
         };
         let filter = PhysicsQueryFilter {
             layers,
             motions: MotionMask::KINEMATIC_AND_DYNAMIC,
+            ignore: &itself,
             ..PhysicsQueryFilter::default()
         };
-        let mut inside: Vec<_> = self.with_pipeline(&filter, |bodies| {
+        let finds = |collider: &Collider| self.finds(&filter, collider);
+        let mut inside: Vec<_> = self.with_colliders(&finds, |bodies| {
             (bodies.intersect_shape(*sensor.position(), sensor.shape()))
                 .map(|(_, collider)| Tag::of(collider).entity)
                 .collect()
@@ -430,14 +453,17 @@ impl<'w> Physics<'w> {
         entity: EntityId,
         from: WorldPosition,
     ) -> Option<WorldPosition> {
-        let collider = self
-            .physics
-            .collider_of(entity)
-            .filter(|_| is_finite(from))?;
-        let closest = collider
-            .shape()
-            .project_point(collider.position(), point(from), true);
-        Some(position_of(closest.point))
+        let from = Some(point(from)).filter(|from| from.is_finite())?;
+        let colliders = self.physics.colliders_of(entity);
+        let points = colliders.map(|collider| {
+            let closest = collider
+                .shape()
+                .project_point(collider.position(), from, true);
+            closest.point
+        });
+        let distance = |at: &Vector| at.distance_squared(from);
+        let nearest = points.min_by(|a, b| distance(a).total_cmp(&distance(b)))?;
+        Some(position_of(nearest))
     }
 
     /// The triangles of every body that stands still and blocks.

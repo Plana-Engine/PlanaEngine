@@ -11,7 +11,9 @@ use plana_world::components::{
     VisibilityMode,
 };
 use plana_world::entity::EntityRef;
+use plana_world::prefab::authoring::{copy_entities, paste_entities};
 use plana_world::prefab::{PendingSpawn, Prefab, PrefabTemplate, SpawnOptions, list_prefab_paths};
+use plana_world::scene::{load_scene, scene_to_json};
 use plana_world::world::{MAX_PARENT_DEPTH, World};
 use plana_world::{Component, Reflect};
 
@@ -30,17 +32,17 @@ struct WatchList {
     watched: Vec<EntityRef>,
 }
 
-const GUN: &str = r#"{"SchemaVersion": 5, "Entities": [
-    {"Uuid": "33333333-3333-4333-8333-333333333333", "Name": "Sight", "Components": {
-        "Transform": {"Position": [0.0, 1.0, 0.0]},
-        "ChildOf": {"Parent": "22222222-2222-4222-8222-222222222222"},
+const GUN: &str = r#"{"schema_version": 5, "entities": [
+    {"uuid": "33333333-3333-4333-8333-333333333333", "name": "Sight", "components": {
+        "Transform": {"position": [0.0, 1.0, 0.0]},
+        "ChildOf": {"parent": "22222222-2222-4222-8222-222222222222"},
         "Camera": {},
-        "DepthOfField": {"FocusTarget": "22222222-2222-4222-8222-222222222222"}}},
-    {"Uuid": "22222222-2222-4222-8222-222222222222", "Name": "Barrel", "Components": {
-        "Transform": {"Position": [0.0, 1.0, 0.0]},
-        "ChildOf": {"Parent": "11111111-1111-4111-8111-111111111111"}}},
-    {"Uuid": "11111111-1111-4111-8111-111111111111", "Name": "Gun", "Components": {
-        "Transform": {"Position": [0.0, 1.0, 0.0]}}}]}"#;
+        "DepthOfField": {"focus_target": "22222222-2222-4222-8222-222222222222"}}},
+    {"uuid": "22222222-2222-4222-8222-222222222222", "name": "Barrel", "components": {
+        "Transform": {"position": [0.0, 1.0, 0.0]},
+        "ChildOf": {"parent": "11111111-1111-4111-8111-111111111111"}}},
+    {"uuid": "11111111-1111-4111-8111-111111111111", "name": "Gun", "components": {
+        "Transform": {"position": [0.0, 1.0, 0.0]}}}]}"#;
 
 fn guns() -> Content {
     Content::new(&[("gun", &parse(GUN))])
@@ -61,10 +63,10 @@ fn edited(edit: impl FnOnce(&mut Json)) -> Json {
     file
 }
 fn entry(file: &mut Json, place: usize) -> &mut Json {
-    &mut file["Entities"][place]
+    &mut file["entities"][place]
 }
 fn parts(file: &mut Json, place: usize) -> &mut Json {
-    &mut entry(file, place)["Components"]
+    &mut entry(file, place)["components"]
 }
 fn pending(root: &str) -> PendingSpawn {
     PendingSpawn {
@@ -87,7 +89,7 @@ fn a_checked_prefab_lists_the_root_first_and_parents_before_children() {
         (gun.path.as_str(), gun.height),
         ("game://prefabs/gun.prefab.json", 2)
     );
-    let changed = read(&edited(|file| entry(file, 1).set("Name", "LongBarrel"))).unwrap();
+    let changed = read(&edited(|file| entry(file, 1).set("name", "LongBarrel"))).unwrap();
     assert!(gun.content_hash != 0 && changed.content_hash != gun.content_hash);
 }
 
@@ -108,9 +110,9 @@ fn the_uuids_of_an_instance_come_from_its_root_and_links_follow() {
             .str_or(field, "")
             .to_owned()
     };
-    assert_eq!(link(1, "ChildOf", "Parent"), first_root.to_string());
-    assert_eq!(link(2, "ChildOf", "Parent"), barrel.to_string());
-    assert_eq!(link(2, "DepthOfField", "FocusTarget"), barrel.to_string());
+    assert_eq!(link(1, "ChildOf", "parent"), first_root.to_string());
+    assert_eq!(link(2, "ChildOf", "parent"), barrel.to_string());
+    assert_eq!(link(2, "DepthOfField", "focus_target"), barrel.to_string());
     assert_eq!(gun.instance_entities(&world, first_root), first);
     assert_ne!(gun.instance_entities(&world, second_root)[1].uuid, barrel);
 }
@@ -124,33 +126,33 @@ fn a_broken_prefab_is_refused_with_the_reason() {
             expected,
         );
     };
-    refused("SchemaVersion must be 5", &|file| {
-        file.set("SchemaVersion", 4);
+    refused("schema_version must be 5", &|file| {
+        file.set("schema_version", 4);
     });
-    refused("Entities", &|file| file.remove("Entities"));
+    refused("entities", &|file| file.remove("entities"));
     refused("at least one entity", &|file| {
-        file.set("Entities", Json::array());
+        file.set("entities", Json::array());
     });
-    refused("Instances", &|file| file.set("Instances", Json::array()));
+    refused("instances", &|file| file.set("instances", Json::array()));
     refused("must be an object", &|file| {
-        entry(file, 0).set("Components", Json::array());
+        entry(file, 0).set("components", Json::array());
     });
-    refused("Uuid", &|file| {
-        entry(file, 2).remove("Uuid");
-        entry(file, 2).remove("Name");
+    refused("uuid", &|file| {
+        entry(file, 2).remove("uuid");
+        entry(file, 2).remove("name");
     });
     refused("valid uuid", &|file| {
-        entry(file, 2).set("Uuid", "not-a-uuid");
+        entry(file, 2).set("uuid", "not-a-uuid");
     });
     refused("used by two entities", &|file| {
-        entry(file, 0).set("Uuid", BARREL);
+        entry(file, 0).set("uuid", BARREL);
     });
     refused("exactly one root", &|file| parts(file, 1).remove("ChildOf"));
     refused("not an entity of this prefab", &|file| {
-        parts(file, 1)["ChildOf"].set("Parent", OUTSIDE);
+        parts(file, 1)["ChildOf"].set("parent", OUTSIDE);
     });
     refused("cycle", &|file| {
-        parts(file, 1)["ChildOf"].set("Parent", SIGHT);
+        parts(file, 1)["ChildOf"].set("parent", SIGHT);
     });
     refused("NoSuchThing", &|file| {
         parts(file, 2).set("NoSuchThing", Json::object());
@@ -158,14 +160,14 @@ fn a_broken_prefab_is_refused_with_the_reason() {
     refused("do not nest", &|file| {
         parts(file, 2).set(
             "Prefab",
-            parse(r#"{"Path": "game://prefabs/scope.prefab.json"}"#),
+            parse(r#"{"path": "game://prefabs/scope.prefab.json"}"#),
         );
     });
     refused("only works on the prefab's root", &|file| {
         parts(file, 1).set("RigidBody", Json::object());
     });
-    refused("DepthOfField.FocusTarget", &|file| {
-        parts(file, 0)["DepthOfField"].set("FocusTarget", OUTSIDE);
+    refused("DepthOfField.focus_target", &|file| {
+        parts(file, 0)["DepthOfField"].set("focus_target", OUTSIDE);
     });
 }
 
@@ -306,7 +308,7 @@ fn a_spawn_command_brings_the_whole_instance_in() {
 #[test]
 fn a_spawn_keeps_the_roots_own_rotation_and_scale_unless_it_gives_others() {
     let mut content = guns();
-    let turned = parse(r#"{"Rotation": [0.0, 90.0, 0.0], "Scale": [3.0, 3.0, 3.0]}"#);
+    let turned = parse(r#"{"rotation": [0.0, 90.0, 0.0], "scale": [3.0, 3.0, 3.0]}"#);
     content.write(
         "turned",
         &edited(|file| parts(file, 2).set("Transform", turned)),
@@ -450,7 +452,7 @@ fn each_link_of_a_list_follows_its_instance_and_must_be_in_the_prefab() {
     world.register_component::<WatchList>();
     let watching = |second: &str| {
         edited(|file| {
-            parts(file, 2)["WatchList"].set("Watched", vec![BARREL, second]);
+            parts(file, 2)["WatchList"].set("watched", vec![BARREL, second]);
         })
     };
     let gun = read(&watching(SIGHT)).unwrap();
@@ -459,10 +461,10 @@ fn each_link_of_a_list_follows_its_instance_and_must_be_in_the_prefab() {
         instance[1].uuid.to_string(),
         instance[2].uuid.to_string(),
     ]);
-    assert_eq!(instance[0].components["WatchList"]["Watched"], expected);
+    assert_eq!(instance[0].components["WatchList"]["watched"], expected);
     let error = message(read(&watching(OUTSIDE)));
     assert!(
-        error.contains("WatchList.Watched[1]") && error.contains("not an entity of this prefab")
+        error.contains("WatchList.watched[1]") && error.contains("not an entity of this prefab")
     );
 }
 
@@ -521,4 +523,33 @@ fn a_component_is_read_from_the_root_of_a_prefab_without_spawning_it() {
             .read_prefab_root::<Transform>(&prefab_path("none"))
             .is_err()
     );
+}
+
+const TURRET: &str = r#"{"schema_version": 5, "entities": [
+    {"uuid": "11111111-1111-4111-8111-111111111111", "name": "Turret", "components": {"Transform": {}}},
+    {"uuid": "22222222-2222-4222-8222-222222222222", "name": "Barrel", "components": {
+        "Transform": {}, "ChildOf": {"parent": "11111111-1111-4111-8111-111111111111"}}}]}"#;
+
+#[test]
+fn a_pasted_instance_reads_a_prefab_that_this_world_has_not_read_yet() {
+    let mut first = Content::new(&[("turret", &parse(TURRET))]);
+    let path = prefab_path("turret");
+    let root = first
+        .world
+        .commands()
+        .spawn_prefab(&path, SpawnOptions::default());
+    first.world.apply_commands();
+    let root = first.world.entities().resolve(&root).unwrap();
+    let copied = copy_entities(&first.world, &[root]).unwrap();
+
+    let mut second = Content::new(&[("turret", &parse(TURRET))]);
+    let pasted = paste_entities(&mut second.world, &copied, None).unwrap();
+    assert_eq!(pasted.all.len(), 2);
+    let saved = scene_to_json(&second.world);
+    load_scene(&mut second.world, &saved).unwrap();
+    assert_eq!(second.world.entities().count(), 2);
+
+    let mut without_the_file = Content::new(&[]);
+    assert!(paste_entities(&mut without_the_file.world, &copied, None).is_err());
+    assert_eq!(without_the_file.world.entities().count(), 0);
 }

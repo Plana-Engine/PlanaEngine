@@ -117,15 +117,6 @@ fn unknown(meta: &Meta) -> Error {
     Error::new_spanned(meta, "unknown setting")
 }
 
-/// "HalfExtentsM" for `half_extents_m`, the name in JSON.
-fn pascal_case(name: &str) -> String {
-    let capitalized = |word: &str| word[..1].to_ascii_uppercase() + &word[1..];
-    name.split('_')
-        .filter(|word| !word.is_empty())
-        .map(capitalized)
-        .collect()
-}
-
 /// "put_off" for `PutOff`.
 fn snake_case(name: &str) -> String {
     let mut snake = String::new();
@@ -144,7 +135,7 @@ struct ReflectedField<'a> {
     default: Tokens,
     // Assignments to `info`; none for a field that is not reflected.
     info: Option<Tokens>,
-    /// The fields of this struct are fields of the outer one, as "Field.Inner".
+    /// The fields of this struct are fields of the outer one, as "field.inner".
     flatten: bool,
     merges: bool,
     /// Of a field that travels between machines.
@@ -283,7 +274,7 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
                 type_info
                     .extend(quote!(info.conflicting_components = &[#(<#other as crate_::reflect::Reflect>::NAME),*];));
             }
-            "key" | "by_value" | "authoring_only" | "moves_entity" => {}
+            "key" | "by_value" | "authoring_only" | "moves_entity" | "only_by_commands" => {}
             _ => return Err(unknown(&meta)),
         }
     }
@@ -299,7 +290,7 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
             info,
             ..
         } = field;
-        let key = pascal_case(&name.unraw().to_string());
+        let key = name.unraw().to_string();
         if field.flatten {
             quote!(fields.extend(crate_::reflect::flattened_fields::<#value_type>(#key));)
         } else {
@@ -431,6 +422,9 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
                 fn schema() -> crate_::json::Json {
                     <Self as crate_::reflect::Reflect>::info().json_schema()
                 }
+                fn fit_inside(value: &mut crate_::json::Json) -> bool {
+                    value.is_object() && !<Self as crate_::reflect::Reflect>::info().fit_to_limits(value).is_empty()
+                }
                 fn reflected() -> Option<&'static crate_::reflect::TypeInfo> {
                     Some(<Self as crate_::reflect::Reflect>::info())
                 }
@@ -483,6 +477,7 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
     let mut has_input = false;
     let mut by_value = false;
     let mut authoring_only = false;
+    let mut only_by_commands = false;
     let mut owned = false;
     let mut moves_entity = quote!(None);
     for meta in settings(&input.attrs, "component")? {
@@ -500,6 +495,7 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
             }
             "by_value" => by_value = true,
             "authoring_only" => authoring_only = true,
+            "only_by_commands" => only_by_commands = true,
             "moves_entity" => {
                 moves_entity = if let Meta::NameValue(pair) = &meta {
                     let is_moving = &pair.value;
@@ -547,6 +543,7 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
     let markers = [
         by_value.then(|| quote!(impl crate_::pool::ByValue for #name {})),
         (!authoring_only).then(|| quote!(impl crate_::pool::GameReadable for #name {})),
+        (!only_by_commands).then(|| quote!(impl crate_::pool::WritableInPlace for #name {})),
     ];
     let markers = markers.iter().flatten();
     Ok(quote! {

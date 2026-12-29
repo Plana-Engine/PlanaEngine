@@ -16,10 +16,10 @@ use taffy::{Layout, TaffyError, compute_leaf_layout};
 
 use crate::UiKey;
 use crate::components::{
-    DropdownRuntime, GlobalZIndex, InteractionRuntime, MenuRuntime, Node, NodeRuntime, Popup,
-    ScrollPosition, TabPage, Tabs, Text, TextLayout, TextRuntime, Tooltip, UiAlignContent,
-    UiAlignItems, UiAlignSelf, UiDisplay, UiFlexDirection, UiFlexWrap, UiJustifyContent,
-    UiListRuntime, UiOverflow, UiPositionType, UiWorldAnchor,
+    DropdownRuntime, InteractionRuntime, MenuRuntime, Node, NodeRuntime, Popup, ScrollPosition,
+    TabPage, Tabs, Text, TextLayout, TextRuntime, Tooltip, UiAlignContent, UiAlignItems,
+    UiAlignSelf, UiDisplay, UiFlexDirection, UiFlexWrap, UiJustifyContent, UiListRuntime,
+    UiOverflow, UiPositionType, UiWorldAnchor,
 };
 use crate::resources::{
     FileOrder, NodeTree, UiCamera, UiSafeArea, UiScale, UiTime, UiViewport, UiWorldView,
@@ -351,10 +351,13 @@ impl Scaled {
     }
 }
 
-/// A root fills the safe area where its file gives it no size.
+/// A root in the flow fills the safe area where its file gives it no size. An absolute one stands in the area as its
+/// edges say.
 fn fill_area(style: Style, node: &Node) -> Style {
+    if node.position_type == UiPositionType::Absolute {
+        return style;
+    }
     Style {
-        position: Position::Relative,
         flex_grow: if node.width == UiLength::Auto {
             1.0
         } else {
@@ -392,8 +395,6 @@ fn project_anchor(anchor: &UiWorldAnchor, camera: &UiCamera, display_pixels: Vec
 #[derive(Clone, Copy)]
 struct Frame {
     position_pixels: Vec2,
-    clip_min_pixels: Vec2,
-    clip_max_pixels: Vec2,
     shown: bool,
     displayed: bool,
 }
@@ -408,7 +409,6 @@ pub(crate) struct LayoutParams<'w> {
     anchors: Query<'w, &'static UiWorldAnchor>,
     tooltips: Query<'w, &'static Tooltip>,
     popups: Query<'w, &'static Popup>,
-    global_z: Query<'w, &'static GlobalZIndex>,
     parents: Query<'w, &'static ChildOf>,
     pages: Query<'w, &'static TabPage>,
     tabs: Query<'w, &'static Tabs>,
@@ -630,7 +630,6 @@ impl Placer<'_, '_, '_, '_> {
         let size_pixels = Vec2::new(layout.size.width, layout.size.height);
         let laid_out = parent.position_pixels + Vec2::new(layout.location.x, layout.location.y);
         let position = self.position(entity, laid_out, size_pixels);
-        let leaves_clip = self.params.global_z.contains(entity);
         let displayed = parent.displayed && self.params.display_of(entity, node) == UiDisplay::Flex;
         let shown = displayed
             && position.is_some()
@@ -641,10 +640,6 @@ impl Placer<'_, '_, '_, '_> {
             displayed,
             ..parent
         };
-        if leaves_clip {
-            frame.clip_min_pixels = Vec2::ZERO;
-            frame.clip_max_pixels = self.display_pixels;
-        }
         let before = self.placed.get(entity).cloned().unwrap_or_default();
         let mut placed = NodeRuntime {
             position_pixels: position.unwrap_or(laid_out),
@@ -658,22 +653,11 @@ impl Placer<'_, '_, '_, '_> {
             ),
             border_radius_pixels: node.border_radius_pixels * self.params.scale.factor,
             shown,
-            clip_min_pixels: frame.clip_min_pixels,
-            clip_max_pixels: frame.clip_max_pixels,
             content_size_pixels: self.content_size(entity, layout),
             ..before
         };
         placed.scroll_offset_pixels = self.scroll_offset(entity, node, &placed);
         frame.position_pixels = placed.position_pixels - placed.scroll_offset_pixels;
-        let view = placed.inside_border();
-        if node.overflow_x != UiOverflow::Visible {
-            frame.clip_min_pixels.x = frame.clip_min_pixels.x.max(view.min_pixels.x);
-            frame.clip_max_pixels.x = frame.clip_max_pixels.x.min(view.max_pixels().x);
-        }
-        if node.overflow_y != UiOverflow::Visible {
-            frame.clip_min_pixels.y = frame.clip_min_pixels.y.max(view.min_pixels.y);
-            frame.clip_max_pixels.y = frame.clip_max_pixels.y.min(view.max_pixels().y);
-        }
         if let Some(stored) = self.placed.get_mut(entity) {
             *stored = placed;
         }
@@ -701,6 +685,10 @@ fn compute_boxes(
         let mut style = scaled.style(&node, params.scroll_bar_pixels(entity, &node));
         if params.parent_node(entity).is_none() {
             style = fill_area(style, &node);
+        }
+        if params.tooltips.contains(entity) && node.width == UiLength::Auto {
+            // As wide as its text, however narrow its button is.
+            style.size.width = Dimension::max_content();
         }
         service.update_box(entity, style, frame)?;
     }
@@ -743,8 +731,6 @@ pub(crate) fn lay_out(
     };
     let frame = Frame {
         position_pixels: origin,
-        clip_min_pixels: Vec2::ZERO,
-        clip_max_pixels: display_pixels,
         shown: true,
         displayed: true,
     };

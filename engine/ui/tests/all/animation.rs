@@ -11,9 +11,9 @@ use plana_world::entity::EntityId;
 use crate::support::{TestUi, assert_near, assert_vec_near, at, id};
 
 const STYLES: &str = r#"{
-  "Palette": {"red": [1, 0, 0, 1], "blue": [0, 0, 1, 1], "teal": [0.1, 0.7, 0.6, 0.9], "white": [1, 1, 1, 1]},
-  "PanelStyles": {
-    "red": {"BackgroundColor": "red"}, "blue": {"BackgroundColor": "blue"}, "teal": {"BackgroundColor": "teal"}, "white": {"BackgroundColor": "white"},
+  "palette": {"red": [1, 0, 0, 1], "blue": [0, 0, 1, 1], "teal": [0.1, 0.7, 0.6, 0.9], "white": [1, 1, 1, 1]},
+  "panel_styles": {
+    "red": {"background_color": "red"}, "blue": {"background_color": "blue"}, "teal": {"background_color": "teal"}, "white": {"background_color": "white"},
     "bare": {}}
 }"#;
 const RED: Vec4 = Vec4::new(1.0, 0.0, 0.0, 1.0);
@@ -21,14 +21,14 @@ const RED: Vec4 = Vec4::new(1.0, 0.0, 0.0, 1.0);
 /// Nodes in here start at 100, 100.
 fn spawn_root(test: &mut TestUi) -> EntityId {
     test.spawn(
-        r#"{"Node": {"Width": "100%", "Height": "100%", "Padding.Left": "100px", "Padding.Top": "100px",
-            "AlignItems": "FlexStart"}}"#,
+        r#"{"Node": {"width": "100%", "height": "100%", "padding.left": "100px", "padding.top": "100px",
+            "align_items": "FlexStart"}}"#,
     )
 }
 
 fn add_box(test: &mut TestUi, parent: EntityId, width: f32, height: f32) -> EntityId {
     let node = format!(
-        r#"{{"Node": {{"Width": "{width}px", "Height": "{height}px", "FlexShrinkFactor": 0}}}}"#
+        r#"{{"Node": {{"width": "{width}px", "height": "{height}px", "flex_shrink_factor": 0}}}}"#
     );
     test.spawn_in(parent, &node)
 }
@@ -74,7 +74,7 @@ fn a_transform_changes_a_node_and_its_children_after_layout() {
     let child = add_box(&mut test, parent, 50.0, 50.0);
     test.set(
         parent,
-        r#"{"UiTransform": {"TranslationPixels": [50, 0], "Scale": [2, 2], "Rotation": 90}}"#,
+        r#"{"UiTransform": {"translation_pixels": [50, 0], "scale": [2, 2], "rotation": 90}}"#,
     );
     test.update();
     assert_eq!(test.placed(parent).position_pixels, at(100.0, 100.0));
@@ -98,7 +98,7 @@ fn a_turned_panel_is_scaled_about_its_middle() {
     let panel = add_box(&mut test, root, 200.0, 100.0);
     test.set(
         panel,
-        r#"{"Panel": {"Style": "red"}, "UiTransform": {"Scale": [0.5, 0.5], "Rotation": 45}}"#,
+        r#"{"Panel": {"style": "red"}, "UiTransform": {"scale": [0.5, 0.5], "rotation": 45}}"#,
     );
     test.update();
     assert_eq!(test.commands().len(), 1);
@@ -114,17 +114,17 @@ fn opacity_multiplies_down_the_tree_and_a_transparent_node_draws_nothing() {
     let root = spawn_root(&mut test);
     let parent = add_box(&mut test, root, 200.0, 100.0);
     let child = add_box(&mut test, parent, 50.0, 50.0);
-    test.set(parent, r#"{"UiOpacity": {"Value": 0.5}}"#);
+    test.set(parent, r#"{"UiOpacity": {"value": 0.5}}"#);
     test.set(
         child,
-        r#"{"Panel": {"Style": "white"}, "UiOpacity": {"Value": 0.5}}"#,
+        r#"{"Panel": {"style": "white"}, "UiOpacity": {"value": 0.5}}"#,
     );
     test.update();
     assert_eq!(test.placed(child).draw_opacity, 0.25);
     assert_eq!(test.commands().len(), 1);
     assert_eq!(test.color(0) >> 24, 64);
 
-    test.set(parent, r#"{"UiOpacity": {"Value": 0}}"#);
+    test.set(parent, r#"{"UiOpacity": {"value": 0}}"#);
     test.update();
     assert_eq!(test.commands(), []);
 }
@@ -132,14 +132,14 @@ fn opacity_multiplies_down_the_tree_and_a_transparent_node_draws_nothing() {
 #[test]
 fn a_transition_eases_to_a_new_opacity_and_transform() {
     let mut moved = Moved::new(
-        r#"{"UiOpacity": {"Value": 1}, "UiTransform": {},
-            "UiTransition": {"DurationSec": 1, "Easing": "Linear"}}"#,
+        r#"{"UiOpacity": {"value": 1}, "UiTransform": {},
+            "UiTransition": {"duration_sec": 1, "easing": "Linear"}}"#,
     );
     moved.test.update();
     assert_eq!(moved.transition().opacity, 1.0);
 
     let node = moved.node;
-    let away = r#"{"UiOpacity": {"Value": 0}, "UiTransform": {"TranslationPixels": [100, 0]}}"#;
+    let away = r#"{"UiOpacity": {"value": 0}, "UiTransform": {"translation_pixels": [100, 0]}}"#;
     moved.test.set(node, away);
     moved.test.update_after(0.5);
     assert_eq!(moved.transition().opacity, 1.0);
@@ -149,7 +149,7 @@ fn a_transition_eases_to_a_new_opacity_and_transform() {
     assert_near(moved.test.placed(node).draw_opacity, 0.5);
 
     // It turns around where it is.
-    moved.test.set(node, r#"{"UiOpacity": {"Value": 1}}"#);
+    moved.test.set(node, r#"{"UiOpacity": {"value": 1}}"#);
     moved.test.update_after(0.0);
     moved.test.update_after(0.5);
     assert_near(moved.transition().opacity, 0.75);
@@ -161,7 +161,7 @@ fn a_transition_eases_to_a_new_opacity_and_transform() {
 #[test]
 fn a_transition_eases_the_colors_of_styles_and_fades_one_that_is_gone() {
     let mut moved = Moved::new(
-        r#"{"Panel": {"Style": "red"}, "UiTransition": {"DurationSec": 1, "Easing": "Linear"}}"#,
+        r#"{"Panel": {"style": "red"}, "UiTransition": {"duration_sec": 1, "easing": "Linear"}}"#,
     );
     let node = moved.node;
     moved.test.update();
@@ -188,7 +188,7 @@ fn a_transition_eases_the_colors_of_styles_and_fades_one_that_is_gone() {
 fn a_color_fades_out_in_the_time_of_the_transition_at_every_frame_rate() {
     for frames_per_sec in [30, 60, 144] {
         let mut moved = Moved::new(
-            r#"{"Panel": {"Style": "teal"}, "UiTransition": {"DurationSec": 1, "Easing": "EaseOut"}}"#,
+            r#"{"Panel": {"style": "teal"}, "UiTransition": {"duration_sec": 1, "easing": "EaseOut"}}"#,
         );
         moved.test.update();
         let panel = moved.test.world().get_mut::<Panel>(moved.node);
@@ -209,10 +209,10 @@ fn each_easing_is_somewhere_else_at_half_of_the_time() {
         ("EaseInOut", 0.5),
     ] {
         let mut moved = Moved::new(&format!(
-            r#"{{"UiOpacity": {{"Value": 0}}, "UiTransition": {{"DurationSec": 1, "Easing": "{easing}"}}}}"#
+            r#"{{"UiOpacity": {{"value": 0}}, "UiTransition": {{"duration_sec": 1, "easing": "{easing}"}}}}"#
         ));
         moved.test.update_after(0.0);
-        moved.test.set(moved.node, r#"{"UiOpacity": {"Value": 1}}"#);
+        moved.test.set(moved.node, r#"{"UiOpacity": {"value": 1}}"#);
         moved.test.update_after(0.0);
         moved.test.update_after(0.5);
         assert_near(moved.transition().opacity, expected);
@@ -222,8 +222,8 @@ fn each_easing_is_somewhere_else_at_half_of_the_time() {
 #[test]
 fn transforms_opacity_and_transitions_are_read_from_json() {
     let moved = Moved::new(
-        r#"{"UiTransform": {"TranslationPixels": [4, 5], "Scale": [2, 3], "Rotation": 30},
-            "UiOpacity": {"Value": 0.25}, "UiTransition": {"DurationSec": 0.5, "Easing": "EaseInOut"}}"#,
+        r#"{"UiTransform": {"translation_pixels": [4, 5], "scale": [2, 3], "rotation": 30},
+            "UiOpacity": {"value": 0.25}, "UiTransition": {"duration_sec": 0.5, "easing": "EaseInOut"}}"#,
     );
     let transform: &UiTransform = moved.test.get(moved.node);
     assert_eq!(transform.translation_pixels, at(4.0, 5.0));
@@ -236,8 +236,8 @@ fn transforms_opacity_and_transitions_are_read_from_json() {
 }
 
 /// A second to the right by 100 pixels.
-const TO_THE_RIGHT: &str = r#""Keys": [{"TimeSec": 0, "TranslationPixels": [0, 0]},
-    {"TimeSec": 1, "TranslationPixels": [100, 0], "Easing": "Linear"}]"#;
+const TO_THE_RIGHT: &str = r#""keys": [{"time_sec": 0, "translation_pixels": [0, 0]},
+    {"time_sec": 1, "translation_pixels": [100, 0], "easing": "Linear"}]"#;
 
 #[test]
 fn a_clip_moves_a_node_between_its_keys_and_holds_the_last_one() {
@@ -251,7 +251,7 @@ fn a_clip_moves_a_node_between_its_keys_and_holds_the_last_one() {
 #[test]
 fn a_looping_clip_starts_over_after_its_last_key() {
     let mut clip = Moved::new(&format!(
-        r#"{{"UiAnimation": {{"Loop": true, {TO_THE_RIGHT}}}}}"#
+        r#"{{"UiAnimation": {{"loop": true, {TO_THE_RIGHT}}}}}"#
     ));
     clip.center_after(0.0);
     assert_vec_near(clip.center_after(1.25), at(175.0, 150.0));
@@ -260,13 +260,13 @@ fn a_looping_clip_starts_over_after_its_last_key() {
 #[test]
 fn a_clip_without_autoplay_holds_its_last_key_until_it_is_replayed() {
     let mut clip = Moved::new(&format!(
-        r#"{{"UiAnimation": {{"Autoplay": false, "Loop": true, {TO_THE_RIGHT}}}}}"#
+        r#"{{"UiAnimation": {{"autoplay": false, "loop": true, {TO_THE_RIGHT}}}}}"#
     ));
     clip.center_after(0.0);
     assert_vec_near(clip.center_after(0.25), at(250.0, 150.0));
     let node = clip.node;
     clip.test
-        .set(node, r#"{"UiAnimation": {"ReplayTrigger": 1}}"#);
+        .set(node, r#"{"UiAnimation": {"replay_trigger": 1}}"#);
     assert_vec_near(clip.center_after(0.0), at(150.0, 150.0));
     assert_vec_near(clip.center_after(1.25), at(175.0, 150.0));
 }
@@ -274,8 +274,8 @@ fn a_clip_without_autoplay_holds_its_last_key_until_it_is_replayed() {
 #[test]
 fn the_easing_of_a_key_shapes_the_move_to_it() {
     let mut clip = Moved::new(
-        r#"{"UiAnimation": {"Keys": [{"TimeSec": 0, "TranslationPixels": [0, 0], "Easing": "EaseIn"},
-            {"TimeSec": 1, "TranslationPixels": [100, 0]}, {"TimeSec": 2, "TranslationPixels": [0, 0]}]}}"#,
+        r#"{"UiAnimation": {"keys": [{"time_sec": 0, "translation_pixels": [0, 0], "easing": "EaseIn"},
+            {"time_sec": 1, "translation_pixels": [100, 0]}, {"time_sec": 2, "translation_pixels": [0, 0]}]}}"#,
     );
     clip.center_after(0.0);
     assert_vec_near(clip.center_after(0.5), at(175.0, 150.0));
@@ -285,8 +285,8 @@ fn the_easing_of_a_key_shapes_the_move_to_it() {
 #[test]
 fn a_clip_scales_turns_and_fades_a_node_with_its_children() {
     let mut clip = Moved::new(
-        r#"{"UiAnimation": {"Keys": [{"TimeSec": 0}, {"TimeSec": 1, "Scale": [2, 2], "Rotation": 90, "Opacity": 0,
-            "Easing": "Linear"}]}}"#,
+        r#"{"UiAnimation": {"keys": [{"time_sec": 0}, {"time_sec": 1, "scale": [2, 2], "rotation": 90, "opacity": 0,
+            "easing": "Linear"}]}}"#,
     );
     let node = clip.node;
     let child = add_box(&mut clip.test, node, 10.0, 10.0);
@@ -303,9 +303,9 @@ fn a_clip_scales_turns_and_fades_a_node_with_its_children() {
 #[test]
 fn a_clip_comes_on_top_of_the_transform_and_opacity_of_its_node() {
     let mut clip = Moved::new(
-        r#"{"UiTransform": {"TranslationPixels": [0, 50]}, "UiOpacity": {"Value": 0.5},
-            "UiAnimation": {"Keys": [{"TimeSec": 0},
-                {"TimeSec": 1, "TranslationPixels": [100, 0], "Opacity": 0, "Easing": "Linear"}]}}"#,
+        r#"{"UiTransform": {"translation_pixels": [0, 50]}, "UiOpacity": {"value": 0.5},
+            "UiAnimation": {"keys": [{"time_sec": 0},
+                {"time_sec": 1, "translation_pixels": [100, 0], "opacity": 0, "easing": "Linear"}]}}"#,
     );
     clip.center_after(0.0);
     assert_vec_near(clip.center_after(0.5), at(200.0, 200.0));
@@ -315,10 +315,10 @@ fn a_clip_comes_on_top_of_the_transform_and_opacity_of_its_node() {
 #[test]
 fn a_clip_eases_colors_in_place_of_those_of_the_style() {
     let mut clip = Moved::new(
-        r#"{"Panel": {"Style": "red"}, "UiAnimation": {"Keys": [
-            {"TimeSec": 0, "FillColor": [1, 0, 0, 1], "BorderColor": [0, 0, 0, 1], "TextColor": [1, 1, 1, 1]},
-            {"TimeSec": 1, "FillColor": [0, 0, 1, 1], "BorderColor": [1, 1, 1, 1], "TextColor": [0, 0, 0, 1],
-             "Easing": "Linear"}]}}"#,
+        r#"{"Panel": {"style": "red"}, "UiAnimation": {"keys": [
+            {"time_sec": 0, "fill_color": [1, 0, 0, 1], "border_color": [0, 0, 0, 1], "text_color": [1, 1, 1, 1]},
+            {"time_sec": 1, "fill_color": [0, 0, 1, 1], "border_color": [1, 1, 1, 1], "text_color": [0, 0, 0, 1],
+             "easing": "Linear"}]}}"#,
     );
     clip.center_after(0.0);
     clip.center_after(0.5);
@@ -333,9 +333,9 @@ fn a_clip_eases_colors_in_place_of_those_of_the_style() {
 #[test]
 fn a_key_without_a_color_keeps_that_of_the_keys_around_it() {
     let mut clip = Moved::new(
-        r#"{"UiAnimation": {"Keys": [{"TimeSec": 0, "FillColor": [1, 0, 0, 1]},
-            {"TimeSec": 1, "Scale": [2, 2], "Easing": "Linear"},
-            {"TimeSec": 2, "FillColor": [0, 0, 1, 1], "Easing": "Linear"}]}}"#,
+        r#"{"UiAnimation": {"keys": [{"time_sec": 0, "fill_color": [1, 0, 0, 1]},
+            {"time_sec": 1, "scale": [2, 2], "easing": "Linear"},
+            {"time_sec": 2, "fill_color": [0, 0, 1, 1], "easing": "Linear"}]}}"#,
     );
     clip.center_after(0.0);
     clip.center_after(1.0);
@@ -347,8 +347,8 @@ fn a_key_without_a_color_keeps_that_of_the_keys_around_it() {
     assert_eq!(clip.test.commands().len(), 1);
 
     let mut late = Moved::new(
-        r#"{"UiAnimation": {"Keys": [{"TimeSec": 0},
-            {"TimeSec": 1, "FillColor": [0, 0, 1, 1], "Easing": "Linear"}]}}"#,
+        r#"{"UiAnimation": {"keys": [{"time_sec": 0},
+            {"time_sec": 1, "fill_color": [0, 0, 1, 1], "easing": "Linear"}]}}"#,
     );
     late.center_after(0.0);
     let blue = Some(Vec4::new(0.0, 0.0, 1.0, 1.0));
@@ -357,7 +357,7 @@ fn a_key_without_a_color_keeps_that_of_the_keys_around_it() {
 
 #[test]
 fn a_clip_without_keys_changes_nothing() {
-    let mut clip = Moved::new(r#"{"UiAnimation": {"Keys": []}}"#);
+    let mut clip = Moved::new(r#"{"UiAnimation": {"keys": []}}"#);
     assert_vec_near(clip.center_after(0.0), at(150.0, 150.0));
     let placed = clip.test.placed(clip.node);
     assert_eq!(
@@ -365,4 +365,42 @@ fn a_clip_without_keys_changes_nothing() {
         (Vec2::splat(1.0), 1.0)
     );
     assert_eq!(clip.test.commands(), []);
+}
+
+#[test]
+fn a_transition_goes_on_while_its_target_moves_every_frame() {
+    let mut test = TestUi::new();
+    let node = test.spawn(
+        r#"{"Node": {"width": "100px", "height": "100px"}, "UiTransform": {},
+            "UiTransition": {"duration_sec": 0.2, "easing": "Linear"}}"#,
+    );
+    test.update();
+    for step in 1..=60 {
+        let x = step * 2;
+        test.set(
+            node,
+            &format!(r#"{{"UiTransform": {{"translation_pixels": [{x}, 0]}}}}"#),
+        );
+        test.update();
+    }
+    let transition: &UiTransitionRuntime = test.get(node);
+    let shown = transition.run.unwrap().shown.translation_pixels.x;
+    // The target went from 0 to 120 in a second, five times as long as the transition takes.
+    assert!(shown > 40.0, "still at {shown}");
+}
+
+#[test]
+fn a_clip_starts_when_its_node_shows() {
+    let mut test = TestUi::new();
+    let node = test.spawn(
+        r#"{"Node": {"width": "100px", "height": "100px"}, "Visibility": {"value": "Hidden"},
+            "UiAnimation": {"keys": [{"time_sec": 0}, {"time_sec": 1, "translation_pixels": [100, 0]}]}}"#,
+    );
+    test.update();
+    test.update_after(5.0);
+    test.set(node, r#"{"Visibility": {"value": "Inherited"}}"#);
+    test.update_after(0.0);
+    assert!(test.placed(node).shown);
+    let clip: &UiAnimationRuntime = test.get(node);
+    assert_eq!(clip.run.unwrap().pose.translation_pixels, Vec2::ZERO);
 }

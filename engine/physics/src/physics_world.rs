@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use log::warn;
 use plana_asset::asset_manager::AssetManager;
+use plana_asset::terrain::Terrain;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::Resource;
@@ -16,9 +17,12 @@ use plana_world::world::{Entities, World};
 use rapier3d_f64::prelude::{Collider, PhysicsWorld as RapierWorld};
 
 use crate::bodies::{Simulation, groups_of};
+use crate::breaking::Broken;
+pub use crate::breaking::DrawnPiece;
 use crate::components::{BodyMotionKind, CollisionMessage, PhysicsKey};
 use crate::contacts::ContactCollector;
 use crate::convert::{position_of, vector};
+use crate::ground_marks::GroundMarks;
 use crate::layers::{LayerMask, Layers, PhysicsLayersParams};
 use crate::shapes::ShapeBuilder;
 
@@ -36,11 +40,13 @@ pub struct BodyBounds {
 #[derive(Clone, Resource)]
 #[resource(key = PhysicsKey)]
 pub struct PhysicsWorld {
-    assets: Option<Arc<AssetManager>>,
+    pub(crate) assets: Option<Arc<AssetManager>>,
     layer_params: PhysicsLayersParams,
     pub(crate) layers: Layers,
-    warned_meshes: BTreeSet<String>,
+    pub(crate) warned_meshes: BTreeSet<String>,
     pub(crate) warned_moved_by_others: BTreeSet<EntityId>,
+    /// Characters with a `Collider` that is no `Sensor`.
+    pub(crate) warned_second_shapes: BTreeSet<EntityId>,
     last_step: Duration,
     pub(crate) simulation: Simulation,
 }
@@ -55,6 +61,7 @@ impl PhysicsWorld {
             layer_params,
             warned_meshes: BTreeSet::new(),
             warned_moved_by_others: BTreeSet::new(),
+            warned_second_shapes: BTreeSet::new(),
             last_step: Duration::ZERO,
             simulation: Simulation::default(),
         }
@@ -65,6 +72,7 @@ impl PhysicsWorld {
         crate::systems::register(world);
         crate::systems::add(scheduler);
         world.set_resource(self);
+        world.set_resource(GroundMarks::default());
     }
 
     /// Removes every body, as for a new scene.
@@ -72,6 +80,7 @@ impl PhysicsWorld {
         self.simulation = Simulation::default();
         self.warned_meshes.clear();
         self.warned_moved_by_others.clear();
+        self.warned_second_shapes.clear();
     }
 
     pub(crate) fn rapier(&self) -> &RapierWorld {
@@ -114,6 +123,9 @@ impl PhysicsWorld {
         simulation.rapier.step_with_events(&(), &contacts);
         simulation.contacts = contacts.into_messages(entities);
         simulation.steps += 1;
+        simulation.age_parts(delta_sec);
+        let is_of_two = |contact: &CollisionMessage| contact.entity_a != contact.entity_b;
+        simulation.contacts.retain(is_of_two);
         self.last_step = start.elapsed();
         &self.simulation.contacts
     }
@@ -127,18 +139,37 @@ impl PhysicsWorld {
         self.layers.walls
     }
 
-    pub(crate) fn collider_of(&self, entity: EntityId) -> Option<&Collider> {
+    /// One, or that of each standing piece of what broke. Of a character its capsule, also when it carries a sensor.
+    pub(crate) fn colliders_of(&self, entity: EntityId) -> impl Iterator<Item = &Collider> {
         let simulation = &self.simulation;
-        let collider = match simulation.bodies.get(&entity) {
-            Some(body) => body.collider,
-            None => simulation.characters.get(&entity)?.collider,
+        let whole = match simulation.characters.get(&entity) {
+            Some(character) => Some(character.collider),
+            None => simulation.bodies.get(&entity).map(|body| body.collider),
         };
-        simulation.rapier.colliders.get(collider)
+        let broken = simulation.breaking.broken.get(&entity).into_iter();
+        let all = whole.into_iter().chain(broken.flat_map(Broken::colliders));
+        all.filter_map(|collider| simulation.rapier.colliders.get(collider))
+    }
+    /// The form of the ground, for an entity whose collider is a terrain.
+    pub(crate) fn terrain_of(&self, entity: EntityId) -> Option<&Terrain> {
+        self.simulation.bodies.get(&entity)?.terrain()
+    }
+    pub(crate) fn sensor_of(&self, entity: EntityId) -> Option<&Collider> {
+        let body = self.simulation.bodies.get(&entity)?;
+        let collider = self.rapier().colliders.get(body.collider)?;
+        collider.is_sensor().then_some(collider)
     }
     pub(crate) fn standing_colliders(&self) -> impl Iterator<Item = &Collider> {
         (self.simulation.bodies.values())
             .filter(|body| body.motion() == BodyMotionKind::Static && !body.wanted.is_sensor)
-            .map(|body| &self.rapier().colliders[body.collider])
+            .map(|body| body.collider)
+            .chain((self.simulation.breaking.broken.values()).flat_map(Broken::colliders))
+            .map(|collider| &self.rapier().colliders[collider])
+    }
+
+    /// The pieces of a `Breakable` that broke, those that stand and those that fall. `None` while it is whole.
+    pub fn drawn_pieces(&self, entity: EntityId) -> Option<impl Iterator<Item = DrawnPiece<'_>>> {
+        self.simulation.drawn_pieces(entity)
     }
     fn body_of(&self, entity: EntityId) -> Option<&rapier3d_f64::prelude::RigidBody> {
         let body = self.simulation.bodies.get(&entity)?;
@@ -174,14 +205,13 @@ impl PhysicsWorld {
         let simulation = &self.simulation;
         let bodies = match (
             simulation.ragdolls.get(&entity),
-            simulation.bodies.get(&entity),
+            simulation.characters.get(&entity),
         ) {
             (Some(ragdoll), _) => &ragdoll.limbs[..],
-            (None, Some(body)) => from_ref(&body.handle),
-            (None, None) => simulation
-                .characters
-                .get(&entity)
-                .map_or(&[][..], |it| from_ref(&it.body)),
+            (None, Some(character)) => from_ref(&character.body),
+            (None, None) => {
+                (simulation.bodies.get(&entity)).map_or(&[][..], |body| from_ref(&body.handle))
+            }
         };
         let bodies = bodies.iter().map(|body| &self.rapier().bodies[*body]);
         bodies

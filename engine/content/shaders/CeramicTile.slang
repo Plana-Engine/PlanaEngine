@@ -1,7 +1,7 @@
 // Glazed wall and floor tiles computed without any texture. One UV unit is one meter.
 //
-// CustomParams of the material: x wetness, y dirt in the joints and on the glaze, z chips and cracks, each 0-1;
-// w tile edge in meters, 0 for 0.15. BaseColor is the glaze. ShaderParams of an entity's MaterialOverride: x, y and z
+// custom_params of the material: x wetness, y dirt in the joints and on the glaze, z chips and cracks, each 0-1;
+// w tile edge in meters, 0 for 0.15. base_color is the glaze. shader_params of an entity's MaterialOverride: x, y and z
 // are added to the material's.
 
 import SurfaceMaterial;
@@ -66,16 +66,6 @@ float CrackDistance(float2 P) {
         }
     }
     return Second - Nearest;
-}
-
-float3 BumpNormal(float3 N, float3 P, float HeightM) { // as in LayeredSurface.slang
-    const float3 Dx = ddx(P);
-    const float3 Dy = ddy(P);
-    const float3 AcrossX = cross(Dy, N);
-    const float3 AcrossY = cross(N, Dx);
-    const float Area = dot(Dx, AcrossX);
-    const float3 Slope = sign(Area) * (ddx(HeightM) * AcrossX + ddy(HeightM) * AcrossY);
-    return normalize(max(abs(Area), 1e-12) * N - Slope);
 }
 
 public struct CustomSurface : ISurfaceMaterial {

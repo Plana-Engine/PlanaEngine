@@ -141,7 +141,7 @@ fn a_skinned_model_without_a_skinned_mesh_is_not_drawn_and_names_the_fix_once() 
     pose_at(&mut stage, character, 1.0);
     let scene = stage.draw();
     let parts = objects_of(&scene, character);
-    assert_eq!(parts.len(), 2);
+    assert_eq!(parts.len(), 3);
     assert!(parts.iter().all(|part| part.bones.is_some()));
 }
 
@@ -178,4 +178,19 @@ fn a_morph_that_ends_is_drawn_once_more_so_that_its_vertices_move_back() {
     assert_eq!(draw_blink(None), [(0.75, 0.0)]);
     assert_eq!(draw_blink(None), []);
     assert_eq!(draw_blink(Some(0.5)), [(0.0, 0.5)]);
+}
+
+#[test]
+fn a_part_that_no_joint_moves_stands_where_its_node_is() {
+    let (mut stage, _) = Stage::with_camera();
+    stage.assets.load_manifest(MANIFEST).unwrap();
+    let character = spawn_character(&mut stage, "Hero");
+    stage.tick();
+    pose_at(&mut stage, character, 1.0);
+    let scene = stage.draw();
+    let heights: Vec<f32> = objects_of(&scene, character)
+        .iter()
+        .map(|part| part.mesh_to_model.unwrap().w_axis.y)
+        .collect();
+    assert_eq!(heights, [0.0, 0.0, 9.0]);
 }

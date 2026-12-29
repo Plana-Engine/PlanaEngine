@@ -151,6 +151,38 @@ fn the_sky_texture_of_the_next_scene_replaces_that_of_the_scene_before() {
     }
 }
 
+#[test]
+fn a_loading_scene_brings_its_sky_to_the_gpu_before_its_first_picture() {
+    const FIRST: &str = "engine://tests/sky_of_the_first_scene";
+    const NEXT: &str = "engine://tests/sky_of_the_next_scene";
+    /// More than it takes until nobody expects the sky to change.
+    const FRAMES: u32 = 40;
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let _skies = [(FIRST, [255, 0, 0, 255]), (NEXT, [0, 0, 255, 255])]
+        .map(|(path, color)| assets.add_made(path, plain_sky(color)));
+    let mut scene = scene_with(BuiltinMesh::Box, 4.0);
+    scene.environment.sky_texture_path = Some(TexturePath::from_text(FIRST));
+    for _ in 0..FRAMES {
+        renderer.draw(&scene, &assets, SIZE).unwrap();
+    }
+
+    scene.environment.sky_texture_path = Some(TexturePath::from_text(NEXT));
+    let uploads = |renderer: &Renderer| renderer.asset_counts().uploads;
+    let before = uploads(&renderer);
+    while !renderer.prepare_assets(&scene, &assets).unwrap() {
+        renderer.draw_ui_alone(&scene.ui, SIZE).unwrap();
+    }
+    renderer.draw_ui_alone(&scene.ui, SIZE).unwrap();
+    assert_eq!(uploads(&renderer), before + 1);
+    renderer.draw(&scene, &assets, SIZE).unwrap();
+    assert_eq!(uploads(&renderer), before + 1);
+    assert_no_complaints();
+    check_brightest_channel(&renderer, 2);
+}
+
 /// Black but for a small bright patch behind the camera and above it, the same on the left and the right.
 fn bright_patch_mip(level: u32) -> Vec<u8> {
     const WIDTH: u32 = 256;

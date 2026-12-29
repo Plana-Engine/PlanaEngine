@@ -27,6 +27,9 @@ pub const DEFAULT_PERSON: PersonId = PersonId(Uuid {
 #[derive(Clone, Debug)]
 pub struct RecordedStart {
     pub tick: u64,
+    pub game_sec: f64,
+    /// Of the scene, whose Fast Restart may have been loaded.
+    pub scene_ticks: u32,
     /// `None` for a scene made empty.
     pub scene_path: Option<String>,
     pub scene: Json,
@@ -37,6 +40,8 @@ pub struct RecordedStart {
     /// The file of every tuning, by name.
     pub tuning: Json,
     pub random_seed: u64,
+    /// Before the scene was loaded.
+    pub uuid_counter: u64,
     pub local_players: u32,
     /// Who played at slot 0.
     pub person: PersonId,
@@ -88,7 +93,7 @@ pub struct PlayRecording {
 
 pub fn unreplayable_changes_to_json(changes: &[AtTick<String>]) -> Json {
     let to_json =
-        |change: &AtTick<String>| json_object! { "Tick": change.tick, "Change": &change.what };
+        |change: &AtTick<String>| json_object! { "tick": change.tick, "change": &change.what };
     Json::Array(changes.iter().map(to_json).collect())
 }
 
@@ -97,14 +102,14 @@ impl AtTick<OutsideChange> {
         let tick = self.tick;
         match &self.what {
             OutsideChange::Request { name, fields } => {
-                json_object! { "Tick": tick, "Request": name, "Fields": fields.clone() }
+                json_object! { "tick": tick, "request": name, "fields": fields.clone() }
             }
             OutsideChange::Tuning { name, change } => {
                 let (key, value) = match change {
-                    TuningChange::Patch(values) => ("Patch", values),
-                    TuningChange::File(file) => ("Replace", file),
+                    TuningChange::Patch(values) => ("patch", values),
+                    TuningChange::File(file) => ("replace", file),
                 };
-                let mut json = json_object! { "Tick": tick, "Domain": name };
+                let mut json = json_object! { "tick": tick, "domain": name };
                 json.set(key, value.clone());
                 json
             }
@@ -112,19 +117,19 @@ impl AtTick<OutsideChange> {
     }
 
     fn read(reader: &JsonObjectReader) -> Result<Self> {
-        let what = if let Some(name) = reader.get("Request")? {
-            let fields = object(reader, "Fields")?;
+        let what = if let Some(name) = reader.get("request")? {
+            let fields = object(reader, "fields")?;
             OutsideChange::Request { name, fields }
         } else {
-            let name = reader.required("Domain")?;
-            let change = if reader.has("Replace") {
-                TuningChange::File(object(reader, "Replace")?)
+            let name = reader.required("domain")?;
+            let change = if reader.has("replace") {
+                TuningChange::File(object(reader, "replace")?)
             } else {
-                TuningChange::Patch(object(reader, "Patch")?)
+                TuningChange::Patch(object(reader, "patch")?)
             };
             OutsideChange::Tuning { name, change }
         };
-        let tick = reader.required("Tick")?;
+        let tick = reader.required("tick")?;
         Ok(Self { tick, what })
     }
 }
@@ -143,42 +148,45 @@ impl RecordedStart {
             let name: Option<String> = reader.get(key)?;
             Ok(name.and_then(|name| StringId::named(&name)))
         };
-        let scene_path: String = reader.required("ScenePath")?;
-        let local_players = reader.get_or("StartLocalPlayers", 1)?;
+        let scene_path: String = reader.required("scene_path")?;
+        let local_players = reader.get_or("start_local_players", 1)?;
         if !(1..=MAX_PLAYER_SLOTS as u32).contains(&local_players) {
             let expected = format!("must be 1 to {MAX_PLAYER_SLOTS}");
-            return Err(reader.error("StartLocalPlayers", expected));
+            return Err(reader.error("start_local_players", expected));
         }
-        let person = match reader.get::<String>("StartPerson")? {
+        let person = match reader.get::<String>("start_person")? {
             Some(text) => PersonId::parse(&text)
-                .ok_or_else(|| reader.error("StartPerson", format!("'{text}' is not a Uuid")))?,
+                .ok_or_else(|| reader.error("start_person", format!("'{text}' is not a Uuid")))?,
             None => DEFAULT_PERSON,
         };
-        let save_slots = match reader.find("StartSaveSlots") {
+        let save_slots = match reader.find("start_save_slots") {
             Some(slots) => <Vec<SaveSlotItem>>::from_json(slots, FieldFilter::All)
-                .map_err(|error| reader.error("StartSaveSlots", error))?,
+                .map_err(|error| reader.error("start_save_slots", error))?,
             None => Vec::new(),
         };
         Ok(Self {
-            tick: check_tick(reader, "StartTick", reader.required("StartTick")?)?,
+            tick: check_tick(reader, "start_tick", reader.required("start_tick")?)?,
+            game_sec: reader.get_or_default("start_game_sec")?,
+            scene_ticks: reader.get_or_default("start_scene_ticks")?,
             scene_path: Some(scene_path).filter(|path| !path.is_empty()),
-            scene: object(reader, "StartScene")?,
-            instance_edits: SceneEditSet::from_json(&object(reader, "StartInstanceEdits")?)
-                .map_err(|error| reader.error("StartInstanceEdits", error))?,
+            scene: object(reader, "start_scene")?,
+            instance_edits: SceneEditSet::from_json(&object(reader, "start_instance_edits")?)
+                .map_err(|error| reader.error("start_instance_edits", error))?,
             save: reader
-                .find("StartSave")
+                .find("start_save")
                 .filter(|save| !save.is_null())
                 .cloned(),
-            ui_screens: reader.get_or_default("StartUiScreens")?,
-            tuning: object(reader, "Tuning")?,
-            random_seed: reader.required("RandomSeed")?,
+            ui_screens: reader.get_or_default("start_ui_screens")?,
+            tuning: object(reader, "tuning")?,
+            random_seed: reader.required("random_seed")?,
+            uuid_counter: reader.get_or_default("start_uuid_counter")?,
             local_players,
             person,
-            game_state: name("StartGameState")?,
-            game_pause: name("StartGamePause")?,
+            game_state: name("start_game_state")?,
+            game_pause: name("start_game_pause")?,
             save_slots,
             kept_resources: reader
-                .find("StartKeptResources")
+                .find("start_kept_resources")
                 .cloned()
                 .unwrap_or_else(Json::object),
         })
@@ -190,55 +198,58 @@ impl PlayRecording {
         let start = &self.start;
         let replayed = self.replayed_changes.iter();
         let mut root = json_object! {
-            "SchemaVersion": SCHEMA_VERSION,
-            "ScenePath": start.scene_path.as_deref().unwrap_or_default(),
-            "StartScene": start.scene.clone(),
-            "StartInstanceEdits": start.instance_edits.to_json(),
-            "StartSave": start.save.clone().unwrap_or(Json::Null),
-            "StartUiScreens": start.ui_screens.clone(),
-            "Tuning": start.tuning.clone(),
-            "RandomSeed": start.random_seed,
-            "StartGameState": start.game_state.map_or("", StringId::text),
-            "StartGamePause": start.game_pause.map_or("", StringId::text),
-            "StartSaveSlots": start.save_slots.to_json(FieldFilter::All),
-            "StartKeptResources": start.kept_resources.clone(),
-            "FixedTimestepSec": self.tick_sec,
-            "StartTick": start.tick,
-            "StartLocalPlayers": start.local_players,
-            "StartPerson": start.person.to_string(),
-            "TickCount": self.ticks.tick_count(),
-            "GameModule": self.game.as_deref().unwrap_or_default(),
-            "EndStateHash": self.end_state_hash.as_deref().unwrap_or_default(),
-            "EndState": self.end_state.clone().unwrap_or(Json::Null),
-            "UnreplayableChanges": unreplayable_changes_to_json(&self.unreplayable_changes),
-            "ReplayedChanges": Json::Array(replayed.map(AtTick::to_json).collect()),
-            "Ticks": self.ticks.to_json(self.tick_sec),
-            "OtherPlayerTicks": self.other_players.to_json(self.tick_sec),
-            "Prefabs": self.prefab_hashes.clone(),
+            "schema_version": SCHEMA_VERSION,
+            "scene_path": start.scene_path.as_deref().unwrap_or_default(),
+            "start_scene": start.scene.clone(),
+            "start_instance_edits": start.instance_edits.to_json(),
+            "start_save": start.save.clone().unwrap_or(Json::Null),
+            "start_ui_screens": start.ui_screens.clone(),
+            "tuning": start.tuning.clone(),
+            "random_seed": start.random_seed,
+            "start_uuid_counter": start.uuid_counter,
+            "start_game_state": start.game_state.map_or("", StringId::text),
+            "start_game_pause": start.game_pause.map_or("", StringId::text),
+            "start_save_slots": start.save_slots.to_json(FieldFilter::All),
+            "start_kept_resources": start.kept_resources.clone(),
+            "fixed_timestep_sec": self.tick_sec,
+            "start_tick": start.tick,
+            "start_game_sec": start.game_sec,
+            "start_scene_ticks": start.scene_ticks,
+            "start_local_players": start.local_players,
+            "start_person": start.person.to_string(),
+            "tick_count": self.ticks.tick_count(),
+            "game_module": self.game.as_deref().unwrap_or_default(),
+            "end_state_hash": self.end_state_hash.as_deref().unwrap_or_default(),
+            "end_state": self.end_state.clone().unwrap_or(Json::Null),
+            "unreplayable_changes": unreplayable_changes_to_json(&self.unreplayable_changes),
+            "replayed_changes": Json::Array(replayed.map(AtTick::to_json).collect()),
+            "ticks": self.ticks.to_json(self.tick_sec),
+            "other_player_ticks": self.other_players.to_json(self.tick_sec),
+            "prefabs": self.prefab_hashes.clone(),
         };
         if self.ticks.is_full() {
-            root.set("Truncated", true);
+            root.set("truncated", true);
         }
         root
     }
 
     pub fn from_json(root: &Json) -> Result<Self> {
         read_object_allowing_unknown(root, "replay file", |reader| {
-            let version: u64 = reader.required("SchemaVersion")?;
+            let version: u64 = reader.required("schema_version")?;
             if version != SCHEMA_VERSION {
                 bail!(
-                    "replay file: SchemaVersion {version} is not supported (this build reads {SCHEMA_VERSION})"
+                    "replay file: schema_version {version} is not supported (this build reads {SCHEMA_VERSION})"
                 );
             }
-            let tick_sec = reader.required("FixedTimestepSec")?;
-            let Some(ticks) = reader.find("Ticks") else {
-                return Err(reader.error("Ticks", "is required"));
+            let tick_sec = reader.required("fixed_timestep_sec")?;
+            let Some(ticks) = reader.find("ticks") else {
+                return Err(reader.error("ticks", "is required"));
             };
             let ticks = InputLog::from_json(ticks, tick_sec).context("replay file")?;
             if ticks.is_empty() {
                 bail!("replay file: no ticks");
             }
-            let other_players = match reader.find("OtherPlayerTicks") {
+            let other_players = match reader.find("other_player_ticks") {
                 Some(ticks) => {
                     OtherPlayersLog::from_json(ticks, tick_sec).context("replay file")?
                 }
@@ -248,23 +259,23 @@ impl PlayRecording {
                 start: RecordedStart::read(reader)?,
                 ticks,
                 other_players,
-                replayed_changes: reader.array("ReplayedChanges", AtTick::read)?,
-                unreplayable_changes: reader.array("UnreplayableChanges", |change| {
+                replayed_changes: reader.array("replayed_changes", AtTick::read)?,
+                unreplayable_changes: reader.array("unreplayable_changes", |change| {
                     Ok(AtTick {
-                        tick: change.required("Tick")?,
-                        what: change.required("Change")?,
+                        tick: change.required("tick")?,
+                        what: change.required("change")?,
                     })
                 })?,
                 tick_sec,
                 game: reader
-                    .get::<String>("GameModule")?
+                    .get::<String>("game_module")?
                     .filter(|game| !game.is_empty()),
-                prefab_hashes: reader.find("Prefabs").cloned().unwrap_or_else(Json::object),
+                prefab_hashes: reader.find("prefabs").cloned().unwrap_or_else(Json::object),
                 end_state_hash: reader
-                    .get::<String>("EndStateHash")?
+                    .get::<String>("end_state_hash")?
                     .filter(|hash| !hash.is_empty()),
                 end_state: reader
-                    .find("EndState")
+                    .find("end_state")
                     .filter(|state| state.is_object())
                     .cloned(),
             })

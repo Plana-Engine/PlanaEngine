@@ -5,7 +5,7 @@
 젠레스 존 제로 계열에서는 아예 다른 텍스처의 R이 영역을 결정한다.
 Plana로 옮길 때에는 입력의 의미를 먼저 확정해야 동일한 조명 함수로 비교할 수 있다.
 
-[HoyoToon d9e5ca2f](https://github.com/Hoyotoon/HoyoToon/blob/d9e5ca2f312bf16fba89dee67d32c08b482dcda4/README.md)의 Unity Built-in용 캐릭터 셰이더 여섯 개와 후처리 C#·HLSL을 PlanaEngine `70601182`와 대조했다.
+[HoyoToon d9e5ca2f](https://github.com/Hoyotoon/HoyoToon/blob/d9e5ca2f312bf16fba89dee67d32c08b482dcda4/README.md)의 Unity Built-in용 캐릭터 셰이더 여섯 개와 후처리 C#·HLSL을 PlanaEngine `70601182`(C++로 만들던 때)와 대조했다.
 붕괴3rd는 초기 계열과 Part 2가 따로 있다.
 게임명은 저장소의 분류를 따른다.
 원작 셰이더의 내부 동작이나 동일한 화질을 입증하는 자료는 아니다.

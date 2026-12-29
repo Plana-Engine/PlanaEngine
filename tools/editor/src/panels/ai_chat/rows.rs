@@ -1,12 +1,14 @@
 //! The rows of the conversation.
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 
 use plana_agent::ai_chat::ChatSession;
 use plana_agent::ai_chat::entries::{ChatEntry, EntryKind};
 use plana_core::string_id::StringId;
 use plana_world::Reflect;
 
+use super::attachments::name_of;
 use crate::context::EditorContext;
 
 /// The newest rows. The row above them shows as many more.
@@ -197,7 +199,9 @@ impl Rows {
                     } else {
                         "editor.chat.engine_waiting"
                     }),
-                    text: message.map_or_else(String::new, |message| message.text.clone()),
+                    text: message.map_or_else(String::new, |message| {
+                        with_files(cx, &message.text, &message.files)
+                    }),
                     style: StringId::new("editor_chat_user"),
                 }
             }
@@ -238,12 +242,25 @@ fn with_arrow(is_open: bool, title: &str) -> String {
     format!("{} {title}", if is_open { "▼" } else { "▶" })
 }
 
+fn with_files(cx: &EditorContext, text: &str, files: &[PathBuf]) -> String {
+    if files.is_empty() {
+        return text.to_owned();
+    }
+    let names: Vec<_> = files.iter().map(|file| name_of(file)).collect();
+    let line = cx.text_with("editor.chat.attached", [("files", names.join(", ").into())]);
+    if text.is_empty() {
+        line
+    } else {
+        format!("{text}\n{line}")
+    }
+}
+
 fn describe_entry(cx: &EditorContext, entry: &ChatEntry, is_toggled: bool) -> EditorChatItem {
     let with_name = |key, name: &str| cx.text_with(key, [(name, entry.text.as_str().into())]);
     let message = |speaker: String, style| EditorChatItem {
         template: MESSAGE_ROW.to_owned(),
         title: speaker,
-        text: entry.text.clone(),
+        text: with_files(cx, &entry.text, &entry.files),
         style: StringId::new(style),
     };
     let line = |text: String, style| EditorChatItem {

@@ -1,13 +1,12 @@
-"""Triangle meshes as numpy arrays: smooth normals, reading the parts of a glTF file and writing one, for the scripts
-that build models out of scans and generated shapes."""
+"""Writes triangle meshes that a script made as numpy arrays into a glTF file."""
 
 import json
 from dataclasses import dataclass
 
 import numpy as np
 
-COMPONENT_TYPES = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
-COMPONENT_COUNTS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+COMPONENT_TYPES = {5125: "<u4", 5126: "<f4"}
+COMPONENT_COUNTS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}
 
 
 @dataclass
@@ -21,17 +20,6 @@ class Part:
     material: int = 0
 
 
-def smooth_normals(positions, triangles, decimals):
-    """Averages the triangles around each place, also across the vertices there that only differ in uv."""
-    a, b, c = (positions[triangles[:, corner]] for corner in range(3))
-    shared = np.unique(np.round(positions, decimals), axis=0, return_inverse=True)[1].ravel()
-    normals = np.zeros((shared.max() + 1, 3))
-    for corner in range(3):
-        np.add.at(normals, shared[triangles[:, corner]], np.cross(b - a, c - a))
-    normals = normals[shared]
-    return normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
-
-
 def join(parts):
     """One part out of several, with the first one's material."""
     first_vertex = np.cumsum([0] + [len(part.positions) for part in parts])
@@ -42,43 +30,6 @@ def join(parts):
         np.concatenate([part.triangles + first for part, first in zip(parts, first_vertex[:-1], strict=True)]),
         parts[0].material,
     )
-
-
-def grid_triangles(rows, columns, first=0):
-    """Two triangles per cell of a grid with rows x columns cells whose vertices lie row by row."""
-    row, column = np.meshgrid(np.arange(rows), np.arange(columns), indexing="ij")
-    corner = first + (row * (columns + 1) + column).ravel()
-    below = corner + columns + 1
-    return np.stack([corner, corner + 1, below, corner + 1, below + 1, below], 1).reshape(-1, 3)
-
-
-def read_parts(path):
-    """[(mesh name, part)] for every primitive in a glTF file, without the nodes' placement."""
-    document = json.loads(path.read_text(encoding="utf-8"))
-    buffers = [(path.parent / buffer["uri"]).read_bytes() for buffer in document["buffers"]]
-
-    def read(index):
-        accessor = document["accessors"][index]
-        view = document["bufferViews"][accessor["bufferView"]]
-        kind, width = np.dtype(COMPONENT_TYPES[accessor["componentType"]]), COMPONENT_COUNTS[accessor["type"]]
-        if view.get("byteStride", kind.itemsize * width) != kind.itemsize * width:
-            raise ValueError(f"{path}: interleaved vertices are not supported")
-        offset = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
-        return np.frombuffer(buffers[view["buffer"]], kind, accessor["count"] * width, offset).reshape(-1, width)
-
-    parts = []
-    for mesh in document["meshes"]:
-        for primitive in mesh["primitives"]:
-            attributes = primitive["attributes"]
-            part = Part(
-                read(attributes["POSITION"]),
-                read(attributes["NORMAL"]),
-                read(attributes["TEXCOORD_0"]),
-                read(primitive["indices"]).reshape(-1, 3).astype(np.int64),
-                primitive.get("material", 0),
-            )
-            parts.append((mesh["name"], part))
-    return parts
 
 
 class GltfWriter:
@@ -100,25 +51,19 @@ class GltfWriter:
             "bufferViews": [],
         }
 
-    def add_material(self, name, base_color, normal, orm, *, emissive=None, emissive_nits=1.0, alpha_cutoff=None):
+    def add_material(self, name, base_color, normal, orm, *, relief=1.0, alpha_cutoff=None):
         """Takes image paths relative to the glTF file, `orm` as occlusion, roughness and metallic; returns the index
-        for Part.material."""
+        for Part.material. `relief` scales the slopes of the normals."""
         orm_texture = self._add_texture(orm)
         material = {
             "name": name,
-            "normalTexture": self._add_texture(normal),
+            "normalTexture": self._add_texture(normal) | {"scale": relief},
             "occlusionTexture": orm_texture,
             "pbrMetallicRoughness": {
                 "baseColorTexture": self._add_texture(base_color),
                 "metallicRoughnessTexture": orm_texture,
             },
         }
-        if emissive:
-            extension = "KHR_materials_emissive_strength"
-            material["emissiveTexture"] = self._add_texture(emissive)
-            material["emissiveFactor"] = [1, 1, 1]
-            material["extensions"] = {extension: {"emissiveStrength": emissive_nits}}
-            self.document["extensionsUsed"] = [extension]
         if alpha_cutoff is not None:
             material.update({"alphaMode": "MASK", "alphaCutoff": alpha_cutoff, "doubleSided": True})
         self.document["materials"].append(material)

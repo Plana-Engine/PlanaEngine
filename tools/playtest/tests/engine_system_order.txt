@@ -1,4 +1,5 @@
 Input gameplay.end_player_joins
+Input gameplay.forget_last_move_input
 Input gameplay.relay_ui_actions
 Input gameplay.update_save_slots
 Input runtime.mix_sounds
@@ -39,6 +40,8 @@ Physics physics.sync_to_world
     <- physics.step (after in physics.sync_to_world)
 Physics world.sync_transforms
     <- physics.sync_to_world (reads Transform)
+PostPhysics ai.rebuild_after_a_break
+PostPhysics gameplay.raise_dust
 PostPhysics gameplay.step_follow_lags
 Gameplay ai.perceive
     <- world.sync_camera_transforms (reads GlobalTransform)
@@ -56,13 +59,15 @@ Gameplay world.sync_camera_transforms
 Animation anim.evaluate
 Animation anim.finish
     <- anim.evaluate (after in anim.finish)
+Animation gameplay.leave_ground_marks
+    <- world.sync_animated_transforms (reads GlobalTransform)
 Animation render_extract.particles_step
     <- water.raise_spray (reads WaterSpraySources)
 Animation runtime.play_footsteps
-    <- anim.evaluate (reads AnimationNotifyMessage)
-Animation runtime.play_sounds
-    <- runtime.play_footsteps (takes SoundPlayRequest)
     <- world.sync_animated_transforms (reads GlobalTransform)
+Animation runtime.play_sounds
+    <- gameplay.leave_ground_marks (takes SoundPlayRequest)
+    <- runtime.play_footsteps (takes SoundPlayRequest)
 Animation runtime.play_weather_sounds
     <- runtime.play_sounds (after in runtime.play_weather_sounds)
 Animation water.raise_spray

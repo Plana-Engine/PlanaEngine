@@ -6,6 +6,7 @@ use half::f16;
 use plana_asset::sea_shore::SeaShoreMap;
 use plana_core::error::Result;
 use plana_core::math::{Quat, Vec2, Vec3, Vec4};
+use plana_rhi::OWN_GROUP;
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, ComputePipeline, Gpu, ShaderEntry, StorageBuffer};
 
@@ -172,6 +173,7 @@ fn gpu_shore(
         period_sec: shore.wave_period_sec,
         wave_number: waves_before as i32,
         time_in_wave_sec: (time_sec - waves_before * period_sec) as f32,
+        padding0: [0; 1],
     };
     (packed, level as usize)
 }
@@ -245,7 +247,7 @@ impl Sea {
         let to_sea = water.rotation.inverse();
         let camera = to_sea * camera.offset_from(water.position).as_vec3();
         let ahead = to_sea * view.camera.forward;
-        let half_extents = sea.half_extents_xz_m;
+        let half_extents = sea.half_extents_xz_m.max(Vec2::ZERO);
         let passed_sec = sea.time_sec - std::mem::replace(&mut self.last_time_sec, sea.time_sec);
         self.grid = Some(SeaMeshPushConstants {
             output_vertex_base,
@@ -264,6 +266,8 @@ impl Sea {
             view_angle_rad: ahead.z.atan2(ahead.x),
             patch_sizes_m,
             shore: packed_shore,
+            padding0: [0; 1],
+            padding1: [0; 3],
         });
     }
 
@@ -299,13 +303,13 @@ impl Sea {
             ("Vertex", (&geometry.vertices.buffer).into()),
             ("DeformedVertex", moved_vertices.into()),
         ];
-        let own = self.move_grid.bind(gpu, 3, &own)?;
+        let own = self.move_grid.bind(gpu, &own)?;
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("sea"),
             ..Default::default()
         });
         shared.set_for_computing(&mut pass, &self.move_grid);
-        pass.set_bind_group(3, &own, &[]);
+        pass.set_bind_group(OWN_GROUP, &own, &[]);
         pass.set_immediates(0, bytemuck::bytes_of(constants));
         let vertex_count = SEA_GRID_CIRCLES * SEA_GRID_SPOKES;
         pass.dispatch_workgroups(vertex_count.div_ceil(GROUP_SIZE), 1, 1);

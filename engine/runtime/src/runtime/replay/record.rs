@@ -2,7 +2,7 @@
 
 use log::{error, warn};
 use plana_anim::shown_pose::ShownPoses;
-use plana_core::error::Result;
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Mat4;
@@ -16,13 +16,13 @@ use plana_world::prefab::authoring::EditedScene;
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::system::SystemStage;
 
-use super::{MAX_RECORDING_SEC, Recording, refused};
+use super::{MAX_RECORDING_SEC, Recording};
 use crate::config::InputRecording;
 use crate::input_log::{InputLog, OtherPlayersLog};
 use crate::recording::{AtTick, OutsideChange, PlayRecording, RecordedStart};
 use crate::runtime::Runtime;
 use crate::runtime::scenes::{PlayStart, empty_scene};
-use crate::runtime::tunings::all_tuning_files;
+use crate::runtime::tunings::all_tunings_in_play;
 use plana_core::hash::hash_bytes64;
 
 fn hash_text(bytes: &[u8]) -> String {
@@ -47,13 +47,13 @@ impl Runtime {
                 continue;
             }
             let mut json = self.world.entity_to_json(entity, FieldFilter::All);
-            let components = &mut json["Components"];
+            let components = &mut json["components"];
             drawn
                 .iter()
                 .for_each(|component| components.remove(component));
             // It only tells a jump from a move while the game runs: a scene loaded with an edit starts it anew.
             for component in components.members_mut().values_mut() {
-                component.remove("TeleportSerial");
+                component.remove("teleport_serial");
             }
             state.extend(json.to_compact_text().as_bytes());
             let joints_start = state.len();
@@ -62,17 +62,17 @@ impl Runtime {
                 state.extend(&number.to_le_bytes());
             }
             if state.len() > joints_start {
-                json.set("PoseHash", hash_text(&state[joints_start..]));
+                json.set("pose_hash", hash_text(&state[joints_start..]));
             }
-            let uuid = json.str_or("Uuid", "").to_owned();
-            json.remove("Uuid");
+            let uuid = json.str_or("uuid", "").to_owned();
+            json.remove("uuid");
             entities.set(&uuid, json);
         }
         let resources = self.world.game_resources_to_json(FieldFilter::All);
         if !resources.is_empty() {
             state.extend(resources.to_compact_text().as_bytes());
         }
-        let json = json_object! { "Entities": entities, "Resources": resources };
+        let json = json_object! { "entities": entities, "resources": resources };
         (hash_text(&state), json)
     }
 
@@ -114,8 +114,8 @@ impl Runtime {
         let to_change = |request: &Json| AtTick {
             tick: 0,
             what: OutsideChange::Request {
-                name: request.str_or("Request", "").to_owned(),
-                fields: request["Fields"].clone(),
+                name: request.str_or("request", "").to_owned(),
+                fields: request["fields"].clone(),
             },
         };
         let play = PlayRecording {
@@ -153,15 +153,19 @@ impl Runtime {
         }
         let state = self.world.resource::<GameState>();
         let slots = self.world.resource::<SaveSlots>();
+        let played = self.played_time();
         RecordedStart {
             tick: self.simulation.tick,
+            game_sec: played.game_sec,
+            scene_ticks: played.scene_ticks,
             scene_path: self.scene.path.clone(),
             scene: edited.scene,
             instance_edits: edited.instance_edits,
             save: self.loaded_save.clone(),
             ui_screens: self.ui.copy_open_screens(),
-            tuning: all_tuning_files(&self.world),
+            tuning: all_tunings_in_play(&self.world),
             random_seed: self.world.entities().seed(),
+            uuid_counter: self.scene.uuid_counter,
             local_players: self.local_players,
             person: self.local_persons.owner(),
             game_state: state.and_then(|state| state.current),
@@ -207,11 +211,13 @@ impl Runtime {
 
     pub(super) fn finish_recording(&self) -> Result<PlayRecording> {
         if self.config.input_recording == InputRecording::Off {
-            return refused("this game does not record input");
+            return Err(Error::refused("this game does not record input"));
         }
         let recording = self.recorder.recording.as_ref();
         let Some(recording) = recording.filter(|recording| !recording.play.ticks.is_empty()) else {
-            return refused("nothing recorded yet: no tick has run since the scene started");
+            return Err(Error::refused(
+                "nothing recorded yet: no tick has run since the scene started",
+            ));
         };
         let mut play = recording.play.clone();
         if !play.ticks.is_full() {

@@ -3,14 +3,19 @@ use plana_core::json_object;
 use plana_core::math::WorldPosition;
 use plana_core::string_id::StringId;
 use plana_gameplay::game_state::SceneLoadRequest;
+use plana_gameplay::scene_loading::SceneReadyMessage;
 use plana_physics::teleports::teleport_to_edited_transform;
 use plana_runtime::config::{HeadlessClock, InputRecording};
-use plana_world::components::Transform;
+use plana_world::components::{Name, Transform};
 use plana_world::player_settings::SoundSettings;
 use plana_world::scene::SCHEMA_VERSION;
 use plana_world::weather::Weather;
 
-use crate::arena::{CRATE, Play, TICK_SEC, at, entity, file, write};
+use crate::arena::{CRATE, Disk, Play, TICK_SEC, at, entity, file, uuid, write};
+
+const BALL_SCENE: &str = "game://scenes/ball.scene.json";
+const LAMP: &str = "game://prefabs/lamp.prefab.json";
+const LAMP_SCENE: &str = "game://scenes/lamp.scene.json";
 
 fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1.0e-9
@@ -179,9 +184,9 @@ fn a_rewind_runs_with_the_tuning_of_its_time_and_ends_with_the_live_one() {
         play.watch();
         assert_eq!(play.speed(), 33.0);
         let recorded = play.build_replay().unwrap();
-        let changes = recorded["ReplayedChanges"].elements();
+        let changes = recorded["replayed_changes"].elements();
         assert_eq!(changes.len(), 1);
-        assert_eq!(changes[0]["Tick"].as_u64(), Some(200));
+        assert_eq!(changes[0]["tick"].as_u64(), Some(200));
 
         let mut twice = rewinding();
         twice.rewind_to(100.0 * TICK_SEC).unwrap();
@@ -194,7 +199,7 @@ fn a_rewind_runs_with_the_tuning_of_its_time_and_ends_with_the_live_one() {
         assert_eq!(stopped.speed(), 33.0);
 
         let mut changed = rewinding();
-        let stagger = json_object! { "StaggerMps": 0.5 };
+        let stagger = json_object! { "stagger_mps": 0.5 };
         changed.patch_tuning("hero", &stagger).unwrap();
         changed.watch();
         assert_eq!(changed.speed(), 33.0);
@@ -264,7 +269,7 @@ fn move_ball(play: &mut Play, x: f64) {
     let (world, edits) = play.runtime.world_and_edits();
     let mut place = world.get_mut::<Transform>(ball).unwrap();
     place.edit(|place| place.position = WorldPosition::new(x, 0.0, 0.0));
-    edits.record_fields(world, ball, "Transform", &["Position"]);
+    edits.record_fields(world, ball, "Transform", &["position"]);
     teleport_to_edited_transform(world, ball);
 }
 fn ball_at(play: &Play) -> WorldPosition {
@@ -303,7 +308,7 @@ fn a_body_that_was_moved_later_stays_there_in_the_rewound_world() {
 fn a_rewind_to_a_keyframe_keeps_the_settings_of_the_player() {
     let mut play = Play::new();
     play.walk(0, 300);
-    let volume = json_object! { "MasterVolume": 0.25 };
+    let volume = json_object! { "master_volume": 0.25 };
     play.send_recorded_request("SoundSettingsRequest", &volume)
         .unwrap();
     play.walk(300, 10);
@@ -311,4 +316,102 @@ fn a_rewind_to_a_keyframe_keeps_the_settings_of_the_player() {
     let keyframe_sec = play.rewind(290.0 * TICK_SEC).from_keyframe_sec.unwrap();
     assert_eq!(play.rewind(keyframe_sec).tick_count, 0);
     assert_eq!(*play.world.resource::<SoundSettings>().unwrap(), chosen);
+}
+
+fn sec(ticks: u32) -> f64 {
+    f64::from(ticks) * TICK_SEC
+}
+
+/// A ball that falls, at this place in the file.
+fn write_falling_ball(play: &Play, x: f64) {
+    let ball = json_object! {
+        "Transform": at(x), "RigidBody": Json::object(), "Collider": Json::object(),
+    };
+    let scene = file(SCHEMA_VERSION.into(), vec![entity(BALL, "Ball", ball)]);
+    write(&play.disk.game(), "scenes/ball.scene.json", &scene);
+}
+
+#[test]
+fn a_reloaded_scene_file_is_not_applied_again_by_a_rewind() {
+    let mut play = Play::with(|config| {
+        config.scene = None;
+        config.hot_reload = true;
+    });
+    write_falling_ball(&play, 0.0);
+    play.load_scene(BALL_SCENE).unwrap();
+    play.frames(150);
+    write_falling_ball(&play, 2.0);
+    play.frames(1);
+    assert!(
+        (ball_at(&play).x - 2.0).abs() < 1.0e-3,
+        "{:?}",
+        ball_at(&play)
+    );
+    play.frames(149);
+    let fallen = ball_at(&play);
+    assert!(fallen.y < -5.0, "{fallen:?}");
+    play.frames(30);
+
+    let from_sec = play.rewind(sec(300)).from_keyframe_sec.unwrap();
+    assert!(from_sec > sec(151), "{from_sec}");
+    let rewound = ball_at(&play);
+    assert!(
+        (rewound.y - fallen.y).abs() < 1.0e-6,
+        "{rewound:?} instead of {fallen:?}"
+    );
+}
+
+fn write_lamp(disk: &Disk, bulb_x: f64) {
+    let parent = json_object! { "parent": uuid(20).to_string() };
+    let bulb = json_object! { "Transform": at(bulb_x), "ChildOf": parent };
+    let root = json_object! { "Transform": Json::object() };
+    let parts = vec![entity(20, "Lamp", root), entity(21, "Bulb", bulb)];
+    write(&disk.game(), "prefabs/lamp.prefab.json", &file(5, parts));
+}
+fn bulb_x(play: &Play) -> f64 {
+    let parts = play.world.query::<(&Name, &Transform)>();
+    let mut bulbs = parts.iter().filter(|(name, _)| name.name == "Bulb");
+    bulbs.next().expect("the lamp has a bulb").1.position.x
+}
+
+#[test]
+fn a_reloaded_prefab_stays_after_a_rewind() {
+    let disk = Disk::new();
+    write_lamp(&disk, 1.0);
+    let placed = json_object! { "Prefab": json_object! { "path": LAMP } };
+    let scene = file(
+        SCHEMA_VERSION.into(),
+        vec![entity(30, "PlacedLamp", placed)],
+    );
+    write(&disk.game(), "scenes/lamp.scene.json", &scene);
+    let mut play = Play::on(disk, |config| {
+        config.hot_reload = true;
+        config.scene = Some(LAMP_SCENE.to_owned());
+    });
+    play.frames(180);
+    assert_eq!(bulb_x(&play), 1.0);
+    write_lamp(&play.disk, 2.0);
+    play.frames(10);
+    assert_eq!(bulb_x(&play), 2.0);
+
+    assert!(play.rewind(sec(150)).from_keyframe_sec.is_some());
+    assert_eq!(bulb_x(&play), 2.0);
+}
+
+#[test]
+fn a_scene_is_not_ready_again_after_a_rewind_forth() {
+    let mut play = Play::new();
+    play.walk(0, 300);
+    let keyframe_sec = play.rewind(sec(290)).from_keyframe_sec.unwrap();
+    play.rewind(0.0);
+    let forth = play.rewind(keyframe_sec);
+    assert_eq!(forth.from_keyframe_sec, Some(keyframe_sec));
+    assert_eq!(forth.tick_count, 0);
+
+    play.set_paused(false);
+    for tick in 0..4 {
+        play.frames(1);
+        let ready = play.world.messages::<SceneReadyMessage>().len();
+        assert_eq!(ready, 0, "tick {tick} after the keyframe");
+    }
 }

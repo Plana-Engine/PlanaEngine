@@ -67,7 +67,10 @@ fn systems_that_cannot_work_are_refused_when_the_schedule_is_built() {
         "on_enter and on_exit",
     );
     refuses(
-        |systems| _ = systems.add(SystemStage::Input, nothing).only_in(Menu::Bag),
+        |systems| {
+            let mut in_bag = systems.during_state([Menu::Bag]);
+            in_bag.add(SystemStage::Input, nothing);
+        },
         "'Bag', which the game did not register",
     );
     refuses(
@@ -117,7 +120,7 @@ fn states_pauses_and_screens_belong_together() {
     });
     let state = world.resource::<GameState>().unwrap();
     assert_eq!(state.states, ["Playing", "Title"].map(id));
-    assert_eq!(state.initial, id("Playing"));
+    assert_eq!(state.default, id("Playing"));
     assert_eq!(state.pause_states, [id("Bag")]);
     assert_eq!(state.screen_of(id("Title")), Some(&title()));
     assert!(!state.is_paused());

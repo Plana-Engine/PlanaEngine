@@ -27,8 +27,7 @@ const SPEED_PER_WHEEL_STEP: f32 = 1.2;
 const SPEED_RANGE: f32 = 10.0;
 const PAN_SEC_PER_PIXEL: f32 = 0.00125;
 
-/// What a view along an axis shows does not depend on how far away it stands.
-const AXIS_VIEW_DISTANCE_M: f32 = 50.0;
+const LEAST_AXIS_VIEW_DISTANCE_M: f32 = 50.0;
 const AXIS_ZOOM_PER_WHEEL_STEP: f32 = 1.15;
 const AXIS_VIEW_HEIGHTS_M: (f32, f32) = (0.1, 2000.0);
 
@@ -126,6 +125,9 @@ pub struct ViewerCamera {
     /// Its own lens: what is set on the game camera shows in the game.
     pub lens: Projection,
     pub cut_serial: u32,
+    /// How far a view along an axis stands back. It shows things in the same size from anywhere, but nothing behind
+    /// it.
+    axis_view_distance_m: f32,
 }
 
 impl ViewerCamera {
@@ -196,7 +198,8 @@ impl ViewerCamera {
         let mut rotation = pose.rotation;
         let distance_m = if self.is_along_axis() {
             self.lens.orthographic_height_m = 2.0 * shown_radius_m / aspect_ratio.min(1.0);
-            AXIS_VIEW_DISTANCE_M
+            self.axis_view_distance_m = 0.0;
+            self.stand_back_along_axis(shown_radius_m)
         } else {
             let half_height_rad = 0.5 * Radians::from(self.lens.fov_y_deg).0;
             let half_width_rad = (half_height_rad.tan() * aspect_ratio).atan();
@@ -216,20 +219,34 @@ impl ViewerCamera {
         self.cut_to(position, rotation);
     }
 
-    /// Without perspective, as large as `pivot` was seen before.
-    pub fn look_along(&mut self, direction: Vec3, pivot: WorldPosition) {
+    /// How far a view along an axis stands from the middle of what it shows, with nothing of that behind it. No nearer
+    /// than before: a zoom to a detail does not cut away what is before it.
+    fn stand_back_along_axis(&mut self, shown_radius_m: f32) -> f32 {
+        let distance_m = (self.axis_view_distance_m)
+            .max(LEAST_AXIS_VIEW_DISTANCE_M)
+            .max(self.lens.orthographic_height_m)
+            .max(2.0 * shown_radius_m);
+        self.axis_view_distance_m = distance_m;
+        self.lens.far_plane_m = Projection::default().far_plane_m.max(2.0 * distance_m);
+        distance_m
+    }
+
+    /// Without perspective, as large as `pivot` was seen before. `radius_m` is the size of what is there.
+    pub fn look_along(&mut self, direction: Vec3, pivot: WorldPosition, radius_m: f32) {
         if !self.is_along_axis() {
             let position = self.pose.as_ref().map_or(pivot, |pose| pose.position);
             let distance_m = position.distance_to(pivot).max(1.0) as f32;
             self.lens.orthographic_height_m = view_height_m(&self.lens, distance_m);
             self.lens.kind = ProjectionKind::Orthographic;
         }
+        self.axis_view_distance_m = 0.0;
+        let distance_m = self.stand_back_along_axis(radius_m);
         let up = if direction.y.abs() > 0.5 {
             Vec3::NEG_Z
         } else {
             Vec3::Y
         };
-        let position = pivot.translated(-direction * AXIS_VIEW_DISTANCE_M);
+        let position = pivot.translated(-direction * distance_m);
         let mut pose = Transform {
             position,
             ..Transform::default()
@@ -246,7 +263,7 @@ impl ViewerCamera {
         let distance_m = self.lens.orthographic_height_m / view_height_m(&self.lens, 1.0);
         self.lens.kind = ProjectionKind::Perspective;
         let pose = self.pose.clone().unwrap_or_default();
-        let closer = pose.rotation * Vec3::NEG_Z * (AXIS_VIEW_DISTANCE_M - distance_m);
+        let closer = pose.rotation * Vec3::NEG_Z * (self.axis_view_distance_m - distance_m);
         self.cut_to(pose.position.translated(closer), pose.rotation);
     }
 
@@ -256,6 +273,11 @@ impl ViewerCamera {
             let zoomed_m =
                 self.lens.orthographic_height_m * AXIS_ZOOM_PER_WHEEL_STEP.powf(-wheel_steps);
             self.lens.orthographic_height_m = zoomed_m.clamp(smallest_m, largest_m);
+            let before_m = self.axis_view_distance_m;
+            let back_m = self.stand_back_along_axis(0.0) - before_m;
+            if let Some(pose) = &mut self.pose {
+                pose.position = pose.position.translated(pose.rotation * Vec3::Z * back_m);
+            }
         } else if let Some(pose) = &mut self.pose {
             let forward = pose.rotation * Vec3::NEG_Z;
             pose.position = (pose.position).translated(forward * (wheel_steps * ZOOM_STEP_M));

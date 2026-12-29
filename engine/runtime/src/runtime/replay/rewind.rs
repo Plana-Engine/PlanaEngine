@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use log::{info, warn};
-use plana_core::error::Result;
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_physics::teleports::teleport_to_edited_transform;
@@ -16,7 +16,7 @@ use plana_world::world::World;
 
 use super::{
     InputRecorder, Keyframe, RecordedChange, RecordedPlay, Recording, RewindOrigin, RewindPosition,
-    RewindTimeline, RunningReplay, StartedRewind, refused,
+    RewindTimeline, RunningReplay, StartedRewind,
 };
 use crate::config::InputRecording;
 use crate::recording::{OutsideChange, PlayRecording};
@@ -63,10 +63,11 @@ impl Runtime {
         let effects = self.world.resource::<ParticleInstances>();
         let particle_lifetime_sec =
             effects.map_or(0.0, |effects| f64::from(effects.longest_lifetime_sec()));
-        let scene_edit_records = self.scene.edits.record_count();
+        let edits = &self.scene.edits;
+        let scene_revision = (edits.record_count(), edits.file_revision());
         let last = self.recorder.recording.as_ref();
         let last = last.and_then(|recording| recording.keyframes.kept.last());
-        let scene = match last.filter(|last| last.scene_edit_records == scene_edit_records) {
+        let scene = match last.filter(|last| last.scene_revision == scene_revision) {
             Some(last) => last.scene.clone(),
             None => Rc::new(self.scene_with_edits(&self.scene.edits)?),
         };
@@ -79,13 +80,15 @@ impl Runtime {
             world: self.world.capture_snapshot()?,
             open_screens: self.ui.copy_open_screens(),
             scene,
-            scene_edit_records,
+            scene_revision,
+            prefabs: self.world.prefabs.clone(),
             particles_gone_at_sec: time_sec + particle_lifetime_sec,
         })
     }
 
     fn restore_keyframe(&mut self, saved: &Keyframe) -> Result<()> {
         self.world.restore_snapshot(&saved.world)?;
+        self.bring_prefabs_up_to_date(saved)?;
         release_sounds(&mut self.world, Release::AllSounds);
         self.drop_drawn_particles();
         self.restore_screens(&saved.open_screens)?;
@@ -96,6 +99,23 @@ impl Runtime {
         let time = self.world.resource::<FixedTime>();
         let tick_sec = time.map_or(0.0, |time| f64::from(time.delta_sec));
         self.run_undrawn_frame_update(tick_sec)
+    }
+
+    /// A prefab file that changed since stays as it is now, in the instances of that time too.
+    fn bring_prefabs_up_to_date(&mut self, saved: &Keyframe) -> Result<()> {
+        let now = std::mem::replace(&mut self.world.prefabs, saved.prefabs.clone());
+        if !self.world.take_prefabs(now)? {
+            return Ok(());
+        }
+        let mut edits = SceneEditSet::default();
+        for (uuid, made) in saved.scene.instance_edits.iter() {
+            if self.world.entities().find_by_uuid(uuid).is_some() {
+                edits.set(uuid, made.clone());
+            }
+        }
+        apply_instance_edits(&mut self.world, &edits)?;
+        self.world.sync_transforms();
+        Ok(())
     }
 
     /// The timeline of the play so far, or the one that was rewound before if no time has passed since.
@@ -110,7 +130,9 @@ impl Runtime {
     pub fn rewind_to(&mut self, time_sec: f64) -> Result<StartedRewind> {
         self.replay.check_not_playing("a rewind")?;
         if self.is_in_multiplayer_game() {
-            return refused("other machines play along; leave the multiplayer game to rewind");
+            return Err(Error::refused(
+                "other machines play along; leave the multiplayer game to rewind",
+            ));
         }
         if self.rewind_timeline().is_none() {
             self.rewind = Some(self.make_rewind_timeline()?);
@@ -124,12 +146,12 @@ impl Runtime {
         let wanted_sec = time_sec.clamp(0.0, length_sec);
         let recorded_sec = recorded.ticks.length_sec();
         if recorded.ticks.is_full() && wanted_sec > recorded_sec {
-            return refused(format!(
+            return Err(Error::refused(format!(
                 "only the first {recorded_sec:.0} s of this play were recorded; rewind to a time in them"
-            ));
+            )));
         }
         let end_tick = recorded.ticks.count_ticks_until(wanted_sec);
-        let live_tuning = self.live_tuning();
+        self.world.begin_tuning_replay();
 
         let mut warnings = Vec::new();
         let keyframe = self.restore_keyframe_before(end_tick);
@@ -143,7 +165,7 @@ impl Runtime {
                 Ok(problems) => warnings = problems,
                 Err(error) => {
                     self.rewind = None;
-                    self.restore_live_tuning(&live_tuning);
+                    self.go_back_to_live_tunings();
                     return Err(error);
                 }
             }
@@ -157,7 +179,6 @@ impl Runtime {
             next_change: keyframe.as_ref().map_or(0, |from| from.replayed_changes),
             fast_until_tick: end_tick,
             end_tick,
-            live_tuning,
             rewind: Some(match &keyframe {
                 Some(from) => RewindOrigin::Keyframe(from.scene.clone()),
                 None => RewindOrigin::RecordedStart,
@@ -176,7 +197,9 @@ impl Runtime {
     fn make_rewind_timeline(&self) -> Result<RewindTimeline> {
         let length_sec = self.recorder.played_sec();
         let (Some(recording), true) = (&self.recorder.recording, length_sec > 0.0) else {
-            return refused("nothing to rewind: no game time has passed since the scene started");
+            return Err(Error::refused(
+                "nothing to rewind: no game time has passed since the scene started",
+            ));
         };
         Ok(RewindTimeline {
             recorded: Rc::new(self.finish_recording()?),
@@ -227,7 +250,7 @@ impl Runtime {
                 .retain(|keyframe| keyframe.recorded_ticks <= running.end_tick);
             recording.keyframes = keyframes;
         }
-        self.restore_live_tuning(&running.live_tuning);
+        self.go_back_to_live_tunings();
         let start = &running.recorded.start;
         let (scene, instance_edits) = match origin {
             RewindOrigin::RecordedStart => (&start.scene, &start.instance_edits),
@@ -241,7 +264,7 @@ impl Runtime {
         }
         let time_sec = running.recorded.ticks.time_sec(running.end_tick);
         info!("Rewound to {time_sec:.2} s of game time");
-        json_object! { "EndTick": self.simulation.tick }
+        json_object! { "end_tick": self.simulation.tick }
     }
 
     /// A rewind goes back to a world without the edits made after `scene`, but the open scene keeps them.

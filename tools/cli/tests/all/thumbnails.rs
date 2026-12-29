@@ -15,6 +15,7 @@ use plana_editor::{EditorOptions, ProgramStart, RunningEditor};
 use plana_pictures::file::read_png;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_render::Picture;
+use plana_rhi::can_tests_draw;
 use plana_runtime::config::{GraphicsMode, RuntimeConfig};
 use plana_runtime::runtime::Runtime;
 use plana_world::world::World;
@@ -25,15 +26,15 @@ const YARD: &str = "game://scenes/yard.scene.json";
 
 fn write_game(game: &Path) {
     let entity = |uuid: &str, components| {
-        json_object! { "Uuid": uuid, "Name": "Crate", "Components": components }
+        json_object! { "uuid": uuid, "name": "Crate", "components": components }
     };
     let bare = json_object! {
         "Transform": Json::object(),
-        "Mesh": json_object! { "MeshAssetPath": "engine://primitives/box" },
+        "Mesh": json_object! { "mesh_asset_path": "engine://primitives/box" },
     };
     let placed = json_object! {
         "Transform": Json::object(),
-        "Prefab": json_object! { "Path": CRATE },
+        "Prefab": json_object! { "path": CRATE },
     };
     for (path, uuid, components) in [
         (
@@ -50,7 +51,7 @@ fn write_game(game: &Path) {
         let file = game.join(path);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         let content = json_object! {
-            "SchemaVersion": 5, "Entities": vec![entity(uuid, components)],
+            "schema_version": 5, "entities": vec![entity(uuid, components)],
         };
         fs::write(file, content.to_canonical_text()).unwrap();
     }
@@ -58,6 +59,9 @@ fn write_game(game: &Path) {
 
 /// `None` on a machine that cannot draw.
 fn open_editor(folder: &Path) -> Option<(EditorCommands, RunningEditor)> {
+    if !can_tests_draw() {
+        return None;
+    }
     let mut config = RuntimeConfig {
         platform: PlatformConfig {
             mode: PlatformMode::Headless,
@@ -75,13 +79,7 @@ fn open_editor(folder: &Path) -> Option<(EditorCommands, RunningEditor)> {
     config.files.game_content_root = Some(folder.join("game"));
     config.files.capture_folder = Some(folder.join("captures"));
     config.files.save_folder = Some(folder.join("saves"));
-    let runtime = match Runtime::new(config, None) {
-        Ok(runtime) => runtime,
-        Err(error) => {
-            println!("SKIP: {error}");
-            return None;
-        }
-    };
+    let runtime = Runtime::new(config, None).unwrap();
     let history = History::new(History::DEFAULT_CAPACITY);
     let mut commands = EditorCommands::new(runtime, history);
     let options = EditorOptions {

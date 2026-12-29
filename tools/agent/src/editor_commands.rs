@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::logging::History;
 use plana_core::names::describe_unknown_name;
@@ -129,10 +129,7 @@ impl EditorCommands {
         }
         let commands = self.list();
         let Some(command) = commands.iter().find(|command| command.name == name) else {
-            return Err(Error::new(
-                ErrorCode::NotFound,
-                describe_unknown_tool(name, &commands),
-            ));
+            return Err(Error::not_found(describe_unknown_tool(name, &commands)));
         };
         let outer = self.running_source.replace(source.clone());
         if outer.is_none() {
@@ -262,7 +259,7 @@ impl EditorCommands {
              themselves",
             work.describe()
         );
-        Err(Error::new(ErrorCode::Refused, message))
+        Err(Error::refused(message))
     }
     /// The files on disk that the person's commands wrote since the last call.
     pub fn take_files_written_by_person(&mut self) -> BTreeSet<PathBuf> {
@@ -374,8 +371,7 @@ impl EditorCommands {
     }
     pub(crate) fn request_rebuild_restart(&mut self, restart: RebuildRestart) -> Result<()> {
         if !self.takes_rebuild_restarts {
-            return Err(Error::new(
-                ErrorCode::Refused,
+            return Err(Error::refused(
                 "engine_rebuild_restart works only from the Editor AI chat; ask the user to rebuild and restart the \
                  engine",
             ));
@@ -391,9 +387,9 @@ impl EditorCommands {
 
     pub fn inspect(&self) -> Json {
         json_object! {
-            "CommandsRun": self.commands_run,
-            "CommandsFailed": self.commands_failed,
-            "QuitRequested": self.quit_requested,
+            "commands_run": self.commands_run,
+            "commands_failed": self.commands_failed,
+            "quit_requested": self.quit_requested,
         }
     }
 }

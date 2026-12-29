@@ -4,11 +4,11 @@ use log::{error, info};
 use plana_agent::recorder::RecordingOptions;
 use plana_agent::screenshot::save_screenshot;
 use plana_core::json::Json;
+use plana_core::names::file_name;
 use plana_platform::disk::{local_time_stamp_for_file_name, path_text};
 use plana_platform::process::find_executable_on_path;
 
 use crate::context::EditorContext;
-use crate::names::file_name;
 
 const MOST_RECORDED_SEC: u32 = 30;
 
@@ -90,7 +90,7 @@ impl EditorContext<'_> {
     pub(crate) fn report_ended_recording(&mut self) {
         match self.commands.take_ended_recording() {
             Some(Ok(report)) => {
-                let file = report.str_or("VideoPath", report.str_or("SheetPath", ""));
+                let file = report.str_or("video_path", report.str_or("sheet_path", ""));
                 self.say_with("editor.status.recorded", [("file", file.into())]);
             }
             Some(Err(failure)) => {

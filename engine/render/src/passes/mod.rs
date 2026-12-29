@@ -7,6 +7,7 @@ pub mod deform;
 pub mod depth_of_field;
 pub mod exposure;
 pub mod fog;
+pub mod ground_marks;
 pub mod local_shadows;
 pub mod mix_cloth_folds;
 pub mod motion_blur;
@@ -26,6 +27,7 @@ pub mod selection_outline;
 pub mod shadows;
 pub mod sky_cover;
 pub mod sky_light;
+pub mod snow_mesh;
 pub mod sun_visibility;
 pub mod surfaces;
 pub mod taa;
@@ -35,6 +37,7 @@ pub mod ui_overlay;
 pub mod water_ripples;
 
 use plana_core::error::Result;
+use plana_rhi::OWN_GROUP;
 use plana_rhi::wgpu;
 use plana_rhi::{ComputePipeline, Gpu, Pipeline, RenderPipeline, RenderRecipe};
 
@@ -184,7 +187,7 @@ fn finish_fullscreen<T: bytemuck::NoUninit>(
     constants: &T,
 ) {
     if let Some(group) = own_group {
-        pass.set_bind_group(3, group, &[]);
+        pass.set_bind_group(OWN_GROUP, group, &[]);
     }
     pass.set_immediates(0, bytemuck::bytes_of(constants));
     pass.draw(0..3, 0..1);
@@ -225,10 +228,7 @@ pub fn dispatch_with<T: bytemuck::NoUninit>(
     groups: (u32, u32, u32),
 ) {
     let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
-    pass.set_pipeline(&pipeline.pipeline);
-    for (index, group) in shared.read_by(pipeline) {
-        pass.set_bind_group(index, group, &[]);
-    }
+    shared.set_for_computing(&mut pass, pipeline);
     finish_dispatch(&mut pass, own_group, constants, groups);
 }
 
@@ -238,7 +238,7 @@ fn finish_dispatch<T: bytemuck::NoUninit>(
     constants: &T,
     (x, y, z): (u32, u32, u32),
 ) {
-    pass.set_bind_group(3, own_group, &[]);
+    pass.set_bind_group(OWN_GROUP, own_group, &[]);
     pass.set_immediates(0, bytemuck::bytes_of(constants));
     pass.dispatch_workgroups(x, y, z);
 }

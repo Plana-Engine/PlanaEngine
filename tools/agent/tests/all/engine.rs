@@ -9,7 +9,7 @@ use plana_core::logging::{self, History};
 use plana_gameplay::game::Game;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_playtest::game_config;
-use plana_rhi::find_shader_compiler;
+use plana_rhi::can_tests_draw;
 use plana_runtime::config::{GraphicsMode, RuntimeConfig};
 use plana_runtime::runtime::Runtime;
 use tempfile::TempDir;
@@ -53,8 +53,7 @@ impl TestEngine {
 
     /// Draws pictures of this size of a scene of a game with these files. `None` on a machine that cannot draw.
     pub fn drawing(files: &[(&str, String)], scene: &str, size: (u32, u32)) -> Option<Self> {
-        if find_shader_compiler().is_none() {
-            println!("SKIP: the Slang compiler is not here");
+        if !can_tests_draw() {
             return None;
         }
         let folder = tempfile::tempdir().expect("a temporary folder");
@@ -74,28 +73,18 @@ impl TestEngine {
         config.graphics.mode = GraphicsMode::Required;
         config.graphics.validation = true;
         config.graphics.cache_folder = Some(target.join("graphics_cache"));
-        Self::try_start(config, None, folder)
-            .inspect_err(|error| println!("SKIP: {error}"))
-            .ok()
+        Some(Self::start(config, None, folder))
     }
 
     fn start(config: RuntimeConfig, game: Option<Box<dyn Game>>, folder: TempDir) -> Self {
-        Self::try_start(config, game, folder).expect("the engine starts")
-    }
-
-    fn try_start(
-        config: RuntimeConfig,
-        game: Option<Box<dyn Game>>,
-        folder: TempDir,
-    ) -> Result<Self> {
         logging::start();
         logging::set_console(false);
         let history = History::new(History::DEFAULT_CAPACITY);
-        let runtime = Runtime::new(config, game)?;
-        Ok(Self {
+        let runtime = Runtime::new(config, game).expect("the engine starts");
+        Self {
             commands: EditorCommands::new(runtime, history),
             folder,
-        })
+        }
     }
 
     pub fn call(&mut self, name: &str, params: Json) -> Result<Json> {
@@ -130,12 +119,12 @@ fn a_rebuild_needs_the_ai_chat_that_carries_it_out() {
     let answer = engine
         .call("engine_rebuild_restart", Json::object())
         .unwrap();
-    assert_eq!(answer["RestartScheduled"].as_bool(), Some(true));
+    assert_eq!(answer["restart_scheduled"].as_bool(), Some(true));
     let taken = engine.commands.requested_rebuild_restart();
     assert_eq!(taken, Some(RebuildRestart::GoOn));
     assert_eq!(engine.commands.requested_rebuild_restart(), None);
 
-    let fresh = json_object! { "Fresh": true };
+    let fresh = json_object! { "fresh": true };
     engine.call("engine_rebuild_restart", fresh).unwrap();
     engine.commands.take_rebuild_restarts(false);
     assert_eq!(engine.commands.requested_rebuild_restart(), None);

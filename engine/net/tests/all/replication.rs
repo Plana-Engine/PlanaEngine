@@ -74,11 +74,11 @@ struct Score {
     wave: u32,
 }
 
-const CRATE: &str = r#"{"SchemaVersion": 5, "Entities": [
-    {"Uuid": "11111111-1111-4111-8111-111111111111", "Name": "Crate", "Components": {
-        "Transform": {}, "Life": {"Points": 50.0}, "Replicated": {}}},
-    {"Uuid": "22222222-2222-4222-8222-222222222222", "Name": "Lid", "Components": {
-        "Transform": {}, "ChildOf": {"Parent": "11111111-1111-4111-8111-111111111111"}, "Replicated": {}}}]}"#;
+const CRATE: &str = r#"{"schema_version": 5, "entities": [
+    {"uuid": "11111111-1111-4111-8111-111111111111", "name": "Crate", "components": {
+        "Transform": {}, "Life": {"points": 50.0}, "Replicated": {}}},
+    {"uuid": "22222222-2222-4222-8222-222222222222", "name": "Lid", "components": {
+        "Transform": {}, "ChildOf": {"parent": "11111111-1111-4111-8111-111111111111"}, "Replicated": {}}}]}"#;
 
 fn crate_path() -> PrefabPath {
     PrefabPath::from_text("game://prefabs/crate.prefab.json")
@@ -194,7 +194,7 @@ impl Machine {
         self.world.apply_commands();
         self.replication.restore_decisions(&mut self.world);
         if tick.is_multiple_of(2) {
-            self.replication.collect(&self.world);
+            self.replication.collect(&mut self.world);
             for id in self.connections.list() {
                 let connection = self.connections.get_mut(id).unwrap();
                 self.replication
@@ -615,7 +615,7 @@ fn states_with_changed_bits_break_nothing() {
     host.host().spawn_shared(SCENE_CRATE, 1.0);
     host.host().spawn_crate(SpawnOptions::default());
     let mut line = plana_net::Connection::new(0.0);
-    let world = &host.machines[HOST].world;
+    let world = &mut host.machines[HOST].world;
     let mut told = WorldReplication::new(world, 1);
     told.add_peer(1);
     told.collect(world);
@@ -643,7 +643,7 @@ fn states_with_changed_bits_break_nothing() {
         }
         guest.replication.apply_received(&mut guest.world);
         guest.replication.restore_decisions(&mut guest.world);
-        guest.replication.collect(&guest.world);
+        guest.replication.collect(&mut guest.world);
     }
     assert!(taken > 50);
 }

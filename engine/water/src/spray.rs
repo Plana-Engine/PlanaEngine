@@ -23,6 +23,8 @@ pub struct WaterSpraySource {
     pub position: WorldPosition,
     pub direction: Vec3,
     pub left_sec: f32,
+    /// Raised at each new place.
+    pub jump_serial: u32,
 }
 
 #[derive(Clone, Debug, Default, Resource)]
@@ -54,6 +56,7 @@ fn find_spray(
         position: water.surface,
         direction: (water.velocity_mps + Vec3::Y * UP_MPS).normalize(),
         left_sec: random.next_f32_in(0.12, 0.3),
+        jump_serial: 0,
     })
 }
 
@@ -78,7 +81,10 @@ pub(crate) fn raise_spray(
         let mut looks =
             (0..LOOKS).map(|_| find_spray(&waters, &sprays, viewer.position, &mut random));
         if let Some(found) = looks.find_map(|found| found) {
-            *source = found;
+            *source = WaterSpraySource {
+                jump_serial: source.jump_serial.wrapping_add(1),
+                ..found
+            };
         }
     }
 }

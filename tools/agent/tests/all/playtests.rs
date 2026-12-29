@@ -16,7 +16,7 @@ use crate::engine::TestEngine;
 
 const TICK_SEC: f64 = 1.0 / 60.0;
 const JUMP_BLOCKS: &str = "game://playtests/jump_blocks.playtest.json";
-const CROUCHED: &str = "/Entities/0/Components/CharacterMovementRuntime/UsingCrouchShape";
+const CROUCHED: &str = "/entities/0/components/CharacterMovementRuntime/using_crouch_shape";
 
 fn third_person() -> TestEngine {
     TestEngine::playing(Box::new(ThirdPersonSample), |_| {})
@@ -34,22 +34,22 @@ fn number(value: &Json) -> f64 {
     value.as_f64().expect("a number")
 }
 fn reason(report: &Json) -> &str {
-    let reason = report["Failure"]["Reason"].as_str();
+    let reason = report["failure"]["reason"].as_str();
     reason.unwrap_or_else(|| panic!("no failure in {}", report.to_compact_text()))
 }
 #[track_caller]
 fn assert_passed(report: &Json) {
     assert_eq!(
-        report["Passed"].as_bool(),
+        report["passed"].as_bool(),
         Some(true),
         "{}",
         report.to_compact_text()
     );
-    assert!(!report.contains("Failure"));
+    assert!(!report.contains("failure"));
 }
 
 fn run(engine: &mut TestEngine, path: &str) -> Result<Json> {
-    engine.call("playtest_run", json_object! { "Path": path })
+    engine.call("playtest_run", json_object! { "path": path })
 }
 fn run_written(engine: &mut TestEngine, scenario: &Json) -> Result<Json> {
     let path = "capture/written.playtest.json";
@@ -60,24 +60,24 @@ fn run_written(engine: &mut TestEngine, scenario: &Json) -> Result<Json> {
 
 fn crouched(wanted: bool) -> Json {
     parse(&format!(
-        r#"{{"Tool": "world_query", "Params": {{"Name": "PlayerMannequin"}}, "Path": "{CROUCHED}", "Equals": {wanted}}}"#
+        r#"{{"tool": "world_query", "params": {{"name": "PlayerMannequin"}}, "path": "{CROUCHED}", "equals": {wanted}}}"#
     ))
 }
 fn game_state(compare: &str, state: &str) -> Json {
     parse(&format!(
-        r#"{{"Tool": "engine_state", "Params": {{"Part": "game"}}, "Path": "/GameState", "{compare}": "{state}"}}"#
+        r#"{{"tool": "engine_state", "params": {{"part": "game"}}, "path": "/game_state", "{compare}": "{state}"}}"#
     ))
 }
 fn store_door_open() -> Json {
     parse(
-        r#"{"Tool": "world_query", "Params": {"Name": "StoreDoor"}, "Path": "/Entities/0/Components/Door/Open", "Equals": true}"#,
+        r#"{"tool": "world_query", "params": {"name": "StoreDoor"}, "path": "/entities/0/components/Door/open", "equals": true}"#,
     )
 }
 
 /// A scenario with these steps, written as the elements of a JSON array.
 fn scenario(steps: &str, goal: Json) -> Json {
     json_object! {
-        "SchemaVersion": 1, "Title": "a test", "Steps": parse(&format!("[{steps}]")), "Goal": vec![goal],
+        "schema_version": 1, "title": "a test", "steps": parse(&format!("[{steps}]")), "goal": vec![goal],
     }
 }
 
@@ -85,18 +85,18 @@ fn scenario(steps: &str, goal: Json) -> Json {
 fn the_third_person_scenario_hops_onto_the_higher_block() {
     let report = run(&mut third_person(), JUMP_BLOCKS).unwrap();
     assert_passed(&report);
-    assert_eq!(report["Scenario"].as_str(), Some(JUMP_BLOCKS));
-    let steps = report["Steps"].elements();
+    assert_eq!(report["scenario"].as_str(), Some(JUMP_BLOCKS));
+    let steps = report["steps"].elements();
     assert_eq!(steps.len(), 4);
-    assert!(steps.iter().all(|step| step["Ok"].as_bool() == Some(true)));
-    assert_eq!(steps[2]["Do"].as_str(), Some("MoveTo"));
-    assert_eq!(report["Goal"].elements()[0]["Actual"].as_bool(), Some(true));
-    assert!(number(&report["SimSec"]) > 1.0);
-    let budget = &report["FrameBudget"];
-    for key in ["TargetFrameMs", "TickBudgetMs", "AverageTickMs"] {
+    assert!(steps.iter().all(|step| step["ok"].as_bool() == Some(true)));
+    assert_eq!(steps[2]["do"].as_str(), Some("MoveTo"));
+    assert_eq!(report["goal"].elements()[0]["actual"].as_bool(), Some(true));
+    assert!(number(&report["sim_sec"]) > 1.0);
+    let budget = &report["frame_budget"];
+    for key in ["target_frame_ms", "tick_budget_ms", "average_tick_ms"] {
         assert!(number(&budget[key]) > 0.0, "{key}");
     }
-    assert!(report["Performance"].contains("SlowestRecentFrame"));
+    assert!(report["performance"].contains("slowest_recent_frame"));
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn the_first_person_scenario_knocks_the_crates() {
     let mut engine = TestEngine::playing(Box::new(FirstPersonSample), |_| {});
     let report = run(&mut engine, "game://playtests/knock_crates.playtest.json").unwrap();
     assert_passed(&report);
-    assert_eq!(report["Goal"].elements().len(), 2);
+    assert_eq!(report["goal"].elements().len(), 2);
 }
 
 fn assert_level_is_played_to_its_end(level: &str) {
@@ -120,6 +120,12 @@ fn the_interaction_level_is_played_to_its_end() {
 #[test]
 fn the_ai_level_is_played_to_its_end() {
     assert_level_is_played_to_its_end("ai");
+}
+
+#[test]
+fn the_marsh_is_played_to_its_end() {
+    plana_playtest::cook_files_of("showcase", &["terrains/marsh.terrain.json"]);
+    assert_level_is_played_to_its_end("marsh");
 }
 
 #[test]
@@ -143,74 +149,74 @@ fn the_escape_level_is_played_to_its_end_again_and_again() {
     let path = "game://playtests/escape.playtest.json";
     // The first run ends in the yard, which is another scene.
     assert_passed(&run(&mut engine, path).unwrap());
-    let twice = engine.call("playtest_run", json_object! { "Path": path, "Runs": 2 });
+    let twice = engine.call("playtest_run", json_object! { "path": path, "runs": 2 });
     let report = twice.unwrap();
     assert_passed(&report);
-    let soak = &report["Soak"];
-    assert_eq!(soak["RunsPassed"].as_u64(), Some(2));
-    assert_eq!(soak["EntityCountStable"].as_bool(), Some(true));
+    let soak = &report["soak"];
+    assert_eq!(soak["runs_passed"].as_u64(), Some(2));
+    assert_eq!(soak["entity_count_stable"].as_bool(), Some(true));
 }
 
 #[test]
 fn a_missed_goal_names_no_step() {
-    let scenario = scenario(r#"{"Do": "Step", "DurationSec": 0.2}"#, crouched(true));
+    let scenario = scenario(r#"{"do": "Step", "duration_sec": 0.2}"#, crouched(true));
     let report = run_written(&mut third_person(), &scenario).unwrap();
-    assert_eq!(report["Passed"].as_bool(), Some(false));
+    assert_eq!(report["passed"].as_bool(), Some(false));
     assert_eq!(
-        report["Goal"].elements()[0]["Actual"].as_bool(),
+        report["goal"].elements()[0]["actual"].as_bool(),
         Some(false)
     );
-    assert_eq!(report["Steps"].elements()[0]["Ok"].as_bool(), Some(true));
-    assert!(!report["Failure"].contains("Step"));
+    assert_eq!(report["steps"].elements()[0]["ok"].as_bool(), Some(true));
+    assert!(!report["failure"].contains("step"));
 }
 
 #[test]
 fn fail_if_ends_the_run_at_the_step_where_it_turns_true() {
-    let steps = r#"{"Do": "Step", "DurationSec": 0.2}, {"Do": "Step", "DurationSec": 0.2}"#;
+    let steps = r#"{"do": "Step", "duration_sec": 0.2}, {"do": "Step", "duration_sec": 0.2}"#;
     let mut scenario = scenario(steps, crouched(false));
-    scenario.set("FailIf", vec![crouched(false)]);
+    scenario.set("fail_if", vec![crouched(false)]);
     let report = run_written(&mut third_person(), &scenario).unwrap();
-    assert_eq!(report["Passed"].as_bool(), Some(false));
-    assert_eq!(report["Failure"]["Step"].as_u64(), Some(0));
-    assert!(reason(&report).starts_with("FailIf[0] is true"));
-    assert_eq!(report["Steps"].elements().len(), 1);
+    assert_eq!(report["passed"].as_bool(), Some(false));
+    assert_eq!(report["failure"]["step"].as_u64(), Some(0));
+    assert!(reason(&report).starts_with("fail_if[0] is true"));
+    assert_eq!(report["steps"].elements().len(), 1);
 }
 
 #[test]
 fn a_malformed_scenario_is_refused_before_anything_runs() {
     let mut engine = third_person();
     let frames = engine.commands.runtime().stats().frames;
-    let step = r#"{"Do": "Step", "DurationSec": 0.1}"#;
+    let step = r#"{"do": "Step", "duration_sec": 0.1}"#;
     let mut two_compares = crouched(true);
-    two_compares.set("NotEquals", false);
+    two_compares.set("not_equals", false);
     let mut no_slash = crouched(true);
-    no_slash.set("Path", "Entities/0");
+    no_slash.set("path", "Entities/0");
     let mut no_goal = scenario(step, crouched(true));
-    no_goal.set("Goal", Json::array());
+    no_goal.set("goal", Json::array());
     let cases = [
         (
             scenario(
-                r#"{"Do": "Step", "DurationSec": 0.1, "Secs": 1}"#,
+                r#"{"do": "Step", "duration_sec": 0.1, "secs": 1}"#,
                 crouched(true),
             ),
-            "Secs",
+            "secs",
         ),
-        (scenario(r#"{"Do": "Jump"}"#, crouched(true)), "Jump"),
+        (scenario(r#"{"do": "Jump"}"#, crouched(true)), "Jump"),
         (scenario(step, two_compares), "exactly one of"),
         (scenario(step, no_slash), "JSON Pointer"),
         (
-            scenario(r#"{"Do": "Call", "Tool": "playtest_run"}"#, crouched(true)),
+            scenario(r#"{"do": "Call", "tool": "playtest_run"}"#, crouched(true)),
             "another scenario",
         ),
-        (scenario(r#"{"Do": "MoveTo"}"#, crouched(true)), "Position"),
-        (no_goal, "Goal"),
+        (scenario(r#"{"do": "MoveTo"}"#, crouched(true)), "position"),
+        (no_goal, "goal"),
     ];
     for (case, problem) in cases {
         let error = run_written(&mut engine, &case).unwrap_err();
         assert!(error.message.contains(problem), "{problem}: {error}");
     }
     assert!(run(&mut engine, "game://scenes/third_person_sample.scene.json").is_err());
-    let no_runs = json_object! { "Path": JUMP_BLOCKS, "Runs": 0 };
+    let no_runs = json_object! { "path": JUMP_BLOCKS, "runs": 0 };
     assert!(engine.call("playtest_run", no_runs).is_err());
     assert_eq!(engine.commands.runtime().stats().frames, frames);
 }
@@ -219,21 +225,21 @@ fn a_malformed_scenario_is_refused_before_anything_runs() {
 fn a_check_reads_with_a_query_tool_only() {
     let mut engine = third_person();
     let frames = engine.commands.runtime().stats().frames;
-    let step = r#"{"Do": "Step", "DurationSec": 0.1}"#;
+    let step = r#"{"do": "Step", "duration_sec": 0.1}"#;
     for tool in ["playtest_run", "sim_step", "entity_patch", "no_such_tool"] {
-        let named = json_object! { "Tool": tool, "Path": "/FramesExecuted", "AtLeast": 0 };
+        let named = json_object! { "tool": tool, "path": "/frames_executed", "at_least": 0 };
         let text = named.to_compact_text();
         let mut fail_if = scenario(step, crouched(false));
-        fail_if.set("FailIf", vec![named.clone()]);
+        fail_if.set("fail_if", vec![named.clone()]);
         let cases = [
             scenario(step, named),
             fail_if,
             scenario(
-                &format!(r#"{{"Do": "Check", "Check": {text}}}"#),
+                &format!(r#"{{"do": "Check", "check": {text}}}"#),
                 crouched(false),
             ),
             scenario(
-                &format!(r#"{{"Do": "WaitUntil", "Check": {text}}}"#),
+                &format!(r#"{{"do": "WaitUntil", "check": {text}}}"#),
                 crouched(false),
             ),
         ];
@@ -247,15 +253,15 @@ fn a_check_reads_with_a_query_tool_only() {
 
 /// To the door of the store, then a look at the point and one second of "interact".
 fn use_what_is_at(point: &str) -> String {
-    let is_playing = game_state("Equals", "Playing").to_compact_text();
+    let is_playing = game_state("equals", "Playing").to_compact_text();
     format!(
-        r#"{{"Do": "Step", "DurationSec": 0.1, "PressRepeatedly": ["interact"]}},
-        {{"Do": "Check", "Check": {is_playing}}},
-        {{"Do": "MoveTo", "Position": [-2.0, 0.0, -2.2], "Input": {{"Keys": ["KeyW"]}}}},
-        {{"Do": "Step", "DurationSec": 0.3}},
-        {{"Do": "LookAt", "Position": {point}}},
-        {{"Do": "Step", "DurationSec": 1.0, "Input": {{"Actions": ["interact"]}}}},
-        {{"Do": "Check", "Check": {}}}"#,
+        r#"{{"do": "Step", "duration_sec": 0.1, "press_repeatedly": ["interact"]}},
+        {{"do": "Check", "check": {is_playing}}},
+        {{"do": "MoveTo", "position": [-2.0, 0.0, -2.2], "input": {{"keys": ["KeyW"]}}}},
+        {{"do": "Step", "duration_sec": 0.3}},
+        {{"do": "LookAt", "position": {point}}},
+        {{"do": "Step", "duration_sec": 1.0, "input": {{"actions": ["interact"]}}}},
+        {{"do": "Check", "check": {}}}"#,
         store_door_open().to_compact_text()
     )
 }
@@ -263,7 +269,7 @@ fn use_what_is_at(point: &str) -> String {
 #[test]
 fn interacting_opens_the_door_that_the_player_looks_at() {
     let mut engine = showcase("interaction");
-    let caught = json_object! { "Next": "Caught" };
+    let caught = json_object! { "next": "Caught" };
     let world = &mut engine.commands.runtime_mut().world;
     world
         .send_request_json("GameStateChangeRequest", &caught)
@@ -271,16 +277,16 @@ fn interacting_opens_the_door_that_the_player_looks_at() {
     engine.commands.step_frame().unwrap();
 
     let steps = format!(
-        r#"{{"Do": "Step", "DurationSec": 0.1}}, {},
-        {{"Do": "LookAt", "Entity": "StoreDoor"}},
-        {{"Do": "Call", "Tool": "engine_state", "Params": {{"Part": "game"}}}}"#,
+        r#"{{"do": "Step", "duration_sec": 0.1}}, {},
+        {{"do": "LookAt", "entity": "StoreDoor"}},
+        {{"do": "Call", "tool": "engine_state", "params": {{"part": "game"}}}}"#,
         use_what_is_at("[-2.0, 1.1, -3.5]")
     );
     let mut scenario = scenario(&steps, store_door_open());
-    let doors = r#"{"Tool": "world_query", "Params": {"WithComponents": ["Door"]}, "Path": "/Entities", "AtLeast": 2}"#;
-    scenario.set("Goal", vec![store_door_open(), parse(doors)]);
-    scenario.set("Scene", "game://scenes/interaction.scene.json");
-    scenario.set("FailIf", vec![game_state("Equals", "Caught")]);
+    let doors = r#"{"tool": "world_query", "params": {"with_components": ["Door"]}, "path": "/entities", "at_least": 2}"#;
+    scenario.set("goal", vec![store_door_open(), parse(doors)]);
+    scenario.set("scene", "game://scenes/interaction.scene.json");
+    scenario.set("fail_if", vec![game_state("equals", "Caught")]);
     assert_passed(&run_written(&mut engine, &scenario).unwrap());
 }
 
@@ -288,11 +294,11 @@ fn interacting_opens_the_door_that_the_player_looks_at() {
 fn interacting_while_looking_away_leaves_the_door_shut() {
     let scenario = scenario(&use_what_is_at("[-2.0, 3.0, 20.0]"), store_door_open());
     let report = run_written(&mut showcase("interaction"), &scenario).unwrap();
-    assert_eq!(report["Failure"]["Step"].as_u64(), Some(6));
-    let expected = "world_query /Entities/0/Components/Door/Open is false, wanted Equals true";
+    assert_eq!(report["failure"]["step"].as_u64(), Some(6));
+    let expected = "world_query /entities/0/components/Door/open is false, wanted equals true";
     assert_eq!(reason(&report), expected);
     assert_eq!(
-        report["Goal"].elements()[0]["Actual"].as_bool(),
+        report["goal"].elements()[0]["actual"].as_bool(),
         Some(false)
     );
 }
@@ -300,21 +306,21 @@ fn interacting_while_looking_away_leaves_the_door_shut() {
 #[test]
 fn a_failed_check_says_the_value_and_a_failed_move_the_distance() {
     let mut engine = showcase("interaction");
-    let is_not_playing = game_state("NotEquals", "Playing").to_compact_text();
-    let check = format!(r#"{{"Do": "Check", "Check": {is_not_playing}}}"#);
+    let is_not_playing = game_state("not_equals", "Playing").to_compact_text();
+    let check = format!(r#"{{"do": "Check", "check": {is_not_playing}}}"#);
     let report = run_written(
         &mut engine,
-        &scenario(&check, game_state("Equals", "Playing")),
+        &scenario(&check, game_state("equals", "Playing")),
     )
     .unwrap();
-    let expected = r#"engine_state /GameState is "Playing", wanted NotEquals "Playing""#;
+    let expected = r#"engine_state /game_state is "Playing", wanted not_equals "Playing""#;
     assert_eq!(reason(&report), expected);
 
     let step =
-        r#"{"Do": "MoveTo", "Entity": "StoreDoor", "Input": {"Keys": ["KeyW"]}, "MaxSec": 0.3}"#;
+        r#"{"do": "MoveTo", "entity": "StoreDoor", "input": {"keys": ["KeyW"]}, "max_sec": 0.3}"#;
     let report = run_written(
         &mut engine,
-        &scenario(step, game_state("Equals", "Playing")),
+        &scenario(step, game_state("equals", "Playing")),
     )
     .unwrap();
     assert!(
@@ -335,11 +341,11 @@ fn feet(engine: &TestEngine) -> WorldPosition {
 fn run_to_riser(max_sec: f64) -> (Json, u64, WorldPosition) {
     let mut engine = third_person();
     let steps = format!(
-        r#"{{"Do": "Step", "DurationSec": 0.5}},
-        {{"Do": "MoveTo", "Position": [0.0, 0.0, -3.5], "Input": {{"MoveAxis": [0.0, 1.0]}}, "MaxSec": {max_sec}}}"#
+        r#"{{"do": "Step", "duration_sec": 0.5}},
+        {{"do": "MoveTo", "position": [0.0, 0.0, -3.5], "input": {{"move_axis": [0.0, 1.0]}}, "max_sec": {max_sec}}}"#
     );
     let report = run_written(&mut engine, &scenario(&steps, crouched(false))).unwrap();
-    let moved_sec = number(&report["Steps"].elements()[1]["SimSec"]);
+    let moved_sec = number(&report["steps"].elements()[1]["sim_sec"]);
     (report, (moved_sec / TICK_SEC).round() as u64, feet(&engine))
 }
 
@@ -372,12 +378,12 @@ fn a_wait_never_runs_past_max_sec_and_judges_its_last_frame() {
         let mut engine = third_person();
         let wanted = engine.commands.runtime().stats().frames + frames_later;
         let step = format!(
-            r#"{{"Do": "WaitUntil", "MaxSec": 0.05, "Check": {{"Tool": "engine_state", "Params": {{"Part": "runtime"}},
-            "Path": "/Stats/FramesExecuted", "AtLeast": {wanted}}}}}"#
+            r#"{{"do": "WaitUntil", "max_sec": 0.05, "check": {{"tool": "engine_state", "params": {{"part": "runtime"}},
+            "path": "/stats/frames_executed", "at_least": {wanted}}}}}"#
         );
         let report = run_written(&mut engine, &scenario(&step, crouched(false))).unwrap();
-        assert_eq!(report["Passed"].as_bool(), Some(is_in_time));
-        assert_eq!(report["Frames"].as_u64(), Some(ALLOWED_FRAMES));
+        assert_eq!(report["passed"].as_bool(), Some(is_in_time));
+        assert_eq!(report["frames"].as_u64(), Some(ALLOWED_FRAMES));
         if !is_in_time {
             assert!(reason(&report).contains(" stayed "), "{}", reason(&report));
         }
@@ -394,14 +400,14 @@ fn seconds_are_simulated_ones_at_any_frame_rate_paused_or_not() {
             });
             engine.commands.runtime_mut().set_paused(paused);
             let before = engine.commands.runtime().tick();
-            let scenario = scenario(r#"{"Do": "Step", "DurationSec": 1.0}"#, crouched(false));
+            let scenario = scenario(r#"{"do": "Step", "duration_sec": 1.0}"#, crouched(false));
             let report = run_written(&mut engine, &scenario).unwrap();
             let ticks = engine.commands.runtime().tick() - before;
             assert_eq!(
                 ticks, 60,
                 "{frames_per_sec} frames per second, paused {paused}"
             );
-            assert!((number(&report["SimSec"]) - 1.0).abs() < 1e-6);
+            assert!((number(&report["sim_sec"]) - 1.0).abs() < 1e-6);
         }
     }
 }
@@ -409,47 +415,47 @@ fn seconds_are_simulated_ones_at_any_frame_rate_paused_or_not() {
 #[test]
 fn a_path_that_names_nothing_is_an_error_and_not_null() {
     let mut engine = third_person();
-    let typo = "/Entities/0/Components/CharacterMovementRuntime/UsingCrouchShap";
-    for compare in [r#""NotEquals": true"#, r#""Equals": null"#] {
+    let typo = "/entities/0/components/CharacterMovementRuntime/using_crouch_shap";
+    for compare in [r#""not_equals": true"#, r#""equals": null"#] {
         let step = format!(
-            r#"{{"Do": "Check", "Check": {{"Tool": "world_query", "Params": {{"Name": "PlayerMannequin"}}, "Path": "{typo}", {compare}}}}}"#
+            r#"{{"do": "Check", "check": {{"tool": "world_query", "params": {{"name": "PlayerMannequin"}}, "path": "{typo}", {compare}}}}}"#
         );
         let report = run_written(&mut engine, &scenario(&step, crouched(false))).unwrap();
         let expected = format!("world_query {typo}: the path names nothing in the result");
         assert_eq!(reason(&report), expected);
     }
-    let step = r#"{"Do": "Check", "Check": {"Tool": "engine_state", "Params": {"Part": "game"}, "Path": "/GameState", "Equals": null}}"#;
+    let step = r#"{"do": "Check", "check": {"tool": "engine_state", "params": {"part": "game"}, "path": "/game_state", "equals": null}}"#;
     assert_passed(&run_written(&mut engine, &scenario(step, crouched(false))).unwrap());
 }
 
 #[test]
 fn a_soak_starts_every_run_with_the_scene_anew() {
     let mut engine = third_person();
-    let params = json_object! { "Path": JUMP_BLOCKS, "Runs": 3 };
+    let params = json_object! { "path": JUMP_BLOCKS, "runs": 3 };
     let report = engine.call("playtest_run", params).unwrap();
     assert_passed(&report);
-    let soak = &report["Soak"];
-    for count in ["RunsRequested", "RunsCompleted", "RunsPassed"] {
+    let soak = &report["soak"];
+    for count in ["runs_requested", "runs_completed", "runs_passed"] {
         assert_eq!(soak[count].as_u64(), Some(3), "{count}");
     }
-    assert_eq!(soak["EntityCountStable"].as_bool(), Some(true));
-    let runs = soak["Runs"].elements();
+    assert_eq!(soak["entity_count_stable"].as_bool(), Some(true));
+    let runs = soak["runs"].elements();
     assert_eq!(runs.len(), 3);
     for run in runs {
-        assert_eq!(run["Frames"], runs[0]["Frames"]);
-        assert_eq!(run["AliveEntities"], runs[0]["AliveEntities"]);
+        assert_eq!(run["frames"], runs[0]["frames"]);
+        assert_eq!(run["alive_entities"], runs[0]["alive_entities"]);
     }
 }
 
 #[test]
 fn a_soak_needs_a_scene_to_start_again() {
     let mut engine = TestEngine::new();
-    let check = json_object! { "Tool": "engine_state", "Path": "", "NotEquals": Json::Null };
-    let written = scenario(r#"{"Do": "Step", "DurationSec": 0.1}"#, check);
+    let check = json_object! { "tool": "engine_state", "path": "", "not_equals": Json::Null };
+    let written = scenario(r#"{"do": "Step", "duration_sec": 0.1}"#, check);
     let path = "capture/soak.playtest.json";
     let files = engine.commands.runtime().files();
     files.write(path, &written.to_canonical_text()).unwrap();
-    let params = json_object! { "Path": path, "Runs": 2 };
+    let params = json_object! { "path": path, "runs": 2 };
     let error = engine.call("playtest_run", params).unwrap_err();
     assert!(error.message.contains("needs a loaded scene"), "{error}");
 }

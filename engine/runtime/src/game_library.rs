@@ -58,8 +58,7 @@ impl GameLibrary {
         let copy = copy_library(&self.built, &self.copies.join(folder))?;
         // The system finds no difference in layout when it loads a library. Asked after the copy, as a build may run.
         if self.engine.have_changed() {
-            return Err(Error::new(
-                ErrorCode::Refused,
+            return Err(Error::refused(
                 "the engine was built again too, so the program has to restart to run the new game code",
             ));
         }
@@ -68,7 +67,7 @@ impl GameLibrary {
         if ENGINE_BUILD.is_empty() && self.engine.is_older(&self.built) {
             let game = path_text(&self.built);
             let message = format!("'{game}' is built for an older engine; run cargo build");
-            return Err(Error::new(ErrorCode::Refused, message));
+            return Err(Error::refused(message));
         }
         create_game(&copy).context("game library")
     }
@@ -100,7 +99,7 @@ fn check_engine_build(library: &Path) -> Result<()> {
     let message = format!(
         "the game was built for engine {built_for} and this is {ENGINE_BUILD}; build it again"
     );
-    Err(Error::new(ErrorCode::Refused, message))
+    Err(Error::refused(message))
 }
 
 /// Each copy lies in a folder named `<process>_<number>`, and stays while its process runs.

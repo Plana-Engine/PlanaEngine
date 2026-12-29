@@ -1,0 +1,83 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "lamp",
+  "entities": [
+    {
+      "name": "Lamp",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Cord",
+      "components": {
+        "ChildOf": {
+          "parent": "Lamp"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json"
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0, -0.2, 0.0],
+          "scale": [0.02, 0.4, 0.02]
+        }
+      }
+    },
+    {
+      "name": "Shade",
+      "components": {
+        "ChildOf": {
+          "parent": "Lamp"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.05, 0.12, 0.11, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cone"
+        },
+        "Transform": {
+          "position": [0.0, -0.5, 0.0],
+          "scale": [0.5, 0.2, 0.5]
+        }
+      }
+    },
+    {
+      "name": "Bulb",
+      "components": {
+        "ChildOf": {
+          "parent": "Lamp"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/light_bulb/light_bulb.glb"
+        },
+        "Transform": {
+          "position": [0.0, -0.6, 0.0],
+          "scale": [0.12, 0.12, 0.12]
+        }
+      }
+    },
+    {
+      "name": "Light",
+      "components": {
+        "ChildOf": {
+          "parent": "Lamp"
+        },
+        "PointLight": {
+          "cast_shadows": true,
+          "color": [1, 0.8, 0.56],
+          "intensity_lm": 1600,
+          "range_m": 11,
+          "source_mesh": "Bulb"
+        },
+        "Transform": {
+          "position": [0.0, -0.66, 0.0]
+        }
+      }
+    }
+  ]
+}

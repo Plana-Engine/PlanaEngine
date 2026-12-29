@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use plana_core::bits::{BitWriter, Packed, bits_for};
+use plana_core::uuid::Uuid;
 use rustc_hash::FxHashMap;
 
-use super::item::{ItemAnnouncement, SharedItem, write_value};
+use super::item::{InstanceOrigin, ItemAnnouncement, SharedItem, is_present, write_value};
 use crate::connection::{Connection, MAX_STATE_BYTES, StateDelivery};
 use crate::replicated_types::ReplicatedTypes;
 
@@ -14,7 +15,8 @@ const CLOSING_BITS: usize = 2;
 
 #[derive(Default)]
 struct SentItem {
-    announcement_arrived: bool,
+    /// The version of the announcement that arrived.
+    announced: Option<u32>,
     /// 0 was never sent or was lost, as is a field that is missing here.
     owner_version: u32,
     versions: BTreeMap<u32, u32>,
@@ -23,7 +25,7 @@ struct SentItem {
 /// What a packet told about one item.
 #[derive(Clone, Copy)]
 enum News {
-    Announcement,
+    Announcement { version: u32 },
     Owner { version: u32 },
     Field { field: u32, version: u32 },
     Removal,
@@ -58,7 +60,7 @@ pub struct Sender {
     scene_serial: u32,
     sent_items: FxHashMap<u32, SentItem>,
     removals_to_send: BTreeSet<u32>,
-    /// Of the removals that have not arrived yet.
+    /// What the removals that have not arrived yet say.
     farewells: BTreeMap<u32, BitWriter>,
     in_flight: BTreeMap<u32, Vec<(u32, News)>>,
     /// Where the next send starts, so that every item has its turn when they do not all fit.
@@ -93,7 +95,7 @@ impl Sender {
             let mut sent = self.sent_items.remove(&net_id).unwrap_or_default();
             let mut header = None;
             for (news, field, value) in self.list_changes(item, &sent) {
-                let header = header.get_or_insert_with(|| write_header(net_id, item, &sent));
+                let header = header.get_or_insert_with(|| self.write_header(net_id, item, &sent));
                 let mut entry = BitWriter::default();
                 entry.write_bool(true);
                 entry.write_bits(field.into(), bits_for(self.types.field_count().into()));
@@ -125,8 +127,9 @@ impl Sender {
                     }
                     draft.append(header);
                     draft.has_open_item = true;
-                    if !sent.announcement_arrived {
-                        draft.records.push((net_id, News::Announcement));
+                    if sent.must_hear_of(item) {
+                        let version = item.announcement_version;
+                        draft.records.push((net_id, News::Announcement { version }));
                     }
                 }
                 draft.append(&entry);
@@ -204,6 +207,37 @@ impl Sender {
         changes
     }
 
+    fn write_header(&self, net_id: u32, item: &SharedItem, sent: &SentItem) -> BitWriter {
+        let mut header = BitWriter::default();
+        header.write_bool(true);
+        header.write_unsigned(net_id.into());
+        header.write_bool(false);
+        let is_announced = sent.must_hear_of(item);
+        header.write_bool(is_announced);
+        if !is_announced {
+            return header;
+        }
+        let ItemAnnouncement {
+            entity,
+            origin,
+            epoch,
+        } = &item.announcement;
+        header.write_bool(entity.is_some());
+        if let Some(entity) = entity {
+            entity.pack(&mut header, 0.0);
+            for field in self.types.presence_fields() {
+                let presence = item.fields.get(&field);
+                header.write_bool(presence.is_some_and(|presence| is_present(&presence.value)));
+            }
+        }
+        header.write_bool(origin.is_some());
+        if let Some(origin) = origin {
+            write_origin(&mut header, origin);
+        }
+        header.write_unsigned((*epoch).into());
+        header
+    }
+
     pub fn note_delivery(&mut self, delivery: StateDelivery) {
         for (net_id, news) in self
             .in_flight
@@ -214,9 +248,9 @@ impl Sender {
             match (news, delivery.arrived) {
                 (News::Removal, true) => _ = self.farewells.remove(&net_id),
                 (News::Removal, false) => _ = self.removals_to_send.insert(net_id),
-                (News::Announcement, true) => {
+                (News::Announcement { version }, true) => {
                     if let Some(sent) = sent {
-                        sent.announcement_arrived = true;
+                        sent.announced = sent.announced.max(Some(version));
                     }
                 }
                 (_, false) => {
@@ -229,12 +263,15 @@ impl Sender {
         }
     }
 
-    /// The entity is gone. `farewell` holds the values it ended with.
-    pub fn remove(&mut self, net_id: u32, farewell: &BitWriter) {
-        if self.sent_items.remove(&net_id).is_some() {
-            self.farewells.insert(net_id, farewell.clone());
-            self.removals_to_send.insert(net_id);
-        }
+    /// The entity is gone. `farewell` holds the values it ended with. The other machine hears it as well when it was
+    /// not told of the item: its own scene may have the entity.
+    pub fn remove(&mut self, net_id: u32, entity: Uuid, farewell: &BitWriter) {
+        self.sent_items.remove(&net_id);
+        let mut removal = BitWriter::default();
+        entity.pack(&mut removal, 0.0);
+        removal.append(farewell.bytes(), farewell.bit_count());
+        self.farewells.insert(net_id, removal);
+        self.removals_to_send.insert(net_id);
     }
     /// The entity lives on, but this machine has nothing more to say about it.
     pub fn forget(&mut self, net_id: u32) {
@@ -243,11 +280,14 @@ impl Sender {
 }
 
 impl SentItem {
+    fn must_hear_of(&self, item: &SharedItem) -> bool {
+        self.announced < Some(item.announcement_version)
+    }
     fn note(&mut self, news: News) {
         match news {
             News::Owner { version } => self.owner_version = version,
             News::Field { field, version } => _ = self.versions.insert(field, version),
-            News::Announcement | News::Removal => {}
+            News::Announcement { .. } | News::Removal => {}
         }
     }
     fn note_lost(&mut self, news: News) {
@@ -261,27 +301,11 @@ impl SentItem {
     }
 }
 
-fn write_header(net_id: u32, item: &SharedItem, sent: &SentItem) -> BitWriter {
-    let mut header = BitWriter::default();
-    header.write_bool(true);
-    header.write_unsigned(net_id.into());
-    header.write_bool(false);
-    header.write_bool(!sent.announcement_arrived);
-    if !sent.announcement_arrived {
-        let ItemAnnouncement {
-            entity,
-            prefab,
-            epoch,
-        } = &item.announcement;
-        header.write_bool(entity.is_some());
-        if let Some(entity) = entity {
-            entity.pack(&mut header, 0.0);
-        }
-        header.write_bool(prefab.is_some());
-        if let Some(prefab) = prefab {
-            header.write_text(prefab.as_str());
-        }
-        header.write_unsigned((*epoch).into());
+fn write_origin(writer: &mut BitWriter, origin: &InstanceOrigin) {
+    writer.write_text(origin.prefab.as_str());
+    origin.root.pack(writer, 0.0);
+    writer.write_unsigned(origin.gone.len() as u64);
+    for &is_gone in &origin.gone {
+        writer.write_bool(is_gone);
     }
-    header
 }

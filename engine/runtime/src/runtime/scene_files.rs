@@ -3,7 +3,7 @@
 use log::{info, warn};
 use plana_core::asset_path::{PREFAB_SUFFIX, PrefabPath};
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
@@ -64,21 +64,21 @@ pub(super) fn find_authored_root(world: &World) -> Option<EntityId> {
 }
 
 fn record_place(world: &World, entity: EntityId, edits: &mut SceneEditSet) {
-    edits.record_fields(world, entity, "ChildOf", &["Parent"]);
+    edits.record_fields(world, entity, "ChildOf", &["parent"]);
     edits.record_fields(
         world,
         entity,
         "Transform",
-        &["Position", "Rotation", "Scale"],
+        &["position", "rotation", "scale"],
     );
 }
 
 fn components_of(file: &Json, uuid: Uuid) -> &Json {
-    let entries = file["Entities"].elements();
+    let entries = file["entities"].elements();
     let entry = entries
         .iter()
         .find(|entry| uuid_of_entry(entry) == Some(uuid));
-    entry.map_or(&Json::Null, |entry| &entry["Components"])
+    entry.map_or(&Json::Null, |entry| &entry["components"])
 }
 
 /// Someone changed in the file what the person has changed here too; the next save writes over it.
@@ -368,7 +368,7 @@ impl Runtime {
                 "'{open}' changed outside and could not be loaded, so what is on the screen is not what it holds; \
                  repair it, or save to another path: {problem}"
             );
-            return Err(Error::new(ErrorCode::Refused, message));
+            return Err(Error::refused(message));
         }
         Ok(())
     }
@@ -509,7 +509,9 @@ impl Runtime {
         let previous = last_read.ok().map(|file| self.put_edits(file, edits));
         let next = self.put_edits(file, edits);
         let previous = previous.as_ref().map(|previous| &previous.scene);
-        hot_reload_scene(&mut self.world, &next.scene, previous)?;
+        for moved in hot_reload_scene(&mut self.world, &next.scene, previous)? {
+            teleport_to_edited_transform(&mut self.world, moved);
+        }
         if let Some(old_root) = old_root {
             warn_about_hidden_changes(&old_root, &new_root, &self.scene.edits);
         }

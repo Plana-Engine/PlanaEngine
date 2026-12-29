@@ -1,41 +1,41 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "editor_help_line",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "editor_help_line",
+  "entities": [
     {
-      "Name": "row",
-      "Components": {
+      "name": "row",
+      "components": {
         "Node": {
-          "FlexDirection": "Column",
-          "FlexShrinkFactor": 0,
-          "Padding.Bottom": "4px",
-          "Padding.Top": "4px",
-          "Width": "100%"
+          "flex_direction": "Column",
+          "flex_shrink_factor": 0,
+          "padding.bottom": "4px",
+          "padding.top": "4px",
+          "width": "100%"
         }
       }
     },
     {
-      "Name": "text",
-      "Components": {
+      "name": "text",
+      "components": {
         "ChildOf": {
-          "Parent": "row"
+          "parent": "row"
         },
         "Node": {
-          "FlexShrinkFactor": 0
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "Key": "editor.text",
-          "Style": "editor_body"
+          "key": "editor.text",
+          "style": "editor_body"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Label",
-              "To": "Text.Args.text"
+              "from": "item.label",
+              "to": "Text.args.text"
             },
             {
-              "From": "item.Style",
-              "To": "Text.Style"
+              "from": "item.style",
+              "to": "Text.style"
             }
           ]
         }

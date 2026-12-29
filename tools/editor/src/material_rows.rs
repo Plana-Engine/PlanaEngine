@@ -7,6 +7,7 @@ use plana_asset::material_rule::MaterialLook;
 use plana_asset::mesh::Mesh as MeshAsset;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::names::file_name;
 use plana_core::reflect::{FieldFilter, Reflect as _};
 use plana_runtime::runtime::Runtime;
 use plana_world::components::{MaterialOverride, Mesh};
@@ -14,10 +15,9 @@ use plana_world::entity::EntityId;
 
 use crate::context::EditorContext;
 use crate::fields::{FieldButton, FieldOwner, FieldRows, Level, Section};
-use crate::names::file_name;
 use crate::selection::is_under;
 
-const SECTION: &str = "Materials";
+const SECTION: &str = "materials";
 
 /// Those of a mesh, or of all meshes of a model. A mesh that still loads has none yet.
 fn list_mesh_materials(runtime: &Runtime, mesh: &str) -> Vec<String> {
@@ -135,9 +135,9 @@ pub(crate) fn add_material_rows(cx: &EditorContext, rows: &mut FieldRows, select
 
 impl EditorContext<'_> {
     pub(crate) fn save_material(&mut self, path: &str) {
-        let Ok(saved) = self.invoke("material_save", &json_object! { "Path": path }) else {
+        let Ok(saved) = self.invoke("material_save", &json_object! { "path": path }) else {
             return;
         };
-        self.say_with("editor.status.saved", [("name", saved["File"].clone())]);
+        self.say_with("editor.status.saved", [("name", saved["file"].clone())]);
     }
 }

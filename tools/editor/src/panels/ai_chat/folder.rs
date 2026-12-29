@@ -15,7 +15,7 @@ const MAX_EDITORS: usize = 16;
 #[derive(Debug, Default)]
 pub struct ChatFolder {
     path: PathBuf,
-    /// That of the first Editor: the agents that a person added and the one they picked count in every window.
+    /// That of the first Editor: the agents that a person added count in every window.
     shared: PathBuf,
     /// Held while the Editor runs. `None` only when no lock file could be made there.
     _lock: Option<ExclusiveFileLock>,
@@ -98,31 +98,30 @@ impl ChatFolder {
     pub(super) fn undo_folder(&self) -> PathBuf {
         self.path.join("undo")
     }
-    // A new conversation deletes the folder of the undo with both.
+    // A new conversation deletes the folder of the undo with these.
     pub(super) fn untold_file(&self) -> PathBuf {
         self.undo_folder().join("pending_notice.txt")
     }
     pub(super) fn draft_file(&self) -> PathBuf {
         self.undo_folder().join("draft.txt")
     }
+    pub(super) fn draft_files_file(&self) -> PathBuf {
+        self.undo_folder().join("draft_files.txt")
+    }
+    /// Pictures that a person pasted into the conversation.
+    pub(super) fn pasted_folder(&self) -> PathBuf {
+        self.path.join("pasted")
+    }
 
-    /// The agent that was picked in another window is taken for a window without a chat of its own.
     pub(super) fn read_chat(&self) -> SavedChat {
-        let own = SavedChat::read(&self.path);
-        if own.agent.is_some() {
-            return own;
-        }
-        SavedChat {
-            agent: SavedChat::read(&self.shared).agent,
-            ..own
-        }
+        SavedChat::read(&self.path)
     }
     pub(super) fn write_chat(&self, chat: &SavedChat) {
         let text = |id: &Option<String>| id.clone().unwrap_or_default();
         let json = json_object! {
-            "Agent": text(&chat.agent),
-            "SessionId": text(&chat.session),
-            "Mode": text(&chat.mode),
+            "agent": text(&chat.agent),
+            "session_id": text(&chat.session),
+            "mode": text(&chat.mode),
         };
         let file = SavedChat::file(&self.path);
         if let Err(error) = write_file_atomic(&file, json.to_canonical_text().as_bytes()) {
@@ -150,10 +149,28 @@ impl SavedChat {
             text.map(str::to_owned)
         };
         Self {
-            agent: text("Agent"),
-            session: text("SessionId"),
-            mode: text("Mode"),
+            agent: text("agent"),
+            session: text("session_id"),
+            mode: text("mode"),
         }
+    }
+}
+
+/// By its id.
+pub(super) fn read_picked_agent(file: &Path) -> Option<String> {
+    let picked = read_json_file(file)
+        .inspect_err(|error| {
+            if error.code != ErrorCode::NotFound {
+                warn!("Which AI was picked last is not known: {error}");
+            }
+        })
+        .ok()?;
+    picked["agent"].as_str().map(str::to_owned)
+}
+pub(super) fn write_picked_agent(file: &Path, id: &str) {
+    let json = json_object! { "agent": id };
+    if let Err(error) = write_file_atomic(file, json.to_canonical_text().as_bytes()) {
+        warn!("Other engines do not learn which AI was picked: {error}");
     }
 }
 

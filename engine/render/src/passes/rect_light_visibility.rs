@@ -94,11 +94,12 @@ impl RectLightVisibility {
         let constants = RectLightVisibilityPushConstants {
             screen: view.screen_shape(),
             noise_frame: view.temporal_frame % 64,
+            padding0: [0; 1],
         };
         let RectLightVisibilityTargets { traced, filtered } = targets;
         let depth = ("Depth", depth.into());
         let reads = [depth, ("NormalRoughness", normal_roughness.into())];
-        let own = self.trace.bind(gpu, 3, &reads)?;
+        let own = self.trace.bind(gpu, &reads)?;
         let into = traced.views();
         draw_fullscreen_with(encoder, into, &self.trace, shared, &own, &constants);
         let reads = [
@@ -106,7 +107,7 @@ impl RectLightVisibility {
             ("Diffuse", (&traced.diffuse.read_view).into()),
             ("Specular", (&traced.specular.read_view).into()),
         ];
-        let own = self.filter.bind(gpu, 3, &reads)?;
+        let own = self.filter.bind(gpu, &reads)?;
         let into = filtered.views();
         draw_fullscreen_with(encoder, into, &self.filter, shared, &own, &constants);
         Ok(())

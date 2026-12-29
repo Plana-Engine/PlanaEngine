@@ -1,0 +1,92 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "trophy",
+  "entities": [
+    {
+      "name": "Trophy",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [0.25, 0.45, 0.25],
+          "local_offset_m": [0.0, 0.45, 0.0],
+          "surface": "Concrete"
+        }
+      }
+    },
+    {
+      "name": "Plinth",
+      "components": {
+        "ChildOf": {
+          "parent": "Trophy"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.2, 0.2, 0.2, 1.0],
+          "uv_scale": [0.25, 0.45]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.45, 0.0],
+          "scale": [0.5, 0.9, 0.5]
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "ChildOf": {
+          "parent": "Trophy"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.1, 0.1, 0.1, 1.0],
+          "uv_scale": [0.31, 0.31]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.03, 0.0],
+          "scale": [0.62, 0.06, 0.62]
+        }
+      }
+    },
+    {
+      "name": "Lantern",
+      "components": {
+        "ChildOf": {
+          "parent": "Trophy"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/Lantern_01/Lantern_01.glb"
+        },
+        "Transform": {
+          "position": [0.0, 0.9, 0.0]
+        }
+      }
+    },
+    {
+      "name": "Light",
+      "components": {
+        "ChildOf": {
+          "parent": "Trophy"
+        },
+        "SpotLight": {
+          "cast_shadows": true,
+          "color": [1, 0.8, 0.5],
+          "inner_cone_deg": 12,
+          "intensity_lm": 1500,
+          "outer_cone_deg": 24,
+          "range_m": 5
+        },
+        "Transform": {
+          "position": [0.0, 2.8, 0.2],
+          "rotation": [-90.0, 0.0, 0.0]
+        }
+      }
+    }
+  ]
+}

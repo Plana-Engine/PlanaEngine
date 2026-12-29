@@ -65,7 +65,7 @@ impl Runs {
             .is_some()
     }
     fn recover(&mut self, action: &str) -> Value {
-        let params = json!({ "Action": action });
+        let params = json!({ "action": action });
         self.yard.run("scene_recover", params)
     }
     fn restore(&mut self) -> Value {
@@ -78,8 +78,8 @@ impl Runs {
 fn edits_of_the_scene_and_the_settings_come_back_still_unsaved() {
     let mut runs = Runs::start();
     runs.yard.move_to(POST, 3.0);
-    runs.yard.run("entity_spawn", json!({ "Name": "Fence" }));
-    let patch = json!({ "Domain": "spring_bone", "Patch": { "ReferenceRateHz": 77.0 } });
+    runs.yard.run("entity_spawn", json!({ "name": "Fence" }));
+    let patch = json!({ "domain": "spring_bone", "patch": { "reference_rate_hz": 77.0 } });
     runs.yard.run("tuning_patch", patch);
     runs.keep();
     let edits = to_value(&runs.yard.runtime().scene_edits().to_json());
@@ -95,24 +95,24 @@ fn edits_of_the_scene_and_the_settings_come_back_still_unsaved() {
     // Edits of the new run never replace those that wait for an answer.
     runs.yard.move_to(POST, 9.0);
     runs.keep();
-    assert_eq!(runs.kept()["SceneEdits"], edits);
+    assert_eq!(runs.kept()["scene_edits"], edits);
 
     let restored = runs.restore();
-    assert_eq!(restored["ScenePath"], YARD);
-    assert_eq!(restored["EditedEntities"], 2);
-    assert_eq!(restored["SkippedEditEntities"], json!([]));
-    assert_eq!(restored["Tunings"], json!(["spring_bone"]));
-    assert_eq!(restored["Problems"], json!([]));
+    assert_eq!(restored["scene_path"], YARD);
+    assert_eq!(restored["edited_entities"], 2);
+    assert_eq!(restored["skipped_edit_entities"], json!([]));
+    assert_eq!(restored["tunings"], json!(["spring_bone"]));
+    assert_eq!(restored["problems"], json!([]));
     let yard = &runs.yard;
     assert_eq!(yard.x_of(POST), 3.0);
-    assert_eq!(yard.tuning("spring_bone")["ReferenceRateHz"], 77.0);
+    assert_eq!(yard.tuning("spring_bone")["reference_rate_hz"], 77.0);
     let now = to_value(&yard.runtime().scene_edits().to_json());
     assert_eq!(now, edits);
 
     // A second crash loses nothing either.
     runs.keep();
-    assert_eq!(runs.kept()["SceneEdits"], edits);
-    assert!(runs.kept()["Tunings"]["spring_bone"].is_object());
+    assert_eq!(runs.kept()["scene_edits"], edits);
+    assert!(runs.kept()["tunings"]["spring_bone"].is_object());
     runs.yard.refusal("scene_recover", json!({}));
 }
 
@@ -120,10 +120,10 @@ fn edits_of_the_scene_and_the_settings_come_back_still_unsaved() {
 fn an_edited_particle_effect_comes_back_still_unsaved() {
     let fire = "game://particles/fire.particle.json";
     let effect = |rate: f64| {
-        json!({ "SchemaVersion": 1, "Emitters": [{
-            "Name": "flames", "Spawn": { "RatePerSec": rate },
-            "Init": [{ "Type": "Lifetime", "Sec": 0.5 }, { "Type": "Size", "M": 0.2 }],
-            "Render": { "Type": "Sprite" },
+        json!({ "schema_version": 1, "emitters": [{
+            "name": "flames", "spawn": { "rate_per_sec": rate },
+            "init": [{ "type": "Lifetime", "sec": 0.5 }, { "type": "Size", "m": 0.2 }],
+            "render": { "type": "Sprite" },
         }] })
     };
     let mut runs = Runs::start();
@@ -140,14 +140,14 @@ fn an_edited_particle_effect_comes_back_still_unsaved() {
     let restored = runtime.read_effect(fire).unwrap();
     assert!(restored.is_unsaved);
     let root = to_value(&restored.root);
-    assert_eq!(root["Emitters"][0]["Spawn"]["RatePerSec"], 90.0);
+    assert_eq!(root["emitters"][0]["spawn"]["rate_per_sec"], 90.0);
 }
 
 #[test]
 fn the_file_goes_once_nothing_is_unsaved_and_with_a_normal_end() {
     let finish: [fn(&mut Runs); 3] = [
         |runs| {
-            runs.yard.run("scene_save", json!({ "Path": YARD }));
+            runs.yard.run("scene_save", json!({ "path": YARD }));
             runs.keep();
         },
         |runs| {
@@ -204,7 +204,7 @@ fn a_write_that_failed_is_made_again() {
     assert!(file.is_dir());
     fs::remove_dir_all(&file).unwrap();
     runs.keep();
-    assert_eq!(runs.kept()["ScenePath"], YARD);
+    assert_eq!(runs.kept()["scene_path"], YARD);
 }
 
 #[test]
@@ -240,7 +240,7 @@ fn an_unreadable_leftover_does_not_keep_the_new_run_from_writing() {
     assert_eq!(fs::read_to_string(aside.unwrap()).unwrap(), "{");
     runs.yard.move_to(POST, 4.0);
     runs.keep();
-    assert_eq!(runs.kept()["ScenePath"], YARD);
+    assert_eq!(runs.kept()["scene_path"], YARD);
 }
 
 #[test]
@@ -255,7 +255,7 @@ fn a_leftover_can_be_put_off_until_the_next_start() {
     runs.restore();
     assert_eq!(runs.yard.x_of(POST), 4.0);
     assert!(!runs.has_leftover());
-    runs.yard.run("scene_save", json!({ "Path": YARD }));
+    runs.yard.run("scene_save", json!({ "path": YARD }));
     runs.close();
 
     runs.start_next();
@@ -294,7 +294,7 @@ fn start_beside_two_others() -> (Runs, PathBuf, PathBuf, PathBuf) {
 fn restoring_the_leftover_of_one_editor_leaves_the_next_for_another_start() {
     let (mut runs, second, third, lock) = start_beside_two_others();
     let restored = runs.restore();
-    assert_eq!(restored["OthersWaiting"], 1);
+    assert_eq!(restored["others_waiting"], 1);
     assert_eq!(runs.yard.x_of(POST), 5.0);
     assert!(!second.exists());
     assert!(runs.file().exists());
@@ -341,9 +341,9 @@ fn edits_of_the_scene_that_play_began_in_are_kept_while_the_game_is_in_another()
 fn a_new_prefab_instance_with_a_changed_root_comes_back() {
     let mut runs = Runs::start();
     let yard = &mut runs.yard;
-    let placed = json!({ "Path": LAMP, "Name": "Placed" });
+    let placed = json!({ "path": LAMP, "name": "Placed" });
     let placed = yard.make("prefab_spawn", placed);
-    yard.patch(&placed, json!({ "Mesh": { "CastShadows": false } }));
+    yard.patch(&placed, json!({ "Mesh": { "cast_shadows": false } }));
     runs.keep();
     runs.start_next();
     runs.restore();
@@ -355,7 +355,7 @@ fn a_new_prefab_instance_with_a_changed_root_comes_back() {
 fn a_discard_after_a_failed_restore_leaves_none_of_the_edits_behind() {
     let mut runs = Runs::start();
     let components = json!({ "Transform": {}, "PointLight": {} });
-    let fence = json!({ "Name": "Fence", "Components": components });
+    let fence = json!({ "name": "Fence", "components": components });
     runs.yard.run("entity_spawn", fence);
     runs.keep();
     // A component that this build does not have, as after a component was renamed.

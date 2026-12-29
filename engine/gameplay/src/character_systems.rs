@@ -39,8 +39,12 @@ use plana_world::world::Entities;
 use plana_world::world::params::{Res, ResMut, Sender, SrvMut, Taker};
 
 use crate::kinematic_mover::step_kinematic_movers;
+use crate::player_character_input::forget_last_move_input;
 
 pub fn add_character_systems(systems: &mut Scheduler) {
+    systems
+        .add(SystemStage::Input, forget_last_move_input)
+        .before_writers_of::<CharacterMoveInput>();
     systems
         .add(SystemStage::PrePhysics, move_by_root_motion)
         .named("gameplay.root_motion_handoff")
@@ -215,6 +219,11 @@ fn write_locomotion_input(
             continue;
         };
         if !character.enabled {
+            *input = LocomotionInputRuntime {
+                ground_travel_m: input.ground_travel_m,
+                ..LocomotionInputRuntime::default()
+            };
+            (input.posture, input.on_ground) = posture_of(None, ragdoll, false);
             continue;
         }
         let to_local = |world: Vec3| transform.rotation.inverse() * world;
@@ -228,7 +237,11 @@ fn write_locomotion_input(
         input.locomotion_speed_mps = run.speed_over_ground_mps;
         input.ground_travel_m = run.ground_travel_m;
         input.local_move_input = xz(asked.world_move_input());
-        input.asked_speed_mps = asked.move_speed_mps * input.local_move_input.length().min(1.0);
+        input.asked_speed_mps = if run.is_way_closed {
+            0.0
+        } else {
+            asked.move_speed_mps * input.local_move_input.length().min(1.0)
+        };
         input.local_facing_yaw_rad =
             (asked.facing_yaw_rad).map(|yaw| Radians(yaw_rad_of(to_local(yaw_forward(yaw.0)))));
         input.local_move_limits = ground_move_limits_of(character, asked);

@@ -4,7 +4,7 @@ use plana_core::NamedEnum;
 use plana_core::math::{FloatExt, Vec3};
 use plana_rhi::{Gpu, wgpu};
 
-use crate::gpu_types::GpuSceneGlobals;
+use crate::gpu_types::GpuToonLook;
 use crate::instances::Instances;
 use crate::settings::{ToonRampRow, ToonSettings, ToonShadingParams};
 use crate::textures::create_texture;
@@ -43,116 +43,85 @@ impl ToonPasses {
 /// Widths in the settings are for a picture of this height.
 const REFERENCE_HEIGHT_PIXELS: f32 = 1080.0;
 
-#[expect(clippy::too_many_lines)]
-pub fn fill_toon_look(
-    globals: &mut GpuSceneGlobals,
-    toon: &ToonShadingParams,
-    picture_height: u32,
-) {
+/// Names every value, so that one that is forgotten does not compile.
+pub fn toon_look(toon: &ToonShadingParams, picture_height: u32) -> GpuToonLook {
     let pixel_scale = picture_height as f32 / REFERENCE_HEIGHT_PIXELS;
-    let on = |enabled| if enabled { 1.0 } else { 0.0 };
-    let (light, rim, shine) = (&toon.light, &toon.rim, &toon.shine);
-    let (hair, eyes, outline) = (&toon.hair_shine, &toon.eyes, &toon.outline);
-    globals.toon_light_params = [
-        light.direct_scale,
-        light.ambient_scale,
-        light.ibl_flatten_blend,
-        light.min_shadow_ratio,
-    ];
-    globals.toon_indirect_params = [
-        light.indirect_camera_pull_blend,
-        light.indirect_head_spherical_blend,
-        light.indirect_max_saturation,
-        light.indirect_skin_saturation,
-    ];
-    globals.toon_indirect_range_and_outline = [
-        light.indirect_min_value_ratio,
-        light.indirect_max_value_ratio,
-        light.far_side_shadow_ratio,
-        outline.flatten_view_z_blend,
-    ];
-    globals.toon_light_limit_params = [
-        light.max_ratio,
-        rim.light_facing_blend,
-        rim.fresnel_exponent,
-        rim.dark_strength,
-    ];
-    globals.toon_surface_params = [
-        light.skin_warming_ratio,
-        shine.fabric_roughness_look_blend,
-        hair.fine_strand_strength,
-        eyes.layers_blend,
-    ];
     let cosine_span =
         |angle_deg: f32| (1.0 - angle_deg.clamp(5.0, 90.0).to_radians().cos()).max(1e-3);
-    globals.toon_see_through_params = [
-        toon.eyes_through_hair.max_depth_m,
-        cosine_span(toon.eyes_through_hair.horizontal_angle_deg),
-        cosine_span(toon.eyes_through_hair.vertical_angle_deg),
-        light.local_value_preserve_blend,
-    ];
-    globals.toon_fabric_params = [
-        shine.fabric_sheen_strength,
-        shine.fabric_rim_darkening_strength,
-        hair.shade_spherical_blend,
-        shine.fabric_fiber_ratio,
-    ];
-    let glow = &toon.skin_glow;
-    globals.toon_sss_tint_and_strength = glow.tint.extend(glow.strength).to_array();
-    globals.toon_rim_color_and_strength = rim.color.extend(rim.strength).to_array();
-    globals.toon_rim_params = [
-        rim.width_pixels * pixel_scale,
-        rim.depth_threshold_m,
-        rim.shadow_side_scale,
-        on(rim.enabled),
-    ];
-    globals.toon_face_params = [
-        toon.face.sdf_softness_ratio,
-        toon.face.spherical_normal_blend,
-        toon.face.nose_line_strength,
-        eyes.always_lit_ratio,
-    ];
-    globals.toon_hair_shadow_params = [
-        toon.bangs_shadow.offset_pixels * pixel_scale,
-        toon.bangs_shadow.strength,
-        toon.bangs_shadow.max_depth_m,
-        on(toon.bangs_shadow.enabled),
-    ];
-    globals.toon_hair_specular_params = [
-        hair.strength,
-        hair.exponent,
-        hair.shift_ratio,
-        hair.spherical_blend,
-    ];
-    globals.toon_hair_specular_params2 = [
-        hair.secondary_strength,
-        hair.secondary_exponent,
-        hair.secondary_shift_ratio,
-        hair.view_lock_blend,
-    ];
-    globals.toon_eye_params = [
-        eyes.parallax_depth_uv,
-        eyes.highlight_strength,
-        eyes.highlight_exponent,
-        hair.strand_split,
-    ];
-    globals.toon_specular_params = [
-        shine.specular_strength,
-        shine.mat_cap_strength,
-        shine.mat_cap_shadow_scale,
-        rim.black_surface_scale,
-    ];
-    globals.toon_outline_params = [
-        outline.width_pixels * pixel_scale,
-        outline.max_width_m,
-        outline.fade_start_m,
-        outline.fade_start_m + outline.fade_length_m,
-    ];
-    globals.toon_outline_color_and_bias = outline.tint.extend(outline.depth_bias_ndc).to_array();
-    globals.toon_screen_ao_strength = light.screen_ao_strength;
-    globals.toon_shade_sky_color_blend = light.shade_sky_color_blend;
-    globals.has_toon_ramp_atlas = 1;
-    globals.has_toon_mat_cap = 1;
+    let (light, glow, rim, shine) = (&toon.light, &toon.skin_glow, &toon.rim, &toon.shine);
+    let (bangs, hair, eyes) = (&toon.bangs_shadow, &toon.hair_shine, &toon.eyes);
+    let (see_through, outline) = (&toon.eyes_through_hair, &toon.outline);
+    GpuToonLook {
+        direct_scale: light.direct_scale,
+        ambient_scale: light.ambient_scale,
+        ibl_flatten_blend: light.ibl_flatten_blend,
+        min_shadow_ratio: light.min_shadow_ratio,
+        max_light_ratio: light.max_ratio,
+        far_side_shadow_ratio: light.far_side_shadow_ratio,
+        indirect_camera_pull_blend: light.indirect_camera_pull_blend,
+        indirect_head_spherical_blend: light.indirect_head_spherical_blend,
+        indirect_max_saturation: light.indirect_max_saturation,
+        indirect_skin_saturation: light.indirect_skin_saturation,
+        indirect_min_value_ratio: light.indirect_min_value_ratio,
+        indirect_max_value_ratio: light.indirect_max_value_ratio,
+        local_value_preserve_blend: light.local_value_preserve_blend,
+        screen_ao_strength: light.screen_ao_strength,
+        shade_sky_color_blend: light.shade_sky_color_blend,
+        skin_warming_ratio: light.skin_warming_ratio,
+        skin_glow_tint: glow.tint.to_array(),
+        skin_glow_strength: glow.strength,
+        rim_enabled: u32::from(rim.enabled),
+        rim_width_pixels: rim.width_pixels * pixel_scale,
+        rim_depth_threshold_m: rim.depth_threshold_m,
+        rim_shadow_side_scale: rim.shadow_side_scale,
+        rim_light_facing_blend: rim.light_facing_blend,
+        rim_fresnel_exponent: rim.fresnel_exponent,
+        rim_dark_strength: rim.dark_strength,
+        rim_black_surface_scale: rim.black_surface_scale,
+        rim_color: rim.color.to_array(),
+        rim_strength: rim.strength,
+        face_sdf_softness_ratio: toon.face.sdf_softness_ratio,
+        face_spherical_normal_blend: toon.face.spherical_normal_blend,
+        face_nose_line_strength: toon.face.nose_line_strength,
+        bangs_shadow_enabled: u32::from(bangs.enabled),
+        bangs_shadow_offset_pixels: bangs.offset_pixels * pixel_scale,
+        bangs_shadow_strength: bangs.strength,
+        bangs_shadow_max_depth_m: bangs.max_depth_m,
+        hair_shine_strength: hair.strength,
+        hair_shine_exponent: hair.exponent,
+        hair_shine_shift_ratio: hair.shift_ratio,
+        hair_shine_spherical_blend: hair.spherical_blend,
+        hair_secondary_shine_strength: hair.secondary_strength,
+        hair_secondary_shine_exponent: hair.secondary_exponent,
+        hair_secondary_shine_shift_ratio: hair.secondary_shift_ratio,
+        hair_shine_view_lock_blend: hair.view_lock_blend,
+        hair_strand_split: hair.strand_split,
+        hair_fine_strand_strength: hair.fine_strand_strength,
+        hair_shade_spherical_blend: hair.shade_spherical_blend,
+        eye_parallax_depth_uv: eyes.parallax_depth_uv,
+        eye_highlight_strength: eyes.highlight_strength,
+        eye_highlight_exponent: eyes.highlight_exponent,
+        eye_always_lit_ratio: eyes.always_lit_ratio,
+        eye_layers_blend: eyes.layers_blend,
+        see_through_max_depth_m: see_through.max_depth_m,
+        see_through_horizontal_cosine_span: cosine_span(see_through.horizontal_angle_deg),
+        see_through_vertical_cosine_span: cosine_span(see_through.vertical_angle_deg),
+        specular_strength: shine.specular_strength,
+        mat_cap_strength: shine.mat_cap_strength,
+        mat_cap_shadow_scale: shine.mat_cap_shadow_scale,
+        fabric_sheen_strength: shine.fabric_sheen_strength,
+        fabric_rim_darkening_strength: shine.fabric_rim_darkening_strength,
+        fabric_fiber_ratio: shine.fabric_fiber_ratio,
+        fabric_roughness_look_blend: shine.fabric_roughness_look_blend,
+        outline_width_pixels: outline.width_pixels * pixel_scale,
+        outline_max_width_m: outline.max_width_m,
+        outline_fade_start_m: outline.fade_start_m,
+        outline_fade_end_m: outline.fade_start_m + outline.fade_length_m,
+        outline_flatten_view_z_blend: outline.flatten_view_z_blend,
+        outline_tint: outline.tint.to_array(),
+        outline_depth_bias_ndc: outline.depth_bias_ndc,
+        padding0: [0; 2],
+    }
 }
 
 type RampRows = [ToonRampRow; PartRole::ALL.len()];

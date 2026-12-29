@@ -58,8 +58,7 @@ fn list_looks(cx: &EditorContext, search: &str) -> Vec<FieldRow> {
         };
         let label = cx.text(label);
         let owner = component_of(world, entity, component);
-        let is_only_preview =
-            cx.runtime().is_preview_stage_shown() && world.is_spawned_at_runtime(entity);
+        let is_only_preview = cx.is_of_preview_stage(entity);
         if !pool.contains(entity) {
             if !is_only_preview {
                 let label = cx.text_with("editor.env_mixer.add", [("name", label.into())]);

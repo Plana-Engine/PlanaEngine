@@ -36,7 +36,14 @@ pub struct AssetRecooker {
 
 pub struct CookedSource {
     pub key: String,
-    pub result: Result<()>,
+    pub outcome: CookOutcome,
+}
+
+pub enum CookOutcome {
+    Cooked,
+    Failed(Error),
+    /// It failed before, and is no source any more.
+    Gone,
 }
 
 impl AssetRecooker {
@@ -107,24 +114,24 @@ impl AssetRecooker {
                 let is_new = known.as_ref() != Some(&error.message);
                 let failed = CookedSource {
                     key: whole_run,
-                    result: Err(error),
+                    outcome: CookOutcome::Failed(error),
                 };
                 return is_new.then_some(failed).into_iter().collect();
             }
         };
 
-        let mut cooked = keys_in(&report["Cooked"]);
+        let mut cooked: Vec<_> = report["cooked"].texts().map(str::to_owned).collect();
         self.cooked_count += cooked.len() as u64;
         if self.failed.contains_key(&whole_run) {
             cooked.push(whole_run);
         }
         let cooked = cooked.into_iter().map(|key| CookedSource {
             key,
-            result: Ok(()),
+            outcome: CookOutcome::Cooked,
         });
         let mut sources: Vec<CookedSource> = cooked.collect();
 
-        let failed = report["Failed"].members().iter();
+        let failed = report["failed"].members().iter();
         let failed = failed.map(|(key, error)| {
             let error = error.as_str().unwrap_or_default();
             (key.clone(), error.to_owned())
@@ -135,13 +142,20 @@ impl AssetRecooker {
             if known.get(key) != Some(error) {
                 sources.push(CookedSource {
                     key: key.clone(),
-                    result: Err(Error::invalid(error)),
+                    outcome: CookOutcome::Failed(Error::invalid(error)),
                 });
+            }
+        }
+        for key in known.into_keys() {
+            let is_told = |source: &CookedSource| source.key == key;
+            if !self.failed.contains_key(&key) && !sources.iter().any(is_told) {
+                let outcome = CookOutcome::Gone;
+                sources.push(CookedSource { key, outcome });
             }
         }
 
         let now = Some(Instant::now());
-        let deleted = keys_in(&report["Deleted"]).into_iter();
+        let deleted = report["deleted"].texts().map(str::to_owned);
         let deleted = deleted.map(|key| {
             let since = self.deleted.get(&key).copied().unwrap_or(now);
             (key, since)
@@ -168,13 +182,8 @@ impl AssetRecooker {
     }
     pub fn inspect(&self) -> Json {
         json_object! {
-            "IsCooking": self.cooking.is_some(),
-            "Cooked": self.cooked_count,
+            "is_cooking": self.cooking.is_some(),
+            "cooked": self.cooked_count,
         }
     }
-}
-
-fn keys_in(list: &Json) -> Vec<String> {
-    let keys = list.elements().iter().filter_map(Json::as_str);
-    keys.map(str::to_owned).collect()
 }

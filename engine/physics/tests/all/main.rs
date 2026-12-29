@@ -1,9 +1,11 @@
 //! Tests of the bodies, characters and ragdolls of a small world, stepped by hand.
 
 mod bodies;
+mod breaking;
 mod characters;
 mod colliders;
 mod components;
+mod hit_characters;
 mod queries;
 mod ragdolls;
 mod sensors;

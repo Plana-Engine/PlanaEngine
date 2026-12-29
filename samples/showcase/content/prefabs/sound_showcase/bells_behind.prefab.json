@@ -1,0 +1,13 @@
+{
+  "schema_version": 5,
+  "base_prefab": "game://prefabs/sound_showcase/speakertiled.prefab.json",
+  "required_game_module": "showcase",
+  "scene_name": "bells_behind",
+  "entities": [
+    {
+      "name": "SpeakerTiled",
+      "components": {},
+      "removed_components": ["GoalOnUse", "Interactable", "Speaker"]
+    }
+  ]
+}

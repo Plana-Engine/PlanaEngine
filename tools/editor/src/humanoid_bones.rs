@@ -10,6 +10,7 @@ use plana_core::NamedEnum as _;
 use plana_core::error::ErrorCode;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::names::file_name;
 use plana_core::string_id::StringId;
 use plana_world::components::Mesh;
 use plana_world::entity::EntityId;
@@ -17,7 +18,7 @@ use plana_world::entity::EntityId;
 use crate::context::EditorContext;
 use crate::dialogs::{DialogChoice, Picker};
 use crate::fields::{EditorFieldItem, FieldRows, Level, RowSource, row_file};
-use crate::names::{file_name, space_words};
+use crate::names::space_words;
 use crate::selection::is_under;
 
 const SECTION: &str = "Humanoid Bones";
@@ -105,7 +106,7 @@ impl HumanoidBones {
         if known.is_some_and(|known| known.path == path && known.revision == revision) {
             return;
         }
-        let params = json_object! { "Model": path.as_str(), "IncludeJoints": true };
+        let params = json_object! { "model": path.as_str(), "include_joints": true };
         let answer = cx
             .commands
             .invoke("humanoid_inspect", &params, &EditSource::Person);
@@ -124,8 +125,8 @@ impl HumanoidBones {
     /// What the .cook.json says, where an empty name takes the bone away, else what the cooker found.
     fn joint_of(answer: &Json, bone: BoneId) -> Option<&str> {
         let name = bone.vrm_name();
-        let set = answer["SetInFile"].get(name);
-        let joint = set.unwrap_or_else(|| &answer["Bones"][name]);
+        let set = answer["set_in_file"].get(name);
+        let joint = set.unwrap_or_else(|| &answer["bones"][name]);
         joint.as_str().filter(|joint| !joint.is_empty())
     }
 
@@ -138,9 +139,9 @@ impl HumanoidBones {
     ) {
         let name = bone.vrm_name();
         let joint = Self::joint_of(answer, bone);
-        let is_cooked = answer["Bones"][name].as_str() == joint;
+        let is_cooked = answer["bones"][name].as_str() == joint;
         let mut value = joint.map_or_else(|| cx.text("editor.bones.none"), str::to_owned);
-        if answer["SetInFile"].contains(name) {
+        if answer["set_in_file"].contains(name) {
             let note = if is_cooked {
                 "editor.bones.set_by_hand"
             } else {
@@ -170,8 +171,8 @@ impl HumanoidBones {
         };
         let mut missing = Vec::new();
         // A model with no humanoid bone at all is most likely an animal or a prop, which lacks nothing.
-        if !answer["Bones"].is_empty() {
-            let names = answer["MissingRequiredBones"].elements().iter();
+        if !answer["bones"].is_empty() {
+            let names = answer["missing_required_bones"].elements().iter();
             let bones = names.filter_map(|name| BoneId::parse(name.as_str()?));
             missing.extend(bones.filter(|bone| Self::joint_of(answer, *bone).is_none()));
         }
@@ -222,7 +223,7 @@ impl HumanoidBones {
             choice(cx.text("editor.bones.find"), find_note, Json::Null),
             choice(cx.text("editor.bones.none"), none_note, Json::from("")),
         ];
-        for joint in answer["Joints"].elements() {
+        for joint in answer["joints"].elements() {
             let Some(name) = joint.as_str() else {
                 continue;
             };
@@ -245,11 +246,11 @@ impl HumanoidBones {
         };
         let mut bones = Json::object();
         bones.set(bone.vrm_name(), joint);
-        let params = json_object! { "Model": model.path.as_str(), "Bones": bones };
+        let params = json_object! { "model": model.path.as_str(), "bones": bones };
         let Ok(saved) = cx.invoke("humanoid_set_bones", &params) else {
             return;
         };
-        cx.say_with("editor.bones.saved", [("file", saved["File"].clone())]);
+        cx.say_with("editor.bones.saved", [("file", saved["file"].clone())]);
         self.inspected = None;
     }
 }

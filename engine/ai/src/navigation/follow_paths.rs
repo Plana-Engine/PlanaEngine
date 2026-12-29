@@ -22,6 +22,11 @@ use super::navigation_state::NavigationState;
 
 /// Corners stand off the walls by the agent's radius, so turning this early keeps it off them.
 const CORNER_REACHED_M: f32 = 0.3;
+/// A destination this close to the last one is the same target, which walks.
+const SAME_TARGET_M: f64 = 1.0;
+
+/// Farther below or above a corner it is on another floor.
+const MAX_HEIGHT_OFF_PATH_M: f64 = 1.5;
 
 type Agents<'w> = Query<
     'w,
@@ -59,11 +64,14 @@ pub(crate) fn follow_paths(
         let Some((entity, _, agent, ..)) = agent.and_then(|agent| agents.get_mut(agent)) else {
             continue;
         };
+        let goes_on = agent.status == NavigationAgentStatus::Moving
+            && agent.destination.distance_to(request.destination) <= SAME_TARGET_M;
+        if !goes_on {
+            agent.start_anew();
+        }
         agent.status = NavigationAgentStatus::Moving;
         agent.destination = request.destination;
-        agent.corners.clear();
         agent.planned_mesh_version = None;
-        agent.replanned_when_stuck = false;
         if !std::mem::replace(&mut agent.checked_size, true)
             && let Some(character) = characters.get(entity)
         {
@@ -87,7 +95,7 @@ pub(crate) fn follow_paths(
             && agent.planned_mesh_version != Some(navigation.mesh_version())
         {
             agent.status = NavigationAgentStatus::Moving;
-            agent.replanned_when_stuck = false;
+            agent.start_anew();
         }
         if agent.status != NavigationAgentStatus::Moving {
             continue;
@@ -103,8 +111,10 @@ pub(crate) fn follow_paths(
         };
         let step = Step {
             position: place.position,
+            teleport_serial: place.teleport_serial,
             arrive_distance_m: settings.arrive_distance_m,
             walks: character.is_none_or(walks_by_itself),
+            is_in_the_air: character.is_some_and(is_in_the_air),
             delta_sec: time.delta_sec,
         };
         steer(agent, input, &navigation, mesh, &step);
@@ -113,8 +123,10 @@ pub(crate) fn follow_paths(
 
 struct Step {
     position: WorldPosition,
+    teleport_serial: u32,
     arrive_distance_m: f32,
     walks: bool,
+    is_in_the_air: bool,
     delta_sec: f32,
 }
 
@@ -154,6 +166,11 @@ fn walks_by_itself(character: &CharacterMovementRuntime) -> bool {
     )
 }
 
+fn is_in_the_air(character: &CharacterMovementRuntime) -> bool {
+    use CharacterMovementState::{Falling, Jumping};
+    matches!(character.state, Jumping | Falling)
+}
+
 fn ground_offset(from: WorldPosition, to: WorldPosition) -> Vec2 {
     let offset = to.offset_from(from).as_vec3();
     Vec2::new(offset.x, offset.z)
@@ -166,9 +183,19 @@ fn steer(
     mesh: &NavigationMesh,
     step: &Step,
 ) {
+    // No way starts in the air, so it lands first.
+    if agent.planned_teleport_serial != step.teleport_serial && !step.is_in_the_air {
+        agent.planned_teleport_serial = step.teleport_serial;
+        agent.start_anew();
+    }
     let mut is_new_corner = false;
+    let mut gained_m = None;
     if agent.planned_mesh_version != Some(navigation.mesh_version()) {
         agent.planned_mesh_version = Some(navigation.mesh_version());
+        gained_m = agent
+            .corners
+            .get(agent.next_corner as usize)
+            .map(|&corner| agent.progress_from_m - ground_offset(step.position, corner).length());
         let origin = navigation.origin();
         let on_mesh = |position: WorldPosition| position.offset_from(origin).as_vec3();
         let path = mesh.find_path(on_mesh(step.position), on_mesh(agent.destination));
@@ -197,6 +224,13 @@ fn steer(
         if offset.length() > reached_m {
             break offset;
         }
+        if (corner.y - step.position.y).abs() > MAX_HEIGHT_OFF_PATH_M {
+            // It fell off its way, or was lifted off it.
+            if !step.is_in_the_air {
+                agent.start_anew();
+            }
+            return stop(agent, input, NavigationAgentStatus::Moving);
+        }
         agent.next_corner += 1;
         is_new_corner = true;
     };
@@ -204,15 +238,18 @@ fn steer(
         return;
     };
     let to_corner_m = offset.length();
-    if is_new_corner || !step.walks {
+    if let (Some(gained_m), true) = (gained_m, step.walks) {
+        // The new way to the same target counts what it has gained on the old one.
+        agent.progress_from_m = to_corner_m + gained_m;
+    } else if is_new_corner || !step.walks {
         agent.restart_progress(to_corner_m);
     }
     if agent.is_stuck(to_corner_m, input.move_speed_mps, step.delta_sec) {
         if agent.replanned_when_stuck {
             return stop(agent, Some(input), NavigationAgentStatus::Unreachable);
         }
+        agent.start_anew();
         agent.replanned_when_stuck = true;
-        agent.planned_mesh_version = None;
     }
     let direction = offset.normalize();
     input.reference_yaw_rad = Radians(0.0);
@@ -220,6 +257,13 @@ fn steer(
 }
 
 impl NavigationAgentRuntime {
+    /// Forgets its way, and with it that it could not get on.
+    fn start_anew(&mut self) {
+        self.corners.clear();
+        self.planned_mesh_version = None;
+        self.replanned_when_stuck = false;
+    }
+
     fn restart_progress(&mut self, to_corner_m: f32) {
         self.progress_from_m = to_corner_m;
         self.since_progress_sec = 0.0;

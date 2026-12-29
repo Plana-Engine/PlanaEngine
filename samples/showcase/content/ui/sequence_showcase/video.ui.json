@@ -1,0 +1,86 @@
+{
+  "schema_version": 5,
+  "cancel_action": "sequence_showcase.close_video",
+  "input_mode": "menu",
+  "screen": "video",
+  "entities": [
+    {
+      "name": "video_root",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "black"
+        }
+      }
+    },
+    {
+      "name": "film",
+      "components": {
+        "ChildOf": {
+          "parent": "video_root"
+        },
+        "Node": {
+          "height": "100%",
+          "width": "100%"
+        },
+        "VideoNode": {
+          "finished_action": "sequence_showcase.close_video",
+          "video": "game://videos/magic_film.mp4"
+        }
+      }
+    },
+    {
+      "name": "skip",
+      "components": {
+        "ChildOf": {
+          "parent": "video_root"
+        },
+        "Node": {
+          "align_items": "Center",
+          "bottom": "36px",
+          "column_gap": "12px",
+          "flex_direction": "Row",
+          "position_type": "Absolute",
+          "right": "56px"
+        }
+      }
+    },
+    {
+      "name": "skip_key",
+      "components": {
+        "ImageNode": {},
+        "ChildOf": {
+          "parent": "skip"
+        },
+        "InputPrompt": {
+          "action": "ui_cancel"
+        },
+        "Node": {
+          "height": "40px",
+          "width": "40px"
+        }
+      }
+    },
+    {
+      "name": "skip_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "skip"
+        },
+        "Text": {
+          "key": "hud.skip",
+          "style": "play_note"
+        }
+      }
+    }
+  ]
+}

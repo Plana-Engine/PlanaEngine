@@ -409,7 +409,7 @@ fn apply_bone_overrides(
         }
         let Some(joint) = skeleton.find_joint(&wanted.joint_name) else {
             bail!(
-                "HumanoidBones.{} names '{}', which is not a bone of the model",
+                "humanoid_bones.{} names '{}', which is not a bone of the model",
                 wanted.bone.vrm_name(),
                 wanted.joint_name
             );
@@ -515,7 +515,7 @@ fn map_explicit_bones(
     }
 }
 
-pub fn find_bound_mesh(bind: &RawMorphBind, node_to_mesh: &[Option<usize>]) -> Option<usize> {
+fn find_bound_mesh(bind: &RawMorphBind, node_to_mesh: &[Option<usize>]) -> Option<usize> {
     match bind.owner {
         MorphOwner::Mesh(mesh) => Some(mesh),
         MorphOwner::Node(node) => *node_to_mesh.get(node)?,
@@ -567,12 +567,41 @@ fn bind_vrm_expressions(
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Left,
+    Right,
+}
+
+/// The side in "eyeBlinkLeft" and "Eye_Blink_L".
+fn side_of_morph(morph_name: &str) -> Option<Side> {
+    let name = morph_name.to_ascii_lowercase();
+    let words: Vec<&str> = name
+        .split(|letter: char| !letter.is_ascii_alphanumeric())
+        .collect();
+    let has = |whole: &str, short: &str| name.contains(whole) || words.contains(&short);
+    if has("left", "l") {
+        Some(Side::Left)
+    } else {
+        has("right", "r").then_some(Side::Right)
+    }
+}
+
+/// 0 for a morph of the whole face, more for one of a part of it, such as `Fcl_EYE_Joy` beside `Fcl_ALL_Joy`.
+fn partness_of_morph(morph_name: &str) -> u32 {
+    let name = lower_letters_and_digits(morph_name);
+    let regions = ["brow", "brw", "eye", "mouth", "mth", "cheek"];
+    let is_of_region = regions.iter().any(|region| name.contains(region));
+    let is_of_side = side_of_morph(morph_name).is_some();
+    u32::from(is_of_region) + 2 * u32::from(is_of_side)
+}
+
 /// Reads the morph names of common exporters without case and separators: whole names first, then words in them.
 fn match_common_morph_name(morph_name: &str) -> Option<ExpressionPreset> {
     use ExpressionPreset as P;
     const WHOLE_NAMES: [(P, &[&str]); 7] = [
-        (P::BlinkLeft, &["eyeblinkleft", "blinkl", "winkleft"]),
-        (P::BlinkRight, &["eyeblinkright", "blinkr", "winkright"]),
+        (P::BlinkLeft, &["blinkl", "winkleft"]),
+        (P::BlinkRight, &["blinkr", "winkright"]),
         (P::Aa, &["jawopen", "vrcva", "visemeaa", "mouthopen"]),
         (P::Ih, &["vrcvih", "visemeih"]),
         (P::Ou, &["vrcvou", "visemeou"]),
@@ -595,8 +624,12 @@ fn match_common_morph_name(morph_name: &str) -> Option<ExpressionPreset> {
     {
         return Some(*preset);
     }
-    if name.contains("blink") && !name.contains("left") && !name.contains("right") {
-        return Some(P::Blink);
+    if name.contains("blink") {
+        return Some(match side_of_morph(morph_name) {
+            None => P::Blink,
+            Some(Side::Left) => P::BlinkLeft,
+            Some(Side::Right) => P::BlinkRight,
+        });
     }
     WORDS
         .iter()
@@ -609,10 +642,19 @@ fn bind_expressions_by_morph_name(meshes: &[CookedGltfMesh], avatar: &mut Avatar
         let Some(mesh_path) = &mesh.logical_path else {
             continue;
         };
-        for (morph, morph_name) in mesh.morph_names.iter().enumerate() {
-            let Some(preset) = match_common_morph_name(morph_name) else {
+        let names = mesh.morph_names.iter().enumerate();
+        let found: Vec<_> = names
+            .filter_map(|(morph, name)| Some((morph, name, match_common_morph_name(name)?)))
+            .collect();
+        for &(morph, morph_name, preset) in &found {
+            // A morph of the whole face moves what those of its parts move.
+            let partness = partness_of_morph(morph_name);
+            let has_a_wider_one = found
+                .iter()
+                .any(|&(_, other, of)| of == preset && partness_of_morph(other) < partness);
+            if has_a_wider_one {
                 continue;
-            };
+            }
             let bind = MorphBind {
                 mesh_path: mesh_path.clone(),
                 morph_name: morph_name.clone(),

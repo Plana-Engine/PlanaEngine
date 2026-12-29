@@ -16,7 +16,7 @@ fn add_game(games: &Path, name: &str, scenes: &[&str]) {
     let folder = games.join(name).join("content/scenes");
     fs::create_dir_all(&folder).unwrap();
     let scene = json_object! {
-        "SchemaVersion": 5, "RequiredGameModule": name, "Entities": Json::array(),
+        "schema_version": 5, "required_game_module": name, "entities": Json::array(),
     };
     for file in scenes {
         fs::create_dir_all(folder.join(file).parent().unwrap()).unwrap();
@@ -35,7 +35,7 @@ fn has_line(yard: &Yard, text: &str) -> bool {
 fn yard_beside_mill(is_built: bool) -> Yard {
     let mut yard = Yard::new();
     let folder = yard.folder.path().to_owned();
-    let games = folder.join("games");
+    let games = folder.join("samples");
     add_game(&games, "mill", &["mill.scene.json"]);
     if is_built {
         fs::write(folder.join(library_file_name("mill")), "built").unwrap();
@@ -45,7 +45,7 @@ fn yard_beside_mill(is_built: bool) -> Yard {
         starts_paused: true,
         start: Some(ProgramStart {
             program: folder.join("editor.sh"),
-            games_folder: Some(games),
+            samples_folder: Some(games),
             ..ProgramStart::default()
         }),
         ..EditorOptions::default()
@@ -106,7 +106,7 @@ fn a_scene_of_a_game_that_is_not_there_or_not_built_does_not_open() {
 
     // A scene of this game's folder can name another game too.
     let lost = json_object! {
-        "SchemaVersion": 5, "RequiredGameModule": "harbor", "Entities": Json::array(),
+        "schema_version": 5, "required_game_module": "harbor", "entities": Json::array(),
     };
     fs::write(
         yard.file("game://scenes/lost.scene.json"),
@@ -156,7 +156,7 @@ mod launches {
         yard.select(&[POST]);
         yard.run(
             "entity_patch",
-            json_object! { "Uuid": POST, "Name": "gate" },
+            json_object! { "uuid": POST, "name": "gate" },
         );
         pick_mill(&mut yard);
         assert!(has_line(&yard, "reopen in mill"));

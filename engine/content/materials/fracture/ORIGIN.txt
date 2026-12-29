@@ -1,0 +1,2 @@
+stone.glb, wood.glb: made for this engine by scripts/content/fracture_maps.py, no outside source. The faces along which
+a model breaks.

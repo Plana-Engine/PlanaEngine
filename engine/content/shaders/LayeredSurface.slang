@@ -1,15 +1,16 @@
 // One scanned base made wet, dirty, worn or repainted without another texture.
 //
-// CustomParams of the material: x wetness, y dirt, z wear, each 0-1; w kind (the Kind* values below).
+// custom_params of the material: x wetness, y dirt, z wear, each 0-1; w kind (the Kind* values below).
 // Its roughness says how matt a paint is: about 0.4 is a gloss for metal, 1 a wall paint.
-// ShaderParams of an entity's MaterialOverride: x wetness, y dirt, z wear, each added to the material's; w moves the
+// shader_params of an entity's MaterialOverride: x wetness, y dirt, z wear, each added to the material's; w moves the
 // pattern by that many meters, so that two copies of a prop differ.
-// The base color's alpha is the scan's height, 0 low to 1 high. CustomTexture is the layer noise: r broad patches,
+// The base color's alpha is the scan's height, 0 low to 1 high. custom_texture is the layer noise: r broad patches,
 // g fine grain, b spots, a vertical streaks, each spread evenly over 0-1, so that a threshold is a coverage.
 // Two optional masks of a model: the vertex color's alpha falls from 1 to 0 where dirt gathers, in corners and where
-// water runs down; CustomMaskTexture, made by scripts/content/bake_surface_aging.py, places wear, stains and dirt.
+// water runs down; custom_mask_texture, made by scripts/content/bake_surface_aging.py, places wear, stains and dirt.
 // The layers lie in world space: neighbouring walls continue each other, but a moving object slides through them.
 
+import PbrCommon;
 import SceneBindings;
 import SurfaceMaterial;
 
@@ -116,21 +117,9 @@ float Reveal(float Order, float Amount, float MinSoftness) {
     return saturate((Order - 1.0 + Amount * (1.0 + Softness)) / Softness);
 }
 
-// M. Mikkelsen, "Bump mapping unparametrized surfaces on the GPU" (2010).
-float3 BumpNormal(float3 N, float3 P, float HeightM) {
-    const float3 Dx = ddx(P);
-    const float3 Dy = ddy(P);
-    const float3 AcrossX = cross(Dy, N);
-    const float3 AcrossY = cross(N, Dx);
-    const float Area = dot(Dx, AcrossX);
-    const float3 Slope = sign(Area) * (ddx(HeightM) * AcrossX + ddy(HeightM) * AcrossY);
-    // An edge thinner than a pixel would only glitter.
-    const float Seen = saturate(1.6 - length(Dx) / 0.0025);
-    return normalize(max(abs(Area), 1e-12) * N - Slope * Seen);
-}
-
-float Luminance(float3 Color) {
-    return dot(Color, float3(0.2126, 0.7152, 0.0722));
+// An edge thinner than a pixel would only glitter.
+float3 EdgeNormal(float3 N, float3 P, float HeightM) {
+    return BumpNormal(N, P, HeightM, saturate(1.6 - length(ddx(P)) / 0.0025));
 }
 
 // The ridges a brush leaves: thin lines, down a wall and across a floor.
@@ -244,7 +233,7 @@ void WearDown(SurfaceEvaluationInput Input, LayerNoise Noise, BakedAging Aging, 
         // Thick gloss levels out the scan's relief, until it wears thin; a matt coat follows it.
         const float Relief = Steel ? 0.06 : lerp(lerp(-0.25, 0.8, Matt), 0.55, Weathered);
         const float3 CoatN = normalize(lerp(Input.GeomNormal, Surface.N, Relief));
-        const float3 EdgeN = BumpNormal(normalize(lerp(CoatN, Surface.N, Peeled)), P,
+        const float3 EdgeN = EdgeNormal(normalize(lerp(CoatN, Surface.N, Peeled)), P,
                                          lerp(0.00022 * Strokes * (1.0 - Weathered), -0.0013, Peeled));
         // Rust is dark where it is oldest, and paint shows its thickness at the rim.
         // The middle of a patch rusted first: it is dark and scaly, the rim is fresh and orange.
@@ -266,7 +255,7 @@ void WearDown(SurfaceEvaluationInput Input, LayerNoise Noise, BakedAging Aging, 
             Surface.Fallen = Reveal(Broken, 1.05 * Wear, 0.004);
             const float Crumbling = Reveal(Broken, 1.05 * Wear + 0.02, 0.02) * step(0.001, Wear);
             Surface.Color = lerp(Surface.Color, Under * lerp(0.9, 1.7, Noise.Fine), Crumbling);
-            Surface.N = BumpNormal(Surface.N, P, -0.006 * Crumbling);
+            Surface.N = EdgeNormal(Surface.N, P, -0.006 * Crumbling);
             Surface.Roughness = lerp(Surface.Roughness, 0.95, Crumbling);
         }
         return;
@@ -305,7 +294,7 @@ void WearDown(SurfaceEvaluationInput Input, LayerNoise Noise, BakedAging Aging, 
                           lerp(0.8, 1.3, Noise.Fine) * (1.0 - 0.45 * BesideRim) + 0.01;
     Surface.Color = lerp(Surface.Color, Inside, Chipped);
     Surface.Roughness = lerp(Surface.Roughness, 0.92, Chipped);
-    Surface.N = BumpNormal(Surface.N, P, -0.0018 * Chipped);
+    Surface.N = EdgeNormal(Surface.N, P, -0.0018 * Chipped);
     Surface.Height = lerp(Surface.Height, Surface.Height * 0.5, Chipped);
     if (Input.GeomNormal.y > 0.7) {
         const float Lines = Aging.IsBaked ? smoothstep(0.25, 0.7, Aging.RunOff + 0.3 * (Noise.Fine - 0.5))
@@ -313,7 +302,7 @@ void WearDown(SurfaceEvaluationInput Input, LayerNoise Noise, BakedAging Aging, 
         const float Crack = Lines * smoothstep(0.2, 0.6, Wear);
         Surface.Color *= 1.0 - 0.8 * Crack;
         Surface.Ao *= 1.0 - 0.6 * Crack;
-        Surface.N = BumpNormal(Surface.N, P, -0.003 * Crack);
+        Surface.N = EdgeNormal(Surface.N, P, -0.003 * Crack);
         Surface.Height *= 1.0 - Crack;
     }
 }
@@ -344,7 +333,7 @@ void Soil(SurfaceEvaluationInput Input, LayerNoise Noise, BakedAging Aging, floa
     Surface.Roughness = lerp(Surface.Roughness, 0.93, max(0.55 * Film, Crust));
     Surface.Metallic *= 1.0 - max(0.5 * Film, Crust);
     const float3 Caked = normalize(lerp(Surface.N, Input.GeomNormal, 0.35 * Crust));
-    Surface.N = BumpNormal(Caked, Input.WrappedWorldPosition, 0.0011 * Crust * lerp(0.6, 1.0, Noise.Fine));
+    Surface.N = EdgeNormal(Caked, Input.WrappedWorldPosition, 0.0011 * Crust * lerp(0.6, 1.0, Noise.Fine));
     // A little dirt is there already where things stand on the ground: damp, dark and mossy, alike on every material.
     const float Foot = Aging.Foot * smoothstep(0.0, 0.25, Dirt);
     const float Moss = smoothstep(0.35, 0.8, Foot * lerp(0.5, 1.5, Noise.Fine));

@@ -1,6 +1,6 @@
 use log::info;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::names::shorten;
@@ -16,14 +16,14 @@ use super::paths::find_readable_file;
 use crate::EditorCommands;
 use crate::command::EditorCommand;
 use crate::unsaved::WorkLostBy;
-use crate::world_editor::{WorldEditor, refused};
+use crate::world_editor::WorldEditor;
 
 pub fn commands() -> Vec<EditorCommand> {
     vec![
         EditorCommand::control(
             "scene_load",
             "Load a declarative .scene.json file and watch it for hot-reload; it replaces the loaded one. Unsaved \
-             edits are dropped, but an agent is refused while a person has some in the Editor. Path is a content path \
+             edits are dropped, but an agent is refused while a person has some in the Editor. path is a content path \
              such as 'engine://scenes/<name>.scene.json' or 'game://scenes/<name>.scene.json'. A prefab \
              ('game://prefabs/<name>.prefab.json') opens by itself on a preview stage (light, floor, camera) that is \
              never saved: its parts are edited with the same entity commands, entity_spawn adds a part under its \
@@ -35,10 +35,10 @@ pub fn commands() -> Vec<EditorCommand> {
         EditorCommand::control(
             "scene_save",
             "Save the loaded scene (or open prefab) file with the changes made by entity_spawn / entity_patch since it \
-             was loaded (values as they were set; positions the simulation moved are never saved). Path is a content \
+             was loaded (values as they were set; positions the simulation moved are never saved). path is a content \
              path inside a writable folder such as 'game://scenes/<name>.scene.json'; without it the loaded file is \
              saved, and another path saves a copy. Edits inside a prefab instance (entity_patch shows \
-             'PrefabInstance') are saved into that prefab file instead, and every live instance takes them; 'Prefabs' \
+             'prefab_instance') are saved into that prefab file instead, and every live instance takes them; 'prefabs' \
              lists the files with their instance counts. Uuids saves only the changes of those entities \
              (scene_changes lists them) and of the entities the file needs with them; the rest stay unsaved. Save only \
              when the user asks or at the end of a headless batch job",
@@ -106,11 +106,11 @@ fn load(commands: &mut EditorCommands, params: Load) -> Result<Json> {
     let count = world.entities().count();
     info!("Loaded scene '{path}' (alive={count})");
     let mut answer = json_object! {
-        "Loaded": true, "Path": path, "SceneName": &*world.scene_name, "AliveEntities": count,
+        "loaded": true, "path": path, "scene_name": &*world.scene_name, "alive_entities": count,
     };
     let root = runtime.find_open_prefab_root();
     if let Some(root) = root.and_then(|root| world.entities().uuid(root)) {
-        answer.set("PrefabRootUuid", root.to_string());
+        answer.set("prefab_root_uuid", root.to_string());
     }
     Ok(answer)
 }
@@ -122,7 +122,7 @@ fn read_changed_entities(edits: &SceneEditSet, uuids: &[String]) -> Result<Vec<U
         uuid.ok_or_else(|| {
             let message =
                 format!("entity '{text}' has no unsaved change; scene_changes lists those that do");
-            Error::new(ErrorCode::NotFound, message)
+            Error::not_found(message)
         })
     };
     uuids.iter().map(read).collect()
@@ -144,13 +144,13 @@ fn save(commands: &mut EditorCommands, params: Save) -> Result<Json> {
     let is_own_file = params.path.is_empty();
     if !is_own_file && !params.uuids.is_empty() {
         bail!(
-            "'Uuids' saves into the loaded scene file; leave out 'Path', or leave out 'Uuids' to save a whole copy"
+            "'uuids' saves into the loaded scene file; leave out 'path', or leave out 'uuids' to save a whole copy"
         );
     }
     let runtime = commands.runtime();
     let path = if is_own_file {
         let own = runtime.scene_path();
-        own.ok_or_else(|| refused("no scene file is loaded; pass the 'Path' to save it to"))?
+        own.ok_or_else(|| Error::refused("no scene file is loaded; pass the 'path' to save it to"))?
             .to_owned()
     } else {
         params.path
@@ -162,7 +162,7 @@ fn save(commands: &mut EditorCommands, params: Save) -> Result<Json> {
         files.resolve_mounted_write_path(&path)
     };
     let on_disk = on_disk.ok_or_else(|| {
-        refused(format!(
+        Error::refused(format!(
             "'{path}' is not inside a writable VFS mount; pass a logical path such as 'capture/<name>.png' or \
              'game://scenes/<name>.scene.json' (absolute and '..' paths are rejected)"
         ))
@@ -177,20 +177,20 @@ fn save(commands: &mut EditorCommands, params: Save) -> Result<Json> {
         picked.len()
     };
     let saved = commands.save_scene(&path, &picked)?;
-    let mut answer = json_object! { "Saved": true, "Path": path_text(&on_disk) };
+    let mut answer = json_object! { "saved": true, "path": path_text(&on_disk) };
     if commands.runtime().find_open_effect().is_some() {
         return Ok(answer);
     }
     let prefabs = saved.prefabs.iter().map(|change| {
         json_object! {
-            "Path": change.prefab.as_str(),
-            "LiveInstances": change.instance_count,
-            "OverruledValues": change.overruled_count,
+            "path": change.prefab.as_str(),
+            "live_instances": change.instance_count,
+            "overruled_values": change.overruled_count,
         }
     });
-    answer.set("EditedEntities", edited_count);
-    answer.set("SkippedUuids", uuid_texts(&saved.skipped));
-    answer.set("Prefabs", prefabs.collect::<Vec<_>>());
+    answer.set("edited_entities", edited_count);
+    answer.set("skipped_uuids", uuid_texts(&saved.skipped));
+    answer.set("prefabs", prefabs.collect::<Vec<_>>());
     Ok(answer)
 }
 
@@ -258,16 +258,16 @@ fn list_changes(commands: &EditorCommands, _: Nothing) -> Result<Json> {
     let saved = runtime.read_saved_scene().ok();
     let entities = runtime.scene_edits().iter().map(|(uuid, edits)| {
         let changes = list_lines(edits).into_iter().map(|line| {
-            let mut change = json_object! { "What": line.what };
+            let mut change = json_object! { "what": line.what };
             let field = line.field.map(|(field, _)| field);
             let stack = commands.undo_stack();
             if let Some(editor) = stack.find_last_editor(runtime, uuid, line.component, field) {
-                change.set("By", kind_of(editor));
+                change.set("by", kind_of(editor));
             }
             if let (Some((field, now)), Some(component)) = (line.field, line.component) {
                 let in_file = read_saved_field(saved.as_ref(), uuid, component, field);
-                change.set("InFile", describe_value(&in_file));
-                change.set("Now", describe_value(now));
+                change.set("in_file", describe_value(&in_file));
+                change.set("now", describe_value(now));
             }
             change
         });
@@ -275,23 +275,23 @@ fn list_changes(commands: &EditorCommands, _: Nothing) -> Result<Json> {
         let entity = world.entities().find_by_uuid(uuid);
         let name = entity.map(|entity| world.name_of(entity));
         let mut item = json_object! {
-            "Uuid": uuid.to_string(),
-            "Name": name.or(edits.new_name()).unwrap_or_default(),
-            "State": match edits.kind {
+            "uuid": uuid.to_string(),
+            "name": name.or(edits.new_name()).unwrap_or_default(),
+            "state": match edits.kind {
                 EditKind::Spawned => "new",
                 EditKind::Despawned => "deleted",
                 EditKind::Changed => "changed",
             },
-            "Changes": changes,
+            "changes": changes,
         };
         if let Some(instance) = entity.and_then(|entity| find_instance_of(world, entity)) {
-            item.set("Prefab", instance.prefab.as_str());
+            item.set("prefab", instance.prefab.as_str());
         }
         item
     });
     Ok(json_object! {
-        "ScenePath": runtime.scene_path(),
-        "Entities": entities.collect::<Vec<_>>(),
+        "scene_path": runtime.scene_path(),
+        "entities": entities.collect::<Vec<_>>(),
     })
 }
 
@@ -305,7 +305,7 @@ struct Discard {
 fn discard(editor: &mut WorldEditor, params: Discard) -> Result<Json> {
     let picked = read_changed_entities(editor.scene_edits(), &params.uuids)?;
     let discarded = editor.discard(&picked)?;
-    Ok(json_object! { "DiscardedUuids": uuid_texts(&discarded) })
+    Ok(json_object! { "discarded_uuids": uuid_texts(&discarded) })
 }
 
 #[derive(Clone, Debug, Reflect)]
@@ -328,11 +328,11 @@ fn recover(commands: &mut EditorCommands, params: Recover) -> Result<Json> {
     match params.action {
         RecoverAction::Discard => {
             commands.kept_edits_mut().discard_leftover()?;
-            Ok(json_object! { "Discarded": true })
+            Ok(json_object! { "discarded": true })
         }
         RecoverAction::PutOff => {
             commands.kept_edits_mut().put_off_leftover()?;
-            Ok(json_object! { "PutOff": true })
+            Ok(json_object! { "put_off": true })
         }
         RecoverAction::Restore => commands.restore_kept_edits(),
     }
@@ -341,7 +341,9 @@ fn recover(commands: &mut EditorCommands, params: Recover) -> Result<Json> {
 fn reload(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     let path = commands.runtime().scene_path().map(str::to_owned);
     let path = path.ok_or_else(|| {
-        refused("no scene file is loaded (scene_new leaves none); use scene_load with a Path")
+        Error::refused(
+            "no scene file is loaded (scene_new leaves none); use scene_load with a path",
+        )
     })?;
     commands.check_no_work_lost(WorkLostBy::OpeningAnotherScene)?;
     let discarded = commands.runtime().scene_edits().len();
@@ -350,11 +352,11 @@ fn reload(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     let count = world.entities().count();
     info!("Reloaded scene '{path}' (alive={count})");
     Ok(json_object! {
-        "Reloaded": true,
-        "Path": path,
-        "SceneName": &*world.scene_name,
-        "AliveEntities": count,
-        "DiscardedEditedEntities": discarded,
+        "reloaded": true,
+        "path": path,
+        "scene_name": &*world.scene_name,
+        "alive_entities": count,
+        "discarded_edited_entities": discarded,
     })
 }
 
@@ -363,13 +365,13 @@ fn open_new(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     commands.runtime_mut().open_empty_scene("empty")?;
     let world = &commands.runtime().world;
     Ok(json_object! {
-        "Cleared": true,
-        "SceneName": &*world.scene_name,
-        "AliveEntities": world.entities().count(),
+        "cleared": true,
+        "scene_name": &*world.scene_name,
+        "alive_entities": world.entities().count(),
     })
 }
 
 fn bake_navigation(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     let path = commands.runtime().bake_navigation()?;
-    Ok(json_object! { "Path": path })
+    Ok(json_object! { "path": path })
 }

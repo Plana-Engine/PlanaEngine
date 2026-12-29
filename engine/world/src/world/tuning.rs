@@ -3,7 +3,7 @@
 use super::resources::NoOne;
 use super::{Resource, World};
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
 
@@ -30,6 +30,8 @@ pub struct TuningSlot {
     pub saved: Json,
     /// Why the file could not be read; a save would write over what someone can still repair.
     pub file_error: Option<String>,
+    /// The values that people set, while a replay runs with those of its time.
+    live: Option<Json>,
     pub owner: TuningOwner,
     pub revision: u64,
     pub check: fn(&Json) -> Result<()>,
@@ -62,6 +64,7 @@ impl World {
             defaults: defaults.to_json(FieldFilter::Saved),
             saved: defaults.to_json(FieldFilter::InFile),
             file_error: None,
+            live: None,
             owner,
             revision: 1,
             check: |values| T::default().patch(values, FieldFilter::Editable),
@@ -96,9 +99,21 @@ impl World {
         self.resource()
             .unwrap_or_else(|| panic!("the tuning '{}' is not registered", T::RESOURCE_NAME))
     }
-    pub fn tuning_to_json(&self, name: &str, filter: FieldFilter) -> Json {
+    /// The values that the game runs with. They differ from those that people set while a replay shows its own.
+    pub fn tuning_in_play_to_json(&self, name: &str, filter: FieldFilter) -> Json {
         self.find_tuning(name)
             .map_or(Json::Null, |slot| (slot.to_json)(self, filter))
+    }
+    /// The values that people set: what is shown to edit, saved and undone.
+    pub fn tuning_to_json(&self, name: &str, filter: FieldFilter) -> Json {
+        let mut values = self.tuning_in_play_to_json(name, filter);
+        let live = self.find_tuning(name).and_then(|slot| slot.live.as_ref());
+        for (key, value) in live.into_iter().flat_map(Json::members) {
+            if values.contains(key) {
+                values.set(key, value.clone());
+            }
+        }
+        values
     }
     /// Goes on with every write, so that who reads the tuning knows when to apply it again.
     pub fn tuning_revision<T: Tuning>(&self) -> u64 {
@@ -108,10 +123,7 @@ impl World {
 
     fn write_tuning(&mut self, name: &str, values: &Json, start: Start) -> Result<()> {
         let Some(place) = self.tunings.iter().position(|slot| slot.name == name) else {
-            return Err(Error::new(
-                ErrorCode::NotFound,
-                format!("unknown tuning '{name}'"),
-            ));
+            return Err(Error::not_found(format!("unknown tuning '{name}'")));
         };
         if !values.is_object() {
             bail!("'{name}' tuning values must be a JSON object");
@@ -121,22 +133,111 @@ impl World {
         Ok(())
     }
 
-    pub fn patch_tuning(&mut self, name: &str, values: &Json) -> Result<()> {
-        self.write_tuning(name, values, Start::CurrentValues)
+    fn write_live_tuning(&mut self, name: &str, values: &Json, start: Start) -> Result<()> {
+        let is_replayed = self.is_tuning_replayed(name);
+        if is_replayed && start == Start::CurrentValues {
+            // The change is one of the values that people set, not of those of the past.
+            let live = self.tuning_to_json(name, FieldFilter::InFile);
+            let in_play = self.tuning_in_play_to_json(name, FieldFilter::InFile);
+            self.replace_tuning_in_play(name, &live)?;
+            if let Err(error) = self.write_tuning(name, values, start) {
+                self.replace_tuning_in_play(name, &in_play)?;
+                return Err(error);
+            }
+        } else {
+            self.write_tuning(name, values, start)?;
+        }
+        if is_replayed {
+            let live = self.tuning_in_play_to_json(name, FieldFilter::InFile);
+            self.set_live_tuning(name, Some(live));
+        }
+        Ok(())
     }
 
+    fn set_live_tuning(&mut self, name: &str, live: Option<Json>) {
+        if let Some(slot) = self.tunings.iter_mut().find(|slot| slot.name == name) {
+            slot.live = live;
+        }
+    }
+
+    /// From here on `patch_tuning_in_play` and `replace_tuning_in_play` change what the game runs with, but not what people
+    /// set, until `go_back_to_live_tunings`.
+    pub fn begin_tuning_replay(&mut self) {
+        for name in self.tuning_names() {
+            if !self.is_tuning_replayed(name) {
+                let live = self.tuning_in_play_to_json(name, FieldFilter::InFile);
+                self.set_live_tuning(name, Some(live));
+            }
+        }
+    }
+
+    /// Between `begin_tuning_replay` and `go_back_to_live_tunings`.
+    pub fn is_tuning_replayed(&self, name: &str) -> bool {
+        self.find_tuning(name)
+            .is_some_and(|slot| slot.live.is_some())
+    }
+
+    /// Returns the names of the tunings that this changed.
+    pub fn go_back_to_live_tunings(&mut self) -> Vec<&'static str> {
+        let mut changed = Vec::new();
+        for name in self.tuning_names() {
+            let place = self.tunings.iter().position(|slot| slot.name == name);
+            let Some(live) = place.and_then(|place| self.tunings[place].live.take()) else {
+                continue;
+            };
+            if live == self.tuning_in_play_to_json(name, FieldFilter::InFile) {
+                continue;
+            }
+            self.replace_tuning_in_play(name, &live)
+                .expect("values that the same tuning wrote");
+            changed.push(name);
+        }
+        changed
+    }
+
+    pub fn tuning_names(&self) -> Vec<&'static str> {
+        self.tunings.iter().map(|slot| slot.name).collect()
+    }
+
+    pub fn patch_tuning(&mut self, name: &str, values: &Json) -> Result<()> {
+        self.write_live_tuning(name, values, Start::CurrentValues)
+    }
     /// What `values` leaves out goes back to its default, but not how the person looks at the world.
     pub fn replace_tuning(&mut self, name: &str, values: &Json) -> Result<()> {
+        let values = self.with_view_options(name, values);
+        self.write_live_tuning(name, &values, Start::Defaults)
+    }
+    /// The fields named become exactly these values, also a map: an entry that `values` lacks goes.
+    pub fn restore_tuning_fields(&mut self, name: &str, values: &Json) -> Result<()> {
+        if !values.is_object() {
+            bail!("'{name}' tuning values must be a JSON object");
+        }
+        let mut next = self.tuning_to_json(name, FieldFilter::InFile);
+        for (key, value) in values.members() {
+            next.set(key, value.clone());
+        }
+        self.replace_tuning(name, &next)
+    }
+
+    pub fn patch_tuning_in_play(&mut self, name: &str, values: &Json) -> Result<()> {
+        self.write_tuning(name, values, Start::CurrentValues)
+    }
+    pub fn replace_tuning_in_play(&mut self, name: &str, values: &Json) -> Result<()> {
+        let values = self.with_view_options(name, values);
+        self.write_tuning(name, &values, Start::Defaults)
+    }
+
+    fn with_view_options(&self, name: &str, values: &Json) -> Json {
         let mut next = values.clone();
         if let (Some(slot), true) = (self.find_tuning(name), next.is_object()) {
-            let live = self.tuning_to_json(name, FieldFilter::Saved);
-            for (key, value) in live.members() {
+            let current = self.tuning_in_play_to_json(name, FieldFilter::Saved);
+            for (key, value) in current.members() {
                 if slot.is_view_option(key) && !next.contains(key) {
                     next.set(key, value.clone());
                 }
             }
         }
-        self.write_tuning(name, &next, Start::Defaults)
+        next
     }
 
     pub fn mark_tuning_saved(&mut self, name: &str) {

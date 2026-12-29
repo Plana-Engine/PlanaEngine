@@ -2,8 +2,8 @@
 
 use ufbx::{
     BlendShape, Matrix, Mesh, MeshPart, Node, SkinDeformer, Vec2, Vec3, VertexStream,
-    get_blend_shape_offset_index, matrix_for_normals, matrix_mul, transform_direction,
-    transform_position, vec3_normalize,
+    get_blend_shape_offset_index, matrix_determinant, matrix_for_normals, matrix_mul,
+    transform_direction, transform_position, vec3_normalize,
 };
 
 use crate::fbx::{FbxMorph, FbxNodes, index_of, list_morphs, scaled};
@@ -230,8 +230,14 @@ impl<'a> MeshWriter<'a> {
         for &face in &part.face_indices {
             let face = self.mesh.faces[face as usize];
             let triangles = ufbx::triangulate_face(&mut face_corners, self.mesh, face);
-            for &index in &face_corners[..triangles as usize * 3] {
-                corners.push(self.read_corner(index));
+            for triangle in face_corners[..triangles as usize * 3].as_chunks::<3>().0 {
+                let mut triangle = triangle.map(|index| self.read_corner(index));
+                // A mirrored part turns its corners around, so that its front stays its front.
+                let to_rest = &self.vertices[triangle[0].vertex as usize].geometry_to_rest;
+                if matrix_determinant(to_rest) < 0.0 {
+                    triangle.swap(1, 2);
+                }
+                corners.extend(triangle);
             }
         }
         let indices = join_same_corners(&mut corners);

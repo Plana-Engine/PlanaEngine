@@ -1,0 +1,38 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "ceiling_tiled",
+  "entities": [
+    {
+      "name": "Ceiling",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [2.1, 0.1, 2.1],
+          "local_offset_m": [0, 0.1, 0],
+          "surface": "Concrete"
+        }
+      }
+    },
+    {
+      "name": "Slab",
+      "components": {
+        "ChildOf": {
+          "parent": "Ceiling"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.8, 0.78, 0.74, 1.0],
+          "uv_scale": [1.68, 1.68]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.1, 0.0],
+          "scale": [4.2, 0.2, 4.2]
+        }
+      }
+    }
+  ]
+}

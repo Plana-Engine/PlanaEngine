@@ -10,7 +10,7 @@ use plana_core::math::{Vec3, safe_normalize};
 use plana_core::uuid::Uuid;
 
 pub const CONTAINER_MAGIC: u32 = 0x5453_4150;
-pub const SCHEMA_VERSION: u32 = 15;
+pub const SCHEMA_VERSION: u32 = 16;
 pub const MANIFEST_SCHEMA_VERSION: u32 = 3;
 pub const MAX_MESH_LODS: usize = 4;
 pub const MAX_CONTAINER_CHUNKS: usize = 4096;
@@ -37,6 +37,8 @@ pub mod chunk {
         TERRAIN_HEADER = b"TRHD"; TERRAIN_HEIGHTS = b"TRHT"; TERRAIN_LAYERS = b"TRLW";
         CLOTH_FOLDS_HEADER = b"CFHD"; CLOTH_FOLDS_TILES = b"CFTL"; CLOTH_FOLDS_ENTRIES = b"CFEN";
         CLOTH_FOLDS_ATLAS = b"CFAT"; CLOTH_FOLDS_PLACES = b"CFPL";
+        FRACTURE_HEADER = b"FRHD"; FRACTURE_PIECES = b"FRPC"; FRACTURE_BONDS = b"FRBD"; FRACTURE_CORNERS = b"FRCR";
+        FRACTURE_INDICES = b"FRIX";
     }
 }
 
@@ -55,6 +57,7 @@ pub enum AssetKind {
     SeaShore = 10,
     Terrain = 11,
     ClothFolds = 12,
+    Fracture = 13,
 }
 
 impl AssetKind {
@@ -163,7 +166,7 @@ pub enum PartRole {
 }
 
 /// A texture slot of a material. Its name is its key in a cooked material and in a model's cook sidecar; a material file
-/// writes "<name>Texture".
+/// writes "<name>_texture".
 #[derive(
     Clone,
     Copy,
@@ -177,6 +180,7 @@ pub enum PartRole {
     CheckedBitPattern,
     NamedEnum,
 )]
+#[named_enum(snake_case)]
 #[repr(u8)]
 pub enum TextureSlot {
     #[default]

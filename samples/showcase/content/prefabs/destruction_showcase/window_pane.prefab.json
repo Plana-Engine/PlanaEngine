@@ -1,0 +1,23 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "window_pane",
+  "entities": [
+    {
+      "name": "WindowPane",
+      "components": {
+        "Breakable": {},
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [0.8, 1.0, 0.005],
+          "local_offset_m": [0, 1.12, 0],
+          "shape": "Box",
+          "surface": "Glass"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/destruction_showcase/glass_pane.gltf/mesh_glass_pane"
+        }
+      }
+    }
+  ]
+}

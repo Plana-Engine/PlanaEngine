@@ -1,0 +1,17 @@
+{
+  "schema_version": 5,
+  "required_game_module": "first_person_sample",
+  "scene_name": "impact_debris",
+  "entities": [
+    {
+      "name": "ImpactDebris",
+      "components": {
+        "Transform": {},
+        "ParticleEffect": {
+          "effect_path": "game://particles/impact_debris.particle.json",
+          "playback": "OnceThenDespawn"
+        }
+      }
+    }
+  ]
+}

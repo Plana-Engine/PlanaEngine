@@ -19,7 +19,7 @@ use crate::player_spawn::end_player_joins;
 use crate::ui::add_ui_action_name;
 
 pub trait Game {
-    /// The name of its crate and of its folder in `games/`, and the first part of its systems' names.
+    /// The name of its crate and of its folder in `samples/`, and the first part of its systems' names.
     fn name(&self) -> &'static str;
     fn register_types(&self, types: &mut GameTypes);
     fn add_systems(&self, systems: &mut GameSystems);
@@ -59,21 +59,22 @@ impl<'w> GameTypes<'w> {
         add_interaction_action_name(self.world, name).unwrap_or_else(|problem| panic!("{problem}"));
     }
 
-    /// The states of the game's flow. A scene with a `GameStart` begins in `initial`.
-    pub fn states<S: NamedEnum>(&mut self, initial: S) {
+    /// The states of the game's flow. Every scene begins in `default`, so it is the state in which a level is played;
+    /// a scene that begins in another one, such as the title, holds an `InitialGameState`.
+    pub fn states<S: NamedEnum>(&mut self, default: S) {
         assert!(
             self.world.resource::<GameState>().is_none(),
             "the game already registered its game state; a game has one"
         );
         self.world.set_resource(GameState {
             states: names_of::<S>(),
-            initial: state_name(initial),
+            default: state_name(default),
             ..GameState::default()
         });
     }
 
-    /// The game's pauses (menu, settings), an enum of their own. While one is on, only the systems that are added
-    /// `only_in` it run.
+    /// The game's pauses (menu, settings), an enum of their own. While one is on, only the systems added
+    /// `during_state` of it run.
     pub fn pauses<P: NamedEnum>(&mut self) {
         let state = self.game_state();
         assert!(
@@ -139,7 +140,16 @@ impl<'a> GameSystems<'a> {
         }
     }
 
-    /// A system that runs in each tick that is not paused, or `only_in` a state.
+    /// Its `add` adds systems that run only during the state or pause, or one of several:
+    /// `during_state([Flow::Won, Flow::Lost])`. A state does not go on while a pause is over it.
+    pub fn during_state<Kind>(&mut self, states: impl StateList<Kind>) -> StateSystems<'_, 'a> {
+        StateSystems {
+            systems: self,
+            names: states.state_names(),
+        }
+    }
+
+    /// A system that runs in each tick that is not paused.
     pub fn add<Params>(
         &mut self,
         stage: SystemStage,
@@ -177,7 +187,7 @@ impl<'a> GameSystems<'a> {
         } else {
             system.system.before(APPLY_STATE_ENTER);
         }
-        system.when(name, "Enter", |state, name| {
+        system.when(vec![name], "Enter", |state, name| {
             [state.entered, state.pause_entered].contains(&Some(name))
         })
     }
@@ -199,7 +209,7 @@ impl<'a> GameSystems<'a> {
         } else {
             system.system.after(APPLY_PAUSE_EXIT);
         }
-        system.when(name, "Exit", |state, name| {
+        system.when(vec![name], "Exit", |state, name| {
             [state.exited, state.pause_exited].contains(&Some(name))
         })
     }
@@ -248,7 +258,44 @@ impl<'a> GameSystems<'a> {
     }
 }
 
-/// What a game may say about a system it added. In a pause it runs only when it is `only_in` that pause.
+/// One state or pause, or several of them: `Flow::Playing`, `[Flow::Won, Flow::Lost]`.
+pub trait StateList<Kind> {
+    fn state_names(self) -> Vec<StringId>;
+}
+pub enum OneState {}
+impl<S: NamedEnum> StateList<OneState> for S {
+    fn state_names(self) -> Vec<StringId> {
+        vec![state_name(self)]
+    }
+}
+pub enum SeveralStates {}
+impl<S: NamedEnum, const COUNT: usize> StateList<SeveralStates> for [S; COUNT] {
+    fn state_names(self) -> Vec<StringId> {
+        const { assert!(COUNT > 0, "a system that runs during no state never runs") }
+        self.map(state_name).into()
+    }
+}
+
+/// Adds the systems that run only during some states.
+pub struct StateSystems<'s, 'a> {
+    systems: &'s mut GameSystems<'a>,
+    names: Vec<StringId>,
+}
+
+impl StateSystems<'_, '_> {
+    pub fn add<Params>(
+        &mut self,
+        stage: SystemStage,
+        run: impl SystemFn<Open, Params>,
+    ) -> GameSystem<'_> {
+        let system = self.systems.add(stage, run);
+        system.when(self.names.clone(), "In", |state, name| {
+            state.pause.or(state.current) == Some(name)
+        })
+    }
+}
+
+/// What a game may say about a system it added.
 pub struct GameSystem<'a> {
     system: &'a mut System,
     game: &'a str,
@@ -269,35 +316,25 @@ impl GameSystem<'_> {
         self.system.before(system);
         self
     }
-    pub fn only_in(self, state: impl NamedEnum) -> Self {
-        let name = state_name(state);
-        let in_pause = self.states.has_pause(name);
-        let system = self.when(name, "In", |state, name| {
-            [state.current, state.pause].contains(&Some(name))
-        });
-        if !in_pause {
-            system.system.in_pause(WhilePaused::Stops);
-        }
-        system
-    }
-
     /// A state can change while a pause is over it, so what runs on a change runs in a pause too.
     fn when(
         self,
-        name: StringId,
+        names: Vec<StringId>,
         switch: &'static str,
         holds: fn(&GameState, StringId) -> bool,
     ) -> Self {
-        if !self.states.has(name) && !self.states.has_pause(name) {
+        let is_known = |name| self.states.has(name) || self.states.has_pause(name);
+        if let Some(name) = names.iter().find(|&&name| !is_known(name)) {
             self.system.refuse(format!(
                 "runs in game state '{name}', which the game did not register (GameTypes::states, pauses)"
             ));
         }
+        let cases: Vec<_> = names.iter().map(|name| name.text()).collect();
         self.system
-            .only_in(switch, name.text(), move |world| {
+            .only_in(switch, cases, move |world| {
                 world
                     .resource::<GameState>()
-                    .is_some_and(|state| holds(state, name))
+                    .is_some_and(|state| names.iter().any(|&name| holds(state, name)))
             })
             .in_pause(WhilePaused::RunsInGamePause);
         self

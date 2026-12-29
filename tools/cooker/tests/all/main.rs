@@ -6,14 +6,18 @@ mod command_line;
 mod compression_cache;
 mod content;
 mod conventions;
+mod cook_record;
 mod cooked_files;
 mod drawn_maps;
+mod engine_code_assets;
 mod errors;
 mod fbx;
+mod fracture;
 mod game_packages;
 mod gltf;
 mod humanoid;
 mod ies;
+mod imported_models;
 mod imports;
 mod material_files;
 mod mesh_emission;
@@ -28,6 +32,7 @@ mod sounds;
 mod terrain;
 mod textures;
 mod toon_materials;
+mod video_stills;
 mod vmd;
 mod vrm_metadata;
 mod water_flow;
@@ -43,7 +48,7 @@ use plana_cooker::app;
 use plana_cooker::glb_writer::GlbWriter;
 use plana_cooker::gltf_cook::{GltfCookOptions, GltfCookSummary, cook_gltf_file};
 use plana_cooker::mesh::{RawMesh, cook_mesh_data};
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -126,7 +131,7 @@ impl Files for FolderFiles {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
         let inside = path.split_once("://").map_or(path, |(_, inside)| inside);
         std::fs::read(self.0.join(inside))
-            .map_err(|error| Error::new(ErrorCode::NotFound, error.to_string()))
+            .map_err(|error| Error::not_found(error.to_string()))
             .context(path)
     }
     fn write(&self, _: &str, _: &str) -> Result<()> {

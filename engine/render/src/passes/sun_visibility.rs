@@ -65,6 +65,7 @@ impl SunVisibility {
         let constants = SunVisibilityPushConstants {
             screen: view.screen_shape(),
             noise_frame: view.temporal_frame % 64,
+            padding0: [0; 1],
         };
         let traced = &targets.traced;
         for (pipeline, source, target) in [
@@ -73,7 +74,7 @@ impl SunVisibility {
         ] {
             let mut reads = vec![("Depth", depth.into())];
             reads.extend(source.map(|source| ("Source", source.into())));
-            let own_group = pipeline.bind(gpu, 3, &reads)?;
+            let own_group = pipeline.bind(gpu, &reads)?;
             let into = [&target.view];
             draw_fullscreen_with(encoder, into, pipeline, shared, &own_group, &constants);
         }

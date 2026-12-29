@@ -1,6 +1,6 @@
 use plana_core::json::Json;
 use plana_core::names::{
-    describe_unknown_name, find_closest_name, is_file_name_character, shorten,
+    describe_unknown_name, file_name, find_closest_name, is_file_name_character, shorten,
 };
 use plana_core::reflect::{FieldFilter, FieldValue};
 use plana_core::string_id::StringId;
@@ -25,7 +25,7 @@ fn the_closest_name_is_the_one_that_is_meant() {
     let keys = ["ArrowUp", "KeyA", "KeyE", "KeyW", "LeftShift"];
     let closest = |name| find_closest_name(name, keys);
     assert_eq!(
-        ["W", "E", "Shift", "keya"].map(closest),
+        ["w", "E", "Shift", "keya"].map(closest),
         [Some("KeyW"), Some("KeyE"), Some("LeftShift"), Some("KeyA")]
     );
     assert_eq!(["zzzz", ""].map(closest), [None, None]);
@@ -51,4 +51,11 @@ fn an_optional_name_is_an_empty_text_in_files() {
     assert_eq!(read("open"), StringId::named("open"));
     assert_eq!(Name::None.to_json(FieldFilter::All), Json::from(""));
     assert_eq!(Name::schema(), StringId::schema());
+}
+
+#[test]
+fn the_file_name_is_the_last_part_of_a_path() {
+    assert_eq!(file_name("game://models/robot/robot.glb"), "robot.glb");
+    assert_eq!(file_name("robot.glb"), "robot.glb");
+    assert_eq!(file_name("game://models/"), "");
 }

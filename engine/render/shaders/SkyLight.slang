@@ -2,9 +2,6 @@
 // The sky maps hold the clear sky at an intensity of one, and irradiance over pi.
 
 float3 SampleClearIrradiance(GpuSceneGlobals Globals, float3 N) {
-    if (Globals.HasIrradianceCube == 0u) {
-        return Globals.SkyHorizonColor.rgb * (0.5 * Globals.SunColorAndIblIntensity.w);
-    }
     return Lighting.IrradianceCube.SampleLevel(Lighting.LinearClamp, N, 0.0).rgb *
            Globals.SunColorAndIblIntensity.w;
 }
@@ -23,12 +20,11 @@ float LightningFlash(float Daylight, float Light) {
 }
 
 ClosedClouds EvaluateClosedClouds(GpuSceneGlobals Globals) {
-    const float3 Luma = float3(0.2126, 0.7152, 0.0722);
     const float3 Above = SampleClearIrradiance(Globals, float3(0.0, 1.0, 0.0)) + Globals.CloudSunlightAndCover.rgb;
-    const float3 Mixed = lerp(Above, Globals.CloudColor.rgb * dot(Above, Luma), 0.75);
+    const float3 Mixed = lerp(Above, Globals.CloudColor.rgb * Luminance(Above), 0.75);
     ClosedClouds Clouds;
     Clouds.LevelIrradiance = Mixed * Globals.CloudTransmittance;
-    const float Flash = LightningFlash(dot(Clouds.LevelIrradiance, Luma), Globals.LightningDirectionAndLight.w);
+    const float Flash = LightningFlash(Luminance(Clouds.LevelIrradiance), Globals.LightningDirectionAndLight.w);
     Clouds.LevelIrradiance += LightningColor * Flash;
     Clouds.Dimming = Globals.CloudTransmittance;
     return Clouds;
@@ -123,17 +119,13 @@ float3 SampleSkyReflection(GpuSceneGlobals Globals, float3 Direction, float Lod)
 
 // For a ray that gathers light: a soft look, with the glare of the sun cut.
 float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
-    const float SkyIntensity = Globals.SunColorAndIblIntensity.w;
-    float3 Clear = Globals.SkyHorizonColor.rgb * (0.5 * SkyIntensity);
-    if (Globals.HasSkyCube != 0u) {
-        uint Width;
-        uint Height;
-        Lighting.SkyCube.GetDimensions(Width, Height);
-        const float SkyLod = log2(float(Width) / 32.0);
-        const float3 Sky =
-            Lighting.SkyCube.SampleLevel(Lighting.LinearClamp, Direction, SkyLod).rgb;
-        Clear = min(Sky, LargestSkyRadiance(Globals.HasSkyTable != 0u, 16.0)) * SkyIntensity;
-    }
+    uint Width;
+    uint Height;
+    Lighting.SkyCube.GetDimensions(Width, Height);
+    const float SkyLod = log2(float(Width) / 32.0);
+    const float3 Sky = Lighting.SkyCube.SampleLevel(Lighting.LinearClamp, Direction, SkyLod).rgb;
+    const float3 Clear =
+        min(Sky, LargestSkyRadiance(Globals.HasSkyTable != 0u, 16.0)) * Globals.SunColorAndIblIntensity.w;
     return DarkenByClouds(Globals, Clear, Direction);
 }
 

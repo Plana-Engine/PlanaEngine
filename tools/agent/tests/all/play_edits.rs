@@ -23,7 +23,7 @@ fn stop_keeps_the_undo_steps_of_edits_before_and_during_play() {
     yard.play_and_pause(3);
     let bulb = yard.bulb_of(FIRST_LAMP);
     yard.move_to(&bulb, 5.0);
-    yard.run("entity_despawn", json!({ "Uuid": SECOND_LAMP }));
+    yard.run("entity_despawn", json!({ "uuid": SECOND_LAMP }));
     yard.stop();
 
     yard.undo_cleanly();
@@ -88,13 +88,13 @@ fn undo_during_play_puts_back_the_value_of_the_game_and_leaves_the_scene_as_it_w
 fn an_edit_of_the_scene_that_stop_returns_to_waits_for_stop_to_be_undone() {
     let mut yard = Yard::with_prefabs();
     let mut other = yard_of_prefabs();
-    other["SceneName"] = json!("other");
+    other["scene_name"] = json!("other");
     yard.write(OTHER, &other);
     yard.move_to(POST, 7.0);
     yard.play(1);
     yard.game_opens(OTHER);
 
-    assert_ne!(count(&yard.undo()["Problems"]), 0);
+    assert_ne!(count(&yard.undo()["problems"]), 0);
     yard.stop();
     assert_eq!(yard.x_of(POST), 7.0);
     yard.undo_cleanly();
@@ -106,7 +106,7 @@ fn a_scene_saved_under_another_name_goes_on_in_the_new_file() {
     let mut yard = Yard::with_prefabs();
     yard.move_to(POST, 7.0);
     let post = yard.entity(POST);
-    yard.run("scene_save", json!({ "Path": OTHER }));
+    yard.run("scene_save", json!({ "path": OTHER }));
     yard.runtime_mut().continue_scene_in(OTHER, &[]);
     assert_eq!(yard.runtime().scene_path(), Some(OTHER));
     assert!(!yard.has_edits());
@@ -126,10 +126,10 @@ fn a_rewind_keeps_the_edits_made_since_the_play_began() {
         yard.move_to(POST, 1.0);
         yard.play_and_pause(frames);
         let bulb = yard.bulb_of(FIRST_LAMP);
-        let fence = yard.make("entity_spawn", json!({ "Name": "Fence" }));
+        let fence = yard.make("entity_spawn", json!({ "name": "Fence" }));
         yard.move_to(POST, 7.0);
         yard.move_to(&bulb, 5.0);
-        yard.run("entity_despawn", json!({ "Uuid": SECOND_LAMP }));
+        yard.run("entity_despawn", json!({ "uuid": SECOND_LAMP }));
 
         yard.rewind_to(target_sec);
         assert_eq!(yard.x_of(POST), 7.0);
@@ -156,8 +156,8 @@ fn a_rewind_that_still_replays_cannot_be_paused_halfway() {
     yard.move_to(POST, 1.0);
     yard.runtime_mut().rewind_to(target).unwrap();
     assert!(yard.runtime().rewind_position().seeking);
-    yard.refusal("sim_set_paused", json!({ "Paused": true }));
-    yard.refusal("sim_step", json!({ "Frames": 1 }));
+    yard.refusal("sim_set_paused", json!({ "paused": true }));
+    yard.refusal("sim_step", json!({ "frames": 1 }));
     for _ in 0..200 {
         if yard.runtime().rewind_position().seeking {
             let end = yard.runtime_mut().step_frame().unwrap();
@@ -208,10 +208,10 @@ fn who_made_a_change_is_known_after_stop() {
     yard.play_and_pause(3);
     yard.stop();
     let listed = yard.run("scene_changes", json!({}));
-    let change = &listed["Entities"][0]["Changes"][0];
-    assert_eq!(change["By"], "agent");
-    assert_eq!(change["InFile"], "[0.0,0.0,0.0]");
-    assert_eq!(change["Now"], "[3.0,0.0,0.0]");
+    let change = &listed["entities"][0]["changes"][0];
+    assert_eq!(change["by"], "agent");
+    assert_eq!(change["in_file"], "[0.0,0.0,0.0]");
+    assert_eq!(change["now"], "[3.0,0.0,0.0]");
 }
 
 #[test]
@@ -223,9 +223,9 @@ fn a_value_set_back_to_that_of_the_file_is_no_unsaved_change() {
             yard.move_to(POST, 0.0);
         },
         |yard| {
-            yard.run("entity_patch", json!({ "Uuid": POST, "Name": "Pole" }));
+            yard.run("entity_patch", json!({ "uuid": POST, "name": "Pole" }));
             assert!(yard.has_edits());
-            yard.run("entity_patch", json!({ "Uuid": POST, "Name": "Post" }));
+            yard.run("entity_patch", json!({ "uuid": POST, "name": "Post" }));
         },
         |yard| {
             yard.move_to(POST, 1.0);
@@ -255,15 +255,15 @@ fn unsaved_edits_stay_on_the_screen_when_a_file_changes_outside() {
     let change_file: [fn(&mut Yard); 2] = [
         |yard| {
             let mut scene = yard_of_prefabs();
-            scene["Entities"][0]["Components"]["Transform"]["Position"] = json!([5.0, 0.0, 0.0]);
-            scene["Entities"][1]["Components"]["Transform"]["Position"] = json!([8.0, 0.0, 0.0]);
+            scene["entities"][0]["components"]["Transform"]["position"] = json!([5.0, 0.0, 0.0]);
+            scene["entities"][1]["components"]["Transform"]["position"] = json!([8.0, 0.0, 0.0]);
             yard.write(YARD, &scene);
             assert_eq!(yard.reloaded_in_a_frame(), 1);
             assert_eq!(yard.x_of(FIRST_LAMP), 8.0);
         },
         |yard| {
             let mut lamp = lamp_prefab();
-            lamp["Entities"][1]["Components"]["Transform"]["Position"] = json!([3.0, 1.0, 0.0]);
+            lamp["entities"][1]["components"]["Transform"]["position"] = json!([3.0, 1.0, 0.0]);
             yard.write(LAMP, &lamp);
             assert_eq!(yard.reloaded_in_a_frame(), 1);
         },
@@ -273,7 +273,7 @@ fn unsaved_edits_stay_on_the_screen_when_a_file_changes_outside() {
         let bulb = yard.bulb_of(FIRST_LAMP);
         yard.move_to(POST, 1.0);
         yard.move_to(&bulb, 5.0);
-        yard.run("entity_despawn", json!({ "Uuid": SECOND_LAMP }));
+        yard.run("entity_despawn", json!({ "uuid": SECOND_LAMP }));
         change_file(&mut yard);
         assert_eq!(yard.x_of(POST), 1.0);
         assert_eq!(yard.x_of(&bulb), 5.0);
@@ -286,23 +286,23 @@ fn an_edit_of_an_entity_that_the_file_lost_outside_stays_unsaved() {
     let mut yard = start_watching();
     yard.move_to(POST, 1.0);
     let mut scene = yard_of_prefabs();
-    scene["Entities"].as_array_mut().unwrap().remove(0);
+    scene["entities"].as_array_mut().unwrap().remove(0);
     yard.write(YARD, &scene);
     assert_eq!(yard.reloaded_in_a_frame(), 1);
     assert!(!yard.has(POST));
     let saved = yard.run("scene_save", json!({}));
-    assert_eq!(saved["SkippedUuids"], json!([POST]));
+    assert_eq!(saved["skipped_uuids"], json!([POST]));
     assert!(yard.has_edits());
-    yard.run("scene_discard", json!({ "Uuids": [POST] }));
+    yard.run("scene_discard", json!({ "uuids": [POST] }));
     assert!(!yard.has_edits());
 }
 
 #[test]
 fn an_entity_whose_entry_went_away_and_came_back_outside_can_be_saved() {
     let mut yard = start_watching();
-    yard.run("entity_despawn", json!({ "Uuid": POST }));
+    yard.run("entity_despawn", json!({ "uuid": POST }));
     let mut scene = yard_of_prefabs();
-    scene["SceneName"] = json!("yard, changed outside");
+    scene["scene_name"] = json!("yard, changed outside");
     yard.write(YARD, &scene);
     assert_eq!(yard.reloaded_in_a_frame(), 1);
     yard.save();
@@ -324,7 +324,7 @@ fn save_as_writes_the_whole_scene_when_its_own_file_can_no_longer_be_read() {
         let mut yard = Yard::with_prefabs();
         yard.move_to(POST, 7.0);
         break_file(&yard);
-        yard.run("scene_save", json!({ "Path": OTHER }));
+        yard.run("scene_save", json!({ "path": OTHER }));
         yard.runtime_mut().load_scene(OTHER).unwrap();
         assert_eq!(yard.x_of(POST), 7.0);
         assert_eq!(yard.count_bulbs(FIRST_LAMP), 1);
@@ -335,14 +335,14 @@ fn save_as_writes_the_whole_scene_when_its_own_file_can_no_longer_be_read() {
 
 #[test]
 fn a_falling_body_moved_along_one_axis_keeps_its_height_in_the_scene() {
-    let height = |y| json!({ "Transform": { "Position": [0.0, y, 7.0] } });
+    let height = |y| json!({ "Transform": { "position": [0.0, y, 7.0] } });
     for unsaved_height in [None, Some(60.0)] {
         let mut scene = yard_of_prefabs();
         let mut components = height(50.0);
         components["Collider"] = json!({});
-        components["RigidBody"] = json!({ "MotionKind": "Dynamic" });
-        let ball = json!({ "Uuid": BALL, "Name": "Ball", "Components": components });
-        scene["Entities"].as_array_mut().unwrap().push(ball);
+        components["RigidBody"] = json!({ "motion_kind": "Dynamic" });
+        let ball = json!({ "uuid": BALL, "name": "Ball", "components": components });
+        scene["entities"].as_array_mut().unwrap().push(ball);
         let mut yard = Yard::closed_with_prefabs();
         yard.write(YARD, &scene);
         yard.open_paused();
@@ -353,7 +353,7 @@ fn a_falling_body_moved_along_one_axis_keeps_its_height_in_the_scene() {
         yard.play(30);
         let falling = yard.y_of(BALL);
         assert!(falling < scene_height);
-        let only_x = json!({ "Transform": { "Position": [5.0, null, null] } });
+        let only_x = json!({ "Transform": { "position": [5.0, null, null] } });
         yard.patch(BALL, only_x);
         let place = |yard: &Yard| yard.world().expect::<Transform>(yard.entity(BALL)).position;
         assert_eq!(place(&yard), WorldPosition::new(5.0, falling, 7.0));
@@ -366,10 +366,10 @@ fn a_falling_body_moved_along_one_axis_keeps_its_height_in_the_scene() {
 fn null_keeps_a_number_only_where_there_is_one() {
     let mut yard = Yard::with_prefabs();
     for components in [
-        json!({ "Transform": { "Position": [5.0, null, null, 1.0] } }),
-        json!({ "Camera": { "Order": null } }),
+        json!({ "Transform": { "position": [5.0, null, null, 1.0] } }),
+        json!({ "Camera": { "order": null } }),
     ] {
-        let params = json!({ "Uuid": POST, "Components": components });
+        let params = json!({ "uuid": POST, "components": components });
         yard.refusal("entity_patch", params);
     }
 }
@@ -377,7 +377,7 @@ fn null_keeps_a_number_only_where_there_is_one() {
 #[test]
 fn no_prefab_is_made_of_what_a_running_game_changed() {
     let mut yard = Yard::with_prefabs();
-    let params = json!({ "Uuid": POST, "Path": "game://prefabs/post.prefab.json" });
+    let params = json!({ "uuid": POST, "path": "game://prefabs/post.prefab.json" });
     yard.play_and_pause(3);
     let refused = yard.refusal("prefab_create", params.clone());
     assert!(refused.contains("sim_stop"), "{refused}");
@@ -400,7 +400,7 @@ fn two_equal_cameras_choose_the_same_one_in_every_play() {
     let earlier = "018f3a10-0000-4000-8000-0000000000f8";
     for uuid in [later, earlier] {
         let components = json!({ "Transform": {}, "Camera": {} });
-        let params = json!({ "Uuid": uuid, "Name": "Camera", "Components": components });
+        let params = json!({ "uuid": uuid, "name": "Camera", "components": components });
         yard.run("entity_spawn", params);
     }
     let active = |yard: &Yard| choose_active_camera(yard.world()).entity;
@@ -414,7 +414,7 @@ fn two_equal_cameras_choose_the_same_one_in_every_play() {
 
 /// It may refuse.
 fn try_patch(yard: &mut Yard, uuid: &str, components: Value) {
-    let params = json!({ "Uuid": uuid, "Components": components });
+    let params = json!({ "uuid": uuid, "components": components });
     _ = yard.invoke("entity_patch", &params, &EditSource::Person);
 }
 /// A save may refuse, but what is on disk after it has to open.
@@ -435,7 +435,7 @@ fn no_value_of_a_prefab_component_makes_the_scene_unreadable() {
         (FIRST_LAMP, missing, true),
     ] {
         let mut yard = Yard::with_prefabs();
-        try_patch(&mut yard, uuid, json!({ "Prefab": { "Path": path } }));
+        try_patch(&mut yard, uuid, json!({ "Prefab": { "path": path } }));
         if plays {
             yard.play(1);
             yard.stop();
@@ -465,7 +465,7 @@ fn an_instance_without_its_prefab_component_keeps_its_model_and_parts() {
     }];
     for go_on in go_on {
         let mut yard = Yard::with_prefabs();
-        let params = json!({ "Uuid": FIRST_LAMP, "RemoveComponents": ["Prefab"] });
+        let params = json!({ "uuid": FIRST_LAMP, "remove_components": ["Prefab"] });
         _ = yard.invoke("entity_patch", &params, &EditSource::Person);
         go_on(&mut yard);
         let lamp = yard.entity(FIRST_LAMP);
@@ -487,7 +487,7 @@ fn a_copy_of_an_instance_that_the_game_spawned_survives_stop_and_a_save() {
     let spawned = yard.uuid_of("Spawned");
     assert!(yard.world().is_spawned_at_runtime(yard.entity(&spawned)));
     yard.runtime_mut().set_paused(true);
-    let copy = yard.make("entity_duplicate", json!({ "Uuid": spawned }));
+    let copy = yard.make("entity_duplicate", json!({ "uuid": spawned }));
     yard.stop();
     assert_eq!(yard.count_bulbs(&copy), 1);
     assert_opens_after_save(&mut yard);
@@ -497,12 +497,12 @@ fn a_copy_of_an_instance_that_the_game_spawned_survives_stop_and_a_save() {
 #[test]
 fn a_new_instance_with_a_changed_root_survives_stop_and_a_save() {
     for (command, params) in [
-        ("prefab_spawn", json!({ "Path": LAMP, "Name": "Placed" })),
-        ("entity_duplicate", json!({ "Uuid": FIRST_LAMP })),
+        ("prefab_spawn", json!({ "path": LAMP, "name": "Placed" })),
+        ("entity_duplicate", json!({ "uuid": FIRST_LAMP })),
     ] {
         let mut yard = Yard::with_prefabs();
         let placed = yard.make(command, params);
-        yard.patch(&placed, json!({ "Mesh": { "CastShadows": false } }));
+        yard.patch(&placed, json!({ "Mesh": { "cast_shadows": false } }));
         yard.play(1);
         yard.stop();
         let casts_shadows = |yard: &Yard| {
@@ -536,7 +536,7 @@ fn one_unreadable_prefab_does_not_keep_the_rest_of_the_scene_from_opening() {
 fn a_new_scene_without_a_file_outlives_a_fast_restart() {
     let mut yard = Yard::with_prefabs();
     yard.run("scene_new", json!({}));
-    yard.run("entity_spawn", json!({ "Name": "Fence" }));
+    yard.run("entity_spawn", json!({ "name": "Fence" }));
     let file = yard.folder.path().join("fast_restart.json");
     let file = file.to_str().unwrap().to_owned();
     yard.runtime().write_fast_restart(&file).unwrap();

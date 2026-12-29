@@ -4,15 +4,17 @@ use plana_anim::engine::AnimationEngine;
 use plana_anim::runtime::AnimationWorldState;
 use plana_core::asset_path::ScenePath;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::files::Files;
 use plana_core::hash::hash_string64;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::names::file_name;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game_state::{GameState, GameStateChangeRequest, SceneLoadRequest};
 use plana_gameplay::player::MAX_PLAYER_SLOTS;
 use plana_gameplay::save_game::SaveContents;
+use plana_physics::ground_marks::GroundMarks;
 use plana_physics::physics_world::PhysicsWorld;
 use plana_render_extract::RenderExtractor;
 use plana_world::draw_pose::DrawnCamera;
@@ -39,6 +41,8 @@ pub(super) struct OpenScene {
     pub edits: SceneEditSet,
     /// Counts how often the world was replaced.
     pub generation: u64,
+    /// How many UUIDs the world had made when it was replaced. A recording of the play starts from there.
+    pub uuid_counter: u64,
     pub in_files: Option<SceneInFiles>,
 }
 
@@ -80,10 +84,10 @@ pub struct StoppedPlay {
 
 pub(super) fn empty_scene(name: &str, required_game: Option<&str>) -> Json {
     let mut scene = json_object! {
-        "SchemaVersion": SCHEMA_VERSION, "SceneName": name, "Entities": Json::array(),
+        "schema_version": SCHEMA_VERSION, "scene_name": name, "entities": Json::array(),
     };
     if let Some(required_game) = required_game {
-        scene.set("RequiredGameModule", required_game);
+        scene.set("required_game_module", required_game);
     }
     scene
 }
@@ -114,7 +118,7 @@ impl Runtime {
             self.forget_effect_edits(path);
         }
         let persons = std::mem::replace(&mut self.local_persons, self.own_persons);
-        self.replace_world(file, SceneEditSet::default(), None)
+        self.replace_world(file, SceneEditSet::default(), None, 0)
             .inspect_err(|_| self.local_persons = persons)?;
         self.stop_replay();
         self.reset_session();
@@ -152,7 +156,7 @@ impl Runtime {
     }
 
     fn open_with_edits(&mut self, file: SceneFile, edits: SceneEditSet) -> Result<Vec<Uuid>> {
-        let skipped = self.replace_world(file, edits, None)?;
+        let skipped = self.replace_world(file, edits, None, 0)?;
         self.stop_replay();
         self.reset_session();
         self.play_start = None;
@@ -172,8 +176,7 @@ impl Runtime {
             ),
             Some(path) if is_effect_file(path) => {
                 parse_effect(path, text.as_bytes())?;
-                let name = path.rsplit('/').next().unwrap_or_default();
-                empty_scene(name.trim_end_matches(EFFECT_SUFFIX), None)
+                empty_scene(file_name(path).trim_end_matches(EFFECT_SUFFIX), None)
             }
             Some(path) => {
                 let mut root = Json::parse(text.as_bytes())
@@ -199,12 +202,13 @@ impl Runtime {
         file: SceneFile,
         edits: SceneEditSet,
         save: Option<SaveContents>,
+        uuid_counter: u64,
     ) -> Result<Vec<Uuid>> {
         if let Some(path) = &file.path {
             self.check_prefab_file(path, &file.root)?;
         }
         let edited = put_edits_into_scene(&self.world, &*self.files, file.root, edits.clone());
-        let loaded = self.load_world(file.path, file.text, &edited, save);
+        let loaded = self.load_world(file.path, file.text, &edited, save, uuid_counter);
         if edits.is_empty() {
             loaded?;
         } else {
@@ -221,17 +225,21 @@ impl Runtime {
         self.scene.edits = edits;
     }
 
-    /// Leaves everything as it was when the scene does not load.
+    /// Leaves everything as it was when the scene does not load. `uuid_counter` is 0 for a play that starts anew.
     pub(super) fn load_world(
         &mut self,
         path: Option<String>,
         text: String,
         edited: &EditedScene,
         save: Option<SaveContents>,
+        uuid_counter: u64,
     ) -> Result<()> {
+        let counter_before = self.world.uuid_counter();
+        self.world.set_uuid_counter(uuid_counter);
         load_scene_with(&mut self.world, &edited.scene, &|world| {
             apply_instance_edits(world, &edited.instance_edits)
-        })?;
+        })
+        .inspect_err(|_| self.world.set_uuid_counter(counter_before))?;
         // A scene made empty has no player until it is played.
         let players_join = path.is_some() || save.is_some();
         self.spawn_preview_stage(path.as_deref().unwrap_or_default());
@@ -245,6 +253,7 @@ impl Runtime {
                 path,
                 text,
                 generation,
+                uuid_counter,
                 ..OpenScene::default()
             },
         );
@@ -256,8 +265,9 @@ impl Runtime {
         self.move_viewer_camera_to_open_scene();
         self.set_scene_edits(SceneEditSet::default());
         self.loaded_save = None;
-        self.simulation.started = false;
-        self.simulation.moved_ticks = 0;
+        let played = self.played_time_mut();
+        played.scene_ticks = 0;
+        played.scene_started = false;
         self.recorder.start_with_next_tick();
         self.forget_derived_state();
         self.forget_what_was_shown();
@@ -288,7 +298,7 @@ impl Runtime {
         }
     }
 
-    /// What the modules made from the scene before: bodies, poses, particles and navigation.
+    /// What the modules made from the scene before: bodies, marks on the ground, poses, particles and navigation.
     fn forget_derived_state(&mut self) {
         let cooked = self.navigation_file(self.scene.path_or_empty());
         let cooked = self.files.exists(&cooked).then(|| self.files.read(&cooked));
@@ -299,6 +309,7 @@ impl Runtime {
             animation.drop_shared_caches();
         }
         self.world.set_resource(AnimationWorldState::default());
+        self.world.set_resource(GroundMarks::default());
         self.restart_effects();
         if let Some(navigation) = self.world.resource_mut::<NavigationState>() {
             // Counts mesh versions from the start again, so that a replay in another engine agrees with it.
@@ -322,8 +333,7 @@ impl Runtime {
         let scene = self.scene.path_or_empty();
         let is_shared = scene.starts_with("engine://") || scene.starts_with("game://");
         if !is_shared || scene.contains("://local/") {
-            return Err(Error::new(
-                ErrorCode::Refused,
+            return Err(Error::refused(
                 "navigation_bake needs a non-local engine or game scene",
             ));
         }
@@ -394,6 +404,7 @@ impl Runtime {
         &mut self,
         path: Option<&str>,
         save: Option<SaveContents>,
+        uuid_counter: u64,
     ) -> Result<Vec<Uuid>> {
         let is_same = path == self.scene_path();
         let is_play_start = |start: &PlayStart, scene| start.scene.as_deref() == scene;
@@ -424,7 +435,7 @@ impl Runtime {
         }?;
         let left_scene = self.scene.path.clone();
         let left_edits = self.scene.edits.clone();
-        let skipped = self.replace_world(file, edits, save)?;
+        let skipped = self.replace_world(file, edits, save, uuid_counter)?;
         if is_same {
             return Ok(skipped);
         }
@@ -448,7 +459,8 @@ impl Runtime {
 
     pub(super) fn load_scene_and_keep_resources(&mut self, path: &str) -> Result<()> {
         let kept = self.world.copy_resources_kept_across_scenes();
-        let loaded = self.go_to_scene(Some(path), None);
+        // Links in the kept resources must not find what the next scene spawns.
+        let loaded = self.go_to_scene(Some(path), None, self.world.uuid_counter());
         for set in kept {
             set(&mut self.world);
         }
@@ -506,7 +518,9 @@ impl Runtime {
         } else {
             0
         };
-        let skipped_entities = self.go_to_scene(scene.as_deref(), None).context("stop")?;
+        let skipped_entities = self
+            .go_to_scene(scene.as_deref(), None, 0)
+            .context("stop")?;
         release_sounds(&mut self.world, Release::AllSounds);
         self.reset_session();
         self.simulation.tick = tick;
@@ -526,6 +540,7 @@ impl Runtime {
     /// One player, no menu, and no state of the game, as when the program starts.
     fn reset_session(&mut self) {
         self.sequence_preview = None;
+        self.played_time_mut().game_sec = 0.0;
         self.set_local_players(1);
         self.reset_ui();
         if let Some(state) = self.world.resource_mut::<GameState>() {

@@ -1,6 +1,6 @@
 // Every struct and constant the renderer shares with its shaders, written once: the build makes Rust structs of this
-// file, so the two sides cannot disagree. Shader buffers use scalar layout, which places these member types as Rust
-// does.
+// file, so the two sides cannot disagree. A Vec2 starts at a multiple of 8 bytes, a Vec3 or Vec4 at one of 16, and the
+// build adds the padding on the Rust side. Order the fields so that little is needed.
 #include "RenderModes.slang"
 
 typealias u32 = uint;
@@ -94,6 +94,22 @@ static const f32 WaterRippleSpeedMps = 0.75f;
 static const f32 WaterRippleSmoothing = 0.03f; // calms waves too short for the cells
 static const f32 WaterContactStrength = 0.35f;
 
+// The square of ground around the camera that shows the marks of feet and bodies.
+static const u32 GroundMarkCells = 2048u;
+static const f32 GroundMarkCellM = 0.02f;
+static const u32 MarkShapeLeftFoot = 0u;
+static const u32 MarkShapeRightFoot = 1u;
+static const u32 MarkShapeRound = 2u;
+
+// The square around the camera where bodies push plants aside.
+static const u32 PlantLeanCells = 128u;
+static const f32 PlantLeanCellM = 0.25f;
+
+// The snow on terrain is drawn on squares of cells around the camera, each twice as wide as the one inside it.
+static const u32 SnowGridCells = 256u;
+static const u32 SnowGridLevels = 4u;
+static const f32 SnowGridCellM = 0.03f;
+
 // The waves of the sea: patches of water that repeat, each finer than the one before.
 static const u32 SeaPatchCount = 3u;
 static const u32 SeaPatchCells = 128u;
@@ -104,13 +120,13 @@ static const u32 SeaGridSpokes = 512u;
 
 // How the waves come ashore. Places are on the sea, along its x and z.
 struct GpuSeaShore {
-    u32 HasMap = 0;
-    f32 LevelBlend = 0.0f; // between the two baked levels around the sea's
-    f32 LevelM = 0.0f; // of the still water over the terrain of the beach
-    Vec2 OriginM = {0.0f, 0.0f}; // of that terrain
+    Vec2 OriginM = {0.0f, 0.0f}; // of the terrain of the beach
     Vec2 AxisX = {1.0f, 0.0f};
     Vec2 MinM = {0.0f, 0.0f}; // on the terrain
     Vec2 SizeM = {1.0f, 1.0f};
+    u32 HasMap = 0;
+    f32 LevelBlend = 0.0f; // between the two baked levels around the sea's
+    f32 LevelM = 0.0f; // of the still water over that terrain
     f32 WaveHeightM = 0.0f;
     f32 PeriodSec = 1.0f;
     i32 WaveNumber = 0; // of the wave that came ashore first, and how long ago it did
@@ -164,6 +180,7 @@ static const u32 InstanceFlagLightSource = 524288u;
 // Shadow maps need its fragment shader: it has holes, or its character goes into the caster map.
 static const u32 InstanceFlagCasterNeedsFragment = 1048576u;
 static const u32 InstanceFlagAlphaMask = 2097152u;
+static const u32 InstanceFlagSnow = 4194304u; // the snow that lies on terrain
 
 static const u32 MaterialFlagAlphaMask = 1u;
 static const u32 MaterialFlagDoubleSided = 2u;
@@ -194,6 +211,8 @@ static const u32 CullFilterFragmentCasters = 1024u;
 static const u32 CullFilterStopsRain = 2048u;
 static const u32 CullFilterAlphaMask = 4096u;
 static const u32 CullFilterWithoutAlphaMask = 8192u;
+static const u32 CullFilterPlants = 16384u;
+static const u32 CullFilterWithoutPlants = 32768u;
 
 static const u32 MainBucketDoubleSidedBit = 1u;
 static const u32 MainBucketToonBit = 2u;
@@ -270,7 +289,7 @@ struct GpuMaterialData {
     f32 WindFlutterM = 0.0f;
     // How much of the light on one side of a leaf shines out of the other.
     f32 Translucency = 0.0f;
-    u32 CustomMaskBindlessIndex = InvalidBindlessIndex; // the material's CustomMaskTexture
+    u32 CustomMaskBindlessIndex = InvalidBindlessIndex; // the material's custom_mask_texture
     // The materials that this one mixes, by their places in the material table.
     Array<u32, 4> LayerMaterials = {
         InvalidBindlessIndex,
@@ -315,18 +334,18 @@ struct GpuInstanceData {
     Vec2 UvScale = {1.0f, 1.0f};
     u32 Flags = 0;
     u32 ExtraVertexBase = 0;
-    u32 DeformedVertexBase = 0;
     // What the material's nits are multiplied by.
     Vec3 EmissionScale = {1.0f, 1.0f, 1.0f};
+    u32 DeformedVertexBase = 0;
     // Index of the light that shines from this mesh.
     u32 SourceOfLight = 0xFFFFFFFFu;
+    // A draw repeats the mesh this many times. With no first copy it stands once, where the model matrix says.
+    u32 CopyCount = 1;
+    u32 FirstCopy = 0xFFFFFFFFu;
     Vec4 FaceCenterAndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 FaceForward = {0.0f, 0.0f, -1.0f, 0.0f}; // w: this frame's character id, 0 for none
     Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f}; // w: packed eye look
     Vec4 ShaderParams = {0.0f, 0.0f, 0.0f, 0.0f};
-    // A draw repeats the mesh this many times. With no first copy it stands once, where the model matrix says.
-    u32 CopyCount = 1;
-    u32 FirstCopy = 0xFFFFFFFFu;
     // Where the mesh stands in each copy; the model matrix then holds the space of the copies.
     Mat4 CopyLocalModel = Mat4(1.0f);
     u32 ClothFoldsBindlessIndex = 0xFFFFFFFFu;
@@ -335,6 +354,8 @@ struct GpuInstanceData {
     // Fades folds out that are too far away to be seen.
     f32 ClothFoldStrength = 1.0f;
     u32 Fabric = 0;
+    // Snow and mud on the feet and legs, from 0 to 1, and how far up from the origin of the model they reach.
+    Vec3 Coating = {0.0f, 0.0f, 0.0f};
 };
 
 struct GpuClouds {
@@ -347,6 +368,78 @@ struct GpuClouds {
     Vec3 SunOnTowerTops = {0.0f, 0.0f, 0.0f};
     // Where the camera is in the pattern, from 0 to 1.
     Vec2 PatternOffset = {0.0f, 0.0f};
+};
+
+// The look that all toon characters share, from ToonShadingParams. Widths are in pixels of this picture.
+struct GpuToonLook {
+    f32 DirectScale = 0.0f;
+    f32 AmbientScale = 0.0f;
+    f32 IblFlattenBlend = 0.0f;
+    f32 MinShadowRatio = 0.0f;
+    f32 MaxLightRatio = 0.0f;
+    f32 FarSideShadowRatio = 0.0f;
+    f32 IndirectCameraPullBlend = 0.0f;
+    f32 IndirectHeadSphericalBlend = 0.0f;
+    f32 IndirectMaxSaturation = 0.0f;
+    f32 IndirectSkinSaturation = 0.0f;
+    f32 IndirectMinValueRatio = 0.0f;
+    f32 IndirectMaxValueRatio = 0.0f;
+    f32 LocalValuePreserveBlend = 0.0f;
+    f32 ScreenAoStrength = 0.0f;
+    f32 ShadeSkyColorBlend = 0.0f;
+    f32 SkinWarmingRatio = 0.0f;
+    Vec3 SkinGlowTint = {0.0f, 0.0f, 0.0f};
+    f32 SkinGlowStrength = 0.0f;
+    u32 RimEnabled = 0;
+    f32 RimWidthPixels = 0.0f;
+    f32 RimDepthThresholdM = 0.0f;
+    f32 RimShadowSideScale = 0.0f;
+    f32 RimLightFacingBlend = 0.0f;
+    f32 RimFresnelExponent = 0.0f;
+    f32 RimDarkStrength = 0.0f;
+    f32 RimBlackSurfaceScale = 0.0f;
+    Vec3 RimColor = {0.0f, 0.0f, 0.0f};
+    f32 RimStrength = 0.0f;
+    Vec3 OutlineTint = {0.0f, 0.0f, 0.0f};
+    f32 OutlineDepthBiasNdc = 0.0f;
+    f32 FaceSdfSoftnessRatio = 0.0f;
+    f32 FaceSphericalNormalBlend = 0.0f;
+    f32 FaceNoseLineStrength = 0.0f;
+    u32 BangsShadowEnabled = 0;
+    f32 BangsShadowOffsetPixels = 0.0f;
+    f32 BangsShadowStrength = 0.0f;
+    f32 BangsShadowMaxDepthM = 0.0f;
+    f32 HairShineStrength = 0.0f;
+    f32 HairShineExponent = 0.0f;
+    f32 HairShineShiftRatio = 0.0f;
+    f32 HairShineSphericalBlend = 0.0f;
+    f32 HairSecondaryShineStrength = 0.0f;
+    f32 HairSecondaryShineExponent = 0.0f;
+    f32 HairSecondaryShineShiftRatio = 0.0f;
+    f32 HairShineViewLockBlend = 0.0f;
+    f32 HairStrandSplit = 0.0f;
+    f32 HairFineStrandStrength = 0.0f;
+    f32 HairShadeSphericalBlend = 0.0f;
+    f32 EyeParallaxDepthUv = 0.0f;
+    f32 EyeHighlightStrength = 0.0f;
+    f32 EyeHighlightExponent = 0.0f;
+    f32 EyeAlwaysLitRatio = 0.0f;
+    f32 EyeLayersBlend = 0.0f;
+    f32 SeeThroughMaxDepthM = 0.0f;
+    f32 SeeThroughHorizontalCosineSpan = 0.0f;
+    f32 SeeThroughVerticalCosineSpan = 0.0f;
+    f32 SpecularStrength = 0.0f;
+    f32 MatCapStrength = 0.0f;
+    f32 MatCapShadowScale = 0.0f;
+    f32 FabricSheenStrength = 0.0f;
+    f32 FabricRimDarkeningStrength = 0.0f;
+    f32 FabricFiberRatio = 0.0f;
+    f32 FabricRoughnessLookBlend = 0.0f;
+    f32 OutlineWidthPixels = 0.0f;
+    f32 OutlineMaxWidthM = 0.0f;
+    f32 OutlineFadeStartM = 0.0f;
+    f32 OutlineFadeEndM = 0.0f;
+    f32 OutlineFlattenViewZBlend = 0.0f;
 };
 
 struct GpuSceneGlobals {
@@ -366,11 +459,6 @@ struct GpuSceneGlobals {
     Vec4 SkyHorizonColor = {0.58f, 0.74f, 0.94f, 1.0f};
     Vec4 SkyZenithColor = {0.10f, 0.27f, 0.68f, 1.0f};
     Vec4 GroundAlbedoColor = {0.14f, 0.13f, 0.12f, 1.0f};
-    u32 HasIrradianceCube = 0;
-    u32 HasPrefilteredCube = 0;
-    u32 HasSkyCube = 0;
-    u32 HasBrdfLut = 0;
-    u32 HasShadowArray = 0;
     u32 HasCascadeCasterMaps = 0;
     u32 HasLocalCasterMaps = 0;
     u32 CascadeCount = 4;
@@ -382,22 +470,8 @@ struct GpuSceneGlobals {
     Mat4 CameraRelativeView = Mat4(1.0f);
     Vec4 ViewportSizeAndInverse = {1280.0f, 720.0f, 1.0f / 1280.0f, 1.0f / 720.0f};
     Vec4 CameraParams = {0.1f, 1000.0f, 0.52f, 16.0f / 9.0f};
-    Vec4 ToonLightParams = {1.0f, 1.0f, 0.75f, 0.0f};
-    Vec4 ToonSssTintAndStrength = {1.0f, 0.42f, 0.30f, 0.22f};
-    Vec4 ToonRimColorAndStrength = {1.0f, 1.0f, 1.0f, 0.0f};
-    Vec4 ToonRimParams = {0.0f, 0.06f, 0.35f, 0.0f};
-    Vec4 ToonFaceParams = {0.04f, 0.8f, 0.0f, 0.0f};
-    Vec4 ToonHairShadowParams = {0.0f, 0.0f, 0.12f, 0.0f};
-    Vec4 ToonHairSpecularParams = {0.20f, 220.0f, 0.12f, 0.0f};
-    Vec4 ToonHairSpecularParams2 = {0.06f, 40.0f, -0.18f, 0.0f};
-    Vec4 ToonEyeParams = {0.035f, 1.4f, 180.0f, 0.0f};
-    Vec4 ToonSpecularParams = {0.85f, 0.65f, 0.0f, 0.0f};
-    Vec4 ToonOutlineParams = {1.6f, 0.004f, 14.0f, 38.0f};
-    Vec4 ToonOutlineColorAndBias = {0.28f, 0.22f, 0.26f, 0.0006f};
-    u32 HasToonRampAtlas = 0;
     u32 HasPrepassDepth = 0;
-    f32 ToonScreenAoStrength = 0.5f;
-    f32 ToonShadeSkyColorBlend = 0.0f;
+    GpuToonLook Toon;
 
     u32 LocalLightCount = 0;
     u32 ClusterTilesX = 1;
@@ -408,14 +482,6 @@ struct GpuSceneGlobals {
 
     u32 LocalShadowCount = 0;
     f32 LocalShadowAtlasTexel = 0.0f;
-
-    Vec4 ToonIndirectParams = {0.35f, 1.0f, 0.45f, 0.6f};
-    Vec4 ToonIndirectRangeAndOutline = {0.6f, 1.25f, 0.0f, 0.6f};
-
-    Vec4 ToonLightLimitParams = {1.0f, 1.0f, 2.0f, 0.12f};
-    Vec4 ToonSurfaceParams = {0.0f, 0.0f, 0.0f, 0.0f};
-    Vec4 ToonSeeThroughParams = {0.18f, 0.658f, 0.293f, 0.80f};
-    Vec4 ToonFabricParams = {0.35f, 0.25f, 0.0f, 0.0f};
 
     u32 ReflectionProbeCount = 0;
     u32 HasScreenReflection = 0;
@@ -475,11 +541,17 @@ struct GpuSceneGlobals {
     // The sun's light on level ground above the clouds, over pi. w: the share of the sky that clouds hide.
     Vec4 CloudSunlightAndCover = {0.0f, 0.0f, 0.0f, 0.0f};
     Mat4 SkyCoverViewProj = Mat4(1.0f);
+    Vec2 GroundMarkCorner = {0.0f, 0.0f}; // camera-relative x and z
+    Vec2 PlantLeanCorner = {0.0f, 0.0f}; // the same
+    u32 HasGroundMarks = 0;
+    u32 HasPlantLean = 0;
+    f32 GroundMarkBaseY = 0.0f; // camera-relative; the map holds heights from here
+    f32 FallenSnowM = 0.0f; // since the map of the marks was drawn anew
+    f32 SnowDepthM = 0.0f;
     u32 HasSkyCover = 0;
     u32 HasWaterRipple = 0;
     u32 HasSeaWaves = 0;
     u32 HasSceneBehindColor = 0;
-    u32 HasToonMatCap = 0;
     f32 SkyCoverWidthM = 1.0f;
     f32 SkyCoverDepthM = 1.0f;
     f32 CloudTransmittance = 1.0f;
@@ -505,13 +577,13 @@ struct GpuGiVolume {
 };
 
 struct GiPushConstants {
+    Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
     u32 TotalProbes = 0;
     u32 FirstProbe = 0;
     u32 ProbeCount = 0;
     u32 RaysPerProbe = 128;
     f32 HistoryWeight = 0.98f;
     f32 FastHistoryWeight = 0.8f;
-    Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
     // Rays and the atlas hold light times this. The irradiance buffer holds it without, so it stays right when the
     // camera's exposure changes.
     f32 Exposure = 1.0f;
@@ -597,6 +669,8 @@ struct DepthPyramidBuildPushConstants {
 
 struct ShadowPushConstants {
     Mat4 LightViewProj = Mat4(1.0f);
+    // For a map that is kept: what trembles would flip between two poses each time that it is drawn anew.
+    u32 HoldsPlantsStill = 0;
 };
 
 // What later passes need of a deformed vertex besides the vertex itself.
@@ -653,15 +727,15 @@ struct GpuSeaPoint {
 };
 
 struct SeaMeshPushConstants {
+    Vec2 HalfExtentsM = {0.0f, 0.0f};
+    Vec2 GridCenterM = {0.0f, 0.0f}; // x and z on the sea
+    Vec3 PatchSizesM = {1.0f, 1.0f, 1.0f};
+    GpuSeaShore Shore;
     u32 OutputVertexBase = 0;
     u32 DeformedVertexBase = 0;
     f32 SinceLastFrameSec = 0.0f;
-    Vec2 HalfExtentsM = {0.0f, 0.0f};
-    Vec2 GridCenterM = {0.0f, 0.0f}; // x and z on the sea
     f32 FirstCircleM = 0.5f;
     f32 ViewAngleRad = 0.0f; // from the x of the sea toward its z
-    Vec3 PatchSizesM = {1.0f, 1.0f, 1.0f};
-    GpuSeaShore Shore;
 };
 
 struct IblBakePushConstants {
@@ -692,9 +766,9 @@ struct SkyAtmospherePushConstants {
 
 struct SkyCubePushConstants {
     Vec4 LightDirection = {0.0f, 1.0f, 0.0f, 0.0f};
+    GpuClouds Clouds;
     f32 CameraRadiusKm = GroundRadiusKm;
     u32 FaceIndex = 0;
-    GpuClouds Clouds;
 };
 
 struct SkyboxPushConstants {
@@ -842,9 +916,20 @@ struct GpuParticleEmitter {
     Vec4 SourceAxisAndSwirl = {0.0f, 0.0f, -1.0f, 0.0f};
     Vec4 SpawnRingAndEndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
     u32 FirstDraw = 0u; // each particle has a place of its own among the draws
-    u32 Reserved0 = 0u;
-    u32 Reserved1 = 0u;
+    u32 FirstMeshLod = 0u;
+    u32 MeshLodCount = 0u;
     u32 Reserved2 = 0u;
+};
+
+// One part of a mesh at one level of detail. The parts of a level stand next to each other, from the finest level on.
+struct GpuParticleMeshLod {
+    u32 FirstIndex = 0u;
+    u32 IndexCount = 0u;
+    // How far any part of this level strays from the full mesh.
+    f32 SimplifyErrorM = 0.0f;
+    // What rays hit of all parts together.
+    u32 RayMeshAddressLow = 0u;
+    u32 RayMeshAddressHigh = 0u;
 };
 
 struct GpuParticleSpawn {
@@ -878,20 +963,24 @@ struct ParticleSimulatePushConstants {
     u32 LastStep = 1;
     f32 TimeSec = 0.0f;
     u32 HasRayInstances = 0;
+    // How much of the world a pixel covers: `PixelSlope * distance + PixelOffsetM`.
+    f32 PixelSlope = 0.0f;
+    f32 PixelOffsetM = 0.0f;
 };
 
 struct ParticlePushConstants {
-    u32 SlotCount = 0;
-    u32 RunCountWord = 0;
-    u32 RunFirstWord = 0;
     Vec4 CameraRight = {1.0f, 0.0f, 0.0f, 0.0f};
     Vec4 CameraUp = {0.0f, 1.0f, 0.0f, 0.0f};
     Vec4 CameraForward = {0.0f, 0.0f, -1.0f, 0.0f};
+    u32 SlotCount = 0;
+    u32 RunCountWord = 0;
+    u32 RunFirstWord = 0;
 };
 
 struct TaaPushConstants {
-    u32 HistoryFrames = 0;
+    Mat4 ClipFromPreviousClip = Mat4(1.0f);
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    u32 HistoryFrames = 0;
     f32 CurrentWeight = 0.10f;
     u32 HasReactive = 0;
     f32 ReactiveCurrentWeight = 0.75f;
@@ -933,9 +1022,9 @@ struct DofPushConstants {
 };
 
 struct MotionBlurPushConstants {
-    u32 SampleCount = 12;
     Vec2 Resolution = {1280.0f, 720.0f};
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    u32 SampleCount = 12;
     f32 NearPlane = 0.1f;
     f32 FarPlane = 1000.0f;
     f32 ShutterFraction = 0.5f;
@@ -1010,6 +1099,34 @@ struct BloomPushConstants {
     f32 Scatter = 0.7f;
 };
 
+// A place where snow or mud was pressed down.
+struct GpuGroundMark {
+    Vec2 CenterM = {0.0f, 0.0f}; // from the corner of the map, along x and z
+    Vec2 HalfAlongM = {0.0f, 0.0f};
+    f32 HalfWidthM = 0.05f;
+    f32 HeightM = 0.0f; // of the ground, from the base of the map
+    f32 SnowDepthM = 0.0f;
+    f32 MudDepthM = 0.0f;
+    f32 FallenSnowM = 0.0f; // when it was made, as in the globals
+    u32 Shape = 0;
+    Vec2 Reserved0 = {0.0f, 0.0f};
+};
+
+// How far the plants in a cell lean along x and z, from 0 upright to 1 on the ground: now and in the frame before.
+struct GpuPlantLean {
+    Vec2 Now = {0.0f, 0.0f};
+    Vec2 Before = {0.0f, 0.0f};
+};
+
+struct SnowMeshPushConstants {
+    Mat4 TerrainToCamera = Mat4(1.0f);
+    u32 OutputVertexBase = 0;
+    u32 DeformedVertexBase = 0;
+    Vec2 GridCenterM = {0.0f, 0.0f}; // on the terrain, along its x and z
+    UVec2 SampleCounts = {2u, 2u};
+    f32 TerrainCellM = 1.0f;
+};
+
 // One body that touches water in one simulation step.
 struct GpuWaterContact {
     Vec4 CenterAndHalfWidth = {0.0f, 0.0f, 0.0f, 0.0f}; // x and z from the window's corner, y from the surface
@@ -1039,10 +1156,10 @@ struct MixClothFoldsPushConstants {
 };
 
 struct WaterRipplesPushConstants {
+    IVec2 WindowMoveCells = {0, 0};
     u32 HasSource = 0;
     u32 FirstContact = 0;
     u32 ContactCount = 0;
-    IVec2 WindowMoveCells = {0, 0};
     f32 DeltaSec = 1.0f / 60.0f;
 };
 
@@ -1067,8 +1184,8 @@ struct ParticleRefractionPushConstants {
 };
 
 struct FxaaPushConstants {
-    f32 DitherStep = 0.0f;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    f32 DitherStep = 0.0f;
 };
 
 struct DisplayOutputPushConstants {

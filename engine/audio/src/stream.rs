@@ -94,7 +94,11 @@ impl Stream {
         }
     }
 
-    pub fn set_mix(&mut self, mix: SpatialMix) {
+    /// A gain that is not finite is silence: it would stay in the reverb for ever.
+    pub fn set_mix(&mut self, mut mix: SpatialMix) {
+        if !mix.gain.is_finite() {
+            mix.gain = 0.0;
+        }
         self.mix = mix;
         if self.panner.is_none() && mix.direction != Vec3::ZERO {
             self.panner = Some(Box::default());

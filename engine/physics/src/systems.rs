@@ -6,7 +6,7 @@ use log::warn;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::SystemParam;
-use plana_world::components::Transform;
+use plana_world::components::{Mesh, Transform};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::scheduler::Scheduler;
@@ -16,8 +16,11 @@ use plana_world::world::params::{MessageWriter, Res, ResMut, Steering, Taker};
 use plana_world::world::{Entities, TuningOwner, World};
 
 use crate::bodies::{BodySettings, Simulation, WantedBody, groups_of, locks_everything};
+use crate::breakable::{BreakRequest, Breakable, BreakableRuntime, BrokenMessage};
+use crate::breakable_step::{BreakableParts, Breaks};
 use crate::character::{
     CharacterExternalControl, CharacterMoveInput, CharacterMovement, CharacterMovementRuntime,
+    CharacterMovementState,
 };
 use crate::character_step::{Characters, physics_moves};
 use crate::components::{
@@ -38,13 +41,17 @@ use crate::requests::{
 };
 use crate::sensors::{Sensors, update_sensors};
 use crate::surface::SurfaceMaterialsParams;
+use crate::tag::Tag;
 use crate::teleports::{Movables, PlaceRequests};
+use crate::walker::Presence;
 
 pub(crate) fn register(world: &mut World) {
     world.register::<RigidBody>();
     world.register::<RigidBodyRuntime>();
     world.register::<LockedAxes>();
     world.register::<Collider>();
+    world.register::<Breakable>();
+    world.register::<BreakableRuntime>();
     world.register::<Sensor>();
     world.register::<SensorRuntime>();
     world.register::<CharacterMovement>();
@@ -62,10 +69,12 @@ pub(crate) fn register(world: &mut World) {
     world.register_request::<RagdollActivateRequest>();
     world.register_request::<RagdollRecoverRequest>();
     world.register_request::<BodyImpulseRequest>();
+    world.register_request::<BreakRequest>();
     world.register_request::<BodyBuoyancyRequest>();
     world.register_request::<TeleportRequest>();
     world.register_request::<SetBodyVelocityRequest>();
     world.register_message::<CollisionMessage>();
+    world.register_message::<BrokenMessage>();
     world.register_message::<SensorEnteredMessage>();
     world.register_message::<SensorExitedMessage>();
 }
@@ -104,6 +113,8 @@ struct BodySource<'w> {
     runtimes: Query<'w, &'static mut RigidBodyRuntime>,
     transforms: Query<'w, &'static mut Transform>,
     bodies: Query<'w, (&'static RigidBody, &'static Collider)>,
+    breakables: Query<'w, (EntityId, &'static Mesh, &'static BreakableRuntime)>,
+    broken: MessageWriter<'w, BrokenMessage>,
 }
 
 #[derive(SystemParam)]
@@ -114,6 +125,19 @@ struct CharacterSource<'w> {
     runtimes: Query<'w, &'static mut CharacterMovementRuntime>,
     ragdolls: Query<'w, (EntityId, &'static Ragdoll)>,
     ragdoll_runtimes: Query<'w, &'static mut RagdollRuntime>,
+}
+
+impl PhysicsWorld {
+    fn warn_of_second_shapes(&mut self, characters: Vec<EntityId>) {
+        for entity in characters {
+            if self.warned_second_shapes.insert(entity) {
+                warn!(
+                    "The Collider of entity {entity:?} blocks nothing: a CharacterMovement brings its own capsule. \
+                     Remove the Collider, or add a Sensor to find what is around the character"
+                );
+            }
+        }
+    }
 }
 
 fn sync_from_world<'w>(
@@ -133,8 +157,20 @@ fn sync_from_world<'w>(
         mut runtimes,
         mut transforms,
         bodies,
+        breakables,
+        mut broken,
     } = source;
     physics.follow_layers(&layers);
+    physics.simulation.remember_parts();
+    follow_breakables(
+        &mut physics,
+        entities,
+        &surfaces,
+        &colliders,
+        &transforms,
+        &breakables,
+        &mut broken,
+    );
     let mut fallen = RagdollBodies {
         transforms: &mut transforms,
         ragdolls: &mut characters.ragdoll_runtimes,
@@ -151,35 +187,31 @@ fn sync_from_world<'w>(
     simulation.sync_ragdolls(entities, ragdolls, &mut fallen, time.delta_sec);
     sync_characters(simulation, layers, entities, &characters, &transforms);
 
-    let stale: Vec<EntityId> = (simulation.bodies.keys().copied())
-        .filter(|entity| {
-            let parts = colliders
-                .get(*entity)
-                .filter(|_| entities.is_alive(*entity));
-            !transforms.contains(*entity)
-                || simulation.characters.contains_key(entity)
-                || !parts.is_some_and(|(_, collider, body, ..)| {
-                    collider.enabled && body.is_none_or(|body| body.enabled)
-                })
-        })
-        .collect();
-    for entity in stale {
-        simulation.remove_body(entity, runtimes.get_mut(entity));
-    }
+    remove_stale_bodies(simulation, entities, &colliders, &transforms, &mut runtimes);
+    let mut second_shapes = Vec::new();
     for (entity, collider, body, locked, sensor) in &colliders {
         let is_enabled = collider.enabled
             && body.is_none_or(|body| body.enabled)
-            && !simulation.characters.contains_key(&entity);
+            && !simulation.breaking.broken.contains_key(&entity);
         let Some(transform) = transforms.get(entity).filter(|_| is_enabled) else {
             continue;
         };
+        let is_character = simulation.characters.contains_key(&entity);
+        if is_character && sensor.is_none() {
+            second_shapes.push(entity);
+            continue;
+        }
         let is_steered_elsewhere = steering.is_elsewhere(entity);
-        let wanted = read_wanted(
+        let mut wanted = read_wanted(
             (collider, body, locked, sensor.is_some()),
             layers,
             &surfaces,
             is_steered_elsewhere,
         );
+        if is_character {
+            // Its sensor goes where the character goes.
+            wanted.settings.body.motion_kind = BodyMotionKind::Kinematic;
+        }
         if simulation.can_become(entity, &wanted) {
             simulation.update_body(
                 entity,
@@ -210,6 +242,78 @@ fn sync_from_world<'w>(
         let velocities = requests.velocities.take();
         simulation.set_velocities(velocities, &movables, &mut runtimes);
     }
+    physics.warn_of_second_shapes(second_shapes);
+}
+
+fn remove_stale_bodies(
+    simulation: &mut Simulation,
+    entities: &Entities,
+    colliders: &Query<ColliderParts>,
+    transforms: &Query<&'static mut Transform>,
+    runtimes: &mut Query<&'static mut RigidBodyRuntime>,
+) {
+    let stale: Vec<EntityId> = (simulation.bodies.keys().copied())
+        .filter(|entity| {
+            let parts = colliders
+                .get(*entity)
+                .filter(|_| entities.is_alive(*entity));
+            !transforms.contains(*entity)
+                || !parts.is_some_and(|(_, collider, body, _, sensor)| {
+                    let is_shape_of_character =
+                        sensor.is_none() && simulation.characters.contains_key(entity);
+                    collider.enabled
+                        && body.is_none_or(|body| body.enabled)
+                        && !is_shape_of_character
+                })
+        })
+        .collect();
+    for entity in stale {
+        simulation.remove_body(entity, runtimes.get_mut(entity));
+    }
+}
+
+/// Puts the pieces of what is broken where its runtime component says.
+fn follow_breakables(
+    physics: &mut PhysicsWorld,
+    entities: &Entities,
+    surfaces: &SurfaceMaterialsParams,
+    colliders: &Query<ColliderParts>,
+    transforms: &Query<&'static mut Transform>,
+    breakables: &Query<(EntityId, &'static Mesh, &'static BreakableRuntime)>,
+    broken: &mut MessageWriter<BrokenMessage>,
+) {
+    let mut still_broken = BTreeSet::new();
+    for (entity, mesh, runtime) in breakables {
+        if runtime.loose_pieces.is_empty() || !entities.is_alive(entity) {
+            continue;
+        }
+        let (Some((_, collider, body, locked, sensor)), Some(transform)) =
+            (colliders.get(entity), transforms.get(entity))
+        else {
+            continue;
+        };
+        if !collider.enabled || body.is_some_and(|body| !body.enabled) {
+            continue;
+        }
+        still_broken.insert(entity);
+        let parts = (collider, body, locked, sensor.is_some());
+        let wanted = read_wanted(parts, &physics.layers, surfaces, false);
+        let loosened = physics.follow_breakable(BreakableParts {
+            entity,
+            mesh: mesh.mesh_asset_path.as_ref(),
+            runtime,
+            transform,
+            tag: Tag {
+                entity,
+                surface: collider.surface,
+            },
+            wanted,
+        });
+        if let Some(loosened) = loosened {
+            physics.announce(loosened, entities, broken);
+        }
+    }
+    physics.keep_broken(&still_broken);
 }
 
 fn sync_characters(
@@ -249,7 +353,11 @@ fn sync_characters(
         simulation.add_character(entity, movement, layers, place, motion);
         if !physics_moves(source.held.contains(entity), runtime) {
             simulation.edit_character(entity, |character| {
-                character.is_present = false;
+                character.presence = if runtime.state == CharacterMovementState::Ragdoll {
+                    Presence::Fallen
+                } else {
+                    Presence::Held
+                };
                 character.velocity_mps = Vec3::ZERO;
             });
         }
@@ -304,6 +412,7 @@ pub fn step(
     time: Res<FixedTime>,
     entities: &Entities,
     mut pushes: Pushes,
+    mut breaks: Breaks,
     mut contacts: MessageWriter<CollisionMessage>,
     characters: Characters,
     sensors: Sensors,
@@ -316,12 +425,12 @@ pub fn step(
             physics.add_impulse(entity, impulse.impulse_ns);
         }
     }
-    let mut floated = Vec::new();
-    for water in pushes.waters.take() {
-        if let Some(entity) = entities.resolve(&water.target) {
-            floated.extend(physics.simulation.float(entity, &water, time.delta_sec));
-        }
-    }
+    physics.break_things(entities, &mut breaks);
+    let waters = pushes.waters.take().into_iter();
+    let waters: Vec<_> = waters
+        .filter_map(|water| Some((entities.resolve(&water.target)?, water)))
+        .collect();
+    let floated = physics.simulation.float(&waters, time.delta_sec);
     for contact in physics.advance(time.delta_sec, entities) {
         contacts.write(contact.clone());
     }

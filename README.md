@@ -3,7 +3,6 @@
 # 프라나 엔진
 
 실사와 애니메이션풍을 함께 그리는 Rust 게임 엔진입니다.
-내려받을 수 있는 버전은 아직 Rust로 옮기기 전의 C++ 버전입니다.
 AAA급 오픈월드 게임을 목표로 만들고 있습니다.
 
 - 사람과 AI가 같은 에디터 명령으로 게임을 만듭니다.
@@ -45,5 +44,5 @@ cd PlanaEngine
 
 ## 문서
 - [아키텍처 설계서 (ARCHITECTURE.md)](docs/ARCHITECTURE.md)
-- [마일스톤 로드맵 (ROADMAP.md)](docs/ROADMAP.md)
+- [로드맵 (ROADMAP.md)](docs/ROADMAP.md)
 - [AI 에이전트 협업 가이드 (AGENTS.md)](AGENTS.md)

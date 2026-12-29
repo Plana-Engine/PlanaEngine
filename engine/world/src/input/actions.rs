@@ -162,10 +162,13 @@ pub struct InputContextBindings {
     /// locks it for first and third person cameras
     pub mouse_mode: InputMouseMode,
     /// Move keys; null = no move vector
+    #[field(keeps_unnamed_entries)]
     pub r#move: Option<InputMoveBinding>,
-    /// Keys of each named action
+    /// Keys of each named action; [] = none
+    #[field(keeps_unnamed_entries)]
     pub actions: BTreeMap<StringId, InputKeyList>,
     /// Each named 1D axis
+    #[field(keeps_unnamed_entries)]
     pub axes: BTreeMap<StringId, InputAxisBinding>,
 }
 
@@ -348,7 +351,7 @@ impl GamepadCurveParams {
     }
 
     /// Every source of an axis competes and the one pushed furthest wins.
-    fn axis(&self, axis: &InputAxisBinding, frame: &InputFrame) -> f32 {
+    fn axis(&self, axis: &InputAxisBinding, move_vector: Vec2, frame: &InputFrame) -> f32 {
         let stick = |read: fn(&GamepadAnalog) -> f32| {
             frame.gamepad.as_ref().map_or(0.0, |gamepad| {
                 let raw = Vec2::new(read(gamepad), 0.0);
@@ -377,8 +380,8 @@ impl GamepadCurveParams {
         };
         for source in &axis.sources {
             match source {
-                InputAxisSource::MoveAxisX => offer(frame.injected_move.x),
-                InputAxisSource::MoveAxisY => offer(frame.injected_move.y),
+                InputAxisSource::MoveAxisX => offer(move_vector.x),
+                InputAxisSource::MoveAxisY => offer(move_vector.y),
                 InputAxisSource::LeftTrigger => {
                     offer(frame.injected_left_trigger);
                     offer(self.trigger(frame, |gamepad| gamepad.left_trigger));
@@ -505,7 +508,7 @@ impl InputBindingsParams {
             "unknown input {what} '{name}' (available: {})",
             available.join(", ")
         );
-        Error::new(ErrorCode::NotFound, message)
+        Error::not_found(message)
     }
 
     pub fn is_action_down(&self, context: StringId, action: StringId, frame: &InputFrame) -> bool {
@@ -752,23 +755,23 @@ impl ResolvedInputActions {
             .collect();
         let pointer = self.pointer.map_or(Json::Null, |pointer| {
             json_object! {
-                "Pixels": pointer.pixels.to_json(FieldFilter::All),
-                "RayOrigin": pointer.ray_origin.to_json(FieldFilter::All),
-                "RayDirection": pointer.ray_direction.to_json(FieldFilter::All),
-                "OverUi": pointer.over_ui,
+                "pixels": pointer.pixels.to_json(FieldFilter::All),
+                "ray_origin": pointer.ray_origin.to_json(FieldFilter::All),
+                "ray_direction": pointer.ray_direction.to_json(FieldFilter::All),
+                "over_ui": pointer.over_ui,
             }
         });
         json_object! {
-            "ActiveContext": self.active_context.text(),
-            "UiOverlayActive": self.ui_overlay_active,
-            "WindowFocused": self.window_focused,
-            "MoveVector": self.move_vector.to_json(FieldFilter::All),
-            "LookDelta": self.look_delta.to_json(FieldFilter::All),
-            "ActionsDown": names(|state| state.down),
-            "ActionsPressed": names(|state| state.pressed),
-            "ActionsReleased": names(|state| state.released),
-            "Axes": Json::Object(axes),
-            "Pointer": pointer,
+            "active_context": self.active_context.text(),
+            "ui_overlay_active": self.ui_overlay_active,
+            "window_focused": self.window_focused,
+            "move_vector": self.move_vector.to_json(FieldFilter::All),
+            "look_delta": self.look_delta.to_json(FieldFilter::All),
+            "actions_down": names(|state| state.down),
+            "actions_pressed": names(|state| state.pressed),
+            "actions_released": names(|state| state.released),
+            "axes": Json::Object(axes),
+            "pointer": pointer,
         }
     }
 }
@@ -776,7 +779,6 @@ impl ResolvedInputActions {
 /// Turns the frames of one player into actions.
 #[derive(Default)]
 pub struct InputActionMap {
-    last_resolved: ResolvedInputActions,
     /// With the revision of the bindings it was made from.
     known_names: Option<(u64, Arc<InputNameCatalog>)>,
     reported_missing_context: StringId,
@@ -817,8 +819,9 @@ impl InputActionMap {
         if let Some(context) = bindings.contexts.get(&resolved.active_context) {
             let curve = &bindings.gamepad;
             resolved.look_delta = curve.look_delta(context, frame);
-            if let Some(keys) = &context.r#move {
-                resolved.move_vector = curve.move_vector(keys, frame);
+            let move_vector = curve.move_vector(&context.r#move.clone().unwrap_or_default(), frame);
+            if context.r#move.is_some() {
+                resolved.move_vector = move_vector;
             }
             resolved
                 .actions
@@ -840,14 +843,9 @@ impl InputActionMap {
                 context
                     .axes
                     .iter()
-                    .map(|(name, axis)| (*name, curve.axis(axis, frame))),
+                    .map(|(name, axis)| (*name, curve.axis(axis, move_vector, frame))),
             );
         }
-        self.last_resolved = resolved.clone();
         resolved
-    }
-
-    pub fn last_resolved(&self) -> &ResolvedInputActions {
-        &self.last_resolved
     }
 }

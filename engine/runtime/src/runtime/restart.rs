@@ -51,8 +51,11 @@ impl Runtime {
 
     /// Everything the game needs to go on in another world or process.
     pub fn fast_restart_to_json(&self) -> Result<Json> {
+        let played = self.played_time();
         let run = FastRestartRun {
             tick: self.simulation.tick,
+            game_sec: played.game_sec,
+            scene_ticks: played.scene_ticks,
             random_seed: self.world.entities().seed(),
             paused: self.simulation.paused,
             local_players: self.local_players,
@@ -72,6 +75,7 @@ impl Runtime {
             unsaved_particle_effects: json_of(self.unsaved_effects()),
             unsaved_materials: json_of(self.changed_material_looks()),
             waiting_requests: self.world.waiting_requests_to_json(),
+            open_screens: self.ui.copy_open_screens(),
         };
         fast_restart_to_json(&self.world, self.scene.path_or_empty(), &run)
     }
@@ -130,7 +134,7 @@ impl Runtime {
         // The scene load joins this many players.
         let players = run.local_players.clamp(1, MAX_PLAYER_SLOTS as u32);
         let players_before = std::mem::replace(&mut self.local_players, players);
-        self.load_world(path, text, &unedited, Some(contents))
+        self.load_world(path, text, &unedited, Some(contents), 0)
             .inspect_err(|_| self.local_players = players_before)?;
         self.platform.set_local_player_count(players as usize);
         for (name, fields) in run.unsaved_tuning.members() {
@@ -146,14 +150,20 @@ impl Runtime {
         dropped.extend(self.restore_unsaved_effects(&run.unsaved_particle_effects));
         dropped.extend(self.restore_material_looks(&run.unsaved_materials));
         for request in run.waiting_requests.elements() {
-            let name = request.str_or("Request", "");
-            if let Err(error) = self.world.send_request_json(name, &request["Fields"]) {
+            let name = request.str_or("request", "");
+            if let Err(error) = self.world.send_request_json(name, &request["fields"]) {
                 dropped.push(format!("request {name}: {}", error.message));
             }
         }
         self.loaded_save = Some(root);
         self.set_scene_edits(edits);
         self.simulation.tick = run.tick;
+        let played = self.played_time_mut();
+        played.game_sec = run.game_sec;
+        played.scene_ticks = run.scene_ticks;
+        if let Err(error) = self.restore_screens(&run.open_screens) {
+            dropped.push(format!("open UI screens: {}", error.message));
+        }
         self.set_random_seed(run.random_seed);
         self.set_paused(run.paused);
         self.play_start = play_start;

@@ -18,6 +18,8 @@ use crate::disk::path_text;
 
 /// By default a broken network holds the caller for minutes.
 const TIMEOUT: Option<Duration> = Some(Duration::from_secs(15));
+/// For finding the server and again for reaching it: a network that leads nowhere shows in these.
+const CONNECT_TIMEOUT: Option<Duration> = Some(Duration::from_secs(5));
 
 fn stopped(what: &str) -> Error {
     Error::new(ErrorCode::Cancelled, format!("{what} was stopped"))
@@ -26,10 +28,7 @@ fn stopped(what: &str) -> Error {
 /// Redirects are followed with the same headers and never lead away from https.
 fn send(url: &str, range: Option<&str>) -> Result<Response<Body>> {
     if !url.starts_with("https://") {
-        return Err(Error::new(
-            ErrorCode::Refused,
-            format!("{url} is not an https address"),
-        ));
+        return Err(Error::refused(format!("{url} is not an https address")));
     }
     let certificates = TlsConfig::builder()
         .root_certs(RootCerts::PlatformVerifier)
@@ -38,7 +37,8 @@ fn send(url: &str, range: Option<&str>) -> Result<Response<Body>> {
         .https_only(true)
         .user_agent("PlanaEngine")
         .tls_config(certificates)
-        .timeout_connect(TIMEOUT)
+        .timeout_resolve(CONNECT_TIMEOUT)
+        .timeout_connect(CONNECT_TIMEOUT)
         .timeout_per_read(TIMEOUT)
         .timeout_per_write(TIMEOUT)
         .build()
@@ -47,7 +47,7 @@ fn send(url: &str, range: Option<&str>) -> Result<Response<Body>> {
     if let Some(range) = range {
         request = request.header("Range", format!("bytes={range}"));
     }
-    let failed = |reason: String| Error::new(ErrorCode::NotFound, reason);
+    let failed = |reason: String| Error::not_found(reason);
     let answer = request
         .call()
         .map_err(|error| failed(format!("{url}: {error}")))?;
@@ -70,9 +70,9 @@ fn read_body(
         if stop.load(Ordering::Relaxed) {
             return Err(stopped("the download"));
         }
-        let size = body.read(&mut buffer).map_err(|error| {
-            Error::new(ErrorCode::NotFound, format!("the download failed: {error}"))
-        })?;
+        let size = body
+            .read(&mut buffer)
+            .map_err(|error| Error::not_found(format!("the download failed: {error}")))?;
         if size == 0 {
             return Ok(());
         }

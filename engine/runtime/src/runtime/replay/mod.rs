@@ -13,7 +13,7 @@ use std::rc::Rc;
 use log::{info, warn};
 use plana_core::asset_path::PrefabPath;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, Reflect};
@@ -22,6 +22,7 @@ use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::save_game::{
     SaveScope, SaveSlots, SaveSlotsUpdateRequest, save_game_from_json,
 };
+use plana_world::prefab::PrefabLibrary;
 use plana_world::prefab::authoring::EditedScene;
 use plana_world::world::Snapshot;
 use plana_world::world::World;
@@ -31,7 +32,9 @@ pub use differences::{StateDifference, find_state_differences};
 use super::Runtime;
 use crate::input_log::ActionSpan;
 use crate::players::LocalPersons;
-use crate::recording::{AtTick, OutsideChange, PlayRecording, unreplayable_changes_to_json};
+use crate::recording::{
+    AtTick, OutsideChange, PlayRecording, TuningChange, unreplayable_changes_to_json,
+};
 use crate::sounds::{Release, release_sounds};
 
 const MAX_RECORDING_SEC: f64 = 3600.0;
@@ -54,7 +57,10 @@ pub(super) struct Keyframe {
     open_screens: Vec<String>,
     /// The scene with the edits that the world has.
     scene: Rc<EditedScene>,
-    scene_edit_records: u64,
+    /// How many edits and writes of its file made that scene.
+    scene_revision: (u64, u64),
+    /// The prefabs that the instances in the world were made from.
+    prefabs: PrefabLibrary,
     /// Then no particle that was alive is left. A rewind to an earlier time would lack those, as only the GPU had them.
     particles_gone_at_sec: f64,
 }
@@ -168,8 +174,6 @@ pub(super) struct RunningReplay {
     /// Until then many ticks run in each frame.
     fast_until_tick: u64,
     end_tick: u64,
-    /// The tuning as people had it. The replayed ticks run with the values of their time.
-    live_tuning: Json,
     /// `None` when a recording is watched.
     rewind: Option<RewindOrigin>,
 }
@@ -199,8 +203,6 @@ pub(super) struct EndedReplay {
     end_tick: u64,
     /// `None` when it was stopped before its end.
     result: Option<Json>,
-    /// Set while the end of a watched recording still shows with the tuning of its time.
-    live_tuning: Option<Json>,
 }
 
 #[derive(Default)]
@@ -227,16 +229,9 @@ impl Replay {
     pub fn check_not_playing(&self, before: &str) -> Result<()> {
         if self.running().is_some() && !self.is_rewinding() {
             let message = format!("a replay is playing; stop it before {before}");
-            return Err(Error::new(ErrorCode::Refused, message));
+            return Err(Error::refused(message));
         }
         Ok(())
-    }
-    pub fn live_tuning_mut(&mut self) -> Option<&mut Json> {
-        match self {
-            Self::Running(running) => Some(&mut running.live_tuning),
-            Self::Ended(ended) => ended.live_tuning.as_mut(),
-            Self::None => None,
-        }
     }
 }
 
@@ -303,10 +298,6 @@ pub struct StartedRewind {
     pub warnings: Vec<String>,
 }
 
-fn refused<T>(message: impl Into<String>) -> Result<T> {
-    Err(Error::new(ErrorCode::Refused, message))
-}
-
 impl Runtime {
     /// Plays a recording from its start. With `watch_last_sec` everything before those seconds runs as fast as it can.
     pub fn start_replay(
@@ -315,12 +306,14 @@ impl Runtime {
         watch_last_sec: Option<f64>,
     ) -> Result<StartedReplay> {
         if self.replay.is_rewinding() {
-            return refused("a rewind is replaying its ticks; start the replay after it");
+            return Err(Error::refused(
+                "a rewind is replaying its ticks; start the replay after it",
+            ));
         }
         if self.is_in_multiplayer_game() {
-            return refused(
+            return Err(Error::refused(
                 "other machines play along; leave the multiplayer game to watch a replay",
-            );
+            ));
         }
         let recorded = Rc::new(PlayRecording::from_json(recording)?);
         let tick_sec = self.config.tick_sec();
@@ -331,12 +324,11 @@ impl Runtime {
                 0.0
             };
             bail!(
-                "replay file: recorded at {recorded_hz} ticks a second, this game runs {} (FixedTickHz); replay it \
+                "replay file: recorded at {recorded_hz} ticks a second, this game runs {} (fixed_tick_hz); replay it \
                  in a game with the same tick rate (--tick-rate in development builds)",
                 self.config.tick_hz
             );
         }
-        let live_tuning = self.live_tuning();
         let warnings = self.restore_recorded_start(&recorded)?;
         let tick_count = recorded.ticks.tick_count();
         let watched_ticks = watch_last_sec.map_or(tick_count, |sec| {
@@ -353,7 +345,6 @@ impl Runtime {
             next_change: 0,
             fast_until_tick,
             end_tick: tick_count,
-            live_tuning,
             rewind: None,
         });
         let start_tick = self.simulation.tick;
@@ -392,7 +383,7 @@ impl Runtime {
         }
         if !recorded.unreplayable_changes.is_empty() {
             warnings.push(format!(
-                "{} change(s) were made while recording (see UnreplayableChanges); the replay does not repeat them \
+                "{} change(s) were made while recording (see unreplayable_changes); the replay does not repeat them \
                  and may end differently",
                 recorded.unreplayable_changes.len()
             ));
@@ -400,22 +391,22 @@ impl Runtime {
         let save = match &start.save {
             None => None,
             Some(save) => {
-                let scope = if save.contains("Scope") {
+                let scope = if save.contains("scope") {
                     SaveScope::FastRestart
                 } else {
                     SaveScope::Game
                 };
                 let contents = save_game_from_json(save.clone(), &self.world, scope)
-                    .context("replay file: StartSave")?;
+                    .context("replay file: start_save")?;
                 let dropped = contents.dropped.iter();
-                warnings.extend(dropped.map(|dropped| format!("StartSave: {dropped}")));
+                warnings.extend(dropped.map(|dropped| format!("start_save: {dropped}")));
                 Some(contents)
             }
         };
         let kept_resources = self
             .world
             .read_game_resources(&start.kept_resources, FieldFilter::All)
-            .context("replay file: StartKeptResources")?;
+            .context("replay file: start_kept_resources")?;
         warnings.extend(find_changed_prefabs(
             &mut self.world,
             &recorded.prefab_hashes,
@@ -437,12 +428,13 @@ impl Runtime {
             start.scene.to_canonical_text(),
             &edited,
             save,
+            start.uuid_counter,
         )
         .inspect_err(|_| {
             self.local_players = live_players;
             self.local_persons = live_persons;
         })
-        .context("replay file: StartScene with StartInstanceEdits")?;
+        .context("replay file: start_scene with start_instance_edits")?;
         self.sequence_preview = None;
         release_sounds(&mut self.world, Release::AllSounds);
         self.platform
@@ -454,8 +446,10 @@ impl Runtime {
         self.world.set_resource(SaveSlots {
             slots: start.save_slots.clone(),
         });
+        self.world.begin_tuning_replay();
         for (name, file) in start.tuning.members() {
-            if let Err(error) = self.replace_tuning(name, file) {
+            let change = TuningChange::File(file.clone());
+            if let Err(error) = self.replay_tuning_change(name, &change) {
                 let problem = error.message;
                 warnings.push(format!("tuning '{name}' was not restored: {problem}"));
             }
@@ -473,30 +467,21 @@ impl Runtime {
             self.set_random_seed(start.random_seed);
         }
         self.simulation.tick = start.tick;
+        let played = self.played_time_mut();
+        played.game_sec = start.game_sec;
+        played.scene_ticks = start.scene_ticks;
         Ok(warnings)
     }
 
     pub fn stop_replay(&mut self) {
-        let live_tuning = match std::mem::take(&mut self.replay) {
-            Replay::None => None,
-            Replay::Running(running) => {
-                self.replay = Replay::Ended(EndedReplay {
-                    next_tick: running.next_tick,
-                    end_tick: running.end_tick,
-                    result: None,
-                    live_tuning: None,
-                });
-                Some(running.live_tuning)
-            }
-            Replay::Ended(mut ended) => {
-                let live_tuning = ended.live_tuning.take();
-                self.replay = Replay::Ended(ended);
-                live_tuning
-            }
-        };
-        if let Some(live_tuning) = live_tuning {
-            self.restore_live_tuning(&live_tuning);
+        if let Replay::Running(running) = &self.replay {
+            self.replay = Replay::Ended(EndedReplay {
+                next_tick: running.next_tick,
+                end_tick: running.end_tick,
+                result: None,
+            });
         }
+        self.go_back_to_live_tunings();
     }
 
     pub fn is_replaying(&self) -> bool {
@@ -520,7 +505,7 @@ impl Runtime {
                 OutsideChange::Tuning { name, change } => (
                     "the change of tuning",
                     name,
-                    self.change_tuning(name, change.clone()),
+                    self.replay_tuning_change(name, change),
                 ),
             };
             if let Err(error) = repeated {
@@ -570,18 +555,15 @@ impl Runtime {
         };
         self.simulation.paused = true;
         self.simulation.pending_steps = 0;
-        let (result, live_tuning) = match &running.rewind {
-            Some(origin) => (self.finish_rewind(&running, origin), None),
-            None => (
-                self.compare_with_recording(&running.recorded),
-                Some(running.live_tuning),
-            ),
+        // The end of a watched recording still shows with the tuning of its time, until it is left.
+        let result = match &running.rewind {
+            Some(origin) => self.finish_rewind(&running, origin),
+            None => self.compare_with_recording(&running.recorded),
         };
         self.replay = Replay::Ended(EndedReplay {
             next_tick: running.next_tick,
             end_tick: running.end_tick,
             result: Some(result),
-            live_tuning,
         });
     }
 
@@ -609,12 +591,12 @@ impl Runtime {
         }
         let differences = differences.iter().map(StateDifference::to_json);
         json_object! {
-            "EndTick": tick,
-            "ExpectedStateHash": expected.cloned().unwrap_or_default(),
-            "ActualStateHash": actual,
-            "Matches": matches,
-            "DifferentFields": count,
-            "Differences": differences.collect::<Vec<_>>(),
+            "end_tick": tick,
+            "expected_state_hash": expected.cloned().unwrap_or_default(),
+            "actual_state_hash": actual,
+            "matches": matches,
+            "different_fields": count,
+            "differences": differences.collect::<Vec<_>>(),
         }
     }
 
@@ -646,19 +628,19 @@ impl Runtime {
             .map(|recording| &recording.play);
         let recorded_ticks = play.map_or(0, |play| play.ticks.tick_count());
         let recording = json_object! {
-            "StartTick": play.map_or(self.simulation.tick, |play| play.start.tick),
-            "TickCount": recorded_ticks,
-            "DurationSec": recorded_ticks as f64 * self.config.tick_sec(),
-            "Full": play.is_some_and(|play| play.ticks.is_full()),
-            "UnreplayableChanges":
+            "start_tick": play.map_or(self.simulation.tick, |play| play.start.tick),
+            "tick_count": recorded_ticks,
+            "duration_sec": recorded_ticks as f64 * self.config.tick_sec(),
+            "full": play.is_some_and(|play| play.ticks.is_full()),
+            "unreplayable_changes":
                 unreplayable_changes_to_json(play.map_or(&[], |play| &play.unreplayable_changes)),
         };
         json_object! {
-            "Phase": phase,
-            "Tick": tick,
-            "TickCount": tick_count,
-            "Result": result.cloned().unwrap_or_else(Json::object),
-            "Recording": recording,
+            "phase": phase,
+            "tick": tick,
+            "tick_count": tick_count,
+            "result": result.cloned().unwrap_or_else(Json::object),
+            "recording": recording,
         }
     }
 }

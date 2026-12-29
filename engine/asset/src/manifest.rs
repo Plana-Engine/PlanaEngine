@@ -57,6 +57,12 @@ pub fn check_asset_key(key: &str) -> Result<()> {
     )
 }
 
+/// Every asset has the key of its source, or one below it: a model's meshes, materials and clips.
+pub fn is_asset_of_source(key: &str, source_key: &str) -> bool {
+    let rest = key.strip_prefix(source_key);
+    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 /// "game://" for "game://cooked/asset_manifest.json"; empty when the folder of the manifest is not in another.
 fn root_of(manifest_path: &str) -> &str {
     let folder = manifest_path
@@ -68,9 +74,9 @@ fn root_of(manifest_path: &str) -> &str {
 fn read_asset(assets: &JsonObjectReader, key: &str, root: &str) -> Result<Option<CookedAsset>> {
     let (path, kind): (String, String) = if assets.find(key).is_some_and(Json::is_object) {
         let entry = assets.object(key, |asset| {
-            let path = asset.required("CookedPath")?;
-            asset.skip("ContentHash");
-            Ok((path, asset.get_or_default("Kind")?))
+            let path = asset.required("cooked_path")?;
+            asset.skip("content_hash");
+            Ok((path, asset.get_or_default("kind")?))
         })?;
         entry.unwrap_or_default()
     } else {
@@ -120,19 +126,19 @@ fn read_matrix(reader: &JsonObjectReader, key: &str) -> Result<Mat4> {
 }
 
 fn read_model(model: &JsonObjectReader, logical_path: &str) -> Result<CookedModel> {
-    let skeleton_path = read_path(model, "Skeleton")?;
-    let avatar_path = read_path(model, "Avatar")?;
-    let animation_paths = read_paths(model, "Animations")?;
-    if !model.has("Nodes") {
-        return Err(model.error("Nodes", "is required"));
+    let skeleton_path = read_path(model, "skeleton")?;
+    let avatar_path = read_path(model, "avatar")?;
+    let animation_paths = read_paths(model, "animations")?;
+    if !model.has("nodes") {
+        return Err(model.error("nodes", "is required"));
     }
-    let nodes = model.array("Nodes", |node| {
+    let nodes = model.array("nodes", |node| {
         Ok(CookedModelNode {
-            name: node.get_or_default("Name")?,
-            mesh_path: read_path(node, "Mesh")?,
-            skeleton_path: read_path(node, "Skeleton")?.or_else(|| skeleton_path.clone()),
-            material_paths: read_paths(node, "Materials")?,
-            local_to_model: read_matrix(node, "Matrix")?,
+            name: node.get_or_default("name")?,
+            mesh_path: read_path(node, "mesh")?,
+            skeleton_path: read_path(node, "skeleton")?.or_else(|| skeleton_path.clone()),
+            material_paths: read_paths(node, "materials")?,
+            local_to_model: read_matrix(node, "matrix")?,
         })
     })?;
     Ok(CookedModel {
@@ -161,21 +167,21 @@ impl Manifest {
         let root = files.read_json(path).context(NAME)?;
         // Another version may hold other keys, so it is read before the rest.
         let version =
-            read_object_allowing_unknown(&root, NAME, |root| root.get_or("SchemaVersion", 0_u32))
+            read_object_allowing_unknown(&root, NAME, |root| root.get_or("schema_version", 0_u32))
                 .context(malformed)?;
         if version != MANIFEST_SCHEMA_VERSION {
             return Err(Error::new(
                 ErrorCode::Unsupported,
                 format!(
-                    "asset manifest '{path}' is SchemaVersion {version} (expected {MANIFEST_SCHEMA_VERSION}); \
+                    "asset manifest '{path}' is schema_version {version} (expected {MANIFEST_SCHEMA_VERSION}); \
                      build again to recook the assets"
                 ),
             ));
         }
         read_object(&root, NAME, |root| {
-            root.skip("SchemaVersion");
-            let assets = root.object("Assets", |assets| read_assets(assets, root_of(path)))?;
-            let models = root.object("Models", read_models)?;
+            root.skip("schema_version");
+            let assets = root.object("assets", |assets| read_assets(assets, root_of(path)))?;
+            let models = root.object("models", read_models)?;
             Ok(Self {
                 assets: assets.unwrap_or_default(),
                 models: models.unwrap_or_default(),

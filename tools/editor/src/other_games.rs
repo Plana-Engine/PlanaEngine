@@ -23,7 +23,7 @@ use crate::panels::Panels;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameScene {
-    /// Its name in the games folder, or the folder of one that lies elsewhere.
+    /// Its name in the samples folder, or the folder of one that lies elsewhere.
     pub game: String,
     pub path: String,
 }
@@ -77,7 +77,7 @@ impl Reopen {
         }
         let game = &self.scene.game;
         let start = cx.program_start;
-        let games = start.and_then(|start| start.games_folder.as_ref());
+        let games = start.and_then(|start| start.samples_folder.as_ref());
         let (Some(start), true) = (start, games.is_some_and(|games| games.join(game).is_dir()))
         else {
             let module = [("module", game.as_str().into())];
@@ -169,7 +169,7 @@ impl EditorContext<'_> {
     /// The game that the scene needs, when it is not the open one.
     pub(crate) fn find_other_game_of(&self, path: &str) -> Option<GameScene> {
         let scene = self.runtime().files().read_json(path).ok()?;
-        let game = scene.get("RequiredGameModule").and_then(Json::as_str)?;
+        let game = scene.get("required_game_module").and_then(Json::as_str)?;
         let is_other = !game.is_empty() && self.runtime().game_name() != Some(game);
         is_other.then(|| GameScene {
             game: game.to_owned(),
@@ -180,7 +180,7 @@ impl EditorContext<'_> {
     pub(crate) fn read_scene_of_other_game(&self, scene: &GameScene) -> Result<Vec<u8>> {
         let start = self.program_start.and_then(|start| {
             let library = start.program.with_file_name(library_file_name(&scene.game));
-            start.games_folder.as_ref().filter(|_| library.is_file())
+            start.samples_folder.as_ref().filter(|_| library.is_file())
         });
         let Some(games) = start else {
             bail!("the game '{}' is not built", scene.game);
@@ -191,7 +191,7 @@ impl EditorContext<'_> {
     pub(crate) fn scenes_of_other_games(&self) -> Vec<GameScene> {
         let games = self
             .program_start
-            .and_then(|start| start.games_folder.as_ref());
+            .and_then(|start| start.samples_folder.as_ref());
         games.map_or_else(Vec::new, |games| {
             list_scenes_of_other_games(games, self.runtime().game_name())
         })

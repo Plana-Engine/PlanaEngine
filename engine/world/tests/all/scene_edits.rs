@@ -13,12 +13,12 @@ use plana_world::prefab::authoring::{build_prefab_from_entities, paste_entities}
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::world::World;
 
-use crate::{attach, fails, id_of, link_to, parse};
+use crate::{RigidBody, attach, fails, id_of, link_to, parse};
 
 fn statue_scene(statue: Uuid) -> Json {
     parse(&format!(
-        r#"{{"SchemaVersion": 5, "Entities": [
-            {{"Uuid": "{statue}", "Name": "Statue", "Components": {{"Transform": {{"Position": [5.0, 0.0, 0.0]}}}}}}]}}"#
+        r#"{{"schema_version": 5, "entities": [
+            {{"uuid": "{statue}", "name": "Statue", "components": {{"Transform": {{"position": [5.0, 0.0, 0.0]}}}}}}]}}"#
     ))
 }
 
@@ -42,11 +42,11 @@ fn an_entity_replaced_under_its_own_uuid_takes_over_the_file_entry() {
             edits.apply_to(&mut scene),
             [] as [plana_core::uuid::Uuid; 0]
         );
-        let entries = scene["Entities"].elements();
+        let entries = scene["entities"].elements();
         assert_eq!(entries.len(), usize::from(!removed));
         if let [entry] = entries {
-            assert_eq!(entry.str_or("Uuid", ""), statue.to_string());
-            assert_ne!(*entry, statue_scene(statue)["Entities"][0]);
+            assert_eq!(entry.str_or("uuid", ""), statue.to_string());
+            assert_ne!(*entry, statue_scene(statue)["entities"][0]);
         }
     }
 }
@@ -62,7 +62,7 @@ fn an_entity_spawned_and_removed_before_a_save_never_reaches_the_file() {
     let before = scene.clone();
     edits.apply_to(&mut scene);
     assert_eq!(scene, before);
-    assert!(edits.is_empty() && edits.inspect()["Entities"].is_empty());
+    assert!(edits.is_empty() && edits.inspect()["entities"].is_empty());
 }
 
 #[test]
@@ -84,12 +84,12 @@ fn a_component_removed_and_added_back_is_saved_whole() {
     );
     edits.record_fields(&world, statue, "Transform", &["scale"]);
     edits.apply_to(&mut scene);
-    let saved = scene["Entities"][0]["Components"]["Transform"].clone();
+    let saved = scene["entities"][0]["components"]["Transform"].clone();
     let live = world.entity_to_json(statue, FieldFilter::Saved);
-    let live = &live["Components"]["Transform"];
+    let live = &live["components"]["Transform"];
     assert_eq!(
-        (&saved["Position"], &saved["Scale"]),
-        (&live["Position"], &live["Scale"])
+        (&saved["position"], &saved["scale"]),
+        (&live["position"], &live["scale"])
     );
 }
 
@@ -122,7 +122,7 @@ fn edits_come_back_from_their_json() {
     let mut edits = SceneEditSet::default();
     let [moved, gone, new] = ["Moved", "Gone", "New"].map(|name| world.spawn(name));
     world.insert(moved, Transform::at(1.0, 2.0, 3.0));
-    edits.record_fields(&world, moved, "Transform", &["Position"]);
+    edits.record_fields(&world, moved, "Transform", &["position"]);
     edits.record_component_removed(&world, moved, "Camera");
     edits.record_despawned(&world, gone);
     edits.record_spawn(&world, new, Some(Uuid::from_name("part")));
@@ -160,17 +160,17 @@ fn save_as_prefab_writes_new_uuids_and_the_links_inside() {
     let world = tower();
     let root = world.find_by_name("Tower").unwrap();
     let prefab = build_prefab_from_entities(&world, root).unwrap();
-    let [root_entry, lens] = prefab["Entities"].elements() else {
+    let [root_entry, lens] = prefab["entities"].elements() else {
         panic!("two entities")
     };
-    let uuid = root_entry.str_or("Uuid", "");
-    assert!(root_entry.str_or("Name", "") == "Tower" && uuid != id_of(&world, root).to_string());
-    assert!(root_entry["Components"]["Transform"].is_empty());
-    assert!(!root_entry["Components"].contains("ChildOf"));
-    let lens = &lens["Components"];
-    assert_eq!(lens["ChildOf"].str_or("Parent", ""), uuid);
-    assert_eq!(lens["DepthOfField"].str_or("FocusTarget", ""), uuid);
-    assert_eq!(lens["Transform"]["Position"][1].as_f64(), Some(3.0));
+    let uuid = root_entry.str_or("uuid", "");
+    assert!(root_entry.str_or("name", "") == "Tower" && uuid != id_of(&world, root).to_string());
+    assert!(root_entry["components"]["Transform"].is_empty());
+    assert!(!root_entry["components"].contains("ChildOf"));
+    let lens = &lens["components"];
+    assert_eq!(lens["ChildOf"].str_or("parent", ""), uuid);
+    assert_eq!(lens["DepthOfField"].str_or("focus_target", ""), uuid);
+    assert_eq!(lens["Transform"]["position"][1].as_f64(), Some(3.0));
 }
 
 #[test]
@@ -207,8 +207,8 @@ fn save_as_prefab_keeps_the_size_and_direction_of_its_root_and_not_its_place() {
     let root = world.find_by_name("Tower").unwrap();
     scale(&mut world, root, Vec3::new(2.0, 3.0, 2.0));
     let prefab = build_prefab_from_entities(&world, root).unwrap();
-    let transform = &prefab["Entities"][0]["Components"]["Transform"];
-    assert_eq!(*transform, parse(r#"{"Scale": [2.0, 3.0, 2.0]}"#));
+    let transform = &prefab["entities"][0]["components"]["Transform"];
+    assert_eq!(*transform, parse(r#"{"scale": [2.0, 3.0, 2.0]}"#));
 }
 
 #[test]
@@ -218,10 +218,10 @@ fn a_copy_with_upper_case_uuids_is_pasted_links_included() {
     let upper = id_of(&world, root).to_string().to_uppercase();
     let lens = Uuid::from_name("lens");
     let copied = parse(&format!(
-        r#"{{"Entities": [
-            {{"Uuid": "{upper}", "Name": "Tower", "Root": true, "Components": {{}}}},
-            {{"Uuid": "{lens}", "Name": "Lens", "Root": false,
-              "Components": {{"Transform": {{}}, "ChildOf": {{"Parent": "{upper}"}}}}}}]}}"#
+        r#"{{"entities": [
+            {{"uuid": "{upper}", "name": "Tower", "root": true, "components": {{}}}},
+            {{"uuid": "{lens}", "name": "Lens", "root": false,
+              "components": {{"Transform": {{}}, "ChildOf": {{"parent": "{upper}"}}}}}}]}}"#
     ));
     let pasted = paste_entities(&mut world, &copied, None).unwrap();
     let ([pasted_root], [_, pasted_lens]) = (&pasted.roots[..], &pasted.all[..]) else {
@@ -235,12 +235,33 @@ fn a_copy_with_upper_case_uuids_is_pasted_links_included() {
 fn a_copy_that_names_an_entity_twice_is_refused() {
     let mut world = tower();
     let before = world.entities().all().len();
-    let entry = r#"{"Uuid": "00000000-0000-4000-8000-00000000c001", "Name": "Twin", "Root": true, "Components": {}}"#;
-    let copied = parse(&format!(r#"{{"Entities": [{entry}, {entry}]}}"#));
+    let entry = r#"{"uuid": "00000000-0000-4000-8000-00000000c001", "name": "Twin", "root": true, "components": {}}"#;
+    let copied = parse(&format!(r#"{{"entities": [{entry}, {entry}]}}"#));
     fails(
         paste_entities(&mut world, &copied, None),
         ErrorCode::InvalidData,
         "copied twice",
+    );
+    assert_eq!(world.entities().all().len(), before);
+}
+
+#[test]
+fn a_paste_with_a_parent_that_a_file_refuses_pastes_nothing() {
+    let mut world = tower();
+    world.register_component::<RigidBody>();
+    let root = world.find_by_name("Tower").unwrap();
+    let before = world.entities().all().len();
+    let copied = parse(
+        r#"{"entities": [
+            {"uuid": "00000000-0000-4000-8000-00000000c001", "name": "Post", "root": true,
+             "components": {"Transform": {}}},
+            {"uuid": "00000000-0000-4000-8000-00000000c002", "name": "Crate", "root": true,
+             "components": {"Transform": {}, "RigidBody": {}}}]}"#,
+    );
+    fails(
+        paste_entities(&mut world, &copied, Some(root)),
+        ErrorCode::InvalidData,
+        "RigidBody",
     );
     assert_eq!(world.entities().all().len(), before);
 }
@@ -253,16 +274,16 @@ fn an_edit_that_ends_at_the_saved_value_is_forgotten() {
     let uuid = id_of(&world, root);
     let mut edits = SceneEditSet::default();
     scale(&mut world, root, Vec3::new(2.0, 2.0, 2.0));
-    edits.record_fields(&world, root, "Transform", &["Position", "Scale"]);
+    edits.record_fields(&world, root, "Transform", &["position", "scale"]);
     edits.record_name(&world, root);
     edits.forget_unchanged(&saved, uuid);
     let left = edits.find(uuid).unwrap();
     assert_eq!(left.name, None);
     let fields = left.changed_fields["Transform"].members();
-    assert_eq!(fields.keys().collect::<Vec<_>>(), ["Scale"]);
+    assert_eq!(fields.keys().collect::<Vec<_>>(), ["scale"]);
 
     scale(&mut world, root, Vec3::splat(1.0));
-    edits.record_fields(&world, root, "Transform", &["Scale"]);
+    edits.record_fields(&world, root, "Transform", &["scale"]);
     edits.forget_unchanged(&saved, uuid);
     assert!(edits.find(uuid).is_none());
 }
@@ -272,12 +293,12 @@ fn going_back_gives_the_named_entities_their_earlier_edits_and_leaves_the_others
     let mut world = tower();
     let [root, lens] = ["Tower", "Lens"].map(|name| world.find_by_name(name).unwrap());
     let mut edits = SceneEditSet::default();
-    edits.record_fields(&world, root, "Transform", &["Position"]);
+    edits.record_fields(&world, root, "Transform", &["position"]);
     let uuid = id_of(&world, root);
     let earlier = BTreeMap::from([(uuid, edits.find(uuid).unwrap().clone())]);
     scale(&mut world, root, Vec3::new(2.0, 2.0, 2.0));
-    edits.record_fields(&world, root, "Transform", &["Scale"]);
-    edits.record_fields(&world, lens, "Transform", &["Position"]);
+    edits.record_fields(&world, root, "Transform", &["scale"]);
+    edits.record_fields(&world, lens, "Transform", &["position"]);
     edits.go_back_to(&earlier);
     assert_eq!(edits.find(uuid), earlier.get(&uuid));
     assert!(edits.find(id_of(&world, lens)).is_some());
@@ -292,15 +313,15 @@ fn a_save_writes_only_the_edited_field_and_keeps_what_changed_in_the_file() {
     let entity = world.entities().find_by_uuid(statue).unwrap();
     scale(&mut world, entity, Vec3::splat(2.0));
     let mut edits = SceneEditSet::default();
-    edits.record_fields(&world, entity, "Transform", &["Scale"]);
+    edits.record_fields(&world, entity, "Transform", &["scale"]);
     world.insert(entity, Transform::at(99.0, 0.0, 0.0));
 
     let text = in_file.to_canonical_text().replace("5.0", "7.0");
     in_file = parse(&text);
     assert_eq!(edits.apply_to(&mut in_file), []);
-    let entry = &in_file["Entities"][0];
+    let entry = &in_file["entities"][0];
     assert_eq!(
-        entry["Components"]["Transform"],
-        parse(r#"{"Position": [7.0, 0.0, 0.0], "Scale": [2.0, 2.0, 2.0]}"#)
+        entry["components"]["Transform"],
+        parse(r#"{"position": [7.0, 0.0, 0.0], "scale": [2.0, 2.0, 2.0]}"#)
     );
 }

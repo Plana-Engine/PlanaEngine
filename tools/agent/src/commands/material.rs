@@ -1,7 +1,7 @@
 use plana_asset::material_rule::{describe_material, is_material_rule_field, material_rule_keys};
 use plana_asset::mesh::Mesh;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::Reflect;
@@ -17,27 +17,27 @@ pub fn commands() -> Vec<EditorCommand> {
         EditorCommand::query(
             "material_inspect",
             "Material look values in the <model file>.cook.json rule vocabulary. Path = a cooked model name (lists \
-             every material its meshes use) or a material path <model>/mat_<n>. Each entry has Path, SourceName (the \
-             glTF material name a cook.json rule matches with \"Name\"), Values, and for overridden materials the \
-             cooked values plus CookJsonRule",
+             every material its meshes use) or a material path <model>/mat_<n>. Each entry has path, source_name (the \
+             glTF material name a cook.json rule matches with \"name\"), values, and for overridden materials the \
+             cooked values plus cook_json_rule",
             inspect,
         ),
         EditorCommand::live_edit(
             "material_patch",
             "Change a material's look live (seen next frame). Patch uses the <model file>.cook.json / .material.json \
-             keys: BaseColor [r,g,b(,a)], EmissiveNits [r,g,b], Metallic, Roughness, NormalScale, OcclusionStrength, \
-             AlphaMode (Opaque/Mask/Blend), AlphaCutoff, DoubleSided; ShadingModel (LitPbr/Unlit/Toon), Role \
-             (None/Face/Skin/Hair/Eye/Brow/Cloth/Metal), Outline, SeeThrough, EyeParallax, PaintedEyeHighlights \
-             (bool), CustomParams [4 values of the custom shader], ShadingShift (Toon, higher is lit more), \
-             OutlineWidthScale, RimScale, SpecularScale, ShadowScale (0..1), ShadeColor [r,g,b], OutlineColor \
-             [r,g,b,blend], SkinUnderFabric [r,g,b,show]; Lit PBR: Ior (0 or >= 1), SpecularFactor, SpecularColor \
-             [r,g,b], Clearcoat [factor, roughness], DetailUvScale, DetailNormalScale; shorter arrays keep the rest. \
+             keys: base_color [r,g,b(,a)], emissive_nits [r,g,b], metallic, roughness, normal_scale, occlusion_strength, \
+             alpha_mode (Opaque/Mask/Blend), alpha_cutoff, double_sided; shading_model (LitPbr/Unlit/Toon), role \
+             (None/Face/Skin/Hair/Eye/Brow/Cloth/Metal), outline, see_through, eye_parallax, painted_eye_highlights \
+             (bool), custom_params [4 values of the custom shader], shading_shift (Toon, higher is lit more), \
+             outline_width_scale, rim_scale, specular_scale, shadow_scale (0..1), shade_color [r,g,b], outline_color \
+             [r,g,b,blend], skin_under_fabric [r,g,b,show]; Lit PBR: ior (0 or >= 1), specular_factor, specular_color \
+             [r,g,b], clearcoat [factor, roughness], detail_uv_scale, detail_normal_scale; shorter arrays keep the rest. \
              Live only: lasts until material_reset or quit; material_save writes it into the file it is cooked from",
             patch,
         ),
         EditorCommand::live_edit(
             "material_reset",
-            "Drop live material_patch overrides: one material (Path) or all (no Path); the cooked values show again",
+            "Drop live material_patch overrides: one material (path) or all (no path); the cooked values show again",
             reset,
         ),
         EditorCommand::control(
@@ -76,7 +76,7 @@ fn list_materials(runtime: &Runtime, path: String) -> Vec<String> {
 
 fn make_rule(source_name: &str, cooked: &Json, look: &Json) -> Json {
     let mut rule = changed_fields(cooked, look);
-    rule.set("Name", source_name);
+    rule.set("name", source_name);
     rule
 }
 
@@ -98,27 +98,27 @@ fn inspect(commands: &EditorCommands, params: Inspect) -> Result<Json> {
             let message = format!(
                 "material '{path}' not found (expected <model>/mat_<n> or a cooked model name)"
             );
-            Error::new(ErrorCode::NotFound, message)
+            Error::not_found(message)
         })?;
         let cooked_look = describe_material(&cooked.record);
         let changed = runtime.material_overrides().get(&path);
         let mut entry = json_object! {
-            "Path": path,
-            "SourceName": cooked.source_name.as_str(),
-            "Overridden": changed.is_some(),
+            "path": path,
+            "source_name": cooked.source_name.as_str(),
+            "overridden": changed.is_some(),
         };
         if let Some(changed) = changed {
             let look = describe_material(&changed.record);
             let rule = make_rule(&cooked.source_name, &cooked_look, &look);
-            entry.set("Values", look);
-            entry.set("Cooked", cooked_look);
-            entry.set("CookJsonRule", rule);
+            entry.set("values", look);
+            entry.set("cooked", cooked_look);
+            entry.set("cook_json_rule", rule);
         } else {
-            entry.set("Values", cooked_look);
+            entry.set("values", cooked_look);
         }
         materials.push(entry);
     }
-    Ok(json_object! { "Materials": materials })
+    Ok(json_object! { "materials": materials })
 }
 
 #[derive(Clone, Debug, Reflect)]
@@ -155,7 +155,7 @@ fn patch(editor: &mut WorldEditor, params: Patch) -> Result<Json> {
     check_patch(&patch)?;
     let cooked = cooked_material(editor.runtime(), &path).ok_or_else(|| {
         let message = format!("material '{path}' not found (expected <model>/mat_<n>)");
-        Error::new(ErrorCode::NotFound, message)
+        Error::not_found(message)
     })?;
     editor.change_material_look(&path, &patch)?;
     let look = editor.runtime().material_look(&path)?;
@@ -165,10 +165,10 @@ fn patch(editor: &mut WorldEditor, params: Patch) -> Result<Json> {
         &look,
     );
     Ok(json_object! {
-        "Path": path,
-        "SourceName": cooked.source_name.as_str(),
-        "Values": look,
-        "CookJsonRule": rule,
+        "path": path,
+        "source_name": cooked.source_name.as_str(),
+        "values": look,
+        "cook_json_rule": rule,
     })
 }
 
@@ -181,7 +181,7 @@ struct Reset {
 fn reset(editor: &mut WorldEditor, params: Reset) -> Result<Json> {
     let path = Some(params.path).filter(|path| !path.is_empty());
     let count = editor.reset_material_looks(path.as_deref());
-    Ok(json_object! { "Reset": count })
+    Ok(json_object! { "reset": count })
 }
 
 #[derive(Clone, Debug, Reflect)]
@@ -193,5 +193,5 @@ struct Save {
 
 fn save(commands: &mut EditorCommands, params: Save) -> Result<Json> {
     let saved = save_material(commands.runtime_mut(), &params.path)?;
-    Ok(json_object! { "Path": params.path, "File": saved.file, "Saved": saved.changed })
+    Ok(json_object! { "path": params.path, "file": saved.file, "saved": saved.changed })
 }

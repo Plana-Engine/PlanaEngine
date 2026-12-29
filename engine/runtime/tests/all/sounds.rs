@@ -12,7 +12,7 @@ use plana_physics::components::Collider;
 use plana_runtime::sounds::{Audio, SoundPlayer, inspect_sounds};
 use plana_world::audio_clock::AudioClock;
 use plana_world::components::{
-    AmbientSound, AmbientSoundRuntime, Camera, FootstepSound, Projection, ReverbZone,
+    AmbientSound, AmbientSoundRuntime, Camera, ChildOf, FootstepSound, Projection, ReverbZone,
     SoundPlayRequest, Transform,
 };
 use plana_world::entity::{EntityId, EntityRef};
@@ -39,7 +39,7 @@ pub fn write_tone(play: &Play, path: &str, sec: f32) {
 
 pub fn streams(play: &Play) -> Vec<Json> {
     let audio = play.world.service::<Audio>().unwrap();
-    audio.engine.inspect()["Streams"].elements().to_vec()
+    audio.engine.inspect()["streams"].elements().to_vec()
 }
 #[track_caller]
 pub fn only_stream(play: &Play) -> Json {
@@ -105,7 +105,7 @@ impl Room {
     }
     pub fn write_cue(&self, name: &str, sound: &str, fields: &str) {
         let text =
-            format!(r#"{{"SchemaVersion": 1, "Sounds": ["game://sounds/{sound}.wav"]{fields}}}"#);
+            format!(r#"{{"schema_version": 1, "sounds": ["game://sounds/{sound}.wav"]{fields}}}"#);
         let path = format!("game://sounds/{name}.soundcue.json");
         write_text(&self.play, &path, &text);
     }
@@ -156,8 +156,8 @@ impl Room {
     }
     fn reverb(&self) -> (f32, f32) {
         let audio = self.world.service::<Audio>().unwrap();
-        let reverb = audio.engine.inspect()["EffectsReverb"].clone();
-        (number(&reverb, "DecaySec"), number(&reverb, "WetGain"))
+        let reverb = audio.engine.inspect()["effects_reverb"].clone();
+        (number(&reverb, "decay_sec"), number(&reverb, "wet_gain"))
     }
 }
 
@@ -169,16 +169,16 @@ fn a_sound_plays_at_its_emitter_around_the_active_camera_until_it_ends() {
     room.play_at(BLIP, emitter);
     room.frames(1);
     let started = only_stream(&room);
-    assert!(is_on(&started, "Playing") && is_on(&started, "ThroughEffects"));
-    assert_eq!(number(&started, "Pan"), 1.0);
-    assert_near(number(&started, "Gain"), (1.0 / 3.0) * (27.0 / 29.0));
+    assert!(is_on(&started, "playing") && is_on(&started, "through_effects"));
+    assert_eq!(number(&started, "pan"), 1.0);
+    assert_near(number(&started, "gain"), (1.0 / 3.0) * (27.0 / 29.0));
 
     room.move_to(emitter, 0.0, 0.0, -2.0);
     room.frames(1);
-    assert_eq!(number(&only_stream(&room), "Pan"), 0.0);
+    assert_eq!(number(&only_stream(&room), "pan"), 0.0);
     room.move_to(emitter, 0.0, 0.0, -40.0);
     room.frames(1);
-    assert_eq!(number(&only_stream(&room), "Gain"), 0.0);
+    assert_eq!(number(&only_stream(&room), "gain"), 0.0);
 
     room.frames(10);
     assert_eq!(room.stream_count(), 0);
@@ -194,8 +194,8 @@ fn a_sound_plays_on_where_its_emitter_was_and_one_without_emitter_or_cue_is_drop
     room.world.despawn(emitter);
     room.frames(1);
     let kept = only_stream(&room);
-    assert_eq!(number(&kept, "Pan"), -1.0);
-    assert_near(number(&kept, "Gain"), 0.5 * (28.0 / 29.0));
+    assert_eq!(number(&kept, "pan"), -1.0);
+    assert_near(number(&kept, "gain"), 0.5 * (28.0 / 29.0));
 
     room.play_at(BLIP, emitter);
     let camera = room.camera;
@@ -216,15 +216,15 @@ fn a_2d_sound_plays_centered_and_on_through_a_scene_change() {
     room.play_everywhere(HUM, 0.0);
     room.frames(1);
     let flat = only_stream(&room);
-    assert!(is_on(&flat, "Playing") && !is_on(&flat, "ThroughEffects"));
-    assert_eq!((number(&flat, "Pan"), number(&flat, "Gain")), (0.0, 1.0));
+    assert!(is_on(&flat, "playing") && !is_on(&flat, "through_effects"));
+    assert_eq!((number(&flat, "pan"), number(&flat, "gain")), (0.0, 1.0));
 
     room.play_at(HUM, emitter);
     room.frames(1);
     assert_eq!(room.stream_count(), 2);
     room.open_empty_scene("next").unwrap();
     room.frames(1);
-    assert!(!is_on(&only_stream(&room), "ThroughEffects"));
+    assert!(!is_on(&only_stream(&room), "through_effects"));
 }
 
 #[test]
@@ -278,18 +278,18 @@ fn a_sound_behind_a_wall_is_quieter_and_muffled_and_clears_when_the_wall_is_gone
     for frames in [1, 10] {
         room.frames(frames);
         let behind = only_stream(&room);
-        assert_near(number(&behind, "Gain"), open_gain * BEHIND_WALL_GAIN);
-        assert_near(number(&behind, "LowPassHz"), 1000.0);
+        assert_near(number(&behind, "gain"), open_gain * BEHIND_WALL_GAIN);
+        assert_near(number(&behind, "low_pass_hz"), 1000.0);
     }
 
     room.world.despawn(wall);
     room.frames(2);
-    let opening = number(&only_stream(&room), "Gain");
+    let opening = number(&only_stream(&room), "gain");
     assert!(opening < open_gain && opening > open_gain * BEHIND_WALL_GAIN);
     room.frames(10);
     let open = only_stream(&room);
-    assert_near(number(&open, "Gain"), open_gain);
-    assert!(number(&open, "LowPassHz") > 15_000.0);
+    assert_near(number(&open, "gain"), open_gain);
+    assert!(number(&open, "low_pass_hz") > 15_000.0);
 }
 
 #[test]
@@ -337,7 +337,7 @@ fn an_ambient_sound_loops_while_it_is_heard_or_plays_once_every_interval() {
     room.add_ambient(fridge, HUM);
     room.frames(91);
     let hum = only_stream(&room);
-    assert!(is_on(&hum, "Looping") && is_on(&hum, "Playing"));
+    assert!(is_on(&hum, "looping") && is_on(&hum, "playing"));
     let camera = room.camera;
     room.move_to(camera, 0.0, 0.0, 40.0);
     room.frames(1);
@@ -361,7 +361,7 @@ fn an_ambient_sound_loops_while_it_is_heard_or_plays_once_every_interval() {
         room.frames(frames);
         assert_eq!(room.stream_count(), playing, "after {frames} more frames");
     }
-    assert!(!is_on(&only_stream(&room), "Looping"));
+    assert!(!is_on(&only_stream(&room), "looping"));
 }
 
 #[test]
@@ -370,10 +370,10 @@ fn another_cue_of_a_looping_ambient_sound_is_heard_at_once() {
     let fridge = room.spawn_at(0.0, 0.0, 0.0);
     room.add_ambient(fridge, HUM);
     room.frames(1);
-    assert_eq!(number(&only_stream(&room), "LengthFrames"), 48_000.0);
+    assert_eq!(number(&only_stream(&room), "length_frames"), 48_000.0);
     room.add_ambient(fridge, BLIP);
     room.frames(1);
-    assert_eq!(number(&only_stream(&room), "LengthFrames"), 4800.0);
+    assert_eq!(number(&only_stream(&room), "length_frames"), 4800.0);
     room.add_ambient(fridge, "");
     room.frames(1);
     assert_eq!(room.stream_count(), 0);
@@ -435,7 +435,7 @@ fn a_paused_game_holds_the_sounds_of_its_world_and_plays_those_of_its_menu() {
     room.frames(2);
     assert!(room.is_paused_by_game());
     let held = only_stream(&room);
-    assert!(!is_on(&held, "Playing"));
+    assert!(!is_on(&held, "playing"));
 
     room.play_everywhere(BLIP, 0.0);
     room.frames(2);
@@ -446,8 +446,8 @@ fn a_paused_game_holds_the_sounds_of_its_world_and_plays_those_of_its_menu() {
     room.world.send_request(GamePauseRequest::resume());
     room.frames(3);
     let resumed = only_stream(&room);
-    assert!(is_on(&resumed, "Playing"));
-    assert!(number(&resumed, "CursorFrames") > number(&held, "CursorFrames"));
+    assert!(is_on(&resumed, "playing"));
+    assert!(number(&resumed, "cursor_frames") > number(&held, "cursor_frames"));
 }
 
 #[test]
@@ -460,7 +460,7 @@ fn a_changed_volume_is_heard_at_once() {
         ..SoundSettingsRequest::default()
     });
     room.frames(2);
-    assert_near(number(&only_stream(&room), "Gain"), 0.25);
+    assert_near(number(&only_stream(&room), "gain"), 0.25);
 }
 
 #[test]
@@ -468,14 +468,14 @@ fn a_changed_cue_file_is_heard_from_the_next_play_on() {
     let mut room = Room::of(Play::with(|config| config.hot_reload = true));
     room.play_everywhere(HUM, 0.0);
     room.frames(2);
-    room.write_cue("hum", "hum", r#", "VolumeDb": -20"#);
+    room.write_cue("hum", "hum", r#", "volume_db": -20"#);
     room.reload_all_files();
     room.frames(1);
     room.play_everywhere(HUM, 0.0);
     room.frames(1);
     let gains: Vec<f64> = streams(&room)
         .iter()
-        .map(|stream| number(stream, "Gain").into())
+        .map(|stream| number(stream, "gain").into())
         .collect();
     assert_eq!(gains.len(), 2);
     assert!((gains[0] / gains[1] - 10.0).abs() < 0.01, "{gains:?}");
@@ -508,11 +508,11 @@ fn each_tick_mixes_the_sound_of_its_time() {
 
     room.play_everywhere(HUM, 0.0);
     room.frames(7);
-    assert_eq!(number(&only_stream(&room), "CursorFrames"), 4800.0);
+    assert_eq!(number(&only_stream(&room), "cursor_frames"), 4800.0);
     let state = inspect_sounds(&room.world);
-    let clock = state["Clock"]["Frames"].as_u64().unwrap();
+    let clock = state["clock"]["frames"].as_u64().unwrap();
     assert_eq!(clock, clock_frames(&room));
-    assert_eq!(state["SoundVoices"]["Playing"].as_u64(), Some(1));
+    assert_eq!(state["sound_voices"]["playing"].as_u64(), Some(1));
 }
 
 #[test]
@@ -523,14 +523,14 @@ fn a_cooked_sound_plays_instead_of_its_file_and_one_cooked_again_is_read_again()
         write_tone(&room, &name, sec);
         let sounds = json_object! { "game://sounds/hum.wav": format!("cooked/{cooked}.wav") };
         let manifest = json_object! {
-            "SchemaVersion": 3, "Assets": sounds, "Models": Json::object(),
+            "schema_version": 3, "assets": sounds, "models": Json::object(),
         };
         let path = "game://cooked/asset_manifest.json";
         write_text(&room, path, &manifest.to_compact_text());
         room.assets().load_manifest(path).unwrap();
         room.play_everywhere(HUM, 0.0);
         room.frames(1);
-        number(streams(&room).last().unwrap(), "LengthFrames")
+        number(streams(&room).last().unwrap(), "length_frames")
     };
     assert_eq!(length_frames("first", 0.5), 24_000.0);
     assert_eq!(length_frames("second", 2.0), 96_000.0);
@@ -548,38 +548,42 @@ fn rain_is_heard_and_muffled_under_a_roof() {
         ..Weather::default()
     };
     room.world.insert(weather, raining);
-    let heard = |room: &Room, key| number(&inspect_sounds(&room.world)["Weather"], key);
+    let heard = |room: &Room, key| number(&inspect_sounds(&room.world)["weather"], key);
     let rain = |room: &Room, key| {
         let rain = streams(room)
             .into_iter()
-            .find(|stream| stream["Name"].as_str().unwrap().ends_with("rain.wav"));
+            .find(|stream| stream["name"].as_str().unwrap().ends_with("rain.wav"));
         number(&rain.unwrap(), key)
     };
     room.frames(60);
     assert!(
-        heard(&room, "RainGain") > 0.8,
+        heard(&room, "rain_gain") > 0.8,
         "{}",
-        heard(&room, "RainGain")
+        heard(&room, "rain_gain")
     );
-    assert!(heard(&room, "DownpourGain") < 0.1);
-    assert_eq!(heard(&room, "Openness"), 1.0);
-    let outside = rain(&room, "Gain");
-    assert_near(rain(&room, "LowPassHz"), 20_000.0);
+    assert!(heard(&room, "downpour_gain") < 0.1);
+    assert_eq!(heard(&room, "openness"), 1.0);
+    let outside = rain(&room, "gain");
+    assert_near(rain(&room, "low_pass_hz"), 20_000.0);
 
+    let layers = br#"{"layers": {"building": {"collides_with": ["default"], "is_wall": true}}}"#;
+    let layers = Json::parse(layers).unwrap();
+    room.patch_tuning("physics_layers", &layers).unwrap();
     let roof = room.spawn_at(0.0, 4.0, 0.0);
     let collider = Collider {
         half_extents_m: Vec3::new(20.0, 0.1, 20.0),
+        layer: StringId::new("building"),
         ..Collider::default()
     };
     room.world.insert(roof, collider);
     room.frames(60);
-    assert_eq!(heard(&room, "Openness"), 0.0);
-    assert!(rain(&room, "Gain") < 0.5 * outside);
-    assert_near(rain(&room, "LowPassHz"), 900.0);
+    assert_eq!(heard(&room, "openness"), 0.0);
+    assert!(rain(&room, "gain") < 0.5 * outside);
+    assert_near(rain(&room, "low_pass_hz"), 900.0);
 
     room.world.despawn(weather);
     room.frames(2);
-    assert_eq!((heard(&room, "RainGain"), room.stream_count()), (0.0, 0));
+    assert_eq!((heard(&room, "rain_gain"), room.stream_count()), (0.0, 0));
 }
 
 #[test]
@@ -592,8 +596,8 @@ fn hundreds_of_one_sound_play_only_as_many_as_the_cue_allows_the_nearest_first()
     room.frames(1);
     let heard = streams(&room);
     assert_eq!(heard.len(), 8);
-    assert!(heard.iter().all(|stream| number(stream, "Gain") > 0.5));
-    assert_eq!(voices(&room, "RequestsOverLimit"), 292);
+    assert!(heard.iter().all(|stream| number(stream, "gain") > 0.5));
+    assert_eq!(voices(&room, "requests_over_limit"), 292);
 }
 
 fn voices(room: &Room, key: &str) -> usize {
@@ -606,13 +610,13 @@ const ONE_VOICE: &str = "game://sounds/one_voice.soundcue.json";
 #[test]
 fn a_sound_gives_way_to_a_clearly_louder_one_but_not_to_an_equal_one() {
     let mut room = Room::new();
-    room.write_cue("one_voice", "hum", r#", "MaxVoices": 1"#);
+    room.write_cue("one_voice", "hum", r#", "max_voices": 1"#);
     let mut handles = Vec::new();
     for distance_m in [5.0, 5.0, 2.0] {
         let emitter = room.spawn_at(0.0, 0.0, -distance_m);
         room.play_at(ONE_VOICE, emitter);
         room.frames(1);
-        handles.push(only_stream(&room)["Handle"].as_u64());
+        handles.push(only_stream(&room)["handle"].as_u64());
     }
     assert_eq!(handles[0], handles[1]);
     assert_ne!(handles[1], handles[2]);
@@ -621,9 +625,9 @@ fn a_sound_gives_way_to_a_clearly_louder_one_but_not_to_an_equal_one() {
 #[test]
 fn all_cues_together_stay_below_the_total_where_a_high_cue_replaces_a_louder_one() {
     let mut room = Room::new();
-    room.write_cue("many", "hum", r#", "MaxVoices": 1000"#);
-    room.write_cue("urgent", "hum", r#", "Priority": "High", "VolumeDb": -30"#);
-    let most = voices(&room, "Max");
+    room.write_cue("many", "hum", r#", "max_voices": 1000"#);
+    room.write_cue("urgent", "hum", r#", "priority": "High", "volume_db": -30"#);
+    let most = voices(&room, "max");
     for _ in 0..most + 20 {
         room.play_everywhere("game://sounds/many.soundcue.json", 0.0);
     }
@@ -634,7 +638,7 @@ fn all_cues_together_stay_below_the_total_where_a_high_cue_replaces_a_louder_one
     room.frames(1);
     let heard = streams(&room);
     assert_eq!(heard.len(), most);
-    assert_near(number(&heard[most - 1], "Gain"), 0.031_622_8);
+    assert_near(number(&heard[most - 1], "gain"), 0.031_622_8);
 }
 
 #[test]
@@ -644,32 +648,32 @@ fn a_sound_too_far_away_to_be_heard_does_not_start() {
     room.play_at(HUM, emitter);
     room.frames(1);
     assert_eq!(room.stream_count(), 0);
-    assert_eq!(voices(&room, "RequestsOverLimit"), 0);
+    assert_eq!(voices(&room, "requests_over_limit"), 0);
 }
 
 #[test]
 fn a_looping_sound_that_lost_its_voice_comes_back_when_there_is_room() {
     let mut room = Room::new();
-    room.write_cue("one_voice", "hum", r#", "MaxVoices": 1"#);
+    room.write_cue("one_voice", "hum", r#", "max_voices": 1"#);
     let fridge = room.spawn_at(0.0, 0.0, -10.0);
     room.add_ambient(fridge, ONE_VOICE);
     room.frames(2);
-    assert!(is_on(&only_stream(&room), "Looping"));
+    assert!(is_on(&only_stream(&room), "looping"));
     let emitter = room.spawn_at(0.0, 0.0, -2.0);
     room.play_at(ONE_VOICE, emitter);
     room.frames(1);
-    assert!(!is_on(&only_stream(&room), "Looping"));
+    assert!(!is_on(&only_stream(&room), "looping"));
     room.frames(65);
-    assert!(is_on(&only_stream(&room), "Looping"));
+    assert!(is_on(&only_stream(&room), "looping"));
 }
 
 #[test]
 fn the_volume_of_a_request_is_added_to_that_of_its_cue() {
     let mut room = Room::new();
-    room.write_cue("loud", "hum", r#", "VolumeDb": 6"#);
+    room.write_cue("loud", "hum", r#", "volume_db": 6"#);
     room.play_everywhere("game://sounds/loud.soundcue.json", -26.0);
     room.frames(1);
-    assert_near(number(&only_stream(&room), "Gain"), 0.1);
+    assert_near(number(&only_stream(&room), "gain"), 0.1);
 }
 
 #[test]
@@ -707,12 +711,12 @@ fn thunder_comes_as_late_and_as_dull_as_its_lightning_is_far() {
     let weather = room.world.spawn("Weather");
     room.world.insert(weather, Weather::default());
     room.frames(10);
-    let thunders = |room: &Room| number(&inspect_sounds(&room.world)["Weather"], "Thunders");
+    let thunders = |room: &Room| number(&inspect_sounds(&room.world)["weather"], "thunders");
     assert_eq!(thunders(&room), 0.0);
 
     let tick_sec = room.world.resource::<FixedTime>().unwrap().delta_sec;
     // The next tick makes its age 0, which is when it flashes.
-    let flash = json_object! { "LightningAgeSec": -tick_sec, "LightningDistanceM": DISTANCE_M };
+    let flash = json_object! { "lightning_age_sec": -tick_sec, "lightning_distance_m": DISTANCE_M };
     let state = json_object! { "WeatherRuntime": flash };
     let world = &mut room.world;
     world.restore_engine_state_json(weather, &state).unwrap();
@@ -721,8 +725,8 @@ fn thunder_comes_as_late_and_as_dull_as_its_lightning_is_far() {
     assert_eq!((thunders(&room), room.stream_count()), (1.0, 0));
     room.frames(4);
     let thunder = only_stream(&room);
-    assert!((0.4..0.6).contains(&number(&thunder, "Gain")));
-    assert_near(number(&thunder, "LowPassHz"), 20_000.0 / 1.0_f32.exp());
+    assert!((0.4..0.6).contains(&number(&thunder, "gain")));
+    assert_near(number(&thunder, "low_pass_hz"), 20_000.0 / 1.0_f32.exp());
     room.frames(70);
     assert_eq!((thunders(&room), room.stream_count()), (0.0, 0));
 }
@@ -735,7 +739,7 @@ fn a_thunder_that_was_on_its_way_is_heard_after_a_rewind() {
     room.world.insert(weather, Weather::default());
     room.frames(100);
     let tick_sec = room.world.resource::<FixedTime>().unwrap().delta_sec;
-    let flash = json_object! { "LightningAgeSec": -tick_sec, "LightningDistanceM": 1200.0 };
+    let flash = json_object! { "lightning_age_sec": -tick_sec, "lightning_distance_m": 1200.0 };
     let state = json_object! { "WeatherRuntime": flash };
     let world = &mut room.world;
     world.restore_engine_state_json(weather, &state).unwrap();
@@ -746,5 +750,29 @@ fn a_thunder_that_was_on_its_way_is_heard_after_a_rewind() {
     assert_eq!(room.stream_count(), 0);
     room.set_paused(false);
     room.frames(180);
-    assert!(number(&only_stream(&room), "Gain") > 0.0);
+    assert!(number(&only_stream(&room), "gain") > 0.0);
+}
+
+/// A car of 4.4 m with the sound of its engine on a child in its middle, in the open.
+#[test]
+fn a_sound_is_not_muffled_by_the_body_it_belongs_to() {
+    let mut room = Room::new();
+    let car = room.spawn_at(0.0, 0.0, -6.0);
+    let body = Collider {
+        half_extents_m: Vec3::new(1.0, 0.7, 2.2),
+        ..Collider::default()
+    };
+    room.world.insert(car, body);
+    let motor = room.spawn_at(0.0, 0.0, 0.0);
+    let parent = Some(room.world.entities().make_ref(car));
+    room.world.insert(motor, ChildOf { parent });
+    room.frames(2);
+    room.add_ambient(motor, HUM);
+    room.frames(5);
+    let heard = number(&only_stream(&room), "gain");
+    let in_the_open = (1.0 / 6.0) * (24.0 / 29.0);
+    assert!(
+        (heard - in_the_open).abs() < 0.01,
+        "{heard} is not {in_the_open}"
+    );
 }

@@ -22,7 +22,7 @@ fn every_effect_of_the_engine_and_its_games_reads() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut paths = Vec::new();
     collect(&root.join("engine/content"), &mut paths);
-    collect(&root.join("games"), &mut paths);
+    collect(&root.join("samples"), &mut paths);
     assert!(paths.len() > 20, "{}", paths.len());
     for path in paths {
         let effect = json(&std::fs::read_to_string(&path).expect("it reads"));
@@ -30,7 +30,7 @@ fn every_effect_of_the_engine_and_its_games_reads() {
             panic!("{}: {}", path.display(), error.message);
         }
         let mut read_back = patch::to_keyed(&effect);
-        read_back.remove("EmitterOrder");
+        read_back.remove("emitter_order");
         let same = patch::patch(&effect, &read_back).expect("what was read can be sent back");
         assert_eq!(same, effect, "{}", path.display());
     }

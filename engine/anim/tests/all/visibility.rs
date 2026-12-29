@@ -1,23 +1,28 @@
-use plana_anim::components::Animator;
+use plana_anim::components::{AnimationMontageRequest, Animator, MontageSlot};
 use plana_anim::engine::AnimationEngine;
-use plana_anim::runtime::AnimationWorldState;
+use plana_anim::locomotion_adjustment::FootLock;
+use plana_anim::runtime::{AnimationWorldState, SkinnedMeshRuntime};
 use plana_core::angle::Degrees;
-use plana_core::math::WorldPosition;
+use plana_core::math::{Vec2, WorldPosition};
 use plana_core::string_id::StringId;
-use plana_world::components::{BoneSocket, Camera, ChildOf, Projection, ProjectionKind, Transform};
+use plana_world::components::{
+    BoneSocket, Camera, ChildOf, Projection, ProjectionKind, Transform, Visibility, VisibilityMode,
+};
+use plana_world::entity::EntityId;
 
 use crate::TICK_SEC;
-use crate::stage::{BLEND_SPACE_GRAPH, HUMAN, Stage};
+use crate::mannequin::Mannequin;
+use crate::stage::{BLEND_SPACE_GRAPH, HUMAN, MOTION_MATCHING_GRAPH, Stage};
 
 fn inspected(stage: &Stage, key: &str) -> u64 {
     let engine: &AnimationEngine = stage.world.service().unwrap();
     engine.inspect(&stage.world)[key].as_u64().unwrap()
 }
 fn held(stage: &Stage) -> u64 {
-    inspected(stage, "LastThrottledEntities")
+    inspected(stage, "last_throttled_entities")
 }
 fn steps(stage: &Stage) -> u64 {
-    inspected(stage, "StepsExecuted")
+    inspected(stage, "steps_executed")
 }
 
 /// How many poses of four ticks were held.
@@ -101,4 +106,121 @@ fn a_skinned_mesh_without_an_animator_stands_in_its_bind_pose() {
     stage.world.remove::<Animator>(statue);
     stage.ticks(1);
     assert!(stage.model_matrices(statue).len() > 1);
+}
+
+fn set_visibility(stage: &mut Stage, entity: EntityId, value: VisibilityMode) {
+    stage.world.insert(entity, Visibility { value });
+    stage.world.sync_transforms();
+    let is_shown = value != VisibilityMode::Hidden;
+    assert_eq!(stage.world.is_shown(entity), is_shown, "setup");
+}
+
+#[test]
+fn a_far_character_moved_by_motion_matching_moves_in_every_tick() {
+    const WALK_MPS: f32 = 1.5;
+    let mut stage = Stage::new();
+    let camera = stage.world.spawn("Camera");
+    stage.world.insert(camera, Transform::default());
+    stage.world.insert(camera, Camera::default());
+    stage.world.insert(camera, Projection::default());
+    let npc = stage.spawn_with_graph("Npc", HUMAN, MOTION_MATCHING_GRAPH);
+    stage.place(npc, WorldPosition::new(0.0, 0.0, 60.0), 0.0);
+    stage.world.update_active_camera();
+    stage.world.sync_transforms();
+    stage.steer(npc, |input| {
+        input.local_move_velocity_xz_mps = Vec2::new(0.0, -WALK_MPS);
+        input.local_move_input = Vec2::new(0.0, -1.0);
+        input.asked_speed_mps = WALK_MPS;
+        input.locomotion_speed_mps = WALK_MPS;
+    });
+    stage.ticks(60);
+    let shown: &SkinnedMeshRuntime = stage.world.expect(npc);
+    assert!(shown.looks_small, "setup: far enough to look small");
+    assert!(
+        stage.run(npc).motion_matching.playing.is_some(),
+        "setup: a clip of the database plays"
+    );
+    let mut ticks_without_a_move = 0;
+    for _ in 0..20 {
+        stage.ticks(1);
+        let motion = stage.run(npc).pending_root_motion;
+        ticks_without_a_move += u32::from(motion.entity_step.is_none());
+    }
+    assert_eq!(ticks_without_a_move, 0);
+}
+
+#[test]
+fn a_montage_of_a_hidden_character_moves_it_and_ends() {
+    let mut stage = Stage::new();
+    let hero = stage.spawn_with_graph("Hero", HUMAN, BLEND_SPACE_GRAPH);
+    stage.ticks(4);
+    set_visibility(&mut stage, hero, VisibilityMode::Hidden);
+    let roll = AnimationMontageRequest {
+        target: stage.world.entities().make_ref(hero),
+        montage: Some(StringId::new("Rolling")),
+        slot: MontageSlot::FullBody,
+    };
+    stage.world.send_request(roll);
+    stage.ticks(1);
+    assert_eq!(
+        stage.run(hero).full_body_montage,
+        Some(StringId::new("Rolling")),
+        "setup"
+    );
+    let mut moved_m = 0.0;
+    for _ in 0..180 {
+        stage.ticks(1);
+        let step = stage.run(hero).pending_root_motion.entity_step;
+        moved_m += step.unwrap_or_default().translation_m.length();
+    }
+    // Shown, the roll takes about 1.4 s and goes more than 1.2 m.
+    assert_eq!(
+        stage.run(hero).full_body_montage,
+        None,
+        "the roll never ends"
+    );
+    assert!(moved_m > 1.0, "moved {moved_m} m");
+}
+
+#[test]
+fn what_a_character_walked_while_it_was_hidden_is_not_one_ticks_motion() {
+    const WALK_MPS: f32 = 1.6;
+    let mut mannequin = Mannequin::new();
+    let entity = mannequin.entity;
+    let step = |mannequin: &mut Mannequin| {
+        mannequin.walk_on(WALK_MPS);
+        mannequin.stage.ticks(1);
+    };
+    for _ in 0..40 {
+        step(&mut mannequin);
+    }
+    let holds_a_foot = |mannequin: &Mannequin| {
+        let feet = &mannequin.run().locomotion.feet;
+        feet.iter().any(FootLock::is_locked)
+    };
+    for _ in 0..60 {
+        if holds_a_foot(&mannequin) {
+            break;
+        }
+        step(&mut mannequin);
+    }
+    assert!(holds_a_foot(&mannequin), "setup");
+    set_visibility(&mut mannequin.stage, entity, VisibilityMode::Hidden);
+    for _ in 0..300 {
+        step(&mut mannequin);
+    }
+    set_visibility(&mut mannequin.stage, entity, VisibilityMode::Inherited);
+    for tick in 0..6 {
+        step(&mut mannequin);
+        let locomotion = &mannequin.run().locomotion;
+        let speed_mps = locomotion.last_velocity_mps.unwrap_or_default().length();
+        assert!(speed_mps < 3.0, "tick {tick}: {speed_mps} m/s");
+        for foot in &locomotion.feet {
+            let off_m = foot.release_offset_m.length();
+            assert!(
+                off_m < 0.5,
+                "tick {tick}: a foot is {off_m} m off its place"
+            );
+        }
+    }
 }

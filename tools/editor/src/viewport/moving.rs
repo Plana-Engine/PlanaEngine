@@ -150,12 +150,12 @@ impl DraggedEntity {
                 let parent = self.global.rotation * self.local.rotation.inverse();
                 let rotation = (parent.inverse() * turn * self.global.rotation).normalize();
                 let degrees = pitch_yaw_roll_deg_of(rotation);
-                changed.set("Rotation", vector_to_json(degrees));
+                changed.set("rotation", vector_to_json(degrees));
                 turn.as_dquat() * from_pivot - from_pivot
             }
             GizmoMode::Scale => {
                 // The gizmo only multiplies, so its factor is the same in the parent's space.
-                changed.set("Scale", vector_to_json(grow(self.local.scale, pose.growth)));
+                changed.set("scale", vector_to_json(grow(self.local.scale, pose.growth)));
                 // The others move away from the gizmo as they grow, so what is built of them stays together.
                 let along_axes = pivot.rotation.inverse().as_dquat() * from_pivot;
                 pivot.rotation.as_dquat() * (along_axes * pose.growth.as_dvec3()) - from_pivot
@@ -163,7 +163,7 @@ impl DraggedEntity {
         };
         if moved_m != DVec3::ZERO || mode == GizmoMode::Move {
             let moved = self.parent_space.to_local(moved_m)?;
-            changed.set("Position", position_to_json(self.local.position + moved));
+            changed.set("position", position_to_json(self.local.position + moved));
         }
         Some(changed)
     }
@@ -299,7 +299,7 @@ impl EditorContext<'_> {
         let drop_m = DVec3::new(0.0, floor_y - bounds.min.y, 0.0);
         let position = move_position(self.world(), entity, drop_m)?;
         let uuid = self.world().entities().uuid(entity)?;
-        let changed = json_object! { "Position": position };
+        let changed = json_object! { "position": position };
         self.edit_component(uuid, Transform::NAME, &changed);
         Some(())
     }
@@ -322,8 +322,8 @@ impl EditorContext<'_> {
         let parent = global.rotation * local.rotation.inverse();
         let degrees = pitch_yaw_roll_deg_of(parent.inverse() * view.rotation);
         let changed = json_object! {
-            "Position": move_position(world, entity, offset_m)?,
-            "Rotation": vector_to_json(degrees),
+            "position": move_position(world, entity, offset_m)?,
+            "rotation": vector_to_json(degrees),
         };
         Some((entity, changed))
     }

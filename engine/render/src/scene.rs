@@ -18,6 +18,7 @@ use crate::settings::{
     DecalSettings, EnvironmentSettings, LocalLightSettings, PostProcessSettings, ToonSettings,
     VolumetricSettings, WeatherSettings, Wind,
 };
+use crate::soft_ground::{Coating, GroundMarks, PlantPush, SnowGround};
 use crate::uploads::Urgency;
 
 /// A mesh that the engine makes itself, in the order of `BUILTIN_MESH_PATHS`.
@@ -156,6 +157,8 @@ pub enum ObjectShape {
     Cooked(StringId),
     /// The water of `RenderScene::sea`, drawn on a grid around the camera.
     Sea,
+    /// The snow on `RenderScene::snow_ground`, drawn on grids around the camera.
+    Snow,
 }
 
 /// The place of a pose's matrices in the lists of `RenderScene::poses`.
@@ -199,6 +202,7 @@ pub struct SceneObject {
     /// Objects with the same value are parts of one character; none means the object stands alone.
     pub character_id: Option<u64>,
     pub face: Option<FaceFrame>,
+    pub coating: Coating,
 }
 
 impl SceneObject {
@@ -225,6 +229,7 @@ impl SceneObject {
             copies: None,
             character_id: None,
             face: None,
+            coating: Coating::default(),
         }
     }
 
@@ -494,6 +499,8 @@ pub struct ParticleSpawn {
     pub count: u32,
     pub seed: u32,
     pub origin: WorldPosition,
+    /// The particles of an emitter that spawns continuously start all along the way from here.
+    pub previous_origin: WorldPosition,
     pub axis: Vec3,
 }
 
@@ -602,6 +609,8 @@ pub struct RenderScene {
     pub post_process: PostProcessSettings,
     pub toon: ToonSettings,
     pub objects: Vec<SceneObject>,
+    /// Meshes that may have to be there from one frame to the next, such as the pieces of a wall that can break.
+    pub coming_meshes: BTreeSet<StringId>,
     /// The GPU keeps the places as long as someone holds them.
     pub mesh_copies: Vec<Arc<MeshCopies>>,
     pub local_lights: Vec<LocalLight>,
@@ -625,6 +634,10 @@ pub struct RenderScene {
     /// Of the last ticks, oldest first, drawn before or not.
     pub water_steps: Vec<WaterStep>,
     pub sea: Option<Sea>,
+    pub ground_marks: Arc<GroundMarks>,
+    /// Of the last seconds.
+    pub plant_pushes: Vec<PlantPush>,
+    pub snow_ground: Option<SnowGround>,
     pub material_overrides: Arc<MaterialOverrides>,
 }
 
@@ -655,6 +668,7 @@ impl Default for RenderScene {
             post_process: PostProcessSettings::default(),
             toon: ToonSettings::default(),
             objects: Vec::new(),
+            coming_meshes: BTreeSet::new(),
             mesh_copies: Vec::new(),
             local_lights: Vec::new(),
             local_light_settings: LocalLightSettings::default(),
@@ -674,6 +688,9 @@ impl Default for RenderScene {
             particle_frame: 0,
             water_steps: Vec::new(),
             sea: None,
+            ground_marks: Arc::default(),
+            plant_pushes: Vec::new(),
+            snow_ground: None,
             material_overrides: Arc::default(),
         }
     }

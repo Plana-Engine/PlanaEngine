@@ -15,10 +15,6 @@ use super::step::{
     ComponentBefore, Done, EntityBefore, PresentComponent, RemovedEntity, UndoResult, UndoStep,
 };
 
-fn uuid_of(world: &World, entity: EntityId) -> Uuid {
-    world.entities().expect_uuid(entity)
-}
-
 fn one_component(name: &str, fields: Json) -> Json {
     let mut components = Json::object();
     components.set(name, fields);
@@ -240,7 +236,7 @@ impl UndoStep {
         let (world, edits) = runtime.world_and_edits();
         let members = world.with_descendants(&[root]);
         for &member in &members {
-            let uuid = uuid_of(world, member);
+            let uuid = world.entities().expect_uuid(member);
             let is_of_step = self.find_entity(uuid).is_some();
             if !is_of_step && is_instance_part(world, member) {
                 continue;
@@ -302,7 +298,7 @@ impl UndoStep {
 
     fn restore_values(&self, runtime: &mut Runtime, result: &mut UndoResult) {
         for (tuning, fields) in &self.tunings {
-            match runtime.patch_tuning(tuning, fields) {
+            match runtime.restore_tuning_fields(tuning, fields) {
                 Ok(()) => {
                     let names = fields.members().keys();
                     let names = names.map(|field| format!("{tuning}.{field}"));
@@ -349,7 +345,7 @@ impl UndoStep {
 }
 
 fn spawn_again(world: &mut World, uuid: Uuid, removed: &RemovedEntity, result: &mut UndoResult) {
-    let name = removed.whole.str_or("Name", "");
+    let name = removed.whole.str_or("name", "");
     let Some(entity) = world.spawn_with_uuid(name, uuid) else {
         result.problems.push(format!(
             "Entity {uuid} cannot come back: another entity has its uuid now"
@@ -359,7 +355,7 @@ fn spawn_again(world: &mut World, uuid: Uuid, removed: &RemovedEntity, result: &
     if removed.at_runtime {
         world.insert(entity, RuntimeSpawned::default());
     }
-    let components = &removed.whole["Components"];
+    let components = &removed.whole["components"];
     if let Err(error) = world.patch_components_json(entity, components, FieldFilter::All) {
         let problem = format!("Entity {name} came back incomplete: {error}");
         result.problems.push(problem);

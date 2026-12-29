@@ -17,6 +17,7 @@ use plana_core::error::Result;
 use plana_core::files::Files as _;
 use plana_core::hash::hash_string64;
 use plana_core::json_object;
+use plana_core::names::file_name;
 use plana_core::string_id::StringId;
 use plana_pictures::file::read_png;
 use plana_platform::disk::path_text;
@@ -27,7 +28,7 @@ use plana_runtime::runtime::Runtime;
 use crate::content_kind::describe_file_name;
 use crate::context::EditorContext;
 use crate::file_windows::content_arguments;
-use crate::names::{PARTICLE_EFFECT_SUFFIX, file_name};
+use crate::names::PARTICLE_EFFECT_SUFFIX;
 use crate::shell::Shell;
 
 pub use seen_content::SeenContent;
@@ -58,15 +59,15 @@ impl ThumbnailSource {
     fn describe_render(&self, files: &FileSystem, picture: &str) -> (&str, String) {
         let path = &self.path;
         let (scene, command, params) = if path.ends_with(PREFAB_SUFFIX) {
-            let params = json_object! { "Prefab": path.as_str(), "Path": picture };
+            let params = json_object! { "prefab": path.as_str(), "path": picture };
             (PREFAB_STAGE, "prefab_thumbnail", params)
         } else if path.ends_with(PARTICLE_EFFECT_SUFFIX) {
             let params = json_object! {
-                "Path": picture, "DurationSec": find_best_moment_sec(files, path), "StillCount": 1,
+                "path": picture, "duration_sec": find_best_moment_sec(files, path), "still_count": 1,
             };
             (path.as_str(), "render_record", params)
         } else {
-            let params = json_object! { "Path": picture };
+            let params = json_object! { "path": picture };
             (path.as_str(), "render_capture", params)
         };
         let request = json_object! {
@@ -80,12 +81,12 @@ impl ThumbnailSource {
 fn find_best_moment_sec(files: &FileSystem, effect: &str) -> f64 {
     const LATEST_SEC: f64 = 2.0;
     let effect = files.read_json(effect).unwrap_or_default();
-    let modules = effect["Emitters"].elements().iter();
-    let modules = modules.flat_map(|emitter| emitter["Init"].elements());
-    let lives = modules.filter(|module| module["Type"].as_str() == Some("Lifetime"));
+    let modules = effect["emitters"].elements().iter();
+    let modules = modules.flat_map(|emitter| emitter["init"].elements());
+    let lives = modules.filter(|module| module["type"].as_str() == Some("Lifetime"));
     let longest_sec = lives.filter_map(|life| {
-        let life = &life["Sec"];
-        let random = life["Random"].elements().get(1);
+        let life = &life["sec"];
+        let random = life["random"].elements().get(1);
         random.unwrap_or(life).as_f64()
     });
     longest_sec.fold(LATEST_SEC, |least, sec| least.min(sec * 0.5))

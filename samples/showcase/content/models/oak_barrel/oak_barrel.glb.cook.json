@@ -1,0 +1,6 @@
+{
+  "fracture": {
+    "material": "Wood",
+    "wall_thickness_m": 0.03
+  }
+}

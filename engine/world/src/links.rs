@@ -117,11 +117,11 @@ pub fn change_links(
 
 /// The parent in the `ChildOf` of a file's entity entry.
 pub fn parent_of_entry(entry: &Json) -> Option<Uuid> {
-    parse_link(entry["Components"]["ChildOf"].str_or("Parent", ""))
+    parse_link(entry["components"]["ChildOf"].str_or("parent", ""))
 }
 
 pub fn uuid_of_entry(entry: &Json) -> Option<Uuid> {
-    parse_link(entry.str_or("Uuid", ""))
+    parse_link(entry.str_or("uuid", ""))
 }
 
 /// The patch that turns the component's `old` fields into `new`: a field that `new` left out goes back to its default.
@@ -140,6 +140,21 @@ pub fn find_changed_fields(source: &World, component: &str, old: &Json, new: &Js
         }
     }
     changed
+}
+
+/// Takes out of `patch` the components that the `old` file has and the game took from the live entity since: they stay
+/// away, and a patch holds only the fields that changed.
+pub fn leave_out_removed_components(live: &World, entity: EntityId, old: &Json, patch: &mut Json) {
+    let is_removed = |name: &str| {
+        let pool = live.pool_by_name(name);
+        old.contains(name) && pool.is_some_and(|pool| !pool.contains(entity))
+    };
+    let removed: Vec<_> = (patch.members().keys().filter(|name| is_removed(name)))
+        .cloned()
+        .collect();
+    for name in removed {
+        patch.remove(&name);
+    }
 }
 
 /// What turns the `old` components into the `new` ones: a patch, and the names of those that go.

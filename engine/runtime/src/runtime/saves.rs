@@ -23,10 +23,6 @@ pub(super) struct SaveResult {
     outcome: Result<()>,
 }
 
-fn refused(message: &str) -> Result<()> {
-    Err(Error::new(ErrorCode::Refused, message))
-}
-
 fn report_save_result(result: &SaveResult) {
     let Err(error) = &result.outcome else { return };
     let (operation, slot) = (result.operation.name(), result.slot);
@@ -43,7 +39,11 @@ impl Runtime {
     pub(super) fn do_save_requests(&mut self, asked: &mut TickEndRequests) -> Vec<SaveResult> {
         let is_replay = self.replay.running().is_some();
         let is_host = self.world.entities().is_host();
-        let only_host = || refused("only the host saves and loads a multiplayer game");
+        let only_host = || {
+            Err(Error::refused(
+                "only the host saves and loads a multiplayer game",
+            ))
+        };
         let mut results = Vec::new();
         if !is_replay {
             for &slot in &asked.deletes {
@@ -59,7 +59,7 @@ impl Runtime {
                 only_host()
             } else if asked.load == Some(slot) {
                 // Saving would replace the very file the game asked to continue from.
-                refused("this tick also loads the slot")
+                Err(Error::refused("this tick also loads the slot"))
             } else {
                 self.write_save(slot)
             };
@@ -150,7 +150,9 @@ impl Runtime {
     fn write_save(&self, slot: StringId) -> Result<()> {
         let path = save_slot_path(slot)?;
         let Some(scene) = self.scene_path() else {
-            return refused("no scene is loaded; a save names the scene to load again");
+            return Err(Error::refused(
+                "no scene is loaded; a save names the scene to load again",
+            ));
         };
         let save = save_game_to_json(&self.world, scene)?;
         self.files.write(&path, &save.to_canonical_text())
@@ -164,7 +166,7 @@ impl Runtime {
         let scene = contents.scene.clone();
         let game_state = contents.game_state;
         // Not the scene's own code: a missing scene is a broken save, a missing slot is not.
-        self.go_to_scene(scene.as_deref(), Some(contents))
+        self.go_to_scene(scene.as_deref(), Some(contents), 0)
             .map_err(|error| Error::invalid(error.context(&path).message))?;
         self.loaded_save = Some(root);
         if let Some(next) = game_state {

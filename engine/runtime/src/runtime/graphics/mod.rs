@@ -6,6 +6,7 @@ mod ui_textures;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use log::{info, warn};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -47,6 +48,12 @@ pub(super) struct Graphics {
     scene_generation: u64,
 }
 
+/// The card is gone, and its driver may still be starting again.
+pub(super) struct LostGraphics {
+    give_up_at: Instant,
+    next_try: Instant,
+}
+
 const SHADER_FOLDER: &str = "shader://";
 const ANY_SHADER: &str = "shader://PbrLit.slang";
 const ANY_COOKED_SHADER: &str = "shader://cooked/PbrLit.spv";
@@ -63,7 +70,7 @@ pub(crate) fn find_shader_compiler_of(
     files: &FileSystem,
     cache_folder: Option<&Path>,
 ) -> Result<ShaderCompiler> {
-    let missing = |what: &str| Error::new(ErrorCode::NotFound, what.to_owned());
+    let missing = |what: &str| Error::not_found(what.to_owned());
     let source = files.find_loose_file(ANY_SHADER);
     let folder = source.as_deref().and_then(Path::parent);
     let folder =
@@ -106,8 +113,12 @@ impl Graphics {
             }
             None => (Gpu::open(gpu)?, None),
         };
+        let mut renderer = Renderer::new(gpu)?;
+        if config.graphics.mode == GraphicsMode::Required {
+            renderer.finish_passes(&**files)?;
+        }
         Ok(Self {
-            renderer: Renderer::new(gpu)?,
+            renderer,
             window,
             pictures: 0,
             last_camera: None,
@@ -129,13 +140,7 @@ impl Graphics {
             GraphicsMode::InWindow => false,
             GraphicsMode::Required => true,
         };
-        let opened = Self::open(config, files, platform).and_then(|mut graphics| {
-            if is_required {
-                graphics.renderer.finish_passes(&**files)?;
-            }
-            Ok(graphics)
-        });
-        match opened {
+        match Self::open(config, files, platform) {
             Ok(graphics) => Ok(Some(graphics)),
             Err(error) if is_required => Err(error.context("the renderer did not start")),
             Err(error) => {
@@ -147,6 +152,13 @@ impl Graphics {
 }
 
 impl Runtime {
+    /// Fails when there is nothing to draw with.
+    pub fn require_graphics(&self) -> Result<()> {
+        self.graphics
+            .as_ref()
+            .map(|_| ())
+            .ok_or_else(captures::no_renderer)
+    }
     pub fn has_graphics(&self) -> bool {
         self.graphics.is_some()
     }
@@ -185,9 +197,9 @@ impl Runtime {
         };
         let mut state = graphics.renderer.inspect();
         let (width, height) = self.picture_size();
-        state.set("Width", width);
-        state.set("Height", height);
-        state.set("Pictures", graphics.pictures);
+        state.set("width", width);
+        state.set("height", height);
+        state.set("pictures", graphics.pictures);
         state
     }
 
@@ -274,6 +286,7 @@ impl Runtime {
     }
 
     pub(super) fn draw_frame(&mut self) -> Result<()> {
+        self.reopen_lost_graphics()?;
         if self.graphics.is_none() {
             return Ok(());
         }
@@ -293,7 +306,7 @@ impl Runtime {
             graphics.scene_generation = generation;
             graphics.renderer.mark_assets_unused();
         }
-        if let Err(error) = self.draw_and_show(scene) {
+        if let Err(error) = self.draw(scene).and_then(|()| self.show_picture()) {
             return self.reopen_graphics(error);
         }
         if is_first_of_scene {
@@ -304,16 +317,32 @@ impl Runtime {
 
     /// Over nothing, for a loading screen.
     pub(super) fn draw_ui_alone(&mut self) -> Result<()> {
+        self.reopen_lost_graphics()?;
         if self.graphics.is_none() || self.is_minimized() {
             return Ok(());
         }
-        self.draw_and_show(RenderScene::default())
+        self.draw_ui_into_picture()
+            .and_then(|()| self.show_picture())
             .or_else(|error| self.reopen_graphics(error))
     }
 
-    fn draw_and_show(&mut self, scene: RenderScene) -> Result<()> {
+    fn draw_ui_into_picture(&mut self) -> Result<()> {
+        let size = self.picture_size();
+        let Some(graphics) = &mut self.graphics else {
+            return Ok(());
+        };
+        let ui = &mut self.ui;
+        let videos = ui.videos.pictures();
+        ui.textures
+            .upload(&mut graphics.renderer, &mut ui.world, videos)?;
+        graphics.pictures += 1;
+        graphics
+            .renderer
+            .draw_ui_alone(ui.world.draw_list_mut(), size)
+    }
+
+    fn show_picture(&mut self) -> Result<()> {
         let size = (self.platform.window_width(), self.platform.window_height());
-        self.draw(scene)?;
         let Some(graphics) = &mut self.graphics else {
             return Ok(());
         };
@@ -368,15 +397,42 @@ impl Runtime {
     /// Opens the graphics card once more after a driver was updated or gave up. Any other error ends the frame.
     fn reopen_graphics(&mut self, error: Error) -> Result<()> {
         const PICTURES_BETWEEN_LOSSES: u64 = 60;
+        const REOPENS_FOR: Duration = Duration::from_secs(10);
         let pictures = self.graphics.take().map_or(0, |graphics| graphics.pictures);
         if error.code != ErrorCode::DeviceLost || pictures < PICTURES_BETWEEN_LOSSES {
             return Err(error.context("the frame was not drawn"));
         }
         warn!("{}; opening the graphics card again", error.message);
         self.ui.textures.forget_uploads();
-        self.graphics = Graphics::start(&self.config, &self.files, &self.platform)?;
-        info!("The graphics card draws again");
-        Ok(())
+        let now = Instant::now();
+        self.lost_graphics = Some(LostGraphics {
+            give_up_at: now + REOPENS_FOR,
+            next_try: now,
+        });
+        self.reopen_lost_graphics()
+    }
+
+    fn reopen_lost_graphics(&mut self) -> Result<()> {
+        let now = Instant::now();
+        let Some(lost) = (self.lost_graphics.as_mut()).filter(|lost| now >= lost.next_try) else {
+            return Ok(());
+        };
+        match Graphics::open(&self.config, &self.files, &self.platform) {
+            Ok(graphics) => {
+                self.graphics = Some(graphics);
+                self.lost_graphics = None;
+                info!("The graphics card draws again");
+                Ok(())
+            }
+            Err(error) if now >= lost.give_up_at => {
+                Err(error.context("the graphics card was lost and does not open again"))
+            }
+            Err(error) => {
+                warn!("The graphics card does not open yet: {}", error.message);
+                lost.next_try = now + Duration::from_millis(500);
+                Ok(())
+            }
+        }
     }
 
     fn read_picture(&self) -> Result<Picture> {

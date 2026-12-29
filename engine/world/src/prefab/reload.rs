@@ -2,10 +2,10 @@
 
 use std::rc::Rc;
 
-use super::{InstanceEntity, Prefab, PrefabTemplate, erase_placement};
+use super::{InstanceEntity, Prefab, PrefabLibrary, PrefabTemplate, erase_placement};
 use crate::components::{ChildOf, Name, Transform};
 use crate::entity::{EntityId, EntityRef};
-use crate::links::{find_component_changes, parent_of_entry};
+use crate::links::{find_component_changes, leave_out_removed_components, parent_of_entry};
 use crate::world::World;
 use plana_core::asset_path::PrefabPath;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -52,33 +52,54 @@ impl World {
                     "prefab '{}': the root uuid changed, so live instances cannot be matched; keep the root uuid",
                     new.path.as_str()
                 );
-                return Err(Error::new(ErrorCode::Refused, message));
+                return Err(Error::refused(message));
             }
             self.check_instances_can_hold(&new.path, &new.root().components)?;
         }
         let mut reparented = Vec::new();
-        for new in updated.into_iter().map(Rc::new) {
-            let Some(old) = self
-                .prefabs
-                .templates
-                .insert(new.path.as_str().to_owned(), new.clone())
-            else {
-                continue;
-            };
-            let instances = self
-                .query::<(EntityId, &Prefab)>()
-                .into_iter()
-                .filter(|(_, marker)| marker.path == new.path);
-            let roots: Vec<_> = instances
-                .filter_map(|(root, _)| self.entities().uuid(root))
-                .collect();
-            for root in roots {
-                let context = format!("prefab '{}': instance {root}", new.path.as_str());
-                self.reload_instance(&old, &new, root, &mut reparented)
-                    .context(context)?;
-            }
+        for new in updated {
+            self.put_template(&Rc::new(new), &mut reparented)?;
         }
         Ok(reparented)
+    }
+
+    /// Goes on with the prefabs of `library`, in the live instances too. Returns whether any of them was different.
+    pub fn take_prefabs(&mut self, library: PrefabLibrary) -> Result<bool> {
+        let differs = |new: &&Rc<PrefabTemplate>| {
+            (self.prefabs.find(&new.path)).is_some_and(|old| old.content_hash != new.content_hash)
+        };
+        let changed: Vec<_> = (library.templates.values().filter(differs))
+            .cloned()
+            .collect();
+        for new in &changed {
+            self.put_template(new, &mut Vec::new())?;
+        }
+        self.prefabs = library;
+        Ok(!changed.is_empty())
+    }
+
+    fn put_template(
+        &mut self,
+        new: &Rc<PrefabTemplate>,
+        reparented: &mut Vec<EntityId>,
+    ) -> Result<()> {
+        let path = new.path.as_str();
+        let replaced = (self.prefabs.templates).insert(path.to_owned(), new.clone());
+        let Some(old) = replaced else {
+            return Ok(());
+        };
+        let instances = self
+            .query::<(EntityId, &Prefab)>()
+            .into_iter()
+            .filter(|(_, marker)| marker.path == new.path);
+        let roots: Vec<_> = instances
+            .filter_map(|(root, _)| self.entities().uuid(root))
+            .collect();
+        for root in roots {
+            self.reload_instance(&old, new, root, reparented)
+                .context(format!("prefab '{path}': instance {root}"))?;
+        }
+        Ok(())
     }
 
     fn reload_instance(
@@ -130,6 +151,7 @@ impl World {
     ) -> Result<()> {
         let (mut patch, mut removed) =
             find_component_changes(self, &old.components, &new.components);
+        leave_out_removed_components(self, part, &old.components, &mut patch);
         if is_root {
             patch.remove("ChildOf");
             removed.retain(|component| component != "ChildOf");
@@ -156,7 +178,7 @@ impl World {
     }
 
     fn spawn_added_part(&mut self, added: &InstanceEntity) -> Result<()> {
-        let parent = parent_of_entry(&json_object! { "Components": added.components.clone() });
+        let parent = parent_of_entry(&json_object! { "components": added.components.clone() });
         if parent.is_some_and(|parent| self.entities().find_by_uuid(parent).is_none()) {
             return Ok(());
         }
@@ -165,7 +187,7 @@ impl World {
                 "uuid {} for new entity '{}' is already used",
                 added.uuid, added.name
             );
-            return Err(Error::new(ErrorCode::Refused, message));
+            return Err(Error::refused(message));
         };
         self.patch_components_json(spawned, &added.components, FieldFilter::Saved)
             .map_err(invalid)

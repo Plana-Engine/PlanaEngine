@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use plana_asset::format::MeshEmission;
 use plana_asset::lease::{Lease, LoadState};
@@ -43,14 +43,14 @@ pub(crate) struct Lights<'w> {
     meshes: Query<'w, GlowingMesh>,
 }
 
-/// The meshes that a light shines from this frame, by their entity.
+/// The meshes that lights shine from, by their entity.
 pub(crate) type LightSources = HashMap<u64, LightSource>;
 
 #[derive(Clone, Copy)]
 pub(crate) struct LightSource {
     pub emission_scale: Vec3,
-    /// In `RenderScene::local_lights`.
-    pub light: u32,
+    /// In `RenderScene::local_lights`; none when it is off.
+    pub light: Option<u32>,
 }
 
 /// The meshes that the lights of the last frame shone from, kept loaded.
@@ -116,6 +116,7 @@ impl Lights<'_> {
             exposure,
             scene,
             sources: LightSources::new(),
+            lit: HashSet::new(),
         };
         for (entity, place, light) in each_visible!(self.points) {
             let emitter = Emitter {
@@ -177,6 +178,19 @@ impl Lights<'_> {
                 });
             }
         }
+        let points = self.points.iter();
+        let points = points.map(|(entity, _, _, light)| (entity, &light.source_mesh));
+        let spots = self.spots.iter();
+        let spots = spots.map(|(entity, _, _, light)| (entity, &light.source_mesh));
+        let rects = self.rects.iter();
+        let rects = rects.map(|(entity, _, _, light)| (entity, &light.source_mesh));
+        for (light, source_mesh) in points.chain(spots).chain(rects) {
+            if let Some(source_mesh) = source_mesh
+                && !out.lit.contains(&light)
+            {
+                out.darken_source(light, source_mesh);
+            }
+        }
         out.sources
     }
 
@@ -223,7 +237,7 @@ fn flicker_noise(mut time: f32, salt: u32) -> f32 {
     for _ in 0..3 {
         let cell = time.floor();
         let along = time - cell;
-        let eased = along * along * (3.0 - 2.0 * along);
+        let eased = along.smoothstep(0.0, 1.0);
         sum += lattice_value(cell).lerp(lattice_value(cell + 1.0), eased) * weight;
         time = time * 2.3 + 17.0;
         weight *= 0.55;
@@ -245,6 +259,8 @@ struct LocalLights<'a, 'l, 'f> {
     exposure: f32,
     scene: &'a mut RenderScene,
     sources: LightSources,
+    /// The lights with a source that shine.
+    lit: HashSet<EntityId>,
 }
 
 impl LocalLights<'_, '_, '_> {
@@ -277,8 +293,13 @@ impl LocalLights<'_, '_, '_> {
         let Some(source_mesh) = light.source_mesh else {
             return NO_GLOW;
         };
+        self.lit.insert(light.entity);
         match self.read_source(source_mesh) {
             Ok(None) => NO_GLOW,
+            Ok(Some((source, _, _))) if self.sources.contains_key(&source.to_bits()) => {
+                self.report(light.entity, "another light already has this source");
+                NO_GLOW
+            }
             Ok(Some((source, emission, scale))) => {
                 const LUMINANCE: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
                 let nits_m2 = Vec3::from(emission.nits_m2);
@@ -286,7 +307,7 @@ impl LocalLights<'_, '_, '_> {
                 let per_nit = nits_from_lumens(intensity_lm, luminance_m2 * scale * scale);
                 let linked = LightSource {
                     emission_scale: light.color * per_nit,
-                    light: self.scene.local_lights.len() as u32,
+                    light: Some(self.scene.local_lights.len() as u32),
                 };
                 self.sources.insert(source.to_bits(), linked);
                 Glow {
@@ -295,12 +316,31 @@ impl LocalLights<'_, '_, '_> {
                 }
             }
             Err(error) => {
-                let name = self.frame.name_of(light.entity);
-                let problem = format!("Light '{name}' ignores its SourceMesh: {error}");
-                self.reader.problems.report(problem);
+                self.report(light.entity, &error.message);
                 NO_GLOW
             }
         }
+    }
+
+    /// For a light that is off or hidden. Another light that shines from the same mesh keeps it lit.
+    fn darken_source(&mut self, light: EntityId, source_mesh: &EntityRef) {
+        match self.read_source(source_mesh) {
+            Ok(None) => {}
+            Ok(Some((source, _, _))) => {
+                let dark = LightSource {
+                    emission_scale: Vec3::ZERO,
+                    light: None,
+                };
+                self.sources.entry(source.to_bits()).or_insert(dark);
+            }
+            Err(error) => self.report(light, &error.message),
+        }
+    }
+
+    fn report(&mut self, light: EntityId, problem: &str) {
+        let name = self.frame.name_of(light);
+        let problem = format!("Light '{name}' ignores its source_mesh: {problem}");
+        self.reader.problems.report(problem);
     }
 
     /// The entity of the mesh, its light and its size; None while it is loading.
@@ -333,9 +373,6 @@ impl LocalLights<'_, '_, '_> {
                 "the source mesh does not glow, or was cooked before meshes stored their emission"
             );
         };
-        if self.sources.contains_key(&entity.to_bits()) {
-            bail!("another light already has this source");
-        }
         Ok(Some((entity, emission, scale.x)))
     }
 }

@@ -3,8 +3,10 @@
 mod rows;
 mod values;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use plana_asset::asset_manager::AssetManager;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -35,11 +37,16 @@ pub struct OpenEffect {
     next_look_sec: f64,
 }
 
-fn list_textures(files: &FileSystem) -> Arc<[String]> {
+fn list_textures(assets: &AssetManager, files: &FileSystem) -> Arc<[String]> {
     let folders = ["game://particles/textures", "engine://particles/textures"];
-    let textures = folders
-        .into_iter()
-        .flat_map(|folder| files.list_files(folder, ".png", true));
+    let sources = assets.list_sources();
+    let textures = folders.into_iter().flat_map(|folder| {
+        let mut textures = BTreeSet::from_iter(files.list_files(folder, ".png", true));
+        let is_inside =
+            |path: &&String| path.starts_with(&format!("{folder}/")) && path.ends_with(".png");
+        textures.extend(sources.iter().filter(is_inside).cloned());
+        textures
+    });
     textures.collect()
 }
 
@@ -57,11 +64,11 @@ fn list_lost_with_renderer(before: &Json, now: &Json) -> Vec<String> {
     let mut lost = Vec::new();
     for (name, had) in before.members() {
         let has = &now[name];
-        let renderer = |emitter: &Json| emitter["Render"]["Type"].clone();
+        let renderer = |emitter: &Json| emitter["render"]["type"].clone();
         if has.is_null() || renderer(had) == renderer(has) {
             continue;
         }
-        for list in ["Render", "Init", "Update"] {
+        for list in ["render", "init", "update"] {
             let names = had[list].members().keys();
             lost.extend(names.filter(|name| !has[list].contains(name)).cloned());
         }
@@ -84,11 +91,10 @@ impl OpenEffect {
     }
 
     pub fn emitter_names(&self) -> impl Iterator<Item = &str> {
-        let names = self.root["EmitterOrder"].elements().iter();
-        names.filter_map(Json::as_str)
+        self.root["emitter_order"].texts()
     }
     fn emitter(&self, name: &str) -> &Json {
-        &self.root["Emitters"][name]
+        &self.root["emitters"][name]
     }
     fn shown_emitters(&self) -> Vec<String> {
         let names = self.emitter_names().map(str::to_owned);
@@ -101,7 +107,7 @@ impl OpenEffect {
     pub(crate) fn read_part(&self, path: &[String]) -> Option<Json> {
         let written = path.iter().fold(&self.root, |object, key| &object[key]);
         // An effect without a "Spawn" has its values all the same.
-        let is_spawn = path.len() == 3 && path[2] == "Spawn";
+        let is_spawn = path.len() == 3 && path[2] == "spawn";
         if written.is_null() && !is_spawn {
             return None;
         }
@@ -117,7 +123,7 @@ impl OpenEffect {
     fn name_new_emitter(&self, copy_of: Option<&str>) -> String {
         let is_number = |letter: char| letter == '_' || letter.is_ascii_digit();
         let base = copy_of.map_or("emitter", |copied| copied.trim_end_matches(is_number));
-        let is_taken = |name: &String| self.root["Emitters"].contains(name);
+        let is_taken = |name: &String| self.root["emitters"].contains(name);
         let numbered = (2..).map(|number| format!("{base}_{number}"));
         let mut names = std::iter::once(base.to_owned()).chain(numbered);
         names
@@ -131,21 +137,21 @@ impl OpenEffect {
         emitter: &str,
     ) -> Vec<(&'static sections::Section, Vec<String>, &'static str)> {
         let has = self.emitter(emitter);
-        let renderer = has["Render"].str_or("Type", "");
+        let renderer = has["render"].str_or("type", "");
         let mut missing = Vec::new();
         for section in sections::list() {
             let (list, kind) = match section.kind {
-                SectionKind::Init => ("Init", "editor.effect.at_birth"),
-                SectionKind::Update => ("Update", "editor.effect.over_life"),
-                SectionKind::RenderOption => ("Render", "editor.effect.render"),
+                SectionKind::Init => ("init", "editor.effect.at_birth"),
+                SectionKind::Update => ("update", "editor.effect.over_life"),
+                SectionKind::RenderOption => ("render", "editor.effect.render"),
                 _ => continue,
             };
             let can_have = section.renderers.iter().any(|kind| kind.name() == renderer);
-            let name = section.info.name;
+            let name = section.name;
             if can_have && !has[list].contains(name) {
                 missing.push((
                     section,
-                    rows::part(&["Emitters", emitter, list, name]),
+                    rows::part(&["emitters", emitter, list, name]),
                     kind,
                 ));
             }
@@ -183,9 +189,9 @@ impl EditorContext<'_> {
         if effect.next_look_sec <= self.desk.now_sec {
             const LOOK_INTERVAL_SEC: f64 = 2.0;
             effect.next_look_sec = self.desk.now_sec + LOOK_INTERVAL_SEC;
-            effect.textures = list_textures(runtime.files());
+            effect.textures = list_textures(runtime.assets(), runtime.files());
         }
-        let emitters = &effect.root["Emitters"];
+        let emitters = &effect.root["emitters"];
         if effect
             .selected_emitter
             .as_ref()
@@ -207,11 +213,11 @@ impl EditorContext<'_> {
         let Some(effect) = &self.effect else {
             return Ok(());
         };
-        let before = effect.root["Emitters"].clone();
-        let params = json_object! { "Path": effect.path.as_str(), "Patch": patch };
+        let before = effect.root["emitters"].clone();
+        let params = json_object! { "path": effect.path.as_str(), "patch": patch };
         self.invoke("particle_patch", &params)?;
         self.read_open_effect();
-        let now = self.effect.as_ref().map(|effect| &effect.root["Emitters"]);
+        let now = self.effect.as_ref().map(|effect| &effect.root["emitters"]);
         let lost = now.map_or_else(Vec::new, |now| list_lost_with_renderer(&before, now));
         if !lost.is_empty() {
             let values = [
@@ -256,7 +262,7 @@ impl EditorContext<'_> {
             FieldButton::Save => self.save_all(),
             FieldButton::Reset => {
                 if let Some(effect) = &self.effect {
-                    let params = json_object! { "Path": effect.path.as_str() };
+                    let params = json_object! { "path": effect.path.as_str() };
                     self.run("particle_reset", &params);
                 }
             }
@@ -293,7 +299,7 @@ impl EditorContext<'_> {
         if names.is_empty() {
             self.say("editor.effect.one_emitter");
         } else if let Some(effect) = &self.effect {
-            let params = json_object! { "Path": effect.path.as_str(), "OnlyEmitters": names };
+            let params = json_object! { "path": effect.path.as_str(), "only_emitters": names };
             self.run("particle_play", &params);
         }
     }
@@ -318,16 +324,16 @@ impl EditorContext<'_> {
         let name = effect.name_new_emitter(copy_of);
         let mut started = Json::object();
         if let Some(copied) = copy_of {
-            started.set("CopyOf", copied);
+            started.set("copy_of", copied);
         }
-        let patch = patch_at(&rows::part(&["Emitters", &name]), started);
+        let patch = patch_at(&rows::part(&["emitters", &name]), started);
         if self.run_patch(patch) {
             self.say_with("editor.status.added", [("name", name.as_str().into())]);
             self.select_emitter(Some(name));
         }
     }
     pub(crate) fn delete_emitter(&mut self, name: &str) {
-        let patch = patch_at(&rows::part(&["Emitters", name]), Json::Null);
+        let patch = patch_at(&rows::part(&["emitters", name]), Json::Null);
         if self.run_patch(patch) {
             let keys = self.describe_key(ShortcutCommand::Undo);
             self.say_with(
@@ -337,7 +343,7 @@ impl EditorContext<'_> {
         }
     }
     pub(crate) fn rename_emitter(&mut self, name: &str, new_name: &str) -> Result<()> {
-        let place = rows::part(&["Emitters", name, "Name"]);
+        let place = rows::part(&["emitters", name, "name"]);
         self.patch_effect(patch_at(&place, new_name.into()))?;
         self.select_emitter(Some(new_name.to_owned()));
         Ok(())

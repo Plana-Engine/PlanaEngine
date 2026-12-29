@@ -60,7 +60,3 @@ float3 ReconstructScreenViewNormal(float2 Uv, float3 P, float2 DepthInverseResol
 float3 CameraRelativeFromScreenView(GpuSceneGlobals Globals, float3 P) {
     return mul(float4(P.x, P.y, -P.z, 0.0), Globals.CameraRelativeView).xyz;
 }
-
-float InterleavedGradientNoise(float2 Pixel) {
-    return frac(52.9829189 * frac(dot(Pixel, float2(0.06711056, 0.00583715))));
-}

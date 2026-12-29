@@ -2,6 +2,7 @@ use plana_core::math::{Vec2, Vec3};
 use plana_physics::components::Collider;
 use plana_water::components::{Sea, SeaRuntime, StillWater};
 use plana_world::components::Transform;
+use plana_world::time::{FixedTime, TimePause};
 
 use crate::{Game, assert_near, place};
 
@@ -129,4 +130,61 @@ fn a_box_on_the_sea_and_the_foam_around_it_are_the_same_after_a_rewind() {
     game.tick(200);
     let is_same = state(&game) == first;
     assert!(is_same);
+}
+
+#[test]
+fn crate_at_rest_follows_a_pool_that_is_drained() {
+    let mut game = Game::new();
+    let pool = game.spawn_pool([0.0; 3], 20.0);
+    let raft = game.spawn_box([0.0, 0.2, 0.0], 500.0);
+    game.tick(1200);
+    assert_near(game.position(raft).y, 0.0, 0.05);
+    assert!(!game.physics().is_body_active(raft));
+    for tick in 1..=200 {
+        game.world
+            .insert(pool, Transform::at(0.0, -0.02 * f64::from(tick), 0.0));
+        game.tick(1);
+    }
+    game.tick(300);
+    assert_near(game.position(raft).y, -4.0, 0.2);
+}
+
+#[test]
+fn crate_at_rest_comes_up_when_a_room_is_flooded() {
+    let mut game = Game::new();
+    game.spawn_floor();
+    let pool = game.spawn_pool([0.0, -5.0, 0.0], 5.0);
+    let raft = game.spawn_box([0.0, 0.5, 0.0], 300.0);
+    game.tick(300);
+    assert!(!game.physics().is_body_active(raft));
+    for tick in 1..=300 {
+        let level_m = -5.0 + 0.04 * f64::from(tick);
+        game.world.insert(pool, Transform::at(0.0, level_m, 0.0));
+        let depth_m = 5.0 + 0.04 * tick as f32;
+        game.world.get_mut::<StillWater>(pool).unwrap().depth_m = depth_m;
+        game.tick(1);
+    }
+    game.tick(600);
+    assert_near(game.position(raft).y, 7.2, 0.3);
+}
+
+/// The runtime counts ticks on in a pause, with no time in them (`runtime/tick.rs`).
+#[test]
+fn the_sea_stands_still_while_the_game_is_paused() {
+    let mut game = Game::new();
+    game.spawn("Sea", [0.0; 3], Sea::default());
+    game.tick(60);
+    let mut time = game.world.resource::<FixedTime>().unwrap().clone();
+    time.delta_sec = 0.0;
+    time.pause = TimePause::ByGame;
+    game.world.set_resource(time);
+    game.tick(1);
+    let before_m = game.find_water([5.0, 0.0, 5.0]).unwrap().surface.y;
+    let mut most_m = 0.0_f64;
+    for _ in 0..120 {
+        game.tick(1);
+        let now_m = game.find_water([5.0, 0.0, 5.0]).unwrap().surface.y;
+        most_m = most_m.max((now_m - before_m).abs());
+    }
+    assert!(most_m < 1e-6, "the sea moved by {most_m} m in the pause");
 }

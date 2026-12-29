@@ -1,0 +1,28 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "forest_sun",
+  "entities": [
+    {
+      "name": "ForestSun",
+      "components": {
+        "Transform": {},
+        "DirectionalLight": {
+          "color": [1.0, 0.93, 0.82],
+          "contact_shadow_length_m": 0.1,
+          "illuminance_lux": 52000.0,
+          "shadow_max_distance_m": 30.0,
+          "shadow_normal_bias_m": 0.012
+        },
+        "Environment": {
+          "sky_luminance_nits": 5200.0,
+          "sky_texture_path": "game://materials/water_showcase/mossy_forest.hdr",
+          "sky_yaw_deg": 0.0
+        },
+        "Tag": {
+          "tag": "Environment"
+        }
+      }
+    }
+  ]
+}

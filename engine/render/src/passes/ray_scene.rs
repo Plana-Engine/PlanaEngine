@@ -1,12 +1,13 @@
 //! What the rays of a frame can hit: a structure for each mesh and one over all objects.
 
-use std::collections::HashMap;
+use std::ops::Range;
 
 use plana_core::error::Result;
 use plana_rhi::wgpu;
 use plana_rhi::{
     BindResource, Gpu, Pipeline, RayInstance, RayMesh, RayMeshMotion, RayScene, RayTriangles,
 };
+use rustc_hash::FxHashMap;
 
 use crate::geometry::Geometry;
 use crate::gpu_types::{
@@ -55,12 +56,24 @@ struct KnownMeshes {
     taken: usize,
 }
 
+/// What the group of the rays was made from.
+#[derive(PartialEq)]
+struct GroupSource {
+    layout: wgpu::BindGroupLayout,
+    scene_capacity: u32,
+    vertices: wgpu::Buffer,
+    indices: wgpu::Buffer,
+}
+
 pub struct SceneRays {
     scene: RayScene,
-    meshes: HashMap<Vec<Part>, KnownMeshes>,
+    /// Kept while it fits: making it takes longer than recording a pass.
+    group: Option<(GroupSource, wgpu::BindGroup)>,
+    meshes: FxHashMap<Vec<Part>, KnownMeshes>,
+    /// Of each level of detail of the `Instances::particle_meshes`, one after the other.
+    pub particle_mesh_addresses: Vec<u64>,
     /// In the last frame, without those that only follow a new pose.
     pub built_count: u32,
-    geometry_revision: u64,
     frame: u64,
 }
 
@@ -123,27 +136,42 @@ impl SceneRays {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         Ok(Self {
             scene: RayScene::new(gpu)?,
-            meshes: HashMap::new(),
+            group: None,
+            meshes: FxHashMap::default(),
+            particle_mesh_addresses: Vec::new(),
             built_count: 0,
-            geometry_revision: 0,
             frame: 0,
         })
     }
 
     /// For the shaders that trace, of which `pipeline` is one.
     pub fn group<P>(
-        &self,
+        &mut self,
         gpu: &Gpu,
         pipeline: &Pipeline<P>,
         geometry: &Geometry,
     ) -> Result<wgpu::BindGroup> {
+        let layout = pipeline.shared_group(GROUP)?;
         let buffers = geometry.mesh_buffers();
+        let made_from = GroupSource {
+            layout: layout.layout.clone(),
+            scene_capacity: self.scene.capacity(),
+            vertices: buffers.vertices.clone(),
+            indices: buffers.indices.clone(),
+        };
+        if let Some((known, group)) = &self.group
+            && *known == made_from
+        {
+            return Ok(group.clone());
+        }
         let resources = [
             ("Tlas", BindResource::from(self.scene.structure())),
             ("Vertices", buffers.vertices.into()),
             ("Indices", buffers.indices.into()),
         ];
-        pipeline.shared_group(GROUP)?.bind(gpu, "rays", &resources)
+        let group = layout.bind(gpu, "rays", &resources)?;
+        self.group = Some((made_from, group.clone()));
+        Ok(group)
     }
 
     /// Particles come first, in the order of `Instances::particle_meshes`.
@@ -153,15 +181,9 @@ impl SceneRays {
 
     /// Puts the objects into the scene. Only shadow and reflection rays hit characters, so without them
     /// `hits_characters` saves the work.
-    pub fn place(
-        &mut self,
-        gpu: &Gpu,
-        geometry: &Geometry,
-        instances: &Instances,
-        hits_characters: bool,
-    ) {
+    pub fn place(&mut self, gpu: &Gpu, instances: &Instances, hits_characters: bool) {
         self.frame += 1;
-        self.release_unused(gpu, geometry);
+        self.release_unused(gpu);
         let is_hit = |instance: &GpuInstanceData| is_hit(instance, hits_characters);
         // The parts of a character move together, so one structure holds them: hits add the number of the part.
         let share_structure = |a: &GpuInstanceData, b: &GpuInstanceData| {
@@ -169,13 +191,24 @@ impl SceneRays {
                 && ray_mask(a) == ray_mask(b)
                 && a.camera_relative_model == b.camera_relative_model
         };
+        self.particle_mesh_addresses.clear();
         let mut placed = Vec::new();
         for particles in &instances.particle_meshes {
             let first = particles.instances.start;
-            let one = first..first + particles.part_count;
-            let vertex_counts = &instances.vertex_counts[one.clone()];
-            let mesh = self.find_mesh(gpu, &instances.data[one], vertex_counts);
-            placed.extend(hidden_particles(gpu, particles, mesh));
+            let mut parts = instances.data[first..first + particles.part_count].to_vec();
+            for (level, lods) in particles.levels.iter().enumerate() {
+                for (part, lod) in parts.iter_mut().zip(lods) {
+                    part.first_index = lod.first_index;
+                    part.index_count = lod.index_count;
+                }
+                let vertex_counts: Vec<_> = lods.iter().map(|lod| lod.vertex_count).collect();
+                let mesh = self.find_mesh(gpu, &parts, &vertex_counts);
+                let address = mesh.address();
+                if level == 0 {
+                    placed.extend(hidden_particles(gpu, particles, mesh));
+                }
+                self.particle_mesh_addresses.push(address);
+            }
         }
         let mut first_instance = 0;
         for parts in instances.data.chunk_by(share_structure) {
@@ -258,12 +291,27 @@ impl SceneRays {
         &known.meshes[place].mesh
     }
 
-    fn release_unused(&mut self, gpu: &Gpu, geometry: &Geometry) {
-        let are_all_old = geometry.revision != self.geometry_revision;
-        self.geometry_revision = geometry.revision;
-        let is_unused = |known: &mut KnownMesh| {
-            are_all_old || known.last_used_frame + FRAMES_BEFORE_RELEASE < self.frame
+    /// Releases the meshes whose triangles lay at these places among the indices.
+    pub fn forget_triangles(&mut self, gpu: &Gpu, freed_indices: &[Range<u32>]) {
+        if freed_indices.is_empty() {
+            return;
+        }
+        let is_freed = |part: &Part| {
+            let mut freed = freed_indices.iter();
+            freed.any(|range| range.contains(&part.first_index))
         };
+        let gone = self
+            .meshes
+            .extract_if(|parts, _| parts.iter().any(is_freed));
+        let released: Vec<_> = gone.flat_map(|(_, known)| known.meshes).collect();
+        if !released.is_empty() {
+            gpu.release_after_use(released);
+        }
+    }
+
+    fn release_unused(&mut self, gpu: &Gpu) {
+        let is_unused =
+            |known: &mut KnownMesh| known.last_used_frame + FRAMES_BEFORE_RELEASE < self.frame;
         let mut released = Vec::new();
         self.meshes.retain(|_, known| {
             known.taken = 0;

@@ -23,14 +23,14 @@ def report(name: str, counts: list[int]) -> str:
 
 REPORTS = [
     report("engine/world/src/world.rs", [1, 0, 0, 0]) + report("tools/editor/src/panel.rs", [0, 0]),
-    report("engine/world/src/world.rs", [2, 5, 0, 0]) + report("games/showcase/src/game.rs", [1, 0]),
+    report("engine/world/src/world.rs", [2, 5, 0, 0]) + report("samples/showcase/src/game.rs", [1, 0]),
 ]
 
 
 class Summarize(unittest.TestCase):
     def test_modules_are_the_first_two_path_parts(self) -> None:
         self.assertEqual(coverage.module_of("engine/world/src/world.rs"), "engine/world")
-        self.assertEqual(coverage.module_of("games/showcase/src/game.rs"), "games/showcase")
+        self.assertEqual(coverage.module_of("samples/showcase/src/game.rs"), "samples/showcase")
 
     def test_a_line_that_one_job_ran_is_covered(self) -> None:
         files = coverage.merge_reports(REPORTS)

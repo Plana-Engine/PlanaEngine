@@ -25,7 +25,7 @@ pub use state::{
 pub use trajectory::{RootHistory, Trajectory, TrajectoryPoints};
 
 pub const TRAJECTORY_TIMES_SEC: [f32; 3] = [0.333_333, 0.666_667, 1.0];
-// Past trajectory sampling from O3DE MotionMatching Gem (Apache-2.0 OR MIT).
+// Past trajectory sampling from O3DE motion_matching Gem (Apache-2.0 OR MIT).
 pub const PAST_TIMES_SEC: [f32; 3] = [0.233_333, 0.466_667, 0.7];
 
 pub const FEATURE_COUNT: usize = 39;

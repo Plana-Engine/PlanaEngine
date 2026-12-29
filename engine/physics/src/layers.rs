@@ -103,6 +103,7 @@ pub(crate) struct Layers {
 impl Layers {
     pub const DEFAULT: u8 = 0;
     pub const CHARACTER: u8 = 1;
+    pub const DEBRIS: u8 = 2;
 
     pub fn new(params: &PhysicsLayersParams) -> Self {
         let engine = [
@@ -145,7 +146,7 @@ impl Layers {
                     layers.collisions[usize::from(index)] |= LayerMask::of(other);
                     layers.collisions[usize::from(other)] |= LayerMask::of(index);
                 } else {
-                    warn!("physics_layers: layer '{name}' CollidesWith unknown layer '{partner}'");
+                    warn!("physics_layers: layer '{name}' collides_with unknown layer '{partner}'");
                 }
             }
         }

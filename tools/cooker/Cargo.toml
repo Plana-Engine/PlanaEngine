@@ -17,6 +17,7 @@ clap.workspace = true
 half = "2.7"
 image = { version = "0.25", default-features = false, features = ["hdr", "jpeg", "png", "tga"] }
 log.workspace = true
+manifold-rust = "0.19"
 memchr.workspace = true
 meshopt-pure.workspace = true
 opus = "0.4"
@@ -41,9 +42,15 @@ symphonia = { version = "0.6.1", default-features = false, features = [
 tempfile.workspace = true
 ufbx = "0.11"
 
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+
 [dev-dependencies]
 plana_agent.workspace = true
 plana_physics.workspace = true
+plana_pictures.workspace = true
+plana_render.workspace = true
+plana_rhi.workspace = true
 plana_runtime.workspace = true
 plana_world.workspace = true
 

@@ -1,17 +1,19 @@
 //! The chat with a stand-in for an AI agent.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use plana_agent::ai_chat::agents::{AgentProgram, AiAgent, builtin_agents, load_agents};
+use plana_agent::ai_chat::attachments::PersonMessage;
 use plana_agent::ai_chat::entries::{ChatEntry, EntryKind};
 use plana_agent::ai_chat::session::{
-    ContextUse, McpServer, NoticeOrder, is_agent_command, strip_context_lines,
+    ContextUse, McpServer, NoticeOrder, is_agent_command, read_person_message,
 };
 use plana_agent::ai_chat::{ChatConfig, ChatSession};
 use plana_core::error::ErrorCode;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::logging::capture;
 
 const FAKE_AGENT: &str = env!("CARGO_BIN_EXE_plana_fake_acp_agent");
 
@@ -127,9 +129,9 @@ fn a_file_adds_agents_to_the_built_in_ones() {
     assert_eq!(ids(&builtin), ["claude", "codex", "antigravity"]);
     assert!(builtin.iter().all(|agent| agent.registry_id.is_some()));
 
-    let text = r#"{"Agents": [
-        {"Id": "codex", "DisplayName": "Codex (local build)", "Commands": [["node", "codex.js", "--acp"]]},
-        {"Id": "my_agent", "Commands": [["my-agent"]], "RegistryId": "my-acp", "PreferredModeIds": ["auto"]}
+    let text = r#"{"agents": [
+        {"id": "codex", "display_name": "Codex (local build)", "commands": [["node", "codex.js", "--acp"]]},
+        {"id": "my_agent", "commands": [["my-agent"]], "registry_id": "my-acp", "preferred_mode_ids": ["auto"]}
     ]}"#;
     std::fs::write(&file, text).unwrap();
     let agents = load_agents(&file).unwrap();
@@ -141,8 +143,8 @@ fn a_file_adds_agents_to_the_built_in_ones() {
     assert_eq!(agents[3].preferred_mode_ids, ["auto"]);
 
     for (text, reason) in [
-        (r#"{"Agents": [{"Id": "no_command"}]}"#, "Commands"),
-        (r#"{"Agents": 5}"#, r#"needs an "Agents" array"#),
+        (r#"{"agents": [{"id": "no_command"}]}"#, "commands"),
+        (r#"{"agents": 5}"#, r#"needs an "agents" array"#),
     ] {
         std::fs::write(&file, text).unwrap();
         let error = load_agents(&file).unwrap_err();
@@ -185,7 +187,7 @@ fn a_replayed_message_hides_what_the_editor_added() {
         ("plain text", "plain text"),
         ("[Plana Editor] only a header", ""),
     ] {
-        assert_eq!(strip_context_lines(message), shown);
+        assert_eq!(read_person_message(message), shown.into());
     }
 }
 
@@ -239,9 +241,9 @@ fn the_revision_changes_only_with_the_entries() {
     chat.clear();
     chat.apply_line("not json");
     assert!(!changed(&chat));
-    let note = chat.add_note(EntryKind::Status, "Connected");
+    let note = chat.add_note(EntryKind::Status, "connected");
     assert!(changed(&chat));
-    chat.change_note(note, "Connected");
+    chat.change_note(note, "connected");
     assert!(!changed(&chat));
     chat.change_note(note, "Connected again");
     assert!(changed(&chat));
@@ -285,6 +287,21 @@ fn every_conversation_opens_in_the_mode_that_the_person_picked() {
 }
 
 #[test]
+fn an_agent_without_the_wanted_mode_keeps_its_own_and_the_log_says_so() {
+    let mut renamed = config(&[]);
+    renamed.agent.preferred_mode_ids = owned(&["auto"]);
+    let (mode, messages) = capture(|| {
+        let mut chat = started(renamed);
+        chat.send("hello", "");
+        wait_until_idle(&mut chat);
+        chat.current_mode_id().map(str::to_owned)
+    });
+    assert_eq!(mode.as_deref(), Some("default"));
+    let mut lines = messages.iter().map(|(_, text)| text);
+    assert!(lines.any(|line| line.contains("none of the modes")));
+}
+
+#[test]
 fn a_person_talks_to_the_agent() {
     let config = ChatConfig {
         instructions: "Be brief.".to_owned(),
@@ -313,7 +330,7 @@ fn a_person_talks_to_the_agent() {
     );
     let results = of_kind(&chat, EntryKind::ToolResult { failed: false });
     assert_eq!(results[0].text, "engine: world_query");
-    assert_eq!(results[0].detail, r#"{"EntityCount": 3}"#);
+    assert_eq!(results[0].detail, r#"{"entity_count": 3}"#);
 
     chat.send("show setup", "");
     wait_until_idle(&mut chat);
@@ -527,8 +544,8 @@ fn a_conversation_that_the_chat_shows_is_not_repeated() {
     chat.send("still waiting", "");
     wait_until(&mut chat, |chat| !chat.is_running());
     assert!(texts(&chat, EntryKind::Error).contains(&"The message was not sent"));
-    assert_eq!(chat.take_unsent_messages(), ["still waiting"]);
-    assert_eq!(chat.take_unsent_messages(), [""; 0]);
+    assert_eq!(chat.take_unsent_messages(), ["still waiting".into()]);
+    assert_eq!(chat.take_unsent_messages(), []);
 
     chat.start(continuing(&[])).unwrap();
     chat.send("hello again", "");
@@ -600,8 +617,45 @@ fn a_person_takes_back_a_message_that_did_not_go_out() {
     chat.send("hello", "");
     chat.interrupt();
     assert!(!chat.is_busy());
-    assert_eq!(chat.take_unsent_messages(), ["hello"]);
+    assert_eq!(chat.take_unsent_messages(), ["hello".into()]);
     assert_eq!(last(&chat).text, "Stopped: the message was not sent");
+}
+
+#[test]
+fn files_reach_the_agent_by_their_paths() {
+    let files = ["/art/기획서 1.md", "/art/rock.png"].map(PathBuf::from);
+    let message = PersonMessage {
+        text: "look".to_owned(),
+        files: files.to_vec(),
+    };
+    let mut chat = started(config(&[]));
+    chat.send(message.clone(), "[Plana Editor] game=a");
+    wait_until_idle(&mut chat);
+    let told = "Echo: [Plana Editor] game=a\n\nlook\n[Plana Editor] attached: /art/기획서 1.md\n\
+                [Plana Editor] attached: /art/rock.png";
+    assert_eq!(texts(&chat, EntryKind::Assistant), [told]);
+    let mut entries = chat.entries().iter();
+    let sent = entries.find(|entry| entry.kind == EntryKind::User).unwrap();
+    assert_eq!((&sent.text, &sent.files), (&message.text, &message.files));
+}
+
+#[test]
+fn files_stay_with_a_message_that_was_not_sent_and_with_one_that_is_repeated() {
+    let message = PersonMessage {
+        text: String::new(),
+        files: vec!["/art/rock.glb".into()],
+    };
+    let mut chat = started(config(&[]));
+    chat.send(message.clone(), "");
+    chat.interrupt();
+    assert_eq!(chat.take_unsent_messages(), [message]);
+
+    let mut chat = started(continuing(&[]));
+    wait_until(&mut chat, ChatSession::is_ready);
+    let mut entries = chat.entries().iter();
+    let repeated = entries.find(|entry| entry.kind == EntryKind::User).unwrap();
+    assert_eq!(repeated.text, "earlier question");
+    assert_eq!(repeated.files, [Path::new("/art/plan.md")]);
 }
 
 #[test]
@@ -647,12 +701,12 @@ fn a_permission_question_shows_all_that_the_tool_would_do() {
         json_object! {"toolCallId": "d", "rawInput": input},
     );
     assert_eq!(asked.detail, "{ make; }\ncwd: /srv");
-    let input = json_object! {"Uuid": "u", "Depth": 2};
+    let input = json_object! {"uuid": "u", "depth": 2};
     let asked = ask(
         &mut chat,
         json_object! {"toolCallId": "c", "rawInput": input},
     );
-    assert_eq!(asked.detail, r#"{"Depth":2,"Uuid":"u"}"#);
+    assert_eq!(asked.detail, r#"{"depth":2,"uuid":"u"}"#);
 
     // The question names only the call; what it changes was told before.
     let change = json_object! {

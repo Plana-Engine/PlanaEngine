@@ -12,6 +12,7 @@ use crate::glb_writer::GlbWriter;
 use crate::{fbx_animations, fbx_materials, fbx_meshes};
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::names::file_name;
 use plana_core::{bail, json_object};
 use plana_platform::disk::{normalize, path_text, read_file};
 
@@ -259,7 +260,7 @@ fn write_nodes(nodes: &FbxNodes, glb: &mut GlbWriter) {
     );
 }
 
-/// With the image files that it read.
+/// With the image files that it read, or would have read if they were there.
 pub fn convert_to_glb(file: &Path) -> Result<(Vec<u8>, Vec<PathBuf>)> {
     let scene = load_scene(file)?;
     if scene.nodes.len() < 2 {
@@ -279,31 +280,51 @@ pub fn convert_to_glb(file: &Path) -> Result<(Vec<u8>, Vec<PathBuf>)> {
     fbx_materials::write_materials(&scene, file, &mut glb);
     fbx_meshes::write_meshes(&nodes, &mut glb);
     fbx_animations::write_animations(&nodes, file, &mut glb);
-    Ok((glb.finish(), find_texture_files(&scene, file).found))
+    Ok((glb.finish(), list_places_of_textures(&scene, file)))
 }
 
-/// The image file, when it is on this disk.
-pub fn find_texture_file(texture: &TextureFile, fbx_file: &Path) -> Option<PathBuf> {
+/// Where the image file may be on this disk, the first one that is there counts.
+fn places_of_texture(texture: &TextureFile, fbx_file: &Path) -> Vec<PathBuf> {
     let folder = fbx_file.parent().unwrap_or(Path::new(""));
     let embedded_folder = Path::new(fbx_file.file_name().unwrap_or_default()).with_extension("fbm");
+    let mut places = Vec::new();
     for named in [&texture.relative_filename, &texture.absolute_filename] {
         let named = named.replace('\\', "/");
         if named.is_empty() {
             continue;
         }
-        let name = named.rsplit('/').next().unwrap_or_default();
-        for candidate in [
-            folder.join(&named),
-            folder.join(name),
-            folder.join("textures").join(name),
-            folder.join(&embedded_folder).join(name),
-        ] {
-            if candidate.is_file() {
-                return Some(normalize(&candidate));
+        let name = file_name(&named);
+        places.extend([
+            normalize(&folder.join(&named)),
+            normalize(&folder.join(name)),
+            normalize(&folder.join("textures").join(name)),
+            normalize(&folder.join(&embedded_folder).join(name)),
+        ]);
+    }
+    places
+}
+
+pub fn find_texture_file(texture: &TextureFile, fbx_file: &Path) -> Option<PathBuf> {
+    let mut places = places_of_texture(texture, fbx_file).into_iter();
+    places.find(|place| place.is_file())
+}
+
+/// An image that comes to one of these places changes what the FBX shows.
+fn list_places_of_textures(scene: &SceneRoot, file: &Path) -> Vec<PathBuf> {
+    let not_embedded = (&scene.texture_files)
+        .into_iter()
+        .filter(|texture| texture.content.is_empty());
+    let mut looked_at = Vec::new();
+    for texture in not_embedded {
+        for place in places_of_texture(texture, file) {
+            let is_there = place.is_file();
+            looked_at.push(place);
+            if is_there {
+                break;
             }
         }
     }
-    None
+    looked_at
 }
 
 #[derive(Debug, Default)]

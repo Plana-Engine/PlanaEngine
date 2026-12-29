@@ -21,14 +21,12 @@ use plana_world::debug_draw::DebugDrawParams;
 use crate::EditorCommands;
 use crate::capture_metadata::append_mp4_metadata;
 use crate::commands::paths::find_writable_capture_png;
-use crate::image_sheet::{PixelRect, draw_part, filled_picture};
+use crate::image_sheet::StillSheet;
 use crate::recording::RecordingMetadata;
 use crate::video_writer::VideoWriter;
-use crate::world_editor::refused;
 use plana_pictures::file::save_png;
 
 const MAX_CELL_WIDTH: u32 = 480;
-const MAX_COLUMNS: u32 = 4;
 
 #[derive(Clone, Debug)]
 pub struct RecordingOptions {
@@ -77,7 +75,7 @@ struct Film {
     /// Where the runtime leaves the picture of each frame.
     newest: Rc<Cell<Option<Picture>>>,
     frames: u32,
-    sheet: Sheet,
+    sheet: StillSheet,
     metadata: RecordingMetadata,
     was_paused: bool,
     showed_cameras: bool,
@@ -95,61 +93,6 @@ struct Writing {
     file: PathBuf,
     metadata: Json,
     report: Json,
-}
-
-struct Sheet {
-    picture: Picture,
-    columns: u32,
-    cell: (u32, u32),
-    stills: Vec<Json>,
-}
-
-impl Sheet {
-    fn new(still_count: u32) -> Self {
-        Self {
-            picture: filled_picture(0, 0, 0),
-            columns: f64::from(still_count).sqrt().ceil().min(MAX_COLUMNS.into()) as u32,
-            cell: (0, 0),
-            stills: Vec::new(),
-        }
-    }
-
-    fn draw(&mut self, picture: &Picture, still_count: u32, at_sec: f64) {
-        let index = self.stills.len() as u32;
-        if index == 0 {
-            let width = picture.width.min(MAX_CELL_WIDTH);
-            self.cell = (width, (width * picture.height / picture.width).max(1));
-            let rows = still_count.div_ceil(self.columns);
-            self.picture = filled_picture(width * self.columns, self.cell.1 * rows, 0);
-        }
-        let (width, height) = self.cell;
-        let (column, row) = (index % self.columns, index / self.columns);
-        let from = PixelRect {
-            width: picture.width,
-            height: picture.height,
-            ..PixelRect::default()
-        };
-        let to = PixelRect {
-            x: column * width,
-            y: row * height,
-            width,
-            height,
-        };
-        draw_part(picture, from, &mut self.picture, to);
-        self.stills.push(json_object! {
-            "AtSec": at_sec,
-            "Column": column,
-            "Row": row,
-        });
-    }
-
-    /// A recording that ends early leaves rows empty.
-    fn cut_empty_rows(&mut self) {
-        let rows = (self.stills.len() as u32).div_ceil(self.columns);
-        self.picture.height = rows * self.cell.1;
-        let bytes = self.picture.width as usize * self.picture.height as usize * 4;
-        self.picture.rgba8.truncate(bytes);
-    }
 }
 
 impl Film {
@@ -215,13 +158,13 @@ impl Film {
         self.sheet.cut_empty_rows();
         save_png(&self.sheet_file, &self.sheet.picture, Some(&metadata))?;
         let report = json_object! {
-            "SheetPath": path_text(&self.sheet_file),
-            "DurationSec": duration_sec,
-            "Frames": self.frames,
-            "CellWidth": self.sheet.cell.0,
-            "CellHeight": self.sheet.cell.1,
-            "Stills": self.sheet.stills,
-            "Sound": SoundSummary::of(&sound).to_json(),
+            "sheet_path": path_text(&self.sheet_file),
+            "duration_sec": duration_sec,
+            "frames": self.frames,
+            "cell_width": self.sheet.cell.0,
+            "cell_height": self.sheet.cell.1,
+            "stills": self.sheet.stills,
+            "sound": SoundSummary::of(&sound).to_json(),
         };
         let Some(video) = self.video else {
             return Ok(State::Ended(Ok(report)));
@@ -245,7 +188,7 @@ impl Writing {
         }
         append_mp4_metadata(&self.file, &self.metadata)?;
         let mut report = std::mem::take(&mut self.report);
-        report.set("VideoPath", path_text(&self.file));
+        report.set("video_path", path_text(&self.file));
         Ok(Some(report))
     }
 }
@@ -277,7 +220,7 @@ impl EditorCommands {
         let sheet_file = find_writable_capture_png(self.runtime(), &path_text(&sheet))
             .context("Path (.png or .mp4)")?;
         if self.is_recording() {
-            return Err(refused(
+            return Err(Error::refused(
                 "a recording is still running; wait until it is done",
             ));
         }
@@ -307,7 +250,7 @@ impl EditorCommands {
             runtime.restart_effects();
         }
         self.recorder.state = State::Filming(Box::new(Film {
-            sheet: Sheet::new(options.still_count),
+            sheet: StillSheet::new(options.still_count, MAX_CELL_WIDTH),
             options,
             sheet_file,
             video,
@@ -386,8 +329,8 @@ impl EditorCommands {
     fn end_recording(&mut self, ended: Result<Json>) {
         match &ended {
             Ok(report) => {
-                let file = report.str_or("VideoPath", report.str_or("SheetPath", ""));
-                let frames = report["Frames"].as_u64().unwrap_or_default();
+                let file = report.str_or("video_path", report.str_or("sheet_path", ""));
+                let frames = report["frames"].as_u64().unwrap_or_default();
                 info!("Recorded {frames} frames to '{file}'");
             }
             Err(error) => warn!("Recording failed: {}", error.message),
@@ -409,8 +352,7 @@ impl EditorCommands {
         let is_last = film.frames + 1 == film.options.frame_count;
         film.metadata.add_frame(self, is_last);
         if film.is_still_due() {
-            let still_count = film.options.still_count;
-            film.sheet.draw(&picture, still_count, film.seconds());
+            film.sheet.draw(&picture, film.seconds());
         }
         if let Err(error) = film.add_to_video(&picture) {
             film.stop(self.runtime_mut());
@@ -434,7 +376,7 @@ fn find_video(sheet_file: &Path) -> Result<Video> {
     let ffmpeg = find_executable_on_path("ffmpeg").ok_or_else(|| {
         let message = "a video needs ffmpeg, and it is not on PATH; install it, or record to a .png for the stills \
                        alone";
-        Error::new(ErrorCode::NotFound, message)
+        Error::not_found( message)
     })?;
     if let Some(folder) = sheet_file.parent() {
         // ffmpeg makes none.

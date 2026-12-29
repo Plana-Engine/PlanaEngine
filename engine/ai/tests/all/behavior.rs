@@ -1,10 +1,14 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use plana_ai::behavior::{AiController, Behavior, BehaviorEventRequest, BehaviorRuntime};
+use log::Level;
+use plana_ai::behavior::{
+    AiController, Behavior, BehaviorEventRequest, BehaviorRuntime, BehaviorService,
+};
 use plana_ai::perception::{Perceivable, Perception};
 use plana_core::asset_path::BehaviorPath;
 use plana_core::files::MemoryFiles;
+use plana_core::json::Json;
 use plana_core::logging::{capture, listen, start};
 use plana_core::string_id::StringId;
 use plana_world::entity::{EntityId, EntityRef};
@@ -13,16 +17,17 @@ use plana_world::time::{FixedTime, TimePause};
 use crate::Scene;
 
 pub const WATCHER: &str = r#"{
-    "SchemaVersion": 1,
-    "InitialState": "patrol",
-    "Transitions": [
-        {"From": "patrol", "To": "chase", "When": "SeesTarget"},
-        {"From": "chase", "To": "patrol", "When": "Event", "Event": "calm"},
-        {"From": "chase", "To": "search", "When": "NotSeenFor", "AfterSec": 0.5},
-        {"From": "search", "To": "chase", "When": "SeesTarget"},
-        {"From": "search", "To": "patrol", "When": "TimeInState", "AfterSec": 1.0}
+    "schema_version": 1,
+    "initial_state": "patrol",
+    "transitions": [
+        {"from": "patrol", "to": "chase", "when": "SeesTarget"},
+        {"from": "chase", "to": "patrol", "when": "Event", "event": "calm"},
+        {"from": "chase", "to": "search", "when": "NotSeenFor", "after_sec": 0.5},
+        {"from": "search", "to": "chase", "when": "SeesTarget"},
+        {"from": "search", "to": "patrol", "when": "TimeInState", "after_sec": 1.0}
     ]
 }"#;
+const PATH: &str = "engine://ai/watcher.behavior.json";
 const TICKS_PER_SEC: usize = 60;
 const IN_SIGHT_Z: f64 = -5.0;
 const OUT_OF_SIGHT_Z: f64 = 20.0;
@@ -36,7 +41,6 @@ struct Watch {
 
 impl Watch {
     fn new() -> Self {
-        const PATH: &str = "engine://ai/watcher.behavior.json";
         let files = MemoryFiles::default();
         files.set(PATH, WATCHER);
         let mut scene = Scene::new(files);
@@ -175,4 +179,22 @@ fn a_behavior_without_a_file_is_told_of_once() {
     watch.after(3);
     drop(listening);
     assert_eq!(warned.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn a_behavior_whose_state_got_another_name_starts_again() {
+    let mut watch = Watch::new();
+    assert_eq!(watch.after(1), "patrol");
+    // What the live reload of a changed file does.
+    let renamed = Json::parse(WATCHER.replace("patrol", "wander").as_bytes()).unwrap();
+    let service = watch.scene.world.service_mut::<BehaviorService>().unwrap();
+    service.behaviors.set_json(PATH, &renamed).unwrap();
+    let (state, logged) = capture(|| watch.after(2).to_owned());
+    assert_eq!(state, "wander");
+    assert!(
+        matches!(&logged[..], [(Level::Warn, text)] if text.contains("'patrol'")),
+        "{logged:?}"
+    );
+    watch.move_target(IN_SIGHT_Z);
+    assert_eq!(watch.after(1), "chase");
 }

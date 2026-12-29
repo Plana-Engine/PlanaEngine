@@ -1,0 +1,138 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "desk",
+  "entities": [
+    {
+      "name": "Desk",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [0.8, 0.39, 0.33],
+          "local_offset_m": [0.0, 0.39, 0.03],
+          "surface": "Wood"
+        }
+      }
+    },
+    {
+      "name": "Top",
+      "components": {
+        "ChildOf": {
+          "parent": "Desk"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.42, 0.27, 0.17, 1.0],
+          "uv_scale": [1.6, 0.72]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.76, 0.0],
+          "scale": [1.6, 0.04, 0.72]
+        }
+      }
+    },
+    {
+      "name": "Leg",
+      "components": {
+        "ChildOf": {
+          "parent": "Desk"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.42, 0.27, 0.17, 1.0],
+          "uv_scale": [0.66, 0.74]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [-0.74, 0.37, 0.0],
+          "scale": [0.06, 0.74, 0.66]
+        }
+      }
+    },
+    {
+      "name": "Side",
+      "components": {
+        "ChildOf": {
+          "parent": "Desk"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.42, 0.27, 0.17, 1.0],
+          "uv_scale": [0.66, 0.74]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.14, 0.37, 0.0],
+          "scale": [0.04, 0.74, 0.66]
+        }
+      }
+    },
+    {
+      "name": "Leg_2",
+      "components": {
+        "ChildOf": {
+          "parent": "Desk"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.42, 0.27, 0.17, 1.0],
+          "uv_scale": [0.66, 0.74]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.76, 0.37, 0.0],
+          "scale": [0.06, 0.74, 0.66]
+        }
+      }
+    },
+    {
+      "name": "Cabinet",
+      "components": {
+        "ChildOf": {
+          "parent": "Desk"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.336, 0.21600000000000003, 0.136, 1.0],
+          "uv_scale": [0.6, 0.64]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.45, 0.29, 0.0],
+          "scale": [0.6, 0.58, 0.64]
+        }
+      }
+    },
+    {
+      "name": "Back",
+      "components": {
+        "ChildOf": {
+          "parent": "Desk"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.42, 0.27, 0.17, 1.0],
+          "uv_scale": [0.86, 0.45]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [-0.3, 0.5, 0.31],
+          "scale": [0.86, 0.45, 0.03]
+        }
+      }
+    }
+  ]
+}

@@ -1,8 +1,8 @@
-//! `plana_project.json`, the file that makes a folder in `games/` a game.
+//! `plana_project.json`, the file that makes a folder in `samples/` a game.
 
 use std::path::Path;
 
-use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::error::{Error, Result, ResultContext as _};
 use plana_core::json::Json;
 use plana_core::pacing::DEFAULT_TICK_HZ;
 use plana_core::reader::read_object;
@@ -32,29 +32,29 @@ impl GameProject {
         let root = Json::parse(text.as_bytes()).context(PROJECT_FILE)?;
         let ui = UiConfig::default();
         let project = read_object(&root, PROJECT_FILE, |project| {
-            let schema: i32 = project.required("SchemaVersion")?;
+            let schema: i32 = project.required("schema_version")?;
             if schema != SCHEMA_VERSION {
                 let problem = format!("is {schema}, this engine reads {SCHEMA_VERSION}");
-                return Err(project.error("SchemaVersion", problem));
+                return Err(project.error("schema_version", problem));
             }
-            let languages: Vec<String> = project.required("Languages")?;
-            let default_language: String = project.required("DefaultLanguage")?;
+            let languages: Vec<String> = project.required("languages")?;
+            let default_language: String = project.required("default_language")?;
             if !languages.contains(&default_language) {
-                let problem = format!("'{default_language}' is not in 'Languages'");
-                return Err(project.error("DefaultLanguage", problem));
+                let problem = format!("'{default_language}' is not in 'languages'");
+                return Err(project.error("default_language", problem));
             }
             Ok(Self {
-                name: project.required("Name")?,
-                display_name: project.required("DisplayName")?,
-                description: project.get_or_default("Description")?,
-                default_scene: project.required("DefaultScene")?,
-                tick_hz: project.get_or("FixedTickHz", DEFAULT_TICK_HZ)?,
+                name: project.required("name")?,
+                display_name: project.required("display_name")?,
+                description: project.get_or_default("description")?,
+                default_scene: project.required("default_scene")?,
+                tick_hz: project.get_or("fixed_tick_hz", DEFAULT_TICK_HZ)?,
                 languages,
                 default_language,
                 ui_reference_width_pixels: project
-                    .get_or("UiReferenceWidthPixels", ui.reference_width_pixels)?,
+                    .get_or("ui_reference_width_pixels", ui.reference_width_pixels)?,
                 ui_reference_height_pixels: project
-                    .get_or("UiReferenceHeightPixels", ui.reference_height_pixels)?,
+                    .get_or("ui_reference_height_pixels", ui.reference_height_pixels)?,
             })
         })?;
         Ok(project)
@@ -64,7 +64,7 @@ impl GameProject {
     pub fn read(game_folder: &Path) -> Result<Self> {
         let file = game_folder.join(PROJECT_FILE);
         let text = String::from_utf8(read_file(&file)?)
-            .map_err(|error| Error::new(ErrorCode::InvalidData, error.to_string()))
+            .map_err(|error| Error::invalid(error.to_string()))
             .context(path_text(&file))?;
         Self::parse(&text).context(path_text(game_folder))
     }

@@ -2,6 +2,7 @@
 //! shows which of the others are hidden; what comes into sight is drawn after that.
 
 use plana_core::error::Result;
+use plana_rhi::OWN_GROUP;
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, ComputePipeline, Gpu, ShaderEntry, StorageBuffer};
 
@@ -134,10 +135,10 @@ impl OcclusionCulling {
             ("SourceDepth", depth.into()),
             ("DepthPyramid", (&self.pyramid.buffer).into()),
         ];
-        let group = self.build.bind(gpu, 3, &own)?;
+        let group = self.build.bind(gpu, &own)?;
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
         pass.set_pipeline(&self.build.pipeline);
-        pass.set_bind_group(3, &group, &[]);
+        pass.set_bind_group(OWN_GROUP, &group, &[]);
         let mut source = PyramidLevel {
             offset: 0,
             size: size.into(),
@@ -150,6 +151,7 @@ impl OcclusionCulling {
                 source_size: source.size,
                 target_size: target.size,
                 source: source_kind,
+                padding0: [0; 1],
             };
             let [x, y] = target.size.map(|side| side.div_ceil(8));
             pass.set_immediates(0, bytemuck::bytes_of(&constants));
@@ -177,9 +179,9 @@ impl OcclusionCulling {
             ("Hidden", (&self.hidden.buffer).into()),
             ("Stats", (&self.counts).into()),
         ];
-        let group = self.cull.bind(gpu, 3, &own)?;
+        let group = self.cull.bind(gpu, &own)?;
         shared.set_for_computing(pass, &self.cull);
-        pass.set_bind_group(3, &group, &[]);
+        pass.set_bind_group(OWN_GROUP, &group, &[]);
         pass.set_immediates(0, bytemuck::bytes_of(&OcclusionCullPushConstants { phase }));
         pass.dispatch_workgroups(culling.instance_count().div_ceil(64), 1, 1);
         Ok(())

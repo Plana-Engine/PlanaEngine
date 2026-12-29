@@ -1,0 +1,16 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "wake_up",
+  "entities": [
+    {
+      "name": "WakeUp",
+      "components": {
+        "Transform": {},
+        "SequencePlayer": {
+          "sequence": "game://sequences/wake_up.sequence.json"
+        }
+      }
+    }
+  ]
+}

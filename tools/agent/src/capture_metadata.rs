@@ -27,12 +27,9 @@ pub fn read_capture_metadata(runtime: &Runtime, path: &str, at_sec: Option<f64>)
         read_png_metadata(&file)?
     };
     let Some(text) = text else {
-        return Err(Error::new(
-            ErrorCode::NotFound,
-            format!(
-                "'{path}' has no '{METADATA_KEY}' capture metadata; only images and videos the engine saved carry it"
-            ),
-        ));
+        return Err(Error::not_found(format!(
+            "'{path}' has no '{METADATA_KEY}' capture metadata; only images and videos the engine saved carry it"
+        )));
     };
     let of_file = || format!("'{path}' capture metadata");
     let metadata = Json::parse(text.as_bytes()).context(of_file())?;
@@ -48,17 +45,17 @@ pub fn read_capture_metadata(runtime: &Runtime, path: &str, at_sec: Option<f64>)
 /// The metadata of a recording as a capture in the moment nearest to `at_sec` would have it, with where the entities
 /// that move at some time were.
 fn select_moment(mut metadata: Json, at_sec: f64) -> Result<Json> {
-    let moments = metadata["Recording"]["Moments"].elements();
-    let distance = |moment: &Json| (moment["AtSec"].as_f64().unwrap_or_default() - at_sec).abs();
+    let moments = metadata["recording"]["moments"].elements();
+    let distance = |moment: &Json| (moment["at_sec"].as_f64().unwrap_or_default() - at_sec).abs();
     let nearest =
         (0..moments.len()).min_by(|&a, &b| distance(&moments[a]).total_cmp(&distance(&moments[b])));
     let Some(chosen) = nearest else {
-        bail!("AtSec is for recordings; this is a capture of one moment");
+        bail!("at_sec is for recordings; this is a capture of one moment");
     };
     let mut state = moments[chosen].clone();
     let places = places_of_movers(moments, chosen);
-    state.set("Entities", places);
-    state.remove("EntitiesGone");
+    state.set("entities", places);
+    state.remove("entities_gone");
     metadata
         .members_mut()
         .extend(std::mem::take(state.members_mut()));
@@ -69,18 +66,18 @@ fn select_moment(mut metadata: Json, at_sec: f64) -> Result<Json> {
 fn places_of_movers(moments: &[Json], chosen: usize) -> Vec<Json> {
     let movers: BTreeSet<_> = moments[1..]
         .iter()
-        .flat_map(|moment| moment["Entities"].elements())
-        .map(|entity| entity.str_or("Uuid", ""))
+        .flat_map(|moment| moment["entities"].elements())
+        .map(|entity| entity.str_or("uuid", ""))
         .collect();
     let mut places = BTreeMap::new();
     for moment in &moments[..=chosen] {
-        for entity in moment["Entities"].elements() {
-            let uuid = entity.str_or("Uuid", "");
+        for entity in moment["entities"].elements() {
+            let uuid = entity.str_or("uuid", "");
             if movers.contains(uuid) {
                 places.insert(uuid, entity);
             }
         }
-        for gone in moment["EntitiesGone"].elements() {
+        for gone in moment["entities_gone"].elements() {
             places.remove(gone.as_str().unwrap_or_default());
         }
     }
@@ -89,15 +86,15 @@ fn places_of_movers(moments: &[Json], chosen: usize) -> Vec<Json> {
 
 /// Leaves out what is too long to read: the moments and the ticks of the replay.
 pub fn shorten_recording(metadata: &mut Json) {
-    let Some(recording) = metadata.get_mut("Recording") else {
+    let Some(recording) = metadata.get_mut("recording") else {
         return;
     };
-    let moments = recording["Moments"].elements().len();
-    recording.set("Moments", moments);
-    if let Some(replay) = recording.get_mut("Replay") {
+    let moments = recording["moments"].elements().len();
+    recording.set("moments", moments);
+    if let Some(replay) = recording.get_mut("replay") {
         *replay = json_object! {
-            "TickCount": replay["TickCount"].clone(),
-            "UnreplayableChanges": replay["UnreplayableChanges"].clone(),
+            "tick_count": replay["tick_count"].clone(),
+            "unreplayable_changes": replay["unreplayable_changes"].clone(),
         };
     }
 }

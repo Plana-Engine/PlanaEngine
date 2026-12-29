@@ -12,6 +12,7 @@ use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_core::string_id::StringId;
 use plana_platform::disk::{normalize, path_text};
+use plana_platform::platform::FileAsker;
 
 use super::{Dialog, DialogState, EditorDialog, Next};
 use crate::content_kind::find_content_kind;
@@ -146,8 +147,8 @@ fn replaces_file(cx: &EditorContext, source: &Path, target: &str) -> bool {
 }
 
 fn say_imported(cx: &mut EditorContext, imported: &Json) {
-    let asset = ("path", imported["Asset"].clone());
-    let prefab = imported["Prefab"].clone();
+    let asset = ("path", imported["asset"].clone());
+    let prefab = imported["prefab"].clone();
     if prefab.is_null() {
         cx.say_with("editor.status.imported", [asset]);
     } else {
@@ -270,7 +271,7 @@ pub(crate) fn pick_files_to_import(cx: &mut EditorContext) {
         .map(|extension| extension.trim_start_matches('.'))
         .collect();
     let window = cx.runtime_mut().platform();
-    if !window.show_open_file_dialog(&filter, &extensions.join(";")) {
+    if !window.show_open_file_dialog(FileAsker::Import, &filter, &extensions.join(";")) {
         cx.say("editor.status.import_needs_window");
     }
 }
@@ -307,7 +308,7 @@ fn open_offered_file(cx: &mut EditorContext, file: &Path) -> bool {
 /// Takes what was dropped or picked since the last frame, and asks about the first file while no other dialog is open.
 pub(crate) fn take_offered_files(cx: &mut EditorContext, panels: &Panels) {
     let window = cx.runtime_mut().platform();
-    let mut files = window.take_picked_files();
+    let mut files = window.take_picked_files(FileAsker::Import);
     files.append(&mut window.take_opened_files());
     if let Some(reason) = window.take_open_file_dialog_error() {
         let reason = [("reason", reason.into())];

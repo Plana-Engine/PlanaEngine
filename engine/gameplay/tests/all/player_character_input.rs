@@ -1,3 +1,4 @@
+use plana_anim::components::{Animator, LocomotionInputRuntime};
 use std::sync::Arc;
 
 use plana_core::math::{Vec2, Vec3};
@@ -38,6 +39,14 @@ fn character(session: &mut Session, x: f64) -> EntityId {
     session.world.insert(entity, movement);
     session.world.insert(entity, CharacterMoveInput::default());
     entity
+}
+fn add_ground(session: &mut Session) {
+    let ground = session.spawn_at("Ground", 0.0, 0.5, 0.0);
+    let ground_box = Collider {
+        half_extents_m: Vec3::new(20.0, 0.5, 20.0),
+        ..Collider::default()
+    };
+    session.world.insert(ground, ground_box);
 }
 fn steer(session: &mut Session, slot: u32, character: EntityId) {
     let player = session.world.spawn("Player");
@@ -81,12 +90,7 @@ fn play(session: &mut Session, slot: usize, input: ResolvedInputActions, ticks: 
 #[test]
 fn a_player_walks_sprints_and_crouches_only_the_character_they_steer() {
     let mut session = Session::new(&WalkingGame);
-    let ground = session.spawn_at("Ground", 0.0, 0.5, 0.0);
-    let ground_box = Collider {
-        half_extents_m: Vec3::new(20.0, 0.5, 20.0),
-        ..Collider::default()
-    };
-    session.world.insert(ground, ground_box);
+    add_ground(&mut session);
     let own = character(&mut session, 0.0);
     let other = character(&mut session, 6.0);
     steer(&mut session, 1, own);
@@ -137,4 +141,54 @@ fn a_game_without_jump_sprint_and_crouch_still_walks() {
     assert_eq!(asked(&session, own).move_input, ahead);
     assert_eq!(asked(&session, own).move_speed_mps, WALK_MPS);
     assert!(!asked(&session, own).crouch);
+}
+
+#[test]
+fn a_body_that_its_player_leaves_while_walking_stops() {
+    let ahead = || input(&ACTIONS, &["crouch"], Vec2::new(0.0, 1.0));
+    for player_leaves_the_game in [false, true] {
+        let mut session = Session::new(&WalkingGame);
+        add_ground(&mut session);
+        let [left, next] = [0.0, 6.0].map(|x| character(&mut session, x));
+        steer(&mut session, 1, left);
+        play(&mut session, 1, ahead(), 30);
+        let z = session.place(left).position.z;
+        assert!(z < -0.1, "it walks: {z}");
+
+        let player = session.world.find_by_name("Player").unwrap();
+        if player_leaves_the_game {
+            session.world.despawn(player);
+        } else {
+            let next = session.world.entities().make_ref(next);
+            let player = session.world.get_mut::<Player>(player).unwrap();
+            player.controlled = Some(next);
+        }
+        play(&mut session, 1, ahead(), 60);
+        assert_eq!(asked(&session, left).move_input, Vec2::ZERO);
+        assert!(!asked(&session, left).crouch);
+        let stood_at = session.place(left).position.z;
+        session.ticks(60);
+        let moved_m = (session.place(left).position.z - stood_at).abs();
+        assert!(moved_m < 0.01, "it walked {moved_m} m by itself");
+    }
+}
+
+#[test]
+fn a_character_whose_movement_is_switched_off_does_not_run_on_the_spot() {
+    let mut session = Session::new(&WalkingGame);
+    add_ground(&mut session);
+    let walker = character(&mut session, 0.0);
+    session.world.insert(walker, Animator::default());
+    steer(&mut session, 1, walker);
+    let shown_mps = |session: &Session| {
+        let input: &LocomotionInputRuntime = session.world.expect(walker);
+        input.locomotion_speed_mps
+    };
+    let ahead = input(&ACTIONS, &[], Vec2::new(0.0, 1.0));
+    play(&mut session, 1, ahead, 60);
+    assert!(shown_mps(&session) > 0.5);
+    let movement = session.world.get_mut::<CharacterMovement>(walker).unwrap();
+    movement.enabled = false;
+    session.ticks(1);
+    assert_eq!(shown_mps(&session), 0.0);
 }

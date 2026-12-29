@@ -85,6 +85,11 @@ impl RayMesh {
         }
     }
 
+    /// What the last two words of a `RayInstance` hold, for shaders that write one.
+    pub fn address(&self) -> u64 {
+        self.structure.handle().unwrap_or_default()
+    }
+
     /// Whether it was in a `RayScene::build`.
     pub fn is_built(&self) -> bool {
         self.is_built
@@ -132,7 +137,7 @@ impl RayInstance {
             transform,
             index_and_mask: (index & 0x00FF_FFFF) | u32::from(mask) << 24,
             offset_and_flags: BOTH_SIDES << 24,
-            mesh_address: mesh.structure.handle().unwrap_or_default(),
+            mesh_address: mesh.address(),
         }
     }
 
@@ -197,7 +202,12 @@ impl RayScene {
         &self.structure
     }
 
-    /// Shaders may write transforms into it between `place` and `build`.
+    /// How many objects fit in. When it changes, `structure` is another one.
+    pub fn capacity(&self) -> u32 {
+        self.capacity
+    }
+
+    /// Shaders may write transforms and meshes into it between `place` and `build`.
     pub fn instances(&self) -> &wgpu::Buffer {
         &self.instances.buffer
     }

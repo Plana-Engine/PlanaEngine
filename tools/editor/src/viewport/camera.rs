@@ -2,7 +2,7 @@
 //! right button is held.
 
 use plana_core::input::{InputFrame, KeyCode};
-use plana_core::math::{Vec2, Vec3, WorldPosition};
+use plana_core::math::{Vec3, WorldPosition};
 use plana_runtime::entity_bounds::{Bounds, measure_entities};
 use plana_world::components::GlobalTransform;
 
@@ -51,7 +51,9 @@ pub(crate) fn move_camera_by_mouse(cx: &mut EditorContext, panels: &Panels, inpu
             && !is_flying
             && cx.viewport.hovered.is_none();
         if is_orbit_asked {
-            cx.viewport.camera_drag = cx.find_orbit_pivot().map(CameraDrag::Orbit);
+            cx.viewport.camera_drag = cx
+                .find_orbit_pivot()
+                .map(|(pivot, _)| CameraDrag::Orbit(pivot));
         } else if input.was_key_pressed(KeyCode::MouseMiddle) && cx.viewport.camera_drag.is_none() {
             cx.viewport.camera_drag = Some(CameraDrag::Pan);
         }
@@ -77,10 +79,11 @@ impl EditorContext<'_> {
         measure_entities(world, self.runtime().assets(), &whole)
     }
 
-    fn find_orbit_pivot(&mut self) -> Option<WorldPosition> {
+    /// The middle of what is selected and its radius, or the place in the middle of the view.
+    fn find_orbit_pivot(&mut self) -> Option<(WorldPosition, f32)> {
         match self.measure_selected() {
-            Some(selected) => Some(center_of(&selected)),
-            None => self.find_place_in_view(Vec2::ZERO),
+            Some(selected) => Some((center_of(&selected), selected.radius_m() as f32)),
+            None => Some((self.find_place_in_view_center()?, 0.0)),
         }
     }
 
@@ -110,11 +113,11 @@ impl EditorContext<'_> {
         }
         let ahead = self.runtime().viewer_camera().pose.as_ref().map(|pose| {
             let forward = pose.rotation * Vec3::NEG_Z;
-            pose.position.translated(forward * AHEAD_M)
+            (pose.position.translated(forward * AHEAD_M), 0.0)
         });
-        if let Some(pivot) = self.find_orbit_pivot().or(ahead) {
+        if let Some((pivot, radius_m)) = self.find_orbit_pivot().or(ahead) {
             let viewer = self.runtime_mut().viewer_camera_mut();
-            viewer.look_along(direction, pivot);
+            viewer.look_along(direction, pivot, radius_m);
         }
     }
 

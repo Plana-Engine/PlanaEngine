@@ -4,7 +4,7 @@ use std::any::{Any, TypeId};
 
 use super::World;
 use log::warn;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
@@ -16,6 +16,8 @@ pub struct Queue<T> {
     pub(crate) entries: Vec<T>,
     waited_one_tick: usize,
     is_message: bool,
+    /// Fields that a warning has named, so that a request sent every tick does not fill the log.
+    warned_fields: Vec<&'static str>,
 }
 
 pub(crate) trait AnyQueue: Any {
@@ -57,6 +59,7 @@ impl<T: Reflect> AnyQueue for Queue<T> {
             entries: self.entries.clone(),
             waited_one_tick: self.waited_one_tick,
             is_message: self.is_message,
+            warned_fields: self.warned_fields.clone(),
         })
     }
     fn end_tick(&mut self) -> usize {
@@ -64,6 +67,31 @@ impl<T: Reflect> AnyQueue for Queue<T> {
         self.entries.drain(..dropped);
         self.waited_one_tick = self.entries.len();
         dropped
+    }
+}
+
+impl<T: Request> Queue<T> {
+    /// The only way in for a request that code made. One from JSON has been checked against the same limits.
+    pub(crate) fn send(&mut self, mut request: T) {
+        let new_fields = match request.fit_to_limits() {
+            Err(error) => {
+                warn!("{} was dropped: {}", T::NAME, error.message);
+                return;
+            }
+            Ok(mut changed) => {
+                changed.retain(|field| !self.warned_fields.contains(field));
+                changed
+            }
+        };
+        if !new_fields.is_empty() {
+            warn!(
+                "{}: brought to the limit of the field: {} (said once)",
+                T::NAME,
+                new_fields.join(", ")
+            );
+            self.warned_fields.extend(new_fields);
+        }
+        self.entries.push(request);
     }
 }
 
@@ -105,6 +133,7 @@ impl World {
                 entries: Vec::new(),
                 waited_one_tick: 0,
                 is_message,
+                warned_fields: Vec::new(),
             }),
         );
     }
@@ -131,8 +160,7 @@ impl World {
         self.register_request::<T>();
         self.queue_mut::<T>()
             .expect("a queue that was just registered")
-            .entries
-            .push(request);
+            .send(request);
     }
     pub fn take_requests<T: Request>(&mut self) -> Vec<T> {
         self.queue_mut::<T>().map(Queue::take).unwrap_or_default()
@@ -156,22 +184,14 @@ impl World {
     pub fn send_request_json(&mut self, name: &str, fields: &Json) -> Result<()> {
         let mut queues = self.events.iter_mut();
         let queue = queues.find(|queue| !queue.is_message() && queue.info().name == name);
-        let queue = queue.ok_or_else(|| {
-            Error::new(
-                ErrorCode::NotFound,
-                format!("Unknown request type '{name}'"),
-            )
-        })?;
+        let queue =
+            queue.ok_or_else(|| Error::not_found(format!("Unknown request type '{name}'")))?;
         queue.push_json(fields)
     }
     pub fn messages_to_json(&self, name: &str) -> Result<Json> {
         let queue = self.find_queue(name, true);
-        let queue = queue.ok_or_else(|| {
-            Error::new(
-                ErrorCode::NotFound,
-                format!("Unknown message type '{name}'"),
-            )
-        })?;
+        let queue =
+            queue.ok_or_else(|| Error::not_found(format!("Unknown message type '{name}'")))?;
         Ok(Json::Array(queue.to_json()))
     }
 
@@ -204,7 +224,7 @@ impl World {
             queue
                 .to_json()
                 .into_iter()
-                .map(move |fields| json_object! { "Request": name, "Fields": fields })
+                .map(move |fields| json_object! { "request": name, "fields": fields })
         };
         Json::Array(
             self.queues_by_name(false)

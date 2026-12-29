@@ -4,6 +4,27 @@ __exported import GpuTypes;
 
 public static const float Pi = 3.14159265359;
 
+public float Luminance(float3 Color) {
+    return dot(Color, float3(0.2126, 0.7152, 0.0722));
+}
+
+// Noise from 0 to 1 whose neighbouring pixels differ as much as they can. Each of 64 frames has another pattern.
+public float InterleavedGradientNoise(float2 Pixel, uint Frame = 0u) {
+    const float2 P = Pixel + 5.588238 * float(Frame % 64u);
+    return frac(52.9829189 * frac(dot(P, float2(0.06711056, 0.00583715))));
+}
+
+public bool IsSphereInFrustum(Array<float4, 6> FrustumPlanes, float4 Sphere) {
+    [unroll]
+    for (int PlaneIndex = 0; PlaneIndex < 6; ++PlaneIndex) {
+        const float4 Plane = FrustumPlanes[PlaneIndex];
+        if (dot(Plane.xyz, Sphere.xyz) + Plane.w < -Sphere.w) {
+            return false;
+        }
+    }
+    return true;
+}
+
 public bool VisualizationModeHidesSky(VisualizationMode Mode) {
     return Mode == VisualizationMode::Roughness || Mode == VisualizationMode::Metallic ||
            Mode == VisualizationMode::ShadingModel || Mode == VisualizationMode::Wireframe ||
@@ -60,28 +81,6 @@ public extension GpuInstanceData {
     public uint GetShadowCharacter() { return uint(FaceForward.w + 0.5); }
 }
 
-public extension GpuSceneGlobals {
-    public float GetFarSideShadowRatio() { return ToonIndirectRangeAndOutline.z; }
-    public float GetFaceSdfSoftness() { return ToonFaceParams.x; }
-    public float GetFaceSphericalNormalBlend() { return ToonFaceParams.y; }
-    public float GetFaceNoseLineStrength() { return ToonFaceParams.z; }
-    public float GetEyeAlwaysLitRatio() { return ToonFaceParams.w; }
-    public float GetSeeThroughMaxDepthM() { return ToonSeeThroughParams.x; }
-    public float GetSeeThroughHorizontalCosSpan() { return ToonSeeThroughParams.y; }
-    public float GetSeeThroughVerticalCosSpan() { return ToonSeeThroughParams.z; }
-    public float GetLocalValueKeep() { return ToonSeeThroughParams.w; }
-    public float GetFabricSheenStrength() { return ToonFabricParams.x; }
-    public float GetFabricRimDarkening() { return ToonFabricParams.y; }
-    public float GetFabricFiberRatio() { return ToonFabricParams.w; }
-    public float GetHairSpecularStrandSplit() { return ToonEyeParams.w; }
-    public float GetRimBlackSurfaceScale() { return ToonSpecularParams.w; }
-    public float GetSkinCoolLightWarmingRatio() { return ToonSurfaceParams.x; }
-    public float GetFabricRoughnessLookBlend() { return ToonSurfaceParams.y; }
-    public float GetHairFineStrandStrength() { return ToonSurfaceParams.z; }
-    public float GetEyeLayersBlend() { return ToonSurfaceParams.w; }
-    public float GetHairSphericalNormalBlend() { return ToonFabricParams.z; }
-}
-
 // As StaticVertex in engine/asset/src/format.rs.
 public struct GpuMeshVertex {
     public float Position[3];
@@ -95,8 +94,10 @@ public struct GpuMeshVertex {
 
 public struct GpuExtraVertex {
     public uint Color0Rgba8;
-    public float2 Uv1;
+    public float Uv1[2];
     public uint OutlineNormal;
+
+    public float2 GetUv1() { return float2(Uv1[0], Uv1[1]); }
 };
 
 public struct GpuIndirectDrawCommand {

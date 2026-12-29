@@ -58,7 +58,7 @@ impl DepthOfField {
             radius_step_scale: (max_radius_pixels / 12.0).max(1.0),
         };
         let reads = [("Hdr", color.into()), ("Depth", inputs.depth.into())];
-        let group = self.blur.bind(gpu, 3, &reads)?;
+        let group = self.blur.bind(gpu, &reads)?;
         let size = inputs.view.size;
         let target = target.get_or_insert_with(|| gpu.target("depth of field", size, HDR_FORMAT));
         draw_fullscreen(encoder, &target.view, &self.blur, &group, &constants);

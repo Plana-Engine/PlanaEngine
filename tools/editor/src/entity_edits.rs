@@ -22,9 +22,8 @@ struct SelectedEdits {
     refused: Vec<String>,
 }
 
-pub(crate) fn read_uuids(texts: &Json) -> Vec<Uuid> {
-    let texts = texts.elements().iter().filter_map(Json::as_str);
-    texts.filter_map(Uuid::parse).collect()
+pub(crate) fn read_uuids(list: &Json) -> Vec<Uuid> {
+    list.texts().filter_map(Uuid::parse).collect()
 }
 
 impl EditorContext<'_> {
@@ -74,7 +73,7 @@ impl EditorContext<'_> {
         let edits: Vec<_> = entities
             .filter_map(|entity| {
                 let mut params = make_params(self, entity)?;
-                params.set("Uuid", uuid_text(self.world(), entity));
+                params.set("uuid", uuid_text(self.world(), entity));
                 Some(params)
             })
             .collect();
@@ -107,10 +106,10 @@ impl EditorContext<'_> {
         let Ok(made) = self.invoke(command, params) else {
             return;
         };
-        let roots = read_uuids(&made["RootUuids"]);
+        let roots = read_uuids(&made["root_uuids"]);
         self.select_uuids(&roots);
         if roots.len() == 1 {
-            self.say_with(one, [("name", made["Name"].clone())]);
+            self.say_with(one, [("name", made["name"].clone())]);
         } else {
             self.say_with(several, [("count", roots.len().into())]);
         }
@@ -129,8 +128,8 @@ impl EditorContext<'_> {
         let is_of_game = roots.iter().any(|root| world.is_spawned_at_runtime(*root));
         let mut uuids = roots.iter().map(|root| Json::from(uuid_text(world, *root)));
         let params = json_object! {
-            "Uuid": uuids.next().unwrap_or_default(),
-            "WithUuids": uuids.collect::<Vec<_>>(),
+            "uuid": uuids.next().unwrap_or_default(),
+            "with_uuids": uuids.collect::<Vec<_>>(),
         };
         self.select_new_entities(
             "entity_duplicate",
@@ -173,13 +172,13 @@ impl EditorContext<'_> {
     pub(crate) fn paste_copied(&mut self) {
         let text = self.runtime_mut().platform().clipboard_text();
         let copied = Json::parse(text.as_bytes()).unwrap_or_default();
-        if copied["Entities"].elements().is_empty() {
+        if copied["entities"].elements().is_empty() {
             self.say("editor.status.nothing_to_paste");
             return;
         }
         self.select_new_entities(
             "entity_paste",
-            &json_object! { "Copied": copied },
+            &json_object! { "copied": copied },
             "editor.status.pasted",
             "editor.status.pasted_several",
         );
@@ -210,9 +209,9 @@ impl EditorContext<'_> {
             self.say_with("editor.status.deleted_several", values);
         }
         let links = removed.answers.iter();
-        let links = links.flat_map(|answer| answer["BrokenLinks"].elements());
+        let links = links.flat_map(|answer| answer["broken_links"].elements());
         // An entity deleted after the one that it named is gone too.
-        let holders = links.filter_map(|link| Uuid::parse(link.str_or("Uuid", "")));
+        let holders = links.filter_map(|link| Uuid::parse(link.str_or("uuid", "")));
         let entities = self.world().entities();
         let broken = holders
             .filter(|&holder| entities.find_by_uuid(holder).is_some())
@@ -241,13 +240,13 @@ impl EditorContext<'_> {
             if now == parent || world.entities().uuid(entity) == parent {
                 return None;
             }
-            let mut params = json_object! { "KeepWorldTransform": true };
+            let mut params = json_object! { "keep_world_transform": true };
             match parent {
                 Some(parent) => {
-                    let link = json_object! { "Parent": parent.to_string() };
-                    params["Components"].set(ChildOf::NAME, link);
+                    let link = json_object! { "parent": parent.to_string() };
+                    params["components"].set(ChildOf::NAME, link);
                 }
-                None => params.set("RemoveComponents", vec![Json::from(ChildOf::NAME)]),
+                None => params.set("remove_components", vec![Json::from(ChildOf::NAME)]),
             }
             Some(params)
         });
@@ -272,7 +271,7 @@ impl EditorContext<'_> {
         let Some(root) = self.find_unpackable() else {
             return;
         };
-        let params = json_object! { "Uuid": uuid_text(self.world(), root) };
+        let params = json_object! { "uuid": uuid_text(self.world(), root) };
         if self.run("prefab_unpack", &params) {
             let name = entity_label(self.world(), root);
             self.say_with("editor.status.unpacked", [("name", name.into())]);
@@ -292,18 +291,18 @@ impl EditorContext<'_> {
             return;
         };
         let mut told = Vec::new();
-        let problems = done["Problems"].elements();
-        if problems.is_empty() || !done["Changes"].elements().is_empty() {
+        let problems = &done["problems"];
+        if problems.is_empty() || !done["changes"].elements().is_empty() {
             told.push(self.describe_taken_back(&done));
         }
-        told.extend(problems.iter().filter_map(Json::as_str).map(str::to_owned));
+        told.extend(problems.texts().map(str::to_owned));
         self.show_status(format!("{}: {}", self.text(label), told.join("; ")));
-        if done["By"].as_str() == Some("agent") {
-            let summary = done.str_or("Summary", "");
+        if done["by"].as_str() == Some("agent") {
+            let summary = done.str_or("summary", "");
             let told = format!("{command}: the person ran it on your edit: {summary}");
             self.later(move |_, panels| panels.ai_chat.tell_agent(&told));
         }
-        let revived = read_uuids(&done["RevivedUuids"]);
+        let revived = read_uuids(&done["revived_uuids"]);
         if !revived.is_empty() {
             let mut back = Selection::default();
             let entities = self.world().entities();
@@ -319,7 +318,7 @@ impl EditorContext<'_> {
     }
 
     fn describe_taken_back(&self, answer: &Json) -> String {
-        let changes = answer["Changes"].elements();
+        let changes = answer["changes"].elements();
         let list_different = |key: &str| {
             let mut texts: Vec<&str> = Vec::new();
             for text in changes.iter().filter_map(|change| change[key].as_str()) {
@@ -331,7 +330,7 @@ impl EditorContext<'_> {
         };
         let targets = list_different("Target");
         let Some(first) = targets.first() else {
-            return answer["Summary"].as_str().unwrap_or_default().to_owned();
+            return answer["summary"].as_str().unwrap_or_default().to_owned();
         };
         let mut what = if targets.len() == 1 {
             (*first).to_owned()
@@ -344,10 +343,10 @@ impl EditorContext<'_> {
                 ],
             )
         };
-        if let [only] = *list_different("What") {
+        if let [only] = *list_different("what") {
             what = format!("{what}, {only}");
         }
-        if answer["By"].as_str() == Some("agent") {
+        if answer["by"].as_str() == Some("agent") {
             what = self.text_with("editor.status.taken_back_by_ai", [("what", what.into())]);
         }
         what

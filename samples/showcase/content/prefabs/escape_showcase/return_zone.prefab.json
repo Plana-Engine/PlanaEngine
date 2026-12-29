@@ -1,0 +1,23 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "return_zone",
+  "entities": [
+    {
+      "name": "ReturnZone",
+      "components": {
+        "Sensor": {},
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [0.6, 1.2, 0.4],
+          "local_offset_m": [0, 1.2, 0],
+          "surface": "Concrete"
+        },
+        "ExitZone": {
+          "goal": "start_again",
+          "scene": "game://scenes/escape.scene.json"
+        }
+      }
+    }
+  ]
+}

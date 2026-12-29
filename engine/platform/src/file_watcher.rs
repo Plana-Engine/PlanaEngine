@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
 
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 
@@ -69,7 +69,7 @@ impl FileWatcher {
         }
         let last_stamp = FileStamp::read(disk_path).ok_or_else(|| {
             let message = format!("'{}' is not a file", path_text(disk_path));
-            Error::new(ErrorCode::NotFound, message)
+            Error::not_found(message)
         })?;
         let last_hash = hash_of(&read_file(disk_path)?);
         let known = self
@@ -97,10 +97,6 @@ impl FileWatcher {
     pub fn unwatch_file(&mut self, content_path: &str) {
         self.files.retain(|file| file.content_path != content_path);
     }
-    pub fn clear(&mut self) {
-        self.files.clear();
-        self.folders.clear();
-    }
     pub fn watched_count(&self) -> usize {
         self.files.len()
     }
@@ -116,13 +112,22 @@ impl FileWatcher {
     fn look_for_changes(&mut self, read_all: bool) -> Vec<FileChange> {
         let told = self.folders.take_changes();
         let changed_names: BTreeSet<_> = told.files.iter().map(|file| name_of(file)).collect();
+        // It may have been a folder: of the files in one that is moved away, the system tells nothing.
+        let gone: Vec<_> = (told.files.iter().filter(|file| !file.exists()))
+            .map(|file| name_of(file))
+            .collect();
+        let was_in_gone_folder = |file: &Path| {
+            !gone.is_empty()
+                && (file.ancestors().skip(1)).any(|folder| gone.contains(&name_of(folder)))
+        };
         let mut changes = Vec::new();
         for file in &mut self.files {
             let reads_content = read_all
                 || file.could_not_be_read
                 || !changed_names.is_empty() && changed_names.contains(&name_of(&file.disk_path));
             let may_be_replaced = (1..POLLS_UNTIL_REMOVED).contains(&file.missing_polls);
-            if reads_content || told.any_file || may_be_replaced {
+            let is_looked_at = told.any_file || was_in_gone_folder(&file.disk_path);
+            if reads_content || is_looked_at || may_be_replaced {
                 changes.extend(file.look(reads_content));
             }
         }
@@ -136,18 +141,18 @@ impl FileWatcher {
             .iter()
             .map(|file| {
                 json_object! {
-                    "LogicalPath": file.content_path.as_str(),
-                    "PhysicalPath": path_text(&file.disk_path),
-                    "SizeBytes": file.last_stamp.size_bytes,
-                    "ContentHash": file.last_hash,
-                    "Revision": file.revision,
+                    "logical_path": file.content_path.as_str(),
+                    "physical_path": path_text(&file.disk_path),
+                    "size_bytes": file.last_stamp.size_bytes,
+                    "content_hash": file.last_hash,
+                    "revision": file.revision,
                 }
             })
             .collect();
         json_object! {
-            "WatchedCount": self.files.len() as u64,
-            "TotalEventsEmitted": self.change_count,
-            "Files": Json::from(files),
+            "watched_count": self.files.len() as u64,
+            "total_events_emitted": self.change_count,
+            "files": Json::from(files),
         }
     }
 }

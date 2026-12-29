@@ -15,10 +15,25 @@ pub enum TimePause {
     SequencePreview,
 }
 
+/// How far the game has played. The world holds it, so a snapshot goes back to it like to the rest of the game.
+#[derive(Clone, Debug, Default, Resource)]
+#[resource(key = RuntimeKey)]
+pub struct PlayedTime {
+    /// Since the play began. It stands in a pause and goes slower in slow motion.
+    pub game_sec: f64,
+    /// Ticks of this scene in which game time passed.
+    pub scene_ticks: u32,
+    /// Time has passed in this scene, if only in a pause of the game.
+    pub scene_started: bool,
+}
+
 #[derive(Clone, Debug, Resource)]
 #[resource(key = RuntimeKey)]
 pub struct FixedTime {
+    /// Counts on in a pause: what moves with the game follows `game_sec`.
     pub tick: u64,
+    /// The game time that had passed when the tick began.
+    pub game_sec: f64,
     pub step_sec: f64,
     pub delta_sec: f32,
     pub speed: f64,
@@ -34,6 +49,7 @@ impl Default for FixedTime {
         let step_sec = 1.0 / f64::from(DEFAULT_FIXED_TICK_HZ);
         Self {
             tick: 0,
+            game_sec: 0.0,
             step_sec,
             delta_sec: step_sec as f32,
             speed: 1.0,
@@ -54,6 +70,14 @@ impl FixedTime {
     }
     pub fn is_paused_by_tools(&self) -> bool {
         self.is_paused() && !self.is_paused_by_game()
+    }
+    /// The game time that passes in the tick.
+    pub fn game_delta_sec(&self) -> f64 {
+        if self.is_paused() {
+            0.0
+        } else {
+            self.delta_sec.into()
+        }
     }
     /// Until time first moves, a system shows the authored start values and goes on reading them: a person still edits.
     pub fn has_time_moved(&self) -> bool {

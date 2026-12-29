@@ -226,7 +226,7 @@ fn complete_value(
     }
     let mut whole = value.clone();
     if value.is_array() && current.is_array() {
-        let least = if matches!(field.key, "BaseColor" | "EmissiveNits") {
+        let least = if matches!(field.key, "base_color" | "emissive_nits") {
             3
         } else {
             1
@@ -260,17 +260,17 @@ fn read_field(
 }
 
 fn check_look(rule: &JsonObjectReader, look: &MaterialLook) -> Result<()> {
-    if rule.has("Ior") && look.ior != 0.0 && look.ior < 1.0 {
-        return Err(rule.error("Ior", "must be 0 or at least 1"));
+    if rule.has("ior") && look.ior != 0.0 && look.ior < 1.0 {
+        return Err(rule.error("ior", "must be 0 or at least 1"));
     }
-    if rule.has("DetailUvScale") && look.detail_uv_scale <= 0.0 {
-        return Err(rule.error("DetailUvScale", "must be greater than 0"));
+    if rule.has("detail_uv_scale") && look.detail_uv_scale <= 0.0 {
+        return Err(rule.error("detail_uv_scale", "must be greater than 0"));
     }
     if look.relief_depth_m > 0.0
         && (look.alpha_mode != AlphaMode::Opaque || look.shading_model != ShadingModel::LitPbr)
     {
         return Err(rule.error(
-            "ReliefDepthM",
+            "relief_depth_m",
             "needs ShadingModel LitPbr and AlphaMode Opaque, because the albedo's alpha is the height",
         ));
     }
@@ -292,7 +292,7 @@ pub fn apply_material_rule(
         Ok(look)
     })?;
     let mut next = look.write_over(material);
-    if rule.contains("ShadeColor") {
+    if rule.contains("shade_color") {
         next.toon_flags |= toon_flag::HAS_SHADE_COLOR;
     }
     Ok(next)
@@ -302,7 +302,7 @@ pub fn apply_material_rule(
 pub fn describe_material(material: &MaterialRecord) -> Json {
     let mut fields = MaterialLook::of(material).to_json(FieldFilter::All);
     if material.toon_flags & toon_flag::HAS_SHADE_COLOR == 0 {
-        fields.remove("ShadeColor");
+        fields.remove("shade_color");
     }
     fields
 }

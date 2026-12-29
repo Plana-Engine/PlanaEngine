@@ -9,31 +9,31 @@ use plana_world::entity::EntityId;
 use crate::arena::{Play, write_text};
 
 const SCENE_PATH: &str = "game://scenes/cutscene.scene.json";
-const SCENE: &str = r#"{"SchemaVersion": 5, "SceneName": "cutscene", "Entities": [
-    {"Name": "ShotCamera", "Components": {
-        "Transform": {"Position": [9.0, 9.0, 9.0]},
-        "Camera": {"IsActive": false, "Order": 1}, "Projection": {"FovYDeg": 45.0}}},
-    {"Name": "Ball", "Components": {
-        "Transform": {"Position": [0.0, 5.0, 0.0]}, "RigidBody": {}, "Collider": {}}},
-    {"Name": "Cutscene", "Components": {
-        "Transform": {"Position": [0.0, 0.0, 2.0]},
+const SCENE: &str = r#"{"schema_version": 5, "scene_name": "cutscene", "entities": [
+    {"name": "ShotCamera", "components": {
+        "Transform": {"position": [9.0, 9.0, 9.0]},
+        "Camera": {"is_active": false, "order": 1}, "Projection": {"fov_y_deg": 45.0}}},
+    {"name": "Ball", "components": {
+        "Transform": {"position": [0.0, 5.0, 0.0]}, "RigidBody": {}, "Collider": {}}},
+    {"name": "Cutscene", "components": {
+        "Transform": {"position": [0.0, 0.0, 2.0]},
         "SequencePlayer": {
-            "Sequence": "game://sequences/cutscene.sequence.json", "Bindings": {"Camera": "ShotCamera"}}}}]}"#;
+            "sequence": "game://sequences/cutscene.sequence.json", "bindings": {"Camera": "ShotCamera"}}}}]}"#;
 
 // Two shots of one second, and an actor that only the game spawns.
-const SEQUENCE: &str = r#"{"SchemaVersion": 1, "Tracks": [
-    {"Name": "Camera", "Type": "Camera", "Keys": [
-        {"TimeSec": 0.0, "Position": [0, 1, 0], "FovYDeg": 30},
-        {"TimeSec": 1.0, "Position": [2, 1, 0], "FovYDeg": 30},
-        {"TimeSec": 1.0, "Position": [0, 3, 0], "FovYDeg": 60},
-        {"TimeSec": 2.0, "Position": [0, 5, 0], "FovYDeg": 60}]},
-    {"Name": "Actor", "Type": "Animation", "Clip": "engine://missing/clip",
-     "PreviewPrefab": "game://prefabs/actor.prefab.json"}]}"#;
-const ACTOR: &str = r#"{"SchemaVersion": 5, "SceneName": "actor", "Entities": [
-    {"Name": "Actor", "Components": {"Transform": {}}}]}"#;
-const CAMERA_ONLY: &str = r#"{"SchemaVersion": 1, "Tracks": [
-    {"Name": "Camera", "Type": "Camera", "Keys": [
-        {"TimeSec": 0.0, "Position": [0, 1, 0]}, {"TimeSec": 1.0, "Position": [2, 1, 0]}]}]}"#;
+const SEQUENCE: &str = r#"{"schema_version": 1, "tracks": [
+    {"name": "Camera", "type": "Camera", "keys": [
+        {"time_sec": 0.0, "position": [0, 1, 0], "fov_y_deg": 30},
+        {"time_sec": 1.0, "position": [2, 1, 0], "fov_y_deg": 30},
+        {"time_sec": 1.0, "position": [0, 3, 0], "fov_y_deg": 60},
+        {"time_sec": 2.0, "position": [0, 5, 0], "fov_y_deg": 60}]},
+    {"name": "Actor", "type": "Animation", "clip": "engine://missing/clip",
+     "preview_prefab": "game://prefabs/actor.prefab.json"}]}"#;
+const ACTOR: &str = r#"{"schema_version": 5, "scene_name": "actor", "entities": [
+    {"name": "Actor", "components": {"Transform": {}}}]}"#;
+const CAMERA_ONLY: &str = r#"{"schema_version": 1, "tracks": [
+    {"name": "Camera", "type": "Camera", "keys": [
+        {"time_sec": 0.0, "position": [0, 1, 0]}, {"time_sec": 1.0, "position": [2, 1, 0]}]}]}"#;
 const AUTHORED: WorldPosition = WorldPosition::new(9.0, 9.0, 9.0);
 
 fn editor(sequence: &str) -> Play {
@@ -109,7 +109,7 @@ fn stopping_a_preview_puts_back_what_it_moved_and_keeps_the_edits() {
     let (world, edits) = play.world_and_edits();
     let mut place = world.get_mut::<Transform>(ball).unwrap();
     place.edit(|place| place.position.y = 6.0);
-    edits.record_fields(world, ball, "Transform", &["Position"]);
+    edits.record_fields(world, ball, "Transform", &["position"]);
 
     assert!(play.stop_play().unwrap().is_some());
     assert_eq!(play.sequence_preview(), None);

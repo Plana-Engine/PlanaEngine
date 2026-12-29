@@ -1,0 +1,15 @@
+{
+  "schema_version": 5,
+  "base_prefab": "game://prefabs/particle_showcase/night_view.prefab.json",
+  "required_game_module": "showcase",
+  "entities": [
+    {
+      "name": "NightView",
+      "components": {
+        "Exposure": {
+          "ev100": 6.6
+        }
+      }
+    }
+  ]
+}

@@ -130,20 +130,20 @@ pub fn inspect_sounds(world: &World) -> Json {
     let audio = world.service::<Audio>();
     let mut state = audio.map_or_else(Json::object, |audio| audio.engine.inspect());
     if let Some(player) = world.service::<SoundPlayer>() {
-        state.set("SoundVoices", player.inspect());
+        state.set("sound_voices", player.inspect());
     }
     if let Some(weather) = world.service::<WeatherSounds>() {
         let coming = world.resource::<ComingThunders>();
         let coming = coming.map_or(0, |coming| coming.0.len());
-        state.set("Weather", weather.inspect(coming));
+        state.set("weather", weather.inspect(coming));
     }
     if let Some(clock) = world.resource::<AudioClock>() {
         let clock = json_object! {
-            "Frames": clock.frames,
-            "SampleRate": clock.sample_rate_hz,
-            "Seconds": clock.time_sec(),
+            "frames": clock.frames,
+            "sample_rate": clock.sample_rate_hz,
+            "seconds": clock.time_sec(),
         };
-        state.set("Clock", clock);
+        state.set("clock", clock);
     }
     state
 }

@@ -40,7 +40,7 @@ pub struct PlayedGraph<'a> {
     pub state_clip: ClipRef,
     pub air_clip: ClipRef,
     pub moving_clips: &'a [MovingClips],
-    /// None when the last action has no landing clip.
+    /// None when the last state has no landing clip.
     pub landing: Option<PlayedLanding<'a>>,
 }
 
@@ -152,6 +152,16 @@ pub struct SwingingBones<'a> {
     pub sim_time_sec: f64,
 }
 
+/// What a tick does with the pose of a character.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Posing {
+    Now,
+    /// So small that nobody sees a pose held for one tick.
+    NextTick,
+    /// Nobody sees it.
+    Hidden,
+}
+
 /// A character with an [`Animator`].
 pub struct Animated<'a> {
     /// Stands still while something outside drives the time of the clip.
@@ -163,7 +173,10 @@ pub struct Animated<'a> {
 
 pub struct WorkItem<'a> {
     pub entity: EntityId,
-    pub since_last_evaluation_sec: f32,
+    pub delta_sec: f32,
+    pub posing: Posing,
+    /// More than one tick where the pose of a small character waited.
+    pub since_last_pose_sec: f32,
     pub held_by_tools: bool,
 
     pub bound: Arc<BoundSkeleton>,
@@ -187,6 +200,11 @@ pub struct WorkItem<'a> {
     /// How far the shown character is from the entity, in model space.
     pub root_offset: Option<RootFollow>,
 
+    /// Set when the clip that plays moves the entity.
+    pub root_motion: Option<RootMotionSpan>,
+    /// The time of the upper body clip to show.
+    pub upper_body_pose_sec: Option<f32>,
+
     /// What the clips say this tick; the entity is filled in when they are sent.
     pub notifies: Vec<AnimationNotifyMessage>,
 
@@ -194,6 +212,7 @@ pub struct WorkItem<'a> {
     pub animated_pose: bool,
     pub matrices_current: bool,
     pub playback_delta_sec: f32,
+    pub pose_playback_delta_sec: f32,
     pub previous_time_sec: f32,
 }
 

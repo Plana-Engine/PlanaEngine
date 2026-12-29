@@ -45,7 +45,6 @@ fn count_found_points<S>(
     shapes: &[S],
     mut point_inside: impl FnMut(&S) -> Vec3,
 ) -> usize {
-    assert_eq!(clusters.dropped, 0);
     let mut in_view = 0;
     for (index, shape) in (0..).zip(shapes) {
         for _ in 0..64 {
@@ -83,17 +82,19 @@ fn a_light_is_only_in_the_clusters_that_it_reaches() {
     assert_eq!(at(0.02, 0.02, 5.0).len(), 0);
 }
 
+/// Bullet holes in 2 m of a wall that is 20 m away.
 #[test]
-fn a_full_cluster_keeps_the_first_lights_in_their_order() {
-    let grid = ClusterGrid {
-        max_items_per_cluster: 3,
-        ..ClusterGrid::default()
+fn a_crowded_cluster_keeps_every_shape_in_their_order() {
+    let view = perspective(0.5774, 16.0 / 9.0, 1000.0);
+    let hole = TurnedBox {
+        center: Vec3::new(0.3, 0.2, -20.0),
+        half_axes: [Vec3::X * 0.1, Vec3::Y * 0.1, Vec3::Z * 0.1],
     };
-    let lights = [sphere(Vec3::new(0.0, 0.0, -4.0), 0.5); 5];
-    let clusters = built(grid, &perspective(0.5, 16.0 / 9.0, 1000.0), &lights);
-    assert!(clusters.dropped > 0);
-    let center = clusters.cluster_at(Vec2::splat(0.5), 4.0);
-    assert_eq!(clusters.items_of(center), [0, 1, 2]);
+    let clusters = built(ClusterGrid::default(), &view, &[hole; 300]);
+    let half = view.shape.half_extent_at(20.0);
+    let uv = Vec2::new(0.5 + 0.15 / half.x, 0.5 - 0.1 / half.y);
+    let found = clusters.items_of(clusters.cluster_at(uv, 20.0));
+    assert!(found.iter().copied().eq(0..300));
 }
 
 #[test]
@@ -143,10 +144,7 @@ fn every_point_in_a_light_finds_it_in_its_cluster() {
 
 #[test]
 fn every_point_in_a_flat_turned_box_finds_it_in_its_cluster() {
-    let grid = ClusterGrid {
-        max_items_per_cluster: 256,
-        ..ClusterGrid::default()
-    };
+    let grid = ClusterGrid::default();
     let view = perspective(0.47, 4.0 / 3.0, 300.0);
     let mut random = RandomStream::new(0x4D37);
     let half = Vec3::new(1.5, 0.8, 0.08);
@@ -224,7 +222,6 @@ fn clusters_are_the_same_as_from_a_look_at_every_tile() {
     // Nothing of an earlier frame stays.
     clusters.build(&view, &lights[100..]);
     clusters.build(&view, &lights);
-    assert_eq!(clusters.dropped, 0);
 
     let slice_of = |depth: f32| {
         let slice = depth.max(1.0e-4).ln() * clusters.z_scale + clusters.z_bias;

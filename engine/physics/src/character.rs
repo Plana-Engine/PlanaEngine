@@ -48,7 +48,7 @@ pub struct CharacterMovement {
     pub crouch_speed_mps: f32,
     #[field(default = 34.0, at_least = 0.0, step = 0.5)]
     pub ground_acceleration_mps2: f32,
-    /// Above 0: seconds to reach the asked speed, slow or fast; replaces GroundAccelerationMps2
+    /// Above 0: seconds to reach the asked speed, slow or fast; replaces ground_acceleration_mps2
     #[field(at_least = 0.0, step = 0.05)]
     pub ground_full_speed_sec: f32,
     #[field(default = 28.0, at_least = 0.0, step = 0.5)]
@@ -86,7 +86,8 @@ pub struct CharacterMovement {
     pub turn_follows_animation_blend: f32,
 }
 
-/// Where the game or an AI asks a character to move this tick (physics reads it; none: it stands still)
+/// Where the game or an AI asks a character to move this tick, in the stage Input or PrePhysics. MoveInput and Crouch
+/// are forgotten before the next one, so whoever moves it asks in every tick
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(CharacterMovement))]
 pub struct CharacterMoveInput {
@@ -113,7 +114,7 @@ impl CharacterMoveInput {
     }
 }
 
-/// While present, physics leaves the character alone and other gameplay logic moves its Transform
+/// While present, physics leaves the character alone and other gameplay logic moves its Transform. Sensors still find it
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(CharacterMovement))]
 pub struct CharacterExternalControl {}
@@ -147,6 +148,9 @@ pub struct CharacterMovementRuntime {
     pub is_launched: bool,
     #[field(replicated(owner, precision = 0.01))]
     pub blocked_velocity_mps: Vec3,
+    /// It asks to walk straight against something that does not give way
+    #[field(replicated(owner, precision = 0.01))]
+    pub is_way_closed: bool,
 }
 
 impl CharacterMovementRuntime {

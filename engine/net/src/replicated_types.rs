@@ -3,11 +3,11 @@ use std::ops::Range;
 
 use plana_core::hash::hash_string64;
 use plana_core::reflect::{FieldDecider, FieldInfo, Reflect, Replication, TypeInfo};
-use plana_world::components::Transform;
+use plana_world::components::{BoneSocket, ChildOf, Transform};
 use plana_world::world::World;
 
 /// Bumped whenever the layout of a packet changes.
-const PROTOCOL_VERSION: u32 = 5;
+const PROTOCOL_VERSION: u32 = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupKind {
@@ -44,6 +44,8 @@ pub struct ReplicatedField {
     /// In `TypeInfo::fields`; `None` for the presence of the component.
     pub index: Option<usize>,
     pub rule: Replication,
+    /// Of a component that says what the Transform is relative to.
+    pub names_parent: bool,
     /// Moves smoothly instead of being set.
     pub transform_part: Option<TransformPart>,
 }
@@ -85,6 +87,9 @@ impl ReplicatedTypes {
     pub fn groups(&self) -> &[Group] {
         &self.groups
     }
+    pub fn presence_fields(&self) -> impl Iterator<Item = u32> {
+        self.groups.iter().filter_map(Group::presence_field)
+    }
     pub fn shares_component(&self, name: &str) -> bool {
         self.groups
             .iter()
@@ -112,12 +117,14 @@ impl ReplicatedTypes {
             return;
         }
         let group = self.groups.len();
+        let names_parent = [ChildOf::NAME, BoneSocket::NAME].contains(&info.name);
         let start = self.field_count();
         if kind == GroupKind::Component {
             self.fields.push(ReplicatedField {
                 group,
                 index: None,
                 rule: Replication::default(),
+                names_parent,
                 transform_part: None,
             });
         }
@@ -135,6 +142,7 @@ impl ReplicatedTypes {
                 group,
                 index: Some(index),
                 rule,
+                names_parent,
                 transform_part: transform_part(info, field),
             });
         }
@@ -177,9 +185,9 @@ fn transform_part(info: &TypeInfo, field: &FieldInfo) -> Option<TransformPart> {
         return None;
     }
     match field.key {
-        "Position" => Some(TransformPart::Position),
-        "Rotation" => Some(TransformPart::Rotation),
-        "TeleportSerial" => Some(TransformPart::TeleportSerial),
+        "position" => Some(TransformPart::Position),
+        "rotation" => Some(TransformPart::Rotation),
+        "teleport_serial" => Some(TransformPart::TeleportSerial),
         _ => None,
     }
 }

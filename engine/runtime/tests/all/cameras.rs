@@ -142,7 +142,7 @@ fn a_shake_moves_only_the_drawn_view_and_fades_out() {
         largest
     };
     let shake = |play: &mut Play, strength: f64| {
-        let request = json_object! { "StrengthFraction": strength };
+        let request = json_object! { "strength_fraction": strength };
         play.send_recorded_request("CameraShakeRequest", &request)
             .unwrap();
     };
@@ -191,7 +191,7 @@ fn behind_the_hero(lags: bool) -> (Play, EntityId) {
 
 impl Play {
     fn set_tuning_stagger(&mut self, stagger_mps: f64) {
-        let patch = json_object! { "StaggerMps": stagger_mps };
+        let patch = json_object! { "stagger_mps": stagger_mps };
         self.patch_tuning("hero", &patch).unwrap();
     }
 }

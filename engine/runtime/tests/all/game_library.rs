@@ -56,7 +56,7 @@ impl ProgramFolder {
             ..RuntimeConfig::default()
         };
         config.files.content_root = Some(repository.join("engine/content"));
-        config.files.game_content_root = Some(repository.join("games/showcase/content"));
+        config.files.game_content_root = Some(repository.join("samples/showcase/content"));
         config.files.save_folder = Some(self.0.path().join("save"));
         config
     }
@@ -71,7 +71,7 @@ impl ProgramFolder {
 fn door(runtime: &Runtime) -> Json {
     let door = runtime.world.find_by_name("OfficeDoor").unwrap();
     let entity = runtime.world.entity_to_json(door, FieldFilter::All);
-    entity["Components"]["Door"].clone()
+    entity["components"]["Door"].clone()
 }
 fn failure<T>(result: Result<T>) -> String {
     result.err().expect("it fails").message
@@ -84,7 +84,7 @@ fn a_built_game_takes_over_the_running_world() {
     let (library, mut runtime) = folder.open();
     runtime.step_frames(10).unwrap();
     let office_door = runtime.world.find_by_name("OfficeDoor").unwrap();
-    let open = Json::parse(br#"{"Door": {"Open": true}}"#).unwrap();
+    let open = Json::parse(br#"{"Door": {"open": true}}"#).unwrap();
     runtime
         .world
         .patch_components_json(office_door, &open, FieldFilter::All)
@@ -93,12 +93,12 @@ fn a_built_game_takes_over_the_running_world() {
 
     for _ in 0..3 {
         let before = (door(&runtime), runtime.tick());
-        assert_eq!(before.0["Open"].as_bool(), Some(true));
+        assert_eq!(before.0["open"].as_bool(), Some(true));
         assert_eq!(library.reload(&mut runtime).unwrap(), [""; 0]);
         assert_eq!((door(&runtime), runtime.tick()), before);
         runtime.step_frames(FRAMES_PAST_A_KEYFRAME).unwrap();
         assert_eq!(runtime.tick(), before.1 + FRAMES_PAST_A_KEYFRAME);
-        assert_eq!(door(&runtime)["Open"].as_bool(), Some(true));
+        assert_eq!(door(&runtime)["open"].as_bool(), Some(true));
     }
     assert_eq!(folder.count_copies_of(std::process::id()), 4);
 }

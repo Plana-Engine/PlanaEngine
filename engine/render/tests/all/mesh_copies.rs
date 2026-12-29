@@ -5,8 +5,10 @@ use plana_asset::format::MaterialRecord;
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
 use plana_core::math::{Mat4, Quat, Vec2, Vec3, WorldPosition};
+use plana_render::camera::Projection;
 use plana_render::scene::{MeshCopies, MeshCopy, MeshCopyGroup, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ToneMapOperator};
+use plana_render::soft_ground::PlantPush;
 use plana_render::{Picture, Renderer};
 
 use crate::pictures::{
@@ -215,6 +217,84 @@ fn wind_bends_plants_from_the_root_up_and_their_shadows_with_them() {
         draw(&mut stage, &scene, 3)
     });
     assert!(differing_share(&still, &bent) > 0.02);
+}
+
+#[test]
+fn far_shadows_of_plants_lean_in_the_wind_but_do_not_flicker() {
+    const LEAF: &str = "engine://test/leaf";
+    let Some(mut stage) = Stage::open() else {
+        return;
+    };
+    let leaf = MaterialRecord {
+        wind_bend: 0.1,
+        wind_flutter_m: 0.1,
+        ..Default::default()
+    };
+    let _leaf = add_material(&stage.assets, LEAF, leaf);
+    let mut draw_at = |speed_mps, time_sec, frame_count| {
+        let mut scene = floor();
+        scene.wind.velocity_mps = Vec2::new(speed_mps, 0.0);
+        scene.wind.gustiness = 1.0;
+        scene.wind.time_sec = time_sec;
+        // Only the shadow is in the picture, and as far away as it gets.
+        scene.camera.world_origin = WorldPosition::new(1.8, 5.0, -1.0);
+        scene.camera.forward = Vec3::NEG_Y;
+        scene.camera.up = Vec3::NEG_Z;
+        scene.camera.projection = Projection::Perspective { fov_y_radians: 0.2 };
+        scene.environment.shadow_max_distance_m = 7.0;
+        let mut pole = boxed(Vec3::ZERO, Vec3::splat(1.0), LEAF);
+        pole.mesh_to_model = Some(Mat4::from_scale_rotation_translation(
+            Vec3::new(0.3, 2.0, 0.3),
+            Quat::IDENTITY,
+            Vec3::Y,
+        ));
+        add_copies(&mut scene, pole, vec![copy(Vec3::ZERO, 500.0)]);
+        draw(&mut stage, &scene, frame_count)
+    };
+    let calm = draw_at(0.0, 0.0, 9);
+    let windy = draw_at(10.0, 0.0, 9);
+    assert!(differing_share(&calm, &windy) > 0.02);
+    for step in 1..=3 {
+        let later = draw_at(10.0, 0.13 * step as f32, 9);
+        assert_eq!(differing_share(&windy, &later), 0.0);
+    }
+}
+
+#[test]
+fn plants_give_way_to_a_body_and_stand_up_again() {
+    const PLANT: &str = "engine://test/reed";
+    let Some(mut stage) = Stage::open() else {
+        return;
+    };
+    let plant = MaterialRecord {
+        wind_bend: 0.3,
+        ..Default::default()
+    };
+    let _plant = add_material(&stage.assets, PLANT, plant);
+    let mut draw_pushed = |material, age_sec| {
+        let mut scene = floor();
+        let mut pole = boxed(Vec3::ZERO, Vec3::splat(1.0), material);
+        pole.mesh_to_model = Some(Mat4::from_scale_rotation_translation(
+            Vec3::new(0.1, 1.6, 0.1),
+            Quat::IDENTITY,
+            0.8 * Vec3::Y,
+        ));
+        add_copies(&mut scene, pole, vec![copy(Vec3::ZERO, 500.0)]);
+        let place = WorldPosition::new(-0.3, 0.0, 0.0);
+        scene.plant_pushes = vec![PlantPush {
+            from: place,
+            to: place,
+            velocity_mps: Vec3::X,
+            half_width_m: 0.3,
+            height_m: 1.8,
+            age_sec,
+        }];
+        draw(&mut stage, &scene, 3)
+    };
+    let at_rest = draw_pushed(PLANT, 60.0);
+    assert!(differing_share(&at_rest, &draw_pushed(PLANT, 0.0)) > 0.005);
+    let stiff = [0.0, 60.0].map(|age_sec| draw_pushed(PLAIN, age_sec));
+    assert_eq!(differing_share(&stiff[0], &stiff[1]), 0.0);
 }
 
 #[test]

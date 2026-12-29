@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::fmt;
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
@@ -21,7 +22,9 @@ use crate::light_buffers::LightBuffers;
 use crate::local_lights::LocalLights;
 use crate::pass_set::PassSet;
 use crate::passes::occlusion_culling::OcclusionCounts;
+use crate::passes::particles;
 use crate::passes::reflection_probes::ReflectionProbeCounts;
+use crate::passes::sky_light::Sky;
 use crate::passes::taa;
 use crate::passes::tone_mapping::DISPLAY_FORMAT;
 use crate::scene::RenderScene;
@@ -30,11 +33,18 @@ use crate::ui_textures::{SCENE_PICTURE, UiTextures};
 use crate::wind::BlowingWind;
 
 /// Rows from the top, 4 bytes for each pixel.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Picture {
     pub width: u32,
     pub height: u32,
     pub rgba8: Vec<u8>,
+}
+
+/// Without the pixels: a failed comparison of two pictures would log millions of numbers.
+impl fmt::Debug for Picture {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Picture({} x {})", self.width, self.height)
+    }
 }
 
 /// What the next frame of the same view goes on from.
@@ -227,11 +237,7 @@ impl Renderer {
         purpose: FramePurpose,
     ) -> Result<()> {
         let size = (width.max(1), height.max(1));
-        if self.targets.size != size {
-            self.targets = Targets::new(&self.gpu, size);
-            let display = &self.targets.post_process.display().texture;
-            self.ui_textures.set(SCENE_PICTURE, display, false);
-        }
+        self.resize(size);
         if self.passes.update(&self.gpu, manager.files().as_ref())? {
             self.start_anew();
         }
@@ -244,7 +250,7 @@ impl Renderer {
             self.assets.textures.forget_group();
         }
         let Some(world) = &mut self.passes.world else {
-            return self.draw_ui_alone(&scene.ui);
+            return self.record_ui_alone(&scene.ui);
         };
         let last_view = self.last_frame.as_ref().map(|last| &last.view);
         let view = FrameView::new(scene, size, last_view);
@@ -288,8 +294,22 @@ impl Renderer {
         Ok(())
     }
 
-    /// While there is nothing yet to draw the world with.
-    fn draw_ui_alone(&mut self, ui: &UiDrawList) -> Result<()> {
+    fn resize(&mut self, size: (u32, u32)) {
+        if self.targets.size != size {
+            self.targets = Targets::new(&self.gpu, size);
+            let display = &self.targets.post_process.display().texture;
+            self.ui_textures.set(SCENE_PICTURE, display, false);
+        }
+    }
+
+    /// Over black, for a loading screen. What the next scene needs is left as `prepare_assets` made it.
+    pub fn draw_ui_alone(&mut self, ui: &UiDrawList, (width, height): (u32, u32)) -> Result<()> {
+        self.resize((width.max(1), height.max(1)));
+        self.forget_last_frame();
+        self.record_ui_alone(ui)
+    }
+
+    fn record_ui_alone(&mut self, ui: &UiDrawList) -> Result<()> {
         let mut encoder = self
             .gpu
             .device
@@ -326,7 +346,19 @@ impl Renderer {
         };
         let view = FrameView::new(scene, self.targets.size, None);
         let camera = view.camera;
-        self.assets.begin_frame(&scene.material_overrides);
+        let freed_indices = self.assets.begin_frame(&scene.material_overrides);
+        if let Some(rays) = &mut world.rays {
+            rays.scene.forget_triangles(gpu, &freed_indices);
+        }
+        let environment = &scene.environment;
+        let textures = self
+            .assets
+            .sky_textures(gpu, manager, environment, scene.urgency());
+        let sky = Sky::new(scene, view.to_sun, textures);
+        if let Some(panorama) = sky.panorama().filter(|_| !world.sky_light.shows(&sky)) {
+            self.assets
+                .sky_panorama(gpu, manager, panorama, scene.urgency());
+        }
         let mut slots = SlotFinder {
             assets: &mut self.assets,
             gpu,
@@ -350,8 +382,11 @@ impl Renderer {
             manager,
         };
         let instances = Instances::new(&source, &mut self.assets);
+        particles::prepare_assets(gpu, manager, &mut self.assets, scene);
         let mode = scene.post_process.visualization_mode;
         self.waits_for_surface_code = !world.surfaces.prepare(gpu, files, &instances, mode, false);
+        // wgpu keeps what is written until the next submit: that of the first picture would carry the whole scene.
+        gpu.queue.submit([]);
         Ok(!self.has_assets_left())
     }
 
@@ -385,7 +420,8 @@ impl Renderer {
     pub fn draw_window(&mut self, tools: &UiDrawList, size: (u32, u32)) -> Result<()> {
         const BACKGROUND: wgpu::Color = wgpu::Color {
             r: 0.09,
-            g: 0.10,
+            // A whole step of 255: graphics cards round 0.1, which lies between two, differently.
+            g: 26.0 / 255.0,
             b: 0.12,
             a: 1.0,
         };
@@ -482,21 +518,21 @@ impl Renderer {
         let (counts, probes) = (self.frame_counts, self.reflection_probe_counts());
         let particles = self.live_particle_counts();
         json_object! {
-            "Instances": counts.instances,
-            "Triangles": counts.triangles,
-            "SingleDraws": counts.single_draws,
-            "LocalLights": counts.local_lights,
-            "MostLightsInCluster": self.light_buffers.most_lights_in_cluster(),
-            "LocalShadows": counts.local_shadows,
-            "LightBeams": counts.light_beams,
-            "MeshCopies": counts.mesh_copies,
-            "DeformedVertices": counts.deformed_vertices,
-            "BuiltRayMeshes": counts.built_ray_meshes,
-            "ReflectionProbes": json_object! {
-                "InUse": probes.in_use, "Captures": probes.captures,
+            "instances": counts.instances,
+            "triangles": counts.triangles,
+            "single_draws": counts.single_draws,
+            "local_lights": counts.local_lights,
+            "most_lights_in_cluster": self.light_buffers.most_lights_in_cluster(),
+            "local_shadows": counts.local_shadows,
+            "light_beams": counts.light_beams,
+            "mesh_copies": counts.mesh_copies,
+            "deformed_vertices": counts.deformed_vertices,
+            "built_ray_meshes": counts.built_ray_meshes,
+            "reflection_probes": json_object! {
+                "in_use": probes.in_use, "captures": probes.captures,
             },
-            "LiveParticles": particles.map(|counts| counts.values().sum::<u32>()),
-            "AssetsLeft": self.has_assets_left(),
+            "live_particles": particles.map(|counts| counts.values().sum::<u32>()),
+            "assets_left": self.has_assets_left(),
         }
     }
 

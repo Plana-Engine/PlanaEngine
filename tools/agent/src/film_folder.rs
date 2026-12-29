@@ -36,7 +36,7 @@ impl FilmFolder {
                 "{}: the folder already holds files; name a new one",
                 path_text(folder)
             );
-            return Err(Error::new(ErrorCode::Refused, message));
+            return Err(Error::refused(message));
         }
         Ok(Self {
             folder: folder.to_owned(),
@@ -65,14 +65,14 @@ impl FilmFolder {
         let taken = taken_of();
         save_png(&file, picture, Some(&taken))?;
         self.movie = json_object! {
-            "FrameRate": 1.0 / self.frame_sec,
-            "Width": picture.width,
-            "Height": picture.height,
-            "FramePattern": "frame_%06d.png",
-            "AudioPath": SOUND_FILE,
-            "AudioSampleRate": AUDIO_SAMPLE_RATE_HZ,
-            "AudioChannels": SOUND_CHANNELS as u64,
-            "CaptureMetadata": taken,
+            "frame_rate": 1.0 / self.frame_sec,
+            "width": picture.width,
+            "height": picture.height,
+            "frame_pattern": "frame_%06d.png",
+            "audio_path": SOUND_FILE,
+            "audio_sample_rate": AUDIO_SAMPLE_RATE_HZ,
+            "audio_channels": SOUND_CHANNELS as u64,
+            "capture_metadata": taken,
         };
         Ok(())
     }
@@ -87,8 +87,8 @@ impl FilmFolder {
         let sound_frames = (length_sec * f64::from(AUDIO_SAMPLE_RATE_HZ)).round() as usize;
         sound.resize(sound_frames, Frame::default());
         write_file_atomic(&self.folder.join(SOUND_FILE), &encode_wav_pcm16(&sound)?)?;
-        self.movie.set("FrameCount", self.frame_count);
-        self.movie.set("AudioFrameCount", sound_frames as u64);
+        self.movie.set("frame_count", self.frame_count);
+        self.movie.set("audio_frame_count", sound_frames as u64);
         let movie = self.movie.to_canonical_text();
         write_file_atomic(&self.folder.join("movie.json"), movie.as_bytes())
     }

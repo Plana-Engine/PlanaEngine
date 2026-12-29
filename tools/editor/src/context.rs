@@ -14,6 +14,7 @@ use plana_core::uuid::Uuid;
 use plana_runtime::runtime::Runtime;
 use plana_ui::values::UiLength;
 use plana_world::components::{ChildOf, Name};
+use plana_world::entity::EntityId;
 use plana_world::world::World;
 
 use crate::commands::run_action;
@@ -158,6 +159,11 @@ impl EditorContext<'_> {
         &self.commands.runtime().world
     }
 
+    /// The floor, the lights and the camera that an open prefab or effect is shown with belong to no file.
+    pub fn is_of_preview_stage(&self, entity: EntityId) -> bool {
+        self.runtime().is_preview_stage_shown() && self.world().is_spawned_at_runtime(entity)
+    }
+
     pub fn later(&mut self, task: impl FnOnce(&mut EditorContext, &mut Panels) + 'static) {
         self.tasks.push_back(Box::new(task));
     }
@@ -297,12 +303,12 @@ impl EditorContext<'_> {
 
     /// `changed` holds the fields that the person changed.
     pub fn edit_component(&mut self, entity: Uuid, component: &str, changed: &Json) {
-        let mut params = json_object! { "Uuid": entity.to_string() };
+        let mut params = json_object! { "uuid": entity.to_string() };
         if component == Name::NAME {
-            params.set("Name", changed["Name"].clone());
+            params.set("name", changed["name"].clone());
         } else {
-            params.set("KeepWorldTransform", component == ChildOf::NAME);
-            params["Components"].set(component, changed.clone());
+            params.set("keep_world_transform", component == ChildOf::NAME);
+            params["components"].set(component, changed.clone());
         }
         let before = read_component(self.world(), entity, component);
         self.run("entity_patch", &params);
@@ -330,8 +336,8 @@ impl EditorContext<'_> {
     }
 
     pub fn save_tuning(&mut self, name: &str) {
-        if let Ok(saved) = self.invoke("tuning_save", &json_object! { "Domain": name }) {
-            self.say_with("editor.status.saved", [("name", saved["Path"].clone())]);
+        if let Ok(saved) = self.invoke("tuning_save", &json_object! { "domain": name }) {
+            self.say_with("editor.status.saved", [("name", saved["path"].clone())]);
         }
     }
 

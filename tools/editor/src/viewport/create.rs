@@ -10,8 +10,7 @@ use plana_core::math::{DVec3, Vec2, Vec3, WorldPosition, pitch_yaw_roll_deg_of};
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_world::entity::EntityId;
-use plana_world::world::World;
-use plana_world::world_systems::choose_active_camera;
+use plana_world::world_systems::choose_active_camera_of;
 
 use super::moving::{position_to_json, round_for_saving, vector_to_json};
 use crate::context::EditorContext;
@@ -185,13 +184,15 @@ impl CreateKind {
     }
 
     /// The one that the scene uses already.
-    fn find_used(&self, world: &World) -> Option<EntityId> {
+    fn find_used(&self, cx: &EditorContext) -> Option<EntityId> {
         self.second_one?;
+        let world = cx.world();
         if self.is_camera() {
-            return choose_active_camera(world).entity;
+            return choose_active_camera_of(world, |camera| !cx.is_of_preview_stage(camera)).entity;
         }
         let pool = world.pool_by_name(self.component?)?;
-        pool.members().iter().next()
+        let mut members = pool.members().iter();
+        members.find(|&member| !cx.is_of_preview_stage(member))
     }
 
     /// How far a primitive reaches below its origin.
@@ -234,10 +235,9 @@ fn find_ground_place(ray: &WorldRay) -> WorldPosition {
 }
 
 impl EditorContext<'_> {
-    /// The place that is seen there. `ndc` goes from -1 at the left and at the bottom to 1.
-    pub(crate) fn find_place_in_view(&mut self, ndc: Vec2) -> Option<WorldPosition> {
+    pub(crate) fn find_place_in_view_center(&mut self) -> Option<WorldPosition> {
         let camera = self.runtime().view_camera()?;
-        let ray = camera.view_ray(ndc);
+        let ray = camera.view_ray(Vec2::ZERO);
         let ray = WorldRay {
             origin: camera.world_origin.translated(ray.origin_offset),
             direction: ray.direction,
@@ -253,7 +253,7 @@ impl EditorContext<'_> {
     }
 
     fn create_entity(&mut self, kind: &CreateKind) {
-        let used = kind.find_used(self.world());
+        let used = kind.find_used(self);
         let used_name = used.map(|used| entity_label(self.world(), used));
         if let Some((used, name)) = used.zip(used_name.clone())
             && kind.second_one == Some(SecondOne::Refused)
@@ -268,7 +268,7 @@ impl EditorContext<'_> {
         let (position, degrees) = if let Some(viewer) = viewer {
             (viewer.position, pitch_yaw_roll_deg_of(viewer.rotation))
         } else {
-            let place = self.find_place_in_view(Vec2::ZERO).unwrap_or_default();
+            let place = self.find_place_in_view_center().unwrap_or_default();
             let place = self.viewport.snapping.snap_place(place);
             let above_m = round_for_saving(kind.above_surface_m + kind.depth_m());
             let position = place + DVec3::new(0.0, above_m, 0.0);
@@ -276,26 +276,26 @@ impl EditorContext<'_> {
         };
         let mut components = json_object! {
             "Transform": json_object! {
-                "Position": position_to_json(position),
-                "Rotation": vector_to_json(degrees),
+                "position": position_to_json(position),
+                "rotation": vector_to_json(degrees),
             },
         };
         if let Some(component) = kind.component {
             let mut fields = Json::object();
             if kind.is_camera() && used.is_some() {
-                fields.set("IsActive", false);
+                fields.set("is_active", false);
             }
             components.set(component, fields);
         }
         let name = self.world().make_unique_name(kind.name);
-        let mut params = json_object! { "Name": name.as_str(), "Components": components };
+        let mut params = json_object! { "name": name.as_str(), "components": components };
         if let Some(primitive) = kind.primitive {
-            params.set("Primitive", primitive);
+            params.set("primitive", primitive);
         }
         let Ok(spawned) = self.invoke("entity_spawn", &params) else {
             return;
         };
-        let uuid = spawned["Uuid"].as_str().and_then(Uuid::parse);
+        let uuid = spawned["uuid"].as_str().and_then(Uuid::parse);
         self.select_uuids(uuid.as_slice());
         self.say_with("editor.status.created", [("name", name.into())]);
         if let (Some(used), Some(SecondOne::Unused(note))) = (used_name, kind.second_one) {

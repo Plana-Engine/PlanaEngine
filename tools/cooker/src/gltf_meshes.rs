@@ -2,25 +2,26 @@
 
 use crate::axes;
 use crate::body_shapes::append_body_points;
-use crate::face_landmarks::{FaceLandmarks, FacePoint, count_moved_points, find_face_landmarks};
+use crate::face_landmarks::{FaceLandmarks, FacePoint, find_face_landmarks, find_visible_eyes};
 use crate::files::cooked_mesh_keys;
 use crate::format::{
-    AssetKind, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission, MorphDelta, SkinnedVertex, vertex_flag,
+    AlphaMode, AssetKind, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission, MorphDelta, PartRole,
+    SkinnedVertex, vertex_flag,
 };
+use crate::fracture::SourceMesh;
 use crate::gltf::{Accessor, Attributes, Gltf, Mesh, Number, Primitive};
 use crate::gltf_cook::{GltfCookJob, SkinBinding};
 use crate::mesh::{RawMesh, RawVertex, Submesh, compute_smoothed_outline_normals, cook_mesh_data};
 use crate::srgb;
 use crate::texel_positions::UvVertex;
 use crate::texture::{DecodedImage, Pixels};
-use crate::vrm::{VrmMetadata, find_bound_mesh};
-use plana_asset::humanoid::ExpressionPreset;
+use crate::vrm::VrmMetadata;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::math::{Mat3, Mat4, Vec2, Vec3, safe_normalize};
 use plana_core::uuid::Uuid;
 use rayon::prelude::*;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 const LUMINANCE_WEIGHTS: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
 
@@ -292,8 +293,12 @@ fn read_skin_vertices(
         }) && visit_attribute(gltf, attributes, "WEIGHTS_0", vertex_count, |i, value| {
             weights[i] = value;
         });
-    if !has_skin {
-        return vec![SkinnedVertex::default(); vertex_count];
+    if let Some(skin) = skin.filter(|skin| skin.is_rigid) {
+        let follows = SkinnedVertex {
+            joints: [skin.skeleton_joints[0], 0, 0, 0],
+            ..SkinnedVertex::default()
+        };
+        return vec![follows; vertex_count];
     }
     let to_skeleton = |joint: u32| match skin {
         Some(skin) => skin
@@ -303,6 +308,9 @@ fn read_skin_vertices(
             .map_or(0, u32::from),
         None => joint,
     };
+    if !has_skin {
+        return vec![SkinnedVertex::default(); vertex_count];
+    }
     joints
         .iter()
         .zip(weights)
@@ -362,14 +370,17 @@ fn pack_morph_deltas(morphs: &[PrimitiveMorph], target_count: usize) -> Vec<Morp
 }
 
 /// Moves a skin's vertices and morph deltas to model space, with the same matrix rules as DeformMesh.slang so that the
-/// skinned result stays the same.
+/// skinned result stays the same. A triangle that is mirrored on the way gets its corners in the other order, so that
+/// its front stays its front.
 fn move_to_model_space(
     joint_to_model: &[Mat4],
     skin_vertices: &[SkinnedVertex],
     vertices: &mut [RawVertex],
+    indices: &mut [u32],
     target_major_deltas: &mut [MorphDelta],
 ) {
     let vertex_count = vertices.len();
+    let mut is_mirrored = vec![false; vertex_count];
     for (index, vertex) in vertices.iter_mut().enumerate() {
         let mut to_model = Mat4::ZERO;
         for influence in 0..4 {
@@ -384,7 +395,8 @@ fn move_to_model_space(
             continue;
         }
         // Without the scale, so that a morph's normal delta still fits its unit normal.
-        let shrink = (determinant * determinant).cbrt();
+        let shrink = (determinant * determinant).cbrt().copysign(determinant);
+        is_mirrored[index] = determinant < 0.0;
         let normal_to_model = cofactors / shrink;
         let [x, y, z, w] = vertex.tangent;
         let tangent = safe_normalize(linear * Vec3::new(x, y, z), Vec3::X);
@@ -406,6 +418,11 @@ fn move_to_model_space(
         {
             delta.position = (linear * Vec3::from(delta.position)).to_array();
             delta.normal = (normal_to_model * Vec3::from(delta.normal)).to_array();
+        }
+    }
+    for corners in indices.as_chunks_mut::<3>().0 {
+        if is_mirrored[corners[0] as usize] {
+            corners.swap(1, 2);
         }
     }
 }
@@ -518,6 +535,9 @@ impl GltfCookJob<'_> {
             }
             self.save(&key, AssetKind::Mesh, &cooked)?;
             self.summary.meshes += 1;
+            if self.sidecar.fracture.is_some() {
+                self.source_meshes.push(SourceMesh { key, mesh });
+            }
         }
         Ok(())
     }
@@ -551,6 +571,10 @@ impl GltfCookJob<'_> {
         {
             vertex_flags |= vertex_flag::HAS_TEXTURE_COORDINATE1 | vertex_flag::HAS_EXTRA_STREAM;
         }
+        let skin = self.mesh_to_skin[index];
+        if skin.is_some_and(|skin| self.skin_bindings[skin].is_rigid) {
+            vertex_flags |= vertex_flag::HAS_SKINNING;
+        }
         let mut work = MeshCookWork {
             mesh: RawMesh {
                 vertex_flags,
@@ -558,7 +582,7 @@ impl GltfCookJob<'_> {
             },
             morph_target_count: count_morph_targets(source),
             primitive_morphs: Vec::new(),
-            skin: self.mesh_to_skin[index],
+            skin,
             emission: EmissionSum::default(),
             uses_toon_material: false,
         };
@@ -615,31 +639,6 @@ impl GltfCookJob<'_> {
         found
     }
 
-    /// How far an expression moves each vertex of a mesh's primitive.
-    fn read_expression(
-        &self,
-        preset: ExpressionPreset,
-        mesh: usize,
-        primitive: &Primitive,
-        vertex_count: usize,
-    ) -> Vec<Vec3> {
-        let mut offsets_m = vec![Vec3::ZERO; vertex_count];
-        let expressions = self.vrm.expressions.iter();
-        let binds = expressions
-            .filter(|expression| expression.preset == Some(preset))
-            .flat_map(|expression| &expression.morph_binds)
-            .filter(|bind| find_bound_mesh(bind, &self.node_to_mesh) == Some(mesh));
-        for bind in binds {
-            let Some(target) = primitive.targets.get(bind.morph_target) else {
-                continue;
-            };
-            visit_attribute(self.gltf, target, "POSITION", vertex_count, |i, value| {
-                offsets_m[i] += self.to_engine_forward(value) * bind.weight_scale;
-            });
-        }
-        offsets_m
-    }
-
     fn to_engine_forward(&self, value: [f32; 3]) -> Vec3 {
         if self.turned_to_engine_forward {
             axes::turn_to_engine_forward(value.into())
@@ -648,55 +647,58 @@ impl GltfCookJob<'_> {
         }
     }
 
-    fn append_face_points(&self, mesh: usize, primitive: &Primitive, out: &mut Vec<FacePoint>) {
-        let Some((positions, indices)) = find_triangle_accessors(self.gltf, primitive) else {
-            return;
-        };
-        let count = positions.count;
-        let blink_m = self.read_expression(ExpressionPreset::Blink, mesh, primitive, count);
-        let mouth_open_m = self.read_expression(ExpressionPreset::Aa, mesh, primitive, count);
-        let mut points: Vec<FacePoint> = blink_m
-            .into_iter()
-            .zip(mouth_open_m)
-            .map(|(blink_m, mouth_open_m)| FacePoint {
-                blink_m,
-                mouth_open_m,
-                ..FacePoint::default()
-            })
-            .collect();
-        let attributes = &primitive.attributes;
-        visit_attribute(self.gltf, attributes, "POSITION", count, |i, value| {
-            points[i].position_m = self.to_engine_forward(value);
-        });
-        visit_attribute(self.gltf, attributes, "NORMAL", count, |i, value| {
-            points[i].normal = self.to_engine_forward(value);
-        });
-        // The primitives of a mesh may share the vertices of all of them.
-        let used: BTreeSet<u32> = read_indices(self.gltf, indices).into_iter().collect();
-        out.extend(
-            used.into_iter()
-                .filter_map(|index| points.get(index as usize)),
-        );
+    fn read_face_points(&self, material: usize) -> Vec<FacePoint> {
+        let mut found = Vec::new();
+        let primitives = self.gltf.meshes.iter().flat_map(|mesh| &mesh.primitives);
+        for primitive in primitives.filter(|primitive| primitive.material == Some(material)) {
+            let Some((positions, indices)) = find_triangle_accessors(self.gltf, primitive) else {
+                continue;
+            };
+            let count = positions.count;
+            let mut points = vec![FacePoint::default(); count];
+            let attributes = &primitive.attributes;
+            visit_attribute(self.gltf, attributes, "POSITION", count, |i, value| {
+                points[i].position_m = self.to_engine_forward(value);
+            });
+            visit_attribute(self.gltf, attributes, "NORMAL", count, |i, value| {
+                points[i].normal = self.to_engine_forward(value);
+            });
+            // The primitives of a mesh may share the vertices of all of them.
+            let used: BTreeSet<u32> = read_indices(self.gltf, indices).into_iter().collect();
+            let used = used.into_iter();
+            found.extend(used.filter_map(|index| points.get(index as usize)));
+        }
+        found
     }
 
-    /// None for a model without the expressions that show it.
-    pub fn find_face(&self) -> Option<Face> {
-        let mut points_of_material: BTreeMap<usize, Vec<FacePoint>> = BTreeMap::new();
-        for (index, mesh) in self.gltf.meshes.iter().enumerate() {
-            for primitive in &mesh.primitives {
-                if let Some(material) = primitive.material {
-                    let points = points_of_material.entry(material).or_default();
-                    self.append_face_points(index, primitive, points);
-                }
+    /// None when no eyes show it.
+    pub fn find_face(&self) -> Result<Option<Face>> {
+        let mut eyes = Vec::new();
+        let mut skins = Vec::new();
+        for (material, source) in self.gltf.materials.iter().enumerate() {
+            let role = self.read_part_role(material)?;
+            let is_see_through = source.alpha_mode == AlphaMode::Blend;
+            if matches!(role, PartRole::Hair | PartRole::Brow)
+                || (is_see_through && role != PartRole::Eye)
+            {
+                continue;
+            }
+            let triangles = self.read_uv_triangles(material).into_iter();
+            let triangles = triangles.map(|corners| corners.map(|corner| corner.position_m));
+            if role == PartRole::Eye {
+                eyes.extend(triangles);
+            } else {
+                skins.push((material, triangles.collect()));
             }
         }
-        let (&material, points) = points_of_material
-            .iter()
-            .max_by_key(|(_, points)| count_moved_points(points))?;
-        Some(Face {
+        let Some((eyes, material)) = find_visible_eyes(&eyes, &skins) else {
+            return Ok(None);
+        };
+        let landmarks = find_face_landmarks(&self.read_face_points(material), &eyes);
+        Ok(landmarks.map(|landmarks| Face {
             material,
-            landmarks: find_face_landmarks(points)?,
-        })
+            landmarks,
+        }))
     }
 
     fn is_iris(&self, primitive: &Primitive) -> bool {
@@ -824,7 +826,7 @@ impl GltfCookJob<'_> {
             return Ok(());
         };
         let vertex_count = positions.count;
-        let indices = read_indices(gltf, index_accessor);
+        let mut indices = read_indices(gltf, index_accessor);
         if let Some(&last) = indices
             .iter()
             .max()
@@ -850,8 +852,6 @@ impl GltfCookJob<'_> {
             }
         }
         let material_slot = self.add_material_slot(primitive, work)?;
-        self.add_emission(primitive, &vertices, &indices, &mut work.emission)?;
-
         let mesh = &mut work.mesh;
         let first_vertex = mesh.vertices.len() as u32;
         mesh.submeshes.push(Submesh {
@@ -860,8 +860,6 @@ impl GltfCookJob<'_> {
             material_slot,
             needs_tangents: !has_tangents,
         });
-        mesh.indices
-            .extend(indices.iter().map(|&index| first_vertex + index));
         let target_count = work.morph_target_count;
         let mut morph = read_morph(
             gltf,
@@ -875,7 +873,13 @@ impl GltfCookJob<'_> {
             let skin_vertices = read_skin_vertices(gltf, primitive, vertex_count, skin);
             if let Some(skin) = skin.filter(|skin| !skin.joint_to_model.is_empty()) {
                 let deltas = &mut morph.target_major_deltas;
-                move_to_model_space(&skin.joint_to_model, &skin_vertices, &mut vertices, deltas);
+                move_to_model_space(
+                    &skin.joint_to_model,
+                    &skin_vertices,
+                    &mut vertices,
+                    &mut indices,
+                    deltas,
+                );
             }
             let shares = self.drawn_shares(primitive, &vertices, &indices)?;
             append_body_points(
@@ -887,6 +891,9 @@ impl GltfCookJob<'_> {
             );
             mesh.skin_vertices.extend(skin_vertices);
         }
+        self.add_emission(primitive, &vertices, &indices, &mut work.emission)?;
+        mesh.indices
+            .extend(indices.iter().map(|&index| first_vertex + index));
         if mesh.vertex_flags & vertex_flag::HAS_EXTRA_STREAM != 0 {
             let has_colors = has_colors(&self.vrm, primitive);
             let mut extra_vertices = read_extra_vertices(gltf, primitive, vertex_count, has_colors);

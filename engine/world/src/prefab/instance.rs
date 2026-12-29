@@ -2,7 +2,7 @@ use super::{Prefab, PrefabEntity, PrefabTemplate};
 use crate::components::{ChildOf, Transform};
 use crate::entity::{EntityId, EntityRef};
 use crate::links::{change_links, parse_link};
-use crate::pool::{Component, Open};
+use crate::pool::{Component, Open, WritableInPlace};
 use crate::world::World;
 use plana_core::asset_path::PrefabPath;
 use plana_core::bail;
@@ -70,7 +70,7 @@ impl PrefabTemplate {
                     entity.describe(),
                     world.name_of(existing)
                 );
-                return Err(Error::new(ErrorCode::Refused, message));
+                return Err(Error::refused(message));
             }
         }
         Ok(())
@@ -128,7 +128,7 @@ impl SpawnOptions {
     }
     /// Changes a component of the root, which gets it when it has none.
     #[must_use]
-    pub fn edit_root<T: Component<Key = Open>>(
+    pub fn edit_root<T: WritableInPlace<Key = Open>>(
         mut self,
         change: impl for<'a> FnOnce(T::Write<'a>) + 'static,
     ) -> Self {
@@ -150,7 +150,7 @@ pub fn is_instance_root_component(component: &str) -> bool {
 
 /// The scene places an instance's root, not the prefab.
 pub(crate) fn erase_placement(transform: &mut Json) {
-    ["Position", "Rotation", "Scale"]
+    ["position", "rotation", "scale"]
         .iter()
         .for_each(|key| transform.remove(key));
 }
@@ -269,11 +269,6 @@ impl World {
         self.check_rules_after(Some(root), &Json::Null, &[])
             .context("root")?;
         if options.parent.is_some() {
-            if let Some(root_only) = self.find_root_only(root) {
-                bail!(
-                    "its root holds {root_only}, which only a root of the world may have, so it cannot get a parent"
-                );
-            }
             self.insert(
                 root,
                 ChildOf {
@@ -281,7 +276,7 @@ impl World {
                 },
             );
         }
-        Ok(())
+        self.check_own_parent(root).context("root")
     }
 
     fn refuse_as_parented(&self, root: EntityId, prefab: &PrefabPath, root_only: &str) -> Error {
@@ -291,7 +286,7 @@ impl World {
             self.entities().expect_uuid(root),
             prefab.as_str()
         );
-        Error::new(ErrorCode::Refused, message)
+        Error::refused(message)
     }
 
     /// Refuses root components that a live instance of the prefab cannot take because it has a parent.

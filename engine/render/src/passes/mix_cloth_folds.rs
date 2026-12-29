@@ -30,11 +30,11 @@ impl MixClothFolds {
         &mut self,
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
-        folds: &ClothFoldTable,
+        folds: &mut ClothFoldTable,
     ) -> Result<()> {
         let (mut starts, mut parts) = (vec![0], Vec::new());
         let mixes: Vec<_> = folds
-            .changed()
+            .undrawn()
             .map(|mix| {
                 let first_tile = starts.len() as u32 - 1;
                 mix.list_parts(&mut starts, &mut parts);
@@ -52,10 +52,11 @@ impl MixClothFolds {
                 ("PartStart", (&self.part_starts.buffer).into()),
                 ("Part", (&self.parts.buffer).into()),
             ];
-            let own = self.pipeline.bind(gpu, 3, &reads)?;
+            let own = self.pipeline.bind(gpu, &reads)?;
             let constants = MixClothFoldsPushConstants { first_tile };
             draw_fullscreen(encoder, mix.target, &self.pipeline, &own, &constants);
         }
+        folds.note_drawn();
         Ok(())
     }
 }

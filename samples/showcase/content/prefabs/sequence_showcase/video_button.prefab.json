@@ -1,0 +1,107 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "video_button",
+  "entities": [
+    {
+      "name": "VideoButton",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [0.2, 0.52, 0.2],
+          "local_offset_m": [0.0, 0.52, 0.0],
+          "surface": "Metal"
+        },
+        "Interactable": {
+          "max_distance_m": 2.5,
+          "actions": [
+            {
+              "action": "press",
+              "prompt": "prompt.play_video"
+            }
+          ]
+        },
+        "VideoButton": {
+          "screen": "game://ui/sequence_showcase/video.ui.json"
+        }
+      }
+    },
+    {
+      "name": "Post",
+      "components": {
+        "ChildOf": {
+          "parent": "VideoButton"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.6, 0.6, 0.6, 1.0],
+          "uv_scale": [0.3, 0.96]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.48, 0.0],
+          "scale": [0.3, 0.96, 0.3]
+        }
+      }
+    },
+    {
+      "name": "Foot",
+      "components": {
+        "ChildOf": {
+          "parent": "VideoButton"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "uv_scale": [0.42, 0.42]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.02, 0.0],
+          "scale": [0.42, 0.04, 0.42]
+        }
+      }
+    },
+    {
+      "name": "Head",
+      "components": {
+        "ChildOf": {
+          "parent": "VideoButton"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [1, 0.75, 0.3, 1.0],
+          "uv_scale": [0.36, 0.36]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.98, 0.0],
+          "scale": [0.36, 0.05, 0.36]
+        }
+      }
+    },
+    {
+      "name": "Button",
+      "components": {
+        "ChildOf": {
+          "parent": "VideoButton"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/play/glow_green.material.json"
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0, 1.02, 0.0],
+          "scale": [0.17, 0.05, 0.17]
+        }
+      }
+    }
+  ]
+}

@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::files::Files;
 
+use crate::asset_manager::LOADERS;
+
 pub type SharedFiles = Arc<dyn Files + Send + Sync>;
 
 /// A kind of asset that the asset manager loads.
@@ -70,7 +72,7 @@ impl<T: Asset> Slot<T> {
     fn read(&self, files: &dyn Files) -> Result<Arc<T>> {
         let cooked_path = self.cooked_path.as_deref().unwrap_or(&self.key);
         let bytes = files.read(cooked_path).map_err(|error| match error.code {
-            ErrorCode::NotFound => Error::new(ErrorCode::NotFound, "no such cooked file"),
+            ErrorCode::NotFound => Error::not_found("no such cooked file"),
             _ => error,
         })?;
         Ok(Arc::new(T::read(&self.key, &bytes)?))
@@ -257,15 +259,16 @@ impl<T: Asset> Table<T> {
         self.0.retain(|_, other| !Arc::ptr_eq(slot, other));
     }
 
+    /// Another thread frees the memory, as that of a whole level takes longer than a frame has.
     fn unload_where(&mut self, mut chosen: impl FnMut(&Slot<T>) -> bool) -> usize {
         let count = self.count();
-        self.0.retain(|_, slot| {
-            let unloads = chosen(slot);
-            if unloads {
-                slot.is_unloaded.store(true, Ordering::Release);
-            }
-            !unloads
-        });
+        let unloaded: Vec<_> = self.0.extract_if(|_, slot| chosen(slot)).collect();
+        for (_, slot) in &unloaded {
+            slot.is_unloaded.store(true, Ordering::Release);
+        }
+        if !unloaded.is_empty() {
+            LOADERS.spawn(move || drop(unloaded));
+        }
         count - self.count()
     }
 

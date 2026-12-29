@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "albedo_texture": "game://materials/water_showcase/simulated_fall_maps.glb/tex_0_albedo",
+  "alpha_mode": "Blend",
+  "custom_shader": "game://shaders/water_showcase/SimulatedFall.slang",
+  "double_sided": true,
+  "metallic": 0.0,
+  "normal_texture": "game://materials/water_showcase/simulated_fall_maps.glb/tex_1_normal",
+  "roughness": 0.2
+}

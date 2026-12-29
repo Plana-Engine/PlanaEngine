@@ -132,6 +132,23 @@ fn a_path_goes_around_a_wall_through_the_gap_at_its_end() {
     assert_eq!(build(&level).find_path(from, to), path);
 }
 
+/// 180 m with a pillar every 6 m and a wall across it that leaves a gap at its far end.
+#[test]
+fn a_way_around_a_long_wall_among_many_pillars_is_found() {
+    const HALF_M: f32 = 90.0;
+    let mut level = boxes(&[
+        ([-HALF_M, -0.2, -HALF_M], [HALF_M, 0.0, HALF_M]),
+        ([-0.25, 0.0, -HALF_M], [0.25, 3.0, HALF_M - 4.0]),
+    ]);
+    let places = || (0..30_u8).map(|index| f32::from(index) * 6.0 - HALF_M + 3.0);
+    for (x, z) in places().flat_map(|x| places().map(move |z| (x, z))) {
+        add_box(&mut level, [x - 1.0, 0.0, z - 1.0], [x + 1.0, 3.0, z + 1.0]);
+    }
+    let mesh = build(&level);
+    let (from, to) = (Vec3::new(-1.0, 0.0, -84.0), Vec3::new(1.0, 0.0, -84.0));
+    assert!(has_way(&mesh, from, to));
+}
+
 #[test]
 fn no_path_crosses_a_wall_with_no_gap() {
     let mesh = build(&floor_with_wall(5.0));

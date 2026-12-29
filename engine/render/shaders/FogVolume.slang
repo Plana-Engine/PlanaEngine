@@ -78,13 +78,3 @@ float4 AirInFrontOf(GpuSceneGlobals Globals, float2 PixelPosition, float ViewDep
 float4 FogBeforeAir(float4 Fog, float4 Air) {
     return float4(max(Fog.rgb, float3(0.0, 0.0, 0.0)) + saturate(Fog.a) * Air.rgb, saturate(Fog.a) * Air.a);
 }
-
-// Light added in front of a surface, and the share of the surface's own light that is left.
-float4 FogAndAirInFrontOf(GpuSceneGlobals Globals, float2 PixelPosition, float ViewDepth) {
-    float4 Volume = float4(0.0, 0.0, 0.0, 1.0);
-    if (Globals.HasFogParams != 0u) {
-        const GpuFogParams Fog = Scene.FogParams[0];
-        Volume = FogInFrontOf(Fog, Lighting.FogIntegrated, PixelPosition, ViewDepth);
-    }
-    return FogBeforeAir(Volume, AirInFrontOf(Globals, PixelPosition, ViewDepth));
-}

@@ -1,0 +1,43 @@
+{
+  "schema_version": 5,
+  "input_mode": "game",
+  "preview_item": "item.red_key",
+  "screen": "key_item",
+  "entities": [
+    {
+      "name": "key_row",
+      "components": {
+        "Node": {
+          "padding.bottom": "9px",
+          "padding.left": "22px",
+          "padding.right": "22px",
+          "padding.top": "6px"
+        },
+        "Panel": {
+          "style": "yellow"
+        }
+      }
+    },
+    {
+      "name": "key_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "key_row"
+        },
+        "Text": {
+          "key": "item.red_key",
+          "style": "play_key"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

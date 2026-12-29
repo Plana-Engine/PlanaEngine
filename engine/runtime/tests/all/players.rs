@@ -141,7 +141,7 @@ fn a_person_the_save_does_not_know_goes_on_at_the_saved_slot() {
 }
 
 pub fn ask_for_players(play: &mut Play, count: u32) {
-    play.send_recorded_request("LocalPlayersRequest", &json_object! { "Count": count })
+    play.send_recorded_request("LocalPlayersRequest", &json_object! { "count": count })
         .unwrap();
 }
 
@@ -215,11 +215,11 @@ fn each_players_input_is_read_in_the_context_that_the_game_gave_them() {
     let space = |action: &str| {
         let mut actions = Json::object();
         actions.set(action, Json::from(vec![Json::from("Space")]));
-        json_object! { "Actions": actions }
+        json_object! { "actions": actions }
     };
     let mut play = Play::new();
     let contexts = json_object! { "Default": space("jump"), "Driving": space("brake") };
-    play.patch_tuning("input_bindings", &json_object! { "Contexts": contexts })
+    play.patch_tuning("input_bindings", &json_object! { "contexts": contexts })
         .unwrap();
     play.frames(1);
     let players = play.world.query::<(EntityId, &Player)>();

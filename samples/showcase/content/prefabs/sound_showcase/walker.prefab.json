@@ -1,0 +1,33 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "walker",
+  "entities": [
+    {
+      "name": "Walker",
+      "components": {
+        "Animator": {},
+        "CharacterMoveInput": {},
+        "NavigationAgent": {},
+        "Transform": {},
+        "AnimationGraphPlayer": {
+          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+        },
+        "CharacterMovement": {
+          "ground_acceleration_mps2": 12.0,
+          "ground_deceleration_mps2": 13.0
+        },
+        "FootstepSound": {
+          "cue": "game://audio/footstep.soundcue.json"
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_Mannequin"
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+        }
+      }
+    }
+  ]
+}

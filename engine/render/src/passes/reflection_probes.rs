@@ -263,6 +263,7 @@ impl ReflectionProbes {
                 center_and_blend_distance: center(probe.index).extend(blend_distance_m).to_array(),
                 half_extents: half_extents_m.extend(exposure_change).to_array(),
                 cube_index: probe.slot as u32,
+                padding0: [0; 3],
             }
         });
         let probes: Vec<_> = probes.collect();
@@ -332,12 +333,13 @@ impl ReflectionProbes {
                 step: ReflectionProbeCaptureStep::CopyFace,
                 face_index: face,
                 target_dimension: targets.texels,
+                padding0: [0; 1],
             };
             let source = [
                 ("Source", (&targets.color.read_view).into()),
                 ("SourceCube", BindResource::Nothing),
             ];
-            let group = self.copy.bind(gpu, 3, &source)?;
+            let group = self.copy.bind(gpu, &source)?;
             let target = targets.captured.faces.face(0, face);
             draw_fullscreen(encoder, target, &self.copy, &group, &constants);
         }
@@ -418,7 +420,7 @@ impl ReflectionProbes {
             ("Source", BindResource::Nothing),
             ("SourceCube", (&targets.captured.view).into()),
         ];
-        let group = self.copy.bind(gpu, 3, &source)?;
+        let group = self.copy.bind(gpu, &source)?;
         for mip in 0..light_source_mips(targets.texels) {
             for face_index in 0..FACES as u32 {
                 let constants = ReflectionProbeCapturePushConstants {

@@ -41,24 +41,24 @@ struct SceneFile {
 
 impl SceneEntry {
     fn read(entry: &JsonObjectReader) -> Result<Self> {
-        if entry.has("Tag") {
+        if entry.has("tag") {
             return Err(entry.error(
-                "Tag",
+                "tag",
                 "is now the Tag component; run scripts/content/migrate_scenes.py on the scene",
             ));
         }
-        let uuid: Option<String> = entry.get("Uuid")?;
-        let name: String = entry.get_or_default("Name")?;
-        let components = match entry.find("Components") {
+        let uuid: Option<String> = entry.get("uuid")?;
+        let name: String = entry.get_or_default("name")?;
+        let components = match entry.find("components") {
             Some(found) if !found.is_object() => {
-                return Err(entry.error("Components", "must be a JSON object"));
+                return Err(entry.error("components", "must be a JSON object"));
             }
             Some(found) => found.clone(),
             None => Json::object(),
         };
         let Some(uuid) = uuid else {
             return Err(entry.error(
-                "Uuid",
+                "uuid",
                 format!(
                     "is missing: entity '{name}' has no uuid, so it needs a name no other entity of the file has"
                 ),
@@ -66,7 +66,7 @@ impl SceneEntry {
         };
         Ok(Self {
             uuid: parse_link(&uuid)
-                .ok_or_else(|| entry.error("Uuid", format!("'{uuid}' is not a valid uuid")))?,
+                .ok_or_else(|| entry.error("uuid", format!("'{uuid}' is not a valid uuid")))?,
             name,
             components,
         })
@@ -79,25 +79,25 @@ impl SceneFile {
         if !root.is_object() {
             bail!("scene root must be a JSON object");
         }
-        let version = root.get("SchemaVersion");
+        let version = root.get("schema_version");
         if version.and_then(Json::as_i32) != Some(SCHEMA_VERSION) {
             bail!(
-                "scene SchemaVersion must be {SCHEMA_VERSION} (found {}); convert an older scene with python \
+                "scene schema_version must be {SCHEMA_VERSION} (found {}); convert an older scene with python \
                  scripts/content/migrate_scenes.py",
                 version.map_or_else(|| "none".to_owned(), Json::to_compact_text)
             );
         }
         read_object(root, "scene", |scene| {
-            scene.skip("SchemaVersion");
-            let name = scene.get_or("SceneName", "untitled".to_owned())?;
+            scene.skip("schema_version");
+            let name = scene.get_or("scene_name", "untitled".to_owned())?;
             let required_game_module = read_required_game_module(scene)?;
-            if !scene.has("Entities") {
-                return Err(scene.error("Entities", "is required"));
+            if !scene.has("entities") {
+                return Err(scene.error("entities", "is required"));
             }
             Ok(Self {
                 name,
                 required_game_module,
-                entities: scene.array("Entities", SceneEntry::read)?,
+                entities: scene.array("entities", SceneEntry::read)?,
             })
         })
     }
@@ -223,16 +223,13 @@ fn check_hierarchy(world: &World) -> Result<()> {
         let Some(parent) = child_of.parent else {
             continue;
         };
-        let uuid = world.entities().expect_uuid(entity);
-        if let Some(root_only) = world.find_root_only(entity) {
-            bail!(
-                "entity {uuid} has ChildOf but its {root_only} component only works on an entity without a parent"
-            );
-        }
-        if world.entities().find_by_uuid(parent.id).is_some() {
+        // A parent that is not there gets a warning only.
+        if world.find_root_only(entity).is_some()
+            || world.entities().find_by_uuid(parent.id).is_some()
+        {
             world
-                .check_parent(entity, parent.id)
-                .context(format!("entity {uuid}"))?;
+                .check_own_parent(entity)
+                .context(format!("entity {}", world.entities().expect_uuid(entity)))?;
         }
     }
     Ok(())
@@ -332,10 +329,10 @@ pub fn scene_to_json(world: &World) -> Json {
         .map(|(_, entity)| make_scene_entry(world, entity))
         .collect();
     let mut root = json_object! {
-        "SchemaVersion": SCHEMA_VERSION, "SceneName": &world.scene_name, "Entities": Json::Array(entities),
+        "schema_version": SCHEMA_VERSION, "scene_name": &world.scene_name, "entities": Json::Array(entities),
     };
     if let Some(module) = &world.required_game_module {
-        root.set("RequiredGameModule", module);
+        root.set("required_game_module", module);
     }
     to_file_form(world, &mut root, "");
     root
@@ -344,9 +341,9 @@ pub fn scene_to_json(world: &World) -> Json {
 /// What a scene file holds about the entity, with every field and with links as UUIDs.
 pub fn make_scene_entry(world: &World, entity: EntityId) -> Json {
     let mut entry = world.entity_to_json(entity, FieldFilter::Saved);
-    let mut components = scene_components_of(world, entity, &entry["Components"]);
+    let mut components = scene_components_of(world, entity, &entry["components"]);
     clear_runtime_links(world, &mut components);
-    entry.set("Components", components);
+    entry.set("components", components);
     entry
 }
 

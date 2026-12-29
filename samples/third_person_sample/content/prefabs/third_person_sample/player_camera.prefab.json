@@ -1,0 +1,30 @@
+{
+  "schema_version": 5,
+  "required_game_module": "third_person_sample",
+  "scene_name": "player_camera",
+  "entities": [
+    {
+      "name": "PlayerCamera",
+      "components": {
+        "Camera": {},
+        "Exposure": {},
+        "FollowLag": {},
+        "Transform": {},
+        "PostProcess": {
+          "exposure_compensation_ev": 1.0
+        },
+        "Projection": {
+          "far_plane_m": 600.0,
+          "fov_y_deg": 58.0,
+          "near_plane_m": 0.1
+        },
+        "Tag": {
+          "tag": "PlayerCamera"
+        },
+        "ThirdPersonCamera": {
+          "start_pitch_deg": -15.0
+        }
+      }
+    }
+  ]
+}

@@ -1,6 +1,9 @@
 //! Bodies, collisions, characters and ragdolls, on Rapier.
 
 mod bodies;
+pub mod breakable;
+mod breakable_step;
+mod breaking;
 mod buoyancy;
 pub mod character;
 mod character_step;
@@ -8,9 +11,11 @@ pub mod components;
 mod contacts;
 mod convert;
 mod draw;
+pub mod ground_marks;
 mod inspect;
 pub mod layers;
 mod limbs;
+pub mod movers;
 pub mod physics_world;
 pub mod queries;
 pub mod ragdoll;

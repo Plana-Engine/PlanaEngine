@@ -111,7 +111,7 @@ class CleanBuildTest(unittest.TestCase):
             git(base, "clone", "-q", origin, repo)
             write(
                 os.path.join(repo, ".gitignore"),
-                "target/\nscratch/\ndownloads/\nengine/content/local\ngames/*/content/local\n",
+                "target/\nscratch/\ndownloads/\nengine/content/local\nsamples/*/content/local\n",
             )
             git(repo, "add", ".")
             git(repo, "commit", "-q", "-m", "base")
@@ -151,7 +151,7 @@ class CleanBuildTest(unittest.TestCase):
             local_files = {}
             for name, file in (
                 ("local-scene", "engine/content/local/scenes/mine.scene.json"),
-                ("game-scene", "games/pong/content/local/mine.scene.json"),
+                ("game-scene", "samples/pong/content/local/mine.scene.json"),
                 ("download", "downloads/walk.fbx"),
             ):
                 local_files[name] = os.path.join(add_tree(name, "-b", name), *file.split("/"))

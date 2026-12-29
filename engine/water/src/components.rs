@@ -58,7 +58,7 @@ pub struct SeaShoreRuntime {
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct StillWater {
     /// Half the size of the surface along the entity's X and Z
-    #[field(default = Vec2::splat(5.0))]
+    #[field(default = Vec2::splat(5.0), at_least = 0.0)]
     pub half_extents_xz_m: Vec2,
     /// From the surface down to the bottom
     #[field(default = 2.0, at_least = 0.0)]
@@ -69,7 +69,7 @@ pub struct StillWater {
 #[derive(Clone, Debug, PartialEq, Reflect, Component)]
 pub struct Sea {
     /// Half the size of the surface along the entity's X and Z
-    #[field(default = Vec2::splat(2000.0))]
+    #[field(default = Vec2::splat(2000.0), at_least = 0.0)]
     pub half_extents_xz_m: Vec2,
     /// From the still surface down to the bottom; shallow water makes lower waves
     #[field(default = 20.0, at_least = 0.1)]

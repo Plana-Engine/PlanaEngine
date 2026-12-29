@@ -5,18 +5,17 @@ use std::cmp::{Ordering, Reverse};
 use std::collections::BinaryHeap;
 use std::path::Path;
 
-use crate::files;
+use crate::files::{self, CookedFile};
 use crate::format::{self, AssetKind, Chunk, Cooked, SeaShoreArrival, SeaShoreHeader, chunk};
 use crate::terrain_grid::{load_cooked_terrain, measure_terrain};
 use plana_asset::sea_shore::SeaShoreMap;
-use plana_asset::source_files::SEA_SHORE_SUFFIX;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::math::{FloatExt, Vec2, Vec3, Vec4};
 use plana_core::reader::read_object;
 use plana_core::uuid::Uuid;
-use plana_platform::disk::read_file;
+use plana_platform::disk::{path_text, read_file};
 
 /// Raise it when the same file and terrain give another map, so that they cook again.
 const BAKE_VERSION: u32 = 1;
@@ -354,31 +353,27 @@ fn pack(map: &SeaShoreMap, source_hash: Uuid) -> Result<Cooked> {
     format::serialize_container(AssetKind::SeaShore, source_hash, &chunks)
 }
 
-pub fn is_sea_shore_file_name(name: &str) -> bool {
-    name.len() > SEA_SHORE_SUFFIX.len() && name.to_ascii_lowercase().ends_with(SEA_SHORE_SUFFIX)
-}
-
 pub fn parse_description(text: &[u8]) -> Result<SeaShoreDescription> {
     let root = Json::parse(text)?;
     let is_positive = |value: f32| value.is_finite() && value > 0.0;
     read_object(&root, "sea shore", |shore| {
         let description = SeaShoreDescription {
-            terrain: shore.required("Terrain")?,
-            cell_size_m: shore.required("CellSizeM")?,
-            wave_direction_xz: shore.required("WaveDirectionXz")?,
-            lowest_level_m: shore.required("LowestLevelM")?,
-            highest_level_m: shore.required("HighestLevelM")?,
-            level_step_m: shore.get_or("LevelStepM", 0.5)?,
+            terrain: shore.required("terrain")?,
+            cell_size_m: shore.required("cell_size_m")?,
+            wave_direction_xz: shore.required("wave_direction_xz")?,
+            lowest_level_m: shore.required("lowest_level_m")?,
+            highest_level_m: shore.required("highest_level_m")?,
+            level_step_m: shore.get_or("level_step_m", 0.5)?,
         };
         if !(is_positive(description.cell_size_m) && is_positive(description.level_step_m)) {
-            return Err(shore.error("CellSizeM", "and LevelStepM must be above 0"));
+            return Err(shore.error("cell_size_m", "and level_step_m must be above 0"));
         }
         if !is_positive(description.wave_direction_xz.length()) {
-            return Err(shore.error("WaveDirectionXz", "must point somewhere"));
+            return Err(shore.error("wave_direction_xz", "must point somewhere"));
         }
         let (lowest, highest) = (description.lowest_level_m, description.highest_level_m);
         if !(lowest.is_finite() && highest.is_finite() && highest >= lowest) {
-            return Err(shore.error("HighestLevelM", "must not be below LowestLevelM"));
+            return Err(shore.error("highest_level_m", "must not be below lowest_level_m"));
         }
         Ok(SeaShoreDescription {
             wave_direction_xz: description.wave_direction_xz.normalize(),
@@ -398,7 +393,7 @@ pub fn bake_sea_shore(
         .ceil();
     const MOST_LEVEL_STEPS: f32 = 63.0;
     if level_steps > MOST_LEVEL_STEPS {
-        bail!("there are more than 64 levels; raise LevelStepM");
+        bail!("there are more than 64 levels; raise level_step_m");
     }
     let grounds = &terrain.ground_heights_m;
     let lowest_ground_m = grounds.iter().flatten().copied().fold(f32::MAX, f32::min);
@@ -436,7 +431,7 @@ pub fn bake_sea_shore(
         .fold(f32::MAX, f32::min);
     if earliest_shore_sec == f32::MAX {
         bail!(
-            "no wave gets to a shore; check WaveDirectionXz, the levels and that the terrain reaches into the sea"
+            "no wave gets to a shore; check wave_direction_xz, the levels and that the terrain reaches into the sea"
         );
     }
     map.arrivals = levels.concat();
@@ -448,8 +443,10 @@ pub fn bake_sea_shore(
 
 pub struct SeaShoreCookSummary {
     pub key: String,
-    pub header: SeaShoreHeader,
-    pub file: files::CookedFile,
+    pub cooked_path: String,
+    pub manifest_path: String,
+    /// Nothing when the shore was already cooked from this source.
+    pub fresh: Option<SeaShoreHeader>,
 }
 
 pub fn cook_sea_shore_file(
@@ -462,14 +459,31 @@ pub fn cook_sea_shore_file(
     let text = read_file(input)?;
     let description = parse_description(&text)?;
     let terrain = load_cooked_terrain(output, &description.terrain)?;
-    let map = bake_sea_shore(&description, &terrain.triangles)?;
     let title = format!("sea shore {BAKE_VERSION}\n");
     let source_hash = format::content_hash(&[title.as_bytes(), &text, &terrain.identity].concat());
+    if !force
+        && let Some(cooked_path) =
+            files::find_cooked_path_made_from(output, &key, AssetKind::SeaShore, source_hash)
+    {
+        return Ok(SeaShoreCookSummary {
+            key,
+            cooked_path,
+            manifest_path: path_text(&files::manifest_path_in(output)),
+            fresh: None,
+        });
+    }
+
+    let map = bake_sea_shore(&description, &terrain.triangles)?;
     let cooked = pack(&map, source_hash)?;
-    let file = files::write_cooked_asset(output, &key, AssetKind::SeaShore, &cooked, force)?;
+    let CookedFile {
+        cooked_path,
+        manifest_path,
+        ..
+    } = files::write_cooked_asset(output, &key, AssetKind::SeaShore, &cooked, force)?;
     Ok(SeaShoreCookSummary {
         key,
-        header: map.header,
-        file,
+        cooked_path,
+        manifest_path,
+        fresh: Some(map.header),
     })
 }

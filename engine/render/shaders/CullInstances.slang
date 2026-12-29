@@ -10,18 +10,6 @@ struct CullInstancesBindings {
 
 [[vk::push_constant]] ConstantBuffer<CullPushConstants> Push;
 
-bool IsSphereInFrustum(GpuCullView View, float4 Sphere) {
-    [unroll]
-    for (int PlaneIndex = 0; PlaneIndex < 6; ++PlaneIndex) {
-        float4 Plane = View.FrustumPlanes[PlaneIndex];
-        float SignedDistance = dot(Plane.xyz, Sphere.xyz) + Plane.w;
-        if (SignedDistance < -Sphere.w) {
-            return false;
-        }
-    }
-    return true;
-}
-
 // One row of groups for each view.
 [shader("compute")]
 [numthreads(64, 1, 1)]
@@ -47,8 +35,13 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
+    const bool IsPlants = Instance.FirstCopy != 0xFFFFFFFFu;
     // Rain runs through grass to the ground.
-    if ((View.FilterFlags & CullFilterStopsRain) != 0u && Instance.FirstCopy != 0xFFFFFFFFu) {
+    if (IsPlants && (View.FilterFlags & (CullFilterStopsRain | CullFilterWithoutPlants)) != 0u) {
+        return;
+    }
+
+    if (!IsPlants && (View.FilterFlags & CullFilterPlants) != 0u) {
         return;
     }
 
@@ -103,7 +96,7 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
-    if (Push.CullingEnabled != 0u && !IsSphereInFrustum(View, Instance.BoundingSphere)) {
+    if (Push.CullingEnabled != 0u && !IsSphereInFrustum(View.FrustumPlanes, Instance.BoundingSphere)) {
         return;
     }
 

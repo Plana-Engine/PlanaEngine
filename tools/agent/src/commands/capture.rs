@@ -9,7 +9,9 @@ use plana_core::reflect::{FieldFilter, FieldValue as _, Reflect};
 use plana_core::uuid::Uuid;
 use plana_platform::build_info::BuildInfo;
 use plana_runtime::runtime::{CAPTURE_VERSION, FrameEnd, Runtime};
-use plana_world::components::{Camera, SequencePlayRequest, SequencePlayer, SequencePlayerRuntime};
+use plana_world::components::{
+    Camera, SequenceAction, SequencePlayRequest, SequencePlayer, SequencePlayerRuntime,
+};
 use plana_world::entity::EntityId;
 use plana_world::world::World;
 use plana_world::world_systems::choose_active_camera;
@@ -25,22 +27,22 @@ pub fn commands() -> Vec<EditorCommand> {
         EditorCommand::query(
             "capture_read",
             "Read the reproduction info inside an engine capture PNG (render_capture, the PrtScr key or the Editor's \
-             capture button): build commit/config, scene, Frame/SimTick, camera Transform/Camera, timeline times, \
-             engine and render Tuning (ToneMapper, VisualizationMode, ...). A recording (render_record or the \
+             capture button): build commit/config, scene, frame/sim_tick, camera Transform/Camera, timeline times, \
+             engine and render tuning (tone_mapper, visualization_mode, ...). A recording (render_record or the \
              Editor's record button) also has the input, the log and, every tenth of a second, the camera, the game \
-             time, the frame time and where the moving entities were: start here when a person shows a bug in a video, then AtSec for \
+             time, the frame time and where the moving entities were: start here when a person shows a bug in a video, then at_sec for \
              the moment it happens and replay_play for the same play again. Path is a logical VFS path such as \
              'capture/<name>.png'",
             read,
         ),
         EditorCommand::control(
             "capture_restore",
-            "Put the view of an engine capture PNG back: loads its scene (LoadScene=false keeps the loaded one), \
-             applies its engine and render Tuning, seeks its sequences to the captured time (paused) and moves the \
+            "Put the view of an engine capture PNG back: loads its scene (load_scene=false keeps the loaded one), \
+             applies its engine and render tuning, seeks its sequences to the captured time (paused) and moves the \
              camera there; then render_capture shows the same view. Live only (never saved by scene_save). Physics \
              and SpringBone state are not restored, and live material_patch / unsaved entity edits are only reported \
-             in warnings. A picture taken through the Editor's own camera needs render_capture with View = DrawnView \
-             of the reply. Check SameCommit and SameConfig in the reply before comparing pixels",
+             in warnings. A picture taken through the Editor's own camera needs render_capture with view = drawn_view \
+             of the reply. Check same_commit and same_config in the reply before comparing pixels",
             restore,
         ),
     ]
@@ -59,7 +61,7 @@ struct Read {
 fn read(commands: &EditorCommands, params: Read) -> Result<Json> {
     let mut metadata = read_capture_metadata(commands.runtime(), &params.path, params.at_sec)?;
     shorten_recording(&mut metadata);
-    Ok(json_object! { "Metadata": metadata })
+    Ok(json_object! { "metadata": metadata })
 }
 
 #[derive(Clone, Debug, Reflect)]
@@ -79,11 +81,11 @@ fn restore(commands: &mut EditorCommands, params: Restore) -> Result<Json> {
     let metadata = read_capture_metadata(commands.runtime(), &params.path, params.at_sec)?;
     check_version(&metadata)?;
     // Older captures say "" for a scene without a file.
-    let scene = metadata["Scene"].as_str().filter(|scene| !scene.is_empty());
+    let scene = metadata["scene"].as_str().filter(|scene| !scene.is_empty());
     let scene_to_load = scene.filter(|_| params.load_scene);
     if let Some(scene) = scene_to_load {
         find_readable_file(commands.runtime(), scene).map_err(|error| {
-            let way_out = "pass LoadScene=false to restore onto the scene that is already loaded";
+            let way_out = "pass load_scene=false to restore onto the scene that is already loaded";
             Error::new(error.code, format!("{}; {way_out}", error.message))
         })?;
         commands.check_no_work_lost(WorkLostBy::OpeningAnotherScene)?;
@@ -91,12 +93,12 @@ fn restore(commands: &mut EditorCommands, params: Restore) -> Result<Json> {
     }
 
     let mut warnings = Vec::new();
-    restore_tunings(commands.runtime_mut(), &metadata["Tuning"], &mut warnings);
+    restore_tunings(commands.runtime_mut(), &metadata["tuning"], &mut warnings);
     let world = &mut commands.runtime_mut().world;
-    let players = seek_sequences(world, &metadata["Sequences"], &mut warnings);
+    let players = seek_sequences(world, &metadata["sequences"], &mut warnings);
     let frames_stepped = step_until_clips_loaded(commands, &players)?;
     warn_of_missing_clips(&commands.runtime().world, &players, &mut warnings);
-    let captured_camera = &metadata["Camera"];
+    let captured_camera = &metadata["camera"];
     let camera = if captured_camera.is_object() {
         restore_camera(commands.runtime_mut(), captured_camera, &mut warnings)?
     } else {
@@ -107,39 +109,39 @@ fn restore(commands: &mut EditorCommands, params: Restore) -> Result<Json> {
     let runtime = commands.runtime();
     let camera_uuid = camera.and_then(|camera| runtime.world.entities().uuid(camera));
     let build = BuildInfo::read();
-    let captured_build = &metadata["Build"];
-    let tick_hz = metadata["FixedTickHz"].as_u32();
+    let captured_build = &metadata["build"];
+    let tick_hz = metadata["fixed_tick_hz"].as_u32();
     let mut answer = json_object! {
-        "CameraRestored": camera.is_some(),
-        "CameraUuid": camera_uuid.map(|uuid| uuid.to_string()),
-        "SequencesSeeked": players.len(),
-        "FramesStepped": frames_stepped,
-        "Warnings": warnings,
-        "Scene": scene,
-        "SceneLoaded": scene_to_load.is_some(),
-        "CapturedBuild": captured_build.clone(),
-        "SameCommit": captured_build["Commit"].as_str() == Some(&build.commit),
-        "SameConfig": captured_build["Config"].as_str() == Some(build.config),
-        "SameTickRate": tick_hz == Some(runtime.config().tick_hz),
-        "CurrentBuild": json_object! {
-            "Commit": build.commit,
-            "Dirty": build.dirty,
-            "Config": build.config,
+        "camera_restored": camera.is_some(),
+        "camera_uuid": camera_uuid.map(|uuid| uuid.to_string()),
+        "sequences_seeked": players.len(),
+        "frames_stepped": frames_stepped,
+        "warnings": warnings,
+        "scene": scene,
+        "scene_loaded": scene_to_load.is_some(),
+        "captured_build": captured_build.clone(),
+        "same_commit": captured_build["commit"].as_str() == Some(&build.commit),
+        "same_config": captured_build["config"].as_str() == Some(build.config),
+        "same_tick_rate": tick_hz == Some(runtime.config().tick_hz),
+        "current_build": json_object! {
+            "commit": build.commit,
+            "dirty": build.dirty,
+            "config": build.config,
         },
     };
-    if let Some(view) = drawn_view(&metadata["DrawnCamera"]) {
-        answer.set("DrawnView", view);
+    if let Some(view) = drawn_view(&metadata["drawn_camera"]) {
+        answer.set("drawn_view", view);
     }
     Ok(answer)
 }
 
 fn check_version(metadata: &Json) -> Result<()> {
-    match metadata["Version"].as_i64() {
+    match metadata["version"].as_i64() {
         Some(CAPTURE_VERSION) => Ok(()),
         Some(version) => bail!(
             "capture metadata version {version} is not supported (this build reads {CAPTURE_VERSION})"
         ),
-        None => bail!("capture metadata must be an object with an integer 'Version'"),
+        None => bail!("capture metadata must be an object with an integer 'version'"),
     }
 }
 
@@ -168,8 +170,8 @@ fn seek_sequences(
 ) -> Vec<EntityId> {
     let mut players = Vec::new();
     for sequence in sequences.elements() {
-        let uuid = Uuid::parse(sequence.str_or("Uuid", ""));
-        let (Some(uuid), Some(time_sec)) = (uuid, sequence["TimeSec"].as_f32()) else {
+        let uuid = Uuid::parse(sequence.str_or("uuid", ""));
+        let (Some(uuid), Some(time_sec)) = (uuid, sequence["time_sec"].as_f32()) else {
             warnings.push("skipped a malformed sequences entry".to_owned());
             continue;
         };
@@ -182,8 +184,8 @@ fn seek_sequences(
         let target = world.entities().make_ref(player);
         world.send_request(SequencePlayRequest {
             target,
-            time_sec: Some(time_sec.max(0.0)),
-            paused: true,
+            action: SequenceAction::HoldAt,
+            time_sec: time_sec.max(0.0),
         });
         players.push(player);
     }
@@ -230,7 +232,7 @@ fn restore_camera(
     warnings: &mut Vec<String>,
 ) -> Result<Option<EntityId>> {
     let world = &runtime.world;
-    let same = Uuid::parse(captured.str_or("Uuid", ""))
+    let same = Uuid::parse(captured.str_or("uuid", ""))
         .and_then(|uuid| world.entities().find_by_uuid(uuid))
         .filter(|&camera| world.get::<Camera>(camera).is_some());
     let camera = same.or_else(|| {
@@ -244,30 +246,30 @@ fn restore_camera(
         warnings.push("the loaded scene has no camera; camera not restored".to_owned());
         return Ok(None);
     };
-    let components = &captured["Components"];
+    let components = &captured["components"];
     if !components.is_object() {
         return Ok(None);
     }
     runtime
         .edit_components(camera, components, FieldFilter::All)
-        .context("Camera")?;
+        .context("camera")?;
     Ok(Some(camera))
 }
 
 fn warn_of_what_is_not_restored(metadata: &Json, warnings: &mut Vec<String>) {
-    if let Some(view) = metadata.get("View") {
+    if let Some(view) = metadata.get("view") {
         warnings.push(format!(
-            "captured from a chosen view, not the camera; pass this View to render_capture: {}",
+            "captured from a chosen view, not the camera; pass this view to render_capture: {}",
             view.to_compact_text()
         ));
     }
     let has_any = |key: &str| metadata[key].as_u64().unwrap_or_default() > 0;
-    if has_any("UnsavedSceneEditEntities") {
+    if has_any("unsaved_scene_edit_entities") {
         warnings.push(
             "the capture had unsaved scene edits that the scene file does not hold".to_owned(),
         );
     }
-    if has_any("MaterialOverrides") {
+    if has_any("material_overrides") {
         warnings.push(
             "the capture had live material overrides (material_patch) that are not restored"
                 .to_owned(),
@@ -277,11 +279,11 @@ fn warn_of_what_is_not_restored(metadata: &Json, warnings: &mut Vec<String>) {
 
 /// The view as render_capture takes it.
 fn drawn_view(camera: &Json) -> Option<Json> {
-    let position = &camera["Position"];
+    let position = &camera["position"];
     let from = WorldPosition::from_json(position, FieldFilter::All).ok()?;
-    let forward = Vec3::from_json(&camera["Forward"], FieldFilter::All).ok()?;
+    let forward = Vec3::from_json(&camera["forward"], FieldFilter::All).ok()?;
     Some(json_object! {
-        "Position": position.clone(),
-        "LookAt": from.translated(forward).to_json(FieldFilter::All),
+        "position": position.clone(),
+        "look_at": from.translated(forward).to_json(FieldFilter::All),
     })
 }

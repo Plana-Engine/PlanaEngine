@@ -10,7 +10,6 @@ pub struct ClusterGrid {
     pub tiles_x: u32,
     pub tiles_y: u32,
     pub slices: u32,
-    pub max_items_per_cluster: u32,
 }
 
 impl Default for ClusterGrid {
@@ -19,7 +18,6 @@ impl Default for ClusterGrid {
             tiles_x: 16,
             tiles_y: 9,
             slices: 24,
-            max_items_per_cluster: 64,
         }
     }
 }
@@ -155,8 +153,6 @@ pub struct Clusters {
     /// The slice of a depth is `ln(depth) * z_scale + z_bias`.
     pub z_scale: f32,
     pub z_bias: f32,
-    /// How many times a shape found a cluster full.
-    pub dropped: u32,
     /// Cluster and shape.
     pairs: Vec<[u32; 2]>,
 }
@@ -214,7 +210,6 @@ impl Clusters {
         let log_range = (far_m / near_m).ln();
         self.z_scale = slices / log_range;
         self.z_bias = -slices * near_m.ln() / log_range;
-        self.dropped = 0;
         self.pairs.clear();
         self.ranges.clear();
         self.ranges.resize(grid.cluster_count(), [0, 0]);
@@ -269,13 +264,8 @@ impl Clusters {
                 };
                 if overlaps(center.x, reach.x, column) && shape.touches(&bounds) {
                     let cluster = self.grid.cluster_index(tile_x, tile_y, slice);
-                    let [_, count] = &mut self.ranges[cluster as usize];
-                    if *count < self.grid.max_items_per_cluster {
-                        *count += 1;
-                        self.pairs.push([cluster, index]);
-                    } else {
-                        self.dropped += 1;
-                    }
+                    self.ranges[cluster as usize][1] += 1;
+                    self.pairs.push([cluster, index]);
                 }
             }
         }

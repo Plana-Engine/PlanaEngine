@@ -1,5 +1,5 @@
 import Fullscreen;
-import GpuTypes;
+import PbrCommon;
 
 struct DepthOfFieldBindings {
     SamplerState LinearClamp;
@@ -12,10 +12,8 @@ struct DepthOfFieldBindings {
 [[vk::push_constant]] ConstantBuffer<DofPushConstants> Push;
 
 float SampleViewDepth(float2 Uv) {
-    float DeviceDepth =
-        Pass.Depth.SampleLevel(Pass.NearestClamp, Uv, 0.0).r;
-    return (Push.NearPlane * Push.FarPlane) /
-           max(Push.FarPlane - DeviceDepth * (Push.FarPlane - Push.NearPlane), 1e-6);
+    const float DeviceDepth = Pass.Depth.SampleLevel(Pass.NearestClamp, Uv, 0.0).r;
+    return LinearizeViewDepth(DeviceDepth, Push.NearPlane, Push.FarPlane, false);
 }
 
 float ComputeCocRadiusPixels(float ViewDepth) {

@@ -19,7 +19,6 @@ pub struct EmitterSlots {
     pub range: Range<u32>,
     /// Particles are at places relative to this one, so that they stay exact far from the origin of the world.
     pub anchor: WorldPosition,
-    last_spawn_origin: Option<WorldPosition>,
     /// In the range, from 0.
     pub next_particle: u32,
     /// In the scene of this frame.
@@ -39,7 +38,7 @@ impl EmitterSlots {
         };
         let packed = GpuParticleSpawn {
             offset: from_anchor(spawn.origin),
-            previous_offset: from_anchor(self.last_spawn_origin.unwrap_or(spawn.origin)),
+            previous_offset: from_anchor(spawn.previous_origin),
             axis: safe_normalize(spawn.axis, Vec3::NEG_Z)
                 .extend(0.0)
                 .to_array(),
@@ -48,7 +47,6 @@ impl EmitterSlots {
             count,
             seed: spawn.seed,
         };
-        self.last_spawn_origin = Some(spawn.origin);
         self.next_particle = (self.next_particle + count) % self.count();
         packed
     }
@@ -103,7 +101,6 @@ impl ParticleSlots {
                 let slots = EmitterSlots {
                     range,
                     anchor: emitter.origin,
-                    last_spawn_origin: None,
                     next_particle: 0,
                     emitter_index: index,
                 };
@@ -113,9 +110,6 @@ impl ParticleSlots {
             slots.emitter_index = index;
             if emitter.moves_with_effect {
                 slots.anchor = emitter.origin;
-                if let Some(last) = &mut slots.last_spawn_origin {
-                    *last = emitter.origin;
-                }
             }
         }
         Ok(new_ranges)

@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 
 pub trait Files {
@@ -39,10 +39,6 @@ impl<T: Files + ?Sized> Files for Arc<T> {
     }
 }
 
-fn not_found(path: &str) -> Error {
-    Error::new(ErrorCode::NotFound, format!("file not found: '{path}'"))
-}
-
 /// Files that are only in memory, for tests and tools.
 #[derive(Default)]
 pub struct MemoryFiles(RefCell<BTreeMap<String, Vec<u8>>>);
@@ -50,9 +46,6 @@ pub struct MemoryFiles(RefCell<BTreeMap<String, Vec<u8>>>);
 impl MemoryFiles {
     pub fn set(&self, path: &str, text: impl Into<Vec<u8>>) {
         self.0.borrow_mut().insert(path.to_owned(), text.into());
-    }
-    pub fn remove(&self, path: &str) {
-        self.0.borrow_mut().remove(path);
     }
 }
 
@@ -62,7 +55,7 @@ impl Files for MemoryFiles {
             .borrow()
             .get(path)
             .cloned()
-            .ok_or_else(|| not_found(path))
+            .ok_or_else(|| Error::not_found(format!("file not found: '{path}'")))
     }
     fn write(&self, path: &str, text: &str) -> Result<()> {
         self.set(path, text);

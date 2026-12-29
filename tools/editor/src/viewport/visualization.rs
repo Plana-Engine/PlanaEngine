@@ -77,32 +77,32 @@ struct DebugLines {
 const LINES: [DebugLines; 6] = [
     DebugLines {
         label: "editor.show.colliders",
-        field: "PhysicsColliders",
+        field: "physics_colliders",
         is_on: |shown| shown.physics_colliders,
     },
     DebugLines {
         label: "editor.show.contacts",
-        field: "PhysicsContacts",
+        field: "physics_contacts",
         is_on: |shown| shown.physics_contacts,
     },
     DebugLines {
         label: "editor.show.velocities",
-        field: "PhysicsVelocities",
+        field: "physics_velocities",
         is_on: |shown| shown.physics_velocities,
     },
     DebugLines {
         label: "editor.show.skeleton",
-        field: "HumanoidSkeleton",
+        field: "humanoid_skeleton",
         is_on: |shown| shown.humanoid_skeleton,
     },
     DebugLines {
         label: "editor.show.locomotion",
-        field: "Locomotion",
+        field: "locomotion",
         is_on: |shown| shown.locomotion,
     },
     DebugLines {
         label: "editor.show.origin_axes",
-        field: "WorldOriginAxes",
+        field: "world_origin_axes",
         is_on: |shown| shown.world_origin_axes,
     },
 ];
@@ -110,16 +110,16 @@ const LINES: [DebugLines; 6] = [
 const GUIDES: [DebugLines; 2] = [
     DebugLines {
         label: "editor.show.player_starts",
-        field: "PlayerStarts",
+        field: "player_starts",
         is_on: |shown| shown.player_starts,
     },
     DebugLines {
         label: "editor.show.cameras",
-        field: "Cameras",
+        field: "cameras",
         is_on: |shown| shown.cameras,
     },
 ];
-const FIRST_SHOWN_LINES: [&str; 2] = ["PhysicsColliders", "HumanoidSkeleton"];
+const FIRST_SHOWN_LINES: [&str; 2] = ["physics_colliders", "humanoid_skeleton"];
 
 pub(crate) fn list_visualization_rows(cx: &EditorContext) -> Vec<MenuRow> {
     let shown = cx.visualization_mode();
@@ -162,7 +162,7 @@ impl EditorContext<'_> {
     }
     fn set_visualization_mode(&mut self, mode: VisualizationMode) {
         if self.visualization_mode() != mode {
-            let patch = json_object! { "VisualizationMode": mode.name() };
+            let patch = json_object! { "visualization_mode": mode.name() };
             self.patch_view_tuning(RenderTuning::RESOURCE_NAME, patch);
         }
     }
@@ -179,7 +179,7 @@ impl EditorContext<'_> {
     }
 
     fn patch_view_tuning(&mut self, domain: &str, patch: Json) {
-        let params = json_object! { "Domain": domain, "Patch": patch };
+        let params = json_object! { "domain": domain, "patch": patch };
         self.run("tuning_patch", &params);
     }
     fn patch_shown_lines(&mut self, shown: impl IntoIterator<Item = (&'static str, bool)>) {

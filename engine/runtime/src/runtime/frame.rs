@@ -155,7 +155,7 @@ impl Runtime {
             game_delta_sec: ticks.game_sec,
             interpolation_alpha: ticks.alpha,
             latest_tick: self.simulation.tick,
-            scene_started: self.simulation.started,
+            scene_started: self.played_time().scene_started,
         });
         frame.holds_picture = self.holds_picture(span)?;
         if !frame.holds_picture {
@@ -359,7 +359,7 @@ impl Runtime {
             delta_sec: tick_sec,
             game_delta_sec: tick_sec,
             latest_tick: self.simulation.tick,
-            scene_started: self.simulation.started,
+            scene_started: self.played_time().scene_started,
             ..FrameTime::default()
         });
         self.run_stages(|stage| stage == SystemStage::FrameUpdate)

@@ -8,7 +8,7 @@ use plana_anim::runtime::SkinnedMeshRuntime;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::MANIFEST_SCHEMA_VERSION;
 use plana_asset::humanoid::Avatar;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::files::Files;
 use plana_core::json_object;
 use plana_core::math::{Mat4, Vec3};
@@ -30,7 +30,7 @@ use plana_world::time::{FixedTime, FrameTime};
 use plana_world::world::World;
 use plana_world::world_systems::{ActiveCamera, add_world_systems};
 
-/// Names a model with a skeleton, `SKINNED_MODEL`.
+/// Names a model with a skeleton, `SKINNED_MODEL`, and a lamp that no joint moves.
 pub const MANIFEST: &str = "cooked/characters.json";
 pub const SKINNED_MODEL: &str = "engine://test/hero.glb";
 
@@ -40,16 +40,19 @@ struct StageFiles;
 impl Files for StageFiles {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
         if path != MANIFEST {
-            return Err(Error::new(ErrorCode::NotFound, path));
+            return Err(Error::not_found(path));
         }
-        let part = |mesh: &str| json_object! {"Mesh": format!("{SKINNED_MODEL}/{mesh}")};
+        let part = |mesh: &str| json_object! {"mesh": format!("{SKINNED_MODEL}/{mesh}")};
+        let mut lamp = part("lamp");
+        let place = Mat4::from_translation(Vec3::new(0.0, 9.0, 0.0));
+        lamp.set("matrix", place.to_cols_array().to_vec());
         let model = json_object! {
-            "Skeleton": format!("{SKINNED_MODEL}/skeleton"),
-            "Nodes": vec![part("body"), part("hair")],
+            "skeleton": format!("{SKINNED_MODEL}/skeleton"),
+            "nodes": vec![part("body"), part("hair"), lamp],
         };
         let manifest = json_object! {
-            "SchemaVersion": MANIFEST_SCHEMA_VERSION,
-            "Models": json_object! {"engine://test/hero.glb": model},
+            "schema_version": MANIFEST_SCHEMA_VERSION,
+            "models": json_object! {"engine://test/hero.glb": model},
         };
         Ok(manifest.to_compact_text().into_bytes())
     }
@@ -137,6 +140,7 @@ impl Stage {
         let mut time = self.world.resource::<FixedTime>().unwrap().clone();
         self.note_poses(time.tick);
         time.tick += 1;
+        time.game_sec += time.game_delta_sec();
         time.scene_started = true;
         self.world.set_resource(FrameTime {
             latest_tick: time.tick,

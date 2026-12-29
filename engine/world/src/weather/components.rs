@@ -5,7 +5,7 @@ use super::WeatherKey;
 
 /// The weather of the whole scene; one per scene. Clouds, sunlight, fog, rain, snow, wind and wet or snowy ground
 /// follow by themselves. Start from a prefab in engine://prefabs/weather/ (rain, storm, snow and more) and change any
-/// value, also while the game runs: rain with SnowPerHourMm 3 is sleet, a clear sky with PuddleFillRatio 1 is the
+/// value, also while the game runs: rain with snow_per_hour_mm 3 is sleet, a clear sky with puddle_fill_ratio 1 is the
 /// street after the rain
 #[derive(Clone, Debug, PartialEq, Reflect, Component)]
 pub struct Weather {
@@ -45,6 +45,9 @@ pub struct Weather {
     /// Keeps this much snow on open ground, whatever falls (0 = bare, 1 = white); unset follows the snow
     #[field(range(0.0, 1.0))]
     pub snow_cover_ratio: Option<f32>,
+    /// How deep the snow lies where it covers the ground; feet sink into it, and terrain rises by it
+    #[field(default = 0.1, range(0.0, 1.0))]
+    pub snow_depth_m: f32,
     /// Seconds that a change of the values above takes; snow and puddles take longer to come and go
     #[field(default = 20.0, at_least = 0.0)]
     pub change_sec: f32,
@@ -72,6 +75,9 @@ pub struct WeatherTuning {
     /// Seconds without snowfall until white ground is bare; rain melts it twice as fast
     #[field(default = 150.0, at_least = 0.1)]
     pub snow_melt_sec: f32,
+    /// Seconds of snowfall until the marks that feet and bodies left in the snow are full again
+    #[field(default = 120.0, at_least = 0.1)]
+    pub snow_mark_fill_sec: f32,
 }
 
 /// The weather at this moment, on its way to what the scene asks for
@@ -94,6 +100,8 @@ pub struct WeatherRuntime {
     pub ground_wetness_ratio: f32,
     pub puddle_fill_ratio: f32,
     pub snow_cover_ratio: f32,
+    /// How much snow fell into the marks on the ground since the start
+    pub fallen_snow_m: f32,
     /// How far a drop has moved since the start, wrapped to `TRAVEL_PERIOD_M` on each axis
     pub rain_travel_m: Vec3,
     /// The same for a flake
@@ -120,6 +128,11 @@ impl WeatherRuntime {
     /// The clouds of a closed sky never repeat and jump where this wraps, so it takes hours of wind to get there. Single
     /// clouds repeat many times on the way.
     pub const CLOUD_TRAVEL_PERIOD_M: f32 = 360_000.0;
+
+    /// Of open ground at this moment. Thin snow leaves bare patches before it gains height.
+    pub fn snow_depth_m(&self) -> f32 {
+        self.now.snow_depth_m * self.snow_cover_ratio * self.snow_cover_ratio
+    }
 }
 
 /// How bright a lightning is at an age, from 0 to 1. The strokes of one lightning flicker.

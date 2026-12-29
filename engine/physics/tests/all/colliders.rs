@@ -30,7 +30,7 @@ struct Memory(RefCell<BTreeMap<String, Vec<u8>>>);
 
 impl Files for Memory {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
-        let missing = || Error::new(ErrorCode::NotFound, format!("file not found: '{path}'"));
+        let missing = || Error::not_found(format!("file not found: '{path}'"));
         self.0.borrow().get(path).cloned().ok_or_else(missing)
     }
     fn write(&self, path: &str, text: &str) -> Result<()> {
@@ -42,12 +42,12 @@ impl Files for Memory {
     }
 }
 
-struct NoFiles;
+pub struct NoFiles;
 
 impl Files for NoFiles {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
         let message = format!("file not found: '{path}'");
-        Err(Error::new(ErrorCode::NotFound, message))
+        Err(Error::not_found(message))
     }
     fn write(&self, _: &str, _: &str) -> Result<()> {
         unreachable!("no test writes an asset")
@@ -369,19 +369,19 @@ fn a_surface_material_file_is_saved_loaded_and_refused_with_bad_content() {
     let (name, path) = ("surface_materials", "engine://tuning/surfaces.json");
     let files = Memory::default();
     let mut saved = Stage::new().world;
-    let ice = json_object! {"Ice.Friction": 0.07};
+    let ice = json_object! {"ice.friction": 0.07};
     saved.patch_tuning(name, &ice).unwrap();
     save_tuning_file(&mut saved, name, &files, path).unwrap();
 
     let mut loaded = Stage::new().world;
     load_tuning_file(&mut loaded, name, &files, path).unwrap();
     let mut refusal = |values: Json| loaded.patch_tuning(name, &values).unwrap_err();
-    let unknown = refusal(json_object! {"LavaFriction": 0.1});
-    assert!(unknown.message.contains("LavaFriction"));
-    let bad = refusal(json_object! {"Ice.Friction": "slippery"});
+    let unknown = refusal(json_object! {"lava_friction": 0.1});
+    assert!(unknown.message.contains("lava_friction"));
+    let bad = refusal(json_object! {"ice.friction": "slippery"});
     assert_eq!(bad.code, ErrorCode::InvalidData);
-    assert!(bad.message.contains("Ice.Friction"));
-    refusal(json_object! {"Ice.Restitution": 2.0});
+    assert!(bad.message.contains("ice.friction"));
+    refusal(json_object! {"ice.restitution": 2.0});
     let surfaces = loaded.resource::<SurfaceMaterialsParams>().unwrap();
     assert_eq!(surfaces.of(SurfaceType::Ice).friction, 0.07);
     let defaults = SurfaceMaterialsParams::default();
@@ -395,9 +395,10 @@ fn every_surface_type_reads_its_own_fields() {
     let value = |index: usize, step: f64| step * (index + 1) as f64;
     let mut patch = Json::object();
     for (index, (name, _)) in SurfaceType::ALL.iter().enumerate() {
-        patch.set(&format!("{name}.Friction"), value(index, 0.01));
-        patch.set(&format!("{name}.Restitution"), value(index, 0.02));
-        patch.set(&format!("{name}.TractionScale"), value(index, 0.03));
+        let name = name.to_ascii_lowercase();
+        patch.set(&format!("{name}.friction"), value(index, 0.01));
+        patch.set(&format!("{name}.restitution"), value(index, 0.02));
+        patch.set(&format!("{name}.traction_scale"), value(index, 0.03));
     }
     world.patch_tuning("surface_materials", &patch).unwrap();
     let surfaces = world.resource::<SurfaceMaterialsParams>().unwrap();

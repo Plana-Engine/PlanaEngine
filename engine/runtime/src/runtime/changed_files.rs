@@ -25,7 +25,7 @@ use super::Runtime;
 use super::graphics::is_shader_file;
 use super::particle_edits::is_effect_file;
 use crate::asset_cooking::find_cooker;
-use crate::asset_recooker::{AssetRecooker, CookedSource};
+use crate::asset_recooker::{AssetRecooker, CookOutcome, CookedSource};
 use crate::config::{ENGINE_MANIFEST, GAME_MANIFEST};
 use crate::sequences::SequenceService;
 use crate::sounds::SoundPlayer;
@@ -243,15 +243,22 @@ impl Runtime {
         let cooked: Vec<CookedSource> = recookers.flat_map(AssetRecooker::update).collect();
         let has_cooked = !cooked.is_empty();
         for source in cooked {
-            self.content
-                .report_reload("asset", &source.key, &source.result);
+            let cooked = match source.outcome {
+                CookOutcome::Cooked => Ok(()),
+                CookOutcome::Failed(error) => Err(error),
+                CookOutcome::Gone => {
+                    self.content.forget_problem(&source.key);
+                    continue;
+                }
+            };
+            self.content.report_reload("asset", &source.key, &cooked);
             let manifest = if source.key.starts_with("game://") {
                 GAME_MANIFEST
             } else {
                 ENGINE_MANIFEST
             };
             // The first cooked asset of all: no manifest was there to watch.
-            if source.result.is_ok() && !self.content.reads_manifest(manifest) {
+            if cooked.is_ok() && !self.content.reads_manifest(manifest) {
                 let loaded = self.load_asset_manifest(manifest);
                 let kind = "cooked asset manifest";
                 self.content.report_reload(kind, manifest, &loaded);
@@ -263,7 +270,7 @@ impl Runtime {
     pub fn inspect_hot_reload(&self) -> Json {
         let mut failed = Json::array();
         for (path, problem) in &self.content.problems {
-            failed.push(json_object! { "Path": path.as_str(), "Error": problem.as_str() });
+            failed.push(json_object! { "path": path.as_str(), "error": problem.as_str() });
         }
         let cooking_of = |key_start| {
             let mut recookers = self.content.recookers.iter();
@@ -271,9 +278,9 @@ impl Runtime {
             recooker.map_or(Json::Null, AssetRecooker::inspect)
         };
         json_object! {
-            "Failed": failed,
-            "AssetCooking": cooking_of("game://"),
-            "EngineAssetCooking": cooking_of("engine://"),
+            "failed": failed,
+            "asset_cooking": cooking_of("game://"),
+            "engine_asset_cooking": cooking_of("engine://"),
         }
     }
 

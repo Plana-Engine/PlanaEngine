@@ -1,4 +1,5 @@
 use std::fs::File;
+use std::time::{Duration, Instant};
 
 use plana_core::error::ErrorCode;
 use plana_platform::disk::path_text;
@@ -99,4 +100,30 @@ fn a_change_is_found_without_reading_the_files_that_did_not_change() {
     assert_eq!(change.content_path, "b.json");
     assert_eq!(change.revision, 1);
     assert_eq!(change.content.as_deref(), Some(b"2".as_slice()));
+}
+
+#[test]
+fn a_file_in_a_folder_moved_away_is_told_as_gone() {
+    let around = temporary_folder();
+    let content = around.path().join("content");
+    let file = content.join("tuning/doors.json");
+    put(&file, "{}");
+    let mut watcher = FileWatcher::default();
+    watcher.watch_folder(&content);
+    watcher
+        .watch_file("game://tuning/doors.json", &file)
+        .unwrap();
+    assert_eq!(watcher.take_changes(), []);
+
+    // As a file manager does that moves a deleted folder to the trash.
+    std::fs::rename(content.join("tuning"), around.path().join("trash")).unwrap();
+    assert!(!file.exists());
+    let start = Instant::now();
+    let mut told = Vec::new();
+    while told.is_empty() && start.elapsed() < Duration::from_secs(5) {
+        told = watcher.take_changes();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(told.len(), 1, "nothing told that the file is gone");
+    assert_eq!(told[0].content, None);
 }

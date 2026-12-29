@@ -1,0 +1,36 @@
+{
+  "schema_version": 5,
+  "input_mode": "game",
+  "screen": "crosshair",
+  "entities": [
+    {
+      "name": "crosshair_root",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "crosshair",
+      "components": {
+        "ChildOf": {
+          "parent": "crosshair_root"
+        },
+        "ImageNode": {
+          "image": "game://ui/crosshair.png"
+        },
+        "Node": {
+          "height": "32px",
+          "width": "32px"
+        }
+      }
+    }
+  ]
+}

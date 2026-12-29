@@ -242,12 +242,12 @@ fn a_link_to_nothing_is_the_nil_uuid_in_files() {
                 ..DepthOfField::default()
             },
         );
-        let fields = format!(r#"{{"DepthOfField": {{"FocusTarget": {none}}}}}"#);
+        let fields = format!(r#"{{"DepthOfField": {{"focus_target": {none}}}}}"#);
         patch(&mut world, camera, &fields).unwrap();
         assert!(world.expect::<DepthOfField>(camera).focus_target.is_none());
         let saved = world.entity_to_json(camera, FieldFilter::Saved);
-        let depth_of_field = &saved["Components"]["DepthOfField"];
-        assert_eq!(depth_of_field.str_or("FocusTarget", ""), NIL_TEXT);
+        let depth_of_field = &saved["components"]["DepthOfField"];
+        assert_eq!(depth_of_field.str_or("focus_target", ""), NIL_TEXT);
     }
 }
 
@@ -274,7 +274,7 @@ fn a_patch_with_an_unknown_component_changes_nothing() {
             trigger_radius: 12.5,
         },
     );
-    let edit = r#"{"QuestMarker": {"QuestStage": 99}, "NonExistentComponent": {"Foo": 1}}"#;
+    let edit = r#"{"QuestMarker": {"quest_stage": 99}, "NonExistentComponent": {"foo": 1}}"#;
     fails(
         patch(&mut world, hero, edit),
         ErrorCode::NotFound,
@@ -322,8 +322,7 @@ fn seeded_uuids_repeat_per_seed_and_differ_per_machine() {
     let of_client = next(&mut client);
     assert!(of_client != first && of_client != second);
     world.clear();
-    assert_eq!(world.uuid_counter(), 0);
-    assert_eq!(next(&mut world), first);
+    assert_eq!(next(&mut world), Uuid::from_seed(seed, 3));
     world.set_uuid_counter(u64::MAX);
     assert_eq!(next(&mut world), Uuid::from_seed(seed, 0));
     let random = Uuid::new_random();
@@ -353,7 +352,7 @@ fn a_link_saves_the_uuid_and_finds_the_entity_again() {
     );
     let saved = world.entity_to_json(camera, FieldFilter::Saved);
     assert_eq!(
-        saved["Components"]["DepthOfField"].str_or("FocusTarget", ""),
+        saved["components"]["DepthOfField"].str_or("focus_target", ""),
         id.to_string()
     );
     let other = Uuid::from_seed(77, 2);
@@ -362,7 +361,7 @@ fn a_link_saves_the_uuid_and_finds_the_entity_again() {
     patch(
         &mut world,
         camera,
-        &format!(r#"{{"DepthOfField": {{"FocusTarget": "{other}"}}}}"#),
+        &format!(r#"{{"DepthOfField": {{"focus_target": "{other}"}}}}"#),
     )
     .unwrap();
     let patched = world.expect::<DepthOfField>(camera).focus_target.unwrap();
@@ -505,4 +504,17 @@ fn an_unregistered_component_of_the_same_name_is_not_found() {
     let entity = world.spawn("holder");
     world.insert(entity, QuestMarker::default());
     assert!(world.has::<QuestMarker>(entity) && !world.has::<game_side::QuestMarker>(entity));
+}
+
+#[test]
+fn a_link_to_an_entity_of_the_scene_before_finds_nobody_in_the_next() {
+    let mut world = World::new(1);
+    let pet = world.spawn("Pet");
+    // As a resource with `on_scene_load = Keep` holds it.
+    let kept = link_to(&world, pet);
+    // What `load_scene` does first.
+    world.clear();
+    assert_eq!(world.entities().resolve(&kept), None);
+    let _bullet = world.spawn("Bullet");
+    assert_eq!(world.entities().resolve(&kept), None);
 }

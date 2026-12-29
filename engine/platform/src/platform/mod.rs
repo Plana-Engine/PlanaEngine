@@ -5,11 +5,11 @@ mod keys;
 mod sdl_calls;
 mod window;
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use plana_core::NamedEnum;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
@@ -132,10 +132,29 @@ impl InjectedInput {
     }
 }
 
+/// Who shows the dialog for files, and so gets what is picked in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FileAsker {
+    Import,
+    AiChat,
+}
+
+/// A picture that another program copied.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClipboardImage {
+    /// The bytes of a PNG file.
+    Png(Vec<u8>),
+    Pixels {
+        width: u32,
+        height: u32,
+        rgba8: Vec<u8>,
+    },
+}
+
 /// What a file dialog gave; it answers from a thread of its own.
 #[derive(Default)]
 struct DialogAnswer {
-    picked: Vec<String>,
+    picked: BTreeMap<FileAsker, Vec<String>>,
     picked_folder: Option<String>,
     error: Option<String>,
 }
@@ -192,6 +211,7 @@ pub struct Platform {
     game_keys_down: Option<KeySet>,
     /// Copy and paste inside the process, where there is no system clipboard.
     headless_clipboard: String,
+    headless_clipboard_image: Option<ClipboardImage>,
 }
 
 impl Platform {
@@ -230,6 +250,7 @@ impl Platform {
             game: InjectedInput::default(),
             game_keys_down: None,
             headless_clipboard: String::new(),
+            headless_clipboard_image: None,
         })
     }
 
@@ -420,8 +441,7 @@ impl Platform {
         png: &[u8],
     ) -> Result<()> {
         let Some(window) = &self.window else {
-            return Err(Error::new(
-                ErrorCode::Refused,
+            return Err(Error::refused(
                 "the clipboard is reached only in window mode",
             ));
         };
@@ -432,6 +452,22 @@ impl Platform {
             ))
         })?;
         window.copy_image(bmp, png.to_vec())
+    }
+    pub fn clipboard_image(&self) -> Option<ClipboardImage> {
+        self.window.as_deref().map_or_else(
+            || self.headless_clipboard_image.clone(),
+            Window::clipboard_image,
+        )
+    }
+    /// As if another program had copied it, where there is no system clipboard.
+    pub fn inject_clipboard_image(&mut self, image: ClipboardImage) {
+        self.headless_clipboard_image = Some(image);
+    }
+    /// The paths of files that another program copied, such as the Explorer.
+    pub fn clipboard_files(&self) -> Vec<String> {
+        self.window
+            .as_ref()
+            .map_or_else(Vec::new, |_| window::clipboard_files())
     }
     pub fn clipboard_text(&self) -> String {
         self.window
@@ -504,22 +540,27 @@ impl Platform {
         self.state.opened_files.push(path.to_owned());
     }
     /// False without a window; a dialog that does not open shows later in `take_open_file_dialog_error`.
-    pub fn show_open_file_dialog(&mut self, filter_name: &str, extensions: &str) -> bool {
+    /// `extensions`: as in "png;jpg", or "*".
+    pub fn show_open_file_dialog(
+        &mut self,
+        asker: FileAsker,
+        filter_name: &str,
+        extensions: &str,
+    ) -> bool {
         self.window.as_deref().is_some_and(|window| {
-            window.show_open_file_dialog(filter_name, extensions, self.state.dialog.clone());
+            let answer = self.state.dialog.clone();
+            window.show_open_file_dialog(filter_name, extensions, asker, answer);
             true
         })
     }
     /// From the dialog of `show_open_file_dialog`.
-    pub fn take_picked_files(&mut self) -> Vec<String> {
-        std::mem::take(
-            &mut self
-                .state
-                .dialog
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .picked,
-        )
+    pub fn take_picked_files(&mut self, asker: FileAsker) -> Vec<String> {
+        let mut answer = self
+            .state
+            .dialog
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        answer.picked.remove(&asker).unwrap_or_default()
     }
     /// False without a window, as `show_open_file_dialog`.
     pub fn show_open_folder_dialog(&mut self) -> bool {
@@ -548,14 +589,14 @@ impl Platform {
 
     pub fn inspect(&self) -> Json {
         json_object! {
-            "Mode": self.config.mode.name(),
-            "GamepadConnected": self.window.as_deref().is_some_and(|window| window.gamepads.any_connected()),
-            "Width": self.state.width,
-            "Height": self.state.height,
-            "Maximized": self.window.as_deref().map_or(self.config.window.maximized, Window::is_maximized),
-            "LastPolledTick": self.last_polled_tick,
-            "QuitRequested": self.state.quit_requested,
-            "MouseLocked": self.is_mouse_locked(),
+            "mode": self.config.mode.name(),
+            "gamepad_connected": self.window.as_deref().is_some_and(|window| window.gamepads.any_connected()),
+            "width": self.state.width,
+            "height": self.state.height,
+            "maximized": self.window.as_deref().map_or(self.config.window.maximized, Window::is_maximized),
+            "last_polled_tick": self.last_polled_tick,
+            "quit_requested": self.state.quit_requested,
+            "mouse_locked": self.is_mouse_locked(),
         }
     }
 }

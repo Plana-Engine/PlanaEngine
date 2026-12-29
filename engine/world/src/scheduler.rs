@@ -4,22 +4,22 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use crate::pool::Open;
-use crate::system::{Accessed, ScopeOrder, Stage, System, SystemStage, WhilePaused};
+use crate::system::{Accessed, ScopeOrder, Stage, System, SystemName, SystemStage, WhilePaused};
 use crate::time::FixedTime;
 use crate::world::World;
 use crate::world::params::SystemFn;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::random::RandomStream;
 use plana_core::reflect::NamedEnum;
 use plana_core::{bail, json_object};
 
-fn refused<T>(message: impl Into<String>) -> Result<T> {
-    Err(Error::new(ErrorCode::Refused, message))
-}
-
 fn names_of(accessed: &[Accessed]) -> Vec<&'static str> {
     accessed.iter().map(|data| data.name()).collect()
+}
+
+fn texts_of(systems: &[SystemName]) -> Vec<String> {
+    systems.iter().map(ToString::to_string).collect()
 }
 
 fn in_both(first: &[Accessed], second: &[Accessed]) -> Vec<&'static str> {
@@ -39,7 +39,6 @@ pub struct Timing {
 struct Entry<S> {
     system: System<S>,
     is_sync_point: bool,
-    enabled: bool,
     timing: Timing,
 }
 
@@ -88,7 +87,11 @@ impl<S: Stage> Default for Scheduler<S> {
 }
 
 fn excludes<S>(first: &System<S>, second: &System<S>) -> bool {
-    matches!((first.only_in, second.only_in), (Some((state, case)), Some((other, other_case))) if state == other && case != other_case)
+    let (Some((switch, cases)), Some((other, other_cases))) = (&first.only_in, &second.only_in)
+    else {
+        return false;
+    };
+    switch == other && !cases.iter().any(|case| other_cases.contains(case))
 }
 
 impl<S: Stage> Scheduler<S> {
@@ -127,7 +130,6 @@ impl<S: Stage> Scheduler<S> {
         self.entries.push(Entry {
             system,
             is_sync_point,
-            enabled: true,
             timing: Timing::default(),
         });
         let last = self.entries.len() - 1;
@@ -151,21 +153,12 @@ impl<S: Stage> Scheduler<S> {
                 );
             }
             if !names.insert(name) {
-                return refused(format!(
+                return Err(Error::refused(format!(
                     "two systems are named '{name}': tell them apart with .named(...)"
-                ));
+                )));
             }
         }
         Ok(())
-    }
-
-    pub fn remove(&mut self, name: &str) -> bool {
-        let Some(index) = self.index_of(name) else {
-            return false;
-        };
-        self.entries.remove(index);
-        self.schedule = None;
-        true
     }
 
     fn index_of(&self, name: &str) -> Option<usize> {
@@ -173,34 +166,22 @@ impl<S: Stage> Scheduler<S> {
             .iter()
             .position(|entry| *entry.system.name == *name)
     }
-    /// The system that `after` and `before` mean: by its name, or by its function when that was added once, since a
-    /// game adds functions of the engine under names of its own.
-    fn index_of_ordered(&self, name: &str) -> Option<usize> {
-        self.index_of(name).or_else(|| {
-            let mut added = self
-                .systems()
-                .filter(|(_, system)| system.function == name)
-                .map(|(index, _)| index);
-            added.next().filter(|_| added.next().is_none())
-        })
-    }
-    pub fn has(&self, name: &str) -> bool {
-        self.index_of(name).is_some()
-    }
-    pub fn set_enabled(&mut self, name: &str, enabled: bool) -> bool {
-        self.index_of(name)
-            .map(|index| self.entries[index].enabled = enabled)
-            .is_some()
-    }
-    pub fn is_enabled(&self, name: &str) -> bool {
-        self.index_of(name)
-            .is_some_and(|index| self.entries[index].enabled)
-    }
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+    /// The system that `after` and `before` mean. Of a function that was added more than once, the one without a
+    /// `named`.
+    fn index_of_ordered(&self, name: &SystemName) -> Option<usize> {
+        match name {
+            SystemName::Text(name) => self.index_of(name),
+            SystemName::Function(path) => {
+                let added = || {
+                    self.systems()
+                        .filter(|(_, system)| system.function == *path)
+                };
+                let own_name = name.to_string();
+                let unnamed = added().find(|(_, system)| *system.name == own_name);
+                let only = added().next().filter(|_| added().count() == 1);
+                unnamed.or(only).map(|(index, _)| index)
+            }
+        }
     }
     pub fn is_built(&self) -> bool {
         self.schedule.is_some()
@@ -212,9 +193,6 @@ impl<S: Stage> Scheduler<S> {
             self.tie_order_seed = seed;
             self.schedule = None;
         }
-    }
-    pub fn tie_order_seed(&self) -> Option<u64> {
-        self.tie_order_seed
     }
 
     pub fn timings(&self) -> impl Iterator<Item = (&System<S>, &Timing)> {
@@ -276,6 +254,7 @@ impl<S: Stage> Scheduler<S> {
         self.add_request_edges(&mut edges)?;
         let by_declaration = self.sort_stages(&edges)?;
         self.add_access_edges(&by_declaration, &mut edges);
+        self.add_reset_edges(&mut edges);
         self.add_scope_edges(&mut edges)?;
         let order = self.sort_stages(&edges)?;
         self.check_sharers_are_ordered(&order, &edges)?;
@@ -295,8 +274,14 @@ impl<S: Stage> Scheduler<S> {
             for (name, runs_after) in after.chain(system.before.iter().map(|name| (name, false))) {
                 let relation = if runs_after { "after" } else { "before" };
                 let Some(other) = self.index_of_ordered(name) else {
+                    let hint = match name {
+                        SystemName::Text(_) => "",
+                        SystemName::Function(_) => {
+                            " (a function that is not added, or only under several names: then write one of them)"
+                        }
+                    };
                     bail!(
-                        "system '{}' runs {relation} unknown system '{name}'",
+                        "system '{}' runs {relation} unknown system '{name}'{hint}",
                         system.name
                     );
                 };
@@ -414,6 +399,21 @@ impl<S: Stage> Scheduler<S> {
                     });
                 }
                 _ => {}
+            }
+        }
+    }
+
+    fn add_reset_edges(&self, edges: &mut Vec<Edge>) {
+        for (from, first) in self.systems() {
+            let Some(reset) = &first.before_writers_of else {
+                continue;
+            };
+            for (to, writer) in self.systems() {
+                if to != from && writer.stage == first.stage && writer.access.writes.contains(reset)
+                {
+                    let reason = format!("before writers of {}", reset.name());
+                    edges.push(Edge { from, to, reason });
+                }
             }
         }
     }
@@ -627,13 +627,8 @@ impl<S: Stage> Scheduler<S> {
             }
         };
         for &index in order {
-            let Entry {
-                system,
-                enabled,
-                timing,
-                ..
-            } = &mut self.entries[index];
-            if !*enabled || stops(system.in_pause) {
+            let Entry { system, timing, .. } = &mut self.entries[index];
+            if stops(system.in_pause) {
                 continue;
             }
             let started = Instant::now();
@@ -686,7 +681,7 @@ impl<S: Stage> Scheduler<S> {
             .iter()
             .filter(|edge| edge.to == index && !is_implied(edge));
         let describe = |edge: &Edge| {
-            json_object! { "System": &*self.system(edge.from).name, "Because": &edge.reason }
+            json_object! { "system": &*self.system(edge.from).name, "because": &edge.reason }
         };
         Json::Array(direct.map(describe).collect())
     }
@@ -708,7 +703,6 @@ impl<S: Stage> Scheduler<S> {
                 let Entry {
                     system,
                     is_sync_point,
-                    enabled,
                     timing,
                 } = &self.entries[index];
                 let runs_after = match (&self.schedule, &runs_before) {
@@ -718,20 +712,19 @@ impl<S: Stage> Scheduler<S> {
                     _ => Json::array(),
                 };
                 let mut described = json_object! {
-                    "Name": &*system.name,
-                    "SyncPoint": *is_sync_point,
-                    "Enabled": *enabled,
-                    "After": &system.after[..],
-                    "Before": &system.before[..],
-                    "RunsAfter": runs_after,
-                    "Reads": names_of(&system.access.reads),
-                    "Writes": names_of(&system.access.writes),
-                    "Sends": &system.access.sends[..],
-                    "Takes": &system.access.takes[..],
-                    "RunCount": timing.run_count,
+                    "name": &*system.name,
+                    "sync_point": *is_sync_point,
+                    "after": texts_of(&system.after),
+                    "before": texts_of(&system.before),
+                    "runs_after": runs_after,
+                    "reads": names_of(&system.access.reads),
+                    "writes": names_of(&system.access.writes),
+                    "sends": &system.access.sends[..],
+                    "takes": &system.access.takes[..],
+                    "run_count": timing.run_count,
                 };
                 if stage.rules().on_fixed_tick {
-                    described.set("WhilePaused", system.in_pause.name());
+                    described.set("while_paused", system.in_pause.name());
                 }
                 systems.push(described);
             }
@@ -746,12 +739,12 @@ impl<S: Stage> Scheduler<S> {
             }
         }
         json_object! {
-            "Built": self.is_built(),
-            "SyncPoints": sync_points,
-            "BuildError": self.build_error.clone(),
-            "SystemCount": self.entries.len(),
-            "TieOrderSeed": self.tie_order_seed,
-            "Stages": stages,
+            "built": self.is_built(),
+            "sync_points": sync_points,
+            "build_error": self.build_error.clone(),
+            "system_count": self.entries.len(),
+            "tie_order_seed": self.tie_order_seed,
+            "stages": stages,
         }
     }
 }

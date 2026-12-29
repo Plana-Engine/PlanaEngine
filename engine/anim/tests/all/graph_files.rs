@@ -34,39 +34,42 @@ fn refuses(text: &str, names: &[&str]) {
 #[test]
 fn a_bad_graph_is_refused_with_the_place_of_the_fault() {
     refuses(
-        r#"{"LocomotionBlendSpace2d": 3}"#,
-        &["LocomotionBlendSpace2d", "array"],
+        r#"{"locomotion_blend_space_2d": 3}"#,
+        &["locomotion_blend_space_2d", "array"],
     );
     refuses(
-        r#"{"LocomotionBlendSpace2d": [{"Velocity": [0, 0]}]}"#,
-        &["Clip"],
+        r#"{"locomotion_blend_space_2d": [{"velocity": [0, 0]}]}"#,
+        &["clip"],
     );
     refuses(
-        r#"{"LocomotionNotifies": {}}"#,
-        &["LocomotionNotifies", "array"],
+        r#"{"locomotion_notifies": {}}"#,
+        &["locomotion_notifies", "array"],
     );
-    refuses(r#"{"States": []}"#, &["States", "object"]);
-    refuses(r#"{"UpperBodyLayers": []}"#, &["UpperBodyLayers", "object"]);
+    refuses(r#"{"states": []}"#, &["states", "object"]);
     refuses(
-        r#"{"UpperBodyLayers": {"wave": {"Clip": "engine://a/wave", "SpineFeather": 2}}}"#,
-        &["SpineFeather"],
-    );
-    refuses(r#"{"MotionMatching": {"Clips": 3}}"#, &["Clips"]);
-    refuses(
-        r#"{"TurnAround": {"DurationSec": "long"}}"#,
-        &["DurationSec"],
+        r#"{"upper_body_layers": []}"#,
+        &["upper_body_layers", "object"],
     );
     refuses(
-        r#"{"MotionMatching": {"RootPullRatio": -0.5}}"#,
-        &["MotionMatching.RootPullRatio", "0 or more"],
+        r#"{"upper_body_layers": {"wave": {"clip": "engine://a/wave", "spine_feather": 2}}}"#,
+        &["spine_feather"],
+    );
+    refuses(r#"{"motion_matching": {"clips": 3}}"#, &["clips"]);
+    refuses(
+        r#"{"turn_around": {"duration_sec": "long"}}"#,
+        &["duration_sec"],
     );
     refuses(
-        r#"{"MotionMatching": {"RootPulRatio": 0.5}}"#,
-        &["'RootPulRatio'", "RootPullRatio"],
+        r#"{"motion_matching": {"root_pull_ratio": -0.5}}"#,
+        &["motion_matching.root_pull_ratio", "0 or more"],
     );
     refuses(
-        r#"{"BlendWeightHalfLifeSec": -1}"#,
-        &["BlendWeightHalfLifeSec"],
+        r#"{"motion_matching": {"root_pul_ratio": 0.5}}"#,
+        &["'root_pul_ratio'", "root_pull_ratio"],
+    );
+    refuses(
+        r#"{"blend_weight_half_life_sec": -1}"#,
+        &["blend_weight_half_life_sec"],
     );
 }
 
@@ -99,12 +102,12 @@ fn a_blend_space_weighs_a_sample_alone_at_its_velocity_and_adds_up_to_one_elsewh
     }
 }
 
-const MOTION_MATCHING: &str = r#"{"MotionMatching": {
-    "Clips": {"a/anim_X": {"Mirrored": false}, "a/anim_Y": {"AimSituations": ["Turn", "Stop"], "Cost": 12}}, "SearchIntervalSec": 0.2, "TrajectoryDirectionWeight": 2.0,
-    "RootFollowHalfLifeSec": 0.3, "RootPullRatio": 0.25, "MaxRootYawOffsetDeg": 150, "GaitMismatchCost": 5,
-    "RunSpeedMps": 2.0, "PredictFromIntent": true, "ActivityMismatchCost": 3.0, "TorsoLeadRatio": 0.4,
-    "GaitFromSpeed": true, "GaitFlightAlsoRuns": true, "MinRemainingSec": 0.3,
-    "MaxTorsoLeadDeg": 30}}"#;
+const MOTION_MATCHING: &str = r#"{"motion_matching": {
+    "clips": {"a/anim_X": {"mirrored": false}, "a/anim_Y": {"aim_situations": ["Turn", "Stop"], "cost": 12}}, "search_interval_sec": 0.2, "trajectory_direction_weight": 2.0,
+    "root_follow_half_life_sec": 0.3, "root_pull_ratio": 0.25, "max_root_yaw_offset_deg": 150, "gait_mismatch_cost": 5,
+    "run_speed_mps": 2.0, "predict_from_intent": true, "activity_mismatch_cost": 3.0, "torso_lead_ratio": 0.4,
+    "gait_from_speed": true, "gait_flight_also_runs": true, "min_remaining_sec": 0.3,
+    "max_torso_lead_deg": 30}}"#;
 
 fn with(root: &str, fields: &str) -> Result<AnimationGraph> {
     let mut root = Json::parse(root.as_bytes()).unwrap();
@@ -156,21 +159,23 @@ fn a_graph_reads_its_motion_matching() {
     assert!(!empty.gait_from_speed && !empty.predict_from_intent && !empty.steady_gait_blend);
 
     let patched = |fields: &str| {
-        let fields = format!(r#"{{"MotionMatching": {fields}}}"#);
+        let fields = format!(r#"{{"motion_matching": {fields}}}"#);
         with(MOTION_MATCHING, &fields).map(|graph| graph.motion_matching)
     };
     let arriving =
-        patched(r#"{"ClipMovesCapsule": true, "MissGoalCost": 60, "SteerDegPerSec": 45}"#).unwrap();
+        patched(r#"{"clip_moves_capsule": true, "miss_goal_cost": 60, "steer_deg_per_sec": 45}"#)
+            .unwrap();
     assert!(arriving.clip_moves_capsule);
     assert_eq!(arriving.arrival.miss_goal_cost, 60.0);
     assert_eq!(arriving.steer_deg_per_sec, 45.0);
     let costly =
-        patched(r#"{"MinCostImprovement": 0.5, "UpperBodyPoseJumpHalfLifeSec": 0.2}"#).unwrap();
+        patched(r#"{"min_cost_improvement": 0.5, "upper_body_pose_jump_half_life_sec": 0.2}"#)
+            .unwrap();
     assert_eq!(costly.min_cost_improvement, 0.5);
     assert_eq!(costly.upper_body_pose_jump_half_life_sec, 0.2);
     let hybrid = patched(
-        r#"{"SteadyGaitBlend": true, "SteadyGaitHoldSec": 0.5, "SteadyGaitMaxTurnDeg": 15,
-            "SteadyGaitMaxRootOffsetM": 0.08}"#,
+        r#"{"steady_gait_blend": true, "steady_gait_hold_sec": 0.5, "steady_gait_max_turn_deg": 15,
+            "steady_gait_max_root_offset_m": 0.08}"#,
     )
     .unwrap();
     assert!(hybrid.steady_gait_blend);
@@ -179,11 +184,11 @@ fn a_graph_reads_its_motion_matching() {
     assert_eq!(hybrid.steady_gait_max_root_offset_m, 0.08);
 
     for bad in [
-        r#"{"SearchIntervalSec": -1}"#,
-        r#"{"Clips": {"a/anim_Y": {"Cost": -1}}}"#,
-        r#"{"Clips": {"a/anim_Y": {"Situations": ["Jump"]}}}"#,
-        r#"{"RootPullRatio": -0.5}"#,
-        r#"{"MinRemainingSec": -0.1}"#,
+        r#"{"search_interval_sec": -1}"#,
+        r#"{"clips": {"a/anim_Y": {"cost": -1}}}"#,
+        r#"{"clips": {"a/anim_Y": {"situations": ["Jump"]}}}"#,
+        r#"{"root_pull_ratio": -0.5}"#,
+        r#"{"min_remaining_sec": -0.1}"#,
     ] {
         assert!(patched(bad).is_err(), "{bad}");
     }
@@ -191,24 +196,24 @@ fn a_graph_reads_its_motion_matching() {
 
 #[test]
 fn every_situation_needs_a_clip_and_aiming_does_once_a_clip_is_for_it() {
-    let clips = |clips: &str| parse(&format!(r#"{{"MotionMatching": {{"Clips": {clips}}}}}"#));
-    const WALK: &str = r#""a": {"Situations": ["Stand", "Start", "Go", "Turn", "TurnBack"]}"#;
+    let clips = |clips: &str| parse(&format!(r#"{{"motion_matching": {{"clips": {clips}}}}}"#));
+    const WALK: &str = r#""a": {"situations": ["Stand", "Start", "Go", "Turn", "TurnBack"]}"#;
     let error = clips(&format!("{{{WALK}}}")).unwrap_err().to_string();
     assert!(error.contains("Stop"), "{error}");
-    let whole = clips(&format!(r#"{{{WALK}, "b": {{"Situations": ["Stop"]}}}}"#)).unwrap();
+    let whole = clips(&format!(r#"{{{WALK}, "b": {{"situations": ["Stop"]}}}}"#)).unwrap();
     assert!(!whole.motion_matching.has_aim_clips());
     let error = clips(&format!(
-        r#"{{{WALK}, "b": {{"Situations": ["Stop"], "AimSituations": ["Stop"]}}}}"#
+        r#"{{{WALK}, "b": {{"situations": ["Stop"], "aim_situations": ["Stop"]}}}}"#
     ))
     .unwrap_err()
     .to_string();
-    assert!(error.contains("AimSituations"), "{error}");
+    assert!(error.contains("aim_situations"), "{error}");
 }
 
 #[test]
 fn a_mirror_beside_its_original_is_refused() {
     refuses(
-        r#"{"MotionMatching": {"Clips": {"a/anim_X": {}, "a/anim_XMirror": {}}}}"#,
+        r#"{"motion_matching": {"clips": {"a/anim_X": {}, "a/anim_XMirror": {}}}}"#,
         &["a/anim_XMirror", "migrate_scenes.py"],
     );
 }
@@ -216,11 +221,11 @@ fn a_mirror_beside_its_original_is_refused() {
 #[test]
 fn an_old_graph_names_the_script_that_groups_its_clips() {
     for old in [
-        r#"{"Clips": ["a"]}"#,
-        r#"{"ClipCosts": {"a": 2}}"#,
-        r#"{"TurnClipMinDeg": 90}"#,
+        r#"{"clips": ["a"]}"#,
+        r#"{"clip_costs": {"a": 2}}"#,
+        r#"{"turn_clip_min_deg": 90}"#,
     ] {
-        let error = parse(&format!(r#"{{"MotionMatching": {old}}}"#)).unwrap_err();
+        let error = parse(&format!(r#"{{"motion_matching": {old}}}"#)).unwrap_err();
         let error = error.to_string();
         assert!(error.contains("migrate_scenes.py"), "{old}: {error}");
     }
@@ -229,21 +234,21 @@ fn an_old_graph_names_the_script_that_groups_its_clips() {
 #[test]
 fn a_graph_reads_its_turn_around() {
     const TURN: &str =
-        r#"{"TurnAround": {"Clips": ["a"], "RunClips": ["b", "c"], "DurationSec": 0.4}}"#;
+        r#"{"turn_around": {"clips": ["a"], "run_clips": ["b", "c"], "duration_sec": 0.4}}"#;
     let patched = |fields: &str| {
-        let fields = format!(r#"{{"TurnAround": {fields}}}"#);
+        let fields = format!(r#"{{"turn_around": {fields}}}"#);
         with(TURN, &fields).map(|graph| graph.turn_around)
     };
-    let settings = patched(r#"{"MinSpeedMps": 1.5, "CancelAngleDeg": 60}"#).unwrap();
+    let settings = patched(r#"{"min_speed_mps": 1.5, "cancel_angle_deg": 60}"#).unwrap();
     assert_eq!(settings.clips, ["a"]);
     assert_eq!(settings.run_clips, ["b", "c"]);
     assert_eq!(settings.duration_sec, 0.4);
     assert_eq!(settings.min_speed_mps, 1.5);
     assert_eq!(settings.cancel_angle_deg.0, 60.0);
     for bad in [
-        r#"{"DurationSec": 0}"#,
-        r#"{"MinAngleDeg": -1}"#,
-        r#"{"EntryWindowSec": 0}"#,
+        r#"{"duration_sec": 0}"#,
+        r#"{"min_angle_deg": -1}"#,
+        r#"{"entry_window_sec": 0}"#,
     ] {
         assert!(patched(bad).is_err(), "{bad}");
     }
@@ -252,8 +257,8 @@ fn a_graph_reads_its_turn_around() {
 #[test]
 fn a_locomotion_notify_may_belong_to_a_foot() {
     let graph = parse(
-        r#"{"LocomotionNotifies": [
-            {"Event": "FootstepLeft", "Phase": 0.05, "Foot": "left"}, {"Event": "Breath", "Phase": 0.5}]}"#,
+        r#"{"locomotion_notifies": [
+            {"event": "FootstepLeft", "phase": 0.05, "foot": "left"}, {"event": "Breath", "phase": 0.5}]}"#,
     )
     .unwrap();
     let feet: Vec<_> = graph
@@ -263,8 +268,8 @@ fn a_locomotion_notify_may_belong_to_a_foot() {
         .collect();
     assert_eq!(feet, [Some(Foot::Left), None]);
     refuses(
-        r#"{"LocomotionNotifies": [{"Event": "FootstepLeft", "Phase": 0.05, "Foot": "middle"}]}"#,
-        &["Foot"],
+        r#"{"locomotion_notifies": [{"event": "FootstepLeft", "phase": 0.05, "foot": "middle"}]}"#,
+        &["foot"],
     );
 }
 
@@ -272,88 +277,91 @@ fn a_locomotion_notify_may_belong_to_a_foot() {
 fn a_bad_state_is_refused_with_its_key() {
     let refuses_jump = |fields: &str, names: &[&str]| {
         let jump =
-            format!(r#"{{"States": {{"Jumping": {{"Clip": "engine://a/jump", {fields}}}}}}}"#);
+            format!(r#"{{"states": {{"Jumping": {{"clip": "engine://a/jump", {fields}}}}}}}"#);
         refuses(&jump, names);
     };
-    refuses_jump(r#""Loopping": true"#, &["States.Jumping", "'Loopping'"]);
+    refuses_jump(r#""loopping": true"#, &["states.Jumping", "'loopping'"]);
     refuses_jump(
-        r#""MovingClips": ["engine://a/jump_run", "a/mirror"]"#,
-        &["MovingClips"],
+        r#""moving_clips": ["engine://a/jump_run", "a/mirror"]"#,
+        &["moving_clips"],
     );
     refuses(
-        r#"{"States": {"Jumping": {"Clip": "a/jump"}}}"#,
+        r#"{"states": {"Jumping": {"clip": "a/jump"}}}"#,
         &["engine://"],
     );
-    refuses_jump(r#""AirClip": "a/air""#, &["AirClip"]);
-    refuses_jump(r#""LandClip": "a/land""#, &["LandClip"]);
+    refuses_jump(r#""air_clip": "a/air""#, &["air_clip"]);
+    refuses_jump(r#""land_clip": "a/land""#, &["land_clip"]);
     for (value, key) in [
-        (r#""AirStartSec": -1"#, "AirStartSec"),
-        (r#""AirBlendSec": 0"#, "AirBlendSec"),
-        (r#""AirFallSpeedMps": 0"#, "AirFallSpeedMps"),
-        (r#""AirRiseSpeedMps": 0"#, "AirRiseSpeedMps"),
+        (r#""air_start_sec": -1"#, "air_start_sec"),
+        (r#""air_blend_sec": 0"#, "air_blend_sec"),
+        (r#""air_fall_speed_mps": 0"#, "air_fall_speed_mps"),
+        (r#""air_rise_speed_mps": 0"#, "air_rise_speed_mps"),
     ] {
-        refuses_jump(&format!(r#""AirClip": "engine://a/air", {value}"#), &[key]);
+        refuses_jump(&format!(r#""air_clip": "engine://a/air", {value}"#), &[key]);
     }
     for (value, key) in [
-        (r#""LandContactSec": -0.1"#, "LandContactSec"),
-        (r#""LandBlendOutSec": 0"#, "LandBlendOutSec"),
-        (r#""MovingLandMinSpeedMps": -1"#, "MovingLandMinSpeedMps"),
-        (r#""MovingLandLeaveSec": -1"#, "MovingLandLeaveSec"),
+        (r#""land_contact_sec": -0.1"#, "land_contact_sec"),
+        (r#""land_blend_out_sec": 0"#, "land_blend_out_sec"),
+        (
+            r#""moving_land_min_speed_mps": -1"#,
+            "moving_land_min_speed_mps",
+        ),
+        (r#""moving_land_leave_sec": -1"#, "moving_land_leave_sec"),
     ] {
         refuses_jump(
-            &format!(r#""LandClip": "engine://a/land", {value}"#),
+            &format!(r#""land_clip": "engine://a/land", {value}"#),
             &[key],
         );
     }
     for (clips, key) in [
         (
-            r#""MovingAirClips": ["engine://a/run_air"]"#,
-            "MovingAirClips",
+            r#""moving_air_clips": ["engine://a/run_air"]"#,
+            "moving_air_clips",
         ),
         (
-            r#""LandClip": "engine://a/land", "MovingLandClips": ["engine://a/run_land", "engine://a/run_land_2"]"#,
-            "MovingLandClips",
+            r#""land_clip": "engine://a/land", "moving_land_clips": ["engine://a/run_land", "engine://a/run_land_2"]"#,
+            "moving_land_clips",
         ),
         (
-            r#""AirClip": "engine://a/air", "MovingAirClips": ["a/run_air"]"#,
-            "MovingAirClips",
+            r#""air_clip": "engine://a/air", "moving_air_clips": ["a/run_air"]"#,
+            "moving_air_clips",
         ),
         (
-            r#""LandClip": "engine://a/land", "MovingLandClips": ["a/run_land"]"#,
-            "MovingLandClips",
+            r#""land_clip": "engine://a/land", "moving_land_clips": ["a/run_land"]"#,
+            "moving_land_clips",
         ),
     ] {
         refuses_jump(
-            &format!(r#""MovingClips": ["engine://a/run"], {clips}"#),
+            &format!(r#""moving_clips": ["engine://a/run"], {clips}"#),
             &[key],
         );
     }
     refuses(
-        r#"{"States": {"Roll": {"Clip": "engine://a/roll", "OnFinish": "Grounded"}}}"#,
-        &["States.Roll.OnFinish"],
+        r#"{"states": {"Roll": {"clip": "engine://a/roll", "on_finish": "Grounded"}}}"#,
+        &["states.Roll.on_finish"],
     );
     refuses(
-        r#"{"States": {"Roll": {"Clip": "engine://a/roll", "OnFinish": "Roll"}}}"#,
-        &["States.Roll.OnFinish"],
+        r#"{"states": {"Roll": {"clip": "engine://a/roll", "on_finish": "Roll"}}}"#,
+        &["states.Roll.on_finish"],
     );
     refuses(
-        r#"{"States": {"Roll": {"Clip": "engine://a/roll", "EnterHalfLifeSec": -1}}}"#,
-        &["States.Roll.EnterHalfLifeSec"],
+        r#"{"states": {"Roll": {"clip": "engine://a/roll", "enter_half_life_sec": -1}}}"#,
+        &["states.Roll.enter_half_life_sec"],
     );
 }
 
 #[test]
 fn a_graph_reads_its_states() {
     let graph = parse(
-        r#"{"States": {
-            "Roll": {"Clip": "engine://a/roll", "OnFinish": "Sit", "EnterHalfLifeSec": 0.03},
-            "Sit": {"Clip": "engine://a/sit", "Looping": true},
+        r#"{"states": {
+            "Roll": {"clip": "engine://a/roll", "on_finish": "Sit", "enter_half_life_sec": 0.03},
+            "Sit": {"clip": "engine://a/sit", "looping": true},
             "Jumping": {
-                "Clip": "engine://a/jump", "MovingClips": ["engine://a/run"],
-                "AirClip": "engine://a/air", "MovingAirClips": ["engine://a/run_air"], "AirStartSec": 0.1,
-                "AirBlendSec": 0.2, "AirRiseSpeedMps": 4, "AirFallSpeedMps": 7,
-                "LandClip": "engine://a/land", "MovingLandClips": ["engine://a/run_land"],
-                "LandContactSec": 0.05, "LandBlendOutSec": 0.3, "MovingLandMinSpeedMps": 2.5, "MovingLandLeaveSec": 0.1}}}"#,
+                "clip": "engine://a/jump", "moving_clips": ["engine://a/run"],
+                "air_clip": "engine://a/air", "moving_air_clips": ["engine://a/run_air"], "air_start_sec": 0.1,
+                "air_blend_sec": 0.2, "air_rise_speed_mps": 4, "air_fall_speed_mps": 7,
+                "land_clip": "engine://a/land", "moving_land_clips": ["engine://a/run_land"],
+                "land_contact_sec": 0.05, "land_blend_out_sec": 0.3, "moving_land_min_speed_mps": 2.5, "moving_land_leave_sec": 0.1}}}"#,
     )
     .unwrap();
     let state = |name| &graph.states[&StringId::new(name)];

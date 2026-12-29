@@ -5,8 +5,9 @@ use plana_render::scene::{BuiltinMesh, LocalLight, ObjectShape, RenderScene, Sha
 use plana_render_extract::{Fog, FrameRequest, PostProcess, PostProcessVolume, Toon};
 use plana_water::components::Sea;
 use plana_world::components::{
-    ChildOf, Environment, Exposure, LightFlicker, MaterialOverride, Mesh, PointLight, RectLight,
-    ShadingModelOverride, SpotLight, Visibility, VisibilityMode,
+    ChildOf, Environment, Exposure, LightFlicker, MaterialOverride, Mesh, ParticleEffect,
+    ParticlePlayback, PointLight, RectLight, ShadingModelOverride, SpotLight, Transform,
+    Visibility, VisibilityMode,
 };
 use plana_world::entity::EntityId;
 use plana_world::weather::Weather;
@@ -270,4 +271,24 @@ fn a_picture_gets_the_steps_of_the_water_since_the_one_before() {
     assert_eq!(ticks_of(&stage.draw_with(1.0, beside_the_game)), since_then);
     assert_eq!(ticks_of(&stage.draw()), since_then);
     assert_eq!(stage.draw().water_steps, []);
+}
+
+#[test]
+fn an_effect_that_is_over_leaves_the_entity_that_was_not_made_for_it() {
+    // An effect without a file is over at once.
+    let (mut stage, _camera) = Stage::with_camera();
+    let [chest, puff] =
+        [ParticlePlayback::Once, ParticlePlayback::OnceThenDespawn].map(|playback| {
+            let effect = ParticleEffect {
+                playback,
+                ..ParticleEffect::default()
+            };
+            stage.spawn("Effect", [0.0; 3], effect)
+        });
+    stage.tick();
+    stage.draw();
+    stage.tick();
+    assert!(stage.world.get::<Transform>(chest).is_some());
+    assert!(stage.world.get::<ParticleEffect>(chest).is_none());
+    assert!(stage.world.get::<Transform>(puff).is_none());
 }

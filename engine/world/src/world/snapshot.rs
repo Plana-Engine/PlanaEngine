@@ -5,7 +5,7 @@ use super::entities::Entities;
 use super::events::AnyQueue;
 use super::resources::AnyResource;
 use crate::pool::AnyPool;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
 
@@ -19,14 +19,12 @@ pub struct Snapshot {
     events: Vec<(TypeId, Box<dyn AnyQueue>)>,
 }
 
-fn refused<T>(message: impl Into<String>) -> Result<T> {
-    Err(Error::new(ErrorCode::Refused, message))
-}
-
 impl World {
     pub fn capture_snapshot(&self) -> Result<Snapshot> {
         if !self.commands.borrow().is_empty() {
-            return refused("the World has commands waiting; capture between ticks");
+            return Err(Error::refused(
+                "the World has commands waiting; capture between ticks",
+            ));
         }
         let resource = |(id, _)| Some((id, self.resources.get(id)?.copy()?));
         let queue = |(id, _)| Some((id, self.events.get(id)?.clone_box()));
@@ -41,10 +39,10 @@ impl World {
     pub fn restore_snapshot(&mut self, saved: &Snapshot) -> Result<()> {
         let count = self.followers.len();
         if saved.pools.len() != count {
-            return refused(format!(
+            return Err(Error::refused(format!(
                 "the snapshot has {} component pools and the World {count}",
                 saved.pools.len()
-            ));
+            )));
         }
         // The same type has the same description, so its address tells the types apart.
         if self
@@ -53,14 +51,16 @@ impl World {
             .zip(&saved.pools)
             .any(|(pool, saved)| !std::ptr::eq(pool.info(), saved.info()))
         {
-            return refused("the snapshot's component pools are in another order");
+            return Err(Error::refused(
+                "the snapshot's component pools are in another order",
+            ));
         }
 
         let all_tunings = |world: &Self| -> Vec<Json> {
             world
                 .tunings
                 .iter()
-                .map(|slot| world.tuning_to_json(slot.name, FieldFilter::All))
+                .map(|slot| world.tuning_in_play_to_json(slot.name, FieldFilter::All))
                 .collect()
         };
         let tunings_before = all_tunings(self);

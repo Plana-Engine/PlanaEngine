@@ -1,0 +1,27 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "night",
+  "entities": [
+    {
+      "name": "Night",
+      "components": {
+        "DirectionalLight": {
+          "color": [0.7, 0.78, 1],
+          "illuminance_lux": 0.3,
+          "shadow_cascade_count": 2,
+          "shadow_max_distance_m": 40
+        },
+        "Environment": {
+          "ground_color": [0.02, 0.02, 0.02],
+          "sky_horizon_color": [0.08, 0.1, 0.16],
+          "sky_luminance_nits": 0.05,
+          "sky_zenith_color": [0.02, 0.03, 0.08]
+        },
+        "Transform": {
+          "rotation": [-50.0, 30.0, 0.0]
+        }
+      }
+    }
+  ]
+}

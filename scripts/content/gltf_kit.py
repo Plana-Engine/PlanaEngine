@@ -74,8 +74,8 @@ class BinaryBuffer:
         return {"attributes": attributes, "indices": indices, "material": material}
 
 
-def write_gltf(directory, name, scene_name, meshes, materials, texture_keys=None):
-    """Writes <name>.gltf and <name>.bin into directory, for the script generate_<name>.py.
+def write_gltf(directory, name, scene_name, meshes, materials, texture_keys=None, script=None):
+    """Writes <name>.gltf and <name>.bin into directory, for the script generate_<name>.py if `script` names no other.
 
     meshes: (mesh and node name, [(material name, MeshBuilder), ...]) each; materials: {name: glTF material};
     texture_keys: the glTF's textures, images and samplers."""
@@ -92,7 +92,7 @@ def write_gltf(directory, name, scene_name, meshes, materials, texture_keys=None
     gltf = {
         "asset": {
             "version": "2.0",
-            "generator": f"PlanaEngine scripts/content/generate_{name}.py",
+            "generator": f"PlanaEngine scripts/content/{script or f'generate_{name}.py'}",
             "copyright": "CC0-1.0",
         },
         **({"extensionsUsed": extensions} if extensions else {}),

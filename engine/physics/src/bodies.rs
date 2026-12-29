@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use plana_asset::terrain::Terrain;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::components::Transform;
@@ -14,6 +15,8 @@ use rapier3d_f64::prelude::{
     RigidBodyHandle, Vector,
 };
 
+use crate::breaking::Breaking;
+use crate::buoyancy::WaterOfBody;
 use crate::components::{
     BodyMotionKind, Collider, CollisionMessage, LockedAxes, RigidBody, RigidBodyRuntime,
 };
@@ -58,8 +61,20 @@ pub(crate) struct Body {
 }
 
 impl Body {
+    /// Where physics has it.
+    pub fn place(&self) -> Transform {
+        Transform {
+            position: self.position,
+            rotation: self.rotation,
+            scale: self.scale,
+            ..Transform::default()
+        }
+    }
     pub fn motion(&self) -> BodyMotionKind {
         self.wanted.settings.body.motion_kind
+    }
+    pub fn terrain(&self) -> Option<&Terrain> {
+        self.shape.terrain()
     }
 }
 
@@ -71,7 +86,11 @@ pub struct Simulation {
     pub(crate) ragdolls: BTreeMap<EntityId, ActiveRagdoll>,
     /// Those of which the world does not know yet, with the velocity they started with.
     pub(crate) started_ragdolls: BTreeMap<EntityId, Vec3>,
+    pub(crate) breaking: Breaking,
     pub(crate) contacts: Vec<CollisionMessage>,
+    /// The water that each body was in at its last step, or when it fell asleep; by the raw parts of its handle, which
+    /// have an order.
+    pub(crate) water_of: BTreeMap<(u32, u32), WaterOfBody>,
     pub(crate) steps: u64,
 }
 
@@ -101,7 +120,9 @@ impl Clone for Simulation {
             characters: self.characters.clone(),
             ragdolls: self.ragdolls.clone(),
             started_ragdolls: self.started_ragdolls.clone(),
+            breaking: self.breaking.clone(),
             contacts: self.contacts.clone(),
+            water_of: self.water_of.clone(),
             steps: self.steps,
         }
     }
@@ -115,7 +136,9 @@ impl Default for Simulation {
             characters: BTreeMap::new(),
             ragdolls: BTreeMap::new(),
             started_ragdolls: BTreeMap::new(),
+            breaking: Breaking::default(),
             contacts: Vec::new(),
+            water_of: BTreeMap::new(),
             steps: 0,
         }
     }
@@ -297,7 +320,7 @@ impl Simulation {
         self.rapier.remove_body(body.handle);
     }
 
-    fn wake_touching(&mut self, collider: ColliderHandle) {
+    pub(crate) fn wake_touching(&mut self, collider: ColliderHandle) {
         let reach = self.rapier.integration_parameters.prediction_distance() + 0.02;
         let bounds = self.rapier.colliders[collider]
             .compute_aabb()

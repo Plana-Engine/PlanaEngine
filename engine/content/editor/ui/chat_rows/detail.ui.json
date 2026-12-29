@@ -1,59 +1,59 @@
 {
-  "SchemaVersion": 5,
-  "Screen": "editor_chat_detail",
-  "Entities": [
+  "schema_version": 5,
+  "screen": "editor_chat_detail",
+  "entities": [
     {
-      "Name": "row",
-      "Components": {
+      "name": "row",
+      "components": {
         "Node": {
-          "FlexDirection": "Column",
-          "FlexShrinkFactor": 0,
-          "Padding.Bottom": "2px",
-          "Padding.Top": "2px",
-          "Width": "100%"
+          "flex_direction": "Column",
+          "flex_shrink_factor": 0,
+          "padding.bottom": "2px",
+          "padding.top": "2px",
+          "width": "100%"
         }
       }
     },
     {
-      "Name": "header",
-      "Components": {
+      "name": "header",
+      "components": {
         "Panel": {},
         "Button": {
-          "Style": "editor_item"
+          "style": "editor_item"
         },
         "ChildOf": {
-          "Parent": "row"
+          "parent": "row"
         },
         "Node": {
-          "AlignItems": "FlexStart",
-          "FlexDirection": "Column",
-          "Padding.Left": "2px"
+          "align_items": "FlexStart",
+          "flex_direction": "Column",
+          "padding.left": "2px"
         },
         "UiAction": {
-          "Name": "editor.chat_toggle"
+          "name": "editor.chat_toggle"
         }
       }
     },
     {
-      "Name": "title",
-      "Components": {
+      "name": "title",
+      "components": {
         "Node": {},
         "ChildOf": {
-          "Parent": "header"
+          "parent": "header"
         },
         "Text": {
-          "Key": "editor.text",
-          "Style": "editor_body"
+          "key": "editor.text",
+          "style": "editor_body"
         },
         "UiBind": {
-          "Bindings": [
+          "bindings": [
             {
-              "From": "item.Title",
-              "To": "Text.Args.text"
+              "from": "item.title",
+              "to": "Text.args.text"
             },
             {
-              "From": "item.Style",
-              "To": "Text.Style"
+              "from": "item.style",
+              "to": "Text.style"
             }
           ]
         }

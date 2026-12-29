@@ -21,7 +21,12 @@ members = [
     "engine/ui",
     "engine/water",
     "engine/world",
-    "games/*",
+    # The engine's samples, by name: a deleted one leaves its cooked files behind, and Cargo refuses a folder without a
+    # crate. All other games lie outside this repository.
+    "samples/first_person_sample",
+    "samples/showcase",
+    "samples/template_3d",
+    "samples/third_person_sample",
     "tools/agent",
     "tools/cli",
     "tools/cooker",
@@ -31,10 +36,16 @@ members = [
     "tools/playtest",
     "tests/repository",
 ]
-# A deleted game: checkouts in which it was played still have its cooked files, and Cargo refuses such a folder.
-exclude = ["games/horror_sample"]
 # What `cargo build` makes: all that a person needs to play the games and to edit them.
-default-members = ["games/*", "tools/cli", "tools/cooker", "engine/launch"]
+default-members = [
+    "samples/first_person_sample",
+    "samples/showcase",
+    "samples/template_3d",
+    "samples/third_person_sample",
+    "tools/cli",
+    "tools/cooker",
+    "engine/launch",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -89,6 +100,10 @@ wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulka
 # The version of wgpu, tao and wry, with all that they and the launcher need of it: the engine links it with the same
 # features, else a rebuild of the engine alone compiles wgpu and all above it again after a build of the workspace.
 windows = { version = "0.62", features = [
+    "Graphics_Imaging",
+    "Media_Editing",
+    "Media_MediaProperties",
+    "Storage_Streams",
     "Win32_Devices_Display",
     "Win32_Devices_HumanInterfaceDevice",
     "Win32_Foundation",
@@ -139,8 +154,10 @@ debug = "line-tables-only"
 inherits = "release"
 lto = "thin"
 
+# Below level 2 rustc exports every generic function that a crate uses, so that others can share it. In plana_dylib that
+# is three times as many symbols, and a Windows DLL holds at most 65,535.
 [profile.dev]
-opt-level = 1
+opt-level = 2
 debug = "line-tables-only"
 
 [profile.dev.package."*"]

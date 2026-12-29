@@ -140,6 +140,30 @@ impl World {
             .map(|info| info.name)
     }
 
+    /// Whether an entity with these components can hang under the parent.
+    pub(super) fn check_hanging(
+        &self,
+        entity: EntityId,
+        held: &BTreeSet<&str>,
+        parent: Uuid,
+    ) -> Result<()> {
+        let mut pools = held.iter().filter_map(|name| self.pool_by_name(name));
+        if let Some(pool) = pools.find(|pool| pool.info().root_only) {
+            bail!(
+                "its {} component only works on an entity without a parent",
+                pool.info().name
+            );
+        }
+        self.check_parent(entity, parent)
+    }
+    /// Whether the entity can hang where it hangs.
+    pub fn check_own_parent(&self, entity: EntityId) -> Result<()> {
+        let link = self.get::<ChildOf>(entity);
+        link.and_then(|link| link.parent).map_or(Ok(()), |parent| {
+            self.check_hanging(entity, &self.component_names(entity), parent.id)
+        })
+    }
+
     /// Whether the entity can hang under the parent.
     pub fn check_parent(&self, entity: EntityId, parent: Uuid) -> Result<()> {
         check_depth(
@@ -158,7 +182,7 @@ impl World {
         let mut next = Some(parent);
         while let Some(current) = next {
             if Some(current) == entity {
-                bail!("ChildOf.Parent would make the entity its own ancestor (cycle)");
+                bail!("ChildOf.parent would make the entity its own ancestor (cycle)");
             }
             ancestors += 1;
             if ancestors > MAX_PARENT_DEPTH {
@@ -167,7 +191,7 @@ impl World {
                 );
             }
             let Some(ancestor) = self.entities.find_by_uuid(current) else {
-                bail!("ChildOf.Parent '{current}' is not an alive entity");
+                bail!("ChildOf.parent '{current}' is not an alive entity");
             };
             let link = self.get::<ChildOf>(ancestor);
             next = link.and_then(|link| link.parent).map(|parent| parent.id);
@@ -195,7 +219,7 @@ impl World {
 fn check_depth(ancestors: u32, height: u32) -> Result<()> {
     if ancestors + height > MAX_PARENT_DEPTH {
         bail!(
-            "ChildOf.Parent puts the entity's deepest descendant more than {MAX_PARENT_DEPTH} levels deep \
+            "ChildOf.parent puts the entity's deepest descendant more than {MAX_PARENT_DEPTH} levels deep \
              (World::SyncTransforms stops there)"
         );
     }

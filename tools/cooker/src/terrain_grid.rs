@@ -5,7 +5,7 @@ use std::path::Path;
 use crate::files;
 use plana_asset::mesh::Mesh;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::error::{Error, Result, ResultContext as _};
 use plana_core::math::{Mat4, Vec2, Vec3, Vec4};
 use plana_platform::disk::{path_text, read_file};
 
@@ -47,19 +47,19 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
         Ok(plana_core::json::Json::object())
     };
     let manifest = manifest.context(format_args!("cannot read the cooked assets in '{folder}'"))?;
-    let model = &manifest["Models"][model_key];
+    let model = &manifest["models"][model_key];
     if model.is_null() {
         let message =
             format!("the terrain model '{model_key}' is not in '{folder}'; cook it first");
-        return Err(Error::new(ErrorCode::NotFound, message));
+        return Err(Error::not_found(message));
     }
     let mut terrain = CookedTerrain {
         triangles: Vec::new(),
         identity: Vec::new(),
     };
-    for node in model["Nodes"].elements() {
-        let mesh_key = node.str_or("Mesh", "");
-        let cooked_path = Path::new(files::cooked_path_of(&manifest["Assets"][mesh_key]));
+    for node in model["nodes"].elements() {
+        let mesh_key = node.str_or("mesh", "");
+        let cooked_path = Path::new(files::cooked_path_of(&manifest["assets"][mesh_key]));
         let file = cooked.join(cooked_path.file_name().unwrap_or_default());
         let bytes = read_file(&file);
         let mesh = bytes.and_then(|bytes| Mesh::read(mesh_key, &bytes));
@@ -67,7 +67,7 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
             log::warn!("mesh '{mesh_key}': {error}");
             Error::invalid(format!("the terrain mesh '{mesh_key}' could not be loaded"))
         })?;
-        let matrix = node.get("Matrix").map(plana_core::json::Json::elements);
+        let matrix = node.get("matrix").map(plana_core::json::Json::elements);
         let local_to_model = node_matrix(matrix)?;
         let mesh_hash = mesh.content_hash.map(|hash| hash.to_string());
         terrain
@@ -149,7 +149,7 @@ pub fn measure_terrain(triangles: &[Vec3], cell_size_m: f32) -> Result<WaterTerr
     if count_x < 1.0 || count_z < 1.0 || count_x * count_z > MAX_CELLS as f64 {
         bail!(
             "the terrain is {count_x:.0} x {count_z:.0} cells of {cell_size_m} m; it has to be 1 to {MAX_CELLS} cells \
-             in all, so change CellSizeM"
+             in all, so change cell_size_m"
         );
     }
     let mut terrain = WaterTerrain {

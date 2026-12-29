@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use memchr::memmem;
 
 use crate::files::{self, cooked_path_of, list_cooked_paths, load_manifest, manifest_path_in};
-use crate::used_assets::{EDITOR_CONTENT_PREFIX, GameFolders, find_used_engine_assets};
+use crate::used_assets::{GameFolders, find_used_engine_assets};
+use plana_asset::named_assets::EDITOR_CONTENT_PREFIX;
 use plana_asset::source_files::{is_only_read_cooked, is_only_read_cooked_in_engine};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -19,7 +20,7 @@ pub struct GamePackageOptions<'a> {
     pub game: &'a Path,
     pub engine_content: &'a Path,
     /// Made for the package: the program `plana_<name>`, `shaders/`, `licenses/`, and with compressed textures
-    /// `content/cooked/` and `games/<name>/content/cooked/`.
+    /// `content/cooked/` and `samples/<name>/content/cooked/`.
     pub build: &'a Path,
     pub output: &'a Path,
 }
@@ -33,13 +34,9 @@ pub struct GamePackageSummary {
 fn read_game_name(game: &Path) -> Result<String> {
     let file = game.join("plana_project.json");
     let project = read_json_file(&file)?;
-    let name = project.get("Name").and_then(Json::as_str);
+    let name = project.get("name").and_then(Json::as_str);
     name.map(str::to_owned)
-        .ok_or_else(|| Error::invalid(format!("{} has no 'Name'", path_text(&file))))
-}
-
-fn not_found(message: String) -> Error {
-    Error::new(ErrorCode::NotFound, message)
+        .ok_or_else(|| Error::invalid(format!("{} has no 'name'", path_text(&file))))
 }
 
 fn is_empty(path: &Path) -> std::io::Result<bool> {
@@ -58,7 +55,7 @@ fn cooked_files(
     used_paths: &BTreeSet<String>,
 ) -> Result<PakSource> {
     let mut source = files::files_under(alias, folder, &[]);
-    for (key, asset) in manifest["Assets"].members() {
+    for (key, asset) in manifest["assets"].members() {
         let places = &mut source.placed_as;
         let place = places.entry(cooked_path_of(asset).to_owned());
         place.or_insert_with(|| key.clone());
@@ -80,9 +77,9 @@ fn write_engine_manifest(
     used_paths: &BTreeSet<String>,
 ) -> Result<()> {
     let of_the_editor = |key: &String| key.starts_with(EDITOR_CONTENT_PREFIX);
-    let assets = manifest["Assets"].members_mut();
+    let assets = manifest["assets"].members_mut();
     assets.retain(|key, asset| !of_the_editor(key) && used_paths.contains(cooked_path_of(asset)));
-    let models = manifest["Models"].members_mut();
+    let models = manifest["models"].members_mut();
     models.retain(|key, _| !of_the_editor(key));
     write_file_atomic(to, manifest.to_canonical_text().as_bytes())
 }
@@ -115,7 +112,7 @@ fn list_library_notices(folder: &Path) -> Result<Vec<ThirdPartyNotice>> {
         .list_files()
         .unwrap_or_default();
     if files.is_empty() {
-        return Err(not_found(format!(
+        return Err(Error::not_found(format!(
             "{} holds no library licenses",
             path_text(folder)
         )));
@@ -175,13 +172,13 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
             "{} already holds files: package into a new or empty folder",
             path_text(out)
         );
-        return Err(Error::new(ErrorCode::Refused, message));
+        return Err(Error::refused(message));
     }
     let game_name = read_game_name(options.game)?;
     let executable = format!("plana_{game_name}{}", std::env::consts::EXE_SUFFIX);
     let game_content = options.game.join("content");
     let cooked_engine = build.join("content/cooked");
-    let built_game_content = build.join("games").join(&game_name).join("content");
+    let built_game_content = build.join("samples").join(&game_name).join("content");
     for needed in [
         build.join(&executable),
         build.join("shaders/cooked"),
@@ -189,7 +186,7 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
         manifest_path_in(&built_game_content.join("cooked")),
     ] {
         if is_empty(&needed).unwrap_or(true) {
-            return Err(not_found(format!(
+            return Err(Error::not_found(format!(
                 "{} is missing: `plana --package` makes all that a package needs",
                 path_text(&needed)
             )));
@@ -279,7 +276,7 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
             "these files name local-only content (engine://local/ or game://local/) or Editor content \
              ({EDITOR_CONTENT_PREFIX}), which a package may not hold:{unpacked_references}"
         );
-        return Err(Error::new(ErrorCode::Refused, message));
+        return Err(Error::refused(message));
     }
 
     let data = out.join(PACKAGE_DATA_FOLDER_NAME);

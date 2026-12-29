@@ -2,6 +2,7 @@
 
 use plana_core::angle::Degrees;
 use plana_core::json::Json;
+use plana_core::logging::capture;
 use plana_core::math::{Quat, Vec2, Vec3};
 use plana_core::string_id::StringId;
 use plana_physics::character::{
@@ -9,10 +10,11 @@ use plana_physics::character::{
 };
 use plana_physics::components::{
     BodyMotionKind, Collider, RigidBody, RigidBodyRuntime, Sensor, SensorEnteredMessage,
+    SensorRuntime,
 };
 use plana_physics::layers::CHARACTER_LAYER;
 use plana_physics::queries::{PhysicsQueryFilter, Raycast};
-use plana_physics::requests::CharacterJumpRequest;
+use plana_physics::requests::{CharacterJumpRequest, TeleportRequest};
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 
@@ -59,6 +61,31 @@ fn a_character_slides_along_a_wall_it_meets_at_an_angle() {
     let at = walk.stage.position(walk.walker);
     assert_near(at.z, -1.63, 0.03);
     assert!(at.x > 7.0, "it only got to {}", at.x);
+}
+
+#[test]
+fn only_what_stands_straight_ahead_and_never_moves_closes_the_way() {
+    let closes = |walk: &mut Walk, x: f32, y: f32| {
+        walk.walk(x, y, 1.4);
+        walk.step(180);
+        walk.run().is_way_closed
+    };
+    let mut walk = Walk::new();
+    assert!(!closes(&mut walk, 0.0, 1.0));
+    walk.stage
+        .spawn([0.0, 1.5, -10.1], box_of([50.0, 1.5, 0.1]));
+    walk.stage.place_character(walk.walker, [0.0, 0.0, -9.0]);
+    assert!(closes(&mut walk, 0.0, 1.0));
+    assert!(!closes(&mut walk, 0.7, 0.7));
+    assert!(!closes(&mut walk, 0.0, -1.0));
+
+    let heavy = RigidBody {
+        mass_kg: 5000.0,
+        ..RigidBody::default()
+    };
+    (walk.stage).spawn_body([20.0, 0.5, 3.0], box_of([0.5; 3]), heavy);
+    walk.stage.place_character(walk.walker, [20.0, 0.0, 5.0]);
+    assert!(!closes(&mut walk, 0.0, 1.0));
 }
 
 /// Steps down toward -Z, 0.2 m high and 0.45 m deep.
@@ -452,8 +479,8 @@ fn a_character_pushes_another_ahead_and_walks_through_one_that_collides_with_non
 #[test]
 fn a_character_is_stopped_only_by_layers_that_list_characters() {
     let mut stage = Stage::new();
-    let layers = br#"{"Layers": {"blocks_characters": {"CollidesWith": ["character"]},
-        "ignores_characters": {"CollidesWith": ["default"]}}}"#;
+    let layers = br#"{"layers": {"blocks_characters": {"collides_with": ["character"]},
+        "ignores_characters": {"collides_with": ["default"]}}}"#;
     let layers = Json::parse(layers).unwrap();
     stage.world.patch_tuning("physics_layers", &layers).unwrap();
     stage.floor();
@@ -648,4 +675,41 @@ fn a_character_that_touches_a_wall_gets_along_it_from_every_distance() {
         let gone = 7.148 - walk.stage.position(walk.walker).x;
         assert!(gone > 2.0, "from {z}: {gone} m");
     }
+}
+
+#[test]
+fn a_sensor_on_a_character_goes_with_it_and_finds_what_is_near() {
+    let mut stage = Stage::new();
+    stage.floor();
+    let hero = stage.spawn_character([0.0; 3]);
+    stage.world.insert(hero, ball_of(3.0));
+    stage.world.insert(hero, Sensor::default());
+    let crate_near = stage.spawn_body([1.5, 0.5, 0.0], Collider::default(), kinematic());
+    let found = |stage: &Stage| -> Vec<_> {
+        let inside = &stage.world.expect::<SensorRuntime>(hero).inside;
+        inside.iter().filter_map(|found| found.entity).collect()
+    };
+    stage.step(5);
+    assert_eq!(found(&stage), [crate_near]);
+    // It still stands on the floor, with its own capsule.
+    let bounds = stage.physics().world().body_bounds(hero).next().unwrap();
+    assert!(bounds.half_extents_m.y < 1.5);
+    assert_near(stage.position(hero).y, 0.0, 0.05);
+
+    stage.world.send_request(TeleportRequest {
+        target: stage.world.entities().make_ref(hero),
+        position: place([20.0, 0.0, 0.0]),
+        rotation: Quat::IDENTITY,
+    });
+    stage.step(2);
+    assert_eq!(found(&stage), []);
+}
+
+#[test]
+fn a_collider_on_a_character_is_told_once() {
+    let mut walk = Walk::new();
+    (walk.stage.world).insert(walk.walker, ball_of(0.5));
+    let ((), logs) = capture(|| walk.step(30));
+    let told = logs.iter().filter(|(_, text)| text.contains("own capsule"));
+    assert_eq!(told.count(), 1);
 }
