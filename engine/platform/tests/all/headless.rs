@@ -1,5 +1,5 @@
 use plana_core::error::ErrorCode;
-use plana_core::input::{InputFrame, KeyCode, TextEdit, TextInputFrame};
+use plana_core::input::{InputFrame, KeyCode, PointerShape, TextEdit, TextInputFrame};
 use plana_platform::platform::{
     FileAsker, Platform, PlatformConfig, TextInputArea, TextInputState, encode_bmp_rgb24,
 };
@@ -89,6 +89,22 @@ fn without_a_window_there_is_no_full_screen_and_the_clipboard_holds_text_only() 
         .copy_image_to_clipboard(1, 1, &[0; 4], &[])
         .expect_err("no window");
     assert_eq!(refused.code, ErrorCode::Refused);
+}
+
+#[test]
+fn the_pointer_keeps_a_shape_only_while_someone_asks_for_it() {
+    let mut platform = headless();
+    let mut shape_after_poll = |asked: &[PointerShape]| {
+        for shape in asked {
+            platform.ask_pointer_shape(*shape);
+        }
+        platform.poll_events(0, 0.1);
+        platform.pointer_shape()
+    };
+    // The game around which the Editor lies has no wish of its own.
+    let asked = [PointerShape::ResizeDown, PointerShape::Arrow];
+    assert_eq!(shape_after_poll(&asked), PointerShape::ResizeDown);
+    assert_eq!(shape_after_poll(&[]), PointerShape::Arrow);
 }
 
 #[test]

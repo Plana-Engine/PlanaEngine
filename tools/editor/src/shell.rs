@@ -186,6 +186,7 @@ impl Shell {
         }
         let used = self.ui.handle_input(offered);
         self.dragged.clone_from(&used.dragged);
+        runtime.platform().ask_pointer_shape(used.pointer_shape);
         if let Some(copied) = &used.copied_text {
             runtime.platform().set_clipboard_text(copied);
         }

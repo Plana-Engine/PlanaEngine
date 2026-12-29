@@ -1,6 +1,6 @@
 //! What the pointer, the keys and the gamepad do to buttons and controls.
 
-use plana_core::input::KeyCode;
+use plana_core::input::{KeyCode, PointerShape};
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
@@ -352,6 +352,16 @@ impl Controls<'_> {
         match direction {
             UiFlexDirection::Row | UiFlexDirection::RowReverse => Axis::Across,
             UiFlexDirection::Column | UiFlexDirection::ColumnReverse => Axis::Down,
+        }
+    }
+
+    fn pointer_shape_on(&self, entity: EntityId) -> PointerShape {
+        if !self.splitters.contains(entity) {
+            return PointerShape::Arrow;
+        }
+        match self.splitter_axis(entity) {
+            Axis::Across => PointerShape::ResizeAcross,
+            Axis::Down => PointerShape::ResizeDown,
         }
     }
 
@@ -1362,6 +1372,11 @@ impl Focusing<'_> {
             Some(self.ui.drag_sources.get(source)?.1.payload.clone())
         });
         self.ui.result.dragged = dragged;
+        // What is dragged across an edge from elsewhere does not move the edge.
+        let shaping = held.or(pointed.filter(|_| !self.ui.input.pointer_down));
+        self.ui.result.pointer_shape = shaping.map_or(PointerShape::Arrow, |entity| {
+            self.ui.pointer_shape_on(entity)
+        });
         self.ui.result.pointer_over_ui = self.ui.result.pointer_used
             || held.is_some()
             || pointed.is_some()

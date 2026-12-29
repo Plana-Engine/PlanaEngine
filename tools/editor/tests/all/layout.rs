@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 
+use plana_core::input::PointerShape;
 use plana_core::math::Vec2;
 use plana_editor::layout::Layout;
 use plana_platform::platform::WindowPlacement;
@@ -58,6 +59,23 @@ fn the_editor_opens_again_with_the_panel_sizes_and_tabs_it_closed_with() {
     let yard = yard.reopen_after(|| kept_tabs = Layout::read(&file).selected_tabs);
     assert_eq!(kept_tabs["tools"], "output_log");
     assert!((width(&yard) - wider).abs() < 0.01);
+}
+
+#[test]
+fn the_pointer_shows_which_way_the_edge_of_a_panel_moves() {
+    let mut yard = Yard::new();
+    let mut shape_on = |node: &str| {
+        let at = yard.middle_of(node);
+        // What a frame asks for shows in the next one.
+        for _ in 0..2 {
+            yard.point(at, false, false, &[]);
+        }
+        yard.commands.runtime_mut().platform().pointer_shape()
+    };
+    assert_eq!(shape_on("split_right"), PointerShape::ResizeAcross);
+    assert_eq!(shape_on("split_bottom"), PointerShape::ResizeDown);
+    assert_eq!(shape_on("split_outliner"), PointerShape::ResizeDown);
+    assert_eq!(shape_on("viewport_image"), PointerShape::Arrow);
 }
 
 #[test]

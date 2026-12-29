@@ -366,6 +366,7 @@ impl Runtime {
         if let Some(copied) = &used.copied_text {
             self.platform.set_clipboard_text(copied);
         }
+        self.platform.ask_pointer_shape(used.pointer_shape);
         self.ui.takes_all_input = used.all_input_used;
         self.ui.pointer_is_over_ui = used.pointer_over_ui;
         leave_unused_input(&bindings, context, &used, input);
