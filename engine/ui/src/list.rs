@@ -15,7 +15,7 @@ use plana_world::world::World;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::UiKey;
-use crate::bind::{Bindable, GameValues, ItemKind, ShownField, item_shown_by};
+use crate::bind::{Bindable, GameValues, ItemKind, ShownField, item_shown_by, no_item};
 use crate::binding::UiBindSource;
 use crate::components::{
     Checkbox, Dropdown, InteractionRuntime, MenuRuntime, Node, NodeRuntime, Popup, ScrollPosition,
@@ -77,7 +77,7 @@ fn find_row_height(template: &Json) -> Option<f32> {
 
 pub(crate) fn find_list_item_kind(game: Bindable, source: &UiBindSource) -> Result<ItemKind> {
     if source.is_item() {
-        bail!("source '{source}' names a list item outside a UiList template");
+        return Err(no_item(source));
     }
     let info = game.find(source)?;
     if info.kind != FieldKind::Array {

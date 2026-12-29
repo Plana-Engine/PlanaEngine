@@ -71,6 +71,10 @@ pub struct FieldFlags {
 }
 
 /// A value that can be a reflected field.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be a reflected field",
+    note = "a list is a `Vec<T>`, also where its length never changes; a struct derives `Reflect`, an enum `NamedEnum`"
+)]
 pub trait FieldValue: Sized {
     const KIND: FieldKind;
     const ELEMENT_KIND: FieldKind = FieldKind::I32;

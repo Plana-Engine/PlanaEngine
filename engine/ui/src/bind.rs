@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use plana_core::bail;
-use plana_core::error::Result;
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::names::describe_unknown_name;
 use plana_core::reflect::{FieldFilter, FieldInfo, FieldKind, FieldValue, Reflect, TypeInfo};
@@ -244,6 +244,13 @@ pub(crate) fn show_input_prompts(ui: &mut World, game: &World) {
     }
 }
 
+pub(crate) fn no_item(source: &UiBindSource) -> Error {
+    Error::invalid(format!(
+        "source '{source}' names an item of a list, and this file shows none; the template of a UiList also stands \
+         alone and says at its top level what it shows then, as in \"preview_item\": {{\"name\": \"Sword\"}}"
+    ))
+}
+
 /// `item` is what the list items are where the screen file is a template of a list.
 fn find_source_kind(
     source: &UiBindSource,
@@ -254,7 +261,7 @@ fn find_source_kind(
         return Ok(game.find(source)?.kind);
     }
     let Some(item) = item else {
-        bail!("source '{source}' names a list item outside a UiList template");
+        return Err(no_item(source));
     };
     if source.field.is_empty() {
         return Ok(item.kind);
