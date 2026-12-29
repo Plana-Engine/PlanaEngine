@@ -211,6 +211,8 @@ static const u32 CullFilterFragmentCasters = 1024u;
 static const u32 CullFilterStopsRain = 2048u;
 static const u32 CullFilterAlphaMask = 4096u;
 static const u32 CullFilterWithoutAlphaMask = 8192u;
+static const u32 CullFilterPlants = 16384u;
+static const u32 CullFilterWithoutPlants = 32768u;
 
 static const u32 MainBucketDoubleSidedBit = 1u;
 static const u32 MainBucketToonBit = 2u;

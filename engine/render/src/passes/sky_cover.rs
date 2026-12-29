@@ -6,7 +6,7 @@ use plana_rhi::{Gpu, TargetTexture};
 
 use super::SharedGroups;
 use super::culling::{CullView, Culling};
-use super::shadows::CasterPipelines;
+use super::shadows::{CasterPipelines, EMPTY};
 use crate::draw_lists::{CasterKind, DrawList};
 use crate::frustum::Frustum;
 use crate::geometry::Geometry;
@@ -150,12 +150,18 @@ impl SkyCover {
             let constants = ShadowPushConstants {
                 light_view_proj: columns(view_projection),
             };
-            casters.record(encoder, &map.view, None, |pass, pipeline, casters| {
-                geometry.set_on(pass);
-                shared.set_for_drawing(pass, pipeline);
-                pass.set_immediates(0, bytemuck::bytes_of(&constants));
-                culling.draw(pass, DrawList::SkyCover(casters));
-            });
+            casters.record(
+                encoder,
+                &map.view,
+                None,
+                EMPTY,
+                |pass, pipeline, casters| {
+                    geometry.set_on(pass);
+                    shared.set_for_drawing(pass, pipeline);
+                    pass.set_immediates(0, bytemuck::bytes_of(&constants));
+                    culling.draw(pass, DrawList::SkyCover(casters));
+                },
+            );
         }
     }
 }

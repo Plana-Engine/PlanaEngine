@@ -47,8 +47,13 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
+    const bool IsPlants = Instance.FirstCopy != 0xFFFFFFFFu;
     // Rain runs through grass to the ground.
-    if ((View.FilterFlags & CullFilterStopsRain) != 0u && Instance.FirstCopy != 0xFFFFFFFFu) {
+    if (IsPlants && (View.FilterFlags & (CullFilterStopsRain | CullFilterWithoutPlants)) != 0u) {
+        return;
+    }
+
+    if (!IsPlants && (View.FilterFlags & CullFilterPlants) != 0u) {
         return;
     }
 

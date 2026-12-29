@@ -157,8 +157,6 @@ impl Frame<'_> {
         world
             .sun_shadows
             .resize(gpu, environment.shadow_map_resolution);
-        let resolution = world.sun_shadows.resolution();
-        let cascades = ShadowCascades::new(&camera, view.to_sun, environment, resolution);
         let mut slots = SlotFinder {
             assets: self.assets,
             gpu,
@@ -188,6 +186,11 @@ impl Frame<'_> {
             manager: self.manager,
         };
         let mut instances = Instances::new(&source, self.assets);
+        let has_plants = instances.has_copies_with_shadows;
+        let cascades =
+            world
+                .sun_shadows
+                .place_cascades(gpu, &camera, view.to_sun, environment, has_plants);
         let geometry = &mut self.assets.geometry;
         let moved = world
             .deform

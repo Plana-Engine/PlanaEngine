@@ -4,6 +4,10 @@ use crate::camera::Camera;
 use crate::settings::EnvironmentSettings;
 
 pub const MAX_SHADOW_CASCADES: usize = 4;
+/// From here on the shadows of grass and reeds are kept for a few frames: they are many triangles, and so far away
+/// nobody sees that they sway a little late.
+pub const FIRST_FAR_CASCADE: usize = 2;
+const PLANTS_KEPT_FRAMES: u64 = 8;
 
 /// The shadow maps of the sun, each over a part of the view farther away than the last.
 #[derive(Clone, Debug, PartialEq)]
@@ -11,6 +15,20 @@ pub struct ShadowCascades {
     /// Relative to the camera.
     pub view_projections: Vec<Mat4>,
     pub end_distances_m: [f32; MAX_SHADOW_CASCADES],
+    /// Whether the kept map of the plants is made anew in this frame.
+    pub draws_far_plants: [bool; MAX_SHADOW_CASCADES],
+}
+
+/// Where the kept maps of the plants lie, as long as there are plants.
+pub type KeptPlaces = [Option<KeptPlace>; MAX_SHADOW_CASCADES];
+
+#[derive(Clone, Copy, Debug)]
+pub struct KeptPlace {
+    to_sun: Vec3,
+    /// In the space of the light.
+    center: DVec3,
+    radius_m: f32,
+    half_depth_m: f32,
 }
 
 impl ShadowCascades {
@@ -19,6 +37,7 @@ impl ShadowCascades {
         to_sun: Vec3,
         environment: &EnvironmentSettings,
         resolution: u32,
+        mut kept: Option<(&mut KeptPlaces, u64)>,
     ) -> Self {
         let count = environment.shadow_cascade_count.clamp(1, 4) as usize;
         let near_m = camera.near_plane_m.max(0.05);
@@ -34,17 +53,39 @@ impl ShadowCascades {
 
         let light = LightSpace::new(to_sun, camera.world_origin, far_m + 160.0);
         let mut start_m = near_m;
+        let mut draws_far_plants = [false; MAX_SHADOW_CASCADES];
         let view_projections = end_distances_m[..count]
             .iter()
-            .map(|&end_m| {
+            .enumerate()
+            .map(|(index, &end_m)| {
                 let ball = ball_around_slice(camera, start_m, end_m);
                 start_m = end_m;
-                light.view_projection(camera, ball, resolution)
+                if let Some((places, frame)) = &mut kept
+                    && index >= FIRST_FAR_CASCADE
+                {
+                    // The maps take turns.
+                    let shift = PLANTS_KEPT_FRAMES / 2 * (index % 2) as u64;
+                    if (*frame + shift).is_multiple_of(PLANTS_KEPT_FRAMES) {
+                        places[index] = None;
+                    }
+                    let old = places[index];
+                    let sun = old.map_or(to_sun, |place| place.sun_near(to_sun));
+                    let light = LightSpace::new(sun, camera.world_origin, light.half_depth_m);
+                    let wanted = light.place(camera, ball, resolution);
+                    let still_serves = old.filter(|place| place.serves(&wanted));
+                    draws_far_plants[index] = still_serves.is_none();
+                    let place = still_serves.unwrap_or(wanted);
+                    places[index] = Some(place);
+                    return light.view_projection(place.center, place.radius_m);
+                }
+                let center = light.center(camera, ball, ball.radius_m, resolution);
+                light.view_projection(center, ball.radius_m)
             })
             .collect();
         Self {
             view_projections,
             end_distances_m,
+            draws_far_plants,
         }
     }
 }
@@ -81,7 +122,32 @@ fn ball_around_slice(camera: &Camera, start_m: f32, end_m: f32) -> Ball {
     }
 }
 
+impl KeptPlace {
+    /// How much wider the map is than the view needs, so that it still serves when the camera has moved.
+    const MARGIN: f32 = 1.15;
+
+    /// The sun that the map was drawn with, unless it is too far aside by now. By day the sun moves all the time.
+    fn sun_near(&self, to_sun: Vec3) -> Vec3 {
+        const UNSEEN: f32 = 5e-4;
+        if (self.to_sun - to_sun).length() < UNSEEN {
+            self.to_sun
+        } else {
+            to_sun
+        }
+    }
+
+    fn serves(&self, wanted: &Self) -> bool {
+        let off_m = (wanted.center - self.center).truncate().length() as f32;
+        self.to_sun == wanted.to_sun
+            && self.radius_m == wanted.radius_m
+            && self.half_depth_m == wanted.half_depth_m
+            && self.center.z == wanted.center.z
+            && off_m <= self.radius_m * (1.0 - 1.0 / Self::MARGIN)
+    }
+}
+
 struct LightSpace {
+    to_sun: Vec3,
     basis: Mat4,
     camera: DVec3,
     anchored_z: f64,
@@ -98,6 +164,7 @@ impl LightSpace {
         let basis = look_to_mat4(to_sun, to_sun * -1.0, up);
         let camera = turn(&basis, camera_origin.offset_from(WorldPosition::default()));
         Self {
+            to_sun,
             basis,
             anchored_z: (camera.z / 64.0 + 0.5).floor() * 64.0,
             camera,
@@ -106,16 +173,29 @@ impl LightSpace {
     }
 
     /// Moves only by whole texels of the world, or the edges of the shadows would crawl while the camera moves.
-    fn view_projection(&self, camera: &Camera, ball: Ball, resolution: u32) -> Mat4 {
+    fn center(&self, camera: &Camera, ball: Ball, radius_m: f32, resolution: u32) -> DVec3 {
         let ahead = camera.forward.normalize().as_dvec3() * f64::from(ball.depth_m);
         let center = self.camera + turn(&self.basis, ahead);
-        let texel_m = 2.0 * f64::from(ball.radius_m) / f64::from(resolution.max(1));
+        let texel_m = 2.0 * f64::from(radius_m) / f64::from(resolution.max(1));
         let snap = |value: f64| (value / texel_m + 0.5).floor() * texel_m;
-        let snapped = DVec3::new(snap(center.x), snap(center.y), self.anchored_z);
-        let from_camera = (snapped - self.camera).as_vec3();
+        DVec3::new(snap(center.x), snap(center.y), self.anchored_z)
+    }
+
+    fn place(&self, camera: &Camera, ball: Ball, resolution: u32) -> KeptPlace {
+        let radius_m = ball.radius_m * KeptPlace::MARGIN;
+        KeptPlace {
+            to_sun: self.to_sun,
+            center: self.center(camera, ball, radius_m, resolution),
+            radius_m,
+            half_depth_m: self.half_depth_m,
+        }
+    }
+
+    fn view_projection(&self, center: DVec3, radius: f32) -> Mat4 {
+        let from_camera = (center - self.camera).as_vec3();
         let mut view = self.basis;
         view.w_axis = Vec4::new(-from_camera.x, -from_camera.y, -from_camera.z, 1.0);
-        let (radius, depth) = (ball.radius_m, self.half_depth_m);
+        let depth = self.half_depth_m;
         orthographic(-radius, radius, -radius, radius, -depth, depth) * view
     }
 }
@@ -136,9 +216,29 @@ mod tests {
                 shadow_cascade_split_blend,
                 ..EnvironmentSettings::default()
             };
-            let cascades = ShadowCascades::new(&Camera::default(), Vec3::Y, &environment, 2048);
+            let cascades =
+                ShadowCascades::new(&Camera::default(), Vec3::Y, &environment, 2048, None);
             cascades.end_distances_m[0]
         };
         assert!(first_end_m(1.0) < first_end_m(0.0) * 0.5);
+    }
+
+    #[test]
+    fn far_plants_are_drawn_anew_in_turns_and_when_the_camera_leaves_their_map() {
+        let mut places = KeptPlaces::default();
+        let mut camera = Camera::default();
+        let mut draws = |camera: &Camera, frame| {
+            let environment = EnvironmentSettings::default();
+            let kept = Some((&mut places, frame));
+            ShadowCascades::new(camera, Vec3::Y, &environment, 2048, kept).draws_far_plants
+        };
+        assert_eq!(draws(&camera, 1), [false, false, true, true]);
+        let drawn: Vec<_> = (2..=17).map(|frame| draws(&camera, frame)).collect();
+        let count = |cascade: usize| drawn.iter().filter(|drawn| drawn[cascade]).count();
+        assert_eq!([0, 1, 2, 3].map(count), [0, 0, 2, 2]);
+        assert!(!drawn.contains(&[false, false, true, true]));
+
+        camera.world_origin.x += 100.0;
+        assert_eq!(draws(&camera, 18), [false, false, true, true]);
     }
 }
