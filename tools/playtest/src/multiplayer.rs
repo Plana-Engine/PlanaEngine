@@ -59,7 +59,7 @@ impl GameMachine {
         }
     }
 
-    fn frame(&mut self) {
+    pub fn frame(&mut self) {
         let down_before = self.keys.down;
         self.keys = Keys::default();
         if let Some(key) = self.key {

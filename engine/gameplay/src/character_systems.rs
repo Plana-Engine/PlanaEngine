@@ -28,18 +28,23 @@ use plana_physics::ragdoll::{Ragdoll, RagdollRuntime, RagdollStart, RagdollState
 use plana_physics::requests::{
     CharacterAnimationTurnRequest, CharacterRootMotionRequest, RagdollActivateRequest,
 };
+use plana_world::Reflect;
 use plana_world::components::{GAMEPLAY_WRITE, Transform};
 use plana_world::debug_draw::{DebugDraw, DebugDrawParams, LineStyle};
-use plana_world::entity::EntityId;
+use plana_world::entity::{EntityId, EntityRef};
 use plana_world::query::Query;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{ScopeOrder, SystemStage};
 use plana_world::time::FixedTime;
-use plana_world::world::Entities;
-use plana_world::world::params::{Res, ResMut, Sender, SrvMut, Taker};
+use plana_world::world::params::{MessageWriter, Res, ResMut, Sender, SrvMut, Steering, Taker};
+use plana_world::world::{Entities, Message, SharedBy, World};
 
 use crate::kinematic_mover::step_kinematic_movers;
 use crate::player_character_input::forget_last_move_input;
+
+pub fn register_character_types(world: &mut World) {
+    world.register_message::<RagdollPushMessage>();
+}
 
 pub fn add_character_systems(systems: &mut Scheduler) {
     systems
@@ -113,12 +118,29 @@ pub fn move_by_root_motion(
     }
 }
 
+/// Pushes the ragdoll of a character that this machine steers on the other machines too
+#[derive(Clone, Debug, Reflect)]
+pub struct RagdollPushMessage {
+    #[field(replicated)]
+    pub target: EntityRef,
+    #[field(replicated)]
+    pub impulse_ns: Vec3,
+}
+impl Message for RagdollPushMessage {
+    const SHARED_BY: SharedBy<Self> = SharedBy::OwnerOf(|push| push.target);
+}
+
+/// Whether a ragdoll that another machine decides about lies there is told by its `RagdollRuntime`; every machine lets
+/// its own limbs fall.
 fn start_ragdolls(
     entities: &Entities,
+    steering: Steering,
     mut physics: ResMut<PhysicsWorld>,
     mut requests: Taker<RagdollActivateRequest>,
+    mut pushes: MessageWriter<RagdollPushMessage>,
     poses: ShownPoses,
     bodies: Query<(
+        EntityId,
         &Transform,
         &Ragdoll,
         Option<&RagdollRuntime>,
@@ -126,24 +148,45 @@ fn start_ragdolls(
     )>,
 ) {
     let mut impulses: BTreeMap<EntityId, Vec3> = BTreeMap::new();
+    for (entity, _, _, run, _) in &bodies {
+        if steering.is_elsewhere(entity) && run.is_some_and(RagdollRuntime::is_physics_active) {
+            impulses.insert(entity, Vec3::ZERO);
+        }
+    }
+    for push in pushes.received() {
+        let entity = entities.resolve(&push.target);
+        if let Some(impulse_ns) = entity.and_then(|entity| impulses.get_mut(&entity)) {
+            *impulse_ns += push.impulse_ns;
+        }
+    }
     for request in requests.take() {
-        if let Some(entity) = entities.resolve(&request.target) {
-            *impulses.entry(entity).or_insert(Vec3::ZERO) += request.impulse_ns;
+        let entity = entities.resolve(&request.target);
+        let Some(entity) = entity.filter(|entity| !steering.is_elsewhere(*entity)) else {
+            continue;
+        };
+        *impulses.entry(entity).or_insert(Vec3::ZERO) += request.impulse_ns;
+        if steering.is_shared(entity) {
+            pushes.write(RagdollPushMessage {
+                target: request.target,
+                impulse_ns: request.impulse_ns,
+            });
         }
     }
     for (entity, impulse_ns) in impulses {
         let body = bodies
             .get(entity)
-            .filter(|(_, ragdoll, ..)| ragdoll.enabled);
-        let Some((transform, ragdoll, run, character)) = body else {
+            .filter(|(_, _, ragdoll, ..)| ragdoll.enabled);
+        let Some((_, transform, ragdoll, _, character)) = body else {
             warn!(
                 "RagdollActivateRequest dropped: entity {} has no enabled Ragdoll",
                 entities.expect_uuid(entity)
             );
             continue;
         };
-        if run.is_some_and(RagdollRuntime::is_physics_active) {
-            physics.add_impulse(entity, impulse_ns);
+        if !physics.ragdoll_limb_poses(entity).is_empty() {
+            if impulse_ns != Vec3::ZERO {
+                physics.add_impulse(entity, impulse_ns);
+            }
             continue;
         }
         physics.start_ragdoll(&RagdollStart {

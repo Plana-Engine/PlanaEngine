@@ -7,6 +7,7 @@ use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::world::Entities;
+use plana_world::world::params::Steering;
 
 use crate::bodies::Simulation;
 use crate::character::{CharacterMovementRuntime, CharacterMovementState};
@@ -28,6 +29,7 @@ pub(crate) struct RagdollBodies<'a, 'w> {
     pub transforms: &'a mut Query<'w, &'static mut Transform>,
     pub ragdolls: &'a mut Query<'w, &'static mut RagdollRuntime>,
     pub characters: &'a mut Query<'w, &'static mut CharacterMovementRuntime>,
+    pub steering: &'a Steering<'w>,
 }
 
 impl PhysicsWorld {
@@ -71,6 +73,9 @@ impl PhysicsWorld {
         world: &mut RagdollBodies,
     ) {
         for entity in entities_to_recover {
+            if world.steering.is_elsewhere(entity) {
+                continue;
+            }
             if let Some(spot) = self.spot_below_pelvis(entities, entity) {
                 self.simulation.start_getting_up(entity, spot, world);
             }
@@ -95,6 +100,21 @@ impl PhysicsWorld {
             let Some(spot) = self.spot_below_pelvis(entities, entity) else {
                 continue;
             };
+            if world.steering.is_elsewhere(entity) {
+                let place = world.transforms.get(entity).map(|it| it.position);
+                let walker = world.characters.get(entity);
+                let velocity_mps = walker.map_or(Vec3::ZERO, |walker| walker.velocity_mps);
+                if let Some(place) = place {
+                    let away_m = place.offset_from(spot.position).as_vec3();
+                    let pull = (away_m, velocity_mps - motion.pelvis_velocity_mps);
+                    self.simulation.pull_ragdoll(entity, pull, delta_sec);
+                    let radius_m = bounds_radius_m(&self.simulation.ragdolls[&entity], place);
+                    if let Some(runtime) = world.ragdolls.get_mut(entity) {
+                        runtime.current_bounds_radius_m = radius_m;
+                    }
+                }
+                continue;
+            }
             let ragdoll = &self.simulation.ragdolls[&entity];
             if let Some(mut transform) = world.transforms.get_mut(entity) {
                 transform.edit(|transform| {
@@ -215,6 +235,13 @@ impl Simulation {
         }
         for (entity, component) in components {
             self.update_ragdoll(entity, component);
+            if world.steering.is_elsewhere(entity) {
+                let runtime = world.ragdolls.get(entity);
+                if !runtime.is_some_and(RagdollRuntime::is_physics_active) {
+                    self.remove_ragdoll(entity);
+                }
+                continue;
+            }
             let Some(runtime) = world.ragdolls.get_mut(entity) else {
                 continue;
             };

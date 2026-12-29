@@ -61,6 +61,7 @@ pub fn register_types(world: &mut World) {
     world.register_request::<components::AnimationMontageRequest>();
     world.register_request::<components::AnimationExternalDriveRequest>();
     world.register_request::<components::AnimationRagdollPoseRequest>();
+    world.register_message::<components::AnimationMontageMessage>();
     world.register_message::<components::AnimationNotifyMessage>();
 }
 

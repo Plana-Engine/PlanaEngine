@@ -148,6 +148,10 @@ impl<T: Message> MessageWriter<'_, T> {
         let owner_peer = |entity| self.steering.owner_of(entity);
         self.queue.write(message, self.entities, owner_peer);
     }
+    /// What `Received` holds, for a system that also writes such messages.
+    pub fn received(&self) -> &[T] {
+        self.queue.received()
+    }
 }
 /// Only the messages that other machines wrote. They are there before any system runs, so it needs no order, also in a
 /// system that runs before one that writes such messages.
@@ -255,6 +259,10 @@ impl Steering<'_> {
         self.shared
             .get(entity)
             .is_some_and(|shared| shared.owner_peer != self.local_peer)
+    }
+    /// Whether the machines of a multiplayer game all have it.
+    pub fn is_shared(&self, entity: EntityId) -> bool {
+        self.shared.contains(entity)
     }
     fn owner_of(&self, entity: EntityId) -> Option<u32> {
         Some(self.shared.get(entity)?.owner_peer)

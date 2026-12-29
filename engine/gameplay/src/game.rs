@@ -162,7 +162,8 @@ impl<'a> GameSystems<'a> {
     }
 
     /// Its `add` adds systems that run only during the state or pause, or one of several:
-    /// `during_state([Flow::Won, Flow::Lost])`. A state does not go on while a pause is over it.
+    /// `during_state([Flow::Won, Flow::Lost])`. A state does not go on while a pause is over it, but in a multiplayer
+    /// game, which nobody can stop, it does.
     pub fn during_state<Kind>(&mut self, states: impl StateList<Kind>) -> StateSystems<'_, 'a> {
         StateSystems {
             systems: self,
@@ -208,7 +209,7 @@ impl<'a> GameSystems<'a> {
         } else {
             system.system.before(APPLY_STATE_ENTER);
         }
-        system.when(vec![name], "Enter", |state, name| {
+        system.when(vec![name], "Enter", |_, state, name| {
             [state.entered, state.pause_entered].contains(&Some(name))
         })
     }
@@ -230,7 +231,7 @@ impl<'a> GameSystems<'a> {
         } else {
             system.system.after(APPLY_PAUSE_EXIT);
         }
-        system.when(vec![name], "Exit", |state, name| {
+        system.when(vec![name], "Exit", |_, state, name| {
             [state.exited, state.pause_exited].contains(&Some(name))
         })
     }
@@ -310,9 +311,7 @@ impl StateSystems<'_, '_> {
         run: impl SystemFn<Open, Params>,
     ) -> GameSystem<'_> {
         let system = self.systems.add(stage, run);
-        system.when(self.names.clone(), "In", |state, name| {
-            state.pause.or(state.current) == Some(name)
-        })
+        system.when_in(self.names.clone())
     }
 }
 
@@ -338,11 +337,20 @@ impl GameSystem<'_> {
         self
     }
     /// A state can change while a pause is over it, so what runs on a change runs in a pause too.
+    fn when_in(self, names: Vec<StringId>) -> Self {
+        self.when(names, "In", |world, state, name| {
+            let flow = state
+                .current
+                .filter(|_| !state.is_paused() || !GameState::is_stopped(world));
+            [flow, state.pause].contains(&Some(name))
+        })
+    }
+
     fn when(
         self,
         names: Vec<StringId>,
         switch: &'static str,
-        holds: fn(&GameState, StringId) -> bool,
+        holds: fn(&World, &GameState, StringId) -> bool,
     ) -> Self {
         let is_known = |name| self.states.has(name) || self.states.has_pause(name);
         if let Some(name) = names.iter().find(|&&name| !is_known(name)) {
@@ -355,7 +363,7 @@ impl GameSystem<'_> {
             .only_in(switch, cases, move |world| {
                 world
                     .resource::<GameState>()
-                    .is_some_and(|state| names.iter().any(|&name| holds(state, name)))
+                    .is_some_and(|state| names.iter().any(|&name| holds(world, state, name)))
             })
             .in_pause(WhilePaused::RunsInGamePause);
         self
