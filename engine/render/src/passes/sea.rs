@@ -6,6 +6,7 @@ use half::f16;
 use plana_asset::sea_shore::SeaShoreMap;
 use plana_core::error::Result;
 use plana_core::math::{Quat, Vec2, Vec3, Vec4};
+use plana_rhi::OWN_GROUP;
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, ComputePipeline, Gpu, ShaderEntry, StorageBuffer};
 
@@ -302,13 +303,13 @@ impl Sea {
             ("Vertex", (&geometry.vertices.buffer).into()),
             ("DeformedVertex", moved_vertices.into()),
         ];
-        let own = self.move_grid.bind(gpu, 3, &own)?;
+        let own = self.move_grid.bind(gpu, &own)?;
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("sea"),
             ..Default::default()
         });
         shared.set_for_computing(&mut pass, &self.move_grid);
-        pass.set_bind_group(3, &own, &[]);
+        pass.set_bind_group(OWN_GROUP, &own, &[]);
         pass.set_immediates(0, bytemuck::bytes_of(constants));
         let vertex_count = SEA_GRID_CIRCLES * SEA_GRID_SPOKES;
         pass.dispatch_workgroups(vertex_count.div_ceil(GROUP_SIZE), 1, 1);

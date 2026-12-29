@@ -3,7 +3,7 @@
 use log::{info, warn};
 use plana_core::asset_path::{PREFAB_SUFFIX, PrefabPath};
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
@@ -368,7 +368,7 @@ impl Runtime {
                 "'{open}' changed outside and could not be loaded, so what is on the screen is not what it holds; \
                  repair it, or save to another path: {problem}"
             );
-            return Err(Error::new(ErrorCode::Refused, message));
+            return Err(Error::refused(message));
         }
         Ok(())
     }

@@ -10,6 +10,7 @@ use plana_core::NamedEnum as _;
 use plana_core::error::ErrorCode;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::names::file_name;
 use plana_core::string_id::StringId;
 use plana_world::components::Mesh;
 use plana_world::entity::EntityId;
@@ -17,7 +18,7 @@ use plana_world::entity::EntityId;
 use crate::context::EditorContext;
 use crate::dialogs::{DialogChoice, Picker};
 use crate::fields::{EditorFieldItem, FieldRows, Level, RowSource, row_file};
-use crate::names::{file_name, space_words};
+use crate::names::space_words;
 use crate::selection::is_under;
 
 const SECTION: &str = "Humanoid Bones";

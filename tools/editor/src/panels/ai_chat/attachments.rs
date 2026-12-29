@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use log::warn;
 use plana_core::error::Result;
+use plana_core::names::file_name;
 use plana_pictures::file::save_png;
 use plana_platform::disk::{path_text, write_file_atomic};
 use plana_platform::platform::{ClipboardImage, FileAsker};
@@ -13,7 +14,6 @@ use plana_world::Reflect;
 
 use super::{AiChat, EditorChat, PAGE};
 use crate::context::EditorContext;
-use crate::names::file_name;
 
 /// A file that goes with the next message
 #[derive(Clone, Debug, PartialEq, Reflect)]

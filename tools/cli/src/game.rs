@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::names::describe_unknown_name;
 use plana_gameplay::game::Game;
 use plana_launch::project::{GameProject, PROJECT_FILE};
@@ -67,7 +67,7 @@ pub fn find_game(game: &str) -> Result<GameFolder> {
         let problem = describe_unknown_name("game", game, &known);
         let problem =
             format!("{problem}; one outside samples/ is opened by its path, as in ./{game}");
-        return Err(Error::new(ErrorCode::NotFound, problem));
+        return Err(Error::not_found(problem));
     }
     let path = games.join(game);
     Ok(GameFolder {
@@ -129,7 +129,7 @@ pub fn build_outside_game(game: &Path, profile: OutsideProfile) -> Result<()> {
     if build.exit_code != 0 {
         let errors = build.cargo_error();
         let message = format!("the code of the game was not built:\n{errors}");
-        return Err(Error::new(ErrorCode::InvalidData, message));
+        return Err(Error::invalid(message));
     }
     log::info!("Built the game in {:.1} s", start.elapsed().as_secs_f64());
     Ok(())
@@ -141,7 +141,7 @@ fn check_is_built(name: &str, library: &Path) -> Result<()> {
             "the game '{name}' is not built ('{}' is missing); run cargo build",
             path_text(library)
         );
-        return Err(Error::new(ErrorCode::NotFound, message));
+        return Err(Error::not_found(message));
     }
     Ok(())
 }

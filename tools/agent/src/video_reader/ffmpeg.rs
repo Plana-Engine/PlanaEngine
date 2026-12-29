@@ -18,7 +18,7 @@ impl Video {
         let programs = ["ffmpeg", "ffprobe"].map(find_executable_on_path);
         let [Some(ffmpeg), Some(ffprobe)] = programs else {
             let message = "reading a video needs ffmpeg, and it is not on PATH; install it";
-            return Err(Error::new(ErrorCode::NotFound, message));
+            return Err(Error::not_found(message));
         };
         let mut probe = Command::new(ffprobe);
         probe

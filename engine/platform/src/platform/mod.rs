@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use plana_core::NamedEnum;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
@@ -441,8 +441,7 @@ impl Platform {
         png: &[u8],
     ) -> Result<()> {
         let Some(window) = &self.window else {
-            return Err(Error::new(
-                ErrorCode::Refused,
+            return Err(Error::refused(
                 "the clipboard is reached only in window mode",
             ));
         };

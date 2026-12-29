@@ -36,6 +36,14 @@ impl Error {
         Self::new(ErrorCode::InvalidData, message)
     }
 
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::NotFound, message)
+    }
+
+    pub fn refused(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::Refused, message)
+    }
+
     #[must_use]
     pub fn context(mut self, context: impl fmt::Display) -> Self {
         self.message.insert_str(0, &format!("{context}: "));

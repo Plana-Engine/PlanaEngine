@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use plana_asset::named_assets::{EDITOR_CONTENT_PREFIX, find_quoted_names};
+use plana_asset::source_files::{MATERIAL_SUFFIX, has_suffix};
 use plana_asset::source_files::{MODEL_EXTENSIONS, lower_extension};
 use plana_cooker::files::files_under;
-use plana_cooker::material::is_material_file_name;
 use plana_cooker::texture::is_image_extension;
 
 use crate::content;
@@ -34,7 +34,7 @@ fn cooked_sources() -> Vec<String> {
         let extension = lower_extension(Path::new(path));
         is_image_extension(&extension)
             || MODEL_EXTENSIONS.contains(&extension.as_str())
-            || is_material_file_name(path)
+            || has_suffix(path, MATERIAL_SUFFIX)
     };
     files.unwrap().into_keys().filter(is_cooked).collect()
 }

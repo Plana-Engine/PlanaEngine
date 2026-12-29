@@ -1,4 +1,4 @@
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::Reflect;
@@ -6,7 +6,6 @@ use plana_runtime::runtime::Runtime;
 
 use crate::command::EditorCommand;
 use crate::undo::{UndoResult, UndoStep};
-use crate::world_editor::refused;
 use crate::{EditSource, EditorCommands};
 
 pub fn commands() -> Vec<EditorCommand> {
@@ -65,7 +64,7 @@ fn describe_result(result: &UndoResult) -> Json {
 fn check_may_take_back(commands: &EditorCommands, next: &UndoStep, action: &str) -> Result<()> {
     let source = commands.source();
     if source.is_agent() && next.source() != source {
-        return Err(refused(format!(
+        return Err(Error::refused(format!(
             "the next edit to {action} is not yours; only the person can {action} it (Ctrl+Z / Ctrl+Y)"
         )));
     }
@@ -73,7 +72,7 @@ fn check_may_take_back(commands: &EditorCommands, next: &UndoStep, action: &str)
         .undo_stack()
         .is_still_recorded_by_other(next, source)
     {
-        return Err(refused(format!(
+        return Err(Error::refused(format!(
             "the newest edit is part of an AI answer that goes on; {action} it once the answer is done"
         )));
     }
@@ -85,7 +84,7 @@ struct Nothing {}
 
 fn undo(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     let next = commands.undo_stack().steps().last();
-    let next = next.ok_or_else(|| refused("there is nothing to undo"))?;
+    let next = next.ok_or_else(|| Error::refused("there is nothing to undo"))?;
     check_may_take_back(commands, next, "undo")?;
     let by = kind_of(next.source());
     let mut undoable = next.clone();
@@ -102,7 +101,7 @@ fn undo(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
 fn redo(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     let stack = commands.undo_stack();
     let next = stack.undone().last().ok_or_else(|| {
-        refused(if stack.has_agent_dropped_redo() {
+        Error::refused(if stack.has_agent_dropped_redo() {
             "there is nothing to redo any more: the AI made a new edit after the undo"
         } else {
             "there is nothing to redo"
@@ -152,11 +151,11 @@ fn revert(commands: &mut EditorCommands, params: Revert) -> Result<Json> {
             "there is no step {place}; edit_history lists {} steps (0 is the oldest)",
             steps.len()
         );
-        Error::new(ErrorCode::NotFound, message)
+        Error::not_found(message)
     })?;
     let source = commands.source().clone();
     if source.is_agent() && *step.source() != source {
-        return Err(refused(
+        return Err(Error::refused(
             "that step is not yours; only the person can take it back (Ctrl+Z in the Editor, newest first)",
         ));
     }

@@ -130,8 +130,7 @@ impl Reply {
             match &answer {
                 Ok(answer) => {
                     done.push(answer.str_or("summary", "").to_owned());
-                    let told = answer["problems"].elements().iter();
-                    problems.extend(told.filter_map(Json::as_str).map(str::to_owned));
+                    problems.extend(answer["problems"].texts().map(str::to_owned));
                 }
                 Err(error) => problems.push(error.message.clone()),
             }

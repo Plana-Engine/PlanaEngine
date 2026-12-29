@@ -3,6 +3,7 @@
 
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::names::file_name;
 use plana_core::uuid::Uuid;
 use plana_ui::resources::UiRequestedAction;
 use plana_world::components::{Name, Transform};
@@ -19,7 +20,7 @@ use crate::entity_notes::list_entity_notes;
 use crate::fields::{EditorFieldItem, FieldRow, FieldRows, Section, Sections, ShownRows};
 use crate::humanoid_bones::HumanoidBones;
 use crate::material_rows::add_material_rows;
-use crate::names::{UNSAVED_MARK, entity_label, file_name, space_words};
+use crate::names::{UNSAVED_MARK, entity_label, space_words};
 use crate::panel::{Panel, PanelAction};
 
 pub(crate) const LIST: &str = "inspector_rows";

@@ -3,7 +3,7 @@
 use super::resources::NoOne;
 use super::{Resource, World};
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
 
@@ -123,10 +123,7 @@ impl World {
 
     fn write_tuning(&mut self, name: &str, values: &Json, start: Start) -> Result<()> {
         let Some(place) = self.tunings.iter().position(|slot| slot.name == name) else {
-            return Err(Error::new(
-                ErrorCode::NotFound,
-                format!("unknown tuning '{name}'"),
-            ));
+            return Err(Error::not_found(format!("unknown tuning '{name}'")));
         };
         if !values.is_object() {
             bail!("'{name}' tuning values must be a JSON object");

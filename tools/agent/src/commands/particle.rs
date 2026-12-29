@@ -1,4 +1,4 @@
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::Reflect;
@@ -180,7 +180,7 @@ fn play(commands: &mut EditorCommands, params: Play) -> Result<Json> {
     let shown = params.only_emitters;
     if let Some(unknown) = shown.iter().find(|name| !names.contains(&name.as_str())) {
         let message = format!("no emitter '{unknown}' in '{path}'");
-        return Err(Error::new(ErrorCode::NotFound, message));
+        return Err(Error::not_found(message));
     }
     let mut hidden = Vec::new();
     if !shown.is_empty() {

@@ -1,6 +1,9 @@
 //! The command line of the cooker.
 
 use clap::Parser;
+use plana_asset::source_files::{
+    MATERIAL_SUFFIX, SEA_SHORE_SUFFIX, TERRAIN_SUFFIX, WATER_FLOW_SUFFIX, has_suffix,
+};
 use plana_asset::source_files::{MODEL_EXTENSIONS, lower_extension};
 use plana_core::logging::{self, History, Level};
 use std::path::{Path, PathBuf};
@@ -475,12 +478,12 @@ pub fn cook_file(options: &Options, file: &Path, key: Option<&str>) -> Result<Ve
             cook_video(options, file, key).map(nothing_else)
         }
         ".vmd" => cook_vmd(options, file, key).map(nothing_else),
-        _ if material::is_material_file_name(&name) => cook_material(options, file, key),
-        _ if terrain::is_terrain_file_name(&name) => cook_terrain(options, file, key),
-        _ if water_flow::is_water_flow_file_name(&name) => {
+        _ if has_suffix(&name, MATERIAL_SUFFIX) => cook_material(options, file, key),
+        _ if has_suffix(&name, TERRAIN_SUFFIX) => cook_terrain(options, file, key),
+        _ if has_suffix(&name, WATER_FLOW_SUFFIX) => {
             cook_water_flow(options, file, key).map(nothing_else)
         }
-        _ if sea_shore::is_sea_shore_file_name(&name) => {
+        _ if has_suffix(&name, SEA_SHORE_SUFFIX) => {
             cook_sea_shore(options, file, key).map(nothing_else)
         }
         _ => {

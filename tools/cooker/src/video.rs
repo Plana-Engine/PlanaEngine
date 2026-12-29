@@ -326,8 +326,7 @@ fn find_ffmpeg() -> Option<PathBuf> {
 
 fn convert_and_cook(input: &Path, source_hash: Uuid) -> Result<CookedVideo> {
     let Some(ffmpeg) = find_ffmpeg() else {
-        return Err(Error::new(
-            ErrorCode::NotFound,
+        return Err(Error::not_found(
             "cooking a video needs ffmpeg on PATH (Windows: `winget install ffmpeg`, then open a new terminal; Linux: \
              `apt install ffmpeg`); the game itself does not",
         ));

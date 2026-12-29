@@ -6,7 +6,7 @@ use plana_asset::material::Material;
 use plana_asset::material_rule::describe_material;
 use plana_asset::source_files::MATERIAL_SUFFIX;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::error::{Error, Result, ResultContext as _};
 use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_runtime::runtime::Runtime;
@@ -58,11 +58,11 @@ fn find_source<'a>(runtime: &Runtime, path: &'a str, source_name: &str) -> Resul
     if !is_there {
         let message =
             format!("the file material '{path}' is cooked from is not in the content folders");
-        return Err(Error::new(ErrorCode::NotFound, message));
+        return Err(Error::not_found(message));
     }
     if matches!(source, Source::Model(_)) && source_name.is_empty() {
         let message = format!("material '{path}' has no glTF name for a .cook.json rule to match");
-        return Err(Error::new(ErrorCode::Refused, message));
+        return Err(Error::refused(message));
     }
     Ok(source)
 }
@@ -112,12 +112,12 @@ pub fn save_material(runtime: &mut Runtime, path: &str) -> Result<SavedLook> {
     let Some(shown) = runtime.material_overrides().get(path) else {
         let message =
             format!("material '{path}' has no live changes to save (material_patch it first)");
-        return Err(Error::new(ErrorCode::NotFound, message));
+        return Err(Error::not_found(message));
     };
     let look = describe_material(&shown.record);
     let cooked = cooked_material(runtime, path).ok_or_else(|| {
         let message = format!("material '{path}' not found");
-        Error::new(ErrorCode::NotFound, message)
+        Error::not_found(message)
     })?;
     let source = find_source(runtime, path, &cooked.source_name)?;
     // The rest of the rule may have changed in the file since it was cooked or saved here.

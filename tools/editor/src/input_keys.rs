@@ -77,8 +77,7 @@ pub fn read_keys(typed: &str) -> (Vec<KeyCode>, Vec<String>) {
 }
 
 fn keys_of(names: &Json) -> Vec<KeyCode> {
-    let names = names.elements().iter().filter_map(Json::as_str);
-    names.filter_map(KeyCode::from_name).collect()
+    names.texts().filter_map(KeyCode::from_name).collect()
 }
 fn write_keys(keys: Vec<KeyCode>) -> Json {
     InputKeyList(keys).to_json(FieldFilter::Saved)

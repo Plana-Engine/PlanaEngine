@@ -18,6 +18,7 @@ use plana_core::angle::Degrees;
 use plana_core::asset_path::SequencePath;
 use plana_core::json_library::JsonLibrary;
 use plana_core::math::{Quat, Vec3, quat_from_pitch_yaw_roll_deg};
+use plana_core::names::file_name;
 use plana_core::string_id::StringId;
 use plana_platform::file_system::FileSystem;
 use plana_world::SystemParam;
@@ -156,7 +157,7 @@ fn spans_of(track: &SequenceTrack, open: &OpenTrack) -> Vec<TrackSpan> {
             vec![TrackSpan {
                 start_sec: 0.0,
                 end_sec: f64::from(clip.duration_sec),
-                label: file_name(path.as_str()),
+                label: file_name(path.as_str()).to_owned(),
             }]
         }
         (
@@ -169,17 +170,12 @@ fn spans_of(track: &SequenceTrack, open: &OpenTrack) -> Vec<TrackSpan> {
             let span = open.sound.as_ref().map(|open| TrackSpan {
                 start_sec: start_sec.max(0.0),
                 end_sec: (start_sec + open.length_sec).max(0.0),
-                label: file_name(sound.as_str()),
+                label: file_name(sound.as_str()).to_owned(),
             });
             span.into_iter().collect()
         }
         _ => Vec::new(),
     }
-}
-
-fn file_name(path: &str) -> String {
-    let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
-    name.to_owned()
 }
 
 fn shots(cuts: impl Iterator<Item = f32>, end_sec: f32) -> Vec<TrackSpan> {

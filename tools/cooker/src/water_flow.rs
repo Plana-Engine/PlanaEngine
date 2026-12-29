@@ -12,7 +12,6 @@ use crate::water_simulation::{
     SettledWaterFlow, WaterFlowSimulation, WaterSource, settle_water_flow,
 };
 use crate::water_surface::{make_water_surface_mesh, spread_foam};
-use plana_asset::source_files::WATER_FLOW_SUFFIX;
 use plana_asset::water_flow::WaterFlowMap;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
@@ -93,10 +92,6 @@ pub fn pack(map: &WaterFlowMap, source_hash: Uuid) -> Result<Cooked> {
         Chunk::new(chunk::WATER_FLOW_CELLS, bytemuck::cast_slice(&map.cells)),
     ];
     format::serialize_container(AssetKind::WaterFlow, source_hash, &chunks)
-}
-
-pub fn is_water_flow_file_name(name: &str) -> bool {
-    name.len() > WATER_FLOW_SUFFIX.len() && name.to_ascii_lowercase().ends_with(WATER_FLOW_SUFFIX)
 }
 
 pub fn parse_description(text: &[u8]) -> Result<WaterFlowDescription> {

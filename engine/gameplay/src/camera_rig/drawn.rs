@@ -187,7 +187,7 @@ fn apply_blend(drawn: &mut DrawnCamera) {
         return;
     }
     let linear = (drawn.blend_elapsed_sec / drawn.blend_duration_sec) as f32;
-    let eased = linear * linear * (3.0 - 2.0 * linear);
+    let eased = linear.smoothstep(0.0, 1.0);
     let (from, pose) = (&drawn.blend_from_pose, &mut drawn.pose);
     pose.position = from.position + pose.position.offset_from(from.position) * f64::from(eased);
     pose.rotation = from.rotation.slerp(pose.rotation, eased);

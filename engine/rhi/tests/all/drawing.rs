@@ -23,7 +23,7 @@ fn a_fullscreen_pass_draws_what_its_shader_reads() {
     let source = gpu.target("source", (32, 16), wgpu::TextureFormat::Rgba8Unorm);
     let output = gpu.target("output", (32, 16), wgpu::TextureFormat::Rgba8Unorm);
     let group = pipeline
-        .bind(&gpu, 3, &[("Source", (&source.read_view).into())])
+        .bind(&gpu, &[("Source", (&source.read_view).into())])
         .unwrap();
     let mut encoder = gpu
         .device
@@ -74,7 +74,7 @@ fn frames_share_a_group_until_none_has_used_it_for_a_while() {
     let [first, second] = ["first", "second"].map(|name| gpu.target(name, (32, 16), format));
     let group_with = |target: &plana_rhi::TargetTexture| {
         let source = [("Source", (&target.read_view).into())];
-        pipeline.bind(&gpu, 3, &source).unwrap()
+        pipeline.bind(&gpu, &source).unwrap()
     };
     let group = group_with(&first);
     assert_ne!(group_with(&second), group);
@@ -93,11 +93,11 @@ fn a_missing_or_unknown_resource_is_named() {
     let Some((gpu, pipeline)) = ways_to_draw() else {
         return;
     };
-    let error = pipeline.bind(&gpu, 3, &[]).unwrap_err().to_string();
+    let error = pipeline.bind(&gpu, &[]).unwrap_err().to_string();
     assert!(error.contains("nothing is bound to Source"), "{error}");
     let buffer = StorageBuffer::<u32>::new(&gpu, "numbers");
     let resources = [("Sauce", BindResource::Buffer(&buffer.buffer))];
-    let error = pipeline.bind(&gpu, 3, &resources).unwrap_err().to_string();
+    let error = pipeline.bind(&gpu, &resources).unwrap_err().to_string();
     assert!(error.contains("no binding Sauce"), "{error}");
 }
 

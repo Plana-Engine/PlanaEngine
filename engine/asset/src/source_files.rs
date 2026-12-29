@@ -46,6 +46,11 @@ const ENGINE_FILES: [&str; 20] = [
     "skies/*/*.hdr",
 ];
 
+/// Whether the file is of the kind that the suffix stands for, in any case. The suffix alone is no name.
+pub fn has_suffix(name: &str, suffix: &str) -> bool {
+    name.len() > suffix.len() && name.to_ascii_lowercase().ends_with(suffix)
+}
+
 /// ".glb" for "models/Hero.GLB"; empty when the name has none.
 pub fn lower_extension(path: &Path) -> String {
     path.extension()

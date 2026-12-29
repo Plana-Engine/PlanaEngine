@@ -111,7 +111,7 @@ impl PrefabTemplate {
                 "prefab '{}' not found (engine:// is the engine's content/ folder, game:// the game's content/ folder)",
                 path.as_str()
             );
-            Error::new(ErrorCode::NotFound, message)
+            Error::not_found( message)
         })?;
         Self::read_json(source, files, path, &root).context(format!("prefab '{}'", path.as_str()))
     }

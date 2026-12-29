@@ -6,7 +6,7 @@ use crate::video::{VideoClip, VideoDecoder, VideoPicture};
 use log::warn;
 use plana_audio::{AudioEngine, Sound, SoundCategory, StreamHandle};
 use plana_core::AUDIO_SAMPLE_RATE_HZ;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::files::Files;
 use plana_ui::UiShownVideo;
 use plana_ui::resources::UiRequestedAction;
@@ -187,7 +187,7 @@ impl Runtime {
             let cooked = self
                 .assets
                 .cooked_path(path)
-                .ok_or_else(|| Error::new(ErrorCode::NotFound, "no cooked video has this path"))?;
+                .ok_or_else(|| Error::not_found("no cooked video has this path"))?;
             self.files.read(&cooked)
         };
         let shown = self.ui.world.shown_videos();

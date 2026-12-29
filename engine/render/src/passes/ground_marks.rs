@@ -4,7 +4,9 @@
 use plana_core::error::Result;
 use plana_core::math::{Vec2, WorldPosition};
 use plana_rhi::wgpu;
-use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, StorageBuffer, TargetTexture};
+use plana_rhi::{
+    Gpu, OWN_GROUP, RenderPipeline, RenderRecipe, ShaderEntry, StorageBuffer, TargetTexture,
+};
 
 use super::color_attachment;
 use crate::gpu_types::{
@@ -188,7 +190,7 @@ impl GroundMarks {
             targets.map(|(view, empty)| Some(color_attachment(view, is_anew.then_some(empty))));
         self.stamps.write(gpu, &stamps);
         let own = [("Mark", (&self.stamps.buffer).into())];
-        let own = self.pipeline.bind(gpu, 3, &own)?;
+        let own = self.pipeline.bind(gpu, &own)?;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("ground marks"),
             color_attachments: &targets,
@@ -196,7 +198,7 @@ impl GroundMarks {
         });
         if !stamps.is_empty() {
             pass.set_pipeline(&self.pipeline.pipeline);
-            pass.set_bind_group(3, &own, &[]);
+            pass.set_bind_group(OWN_GROUP, &own, &[]);
             pass.draw(0..4, 0..stamps.len() as u32);
         }
         Ok(())

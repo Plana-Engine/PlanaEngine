@@ -5,7 +5,7 @@ use std::path::Path;
 use crate::files;
 use plana_asset::mesh::Mesh;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::error::{Error, Result, ResultContext as _};
 use plana_core::math::{Mat4, Vec2, Vec3, Vec4};
 use plana_platform::disk::{path_text, read_file};
 
@@ -51,7 +51,7 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
     if model.is_null() {
         let message =
             format!("the terrain model '{model_key}' is not in '{folder}'; cook it first");
-        return Err(Error::new(ErrorCode::NotFound, message));
+        return Err(Error::not_found(message));
     }
     let mut terrain = CookedTerrain {
         triangles: Vec::new(),

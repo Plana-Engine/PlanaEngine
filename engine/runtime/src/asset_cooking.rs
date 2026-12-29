@@ -78,7 +78,7 @@ impl CookProcess {
             let error = errors.last().map_or("no error output", String::as_str);
             let message =
                 format!("plana_cooker could not cook it (exit code {exit_code}): {error}");
-            return Err(Error::new(ErrorCode::InvalidData, message));
+            return Err(Error::invalid(message));
         }
         let text = self.process.take_output_lines().join("\n");
         let report = Json::parse(text.as_bytes()).context("plana_cooker's report is not JSON")?;

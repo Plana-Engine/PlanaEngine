@@ -1,7 +1,7 @@
 //! Links to entities as tools show and take them: with the name of the entity, or by it.
 
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, TypeInfo};
@@ -127,6 +127,6 @@ pub fn find_target(world: &World, name_or_uuid: &str) -> Result<EntityId> {
     let found = uuid.and_then(|uuid| world.entities().find_by_uuid(uuid));
     found.ok_or_else(|| {
         let message = format!("no alive entity found for uuid '{name_or_uuid}'");
-        Error::new(ErrorCode::NotFound, message)
+        Error::not_found(message)
     })
 }

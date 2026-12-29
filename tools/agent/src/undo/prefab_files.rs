@@ -41,10 +41,6 @@ fn read_content(files: &FileSystem, path: &str) -> Content {
     }
 }
 
-fn refused(message: &str) -> Error {
-    Error::new(ErrorCode::Refused, message)
-}
-
 impl PrefabFileEdit {
     /// Made before the file is written.
     pub fn before_write(files: &FileSystem, path: &str) -> Self {
@@ -75,10 +71,12 @@ impl PrefabFileEdit {
         let files = runtime.files();
         let before = self.before.clone()?;
         if read_content(files, path)? != self.after.clone()? {
-            return Err(refused("it was changed since, so it stays as it is"));
+            return Err(Error::refused("it was changed since, so it stays as it is"));
         }
         if before.is_none() && saved_since {
-            return Err(refused("it stays, because a scene saved since may use it"));
+            return Err(Error::refused(
+                "it stays, because a scene saved since may use it",
+            ));
         }
         match &before {
             Some(bytes) => files.write_bytes(path, bytes)?,

@@ -25,7 +25,7 @@ use crate::{axes, fbx};
 use plana_asset::skeleton::{Joint, Skeleton};
 use plana_asset::source_files::lower_extension;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Mat3, Mat4, Quat, Vec3};
@@ -732,10 +732,10 @@ pub fn cook_gltf_file(
 ) -> Result<GltfCookSummary> {
     let prefix = files::choose_model_prefix(options.key.as_deref(), input)?;
     if !input.exists() {
-        return Err(Error::new(
-            ErrorCode::NotFound,
-            format!("Input glTF file does not exist: {}", path_text(input)),
-        ));
+        return Err(Error::not_found(format!(
+            "Input glTF file does not exist: {}",
+            path_text(input)
+        )));
     }
     let is_fbx = lower_extension(input) == ".fbx";
     let (bytes, images_of_fbx) = if is_fbx {

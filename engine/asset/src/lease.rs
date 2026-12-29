@@ -72,7 +72,7 @@ impl<T: Asset> Slot<T> {
     fn read(&self, files: &dyn Files) -> Result<Arc<T>> {
         let cooked_path = self.cooked_path.as_deref().unwrap_or(&self.key);
         let bytes = files.read(cooked_path).map_err(|error| match error.code {
-            ErrorCode::NotFound => Error::new(ErrorCode::NotFound, "no such cooked file"),
+            ErrorCode::NotFound => Error::not_found("no such cooked file"),
             _ => error,
         })?;
         Ok(Arc::new(T::read(&self.key, &bytes)?))
