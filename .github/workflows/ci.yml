@@ -550,7 +550,7 @@ jobs:
         run: |
           export PLANA_RANDOM_SEED="${GITHUB_RUN_ID}0000"
           cargo test --locked --no-fail-fast --package plana_physics --package plana_net --package plana_runtime \
-            --test all -- random_rooms random_games random_sessions
+            --test all -- random_rooms random_games sessions_at_random
 
   # The one required check of main (branch protection): passes when every job it needs succeeded or was skipped (a
   # docs-only change skips the Windows and Linux jobs), and fails when any failed or was cancelled. Mutation, the
