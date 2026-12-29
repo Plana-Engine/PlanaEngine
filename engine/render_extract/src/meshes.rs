@@ -134,7 +134,7 @@ impl RigidMeshes<'_> {
             }
             if let Some(source) = lights.get(&id) {
                 object.emission_scale = source.emission_scale;
-                object.source_of_light = Some(source.light);
+                object.source_of_light = source.light;
             }
 
             if let Some(builtin) = BuiltinMesh::from_path(path) {

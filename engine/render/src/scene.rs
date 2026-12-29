@@ -499,6 +499,8 @@ pub struct ParticleSpawn {
     pub count: u32,
     pub seed: u32,
     pub origin: WorldPosition,
+    /// The particles of an emitter that spawns continuously start all along the way from here.
+    pub previous_origin: WorldPosition,
     pub axis: Vec3,
 }
 

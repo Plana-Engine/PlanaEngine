@@ -17,7 +17,7 @@ use plana_water::spray::WaterSpraySources;
 use plana_world::Resource;
 use plana_world::components::{
     GlobalTransform, GlobalVisibility, ParticleBurstRequest, ParticleEffect, ParticleEffectRuntime,
-    RenderExtractKey,
+    ParticlePlayback, RenderExtractKey,
 };
 use plana_world::entity::EntityId;
 use plana_world::light_units::{candela_from_lumens, weighted_exposure};
@@ -80,7 +80,7 @@ pub(crate) fn particles_step(
     mut bursts: Taker<ParticleBurstRequest>,
     mut effects: Query<PlayingEffect>,
     spray: Option<Res<WaterSpraySources>>,
-    commands: Commands,
+    commands: Commands<(ParticleEffect,)>,
 ) {
     let bursts = bursts.take();
     let mut played = Vec::new();
@@ -95,6 +95,7 @@ pub(crate) fn particles_step(
             entity: id,
             effect_path: effect.effect_path.clone(),
             origin: place.position,
+            teleport_serial: place.teleport_serial,
             axis: place.forward(),
             emitting: visibility.visible,
             playback: effect.playback,
@@ -117,8 +118,13 @@ pub(crate) fn particles_step(
         if let Some((_, _, _, _, runtime)) = effects.get_mut(entity) {
             runtime.played_sec = source.played_sec;
         }
-        if ended.contains(&source.entity) {
+        if !ended.contains(&source.entity) {
+            continue;
+        }
+        if source.playback == ParticlePlayback::OnceThenDespawn {
             commands.despawn(entity);
+        } else {
+            commands.remove::<ParticleEffect, _>(entity);
         }
     }
 }
@@ -130,6 +136,7 @@ fn spray_sources(spray: &WaterSpraySources) -> impl Iterator<Item = Source> {
     playing.map(|(index, source)| Source {
         effect_path: source.effect.clone(),
         origin: source.position,
+        teleport_serial: source.jump_serial,
         axis: source.direction,
         emitting: source.left_sec > 0.0,
         ..Source::new(Uuid::from_seed(ID_SEED, index))
@@ -155,6 +162,7 @@ pub(crate) fn extract_particles(instances: &Instances, exposure: f32, scene: &mu
                     count: spawn.count,
                     seed: spawn.seed,
                     origin: spawn.origin,
+                    previous_origin: spawn.previous_origin,
                     axis: spawn.axis,
                 })
                 .collect(),

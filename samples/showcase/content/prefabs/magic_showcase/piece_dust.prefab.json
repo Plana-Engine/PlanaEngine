@@ -20,7 +20,7 @@
         },
         "ParticleEffect": {
           "effect_path": "game://particles/magic_showcase/piece_dust.particle.json",
-          "playback": "Once"
+          "playback": "OnceThenDespawn"
         },
         "Transform": {
           "position": [0, -0.35, 0],

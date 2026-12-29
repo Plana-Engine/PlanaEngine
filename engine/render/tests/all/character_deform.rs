@@ -737,6 +737,42 @@ fn folds_of_cloth_show_in_the_pose_that_makes_them() {
     assert_different(&draw(Some(KNEE_FOLDS), FRAC_PI_2), &draw(None, FRAC_PI_2));
 }
 
+/// The runtime prepares the assets until all is loaded, and then draws the first picture of the scene.
+#[test]
+fn folds_are_right_in_the_first_picture_after_a_scene_was_prepared() {
+    const MATERIAL: &str = "engine://test/prepared_cloth";
+    let Some(mut stage) = Stage::open() else {
+        return;
+    };
+    let _folds = stage.assets.add_made(KNEE_FOLDS, knee_folds());
+    let material = Material {
+        record: MaterialRecord {
+            shading_model: ShadingModel::Toon,
+            part_role: PartRole::Cloth,
+            ..Default::default()
+        },
+        cloth_folds: Some(KNEE_FOLDS.to_owned()),
+        ..Material::default()
+    };
+    let _material = stage.assets.add_made(MATERIAL, material);
+    let mut mesh = column();
+    mesh.material_paths = vec![MATERIAL.to_owned()];
+    let path = stage.add_mesh(mesh);
+    let in_pose = |pose: &Pose| {
+        let mut scene = empty_scene();
+        add_deformed(&mut scene, CENTER, pose);
+        scene.objects[0].shape = ObjectShape::Cooked(StringId::new(&path));
+        scene
+    };
+    let bent = in_pose(&bent(FRAC_PI_2));
+    let is_ready = (0..100).any(|_| (stage.renderer.prepare_assets(&bent, &stage.assets)).unwrap());
+    assert!(is_ready);
+    let first = stage.draw(&bent, 4);
+    // Another pose in between mixes the folds anew.
+    assert_different(&stage.draw(&in_pose(&STRAIGHT), 4), &first);
+    assert_alike(&first, &stage.draw(&bent, 4));
+}
+
 #[test]
 fn the_ray_meshes_of_a_scene_stay_when_those_of_the_scene_before_leave() {
     let Some(mut stage) = Stage::open_with_rays() else {

@@ -8,7 +8,7 @@
       "components": {
         "ParticleEffect": {
           "effect_path": "game://particles/water_showcase/drop_splash.particle.json",
-          "playback": "Once"
+          "playback": "OnceThenDespawn"
         },
         "Transform": {
           "rotation": [90, 0, 0]

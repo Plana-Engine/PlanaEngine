@@ -109,6 +109,7 @@ fn emit(scene: &mut RenderScene, frame: u32, emitters: Vec<(ParticleEmitter, u32
         count: *count,
         seed: emitter.key as u32 * 1000 + frame,
         origin: emitter.origin,
+        previous_origin: emitter.origin,
         axis: emitter.axis,
     });
     scene.particle_steps = vec![ParticleStep {
@@ -236,7 +237,15 @@ fn sprites_fly_collide_and_glow() {
 fn ribbons_and_meshes_fly() {
     assert_frames_look_like([
         ("particles_ribbon", 24, |scene, frame| {
-            let turn = 0.25 * f64::from(frame);
+            let places = |frame: u32| {
+                let turn = 0.25 * f64::from(frame);
+                let high = turn.sin();
+                [
+                    WorldPosition::new(turn.cos(), 0.9 + 0.3 * high, 1.0 + 0.5 * high),
+                    WorldPosition::new(-turn.cos(), 0.5, 1.2),
+                ]
+            };
+            let [ribbon_at, lit_at] = places(frame);
             let ribbon = ParticleEmitter {
                 shape: ParticleShape::Ribbon,
                 axis: Vec3::Y,
@@ -248,20 +257,21 @@ fn ribbons_and_meshes_fly() {
                 color_min: Vec4::new(0.3, 0.6, 1.0, 1.0),
                 color_max: Vec4::new(0.3, 0.6, 1.0, 1.0),
                 emissive_scale: 2.0,
-                ..emitter(
-                    21,
-                    WorldPosition::new(turn.cos(), 0.9 + 0.3 * turn.sin(), 1.0 + 0.5 * turn.sin()),
-                )
+                ..emitter(21, ribbon_at)
             };
             let lit = ParticleEmitter {
                 key: 22,
                 effect_key: 22,
-                origin: WorldPosition::new(-turn.cos(), 0.5, 1.2),
+                origin: lit_at,
                 emissive_scale: 0.0,
                 lit: true,
                 ..ribbon.clone()
             };
             emit(scene, frame, vec![(ribbon, 2), (lit, 1)]);
+            let spawns = &mut scene.particle_steps[0].spawns;
+            for (spawn, before) in spawns.iter_mut().zip(places(frame.saturating_sub(1))) {
+                spawn.previous_origin = before;
+            }
         }),
         ("particles_meshes", 24, |scene, frame| {
             let once = u32::from(frame == 0);

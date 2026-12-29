@@ -92,6 +92,7 @@ fn lamp(position: WorldPosition, intensity: f32) -> LocalLight {
     LocalLight {
         intensity,
         range_m: 10.0,
+        entity_id: 7,
         ..LocalLight::new(LocalLightShape::Point, position)
     }
 }
@@ -429,4 +430,35 @@ fn a_probe_draws_toon_surfaces_by_the_settings_of_the_scene() {
     println!("the wall keeps {wall}, its reflection {reflection}");
     assert!(wall < 0.8 && (reflection - wall).abs() < 0.1);
     assert_no_complaints();
+}
+
+#[test]
+fn a_probe_follows_a_lamp_that_changes_but_not_one_that_flickers() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let mut scene = closed_room(true);
+    scene.environment.sky_intensity = 0.0;
+    scene.local_lights = vec![lamp(WorldPosition::new(0.0, 2.5, 0.0), 2.0)];
+    draw(&mut renderer, &scene, 40);
+    let white = renderer.read_picture().unwrap();
+    let before = renderer.reflection_probe_counts().captures;
+    for frame in 0..180_u32 {
+        let flicker = if frame.is_multiple_of(4) { 1.3 } else { 0.9 };
+        scene.local_lights[0].intensity = 2.0 * flicker;
+        draw(&mut renderer, &scene, 1);
+    }
+    assert_eq!(renderer.reflection_probe_counts().captures, before);
+
+    scene.local_lights[0].intensity = 2.0;
+    scene.local_lights[0].color = Vec3::new(1.0, 0.05, 0.05);
+    draw(&mut renderer, &scene, 80);
+    let turned_red = renderer.read_picture().unwrap();
+    assert_eq!(renderer.reflection_probe_counts().captures, before + 1);
+    scene.reflection_probes[0].recapture_serial = 1;
+    draw(&mut renderer, &scene, 10);
+    let expected = renderer.read_picture().unwrap();
+    assert!(mean_difference(&white, &expected) > 0.005);
+    let difference = mean_difference(&turned_red, &expected);
+    assert!(difference < 0.002, "{difference}");
 }

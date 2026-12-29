@@ -10,8 +10,7 @@ use plana_core::math::{DVec3, Vec2, Vec3, WorldPosition, pitch_yaw_roll_deg_of};
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_world::entity::EntityId;
-use plana_world::world::World;
-use plana_world::world_systems::choose_active_camera;
+use plana_world::world_systems::choose_active_camera_of;
 
 use super::moving::{position_to_json, round_for_saving, vector_to_json};
 use crate::context::EditorContext;
@@ -185,13 +184,15 @@ impl CreateKind {
     }
 
     /// The one that the scene uses already.
-    fn find_used(&self, world: &World) -> Option<EntityId> {
+    fn find_used(&self, cx: &EditorContext) -> Option<EntityId> {
         self.second_one?;
+        let world = cx.world();
         if self.is_camera() {
-            return choose_active_camera(world).entity;
+            return choose_active_camera_of(world, |camera| !cx.is_of_preview_stage(camera)).entity;
         }
         let pool = world.pool_by_name(self.component?)?;
-        pool.members().iter().next()
+        let mut members = pool.members().iter();
+        members.find(|&member| !cx.is_of_preview_stage(member))
     }
 
     /// How far a primitive reaches below its origin.
@@ -252,7 +253,7 @@ impl EditorContext<'_> {
     }
 
     fn create_entity(&mut self, kind: &CreateKind) {
-        let used = kind.find_used(self.world());
+        let used = kind.find_used(self);
         let used_name = used.map(|used| entity_label(self.world(), used));
         if let Some((used, name)) = used.zip(used_name.clone())
             && kind.second_one == Some(SecondOne::Refused)

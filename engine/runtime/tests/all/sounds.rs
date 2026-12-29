@@ -566,9 +566,13 @@ fn rain_is_heard_and_muffled_under_a_roof() {
     let outside = rain(&room, "gain");
     assert_near(rain(&room, "low_pass_hz"), 20_000.0);
 
+    let layers = br#"{"layers": {"building": {"collides_with": ["default"], "is_wall": true}}}"#;
+    let layers = Json::parse(layers).unwrap();
+    room.patch_tuning("physics_layers", &layers).unwrap();
     let roof = room.spawn_at(0.0, 4.0, 0.0);
     let collider = Collider {
         half_extents_m: Vec3::new(20.0, 0.1, 20.0),
+        layer: StringId::new("building"),
         ..Collider::default()
     };
     room.world.insert(roof, collider);

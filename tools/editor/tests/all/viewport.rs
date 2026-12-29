@@ -8,7 +8,7 @@ use plana_editor::viewport::mark_undrawn_entities;
 use plana_render::settings::VisualizationMode;
 use plana_render_extract::RenderTuning;
 use plana_world::components::{
-    Camera, DirectionalLight, Environment, GlobalTransform, Mesh, Transform,
+    Camera, DirectionalLight, Environment, GlobalTransform, Mesh, Name, Transform,
 };
 use plana_world::debug_draw::{DebugDraw, DebugDrawParams};
 
@@ -882,4 +882,46 @@ fn keys_change_the_play_speed_step_by_step_until_its_ends() {
     let faster = press_to_the_end(KeyCode::Equals);
     assert!(faster.is_sorted_by(|a, b| a < b) && faster.contains(&1.0));
     assert!(faster.last() > Some(&1.0));
+}
+
+fn uuids_named(yard: &Yard, name: &str) -> Vec<String> {
+    let world = yard.world();
+    let mut found = Vec::new();
+    for entity in world.entities().all() {
+        if world
+            .get::<Name>(entity)
+            .is_some_and(|own| own.name == name)
+        {
+            found.push(world.entities().uuid(entity).unwrap().to_string());
+        }
+    }
+    found
+}
+
+#[test]
+fn what_stands_around_an_open_prefab_is_no_part_of_it() {
+    let mut yard = Yard::new();
+    yard.open(LAMP);
+    assert_eq!(uuids_named(&yard, "PreviewCamera").len(), 1);
+
+    yard.run_by_name("create: camera");
+    let made = yard.selected();
+    assert_eq!(made.len(), 1);
+    let camera = yard.world().get::<Camera>(yard.find(&made[0]));
+    assert!(
+        camera.expect("a camera was made").is_active,
+        "{}",
+        yard.status()
+    );
+
+    yard.run_by_name("create: environment");
+    let made = yard.selected();
+    assert_eq!(made.len(), 1, "{}", yard.status());
+    let made = yard.find(&made[0]);
+    assert!(yard.world().has::<Environment>(made));
+    assert!(
+        !yard.world().is_spawned_at_runtime(made),
+        "{}",
+        yard.status()
+    );
 }

@@ -16,7 +16,7 @@
         },
         "ParticleEffect": {
           "effect_path": "engine://particles/explosion.particle.json",
-          "playback": "Once"
+          "playback": "OnceThenDespawn"
         },
         "Transform": {
           "position": [0.0, 0.1, 0.0],

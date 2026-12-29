@@ -166,7 +166,7 @@ fn a_view_along_an_axis_has_no_perspective_until_it_is_turned() {
     let mut viewer = viewer();
     let pivot = WorldPosition::new(1.0, 0.0, -2.0);
     viewer.stand_at(WorldPosition::new(1.0, 0.0, 8.0), Quat::IDENTITY);
-    viewer.look_along(Vec3::NEG_Y, pivot);
+    viewer.look_along(Vec3::NEG_Y, pivot, 0.0);
     assert_eq!(viewer.lens.kind, ProjectionKind::Orthographic);
     let rotation = pose(&viewer).rotation;
     assert!((rotation * Vec3::NEG_Z + Vec3::Y).length() < 1.0e-5);
@@ -185,4 +185,27 @@ fn a_view_along_an_axis_has_no_perspective_until_it_is_turned() {
     viewer.look_in_perspective();
     assert_eq!(viewer.lens.kind, ProjectionKind::Perspective);
     assert!((pose(&viewer).position.distance_to(pivot) - 10.0).abs() < 1.0e-2);
+}
+
+#[test]
+fn a_view_along_an_axis_shows_the_whole_of_what_it_looks_at() {
+    const RADIUS_M: f32 = 200.0;
+    let center = WorldPosition::new(0.0, 0.0, 0.0);
+    let seen_from = |viewer: &ViewerCamera| {
+        let distance_m = pose(viewer).position.distance_to(center) as f32;
+        assert!(viewer.lens.far_plane_m - distance_m >= RADIUS_M);
+        distance_m - viewer.lens.near_plane_m
+    };
+    let mut viewer = viewer();
+    viewer.look_along(Vec3::NEG_Z, center, RADIUS_M);
+    assert!(seen_from(&viewer) >= RADIUS_M);
+    viewer.look_along(Vec3::NEG_Z, center, 0.0);
+    viewer.focus(center, RADIUS_M, 1.0);
+    assert!(viewer.lens.orthographic_height_m >= 2.0 * RADIUS_M);
+    assert!(seen_from(&viewer) >= RADIUS_M);
+    // A closer look at a detail cuts nothing away, and a wider one shows what is around as well.
+    viewer.zoom(20.0);
+    assert!(seen_from(&viewer) >= RADIUS_M);
+    viewer.zoom(-30.0);
+    assert!(seen_from(&viewer) >= 0.5 * viewer.lens.orthographic_height_m);
 }
