@@ -4,6 +4,7 @@ use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_gameplay::camera_rig::DrawnCameraInput;
 use plana_gameplay::player::{MAX_PLAYER_SLOTS, PlayerInputs, Players};
+use plana_gameplay::player_character_input::ListenedInputs;
 use plana_render_extract::FlightInput;
 use plana_world::input::InputPrompts;
 use plana_world::input::actions::{
@@ -226,8 +227,11 @@ impl Runtime {
             if alpha <= 0.0 {
                 look.gamepad = None;
             }
-            let bindings = bindings_in_use(&self.world);
-            pending_look = bindings.look_delta(self.input_context(), &look);
+            let listened = self.world.resource::<ListenedInputs>();
+            if let Some(axis) = listened.and_then(|listened| listened.in_slot(0).look) {
+                let bindings = bindings_in_use(&self.world);
+                pending_look = bindings.axis_2d(self.input_context(), axis, &look);
+            }
         }
         self.world.set_resource(DrawnCameraInput {
             pending_look,

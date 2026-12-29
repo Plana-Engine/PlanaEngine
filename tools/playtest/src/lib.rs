@@ -253,7 +253,7 @@ impl Playtest {
         }
         self.held_keys.add_changes_since(down_before);
         let input = InputFrame {
-            injected_move: held.stick,
+            injected_left_stick: held.stick,
             look_delta: held.look_delta,
             keys: self.held_keys,
             injected: true,

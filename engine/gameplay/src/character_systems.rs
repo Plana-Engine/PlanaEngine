@@ -43,7 +43,7 @@ use crate::player_character_input::forget_last_move_input;
 
 pub fn add_character_systems(systems: &mut Scheduler) {
     systems
-        .add(SystemStage::Input, forget_last_move_input)
+        .add_with(&GAMEPLAY_WRITE, SystemStage::Input, forget_last_move_input)
         .before_writers_of::<CharacterMoveInput>();
     systems
         .add(SystemStage::PrePhysics, move_by_root_motion)

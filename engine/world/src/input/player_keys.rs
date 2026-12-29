@@ -17,7 +17,7 @@ use crate::world::{Request, World};
 pub struct ChosenKeys {
     /// Input context the action is in
     pub context: StringId,
-    /// Input action, or move_forward, move_backward, move_left or move_right
+    /// Input action, or a direction of a 2D axis ("move.up")
     pub action: StringId,
     pub device: InputDeviceKind,
     pub keys: InputKeyList,
@@ -37,7 +37,7 @@ pub struct ControlSettings {
 pub struct ControlSettingsRequest {
     /// Input context the action is looked up in first
     pub context: StringId,
-    /// Input action, or move_forward, move_backward, move_left or move_right
+    /// Input action, or a direction of a 2D axis ("move.up")
     pub action: StringId,
     pub key: KeyCode,
 }

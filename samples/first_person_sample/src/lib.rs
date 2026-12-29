@@ -6,12 +6,11 @@ mod shooting;
 use plana_core::asset_path::PrefabPath;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
-use plana_gameplay::input_names::CharacterActions;
-use plana_gameplay::player_character_input::apply_player_character_input;
+use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_gameplay::player_spawn::PlayerSpawns;
 use plana_world::entity::EntityRef;
 use plana_world::system::SystemStage;
-use plana_world::{Component, InputActions, Reflect};
+use plana_world::{Component, InputActions, InputAxes, Reflect};
 
 pub struct FirstPersonSample;
 
@@ -23,12 +22,8 @@ impl Game for FirstPersonSample {
     }
 
     fn register_types(&self, types: &mut GameTypes) {
-        types.input_actions(CharacterActions {
-            crouch: Some(InputAction::Crouch),
-            jump: Some(InputAction::Jump),
-            sprint: Some(InputAction::Sprint),
-            ..CharacterActions::default()
-        });
+        types.input_actions::<InputAction>();
+        types.input_axes::<InputAxis>();
         types.component::<WeaponHolder>();
         types.component::<ProjectileLauncher>();
         types.component::<FirstPersonModel>();
@@ -37,7 +32,7 @@ impl Game for FirstPersonSample {
 
     fn add_systems(&self, systems: &mut GameSystems) {
         systems.on_player_joined(spawn_players);
-        systems.add(SystemStage::Input, apply_player_character_input);
+        systems.add(SystemStage::Input, control_characters);
 
         systems.add(SystemStage::PrePhysics, shooting::fire_projectiles);
         systems
@@ -53,13 +48,20 @@ impl Game for FirstPersonSample {
     }
 }
 
-/// What the player can do besides moving and looking around; the keys are in input_bindings.
+/// What the player can do by a button; the keys are in input_bindings.
 #[derive(Clone, Copy, Debug, PartialEq, InputActions)]
 pub enum InputAction {
     Crouch,
     Jump,
     PrimaryAction,
     Sprint,
+}
+
+/// The sticks and the mouse.
+#[derive(Clone, Copy, Debug, PartialEq, InputAxes)]
+pub enum InputAxis {
+    Look,
+    Move,
 }
 
 /// First-person sample character that carries weapons as its ChildOf children and fires the equipped one
@@ -140,5 +142,18 @@ fn spawn_players(mut spawns: PlayerSpawns) {
     let character = PrefabPath::new("game://prefabs/first_person_character.prefab.json");
     for player in spawns.joining() {
         spawns.spawn_at_start(player, &character);
+    }
+}
+
+/// What each button and stick does; the keys are in input_bindings.
+fn control_characters(mut characters: PlayerCharacters) {
+    for (input, mut character) in characters.iter_mut() {
+        character.walk(input.axis_2d(InputAxis::Move));
+        character.set_crouching(input.is_action_down(InputAction::Crouch));
+        character.set_sprinting(input.is_action_down(InputAction::Sprint));
+        if input.was_action_pressed(InputAction::Jump) {
+            character.jump();
+        }
+        character.look_with(InputAxis::Look);
     }
 }

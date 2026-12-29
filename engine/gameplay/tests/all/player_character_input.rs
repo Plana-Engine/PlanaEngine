@@ -3,9 +3,8 @@ use std::sync::Arc;
 
 use plana_core::math::{Vec2, Vec3};
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
-use plana_gameplay::input_names::CharacterActions;
 use plana_gameplay::player::{Player, PlayerInputs};
-use plana_gameplay::player_character_input::apply_player_character_input;
+use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_physics::character::{CharacterMoveInput, CharacterMovement, CharacterMovementRuntime};
 use plana_physics::components::Collider;
 use plana_world::InputActions;
@@ -22,21 +21,27 @@ enum InputAction {
     Sprint,
 }
 
+fn control_characters(mut characters: PlayerCharacters) {
+    for (input, mut character) in characters.iter_mut() {
+        character.walk(input.axis_2d(id("move")));
+        character.set_crouching(input.is_action_down(InputAction::Crouch));
+        character.set_sprinting(input.is_action_down(InputAction::Sprint));
+        if input.was_action_pressed(InputAction::Jump) {
+            character.jump();
+        }
+    }
+}
+
 struct WalkingGame;
 impl Game for WalkingGame {
     fn name(&self) -> &'static str {
         "walking"
     }
     fn register_types(&self, types: &mut GameTypes) {
-        types.input_actions(CharacterActions {
-            crouch: Some(InputAction::Crouch),
-            jump: Some(InputAction::Jump),
-            sprint: Some(InputAction::Sprint),
-            ..CharacterActions::default()
-        });
+        types.input_actions::<InputAction>();
     }
     fn add_systems(&self, systems: &mut GameSystems) {
-        systems.add(Input, apply_player_character_input);
+        systems.add(Input, control_characters);
     }
 }
 
@@ -90,7 +95,7 @@ fn input(known: &[&str], held: &[&str], move_vector: Vec2) -> ResolvedInputActio
     let mut names = InputNameCatalog::default();
     names.actions.extend(known.iter().map(|name| id(name)));
     ResolvedInputActions {
-        move_vector,
+        axes_2d: [(id("move"), move_vector)].into(),
         actions: held.iter().map(|name| (id(name), down)).collect(),
         known_names: Some(Arc::new(names)),
         ..ResolvedInputActions::default()
@@ -207,4 +212,35 @@ fn a_character_whose_movement_is_switched_off_does_not_run_on_the_spot() {
     movement.enabled = false;
     session.ticks(1);
     assert_eq!(shown_mps(&session), 0.0);
+}
+
+#[test]
+fn sprinting_ends_when_the_game_no_longer_asks_for_it() {
+    struct AskingOnce;
+    impl Game for AskingOnce {
+        fn name(&self) -> &'static str {
+            "asking_once"
+        }
+        fn register_types(&self, _: &mut GameTypes) {}
+        fn add_systems(&self, systems: &mut GameSystems) {
+            systems.add(Input, |mut characters: PlayerCharacters| {
+                for (input, mut character) in characters.iter_mut() {
+                    if input.is_action_down(id("sprint")) {
+                        character.set_sprinting(true);
+                        character.set_crouching(false);
+                        character.walk(Vec2::new(0.0, 1.0));
+                    }
+                }
+            });
+        }
+    }
+    let mut session = Session::new(&AskingOnce);
+    add_ground(&mut session);
+    let own = character(&mut session, 0.0);
+    steer(&mut session, 0, own);
+    play(&mut session, 0, input(&ACTIONS, &["sprint"], Vec2::ZERO), 1);
+    assert_eq!(asked(&session, own).move_speed_mps, SPRINT_MPS);
+    play(&mut session, 0, input(&ACTIONS, &[], Vec2::ZERO), 1);
+    assert_eq!(asked(&session, own).move_speed_mps, WALK_MPS);
+    assert_eq!(asked(&session, own).move_input, Vec2::ZERO);
 }

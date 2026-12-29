@@ -12,14 +12,13 @@ use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::game_state::SceneLoadRequest;
-use plana_gameplay::input_names::CharacterActions;
 use plana_gameplay::interaction::{
     InteractableRuntime, InteractionCanceledMessage, InteractionMessage, InteractionReleaseRequest,
     InteractionStartedMessage, InteractorRuntime,
 };
 use plana_gameplay::kinematic_mover::MoverMoveRequest;
 use plana_gameplay::multiplayer::{LeaveGameRequest, MultiplayerState};
-use plana_gameplay::player_character_input::apply_player_character_input;
+use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_gameplay::player_spawn::PlayerSpawns;
 use plana_gameplay::save_game::{
     LoadGameRequest, SaveGameRequest, SaveSlotOperation, SaveSlotResultMessage,
@@ -37,7 +36,7 @@ use plana_world::system::SystemStage::{Gameplay, Input};
 use plana_world::time::FixedTime;
 use plana_world::world::Commands;
 use plana_world::world::params::{Messages, Res, ResMut, Sender};
-use plana_world::{Component, InputActions, Reflect, Resource};
+use plana_world::{Component, InputActions, InputAxes, Reflect, Resource};
 use tempfile::TempDir;
 
 use crate::arena::{cook_model, engine_content};
@@ -157,17 +156,26 @@ enum InputAction {
     InteractNext,
 }
 
+#[derive(Clone, Copy, InputAxes)]
+enum InputAxis {
+    Move,
+}
+
+fn control_characters(mut characters: PlayerCharacters) {
+    for (input, mut character) in characters.iter_mut() {
+        character.walk(input.axis_2d(InputAxis::Move));
+        character.interact_with(InputAction::Interact, InputAction::InteractNext);
+    }
+}
+
 struct FieldGame;
 impl Game for FieldGame {
     fn name(&self) -> &'static str {
         "field"
     }
     fn register_types(&self, types: &mut GameTypes) {
-        types.input_actions(CharacterActions {
-            interact: Some(InputAction::Interact),
-            interact_next: Some(InputAction::InteractNext),
-            ..CharacterActions::default()
-        });
+        types.input_actions::<InputAction>();
+        types.input_axes::<InputAxis>();
         types.resource::<Match>();
         types.component::<Enemy>();
     }
@@ -184,7 +192,7 @@ impl Game for FieldGame {
             .add(Gameplay, note_interactions)
             .after("field.open_gates");
         systems.on_player_joined(spawn_heroes);
-        systems.add(Input, apply_player_character_input);
+        systems.add(Input, control_characters);
     }
 }
 
@@ -222,7 +230,7 @@ impl Disk {
         let mut enemy = place();
         enemy.set("Enemy", Json::object());
         let bindings = r#"{"schema_version": 1, "values": {"contexts": {
-            "Default": {"actions": {"interact": ["KeyE"], "interact_next": []}, "move": {}}}}}"#;
+            "Default": {"actions": {"interact": ["KeyE"], "interact_next": []}, "axes_2d": {"move": {"sources": ["LeftStick"]}}}}}}"#;
         for (path, text) in [
             (
                 "prefabs/hero.prefab.json",

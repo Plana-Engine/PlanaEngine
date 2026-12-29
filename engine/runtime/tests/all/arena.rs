@@ -16,6 +16,7 @@ use plana_core::uuid::Uuid;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::game_state::GameState;
 use plana_gameplay::player::{Player, PlayerInputs, Players};
+use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_gameplay::player_spawn::PlayerSpawns;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_runtime::config::RuntimeConfig;
@@ -24,11 +25,11 @@ use plana_world::components::{Name, Transform};
 use plana_world::entity::EntityId;
 use plana_world::prefab::SpawnOptions;
 use plana_world::query::Query;
-use plana_world::system::SystemStage::Gameplay;
+use plana_world::system::SystemStage::{Gameplay, Input};
 use plana_world::time::FixedTime;
 use plana_world::world::Commands;
 use plana_world::world::params::{Res, ResMut, TickRandom};
-use plana_world::{Component, NamedEnum, Reflect, Resource};
+use plana_world::{Component, InputAxes, NamedEnum, Reflect, Resource};
 use tempfile::TempDir;
 
 pub const ARENA: &str = "game://scenes/arena.scene.json";
@@ -97,7 +98,7 @@ fn walk(
     commands: Commands,
 ) {
     for (_, player) in players.iter() {
-        let input = inputs.for_player(player).move_vector;
+        let input = inputs.for_player(player).axis_2d(InputAxis::Move);
         let hero = players.controlled_by(player);
         let Some((hero, mut place)) = hero.and_then(|hero| heroes.get_mut(hero)) else {
             continue;
@@ -121,12 +122,25 @@ fn walk(
     }
 }
 
+#[derive(Clone, Copy, InputAxes)]
+enum InputAxis {
+    Move,
+    Look,
+}
+
+fn look_around(mut characters: PlayerCharacters) {
+    for (_, mut character) in characters.iter_mut() {
+        character.look_with(InputAxis::Look);
+    }
+}
+
 pub struct ArenaGame;
 impl Game for ArenaGame {
     fn name(&self) -> &'static str {
         "arena"
     }
     fn register_types(&self, types: &mut GameTypes) {
+        types.input_axes::<InputAxis>();
         types.component::<Hero>();
         types.tuning::<HeroParams>();
         types.interaction_action("open");
@@ -136,6 +150,7 @@ impl Game for ArenaGame {
     }
     fn add_systems(&self, systems: &mut GameSystems) {
         systems.on_player_joined(give_heroes);
+        systems.add(Input, look_around);
         systems.add(Gameplay, walk);
     }
 }
@@ -214,7 +229,11 @@ impl Disk {
         let folder = tempfile::tempdir().unwrap();
         write_content(&folder.path().join("game"));
         // Only the sticks and what a test injects moves a player.
-        let sticks = json_object! { "Default": json_object! { "move": Json::object() } };
+        let axes = json_object! {
+            "move": json_object! { "sources": vec!["LeftStick"] },
+            "look": json_object! { "sources": vec!["MouseMove", "RightStick"] },
+        };
+        let sticks = json_object! { "Default": json_object! { "axes_2d": axes } };
         let bindings = json_object! {
             "schema_version": 1, "values": json_object! { "contexts": sticks },
         };
@@ -285,7 +304,7 @@ impl Play {
     }
     pub fn input(&mut self, move_x: f32, move_y: f32) {
         self.platform().inject_input(InputFrame {
-            injected_move: Vec2::new(move_x, move_y),
+            injected_left_stick: Vec2::new(move_x, move_y),
             injected: true,
             ..InputFrame::default()
         });
@@ -335,7 +354,7 @@ impl Play {
         self.moved_by(0)
     }
     pub fn moved_by(&self, slot: usize) -> Vec2 {
-        self.world.resource::<PlayerInputs>().unwrap().slots[slot].move_vector
+        self.world.resource::<PlayerInputs>().unwrap().slots[slot].axis_2d(InputAxis::Move)
     }
     pub fn x_of(&self, last: u8) -> f64 {
         let entity = self.entity(last).expect("the scene has it");

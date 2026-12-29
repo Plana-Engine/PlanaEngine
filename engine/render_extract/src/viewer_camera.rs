@@ -8,19 +8,19 @@ use plana_core::math::{Quat, Vec2, Vec3, WorldPosition, pitch_yaw_roll_deg_of};
 use plana_core::math::{quat_from_pitch_yaw_roll_deg, yaw_rad_of};
 use plana_render::camera::Camera as RenderCamera;
 use plana_render::scene::RenderScene;
-use plana_world::InputActions;
 use plana_world::components::{
     FreeFlyCamera, GlobalTransform, Projection, ProjectionKind, Transform,
 };
 use plana_world::draw_pose::DrawnCamera;
 use plana_world::input::actions::{
-    FREE_FLY_CAMERA_INPUT_CONTEXT, InputBindingsParams, InputName as _,
+    FREE_FLY_CAMERA_INPUT_CONTEXT, InputActionName as _, InputAxisName as _, InputBindingsParams,
 };
+use plana_world::{InputActions, InputAxes};
 
 use crate::camera::{Viewer, cut_key, render_camera};
 use crate::post_process::PostProcess;
 
-/// Private: a game cannot name the actions of the Editor.
+/// Private like the axes: a game cannot name what steers the Editor.
 #[derive(Clone, Copy, InputActions)]
 #[expect(
     clippy::enum_variant_names,
@@ -31,6 +31,11 @@ enum EditorInputAction {
     FlyFast,
     FlyLook,
     FlyUp,
+}
+
+#[derive(Clone, Copy, InputAxes)]
+enum EditorInputAxis {
+    FlyMove,
 }
 
 impl EditorInputAction {
@@ -84,7 +89,11 @@ impl FlightInput {
                 - f32::from(is_down(EditorInputAction::FlyDown));
         }
         if is_looking || keys == FlightKeys::Always {
-            input.steer = bindings.move_vector(*FREE_FLY_CAMERA_INPUT_CONTEXT, frame);
+            input.steer = bindings.axis_2d(
+                *FREE_FLY_CAMERA_INPUT_CONTEXT,
+                EditorInputAxis::FlyMove.id(),
+                frame,
+            );
         }
         input
     }

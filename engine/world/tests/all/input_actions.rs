@@ -3,8 +3,8 @@ use plana_core::input::{GamepadAnalog, InputFrame, KeyCode, KeySet};
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_world::input::actions::{
-    InputActionMap, InputAxisBinding, InputAxisSource, InputBindingsParams, InputContextBindings,
-    InputMoveBinding, ResolvedInputActions, shape_stick,
+    InputActionMap, InputAxis2dBinding, InputAxis2dSource, InputAxisBinding, InputAxisSource,
+    InputBindingsParams, InputContextBindings, ResolvedInputActions, shape_stick,
 };
 
 use crate::input_bindings::patched;
@@ -103,24 +103,26 @@ fn the_stick_deadzone_cuts_noise_and_keeps_a_full_push_at_one() {
 }
 
 #[test]
-fn bound_keys_give_actions_and_a_move_vector() {
+fn bound_keys_give_actions_and_a_2d_axis() {
     let mut bindings = InputBindingsParams::default();
     let game = context(&mut bindings, "Default");
-    assert!(game.actions.is_empty() && game.r#move.is_none());
+    assert!(game.actions.is_empty() && game.axes_2d.is_empty());
     game.actions.insert(id("jump"), [KeyCode::Space].into());
     game.actions
         .insert(id("interact"), [KeyCode::GamepadWest].into());
-    game.r#move = Some(InputMoveBinding {
-        forward: [KeyCode::KeyW].into(),
+    let walk = InputAxis2dBinding {
+        up: [KeyCode::KeyW].into(),
         right: [KeyCode::KeyD].into(),
+        sources: vec![InputAxis2dSource::LeftStick],
         ..Default::default()
-    });
+    };
+    game.axes_2d.insert(id("move"), walk);
 
     let mut frame = with_presses(holding(&[KeyCode::Space, KeyCode::GamepadWest]));
-    frame.injected_move = Vec2::new(0.0, 1.0);
+    frame.injected_left_stick = Vec2::new(0.0, 1.0);
     let resolved = resolve(&bindings, "Default", &frame);
     assert_eq!(resolved.active_context, id("Default"));
-    assert_eq!(resolved.move_vector, Vec2::new(0.0, 1.0));
+    assert_eq!(resolved.axis_2d(id("move")), Vec2::new(0.0, 1.0));
     assert!(resolved.was_action_pressed(id("jump")));
     assert!(resolved.was_action_pressed(id("interact")));
     assert!(resolved.axes.is_empty());
@@ -130,7 +132,7 @@ fn bound_keys_give_actions_and_a_move_vector() {
         "Default",
         &holding(&[KeyCode::KeyW, KeyCode::KeyD]),
     )
-    .move_vector;
+    .axis_2d(id("move"));
     near(diagonal.x, 0.707_106_77);
     near(diagonal.y, 0.707_106_77);
 }
@@ -147,7 +149,7 @@ fn a_custom_context_gives_its_own_axes_and_actions() {
     assert!(resolved.axis(id("throttle")) > 0.75);
     assert!(resolved.axis(id("turn")) < -0.45);
     assert!(resolved.is_action_down(id("boost")));
-    assert_eq!(resolved.move_vector.y, 0.0);
+    assert_eq!(resolved.axis_2d(id("move")).y, 0.0);
 }
 
 #[test]
@@ -161,14 +163,13 @@ fn the_ui_context_blocks_game_input_and_gives_ui_actions() {
     assert_eq!(resolved.axis(id("turn")), 0.0);
     assert!(!resolved.is_action_down(id("boost")));
     assert!(resolved.was_action_pressed(id("ui_confirm")));
-    assert_eq!(resolved.look_delta.x, 0.0);
+    assert_eq!(resolved.axis_2d(id("look")).x, 0.0);
 }
 
 #[test]
 fn a_patched_menu_context_gives_its_actions() {
     let bindings = patched(
         r#"{"gamepad": {"radial_deadzone": 0.18}, "contexts": {"RpgMenu": {
-            "camera_look": false,
             "actions": {"inventory": ["KeyI"], "choice_1": ["Digit1"], "quick_menu": ["Tab", "KeyM"]},
             "axes": {"zoom": {"positive_keys": ["Equals"], "negative_keys": ["Minus"]}}}}}"#,
     );
@@ -274,10 +275,10 @@ fn an_axis_refuses_values_it_cannot_give() {
 #[test]
 fn of_the_sources_of_an_axis_the_one_pushed_furthest_wins() {
     let bindings = patched(
-        r#"{"contexts": {"Walk": {"axes": {"turn": {"positive_keys": ["KeyD"], "sources": ["MoveAxisX"]}}}}}"#,
+        r#"{"contexts": {"Walk": {"axes": {"turn": {"positive_keys": ["KeyD"], "sources": ["LeftStickX"]}}}}}"#,
     );
     let mut frame = InputFrame {
-        injected_move: Vec2::new(-0.2, 0.0),
+        injected_left_stick: Vec2::new(-0.2, 0.0),
         ..Default::default()
     };
     assert_eq!(resolve(&bindings, "Walk", &frame).axis(id("turn")), -0.2);
@@ -286,9 +287,9 @@ fn of_the_sources_of_an_axis_the_one_pushed_furthest_wins() {
 }
 
 #[test]
-fn an_axis_from_the_move_axis_takes_all_that_moves() {
+fn an_axis_takes_the_stick_and_the_keys() {
     let bindings = patched(
-        r#"{"contexts": {"Drive": {"move": {"left": ["KeyA"]}, "axes": {"steer": {"sources": ["MoveAxisX"]}}}}}"#,
+        r#"{"contexts": {"Drive": {"axes": {"steer": {"negative_keys": ["KeyA"], "sources": ["LeftStickX"]}}}}}"#,
     );
     let mut frame = InputFrame {
         gamepad: Some(GamepadAnalog {
@@ -306,18 +307,22 @@ fn an_axis_from_the_move_axis_takes_all_that_moves() {
 #[test]
 fn moving_takes_the_longest_of_the_injected_axis_the_stick_and_the_keys() {
     let mut bindings = InputBindingsParams::default();
-    context(&mut bindings, "Default").r#move = Some(InputMoveBinding {
-        forward: [KeyCode::KeyW].into(),
+    let walk = InputAxis2dBinding {
+        up: [KeyCode::KeyW].into(),
+        sources: vec![InputAxis2dSource::LeftStick],
         ..Default::default()
-    });
-    let moved = |frame: &InputFrame| resolve(&bindings, "Default", frame).move_vector;
+    };
+    context(&mut bindings, "Default")
+        .axes_2d
+        .insert(id("move"), walk);
+    let moved = |frame: &InputFrame| resolve(&bindings, "Default", frame).axis_2d(id("move"));
     // A stick that rests past the deadzone.
     let mut frame = stick(0.25, 0.0);
     assert!(moved(&frame).x > 0.0);
     frame.keys.down.insert(KeyCode::KeyW);
     assert_eq!(moved(&frame), Vec2::new(0.0, 1.0));
     frame.keys.down.remove(KeyCode::KeyW);
-    frame.injected_move = Vec2::new(-1.0, 0.0);
+    frame.injected_left_stick = Vec2::new(-1.0, 0.0);
     assert_eq!(moved(&frame), Vec2::new(-1.0, 0.0));
 }
 
@@ -393,4 +398,23 @@ fn a_name_that_no_context_defines_does_nothing() {
     assert!(!input.has_action(id("int[ract")));
     assert!(!input.is_action_down(id("int[ract")));
     assert_eq!(input.axis(id("thr[ttle")), 0.0);
+}
+
+#[test]
+fn a_2d_axis_with_the_mouse_adds_what_a_stick_stands_for() {
+    let bindings = patched(
+        r#"{"contexts": {"Default": {"axes_2d": {"look": {"sources": ["MouseMove", "RightStick"]}}}}}"#,
+    );
+    let look = |frame: &InputFrame| resolve(&bindings, "Default", frame).axis_2d(id("look"));
+    let mut frame = InputFrame {
+        look_delta: Vec2::new(4.0, 2.0),
+        ..Default::default()
+    };
+    assert_eq!(look(&frame), Vec2::new(4.0, 2.0));
+    frame.gamepad = Some(GamepadAnalog {
+        right_stick: Vec2::X,
+        ..Default::default()
+    });
+    assert!(look(&frame).x > 20.0);
+    assert_eq!(look(&frame).y, 2.0);
 }

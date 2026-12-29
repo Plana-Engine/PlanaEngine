@@ -150,14 +150,11 @@ fn an_edit_replaces_the_keys_of_one_device() {
     assert_eq!(replaced, names(&["Space", "GamepadSouth", "GamepadEast"]));
 
     let context = json_object! {
-        "move": json_object! { "forward": names(&["KeyJ"]) },
+        "axes_2d": json_object! { "move": json_object! { "up": names(&["KeyJ"]) } },
         "actions": json_object! { "jump": jump.current.clone(), "duck": names(&["KeyJ"]) },
     };
     let bindings = json_object! { "contexts": json_object! { "Default": context } };
-    assert_eq!(
-        list_key_uses(&bindings, &jump.path, KeyJ),
-        "duck, move/forward"
-    );
+    assert_eq!(list_key_uses(&bindings, &jump.path, KeyJ), "duck, move/up");
     assert_eq!(list_key_uses(&bindings, &jump.path, Space), "");
 }
 

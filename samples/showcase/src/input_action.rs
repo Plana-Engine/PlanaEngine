@@ -1,6 +1,6 @@
-use plana_world::InputActions;
+use plana_world::{InputActions, InputAxes};
 
-/// What the player can do besides moving and looking around; the keys are in input_bindings.
+/// What the player can do by a button; the keys are in input_bindings.
 #[derive(Clone, Copy, Debug, PartialEq, InputActions)]
 pub enum InputAction {
     BuildPart,
@@ -18,4 +18,11 @@ pub enum InputAction {
     StartOver,
     TakeHit,
     Throw,
+}
+
+/// The sticks and the mouse.
+#[derive(Clone, Copy, Debug, PartialEq, InputAxes)]
+pub enum InputAxis {
+    Look,
+    Move,
 }

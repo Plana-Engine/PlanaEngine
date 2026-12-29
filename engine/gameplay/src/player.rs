@@ -1,3 +1,4 @@
+use crate::player_character_input::ListenedInputs;
 use plana_core::input::MAX_LOCAL_PLAYERS;
 use plana_core::person_id::PersonId;
 use plana_core::string_id::StringId;
@@ -130,4 +131,5 @@ pub fn register_player_types(world: &mut World) {
     world.register::<PlayerRuntime>();
     world.register::<PlayerStart>();
     world.register_request::<LocalPlayersRequest>();
+    world.set_resource(ListenedInputs::default());
 }

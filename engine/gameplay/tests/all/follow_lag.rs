@@ -4,7 +4,7 @@ use plana_core::math::{Vec3, quat_from_pitch_yaw_roll_deg};
 use plana_world::components::{ChildOf, FollowLag, FollowLagRuntime, GlobalTransform};
 use plana_world::entity::EntityId;
 
-use crate::{EmptyGame, Session};
+use crate::{LookingGame, Session};
 
 const BESIDE_M: f64 = 0.5;
 const SPEED_MPS: f64 = 3.0;
@@ -18,7 +18,7 @@ struct Chase {
 impl Chase {
     /// Beside a hero that has run for two seconds.
     fn trailing() -> Self {
-        let mut session = Session::new(&EmptyGame);
+        let mut session = Session::new(&LookingGame);
         let hero = session.spawn_at("Hero", 0.0, 0.0, 0.0);
         let drone = session.spawn_at("Drone", BESIDE_M, 2.0, 0.0);
         let parent = session.world.entities().make_ref(hero);
@@ -105,7 +105,7 @@ fn a_turning_parent_swings_it_around_softly() {
 
 #[test]
 fn a_lag_that_follows_nothing_is_reported_once() {
-    let mut session = Session::new(&EmptyGame);
+    let mut session = Session::new(&LookingGame);
     let alone = session.spawn_at("Alone", 0.0, 0.0, 0.0);
     session.world.insert(alone, FollowLag::default());
     let ((), lines) = capture(|| session.ticks(3));

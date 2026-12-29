@@ -13,7 +13,7 @@ use plana_core::NamedEnum;
 use plana_core::asset_path::PrefabPath;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::game_state::GameStateChangeRequest;
-use plana_gameplay::player_character_input::apply_player_character_input;
+use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_gameplay::player_spawn::PlayerSpawns;
 use plana_world::entity::EntityId;
 use plana_world::query::{Query, With};
@@ -21,6 +21,7 @@ use plana_world::system::SystemStage;
 use plana_world::world::Entities;
 use plana_world::world::params::{Messages, Sender};
 
+use crate::input_action::{InputAction, InputAxis};
 use crate::play::goals::PlayLevel;
 use crate::play::messages::PlayerCaughtMessage;
 
@@ -73,10 +74,32 @@ pub fn register_types(types: &mut GameTypes) {
 pub fn add_systems(systems: &mut GameSystems) {
     systems.on_player_joined(spawn_players);
     let mut playing = systems.during_state(PlayState::Playing);
-    playing.add(SystemStage::Input, apply_player_character_input);
+    playing.add(SystemStage::Input, control_characters);
     playing.add(SystemStage::Gameplay, end_round);
+    let mut caught = systems.during_state(PlayState::Caught);
+    caught.add(SystemStage::Input, look_around);
     systems.on_exit(PlayState::Playing, stop_characters);
     goals::add_systems(systems);
     checkpoints::add_systems(systems);
     pause::add_systems(systems);
+}
+
+/// What each button and stick does; the keys are in input_bindings.
+pub fn control_characters(mut characters: PlayerCharacters) {
+    for (input, mut character) in characters.iter_mut() {
+        character.walk(input.axis_2d(InputAxis::Move));
+        character.set_crouching(input.is_action_down(InputAction::Crouch));
+        character.set_sprinting(input.is_action_down(InputAction::Sprint));
+        if input.was_action_pressed(InputAction::Jump) {
+            character.jump();
+        }
+        character.look_with(InputAxis::Look);
+        character.interact_with(InputAction::Interact, InputAction::InteractNext);
+    }
+}
+
+fn look_around(mut characters: PlayerCharacters) {
+    for (_, mut character) in characters.iter_mut() {
+        character.look_with(InputAxis::Look);
+    }
 }

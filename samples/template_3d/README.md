@@ -22,5 +22,5 @@
   `tint_color`는 재질의 색에 곱해지므로 재질 없이 색만 바꿀 때 씁니다.
 - 플레이어 캐릭터는 프리팹 `samples/template_3d/content/prefabs/player_character.prefab.json`(`CharacterMovement` + `CharacterMoveInput`)입니다.
   카메라(`FirstPersonCamera`)는 `target`이 비어 있어 0번 플레이어가 조종하는 캐릭터의 눈높이를 따라갑니다.
-- 게임(`src/lib.rs`의 `Template3d`)은 시스템 두 개만 넣습니다: 참가한 플레이어에게 캐릭터를 주는 `spawn_players`와 입력을 캐릭터 이동으로 옮기는 엔진의 `apply_player_character_input`.
-  앉기, 점프, 달리기는 게임의 `InputAction`이고, `register_types`가 어느 액션인지 엔진에 알려 줍니다.
+- 게임(`src/lib.rs`의 `Template3d`)은 시스템 두 개만 넣습니다: 참가한 플레이어에게 캐릭터를 주는 `spawn_players`와 어느 버튼과 스틱이 무엇을 하는지 정하는 `control_characters`.
+  버튼은 `InputAction`, 스틱과 마우스는 `InputAxis`에 이름을 정하고, 키는 `content/tuning/input_bindings.json`에 적습니다.

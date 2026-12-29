@@ -14,7 +14,6 @@ mod target;
 
 pub use offers::{Offer, Offers};
 
-use crate::input_names::InputActionNames;
 use plana_core::bail;
 use plana_core::bits::{BitReader, BitWriter, Packed};
 use plana_core::error::{Error, Result, ResultContext};
@@ -97,7 +96,7 @@ pub struct InteractionActionItem {
     pub action: StringId,
     /// Localization string-table key shown while this option is selected
     pub prompt: String,
-    /// Player input action that triggers this option; unset = the one the game uses things with
+    /// Player input action that triggers this option; unset = the one of PlayerCharacter::interact_with
     pub input_action: Option<StringId>,
     /// Higher priority options sort ahead and are selected first
     pub priority: i32,
@@ -211,7 +210,6 @@ impl Interactable {
     pub fn check_actions(
         &self,
         names: &InteractionActionNames,
-        input_names: &InputActionNames,
         bindings: &InputBindingsParams,
     ) -> Result<()> {
         for item in &self.actions {
@@ -220,12 +218,6 @@ impl Interactable {
                 bindings
                     .check_action_name(input_action)
                     .context(format!("'Interactable' action '{}'", item.action))?;
-            } else if input_names.character.interact.is_none() {
-                bail!(
-                    "'Interactable' action '{}' has no input_action, and the game names no `interact` in the \
-                     CharacterActions it gives GameTypes::input_actions",
-                    item.action
-                );
             }
         }
         Ok(())

@@ -14,8 +14,8 @@ fn idle() -> ResolvedInputActions {
 }
 fn walk(forward: f32) -> ResolvedInputActions {
     let mut actions = idle();
-    actions.move_vector = Vec2::new(0.0, forward);
-    actions.look_delta = Vec2::new(0.25, -0.1);
+    actions.axes_2d.insert(id("move"), Vec2::new(0.0, forward));
+    actions.axes_2d.insert(id("look"), Vec2::new(0.25, -0.1));
     actions.actions.insert(id("sprint"), DOWN);
     actions.axes.insert(id("throttle"), 0.3);
     actions
@@ -61,9 +61,11 @@ fn equal_ticks_are_stored_once_and_read_back_bit_for_bit() {
         ray_direction: Vec3::new(0.3, -0.7, -0.2).normalize(),
         over_ui: true,
     });
-    let mut negative_zero = idle();
-    negative_zero.move_vector = Vec2::new(-0.0, 0.0);
-    let (walk, idle) = (walk(1.0), idle());
+    let (mut idle, mut negative_zero) = (idle(), idle());
+    let still = Vec2::new(-0.0, 0.0);
+    idle.axes_2d.insert(id("move"), Vec2::ZERO);
+    negative_zero.axes_2d.insert(id("move"), still);
+    let walk = walk(1.0);
     let ticks = [
         (&walk, TICK_SEC),
         (&walk, TICK_SEC),
@@ -84,7 +86,10 @@ fn equal_ticks_are_stored_once_and_read_back_bit_for_bit() {
     }
     assert_eq!(second["pressed"][0].as_str(), Some("jump"));
     assert_eq!(second["released"][0].as_str(), Some("sprint"));
-    assert_eq!(json[2].to_compact_text(), r#"{"count":2}"#);
+    assert_eq!(
+        json[2].to_compact_text(),
+        r#"{"axes_2d":{"move":[0.0,0.0]},"count":2}"#
+    );
 
     let text = json.to_canonical_text();
     let read = InputLog::from_json(&Json::parse(text.as_bytes()).unwrap(), TICK_SEC).unwrap();
@@ -93,13 +98,13 @@ fn equal_ticks_are_stored_once_and_read_back_bit_for_bit() {
         let tick = read.tick(index as u64).unwrap();
         assert_eq!(tick.actions, **actions, "tick {index}");
         assert_eq!(tick.delta_sec.to_bits(), delta_sec.to_bits());
-        let x = tick.actions.move_vector.x;
+        let x = tick.actions.axis_2d(id("move")).x;
         assert_eq!(x.to_bits(), (x + 0.0).to_bits());
     }
     assert!(read.tick(7).is_none());
 
     clear_negative_zeros(&mut negative_zero);
-    assert_eq!(negative_zero.move_vector.x.to_bits(), 0);
+    assert_eq!(negative_zero.axis_2d(id("move")).x.to_bits(), 0);
 }
 
 #[test]
@@ -131,8 +136,8 @@ fn ticks_written_by_hand_are_checked() {
         ),
         (r#"[{"count": 1, "sim_delta_sec": -1.0}]"#, "sim_delta_sec"),
         (r#"[{"count": 1, "ui_overlay": 1}]"#, "ui_overlay"),
-        (r#"[{"count": 1, "move": [1.0]}]"#, "move"),
-        (r#"[{"count": 1, "look": "left"}]"#, "look"),
+        (r#"[{"count": 1, "axes_2d": {"move": [1.0]}}]"#, "move"),
+        (r#"[{"count": 1, "axes_2d": {"look": "left"}}]"#, "look"),
         (r#"[{"count": 1, "down": [1]}]"#, "down"),
         (r#"[{"count": 1, "pressed": "jump"}]"#, "pressed"),
         (
@@ -148,7 +153,8 @@ fn ticks_written_by_hand_are_checked() {
         let error = read(ticks).expect_err(ticks);
         assert!(error.message.contains(problem), "{ticks}: {error}");
     }
-    let script = r#"[{"count": 120, "move": [0.0, 1.0]}, {"count": 1, "pressed": ["jump"]}]"#;
+    let script =
+        r#"[{"count": 120, "axes_2d": {"move": [0.0, 1.0]}}, {"count": 1, "pressed": ["jump"]}]"#;
     let script = read(script).unwrap();
     assert_eq!(script.tick_count(), 121);
     assert!(
@@ -203,7 +209,7 @@ fn stepping_through_a_play_meets_every_tick_whatever_its_length() {
 #[test]
 fn a_log_lists_when_each_action_was_held_in_game_time() {
     let mut walk = idle();
-    walk.move_vector = Vec2::new(0.0, 1.0);
+    walk.axes_2d.insert(id("move"), Vec2::new(0.0, 1.0));
     let mut walk_and_fire = walk.clone();
     walk_and_fire.actions.insert(id("fire"), DOWN);
     let mut fire = idle();

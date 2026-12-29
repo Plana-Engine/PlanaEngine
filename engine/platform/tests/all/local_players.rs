@@ -35,7 +35,7 @@ fn a_local_player_has_their_own_gamepad_and_only_player_0_the_keyboard() {
         ..Default::default()
     };
     let mut all = holding(&[KeyCode::KeyW]);
-    all.injected_move = Vec2::new(0.0, 1.0);
+    all.injected_left_stick = Vec2::new(0.0, 1.0);
     // What the gamepads do together: player 1 pressed South.
     all.keys.down.insert(KeyCode::GamepadSouth);
     all.gamepad = Some(pushed);
@@ -47,13 +47,13 @@ fn a_local_player_has_their_own_gamepad_and_only_player_0_the_keyboard() {
 
     let player_0 = all.for_local_player(0);
     assert!(player_0.is_key_down(KeyCode::KeyW));
-    assert_eq!(player_0.injected_move.y, 1.0);
+    assert_eq!(player_0.injected_left_stick.y, 1.0);
     assert!(!player_0.is_key_down(KeyCode::GamepadSouth));
     assert_eq!(player_0.gamepad, None);
 
     let player_1 = all.for_local_player(1);
     assert!(!player_1.is_key_down(KeyCode::KeyW));
-    assert_eq!(player_1.injected_move.y, 0.0);
+    assert_eq!(player_1.injected_left_stick.y, 0.0);
     assert!(player_1.was_key_pressed(KeyCode::GamepadSouth));
     assert_eq!(player_1.gamepad, Some(pushed));
 

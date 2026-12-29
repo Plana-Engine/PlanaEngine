@@ -18,7 +18,7 @@ use plana_world::world::params::{Res, ResMut};
 use plana_world::{Component, Reflect, Resource, ViewModel};
 
 use super::ui_pages::{UiPages, turn_page};
-use crate::input_action::InputAction;
+use crate::input_action::{InputAction, InputAxis};
 
 /// The compass tape in content/ui/ui_showcase/scan_hud.ui.json has this many pixels for each degree.
 const TAPE_PIXELS_PER_DEG: f32 = 8.0;
@@ -179,7 +179,7 @@ pub(super) fn update_scan(
     let mut hits = actions.iter().count() as u32;
     for (_, player) in players.iter() {
         let input = inputs.for_player(player);
-        turn += input.move_vector.x;
+        turn += input.axis_2d(InputAxis::Move).x;
         hits += u32::from(input.was_action_pressed(InputAction::TakeHit));
     }
     view.turn(turn, time.delta_sec);

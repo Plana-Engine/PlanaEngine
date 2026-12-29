@@ -1,17 +1,18 @@
 use plana_core::Reflect;
 use plana_core::input::KeyCode;
 use plana_core::json::Json;
+use plana_core::math::Vec2;
 use plana_core::reflect::FieldFilter;
 use plana_world::input::actions::{
-    DEFAULT_INPUT_CONTEXT, FREE_FLY_CAMERA_INPUT_CONTEXT, InputActionMap, InputBindingsParams,
-    InputName as _, UI_INPUT_CONTEXT, UiInputAction,
+    DEFAULT_INPUT_CONTEXT, FREE_FLY_CAMERA_INPUT_CONTEXT, InputActionMap, InputActionName as _,
+    InputBindingsParams, InputMouseMode, UI_INPUT_CONTEXT, UiInputAction,
 };
 
 use crate::{holding, id};
 
 const WALK: &str = r#"{"contexts": {"Walk": {
-    "camera_look": false,
-    "move": {"forward": ["KeyW"], "backward": ["KeyS"], "left": ["KeyA"], "right": ["KeyD"]},
+    "mouse_mode": "Locked",
+    "axes_2d": {"move": {"up": ["KeyW"], "down": ["KeyS"], "left": ["KeyA"], "right": ["KeyD"]}},
     "actions": {"jump": ["Space", "GamepadSouth"]},
     "axes": {"zoom": {"positive_keys": ["Equals"], "negative_keys": ["Minus"],
                       "use_axis_response_exponent": true, "min_value": -2.0, "max_value": 2.0}}
@@ -42,9 +43,9 @@ fn a_patch_adds_a_context_beside_the_engines() {
         assert!(bindings.contexts.contains_key(&name));
     }
     let walk = &bindings.contexts[&id("Walk")];
-    assert!(!walk.camera_look);
-    let keys = walk.r#move.as_ref().expect("move keys");
-    assert_eq!(keys.forward.0, [KeyCode::KeyW]);
+    assert_eq!(walk.mouse_mode, InputMouseMode::Locked);
+    let keys = &walk.axes_2d[&id("move")];
+    assert_eq!(keys.up.0, [KeyCode::KeyW]);
     assert_eq!(keys.right.0, [KeyCode::KeyD]);
     assert_eq!(
         bindings.find_action_keys(id("Walk"), id("jump")),
@@ -64,15 +65,19 @@ fn a_patch_adds_a_context_beside_the_engines() {
 }
 
 #[test]
-fn a_patch_of_a_context_keeps_what_it_does_not_name_and_null_takes_the_move_keys_away() {
+fn a_patch_of_a_context_keeps_what_it_does_not_name_and_an_empty_list_takes_keys_away() {
     let mut bindings = patched(WALK);
     patch(
         &mut bindings,
-        r#"{"contexts": {"Walk": {"move": null, "actions": {"crouch": ["KeyC"]}}}}"#,
+        r#"{"contexts": {"Walk": {"axes_2d": {"move": {"up": []}}, "actions": {"crouch": ["KeyC"]}}}}"#,
     );
     let walk = &bindings.contexts[&id("Walk")];
-    assert_eq!(walk.r#move, None);
-    assert!(!walk.camera_look);
+    let walks = &walk.axes_2d[&id("move")];
+    assert_eq!(
+        (&walks.up.0[..], &walks.down.0[..]),
+        (&[][..], &[KeyCode::KeyS][..])
+    );
+    assert_eq!(walk.mouse_mode, InputMouseMode::Locked);
     assert_eq!(
         walk.actions[&id("jump")].0,
         [KeyCode::Space, KeyCode::GamepadSouth]
@@ -93,7 +98,7 @@ fn a_patch_of_a_context_keeps_what_it_does_not_name_and_null_takes_the_move_keys
     );
 
     let saved = bindings.to_json(FieldFilter::Saved);
-    assert!(saved["contexts"]["Walk"]["move"].is_null());
+    assert!(saved["contexts"]["Walk"]["axes_2d"].contains("move"));
     assert_eq!(
         patched(&saved.to_compact_text()).to_json(FieldFilter::Saved),
         saved
@@ -119,14 +124,11 @@ fn a_malformed_patch_is_refused_whole_and_names_the_key() {
         (r#"{"contexts": []}"#, "contexts"),
         (r#"{"contexts": {"": {}}}"#, "a name cannot be empty"),
         (r#"{"contexts": {"Walk": 1}}"#, "Walk"),
-        (
-            r#"{"contexts": {"Walk": {"camera_look": 1}}}"#,
-            "camera_look",
-        ),
+        (r#"{"contexts": {"Walk": {"mouse_mode": 1}}}"#, "mouse_mode"),
         (r#"{"contexts": {"Walk": {"colour": 1}}}"#, "colour"),
         (
-            r#"{"contexts": {"Walk": {"move": {"up": ["KeyQ"]}}}}"#,
-            "up",
+            r#"{"contexts": {"Walk": {"axes_2d": {"move": {"forward": ["KeyQ"]}}}}}"#,
+            "forward",
         ),
         (
             r#"{"contexts": {"Walk": {"actions": {"jump": "Space"}}}}"#,
@@ -153,8 +155,8 @@ fn a_malformed_patch_is_refused_whole_and_names_the_key() {
             "speed",
         ),
         (
-            r#"{"contexts": {"Walk": {"actions": {"jump": []}}, "Run": {"move": 1}}}"#,
-            "move",
+            r#"{"contexts": {"Walk": {"actions": {"jump": []}}, "Run": {"axes_2d": 1}}}"#,
+            "axes_2d",
         ),
     ] {
         let json = Json::parse(text.as_bytes()).expect("valid JSON");
@@ -171,9 +173,8 @@ fn the_json_schema_describes_the_nested_values() {
     assert_eq!(contexts["type"].as_str(), Some("object"));
     let context = &contexts["additionalProperties"];
     assert_eq!(context["title"].as_str(), Some("InputContextBindings"));
-    let keys = &context["properties"]["move"]["anyOf"];
-    assert_eq!(keys[1]["type"].as_str(), Some("null"));
-    assert_eq!(keys[0]["title"].as_str(), Some("InputMoveBinding"));
+    let axis = &context["properties"]["axes_2d"]["additionalProperties"];
+    assert_eq!(axis["title"].as_str(), Some("InputAxis2dBinding"));
     let actions = &context["properties"]["actions"];
     let names = actions["additionalProperties"]["items"]["enum"].elements();
     for key in ["Space", "F5"] {
@@ -219,5 +220,5 @@ fn a_game_cannot_use_the_keys_of_the_editor_camera() {
     let resolved = map.resolve(&bindings, 1, *FREE_FLY_CAMERA_INPUT_CONTEXT, &frame, None);
     assert_eq!(resolved.active_context, *DEFAULT_INPUT_CONTEXT);
     assert!(!resolved.has_action(fly_up) && !resolved.is_action_down(fly_up));
-    assert_eq!(resolved.move_vector.y, 0.0);
+    assert_eq!(resolved.axis_2d(id("fly_move")), Vec2::ZERO);
 }

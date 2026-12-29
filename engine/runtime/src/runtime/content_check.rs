@@ -96,9 +96,8 @@ fn check_tuning(game: &World, path: &str, root: &Json) -> Result<()> {
 
 fn check_prefab(game: &World, files: &dyn Files, path: &str) -> Result<()> {
     let prefab = PrefabTemplate::read_file(game, files, &PrefabPath::from_text(path))?;
-    let (names, input_names, bindings) = (
+    let (names, bindings) = (
         interaction_actions(game),
-        input_names(game),
         game.tuning::<InputBindingsParams>(),
     );
     let interactables = prefab
@@ -106,11 +105,7 @@ fn check_prefab(game: &World, files: &dyn Files, path: &str) -> Result<()> {
         .iter()
         .filter_map(|entity| entity.components.get(Interactable::NAME));
     for fields in interactables {
-        Interactable::from_json(fields, FieldFilter::Saved)?.check_actions(
-            names,
-            input_names,
-            bindings,
-        )?;
+        Interactable::from_json(fields, FieldFilter::Saved)?.check_actions(names, bindings)?;
     }
     for entity in &prefab.entities {
         let has = |name| entity.components.contains(name);
@@ -160,15 +155,14 @@ fn check_scene(game: &World, files: &dyn Files, root: &Json) -> Result<()> {
     game.register_components_in(&mut trial);
     trial.prefabs = game.prefabs.clone();
     load_scene(&mut trial, root)?;
-    let (names, input_names, bindings) = (
+    let (names, bindings) = (
         interaction_actions(game),
-        input_names(game),
         game.tuning::<InputBindingsParams>(),
     );
     let interactables = trial.query::<&Interactable>();
     interactables
         .iter()
-        .try_for_each(|interactable| interactable.check_actions(names, input_names, bindings))?;
+        .try_for_each(|interactable| interactable.check_actions(names, bindings))?;
     for (entity, _) in &trial.query::<(EntityId, &CharacterMovement)>() {
         check_shapes(
             true,
@@ -184,11 +178,6 @@ fn check_scene(game: &World, files: &dyn Files, root: &Json) -> Result<()> {
 fn interaction_actions(game: &World) -> &InteractionActionNames {
     game.resource()
         .expect("register_interaction_types sets the names")
-}
-
-fn input_names(game: &World) -> &InputActionNames {
-    game.resource()
-        .expect("register_input_names sets the names")
 }
 
 fn check_input_actions(screen: &Json, bindings: &InputBindingsParams) -> Result<()> {

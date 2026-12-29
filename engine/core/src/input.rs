@@ -299,7 +299,7 @@ pub struct InputFrame {
     pub scroll_delta: f32,
 
     // Only an agent or a test sets these three; a device fills `gamepad`.
-    pub injected_move: Vec2,
+    pub injected_left_stick: Vec2,
     pub injected_left_trigger: f32,
     pub injected_right_trigger: f32,
 
@@ -336,7 +336,7 @@ impl Default for InputFrame {
             look_delta: Vec2::ZERO,
             pointer_position: None,
             scroll_delta: 0.0,
-            injected_move: Vec2::ZERO,
+            injected_left_stick: Vec2::ZERO,
             injected_left_trigger: 0.0,
             injected_right_trigger: 0.0,
             gamepad: None,
@@ -414,7 +414,7 @@ impl InputFrame {
     }
 
     pub fn clear_controls(&mut self) {
-        self.injected_move = Vec2::ZERO;
+        self.injected_left_stick = Vec2::ZERO;
         self.look_delta = Vec2::ZERO;
         self.scroll_delta = 0.0;
         self.injected_left_trigger = 0.0;
