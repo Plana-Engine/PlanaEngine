@@ -8,7 +8,7 @@ use plana_anim::runtime::SkinnedMeshRuntime;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::MANIFEST_SCHEMA_VERSION;
 use plana_asset::humanoid::Avatar;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::files::Files;
 use plana_core::json_object;
 use plana_core::math::{Mat4, Vec3};
@@ -40,7 +40,7 @@ struct StageFiles;
 impl Files for StageFiles {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
         if path != MANIFEST {
-            return Err(Error::new(ErrorCode::NotFound, path));
+            return Err(Error::not_found(path));
         }
         let part = |mesh: &str| json_object! {"mesh": format!("{SKINNED_MODEL}/{mesh}")};
         let model = json_object! {

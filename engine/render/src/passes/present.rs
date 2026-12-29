@@ -1,6 +1,7 @@
 //! Copies the finished picture into the window.
 
 use plana_core::error::Result;
+use plana_rhi::OWN_GROUP;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe};
 
@@ -33,14 +34,14 @@ impl Present {
             Some(made) => self.pipeline.insert(made),
             None => self.pipeline.insert((format, pipeline_for(gpu, format)?)),
         };
-        let group = pipeline.bind(gpu, 3, &[("Picture", picture.into())])?;
+        let group = pipeline.bind(gpu, &[("Picture", picture.into())])?;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("present"),
             color_attachments: &[Some(color_attachment(window, Some(wgpu::Color::BLACK)))],
             ..Default::default()
         });
         pass.set_pipeline(&pipeline.pipeline);
-        pass.set_bind_group(3, &group, &[]);
+        pass.set_bind_group(OWN_GROUP, &group, &[]);
         pass.draw(0..3, 0..1);
         Ok(())
     }

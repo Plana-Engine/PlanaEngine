@@ -111,7 +111,7 @@ impl Taa {
             ("Depth", inputs.depth.into()),
             ("Reactive", inputs.reactive.into()),
         ];
-        let group = self.resolve.bind(gpu, 3, &reads)?;
+        let group = self.resolve.bind(gpu, &reads)?;
         let constants = TaaPushConstants {
             clip_from_previous_clip: columns(&inputs.view.clip_from_previous_clip()),
             history_frames: history.frames,

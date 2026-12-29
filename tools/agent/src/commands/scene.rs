@@ -1,6 +1,6 @@
 use log::info;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::names::shorten;
@@ -16,7 +16,7 @@ use super::paths::find_readable_file;
 use crate::EditorCommands;
 use crate::command::EditorCommand;
 use crate::unsaved::WorkLostBy;
-use crate::world_editor::{WorldEditor, refused};
+use crate::world_editor::WorldEditor;
 
 pub fn commands() -> Vec<EditorCommand> {
     vec![
@@ -122,7 +122,7 @@ fn read_changed_entities(edits: &SceneEditSet, uuids: &[String]) -> Result<Vec<U
         uuid.ok_or_else(|| {
             let message =
                 format!("entity '{text}' has no unsaved change; scene_changes lists those that do");
-            Error::new(ErrorCode::NotFound, message)
+            Error::not_found(message)
         })
     };
     uuids.iter().map(read).collect()
@@ -150,7 +150,7 @@ fn save(commands: &mut EditorCommands, params: Save) -> Result<Json> {
     let runtime = commands.runtime();
     let path = if is_own_file {
         let own = runtime.scene_path();
-        own.ok_or_else(|| refused("no scene file is loaded; pass the 'path' to save it to"))?
+        own.ok_or_else(|| Error::refused("no scene file is loaded; pass the 'path' to save it to"))?
             .to_owned()
     } else {
         params.path
@@ -162,7 +162,7 @@ fn save(commands: &mut EditorCommands, params: Save) -> Result<Json> {
         files.resolve_mounted_write_path(&path)
     };
     let on_disk = on_disk.ok_or_else(|| {
-        refused(format!(
+        Error::refused(format!(
             "'{path}' is not inside a writable VFS mount; pass a logical path such as 'capture/<name>.png' or \
              'game://scenes/<name>.scene.json' (absolute and '..' paths are rejected)"
         ))
@@ -341,7 +341,9 @@ fn recover(commands: &mut EditorCommands, params: Recover) -> Result<Json> {
 fn reload(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     let path = commands.runtime().scene_path().map(str::to_owned);
     let path = path.ok_or_else(|| {
-        refused("no scene file is loaded (scene_new leaves none); use scene_load with a path")
+        Error::refused(
+            "no scene file is loaded (scene_new leaves none); use scene_load with a path",
+        )
     })?;
     commands.check_no_work_lost(WorkLostBy::OpeningAnotherScene)?;
     let discarded = commands.runtime().scene_edits().len();

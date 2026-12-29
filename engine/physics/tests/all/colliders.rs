@@ -30,7 +30,7 @@ struct Memory(RefCell<BTreeMap<String, Vec<u8>>>);
 
 impl Files for Memory {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
-        let missing = || Error::new(ErrorCode::NotFound, format!("file not found: '{path}'"));
+        let missing = || Error::not_found(format!("file not found: '{path}'"));
         self.0.borrow().get(path).cloned().ok_or_else(missing)
     }
     fn write(&self, path: &str, text: &str) -> Result<()> {
@@ -47,7 +47,7 @@ struct NoFiles;
 impl Files for NoFiles {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
         let message = format!("file not found: '{path}'");
-        Err(Error::new(ErrorCode::NotFound, message))
+        Err(Error::not_found(message))
     }
     fn write(&self, _: &str, _: &str) -> Result<()> {
         unreachable!("no test writes an asset")

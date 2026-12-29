@@ -20,10 +20,6 @@ pub fn uuid_text(world: &World, entity: EntityId) -> String {
     world.entities().make_ref(entity).id.to_string()
 }
 
-pub fn file_name(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
 /// Whether every word of the search is in the text, in any case.
 pub fn matches_search(text: &str, search: &str) -> bool {
     let text = text.to_ascii_lowercase();

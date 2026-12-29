@@ -8,15 +8,11 @@ use crate::system::{Accessed, ScopeOrder, Stage, System, SystemStage, WhilePause
 use crate::time::FixedTime;
 use crate::world::World;
 use crate::world::params::SystemFn;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::random::RandomStream;
 use plana_core::reflect::NamedEnum;
 use plana_core::{bail, json_object};
-
-fn refused<T>(message: impl Into<String>) -> Result<T> {
-    Err(Error::new(ErrorCode::Refused, message))
-}
 
 fn names_of(accessed: &[Accessed]) -> Vec<&'static str> {
     accessed.iter().map(|data| data.name()).collect()
@@ -153,9 +149,9 @@ impl<S: Stage> Scheduler<S> {
                 );
             }
             if !names.insert(name) {
-                return refused(format!(
+                return Err(Error::refused(format!(
                     "two systems are named '{name}': tell them apart with .named(...)"
-                ));
+                )));
             }
         }
         Ok(())

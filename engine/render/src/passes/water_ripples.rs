@@ -132,7 +132,7 @@ impl WaterRipples {
                 ("Source", BindResource::from(before)),
                 ("Contact", (&self.contacts.buffer).into()),
             ];
-            let own = self.pipeline.bind(gpu, 3, &reads)?;
+            let own = self.pipeline.bind(gpu, &reads)?;
             let into = &heights[self.newest].view;
             draw_fullscreen(encoder, into, &self.pipeline, &own, &constants);
         }

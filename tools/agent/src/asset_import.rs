@@ -14,6 +14,7 @@ use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::names::file_name;
 use plana_core::names::is_file_name_character;
 use plana_platform::disk::{
     ExclusiveFileLock, cooked_lock_file, path_text, read_file, read_json_file, write_file_atomic,
@@ -159,16 +160,12 @@ fn check_target(target: &str, kind: ImportKind) -> Result<()> {
     Ok(())
 }
 
-fn last_name(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
 /// The asset that a file imported to `target` becomes.
 pub fn imported_asset_key(source: &Path, target: &str) -> String {
     let extension = lower_extension(source);
     // The files that these name go beside them, in a folder of their own.
     if [".gltf", ".fbx"].contains(&extension.as_str()) {
-        return format!("{target}/{}{extension}", last_name(target));
+        return format!("{target}/{}{extension}", file_name(target));
     }
     format!("{target}{extension}")
 }
@@ -179,7 +176,7 @@ fn prefab_path_of(model: &str) -> String {
     let below = below.strip_prefix("models/").unwrap_or(below);
     // A model with files of its own is in a folder of its name.
     let below = match below.rsplit_once('/') {
-        Some((folder, name)) if last_name(folder) == name => folder,
+        Some((folder, name)) if file_name(folder) == name => folder,
         _ => below,
     };
     format!("{GAME}prefabs/{below}{PREFAB_SUFFIX}")
@@ -231,8 +228,7 @@ fn list_fbx_textures(cooker: &Path, fbx: &Path) -> Result<Vec<PathBuf>> {
             name.as_str().unwrap_or_default()
         );
     }
-    let found = report["found"].elements().iter();
-    Ok(found.filter_map(Json::as_str).map(PathBuf::from).collect())
+    Ok(report["found"].texts().map(PathBuf::from).collect())
 }
 
 /// The components that show a cooked model: a skinned one plays its first clip, any other one can be stood on.
@@ -379,8 +375,7 @@ struct Plan {
 fn pick_cooker(runtime: &Runtime) -> Result<PathBuf> {
     let cooker = runtime.config().asset_cooker.clone().or_else(find_cooker);
     cooker.ok_or_else(|| {
-        Error::new(
-            ErrorCode::NotFound,
+        Error::not_found(
             "plana_cooker is not beside this program; build it (cargo build -p plana_cooker) to cook assets",
         )
     })
@@ -418,15 +413,14 @@ impl Plan {
         let shown = path_text(source);
         if !source.is_absolute() || !source.is_file() {
             let message = format!("'{shown}' is not a file (source_path must be an absolute path)");
-            return Err(Error::new(ErrorCode::NotFound, message));
+            return Err(Error::not_found(message));
         }
         let extension = lower_extension(source);
         let kind = ImportKind::of_extension(&extension)
             .ok_or_else(|| Error::new(ErrorCode::Unsupported, explain_refused(&extension)))?;
         let files = runtime.files();
         let Some(manifest_file) = files.resolve_mounted_write_path(GAME_MANIFEST) else {
-            return Err(Error::new(
-                ErrorCode::Refused,
+            return Err(Error::refused(
                 "no game content is open: asset_import writes into a game's content (game://), so open the Editor \
                  from a game project",
             ));
@@ -443,7 +437,7 @@ impl Plan {
         let key = imported_asset_key(source, &target);
         let asset_file = files
             .resolve_mounted_write_path(&key)
-            .ok_or_else(|| Error::new(ErrorCode::Refused, format!("'{key}' cannot be written")))?;
+            .ok_or_else(|| Error::refused(format!("'{key}' cannot be written")))?;
         let copies = list_copies(runtime, source, &asset_file)?;
         Ok(Self {
             kind,
@@ -468,7 +462,7 @@ impl Plan {
                 "'{}' is in a folder whose files are not cooked",
                 path_text(source)
             );
-            return Err(Error::new(ErrorCode::Refused, message));
+            return Err(Error::refused(message));
         }
         let without_extension = key.rsplit_once('.').map_or(key.as_str(), |(path, _)| path);
         Ok(Self {
@@ -492,7 +486,7 @@ impl Plan {
                 path_text(&self.source),
                 quoted(missing)
             );
-            return Err(Error::new(ErrorCode::NotFound, message));
+            return Err(Error::not_found(message));
         }
         let taken = self.copies.iter().filter(|copy| copy.to.exists());
         let taken: Vec<_> = taken.map(|copy| path_text(&copy.to)).collect();
@@ -501,7 +495,7 @@ impl Plan {
                 "{} already exists; pick another target name, or replace it",
                 quoted(taken)
             );
-            return Err(Error::new(ErrorCode::Refused, message));
+            return Err(Error::refused(message));
         }
         Ok(())
     }
@@ -522,8 +516,7 @@ fn copy_file(copy: &Copy) -> Result<()> {
 
 fn warn_of_missing_bones(key: &str, report: &Json) {
     for humanoid in report["humanoids"].elements() {
-        let missing = humanoid["missing_required_bones"].elements().iter();
-        let missing: Vec<_> = missing.filter_map(Json::as_str).collect();
+        let missing: Vec<_> = humanoid["missing_required_bones"].texts().collect();
         if !missing.is_empty() {
             warn!(
                 "'{key}' has no bone found for {}, so humanoid clips do not play right on it. If it is a person, name \
@@ -612,7 +605,7 @@ fn write_model_prefab(
         return Ok(());
     }
     let model = runtime.assets().cooked_model(key).unwrap_or_default();
-    let name = last_name(path).trim_end_matches(PREFAB_SUFFIX);
+    let name = file_name(path).trim_end_matches(PREFAB_SUFFIX);
     let root = json_object! { "name": name, "components": model_components(key, &model) };
     let prefab = json_object! {
         "schema_version": SCHEMA_VERSION, "scene_name": name, "entities": vec![root],

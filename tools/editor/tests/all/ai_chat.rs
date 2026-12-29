@@ -51,16 +51,16 @@ struct NoInternet;
 
 impl AgentSource for NoInternet {
     fn fetch_text(&self, url: &str, _: &AtomicBool) -> Result<String> {
-        Err(Error::new(ErrorCode::NotFound, format!("no {url}")))
+        Err(Error::not_found(format!("no {url}")))
     }
     fn fetch_size_bytes(&self, url: &str) -> Result<u64> {
-        Err(Error::new(ErrorCode::NotFound, format!("no {url}")))
+        Err(Error::not_found(format!("no {url}")))
     }
     fn download(&self, url: &str, _: &Path, _: &AtomicBool, _: &mut dyn FnMut(u64)) -> Result<()> {
-        Err(Error::new(ErrorCode::NotFound, format!("no {url}")))
+        Err(Error::not_found(format!("no {url}")))
     }
     fn run(&self, _: std::process::Command, _: &AtomicBool, _: &mut dyn FnMut()) -> Result<()> {
-        Err(Error::new(ErrorCode::NotFound, "no npm"))
+        Err(Error::not_found("no npm"))
     }
 }
 
@@ -374,7 +374,7 @@ impl AgentSource for FakeInternet {
         on_bytes: &mut dyn FnMut(u64),
     ) -> Result<()> {
         if !self.has_program.load(Ordering::Relaxed) {
-            return Err(Error::new(ErrorCode::NotFound, format!("no {url}")));
+            return Err(Error::not_found(format!("no {url}")));
         }
         on_bytes(fs::copy(FAKE_AGENT, target).unwrap());
         while self.hangs.load(Ordering::Relaxed) && !stop.load(Ordering::Relaxed) {

@@ -9,7 +9,6 @@ use crate::files;
 use crate::format::{self, AssetKind, Chunk, Cooked, SeaShoreArrival, SeaShoreHeader, chunk};
 use crate::terrain_grid::{load_cooked_terrain, measure_terrain};
 use plana_asset::sea_shore::SeaShoreMap;
-use plana_asset::source_files::SEA_SHORE_SUFFIX;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
@@ -352,10 +351,6 @@ fn pack(map: &SeaShoreMap, source_hash: Uuid) -> Result<Cooked> {
         ),
     ];
     format::serialize_container(AssetKind::SeaShore, source_hash, &chunks)
-}
-
-pub fn is_sea_shore_file_name(name: &str) -> bool {
-    name.len() > SEA_SHORE_SUFFIX.len() && name.to_ascii_lowercase().ends_with(SEA_SHORE_SUFFIX)
 }
 
 pub fn parse_description(text: &[u8]) -> Result<SeaShoreDescription> {

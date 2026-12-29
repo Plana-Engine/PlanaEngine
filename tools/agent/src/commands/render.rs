@@ -31,7 +31,6 @@ use crate::command::EditorCommand;
 use crate::entity_links::find_target;
 use crate::image_sheet::{PixelRect, draw_part, filled_picture};
 use crate::recorder::{RecordingOptions, show_cameras};
-use crate::world_editor::refused;
 use plana_pictures::file::{encode_png, save_png};
 
 pub fn commands() -> Vec<EditorCommand> {
@@ -75,11 +74,6 @@ pub fn commands() -> Vec<EditorCommand> {
         )
         .only_for_editor(),
     ]
-}
-
-fn no_renderer() -> Error {
-    let message = "the engine draws nothing on this machine or was started without (start with --render or --window)";
-    Error::new(ErrorCode::Unsupported, message)
 }
 
 #[derive(Clone, Debug, Reflect)]
@@ -144,9 +138,7 @@ struct Capture {
 
 fn capture(commands: &mut EditorCommands, params: Capture) -> Result<Json> {
     let runtime = commands.runtime_mut();
-    if !runtime.has_graphics() {
-        return Err(no_renderer());
-    }
+    runtime.require_graphics()?;
     let pose = params.view.as_ref().map(View::pose).transpose()?;
     let file = match params.path.as_str() {
         "" => None,
@@ -224,9 +216,7 @@ struct Turnaround {
 
 fn turnaround(commands: &mut EditorCommands, params: Turnaround) -> Result<Json> {
     let runtime = commands.runtime_mut();
-    if !runtime.has_graphics() {
-        return Err(no_renderer());
-    }
+    runtime.require_graphics()?;
     let subject = if params.uuid.is_empty() {
         let root = runtime.find_open_prefab_root();
         root.ok_or_else(|| {
@@ -240,8 +230,9 @@ fn turnaround(commands: &mut EditorCommands, params: Turnaround) -> Result<Json>
     let file = find_writable_capture_png(runtime, &params.path)?;
     let world = &runtime.world;
     let parts = world.with_descendants(&[subject]);
-    let bounds = measure_entities(world, runtime.assets(), &parts)
-        .ok_or_else(|| refused("the entity has no Transform, so there is nothing to look at"))?;
+    let bounds = measure_entities(world, runtime.assets(), &parts).ok_or_else(|| {
+        Error::refused("the entity has no Transform, so there is nothing to look at")
+    })?;
     let lens = active_lens(world);
     if lens.kind != ProjectionKind::Perspective {
         let message =
@@ -360,9 +351,7 @@ fn record(commands: &mut EditorCommands, params: Record) -> Result<Json> {
         view: params.view.as_ref().map(View::pose).transpose()?,
         ..RecordingOptions::default()
     };
-    if !commands.runtime().has_graphics() {
-        return Err(no_renderer());
-    }
+    commands.runtime().require_graphics()?;
     commands.start_recording(&params.path, options)?;
     while commands.is_filming() {
         match commands.step_frame() {
@@ -400,12 +389,10 @@ struct Thumbnail {
 fn thumbnail(commands: &mut EditorCommands, params: Thumbnail) -> Result<Json> {
     const FROM: DVec3 = DVec3::new(0.55, 0.45, -1.0);
     let runtime = commands.runtime_mut();
-    if !runtime.has_graphics() {
-        return Err(no_renderer());
-    }
+    runtime.require_graphics()?;
     let file = find_writable_capture_png(runtime, &params.path)?;
     if choose_active_camera(&runtime.world).entity.is_none() {
-        return Err(refused(
+        return Err(Error::refused(
             "the scene has no camera to frame the prefab; load \
              engine://editor/scenes/prefab_thumbnail.scene.json",
         ));

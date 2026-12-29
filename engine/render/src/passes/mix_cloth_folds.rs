@@ -52,7 +52,7 @@ impl MixClothFolds {
                 ("PartStart", (&self.part_starts.buffer).into()),
                 ("Part", (&self.parts.buffer).into()),
             ];
-            let own = self.pipeline.bind(gpu, 3, &reads)?;
+            let own = self.pipeline.bind(gpu, &reads)?;
             let constants = MixClothFoldsPushConstants { first_tile };
             draw_fullscreen(encoder, mix.target, &self.pipeline, &own, &constants);
         }

@@ -2,7 +2,7 @@
 
 use log::{error, warn};
 use plana_anim::shown_pose::ShownPoses;
-use plana_core::error::Result;
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Mat4;
@@ -16,7 +16,7 @@ use plana_world::prefab::authoring::EditedScene;
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::system::SystemStage;
 
-use super::{MAX_RECORDING_SEC, Recording, refused};
+use super::{MAX_RECORDING_SEC, Recording};
 use crate::config::InputRecording;
 use crate::input_log::{InputLog, OtherPlayersLog};
 use crate::recording::{AtTick, OutsideChange, PlayRecording, RecordedStart};
@@ -207,11 +207,13 @@ impl Runtime {
 
     pub(super) fn finish_recording(&self) -> Result<PlayRecording> {
         if self.config.input_recording == InputRecording::Off {
-            return refused("this game does not record input");
+            return Err(Error::refused("this game does not record input"));
         }
         let recording = self.recorder.recording.as_ref();
         let Some(recording) = recording.filter(|recording| !recording.play.ticks.is_empty()) else {
-            return refused("nothing recorded yet: no tick has run since the scene started");
+            return Err(Error::refused(
+                "nothing recorded yet: no tick has run since the scene started",
+            ));
         };
         let mut play = recording.play.clone();
         if !play.ticks.is_full() {

@@ -57,12 +57,12 @@ fn open_png(path: &Path) -> Result<Reader> {
 
 fn cannot_decode(path: &Path, error: &png::DecodingError) -> Error {
     let message = format!("'{}': {error}", path_text(path));
-    Error::new(ErrorCode::InvalidData, message)
+    Error::invalid(message)
 }
 
 pub fn read_png(path: &Path) -> Result<Picture> {
     let mut reader = open_png(path)?;
-    let too_large = || Error::new(ErrorCode::InvalidData, "the picture is too large");
+    let too_large = || Error::invalid("the picture is too large");
     let mut pixels = vec![0; reader.output_buffer_size().ok_or_else(too_large)?];
     let info = reader
         .next_frame(&mut pixels)

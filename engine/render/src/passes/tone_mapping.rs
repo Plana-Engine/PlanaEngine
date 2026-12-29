@@ -136,7 +136,7 @@ impl ToneMapping {
             ("Diffusion", texture(diffusion)),
             ("Lut", texture(lut.as_ref())),
         ];
-        let group = self.tone_map.bind(gpu, 3, &reads)?;
+        let group = self.tone_map.bind(gpu, &reads)?;
         draw_fullscreen(
             encoder,
             &targets.mapped.view,
@@ -149,7 +149,7 @@ impl ToneMapping {
         let source = ("Source", (&targets.mapped.read_view).into());
         let output = &targets.display.view;
         if settings.anti_aliasing == AntiAliasingMode::Fxaa {
-            let group = self.fxaa.bind(gpu, 3, &[source])?;
+            let group = self.fxaa.bind(gpu, &[source])?;
             let constants = FxaaPushConstants {
                 dither_step,
                 inverse_resolution,
@@ -159,7 +159,7 @@ impl ToneMapping {
             return Ok(());
         }
         let reads = [source, ("Velocity", inputs.velocity.into())];
-        let group = self.display.bind(gpu, 3, &reads)?;
+        let group = self.display.bind(gpu, &reads)?;
         let constants = DisplayOutputPushConstants {
             inverse_resolution,
             sharpness: if settings.anti_aliasing == AntiAliasingMode::Taa {

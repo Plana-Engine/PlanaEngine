@@ -3,7 +3,6 @@
 use std::path::{Path, PathBuf};
 
 use plana_core::error::Result;
-use plana_core::json::Json;
 use plana_core::json_object;
 
 use crate::disk::{path_text, read_json_file, write_file_atomic};
@@ -19,9 +18,7 @@ pub fn default_list_file() -> Option<PathBuf> {
 /// The newest first. Empty when nothing was opened yet.
 pub fn read_known_games(list_file: &Path) -> Vec<PathBuf> {
     let list = read_json_file(list_file).unwrap_or_default();
-    let folders = list.get("folders").map_or(&[][..], Json::elements);
-    let folders = folders.iter().filter_map(Json::as_str);
-    folders.map(PathBuf::from).collect()
+    list["folders"].texts().map(PathBuf::from).collect()
 }
 
 /// Puts the game first in the list.

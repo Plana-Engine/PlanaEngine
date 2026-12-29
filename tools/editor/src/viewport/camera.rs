@@ -2,7 +2,7 @@
 //! right button is held.
 
 use plana_core::input::{InputFrame, KeyCode};
-use plana_core::math::{Vec2, Vec3, WorldPosition};
+use plana_core::math::{Vec3, WorldPosition};
 use plana_runtime::entity_bounds::{Bounds, measure_entities};
 use plana_world::components::GlobalTransform;
 
@@ -80,7 +80,7 @@ impl EditorContext<'_> {
     fn find_orbit_pivot(&mut self) -> Option<WorldPosition> {
         match self.measure_selected() {
             Some(selected) => Some(center_of(&selected)),
-            None => self.find_place_in_view(Vec2::ZERO),
+            None => self.find_place_in_view_center(),
         }
     }
 

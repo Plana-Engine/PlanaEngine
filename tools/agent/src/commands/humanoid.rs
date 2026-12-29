@@ -4,7 +4,7 @@ use plana_asset::humanoid::BoneId;
 use plana_asset::skeleton::Skeleton;
 use plana_core::NamedEnum as _;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -36,24 +36,20 @@ pub fn commands() -> Vec<EditorCommand> {
     ]
 }
 
-fn not_found(message: impl Into<String>) -> Error {
-    Error::new(ErrorCode::NotFound, message)
-}
-
 fn load_skeleton(runtime: &Runtime, model: &str) -> Result<Arc<Skeleton>> {
     let assets = runtime.assets();
     let cooked = assets
         .cooked_model(model)
-        .ok_or_else(|| not_found(format!("'{model}' is not a cooked model")))?;
+        .ok_or_else(|| Error::not_found(format!("'{model}' is not a cooked model")))?;
     let path = cooked
         .skeleton_path
         .as_deref()
-        .ok_or_else(|| not_found(format!("the model '{model}' has no skeleton")))?;
+        .ok_or_else(|| Error::not_found(format!("the model '{model}' has no skeleton")))?;
     let skeleton = assets.load_now::<Skeleton>(path);
     skeleton
         .get()
         .cloned()
-        .ok_or_else(|| not_found(format!("the skeleton '{path}' does not load")))
+        .ok_or_else(|| Error::not_found(format!("the skeleton '{path}' does not load")))
 }
 
 /// The bones that the model's sidecar names.
@@ -81,7 +77,7 @@ fn inspect(commands: &EditorCommands, params: Inspect) -> Result<Json> {
     let avatar = runtime
         .assets()
         .find_or_load_avatar(&skeleton.logical_path)
-        .ok_or_else(|| not_found(format!("the model '{model}' has no humanoid avatar")))?;
+        .ok_or_else(|| Error::not_found(format!("the model '{model}' has no humanoid avatar")))?;
     let mut bones = Json::object();
     for &(_, bone) in BoneId::ALL {
         let mapping = avatar.bone(bone);
@@ -133,7 +129,7 @@ fn set_bone(bones: &mut Json, bone: &str, joint: &Json, skeleton: &Skeleton) -> 
     };
     if !joint.is_empty() && skeleton.find_joint(joint).is_none() {
         let message = format!("{bone} names '{joint}', which is not a joint of the model");
-        return Err(not_found(message));
+        return Err(Error::not_found(message));
     }
     bones.set(bone, joint);
     Ok(())
@@ -164,7 +160,7 @@ fn set_bones(commands: &mut EditorCommands, params: SetBones) -> Result<Json> {
     let skeleton = load_skeleton(runtime, &model)?;
     let files = runtime.files();
     if !files.exists(&model) {
-        return Err(not_found(format!(
+        return Err(Error::not_found(format!(
             "the file the model '{model}' is cooked from is not in the content folders"
         )));
     }

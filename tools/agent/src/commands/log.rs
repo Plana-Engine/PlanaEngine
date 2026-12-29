@@ -173,19 +173,25 @@ fn min_levels() -> Json {
     levels
 }
 
-fn line_to_json(entry: &HistoryEntry) -> Json {
+/// What a line says, without its place in the log.
+pub fn message_to_json(entry: &HistoryEntry) -> Json {
     let mut line = json_object! {
-        "sequence": entry.sequence,
         "level": entry.level.as_str(),
         "category": &entry.category,
         "message": &entry.text,
     };
-    if !entry.source.is_empty() {
-        line.set("source", &entry.source);
-    }
     if !entry.context.system.is_empty() {
         line.set("system", entry.context.system);
         line.set("tick", entry.context.tick);
+    }
+    line
+}
+
+fn line_to_json(entry: &HistoryEntry) -> Json {
+    let mut line = message_to_json(entry);
+    line.set("sequence", entry.sequence);
+    if !entry.source.is_empty() {
+        line.set("source", &entry.source);
     }
     line
 }

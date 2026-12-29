@@ -1,6 +1,6 @@
 use log::info;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -12,7 +12,6 @@ use crate::EditorCommands;
 use crate::capture_metadata::read_capture_metadata;
 use crate::command::EditorCommand;
 use crate::unsaved::WorkLostBy;
-use crate::world_editor::refused;
 
 pub fn commands() -> Vec<EditorCommand> {
     vec![
@@ -79,7 +78,7 @@ fn save(commands: &mut EditorCommands, params: Save) -> Result<Json> {
         bail!("'path' must end in {SUFFIX} (got '{path}')");
     }
     if runtime.files().resolve_mounted_write_path(&path).is_none() {
-        return Err(refused(format!(
+        return Err(Error::refused(format!(
             "'{path}' is not inside a writable VFS mount; pass a logical path such as \
              'capture/replays/<name>.replay.json' (absolute and '..' paths are rejected)"
         )));
@@ -125,7 +124,7 @@ fn read_replay(runtime: &Runtime, path: &str) -> Result<Json> {
     }
     let reason = recording.str_or("no_replay", "it is a capture of one moment");
     let message = format!("'{path}' holds no play to repeat: {reason}");
-    Err(Error::new(ErrorCode::NotFound, message))
+    Err(Error::not_found(message))
 }
 
 fn play(commands: &mut EditorCommands, params: Play) -> Result<Json> {
@@ -135,13 +134,10 @@ fn play(commands: &mut EditorCommands, params: Play) -> Result<Json> {
     let path = params.path;
     let files = commands.runtime().files();
     if files.find_mounted_loose_file(&path).is_none() {
-        return Err(Error::new(
-            ErrorCode::NotFound,
-            format!(
-                "'{path}' is not an existing file inside a VFS mount; pass the path replay_save returned, such as \
+        return Err(Error::not_found(format!(
+            "'{path}' is not an existing file inside a VFS mount; pass the path replay_save returned, such as \
                  'capture/replays/<name>.replay.json'"
-            ),
-        ));
+        )));
     }
     let recording = read_replay(commands.runtime(), &path)?;
     commands.check_no_work_lost(WorkLostBy::OpeningAnotherScene)?;

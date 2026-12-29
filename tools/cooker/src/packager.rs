@@ -39,10 +39,6 @@ fn read_game_name(game: &Path) -> Result<String> {
         .ok_or_else(|| Error::invalid(format!("{} has no 'name'", path_text(&file))))
 }
 
-fn not_found(message: String) -> Error {
-    Error::new(ErrorCode::NotFound, message)
-}
-
 fn is_empty(path: &Path) -> std::io::Result<bool> {
     if path.is_dir() {
         Ok(path.read_dir()?.next().is_none())
@@ -116,7 +112,7 @@ fn list_library_notices(folder: &Path) -> Result<Vec<ThirdPartyNotice>> {
         .list_files()
         .unwrap_or_default();
     if files.is_empty() {
-        return Err(not_found(format!(
+        return Err(Error::not_found(format!(
             "{} holds no library licenses",
             path_text(folder)
         )));
@@ -176,7 +172,7 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
             "{} already holds files: package into a new or empty folder",
             path_text(out)
         );
-        return Err(Error::new(ErrorCode::Refused, message));
+        return Err(Error::refused(message));
     }
     let game_name = read_game_name(options.game)?;
     let executable = format!("plana_{game_name}{}", std::env::consts::EXE_SUFFIX);
@@ -190,7 +186,7 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
         manifest_path_in(&built_game_content.join("cooked")),
     ] {
         if is_empty(&needed).unwrap_or(true) {
-            return Err(not_found(format!(
+            return Err(Error::not_found(format!(
                 "{} is missing: `plana --package` makes all that a package needs",
                 path_text(&needed)
             )));
@@ -280,7 +276,7 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
             "these files name local-only content (engine://local/ or game://local/) or Editor content \
              ({EDITOR_CONTENT_PREFIX}), which a package may not hold:{unpacked_references}"
         );
-        return Err(Error::new(ErrorCode::Refused, message));
+        return Err(Error::refused(message));
     }
 
     let data = out.join(PACKAGE_DATA_FOLDER_NAME);

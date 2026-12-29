@@ -6,6 +6,7 @@ use plana_asset::humanoid::BoneId;
 use plana_core::angle::{Degrees, Radians};
 use plana_core::asset_path::{MeshPath, PrefabPath, TexturePath, UiScreenPath};
 use plana_core::math::{FloatExt, Quat, Vec3, WorldPosition, rotation_facing, smoothing_blend};
+use plana_core::names::file_name;
 use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
 use plana_gameplay::camera_rig::step_camera_rigs;
@@ -226,8 +227,7 @@ fn choose_toon_stage(
 
 /// "game://models/toon_2a7/toon_2a7.vrm" is shown as "toon_2a7".
 fn model_name(mesh: &MeshPath) -> &str {
-    let path = mesh.as_str();
-    let file = path.rsplit_once('/').map_or(path, |(_, file)| file);
+    let file = file_name(mesh.as_str());
     file.rsplit_once('.').map_or(file, |(name, _)| name)
 }
 

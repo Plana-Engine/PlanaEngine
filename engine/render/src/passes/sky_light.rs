@@ -580,7 +580,7 @@ impl SkyLight {
         table: &wgpu::BindGroup,
     ) -> Result<()> {
         let nothing = [("SourceCube", BindResource::Nothing)];
-        let group = self.pipelines.brdf.bind(gpu, 3, &nothing)?;
+        let group = self.pipelines.brdf.bind(gpu, &nothing)?;
         let constants = IblBakePushConstants {
             mode: IblBakeMode::BrdfLut,
             sample_count: 128,
@@ -636,7 +636,7 @@ impl SkyLight {
         ];
         for (pipeline, table, reads) in draws {
             let group = match pipeline.group(3) {
-                Some(_) => Some(pipeline.bind(gpu, 3, reads)?),
+                Some(_) => Some(pipeline.bind(gpu, reads)?),
                 None => None,
             };
             draw_fullscreen(encoder, &table.view, pipeline, group.as_ref(), &constants);
@@ -680,7 +680,7 @@ impl SkyLight {
             ("AirTable", (&self.tables.air.read_view).into()),
             ("CloudNoise", (&self.cloud_noise.all).into()),
         ];
-        let group = pipeline.bind(gpu, 3, &tables)?;
+        let group = pipeline.bind(gpu, &tables)?;
         for faces in &cube.faces.views {
             for (face_index, face) in (0..).zip(faces) {
                 let constants = SkyCubePushConstants {
@@ -708,7 +708,7 @@ impl SkyLight {
         let sky = &refresh.sky;
         let pipeline = &self.pipelines.cube;
         let nothing = [("SourceCube", BindResource::Nothing)];
-        let group = pipeline.bind(gpu, 3, &nothing)?;
+        let group = pipeline.bind(gpu, &nothing)?;
         let sky_texture_bindless = refresh.panorama_place.unwrap_or(u32::MAX);
         let sky_yaw_radians = match sky.source {
             SkySource::Panorama { yaw_radians, .. } => yaw_radians,
@@ -761,7 +761,7 @@ impl SkyLight {
     ) -> Result<()> {
         let pipeline = &self.pipelines.cube;
         let reads = [("SourceCube", (&source.view).into())];
-        let group = pipeline.bind(gpu, 3, &reads)?;
+        let group = pipeline.bind(gpu, &reads)?;
         for (face_index, face) in (0..).zip(&faces.views[mip as usize]) {
             let constants = IblBakePushConstants {
                 face_index,

@@ -63,7 +63,7 @@ pub(crate) fn find_shader_compiler_of(
     files: &FileSystem,
     cache_folder: Option<&Path>,
 ) -> Result<ShaderCompiler> {
-    let missing = |what: &str| Error::new(ErrorCode::NotFound, what.to_owned());
+    let missing = |what: &str| Error::not_found(what.to_owned());
     let source = files.find_loose_file(ANY_SHADER);
     let folder = source.as_deref().and_then(Path::parent);
     let folder =
@@ -147,6 +147,13 @@ impl Graphics {
 }
 
 impl Runtime {
+    /// Fails when there is nothing to draw with.
+    pub fn require_graphics(&self) -> Result<()> {
+        self.graphics
+            .as_ref()
+            .map(|_| ())
+            .ok_or_else(captures::no_renderer)
+    }
     pub fn has_graphics(&self) -> bool {
         self.graphics.is_some()
     }

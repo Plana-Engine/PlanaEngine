@@ -15,7 +15,7 @@ use crate::EditorCommands;
 use crate::capture_metadata::read_capture_metadata;
 use crate::command::EditorCommand;
 use crate::image_sheet::{PixelRect, draw_part, filled_picture};
-use crate::world_editor::refused;
+use plana_core::error::Error;
 use plana_pictures::file::{read_png, save_png};
 
 /// Two captures of one unchanged moment differ by less than this in every channel.
@@ -68,11 +68,13 @@ fn compare(commands: &mut EditorCommands, params: Compare) -> Result<Json> {
     let after = Capture::open(runtime, &params.after)?;
     let output = find_writable_capture_png(runtime, &params.path)?;
     if output == before.file || output == after.file {
-        return Err(refused("Path would overwrite one of the two captures"));
+        return Err(Error::refused(
+            "Path would overwrite one of the two captures",
+        ));
     }
     let unlike = find_unlike_conditions(&before, &after);
     if !unlike.is_empty() {
-        return Err(refused(format!(
+        return Err(Error::refused(format!(
             "the two captures were not taken under the same conditions, so their difference would not show the edit \
              alone. Capture 'after' again with these the same (before vs after):\n- {}",
             unlike.join("\n- ")

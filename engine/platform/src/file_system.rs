@@ -465,7 +465,7 @@ impl FileSystem {
                      'engine://{path}')"
                 );
             }
-            Error::new(ErrorCode::NotFound, format!("'{path}': file not found"))
+            Error::not_found( format!("'{path}': file not found"))
         })
     }
 
@@ -597,7 +597,7 @@ impl FileSystem {
             } else {
                 no_writable_location(path)
             };
-            Error::new(ErrorCode::Refused, message)
+            Error::refused( message)
         })?;
         write_file_atomic(&target, bytes)
             .context(format!("atomic write failed for '{}'", path_text(&target)))?;
@@ -612,12 +612,9 @@ impl FileSystem {
     pub fn remove_file(&self, path: &str) -> Result<()> {
         let target = self
             .resolve_mounted_write_path(path)
-            .ok_or_else(|| Error::new(ErrorCode::Refused, no_writable_location(path)))?;
+            .ok_or_else(|| Error::refused(no_writable_location(path)))?;
         if !target.is_file() {
-            return Err(Error::new(
-                ErrorCode::NotFound,
-                format!("'{path}': file not found"),
-            ));
+            return Err(Error::not_found(format!("'{path}': file not found")));
         }
         std::fs::remove_file(&target).map_err(|error| {
             let message = format!("'{}' was not deleted: {error}", path_text(&target));

@@ -339,7 +339,7 @@ impl ReflectionProbes {
                 ("Source", (&targets.color.read_view).into()),
                 ("SourceCube", BindResource::Nothing),
             ];
-            let group = self.copy.bind(gpu, 3, &source)?;
+            let group = self.copy.bind(gpu, &source)?;
             let target = targets.captured.faces.face(0, face);
             draw_fullscreen(encoder, target, &self.copy, &group, &constants);
         }
@@ -420,7 +420,7 @@ impl ReflectionProbes {
             ("Source", BindResource::Nothing),
             ("SourceCube", (&targets.captured.view).into()),
         ];
-        let group = self.copy.bind(gpu, 3, &source)?;
+        let group = self.copy.bind(gpu, &source)?;
         for mip in 0..light_source_mips(targets.texels) {
             for face_index in 0..FACES as u32 {
                 let constants = ReflectionProbeCapturePushConstants {

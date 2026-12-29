@@ -27,12 +27,9 @@ pub fn read_capture_metadata(runtime: &Runtime, path: &str, at_sec: Option<f64>)
         read_png_metadata(&file)?
     };
     let Some(text) = text else {
-        return Err(Error::new(
-            ErrorCode::NotFound,
-            format!(
-                "'{path}' has no '{METADATA_KEY}' capture metadata; only images and videos the engine saved carry it"
-            ),
-        ));
+        return Err(Error::not_found(format!(
+            "'{path}' has no '{METADATA_KEY}' capture metadata; only images and videos the engine saved carry it"
+        )));
     };
     let of_file = || format!("'{path}' capture metadata");
     let metadata = Json::parse(text.as_bytes()).context(of_file())?;

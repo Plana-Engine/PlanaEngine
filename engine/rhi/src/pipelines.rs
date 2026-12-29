@@ -431,18 +431,20 @@ impl<P> Pipeline<P> {
         Ok(layout)
     }
 
-    /// Fills a group of this pipeline's own. Fails when its shaders read something that is not named.
+    /// Fills the group of this pipeline's own. Fails when its shaders read something that is not named.
     pub fn bind(
         &self,
         gpu: &Gpu,
-        group: u32,
         resources: &[(&str, BindResource<'_>)],
     ) -> Result<wgpu::BindGroup> {
-        let layout = self.shared_group(group)?;
-        let is_needed = |binding| self.used.contains(&(group, binding));
+        let layout = self.shared_group(OWN_GROUP)?;
+        let is_needed = |binding| self.used.contains(&(OWN_GROUP, binding));
         layout.bind_checked(gpu, &self.label, resources, &is_needed)
     }
 }
+
+/// A `ParameterBlock` in a set of its own that every module declares alike.
+pub const OWN_GROUP: u32 = 3;
 
 /// The layouts of everything that some entry points read together.
 struct Reads {
@@ -455,8 +457,6 @@ struct Reads {
 
 impl Reads {
     fn new(gpu: &Gpu, entries: &[(&ShaderModule, &str)]) -> Result<Self> {
-        /// A `ParameterBlock` in a set of its own that every module declares alike.
-        const OWN_GROUP: u32 = 3;
         let mut groups: BTreeMap<u32, &[Binding]> = BTreeMap::new();
         let mut used = HashSet::new();
         let mut immediate_bytes = 0;

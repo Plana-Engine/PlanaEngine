@@ -1,7 +1,7 @@
 //! Where the player's character stands and looks, and the look input that turns it toward a point.
 
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::math::{Vec3, WorldPosition, safe_normalize, wrap_signed_rad, yaw_rad_of};
 use plana_gameplay::camera_rig::{
@@ -21,17 +21,13 @@ pub(super) struct PlayerView {
     sensitivity_deg_per_unit: f32,
 }
 
-fn not_found(message: impl Into<String>) -> Error {
-    Error::new(ErrorCode::NotFound, message)
-}
-
 fn the_only<T>(found: impl Iterator<Item = T>, what: &str) -> Result<T> {
     let mut found: Vec<T> = found.collect();
     match found.pop() {
         Some(only) if found.is_empty() => Ok(only),
         last => {
             let count = found.len() + usize::from(last.is_some());
-            Err(not_found(format!(
+            Err(Error::not_found(format!(
                 "{what}: found {count} entities, not one"
             )))
         }
@@ -50,7 +46,7 @@ pub(super) fn find_position(world: &World, target: &Target) -> Result<WorldPosit
     let position = global.map(|global| global.position);
     position
         .or_else(|| Some(world.get::<Transform>(entity)?.position))
-        .ok_or_else(|| not_found(format!("'{wanted}' has no position")))
+        .ok_or_else(|| Error::not_found(format!("'{wanted}' has no position")))
 }
 
 fn pitch_down_rad_of(unit: Vec3) -> f32 {
@@ -61,9 +57,10 @@ impl PlayerView {
     pub fn read(world: &World) -> Result<Self> {
         let player = the_only(world.query::<&Player>().into_iter(), "the player")?;
         let character = world.entities().resolve(&player.controlled);
-        let character = character.ok_or_else(|| not_found("the player controls no character"))?;
+        let character =
+            character.ok_or_else(|| Error::not_found("the player controls no character"))?;
         let Some(body) = world.get::<Transform>(character) else {
-            return Err(not_found(
+            return Err(Error::not_found(
                 "the player's character has no Transform position",
             ));
         };
@@ -90,7 +87,7 @@ impl PlayerView {
                 .map(|(rig, _, place)| (rig.look_sensitivity_deg_per_unit, place))
         };
         let Some((sensitivity_deg_per_unit, camera)) = first_person.or_else(third_person) else {
-            return Err(not_found(
+            return Err(Error::not_found(
                 "no enabled FirstPersonCamera or ThirdPersonCamera follows the player's character",
             ));
         };

@@ -13,7 +13,7 @@ use crate::scene::{
 use crate::world::World;
 use plana_core::asset_path::PrefabPath;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -527,7 +527,7 @@ pub fn check_variants(
                     "this change would break the variant '{}'; change that first: {error}",
                     path.as_str()
                 );
-                Error::new(ErrorCode::Refused, message)
+                Error::refused(message)
             })?;
     }
     Ok(())

@@ -7,6 +7,7 @@ use plana_asset::material_rule::MaterialLook;
 use plana_asset::mesh::Mesh as MeshAsset;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::names::file_name;
 use plana_core::reflect::{FieldFilter, Reflect as _};
 use plana_runtime::runtime::Runtime;
 use plana_world::components::{MaterialOverride, Mesh};
@@ -14,7 +15,6 @@ use plana_world::entity::EntityId;
 
 use crate::context::EditorContext;
 use crate::fields::{FieldButton, FieldOwner, FieldRows, Level, Section};
-use crate::names::file_name;
 use crate::selection::is_under;
 
 const SECTION: &str = "materials";

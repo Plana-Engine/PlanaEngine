@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 use crate::format::{AssetKind, ContainerHeader, Cooked, MANIFEST_SCHEMA_VERSION, SCHEMA_VERSION};
 use plana_asset::manifest::check_asset_key;
 use plana_asset::source_files::SIDECAR_SUFFIX;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reader::{read_object, read_object_allowing_unknown};
@@ -78,14 +78,11 @@ pub fn read_sidecar_of(source: &Path) -> Result<Option<Vec<u8>>> {
             continue;
         };
         if !path.with_file_name(described).exists() {
-            return Err(Error::new(
-                ErrorCode::NotFound,
-                format!(
-                    "'{}' describes the file '{described}', which is not beside it. Name it after the whole file, such \
+            return Err(Error::not_found(format!(
+                "'{}' describes the file '{described}', which is not beside it. Name it after the whole file, such \
                      as hero.glb{SIDECAR_SUFFIX} (scripts/content/migrate_scenes.py renames old ones)",
-                    path_text(&path)
-                ),
-            ));
+                path_text(&path)
+            )));
         }
     }
     let sidecar = sidecar_path_of(source);

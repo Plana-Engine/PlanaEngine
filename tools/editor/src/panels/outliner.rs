@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use plana_anim::components::SkinnedMesh;
 use plana_core::input::{InputFrame, KeyCode, KeySet};
 use plana_core::json_object;
+use plana_core::names::file_name;
 use plana_core::reflect::NamedEnum as _;
 use plana_core::string_id::StringId;
 use plana_core::ui_control::{UiControlValue, UiTextEdit};
@@ -23,7 +24,7 @@ use plana_world::world::World;
 use plana_world::{Reflect, Resource};
 
 use crate::context::EditorContext;
-use crate::names::{UNSAVED_MARK, entity_label, file_name, matches_search};
+use crate::names::{UNSAVED_MARK, entity_label, matches_search};
 use crate::panel::{Panel, PanelAction};
 use crate::selection::SelectionChange;
 use crate::shortcuts::{ChordRepeat, KeyChord};

@@ -3,8 +3,9 @@ use std::process::Command;
 
 use plana_asset::format::{AlphaMode, ShadingModel, TextureSlot};
 use plana_asset::material::Material;
+use plana_asset::source_files::{MATERIAL_SUFFIX, has_suffix};
 use plana_cooker::app;
-use plana_cooker::material::{MaterialCookSummary, cook_material_file, is_material_file_name};
+use plana_cooker::material::{MaterialCookSummary, cook_material_file};
 use plana_core::NamedEnum;
 use plana_core::error::Result;
 use plana_core::json::Json;
@@ -18,10 +19,10 @@ fn cook(folder: &ContentFolder, name: &str, text: &str, key: &str) -> Result<Mat
 
 #[test]
 fn only_a_named_material_json_is_a_material_file() {
-    assert!(is_material_file_name("neon_block.material.json"));
-    assert!(is_material_file_name("NEON.MATERIAL.JSON"));
-    assert!(!is_material_file_name(".material.json"));
-    assert!(!is_material_file_name("neon.json"));
+    assert!(has_suffix("neon_block.material.json", MATERIAL_SUFFIX));
+    assert!(has_suffix("NEON.MATERIAL.JSON", MATERIAL_SUFFIX));
+    assert!(!has_suffix(".material.json", MATERIAL_SUFFIX));
+    assert!(!has_suffix("neon.json", MATERIAL_SUFFIX));
 }
 
 #[test]

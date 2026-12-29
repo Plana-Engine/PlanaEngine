@@ -13,7 +13,7 @@ use plana_asset::named_assets::{
 use plana_audio::SoundCue;
 use plana_core::asset_path::{PREFAB_SUFFIX, PrefabPath};
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_library::JsonDocument;
@@ -86,7 +86,7 @@ fn check_tuning(game: &World, path: &str, root: &Json) -> Result<()> {
     let mut known: Vec<_> = game.tunings().iter().map(tuning_file_path).collect();
     known.sort();
     let problem = describe_unknown_name("tuning file", path, &known);
-    Err(Error::new(ErrorCode::NotFound, problem))
+    Err(Error::not_found(problem))
 }
 
 fn check_prefab(game: &World, files: &dyn Files, path: &str) -> Result<()> {
@@ -152,7 +152,7 @@ fn missing_content(paths: &[&str]) -> Error {
     let paths: Vec<_> = paths.iter().map(|path| format!("'{path}'")).collect();
     let paths = paths.join(", ");
     let problem = format!("no such file or cooked asset (upper and lower case count): {paths}");
-    Error::new(ErrorCode::NotFound, problem)
+    Error::not_found(problem)
 }
 
 impl Runtime {
@@ -230,7 +230,7 @@ impl Runtime {
             return ui.check_string_table(path, root);
         } else if !list_style_files(UiPurpose::Runtime).contains(&path) {
             let problem = "nothing in the engine reads this file: neither its name's ending nor its folder is a known one";
-            return Err(Error::new(ErrorCode::NotFound, problem));
+            return Err(Error::not_found(problem));
         }
         self.check_paths_in(root, paths)
     }

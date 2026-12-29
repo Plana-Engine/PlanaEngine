@@ -1,6 +1,7 @@
 //! Lets the GPU write the draws of every list, without what its view does not see.
 
 use plana_core::error::Result;
+use plana_rhi::OWN_GROUP;
 use plana_rhi::wgpu;
 use plana_rhi::wgpu::util::DrawIndexedIndirectArgs;
 use plana_rhi::{BindResource, ComputePipeline, Gpu, ShaderEntry, StorageBuffer};
@@ -92,10 +93,10 @@ impl Culling {
             ("Count", BindResource::Buffer(&self.counts)),
             ("Indirect", BindResource::Buffer(&self.draws)),
         ];
-        let own = self.pipeline.bind(gpu, 3, &own)?;
+        let own = self.pipeline.bind(gpu, &own)?;
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
         shared.set_for_computing(&mut pass, &self.pipeline);
-        pass.set_bind_group(3, &own, &[]);
+        pass.set_bind_group(OWN_GROUP, &own, &[]);
         let constants = CullPushConstants {
             instance_count,
             culling_enabled: u32::from(enabled),

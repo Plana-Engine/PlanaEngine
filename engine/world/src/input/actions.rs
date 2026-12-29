@@ -505,7 +505,7 @@ impl InputBindingsParams {
             "unknown input {what} '{name}' (available: {})",
             available.join(", ")
         );
-        Error::new(ErrorCode::NotFound, message)
+        Error::not_found(message)
     }
 
     pub fn is_action_down(&self, context: StringId, action: StringId, frame: &InputFrame) -> bool {

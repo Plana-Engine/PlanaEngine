@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::error::{Error, Result, ResultContext as _};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec3, WorldPosition};
@@ -10,7 +10,6 @@ use plana_runtime::runtime::Runtime;
 
 use super::player_view::{PlayerView, find_position};
 use super::scenario::{Action, Check, HeldInput, Scenario, Step, Target};
-use crate::world_editor::refused;
 use crate::{EditSource, EditorCommands};
 
 /// How often a step looks at the world again: to steer, and to see whether it is over.
@@ -91,7 +90,7 @@ impl Run<'_> {
         while self.ticks < end {
             let step = json_object! { "frames": 1, "inputs": vec![input] };
             if self.call("sim_step", &step)?["frames_executed"].as_u64() == Some(0) {
-                return Err(refused("the engine is closing"));
+                return Err(Error::refused("the engine is closing"));
             }
             self.frames += 1;
             self.ticks += u64::from(self.commands.runtime().stats().last_frame_ticks);
@@ -126,7 +125,7 @@ impl Run<'_> {
         let answer = self.call(&check.tool, &check.params)?;
         let Some(actual) = check.find_actual(&answer) else {
             let message = format!("{check}: the path names nothing in the result");
-            return Err(Error::new(ErrorCode::NotFound, message));
+            return Err(Error::not_found(message));
         };
         let is_met = check.is_met(&actual);
         Ok(Found { actual, is_met })
@@ -138,7 +137,7 @@ impl Run<'_> {
             if found.is_met {
                 let actual = found.actual.to_compact_text();
                 let message = format!("fail_if[{index}] is true ({check} is {actual})");
-                return Err(refused(message));
+                return Err(Error::refused(message));
             }
         }
         Ok(())
@@ -174,7 +173,7 @@ impl Run<'_> {
         })?;
         match end {
             StepEnd::Reached => Ok(()),
-            StepEnd::TimeIsUp => Err(refused(format!(
+            StepEnd::TimeIsUp => Err(Error::refused(format!(
                 "did not get within {within_m} m in {max_sec} s: still {distance_m:.2} m away, at \
                  [{:.2}, {:.2}, {:.2}]",
                 feet.x, feet.y, feet.z
@@ -193,7 +192,9 @@ impl Run<'_> {
             StepEnd::Reached => Ok(()),
             StepEnd::TimeIsUp => {
                 let actual = actual.to_compact_text();
-                Err(refused(format!("{check} stayed {actual} for {max_sec} s")))
+                Err(Error::refused(format!(
+                    "{check} stayed {actual} for {max_sec} s"
+                )))
             }
         }
     }
@@ -221,7 +222,7 @@ impl Run<'_> {
                 if found.is_met {
                     return Ok(());
                 }
-                Err(refused(format!(
+                Err(Error::refused(format!(
                     "{check} is {}, wanted {} {}",
                     found.actual.to_compact_text(),
                     check.compare.name(),
@@ -392,7 +393,7 @@ impl Run<'_> {
 fn scene_to_repeat(runtime: &Runtime, scenario: &Scenario) -> Result<String> {
     let scene = scenario.scene.as_deref().or(runtime.scene_path());
     scene.map(str::to_owned).ok_or_else(|| {
-        refused(
+        Error::refused(
             "playtest_run with runs > 1 needs a loaded scene or a scenario 'scene' to reload between \
              runs",
         )

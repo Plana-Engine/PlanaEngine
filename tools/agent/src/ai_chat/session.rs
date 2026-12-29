@@ -12,7 +12,7 @@ use plana_core::json_object;
 use plana_platform::disk::path_text;
 use plana_platform::process::ChildProcess;
 
-use super::agents::{AgentProgram, AiAgent, strings_of};
+use super::agents::{AgentProgram, AiAgent};
 use super::entries::{ChatEntry, Choice, EntryKind, Transcript};
 use super::tool_text::{content_text, describe_error, permission_option_name};
 use crate::server::MCP_PATH;
@@ -988,7 +988,7 @@ impl ChatSession {
             let id = method.str_or("id", "").to_owned();
             let program_arguments = match method.str_or("type", "") {
                 "" | "agent" => None,
-                "terminal" => Some(strings_of(&method["args"])),
+                "terminal" => Some(method["args"].texts().map(str::to_owned).collect()),
                 _ => return None,
             };
             let name = method.str_or("name", "").to_owned();

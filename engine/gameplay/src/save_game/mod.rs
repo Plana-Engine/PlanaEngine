@@ -8,6 +8,7 @@ use plana_core::asset_path::{Scene, ScenePath, check_form};
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::names::file_name;
 use plana_core::names::is_file_name_character;
 use plana_core::person_id::PersonId;
 use plana_core::reader::JsonObjectReader;
@@ -164,7 +165,7 @@ pub fn save_slot_path(slot: StringId) -> Result<String> {
 /// `None` for a file that is no save slot.
 pub fn slot_of_save_file(path: &str) -> Option<StringId> {
     let name = path.strip_suffix(SLOT_FILE_SUFFIX)?;
-    let slot = StringId::new(name.rsplit('/').next().unwrap_or(name));
+    let slot = StringId::new(file_name(name));
     save_slot_path(slot).is_ok().then_some(slot)
 }
 

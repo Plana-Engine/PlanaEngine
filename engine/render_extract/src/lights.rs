@@ -223,7 +223,7 @@ fn flicker_noise(mut time: f32, salt: u32) -> f32 {
     for _ in 0..3 {
         let cell = time.floor();
         let along = time - cell;
-        let eased = along * along * (3.0 - 2.0 * along);
+        let eased = along.smoothstep(0.0, 1.0);
         sum += lattice_value(cell).lerp(lattice_value(cell + 1.0), eased) * weight;
         time = time * 2.3 + 17.0;
         weight *= 0.55;

@@ -13,7 +13,7 @@ use std::rc::Rc;
 use log::{info, warn};
 use plana_core::asset_path::PrefabPath;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, Reflect};
@@ -225,7 +225,7 @@ impl Replay {
     pub fn check_not_playing(&self, before: &str) -> Result<()> {
         if self.running().is_some() && !self.is_rewinding() {
             let message = format!("a replay is playing; stop it before {before}");
-            return Err(Error::new(ErrorCode::Refused, message));
+            return Err(Error::refused(message));
         }
         Ok(())
     }
@@ -294,10 +294,6 @@ pub struct StartedRewind {
     pub warnings: Vec<String>,
 }
 
-fn refused<T>(message: impl Into<String>) -> Result<T> {
-    Err(Error::new(ErrorCode::Refused, message))
-}
-
 impl Runtime {
     /// Plays a recording from its start. With `watch_last_sec` everything before those seconds runs as fast as it can.
     pub fn start_replay(
@@ -306,12 +302,14 @@ impl Runtime {
         watch_last_sec: Option<f64>,
     ) -> Result<StartedReplay> {
         if self.replay.is_rewinding() {
-            return refused("a rewind is replaying its ticks; start the replay after it");
+            return Err(Error::refused(
+                "a rewind is replaying its ticks; start the replay after it",
+            ));
         }
         if self.is_in_multiplayer_game() {
-            return refused(
+            return Err(Error::refused(
                 "other machines play along; leave the multiplayer game to watch a replay",
-            );
+            ));
         }
         let recorded = Rc::new(PlayRecording::from_json(recording)?);
         let tick_sec = self.config.tick_sec();

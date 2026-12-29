@@ -56,7 +56,10 @@ impl AiAgent {
             let text = entry[key].as_str().filter(|text| !text.is_empty());
             text.map(str::to_owned)
         };
-        let commands = entry["commands"].elements().iter().map(strings_of);
+        let commands = entry["commands"]
+            .elements()
+            .iter()
+            .map(|command| -> Vec<_> { command.texts().map(str::to_owned).collect() });
         let commands: Vec<_> = commands.filter(|command| !command.is_empty()).collect();
         let Some(id) = text("id").filter(|_| !commands.is_empty()) else {
             bail!(r#"every agent needs an "id" and at least one command in "commands""#);
@@ -66,16 +69,14 @@ impl AiAgent {
             id,
             commands,
             registry_id: text("registry_id"),
-            preferred_mode_ids: strings_of(&entry["preferred_mode_ids"]),
+            preferred_mode_ids: entry["preferred_mode_ids"]
+                .texts()
+                .map(str::to_owned)
+                .collect(),
             sign_in_method_ids: Vec::new(),
             setup_hint: text("setup_hint"),
         })
     }
-}
-
-pub(super) fn strings_of(list: &Json) -> Vec<String> {
-    let texts = list.elements().iter().filter_map(Json::as_str);
-    texts.map(str::to_owned).collect()
 }
 
 pub fn builtin_agents() -> Vec<AiAgent> {

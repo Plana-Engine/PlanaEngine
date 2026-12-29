@@ -47,7 +47,7 @@ impl ReleaseSource for FolderReleases {
     fn fetch_latest_manifest(&self, _: &AtomicBool) -> Result<String> {
         let offer = self.offer.lock().unwrap();
         if offer.network == Network::Offline {
-            return Err(Error::new(ErrorCode::NotFound, "no network"));
+            return Err(Error::not_found("no network"));
         }
         Ok(offer.latest.to_text())
     }
