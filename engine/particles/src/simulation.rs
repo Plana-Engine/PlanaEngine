@@ -447,6 +447,7 @@ impl Simulation {
             source.played_sec += tick_sec;
         }
         ended.extend(self.oldest_of_too_many(playing));
+        self.remove_oldest_fading(instances);
         ended
     }
 
@@ -536,15 +537,47 @@ impl Simulation {
             let effect = &same[0].effect;
             let too_many = same.len().saturating_sub(effect.max_instances as usize);
             ended.extend(same[..too_many].iter().map(|oldest| oldest.entity));
-            if too_many > 0 && self.overfull_effects.insert(effect.path.clone()) {
-                log::warn!(
-                    "{}: more than max_instances {} effects with an end at a time; the oldest end early",
-                    effect.path,
-                    effect.max_instances
-                );
+            if too_many > 0 {
+                self.warn_of_too_many(effect);
             }
         }
         ended
+    }
+
+    /// Those that emitted all they have, such as every single burst, and whose last particles still fly.
+    fn remove_oldest_fading(&mut self, instances: &mut Instances) {
+        let mut by_effect: BTreeMap<&str, Vec<&EffectInstance>> = BTreeMap::new();
+        for instance in instances.by_entity.values() {
+            if let Some(effect) = &instance.effect
+                && instance.is_detached()
+                && instance.playback != ParticlePlayback::Continuous
+            {
+                by_effect.entry(&effect.path).or_default().push(instance);
+            }
+        }
+        let mut removed = Vec::new();
+        for mut same in by_effect.into_values() {
+            let effect = same[0].effect.as_ref().expect("only those with one");
+            let too_many = same.len().saturating_sub(effect.max_instances as usize);
+            if too_many > 0 {
+                self.warn_of_too_many(effect);
+                same.sort_by(|left, right| right.age_sec.total_cmp(&left.age_sec));
+                removed.extend(same[..too_many].iter().map(|oldest| oldest.entity));
+            }
+        }
+        for entity in removed {
+            instances.by_entity.remove(&entity);
+        }
+    }
+
+    fn warn_of_too_many(&mut self, effect: &Effect) {
+        if self.overfull_effects.insert(effect.path.clone()) {
+            log::warn!(
+                "{}: more than max_instances {} effects with an end at a time; the oldest end early",
+                effect.path,
+                effect.max_instances
+            );
+        }
     }
 
     /// Changes an effect while it plays: running instances keep their particles as long as the emitters stay the same

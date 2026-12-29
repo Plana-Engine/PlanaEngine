@@ -23,7 +23,7 @@ use crate::meshes::{DrawnMesh, MeshCache, MeshTargets};
 use crate::passes::sky_light::SkyTextures;
 use crate::scene::{MaterialOverrides, MeshCopies, Poses, SkinnedBones};
 use crate::settings::EnvironmentSettings;
-use crate::textures::{TextureTable, create_texture, upload};
+use crate::textures::{TextureTable, try_create_texture, upload};
 use crate::uploads::{UploadBudget, Uploads, Urgency};
 
 /// How many assets the GPU has, and how often one was brought there.
@@ -279,16 +279,12 @@ impl GpuAssets {
             return *texture;
         }
         let [width, height] = banks.cell_count;
-        let most = gpu.device.limits().max_texture_dimension_2d;
-        let index = if width.max(height) > most {
-            log::error!("The banks of a river stay dry: {width}x{height} cells are too many.");
-            None
-        } else {
-            let heights = bytemuck::cast_slice(&banks.wet_heights);
-            let format = wgpu::TextureFormat::R32Float;
-            let texture = create_texture(gpu, "river banks", (width, height), format, &[heights]);
-            self.textures.add(&texture)
-        };
+        let heights = bytemuck::cast_slice(&banks.wet_heights);
+        let format = wgpu::TextureFormat::R32Float;
+        let index = try_create_texture(gpu, "river banks", (width, height), format, &[heights])
+            .inspect_err(|error| log::error!("The banks of a river stay dry: {error}"))
+            .ok()
+            .and_then(|texture| self.textures.add(&texture));
         self.banks_in_use.push((Arc::clone(banks), index));
         index
     }

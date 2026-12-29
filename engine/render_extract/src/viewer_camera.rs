@@ -16,6 +16,7 @@ use plana_world::draw_pose::DrawnCamera;
 use plana_world::input::actions::{FREE_FLY_CAMERA_INPUT_CONTEXT, InputBindingsParams};
 
 use crate::camera::{Viewer, cut_key, render_camera};
+use crate::post_process::PostProcess;
 
 const MIN_FOCUS_RADIUS_M: f32 = 0.1;
 const FOCUS_FROM_ABOVE_PITCH_DEG: f32 = -15.0;
@@ -164,7 +165,11 @@ impl ViewerCamera {
         scene.camera = camera;
         scene.camera_cut_key = cut_key(Viewer::Editor, self.cut_serial);
         scene.post_process.depth_of_field.enabled = false;
-        scene.post_process.motion_blur.enabled = false;
+    }
+
+    /// Over the look of the game camera and its volumes: flying about in the Editor blurs nothing.
+    pub(crate) fn adjust_look(look: &mut PostProcess) {
+        look.motion_blur.enabled = false;
     }
 
     fn is_along_axis(&self) -> bool {

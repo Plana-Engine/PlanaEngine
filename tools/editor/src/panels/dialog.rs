@@ -125,8 +125,8 @@ impl DialogPanel {
     }
     /// The key that saves the scene answers the question where, or whether, to save it.
     pub(crate) fn confirm_saving(&mut self, cx: &mut EditorContext) {
-        let is_about_saving = |open: &OpenDialog| open.dialog.is_about_saving();
-        if self.open.as_ref().is_some_and(is_about_saving) {
+        let saves = |open: &OpenDialog| open.dialog.confirm_saves(cx);
+        if self.open.as_ref().is_some_and(saves) {
             self.try_confirm(cx);
         }
     }

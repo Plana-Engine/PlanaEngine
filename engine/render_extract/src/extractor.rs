@@ -283,6 +283,9 @@ impl RenderExtractor {
             self.viewer_camera.show(scene);
         }
         parts.lenses.blend_volumes(frame, scene, &mut look);
+        if self.viewer_camera.enabled {
+            ViewerCamera::adjust_look(&mut look);
+        }
         look.apply_to(&mut scene.post_process);
         let grading = &mut scene.post_process.color_grading;
         if grading.enabled

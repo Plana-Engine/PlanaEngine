@@ -368,8 +368,7 @@ impl Outliner {
 
     pub(crate) fn select_all(&self, cx: &mut EditorContext) {
         let found = self.rows.iter().filter(|row| row.is_match);
-        cx.selection
-            .set_range(found.map(|row| row.entity).collect());
+        cx.select_range(found.map(|row| row.entity).collect());
     }
 
     fn select_row(&self, cx: &mut EditorContext, place: usize, keys: KeySet) {
@@ -390,7 +389,7 @@ impl Outliner {
                     .filter(|entity| *entity != picked)
                     .collect();
                 range.push(picked);
-                cx.selection.set_range(range);
+                cx.select_range(range);
             }
             _ => cx.selection.set(picked),
         }

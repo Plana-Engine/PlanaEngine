@@ -194,3 +194,16 @@ fn the_tools_show_the_picture_of_the_scene_in_their_window() {
     assert_eq!(pixel(&window, 200, 100), [23, 26, 31, 255]);
     assert_no_complaints();
 }
+
+#[test]
+fn an_image_of_the_ui_that_is_too_large_does_not_break_the_frame() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let width = renderer.gpu().device.limits().max_texture_dimension_2d + 4;
+    let image = made_texture(width, 1, vec![vec![255; width as usize * 4]]);
+    assert!(renderer.end_frame(None).is_ok());
+    let told = renderer.set_ui_image(SCENE_PICTURE + 1, &image);
+    assert!(told.is_err());
+    renderer.end_frame(None).unwrap();
+}
