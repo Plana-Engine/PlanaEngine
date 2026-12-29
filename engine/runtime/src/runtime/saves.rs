@@ -9,9 +9,10 @@ use plana_core::string_id::StringId;
 use plana_gameplay::game_state::GameStateChangeRequest;
 use plana_gameplay::save_game::{
     SLOT_FILE_SUFFIX, SaveScope, SaveSlotItem, SaveSlotOperation, SaveSlotResultMessage,
-    SaveSlotsUpdateRequest, save_game_from_json, save_game_to_json, save_slot_path,
+    SaveSlotsUpdateRequest, Saved, save_game_from_json, save_game_to_json, save_slot_path,
     slot_of_save_file,
 };
+use plana_world::world::{ParkedEntities, World};
 
 use super::Runtime;
 use super::tick::TickEndRequests;
@@ -61,7 +62,9 @@ impl Runtime {
                 // Saving would replace the very file the game asked to continue from.
                 Err(Error::refused("this tick also loads the slot"))
             } else {
-                self.write_save(slot)
+                let is_saved =
+                    |world: &World, parked: &ParkedEntities| world.are_any_with::<Saved>(parked);
+                self.with_level_where(is_saved, |runtime| runtime.write_save(slot))
             };
             results.push(SaveResult {
                 slot,

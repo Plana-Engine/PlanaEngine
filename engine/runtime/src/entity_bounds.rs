@@ -1,11 +1,13 @@
-//! Boxes around entities, to put them in front of a camera.
+//! Boxes around entities, to put them in front of a camera and to divide a level.
+
+use std::collections::HashMap;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::builtin_primitives::build_builtin_mesh;
-use plana_asset::mesh;
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::{DVec3, Mat4, Vec3, WorldPosition};
-use plana_world::components::{GlobalTransform, Mesh, Transform};
+use plana_physics::components::{Collider, ColliderShapeKind};
+use plana_world::components::{GlobalTransform, Mesh, PointLight, RectLight, SpotLight, Transform};
 use plana_world::entity::EntityId;
 use plana_world::world::World;
 
@@ -40,6 +42,18 @@ impl Bounds {
             max: self.max.max(other.max),
         }
     }
+    #[must_use]
+    pub fn moved_by(self, offset: DVec3) -> Self {
+        Self {
+            min: self.min + offset,
+            max: self.max + offset,
+        }
+    }
+    /// The box along the axes of the world around this one, which is in the space of `place`.
+    fn in_world(&self, place: &GlobalTransform) -> Option<Self> {
+        let corners = self.corners();
+        Self::of_points(corners.map(|corner| as_vector(place.transform_point3(corner.as_vec3()))))
+    }
     fn of_points(points: impl IntoIterator<Item = DVec3>) -> Option<Self> {
         let boxes = points.into_iter().map(|point| Self::around(point, 0.0));
         boxes.reduce(Self::joined_with)
@@ -61,8 +75,7 @@ fn as_vector(position: WorldPosition) -> DVec3 {
     position.offset_from(WorldPosition::default())
 }
 
-/// The box around every visible mesh of the entities, skinned ones in their bind pose; loads meshes that are not loaded
-/// yet. A mesh that cannot be read counts as a box of 1 m, and so does the first entity with a place when none has a
+/// The box around every visible mesh of the entities, skinned ones in their bind pose. A mesh that cannot be read counts as a box of 1 m, and so does the first entity with a place when none has a
 /// mesh.
 pub fn measure_entities(
     world: &World,
@@ -86,12 +99,74 @@ pub fn measure_entities(
         let local = path
             .and_then(|path| measure_mesh(assets, path))
             .unwrap_or(Bounds::around(DVec3::ZERO, 0.5));
-        let corners = local.corners();
-        let corners = corners.map(|corner| as_vector(place.transform_point3(corner.as_vec3())));
-        let drawn = Bounds::of_points(corners);
+        let drawn = local.in_world(place);
         bounds = bounds.into_iter().chain(drawn).reduce(Bounds::joined_with);
     }
     bounds.or(first_place.map(|place| Bounds::around(place, 0.5)))
+}
+
+/// Measures things for as far as they matter: what is seen of them, what they block and what they light.
+pub(crate) struct ThingMeasure<'a> {
+    assets: &'a AssetManager,
+    meshes: HashMap<String, Option<Bounds>>,
+}
+
+impl<'a> ThingMeasure<'a> {
+    pub fn new(assets: &'a AssetManager) -> Self {
+        Self {
+            assets,
+            meshes: HashMap::new(),
+        }
+    }
+
+    fn mesh(&mut self, path: &str) -> Option<Bounds> {
+        if let Some(known) = self.meshes.get(path) {
+            return *known;
+        }
+        let measured = measure_mesh(self.assets, path);
+        self.meshes.insert(path.to_owned(), measured);
+        measured
+    }
+
+    fn collider(&mut self, collider: &Collider) -> Option<Bounds> {
+        let half = match collider.shape {
+            ColliderShapeKind::Box => collider.half_extents_m.as_dvec3(),
+            ColliderShapeKind::Sphere => DVec3::splat(collider.radius_m.into()),
+            ColliderShapeKind::Capsule => {
+                let radius_m = f64::from(collider.radius_m);
+                let half_height_m = radius_m + f64::from(collider.cylinder_half_height_m);
+                DVec3::new(radius_m, half_height_m, radius_m)
+            }
+            _ => return self.mesh(collider.mesh_asset_path.as_deref()?),
+        };
+        // The offset may turn the shape any way.
+        let center = collider.local_offset_m.as_dvec3();
+        Some(Bounds::around(center, half.length()))
+    }
+
+    /// `place` is in the box in any case.
+    pub fn measure(&mut self, world: &World, place: DVec3, entities: &[EntityId]) -> Bounds {
+        let mut bounds = Bounds::around(place, 0.5);
+        for &entity in entities {
+            let Some(place) = world.get::<GlobalTransform>(entity) else {
+                continue;
+            };
+            let mesh = world.get::<Mesh>(entity);
+            let mesh = mesh.and_then(|mesh| self.mesh(mesh.mesh_asset_path.as_deref()?));
+            let collider = world.get::<Collider>(entity);
+            let collider = collider.and_then(|collider| self.collider(collider));
+            let solid = [mesh, collider].into_iter().flatten();
+            let solid = solid.filter_map(|local| local.in_world(place));
+            let point = world.get::<PointLight>(entity).map(|light| light.range_m);
+            let spot = world.get::<SpotLight>(entity).map(|light| light.range_m);
+            let area = world.get::<RectLight>(entity).map(|light| light.range_m);
+            let center = as_vector(place.position);
+            let lit = [point, spot, area].into_iter().flatten();
+            let lit = lit.map(|range_m| Bounds::around(center, range_m.into()));
+            bounds = solid.chain(lit).fold(bounds, Bounds::joined_with);
+        }
+        bounds
+    }
 }
 
 fn measure_mesh(assets: &AssetManager, path: &str) -> Option<Bounds> {
@@ -110,8 +185,7 @@ fn measure_mesh(assets: &AssetManager, path: &str) -> Option<Bounds> {
 }
 
 fn measure_cooked_mesh(assets: &AssetManager, path: &str, to_model: &Mat4) -> Option<Bounds> {
-    let lease = assets.load_now::<mesh::Mesh>(path);
-    let header = &lease.get()?.header;
+    let header = assets.read_mesh_header(path)?;
     let corner = |[x, y, z]: [f32; 3]| Vec3::new(x, y, z).as_dvec3();
     let as_drawn = Bounds {
         min: corner(header.bounds_min),

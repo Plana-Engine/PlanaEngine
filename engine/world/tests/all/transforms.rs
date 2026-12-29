@@ -44,6 +44,22 @@ fn a_parent_is_refused_when_the_subtree_would_end_too_deep() {
 }
 
 #[test]
+fn checking_where_an_entity_hangs_does_not_search_the_others() {
+    let mut world = World::new(1);
+    let parent = world.spawn("Parent");
+    let children: Vec<_> = (0..100)
+        .map(|_| {
+            let child = world.spawn("Child");
+            attach(&mut world, child, parent);
+            child
+        })
+        .collect();
+    let before = world.visited_entity_count();
+    world.check_own_parent(children[0]).unwrap();
+    assert_eq!(world.visited_entity_count(), before);
+}
+
+#[test]
 fn a_parent_is_refused_in_a_cycle_too_deep_or_not_alive() {
     let mut world = World::new(1);
     let chain = spawn_chain(&mut world, "Chain", MAX_PARENT_DEPTH + 1);
