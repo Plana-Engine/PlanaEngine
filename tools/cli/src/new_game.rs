@@ -17,6 +17,7 @@ const TEMPLATE_DISPLAY_NAME: &str = "빈 게임";
 const TEMPLATE_CODE: &str = include_str!("../../../samples/template_3d/src/lib.rs");
 const MANIFEST: &str = include_str!("new_game/Cargo.toml.template");
 const AGENTS: &str = include_str!("new_game/AGENTS.md");
+const QUALITY: &str = include_str!("new_game/QUALITY.md");
 const IGNORED_BY_GIT: &str = "/target/\n/content/cooked/\n/content/local\n";
 
 const RUST_KEYWORDS: &str = "abstract as async await become box break const continue crate do dyn else enum extern \
@@ -108,6 +109,7 @@ pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> 
     let agents = AGENTS.replace("{display_name}", display_name);
     let agents = agents.replace("{name}", &name);
     write(&folder.join("AGENTS.md"), &agents)?;
+    write(&folder.join("QUALITY.md"), QUALITY)?;
     write(&folder.join(".gitignore"), IGNORED_BY_GIT)?;
     // Last: with it the folder is a game.
     let project_file = folder.join(project_file_name(&name));
