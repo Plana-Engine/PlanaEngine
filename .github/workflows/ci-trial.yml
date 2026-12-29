@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 env:
-  CARGO_TERM_COLOR: never
+  CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: '0'
 jobs:
   windows:
@@ -30,7 +30,8 @@ jobs:
           CARGO_LOG: cargo::core::compiler::fingerprint=info
         run: |
           cargo fetch --locked > /dev/null 2>&1
-          (timeout 90 scripts/ci/test.sh --build engine > log.txt 2>&1 || true)
+          set +eo pipefail
+          (timeout 100 scripts/ci/test.sh --build engine 2>&1 | sed "s,\x1b\[[0-9;]*m,,g" > log.txt || true)
           echo "LINES $(wc -l < log.txt)"
           grep -nE "aws|Compiling" log.txt | cut -c1-2500 | head -30 | sed 's/^/AA /'
           grep -nE "fingerprint (error|dirty)|stale|Dirty" log.txt | grep -v plana | cut -c1-1500 | head -20 | sed 's/^/DD /'
