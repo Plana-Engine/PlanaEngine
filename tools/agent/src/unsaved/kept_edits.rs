@@ -20,6 +20,8 @@ pub const WRITE_INTERVAL: Duration = Duration::from_secs(1);
 
 /// "unsaved_edits_engine.json" is put off as "unsaved_edits_engine.put_off_1.json".
 const PUT_OFF_MARK: &str = ".put_off_";
+/// As "unsaved_edits_engine.not_restored_1.json", which no run offers again: a person can read what is missing in it.
+const NOT_RESTORED_MARK: &str = ".not_restored_";
 
 /// A copy on disk of the edits that no content file has yet, so that a crash does not lose them. A run that ends
 /// normally deletes it: a file found at the start is what a run left that crashed, or one that started again.
@@ -94,11 +96,10 @@ pub fn list_kept_files(file: &Path) -> Vec<PathBuf> {
     let put_off_start = format!("{stem}{PUT_OFF_MARK}");
     let folder = file.parent().and_then(|folder| fs::read_dir(folder).ok());
     for entry in folder.into_iter().flatten().flatten() {
-        if entry
-            .file_name()
-            .to_string_lossy()
-            .starts_with(&put_off_start)
-        {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        // An unreadable one was put aside under a longer name.
+        if name.starts_with(&put_off_start) && name.ends_with(".json") {
             kept.push(entry.path());
         }
     }
@@ -302,6 +303,11 @@ impl KeptEdits {
         problems.extend(runtime.restore_material_looks(&leftover.materials));
         problems.extend(runtime.restore_unsaved_effects(&leftover.particle_effects));
         let effects = runtime.unsaved_effects().into_keys().map(str::to_owned);
+        let kept_in = if problems.is_empty() && skipped.is_empty() {
+            None
+        } else {
+            keep_what_is_missing(&leftover.file, file)
+        };
         let restored = json_object! {
             "scene_path": leftover.scene_path.as_deref(),
             "edited_entities": runtime.scene_edits().len(),
@@ -310,6 +316,7 @@ impl KeptEdits {
             "materials": runtime.changed_material_looks().len(),
             "particle_effects": effects.collect::<Vec<_>>(),
             "problems": problems,
+            "kept_in": kept_in.as_deref().map(path_text),
             "others_waiting": self.waiting.len(),
         };
         // From here on these are this run's own unsaved edits.
@@ -339,18 +346,33 @@ impl KeptEdits {
         let leftover = self.leftover.as_ref().ok_or_else(nothing_waits)?;
         if self.file.as_ref() == Some(&leftover.file) {
             let file = &leftover.file;
-            let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-            let numbered =
-                |number| file.with_file_name(format!("{stem}{PUT_OFF_MARK}{number}.json"));
-            let free = (1..).map(numbered).find(|name| !name.exists());
-            let free = free.expect("there are more numbers than files");
-            if let Err(error) = fs::rename(file, free) {
+            if let Err(error) = fs::rename(file, free_name(file, PUT_OFF_MARK)) {
                 warn!("The unsaved edits cannot be put off: {error}");
                 return Ok(());
             }
         }
         self.offer_next();
         Ok(())
+    }
+}
+
+/// The first name with a number that no file has yet.
+fn free_name(file: &Path, mark: &str) -> PathBuf {
+    let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+    let numbered = |number| file.with_file_name(format!("{stem}{mark}{number}.json"));
+    let free = (1..).map(numbered).find(|name| !name.exists());
+    free.expect("there are more numbers than files")
+}
+
+/// Copies the leftover, as the file of this run holds only what is in it again.
+fn keep_what_is_missing(leftover: &Path, file: &Path) -> Option<PathBuf> {
+    let copy = free_name(file, NOT_RESTORED_MARK);
+    match fs::copy(leftover, &copy) {
+        Ok(_) => Some(copy),
+        Err(error) => {
+            error!("What could not be restored is lost: {error}");
+            None
+        }
     }
 }
 

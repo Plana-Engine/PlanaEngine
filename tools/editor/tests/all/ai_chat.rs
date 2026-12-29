@@ -803,3 +803,15 @@ fn two_editors_do_not_share_a_folder() {
     drop(first);
     assert_eq!(ChatFolder::claim(&preferred).path(), preferred);
 }
+
+#[test]
+fn the_save_key_does_not_close_the_editor_when_nothing_is_unsaved() {
+    let mut chat = ChatYard::new();
+    chat.say("wait here");
+    chat.wait_until(|chat| chat.is_answering("wait here"));
+    assert!(chat.0.unsaved().is_empty());
+    chat.0.close_window();
+    assert_eq!(chat.0.dialog().title, "Close the Editor?");
+    chat.0.press(KeyCode::KeyS, &[KeyCode::LeftControl]);
+    assert!(!chat.0.is_closed());
+}

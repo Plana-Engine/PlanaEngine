@@ -180,7 +180,7 @@ impl Dialog for SavePath {
         }
         Next::Close
     }
-    fn is_about_saving(&self) -> bool {
+    fn confirm_saves(&self, _cx: &EditorContext) -> bool {
         true
     }
 }

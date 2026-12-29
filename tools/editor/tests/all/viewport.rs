@@ -947,3 +947,24 @@ fn what_stands_around_an_open_prefab_is_no_part_of_it() {
         yard.status()
     );
 }
+
+#[test]
+fn parts_of_an_open_prefab_that_a_box_or_select_all_picked_can_be_moved() {
+    const LAMP_ROOT: &str = "3a0c6f1e-2b7d-4e59-8c14-6d2f9a0b7e31";
+    const BULB: &str = "8e4b1d2c-5f6a-4b7e-9d03-1c2e3f4a5b6c";
+    let mut yard = Yard::new();
+    yard.open(LAMP);
+    let viewer = yard.commands.runtime_mut().viewer_camera_mut();
+    viewer.stand_at(WorldPosition::new(0.0, 0.5, 5.0), Quat::IDENTITY);
+    yard.step(2);
+    let below = yard.pixels_of(yard.place_of(LAMP_ROOT)) + Vec2::new(-60.0, 60.0);
+    let above = yard.pixels_of(yard.place_of(BULB)) + Vec2::new(60.0, -60.0);
+    yard.drag_with(below, above, &[]);
+    assert_eq!(yard.selected(), [BULB]);
+    let start = yard.place_of(BULB);
+    let (grab, raised) = grab_arrow_up(&yard, BULB, 0.4);
+    yard.drag_with(grab, raised, &[]);
+    assert!(yard.place_of(BULB).y > start.y + 0.2, "{}", yard.status());
+    yard.select(&[LAMP_ROOT]);
+    assert_eq!(yard.selected(), [LAMP_ROOT]);
+}

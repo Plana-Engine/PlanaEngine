@@ -92,8 +92,9 @@ impl Dialog for Unsaved {
         }
         cx.tasks.extend(self.then.take());
     }
-    fn is_about_saving(&self) -> bool {
-        true
+    /// Without unsaved work it closes the Editor.
+    fn confirm_saves(&self, cx: &EditorContext) -> bool {
+        !UnsavedWork::find(cx.runtime(), self.step).is_empty()
     }
 }
 

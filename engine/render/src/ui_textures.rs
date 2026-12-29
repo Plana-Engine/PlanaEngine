@@ -9,7 +9,7 @@ use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, RenderPipeline};
 use rustc_hash::FxHashMap;
 
-use crate::textures::{create_texture, write_mip};
+use crate::textures::{create_texture, try_create_texture, write_mip};
 
 struct UiTexture {
     view: wgpu::TextureView,
@@ -86,7 +86,7 @@ impl UiTextures {
         if let Some(texture) = self.textures.get(&number).filter(has_place) {
             write_mip(gpu, texture.view.texture(), 0, pixels);
         } else {
-            let texture = create_texture(gpu, "ui grey", size, format, &[pixels]);
+            let texture = try_create_texture(gpu, "ui grey", size, format, &[pixels])?;
             self.set(number, &texture, false);
         }
         Ok(())
@@ -106,7 +106,7 @@ impl UiTextures {
         };
         let size = (image.header.width, image.header.height);
         let name = &image.logical_path;
-        let texture = create_texture(gpu, name, size, format, &[&mip.pixels]);
+        let texture = try_create_texture(gpu, name, size, format, &[&mip.pixels])?;
         self.set(number, &texture, image.header.is_opaque != 0);
         Ok(())
     }

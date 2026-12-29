@@ -54,6 +54,17 @@ impl EditorContext<'_> {
     fn list_topmost_selected(&self) -> Vec<EntityId> {
         self.selection.list_topmost(self.world())
     }
+    /// Selects all of a box, a list or a range. The root of the open prefab stays out when there is something else: it
+    /// cannot be moved or deleted, and would carry its parts, so neither could they.
+    pub(crate) fn select_range(&mut self, mut range: Vec<EntityId>) {
+        let root = self.runtime().find_open_prefab_root();
+        if range.iter().any(|entity| Some(*entity) != root) {
+            range.retain(|entity| Some(*entity) != root);
+        }
+        if range != self.selection.all() {
+            self.selection.set_range(range);
+        }
+    }
     pub(crate) fn select_uuids(&mut self, uuids: &[Uuid]) {
         self.selection.clear();
         for uuid in uuids {

@@ -421,6 +421,10 @@ impl EditorContext<'_> {
             let problem = problem.as_str().unwrap_or_default();
             self.add_status(&format!("; {problem}"));
         }
+        if let Some(path) = restored["kept_in"].as_str() {
+            let note = self.text_with("editor.status.restore_kept", [("path", path.into())]);
+            self.add_status(&format!("; {note}"));
+        }
         Ok(())
     }
 }

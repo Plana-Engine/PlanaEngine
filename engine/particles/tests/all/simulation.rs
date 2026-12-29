@@ -550,3 +550,21 @@ fn an_entity_can_play_an_effect_again_while_its_last_particles_are_still_there()
     stage.advance(1);
     assert_eq!(stage.spawns()[0].count, 12);
 }
+
+#[test]
+fn max_instances_counts_effects_that_are_one_burst() {
+    let mut effect = one_emitter(
+        r#"{"spawn": {"burst_count": 12}, "init": [{"type": "Lifetime", "sec": 0.5}]}"#,
+    );
+    effect.set("max_instances", 2);
+    let mut stage = Stage::playing(&effect);
+    for _ in 0..5 {
+        stage.add(ParticlePlayback::Once);
+        stage.advance(1);
+    }
+    let newest = stage.add(ParticlePlayback::Once);
+    stage.advance(2);
+    let shown = &stage.instances.by_entity;
+    assert_eq!(shown.len(), 2);
+    assert!(shown.contains_key(&newest));
+}

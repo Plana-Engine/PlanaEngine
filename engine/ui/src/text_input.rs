@@ -239,9 +239,6 @@ impl Field<'_, '_> {
     }
 
     fn erase(&mut self, range: std::ops::Range<usize>) {
-        if self.input.read_only {
-            return;
-        }
         self.changed |= !range.is_empty();
         self.state.place_caret(range.start, false);
         self.input.text.replace_range(range, "");
@@ -254,9 +251,6 @@ impl Field<'_, '_> {
         });
     }
     fn insert(&mut self, typed: &str) {
-        if self.input.read_only {
-            return;
-        }
         self.erase(self.state.selection());
         let most = self.input.max_characters as usize;
         let room = most.saturating_sub(self.input.text.chars().count());
@@ -374,6 +368,9 @@ impl Field<'_, '_> {
     }
 
     fn apply_edits(&mut self) -> Option<EditEnd> {
+        if self.input.read_only {
+            return self.apply_edits_to_read_only();
+        }
         let input = &*self.view.input;
         if !input.composing_text.is_empty() && self.state.has_selection() {
             self.erase(self.state.selection());
@@ -391,6 +388,31 @@ impl Field<'_, '_> {
                     || is_type(press)
                     || matches!(press.key, UiEditKey::Submit | UiEditKey::Cancel)
             })
+            .find_map(|press| self.press_key(press))
+            .or_else(|| self.end_by_gamepad())
+    }
+
+    /// The only edits that such a text takes: those that move in it, select, copy or leave it.
+    fn apply_edits_to_read_only(&mut self) -> Option<EditEnd> {
+        self.state.composition.clear();
+        let edits = self.view.input.edits.iter();
+        let harmless = edits.filter_map(|press| match press.key {
+            UiEditKey::Type(_)
+            | UiEditKey::NewLine
+            | UiEditKey::Backspace
+            | UiEditKey::Delete
+            | UiEditKey::Paste
+            | UiEditKey::Undo
+            | UiEditKey::Redo => None,
+            UiEditKey::Cut => Some(UiEdit {
+                key: UiEditKey::Copy,
+                ..press.clone()
+            }),
+            _ => Some(press.clone()),
+        });
+        harmless
+            .collect::<Vec<_>>()
+            .iter()
             .find_map(|press| self.press_key(press))
             .or_else(|| self.end_by_gamepad())
     }
