@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use first_person_sample::FirstPersonSample;
 use plana_core::angle::Degrees;
 use plana_core::math::{Vec2, yaw_forward};
@@ -81,9 +79,7 @@ fn with_two_rigs_the_character_walks_relative_to_the_active_one() {
 #[test]
 fn in_a_scene_without_a_player_start_the_player_controls_nothing() {
     let mut play = Playtest::before_first_tick(Box::new(FirstPersonSample), |config| {
-        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/playtest/content");
-        config.files.game_content_root = Some(content);
-        config.scene = Some("game://scenes/humanoid_showcase.scene.json".to_owned());
+        config.scene = Some("engine://scenes/default_sandbox.scene.json".to_owned());
     });
     for ticks in [1, 3] {
         play.ticks(ticks);

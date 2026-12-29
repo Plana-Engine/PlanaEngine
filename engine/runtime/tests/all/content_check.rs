@@ -126,6 +126,16 @@ const WRONG_FILES: &[(&str, &str, &str)] = &[
         "widht",
     ),
     (
+        "ui/choice.ui.json",
+        r#"{"schema_version": 5, "screen": "choice", "entities": [{"name": "Yes", "components": {"Node": {}, "Panel": {}, "Button": {"style": "button"}}}]}"#,
+        "a screen with buttons says its input_mode",
+    ),
+    (
+        "ui/greeting.ui.json",
+        r#"{"schema_version": 5, "screen": "greeting", "entities": [{"name": "A", "components": {"Node": {}, "Text": {"key": "shop.coins", "args": {"count": "세 "}, "style": "body"}}}]}"#,
+        "'A': '세 ' is written into the screen",
+    ),
+    (
         "prefabs/fire.prefab.json",
         r#"{"schema_version": 5, "entities": [{"name": "Fire", "components": {"Transform": {}, "ParticleEffect": {"effect_path": "game://particles/endless.particle.json", "playback": "Once"}}}]}"#,
         "emitter 'smoke' spawns over time without an end",
@@ -261,6 +271,31 @@ fn the_content_paths_in_the_code_of_the_game_are_checked() {
         assert_eq!(problem.path, format!("src/rooms/hall.rs:{line}"));
         assert!(problem.message.contains(message), "{}", problem.message);
     }
+}
+
+#[test]
+fn texts_for_players_in_the_code_of_the_game_are_named() {
+    let disk = Disk::new();
+    let folder = disk.game().parent().unwrap().to_owned();
+    let code =
+        "// \"주석\"\nlet a = \"40° — fine\"; // \"주석\"\nlet b = (\"x\", \"다시 도전\");\n";
+    std::fs::create_dir_all(folder.join("src")).unwrap();
+    std::fs::write(folder.join("Cargo.toml"), "").unwrap();
+    std::fs::write(folder.join("src/lib.rs"), code).unwrap();
+    let engine = Runtime::new(disk.config(), Some(Box::new(ArenaGame))).unwrap();
+    let mut problems = engine.check_content().problems;
+    problems.retain(|problem| problem.path.starts_with("src/"));
+    let [problem] = &*problems else {
+        panic!("{problems:#?}");
+    };
+    assert_eq!(problem.path, "src/lib.rs:3");
+    assert!(
+        problem
+            .message
+            .contains("'다시 도전' is written into the code"),
+        "{}",
+        problem.message
+    );
 }
 
 #[test]

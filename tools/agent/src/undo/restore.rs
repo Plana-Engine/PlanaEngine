@@ -49,6 +49,15 @@ impl UndoStep {
         result: &mut UndoResult,
         position: Position,
     ) -> Self {
+        runtime.with_whole_level(|runtime| self.restore_in_whole_level(runtime, result, position))
+    }
+
+    fn restore_in_whole_level(
+        &self,
+        runtime: &mut Runtime,
+        result: &mut UndoResult,
+        position: Position,
+    ) -> Self {
         let mut inverse = self.make_inverse(runtime);
         // Which entities are parts of a prefab instance, and so not of the scene file, is known only from the loaded
         // prefab. So the files that come back are there before the entities, and those that go away stay until after.

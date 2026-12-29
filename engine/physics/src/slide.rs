@@ -140,16 +140,22 @@ impl Slider<'_> {
 
     /// Rapier finds how deep two shapes overlap slowly and roughly when one is round, and asks for it at every triangle
     /// under the feet. The line in the middle of the capsule, kept a radius away, moves the same and never overlaps.
+    ///
+    /// Where a cast begins right at that distance, Parry at rare places finds the hit centimeters too late. So it
+    /// begins a little before.
     fn cast(&self, place: Vector, displacement: Vector) -> Option<(ColliderHandle, ShapeCastHit)> {
         let options = ShapeCastOptions {
             target_distance: self.capsule.radius + GAP_M,
             stop_at_penetration: false,
-            max_time_of_impact: displacement.length(),
+            max_time_of_impact: displacement.length() + NUDGE_M,
             compute_impact_geometry_on_penetration: true,
         };
-        let place = Pose::from_translation(place);
         let direction = displacement.normalize_or_zero();
-        (self.bodies).cast_shape(&place, direction, &self.capsule.segment, options)
+        let before = Pose::from_translation(place - direction * NUDGE_M);
+        let (collider, mut hit) =
+            (self.bodies).cast_shape(&before, direction, &self.capsule.segment, options)?;
+        hit.time_of_impact = (hit.time_of_impact - NUDGE_M).max(0.0);
+        Some((collider, hit))
     }
 
     /// The way out of what moved into it while it stood, except for dynamic bodies, which `meet_bodies` handles.

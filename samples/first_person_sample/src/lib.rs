@@ -3,7 +3,8 @@
 mod looks;
 mod shooting;
 
-use plana_core::asset_path::PrefabPath;
+use plana_core::NamedEnum;
+use plana_core::asset_path::{PrefabPath, UiScreenPath};
 use plana_core::math::{Vec3, WorldPosition};
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::player_character_input::PlayerCharacters;
@@ -25,6 +26,11 @@ impl Game for FirstPersonSample {
     fn register_types(&self, types: &mut GameTypes) {
         types.input_actions::<InputAction>();
         types.input_axes::<InputAxis>();
+        types.states(PlayState::Playing);
+        types.screen(
+            PlayState::Playing,
+            UiScreenPath::new("game://ui/crosshair.ui.json"),
+        );
         types.component::<WeaponHolder>();
         types.component::<ProjectileLauncher>();
         types.component::<FirstPersonModel>();
@@ -49,6 +55,12 @@ impl Game for FirstPersonSample {
             .add(SystemStage::PostPhysics, looks::show_impacts)
             .after(shooting::record_projectile_hits);
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, NamedEnum)]
+pub enum PlayState {
+    #[default]
+    Playing,
 }
 
 /// What the player can do by a button; the keys are in input_bindings.

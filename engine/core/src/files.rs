@@ -9,6 +9,12 @@ use plana_core::json::Json;
 
 pub trait Files {
     fn read(&self, path: &str) -> Result<Vec<u8>>;
+    /// The first bytes of the file, at most this many.
+    fn read_start(&self, path: &str, most_bytes: usize) -> Result<Vec<u8>> {
+        let mut bytes = self.read(path)?;
+        bytes.truncate(most_bytes);
+        Ok(bytes)
+    }
     fn write(&self, path: &str, text: &str) -> Result<()>;
     fn remove(&self, path: &str) -> Result<()> {
         Err(Error::refused(format!("'{path}' cannot be deleted here")))
@@ -27,6 +33,9 @@ pub trait Files {
 impl<T: Files + ?Sized> Files for Arc<T> {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
         (**self).read(path)
+    }
+    fn read_start(&self, path: &str, most_bytes: usize) -> Result<Vec<u8>> {
+        (**self).read_start(path, most_bytes)
     }
     fn write(&self, path: &str, text: &str) -> Result<()> {
         (**self).write(path, text)

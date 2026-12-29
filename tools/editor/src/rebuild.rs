@@ -192,7 +192,7 @@ fn restart(cx: &mut EditorContext, chat: &mut AiChat, asked: RebuildRestart, bui
     let (chat_folder, note_file) = (folder.path().to_owned(), folder.restart_file());
     let game_file = folder.fast_restart_file();
 
-    let runtime = cx.commands.runtime();
+    let runtime = cx.commands.runtime_mut();
     let scene = runtime.scene_path().map(str::to_owned);
     let kept = match asked {
         RebuildRestart::GoOn => Some(runtime.write_fast_restart(&path_text(&game_file))),

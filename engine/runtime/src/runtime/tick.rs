@@ -61,6 +61,7 @@ impl Runtime {
         }
         if time_passes {
             self.start_play_if_waiting();
+            self.stream_level();
             self.played_time_mut().scene_started = true;
         }
         self.record_tick(&inputs, played_sec);

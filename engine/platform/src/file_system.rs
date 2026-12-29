@@ -594,8 +594,12 @@ impl FileSystem {
     }
 
     pub fn read_bytes(&self, path: &str) -> Result<Vec<u8>> {
+        self.read_first_bytes(path, usize::MAX)
+    }
+
+    fn read_first_bytes(&self, path: &str, most_bytes: usize) -> Result<Vec<u8>> {
         let location = self.locate_for_read(path)?;
-        let mut bytes = vec![0; location.size_bytes as usize];
+        let mut bytes = vec![0; most_bytes.min(location.size_bytes as usize)];
         location.read(&mut bytes)?;
         self.read_count.fetch_add(1, Ordering::Relaxed);
         Ok(bytes)
@@ -683,6 +687,9 @@ impl FileSystem {
 impl Files for FileSystem {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
         self.read_bytes(path)
+    }
+    fn read_start(&self, path: &str, most_bytes: usize) -> Result<Vec<u8>> {
+        self.read_first_bytes(path, most_bytes)
     }
     fn write(&self, path: &str, text: &str) -> Result<()> {
         self.write_bytes(path, text.as_bytes())

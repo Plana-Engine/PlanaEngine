@@ -154,20 +154,19 @@ impl World {
         parent: Uuid,
     ) -> Result<()> {
         let mut pools = held.iter().filter_map(|name| self.pool_by_name(name));
-        if let Some(pool) = pools.find(|pool| pool.info().root_only) {
-            bail!(
-                "its {} component only works on an entity without a parent",
-                pool.info().name
-            );
-        }
+        let root_only = pools.find(|pool| pool.info().root_only);
+        check_root_only(root_only.map(|pool| pool.info().name))?;
         self.check_parent(entity, parent)
     }
-    /// Whether the entity can hang where it hangs.
+    /// Whether the entity can hang where it hangs. What hangs under it is asked about by itself.
     pub fn check_own_parent(&self, entity: EntityId) -> Result<()> {
         let link = self.get::<ChildOf>(entity);
-        link.and_then(|link| link.parent).map_or(Ok(()), |parent| {
-            self.check_hanging(entity, &self.component_names(entity), parent.id)
-        })
+        let Some(parent) = link.and_then(|link| link.parent) else {
+            return Ok(());
+        };
+        check_root_only(self.find_root_only(entity))?;
+        self.count_ancestors(self.entities.uuid(entity), parent.id)
+            .map(|_| ())
     }
 
     /// Whether the entity can hang under the parent.
@@ -220,6 +219,13 @@ impl World {
         }
         height
     }
+}
+
+fn check_root_only(component: Option<&str>) -> Result<()> {
+    if let Some(component) = component {
+        bail!("its {component} component only works on an entity without a parent");
+    }
+    Ok(())
 }
 
 fn check_depth(ancestors: u32, height: u32) -> Result<()> {
