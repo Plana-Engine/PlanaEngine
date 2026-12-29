@@ -886,9 +886,20 @@ struct GpuParticleEmitter {
     Vec4 SourceAxisAndSwirl = {0.0f, 0.0f, -1.0f, 0.0f};
     Vec4 SpawnRingAndEndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
     u32 FirstDraw = 0u; // each particle has a place of its own among the draws
-    u32 Reserved0 = 0u;
-    u32 Reserved1 = 0u;
+    u32 FirstMeshLod = 0u;
+    u32 MeshLodCount = 0u;
     u32 Reserved2 = 0u;
+};
+
+// One part of a mesh at one level of detail. The parts of a level stand next to each other, from the finest level on.
+struct GpuParticleMeshLod {
+    u32 FirstIndex = 0u;
+    u32 IndexCount = 0u;
+    // How far any part of this level strays from the full mesh.
+    f32 SimplifyErrorM = 0.0f;
+    // What rays hit of all parts together.
+    u32 RayMeshAddressLow = 0u;
+    u32 RayMeshAddressHigh = 0u;
 };
 
 struct GpuParticleSpawn {
@@ -922,6 +933,9 @@ struct ParticleSimulatePushConstants {
     u32 LastStep = 1;
     f32 TimeSec = 0.0f;
     u32 HasRayInstances = 0;
+    // How much of the world a pixel covers: `PixelSlope * distance + PixelOffsetM`.
+    f32 PixelSlope = 0.0f;
+    f32 PixelOffsetM = 0.0f;
 };
 
 struct ParticlePushConstants {
