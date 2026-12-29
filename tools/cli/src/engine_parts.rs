@@ -49,7 +49,7 @@ impl EngineParts {
         let built = run_and_log(release_build(checkout))?;
         if built.exit_code != 0 {
             let message = format!("the engine was not built:\n{}", built.cargo_error());
-            return Err(Error::new(ErrorCode::InvalidData, message));
+            return Err(Error::invalid(message));
         }
         Ok(Self {
             programs: checkout.join("target/release"),
@@ -97,7 +97,7 @@ fn find_cpp_runtime() -> Result<Option<PathBuf>> {
     let newest = runtimes.max();
     newest.map(Some).ok_or_else(|| {
         let message = "the C++ runtime for other PCs (Redist/MSVC) is not in Visual Studio; add it in its installer";
-        Error::new(ErrorCode::NotFound, message)
+        Error::not_found( message)
     })
 }
 

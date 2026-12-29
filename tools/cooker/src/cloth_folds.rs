@@ -14,6 +14,7 @@ use plana_asset::mesh::Mesh;
 use plana_asset::skeleton::Skeleton;
 use plana_core::bail;
 use plana_core::error::Result;
+use plana_core::math::FloatExt;
 use plana_core::math::{Quat, Vec2, Vec3, Vec4};
 use plana_core::uuid::Uuid;
 use rayon::prelude::*;
@@ -22,7 +23,7 @@ use crate::format::{self, AssetKind, Chunk, Cooked, PixelFormat, chunk};
 use crate::texel_positions::visit_texels;
 use crate::texture::{Size, encode_blocks};
 use crate::wrinkle_mesh::{
-    Folds, JointMove, WrinkleInput, WrinkleMesh, WrinkleSettings, smoothstep, split_shares,
+    Folds, JointMove, WrinkleInput, WrinkleMesh, WrinkleSettings, split_shares,
 };
 
 const TILE_TEXELS: usize = FOLD_TILE_TEXELS as usize;
@@ -578,7 +579,7 @@ impl FoldArtist<'_> {
         }
         let strengths = self.measure_energy(&slopes);
         for ((slope, depth), strength) in slopes.iter_mut().zip(&mut depths).zip(strengths) {
-            let kept = smoothstep(self.look.plain_below, 4.0 * self.look.plain_below, strength);
+            let kept = strength.smoothstep(self.look.plain_below, 4.0 * self.look.plain_below);
             *slope *= kept * self.look.slope;
             *depth *= kept * self.look.crease / DARKEST_DEPTH_M;
         }
@@ -630,7 +631,7 @@ impl FoldArtist<'_> {
 fn share_of(example: FoldExample, point: Vec3, shares: Shares) -> f32 {
     /// Across the middle of the body one arm takes over from the other.
     const HALF_WIDTH_M: f32 = 0.03;
-    let right = smoothstep(-HALF_WIDTH_M, HALF_WIDTH_M, point.x);
+    let right = point.x.smoothstep(-HALF_WIDTH_M, HALF_WIDTH_M);
     let of_side = match example.side {
         None => 1.0,
         Some(BodySide::Left) => 1.0 - right,
@@ -792,7 +793,7 @@ fn fade_shares(mesh: &WrinkleMesh, carriers: &Carriers, rig: &FoldRig<'_>) -> Ve
         mesh.smooth(&mut values);
         values
             .into_iter()
-            .map(|value| smoothstep(NONE_AT, 1.0, value))
+            .map(|value| value.smoothstep(NONE_AT, 1.0))
             .collect::<Vec<_>>()
     };
     fade(|shares| shares.arms_and_waist)
@@ -800,7 +801,7 @@ fn fade_shares(mesh: &WrinkleMesh, carriers: &Carriers, rig: &FoldRig<'_>) -> Ve
         .zip(fade(|shares| shares.legs))
         .zip(&mesh.finest().positions_m)
         .map(|((arms_and_waist, legs), point)| Shares {
-            arms_and_waist: arms_and_waist * smoothstep(none_below_m, whole_above_m, point.y),
+            arms_and_waist: arms_and_waist * point.y.smoothstep(none_below_m, whole_above_m),
             legs,
         })
         .collect()

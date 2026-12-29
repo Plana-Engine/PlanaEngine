@@ -385,6 +385,8 @@ impl Renderer {
         particles::prepare_assets(gpu, manager, &mut self.assets, scene);
         let mode = scene.post_process.visualization_mode;
         self.waits_for_surface_code = !world.surfaces.prepare(gpu, files, &instances, mode, false);
+        // wgpu keeps what is written until the next submit: that of the first picture would carry the whole scene.
+        gpu.queue.submit([]);
         Ok(!self.has_assets_left())
     }
 

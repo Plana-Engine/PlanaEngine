@@ -1,4 +1,4 @@
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
@@ -50,7 +50,7 @@ impl WorldEditor<'_> {
             let name = whole.str_or("name", "");
             let entity = world.spawn_with_uuid(name, uuid).ok_or_else(|| {
                 let message = format!("another entity has the uuid {uuid} now");
-                Error::new(ErrorCode::Refused, message)
+                Error::refused(message)
             })?;
             step.record_spawned(self.runtime, uuid, false);
             let components = &whole["components"];
@@ -162,12 +162,9 @@ impl WorldEditor<'_> {
             if is_in_file {
                 way_back.reset_fields.push(uuid);
             } else if !self.leaves_with_instance(entity, discarded) {
-                return Err(Error::new(
-                    ErrorCode::NotFound,
-                    format!(
-                        "the scene file has no entity {uuid} to go back to; scene_reload loads it again"
-                    ),
-                ));
+                return Err(Error::not_found(format!(
+                    "the scene file has no entity {uuid} to go back to; scene_reload loads it again"
+                )));
             }
         }
         Ok(way_back)

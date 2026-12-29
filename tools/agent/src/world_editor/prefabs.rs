@@ -15,7 +15,7 @@ use plana_world::prefab::variant::make_empty_variant;
 use plana_world::prefab::{PendingSpawn, Prefab, PrefabTemplate};
 use plana_world::scene::to_file_form;
 
-use super::{WorldEditor, field_names, find_entity, options_like, refused};
+use super::{WorldEditor, field_names, find_entity, options_like};
 use crate::undo::list_missing_folders;
 
 impl WorldEditor<'_> {
@@ -23,7 +23,7 @@ impl WorldEditor<'_> {
         if !self.runtime.has_play_started() {
             return Ok(());
         }
-        Err(refused(format!(
+        Err(Error::refused(format!(
             "the game is playing, so {what_would_keep} would keep what the game changed; stop it (sim_stop) first"
         )))
     }
@@ -32,10 +32,11 @@ impl WorldEditor<'_> {
     fn find_new_prefab_file(&self, path: &PrefabPath) -> Result<PathBuf> {
         let path = path.as_str();
         let file = self.runtime.files().resolve_mounted_write_path(path);
-        let file =
-            file.ok_or_else(|| refused(format!("'{path}' is not inside a writable VFS mount")))?;
+        let file = file.ok_or_else(|| {
+            Error::refused(format!("'{path}' is not inside a writable VFS mount"))
+        })?;
         if file.exists() {
-            return Err(refused(format!(
+            return Err(Error::refused(format!(
                 "'{path}' already exists; pick another name, or open the existing prefab to edit it"
             )));
         }
@@ -78,7 +79,7 @@ impl WorldEditor<'_> {
     /// Writes the entity and everything under it into a new prefab file and puts an instance in their place.
     pub fn save_as_prefab(&mut self, root: EntityId, path: &PrefabPath) -> Result<EntityId> {
         if self.runtime.find_open_prefab_root().is_some() {
-            return Err(refused(
+            return Err(Error::refused(
                 "a prefab cannot hold another prefab, and a prefab is open; scene_save with another path saves a copy \
                  of it",
             ));
@@ -138,7 +139,9 @@ impl WorldEditor<'_> {
             bail!("only the top entity of a prefab instance can be unpacked");
         }
         if self.runtime.find_open_prefab_root() == Some(root) {
-            return Err(refused("this is the prefab itself, which is open here"));
+            return Err(Error::refused(
+                "this is the prefab itself, which is open here",
+            ));
         }
         self.check_not_playing("the entities")?;
         let entities = self.world().entities();

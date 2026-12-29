@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use log::{info, warn};
-use plana_core::error::Result;
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_physics::teleports::teleport_to_edited_transform;
@@ -16,7 +16,7 @@ use plana_world::world::World;
 
 use super::{
     InputRecorder, Keyframe, RecordedChange, RecordedPlay, Recording, RewindOrigin, RewindPosition,
-    RewindTimeline, RunningReplay, StartedRewind, refused,
+    RewindTimeline, RunningReplay, StartedRewind,
 };
 use crate::config::InputRecording;
 use crate::recording::{OutsideChange, PlayRecording};
@@ -110,7 +110,9 @@ impl Runtime {
     pub fn rewind_to(&mut self, time_sec: f64) -> Result<StartedRewind> {
         self.replay.check_not_playing("a rewind")?;
         if self.is_in_multiplayer_game() {
-            return refused("other machines play along; leave the multiplayer game to rewind");
+            return Err(Error::refused(
+                "other machines play along; leave the multiplayer game to rewind",
+            ));
         }
         if self.rewind_timeline().is_none() {
             self.rewind = Some(self.make_rewind_timeline()?);
@@ -124,9 +126,9 @@ impl Runtime {
         let wanted_sec = time_sec.clamp(0.0, length_sec);
         let recorded_sec = recorded.ticks.length_sec();
         if recorded.ticks.is_full() && wanted_sec > recorded_sec {
-            return refused(format!(
+            return Err(Error::refused(format!(
                 "only the first {recorded_sec:.0} s of this play were recorded; rewind to a time in them"
-            ));
+            )));
         }
         let end_tick = recorded.ticks.count_ticks_until(wanted_sec);
         self.world.begin_tuning_replay();
@@ -175,7 +177,9 @@ impl Runtime {
     fn make_rewind_timeline(&self) -> Result<RewindTimeline> {
         let length_sec = self.recorder.played_sec();
         let (Some(recording), true) = (&self.recorder.recording, length_sec > 0.0) else {
-            return refused("nothing to rewind: no game time has passed since the scene started");
+            return Err(Error::refused(
+                "nothing to rewind: no game time has passed since the scene started",
+            ));
         };
         Ok(RewindTimeline {
             recorded: Rc::new(self.finish_recording()?),

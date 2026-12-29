@@ -317,7 +317,7 @@ struct Body {
 }
 
 #[test]
-fn a_name_map_that_keeps_unnamed_entries_changes_only_the_named_ones() {
+fn a_name_map_that_keeps_unnamed_entries_changes_only_what_is_named_at_every_depth() {
     let mut body = Body::default();
     for text in [
         r#"{"arm": {"length_m": 0.5}}"#,
@@ -344,7 +344,7 @@ fn a_name_map_that_keeps_unnamed_entries_changes_only_the_named_ones() {
         .unwrap();
     assert_eq!(
         (body.limbs.len(), body.limbs[&StringId::new("arm")].length_m),
-        (2, 1.0)
+        (2, 0.5)
     );
 }
 

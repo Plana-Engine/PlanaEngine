@@ -24,7 +24,6 @@ use crate::commands::paths::find_writable_capture_png;
 use crate::image_sheet::StillSheet;
 use crate::recording::RecordingMetadata;
 use crate::video_writer::VideoWriter;
-use crate::world_editor::refused;
 use plana_pictures::file::save_png;
 
 const MAX_CELL_WIDTH: u32 = 480;
@@ -221,7 +220,7 @@ impl EditorCommands {
         let sheet_file = find_writable_capture_png(self.runtime(), &path_text(&sheet))
             .context("Path (.png or .mp4)")?;
         if self.is_recording() {
-            return Err(refused(
+            return Err(Error::refused(
                 "a recording is still running; wait until it is done",
             ));
         }
@@ -377,7 +376,7 @@ fn find_video(sheet_file: &Path) -> Result<Video> {
     let ffmpeg = find_executable_on_path("ffmpeg").ok_or_else(|| {
         let message = "a video needs ffmpeg, and it is not on PATH; install it, or record to a .png for the stills \
                        alone";
-        Error::new(ErrorCode::NotFound, message)
+        Error::not_found( message)
     })?;
     if let Some(folder) = sheet_file.parent() {
         // ffmpeg makes none.

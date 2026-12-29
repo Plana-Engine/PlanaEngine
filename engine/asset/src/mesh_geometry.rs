@@ -46,6 +46,8 @@ impl MeshGeometry {
         geometry
     }
 
+    /// A part that its matrix mirrors gets the corners of its triangles in the other order, so that its front stays its
+    /// front.
     fn add(&mut self, assets: &AssetManager, path: &str, to_model: &Mat4) {
         let lease = assets.load_now::<Mesh>(path);
         if let Some(mesh) = lease.get() {
@@ -53,15 +55,19 @@ impl MeshGeometry {
             let positions = mesh.vertices.iter().map(|vertex| vertex.position.into());
             self.positions
                 .extend(positions.map(|position| to_model.transform_point3(position)));
+            let is_mirrored = to_model.determinant() < 0.0;
             for submesh in &mesh.submeshes {
                 let finest = &submesh.lods[0];
                 let first = finest.first_index as usize;
                 let indices = &mesh.indices[first..first + finest.index_count as usize];
-                self.indices.extend(
-                    indices
-                        .iter()
-                        .map(|index| first_vertex + submesh.base_vertex + index),
-                );
+                for corners in indices.as_chunks::<3>().0 {
+                    let mut corners =
+                        corners.map(|index| first_vertex + submesh.base_vertex + index);
+                    if is_mirrored {
+                        corners.swap(1, 2);
+                    }
+                    self.indices.extend(corners);
+                }
             }
         }
         self.leases.push(lease);

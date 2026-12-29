@@ -155,7 +155,7 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
     let offline = LauncherState {
         is_offline: true,
         latest: None,
-        failure: Some(Error::new(ErrorCode::NotFound, "no network")),
+        failure: Some(Error::not_found("no network")),
         ..ready.clone()
     };
     let failed = LauncherState {

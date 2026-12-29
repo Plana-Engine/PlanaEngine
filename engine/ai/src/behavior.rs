@@ -43,6 +43,18 @@ pub struct BehaviorDescription {
     pub transitions: Vec<BehaviorTransition>,
 }
 
+impl BehaviorDescription {
+    fn has_state(&self, state: StringId) -> bool {
+        let named = |transition: &BehaviorTransition| [transition.from, transition.to];
+        state == self.initial_state
+            || self
+                .transitions
+                .iter()
+                .flat_map(named)
+                .any(|named| named == state)
+    }
+}
+
 /// The behavior files that were read.
 pub struct BehaviorService {
     pub behaviors: JsonLibrary<BehaviorDescription>,
@@ -181,6 +193,14 @@ pub(crate) fn run_behaviors(
             events: own_events.map(|(_, event)| *event).collect(),
             delta_sec: time.delta_sec,
         };
+        if let Some(gone) = behavior.state.filter(|&state| !machine.has_state(state)) {
+            warn!(
+                "Behavior of entity {}: it was in the state '{gone}', which '{path}' does not have (any more); it starts again in '{}'",
+                entities.make_ref(entity).id,
+                machine.initial_state
+            );
+            *behavior = BehaviorRuntime::default();
+        }
         if behavior.state.is_some() {
             behavior.state_sec += time.delta_sec;
         } else {

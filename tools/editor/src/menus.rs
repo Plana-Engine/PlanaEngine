@@ -1,6 +1,5 @@
 //! The rows of every menu, and the list of all commands to search in.
 
-use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_ui::resources::UiRequestedAction;
 
@@ -236,7 +235,7 @@ fn list_content_rows(cx: &EditorContext) -> Vec<MenuRow> {
         MenuRow::new("editor.item.open_file", move |cx, _| cx.open_file(&opened))
             .disabled(kind.is_none_or(|kind| !kind.opens)),
         MenuRow::new("editor.item.place_file", move |cx, _| {
-            if let Some(place) = cx.find_place_in_view(Vec2::ZERO) {
+            if let Some(place) = cx.find_place_in_view_center() {
                 cx.place_content(&placed, place);
             }
         })

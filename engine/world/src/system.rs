@@ -167,6 +167,7 @@ pub struct System<S = SystemStage> {
     pub access: Access,
     pub(crate) writes_only_with: Vec<&'static str>,
     pub(crate) scope_order: ScopeOrder,
+    pub(crate) before_writers_of: Option<Accessed>,
     pub(crate) only_in: Option<(&'static str, Vec<&'static str>)>,
     fault: Option<String>,
     pub(crate) in_pause: WhilePaused,
@@ -245,6 +246,7 @@ impl<S: Stage> System<S> {
             access,
             writes_only_with: Vec::new(),
             scope_order: ScopeOrder::default(),
+            before_writers_of: None,
             only_in: None,
             fault: None,
             in_pause: WhilePaused::default(),
@@ -281,6 +283,11 @@ impl<S: Stage> System<S> {
     pub fn writes_only_with<T: Component>(&mut self, order: ScopeOrder) -> &mut Self {
         self.writes_only_with.push(T::NAME);
         self.scope_order = order;
+        self
+    }
+    /// It sets a `T` back to the start of the tick, before any other system of its stage writes one.
+    pub fn before_writers_of<T: Component>(&mut self) -> &mut Self {
+        self.before_writers_of = Some(Accessed::Component(T::NAME));
         self
     }
     /// It runs only while `holds`, which is in one of the cases. Systems without a case in common of one switch never

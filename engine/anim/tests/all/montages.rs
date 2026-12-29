@@ -2,7 +2,8 @@ use std::f32::consts::FRAC_PI_2;
 
 use plana_anim::components::{
     AnimationClipPlayer, AnimationGraphPlayer, AnimationMontageRequest, AnimationNotifyMessage,
-    Animator, FootPlacementRuntime, MontageSlot, Posture, SkinnedMesh,
+    AnimationRagdollPoseRequest, Animator, FootPlacementRuntime, MontageSlot, Posture,
+    RagdollLimbPose, SkinnedMesh,
 };
 use plana_anim::engine::AnimationEngine;
 use plana_anim::runtime::AnimatorRuntime;
@@ -10,7 +11,7 @@ use plana_asset::animation::AnimationClip;
 use plana_asset::format::{AnimationChannelRecord, Interpolation, TargetProperty};
 use plana_asset::humanoid::{Avatar, BoneId};
 use plana_asset::skeleton::Joint;
-use plana_core::asset_path::{AnimationClipPath, AvatarPath};
+use plana_core::asset_path::{AnimationClipPath, AnimationGraphPath, AvatarPath};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging::capture;
@@ -664,4 +665,130 @@ fn a_graph_player_without_a_graph_is_told_of_once() {
         warnings,
         ["Animation graph: a component names no file, so it does nothing"]
     );
+}
+
+#[test]
+fn a_ragdoll_keeps_the_scale_of_its_armature() {
+    let mut stage = Stage::without_content();
+    let mut centimeters = skeleton(&[
+        ("Armature", None, Vec3::ZERO),
+        ("Hips", Some(0), Vec3::new(0.0, 94.0, 0.0)),
+        ("LeftThigh", Some(1), Vec3::new(-10.0, 0.0, 0.0)),
+    ]);
+    centimeters.joints[0].bind_scale = Vec3::splat(0.01);
+    let faller = stage.spawn_made(&MadeCharacter {
+        name: "centimeter_faller",
+        skeleton: centimeters,
+        avatar: None,
+    });
+    stage.steer(faller, |input| input.posture = Posture::Grounded);
+    stage.ticks(3);
+    let size_of = |stage: &Stage, joint: usize| {
+        stage.model_matrices(faller)[joint]
+            .x_axis
+            .truncate()
+            .length()
+    };
+    assert_near(size_of(&stage, 1), 0.01, 1e-4);
+
+    for _ in 0..3 {
+        let target = stage.world.entities().make_ref(faller);
+        stage.world.send_request(AnimationRagdollPoseRequest {
+            target,
+            limbs: vec![RagdollLimbPose {
+                joint: 1,
+                position: WorldPosition::new(0.0, 0.94, 0.0),
+                rotation: Quat::IDENTITY,
+            }],
+        });
+        stage.steer(faller, |input| input.posture = Posture::Ragdoll);
+        stage.ticks(1);
+    }
+    assert_near(size_of(&stage, 1), 0.01, 1e-4);
+    assert_near(size_of(&stage, 2), 0.01, 1e-4);
+}
+
+#[test]
+fn ending_a_montage_that_does_not_run_leaves_the_state_alone() {
+    let mut stage = Stage::new();
+    let hero = stage.spawn_with_graph("Hero", HUMAN, BLEND_SPACE_GRAPH);
+    let player = AnimationGraphPlayer {
+        graph: Some(AnimationGraphPath::from_text(BLEND_SPACE_GRAPH)),
+        custom_state_name: Some(StringId::new("GetUpBack")),
+        ..AnimationGraphPlayer::default()
+    };
+    stage.world.insert(hero, player);
+    stage.ticks(30);
+    let played_sec = stage.run(hero).state_local_time_sec;
+    assert!(played_sec > 0.4, "setup: {played_sec} s");
+    ask(&mut stage, hero, "");
+    stage.ticks(1);
+    let now_sec = stage.run(hero).state_local_time_sec;
+    assert!(now_sec > played_sec, "from {played_sec} s to {now_sec} s");
+}
+
+/// A clip that moves joint 0 in a straight line.
+fn moving_clip(from: Vec3, to: Vec3, duration_sec: f32) -> AnimationClip {
+    AnimationClip {
+        duration_sec,
+        keyframe_times: vec![0.0, duration_sec],
+        keyframe_values: vec![from.x, from.y, from.z, to.x, to.y, to.z],
+        channels: vec![AnimationChannelRecord {
+            target_joint_index: 0,
+            target_property: TargetProperty::Translation,
+            interpolation: Interpolation::Linear,
+            sample_count: 2,
+            value_arity: 3,
+            ..AnimationChannelRecord::default()
+        }],
+        ..AnimationClip::default()
+    }
+}
+
+const MADE_GRAPH: &str = "engine://made/graph.animgraph.json";
+
+/// A character of one joint, the hips, that plays a graph made here.
+fn spawn_with_made_graph(stage: &mut Stage, graph: &Json) -> EntityId {
+    stage.engine().graphs.set_json(MADE_GRAPH, graph).unwrap();
+    let hips = skeleton(&[("Hips", None, Vec3::new(0.0, 0.94, 0.0))]);
+    let entity = stage.spawn_made(&MadeCharacter {
+        name: "one_joint",
+        avatar: Some(avatar_of(&hips, &[(BoneId::Hips, 0)])),
+        skeleton: hips,
+    });
+    let player = AnimationGraphPlayer {
+        graph: Some(AnimationGraphPath::from_text(MADE_GRAPH)),
+        ..AnimationGraphPlayer::default()
+    };
+    stage.world.insert(entity, player);
+    entity
+}
+
+#[test]
+fn an_air_clip_does_not_change_the_root_motion_of_its_state() {
+    const LEAP: &str = "engine://made/anim_Leap";
+    const AIR: &str = "engine://made/anim_Air";
+    let mut stage = Stage::without_content();
+    let standing = Vec3::new(0.0, 0.94, 0.0);
+    let ahead = Vec3::new(0.0, 0.94, -1.0);
+    stage.add_made(LEAP, moving_clip(standing, ahead, 1.0));
+    stage.add_made(AIR, moving_clip(standing, standing, 1.0));
+    let graph = json_object! {"states": json_object! {"Jumping": json_object! {
+        "clip": LEAP, "extract_root_motion": true, "air_clip": AIR, "air_blend_sec": 0.1,
+    }}};
+    let entity = spawn_with_made_graph(&mut stage, &graph);
+    stage.ticks(2);
+    stage.steer(entity, |input| {
+        input.posture = Posture::Jumping;
+        input.on_ground = false;
+    });
+    let mut moved_z_m = 0.0;
+    for _ in 0..70 {
+        stage.ticks(1);
+        let step = stage.run(entity).pending_root_motion.entity_step;
+        moved_z_m += step.unwrap_or_default().translation_m.z;
+    }
+    assert_eq!(stage.run(entity).active_state, Posture::Jumping, "setup");
+    // The clip goes one meter ahead, -z.
+    assert!((moved_z_m + 1.0).abs() < 0.2, "{moved_z_m} m");
 }

@@ -52,7 +52,7 @@ impl World {
                     "prefab '{}': the root uuid changed, so live instances cannot be matched; keep the root uuid",
                     new.path.as_str()
                 );
-                return Err(Error::new(ErrorCode::Refused, message));
+                return Err(Error::refused(message));
             }
             self.check_instances_can_hold(&new.path, &new.root().components)?;
         }
@@ -165,7 +165,7 @@ impl World {
                 "uuid {} for new entity '{}' is already used",
                 added.uuid, added.name
             );
-            return Err(Error::new(ErrorCode::Refused, message));
+            return Err(Error::refused(message));
         };
         self.patch_components_json(spawned, &added.components, FieldFilter::Saved)
             .map_err(invalid)

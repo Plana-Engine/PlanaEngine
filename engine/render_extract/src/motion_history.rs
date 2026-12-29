@@ -1,6 +1,5 @@
 //! What moved since the last drawn frame.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use plana_anim::runtime::MorphWeight;
@@ -8,6 +7,7 @@ use plana_core::math::Mat4;
 use plana_render::scene::{BonePaletteList, BonePaletteSlice, Placement, Poses, SceneObject};
 use plana_world::skinning::SkinningPalette;
 use rayon::prelude::*;
+use rustc_hash::FxHashMap;
 
 /// An entity and a part of it.
 type PartKey = (u64, u32);
@@ -19,7 +19,7 @@ struct DrawnPlacements {
     list: Vec<(PartKey, Placement)>,
     next: usize,
     /// Made once an object is not where it was expected.
-    places: HashMap<PartKey, usize>,
+    places: FxHashMap<PartKey, usize>,
 }
 
 impl DrawnPlacements {
@@ -55,7 +55,7 @@ impl DrawnPlacements {
 #[derive(Default)]
 struct DrawnFrame {
     placements: DrawnPlacements,
-    morph_weights: HashMap<u64, Vec<MorphWeight>>,
+    morph_weights: FxHashMap<u64, Vec<MorphWeight>>,
     poses: Option<Poses>,
 }
 
@@ -139,7 +139,7 @@ impl MotionHistory {
 
     /// One list of the palettes, which are sorted by their keys. The same poses give the same list: frames between the
     /// same ticks share it, and the poses a tick starts from are the list of the tick before.
-    pub fn share_palettes(&mut self, palettes: &[(u64, SkinningPalette)]) -> Arc<BonePaletteList> {
+    pub fn share_palettes(&mut self, palettes: &[(u64, &SkinningPalette)]) -> Arc<BonePaletteList> {
         let revisions = || {
             palettes
                 .iter()
@@ -163,7 +163,7 @@ impl MotionHistory {
     }
 }
 
-fn fill_palettes(list: &mut BonePaletteList, palettes: &[(u64, SkinningPalette)]) {
+fn fill_palettes(list: &mut BonePaletteList, palettes: &[(u64, &SkinningPalette)]) {
     const MIN_POSES_PER_JOB: usize = 32;
     list.slices.clear();
     let mut offset = 0;

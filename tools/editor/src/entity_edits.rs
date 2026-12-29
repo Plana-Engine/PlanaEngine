@@ -22,9 +22,8 @@ struct SelectedEdits {
     refused: Vec<String>,
 }
 
-pub(crate) fn read_uuids(texts: &Json) -> Vec<Uuid> {
-    let texts = texts.elements().iter().filter_map(Json::as_str);
-    texts.filter_map(Uuid::parse).collect()
+pub(crate) fn read_uuids(list: &Json) -> Vec<Uuid> {
+    list.texts().filter_map(Uuid::parse).collect()
 }
 
 impl EditorContext<'_> {
@@ -292,11 +291,11 @@ impl EditorContext<'_> {
             return;
         };
         let mut told = Vec::new();
-        let problems = done["problems"].elements();
+        let problems = &done["problems"];
         if problems.is_empty() || !done["changes"].elements().is_empty() {
             told.push(self.describe_taken_back(&done));
         }
-        told.extend(problems.iter().filter_map(Json::as_str).map(str::to_owned));
+        told.extend(problems.texts().map(str::to_owned));
         self.show_status(format!("{}: {}", self.text(label), told.join("; ")));
         if done["by"].as_str() == Some("agent") {
             let summary = done.str_or("summary", "");

@@ -3,6 +3,7 @@
 
 use plana_core::error::Result;
 use plana_core::math::{Mat4, Vec3, Vec4};
+use plana_rhi::OWN_GROUP;
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, ComputePipeline, Gpu, RenderPipeline, RenderRecipe, ShaderEntry};
 
@@ -297,9 +298,9 @@ impl Fog {
                 .map(|&(name, buffer)| (name, BindResource::Buffer(buffer)))
                 .collect();
             own.push(("FogParams", (&self.params).into()));
-            let own = pipeline.bind(gpu, 3, &own)?;
+            let own = pipeline.bind(gpu, &own)?;
             shared.set_for_computing(&mut pass, pipeline);
-            pass.set_bind_group(3, &own, &[]);
+            pass.set_bind_group(OWN_GROUP, &own, &[]);
             pass.dispatch_workgroups(columns.div_ceil(8), rows.div_ceil(8), depth);
         }
         Ok(())
@@ -318,14 +319,14 @@ impl Fog {
             ("FogParams", (&self.params).into()),
             ("Depth", depth.into()),
         ];
-        let own = self.apply.bind(gpu, 3, &own)?;
+        let own = self.apply.bind(gpu, &own)?;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("fog and air"),
             color_attachments: &[Some(color_attachment(color, None))],
             ..Default::default()
         });
         shared.set_for_drawing(&mut pass, &self.apply);
-        pass.set_bind_group(3, &own, &[]);
+        pass.set_bind_group(OWN_GROUP, &own, &[]);
         pass.draw(0..3, 0..1);
         Ok(())
     }

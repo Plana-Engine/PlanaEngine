@@ -5,17 +5,15 @@ use std::path::Path;
 
 use crate::asset_follower::{AssetFollower, ContentFolder};
 use crate::files::{self, cooked_path_of};
-use crate::material::is_material_file_name;
-use crate::sea_shore::is_sea_shore_file_name;
 use crate::texture::is_image_extension;
-use crate::water_flow::is_water_flow_file_name;
 use plana_asset::builtin_primitives::is_builtin_asset_path;
 use plana_asset::named_assets::{
     EDITOR_CONTENT_PREFIX, FOLDERS_WITHOUT_GAME_CODE, find_asset_names, find_quoted_names, is_code,
 };
+use plana_asset::source_files::{MATERIAL_SUFFIX, SEA_SHORE_SUFFIX, WATER_FLOW_SUFFIX, has_suffix};
 use plana_asset::source_files::{MODEL_EXTENSIONS, lower_extension};
 use plana_core::engine_assets::ENGINE_CODE_ASSETS;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_platform::disk::read_file;
 use plana_platform::pak::PakFileList;
 
@@ -69,9 +67,9 @@ fn is_loaded_only_cooked(name: &str) -> bool {
     let extension = lower_extension(Path::new(name));
     is_image_extension(&extension)
         || MODEL_EXTENSIONS.contains(&extension.as_str())
-        || is_material_file_name(name)
-        || is_water_flow_file_name(name)
-        || is_sea_shore_file_name(name)
+        || has_suffix(name, MATERIAL_SUFFIX)
+        || has_suffix(name, WATER_FLOW_SUFFIX)
+        || has_suffix(name, SEA_SHORE_SUFFIX)
 }
 
 fn is_asset(engine: &ContentFolder, name: &str) -> bool {
@@ -101,14 +99,11 @@ fn check_names(engine: &ContentFolder, files: &[GameFile]) -> Result<()> {
     if problems.is_empty() {
         return Ok(());
     }
-    Err(Error::new(
-        ErrorCode::Refused,
-        format!(
-            "packaging cannot find these engine assets. Write the whole name, in code straight into its path type \
+    Err(Error::refused(format!(
+        "packaging cannot find these engine assets. Write the whole name, in code straight into its path type \
              (MeshPath::new(\"engine://...\")); only names of the game's own content can be put together \
              (AssetPath::in_game):{problems}"
-        ),
-    ))
+    )))
 }
 
 fn list_engine_files(engine: &ContentFolder) -> Result<PakFileList> {

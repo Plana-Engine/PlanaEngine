@@ -1,5 +1,6 @@
 Input first_person_sample.apply_player_character_input
     <- first_person_sample.spawn_players (reads Player)
+    <- gameplay.forget_last_move_input (before writers of CharacterMoveInput)
 Input first_person_sample.spawn_players
 Input gameplay.end_player_joins
     <- first_person_sample.spawn_players (before in first_person_sample.spawn_players)

@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::string_id::StringId;
@@ -108,10 +108,9 @@ impl EngineFiles {
         if path.starts_with("engine://") {
             return Ok(());
         }
-        Err(Error::new(
-            ErrorCode::NotFound,
-            format!("'{path}': Editor UI reads only engine:// files, so a game cannot change it"),
-        ))
+        Err(Error::not_found(format!(
+            "'{path}': Editor UI reads only engine:// files, so a game cannot change it"
+        )))
     }
 }
 impl Files for EngineFiles {
@@ -315,7 +314,7 @@ impl UiWorld {
     fn find_open(&self, path: &str) -> Result<usize> {
         self.screens.place_of(path).ok_or_else(|| {
             let problem = format!("screen '{path}' is not open");
-            Error::new(ErrorCode::NotFound, problem)
+            Error::not_found(problem)
         })
     }
 

@@ -50,6 +50,11 @@ pub fn describe_unknown_name(what: &str, name: &str, known: &[impl AsRef<str>]) 
     )
 }
 
+/// The last part of a content path or an address.
+pub fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
 /// In names that the engine gives its own files: save slots and imported assets.
 pub fn is_file_name_character(letter: char) -> bool {
     matches!(letter, 'a'..='z' | '0'..='9' | '_' | '-')

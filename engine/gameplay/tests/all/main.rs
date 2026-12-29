@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use plana_anim::engine::AnimationEngine;
 use plana_asset::asset_manager::AssetManager;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::math::Vec2;
@@ -46,10 +46,7 @@ fn id(text: &str) -> StringId {
 struct NoFiles;
 impl Files for NoFiles {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
-        Err(Error::new(
-            ErrorCode::NotFound,
-            format!("no file: '{path}'"),
-        ))
+        Err(Error::not_found(format!("no file: '{path}'")))
     }
     fn write(&self, _: &str, _: &str) -> Result<()> {
         unreachable!("no test writes a file")

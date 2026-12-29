@@ -15,7 +15,6 @@ use crate::EditorCommands;
 use crate::command::EditorCommand;
 use crate::entity_links::find_target;
 use crate::unsaved::WorkLostBy;
-use crate::world_editor::refused;
 
 pub fn commands() -> Vec<EditorCommand> {
     vec![
@@ -108,7 +107,7 @@ struct Step {
 /// A rewind replays its ticks over several frames and pauses at their end by itself.
 fn check_not_rewinding(runtime: &Runtime) -> Result<()> {
     if runtime.rewind_position().seeking {
-        return Err(refused(
+        return Err(Error::refused(
             "a rewind is replaying its ticks; it pauses when it is done",
         ));
     }
@@ -259,7 +258,7 @@ fn step(commands: &mut EditorCommands, params: Step) -> Result<Json> {
     let executed = run_frames(commands, frames, inputs)?;
     if commands.is_stop_asked() {
         commands.runtime_mut().drop_pending_steps();
-        return Err(refused(format!(
+        return Err(Error::refused(format!(
             "the person stopped sim_step after {executed} of {frames} frames"
         )));
     }

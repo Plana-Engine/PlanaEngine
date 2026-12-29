@@ -28,10 +28,7 @@ fn stopped(what: &str) -> Error {
 /// Redirects are followed with the same headers and never lead away from https.
 fn send(url: &str, range: Option<&str>) -> Result<Response<Body>> {
     if !url.starts_with("https://") {
-        return Err(Error::new(
-            ErrorCode::Refused,
-            format!("{url} is not an https address"),
-        ));
+        return Err(Error::refused(format!("{url} is not an https address")));
     }
     let certificates = TlsConfig::builder()
         .root_certs(RootCerts::PlatformVerifier)
@@ -50,7 +47,7 @@ fn send(url: &str, range: Option<&str>) -> Result<Response<Body>> {
     if let Some(range) = range {
         request = request.header("Range", format!("bytes={range}"));
     }
-    let failed = |reason: String| Error::new(ErrorCode::NotFound, reason);
+    let failed = |reason: String| Error::not_found(reason);
     let answer = request
         .call()
         .map_err(|error| failed(format!("{url}: {error}")))?;
@@ -73,9 +70,9 @@ fn read_body(
         if stop.load(Ordering::Relaxed) {
             return Err(stopped("the download"));
         }
-        let size = body.read(&mut buffer).map_err(|error| {
-            Error::new(ErrorCode::NotFound, format!("the download failed: {error}"))
-        })?;
+        let size = body
+            .read(&mut buffer)
+            .map_err(|error| Error::not_found(format!("the download failed: {error}")))?;
         if size == 0 {
             return Ok(());
         }

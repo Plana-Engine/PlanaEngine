@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, TypeInfo};
 use plana_core::string_id::StringId;
@@ -42,7 +42,7 @@ pub(super) fn drop_unknown(root: &mut Json, world: &World) -> Vec<String> {
                 |name, fields| {
                     let pool = world
                         .pool_by_name(name)
-                        .ok_or_else(|| Error::new(ErrorCode::NotFound, name))?;
+                        .ok_or_else(|| Error::not_found(name))?;
                     pool.patched(None, fields, FieldFilter::All).map(|_| ())
                 },
             );

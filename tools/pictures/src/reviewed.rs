@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_platform::disk::path_text;
 use plana_render::Picture;
 
@@ -55,7 +55,7 @@ pub fn check(picture: &Picture, reviewed: &Path, failed: &Path, is_renewed: bool
         );
     }
     message += &format!("If it should look so: run the test with {RENEW}=1 and review the file.");
-    Err(Error::new(ErrorCode::InvalidData, message))
+    Err(Error::invalid(message))
 }
 
 fn complain(drawn: &Picture, wanted: &Picture) -> Option<String> {

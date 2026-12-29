@@ -59,7 +59,7 @@ fn start_decoding<R: BufRead + Seek>(
 
 fn cannot_decode(path: &Path, error: &png::DecodingError) -> Error {
     let message = format!("'{}': {error}", path_text(path));
-    Error::new(ErrorCode::InvalidData, message)
+    Error::invalid(message)
 }
 
 pub fn read_png(path: &Path) -> Result<Picture> {
@@ -69,7 +69,7 @@ pub fn read_png(path: &Path) -> Result<Picture> {
 pub fn decode_png(bytes: &[u8]) -> Result<Picture> {
     start_decoding(Cursor::new(bytes))
         .and_then(read_pixels)
-        .map_err(|error| Error::new(ErrorCode::InvalidData, format!("PNG: {error}")))
+        .map_err(|error| Error::invalid(format!("PNG: {error}")))
 }
 
 fn read_pixels<R: BufRead + Seek>(

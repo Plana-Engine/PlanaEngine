@@ -6,12 +6,13 @@ use plana_core::math::{Mat4, Vec2, Vec3, yaw_forward_xz, yaw_rad_of_xz};
 
 use crate::clips::{ClipRef, LocomotionSample};
 use crate::components::{AnimationNotifyMessage, LocomotionInputRuntime, Posture};
-use crate::evaluation::{PlayedLanding, RootMotionSpan, WorkItem};
+use crate::evaluation::{PlayedGraph, PlayedLanding, RootMotionSpan, WorkItem};
 use crate::graph::blend_space_weights;
 use crate::inertialization::share_left;
 use crate::motion::RootHistory;
 use crate::motion_matching_pose::{
-    Matching, fade_root_offset, motion_goal, sample_motion_matching_pose, steady_gait_starts,
+    Matching, advance_matched_clip, fade_root_offset, motion_goal, sample_motion_matching_pose,
+    steady_gait_starts,
 };
 use crate::pose::{JointTransform, compute_model_matrices};
 use crate::runtime::{AnimatorRuntime, Landing};
@@ -94,7 +95,7 @@ pub(crate) fn shown_foot_pose(
         item,
         joints,
         [&item.run.previous_base_poses, item.last_base_pose()],
-        item.playback_delta_sec,
+        item.run.since_previous_base_pose_sec,
         &mut scratch.model_matrices,
     )
 }
@@ -186,17 +187,23 @@ pub fn land_pose_weight(
     (weight > 0.0).then_some(weight)
 }
 
-pub fn blend_land_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
-    let on_the_ground = item.run.active_state == Posture::Grounded;
-    let playing = playing_landing(item).filter(|_| on_the_ground);
-    let playing = playing.and_then(|(landing, played, clip)| {
-        let end_sec = landing.end_sec.min(clip.duration_sec());
-        let weight = land_pose_weight(landing.time_sec, end_sec, played.settings.blend_out_sec)?;
-        Some((clip.clone(), landing.time_sec, weight))
-    });
-    let Some((clip, time_sec, weight)) = playing else {
+/// The landing clip, its time and its weight over the walk. None once it has faded out.
+fn shown_landing(item: &WorkItem) -> Option<(ClipRef, f32, f32)> {
+    let (landing, played, clip) = playing_landing(item)?;
+    let end_sec = landing.end_sec.min(clip.duration_sec());
+    let weight = land_pose_weight(landing.time_sec, end_sec, played.settings.blend_out_sec)?;
+    (item.run.active_state == Posture::Grounded).then(|| (clip.clone(), landing.time_sec, weight))
+}
+
+pub fn end_landing(item: &mut WorkItem) {
+    if shown_landing(item).is_none() {
         item.run.landing = None;
         item.cache.last_landing_clip_path.clear();
+    }
+}
+
+pub fn blend_land_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
+    let Some((clip, time_sec, weight)) = shown_landing(item) else {
         return;
     };
     if let Some(clip) = clip.clip() {
@@ -307,8 +314,12 @@ pub fn choose_moving_state_clip(
         .map(|(index, _)| index)
 }
 
-fn forward_velocity_while_steered(input: &LocomotionInputRuntime) -> Vec2 {
+/// A character that turns into its way walks forward. One that keeps its facing walks the way it goes.
+fn blend_space_velocity(input: &LocomotionInputRuntime) -> Vec2 {
     let velocity_mps = input.local_move_velocity_xz_mps;
+    if input.local_facing_yaw_rad.is_some() {
+        return velocity_mps;
+    }
     let forward = yaw_forward_xz(0.0);
     if velocity_mps.dot(velocity_mps) <= 1e-4 && input.locomotion_speed_mps > 0.02 {
         forward * input.locomotion_speed_mps
@@ -366,12 +377,15 @@ enum WalkEntry {
 
 fn match_phase(item: &mut WorkItem, entry: WalkEntry, scratch: &mut WorkerScratch) {
     const PHASE_STEPS: u8 = 24;
+    if !knows_shown_motion(item) {
+        return;
+    }
     let (Some(played), Some(joints)) = (item.graph(), hips_and_feet(item)) else {
         return;
     };
     let weights = &item.run.blend_weights;
     let sample = if weights.is_empty() || entry == WalkEntry::FromStanding {
-        let velocity_mps = forward_velocity_while_steered(item.input);
+        let velocity_mps = blend_space_velocity(item.input);
         find_closest_moving_clip(played.samples(), velocity_mps)
     } else {
         find_heaviest_moving_clip(played.samples(), weights)
@@ -419,7 +433,6 @@ fn match_first_step(
     if item.playback_delta_sec <= 0.0
         || velocity_mps.length() < START_SPEED_MPS
         || weights.len() != samples.len()
-        || !knows_shown_motion(item)
     {
         return;
     }
@@ -555,7 +568,7 @@ fn blend_samples(
     }
 }
 
-fn sample_blend_space_pose(
+fn advance_blend_space(
     item: &mut WorkItem,
     samples: &[LocomotionSample],
     blend_half_life_sec: f32,
@@ -565,7 +578,7 @@ fn sample_blend_space_pose(
     if item.run.motion_matching.plays_blend_space {
         fade_root_offset(item);
     }
-    let wanted_mps = forward_velocity_while_steered(item.input);
+    let wanted_mps = blend_space_velocity(item.input);
     match_first_step(item, samples, wanted_mps, scratch);
     let velocities = &mut scratch.blend_velocities;
     velocities.clear();
@@ -592,61 +605,78 @@ fn sample_blend_space_pose(
         let speed_mps = item.input.locomotion_speed_mps.max(wanted_mps.length());
         send_locomotion_notifies(item, from_phase, speed_mps);
     }
-    blend_samples(item, samples, &weights, scratch);
     scratch.blend_weights = weights;
-    apply_turn_around_pose(item, scratch);
 }
 
-fn sample_state_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) -> Option<RootMotionSpan> {
-    let played = item.graph()?;
-    let (state, state_clip) = (played.state, played.state_clip.clone());
+fn sample_state_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
+    let Some(played) = item.graph() else {
+        return;
+    };
+    let (looping, state_clip) = (played.state.looping, played.state_clip.clone());
     let time_sec = item.run.state_local_time_sec;
     state_clip.sample(
         &item.bound.skeleton,
         time_sec,
-        state.looping,
+        looping,
         &mut item.mesh_run.local_poses,
         &mut scratch.sampling,
     );
     if let Some(clip) = state_clip.clip() {
-        sample_morph_weights(clip, time_sec, state.looping, &mut item.cache.clip_morphs);
+        sample_morph_weights(clip, time_sec, looping, &mut item.cache.clip_morphs);
+        item.cache
+            .last_active_clip_path
+            .clone_from(&clip.logical_path);
     }
     blend_air_pose(item, scratch);
-    let clip = state_clip.clip()?;
-    item.cache
-        .last_active_clip_path
-        .clone_from(&clip.logical_path);
-    state.extract_root_motion.then(|| RootMotionSpan {
-        clip: state_clip,
+}
+
+fn state_clip_span(item: &WorkItem) -> Option<RootMotionSpan> {
+    let played = item.graph()?;
+    let time_sec = item.run.state_local_time_sec;
+    (played.state.extract_root_motion && played.state_clip.is_loaded()).then(|| RootMotionSpan {
+        clip: played.state_clip.clone(),
         previous_time_sec: (time_sec - item.playback_delta_sec).max(0.0),
         time_sec,
-        looping: state.looping,
+        looping: played.state.looping,
     })
 }
 
+fn playing_matching<'a>(item: &WorkItem<'a>) -> Option<Matching<'a>> {
+    Matching::of(item).filter(|_| !item.run.motion_matching.plays_blend_space)
+}
+
 /// Returns the span of the clip whose hips move the entity, if one does.
-pub fn sample_graph_pose(
-    item: &mut WorkItem,
-    scratch: &mut WorkerScratch,
-) -> Option<RootMotionSpan> {
+pub fn advance_graph(item: &mut WorkItem, scratch: &mut WorkerScratch) -> Option<RootMotionSpan> {
     if item.run.active_state != Posture::Grounded {
         fade_root_offset(item);
         let run = &mut *item.run;
         run.motion_matching.playing = None;
         run.motion_matching.history = RootHistory::default();
         run.blend_weights.clear();
-        return sample_state_pose(item, scratch);
+        return state_clip_span(item);
     }
-    let matching = Matching::of(item).filter(|_| !item.run.motion_matching.plays_blend_space);
-    if let Some(matching) = matching {
-        sample_motion_matching_pose(item, &matching, scratch);
+    if let Some(matching) = playing_matching(item) {
+        advance_matched_clip(item, &matching);
         return None;
     }
     let played = item.graph()?;
     let (samples, graph) = (played.samples(), played.graph);
     if samples.is_empty() {
-        return sample_state_pose(item, scratch);
+        return state_clip_span(item);
     }
-    sample_blend_space_pose(item, samples, graph.blend_weight_half_life_sec, scratch);
+    advance_blend_space(item, samples, graph.blend_weight_half_life_sec, scratch);
     None
+}
+
+pub fn sample_graph_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
+    if plays_state_clip(item) {
+        sample_state_pose(item, scratch);
+    } else if let Some(matching) = playing_matching(item) {
+        sample_motion_matching_pose(item, &matching, scratch);
+    } else if let Some(samples) = item.graph().map(PlayedGraph::samples) {
+        let weights = take(&mut item.run.blend_weights);
+        blend_samples(item, samples, &weights, scratch);
+        item.run.blend_weights = weights;
+        apply_turn_around_pose(item, scratch);
+    }
 }

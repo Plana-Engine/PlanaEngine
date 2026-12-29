@@ -1,6 +1,7 @@
 Input gameplay.end_player_joins
     <- third_person_sample.spawn_players (before in third_person_sample.spawn_players)
 Input third_person_sample.apply_player_character_input
+    <- gameplay.forget_last_move_input (before writers of CharacterMoveInput)
     <- third_person_sample.spawn_players (reads Player)
 Input third_person_sample.despawn_fallen_characters
     <- runtime.play_sequences (reads Transform)

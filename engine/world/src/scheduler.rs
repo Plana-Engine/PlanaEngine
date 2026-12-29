@@ -8,15 +8,11 @@ use crate::system::{Accessed, ScopeOrder, Stage, System, SystemName, SystemStage
 use crate::time::FixedTime;
 use crate::world::World;
 use crate::world::params::SystemFn;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::random::RandomStream;
 use plana_core::reflect::NamedEnum;
 use plana_core::{bail, json_object};
-
-fn refused<T>(message: impl Into<String>) -> Result<T> {
-    Err(Error::new(ErrorCode::Refused, message))
-}
 
 fn names_of(accessed: &[Accessed]) -> Vec<&'static str> {
     accessed.iter().map(|data| data.name()).collect()
@@ -157,9 +153,9 @@ impl<S: Stage> Scheduler<S> {
                 );
             }
             if !names.insert(name) {
-                return refused(format!(
+                return Err(Error::refused(format!(
                     "two systems are named '{name}': tell them apart with .named(...)"
-                ));
+                )));
             }
         }
         Ok(())
@@ -258,6 +254,7 @@ impl<S: Stage> Scheduler<S> {
         self.add_request_edges(&mut edges)?;
         let by_declaration = self.sort_stages(&edges)?;
         self.add_access_edges(&by_declaration, &mut edges);
+        self.add_reset_edges(&mut edges);
         self.add_scope_edges(&mut edges)?;
         let order = self.sort_stages(&edges)?;
         self.check_sharers_are_ordered(&order, &edges)?;
@@ -402,6 +399,21 @@ impl<S: Stage> Scheduler<S> {
                     });
                 }
                 _ => {}
+            }
+        }
+    }
+
+    fn add_reset_edges(&self, edges: &mut Vec<Edge>) {
+        for (from, first) in self.systems() {
+            let Some(reset) = &first.before_writers_of else {
+                continue;
+            };
+            for (to, writer) in self.systems() {
+                if to != from && writer.stage == first.stage && writer.access.writes.contains(reset)
+                {
+                    let reason = format!("before writers of {}", reset.name());
+                    edges.push(Edge { from, to, reason });
+                }
             }
         }
     }

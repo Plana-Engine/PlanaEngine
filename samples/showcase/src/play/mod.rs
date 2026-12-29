@@ -11,12 +11,10 @@ pub mod pause;
 use plana_ai::navigation::components::{NavigationAgent, NavigationStopRequest};
 use plana_core::NamedEnum;
 use plana_core::asset_path::PrefabPath;
-use plana_core::math::Vec2;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::game_state::GameStateChangeRequest;
 use plana_gameplay::player_character_input::apply_player_character_input;
 use plana_gameplay::player_spawn::PlayerSpawns;
-use plana_physics::character::CharacterMoveInput;
 use plana_world::entity::EntityId;
 use plana_world::query::{Query, With};
 use plana_world::system::SystemStage;
@@ -54,13 +52,9 @@ fn end_round(caught: Messages<PlayerCaughtMessage>, mut changes: Sender<GameStat
 
 fn stop_characters(
     entities: &Entities,
-    mut moves: Query<&mut CharacterMoveInput>,
     agents: Query<EntityId, With<NavigationAgent>>,
     mut stops: Sender<NavigationStopRequest>,
 ) {
-    for character in &mut moves {
-        character.move_input = Vec2::ZERO;
-    }
     for agent in &agents {
         let agent = entities.make_ref(agent);
         stops.send(NavigationStopRequest { agent });

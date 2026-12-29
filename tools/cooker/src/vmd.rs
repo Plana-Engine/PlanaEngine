@@ -862,13 +862,20 @@ impl Baker<'_> {
         let key_values = |key: &CameraKey| {
             camera_values(key.target, key.rotation, key.distance, key.fov_deg as f32)
         };
+        // Two keys one frame apart are a cut. More of them in a row are a motion baked to every frame.
+        let is_step = |index: usize| {
+            let key = keys.get(index + 1);
+            key.is_some_and(|key| key.frame == keys[index].frame + 1)
+        };
+        let is_cut = |after: &usize| {
+            let is_run = (*after > 1 && is_step(after - 2)) || is_step(*after);
+            is_step(after - 1) && !is_run
+        };
         // The key after each cut, and its time.
-        let mut cuts = Vec::new();
-        for (index, pair) in keys.windows(2).enumerate() {
-            if pair[1].frame == pair[0].frame + 1 {
-                cuts.push((index + 1, pair[1].frame as f32 / VMD_FRAMES_PER_SECOND));
-            }
-        }
+        let cuts: Vec<(usize, f32)> = (1..keys.len())
+            .filter(is_cut)
+            .map(|after| (after, keys[after].frame as f32 / VMD_FRAMES_PER_SECOND))
+            .collect();
 
         let mut track = BakedTrack::new(CAMERA_ORBIT_ARITY.into());
         let mut next_cut = cuts.iter().peekable();
@@ -883,7 +890,8 @@ impl Baker<'_> {
                     continue;
                 }
             }
-            if next.frame == previous.frame + 1 {
+            let is_held = |&(after, _): &(usize, f32)| keys[after - 1].frame == previous.frame;
+            if cuts.iter().any(is_held) {
                 track.push(time, &key_values(previous), false); // Inside a cut segment the old view holds.
                 continue;
             }

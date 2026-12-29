@@ -4,7 +4,7 @@
 use std::mem::take;
 
 use plana_core::math::{
-    DVec2, Mat4, Quat, Vec2, Vec3, WorldPosition, wrap_signed_rad, yaw_forward_xz, yaw_rad_of_xz,
+    DVec2, Quat, Vec2, Vec3, WorldPosition, wrap_signed_rad, yaw_forward_xz, yaw_rad_of_xz,
 };
 
 use crate::clips::ClipRef;
@@ -13,8 +13,7 @@ use crate::evaluation::{EntityPlace, WorkItem};
 use crate::graph::{AnimationGraph, Foot, MotionMatchingDescription};
 use crate::inertialization::{PoseChange, share_left};
 use crate::locomotion_pose::{
-    feature_joints, hips_and_feet, knows_shown_motion, land_clip_starts_to_fade, start_transition,
-    step_pose_back,
+    feature_joints, hips_and_feet, land_clip_starts_to_fade, start_transition, step_pose_back,
 };
 use crate::motion::{
     ClipMoment, Commitment, Features, GaitQuery, GaitScale, Goal, LastSearch, MotionDatabase,
@@ -132,7 +131,7 @@ fn update_gait_scale(item: &mut WorkItem, matching: &Matching) {
     } else if item.input.local_move_velocity_xz_mps.length() < STANDING_SPEED_MPS {
         motion.gait_scale_goal = GaitScale::of_size(size);
     }
-    let left = share_left(item.since_last_evaluation_sec, HALF_LIFE_SEC);
+    let left = share_left(item.delta_sec, HALF_LIFE_SEC);
     motion.gait_scale = motion.gait_scale_goal.lerp(motion.gait_scale, left);
 }
 
@@ -143,7 +142,7 @@ fn predict_entity_trajectory(
 ) -> Trajectory {
     let gait = item.run.motion_matching.gait_scale;
     let clip_speed_goal = item.run.motion_matching.gait_scale_goal.speed();
-    let delta_sec = item.since_last_evaluation_sec * gait.playback;
+    let delta_sec = item.delta_sec * gait.playback;
     let input = item.input;
     let velocity_mps = input.local_move_velocity_xz_mps / gait.speed();
     let yaw_rad = item.place.yaw_rad();
@@ -380,7 +379,7 @@ fn shown_motion_pose(item: &WorkItem, scratch: &mut WorkerScratch) -> Option<Sho
     const STILL_SEC: f32 = 1.0 / 60.0;
     let joints = hips_and_feet(item)?;
     let gait = item.run.motion_matching.gait_scale;
-    let mut delta_sec = item.playback_delta_sec * gait.playback;
+    let mut delta_sec = item.run.since_previous_base_pose_sec * gait.playback;
     let mut pose = item.last_base_pose();
     let mut previous_pose = &item.run.previous_base_poses[..];
     // A character that shows nothing yet stands in its bind pose. Without a pose the search takes the average of all
@@ -596,7 +595,6 @@ pub fn jumps_between_motions(item: &WorkItem) -> bool {
     motion.jump_pending
         && motion.jump_from.is_some()
         && motion.playing.is_some()
-        && !item.run.base_poses.is_empty()
         && item.playback_delta_sec > 0.0
 }
 
@@ -648,16 +646,23 @@ pub(crate) fn sample_motion_matching_pose(
     let mut pose = take(&mut item.mesh_run.local_poses);
     matching.sample(item, at, &mut pose, scratch);
     item.mesh_run.local_poses = pose;
+    item.cache
+        .last_active_clip_path
+        .clone_from(&matching.settings.clips[at.clip].path);
+}
+
+/// What the playing clip does besides its pose: it turns and moves the entity and sets down feet.
+pub(crate) fn advance_matched_clip(item: &mut WorkItem, matching: &Matching) {
+    let Some(at) = item.run.motion_matching.playing else {
+        return;
+    };
     accumulate_motion_turn(item, matching, at);
-    send_footsteps(item, matching, &scratch.model_matrices);
+    send_footsteps(item, matching);
     update_root_follow(item, matching, at);
     record_shown_root(item);
     record_debug_paths(item, matching, at);
 
     let database = matching.database;
-    item.cache
-        .last_active_clip_path
-        .clone_from(&matching.settings.clips[at.clip].path);
     if let Some(frame) = item.run.motion_matching.current_frame {
         let shown = &mut item.run.pose_output;
         shown.clip_contacts = database.frames[frame].foot_stands;
@@ -670,12 +675,12 @@ pub(crate) fn sample_motion_matching_pose(
 }
 
 /// A step lands when the other foot becomes the lower one.
-fn send_footsteps(item: &mut WorkItem, matching: &Matching, model_matrices: &[Mat4]) {
-    let Some([_, left, right]) = hips_and_feet(item) else {
+fn send_footsteps(item: &mut WorkItem, matching: &Matching) {
+    let motion = &mut item.run.motion_matching;
+    let Some(frame) = motion.current_frame else {
         return;
     };
-    let [left_m, right_m] = [left, right].map(|foot| model_matrices[foot as usize].w_axis.y);
-    let motion = &mut item.run.motion_matching;
+    let [left_m, right_m] = matching.database.foot_heights_m(frame);
     let margin_m = matching.settings.footstep_margin_m;
     let landed = match motion.lower_foot {
         None => {
@@ -953,9 +958,8 @@ pub(crate) fn steady_gait_starts(item: &mut WorkItem) -> bool {
     let has_blend_space = item
         .graph()
         .is_some_and(|played| !played.samples().is_empty());
-    let matching = Matching::of(item).filter(|matching| {
-        matching.settings.steady_gait_blend && has_blend_space && knows_shown_motion(item)
-    });
+    let matching = Matching::of(item)
+        .filter(|matching| matching.settings.steady_gait_blend && has_blend_space);
     let run = &mut *item.run;
     let motion = &mut run.motion_matching;
     let Some(Matching { settings, .. }) = matching else {

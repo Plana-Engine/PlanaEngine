@@ -13,7 +13,7 @@ use std::sync::Arc;
 use plana_asset::asset_manager::AssetManager;
 use plana_cooker::app;
 use plana_cooker::glb_writer::GlbWriter;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::files::Files;
 use plana_core::json_object;
 use plana_core::math::{Vec2, Vec3, WorldPosition};
@@ -63,8 +63,7 @@ struct FolderFiles(PathBuf);
 impl Files for FolderFiles {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
         let inside = path.split_once("://").map_or(path, |(_, inside)| inside);
-        std::fs::read(self.0.join(inside))
-            .map_err(|error| Error::new(ErrorCode::NotFound, error.to_string()))
+        std::fs::read(self.0.join(inside)).map_err(|error| Error::not_found(error.to_string()))
     }
     fn write(&self, _: &str, _: &str) -> Result<()> {
         unreachable!("nothing is written")

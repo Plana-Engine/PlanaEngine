@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use plana_asset::material::Material;
 use plana_asset::material_rule::{apply_material_rule, describe_material};
-use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::error::{Error, Result, ResultContext as _};
 use plana_core::json::Json;
 use plana_render::scene::MaterialOverrides;
 
@@ -29,7 +29,7 @@ impl Runtime {
         let lease = self.assets.load_now::<Material>(path);
         lease.get().cloned().ok_or_else(|| {
             let message = format!("material '{path}' not found");
-            Error::new(ErrorCode::NotFound, message)
+            Error::not_found(message)
         })
     }
 

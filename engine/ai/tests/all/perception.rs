@@ -1,10 +1,11 @@
 use plana_ai::perception::{NoiseRequest, Perceivable, Perception, PerceptionRuntime};
 use plana_core::files::MemoryFiles;
 use plana_core::json::Json;
-use plana_core::math::Vec3;
+use plana_core::math::{Quat, Vec3};
 use plana_core::string_id::StringId;
 use plana_physics::character::CharacterMovement;
 use plana_physics::components::Collider;
+use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 
 use crate::{Scene, place};
@@ -188,4 +189,43 @@ fn only_layers_marked_as_walls_hide_a_target_and_muffle_a_noise() {
         let level = if is_wall { 0.25 } else { 0.5 };
         assert_level(senses.hears(maker, [0.0, 1.6, -5.0]), level);
     }
+}
+
+#[test]
+fn up_close_height_does_not_use_up_the_angle_of_sight() {
+    // Two capsules of 0.35 m that touch, and the same direction farther away.
+    for distance_m in [0.75, 5.0] {
+        let place_at = |angle_deg: f64| {
+            let (sin, cos) = angle_deg.to_radians().sin_cos();
+            [distance_m * sin, 0.0, -distance_m * cos]
+        };
+        for (angle_deg, center_height_m, is_seen) in
+            [(35.0, 1.0, true), (0.0, 0.5, true), (55.0, 1.0, false)]
+        {
+            let mut senses = Senses::new();
+            let target = senses.spawn_target(place_at(angle_deg));
+            let perceivable = Perceivable { center_height_m };
+            senses.scene.world.insert(target, perceivable);
+            assert_eq!(
+                senses.sees().is_some(),
+                is_seen,
+                "{angle_deg} degrees aside at {distance_m} m"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_observer_that_looks_down_sees_what_is_below_and_not_what_is_ahead() {
+    let mut senses = Senses::new();
+    let ahead = senses.spawn_target([0.0, 0.0, -8.0]);
+    assert_eq!(senses.sees(), Some(ahead));
+    let looks_down = Quat::from_rotation_x((-80_f32).to_radians());
+    let observer = senses.observer;
+    let mut place = Transform::at(0.0, 3.0, 0.0);
+    place.rotation = looks_down;
+    senses.scene.world.insert(observer, place);
+    assert_eq!(senses.sees(), None);
+    let below = senses.spawn_target([0.0, 0.0, -1.0]);
+    assert_eq!(senses.sees(), Some(below));
 }

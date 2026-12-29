@@ -155,7 +155,11 @@ pub(crate) fn step_kinematic_movers(
     for (entity, authored, mut place, mover) in &mut movers {
         let stand = *mover.follow_placing(&place);
         for (_, request) in moves.iter().filter(|(target, _)| *target == Some(entity)) {
-            mover.under_way = Some(MoverMove::start(stand.left, stand.rest, request));
+            let asked = MoverMove::start(stand.left, stand.rest, request);
+            // Asked again on its way there, it goes on.
+            if mover.under_way.is_none_or(|now| now.to != asked.to) {
+                mover.under_way = Some(asked);
+            }
         }
         if steering.is_elsewhere(entity) {
             mover.under_way = None;

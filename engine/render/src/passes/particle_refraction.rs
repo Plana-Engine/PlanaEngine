@@ -39,7 +39,7 @@ impl ParticleRefraction {
         let bent = bent.unwrap_or_else(|| gpu.target("refracted color", size, HDR_FORMAT));
         let bent = self.bent.insert(bent);
         let reads = [("Hdr", (&color.read_view).into()), ("Shift", shift.into())];
-        let own = self.pipeline.bind(gpu, 3, &reads)?;
+        let own = self.pipeline.bind(gpu, &reads)?;
         let constants = ParticleRefractionPushConstants {
             aspect_scale: [size.1 as f32 / size.0 as f32, 1.0],
         };

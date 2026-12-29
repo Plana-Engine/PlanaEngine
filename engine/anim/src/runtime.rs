@@ -102,6 +102,8 @@ pub struct AnimatorRuntime {
     pub current_time_sec: f32,
     pub normalized_phase: f32,
     pub clock_started: bool,
+    /// The clip of the clip player that `current_time_sec` belongs to.
+    pub clock_clip_path: Option<AnimationClipPath>,
     pub upper_body_time_sec: f32,
     pub blink_timer_sec: f32,
 
@@ -126,6 +128,7 @@ pub struct AnimatorRuntime {
     pub base_poses: Vec<JointTransform>,
     #[field(skip)]
     pub previous_base_poses: Vec<JointTransform>,
+    pub since_previous_base_pose_sec: f32,
     #[field(skip)]
     pub inertialization: Inertialization,
     pub pending_inertialization: bool,
@@ -151,7 +154,7 @@ pub struct AnimatorRuntime {
     pub pending_root_motion: RootMotionDelta,
 
     pub only_seen_small: bool,
-    pub accumulated_throttle_sec: f32,
+    pub since_last_pose_sec: f32,
 }
 
 impl AnimatorRuntime {

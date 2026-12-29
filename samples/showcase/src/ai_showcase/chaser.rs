@@ -215,11 +215,8 @@ fn spawn_chaser(
     if let Some(reveal) = reveal {
         // The track "Chaser" of the cutscene moves the body spawned just now.
         reveal.bindings.insert(StringId::new("Chaser"), body);
-        cutscenes.send(SequencePlayRequest {
-            target: entities.make_ref(start),
-            time_sec: Some(0.0),
-            ..SequencePlayRequest::default()
-        });
+        let cutscene = entities.make_ref(start);
+        cutscenes.send(SequencePlayRequest::play_from_start(cutscene));
     }
     commands.spawn_prefab(
         &PrefabPath::new("game://prefabs/ai_showcase/chaser_controller.prefab.json"),

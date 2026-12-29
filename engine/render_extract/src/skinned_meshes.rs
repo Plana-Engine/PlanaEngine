@@ -1,5 +1,5 @@
 use plana_anim::components::{Expression, LeaderPose, SkinnedMesh};
-use plana_anim::runtime::MorphWeight;
+use plana_anim::runtime::{MorphWeight, SkinnedMeshRuntime};
 use plana_anim::shown_pose::ShownPoses;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::humanoid::BoneId;
@@ -19,8 +19,8 @@ use plana_world::SystemParam;
 use plana_world::components::{GlobalTransform, GlobalVisibility, MaterialOverride, Mesh};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
-use plana_world::skinning::SkinningPalette;
 use plana_world::world::params::Res;
+use rustc_hash::FxHashMap;
 
 use crate::frame::{Frame, Problems, placement_of};
 use crate::meshes::{ObjectMaker, apply_material};
@@ -54,7 +54,15 @@ struct Draw<'a> {
     material: Option<&'a MaterialOverride>,
     /// The entity whose pose the mesh shows, and where that is drawn.
     owner: EntityId,
+    shown: &'a SkinnedMeshRuntime,
     place: GlobalTransform,
+}
+
+/// One mesh of a model.
+#[derive(PartialEq)]
+struct Part {
+    mesh: StringId,
+    mesh_to_model: Option<Mat4>,
 }
 
 impl SkinnedMeshes<'_> {
@@ -62,15 +70,16 @@ impl SkinnedMeshes<'_> {
         let assets = &make.assets.manager;
         let mut draws = Vec::new();
         // Several meshes may show one pose; it is listed once.
-        let mut palettes = Vec::new();
+        let mut poses = Vec::new();
         for (entity, place, visibility, mesh, skeleton, material) in &self.meshes {
             let Some(mesh_path) = mesh.mesh_asset_path.as_ref().filter(|_| visibility.visible)
             else {
                 continue;
             };
             let owner = self.poses.owner(entity);
-            let palette = self.poses.find(entity).map(|pose| &pose.skinning_matrices);
-            let Some(palette) = palette.filter(|palette| !palette.matrices().is_empty()) else {
+            let shown = self.poses.find(owner);
+            let Some(shown) = shown.filter(|shown| !shown.skinning_matrices.matrices().is_empty())
+            else {
                 continue;
             };
             if !self.can_show_pose(
@@ -82,28 +91,34 @@ impl SkinnedMeshes<'_> {
             ) {
                 continue;
             }
-            palettes.push((owner, palette));
+            poses.push((owner, shown));
             draws.push(Draw {
                 entity,
                 mesh,
                 mesh_path,
                 material,
                 owner,
+                shown,
                 place: frame.drawn_at(owner, self.places.get(owner).unwrap_or(place)),
             });
         }
         if draws.is_empty() {
             return;
         }
-        palettes.sort_unstable_by_key(|(owner, _)| owner.to_bits());
-        palettes.dedup_by_key(|(owner, _)| *owner);
-        share_poses(frame, &palettes, make.motion, make.scene);
+        poses.sort_unstable_by_key(|(owner, _)| owner.to_bits());
+        poses.dedup_by_key(|(owner, _)| *owner);
+        share_poses(frame, &poses, make.motion, make.scene);
+        let mut parts_of_models = FxHashMap::default();
         for draw in &draws {
-            self.add_parts(draw, face, make);
+            let path = draw.mesh_path.as_str();
+            let parts = parts_of_models
+                .entry(path)
+                .or_insert_with(|| parts_of(assets.cooked_model(path).as_deref(), path));
+            self.add_parts(draw, parts, face, make);
         }
-        for &(owner, _) in &palettes {
-            let weights = self.poses.morph_weights(owner);
-            make.motion.record_morph_weights(owner.to_bits(), weights);
+        for (owner, shown) in &poses {
+            make.motion
+                .record_morph_weights(owner.to_bits(), &shown.morph_weights);
         }
     }
 
@@ -147,50 +162,55 @@ impl SkinnedMeshes<'_> {
         })
     }
 
-    fn add_parts(&self, draw: &Draw, face: &ToonFaceParams, make: &mut ObjectMaker) {
+    fn add_parts(
+        &self,
+        draw: &Draw,
+        parts: &[Part],
+        face: &ToonFaceParams,
+        make: &mut ObjectMaker,
+    ) {
         let pose_key = draw.owner.to_bits();
-        let path = draw.mesh_path.as_str();
-        let shape = ObjectShape::Cooked(StringId::new(path));
         let ragdoll = self.ragdolls.get(draw.owner);
         let bounds_radius_m = ragdoll.map(RagdollRuntime::draw_bounds_radius_m);
-        let mut look = SceneObject {
-            cast_shadows: draw.mesh.cast_shadows,
-            bounds_radius_m: bounds_radius_m.filter(|&radius_m| radius_m > 0.0),
-            lod_distance_scale: make.detail.lod_distance_scale,
-            forced_lod: make.detail.forced_lod,
-            character_id: Some(pose_key),
-            face: self.face_frame(draw, face),
-            bones: bones_of(make.scene, pose_key),
-            coating: self.coating(draw.owner),
-            ..SceneObject::new(draw.entity.to_bits(), shape, placement_of(&draw.place))
-        };
-        apply_material(draw.material, &mut look);
-        let weights = self.poses.morph_weights(draw.owner);
-        let model = make.assets.manager.cooked_model(path);
-        for (part, path) in (0..).zip(mesh_paths(model.as_deref(), path)) {
+        let face = self.face_frame(draw, face);
+        let bones = bones_of(make.scene, pose_key);
+        let coating = self.coating(draw.owner);
+        for (number, part) in (0..).zip(parts) {
             let channels = &mut make.scene.morph_channels;
             let first = channels.len() as u32;
             add_morph_channels(
-                path,
-                weights,
+                part.mesh.text(),
+                &draw.shown.morph_weights,
                 make.motion.previous_morph_weights(pose_key),
                 channels,
             );
             let mut object = SceneObject {
-                shape: ObjectShape::Cooked(StringId::new(path)),
+                mesh_to_model: part.mesh_to_model,
+                cast_shadows: draw.mesh.cast_shadows,
+                bounds_radius_m: bounds_radius_m.filter(|&radius_m| radius_m > 0.0),
+                lod_distance_scale: make.detail.lod_distance_scale,
+                forced_lod: make.detail.forced_lod,
+                character_id: Some(pose_key),
+                face,
+                bones,
+                coating,
                 morph_channels: first..channels.len() as u32,
-                ..look.clone()
+                ..SceneObject::new(
+                    draw.entity.to_bits(),
+                    ObjectShape::Cooked(part.mesh),
+                    placement_of(&draw.place),
+                )
             };
-            make.motion.track(&mut object, part);
+            apply_material(draw.material, &mut object);
+            make.motion.track(&mut object, number);
             make.scene.objects.push(object);
         }
     }
 
     /// None when the pose has no humanoid head.
     fn face_frame(&self, draw: &Draw, face: &ToonFaceParams) -> Option<FaceFrame> {
-        let head = &self.poses.avatar(draw.owner)?.bones[BoneId::Head as usize];
-        let matrices = self.poses.model_matrices(draw.owner);
-        let to_model = matrices.get(head.joint_index? as usize)?;
+        let head = &draw.shown.avatar.as_ref()?.bones[BoneId::Head as usize];
+        let to_model = draw.shown.model_matrices.get(head.joint_index? as usize)?;
         let place = &draw.place;
         let to_world =
             Mat4::from_scale_rotation_translation(place.scale, place.rotation, Vec3::ZERO)
@@ -237,22 +257,23 @@ impl SkinnedMeshes<'_> {
 
 fn share_poses(
     frame: &Frame,
-    palettes: &[(EntityId, &SkinningPalette)],
+    poses: &[(EntityId, &SkinnedMeshRuntime)],
     motion: &mut MotionHistory,
     scene: &mut RenderScene,
 ) {
     // The pose to blend from while the frame lies between two ticks; the latest one when that is drawn as it is.
-    let from = palettes.iter().map(|&(owner, latest)| {
+    let from = poses.iter().map(|&(owner, shown)| {
+        let latest = &shown.skinning_matrices;
         let before = frame.poses().tick_before(owner);
         let before = before.map(|before| &before.skinning_matrices);
         let before = before.filter(|before| {
             before.matrices().len() == latest.matrices().len() && !frame.has_appeared(owner)
         });
-        (owner.to_bits(), before.unwrap_or(latest).clone())
+        (owner.to_bits(), before.unwrap_or(latest))
     });
-    let to = palettes
+    let to = poses
         .iter()
-        .map(|&(owner, latest)| (owner.to_bits(), latest.clone()));
+        .map(|&(owner, shown)| (owner.to_bits(), &shown.skinning_matrices));
     let poses = Poses {
         from: motion.share_palettes(&from.collect::<Vec<_>>()),
         to: motion.share_palettes(&to.collect::<Vec<_>>()),
@@ -292,18 +313,30 @@ fn expected_skeleton(assets: &AssetManager, mesh_path: &str) -> Option<String> {
     of_mesh.or(model.skeleton_path.as_ref()).cloned()
 }
 
-/// Each mesh of the model once; the path itself when it names one mesh.
-fn mesh_paths<'a>(model: Option<&'a CookedModel>, path: &'a str) -> impl Iterator<Item = &'a str> {
+/// Each mesh of the model once at each place; the path itself when it names one mesh. A mesh that follows the joints is
+/// in the space of the model, any other one is placed by its node.
+fn parts_of(model: Option<&CookedModel>, path: &str) -> Vec<Part> {
     let nodes = model.map_or(&[][..], |model| &model.nodes);
-    let is_new = move |index: usize, mesh: &str| {
-        let mut earlier = nodes[..index].iter();
-        !earlier.any(|node| node.mesh_path.as_deref() == Some(mesh))
-    };
-    let meshes = nodes.iter().enumerate().filter_map(move |(index, node)| {
-        let mesh = node.mesh_path.as_deref()?;
-        is_new(index, mesh).then_some(mesh)
-    });
-    nodes.is_empty().then_some(path).into_iter().chain(meshes)
+    if nodes.is_empty() {
+        return vec![Part {
+            mesh: StringId::new(path),
+            mesh_to_model: None,
+        }];
+    }
+    let mut parts = Vec::new();
+    for node in nodes {
+        let Some(path) = &node.mesh_path else {
+            continue;
+        };
+        let part = Part {
+            mesh: StringId::new(path),
+            mesh_to_model: Some(node.local_to_model),
+        };
+        if !parts.contains(&part) {
+            parts.push(part);
+        }
+    }
+    parts
 }
 
 /// Without weights of the last frame the morphs count as not moving.

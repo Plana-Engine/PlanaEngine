@@ -1,7 +1,7 @@
 use plana_asset::material_rule::{describe_material, is_material_rule_field, material_rule_keys};
 use plana_asset::mesh::Mesh;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::Reflect;
@@ -98,7 +98,7 @@ fn inspect(commands: &EditorCommands, params: Inspect) -> Result<Json> {
             let message = format!(
                 "material '{path}' not found (expected <model>/mat_<n> or a cooked model name)"
             );
-            Error::new(ErrorCode::NotFound, message)
+            Error::not_found(message)
         })?;
         let cooked_look = describe_material(&cooked.record);
         let changed = runtime.material_overrides().get(&path);
@@ -155,7 +155,7 @@ fn patch(editor: &mut WorldEditor, params: Patch) -> Result<Json> {
     check_patch(&patch)?;
     let cooked = cooked_material(editor.runtime(), &path).ok_or_else(|| {
         let message = format!("material '{path}' not found (expected <model>/mat_<n>)");
-        Error::new(ErrorCode::NotFound, message)
+        Error::not_found(message)
     })?;
     editor.change_material_look(&path, &patch)?;
     let look = editor.runtime().material_look(&path)?;

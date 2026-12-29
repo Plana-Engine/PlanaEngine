@@ -257,13 +257,19 @@ impl MotionDatabase {
         }
     }
 
+    fn recorded_feature(&self, frame: usize, column: usize) -> f32 {
+        self.features[frame][column] * self.scale[column] + self.offset[column]
+    }
+
     /// Over the ground, as the clip was recorded.
     pub fn hips_speed_mps(&self, frame: usize) -> f32 {
-        let velocity = |axis: usize| {
-            let column = feature::HIPS_VELOCITY + axis;
-            self.features[frame][column] * self.scale[column] + self.offset[column]
-        };
+        let velocity = |axis: usize| self.recorded_feature(frame, feature::HIPS_VELOCITY + axis);
         velocity(0).hypot(velocity(2))
+    }
+
+    /// Of the left and the right ankle over the floor.
+    pub fn foot_heights_m(&self, frame: usize) -> [f32; 2] {
+        [0, 1].map(|side| self.recorded_feature(frame, feature::FOOT_POSITION + side * 3 + 1))
     }
 
     /// Where a clip has brought the character at a time.

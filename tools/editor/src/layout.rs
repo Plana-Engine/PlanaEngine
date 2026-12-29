@@ -40,11 +40,6 @@ impl Default for Layout {
     }
 }
 
-fn read_texts<T: FromIterator<String>>(array: &Json) -> T {
-    let texts = array.elements().iter().filter_map(Json::as_str);
-    texts.map(str::to_owned).collect()
-}
-
 fn texts_to_json<'a>(texts: impl IntoIterator<Item = &'a String>) -> Json {
     let texts = texts.into_iter().map(|text| Json::from(text.as_str()));
     Json::Array(texts.collect())
@@ -110,9 +105,12 @@ impl Layout {
                 .collect(),
             bottom_panel_shown: is_on("bottom_panel_shown", true),
             engine_content_shown: is_on("engine_content_shown", false),
-            flipped_sections: read_texts(&written["flipped_sections"]),
+            flipped_sections: written["flipped_sections"]
+                .texts()
+                .map(str::to_owned)
+                .collect(),
             recent_scenes: recent
-                .map(|(game, scenes)| (game.clone(), read_texts(scenes)))
+                .map(|(game, scenes)| (game.clone(), scenes.texts().map(str::to_owned).collect()))
                 .collect(),
             window: read_window(&written["window"]),
         }

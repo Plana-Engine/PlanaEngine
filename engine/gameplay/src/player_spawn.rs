@@ -58,11 +58,12 @@ impl PlayerSpawns<'_> {
         self.entities.resolve(&player.controlled)
     }
 
-    /// The first `PlayerStart` that no player's character stands on.
-    pub fn find_free_start(&self) -> Option<&Transform> {
+    /// The first `PlayerStart` that no other player's character stands on.
+    pub fn find_free_start(&self, for_player: EntityId) -> Option<&Transform> {
         let taken: Vec<_> = self
             .players
             .iter()
+            .filter(|&(player, ..)| player != for_player)
             .filter_map(|(_, player, _)| self.character_position(player.controlled?))
             .collect();
         let is_free = |start: &&Transform| {
@@ -92,7 +93,7 @@ impl PlayerSpawns<'_> {
 
     /// The player steers a new character on a free `PlayerStart`, or nothing when there is none.
     pub fn spawn_at_start(&mut self, player: EntityId, prefab: &PrefabPath) {
-        let options = self.find_free_start().map(|start| {
+        let options = self.find_free_start(player).map(|start| {
             let mut options = SpawnOptions::at(start.position);
             options.rotation = Some(start.rotation);
             options

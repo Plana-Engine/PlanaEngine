@@ -20,12 +20,11 @@ float LightningFlash(float Daylight, float Light) {
 }
 
 ClosedClouds EvaluateClosedClouds(GpuSceneGlobals Globals) {
-    const float3 Luma = float3(0.2126, 0.7152, 0.0722);
     const float3 Above = SampleClearIrradiance(Globals, float3(0.0, 1.0, 0.0)) + Globals.CloudSunlightAndCover.rgb;
-    const float3 Mixed = lerp(Above, Globals.CloudColor.rgb * dot(Above, Luma), 0.75);
+    const float3 Mixed = lerp(Above, Globals.CloudColor.rgb * Luminance(Above), 0.75);
     ClosedClouds Clouds;
     Clouds.LevelIrradiance = Mixed * Globals.CloudTransmittance;
-    const float Flash = LightningFlash(dot(Clouds.LevelIrradiance, Luma), Globals.LightningDirectionAndLight.w);
+    const float Flash = LightningFlash(Luminance(Clouds.LevelIrradiance), Globals.LightningDirectionAndLight.w);
     Clouds.LevelIrradiance += LightningColor * Flash;
     Clouds.Dimming = Globals.CloudTransmittance;
     return Clouds;

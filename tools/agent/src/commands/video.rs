@@ -8,14 +8,15 @@ use plana_core::error::{Error, Result, ResultContext as _};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::Reflect;
-use plana_pictures::file::encode_png;
+use plana_pictures::file::{decode_png, encode_png};
 use plana_platform::disk::path_text;
+use plana_runtime::asset_cooking::CookProcess;
 
 use super::paths::find_readable_file;
 use crate::EditorCommands;
+use crate::asset_import::{pick_cooker, wait_for};
 use crate::command::EditorCommand;
 use crate::image_sheet::StillSheet;
-use crate::video_reader::Video;
 
 /// Agents shrink larger pictures.
 const MAX_SHEET_PIXELS: u32 = 1920;
@@ -52,45 +53,27 @@ fn read(commands: &EditorCommands, params: Read) -> Result<Json> {
     } else {
         find_readable_file(commands.runtime(), &params.path)?
     };
-    // The media objects of Windows are waited for, which a thread with windows must not do.
-    std::thread::scope(|scope| {
-        let reading = scope.spawn(|| read_stills(&file, &params));
-        reading.join().expect("reading a video does not panic")
-    })
-    .context(path_text(&file))
-}
-
-fn read_stills(file: &Path, params: &Read) -> Result<Json> {
-    let video = Video::open(file)?;
-    let duration_sec = video.duration_sec;
-    let to_sec = params.to_sec.unwrap_or(duration_sec).min(duration_sec);
-    let from_sec = params.from_sec;
-    if from_sec >= to_sec {
-        return Err(Error::invalid(format!(
-            "from_sec {from_sec} is not before to_sec {to_sec}; the video is {duration_sec} s long"
-        )));
-    }
-
     let (columns, rows) = StillSheet::grid(params.still_count);
     let largest = (MAX_SHEET_PIXELS / columns, MAX_SHEET_PIXELS / rows);
+    let mut cooker = CookProcess::list_stills(
+        &pick_cooker(commands.runtime())?,
+        &file,
+        params.still_count,
+        (params.from_sec, params.to_sec),
+        largest,
+    )?;
+    let report = wait_for(|| cooker.take_report()).context(path_text(&file))?;
+
     let mut sheet = StillSheet::new(params.still_count, largest.0);
-    for still in 0..params.still_count {
-        // The middle of each of the equal parts of the time.
-        let share = (f64::from(still) + 0.5) / f64::from(params.still_count);
-        let at_sec = from_sec + (to_sec - from_sec) * share;
-        let Some(picture) = video.read_still(at_sec, largest)? else {
-            break;
-        };
-        sheet.draw(&picture, at_sec);
-    }
-    if sheet.stills.is_empty() {
-        return Err(Error::invalid(format!(
-            "there is no picture between {from_sec} and {to_sec} s"
-        )));
+    for still in report["stills"].elements() {
+        let png = STANDARD.decode(still["png_base64"].as_str().unwrap_or_default());
+        let png = png.map_err(|error| Error::invalid(format!("a still is not base64: {error}")))?;
+        let at_sec = still["at_sec"].as_f64().unwrap_or_default();
+        sheet.draw(&decode_png(&png)?, at_sec);
     }
     sheet.cut_empty_rows();
     Ok(json_object! {
-        "duration_sec": duration_sec,
+        "duration_sec": report["duration_sec"].clone(),
         "cell_width": sheet.cell.0,
         "cell_height": sheet.cell.1,
         "stills": sheet.stills,

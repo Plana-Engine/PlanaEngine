@@ -3,6 +3,7 @@
 
 use plana_core::error::Result;
 use plana_core::math::Vec3;
+use plana_rhi::OWN_GROUP;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry};
 
@@ -196,7 +197,7 @@ impl Precipitation {
         if drops.is_empty() {
             return Ok(());
         }
-        let own = self.pipeline.bind(gpu, 3, &[("Depth", depth.into())])?;
+        let own = self.pipeline.bind(gpu, &[("Depth", depth.into())])?;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("precipitation"),
             color_attachments: &[
@@ -206,7 +207,7 @@ impl Precipitation {
             ..Default::default()
         });
         shared.set_for_drawing(&mut pass, &self.pipeline);
-        pass.set_bind_group(3, &own, &[]);
+        pass.set_bind_group(OWN_GROUP, &own, &[]);
         for Drops { count, constants } in drops {
             pass.set_immediates(0, bytemuck::bytes_of(constants));
             pass.draw(0..count * VERTICES_OF_DROP, 0..1);

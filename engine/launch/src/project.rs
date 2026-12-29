@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::error::{Error, Result, ResultContext as _};
 use plana_core::json::Json;
 use plana_core::pacing::DEFAULT_TICK_HZ;
 use plana_core::reader::read_object;
@@ -64,7 +64,7 @@ impl GameProject {
     pub fn read(game_folder: &Path) -> Result<Self> {
         let file = game_folder.join(PROJECT_FILE);
         let text = String::from_utf8(read_file(&file)?)
-            .map_err(|error| Error::new(ErrorCode::InvalidData, error.to_string()))
+            .map_err(|error| Error::invalid(error.to_string()))
             .context(path_text(&file))?;
         Self::parse(&text).context(path_text(game_folder))
     }

@@ -202,6 +202,11 @@ impl RayScene {
         &self.structure
     }
 
+    /// How many objects fit in. When it changes, `structure` is another one.
+    pub fn capacity(&self) -> u32 {
+        self.capacity
+    }
+
     /// Shaders may write transforms and meshes into it between `place` and `build`.
     pub fn instances(&self) -> &wgpu::Buffer {
         &self.instances.buffer

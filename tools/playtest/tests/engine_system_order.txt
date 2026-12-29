@@ -1,4 +1,5 @@
 Input gameplay.end_player_joins
+Input gameplay.forget_last_move_input
 Input gameplay.relay_ui_actions
 Input gameplay.update_save_slots
 Input runtime.mix_sounds

@@ -355,8 +355,5 @@ impl KeptEdits {
 }
 
 fn nothing_waits() -> Error {
-    Error::new(
-        ErrorCode::Refused,
-        "no unsaved edits of a crashed run are waiting",
-    )
+    Error::refused("no unsaved edits of a crashed run are waiting")
 }

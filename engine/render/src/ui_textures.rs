@@ -145,7 +145,7 @@ impl UiTextures {
             ("ChromaBlue", BindResource::Texture(chroma_blue)),
             ("ChromaRed", BindResource::Texture(chroma_red)),
         ];
-        let group = pipeline.bind(gpu, 3, &reads)?;
+        let group = pipeline.bind(gpu, &reads)?;
         self.groups.insert(set, group.clone());
         Ok(Some(group))
     }

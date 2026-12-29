@@ -69,7 +69,7 @@ fn show(program: &mut impl Program) -> Result<()> {
     let failed = |error: &dyn std::fmt::Display| Error::new(ErrorCode::Internal, error.to_string());
     if wry::webview_version().is_err() {
         let message = "this PC has no WebView2 runtime";
-        return Err(Error::new(ErrorCode::NotFound, message));
+        return Err(Error::not_found(message));
     }
     let mut events = EventLoopBuilder::with_user_event().build();
     let window = open_window(&events).map_err(|error| failed(&error))?;

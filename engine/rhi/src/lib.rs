@@ -19,7 +19,8 @@ pub use device::{Gpu, GpuConfig, RayTracing, StorageBuffer, TargetTexture, check
 pub use gpu_timer::{GpuTimer, GpuTimes, PassTime};
 pub use memory::{GpuMemory, MemoryPart};
 pub use pipelines::{
-    BindResource, ComputePipeline, GroupLayout, Pipeline, RenderPipeline, RenderRecipe, ShaderEntry,
+    BindResource, ComputePipeline, GroupLayout, OWN_GROUP, Pipeline, RenderPipeline, RenderRecipe,
+    ShaderEntry,
 };
 pub use rays::{MeshBuffers, RayInstance, RayMesh, RayMeshMotion, RayScene, RayTriangles};
 pub use readback::Readback;

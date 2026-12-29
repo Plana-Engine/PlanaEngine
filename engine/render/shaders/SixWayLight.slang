@@ -26,10 +26,6 @@ float3 UnpackSharedExponent(uint Packed) {
     return Mantissa * exp2(float(Packed >> 27u) - 24.0);
 }
 
-float Luminance(float3 Color) {
-    return dot(Color, float3(0.2126, 0.7152, 0.0722));
-}
-
 // Where a puff's four corners are lit, as a share of the way from the middle of its sprite to the edge.
 static const float PuffCornerReach = 0.42;
 

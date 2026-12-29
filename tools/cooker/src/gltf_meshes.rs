@@ -292,8 +292,12 @@ fn read_skin_vertices(
         }) && visit_attribute(gltf, attributes, "WEIGHTS_0", vertex_count, |i, value| {
             weights[i] = value;
         });
-    if !has_skin {
-        return vec![SkinnedVertex::default(); vertex_count];
+    if let Some(skin) = skin.filter(|skin| skin.is_rigid) {
+        let follows = SkinnedVertex {
+            joints: [skin.skeleton_joints[0], 0, 0, 0],
+            ..SkinnedVertex::default()
+        };
+        return vec![follows; vertex_count];
     }
     let to_skeleton = |joint: u32| match skin {
         Some(skin) => skin
@@ -303,6 +307,9 @@ fn read_skin_vertices(
             .map_or(0, u32::from),
         None => joint,
     };
+    if !has_skin {
+        return vec![SkinnedVertex::default(); vertex_count];
+    }
     joints
         .iter()
         .zip(weights)
@@ -362,14 +369,17 @@ fn pack_morph_deltas(morphs: &[PrimitiveMorph], target_count: usize) -> Vec<Morp
 }
 
 /// Moves a skin's vertices and morph deltas to model space, with the same matrix rules as DeformMesh.slang so that the
-/// skinned result stays the same.
+/// skinned result stays the same. A triangle that is mirrored on the way gets its corners in the other order, so that
+/// its front stays its front.
 fn move_to_model_space(
     joint_to_model: &[Mat4],
     skin_vertices: &[SkinnedVertex],
     vertices: &mut [RawVertex],
+    indices: &mut [u32],
     target_major_deltas: &mut [MorphDelta],
 ) {
     let vertex_count = vertices.len();
+    let mut is_mirrored = vec![false; vertex_count];
     for (index, vertex) in vertices.iter_mut().enumerate() {
         let mut to_model = Mat4::ZERO;
         for influence in 0..4 {
@@ -384,7 +394,8 @@ fn move_to_model_space(
             continue;
         }
         // Without the scale, so that a morph's normal delta still fits its unit normal.
-        let shrink = (determinant * determinant).cbrt();
+        let shrink = (determinant * determinant).cbrt().copysign(determinant);
+        is_mirrored[index] = determinant < 0.0;
         let normal_to_model = cofactors / shrink;
         let [x, y, z, w] = vertex.tangent;
         let tangent = safe_normalize(linear * Vec3::new(x, y, z), Vec3::X);
@@ -406,6 +417,11 @@ fn move_to_model_space(
         {
             delta.position = (linear * Vec3::from(delta.position)).to_array();
             delta.normal = (normal_to_model * Vec3::from(delta.normal)).to_array();
+        }
+    }
+    for corners in indices.as_chunks_mut::<3>().0 {
+        if is_mirrored[corners[0] as usize] {
+            corners.swap(1, 2);
         }
     }
 }
@@ -551,6 +567,10 @@ impl GltfCookJob<'_> {
         {
             vertex_flags |= vertex_flag::HAS_TEXTURE_COORDINATE1 | vertex_flag::HAS_EXTRA_STREAM;
         }
+        let skin = self.mesh_to_skin[index];
+        if skin.is_some_and(|skin| self.skin_bindings[skin].is_rigid) {
+            vertex_flags |= vertex_flag::HAS_SKINNING;
+        }
         let mut work = MeshCookWork {
             mesh: RawMesh {
                 vertex_flags,
@@ -558,7 +578,7 @@ impl GltfCookJob<'_> {
             },
             morph_target_count: count_morph_targets(source),
             primitive_morphs: Vec::new(),
-            skin: self.mesh_to_skin[index],
+            skin,
             emission: EmissionSum::default(),
             uses_toon_material: false,
         };
@@ -802,7 +822,7 @@ impl GltfCookJob<'_> {
             return Ok(());
         };
         let vertex_count = positions.count;
-        let indices = read_indices(gltf, index_accessor);
+        let mut indices = read_indices(gltf, index_accessor);
         if let Some(&last) = indices
             .iter()
             .max()
@@ -828,8 +848,6 @@ impl GltfCookJob<'_> {
             }
         }
         let material_slot = self.add_material_slot(primitive, work)?;
-        self.add_emission(primitive, &vertices, &indices, &mut work.emission)?;
-
         let mesh = &mut work.mesh;
         let first_vertex = mesh.vertices.len() as u32;
         mesh.submeshes.push(Submesh {
@@ -838,8 +856,6 @@ impl GltfCookJob<'_> {
             material_slot,
             needs_tangents: !has_tangents,
         });
-        mesh.indices
-            .extend(indices.iter().map(|&index| first_vertex + index));
         let target_count = work.morph_target_count;
         let mut morph = read_morph(
             gltf,
@@ -853,7 +869,13 @@ impl GltfCookJob<'_> {
             let skin_vertices = read_skin_vertices(gltf, primitive, vertex_count, skin);
             if let Some(skin) = skin.filter(|skin| !skin.joint_to_model.is_empty()) {
                 let deltas = &mut morph.target_major_deltas;
-                move_to_model_space(&skin.joint_to_model, &skin_vertices, &mut vertices, deltas);
+                move_to_model_space(
+                    &skin.joint_to_model,
+                    &skin_vertices,
+                    &mut vertices,
+                    &mut indices,
+                    deltas,
+                );
             }
             let shares = self.drawn_shares(primitive, &vertices, &indices)?;
             append_body_points(
@@ -865,6 +887,9 @@ impl GltfCookJob<'_> {
             );
             mesh.skin_vertices.extend(skin_vertices);
         }
+        self.add_emission(primitive, &vertices, &indices, &mut work.emission)?;
+        mesh.indices
+            .extend(indices.iter().map(|&index| first_vertex + index));
         if mesh.vertex_flags & vertex_flag::HAS_EXTRA_STREAM != 0 {
             let has_colors = has_colors(&self.vrm, primitive);
             let mut extra_vertices = read_extra_vertices(gltf, primitive, vertex_count, has_colors);

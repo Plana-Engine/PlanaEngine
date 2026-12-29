@@ -12,6 +12,7 @@ use crate::glb_writer::GlbWriter;
 use crate::{fbx_animations, fbx_materials, fbx_meshes};
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::names::file_name;
 use plana_core::{bail, json_object};
 use plana_platform::disk::{normalize, path_text, read_file};
 
@@ -292,7 +293,7 @@ fn places_of_texture(texture: &TextureFile, fbx_file: &Path) -> Vec<PathBuf> {
         if named.is_empty() {
             continue;
         }
-        let name = named.rsplit('/').next().unwrap_or_default();
+        let name = file_name(&named);
         places.extend([
             normalize(&folder.join(&named)),
             normalize(&folder.join(name)),

@@ -16,7 +16,7 @@ pub use offers::{Offer, Offers};
 
 use plana_core::bail;
 use plana_core::bits::{BitReader, BitWriter, Packed};
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::math::Vec3;
 use plana_core::names::describe_unknown_name;
 use plana_core::string_id::StringId;
@@ -237,10 +237,9 @@ impl InteractionActionNames {
         }
         let known: Vec<_> = self.0.iter().map(|name| name.text()).collect();
         let problem = describe_unknown_name("interaction action", action.text(), &known);
-        Err(Error::new(
-            ErrorCode::NotFound,
-            format!("{problem}; a game adds its own with GameTypes::interaction_action"),
-        ))
+        Err(Error::not_found(format!(
+            "{problem}; a game adds its own with GameTypes::interaction_action"
+        )))
     }
 }
 

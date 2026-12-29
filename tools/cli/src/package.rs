@@ -24,7 +24,7 @@ pub fn package_game(game: &GameFolder, output: &Path) -> Result<()> {
     let output = real_path(&output);
     if output.starts_with(real_path(&game.path)) {
         let message = "a package lies outside the folder of its game";
-        return Err(Error::new(ErrorCode::Refused, message));
+        return Err(Error::refused(message));
     }
     let checkout = find_checkout();
     if let Some(checkout) = &checkout
@@ -32,11 +32,11 @@ pub fn package_game(game: &GameFolder, output: &Path) -> Result<()> {
     {
         // There it would find the content of the checkout, so nobody would see what it lacks.
         let message = "a package lies outside the checkout of the engine";
-        return Err(Error::new(ErrorCode::Refused, message));
+        return Err(Error::refused(message));
     }
     if std::fs::read_dir(&output).is_ok_and(|mut files| files.next().is_some()) {
         let message = format!("{} already holds files", path_text(&output));
-        return Err(Error::new(ErrorCode::Refused, message));
+        return Err(Error::refused(message));
     }
     let (engine, work) = match &checkout {
         Some(checkout) => (EngineParts::build(checkout)?, checkout),
@@ -129,7 +129,7 @@ fn is_library_of_every_game(file: &Path) -> bool {
 
 pub(crate) fn missing(part: &str) -> Error {
     let message = format!("{part} is missing beside the engine; repair it in the launcher");
-    Error::new(ErrorCode::NotFound, message)
+    Error::not_found(message)
 }
 
 fn io_error(path: &Path, error: &std::io::Error) -> Error {
@@ -163,5 +163,5 @@ pub(crate) fn run_step(command: Command) -> Result<()> {
     if done.exit_code == 0 {
         return Ok(());
     }
-    Err(Error::new(ErrorCode::InvalidData, done.engine_error()))
+    Err(Error::invalid(done.engine_error()))
 }

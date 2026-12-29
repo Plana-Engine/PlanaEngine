@@ -26,7 +26,7 @@ use plana_asset::format::{
     SubmeshRecord, TextureHeader, chunk, serialize_container,
 };
 use plana_asset::mesh_codec::PackedList;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -44,7 +44,7 @@ impl Files for SharedMemory {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
         self.read_count.fetch_add(1, Ordering::Relaxed);
         let file = self.files.lock().unwrap().get(path).cloned();
-        file.ok_or_else(|| Error::new(ErrorCode::NotFound, format!("file not found: '{path}'")))
+        file.ok_or_else(|| Error::not_found(format!("file not found: '{path}'")))
     }
     fn write(&self, path: &str, text: &str) -> Result<()> {
         self.set(path, text);

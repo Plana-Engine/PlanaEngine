@@ -2,6 +2,7 @@
 
 use plana_core::asset_path::PrefabPath;
 use plana_core::log;
+use plana_core::names::file_name;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::UiActionMessage;
 use plana_world::entity::EntityId;
@@ -94,7 +95,7 @@ fn choose_weather(world: &mut World) {
 
 /// The weather in the file "rain" has its name under "weather.rain" in the text files.
 fn name_key_of(weather: &PrefabPath) -> String {
-    let file = weather.as_str().rsplit('/').next().unwrap_or_default();
+    let file = file_name(weather.as_str());
     let name = file.split('.').next().unwrap_or_default();
     format!("weather.{name}")
 }

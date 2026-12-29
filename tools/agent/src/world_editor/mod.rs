@@ -11,7 +11,7 @@ use plana_asset::builtin_primitives::{
     SPHERE_MESH_PATH,
 };
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec3, WorldPosition};
@@ -37,10 +37,6 @@ pub struct WorldEditor<'a> {
     runtime: &'a mut Runtime,
     undo: &'a mut UndoStack,
     source: &'a EditSource,
-}
-
-pub(crate) fn refused(message: impl Into<String>) -> Error {
-    Error::new(ErrorCode::Refused, message)
 }
 
 fn field_names(fields: &Json) -> Vec<&str> {
@@ -125,7 +121,7 @@ impl<'a> WorldEditor<'a> {
         if self.runtime.find_open_effect().is_none() {
             return Ok(());
         }
-        Err(refused(
+        Err(Error::refused(
             "a particle effect is open, and its file holds emitters, not entities (particle_patch); load a scene to \
              place entities",
         ))
@@ -142,7 +138,7 @@ impl<'a> WorldEditor<'a> {
         if !self.undo.is_held_by_other(edited, self.source) {
             return Ok(());
         }
-        Err(refused(format!(
+        Err(Error::refused(format!(
             "the person is dragging a value of {shown} in the Editor right now, so nothing changed; try again when \
              they let go"
         )))
@@ -152,7 +148,7 @@ impl<'a> WorldEditor<'a> {
         if self.runtime.find_open_prefab_root() != Some(entity) {
             return Ok(());
         }
-        Err(refused(format!(
+        Err(Error::refused(format!(
             "the root of the open prefab cannot be {verb}: a prefab has exactly one root"
         )))
     }
@@ -210,7 +206,7 @@ impl<'a> WorldEditor<'a> {
         )?;
         let world = &mut self.runtime.world;
         let created = world.spawn_with_uuid(name, uuid).ok_or_else(|| {
-            refused(format!(
+            Error::refused(format!(
                 "an entity with uuid {uuid} already exists; use entity_patch to change it"
             ))
         })?;
@@ -234,7 +230,7 @@ impl<'a> WorldEditor<'a> {
     ) -> Result<EntityId> {
         self.check_no_effect_open()?;
         if self.runtime.find_open_prefab_root().is_some() {
-            return Err(refused(
+            return Err(Error::refused(
                 "a prefab cannot hold another prefab, and a prefab is open; add its parts with entity_spawn, or load \
                  a scene to place instances",
             ));
@@ -246,12 +242,9 @@ impl<'a> WorldEditor<'a> {
         }
         let prefab = spawn.prefab.as_str();
         if !self.runtime.files().exists(prefab) {
-            return Err(Error::new(
-                ErrorCode::NotFound,
-                format!(
-                    "prefab '{prefab}' has no file, so a scene with it could not load it again"
-                ),
-            ));
+            return Err(Error::not_found(format!(
+                "prefab '{prefab}' has no file, so a scene with it could not load it again"
+            )));
         }
         let root = spawn.root;
         let world = &mut self.runtime.world;
@@ -395,12 +388,7 @@ impl<'a> WorldEditor<'a> {
 }
 
 fn find_entity(world: &World, uuid: Uuid) -> Result<EntityId> {
-    let gone = || {
-        Error::new(
-            ErrorCode::NotFound,
-            format!("no entity has the uuid {uuid}"),
-        )
-    };
+    let gone = || Error::not_found(format!("no entity has the uuid {uuid}"));
     world.entities().find_by_uuid(uuid).ok_or_else(gone)
 }
 

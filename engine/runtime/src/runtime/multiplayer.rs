@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use log::{debug, error, info, warn};
 use plana_core::asset_path::{Scene, check_form};
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::person_id::PersonId;
 use plana_core::reflect::NamedEnum;
@@ -220,12 +220,13 @@ impl Runtime {
     }
 
     fn check_multiplayer_can_start(&self) -> Result<()> {
-        let refused = |message| Err(Error::new(ErrorCode::Refused, message));
         if self.replay.running().is_some() {
-            return refused("a replay is playing; stop it first");
+            return Err(Error::refused("a replay is playing; stop it first"));
         }
         if self.multiplayer.is_some() {
-            return refused("already in a multiplayer game; leave it first");
+            return Err(Error::refused(
+                "already in a multiplayer game; leave it first",
+            ));
         }
         Ok(())
     }

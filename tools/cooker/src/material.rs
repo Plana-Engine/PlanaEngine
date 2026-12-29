@@ -8,9 +8,10 @@ use plana_asset::manifest::check_asset_key;
 use plana_asset::material::Material;
 use plana_asset::material_rule::{apply_material_rule, is_material_rule_field};
 use plana_asset::source_files::MATERIAL_SUFFIX;
+use plana_asset::source_files::has_suffix;
 use plana_core::asset_path::check_form;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
@@ -43,11 +44,6 @@ pub fn cook_material_data(material: &Material, source_hash: Uuid) -> Result<Cook
     ];
     format::serialize_container(AssetKind::Material, source_hash, &chunks)
         .context("material container")
-}
-
-pub fn is_material_file_name(file_name: &str) -> bool {
-    let lower = file_name.to_ascii_lowercase();
-    lower.len() > MATERIAL_SUFFIX.len() && lower.ends_with(MATERIAL_SUFFIX)
 }
 
 fn texture_key_of(slot: TextureSlot) -> String {
@@ -143,10 +139,10 @@ fn apply_material_json(document: &Json, error_path: &str, material: &mut Materia
 
 /// `content_root` is the engine's own, or that of a game in the engine's `samples/` or outside the engine.
 fn find_engine_file(content_root: &Path, relative: &str) -> PathBuf {
-    let games = content_root.parent().and_then(Path::parent);
-    let games = games.filter(|games| games.file_name().is_some_and(|name| name == "samples"));
-    if let Some(engine) = games.and_then(Path::parent) {
-        return engine.join("engine/content").join(relative);
+    let checkout = content_root.ancestors().nth(3);
+    let of_checkout = checkout.map(|checkout| checkout.join("engine/content"));
+    if let Some(engine) = of_checkout.filter(|engine| engine.is_dir()) {
+        return engine.join(relative);
     }
     let is_game = content_root.with_file_name("plana_project.json").is_file();
     let of_this_engine = is_game.then(|| {
@@ -175,13 +171,10 @@ fn resolve_parent_path(child: &Path, reference: &str) -> Result<PathBuf> {
             .into_iter()
             .find(|folder| folder.file_name().is_some_and(|n| n == "content"))
         else {
-            return Err(Error::new(
-                ErrorCode::NotFound,
-                format!(
-                    "Cannot resolve '{reference}' because '{}' is not inside a content/ directory",
-                    path_text(child)
-                ),
-            ));
+            return Err(Error::not_found(format!(
+                "Cannot resolve '{reference}' because '{}' is not inside a content/ directory",
+                path_text(child)
+            )));
         };
         return Ok(if engine_path.is_some() {
             find_engine_file(content_root, relative)
@@ -250,14 +243,14 @@ pub fn cook_material_file(
     force: bool,
 ) -> Result<MaterialCookSummary> {
     if !input.is_file() {
-        return Err(Error::new(
-            ErrorCode::NotFound,
-            format!("Material file not found: '{}'", path_text(input)),
-        ));
+        return Err(Error::not_found(format!(
+            "Material file not found: '{}'",
+            path_text(input)
+        )));
     }
     let file_name = files::file_name_text(input);
     let key = files::choose_key(key, "materials", input)?;
-    let source_name = if is_material_file_name(&file_name) {
+    let source_name = if has_suffix(&file_name, MATERIAL_SUFFIX) {
         file_name[..file_name.len() - MATERIAL_SUFFIX.len()].to_owned()
     } else {
         input

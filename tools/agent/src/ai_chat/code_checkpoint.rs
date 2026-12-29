@@ -376,7 +376,7 @@ pub fn write_checkpoints(folder: &Path, checkpoints: &[CodeCheckpoint]) -> Resul
 /// Returns what git writes. With -z it names files as they are, each followed by a zero.
 fn git(repository: &Path, arguments: &[&str]) -> Result<String> {
     let Some(program) = find_executable_on_path("git") else {
-        return Err(Error::new(ErrorCode::NotFound, "git is not on PATH"));
+        return Err(Error::not_found("git is not on PATH"));
     };
     let name = arguments.first().copied().unwrap_or_default();
     let mut command = Command::new(program);

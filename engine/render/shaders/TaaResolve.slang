@@ -131,8 +131,8 @@ bool IsThinWire(int2 Pixel) {
 }
 
 float ToneLuminance(float3 Color) {
-    const float Luminance = max(dot(Color, float3(0.2126, 0.7152, 0.0722)), 0.0);
-    return Luminance / (1.0 + Luminance);
+    const float Brightness = max(Luminance(Color), 0.0);
+    return Brightness / (1.0 + Brightness);
 }
 
 float LoadToneLuminance(Texture2D Picture, int2 Pixel) {
@@ -345,8 +345,8 @@ float4 Resolve(FullscreenOutput Input) {
     float3 ClampedHistory =
         lerp(YCoCgToRgb(clamp(RgbToYCoCg(HistoryRgb), BoxMin, BoxMax)), HistoryRgb, saturate(LineMemory * 2.0));
 
-    float WCurrent = 1.0 / (1.0 + max(dot(CurrentRgb, float3(0.2126, 0.7152, 0.0722)), 0.0));
-    float WHist = 1.0 / (1.0 + max(dot(ClampedHistory, float3(0.2126, 0.7152, 0.0722)), 0.0));
+    float WCurrent = 1.0 / (1.0 + max(Luminance(CurrentRgb), 0.0));
+    float WHist = 1.0 / (1.0 + max(Luminance(ClampedHistory), 0.0));
     float MotionLength = length(Velocity / max(Push.InverseResolution, float2(1e-5, 1e-5)));
     // A single frame hits only parts of a wire or line, so it needs more frames than a surface to look unbroken. A
     // young history is the mean of its frames, or its first one would show for long. A history that moves by parts of

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
 
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 
@@ -69,7 +69,7 @@ impl FileWatcher {
         }
         let last_stamp = FileStamp::read(disk_path).ok_or_else(|| {
             let message = format!("'{}' is not a file", path_text(disk_path));
-            Error::new(ErrorCode::NotFound, message)
+            Error::not_found(message)
         })?;
         let last_hash = hash_of(&read_file(disk_path)?);
         let known = self

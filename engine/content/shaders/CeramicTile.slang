@@ -68,16 +68,6 @@ float CrackDistance(float2 P) {
     return Second - Nearest;
 }
 
-float3 BumpNormal(float3 N, float3 P, float HeightM) { // as in LayeredSurface.slang
-    const float3 Dx = ddx(P);
-    const float3 Dy = ddy(P);
-    const float3 AcrossX = cross(Dy, N);
-    const float3 AcrossY = cross(N, Dx);
-    const float Area = dot(Dx, AcrossX);
-    const float3 Slope = sign(Area) * (ddx(HeightM) * AcrossX + ddy(HeightM) * AcrossY);
-    return normalize(max(abs(Area), 1e-12) * N - Slope);
-}
-
 public struct CustomSurface : ISurfaceMaterial {
     public __init() {}
 

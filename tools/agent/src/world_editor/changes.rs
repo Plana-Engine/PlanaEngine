@@ -1,5 +1,5 @@
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec3, WorldPosition};
@@ -11,7 +11,7 @@ use plana_world::prefab::Prefab;
 use plana_world::prefab::authoring::check_part_stays_in_instance;
 use plana_world::world::World;
 
-use super::{WorldEditor, field_names, refused};
+use super::{WorldEditor, field_names};
 
 /// What someone asks to change of one entity.
 #[derive(Clone, Debug, Default)]
@@ -83,7 +83,7 @@ fn check_editable(world: &World, changes: &EntityChanges) -> Result<()> {
     for component in changed {
         let pool = world.pool_by_name(component);
         if pool.is_some_and(|pool| pool.info().fixed_at_spawn) {
-            return Err(refused(format!(
+            return Err(Error::refused(format!(
                 "{component} is set when the entity is made and stays: spawn another entity instead (a prefab with \
                  prefab_spawn)"
             )));
@@ -129,7 +129,7 @@ fn check_parent_lasts(
     let parent = parent_in(&changes.components);
     let parent = parent.and_then(|parent| world.entities().find_by_uuid(parent));
     if parent.is_some_and(is_of_game) {
-        return Err(refused(
+        return Err(Error::refused(
             "the game made that parent, so it goes away with Stop; pick a parent that is in the scene",
         ));
     }
@@ -166,9 +166,9 @@ fn with_kept_place(
         ..Transform::default()
     };
     if let Some(parent) = parent.and_then(|parent| world.get::<GlobalTransform>(parent)) {
-        local = place
-            .relative_to(parent, None)
-            .ok_or_else(|| refused("the new parent has a zero scale, so no place can be kept"))?;
+        local = place.relative_to(parent, None).ok_or_else(|| {
+            Error::refused("the new parent has a zero scale, so no place can be kept")
+        })?;
     }
     let transform = json_object! {
         "position": local.position.to_json(FieldFilter::Editable),
@@ -366,7 +366,7 @@ impl WorldEditor<'_> {
         check_parent_lasts(world, entity, changes)?;
         world
             .check_rules_after(entity, components, &changes.remove_components)
-            .map_err(|error| Error::new(ErrorCode::Refused, error.message))
+            .map_err(|error| Error::refused(error.message))
     }
 
     /// Everything a person puts into an open prefab hangs under its root; what the preview stage holds is no part of
@@ -389,7 +389,7 @@ impl WorldEditor<'_> {
                 return self.check_not_open_prefab_root(root, "put under a parent");
             }
             if changes.look_at.is_some() || changes.components.contains("Transform") {
-                return Err(refused(
+                return Err(Error::refused(
                     "the root's Transform is not part of a prefab: each placed instance has its own; move, turn or \
                      scale the parts under the root instead",
                 ));
@@ -398,14 +398,14 @@ impl WorldEditor<'_> {
         }
         if changes.loses_parent() || (sets_parent && sets_no_parent(&changes.components)) {
             let root = world.entities().expect_uuid(root);
-            return Err(refused(format!(
+            return Err(Error::refused(format!(
                 "a part of the open prefab needs a ChildOf parent inside it (its root is {root})"
             )));
         }
         let parent = parent_in(&changes.components);
         let parent = parent.and_then(|parent| world.entities().find_by_uuid(parent));
         if parent.is_some_and(|parent| world.is_spawned_at_runtime(parent)) {
-            return Err(refused(
+            return Err(Error::refused(
                 "that parent belongs to the preview stage, which is never saved; pick a parent inside the open prefab",
             ));
         }

@@ -36,7 +36,7 @@ impl FilmFolder {
                 "{}: the folder already holds files; name a new one",
                 path_text(folder)
             );
-            return Err(Error::new(ErrorCode::Refused, message));
+            return Err(Error::refused(message));
         }
         Ok(Self {
             folder: folder.to_owned(),

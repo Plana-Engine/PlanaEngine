@@ -8,7 +8,7 @@ pub use plana_derive::{NamedEnum, Reflect};
 
 use crate::angle::{Degrees, Radians};
 use crate::bits::{BitReader, BitWriter};
-use crate::error::{Error, ErrorCode, Result};
+use crate::error::{Error, Result};
 use crate::json::Json;
 use crate::math::{self, Quat, Vec2, Vec3, Vec4, WorldPosition};
 use crate::names::describe_unknown_name;
@@ -147,7 +147,7 @@ pub struct FieldInfo {
     pub value_when_set: Option<Json>,
     /// Every machine of a multiplayer game sees the field.
     pub replication: Option<Replication>,
-    /// Writing the field keeps the entries of a map that the new value does not name.
+    /// Writing the field keeps what the new value does not name: entries of a map, and fields of a struct in it.
     pub keeps_unnamed_entries: bool,
     schema: fn() -> Json,
 }
@@ -523,10 +523,7 @@ pub trait Reflect: Clone + Default + 'static {
                 } else {
                     "transient field is not saved in files"
                 };
-                return Err(Error::new(
-                    ErrorCode::Refused,
-                    format!("{name}.{key}: {reason}"),
-                ));
+                return Err(Error::refused(format!("{name}.{key}: {reason}")));
             }
         }
         let mut edited = self.clone();
@@ -882,7 +879,15 @@ impl<T: FieldValue> FieldValue for BTreeMap<StringId, T> {
             .fold(false, BitOr::bitor)
     }
     fn merge(&mut self, value: &Json, filter: FieldFilter) -> Result<()> {
-        self.extend(Self::from_json(value, filter)?);
+        let added = Self::from_json(value, filter)?;
+        for (name, entry) in added {
+            match self.get_mut(&name) {
+                Some(known) => known.merge(&value[name.text()], filter)?,
+                None => {
+                    self.insert(name, entry);
+                }
+            }
+        }
         Ok(())
     }
     fn schema() -> Json {
@@ -904,6 +909,13 @@ impl<T: FieldValue + Default> FieldValue for Option<T> {
         } else {
             T::from_json(value, filter).map(Some)
         }
+    }
+    fn merge(&mut self, value: &Json, filter: FieldFilter) -> Result<()> {
+        match (self.as_mut(), Self::from_json(value, filter)?) {
+            (Some(known), Some(_)) => known.merge(value, filter)?,
+            (_, read) => *self = read,
+        }
+        Ok(())
     }
     fn schema() -> Json {
         if T::NONE_TEXT.is_some() {
