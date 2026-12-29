@@ -462,7 +462,7 @@ pub(crate) fn warn_if_moved_by_others(
 #[system_param(key = PhysicsKey)]
 struct MovedParts<'w> {
     transforms: Query<'w, &'static mut Transform>,
-    bodies: Query<'w, &'static mut RigidBodyRuntime>,
+    bodies: Query<'w, (EntityId, &'static mut RigidBodyRuntime)>,
     characters: Query<'w, &'static mut CharacterMovementRuntime>,
     ragdolls: Query<'w, &'static Ragdoll>,
     ragdoll_runtimes: Query<'w, &'static mut RagdollRuntime>,
@@ -524,9 +524,19 @@ fn sync_to_world(
             }
             (body.position, body.rotation) = place;
         }
-        if let Some(runtime) = runtimes.get_mut(entity) {
-            runtime.linear_velocity_mps = moved.linvel().as_vec3();
-            runtime.angular_velocity_rad_per_sec = moved.angvel().as_vec3();
-        }
+    }
+    for (entity, runtime) in &mut runtimes {
+        let body = simulation.bodies.get(&entity);
+        let moving = body.filter(|body| body.motion() != BodyMotionKind::Static);
+        let moving = moving.map(|body| &simulation.rapier.bodies[body.handle]);
+        (
+            runtime.linear_velocity_mps,
+            runtime.angular_velocity_rad_per_sec,
+        ) = match moving {
+            Some(moving) => (moving.linvel().as_vec3(), moving.angvel().as_vec3()),
+            // An edit in a pause and its undo lose nothing.
+            None if time.delta_sec <= 0.0 => continue,
+            None => (Vec3::ZERO, Vec3::ZERO),
+        };
     }
 }

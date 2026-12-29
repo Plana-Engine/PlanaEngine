@@ -8,9 +8,9 @@ use plana_core::logging::capture;
 use plana_core::math::{Quat, Vec3};
 use plana_core::string_id::StringId;
 use plana_physics::components::{
-    BodyMotionKind, Collider, ColliderShapeKind, LockedAxes, RigidBody, RigidBodyRuntime,
+    BodyMotionKind, Collider, ColliderShapeKind, LockedAxes, RigidBody, RigidBodyRuntime, Sensor,
 };
-use plana_physics::layers::DEBRIS_LAYER;
+use plana_physics::layers::{DEBRIS_LAYER, HITBOX_LAYER};
 use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::queries::Raycast;
 use plana_physics::requests::{SetBodyVelocityRequest, TeleportRequest};
@@ -561,4 +561,70 @@ fn every_kind_of_shape_is_drawn_and_inspected() {
     assert_eq!(shown["RigidBody"]["layer"], Json::from("default"));
     let shown = physics.inspect_entity(&stage.world, hero);
     assert_eq!(shown["character"]["grounded"], Json::from(false));
+}
+
+#[test]
+fn two_edits_in_a_pause_keep_the_velocity() {
+    let mut stage = Stage::new();
+    let ball = stage.spawn_body([0.0; 3], Collider::default(), floating());
+    stage.step(5);
+    let linear = Vec3::new(0.0, 0.0, -6.0);
+    let request = SetBodyVelocityRequest {
+        target: stage.world.entities().make_ref(ball),
+        linear_velocity_mps: Some(linear),
+        angular_velocity_rad_per_sec: None,
+    };
+    stage.world.send_request(request);
+    stage.step(5);
+    assert_near(velocity(&stage, ball).z.into(), -6.0, 1e-3);
+    // An edit and its undo.
+    for layer in [DEBRIS_LAYER, "default"] {
+        stage.world.get_mut::<Collider>(ball).unwrap().layer = StringId::new(layer);
+        stage.hold(1);
+    }
+    stage.step(1);
+    assert_near(velocity(&stage, ball).z.into(), -6.0, 1e-3);
+}
+
+#[test]
+fn body_switched_off_and_on_does_not_go_on_with_its_old_velocity() {
+    let mut stage = Stage::new();
+    let body = RigidBody {
+        initial_linear_velocity_mps: Vec3::new(5.0, 0.0, 0.0),
+        ..floating()
+    };
+    let ball = stage.spawn_body([0.0; 3], Collider::default(), body);
+    stage.step(5);
+    // Picked up, carried for two seconds and put down.
+    stage.world.get_mut::<RigidBody>(ball).unwrap().enabled = false;
+    stage.step(1);
+    stage.put(ball, [0.0, 0.0, 10.0]);
+    stage.step(120);
+    let shown = velocity(&stage, ball).length();
+    assert_near(shown.into(), 0.0, 1e-3);
+    stage.world.get_mut::<RigidBody>(ball).unwrap().enabled = true;
+    stage.step(1);
+    assert_near(velocity(&stage, ball).x.into(), 0.0, 1e-3);
+}
+
+#[test]
+fn what_rests_on_a_body_falls_when_its_layer_no_longer_holds_it() {
+    let become_sensor = |stage: &mut Stage, shelf: EntityId| {
+        stage.world.insert(shelf, Sensor::default());
+    };
+    let become_hitbox = |stage: &mut Stage, shelf: EntityId| {
+        let collider = stage.world.get_mut::<Collider>(shelf);
+        collider.unwrap().layer = StringId::new(HITBOX_LAYER);
+    };
+    for change in [become_sensor, become_hitbox] {
+        let mut stage = Stage::new();
+        let shelf = moving(BodyMotionKind::Kinematic);
+        let shelf = stage.spawn_body([0.0, 5.0, 0.0], box_of([1.0, 0.25, 1.0]), shelf);
+        let load = stage.spawn_body([0.0, 5.5, 0.0], box_of([0.25; 3]), RigidBody::default());
+        stage.step(240);
+        assert_near(stage.position(load).y, 5.5, 0.02);
+        change(&mut stage, shelf);
+        stage.step(60);
+        assert!(stage.position(load).y < 4.0);
+    }
 }

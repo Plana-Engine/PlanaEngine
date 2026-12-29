@@ -37,7 +37,7 @@ pub(crate) struct BodySettings {
 }
 
 /// What the components of an entity ask for.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct WantedBody {
     pub settings: BodySettings,
     pub layer: StringId,
@@ -57,7 +57,8 @@ pub(crate) struct Body {
     pub rotation: Quat,
     scale: Vec3,
     teleport_serial: u32,
-    added_at_step: u64,
+    /// The step before which it has its initial velocity; none when it goes on with one it had.
+    starts_at_step: Option<u64>,
 }
 
 impl Body {
@@ -244,14 +245,16 @@ impl Simulation {
         .gravity_scale(body.gravity_scale.into())
         .ccd_enabled(body.continuous_collision_detection)
         .can_sleep(body.allow_sleeping);
+        let before = runtime.as_ref().filter(|runtime| runtime.had_body);
+        let starts_at_step = before.is_none().then_some(self.steps);
         if body.motion_kind == BodyMotionKind::Dynamic {
             // A body that is made again goes on with the velocity it had.
-            let (linear, angular) = match &runtime {
-                Some(runtime) if runtime.had_body => (
+            let (linear, angular) = match before {
+                Some(runtime) => (
                     runtime.linear_velocity_mps,
                     runtime.angular_velocity_rad_per_sec,
                 ),
-                _ => (
+                None => (
                     body.initial_linear_velocity_mps,
                     body.initial_angular_velocity_rad_per_sec,
                 ),
@@ -282,7 +285,7 @@ impl Simulation {
             rotation: transform.rotation.normalize(),
             scale: transform.scale,
             teleport_serial: transform.teleport_serial,
-            added_at_step: self.steps,
+            starts_at_step,
         };
         self.bodies.insert(entity, body);
     }
@@ -305,7 +308,7 @@ impl Simulation {
 
     /// A body that has not moved yet has no velocity of its own to go on with.
     fn waits_for_first_step(&self, body: &Body) -> bool {
-        body.added_at_step == self.steps
+        body.starts_at_step == Some(self.steps)
     }
 
     /// `runtime` keeps its velocity for the body that may be made after it.
@@ -350,13 +353,9 @@ impl Simulation {
 
     /// Whether the body that is there can become the wanted one.
     pub(crate) fn can_become(&self, entity: EntityId, wanted: &WantedBody) -> bool {
-        self.bodies.get(&entity).is_some_and(|body| {
-            let motion = wanted.settings.body.motion_kind;
-            body.motion() == motion
-                && body.wanted.is_sensor == wanted.is_sensor
-                && body.wanted.layer == wanted.layer
-                && body.wanted.groups == wanted.groups
-        })
+        self.bodies
+            .get(&entity)
+            .is_some_and(|body| body.motion() == wanted.settings.body.motion_kind)
     }
 
     pub(crate) fn update_body(
@@ -378,8 +377,13 @@ impl Simulation {
             let shape = shapes.build(component, transform.scale, wanted.settings.body.motion_kind);
             self.replace_shape(entity, component, transform.scale, shape);
         }
-        if self.bodies[&entity].wanted.settings != wanted.settings {
-            self.apply_settings(entity, wanted.settings);
+        let last = &self.bodies[&entity].wanted;
+        let is_same_layer = last.groups == wanted.groups && last.is_sensor == wanted.is_sensor;
+        if !is_same_layer {
+            self.replace_layer(entity, &wanted);
+        }
+        if self.bodies[&entity].wanted != wanted {
+            self.apply_settings(entity, wanted);
         }
         self.follow_transform(entity, transform, delta_sec);
     }
@@ -408,11 +412,23 @@ impl Simulation {
         }
     }
 
-    fn apply_settings(&mut self, entity: EntityId, settings: BodySettings) {
+    /// Whom it touches from now on. Those that rested on it wake.
+    fn replace_layer(&mut self, entity: EntityId, wanted: &WantedBody) {
+        let body = &self.bodies[&entity];
+        let (handle, collider) = (body.handle, body.collider);
+        let changed = &mut self.rapier.colliders[collider];
+        changed.set_collision_groups(wanted.groups);
+        changed.set_sensor(wanted.is_sensor);
+        self.wake_touching(collider);
+        self.rapier.wake_up(handle, true);
+    }
+
+    fn apply_settings(&mut self, entity: EntityId, wanted_body: WantedBody) {
         let waits = self.waits_for_first_step(&self.bodies[&entity]);
         let Some(body) = self.bodies.get_mut(&entity) else {
             return;
         };
+        let settings = &wanted_body.settings;
         let (wanted, last) = (&settings.body, &body.wanted.settings);
         let collider = &mut self.rapier.colliders[body.collider];
         collider.set_friction(settings.friction.into());
@@ -447,7 +463,7 @@ impl Simulation {
         if *wanted != last.body || settings.locked != last.locked {
             self.rapier.wake_up(body.handle, true);
         }
-        body.wanted.settings = settings;
+        body.wanted = wanted_body;
     }
 
     fn follow_transform(&mut self, entity: EntityId, transform: &Transform, delta_sec: f32) {
