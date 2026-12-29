@@ -88,24 +88,30 @@ fn a_material_has_what_its_file_says_and_the_rest_from_its_parent() {
     );
 }
 
-#[test]
-fn a_game_outside_the_engine_takes_a_parent_from_the_engine_of_the_cooker() {
+/// Cooks a game in the folder `game` with an engine that is installed elsewhere.
+#[track_caller]
+fn assert_parent_comes_from_the_engine_of_the_cooker(game: &str) {
     let folder = ContentFolder::new();
     let cooker = Path::new(env!("CARGO_BIN_EXE_plana_cooker"));
-    let installed = folder.path("installed").join(cooker.file_name().unwrap());
-    folder.write(
-        "installed/content/materials/base.material.json",
+    let engine = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let materials = engine.path().join("content/materials");
+    std::fs::create_dir_all(&materials).unwrap();
+    std::fs::write(
+        materials.join("base.material.json"),
         r#"{"roughness": 0.25}"#,
-    );
-    std::fs::copy(cooker, &installed).unwrap();
-    folder.write("game/plana_project.json", "{}");
+    )
+    .unwrap();
+    // A link: Linux does not start a copy while a program that another test starts still holds it open for writing.
+    let installed = engine.path().join(cooker.file_name().unwrap());
+    std::fs::hard_link(cooker, &installed).unwrap();
+    folder.write(&format!("{game}/plana_project.json"), "{}");
     folder.write(
-        "game/content/materials/child.material.json",
+        &format!("{game}/content/materials/child.material.json"),
         r#"{"parent": "engine://materials/base.material.json"}"#,
     );
     let cooked = Command::new(installed)
         .arg("--content")
-        .arg(folder.path("game/content"))
+        .arg(folder.path(&format!("{game}/content")))
         .arg("--output")
         .arg(folder.cooked())
         .output()
@@ -113,6 +119,13 @@ fn a_game_outside_the_engine_takes_a_parent_from_the_engine_of_the_cooker() {
     assert!(cooked.status.success(), "{cooked:?}");
     let child = folder.load::<Material>("game://materials/child.material.json");
     assert_eq!(child.record.roughness, 0.25);
+}
+
+#[test]
+fn a_game_outside_the_engine_takes_a_parent_from_the_engine_of_the_cooker() {
+    assert_parent_comes_from_the_engine_of_the_cooker("game");
+    // The person's own folder for games, nowhere near the engine.
+    assert_parent_comes_from_the_engine_of_the_cooker("games/star");
 }
 
 #[test]
@@ -202,32 +215,4 @@ fn the_command_line_cooks_material_files() {
     assert_eq!(run(&good, &prefix), 0);
     assert_eq!(run(&good, &["--json"]), 0);
     assert_eq!(run(&broken, &[]), 1);
-}
-
-#[test]
-fn a_game_in_any_folder_called_games_takes_a_parent_from_the_engine_of_the_cooker() {
-    let folder = ContentFolder::new();
-    let cooker = Path::new(env!("CARGO_BIN_EXE_plana_cooker"));
-    let installed = folder.path("installed").join(cooker.file_name().unwrap());
-    folder.write(
-        "installed/content/materials/base.material.json",
-        r#"{"roughness": 0.25}"#,
-    );
-    std::fs::copy(cooker, &installed).unwrap();
-    // The person's own folder for games, nowhere near the engine.
-    folder.write("games/star/plana_project.json", "{}");
-    folder.write(
-        "games/star/content/materials/child.material.json",
-        r#"{"parent": "engine://materials/base.material.json"}"#,
-    );
-    let cooked = Command::new(installed)
-        .arg("--content")
-        .arg(folder.path("games/star/content"))
-        .arg("--output")
-        .arg(folder.cooked())
-        .output()
-        .unwrap();
-    assert!(cooked.status.success(), "{cooked:?}");
-    let child = folder.load::<Material>("game://materials/child.material.json");
-    assert_eq!(child.record.roughness, 0.25);
 }
