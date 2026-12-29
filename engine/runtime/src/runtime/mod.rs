@@ -79,7 +79,7 @@ use self::sequence_preview::PreviewState;
 use self::ui::GameUi;
 use self::viewer::ViewerPlaces;
 use crate::config::RuntimeConfig;
-use crate::interpolation::add_interpolation_systems;
+use crate::interpolation::add_interpolation;
 use crate::player_settings::{add_player_settings_systems, register_player_settings};
 use crate::players::LocalPersons;
 use crate::recording::DEFAULT_PERSON;
@@ -477,7 +477,7 @@ fn make_world(
     );
     add_navigation(&mut world, &mut systems);
     add_ai(&mut world, &mut systems, shared_files);
-    add_interpolation_systems(&mut systems);
+    add_interpolation(&mut world, &mut systems);
     add_sounds(&mut world, &mut systems, files.clone(), assets.clone());
     add_sequences(&mut world, &mut systems, files.clone(), assets.clone());
     if let Some(game) = game {

@@ -9,7 +9,7 @@ use plana_core::math::{Vec3, WorldPosition};
 use plana_runtime::runtime::Runtime;
 
 use super::player_view::{PlayerView, find_position};
-use super::scenario::{Action, Check, HeldInput, Scenario, Step, Target};
+use super::scenario::{Action, Check, HeldInput, Scenario, Step, Target, find_at_pointer};
 use crate::{EditSource, EditorCommands};
 
 /// How often a step looks at the world again: to steer, and to see whether it is over.
@@ -181,7 +181,7 @@ impl Run<'_> {
         }
     }
 
-    fn wait_until(&mut self, check: &Check, held: &HeldInput, max_sec: f64) -> Result<()> {
+    fn wait_until(&mut self, check: &Check, held: &HeldInput, max_sec: f64) -> Result<Json> {
         let mut actual = Json::Null;
         let end = self.hold_until(held, max_sec, |run, _| {
             let found = run.evaluate(check)?;
@@ -189,7 +189,7 @@ impl Run<'_> {
             Ok(found.is_met)
         })?;
         match end {
-            StepEnd::Reached => Ok(()),
+            StepEnd::Reached => Ok(actual),
             StepEnd::TimeIsUp => {
                 let actual = actual.to_compact_text();
                 Err(Error::refused(format!(
@@ -199,28 +199,31 @@ impl Run<'_> {
         }
     }
 
-    fn run_action(&mut self, action: &Action) -> Result<()> {
+    /// Returns what the step read, for the report.
+    fn run_action(&mut self, action: &Action) -> Result<Option<Json>> {
         match action {
             Action::Step { duration_sec, held } => {
                 self.hold_until(held, *duration_sec, |_, _| Ok(false))?;
-                Ok(())
+                Ok(None)
             }
             Action::MoveTo {
                 target,
                 held,
                 within_m,
                 max_sec,
-            } => self.move_to(target, held, *within_m, *max_sec),
-            Action::LookAt(target) => self.look_at(target),
+            } => self
+                .move_to(target, held, *within_m, *max_sec)
+                .map(|()| None),
+            Action::LookAt(target) => self.look_at(target).map(|()| None),
             Action::WaitUntil {
                 check,
                 held,
                 max_sec,
-            } => self.wait_until(check, held, *max_sec),
+            } => self.wait_until(check, held, *max_sec).map(Some),
             Action::Check(check) => {
                 let found = self.evaluate(check)?;
                 if found.is_met {
-                    return Ok(());
+                    return Ok(Some(found.actual));
                 }
                 Err(Error::refused(format!(
                     "{check} is {}, wanted {} {}",
@@ -229,14 +232,27 @@ impl Run<'_> {
                     check.compare.value().to_compact_text()
                 )))
             }
-            Action::Call { tool, params } => self.call(tool, params).map(|_| ()),
+            Action::Call { tool, params, path } => {
+                let answer = self.call(tool, params)?;
+                let Some(path) = path else {
+                    return Ok(None);
+                };
+                let Some(actual) = find_at_pointer(&answer, path) else {
+                    let message = format!("{tool} {path}: the path names nothing in the result");
+                    return Err(Error::not_found(message));
+                };
+                Ok(Some(actual.clone()))
+            }
         }
     }
 
     fn run_step(&mut self, index: usize, step: &Step) -> (Json, Result<()>) {
         let ticks_before = self.ticks;
         let done = self.run_action(&step.action);
-        let done = done.and_then(|()| self.check_fail_if());
+        let (actual, done) = match done {
+            Ok(actual) => (actual, self.check_fail_if()),
+            Err(error) => (None, Err(error)),
+        };
         let mut entry = json_object! {
             "step": index,
             "do": step.action.name(),
@@ -245,6 +261,9 @@ impl Run<'_> {
         };
         if let Some(label) = &step.label {
             entry.set("label", label.as_str());
+        }
+        if let Some(actual) = actual {
+            entry.set("actual", actual);
         }
         if let Err(error) = &done {
             entry.set("reason", error.message.as_str());

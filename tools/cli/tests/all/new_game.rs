@@ -111,6 +111,20 @@ fn a_new_game_takes_no_folder_with_files_and_no_bad_name() {
 }
 
 #[test]
+fn a_broken_template_leaves_nothing_behind() {
+    let folder = tempfile::tempdir().unwrap();
+    let broken = folder.path().join("engine/samples/template_3d");
+    fs::create_dir_all(broken.join("content")).unwrap();
+    fs::write(broken.join("content/pond.json"), "{}").unwrap();
+    fs::write(broken.join("template_3d.plana"), "{ broken").unwrap();
+    let game = folder.path().join("space_race");
+    let error = make_game(&broken, &game, None).unwrap_err();
+    assert!(error.message.contains("template_3d.plana"), "{error}");
+    assert!(!game.exists());
+    make(&game, None).unwrap();
+}
+
+#[test]
 fn a_game_is_found_by_its_folder() {
     let folder = tempfile::tempdir().unwrap();
     let game = folder.path().join("space_race");

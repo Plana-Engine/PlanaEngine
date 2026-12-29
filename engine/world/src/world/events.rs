@@ -3,21 +3,91 @@
 use std::any::{Any, TypeId};
 
 use super::World;
+use super::entities::{Entities, HOST_PEER};
+use super::table::Table;
+use crate::components::{NetKey, Replicated};
+use crate::entity::{EntityId, EntityRef};
+use crate::pool::{AnyPool, Pool};
 use log::warn;
+use plana_core::bits::{BitReader, BitWriter};
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
+use plana_core::reflect::{FieldDecider, FieldFilter, FieldInfo, Reflect, TypeInfo};
 
 pub trait Request: Reflect {}
-pub trait Message: Reflect {}
+/// Something that happened, which every system can read for one tick. What lasts belongs into a replicated field.
+pub trait Message: Reflect {
+    const SHARED_BY: SharedBy<Self> = SharedBy::Nobody;
+}
+
+/// Which machine of a multiplayer game writes the messages of a type for all of them. What the others write is dropped,
+/// so a rule that runs on every machine writes its messages without asking where it runs. Every machine reads each
+/// message once and in order, after what else its writer had decided by then. All fields are `#[field(replicated)]`.
+pub enum SharedBy<T> {
+    /// Each machine has messages of its own.
+    Nobody,
+    Host,
+    /// The machine that steers this entity.
+    OwnerOf(fn(&T) -> EntityRef),
+}
+
+impl<T> Clone for SharedBy<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T> Copy for SharedBy<T> {}
+
+impl<T> SharedBy<T> {
+    fn is_shared(&self) -> bool {
+        !matches!(self, Self::Nobody)
+    }
+    /// The machine that may write it; `None` for each its own.
+    pub(super) fn writer_of(
+        &self,
+        message: &T,
+        entities: &Entities,
+        owner_peer: impl Fn(EntityId) -> Option<u32>,
+    ) -> Option<u32> {
+        match self {
+            Self::Nobody => None,
+            Self::Host => Some(HOST_PEER),
+            Self::OwnerOf(entity_of) => {
+                let entity = entities.resolve(&entity_of(message));
+                Some(entity.and_then(owner_peer).unwrap_or(HOST_PEER))
+            }
+        }
+    }
+}
+
+/// A message on its way between machines.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PackedMessage {
+    /// In `World::shared_message_types`.
+    pub kind: usize,
+    pub bits: BitWriter,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MessageFromPeer {
+    Written,
+    /// Another machine decides about it, or a value is not one that its field may hold.
+    Refused,
+    /// These are not the fields of the message.
+    Broken,
+}
 
 pub struct Queue<T> {
     pub(crate) entries: Vec<T>,
+    /// The first ones came from other machines.
+    received: usize,
     waited_one_tick: usize,
     is_message: bool,
+    pub(super) shared_by: SharedBy<T>,
     /// Fields that a warning has named, so that a request sent every tick does not fill the log.
     warned_fields: Vec<&'static str>,
+    warned_of_unshared: bool,
 }
 
 pub(crate) trait AnyQueue: Any {
@@ -29,6 +99,17 @@ pub(crate) trait AnyQueue: Any {
     fn clone_box(&self) -> Box<dyn AnyQueue>;
     /// Drops what waited for a whole tick already, and returns how many that were.
     fn end_tick(&mut self) -> usize;
+    /// Whether every machine of a multiplayer game reads its messages.
+    fn is_shared(&self) -> bool;
+    fn pack_written_here(&self) -> Vec<BitWriter>;
+    /// Drops the message unless `may_write` agrees to its `SharedBy::writer_of`.
+    fn take_from_peer(
+        &mut self,
+        reader: &mut BitReader,
+        may_write: &dyn Fn(u32) -> bool,
+        entities: &Entities,
+        owner_peer: &dyn Fn(EntityId) -> Option<u32>,
+    ) -> MessageFromPeer;
 }
 
 impl<T: Reflect> AnyQueue for Queue<T> {
@@ -40,6 +121,7 @@ impl<T: Reflect> AnyQueue for Queue<T> {
     }
     fn clear(&mut self) {
         self.entries.clear();
+        self.received = 0;
         self.waited_one_tick = 0;
     }
     fn push_json(&mut self, fields: &Json) -> Result<()> {
@@ -57,9 +139,12 @@ impl<T: Reflect> AnyQueue for Queue<T> {
     fn clone_box(&self) -> Box<dyn AnyQueue> {
         Box::new(Self {
             entries: self.entries.clone(),
+            received: self.received,
             waited_one_tick: self.waited_one_tick,
             is_message: self.is_message,
+            shared_by: self.shared_by,
             warned_fields: self.warned_fields.clone(),
+            warned_of_unshared: self.warned_of_unshared,
         })
     }
     fn end_tick(&mut self) -> usize {
@@ -67,6 +152,45 @@ impl<T: Reflect> AnyQueue for Queue<T> {
         self.entries.drain(..dropped);
         self.waited_one_tick = self.entries.len();
         dropped
+    }
+    fn is_shared(&self) -> bool {
+        self.shared_by.is_shared()
+    }
+    fn pack_written_here(&self) -> Vec<BitWriter> {
+        let pack = |message: &T| {
+            let mut bits = BitWriter::default();
+            for index in 0..T::info().fields.len() {
+                message.pack_field(index, &mut bits);
+            }
+            bits
+        };
+        self.entries[self.received..].iter().map(pack).collect()
+    }
+    fn take_from_peer(
+        &mut self,
+        reader: &mut BitReader,
+        may_write: &dyn Fn(u32) -> bool,
+        entities: &Entities,
+        owner_peer: &dyn Fn(EntityId) -> Option<u32>,
+    ) -> MessageFromPeer {
+        let mut message = T::default();
+        for index in 0..T::info().fields.len() {
+            if message.unpack_field(index, reader).is_none() {
+                return MessageFromPeer::Broken;
+            }
+        }
+        let fits = |(index, field): (usize, &FieldInfo)| {
+            field
+                .check(&message.read_field(index, FieldFilter::All))
+                .is_ok()
+        };
+        let writer = self.shared_by.writer_of(&message, entities, owner_peer);
+        if !writer.is_some_and(may_write) || !T::info().fields.iter().enumerate().all(fits) {
+            return MessageFromPeer::Refused;
+        }
+        self.entries.insert(self.received, message);
+        self.received += 1;
+        MessageFromPeer::Written
     }
 }
 
@@ -96,6 +220,32 @@ impl<T: Request> Queue<T> {
 }
 
 impl<T: Reflect> Queue<T> {
+    /// Drops what another machine writes.
+    pub(super) fn write(
+        &mut self,
+        message: T,
+        entities: &Entities,
+        owner_peer: impl Fn(EntityId) -> Option<u32>,
+    ) {
+        let writer = self.shared_by.writer_of(&message, entities, &owner_peer);
+        if writer.is_none_or(|writer| writer == entities.local_peer()) {
+            self.entries.push(message);
+        } else if let SharedBy::OwnerOf(entity_of) = self.shared_by
+            && let Some(entity) = entities.resolve(&entity_of(&message))
+            && owner_peer(entity).is_none()
+            && !std::mem::replace(&mut self.warned_of_unshared, true)
+        {
+            warn!(
+                "{} names entity {}, which the machines do not share, so only the host writes it: name an entity with \
+                 a replicated field, such as the character (logged once)",
+                T::NAME,
+                entity_of(&message).id
+            );
+        }
+    }
+    pub(super) fn received(&self) -> &[T] {
+        &self.entries[..self.received]
+    }
     pub(crate) fn take(&mut self) -> Vec<T> {
         self.waited_one_tick = 0;
         std::mem::take(&mut self.entries)
@@ -116,8 +266,15 @@ impl<T: Reflect> Queue<T> {
     }
 }
 
+/// The machine that steers an entity; `None` for one that the machines do not share.
+fn owner_peers(pools: &Table<dyn AnyPool>) -> impl Fn(EntityId) -> Option<u32> {
+    let shared = pools.get(TypeId::of::<Replicated>());
+    let shared = shared.and_then(|pool| (pool as &dyn Any).downcast_ref::<Pool<Replicated>>());
+    move |entity| Some(shared?.get(entity)?.owner_peer)
+}
+
 impl World {
-    fn register_queue<T: Reflect>(&mut self, is_message: bool) {
+    fn register_queue<T: Reflect>(&mut self, is_message: bool, shared_by: SharedBy<T>) {
         let id = TypeId::of::<T>();
         if self.events.get(id).is_some() {
             return;
@@ -131,17 +288,32 @@ impl World {
             id,
             Box::new(Queue::<T> {
                 entries: Vec::new(),
+                received: 0,
                 waited_one_tick: 0,
                 is_message,
+                shared_by,
                 warned_fields: Vec::new(),
+                warned_of_unshared: false,
             }),
         );
     }
     pub fn register_request<T: Request>(&mut self) {
-        self.register_queue::<T>(false);
+        self.register_queue::<T>(false, SharedBy::Nobody);
     }
     pub fn register_message<T: Message>(&mut self) {
-        self.register_queue::<T>(true);
+        if T::SHARED_BY.is_shared() {
+            for field in &T::info().fields {
+                assert!(
+                    field
+                        .replication
+                        .is_some_and(|rule| rule.decided_by == FieldDecider::Host),
+                    "{}.{}: a shared message travels whole, so write #[field(replicated)] on each of its fields",
+                    T::NAME,
+                    field.key
+                );
+            }
+        }
+        self.register_queue::<T>(true, T::SHARED_BY);
     }
 
     fn queue<T: Reflect>(&self) -> Option<&Queue<T>> {
@@ -169,13 +341,16 @@ impl World {
         self.queue_mut::<T>()?.take_last()
     }
     pub fn write_message<T: Message>(&mut self, message: T) {
-        let queue = self.queue_mut::<T>().unwrap_or_else(|| {
+        let owner_peer = owner_peers(&self.pools);
+        let queue = self.events.get_mut(TypeId::of::<T>());
+        let queue = queue.and_then(|queue| (queue as &mut dyn Any).downcast_mut::<Queue<T>>());
+        let queue = queue.unwrap_or_else(|| {
             panic!(
                 "{} is written before its module registered it with World::register_message",
                 T::NAME
             )
         });
-        queue.entries.push(message);
+        queue.write(message, &self.entities, owner_peer);
     }
     pub fn messages<T: Message>(&self) -> &[T] {
         self.queue::<T>().map_or(&[], |queue| &queue.entries)
@@ -232,6 +407,53 @@ impl World {
                 .flat_map(entries)
                 .collect(),
         )
+    }
+
+    /// The messages that all machines share, numbered the same way on every machine that runs the same game.
+    pub fn shared_message_types(&self) -> Vec<&'static TypeInfo> {
+        self.shared_queues().iter().map(|(_, info)| *info).collect()
+    }
+    fn shared_queues(&self) -> Vec<(TypeId, &'static TypeInfo)> {
+        let mut shared: Vec<_> = self
+            .events
+            .ids()
+            .filter_map(|(id, place)| {
+                let queue = self.events.at(place);
+                queue.is_shared().then(|| (id, queue.info()))
+            })
+            .collect();
+        shared.sort_by_key(|(_, info)| info.name);
+        shared
+    }
+    /// What this machine tells the others about the tick.
+    pub fn pack_written_messages(&self, _key: &NetKey) -> Vec<PackedMessage> {
+        let shared = self.shared_queues().into_iter().enumerate();
+        shared
+            .filter_map(|(kind, (id, _))| Some((kind, self.events.get(id)?)))
+            .flat_map(|(kind, queue)| {
+                let messages = queue.pack_written_here().into_iter();
+                messages.map(move |bits| PackedMessage { kind, bits })
+            })
+            .collect()
+    }
+    /// `from_peer` is the machine that sent it: a guest speaks only for itself, the host for everyone.
+    pub fn write_message_from_peer(
+        &mut self,
+        _key: &NetKey,
+        from_peer: u32,
+        kind: usize,
+        reader: &mut BitReader,
+    ) -> MessageFromPeer {
+        let Some(&(id, _)) = self.shared_queues().get(kind) else {
+            return MessageFromPeer::Broken;
+        };
+        let owner_peer = owner_peers(&self.pools);
+        let may_write = |writer| from_peer == HOST_PEER || writer == from_peer;
+        self.events
+            .get_mut(id)
+            .map_or(MessageFromPeer::Broken, |queue| {
+                queue.take_from_peer(reader, &may_write, &self.entities, &owner_peer)
+            })
     }
 
     pub fn clear_messages(&mut self) {

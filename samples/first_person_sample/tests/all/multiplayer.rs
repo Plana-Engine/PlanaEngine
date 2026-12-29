@@ -1,4 +1,4 @@
-use first_person_sample::{FirstPersonSample, Projectile};
+use first_person_sample::{FirstPersonSample, Projectile, ProjectileLauncher, WeaponHolder};
 use plana_anim::components::LeaderPose;
 use plana_core::input::KeyCode;
 use plana_core::math::Vec2;
@@ -62,7 +62,8 @@ fn two_people_see_each_other_and_shoot_the_same_crates() {
             .guest
             .world
             .expect::<Projectile>(seen_ball)
-            .showed_impact
+            .first_hit
+            .is_some()
     });
     table.frames(240);
     let (host, guest) = (&table.host, &table.guest);
@@ -82,4 +83,32 @@ fn two_people_see_each_other_and_shoot_the_same_crates() {
     table.frames_until("the balls are gone", |table| {
         balls(&table.host).is_empty() && balls(&table.guest).is_empty()
     });
+}
+
+#[test]
+fn every_shot_of_a_guest_counts_on_a_line_that_loses_a_fifth() {
+    let outputs = tempfile::tempdir().unwrap();
+    let mut table = GameTable::in_first_scene(|| Box::new(FirstPersonSample), outputs.path());
+    table.lose(0.2);
+    let weapon_of_ben = |machine: &GameMachine| {
+        let holder = machine.character_of(BEN);
+        let equipped = machine.world.expect::<WeaponHolder>(holder).equipped;
+        machine.world.entities().resolve(&equipped).unwrap()
+    };
+    let gun = weapon_of_ben(&table.guest);
+    let launcher = table.guest.world.get_mut::<ProjectileLauncher>(gun);
+    launcher.unwrap().fire_interval_sec = 0.0;
+    for _ in 0..60 {
+        table.guest.key = Some(KeyCode::MouseLeft);
+        table.frames(1);
+        table.guest.key = None;
+        table.frames(1);
+    }
+    table.frames(120);
+    for machine in [&table.host, &table.guest] {
+        let launcher = machine
+            .world
+            .expect::<ProjectileLauncher>(weapon_of_ben(machine));
+        assert_eq!(launcher.shots_fired, 60);
+    }
 }

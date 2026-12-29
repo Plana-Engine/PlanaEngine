@@ -9,10 +9,10 @@ use plana_world::components::{ChildOf, Transform, Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
 use plana_world::prefab::SpawnOptions;
 use plana_world::query::Query;
-use plana_world::world::params::Sender;
+use plana_world::world::params::{Messages, Sender};
 use plana_world::world::{Commands, Entities};
 
-use crate::{FirstPersonModel, Projectile, ProjectileLauncher, WeaponHolder};
+use crate::{FirstPersonModel, ImpactMessage, ProjectileLauncher, WeaponHolder};
 
 /// The first-person cameras on this machine and the characters they look out of.
 #[derive(SystemParam)]
@@ -96,21 +96,17 @@ pub fn hide_own_body(
 
 pub fn show_impacts(
     entities: &Entities,
-    mut balls: Query<&mut Projectile>,
+    impacts: Messages<ImpactMessage>,
     launchers: Query<&ProjectileLauncher>,
     commands: Commands,
 ) {
-    for ball in &mut balls {
-        if ball.showed_impact || ball.first_hit.is_none() {
-            continue;
-        }
-        ball.showed_impact = true;
+    for impact in impacts.iter() {
         let launcher = entities
-            .resolve(&ball.launcher)
+            .resolve(&impact.launcher)
             .and_then(|launcher| launchers.get(launcher));
         if let Some(effect) = launcher.and_then(|launcher| launcher.impact_effect.as_ref()) {
             let options =
-                SpawnOptions::at(ball.hit_position).with_rotation(rotation_facing(ball.hit_normal));
+                SpawnOptions::at(impact.position).with_rotation(rotation_facing(impact.normal));
             commands.spawn_prefab(effect, options);
         }
     }

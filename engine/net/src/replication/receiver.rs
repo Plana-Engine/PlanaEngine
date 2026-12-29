@@ -160,6 +160,9 @@ impl Receiver {
         ended.any(|ended| ended.entity == Some(entity))
     }
 
+    pub fn latest_tick(&self) -> u64 {
+        self.latest_tick
+    }
     pub fn playback_tick(&self) -> f64 {
         self.playback_tick.unwrap_or_default()
     }
