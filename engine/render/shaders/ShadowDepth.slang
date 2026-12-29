@@ -55,9 +55,10 @@ ShadowVertexOutput TransformShadowVertex(ShadowVertexInput Input, uint VertexId,
     if (MovesInWind(Material)) {
         const float3 Normal = DirectionTransform(Instance.CameraRelativeModel).TransformNormal(
             DecodeOctahedralNormal(Input.Normal));
+        const WindMoment Wind = Push.HoldsPlantsStill != 0u ? StillWind(Globals) : CurrentWind(Globals);
         WorldRelativePosition = BendInWind(
             WorldRelativePosition, Placed.Root.Position, Normal / max(length(Normal), 1e-6), Material,
-            HoldPlantInWind(Globals, CurrentWind(Globals), Placed.Root.Position,
+            HoldPlantInWind(Globals, Wind, Placed.Root.Position,
                             WorldRelativePosition.y - Placed.Root.Position.y));
     }
     float VertexAlpha = 1.0;

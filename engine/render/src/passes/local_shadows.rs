@@ -110,6 +110,8 @@ impl LocalShadows {
                     pass.set_viewport(x, y, size, size, 0.0, 1.0);
                     let constants = ShadowPushConstants {
                         light_view_proj: columns(&view.view_projection),
+                        holds_plants_still: 0,
+                        padding0: [0; 3],
                     };
                     pass.set_immediates(0, bytemuck::bytes_of(&constants));
                     culling.draw(pass, DrawList::LocalShadow { index, casters });

@@ -149,6 +149,8 @@ impl SkyCover {
         if let (Some(map), Some(view_projection)) = (&self.map, self.drawn_from()) {
             let constants = ShadowPushConstants {
                 light_view_proj: columns(view_projection),
+                holds_plants_still: 0,
+                padding0: [0; 3],
             };
             casters.record(
                 encoder,

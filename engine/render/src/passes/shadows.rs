@@ -299,9 +299,6 @@ impl SunShadows {
         for ((cascade, map), view_projection) in maps {
             let characters = self.characters.as_ref();
             let characters = characters.map(|maps| &maps.layers[cascade as usize]);
-            let constants = ShadowPushConstants {
-                light_view_proj: columns(view_projection),
-            };
             let casters = &self.casters;
             let fill = |encoder: &mut _,
                         onto: &_,
@@ -314,10 +311,17 @@ impl SunShadows {
                     characters,
                     base,
                     |pass, pipeline, casters| {
+                        let list = list(casters);
+                        let is_kept = matches!(list, DrawList::FarPlants { .. });
+                        let constants = ShadowPushConstants {
+                            light_view_proj: columns(view_projection),
+                            holds_plants_still: is_kept.into(),
+                            padding0: [0; 3],
+                        };
                         geometry.set_on(pass);
                         shared.set_for_drawing(pass, pipeline);
                         pass.set_immediates(0, bytemuck::bytes_of(&constants));
-                        culling.draw(pass, list(casters));
+                        culling.draw(pass, list);
                     },
                 );
             };

@@ -669,6 +669,8 @@ struct DepthPyramidBuildPushConstants {
 
 struct ShadowPushConstants {
     Mat4 LightViewProj = Mat4(1.0f);
+    // For a map that is kept: what trembles would flip between two poses each time that it is drawn anew.
+    u32 HoldsPlantsStill = 0;
 };
 
 // What later passes need of a deformed vertex besides the vertex itself.

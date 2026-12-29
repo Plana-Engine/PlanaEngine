@@ -5,7 +5,7 @@ use crate::settings::EnvironmentSettings;
 
 pub const MAX_SHADOW_CASCADES: usize = 4;
 /// From here on the shadows of grass and reeds are kept for a few frames: they are many triangles, and so far away
-/// nobody sees that they sway a little late.
+/// nobody misses their sway.
 pub const FIRST_FAR_CASCADE: usize = 2;
 const PLANTS_KEPT_FRAMES: u64 = 8;
 
@@ -65,15 +65,13 @@ impl ShadowCascades {
                 {
                     // The maps take turns.
                     let shift = PLANTS_KEPT_FRAMES / 2 * (index % 2) as u64;
-                    if (*frame + shift).is_multiple_of(PLANTS_KEPT_FRAMES) {
-                        places[index] = None;
-                    }
+                    let is_due = (*frame + shift).is_multiple_of(PLANTS_KEPT_FRAMES);
                     let old = places[index];
                     let sun = old.map_or(to_sun, |place| place.sun_near(to_sun));
                     let light = LightSpace::new(sun, camera.world_origin, light.half_depth_m);
                     let wanted = light.place(camera, ball, resolution);
                     let still_serves = old.filter(|place| place.serves(&wanted));
-                    draws_far_plants[index] = still_serves.is_none();
+                    draws_far_plants[index] = is_due || still_serves.is_none();
                     let place = still_serves.unwrap_or(wanted);
                     places[index] = Some(place);
                     return light.view_projection(place.center, place.radius_m);
