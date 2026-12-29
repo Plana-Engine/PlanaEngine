@@ -1,9 +1,13 @@
+use std::fs;
+
 use plana_asset::format::SeaShoreArrival;
 use plana_asset::sea_shore::{SeaShoreMap, SeaShoreSample};
-use plana_cooker::sea_shore::{SeaShoreDescription, bake_sea_shore, parse_description};
+use plana_cooker::sea_shore::{
+    SeaShoreDescription, bake_sea_shore, cook_sea_shore_file, parse_description,
+};
 use plana_core::math::{Vec2, Vec3};
 
-use crate::{assert_near, quad};
+use crate::{ContentFolder, assert_near, quad, run_cooker, triangles_model};
 
 const BEACH_SLOPE: f32 = 0.05;
 const DESCRIPTION: SeaShoreDescription = SeaShoreDescription {
@@ -88,4 +92,75 @@ fn a_terrain_no_wave_gets_to_is_refused() {
     assert!(bake_sea_shore(&seaward, &beach()).is_err());
     let incomplete = br#"{"terrain": "game://models/beach.gltf", "cell_size_m": 0.5}"#;
     assert!(parse_description(incomplete).is_err());
+}
+
+/// Of a cooked `beach`, which faces the other way.
+fn shore(cell_size_m: f32) -> String {
+    format!(
+        r#"{{"terrain": "game://models/beach", "cell_size_m": {cell_size_m}, "wave_direction_xz": [0, 1],
+            "lowest_level_m": 0, "highest_level_m": 0.5}}"#
+    )
+}
+
+#[test]
+fn a_shore_is_baked_again_only_when_its_file_or_terrain_changed() {
+    const KEY: &str = "game://water/beach";
+    let folder = ContentFolder::new();
+    let file = folder.write("beach.shore.json", shore(2.0));
+    let cook_terrain = |triangles: &[Vec3]| {
+        let model = folder.write("beach.glb", triangles_model(triangles));
+        folder.cook_model(&model, "game://models/beach");
+    };
+    let cook = |force| cook_sea_shore_file(&file, &folder.cooked(), Some(KEY), force).unwrap();
+
+    cook_terrain(&beach());
+    let first = cook(false);
+    assert!(first.fresh.is_some());
+    let again = cook(false);
+    assert!(again.fresh.is_none());
+    assert_eq!(again.cooked_path, first.cooked_path);
+    assert!(cook(true).fresh.is_some());
+
+    folder.write("beach.shore.json", shore(4.0));
+    assert!(cook(false).fresh.is_some());
+    assert!(cook(false).fresh.is_none());
+
+    let higher: Vec<_> = beach()
+        .iter()
+        .map(|corner| corner + 0.1 * Vec3::Y)
+        .collect();
+    cook_terrain(&higher);
+    assert!(cook(false).fresh.is_some());
+
+    let manifest = folder.manifest();
+    let cooked_path = manifest["assets"][KEY]["cooked_path"].as_str().unwrap();
+    fs::remove_file(folder.path(cooked_path)).unwrap();
+    assert!(cook(false).fresh.is_some());
+}
+
+#[test]
+fn the_command_line_cooks_a_shore_and_then_finds_it_cooked() {
+    let folder = ContentFolder::new();
+    let model = folder.write("beach.glb", triangles_model(&beach()));
+    folder.cook_model(&model, "game://models/beach");
+    let file = folder.write("beach.shore.json", shore(2.0));
+    let cooked = folder.cooked();
+    let (input, output) = (file.to_str().unwrap(), cooked.to_str().unwrap());
+    let args = [
+        "--input",
+        input,
+        "--output",
+        output,
+        "--prefix",
+        "game://water/beach",
+    ];
+    assert_eq!(run_cooker(&args), 0);
+    assert_eq!(run_cooker(&args), 0);
+    let in_json = [&args[..], &["--force", "--json"]].concat();
+    assert_eq!(run_cooker(&in_json), 0);
+    assert!(
+        folder.manifest()["assets"]["game://water/beach"]["cooked_path"]
+            .as_str()
+            .is_some()
+    );
 }
