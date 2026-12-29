@@ -320,7 +320,7 @@ pub struct ImageNode {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(ImageNode))]
 pub struct InputPrompt {
-    /// Input action name from input_bindings
+    /// Input action name from input_bindings, or move_forward, move_backward, move_left or move_right
     pub action: StringId,
 }
 
@@ -558,6 +558,23 @@ pub struct ButtonShortcut {
     /// Input action name from input_bindings; an InputPrompt with the same name shows its key
     pub action: StringId,
 }
+
+/// A Button that waits for a key when pressed and gives it to an input action; an InputPrompt with the same name shows
+/// the key. Escape and the gamepad's Start end the wait
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(
+    requires(Button),
+    conflicts_with(UiAction, Checkbox, Slider, Dropdown, Menu, TabButton)
+)]
+pub struct KeyButton {
+    /// Input action name from input_bindings, or move_forward, move_backward, move_left or move_right
+    pub action: StringId,
+}
+
+/// A child of a KeyButton that is there only while it waits for a key ("Press a key")
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(requires(Node))]
+pub struct KeyWaitHint {}
 
 /// A Button that is on or off
 #[derive(Clone, Debug, Reflect, Component)]

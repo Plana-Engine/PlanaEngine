@@ -1,5 +1,6 @@
 //! An agent reads the screens of a game and uses them as a player does.
 
+use plana_core::files::Files;
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
@@ -140,6 +141,51 @@ fn a_gamepad_goes_through_a_menu_and_presses_a_shortcut() {
         json!([{ "keys": ["GamepadDpadDown"], "repeat": 120 }]),
     );
     assert_eq!(focus(&mut yard), "last");
+}
+
+#[test]
+fn a_player_changes_a_key_in_the_game() {
+    let button = |name: &str, top: &str| {
+        json!({ "name": name, "components": {
+            "Node": { "position_type": "Absolute", "left": "100px", "top": top, "width": "400px", "height": "80px" },
+            "Button": { "style": "button" },
+        } })
+    };
+    let mut resume = button("resume", "100px");
+    resume["components"]["UiAction"] = json!({ "name": "menu.resume" });
+    resume["components"]["ButtonShortcut"] = json!({ "action": "resume" });
+    let mut key = button("key", "200px");
+    key["components"]["KeyButton"] = json!({ "action": "resume" });
+    let mut reset = button("reset", "300px");
+    reset["components"]["UiAction"] = json!({ "name": "controls.reset" });
+    let mut yard = open_screen(json!([resume, key, reset]));
+    let bound =
+        json!({ "contexts": { "Default": { "actions": { "resume": ["KeyR", "GamepadNorth"] } } } });
+    yard.agent_runs(
+        "tuning_patch",
+        json!({ "domain": "input_bindings", "patch": bound }),
+    );
+    let press = |yard: &mut Yard, key: &str| give(yard, json!([{ "keys": [key] }]));
+    let count = |yard: &Yard| yard.world().resource::<Resumed>().unwrap().count;
+
+    press(&mut yard, "GamepadDpadDown");
+    press(&mut yard, "GamepadDpadDown");
+    press(&mut yard, "GamepadSouth");
+    press(&mut yard, "GamepadWest");
+    press(&mut yard, "GamepadNorth");
+    assert_eq!(count(&yard), 0);
+    press(&mut yard, "GamepadWest");
+    press(&mut yard, "KeyR");
+    assert_eq!(count(&yard), 2);
+    let settings = yard.runtime().files().read_json("save://settings.json");
+    assert_eq!(settings.unwrap()["controls"]["chosen"].elements().len(), 1);
+
+    press(&mut yard, "GamepadDpadDown");
+    press(&mut yard, "GamepadSouth");
+    press(&mut yard, "GamepadWest");
+    assert_eq!(count(&yard), 2);
+    press(&mut yard, "GamepadNorth");
+    assert_eq!(count(&yard), 3);
 }
 
 #[test]

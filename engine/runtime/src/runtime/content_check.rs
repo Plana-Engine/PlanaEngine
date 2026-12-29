@@ -26,7 +26,7 @@ use plana_physics::character::CharacterMovement;
 use plana_physics::components::{Collider, Sensor};
 use plana_platform::disk::read_file;
 use plana_platform::pak::PakSource;
-use plana_ui::components::{ButtonShortcut, InputPrompt};
+use plana_ui::components::{ButtonShortcut, InputPrompt, KeyButton};
 use plana_ui::{EDITOR_SCREEN_FOLDER, EDITOR_STRING_TABLE_FOLDER, UiPurpose, list_style_files};
 use plana_world::components::ParticleEffect;
 use plana_world::entity::EntityId;
@@ -181,12 +181,16 @@ fn interaction_actions(game: &World) -> &InteractionActionNames {
 
 fn check_input_actions(screen: &Json, bindings: &InputBindingsParams) -> Result<()> {
     for entity in screen["entities"].elements() {
-        for component in [InputPrompt::NAME, ButtonShortcut::NAME] {
+        type Check = fn(&InputBindingsParams, StringId) -> Result<()>;
+        let checks: [(&str, Check); 3] = [
+            (ButtonShortcut::NAME, InputBindingsParams::check_action_name),
+            (InputPrompt::NAME, InputBindingsParams::check_name_of_keys),
+            (KeyButton::NAME, InputBindingsParams::check_name_of_keys),
+        ];
+        for (component, check) in checks {
             let fields = &entity["components"][component];
             if let Some(action) = StringId::named(fields.str_or("action", "")) {
-                bindings
-                    .check_action_name(action)
-                    .context(format!("'{component}'"))?;
+                check(bindings, action).context(format!("'{component}'"))?;
             }
         }
     }

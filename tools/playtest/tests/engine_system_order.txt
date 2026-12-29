@@ -86,6 +86,7 @@ StateTransition gameplay.change_state_screens
 StateTransition gameplay.despawn_on_exit
     <- gameplay.change_game_state (reads GameState)
 StateTransition render_extract.graphics_settings
+StateTransition runtime.take_control_settings
 StateTransition runtime.take_sound_settings
 FrameUpdate render_extract.camera_focus
     <- world.sync_frame_transforms (reads GlobalTransform)

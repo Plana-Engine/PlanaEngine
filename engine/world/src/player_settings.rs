@@ -1,6 +1,7 @@
 //! What the player set in the options menu, kept in `save://settings.json`.
 
 use crate::components::{RenderExtractKey, RuntimeKey};
+use crate::input::player_keys::ControlSettings;
 use crate::world::Request;
 use crate::{NamedEnum, Reflect, Resource};
 use plana_core::bail;
@@ -114,10 +115,17 @@ pub struct SoundSettingsRequest {
 }
 impl Request for SoundSettingsRequest {}
 
+/// A part that is not in the file is as the game has it.
+fn read_part<T: Reflect + Default>(part: Option<&Json>) -> Result<T> {
+    let read = part.map(|part| read_whole(part, FieldFilter::All));
+    read.unwrap_or_else(|| Ok(T::default())).context("settings")
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PlayerSettings {
     pub graphics: GraphicsSettings,
     pub sound: SoundSettings,
+    pub controls: ControlSettings,
 }
 
 impl PlayerSettings {
@@ -134,6 +142,9 @@ impl PlayerSettings {
         if !sound.is_empty() {
             root.set("sound", sound);
         }
+        if !self.controls.chosen.is_empty() {
+            root.set("controls", self.controls.to_json(FieldFilter::All));
+        }
         root
     }
 
@@ -142,20 +153,16 @@ impl PlayerSettings {
     }
     pub fn from_json_upgrading(mut root: Json, steps: &[SchemaUpgradeStep]) -> Result<Self> {
         upgrade_schema_version(&mut root, steps).context("settings")?;
-        let (graphics, sound) = read_object(&root, "settings", |reader| {
+        let (graphics, sound, controls) = read_object(&root, "settings", |reader| {
             reader.skip("schema_version");
             let graphics = reader.find("graphics");
             let graphics = graphics.ok_or_else(|| reader.error("graphics", "is required"))?;
-            Ok((graphics, reader.find("sound")))
+            Ok((graphics, reader.find("sound"), reader.find("controls")))
         })?;
         Ok(Self {
             graphics: read_whole(graphics, FieldFilter::All).context("settings")?,
-            sound: sound
-                .map_or_else(
-                    || Ok(SoundSettings::default()),
-                    |sound| read_whole(sound, FieldFilter::All),
-                )
-                .context("settings")?,
+            sound: read_part(sound)?,
+            controls: read_part(controls)?,
         })
     }
 }

@@ -125,6 +125,426 @@
           "key": "pause_menu.quit"
         }
       }
+    },
+    {
+      "name": "keys",
+      "components": {
+        "ChildOf": {
+          "parent": "pause_root"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "left": "1290px",
+          "position_type": "Absolute",
+          "row_gap": "10px",
+          "top": "468px",
+          "width": "500px"
+        }
+      }
+    },
+    {
+      "name": "keys_title",
+      "components": {
+        "ChildOf": {
+          "parent": "keys"
+        },
+        "Node": {
+          "margin.bottom": "10px"
+        },
+        "Text": {
+          "key": "pause_menu.keys",
+          "style": "play_prompt"
+        }
+      }
+    },
+    {
+      "name": "key_jump",
+      "components": {
+        "Panel": {},
+        "Button": {
+          "style": "poster_button"
+        },
+        "ChildOf": {
+          "parent": "keys"
+        },
+        "KeyButton": {
+          "action": "jump"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "64px",
+          "justify_content": "SpaceBetween",
+          "padding.left": "24px",
+          "padding.right": "20px"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "key_jump_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "key_jump"
+        },
+        "Text": {
+          "key": "pause_menu.key.jump",
+          "style": "play_prompt"
+        }
+      }
+    },
+    {
+      "name": "key_jump_image",
+      "components": {
+        "ImageNode": {},
+        "ChildOf": {
+          "parent": "key_jump"
+        },
+        "InputPrompt": {
+          "action": "jump"
+        },
+        "Node": {
+          "height": "44px",
+          "width": "44px"
+        }
+      }
+    },
+    {
+      "name": "key_jump_wait",
+      "components": {
+        "KeyWaitHint": {},
+        "ChildOf": {
+          "parent": "key_jump"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "yellow"
+        }
+      }
+    },
+    {
+      "name": "key_jump_wait_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "key_jump_wait"
+        },
+        "Text": {
+          "key": "pause_menu.press_key",
+          "style": "play_key"
+        }
+      }
+    },
+    {
+      "name": "key_crouch",
+      "components": {
+        "Panel": {},
+        "Button": {
+          "style": "poster_button"
+        },
+        "ChildOf": {
+          "parent": "keys"
+        },
+        "KeyButton": {
+          "action": "crouch"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "64px",
+          "justify_content": "SpaceBetween",
+          "padding.left": "24px",
+          "padding.right": "20px"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "key_crouch_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "key_crouch"
+        },
+        "Text": {
+          "key": "pause_menu.key.crouch",
+          "style": "play_prompt"
+        }
+      }
+    },
+    {
+      "name": "key_crouch_image",
+      "components": {
+        "ImageNode": {},
+        "ChildOf": {
+          "parent": "key_crouch"
+        },
+        "InputPrompt": {
+          "action": "crouch"
+        },
+        "Node": {
+          "height": "44px",
+          "width": "44px"
+        }
+      }
+    },
+    {
+      "name": "key_crouch_wait",
+      "components": {
+        "KeyWaitHint": {},
+        "ChildOf": {
+          "parent": "key_crouch"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "yellow"
+        }
+      }
+    },
+    {
+      "name": "key_crouch_wait_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "key_crouch_wait"
+        },
+        "Text": {
+          "key": "pause_menu.press_key",
+          "style": "play_key"
+        }
+      }
+    },
+    {
+      "name": "key_sprint",
+      "components": {
+        "Panel": {},
+        "Button": {
+          "style": "poster_button"
+        },
+        "ChildOf": {
+          "parent": "keys"
+        },
+        "KeyButton": {
+          "action": "sprint"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "64px",
+          "justify_content": "SpaceBetween",
+          "padding.left": "24px",
+          "padding.right": "20px"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "key_sprint_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "key_sprint"
+        },
+        "Text": {
+          "key": "pause_menu.key.sprint",
+          "style": "play_prompt"
+        }
+      }
+    },
+    {
+      "name": "key_sprint_image",
+      "components": {
+        "ImageNode": {},
+        "ChildOf": {
+          "parent": "key_sprint"
+        },
+        "InputPrompt": {
+          "action": "sprint"
+        },
+        "Node": {
+          "height": "44px",
+          "width": "44px"
+        }
+      }
+    },
+    {
+      "name": "key_sprint_wait",
+      "components": {
+        "KeyWaitHint": {},
+        "ChildOf": {
+          "parent": "key_sprint"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "yellow"
+        }
+      }
+    },
+    {
+      "name": "key_sprint_wait_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "key_sprint_wait"
+        },
+        "Text": {
+          "key": "pause_menu.press_key",
+          "style": "play_key"
+        }
+      }
+    },
+    {
+      "name": "key_interact",
+      "components": {
+        "Panel": {},
+        "Button": {
+          "style": "poster_button"
+        },
+        "ChildOf": {
+          "parent": "keys"
+        },
+        "KeyButton": {
+          "action": "interact"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "64px",
+          "justify_content": "SpaceBetween",
+          "padding.left": "24px",
+          "padding.right": "20px"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "key_interact_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "key_interact"
+        },
+        "Text": {
+          "key": "pause_menu.key.interact",
+          "style": "play_prompt"
+        }
+      }
+    },
+    {
+      "name": "key_interact_image",
+      "components": {
+        "ImageNode": {},
+        "ChildOf": {
+          "parent": "key_interact"
+        },
+        "InputPrompt": {
+          "action": "interact"
+        },
+        "Node": {
+          "height": "44px",
+          "width": "44px"
+        }
+      }
+    },
+    {
+      "name": "key_interact_wait",
+      "components": {
+        "KeyWaitHint": {},
+        "ChildOf": {
+          "parent": "key_interact"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "yellow"
+        }
+      }
+    },
+    {
+      "name": "key_interact_wait_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "key_interact_wait"
+        },
+        "Text": {
+          "key": "pause_menu.press_key",
+          "style": "play_key"
+        }
+      }
+    },
+    {
+      "name": "reset_keys",
+      "components": {
+        "Panel": {},
+        "Button": {
+          "style": "poster_button"
+        },
+        "ChildOf": {
+          "parent": "keys"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "64px",
+          "justify_content": "Center",
+          "margin.top": "10px"
+        },
+        "UiAction": {
+          "name": "controls.reset"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "reset_keys_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "reset_keys"
+        },
+        "Text": {
+          "key": "pause_menu.reset_keys",
+          "style": "play_prompt"
+        }
+      }
     }
   ]
 }

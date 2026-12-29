@@ -128,13 +128,18 @@ pub struct InputMoveBinding {
 }
 
 macro_rules! names {
-    ($($name:ident = $text:literal;)*) => {
-        $(pub static $name: LazyLock<StringId> = LazyLock::new(|| StringId::new($text));)*
+    ($($(#[$note:meta])* $name:ident = $text:literal;)*) => {
+        $($(#[$note])* pub static $name: LazyLock<StringId> = LazyLock::new(|| StringId::new($text));)*
     };
 }
 names! {
     DEFAULT_INPUT_CONTEXT = "Default";
     FREE_FLY_CAMERA_INPUT_CONTEXT = "FreeCamera";
+    /// Names for the keys of a context's `move`, where a key is shown or chosen.
+    MOVE_FORWARD = "move_forward";
+    MOVE_BACKWARD = "move_backward";
+    MOVE_LEFT = "move_left";
+    MOVE_RIGHT = "move_right";
     UI_INPUT_CONTEXT = "Ui";
     UI_UP_ACTION = "ui_up";
     UI_DOWN_ACTION = "ui_down";
@@ -183,6 +188,45 @@ pub struct InputBindingsParams {
     pub contexts: BTreeMap<StringId, InputContextBindings>,
     /// Stick and trigger deadzones and curves
     pub gamepad: GamepadCurveParams,
+}
+
+impl InputMoveBinding {
+    fn named(&self) -> [(StringId, &InputKeyList); 4] {
+        [
+            (*MOVE_FORWARD, &self.forward),
+            (*MOVE_BACKWARD, &self.backward),
+            (*MOVE_LEFT, &self.left),
+            (*MOVE_RIGHT, &self.right),
+        ]
+    }
+    fn named_mut(&mut self) -> [(StringId, &mut InputKeyList); 4] {
+        [
+            (*MOVE_FORWARD, &mut self.forward),
+            (*MOVE_BACKWARD, &mut self.backward),
+            (*MOVE_LEFT, &mut self.left),
+            (*MOVE_RIGHT, &mut self.right),
+        ]
+    }
+}
+
+impl InputContextBindings {
+    /// The actions and the four directions of the move vector.
+    pub fn names_of_keys(&self) -> impl Iterator<Item = StringId> {
+        let directions = self.r#move.iter().flat_map(InputMoveBinding::named);
+        let directions = directions.map(|(name, _)| name);
+        self.actions.keys().copied().chain(directions)
+    }
+    pub fn keys(&self, name: StringId) -> Option<&InputKeyList> {
+        let mut directions = self.r#move.iter().flat_map(InputMoveBinding::named);
+        let action = self.actions.get(&name);
+        action.or_else(|| Some(directions.find(|(it, _)| *it == name)?.1))
+    }
+    pub fn keys_mut(&mut self, name: StringId) -> Option<&mut InputKeyList> {
+        let directions = self.r#move.iter_mut();
+        let mut directions = directions.flat_map(InputMoveBinding::named_mut);
+        let action = self.actions.get_mut(&name);
+        action.or_else(|| Some(directions.find(|(it, _)| *it == name)?.1))
+    }
 }
 
 fn engine_input_contexts() -> BTreeMap<StringId, InputContextBindings> {
@@ -489,11 +533,29 @@ impl InputBindingsParams {
         self.contexts.get(&context)?.actions.get(&action)
     }
 
+    /// The context, or the first other one, that has keys of this name.
+    pub fn find_context_of_keys(
+        &self,
+        context: StringId,
+        name: StringId,
+    ) -> Option<(StringId, &InputContextBindings)> {
+        self.contexts_in_lookup_order(context)
+            .find(|(_, context)| context.keys(name).is_some())
+    }
     /// The keys of the action in the context, or in the first other context that has it.
     pub fn find_action_keys(&self, context: StringId, action: StringId) -> &[KeyCode] {
-        self.contexts_in_lookup_order(context)
-            .find_map(|(_, context)| context.actions.get(&action))
+        self.find_context_of_keys(context, action)
+            .and_then(|(_, context)| context.keys(action))
             .map_or(&[], |keys| &keys.0)
+    }
+
+    /// Fails with the names there are when no context has keys of this name.
+    pub fn check_name_of_keys(&self, name: StringId) -> Result<()> {
+        let mut contexts = self.contexts.values();
+        if contexts.any(|context| context.keys(name).is_some()) {
+            return Ok(());
+        }
+        Err(self.unknown("action", name, |context| context.names_of_keys().collect()))
     }
 
     /// Fails with the actions there are when no context has the action.
@@ -505,7 +567,9 @@ impl InputBindingsParams {
         if known {
             Ok(())
         } else {
-            Err(self.unknown("action", action, |context| context.actions.keys().collect()))
+            Err(self.unknown("action", action, |context| {
+                context.actions.keys().copied().collect()
+            }))
         }
     }
 
@@ -513,7 +577,7 @@ impl InputBindingsParams {
         &self,
         what: &str,
         name: StringId,
-        names: fn(&InputContextBindings) -> Vec<&StringId>,
+        names: fn(&InputContextBindings) -> Vec<StringId>,
     ) -> Error {
         let named = |(context, bindings)| {
             names(bindings)
@@ -604,7 +668,9 @@ impl InputBindingsParams {
                 return Ok(name);
             }
         }
-        Err(self.unknown("action", action, |context| context.actions.keys().collect()))
+        Err(self.unknown("action", action, |context| {
+            context.actions.keys().copied().collect()
+        }))
     }
 
     /// Moves in `frame` what gives the axis this value and returns the context that has it.
@@ -622,7 +688,9 @@ impl InputBindingsParams {
             .contexts_in_lookup_order(context)
             .find_map(|(name, context)| Some((name, context.axes.get(&axis_name)?)));
         let Some((name, axis)) = found else {
-            return Err(self.unknown("axis", axis_name, |context| context.axes.keys().collect()));
+            return Err(self.unknown("axis", axis_name, |context| {
+                context.axes.keys().copied().collect()
+            }));
         };
         let value = value.clamp(axis.min_value, axis.max_value);
         if value.abs() < 1e-6 {

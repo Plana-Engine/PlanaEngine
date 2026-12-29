@@ -17,7 +17,7 @@ use plana_world::world::{Service, World};
 
 use crate::bind::{GameValues, apply_bindings, show_input_prompts};
 use crate::components::{NodeArea, NodeRuntime, TextInput, TextInputRuntime};
-use crate::focus::{UiDrag, UiPointer, UiScrollBarDrag};
+use crate::focus::{UiDrag, UiKeyWait, UiPointer, UiScrollBarDrag};
 use crate::layout::LayoutService;
 use crate::list::sync_lists;
 use crate::localization::{
@@ -147,7 +147,7 @@ fn set_resources(world: &mut World, default_language: &str) {
     set!(
         UiTime UiViewport UiWorldView UiScale UiSafeArea UiDrawOutput UiInput InputFocus UiInputResult UiStringTable
         UiStyles UiScreens FileOrder NodeTree UiDrag UiScrollBarDrag UiPointer
-        UiNavigation
+        UiNavigation UiKeyWait
     );
     world.set_resource(UiLocale {
         default_language: default_language.to_owned(),
