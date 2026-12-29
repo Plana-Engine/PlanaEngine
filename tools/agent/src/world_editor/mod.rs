@@ -388,8 +388,18 @@ impl<'a> WorldEditor<'a> {
 }
 
 fn find_entity(world: &World, uuid: Uuid) -> Result<EntityId> {
-    let gone = || Error::not_found(format!("no entity has the uuid {uuid}"));
-    world.entities().find_by_uuid(uuid).ok_or_else(gone)
+    let entities = world.entities();
+    let gone = || {
+        Error::not_found(if entities.is_parked(uuid) {
+            format!(
+                "the entity {uuid} is parked, because no player or camera is near it: stop the game or go there to \
+                 edit it"
+            )
+        } else {
+            format!("no entity has the uuid {uuid}")
+        })
+    };
+    entities.find_by_uuid(uuid).ok_or_else(gone)
 }
 
 /// The place, name and parent that an instance takes over from the entity it replaces.

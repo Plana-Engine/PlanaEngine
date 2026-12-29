@@ -50,7 +50,11 @@ impl Runtime {
     }
 
     /// Everything the game needs to go on in another world or process.
-    pub fn fast_restart_to_json(&self) -> Result<Json> {
+    pub fn fast_restart_to_json(&mut self) -> Result<Json> {
+        self.with_whole_level(|runtime| runtime.whole_level_to_json())
+    }
+
+    fn whole_level_to_json(&self) -> Result<Json> {
         let played = self.played_time();
         let run = FastRestartRun {
             tick: self.simulation.tick,
@@ -80,7 +84,7 @@ impl Runtime {
         fast_restart_to_json(&self.world, self.scene.path_or_empty(), &run)
     }
 
-    pub fn write_fast_restart(&self, path: &str) -> Result<()> {
+    pub fn write_fast_restart(&mut self, path: &str) -> Result<()> {
         let restart = self.fast_restart_to_json()?;
         self.files.write(path, &restart.to_canonical_text())
     }

@@ -4,6 +4,7 @@ pub mod commands;
 pub mod entities;
 pub mod events;
 pub mod params;
+mod parking;
 pub mod resources;
 mod rules;
 pub mod sharing;
@@ -14,10 +15,12 @@ pub mod tuning;
 
 use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 
 pub use commands::{Commands, Target};
 pub use entities::{Entities, HOST_PEER};
 pub use events::{Message, Request, SharedBy};
+pub use parking::ParkedEntities;
 pub use resources::{GameField, GameResource, OnSceneLoad, Resource, Service};
 pub use sharing::{LastValues, PeerEdit, PeerValue};
 pub use snapshot::Snapshot;
@@ -261,6 +264,16 @@ impl World {
     /// The entity it is attached to.
     pub fn parent_of(&self, entity: EntityId) -> Option<EntityId> {
         self.entities.resolve(&self.get::<ChildOf>(entity)?.parent)
+    }
+
+    /// What the engine moves because of a component whose type says so.
+    pub fn list_movers(&self) -> BTreeSet<EntityId> {
+        let pools = self.sharing_pools.iter().map(|&place| self.pools.at(place));
+        let movers = pools.filter(|pool| pool.can_move()).flat_map(|pool| {
+            let members = pool.members().iter();
+            members.filter(|&entity| pool.moves(entity))
+        });
+        movers.collect()
     }
 
     pub fn name_of(&self, entity: EntityId) -> &str {

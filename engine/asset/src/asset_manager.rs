@@ -11,7 +11,7 @@ use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use crate::animation::AnimationClip;
 use crate::cloth_folds::ClothFolds;
-use crate::format::AssetKind;
+use crate::format::{AssetKind, Container, MeshHeader, chunk};
 use crate::fracture::Fracture;
 use crate::humanoid::Avatar;
 use crate::lease::{Asset, Lease, LoadCounts, MovedAsset, SharedFiles, Table};
@@ -291,6 +291,23 @@ impl AssetManager {
         let lease = self.load(key);
         lease.wait();
         lease
+    }
+
+    /// The size of a mesh and what else its header says, without its triangles when it is not loaded.
+    pub fn read_mesh_header(&self, key: &str) -> Option<MeshHeader> {
+        /// The header is the first thing after the table of the chunks.
+        const START_BYTES: usize = 4096;
+        if let Some(loaded) = Mesh::table(&self.state().tables).find_ready(key) {
+            return Some(loaded.header);
+        }
+        let start = self.cooked_path(key).and_then(|file| {
+            let start = self.files.read_start(&file, START_BYTES).ok()?;
+            Container::parse(&start)
+                .ok()?
+                .record(chunk::MESH_HEADER)
+                .ok()
+        });
+        start.or_else(|| Some(self.load_now::<Mesh>(key).get()?.header))
     }
 
     /// An asset made in memory, in place of what the key stood for so far.

@@ -13,6 +13,14 @@ struct Slot {
     generation: NonZeroU32,
     /// `None`: nobody lives here now.
     uuid: Option<Uuid>,
+    /// Who lives here is out of the world and comes back to this place.
+    is_parked: bool,
+}
+
+impl Slot {
+    fn living(&self) -> Option<Uuid> {
+        self.uuid.filter(|_| !self.is_parked)
+    }
 }
 
 /// Which entities live, and which UUID each has.
@@ -22,7 +30,9 @@ pub struct Entities {
     /// One bit for each slot that somebody lives in, 64 to a block as in the component pools.
     living: Vec<u64>,
     free: BinaryHeap<Reverse<u32>>,
+    /// The parked ones too, so that nobody else gets their UUIDs.
     by_uuid: FxHashMap<Uuid, EntityId>,
+    parked_count: usize,
     /// A cell, because a system that queues a prefab spawn takes a UUID while others read the entities.
     pub(super) uuid_counter: Cell<u64>,
     pub(super) seed: u64,
@@ -41,6 +51,7 @@ impl Entities {
             living: Vec::new(),
             free: BinaryHeap::new(),
             by_uuid: FxHashMap::default(),
+            parked_count: 0,
             uuid_counter: Cell::new(0),
             seed,
             local_peer: HOST_PEER,
@@ -53,7 +64,8 @@ impl Entities {
     }
     pub fn uuid(&self, entity: EntityId) -> Option<Uuid> {
         let slot = self.slots.get(entity.index as usize)?;
-        slot.uuid.filter(|_| slot.generation == entity.generation)
+        slot.living()
+            .filter(|_| slot.generation == entity.generation)
     }
     /// For an entity that the caller knows to live.
     #[track_caller]
@@ -62,7 +74,16 @@ impl Entities {
         uuid.unwrap_or_else(|| panic!("{entity:?} is asked for its UUID after it is gone"))
     }
     pub fn find_by_uuid(&self, uuid: Uuid) -> Option<EntityId> {
-        self.by_uuid.get(&uuid).copied()
+        let entity = self.by_uuid.get(&uuid).copied();
+        entity.filter(|&entity| self.is_alive(entity))
+    }
+    /// Whether the entity is out of the world for as long as nobody is near it.
+    pub fn is_parked(&self, uuid: Uuid) -> bool {
+        let entity = self.by_uuid.get(&uuid);
+        entity.is_some_and(|&entity| !self.is_alive(entity))
+    }
+    pub fn parked_count(&self) -> usize {
+        self.parked_count
     }
     /// A link that resolves to nothing for an entity that is gone.
     pub fn make_ref(&self, entity: EntityId) -> EntityRef {
@@ -84,7 +105,7 @@ impl Entities {
         known.or_else(|| self.find_by_uuid(reference.id))
     }
     pub fn count(&self) -> usize {
-        self.by_uuid.len()
+        self.by_uuid.len() - self.parked_count
     }
     pub fn slot_count(&self) -> usize {
         self.slots.len()
@@ -107,7 +128,7 @@ impl Entities {
     pub fn all(&self) -> Vec<EntityId> {
         self.count_visits(self.slots.len());
         let living = |(index, slot): (u32, &Slot)| {
-            slot.uuid.map(|_| EntityId {
+            slot.living().map(|_| EntityId {
                 index,
                 generation: slot.generation,
             })
@@ -158,6 +179,7 @@ impl Entities {
                 self.slots.push(Slot {
                     generation: NonZeroU32::MIN,
                     uuid: None,
+                    is_parked: false,
                 });
                 u32::try_from(self.slots.len() - 1).expect("fewer than 2^32 entities")
             },
@@ -180,6 +202,7 @@ impl Entities {
 
     fn release(slot: &mut Slot) {
         slot.uuid = None;
+        slot.is_parked = false;
         slot.generation = slot.generation.checked_add(1).unwrap_or(NonZeroU32::MIN);
     }
 
@@ -192,6 +215,24 @@ impl Entities {
         Self::release(&mut self.slots[index]);
         self.living[index / BLOCK] &= !(1 << (index % BLOCK));
         self.free.push(Reverse(entity.index));
+    }
+
+    pub(super) fn set_parked(&mut self, entity: EntityId, is_parked: bool) {
+        let index = entity.index as usize;
+        let slot = &mut self.slots[index];
+        if slot.uuid.is_none()
+            || slot.generation != entity.generation
+            || slot.is_parked == is_parked
+        {
+            return;
+        }
+        slot.is_parked = is_parked;
+        self.living[index / BLOCK] ^= 1 << (index % BLOCK);
+        if is_parked {
+            self.parked_count += 1;
+        } else {
+            self.parked_count -= 1;
+        }
     }
 
     /// Takes the saved entities; the seed, the machine and the visited count stay as they are now.
@@ -215,5 +256,6 @@ impl Entities {
             .map(|(index, _)| Reverse(index))
             .collect();
         self.by_uuid.clear();
+        self.parked_count = 0;
     }
 }

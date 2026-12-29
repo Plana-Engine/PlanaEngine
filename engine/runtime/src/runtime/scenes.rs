@@ -31,6 +31,7 @@ use crate::entity_bounds::measure_entities;
 use crate::players::{join_player, remove_local_player};
 use crate::preview_stage::{spawn_particle_stage, spawn_prefab_stage};
 use crate::sounds::{Release, release_sounds, restart_sound_state};
+use crate::streaming::DividedLevel;
 
 /// The scene the world was made from, as its file was last read.
 #[derive(Default)]
@@ -310,6 +311,7 @@ impl Runtime {
         }
         self.world.set_resource(AnimationWorldState::default());
         self.world.set_resource(GroundMarks::default());
+        self.world.set_resource(DividedLevel::default());
         self.restart_effects();
         if let Some(navigation) = self.world.resource_mut::<NavigationState>() {
             // Counts mesh versions from the start again, so that a replay in another engine agrees with it.

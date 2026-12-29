@@ -235,6 +235,7 @@ impl Runtime {
     }
 
     fn start_multiplayer(&mut self, mut session: Session) {
+        self.keep_level_whole();
         session.set_line_conditions(self.line_conditions);
         self.multiplayer = Some(MultiplayerGame::new(session));
         self.publish_multiplayer_state();
