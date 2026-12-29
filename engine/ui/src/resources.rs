@@ -3,6 +3,7 @@
 use plana_core::asset_path::SoundCuePath;
 use plana_core::bail;
 use plana_core::error::Result;
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::math::{Mat4, Vec2, WorldPosition};
 use plana_core::string_id::StringId;
@@ -150,6 +151,8 @@ pub struct UiInput {
     pub scroll_speed: f32,
     /// Every input action pressed in this frame, for the `ButtonShortcut`s.
     pub pressed_actions: Vec<StringId>,
+    /// For a `KeyButton` that waits for one.
+    pub pressed_key: Option<KeyCode>,
     /// A gamepad has no pointer to show what it would press, so while one is in use an open menu always has a focus.
     pub gamepad_in_use: bool,
     pub composing_text: String,
@@ -192,6 +195,8 @@ pub struct UiInputResult {
     pub navigation_used: bool,
     /// The input action that pressed a `ButtonShortcut`.
     pub shortcut_used: Option<StringId>,
+    /// The input action of a `KeyButton`, and the key that was pressed for it.
+    pub chosen_key: Option<(StringId, KeyCode)>,
     pub all_input_used: bool,
     pub actions: Vec<UiRequestedAction>,
     pub sounds: Vec<SoundCuePath>,

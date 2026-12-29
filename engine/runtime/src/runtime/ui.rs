@@ -28,8 +28,9 @@ use plana_world::input::actions::{
     UI_INPUT_CONTEXT, UI_LEFT_ACTION, UI_NEXT_TAB_ACTION, UI_PREVIOUS_TAB_ACTION, UI_RIGHT_ACTION,
     UI_SCROLL_AXIS, UI_UP_ACTION,
 };
+use plana_world::input::player_keys::{ControlSettingsRequest, bindings_in_use};
 use plana_world::input::prompts::InputDeviceKind;
-use plana_world::world::World;
+use plana_world::world::{Request, World};
 
 use super::Runtime;
 use super::frame::FrameSpan;
@@ -211,6 +212,7 @@ fn read_ui_input(
         next_tab_pressed: pressed(*UI_NEXT_TAB_ACTION),
         scroll_speed: bindings.axis(*UI_INPUT_CONTEXT, *UI_SCROLL_AXIS, input),
         pressed_actions: bindings.pressed_actions(game_context, input).collect(),
+        pressed_key: input.keys.pressed.iter().next(),
         confirm_pressed: pressed(*UI_CONFIRM_ACTION),
         cancel_pressed: pressed(*UI_CANCEL_ACTION),
         ..pointer_input(input, pointer_pixels)
@@ -347,10 +349,11 @@ impl Runtime {
             self.ui.drop_input(&mut self.platform);
             return;
         }
-        let bindings = self.world.tuning::<InputBindingsParams>();
+        let bindings = bindings_in_use(&self.world);
         let pressed_before = input.keys.pressed;
         let context = self.input_context();
-        let mut offered = read_ui_input(bindings, context, input, self.pointer_in_game_view(input));
+        let mut offered =
+            read_ui_input(&bindings, context, input, self.pointer_in_game_view(input));
         offered.gamepad_in_use = self.input.device() == InputDeviceKind::Gamepad;
         let typed = self.platform.take_text_input();
         add_text_input(&self.platform, typed, &mut offered);
@@ -364,10 +367,19 @@ impl Runtime {
         }
         self.ui.takes_all_input = used.all_input_used;
         self.ui.pointer_is_over_ui = used.pointer_over_ui;
-        leave_unused_input(bindings, context, &used, input);
+        leave_unused_input(&bindings, context, &used, input);
+        drop(bindings);
         self.ui
             .taken_keys
             .add_all(pressed_before.without(input.keys.pressed));
+        if let Some((action, key)) = used.chosen_key {
+            let request = ControlSettingsRequest {
+                context,
+                action,
+                key,
+            };
+            self.send_ui_request(&request);
+        }
         for action in used.actions {
             self.send_ui_action(action);
         }
@@ -382,22 +394,24 @@ impl Runtime {
         }
     }
 
-    pub(super) fn send_ui_action(&mut self, asked: UiRequestedAction) {
-        // A replay sends the recorded actions itself.
+    fn send_ui_request<R: Request + Reflect>(&mut self, request: &R) {
+        // A replay sends the recorded ones itself.
         if self.replay.running().is_some() {
             return;
         }
-        let request = UiActionRequest {
+        let fields = request.to_json(FieldFilter::Saved);
+        if let Err(problem) = self.send_recorded_request(R::NAME, &fields) {
+            error!("{} from the UI was not sent: {}", R::NAME, problem.message);
+        }
+    }
+
+    pub(super) fn send_ui_action(&mut self, asked: UiRequestedAction) {
+        self.send_ui_request(&UiActionRequest {
             action: asked.action,
             value: asked.value,
             text: asked.text,
             row: asked.row,
-        };
-        let fields = request.to_json(FieldFilter::Saved);
-        if let Err(problem) = self.send_recorded_request(UiActionRequest::NAME, &fields) {
-            let action = asked.action.text();
-            error!("UI action '{action}' was not sent: {}", problem.message);
-        }
+        });
     }
 
     pub(super) fn update_mouse_lock(&mut self, input: &mut InputFrame) {

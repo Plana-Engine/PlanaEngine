@@ -58,7 +58,7 @@ pub fn register_types(world: &mut World) -> Vec<&'static str> {
     let of_screens = register!(
         Node Panel ZIndex GlobalZIndex ScrollPosition ImageNode InputPrompt VideoNode UiTransform UiOpacity
         UiRadialFill UiWorldAnchor UiTransition UiAnimation Text TextLayout UiBind UiList UiTree TreeToggle Button
-        UiAction ButtonShortcut Checkbox Slider Dropdown Popup Menu Tooltip Tabs TabPage TabButton Splitter TextureNode DrawingNode
+        UiAction ButtonShortcut KeyButton KeyWaitHint Checkbox Slider Dropdown Popup Menu Tooltip Tabs TabPage TabButton Splitter TextureNode DrawingNode
         DragSource DropTarget TextInput
     );
     register!(

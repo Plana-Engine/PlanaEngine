@@ -25,6 +25,7 @@ fn settings_read_back_what_they_wrote_and_hold_only_changed_volumes() {
             headphones: HeadphoneSound::On,
             ..SoundSettings::default()
         },
+        ..PlayerSettings::default()
     };
     let written = settings.to_json();
     assert_eq!(

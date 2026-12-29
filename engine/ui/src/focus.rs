@@ -1,5 +1,6 @@
 //! What the pointer, the keys and the gamepad do to buttons and controls.
 
+use plana_core::input::KeyCode;
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
@@ -12,8 +13,8 @@ use rustc_hash::FxHashSet;
 use crate::UiKey;
 use crate::components::{
     Button, ButtonShortcut, Checkbox, DragSource, DropTarget, Dropdown, DropdownRuntime,
-    InteractionRuntime, Menu, MenuRuntime, Node, NodeArea, NodeRuntime, ScrollPosition, Slider,
-    Splitter, SplitterRuntime, TabButton, Tabs, TextInput, TextInputRuntime, UiAction,
+    InteractionRuntime, KeyButton, Menu, MenuRuntime, Node, NodeArea, NodeRuntime, ScrollPosition,
+    Slider, Splitter, SplitterRuntime, TabButton, Tabs, TextInput, TextInputRuntime, UiAction,
     UiFlexDirection, UiInteraction, UiOverflow,
 };
 use crate::controls::{ScrollBar, SliderTrack};
@@ -56,6 +57,13 @@ impl UiDrag {
     }
 }
 
+/// The `KeyButton` that waits for a key.
+#[derive(Clone, Copy, Debug, Default, Resource)]
+#[resource(key = UiKey)]
+pub(crate) struct UiKeyWait {
+    pub button: Option<EntityRef>,
+}
+
 #[derive(Clone, Copy, Debug, Default, Resource)]
 #[resource(key = UiKey)]
 pub(crate) struct UiScrollBarDrag(Option<HeldScrollBar>);
@@ -93,6 +101,7 @@ pub(crate) struct Controls<'w> {
     drag_sources: Query<'w, (EntityId, &'static DragSource)>,
     actions: Query<'w, &'static UiAction>,
     shortcuts: Query<'w, (EntityId, &'static ButtonShortcut)>,
+    key_buttons: Query<'w, &'static KeyButton>,
     menus: Query<'w, (EntityId, &'static Menu)>,
     tab_buttons: Query<'w, &'static TabButton>,
     splitters: Query<'w, &'static Splitter>,
@@ -119,6 +128,7 @@ pub(crate) struct Controls<'w> {
     scroll_bar_drag: ResMut<'w, UiScrollBarDrag>,
     pointer: ResMut<'w, UiPointer>,
     navigation: ResMut<'w, UiNavigation>,
+    key_wait: ResMut<'w, UiKeyWait>,
 }
 
 #[derive(Clone, Copy)]
@@ -813,6 +823,8 @@ impl Focusing<'_> {
             }
         } else if let Some(tab) = self.ui.tab_buttons.get(button) {
             self.select_tab(button, tab.page);
+        } else if self.ui.key_buttons.contains(button) {
+            self.ui.key_wait.button = self.ui.popups.links.entities.find_ref(button);
         } else {
             let checkbox = self.ui.checkboxes.get_mut(button);
             let value = checkbox.map_or(UiControlValue::Pressed, |checkbox| {
@@ -1290,7 +1302,33 @@ impl Focusing<'_> {
         focused
     }
 
+    /// Returns the button that waits for a key, or took it in this frame: nothing else gets the input then.
+    fn wait_for_key(&mut self) -> Option<EntityId> {
+        let waiting = self.ui.key_wait.button.take()?;
+        let button = self.ui.popups.links.entities.resolve(&waiting)?;
+        if !self.can_focus(button) || self.ui.input.focus_lost {
+            return None;
+        }
+        match self.ui.input.pressed_key {
+            None => self.ui.key_wait.button = Some(waiting),
+            Some(KeyCode::Escape | KeyCode::GamepadStart) => {}
+            Some(key) => {
+                let action = self.ui.key_buttons.get(button)?.action;
+                self.ui.result.chosen_key = Some((action, key));
+                self.ui.play_click(button);
+            }
+        }
+        self.ui.result.all_input_used = true;
+        self.ui.result.pointer_over_ui = true;
+        Some(button)
+    }
+
     fn run(mut self) {
+        if let Some(button) = self.wait_for_key() {
+            self.ui.navigation.forget_held();
+            self.ui.write_interactions(Some(button), None);
+            return;
+        }
         self.ui.result.all_input_used = self.targets.menu_screen.is_some();
         self.ui.follow_pointer_move();
         if self.ui.input.focus_lost && !self.targets.open_popups.is_empty() {

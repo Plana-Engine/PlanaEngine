@@ -8,14 +8,24 @@ use plana_core::asset_path::TexturePath;
 use plana_core::engine_assets::INPUT_PROMPT_IMAGE_FOLDER;
 use plana_core::string_id::StringId;
 
-use crate::input::actions::InputBindingsParams;
+use crate::input::actions::{InputBindingsParams, InputContextBindings};
 use plana_core::input::{GamepadFamily, InputFrame, KeyCode};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
 pub enum InputDeviceKind {
     #[default]
     KeyboardMouse,
     Gamepad,
+}
+
+impl InputDeviceKind {
+    pub fn of(key: KeyCode) -> Self {
+        if key.is_gamepad() {
+            Self::Gamepad
+        } else {
+            Self::KeyboardMouse
+        }
+    }
 }
 
 /// The device the player used last: a gamepad button, stick or trigger push picks the gamepad; a key, mouse button,
@@ -146,18 +156,15 @@ pub fn resolve_action_images(
     device: InputDeviceKind,
     family: GamepadFamily,
 ) -> BTreeMap<StringId, TexturePath> {
-    let is_of_device = |key: &&KeyCode| key.is_gamepad() == (device == InputDeviceKind::Gamepad);
     let image_of = |action: StringId| {
         let keys = bindings.find_action_keys(context, action);
         keys.iter()
-            .filter(is_of_device)
+            .filter(|key| InputDeviceKind::of(**key) == device)
             .find_map(|&key| images.find_image(device, family, key))
     };
-    let actions = bindings
-        .contexts
-        .values()
-        .flat_map(|context| context.actions.keys());
+    let contexts = bindings.contexts.values();
+    let actions = contexts.flat_map(InputContextBindings::names_of_keys);
     actions
-        .filter_map(|&action| Some((action, image_of(action)?.clone())))
+        .filter_map(|action| Some((action, image_of(action)?.clone())))
         .collect()
 }

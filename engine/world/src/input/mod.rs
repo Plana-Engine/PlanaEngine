@@ -1,6 +1,7 @@
 //! The input devices of the platform layer as data of the world.
 
 pub mod actions;
+pub mod player_keys;
 pub mod prompts;
 
 use std::collections::BTreeMap;

@@ -81,7 +81,7 @@ pub fn register_ui_types(world: &mut World) {
     world.set_resource(UiActionNames::default());
 }
 
-pub(crate) fn add_ui_action_name(world: &mut World, name: &str) -> Result<()> {
+pub fn add_ui_action_name(world: &mut World, name: &str) -> Result<()> {
     if name.is_empty() || name.contains([' ', '\t', '\n']) {
         bail!("UI action name '{name}' is empty or has spaces (\"memo.close\")");
     }

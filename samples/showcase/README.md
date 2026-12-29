@@ -58,6 +58,7 @@
   지형, 갈대, 마른 풀은 `python scripts/content/generate_marsh.py`로 다시 만듭니다.
 - `PlayLevel`의 `has_pause_menu`를 켜면 `Esc`가 레벨을 끝내지 않고 일시정지 메뉴를 엽니다.
   멈춤과 메뉴는 `play/pause.rs` 하나에 있으니, 새 게임에 일시정지를 넣을 때 이 파일을 보고 따라 합니다.
+  메뉴의 키 바꾸기에는 코드가 없습니다: `pause_menu.ui.json`의 `KeyButton`이 전부입니다.
 - 추적자, 문, 열쇠, 메모처럼 여러 레벨이 쓰는 코드는 그 기능을 보여 주는 레벨의 폴더에 있습니다.
 
 ## Material Showcase

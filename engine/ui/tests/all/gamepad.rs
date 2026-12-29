@@ -1,9 +1,11 @@
 //! Menus with a gamepad, as on a console.
 
+use plana_core::input::KeyCode;
 use plana_core::math::Vec2;
 use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_ui::components::{
-    Button, InteractionRuntime, ScrollPosition, Slider, Tabs, TextInputRuntime, UiInteraction,
+    Button, InteractionRuntime, NodeRuntime, ScrollPosition, Slider, Tabs, TextInputRuntime,
+    UiInteraction,
 };
 use plana_ui::resources::{UiDirection, UiInput, UiInputResult};
 
@@ -362,4 +364,50 @@ fn a_gamepad_leaves_a_text_field_that_it_entered() {
         let submitted = asked_with("menu.use", UiControlValue::TextEdit(UiTextEdit::Submitted));
         assert_eq!(left.actions.contains(&submitted), end, "{:?}", left.actions);
     }
+}
+
+#[test]
+fn a_key_button_waits_for_the_next_key() {
+    let mut test = open(&[
+        button(
+            "jump",
+            [100, 100, 400, 80],
+            r#", "KeyButton": {"action": "jump"}"#,
+        ),
+        node(
+            "hint",
+            [0, 0, 400, 80],
+            &format!(r#""KeyWaitHint": {{}}{}"#, inside("jump")),
+        ),
+        button("other", [100, 200, 400, 80], ""),
+    ]);
+    let hint_is_shown = |test: &TestUi| test.of::<NodeRuntime>("hint").shown;
+    let press = |test: &mut TestUi, key| pad(test, |it| it.pressed_key = Some(key));
+    let confirm = |test: &mut TestUi| {
+        pad(test, |it| {
+            it.confirm_pressed = true;
+            it.pressed_key = Some(KeyCode::GamepadSouth);
+        })
+    };
+    pad(&mut test, |_| {});
+    assert!(!hint_is_shown(&test));
+
+    assert_eq!(confirm(&mut test).chosen_key, None);
+    assert!(hint_is_shown(&test));
+    let taken = pad(&mut test, |it| {
+        it.pressed_direction = Some(UiDirection::Down);
+        it.pressed_key = Some(KeyCode::GamepadDpadDown);
+    });
+    assert_eq!(
+        taken.chosen_key,
+        Some((id("jump"), KeyCode::GamepadDpadDown))
+    );
+    assert!(taken.all_input_used);
+    assert_eq!(test.focused().unwrap(), "jump");
+    assert!(!hint_is_shown(&test));
+    assert_eq!(press(&mut test, KeyCode::KeyF).chosen_key, None);
+
+    confirm(&mut test);
+    assert_eq!(press(&mut test, KeyCode::GamepadStart).chosen_key, None);
+    assert!(!hint_is_shown(&test));
 }
