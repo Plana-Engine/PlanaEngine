@@ -90,7 +90,7 @@ fn relief_needs_an_opaque_lit_material() {
 fn texture_slots_and_match_are_no_rule_fields() {
     assert!(is_material_rule_field("outline_width_scale"));
     assert!(is_material_rule_field("metallic"));
-    for key in ["FaceSdf", "DetailNormal", "match"] {
+    for key in ["FaceSdf", "Detail", "match"] {
         assert!(!is_material_rule_field(key));
     }
 }
