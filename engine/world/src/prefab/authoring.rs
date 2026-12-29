@@ -831,11 +831,16 @@ pub fn put_edits_into_scene(
     mut scene: Json,
     mut edits: SceneEditSet,
 ) -> EditedScene {
-    // The edits themselves add instances and change prefab paths, so only the edited scene names every instance.
-    let mut with_all_edits = scene.clone();
-    edits.apply_to(&mut with_all_edits);
-    let instances = index_scene_instances(source, files, &with_all_edits);
-    let instance_edits = take_edits_of_prefabs(source, &instances, &mut edits);
+    let instance_edits = if edits.is_empty() {
+        // A game that changes its level: the prefabs of the next one are not read here only to find no edits.
+        SceneEditSet::default()
+    } else {
+        // The edits themselves add instances and change prefab paths, so only the edited scene names every instance.
+        let mut with_all_edits = scene.clone();
+        edits.apply_to(&mut with_all_edits);
+        let instances = index_scene_instances(source, files, &with_all_edits);
+        take_edits_of_prefabs(source, &instances, &mut edits)
+    };
     let skipped = edits.apply_to(&mut scene);
     EditedScene {
         scene,
