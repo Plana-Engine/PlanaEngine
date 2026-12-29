@@ -138,7 +138,7 @@ impl Stage {
 
     pub fn tick(&mut self) {
         let mut time = self.world.resource::<FixedTime>().unwrap().clone();
-        self.note_poses(time.tick);
+        self.note_poses();
         time.tick += 1;
         time.game_sec += time.game_delta_sec();
         time.scene_started = true;
@@ -160,7 +160,7 @@ impl Stage {
     }
 
     /// Between two ticks a frame blends from the poses noted here, as the game loop does.
-    fn note_poses(&mut self, tick: u64) {
+    fn note_poses(&mut self) {
         type Notes<'w> = Query<
             'w,
             (
@@ -176,7 +176,7 @@ impl Stage {
                 rotation: place.rotation,
                 scale: place.scale,
                 teleport_serial: place.teleport_serial,
-                tick,
+                is_recorded: true,
                 skinning_matrices: skinned
                     .map(|skinned| skinned.skinning_matrices.clone())
                     .unwrap_or_default(),

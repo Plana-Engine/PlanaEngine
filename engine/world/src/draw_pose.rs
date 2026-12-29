@@ -51,7 +51,7 @@ impl TickBlends<'_> {
         }
         self.previous
             .get(entity)
-            .filter(|previous| previous.tick == self.time.latest_tick - 1)
+            .filter(|previous| previous.is_recorded)
     }
 
     pub fn blend(&self, entity: EntityId, current: &GlobalTransform) -> GlobalTransform {

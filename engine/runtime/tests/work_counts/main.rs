@@ -1,4 +1,4 @@
-//! Counts the engine's work on a crowd of enemies instead of timing it, because counts are the same on every machine.
+//! Counts the engine's work on crowds instead of timing it, because counts are the same on every machine.
 //! The limits are rules, not recorded values: normal new features do not reach them.
 //!
 //! A program of its own: allocations are counted for the whole process.
@@ -6,6 +6,7 @@
 
 mod allocation_count;
 
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use plana_core::asset_path::PrefabPath;
@@ -16,12 +17,13 @@ use plana_playtest::game_config;
 use plana_render::scene::RenderScene;
 use plana_render_extract::{FrameRequest, HistoryUse, RenderExtractor};
 use plana_runtime::runtime::Runtime;
+use plana_world::components::Transform;
 use plana_world::entity::EntityRef;
 use plana_world::prefab::SpawnOptions;
 
 use allocation_count::allocation_count;
 
-const ENEMY: &str = "game://prefabs/enemy.prefab.json";
+const PREFAB: &str = "game://prefabs/crowd.prefab.json";
 /// The enemy and its weapon.
 const ENTITIES_PER_ENEMY: usize = 2;
 
@@ -136,10 +138,10 @@ fn draw(runtime: &mut Runtime) -> RenderScene {
     extractor.take_scene().unwrap()
 }
 
-fn spawn_enemies(runtime: &mut Runtime, count: usize) -> Vec<EntityRef> {
+fn spawn_crowd(runtime: &mut Runtime, count: usize) -> Vec<EntityRef> {
     const PER_ROW: usize = 50;
     const SPACING_M: f64 = 3.0;
-    let prefab = PrefabPath::from_text(ENEMY);
+    let prefab = PrefabPath::from_text(PREFAB);
     let commands = runtime.world.commands();
     (0..count)
         .map(|index| {
@@ -156,21 +158,27 @@ fn wait_for_turn() -> MutexGuard<'static, ()> {
     TURN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn count_crowd_work(body: &Json, enemy_count: usize) -> CrowdWork {
-    let folder = tempfile::tempdir().unwrap();
-    let game = folder.path().join("game");
+/// A game without a scene that knows one prefab.
+fn start_with_prefab(folder: &Path, prefab: &Json) -> Runtime {
+    let game = folder.join("game");
     std::fs::create_dir_all(game.join("prefabs")).unwrap();
-    let prefab = enemy_prefab(body).to_compact_text();
-    std::fs::write(game.join("prefabs/enemy.prefab.json"), prefab).unwrap();
-    let mut config = game_config("template_3d", folder.path());
+    let file = game.join("prefabs/crowd.prefab.json");
+    std::fs::write(file, prefab.to_compact_text()).unwrap();
+    let mut config = game_config("template_3d", folder);
     config.files.game_content_root = Some(game);
     config.scene = None;
     let mut runtime = Runtime::new(config, None).unwrap();
     step(&mut runtime);
+    runtime
+}
+
+fn count_crowd_work(body: &Json, enemy_count: usize) -> CrowdWork {
+    let folder = tempfile::tempdir().unwrap();
+    let mut runtime = start_with_prefab(folder.path(), &enemy_prefab(body));
 
     let mut enemies = Vec::new();
     let spawn_tick = count_work(&mut runtime, |runtime| {
-        enemies = spawn_enemies(runtime, enemy_count);
+        enemies = spawn_crowd(runtime, enemy_count);
         step(runtime);
     });
     let entity_count = enemy_count * ENTITIES_PER_ENEMY;
@@ -261,4 +269,60 @@ fn animated_enemies_allocate_nothing() {
 #[test]
 fn animated_enemies_that_share_a_graph_allocate_nothing() {
     check_enemies_allocate_nothing(&mannequin_with_graph());
+}
+
+fn prop_prefab() -> Json {
+    json_object! {
+        "schema_version": 5,
+        "scene_name": "prop",
+        "entities": vec![json_object! { "name": "Prop", "components": json_object! {
+            "Transform": Json::object(),
+            "Collider": json_object! { "shape": "Box" },
+        }}],
+    }
+}
+
+/// What a tick and a few new props cost beside many props that stand still, while one thing moves.
+fn count_work_beside_props(prop_count: usize) -> [WorkCount; 3] {
+    const NEW_PROPS: usize = 100;
+    let folder = tempfile::tempdir().unwrap();
+    let mut runtime = start_with_prefab(folder.path(), &prop_prefab());
+    spawn_crowd(&mut runtime, prop_count);
+    let mover = runtime.world.spawn("Mover");
+    runtime.world.insert(mover, Transform::default());
+    step(&mut runtime);
+    let tick = count_repeated_work(&mut runtime, |runtime| {
+        let mut place = runtime.world.get_mut::<Transform>(mover).unwrap();
+        place.edit(|place| place.position.x += 0.1);
+        step(runtime);
+    });
+    let mut added = Vec::new();
+    let spawn_tick = count_work(&mut runtime, |runtime| {
+        added = spawn_crowd(runtime, NEW_PROPS);
+        step(runtime);
+    });
+    let despawn_tick = count_work(&mut runtime, |runtime| {
+        for prop in &added {
+            runtime.world.commands().despawn(*prop);
+        }
+        step(runtime);
+    });
+    [tick, spawn_tick, despawn_tick]
+}
+
+#[test]
+fn things_that_stand_still_cost_nothing() {
+    let _turn = wait_for_turn();
+    let few = count_work_beside_props(1_000);
+    let many = count_work_beside_props(10_000);
+    for ((phase, few), many) in ["tick", "spawn tick", "despawn tick"]
+        .into_iter()
+        .zip(few)
+        .zip(many)
+    {
+        assert!(
+            many.visited_entities <= few.visited_entities + 1_000,
+            "{phase}: something goes through all the props: {few:?} beside 1,000, {many:?} beside 10,000"
+        );
+    }
 }

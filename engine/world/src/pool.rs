@@ -5,6 +5,7 @@ use std::cell::Cell;
 use std::num::NonZeroU32;
 use std::ops::Deref;
 
+use crate::changes::Changing;
 use crate::entity::EntityId;
 use crate::world::World;
 use crate::world::sharing::{PeerValue, unpack_checked};
@@ -27,8 +28,8 @@ pub trait Component: Reflect {
     /// Whether the engine moves the entity because of it, so that all machines of a multiplayer game share the entity.
     const MOVES_ENTITY: Option<fn(&Self) -> bool>;
     type Write<'a>;
-    fn write<'a>(stored: &'a mut Self, changes: &'a Cell<u64>) -> Self::Write<'a>;
-    fn replace(stored: &mut Self, value: Self, changes: &Cell<u64>);
+    fn write<'a>(stored: &'a mut Self, change: Change<'a>) -> Self::Write<'a>;
+    fn replace(stored: &mut Self, value: Self, change: Change);
 }
 
 pub trait ByValue: Component + PartialEq {}
@@ -58,20 +59,67 @@ macro_rules! write_key {
     )* };
 }
 
+/// How often something changed, in all and in each block of 64 entities.
+#[derive(Clone, Default)]
+struct Revisions {
+    total: Cell<u64>,
+    blocks: Vec<Cell<u64>>,
+}
+
+impl Revisions {
+    fn of(&self, block: usize) -> u64 {
+        self.blocks.get(block).map_or(0, Cell::get)
+    }
+    fn note(&self, block: usize) {
+        self.total.set(self.total.get() + 1);
+        self.blocks[block].set(self.blocks[block].get() + 1);
+    }
+    fn grow(&mut self, blocks: usize) {
+        if blocks > self.blocks.len() {
+            self.blocks.resize_with(blocks, Cell::default);
+        }
+    }
+    /// Goes past what `other` had reached too, so that nobody who followed either one takes this for what they know.
+    fn go_past(&mut self, other: &Self) {
+        self.grow(other.blocks.len());
+        let past = |own: &Cell<u64>, other: u64| own.set(own.get().max(other) + 1);
+        past(&self.total, other.total.get());
+        for (block, own) in self.blocks.iter().enumerate() {
+            past(own, other.of(block));
+        }
+    }
+    fn note_everywhere(&mut self) {
+        self.go_past(&Self::default());
+    }
+}
+
+/// Where a value that is lent to write notes that it changed.
+#[derive(Clone, Copy)]
+pub struct Change<'a> {
+    revisions: &'a Revisions,
+    block: usize,
+}
+
+impl Change<'_> {
+    pub fn note(self) {
+        self.revisions.note(self.block);
+    }
+}
+
 /// A component written by value: a value equal to the stored one is no change.
 pub struct Tracked<'a, T> {
     stored: &'a mut T,
-    changes: &'a Cell<u64>,
+    change: Change<'a>,
 }
 
 impl<'a, T: PartialEq> Tracked<'a, T> {
-    pub fn new(stored: &'a mut T, changes: &'a Cell<u64>) -> Self {
-        Self { stored, changes }
+    pub fn new(stored: &'a mut T, change: Change<'a>) -> Self {
+        Self { stored, change }
     }
     pub fn set(&mut self, value: T) {
         if *self.stored != value {
             *self.stored = value;
-            self.changes.set(self.changes.get() + 1);
+            self.change.note();
         }
     }
 }
@@ -110,7 +158,7 @@ pub struct Members {
     /// The generation of each member of a block.
     generations: Vec<Vec<NonZeroU32>>,
     count: usize,
-    revision: u64,
+    revisions: Revisions,
 }
 
 impl Members {
@@ -134,6 +182,11 @@ impl Members {
                     .zip(generations)
                     .map(|(index, &generation)| EntityId { index, generation })
             })
+    }
+
+    /// Goes on with every added and removed one.
+    pub fn revision(&self) -> u64 {
+        self.revisions.total.get()
     }
 
     /// The members among the 64 entities of a block, one bit each.
@@ -164,6 +217,7 @@ impl Members {
         if block >= self.masks.len() {
             self.masks.resize(block + 1, 0);
             self.generations.resize_with(block + 1, Vec::new);
+            self.revisions.grow(block + 1);
             self.used_blocks.resize(block / BLOCK + 1, 0);
         }
         let place = (self.masks[block] & below(bit)).count_ones() as usize;
@@ -175,7 +229,7 @@ impl Members {
         self.used_blocks[block / BLOCK] |= 1 << (block % BLOCK);
         self.generations[block].insert(place, entity.generation);
         self.count += 1;
-        self.revision += 1;
+        self.revisions.note(block);
         (block, place)
     }
 
@@ -187,8 +241,34 @@ impl Members {
         }
         self.generations[block].remove(place);
         self.count -= 1;
-        self.revision += 1;
+        self.revisions.note(block);
         Some((block, place))
+    }
+
+    fn clear(&mut self) {
+        let mut revisions = std::mem::take(&mut self.revisions);
+        revisions.note_everywhere();
+        *self = Self {
+            revisions,
+            ..Self::default()
+        };
+    }
+    fn restore_from(&mut self, saved: &Self) {
+        let mut revisions = std::mem::take(&mut self.revisions);
+        revisions.go_past(&saved.revisions);
+        *self = Self {
+            revisions,
+            ..saved.clone()
+        };
+    }
+}
+
+impl Changing for Members {
+    fn revised_blocks(&self) -> usize {
+        self.revisions.blocks.len()
+    }
+    fn block_revision(&self, block: usize) -> u64 {
+        self.revisions.of(block)
     }
 }
 
@@ -197,16 +277,17 @@ pub struct Pool<T> {
     members: Members,
     /// Of each block, by entity.
     values: Vec<Vec<T>>,
-    changes: Cell<u64>,
+    changes: Revisions,
 }
 
 impl<T: Component> Pool<T> {
     pub fn members(&self) -> &Members {
         &self.members
     }
-    /// Goes on with every added, removed or (for a component written by value) changed one.
+    /// Goes on with every added, removed or changed one. A component that is not written by value counts as changed when
+    /// it is lent to write.
     pub fn revision(&self) -> u64 {
-        self.members.revision + self.changes.get()
+        self.members.revisions.total.get() + self.changes.total.get()
     }
     pub fn get(&self, entity: EntityId) -> Option<&T> {
         let (block, place) = self.members.find(entity)?;
@@ -214,15 +295,24 @@ impl<T: Component> Pool<T> {
     }
     pub fn get_mut(&mut self, entity: EntityId) -> Option<T::Write<'_>> {
         let (block, place) = self.members.find(entity)?;
-        Some(T::write(&mut self.values[block][place], &self.changes))
+        let change = Change {
+            revisions: &self.changes,
+            block,
+        };
+        Some(T::write(&mut self.values[block][place], change))
     }
     pub fn insert(&mut self, entity: EntityId, value: T) {
         if let Some((block, place)) = self.members.find(entity) {
-            T::replace(&mut self.values[block][place], value, &self.changes);
+            let change = Change {
+                revisions: &self.changes,
+                block,
+            };
+            T::replace(&mut self.values[block][place], value, change);
         } else {
             let (block, place) = self.members.add(entity);
             if block >= self.values.len() {
                 self.values.resize_with(block + 1, Vec::new);
+                self.changes.grow(block + 1);
             }
             self.values[block].insert(place, value);
         }
@@ -248,6 +338,15 @@ impl<T: Component> Pool<T> {
             all_wanted: false,
             changes: Some(&self.changes),
         }
+    }
+}
+
+impl<T> Changing for Pool<T> {
+    fn revised_blocks(&self) -> usize {
+        self.members.revised_blocks()
+    }
+    fn block_revision(&self, block: usize) -> u64 {
+        self.members.block_revision(block) + self.changes.of(block)
     }
 }
 
@@ -308,7 +407,7 @@ macro_rules! walk {
     };
 }
 walk!(Walk, Iter, iter, [].iter(), |_walk, value| value, &'a T,);
-walk!(WalkMut, IterMut, iter_mut, [].iter_mut(), |walk, value| T::write(value, walk.changes?), T::Write<'a>, changes: Option<&'a Cell<u64>> = None);
+walk!(WalkMut, IterMut, iter_mut, [].iter_mut(), |walk, value| T::write(value, Change { revisions: walk.changes?, block: walk.next_block - 1 }), T::Write<'a>, changes: Option<&'a Revisions> = None);
 
 /// A pool of a component type that is known only while the program runs.
 pub trait AnyPool: Any {
@@ -316,7 +415,6 @@ pub trait AnyPool: Any {
     /// Engine state that only its module writes.
     fn is_owned(&self) -> bool;
     fn members(&self) -> &Members;
-    fn membership_revision(&self) -> u64;
     fn add_default_if_missing(&mut self, entity: EntityId);
     fn read_json(&self, entity: EntityId, filter: FieldFilter) -> Option<Json>;
     fn default_json(&self) -> Json;
@@ -368,9 +466,6 @@ impl<T: Component> AnyPool for Pool<T> {
     fn members(&self) -> &Members {
         &self.members
     }
-    fn membership_revision(&self) -> u64 {
-        self.members.revision
-    }
     fn add_default_if_missing(&mut self, entity: EntityId) {
         if !self.contains(entity) {
             self.insert(entity, T::default());
@@ -421,7 +516,7 @@ impl<T: Component> AnyPool for Pool<T> {
         Box::new(Self {
             members: Members::default(),
             values: Vec::new(),
-            changes: Cell::default(),
+            changes: Revisions::default(),
         })
     }
     fn clone_full(&self) -> Box<dyn AnyPool> {
@@ -437,11 +532,9 @@ impl<T: Component> AnyPool for Pool<T> {
             .expect("a copy of the same component's pool");
         // Copied before anything changes, as a component's own `clone` can panic: queries rely on a value for each member.
         let values = saved.values.clone();
-        let revision = self.members.revision;
-        self.members = saved.members.clone();
-        self.members.revision = revision + 1;
+        self.members.restore_from(&saved.members);
         self.values = values;
-        self.changes.set(self.changes.get() + 1);
+        self.changes.go_past(&saved.changes);
     }
     fn remove(&mut self, entity: EntityId) {
         if let Some((block, place)) = self.members.remove(entity) {
@@ -449,10 +542,7 @@ impl<T: Component> AnyPool for Pool<T> {
         }
     }
     fn clear(&mut self) {
-        self.members = Members {
-            revision: self.members.revision + 1,
-            ..Members::default()
-        };
+        self.members.clear();
         self.values.clear();
     }
 }

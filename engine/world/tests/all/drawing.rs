@@ -132,7 +132,7 @@ fn drawn_x(world: &mut World, entity: EntityId) -> f64 {
     poses.resolve(entity, &current).position.x
 }
 /// Notes where everything is at the end of the tick, as the game loop does.
-fn finish_tick(world: &mut World, tick: u64) {
+fn finish_tick(world: &mut World) {
     type Records<'w> = Query<'w, (EntityId, &'static mut PreviousGlobalTransformRuntime)>;
     world.sync_transforms();
     let places: Vec<_> = world
@@ -148,7 +148,7 @@ fn finish_tick(world: &mut World, tick: u64) {
             rotation: global.rotation,
             scale: global.scale,
             teleport_serial: global.teleport_serial,
-            tick,
+            is_recorded: true,
             shown,
             ..PreviousGlobalTransformRuntime::default()
         };
@@ -162,7 +162,7 @@ fn between_two_ticks_an_entity_is_drawn_between_its_places() {
     place(&mut world, cart, 0.0);
     place(&mut world, flag, 1.0);
     attach(&mut world, flag, cart);
-    finish_tick(&mut world, 1);
+    finish_tick(&mut world);
     place(&mut world, cart, 10.0);
     world.sync_transforms();
 
@@ -171,9 +171,9 @@ fn between_two_ticks_an_entity_is_drawn_between_its_places() {
     near(drawn_x(&mut world, flag), 3.5);
     show_at(&mut world, 2, 1.0);
     near(drawn_x(&mut world, cart), 10.0);
-    // The places that are kept are not those of the tick before.
+    // A place is kept once, however long the entity then stood there before it moved.
     show_at(&mut world, 5, 0.25);
-    near(drawn_x(&mut world, cart), 10.0);
+    near(drawn_x(&mut world, cart), 2.5);
 
     show_at(&mut world, 2, 0.25);
     let teleported = Transform {
@@ -192,7 +192,7 @@ fn an_entity_that_was_hidden_a_tick_ago_appears_at_its_place() {
     place(&mut world, ghost, 0.0);
     let show = |value| Visibility { value };
     world.insert(ghost, show(VisibilityMode::Hidden));
-    finish_tick(&mut world, 1);
+    finish_tick(&mut world);
     world.insert(ghost, show(VisibilityMode::Visible));
     place(&mut world, ghost, 10.0);
     world.sync_transforms();

@@ -23,6 +23,7 @@ pub use sharing::{LastValues, PeerEdit, PeerValue};
 pub use snapshot::Snapshot;
 pub use tuning::{Tuning, TuningOwner, TuningSlot};
 
+use crate::changes::SeenChanges;
 use crate::components::{
     ChildOf, GlobalTransform, GlobalVisibility, Name, Replicated, RuntimeKey, RuntimeSpawned,
     Transform, Visibility, VisibilityMode, register_world_components,
@@ -63,7 +64,8 @@ pub struct World {
     pools_by_name: FxHashMap<&'static str, usize>,
     /// For each pool, the pools of the engine state that comes and goes with its components.
     followers: Vec<Vec<usize>>,
-    checked_revisions: Vec<u64>,
+    checked_revision: u64,
+    checked_changes: SeenChanges,
     resources: Table<dyn resources::AnyResource>,
     game_resources: Vec<resources::GameResourceSlot>,
     pub(crate) view_models: Vec<ViewModelSlot>,
@@ -92,7 +94,8 @@ impl World {
             pools: Table::default(),
             pools_by_name: FxHashMap::default(),
             followers: Vec::new(),
-            checked_revisions: Vec::new(),
+            checked_revision: 0,
+            checked_changes: SeenChanges::default(),
             resources: Table::default(),
             game_resources: Vec::new(),
             view_models: Vec::new(),
@@ -200,6 +203,9 @@ impl World {
             .iter()
             .filter_map(|&entity| self.entities.uuid(entity))
             .collect();
+        if found.is_empty() {
+            return found;
+        }
         let links = self.query::<(EntityId, &ChildOf)>();
         loop {
             let level: Vec<_> = links

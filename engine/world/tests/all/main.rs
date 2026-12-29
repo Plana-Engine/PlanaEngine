@@ -1,5 +1,6 @@
 //! The tests of `plana_world` as one program, which links faster than one for each file.
 
+mod changes;
 mod component_edits;
 mod conventions;
 mod drawing;
