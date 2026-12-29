@@ -104,7 +104,7 @@ class MainHealthTest(unittest.TestCase):
             "tests/repository/a.rs",
             ".github/workflows/ci.yml",
             "scripts/ci/a.py",
-            "games/a/README.md",
+            "samples/a/README.md",
         )
         self.assertEqual(self.report(run("success"), changed=changed), [])
 

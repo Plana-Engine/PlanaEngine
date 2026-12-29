@@ -1,6 +1,6 @@
 //! Makes the folder of a new game from the engine's template, and later gives it code of its own.
 //!
-//! It lies outside the engine's folder, whose `games/` holds only the engine's samples.
+//! It lies outside the engine's folder, whose `samples/` holds only the engine's samples.
 
 use std::path::Path;
 
@@ -14,7 +14,7 @@ use crate::game::{GameFolder, TEMPLATE};
 
 const TEMPLATE_STRUCT: &str = "Template3d";
 const TEMPLATE_DISPLAY_NAME: &str = "빈 게임";
-const TEMPLATE_CODE: &str = include_str!("../../../games/template_3d/src/lib.rs");
+const TEMPLATE_CODE: &str = include_str!("../../../samples/template_3d/src/lib.rs");
 const MANIFEST: &str = include_str!("new_game/Cargo.toml.template");
 const AGENTS: &str = include_str!("new_game/AGENTS.md");
 const IGNORED_BY_GIT: &str = "/target/\n/content/cooked/\n/content/local\n";
@@ -79,7 +79,7 @@ pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> 
     if let Some(problem) = explain_bad_name(&name) {
         return Err(Error::invalid(format!("'{name}' {problem}")));
     }
-    // `template` is in the `games/` of the engine's folder.
+    // `template` is in the `samples/` of the engine's folder.
     let engine = template.ancestors().nth(2).map(real_path);
     if engine.is_some_and(|engine| real_path(&folder).starts_with(engine)) {
         let message = format!(

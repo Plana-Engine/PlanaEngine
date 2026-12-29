@@ -21,6 +21,8 @@ pub struct PlayLevel {
     pub goals: Vec<StringId>,
     /// Each key that the player picks up is a checkpoint
     pub saves_on_key: bool,
+    /// The menu key pauses the level under a menu; without it, it ends the level
+    pub has_pause_menu: bool,
 }
 
 /// Showcase: using this entity reaches the goal

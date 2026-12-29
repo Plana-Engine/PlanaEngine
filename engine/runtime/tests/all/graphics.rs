@@ -10,10 +10,10 @@ use plana_core::asset_path::{ColorLutPath, MaterialPath, MeshPath};
 use plana_core::error::{Error, ErrorCode};
 use plana_core::math::{Vec4, WorldPosition};
 use plana_platform::file_system::FileSystem;
-use plana_platform::platform::{PlatformMode, WindowPlacement};
+use plana_platform::platform::{Platform, PlatformConfig, PlatformMode, WindowPlacement};
 use plana_render::Picture;
 use plana_render_extract::PostProcess;
-use plana_rhi::find_shader_compiler;
+use plana_rhi::can_tests_draw;
 use plana_runtime::config::{GraphicsMode, HeadlessClock, RuntimeConfig};
 use plana_runtime::runtime::{FrameRecording, Runtime};
 use plana_runtime::shader_cooking::cook_shaders;
@@ -33,8 +33,7 @@ pub fn open_with(
     mode: PlatformMode,
     change: impl FnOnce(&mut RuntimeConfig),
 ) -> Option<Play> {
-    if find_shader_compiler().is_none() {
-        println!("SKIP: the Slang compiler is not here");
+    if !can_tests_draw() {
         return None;
     }
     let mut config = disk.config();
@@ -52,9 +51,7 @@ pub fn open_with(
         Some(Path::new(env!("CARGO_TARGET_TMPDIR")).join("graphics_cache"));
     config.headless_clock = HeadlessClock::FrameSec(1.0 / 60.0);
     change(&mut config);
-    let runtime = Runtime::new(config, Some(Box::new(ArenaGame)))
-        .inspect_err(|error| println!("SKIP: {error}"))
-        .ok()?;
+    let runtime = Runtime::new(config, Some(Box::new(ArenaGame))).unwrap();
     let mut play = Play::of(runtime, disk);
     let camera = play.world.spawn("Eye");
     play.world.insert(camera, at(0.0, 1.0, 5.0));
@@ -71,7 +68,8 @@ pub fn open_with(
         ..MaterialOverride::default()
     };
     play.world.insert(ball, red);
-    Some(play).filter(|play| play.has_graphics())
+    assert!(play.has_graphics());
+    Some(play)
 }
 
 fn at(x: f64, y: f64, z: f64) -> Transform {
@@ -355,8 +353,7 @@ fn a_changed_color_table_colors_the_next_picture() {
 
 #[test]
 fn an_engine_with_cooked_shaders_alone_draws() {
-    if find_shader_compiler().is_none() {
-        println!("SKIP: the Slang compiler is not here");
+    if !can_tests_draw() {
         return;
     }
     let disk = Disk::new();
@@ -387,6 +384,14 @@ fn an_engine_with_cooked_shaders_alone_draws() {
 
 #[test]
 fn a_window_shows_the_game() {
+    let window = PlatformConfig {
+        mode: PlatformMode::Window,
+        ..PlatformConfig::default()
+    };
+    if let Err(error) = Platform::new(window) {
+        println!("SKIP: {error}");
+        return;
+    }
     let Some(mut play) = open(Disk::new(), PlatformMode::Window) else {
         return;
     };

@@ -35,7 +35,7 @@ class MakeModelTest(unittest.TestCase):
         self.assertTrue(recipes)
         for recipe in recipes:
             with self.subTest(recipe=recipe.stem):
-                models = ROOT / "games" / constant(recipe, "GAME") / "content" / "models"
+                models = ROOT / "samples" / constant(recipe, "GAME") / "content" / "models"
                 model = models / recipe.stem / f"{recipe.stem}.glb"
                 self.assertTrue(model.is_file(), f"run scripts/content/make_model.py {recipe.stem} and commit {model}")
 

@@ -10,7 +10,7 @@
 
 A recipe is scripts/content/model_recipes/<name>.py: the shape, wear and surface of one model as code, written by an AI
 agent and changed until the model looks right. Read model_recipes/oak_barrel.py before writing one. The result is
-games/<GAME of the recipe>/content/models/<name>/<name>.glb, committed with the recipe. An engine that has the game open
+samples/<GAME of the recipe>/content/models/<name>/<name>.glb, committed with the recipe. An engine with the game open
 cooks it and swaps it in by itself; the first time, place it with a prefab. Look at it with render_turnaround and have
 new agents, who have not seen the recipe, name its worst flaws beside a photo of the real thing.
 
@@ -58,7 +58,7 @@ def main():
     game_mesh = make_game_mesh(sculpt, name, recipe.TEXTURE_SIZE)
     graph, surface = recipe.make_surface(sculpt, scans)
 
-    path = ROOT / "games" / recipe.GAME / "content" / "models" / name / f"{name}.glb"
+    path = ROOT / "samples" / recipe.GAME / "content" / "models" / name / f"{name}.glb"
     save_baked_model(sculpt, game_mesh, graph, surface, recipe.TEXTURE_SIZE, path)
     print(
         f"[make_model] wrote {path}: {game_mesh.triangle_count:,} triangles, {game_mesh.texels_per_mm:.1f} texels per "

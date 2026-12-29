@@ -181,10 +181,10 @@ fn games_use_only_the_dylib_and_nothing_uses_a_game() {
     let crates = read_crates();
     let mut allowed = crates["dylib"].clone();
     allowed.extend(["dylib", "launch"].map(str::to_owned));
-    let games = files::folders_in("games");
+    let games = files::folders_in("samples");
     let mut problems = Vec::new();
     for game in &games {
-        let folder = format!("games/{game}");
+        let folder = format!("samples/{game}");
         if files::exists(&format!("{folder}/Cargo.toml")) {
             let forbidden = dependencies_of(&folder);
             let forbidden = forbidden.difference(&allowed);

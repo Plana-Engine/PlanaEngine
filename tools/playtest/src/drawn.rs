@@ -11,7 +11,7 @@ use plana_core::reflect::FieldFilter;
 use plana_gameplay::game::Game;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_render::Picture;
-use plana_rhi::find_shader_compiler;
+use plana_rhi::can_tests_draw;
 use plana_runtime::config::{GraphicsMode, HeadlessClock, RuntimeConfig};
 use plana_runtime::runtime::Runtime;
 use plana_world::entity::EntityId;
@@ -20,7 +20,7 @@ use tempfile::TempDir;
 use crate::logged_errors::LoggedErrors;
 use crate::{cook_on_every_core, repository};
 
-/// The whole content: `content` or `games/<name>/content`.
+/// The whole content: `content` or `samples/<name>/content`.
 fn cook(folder: &str) {
     static COOKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
     let mut cooked = COOKED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -67,10 +67,12 @@ impl DrawnScene {
         Self::open_with(None, game_content, scene, size, 1.0 / 60.0)
     }
 
-    /// `name` is the folder of the game in `games`. From frame to frame a tenth of a second goes by.
+    /// `name` is the folder of the game in `samples`. From frame to frame a tenth of a second goes by.
     pub fn of_game(game: Box<dyn Game>, name: &str, scene: &str, size: (u32, u32)) -> Option<Self> {
-        find_shader_compiler()?;
-        let content = format!("games/{name}/content");
+        if !can_tests_draw() {
+            return None;
+        }
+        let content = format!("samples/{name}/content");
         cook(&content);
         Self::open_with(Some(game), &repository().join(content), scene, size, 0.1)
     }
@@ -82,8 +84,7 @@ impl DrawnScene {
         (width, height): (u32, u32),
         frame_sec: f64,
     ) -> Option<Self> {
-        if find_shader_compiler().is_none() {
-            println!("SKIP: the Slang compiler is not here");
+        if !can_tests_draw() {
             return None;
         }
         cook("engine/content");
@@ -110,11 +111,8 @@ impl DrawnScene {
         config.graphics.validation = true;
         config.graphics.cache_folder = Some(repository().join("target/tmp/graphics_cache"));
         let runtime = Runtime::new(config, game)
-            .inspect_err(|error| {
-                errors.forget();
-                println!("SKIP: {error}");
-            })
-            .ok()?;
+            .inspect_err(|_| errors.forget())
+            .expect("the engine starts");
         Some(Self {
             runtime,
             _errors: errors,

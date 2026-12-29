@@ -2,7 +2,8 @@ use std::process::ExitCode;
 
 use plana_core::logging::capture;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
-use plana_launch::player::run_game_with;
+use plana_launch::player::run_game;
+use plana_launch::project::GameProject;
 
 struct Pond;
 
@@ -22,7 +23,8 @@ fn run(arguments: &str) -> ExitCode {
     let arguments = ["pond", "--content-root", content]
         .into_iter()
         .chain(arguments.split_whitespace());
-    capture(|| run_game_with(arguments, Box::new(Pond), PROJECT)).0
+    let project = GameProject::parse(PROJECT).unwrap();
+    capture(|| run_game(arguments, Box::new(Pond), &project)).0
 }
 
 #[test]

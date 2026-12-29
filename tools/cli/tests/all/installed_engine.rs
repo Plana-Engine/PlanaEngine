@@ -60,11 +60,21 @@ impl InstalledEngine {
             fs::copy(built_libraries().join(&library), root.join(&library)).unwrap();
         }
         for (part, place) in [
-            (repository.join("games"), "games"),
+            (repository.join("samples"), "samples"),
             (repository.join("engine/render/shaders"), "shaders"),
-            (repository.join("engine/content"), "content"),
         ] {
             symlink(part, root.join(place)).unwrap();
+        }
+        let content = root.join("content");
+        fs::create_dir_all(content.join("cooked")).unwrap();
+        let manifest = r#"{"schema_version": 3, "assets": {}, "models": {}}"#;
+        fs::write(content.join("cooked/asset_manifest.json"), manifest).unwrap();
+        let parts = fs::read_dir(repository.join("engine/content")).unwrap();
+        for part in parts
+            .map(Result::unwrap)
+            .filter(|part| part.file_name() != "cooked")
+        {
+            symlink(part.path(), content.join(part.file_name())).unwrap();
         }
         engine
     }
@@ -134,7 +144,7 @@ fn the_code_of_a_game_is_built_when_the_game_opens() {
     let engine = InstalledEngine::new().with_tools();
     engine.succeed(&["--new-game", "star"]);
     engine.succeed(&["--game", "./star", "--frames", "2"]);
-    engine.succeed(&["--game", "engine/games/template_3d", "--frames", "2"]);
+    engine.succeed(&["--game", "engine/samples/template_3d", "--frames", "2"]);
     assert_eq!(engine.read("engine/built.txt"), "");
     let star = engine.path("star").join("content");
     let cooked = format!("--content {}\n", star.display());
@@ -197,6 +207,18 @@ fn a_package_is_made_in_a_new_folder_outside_the_game() {
     let made = engine.path("star/target/package");
     assert!(made.join("licenses/glam.txt").is_file());
     assert!(made.join("shaders/cooked").is_dir());
+    // The engine has no sources to cook again.
+    assert!(made.join("content/cooked/asset_manifest.json").is_file());
+    let cooked = engine.read("engine/cooked.txt");
+    let cooks = cooked.lines().filter(|line| line.starts_with("--content"));
+    assert!(
+        cooks.eq([format!(
+            "--content {} --output {} --compress-textures",
+            engine.path("star/content").display(),
+            made.join("samples/star/content/cooked").display()
+        )]),
+        "{cooked}"
+    );
 
     fs::remove_file(engine.path("engine/plana_player")).unwrap();
     engine.fail(&package("second"), "plana_player is missing");
@@ -245,12 +267,12 @@ fn a_game_of_the_checkout_is_packaged_from_a_new_release_build() {
     write_program(&root.join("cook.sh"), &script(COOKER));
     write_program(&root.join("play.sh"), PLAYER);
     let programs = checkout.join("target/debug");
-    fs::create_dir_all(checkout.join("games")).unwrap();
+    fs::create_dir_all(checkout.join("samples")).unwrap();
     fs::create_dir_all(checkout.join("engine/render")).unwrap();
     fs::create_dir_all(&programs).unwrap();
     fs::write(checkout.join("Cargo.lock"), "").unwrap();
     for part in [
-        "games/template_3d",
+        "samples/template_3d",
         "engine/render/shaders",
         "engine/content",
     ] {
@@ -306,5 +328,5 @@ fn a_game_of_the_checkout_is_packaged_from_a_new_release_build() {
     let licenses = "checkout/target/package/licenses/libraries.txt";
     assert_eq!(read(licenses), "licenses\n");
     let shaders = read("shaders.txt");
-    assert!(shaders.contains("games/template_3d/content"), "{shaders}");
+    assert!(shaders.contains("samples/template_3d/content"), "{shaders}");
 }

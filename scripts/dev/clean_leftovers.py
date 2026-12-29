@@ -41,7 +41,7 @@ from collections.abc import Iterator
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 # Git-ignored folders that hold files made by a person or an agent, which nothing makes again.
-LOCAL_ONLY_FOLDERS = ("downloads", "engine/content/local", "games/*/content/local")
+LOCAL_ONLY_FOLDERS = ("downloads", "engine/content/local", "samples/*/content/local")
 DAY_SEC = 24 * 3600
 
 

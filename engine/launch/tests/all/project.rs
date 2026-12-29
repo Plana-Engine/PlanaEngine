@@ -39,7 +39,7 @@ fn a_wrong_project_says_what_is_wrong() {
 
 #[test]
 fn every_game_has_a_project_with_the_name_of_its_folder() {
-    let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../games");
+    let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples");
     let mut count = 0;
     let entries = games.read_dir().unwrap().map(Result::unwrap);
     // A checkout keeps the cooked files of a deleted game.
