@@ -16,8 +16,9 @@ fn two_people_walk_and_push_crates_in_one_level() {
     // Up to the crates, 3 m ahead of the row of starts, and through them.
     let crate_before = table.host.place_named("Crate2");
     table.guest.stick = Vec2::new(1.0, 0.0);
-    table.frames_until("Ben stands before the crate", |table| {
-        table.guest.place_of(BEN).x > crate_before.x - 0.2
+    const TURN_WIDTH_M: f64 = 1.2;
+    table.frames_until("Ben can turn towards the crate", |table| {
+        table.guest.place_of(BEN).x > crate_before.x - TURN_WIDTH_M
     });
     let host = &table.host;
     let ben = host.character_of(BEN);
