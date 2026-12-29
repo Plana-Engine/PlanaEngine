@@ -23,6 +23,7 @@ use super::{
     InteractionOptionItem, InteractionProbeMode, Interactor, InteractorRuntime,
 };
 use crate::camera_rig::{CameraRig, FirstPersonCamera, FixedAngleCamera, ThirdPersonCamera};
+use crate::input_names::InputActionNames;
 use crate::player::Players;
 
 #[derive(SystemParam)]
@@ -117,6 +118,7 @@ pub(super) struct Finder<'w> {
     views: Views<'w>,
     sensors: Query<'w, &'static SensorRuntime>,
     runtimes: Query<'w, &'static InteractableRuntime>,
+    input_names: Res<'w, InputActionNames>,
 }
 
 /// Whether the actions that need a line of sight are listed without one. What the camera looks at is listed: the player
@@ -247,6 +249,7 @@ impl Finder<'_> {
         closeness: Option<f32>,
         unseen: Unseen,
     ) -> Pair {
+        let interact = self.input_names.character.interact;
         let actions = &target.settings.actions;
         let is_seen = unseen == Unseen::Listed
             || (actions.iter().any(|action| action.requires_line_of_sight)
@@ -264,7 +267,7 @@ impl Finder<'_> {
             .map(|action| Judged {
                 option: InteractionOptionItem {
                     action: action.action,
-                    input_action: action.input_action,
+                    input_action: action.input_action.or(interact),
                     prompt: action.prompt.clone(),
                     disabled_reason: if is_in_use { IN_USE_REASON } else { "" }.to_owned(),
                     availability: if is_in_use {

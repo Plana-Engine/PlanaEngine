@@ -4,7 +4,7 @@ use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
 use plana_world::input::actions::{
     DEFAULT_INPUT_CONTEXT, FREE_FLY_CAMERA_INPUT_CONTEXT, InputActionMap, InputBindingsParams,
-    UI_CONFIRM_ACTION, UI_INPUT_CONTEXT, UI_UP_ACTION,
+    InputName as _, UI_INPUT_CONTEXT, UiInputAction,
 };
 
 use crate::{holding, id};
@@ -52,7 +52,7 @@ fn a_patch_adds_a_context_beside_the_engines() {
     );
     // An action only another context binds is looked up there; an unbound one has no keys.
     assert_eq!(
-        bindings.find_action_keys(id("Walk"), *UI_CONFIRM_ACTION),
+        bindings.find_action_keys(id("Walk"), UiInputAction::UiConfirm.id()),
         [KeyCode::Enter, KeyCode::Space, KeyCode::GamepadSouth]
     );
     assert_eq!(bindings.find_action_keys(id("Walk"), id("not_bound")), []);
@@ -85,10 +85,11 @@ fn a_patch_of_a_context_keeps_what_it_does_not_name_and_null_takes_the_move_keys
     );
     assert_eq!(bindings.find_action_keys(id("Walk"), id("jump")), []);
     let menu = &bindings.contexts[&*UI_INPUT_CONTEXT].actions;
-    assert_eq!(menu[&*UI_CONFIRM_ACTION].0, [KeyCode::KeyF]);
+    assert_eq!(menu[&UiInputAction::UiConfirm.id()].0, [KeyCode::KeyF]);
     assert_eq!(
-        menu[&*UI_UP_ACTION],
-        InputBindingsParams::default().contexts[&*UI_INPUT_CONTEXT].actions[&*UI_UP_ACTION]
+        menu[&UiInputAction::UiUp.id()],
+        InputBindingsParams::default().contexts[&*UI_INPUT_CONTEXT].actions
+            [&UiInputAction::UiUp.id()]
     );
 
     let saved = bindings.to_json(FieldFilter::Saved);
@@ -201,4 +202,22 @@ fn engine_actions_have_names_that_no_game_action_shares() {
             assert!(action.text().starts_with(prefix), "{context}/{action}");
         }
     }
+}
+
+#[test]
+fn a_game_cannot_use_the_keys_of_the_editor_camera() {
+    let bindings = InputBindingsParams::default();
+    let fly_up = id("fly_up");
+    assert!(bindings.check_action_name(fly_up).is_err());
+    assert!(bindings.check_name_of_keys(fly_up).is_err());
+    assert_eq!(
+        bindings.find_action_keys(*DEFAULT_INPUT_CONTEXT, fly_up),
+        []
+    );
+    let frame = holding(&[KeyCode::KeyE, KeyCode::KeyW]);
+    let mut map = InputActionMap::default();
+    let resolved = map.resolve(&bindings, 1, *FREE_FLY_CAMERA_INPUT_CONTEXT, &frame, None);
+    assert_eq!(resolved.active_context, *DEFAULT_INPUT_CONTEXT);
+    assert!(!resolved.has_action(fly_up) && !resolved.is_action_down(fly_up));
+    assert_eq!(resolved.move_vector.y, 0.0);
 }

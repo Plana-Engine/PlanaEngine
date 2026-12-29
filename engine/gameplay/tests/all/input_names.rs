@@ -1,7 +1,7 @@
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, Reflect};
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
-use plana_gameplay::input_names::InputActionNames;
+use plana_gameplay::input_names::{CharacterActions, InputActionNames};
 use plana_world::InputActions;
 use plana_world::input::actions::InputBindingsParams;
 
@@ -10,6 +10,7 @@ use crate::Session;
 #[derive(Clone, Copy, InputActions)]
 enum InputAction {
     ThrowBall,
+    Jump,
     Steer,
 }
 
@@ -19,7 +20,10 @@ impl Game for BallGame {
         "ball_game"
     }
     fn register_types(&self, types: &mut GameTypes) {
-        types.input_actions::<InputAction>();
+        types.input_actions(CharacterActions {
+            jump: Some(InputAction::Jump),
+            ..CharacterActions::default()
+        });
     }
     fn add_systems(&self, _: &mut GameSystems) {}
 }
@@ -41,13 +45,12 @@ fn check(actions: &str, axes: &str) -> String {
 #[test]
 fn the_names_in_the_bindings_are_those_of_the_enum() {
     const STEER: &str = r#""steer": {}"#;
-    assert_eq!(check(r#""throw_ball": ["KeyF"]"#, STEER), "");
-    assert_eq!(check(r#""throw_ball": [], "jump": ["Space"]"#, STEER), "");
-    let missing = check("", STEER);
+    assert_eq!(check(r#""throw_ball": ["KeyF"], "jump": []"#, STEER), "");
+    let missing = check(r#""jump": []"#, STEER);
     assert!(
         missing.contains("'throw_ball' is in no context"),
         "{missing}"
     );
-    let unknown = check(r#""throw_ball": [], "trow_ball": ["KeyF"]"#, STEER);
-    assert!(unknown.contains("'trow_ball'"), "{unknown}");
+    let unknown = check(r#""throw_ball": [], "jump": [], "crouch": ["KeyC"]"#, STEER);
+    assert!(unknown.contains("'crouch'"), "{unknown}");
 }

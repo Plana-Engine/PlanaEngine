@@ -24,9 +24,7 @@ use plana_ui::{UiFrame, UiWorld, UiWorldConfig, pick_start_language};
 use plana_world::components::SoundPlayRequest;
 use plana_world::draw_pose::DrawnCamera;
 use plana_world::input::actions::{
-    InputBindingsParams, PointerState, UI_CANCEL_ACTION, UI_CONFIRM_ACTION, UI_DOWN_ACTION,
-    UI_INPUT_CONTEXT, UI_LEFT_ACTION, UI_NEXT_TAB_ACTION, UI_PREVIOUS_TAB_ACTION, UI_RIGHT_ACTION,
-    UI_SCROLL_AXIS, UI_UP_ACTION,
+    InputBindingsParams, InputName as _, PointerState, UI_INPUT_CONTEXT, UiInputAction,
 };
 use plana_world::input::player_keys::{ControlSettingsRequest, bindings_in_use};
 use plana_world::input::prompts::InputDeviceKind;
@@ -188,12 +186,12 @@ pub fn pointer_input(input: &InputFrame, pointer_pixels: Option<Vec2>) -> UiInpu
     }
 }
 
-fn direction_action(direction: UiDirection) -> StringId {
+fn direction_action(direction: UiDirection) -> UiInputAction {
     match direction {
-        UiDirection::Up => *UI_UP_ACTION,
-        UiDirection::Down => *UI_DOWN_ACTION,
-        UiDirection::Left => *UI_LEFT_ACTION,
-        UiDirection::Right => *UI_RIGHT_ACTION,
+        UiDirection::Up => UiInputAction::UiUp,
+        UiDirection::Down => UiInputAction::UiDown,
+        UiDirection::Left => UiInputAction::UiLeft,
+        UiDirection::Right => UiInputAction::UiRight,
     }
 }
 
@@ -203,18 +201,20 @@ fn read_ui_input(
     input: &InputFrame,
     pointer_pixels: Option<Vec2>,
 ) -> UiInput {
-    let pressed = |action| bindings.was_action_pressed(*UI_INPUT_CONTEXT, action, input);
-    let held = |action| bindings.is_action_down(*UI_INPUT_CONTEXT, action, input);
+    let pressed =
+        |action: UiInputAction| bindings.was_action_pressed(*UI_INPUT_CONTEXT, action.id(), input);
+    let held =
+        |action: UiInputAction| bindings.is_action_down(*UI_INPUT_CONTEXT, action.id(), input);
     UiInput {
         pressed_direction: UiDirection::find(|it| pressed(direction_action(it))),
         held_direction: UiDirection::find(|it| held(direction_action(it))),
-        previous_tab_pressed: pressed(*UI_PREVIOUS_TAB_ACTION),
-        next_tab_pressed: pressed(*UI_NEXT_TAB_ACTION),
-        scroll_speed: bindings.axis(*UI_INPUT_CONTEXT, *UI_SCROLL_AXIS, input),
+        previous_tab_pressed: pressed(UiInputAction::UiPreviousTab),
+        next_tab_pressed: pressed(UiInputAction::UiNextTab),
+        scroll_speed: bindings.axis(*UI_INPUT_CONTEXT, UiInputAction::UiScroll.id(), input),
         pressed_actions: bindings.pressed_actions(game_context, input).collect(),
         pressed_key: input.keys.pressed.iter().next(),
-        confirm_pressed: pressed(*UI_CONFIRM_ACTION),
-        cancel_pressed: pressed(*UI_CANCEL_ACTION),
+        confirm_pressed: pressed(UiInputAction::UiConfirm),
+        cancel_pressed: pressed(UiInputAction::UiCancel),
         ..pointer_input(input, pointer_pixels)
     }
 }
@@ -233,15 +233,15 @@ fn leave_unused_input(
     }
     if used.navigation_used {
         for action in [
-            &UI_UP_ACTION,
-            &UI_DOWN_ACTION,
-            &UI_LEFT_ACTION,
-            &UI_RIGHT_ACTION,
-            &UI_CONFIRM_ACTION,
-            &UI_PREVIOUS_TAB_ACTION,
-            &UI_NEXT_TAB_ACTION,
+            UiInputAction::UiUp,
+            UiInputAction::UiDown,
+            UiInputAction::UiLeft,
+            UiInputAction::UiRight,
+            UiInputAction::UiConfirm,
+            UiInputAction::UiPreviousTab,
+            UiInputAction::UiNextTab,
         ] {
-            bindings.consume_action_press(*UI_INPUT_CONTEXT, **action, input);
+            bindings.consume_action_press(*UI_INPUT_CONTEXT, action.id(), input);
         }
     }
     if let Some(action) = used.shortcut_used {

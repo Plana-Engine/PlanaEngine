@@ -1,4 +1,4 @@
-//! Which input actions there are: the engine's and those of the game.
+//! The input actions of the game, and which of them the engine's walking and interaction read.
 
 use std::collections::BTreeSet;
 
@@ -6,23 +6,45 @@ use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::names::describe_unknown_name;
 use plana_core::string_id::StringId;
-use plana_world::input::actions::InputBindingsParams;
+use plana_world::input::actions::{InputBindingsParams, InputName};
 use plana_world::world::World;
 use plana_world::world::resources::NoOne;
 use plana_world::{InputActions, Resource};
 
-/// The actions that the engine reads, where a game gives them keys: walking, and using what is near.
-#[derive(Clone, Copy, Debug, PartialEq, InputActions)]
-pub enum EngineInputAction {
-    Crouch,
-    Interact,
-    InteractNext,
-    Jump,
-    Sprint,
+/// Which of the game's actions the characters of its players answer to; `None` = they cannot do it.
+#[derive(Clone, Copy, Debug)]
+pub struct CharacterActions<A> {
+    pub crouch: Option<A>,
+    /// Starts what an `Interactable` offers, unless the offer names another input action.
+    pub interact: Option<A>,
+    /// Selects the next of several offers.
+    pub interact_next: Option<A>,
+    pub jump: Option<A>,
+    pub sprint: Option<A>,
 }
 
-fn names_of<A: InputActions>() -> Vec<&'static str> {
-    A::ALL.iter().map(|action| action.name()).collect()
+impl<A> Default for CharacterActions<A> {
+    fn default() -> Self {
+        Self {
+            crouch: None,
+            interact: None,
+            interact_next: None,
+            jump: None,
+            sprint: None,
+        }
+    }
+}
+
+impl<A: InputActions> CharacterActions<A> {
+    fn ids(self) -> CharacterActions<StringId> {
+        CharacterActions {
+            crouch: self.crouch.map(InputName::id),
+            interact: self.interact.map(InputName::id),
+            interact_next: self.interact_next.map(InputName::id),
+            jump: self.jump.map(InputName::id),
+            sprint: self.sprint.map(InputName::id),
+        }
+    }
 }
 
 /// The input actions and axes of the game (GameTypes::input_actions).
@@ -30,28 +52,25 @@ fn names_of<A: InputActions>() -> Vec<&'static str> {
 #[resource(key = NoOne)]
 pub struct InputActionNames {
     of_game: Vec<&'static str>,
+    pub(crate) character: CharacterActions<StringId>,
 }
 
 impl InputActionNames {
     /// Panics: a mistake here is one in the game's code.
-    pub(crate) fn add_game<A: InputActions>(&mut self) {
+    pub(crate) fn add_game<A: InputActions>(&mut self, character: CharacterActions<A>) {
         assert!(
             self.of_game.is_empty(),
             "the game already registered its input actions; a game has one enum"
         );
-        let names = names_of::<A>();
-        let of_engine = names_of::<EngineInputAction>();
-        if let Some(name) = names.iter().find(|name| of_engine.contains(name)) {
-            panic!("input action '{name}' is in EngineInputAction already; read that one");
-        }
-        self.of_game = names;
+        self.of_game = A::ALL.iter().map(|action| action.name()).collect();
+        self.character = character.ids();
     }
 
     /// Fails on a name of the game without keys, and on keys for a name that nobody has.
     pub fn check(&self, bindings: &InputBindingsParams) -> Result<()> {
         fn names_in(bindings: &InputBindingsParams) -> BTreeSet<&'static str> {
-            let contexts = bindings.contexts.values();
-            let names = contexts.flat_map(|it| it.actions.keys().chain(it.axes.keys()));
+            let contexts = bindings.contexts_for_players();
+            let names = contexts.flat_map(|(_, it)| it.actions.keys().chain(it.axes.keys()));
             names.map(|name| StringId::text(*name)).collect()
         }
         let bound = names_in(bindings);
@@ -59,11 +78,10 @@ impl InputActionNames {
             bail!("the game's input action '{name}' is in no context of input_bindings");
         }
         let of_engine = names_in(&InputBindingsParams::default());
-        let known: Vec<_> = [&self.of_game[..], &names_of::<EngineInputAction>()].concat();
         let mut unknown = bound.difference(&of_engine);
-        if let Some(name) = unknown.find(|name| !known.contains(*name)) {
-            let problem = describe_unknown_name("input action", name, &known);
-            bail!("{problem}; a game adds its own to the enum it gives GameTypes::input_actions");
+        if let Some(name) = unknown.find(|name| !self.of_game.contains(*name)) {
+            let problem = describe_unknown_name("input action", name, &self.of_game);
+            bail!("{problem}; a game adds it to the enum it gives GameTypes::input_actions");
         }
         Ok(())
     }
