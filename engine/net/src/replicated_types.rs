@@ -7,7 +7,7 @@ use plana_world::components::{BoneSocket, ChildOf, Transform};
 use plana_world::world::World;
 
 /// Bumped whenever the layout of a packet changes.
-const PROTOCOL_VERSION: u32 = 6;
+const PROTOCOL_VERSION: u32 = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupKind {
@@ -54,6 +54,7 @@ pub struct ReplicatedField {
 pub struct ReplicatedTypes {
     groups: Vec<Group>,
     fields: Vec<ReplicatedField>,
+    messages: Vec<&'static TypeInfo>,
     hash: u64,
 }
 
@@ -62,6 +63,7 @@ impl ReplicatedTypes {
         let mut types = Self {
             groups: Vec::new(),
             fields: Vec::new(),
+            messages: world.shared_message_types(),
             hash: 0,
         };
         for info in world.component_types() {
@@ -159,25 +161,37 @@ impl ReplicatedTypes {
             let info = self.groups[field.group].info;
             text.push_str(info.name);
             if let Some(index) = field.index {
-                let FieldInfo {
-                    key,
-                    kind,
-                    element_kind,
-                    enum_names,
-                    ..
-                } = &info.fields[index];
-                let _ = write!(
-                    text,
-                    ".{key} {kind:?} {element_kind:?} {:?} {} {}",
-                    field.rule.decided_by,
-                    field.rule.precision,
-                    enum_names.join(" ")
-                );
+                describe_field(&mut text, &info.fields[index]);
+            }
+            text.push('\n');
+        }
+        for message in &self.messages {
+            text.push_str(message.name);
+            for field in &message.fields {
+                describe_field(&mut text, field);
             }
             text.push('\n');
         }
         text
     }
+}
+
+fn describe_field(text: &mut String, field: &FieldInfo) {
+    let FieldInfo {
+        key,
+        kind,
+        element_kind,
+        enum_names,
+        ..
+    } = field;
+    let rule = field.replication.unwrap_or_default();
+    let _ = write!(
+        text,
+        ".{key} {kind:?} {element_kind:?} {:?} {} {}",
+        rule.decided_by,
+        rule.precision,
+        enum_names.join(" ")
+    );
 }
 
 fn transform_part(info: &TypeInfo, field: &FieldInfo) -> Option<TransformPart> {

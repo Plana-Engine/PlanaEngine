@@ -9,7 +9,6 @@ mod thumbnails;
 use std::path::Path;
 use std::process::{Command, ExitCode};
 
-use clap::Parser as _;
 use plana_cli::app::run;
 use plana_cli::cooking::cook;
 use plana_cli::game::{TEMPLATE, find_game};
@@ -21,7 +20,7 @@ const SURFACE_CODE: &str = include_str!("../../../../engine/content/shaders/Cera
 
 fn parse(arguments: &str) -> DevelopmentOptions {
     let arguments = std::iter::once("plana").chain(arguments.split_whitespace());
-    DevelopmentOptions::try_parse_from(arguments).unwrap()
+    DevelopmentOptions::read(arguments).unwrap()
 }
 
 fn config(arguments: &str) -> RuntimeConfig {
@@ -84,7 +83,7 @@ fn rates_replace_those_of_the_game() {
     let usual = config("--frames 1");
     assert_eq!(usual.headless_clock, HeadlessClock::OneTickPerFrame);
     let in_window = ["plana", "--window", "--frame-rate", "144"];
-    assert!(DevelopmentOptions::try_parse_from(in_window).is_err());
+    assert!(DevelopmentOptions::read(in_window).is_err());
 }
 
 #[test]
@@ -117,6 +116,32 @@ fn the_exit_code_says_how_a_run_ended() {
     let (exit, log) = run_and_log("--frames 2 --tick-rate 500");
     assert_eq!(exit, ExitCode::FAILURE);
     assert!(log.contains("500 Hz is outside 10..240 Hz"), "{log}");
+}
+
+#[test]
+fn a_task_refuses_what_it_would_leave_out() {
+    let folder = tempfile::tempdir().unwrap();
+    let game = folder.path().join("star");
+    for (task, other) in [
+        ("--new-game GAME", "--add-code"),
+        ("--new-game GAME", "--test"),
+        ("--new-game GAME", "--package out"),
+        ("--new-game GAME", "--editor"),
+        ("--new-game GAME", "--content-check"),
+        ("--game GAME --add-code", "--test"),
+        ("--game GAME --add-code", "--frames 3"),
+        ("--game GAME --package out", "--render"),
+    ] {
+        let arguments = format!("plana {task} {other}").replace("GAME", game.to_str().unwrap());
+        let error = DevelopmentOptions::read(arguments.split(' ')).unwrap_err();
+        let option = other.split(' ').next().unwrap();
+        assert!(error.to_string().contains(option), "{error}");
+        let exit = run(arguments.split(' ').map(Into::into).collect());
+        assert_eq!(exit, ExitCode::from(2), "{arguments}");
+        assert!(!game.exists(), "{arguments}");
+    }
+    let task = parse("--new-game star --display-name Star --log-level warn").task;
+    assert_eq!(task.display_name.as_deref(), Some("Star"));
 }
 
 #[test]

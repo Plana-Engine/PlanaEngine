@@ -4,7 +4,6 @@ use plana_core::asset_path::PrefabPath;
 use plana_core::bits::{BitReader, BitWriter};
 use plana_core::uuid::Uuid;
 
-use crate::connection::MAX_STATE_BYTES;
 use crate::transform_track::TransformTrack;
 
 /// The instance of a prefab that the game spawned and that an entity belongs to.
@@ -120,7 +119,7 @@ pub fn write_value(writer: &mut BitWriter, value: &BitWriter) {
 }
 
 pub fn read_value(reader: &mut BitReader) -> Option<BitWriter> {
-    let mut left = reader.read_unsigned_to(MAX_STATE_BYTES as u64 * 8)? as u32;
+    let mut left = reader.read_unsigned_to(reader.bits_left() as u64)? as u32;
     let mut value = BitWriter::default();
     while left > 0 {
         let taken = left.min(64);

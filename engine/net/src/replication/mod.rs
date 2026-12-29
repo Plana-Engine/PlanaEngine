@@ -1,10 +1,11 @@
 //! Keeps the replicated entities and game resources of one scene the same on every machine.
 
 mod item;
+mod messages;
 mod receiver;
 mod sender;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 
 use plana_core::bits::{BitReader, BitWriter, bits_for};
@@ -14,6 +15,7 @@ use plana_world::entity::EntityId;
 use plana_world::pool::AnyPool;
 use plana_world::prefab::{PendingSpawn, Prefab, SpawnOptions};
 use plana_world::world::entities::HOST_PEER;
+use plana_world::world::events::PackedMessage;
 use plana_world::world::{LastValues, PeerEdit, PeerValue, World};
 use rustc_hash::FxHashMap;
 
@@ -24,6 +26,7 @@ use item::{
     InstanceOrigin, ItemAnnouncement, ReceivedField, ReceivedItem, SharedItem, is_present,
     read_value, write_value,
 };
+use messages::TickMessages;
 use receiver::Receiver;
 use sender::Sender;
 
@@ -57,6 +60,8 @@ struct SpawnedInstance {
 struct PeerLink {
     sender: Sender,
     receiver: Receiver,
+    /// Each waits for the state of its tick.
+    messages: VecDeque<TickMessages>,
 }
 
 /// Values of some fields of one group.
@@ -85,6 +90,8 @@ pub struct WorldReplication {
     /// On a machine that joined: the entities the host handed to it, with the number of the hand-over.
     handed_over: FxHashMap<Uuid, u32>,
     peers: BTreeMap<u32, PeerLink>,
+    /// The messages of other machines in this tick, each with the peer that sent it.
+    delivered: Vec<(u32, PackedMessage)>,
     traffic: TrafficCount,
     /// Of the entities that were despawned here since the last `collect`.
     ended: Vec<LastValues>,
@@ -109,6 +116,7 @@ impl WorldReplication {
             root_of: FxHashMap::default(),
             handed_over: FxHashMap::default(),
             peers: BTreeMap::new(),
+            delivered: Vec::new(),
             ended: Vec::new(),
             reported: BTreeSet::new(),
             scratch: BitWriter::default(),
@@ -125,6 +133,7 @@ impl WorldReplication {
         let link = PeerLink {
             sender: Sender::new(self.types.clone(), peer, self.scene_serial),
             receiver: Receiver::new(self.types.clone(), self.scene_serial),
+            messages: VecDeque::new(),
         };
         self.peers.insert(peer, link);
     }

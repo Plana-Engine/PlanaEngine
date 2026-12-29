@@ -73,6 +73,9 @@ impl Runtime {
         }
 
         self.world.clear_messages();
+        if delta_sec > 0.0 {
+            self.deliver_multiplayer_messages();
+        }
         self.write_scene_ready_if_due(delta_sec);
         self.input.put_submitted_into(&mut inputs);
         if self.locks_player_input() {

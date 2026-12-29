@@ -3,6 +3,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use super::{MAX_PARENT_DEPTH, World};
+use crate::changes::Changing;
 use crate::components::ChildOf;
 use crate::entity::EntityId;
 use crate::pool::AnyPool;
@@ -94,8 +95,12 @@ impl World {
 
     /// The failure names every entity that breaks a rule, one per line.
     pub fn check_all_rules(&self) -> Result<()> {
+        self.check_rules_of(self.entities.all())
+    }
+
+    fn check_rules_of(&self, entities: impl IntoIterator<Item = EntityId>) -> Result<()> {
         let mut report = String::new();
-        for entity in self.entities.all() {
+        for entity in entities {
             if let Err(errors) = self.check_rules(&self.component_names(entity)) {
                 let uuid = self.entities.expect_uuid(entity);
                 join_to(
@@ -108,18 +113,19 @@ impl World {
         fail_with(report)
     }
 
-    /// The same, but fine when no component was added or removed since the last call.
+    /// The same for the entities whose components came or went since the last call.
     pub fn recheck_rules(&mut self) -> Result<()> {
-        let revisions: Vec<_> = self
-            .pools
-            .iter()
-            .map(AnyPool::membership_revision)
-            .collect();
-        if revisions == self.checked_revisions {
+        let members: Vec<_> = self.pools.iter().map(AnyPool::members).collect();
+        let revision = members.iter().map(|members| members.revision()).sum();
+        if std::mem::replace(&mut self.checked_revision, revision) == revision {
             return Ok(());
         }
-        self.checked_revisions = revisions;
-        self.check_all_rules()
+        let sources: Vec<_> = (members.iter().copied())
+            .map(|members| members as &dyn Changing)
+            .collect();
+        let changed = self.checked_changes.take_changed(&sources);
+        let entities = self.query::<EntityId>();
+        self.check_rules_of(changed.iter().flat_map(|&block| entities.iter_in(block)))
     }
 
     /// The first component of the entity that only works without a parent.

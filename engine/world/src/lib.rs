@@ -3,6 +3,7 @@
 extern crate self as plana_world;
 
 pub mod audio_clock;
+pub mod changes;
 pub mod components;
 pub mod debug_draw;
 pub mod draw_pose;
