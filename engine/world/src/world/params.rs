@@ -10,6 +10,7 @@ use super::events::{AnyQueue, Message, Queue, Request};
 use super::resources::{AnyResource, Data, Engine, Resource, Service};
 use super::table::Loans;
 use super::{Entities, World};
+use crate::changes::Changing;
 use crate::components::Replicated;
 use crate::entity::EntityId;
 use crate::pool::{AnyPool, OpenedBy};
@@ -218,6 +219,10 @@ pub struct Steering<'w> {
     shared: Query<'w, &'static Replicated>,
 }
 impl Steering<'_> {
+    /// Changes whenever `is_elsewhere` may.
+    pub fn changes(&self) -> &impl Changing {
+        &self.shared
+    }
     pub fn is_elsewhere(&self, entity: EntityId) -> bool {
         self.shared
             .get(entity)
