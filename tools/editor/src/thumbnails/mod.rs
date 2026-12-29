@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use log::warn;
+use plana_agent::own_program::content_arguments;
 use plana_asset::format::{PixelFormat, TextureHeader, content_hash};
 use plana_asset::texture::{Mip, Texture};
 use plana_core::asset_path::PREFAB_SUFFIX;
@@ -27,7 +28,6 @@ use plana_runtime::runtime::Runtime;
 
 use crate::content_kind::describe_file_name;
 use crate::context::EditorContext;
-use crate::file_windows::content_arguments;
 use crate::names::PARTICLE_EFFECT_SUFFIX;
 use crate::shell::Shell;
 

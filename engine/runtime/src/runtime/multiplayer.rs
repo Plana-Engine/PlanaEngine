@@ -17,8 +17,10 @@ use plana_gameplay::multiplayer::{
     HostGameRequest, JoinGameRequest, LeaveGameRequest, Multiplayer, MultiplayerState,
 };
 use plana_gameplay::player::{LocalPlayersRequest, Player};
+use plana_net::LineConditions;
 use plana_net::connections::CloseReason;
 use plana_net::session::{Player as NetPlayer, Session, SessionConfig, SessionState};
+use plana_net::traffic::SentTraffic;
 use plana_net::transport::{NetAddress, Transport};
 use plana_net::udp::UdpTransport;
 use plana_world::components::Replicated;
@@ -164,7 +166,16 @@ fn give_controlled_to_players(
 impl Runtime {
     /// Lets others join over UDP. Returns the port, which the system picks for 0.
     pub fn host_game(&mut self, port: u16, max_players: u32) -> Result<u16> {
-        let transport = UdpTransport::open(Ipv4Addr::UNSPECIFIED, port)?;
+        self.host_game_from(Ipv4Addr::UNSPECIFIED, port, max_players)
+    }
+
+    /// Only programs on this PC can join. Returns the port.
+    pub fn host_game_on_this_pc(&mut self, max_players: u32) -> Result<u16> {
+        self.host_game_from(Ipv4Addr::LOCALHOST, 0, max_players)
+    }
+
+    fn host_game_from(&mut self, from: Ipv4Addr, port: u16, max_players: u32) -> Result<u16> {
+        let transport = UdpTransport::open(from, port)?;
         let port = transport.port();
         self.host_game_over(Box::new(transport), max_players)?;
         self.play_in_real_time();
@@ -183,8 +194,7 @@ impl Runtime {
         if let Some(scene) = &self.scene.path {
             session.enter_scene(&mut self.world, scene);
         }
-        self.multiplayer = Some(MultiplayerGame::new(session));
-        self.publish_multiplayer_state();
+        self.start_multiplayer(session);
         Ok(())
     }
 
@@ -206,9 +216,30 @@ impl Runtime {
     ) -> Result<()> {
         self.check_multiplayer_can_start()?;
         let session = Session::join(transport, host, self.session_config(0), self.people_here());
+        self.start_multiplayer(session);
+        Ok(())
+    }
+
+    fn start_multiplayer(&mut self, mut session: Session) {
+        session.set_line_conditions(self.line_conditions);
         self.multiplayer = Some(MultiplayerGame::new(session));
         self.publish_multiplayer_state();
-        Ok(())
+    }
+
+    pub fn line_conditions(&self) -> LineConditions {
+        self.line_conditions
+    }
+    /// Makes the line of this machine to all others worse, now and in the games to come, to test how a game plays then.
+    pub fn set_line_conditions(&mut self, conditions: LineConditions) {
+        self.line_conditions = conditions;
+        if let Some(game) = &mut self.multiplayer {
+            game.session.set_line_conditions(conditions);
+        }
+    }
+
+    /// What this machine sent to the others in the last whole second.
+    pub fn sent_traffic(&self) -> Option<&SentTraffic> {
+        Some(self.multiplayer.as_ref()?.session.sent_traffic())
     }
 
     pub fn leave_game(&mut self) {

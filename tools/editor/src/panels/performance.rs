@@ -18,6 +18,7 @@ const GRAPH: &str = "frame_graph";
 const BAR_PITCH_PIXELS: f32 = 4.0;
 const MOST_BARS: usize = 120;
 const LISTED_SYSTEMS: usize = 10;
+const LISTED_COMPONENTS: usize = 10;
 /// Asking for the memory takes time of the frames that the page measures.
 const MEMORY_INTERVAL_SEC: f64 = 1.0;
 
@@ -202,6 +203,25 @@ fn list_gpu_memory(cx: &EditorContext) -> Vec<EditorReportItem> {
     rows
 }
 
+/// Of the last second, in a multiplayer game.
+fn list_sent(cx: &EditorContext) -> Vec<EditorReportItem> {
+    let Some(sent) = cx.runtime().sent_traffic() else {
+        return Vec::new();
+    };
+    let show_kb = |bytes: u64| format!("{:.1}", bytes as f64 / 1000.0);
+    let title = [("kb", show_kb(sent.bytes).into())];
+    let mut rows = vec![muted(line(cx.text_with("editor.profiler.sent", title)))];
+    for component in sent.components.iter().take(LISTED_COMPONENTS) {
+        let values = [
+            ("name", component.name.into()),
+            ("kb", show_kb(component.bytes()).into()),
+            ("count", component.values.into()),
+        ];
+        rows.push(line(cx.text_with("editor.profiler.sent_component", values)));
+    }
+    rows
+}
+
 impl Performance {
     fn pick_frame(&mut self, cx: &mut EditorContext, asked: &UiRequestedAction) {
         let bar = asked.item().and_then(|bar| self.bar_frames.get(bar));
@@ -252,6 +272,7 @@ impl Panel for Performance {
         } else if let Some(frame) = frames.slowest_recent() {
             rows.extend(break_down(cx, frame, "editor.profiler.slowest_frame"));
         }
+        rows.extend(list_sent(cx));
         rows.extend(list_systems(cx));
         rows.extend(list_gpu_passes(cx));
         if cx.desk.now_sec >= self.next_memory_sec {

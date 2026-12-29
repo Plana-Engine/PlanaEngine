@@ -13,7 +13,8 @@ pub fn commands() -> Vec<EditorCommand> {
              p50/p95/p99 of the recent frames, the slowest recent frame broken down into stages and its slowest \
              systems, the systems with the most total time (max_systems, default 5, 0 = all), per-stage CPU time, long \
              frames, the audio output, and the memory used by the process and on the graphics card, there by what it \
-             is for (compare two answers some minutes apart to find a leak). Start from the largest number. perf_reset starts a new measuring window",
+             is for (compare two answers some minutes apart to find a leak). In a \
+             multiplayer game also what this machine sent in the last second, by component. Start from the largest number. perf_reset starts a new measuring window",
             inspect,
         ),
         EditorCommand::control(

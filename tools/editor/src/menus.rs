@@ -1,5 +1,7 @@
 //! The rows of every menu, and the list of all commands to search in.
 
+use plana_agent::test_guests::MOST_PEOPLE;
+use plana_core::json_object;
 use plana_core::string_id::StringId;
 use plana_ui::resources::UiRequestedAction;
 
@@ -148,6 +150,9 @@ const PAGES: [(&str, &str); 9] = [
     ("editor.panel.timeline", "page_timeline"),
     ("editor.panel.profiler", "page_profiler"),
 ];
+
+/// Added ping and jitter in milliseconds, and lost packets in percent. The two worse ones are like Unreal's Average and Bad.
+const TESTED_LINES: [[u16; 3]; 3] = [[0, 0, 0], [50, 10, 1], [100, 30, 5]];
 
 fn list_file_rows(cx: &EditorContext) -> Vec<MenuRow> {
     let mut rows = vec![
@@ -357,11 +362,46 @@ fn list_help_rows(cx: &EditorContext) -> Vec<MenuRow> {
 fn list_play_options_rows(cx: &EditorContext) -> Vec<MenuRow> {
     let mut normal = MenuRow::new("editor.item.normal_speed", |cx, _| cx.set_play_speed(1.0));
     normal.item.checked = cx.runtime().play_speed() == 1.0;
-    vec![
+    let mut rows = vec![
         MenuRow::of_command(cx, "editor.item.slower", ShortcutCommand::PlaySlower),
         MenuRow::of_command(cx, "editor.item.faster", ShortcutCommand::PlayFaster),
         normal,
-    ]
+    ];
+    rows.extend((1..=MOST_PEOPLE).map(|people| {
+        let label = if people == 1 {
+            "editor.item.play_alone"
+        } else {
+            "editor.item.play_with_people"
+        };
+        let row = MenuRow::new(label, move |cx, _| {
+            cx.run("multiplayer_set_people", &json_object! { "people": people });
+        });
+        let mut row = row.about(people.to_string(), people.to_string());
+        row.item.checked = cx.commands.people_of_play() == people;
+        row.item.group_start = people == 1;
+        row
+    }));
+    rows.extend(TESTED_LINES.iter().enumerate().map(|(place, line)| {
+        let [ping_ms, jitter_ms, loss_percent] = line.map(f64::from);
+        let label = if place == 0 {
+            "editor.item.line_as_it_is"
+        } else {
+            "editor.item.line_worse"
+        };
+        let row = MenuRow::new(label, move |cx, _| {
+            let line = json_object! {
+                "ping_ms": ping_ms, "jitter_ms": jitter_ms, "loss_percent": loss_percent,
+            };
+            cx.run("multiplayer_set_line", &line);
+        });
+        let text = format!("{ping_ms} ms, {loss_percent}%");
+        let mut row = row.about(place.to_string(), text);
+        let shown_ms = cx.runtime().line_conditions().latency_sec * 2.0 * 1000.0;
+        row.item.checked = (shown_ms - ping_ms).abs() < 0.5;
+        row.item.group_start = place == 0;
+        row
+    }));
+    rows
 }
 
 /// The UI builds nothing of a closed menu, so only an open one needs its rows.
