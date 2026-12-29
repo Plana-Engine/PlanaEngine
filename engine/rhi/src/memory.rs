@@ -25,6 +25,17 @@ pub struct GpuMemory {
 }
 
 impl Gpu {
+    /// Quick to ask in every frame.
+    pub fn used_memory_bytes(&self) -> u64 {
+        let counters = self.device.get_internal_counters().hal;
+        let used = [
+            counters.buffer_memory,
+            counters.texture_memory,
+            counters.acceleration_structure_memory,
+        ];
+        used.iter().map(|bytes| bytes.read().max(0) as u64).sum()
+    }
+
     /// `None` where the driver manages it.
     pub fn memory(&self) -> Option<GpuMemory> {
         let report = self.device.generate_allocator_report()?;

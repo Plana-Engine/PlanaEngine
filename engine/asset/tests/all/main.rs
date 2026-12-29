@@ -13,6 +13,7 @@ mod packed_vertex;
 mod source_files;
 mod swap;
 mod terrain;
+mod uv_stretch;
 mod water_flow;
 
 use std::collections::BTreeMap;
