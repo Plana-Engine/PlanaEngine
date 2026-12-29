@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         long: [yes, no]
-        n: [1]
+        n: [1, 2, 3, 4]
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -28,7 +28,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           key: names-${{ matrix.long }}
-          save-if: true
+          save-if: false
       - shell: bash
         run: |
           cargo build --locked -p plana_platform -v 2>&1 | sed "s,\x1b\[[0-9;]*m,,g" | grep -E "Dirty|Compiling aws|Fresh aws|Finished|error" | cut -c1-400 | sed 's/^/AA /'
