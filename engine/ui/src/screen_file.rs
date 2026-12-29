@@ -240,6 +240,9 @@ fn resolve_entities(rules: &ScreenRules, file: &mut Json, path: &str) -> Result<
     check_entity_ids(file)?;
     let tree = EntityTree::new(file);
     for entity in entities(file) {
+        (rules.ui)
+            .check_components_json(None, &entity["components"], FieldFilter::All)
+            .context(format!("'{}'", name_of(entity)))?;
         tree.check_parents(entity)?;
         tree.check_places(entity)?;
         tree.check_splitter(entity)?;

@@ -18,7 +18,7 @@ use plana_platform::disk::read_file;
 use plana_platform::pak::PakFileList;
 
 const ENGINE_ROOT: &str = "engine://";
-const ENGINE_LOCAL_ROOT: &str = "engine://local/";
+const GAME_LOCAL_ROOT: &str = "game://local/";
 
 pub struct GameFolders<'a> {
     pub engine_content: &'a Path,
@@ -76,19 +76,22 @@ fn is_asset(engine: &ContentFolder, name: &str) -> bool {
     if name.starts_with(EDITOR_CONTENT_PREFIX) {
         return false;
     }
-    // Local-only content is on some computers only; packaging refuses it.
     engine.assets().contains(name)
         || (engine.has_file(name) && !is_loaded_only_cooked(name))
         || is_builtin_asset_path(name)
-        || name.starts_with(ENGINE_LOCAL_ROOT)
         || engine.models().contains(name)
 }
 
 fn check_names(engine: &ContentFolder, files: &[GameFile]) -> Result<()> {
     let mut problems = String::new();
     for file in files {
+        let path = &file.logical_path;
+        for found in find_quoted_names(&file.text, GAME_LOCAL_ROOT) {
+            let name = &found.name;
+            problems += &format!("\n  {path}: '{name}' is local-only content");
+        }
         for found in find_quoted_names(&file.text, ENGINE_ROOT) {
-            let (path, name) = (&file.logical_path, &found.name);
+            let name = &found.name;
             if !is_asset(engine, name) {
                 problems += &format!("\n  {path}: '{name}' is no asset that games can use");
             } else if file.is_code && !found.is_in_path_type() {

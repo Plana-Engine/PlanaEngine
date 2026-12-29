@@ -11,7 +11,7 @@ use plana_asset::named_assets::{
     AssetName, EDITOR_CONTENT_PREFIX, FOLDERS_WITHOUT_GAME_CODE, find_quoted_names, is_code,
 };
 use plana_audio::SoundCue;
-use plana_core::asset_path::{PREFAB_SUFFIX, PrefabPath};
+use plana_core::asset_path::{PREFAB_SUFFIX, ParticleEffectPath, PrefabPath};
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::files::Files;
@@ -22,10 +22,14 @@ use plana_core::reflect::{FieldFilter, FieldValue as _, Reflect as _};
 use plana_core::string_id::StringId;
 use plana_gameplay::interaction::{Interactable, InteractionActionNames};
 use plana_particles::effect::Effect;
+use plana_physics::character::CharacterMovement;
+use plana_physics::components::{Collider, Sensor};
 use plana_platform::disk::read_file;
 use plana_platform::pak::PakSource;
 use plana_ui::components::InputPrompt;
 use plana_ui::{EDITOR_SCREEN_FOLDER, EDITOR_STRING_TABLE_FOLDER, UiPurpose, list_style_files};
+use plana_world::components::ParticleEffect;
+use plana_world::entity::EntityId;
 use plana_world::input::actions::InputBindingsParams;
 use plana_world::prefab::PrefabTemplate;
 use plana_world::scene::load_scene;
@@ -102,10 +106,50 @@ fn check_prefab(game: &World, files: &dyn Files, path: &str) -> Result<()> {
     for fields in interactables {
         Interactable::from_json(fields, FieldFilter::Saved)?.check_actions(names, bindings)?;
     }
+    for entity in &prefab.entities {
+        let has = |name| entity.components.contains(name);
+        check_shapes(
+            has(CharacterMovement::NAME),
+            has(Collider::NAME),
+            has(Sensor::NAME),
+        )
+        .context(format!("'{}'", entity.name))?;
+    }
+    let played = prefab
+        .entities
+        .iter()
+        .filter_map(|entity| entity.components.get(ParticleEffect::NAME));
+    for fields in played {
+        check_playback(
+            files,
+            &ParticleEffect::from_json(fields, FieldFilter::Saved)?,
+        )?;
+    }
     Ok(())
 }
 
-fn check_scene(game: &World, root: &Json) -> Result<()> {
+/// Physics only warns: a game may add either component while it runs.
+fn check_shapes(has_character: bool, has_collider: bool, has_sensor: bool) -> Result<()> {
+    if has_character && has_collider && !has_sensor {
+        bail!(
+            "a Collider beside a CharacterMovement blocks nothing: the character brings its own capsule. Remove the \
+             Collider, or add a Sensor to find what is around the character"
+        );
+    }
+    Ok(())
+}
+
+/// An effect file that is missing or wrong is told elsewhere.
+fn check_playback(files: &dyn Files, played: &ParticleEffect) -> Result<()> {
+    let Some(path) = played.effect_path.as_ref().map(ParticleEffectPath::as_str) else {
+        return Ok(());
+    };
+    let root = files.read_json(path);
+    let effect = root.and_then(|root| Effect::parse(&root, path));
+    effect.map_or(Ok(()), |effect| effect.check_playback(played.playback))
+}
+
+fn check_scene(game: &World, files: &dyn Files, root: &Json) -> Result<()> {
     let mut trial = World::new(game.entities().seed());
     game.register_components_in(&mut trial);
     trial.prefabs = game.prefabs.clone();
@@ -117,7 +161,17 @@ fn check_scene(game: &World, root: &Json) -> Result<()> {
     let interactables = trial.query::<&Interactable>();
     interactables
         .iter()
-        .try_for_each(|interactable| interactable.check_actions(names, bindings))
+        .try_for_each(|interactable| interactable.check_actions(names, bindings))?;
+    for (entity, _) in &trial.query::<(EntityId, &CharacterMovement)>() {
+        check_shapes(
+            true,
+            trial.has::<Collider>(entity),
+            trial.has::<Sensor>(entity),
+        )
+        .context(format!("'{}'", trial.name_of(entity)))?;
+    }
+    let played = trial.query::<&ParticleEffect>();
+    (played.iter()).try_for_each(|played| check_playback(files, played))
 }
 
 fn interaction_actions(game: &World) -> &InteractionActionNames {
@@ -209,7 +263,7 @@ impl Runtime {
         if ends_with(PREFAB_SUFFIX) {
             check_prefab(&self.world, &*self.files, path)?;
         } else if ends_with(".scene.json") {
-            check_scene(&self.world, root)?;
+            check_scene(&self.world, &*self.files, root)?;
         } else if ends_with(".ui.json") {
             ui.check_screen(path, root, Some(&self.world))?;
             check_input_prompts(root, self.world.tuning())?;

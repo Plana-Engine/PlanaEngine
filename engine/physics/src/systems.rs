@@ -127,6 +127,19 @@ struct CharacterSource<'w> {
     ragdoll_runtimes: Query<'w, &'static mut RagdollRuntime>,
 }
 
+impl PhysicsWorld {
+    fn warn_of_second_shapes(&mut self, characters: Vec<EntityId>) {
+        for entity in characters {
+            if self.warned_second_shapes.insert(entity) {
+                warn!(
+                    "The Collider of entity {entity:?} blocks nothing: a CharacterMovement brings its own capsule. \
+                     Remove the Collider, or add a Sensor to find what is around the character"
+                );
+            }
+        }
+    }
+}
+
 fn sync_from_world<'w>(
     mut physics: ResMut<PhysicsWorld>,
     time: Res<FixedTime>,
@@ -174,36 +187,31 @@ fn sync_from_world<'w>(
     simulation.sync_ragdolls(entities, ragdolls, &mut fallen, time.delta_sec);
     sync_characters(simulation, layers, entities, &characters, &transforms);
 
-    let stale: Vec<EntityId> = (simulation.bodies.keys().copied())
-        .filter(|entity| {
-            let parts = colliders
-                .get(*entity)
-                .filter(|_| entities.is_alive(*entity));
-            !transforms.contains(*entity)
-                || simulation.characters.contains_key(entity)
-                || !parts.is_some_and(|(_, collider, body, ..)| {
-                    collider.enabled && body.is_none_or(|body| body.enabled)
-                })
-        })
-        .collect();
-    for entity in stale {
-        simulation.remove_body(entity, runtimes.get_mut(entity));
-    }
+    remove_stale_bodies(simulation, entities, &colliders, &transforms, &mut runtimes);
+    let mut second_shapes = Vec::new();
     for (entity, collider, body, locked, sensor) in &colliders {
         let is_enabled = collider.enabled
             && body.is_none_or(|body| body.enabled)
-            && !simulation.characters.contains_key(&entity)
             && !simulation.breaking.broken.contains_key(&entity);
         let Some(transform) = transforms.get(entity).filter(|_| is_enabled) else {
             continue;
         };
+        let is_character = simulation.characters.contains_key(&entity);
+        if is_character && sensor.is_none() {
+            second_shapes.push(entity);
+            continue;
+        }
         let is_steered_elsewhere = steering.is_elsewhere(entity);
-        let wanted = read_wanted(
+        let mut wanted = read_wanted(
             (collider, body, locked, sensor.is_some()),
             layers,
             &surfaces,
             is_steered_elsewhere,
         );
+        if is_character {
+            // Its sensor goes where the character goes.
+            wanted.settings.body.motion_kind = BodyMotionKind::Kinematic;
+        }
         if simulation.can_become(entity, &wanted) {
             simulation.update_body(
                 entity,
@@ -233,6 +241,34 @@ fn sync_from_world<'w>(
     if time.delta_sec > 0.0 {
         let velocities = requests.velocities.take();
         simulation.set_velocities(velocities, &movables, &mut runtimes);
+    }
+    physics.warn_of_second_shapes(second_shapes);
+}
+
+fn remove_stale_bodies(
+    simulation: &mut Simulation,
+    entities: &Entities,
+    colliders: &Query<ColliderParts>,
+    transforms: &Query<&'static mut Transform>,
+    runtimes: &mut Query<&'static mut RigidBodyRuntime>,
+) {
+    let stale: Vec<EntityId> = (simulation.bodies.keys().copied())
+        .filter(|entity| {
+            let parts = colliders
+                .get(*entity)
+                .filter(|_| entities.is_alive(*entity));
+            !transforms.contains(*entity)
+                || !parts.is_some_and(|(_, collider, body, _, sensor)| {
+                    let is_shape_of_character =
+                        sensor.is_none() && simulation.characters.contains_key(entity);
+                    collider.enabled
+                        && body.is_none_or(|body| body.enabled)
+                        && !is_shape_of_character
+                })
+        })
+        .collect();
+    for entity in stale {
+        simulation.remove_body(entity, runtimes.get_mut(entity));
     }
 }
 

@@ -112,13 +112,22 @@ impl FileWatcher {
     fn look_for_changes(&mut self, read_all: bool) -> Vec<FileChange> {
         let told = self.folders.take_changes();
         let changed_names: BTreeSet<_> = told.files.iter().map(|file| name_of(file)).collect();
+        // It may have been a folder: of the files in one that is moved away, the system tells nothing.
+        let gone: Vec<_> = (told.files.iter().filter(|file| !file.exists()))
+            .map(|file| name_of(file))
+            .collect();
+        let was_in_gone_folder = |file: &Path| {
+            !gone.is_empty()
+                && (file.ancestors().skip(1)).any(|folder| gone.contains(&name_of(folder)))
+        };
         let mut changes = Vec::new();
         for file in &mut self.files {
             let reads_content = read_all
                 || file.could_not_be_read
                 || !changed_names.is_empty() && changed_names.contains(&name_of(&file.disk_path));
             let may_be_replaced = (1..POLLS_UNTIL_REMOVED).contains(&file.missing_polls);
-            if reads_content || told.any_file || may_be_replaced {
+            let is_looked_at = told.any_file || was_in_gone_folder(&file.disk_path);
+            if reads_content || is_looked_at || may_be_replaced {
                 changes.extend(file.look(reads_content));
             }
         }

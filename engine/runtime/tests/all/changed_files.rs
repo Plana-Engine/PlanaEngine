@@ -510,3 +510,65 @@ fn a_tuning_file_changed_during_a_replay_counts_after_it() {
 fn hero_speed(mps: f64) -> Json {
     json_object! { "schema_version": 1, "values": json_object! { "speed_mps": mps } }
 }
+
+#[cfg(unix)]
+#[test]
+fn the_error_of_a_source_that_is_deleted_goes_with_it() {
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::time::{Duration, Instant};
+
+    const BROKEN: &str = "game://textures/broken.png";
+    let disk = Disk::new();
+    let folder = disk.folder.path().to_owned();
+    let image = disk.game().join("textures/broken.png");
+    std::fs::create_dir_all(disk.game().join("textures")).unwrap();
+    std::fs::create_dir_all(disk.game().join("cooked")).unwrap();
+    std::fs::write(&image, "no image").unwrap();
+    std::fs::write(disk.game().join("cooked/cooked_sources.json"), "{}").unwrap();
+    // Reports what `plana_cooker` does: a source that never cooked is not in its record, so it is not "deleted".
+    let report = folder.join("report.json");
+    let write_report = |failed: &str| {
+        let text = format!(r#"{{"cooked": [], "failed": {{{failed}}}, "deleted": []}}"#);
+        std::fs::write(&report, text).unwrap();
+    };
+    write_report(&format!(r#""{BROKEN}": "not an image""#));
+    let cooker = folder.join("cooker.sh");
+    let runs = folder.join("runs");
+    let script = format!(
+        "#!/bin/sh\necho run >> '{}'\ncat '{}'\n",
+        runs.display(),
+        report.display()
+    );
+    std::fs::write(&cooker, script).unwrap();
+    std::fs::set_permissions(&cooker, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mut play = Play::on(disk, |config| {
+        config.hot_reload = true;
+        config.asset_cooker = Some(cooker);
+    });
+    let mut frames_until = |limit_sec: u64, is_done: &dyn Fn(&Play) -> bool| {
+        let start = Instant::now();
+        while !is_done(&play) && start.elapsed() < Duration::from_secs(limit_sec) {
+            play.frames(1);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        is_done(&play)
+    };
+    let is_told = |play: &Play| play.file_problems().contains_key(BROKEN);
+    assert!(frames_until(60, &is_told));
+
+    let run_count = || {
+        std::fs::read_to_string(&runs)
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
+    let runs_before = run_count();
+    write_report("");
+    std::fs::remove_file(&image).unwrap();
+    assert!(frames_until(60, &|_| run_count() > runs_before));
+    assert!(
+        frames_until(5, &|play| !is_told(play)),
+        "the file is gone, and its error is still told"
+    );
+}

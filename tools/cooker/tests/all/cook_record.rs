@@ -177,3 +177,34 @@ fn the_cooker_is_hashed_again_only_when_its_file_changed() {
     assert_eq!(game.cook().cooked.len(), 1);
     assert_eq!(game.cook().unchanged, 1);
 }
+
+#[test]
+fn an_image_of_colors_in_a_normal_slot_is_refused_until_its_sidecar_says_what_it_holds() {
+    const WALL: &str = "game://materials/wall.material.json";
+    let game = Game::new();
+    let mut tga = vec![0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 24, 0];
+    tga.extend([255, 128, 128]);
+    game.write("textures/bumps.tga", tga);
+    game.write(
+        "materials/wall.material.json",
+        r#"{"normal_texture": "game://textures/bumps.tga"}"#,
+    );
+    let refused = &game.cook().failed[WALL];
+    assert!(refused.contains("normal_texture"), "{refused}");
+    assert!(refused.contains("bumps.tga.cook.json"), "{refused}");
+
+    game.write(
+        "textures/bumps.tga.cook.json",
+        r#"{"unrelated_channels": true}"#,
+    );
+    let cooked = game.cook();
+    assert!(cooked.failed.is_empty(), "{cooked:?}");
+    assert!(cooked.cooked.iter().any(|key| key == WALL));
+
+    fs::remove_file(
+        game.folder
+            .path("game/content/textures/bumps.tga.cook.json"),
+    )
+    .unwrap();
+    assert!(game.cook().failed.contains_key(WALL));
+}

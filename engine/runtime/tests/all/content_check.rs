@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use plana_core::json::Json;
 use plana_core::json_object;
 use plana_gameplay::game::Game;
 use plana_runtime::runtime::{ContentProblem, Runtime};
@@ -113,6 +114,31 @@ const WRONG_FILES: &[(&str, &str, &str)] = &[
         r#"{"schema_version": 5, "screen": "log", "entities": [{"name": "Log", "components": {"Node": {}, "ScrollPosition": {"bar": "scrol"}}}]}"#,
         "'ScrollPosition' bar 'scrol'",
     ),
+    (
+        "ui/pause.ui.json",
+        r#"{"schema_version": 5, "screen": "pause", "entities": [{"name": "A", "components": {"Node": {"widht": "9px"}}}]}"#,
+        "widht",
+    ),
+    (
+        "prefabs/fire.prefab.json",
+        r#"{"schema_version": 5, "entities": [{"name": "Fire", "components": {"Transform": {}, "ParticleEffect": {"effect_path": "game://particles/endless.particle.json", "playback": "Once"}}}]}"#,
+        "emitter 'smoke' spawns over time without an end",
+    ),
+    (
+        "scenes/kitchen.scene.json",
+        r#"{"schema_version": 5, "entities": [{"name": "Fire", "components": {"Transform": {}, "ParticleEffect": {"effect_path": "game://particles/endless.particle.json", "playback": "Repeat"}}}]}"#,
+        "emitter 'smoke' spawns over time without an end",
+    ),
+    (
+        "prefabs/hero.prefab.json",
+        r#"{"schema_version": 5, "entities": [{"name": "Hero", "components": {"Transform": {}, "CharacterMovement": {}, "Collider": {}}}]}"#,
+        "'Hero': a Collider beside a CharacterMovement",
+    ),
+    (
+        "scenes/hall.scene.json",
+        r#"{"schema_version": 5, "entities": [{"name": "Hero", "components": {"Transform": {}, "CharacterMovement": {}, "Collider": {}}}]}"#,
+        "'Hero': a Collider beside a CharacterMovement",
+    ),
     ("notes.json", "{}", "nothing in the engine reads this file"),
 ];
 
@@ -126,6 +152,15 @@ fn every_wrong_json_file_is_named_with_its_field_and_the_right_ones_are_not() {
     }
     let texts = json_object! { "shop.coins": "동전 {count}개" };
     write(&disk.game(), "localization/ko.json", &texts);
+    let endless = Json::parse(
+        br#"{"schema_version": 1, "emitters": [{"name": "smoke", "spawn": {"rate_per_sec": 10.0},
+            "init": [{"type": "Lifetime", "sec": 1.0}], "render": {"type": "Sprite"}}]}"#,
+    );
+    write(
+        &disk.game(),
+        "particles/endless.particle.json",
+        &endless.unwrap(),
+    );
     let mut config = disk.config();
     let engine_content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../content");
     config.files.content_root = Some(engine_content);

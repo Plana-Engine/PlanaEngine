@@ -2,13 +2,13 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use crate::files::{self, CookedFile};
+use crate::files::{self, CookedFile, sidecar_path_of};
 use crate::format::{self, AssetKind, Chunk, Cooked, TextureSlot, chunk};
+use crate::texture::{TextureSemantic, is_image_extension, read_image_semantic};
 use plana_asset::manifest::check_asset_key;
 use plana_asset::material::Material;
 use plana_asset::material_rule::{apply_material_rule, is_material_rule_field};
-use plana_asset::source_files::MATERIAL_SUFFIX;
-use plana_asset::source_files::has_suffix;
+use plana_asset::source_files::{MATERIAL_SUFFIX, has_suffix, lower_extension};
 use plana_core::asset_path::check_form;
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
@@ -154,6 +154,18 @@ fn find_engine_file(content_root: &Path, relative: &str) -> PathBuf {
         .unwrap_or_else(|| content_root.join(relative))
 }
 
+/// Where the file `reference` ("engine://" or "game://") lies for the material file `material`; `None` when that is not
+/// in a content folder.
+fn find_content_file(material: &Path, reference: &str) -> Option<PathBuf> {
+    let mut folders = material.ancestors().skip(1);
+    let content_root =
+        folders.find(|folder| folder.file_name().is_some_and(|name| name == "content"))?;
+    match reference.strip_prefix("engine://") {
+        Some(relative) => Some(find_engine_file(content_root, relative)),
+        None => Some(content_root.join(reference.strip_prefix("game://")?)),
+    }
+}
+
 fn resolve_parent_path(child: &Path, reference: &str) -> Result<PathBuf> {
     if reference.is_empty() {
         bail!("Parent must not be empty");
@@ -161,25 +173,15 @@ fn resolve_parent_path(child: &Path, reference: &str) -> Result<PathBuf> {
     if reference.contains('\\') {
         bail!("Parent must use forward slashes");
     }
-    let engine_path = reference.strip_prefix("engine://");
-    if let Some(relative) = engine_path.or_else(|| reference.strip_prefix("game://")) {
-        if relative.contains("..") {
+    if reference.starts_with("engine://") || reference.starts_with("game://") {
+        if reference.contains("..") {
             bail!("Parent must not contain '..'");
         }
-        let folders = child.ancestors().skip(1);
-        let Some(content_root) = folders
-            .into_iter()
-            .find(|folder| folder.file_name().is_some_and(|n| n == "content"))
-        else {
-            return Err(Error::not_found(format!(
+        return find_content_file(child, reference).ok_or_else(|| {
+            Error::not_found(format!(
                 "Cannot resolve '{reference}' because '{}' is not inside a content/ directory",
                 path_text(child)
-            )));
-        };
-        return Ok(if engine_path.is_some() {
-            find_engine_file(content_root, relative)
-        } else {
-            content_root.join(relative)
+            ))
         });
     }
     if Path::new(reference)
@@ -229,10 +231,40 @@ fn load_material_hierarchy(file: &Path, material: &mut Material) -> Result<Vec<S
         .collect())
 }
 
+/// Refuses an image of colors where the shader reads directions or amounts. Returns the files that say what the images
+/// hold.
+fn check_images_without_colors(input: &Path, material: &Material) -> Result<Vec<String>> {
+    let mut read_files = Vec::new();
+    for slot in [
+        TextureSlot::Normal,
+        TextureSlot::DetailNormal,
+        TextureSlot::Orm,
+    ] {
+        let Some(path) = &material.textures[slot] else {
+            continue;
+        };
+        // The cook of a model knows what its textures are for.
+        let is_image = is_image_extension(&lower_extension(Path::new(path)));
+        let Some(image) = find_content_file(input, path).filter(|_| is_image) else {
+            continue;
+        };
+        read_files.extend([path_text(&image), path_text(&sidecar_path_of(&image))]);
+        if image.is_file() && read_image_semantic(&image)? == TextureSemantic::BaseColorSrgb {
+            bail!(
+                r#"{}: '{path}' is cooked as an image of colors, which bends its values: write {{"unrelated_channels": true}} into '{}'"#,
+                texture_key_of(slot),
+                path_text(&sidecar_path_of(&image))
+            );
+        }
+    }
+    Ok(read_files)
+}
+
 pub struct MaterialCookSummary {
     pub key: String,
     pub custom_shader: Option<String>,
-    pub parent_files: Vec<String>,
+    /// Its parents, and the images it checked.
+    pub read_files: Vec<String>,
     pub file: CookedFile,
 }
 
@@ -264,7 +296,8 @@ pub fn cook_material_file(
         source_name,
         ..Material::default()
     };
-    let parent_files = load_material_hierarchy(input, &mut material)?;
+    let mut read_files = load_material_hierarchy(input, &mut material)?;
+    read_files.extend(check_images_without_colors(input, &material)?);
     let cooked = cook_material_data(&material, Uuid::from_name(&material.logical_path))?;
     let file = files::write_cooked_asset(
         output,
@@ -276,7 +309,7 @@ pub fn cook_material_file(
     Ok(MaterialCookSummary {
         key: material.logical_path,
         custom_shader: material.custom_shader,
-        parent_files,
+        read_files,
         file,
     })
 }

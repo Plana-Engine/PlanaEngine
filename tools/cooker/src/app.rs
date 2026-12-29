@@ -219,7 +219,7 @@ fn cook_material(options: &Options, file: &Path, key: Option<&str>) -> Result<Ve
             cooked.file.cooked_path
         );
     }
-    Ok(cooked.parent_files)
+    Ok(cooked.read_files)
 }
 
 fn cook_vmd(options: &Options, file: &Path, key: Option<&str>) -> Result<()> {

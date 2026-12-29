@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use plana_core::files::MemoryFiles;
 use plana_core::json::Json;
+use plana_core::logging::capture;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::particle_playback::ParticlePlayback;
 use plana_core::uuid::Uuid;
@@ -472,4 +473,25 @@ fn a_delayed_burst_that_repeats_comes_once_when_the_delay_is_over() {
         stage.advance(19);
         assert_eq!(stage.spawned_counts(), [5], "after {delay_sec} s");
     }
+}
+
+#[test]
+fn a_once_effect_without_an_end_is_told() {
+    let effect = one_emitter(
+        r#"{"spawn": {"rate_per_sec": 30.0}, "init": [{"type": "Lifetime", "sec": 1.0}]}"#,
+    );
+    let warnings_of = |playback| {
+        let ((), logs) = capture(|| {
+            let mut stage = Stage::playing(&effect);
+            stage.add(playback);
+            stage.add(playback);
+            stage.advance(30);
+        });
+        logs.into_iter()
+            .filter(|(_, text)| text.contains(PATH) && text.contains("duration_sec"))
+            .count()
+    };
+    assert_eq!(warnings_of(ParticlePlayback::Once), 1);
+    assert_eq!(warnings_of(ParticlePlayback::Repeat), 1);
+    assert_eq!(warnings_of(ParticlePlayback::Continuous), 0);
 }

@@ -253,14 +253,15 @@ impl<'w> Physics<'w> {
 
     /// The moving bodies that a sensor touches, in order.
     pub(crate) fn find_inside(&self, sensor: EntityId, layers: LayerMask) -> Vec<EntityId> {
-        let Some(sensor) =
-            (self.physics.colliders_of(sensor).next()).filter(|found| found.is_sensor())
-        else {
+        // What a sensor on a character looks for is around it, not the character itself.
+        let itself = [sensor];
+        let Some(sensor) = self.physics.sensor_of(sensor) else {
             return Vec::new();
         };
         let filter = PhysicsQueryFilter {
             layers,
             motions: MotionMask::KINEMATIC_AND_DYNAMIC,
+            ignore: &itself,
             ..PhysicsQueryFilter::default()
         };
         let finds = |collider: &Collider| self.finds(&filter, collider);

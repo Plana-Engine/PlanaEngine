@@ -1,6 +1,6 @@
 use crate::components::Name;
 use crate::entity::EntityId;
-use crate::links::find_component_changes;
+use crate::links::{find_component_changes, leave_out_removed_components};
 use crate::world::World;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::reflect::FieldFilter;
@@ -48,7 +48,9 @@ pub fn apply_world_difference(live: &mut World, from: &World, to: &World) -> Res
             .map(|old| &old["components"])
             .cloned()
             .unwrap_or_default();
-        let (changed, removed) = find_component_changes(live, &old_components, &new["components"]);
+        let (mut changed, removed) =
+            find_component_changes(live, &old_components, &new["components"]);
+        leave_out_removed_components(live, target, &old_components, &mut changed);
         live.patch_components_json(target, &changed, FieldFilter::Saved)?;
         live.remove_components_by_name(target, &removed)?;
         let name = new.str_or("name", "");

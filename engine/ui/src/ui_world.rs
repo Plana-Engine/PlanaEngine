@@ -374,6 +374,17 @@ impl UiWorld {
         self.screens.is_open(path)
     }
 
+    /// The files of the list rows in the open screens.
+    pub fn template_paths(&self) -> impl Iterator<Item = &str> {
+        self.screens.templates.keys().map(String::as_str)
+    }
+    pub fn screens_with_template(&self, path: &str) -> impl Iterator<Item = &str> {
+        let screens = self.screens.open.iter();
+        screens
+            .filter(move |screen| screen.templates.contains_key(path))
+            .map(|screen| screen.path.as_str())
+    }
+
     /// An error means that the old styles stay. Otherwise the errors returned say which single styles were wrong and so
     /// did not change.
     pub fn load_styles(&mut self) -> Result<Vec<Error>> {

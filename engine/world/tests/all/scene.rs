@@ -1,7 +1,7 @@
 use plana_core::error::ErrorCode;
 use plana_core::json::Json;
 use plana_core::uuid::Uuid;
-use plana_world::components::{ChildOf, Transform};
+use plana_world::components::{Camera, ChildOf, PointLight, Projection, Transform};
 use plana_world::scene::{
     hot_reload_scene, load_scene, resolve_file_names, scene_to_json, to_file_form,
 };
@@ -192,4 +192,42 @@ fn hot_reload_keeps_a_live_component_and_removes_one_the_file_dropped() {
     hot_reload_scene(&mut world, &second, Some(&first)).unwrap();
     assert!(world.has::<DepthOfField>(target) && !world.has::<Camera>(target));
     assert!(world.has::<Transform>(target));
+}
+
+#[test]
+fn a_reload_leaves_away_a_component_that_the_game_removed() {
+    let scene = |lumens: u32| {
+        parse(&format!(
+            r#"{{"schema_version": 5, "entities": [{{"name": "Lamp", "components": {{
+                "Transform": {{}}, "PointLight": {{"intensity_lm": {lumens}.0, "range_m": 3.0}}}}}}]}}"#
+        ))
+    };
+    let mut world = World::new(1);
+    load_scene(&mut world, &scene(500)).unwrap();
+    let lamp = world.find_by_name("Lamp").unwrap();
+    assert_eq!(world.expect::<PointLight>(lamp).range_m, 3.0);
+    world.remove::<PointLight>(lamp);
+    hot_reload_scene(&mut world, &scene(900), Some(&scene(500))).unwrap();
+    // Made again from the changed field alone, it would have the default range.
+    assert!(world.get::<PointLight>(lamp).is_none());
+}
+
+#[test]
+fn a_reload_keeps_the_component_rules() {
+    let scene = |fov: u32| {
+        parse(&format!(
+            r#"{{"schema_version": 5, "entities": [{{"name": "Eye", "components": {{
+                "Transform": {{}}, "Camera": {{}}, "Projection": {{"fov_y_deg": {fov}.0}}}}}}]}}"#
+        ))
+    };
+    let mut world = World::new(1);
+    load_scene(&mut world, &scene(40)).unwrap();
+    let eye = world.find_by_name("Eye").unwrap();
+    world.remove::<Projection>(eye);
+    world.remove::<Camera>(eye);
+    assert!(world.check_all_rules().is_ok());
+    hot_reload_scene(&mut world, &scene(60), Some(&scene(40))).unwrap();
+    // `Runtime` panics on this in a debug build.
+    let rules = world.check_all_rules();
+    assert!(rules.is_ok(), "{}", rules.unwrap_err().message);
 }

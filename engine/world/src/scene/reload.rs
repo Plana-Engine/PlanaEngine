@@ -9,7 +9,7 @@ use super::{
 };
 use crate::components::Name;
 use crate::entity::EntityId;
-use crate::links::{find_changed_fields, uuid_of_entry};
+use crate::links::{find_changed_fields, leave_out_removed_components, uuid_of_entry};
 use crate::prefab::{Prefab, is_instance_root_component};
 use crate::world::World;
 use log::warn;
@@ -158,6 +158,9 @@ fn patch_entity_from_entry(
             .iter()
             .filter(|(component, _)| !is_instance_root_component(component));
         of_prefab.for_each(|(component, fields)| expected.set(component, fields.clone()));
+    }
+    if let Some(previous) = previous {
+        leave_out_removed_components(world, entity, previous, &mut changed);
     }
     apply_saved_components(world, entity, &changed)?;
     remove_components_missing_in_file(world, entity, &expected, previous);

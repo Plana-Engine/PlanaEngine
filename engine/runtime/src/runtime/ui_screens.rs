@@ -29,7 +29,29 @@ impl Runtime {
     /// Shows this screen alone.
     pub fn load_ui_screen(&mut self, path: &str) -> Result<()> {
         let file = self.read_screen_file(path)?;
-        self.ui.world.load_screen(path, &file, Some(&self.world))
+        self.ui.world.load_screen(path, &file, Some(&self.world))?;
+        self.watch_templates();
+        Ok(())
+    }
+
+    fn watch_templates(&mut self) {
+        for path in self.ui.world.template_paths() {
+            self.content.watch(&self.files, path);
+        }
+    }
+
+    fn reload_screen(&mut self, path: &str, file: &Json) -> Result<()> {
+        self.ui.world.reload_screen(path, file, Some(&self.world))?;
+        self.watch_templates();
+        Ok(())
+    }
+
+    /// A screen reads its templates again with itself.
+    fn reload_screens(&mut self, paths: &[String]) -> Result<()> {
+        paths.iter().try_for_each(|path| {
+            let file = self.files.read_json(path).context("UI screen")?;
+            self.reload_screen(path, &file)
+        })
     }
 
     pub(super) fn open_screen(&mut self, path: &str) -> Result<()> {
@@ -37,7 +59,9 @@ impl Runtime {
             return Ok(());
         }
         let file = self.read_screen_file(path)?;
-        self.ui.world.open_screen(path, &file, Some(&self.world))
+        self.ui.world.open_screen(path, &file, Some(&self.world))?;
+        self.watch_templates();
+        Ok(())
     }
 
     pub(super) fn change_screens(
@@ -111,7 +135,10 @@ impl Runtime {
         if is_text {
             return Some(("UI texts", ui.reload_language()));
         }
-        ui.is_screen_open(path)
-            .then(|| ("UI screen", ui.reload_screen(path, root, Some(&self.world))))
+        if ui.is_screen_open(path) {
+            return Some(("UI screen", self.reload_screen(path, root)));
+        }
+        let users: Vec<_> = ui.screens_with_template(path).map(str::to_owned).collect();
+        (!users.is_empty()).then(|| ("UI list template", self.reload_screens(&users)))
     }
 }

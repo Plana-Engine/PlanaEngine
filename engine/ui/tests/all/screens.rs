@@ -356,3 +356,18 @@ fn inspect_lists_the_open_screens_and_the_focused_button() {
     assert_eq!(state["screens"], json(&expected));
     assert_eq!(state["focus"]["name"].as_str(), Some("pause.resume"));
 }
+
+#[test]
+fn the_check_refuses_what_does_not_open() {
+    let wrong = r#"{"schema_version": 5, "screen": "a", "entities": [
+        {"name": "a", "components": {"Node": {"widht": "100px"}}}]}"#;
+    let mut test = TestUi::new();
+    test.load_error(wrong);
+    let checked = test
+        .ui
+        .check_screen("game://ui/wrong.ui.json", &json(wrong), None);
+    assert!(
+        checked.is_err(),
+        "the check passes a screen that cannot open"
+    );
+}
