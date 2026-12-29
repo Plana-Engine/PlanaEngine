@@ -1,5 +1,5 @@
 //! What each interactor does this tick, after the rules of the game. The machine that steers a character picks and asks
-//! (`choose`), the host lets it happen (`decide`), and every machine turns what happened into messages (`announce`).
+//! (`choose`), and the host lets it happen (`decide`). They tell each other in shared messages.
 
 use log::info;
 use plana_core::string_id::StringId;
@@ -16,9 +16,9 @@ use plana_world::world::params::{MessageWriter, Res, Steering, Taker};
 use super::offers::{Asked, Judged, Pair, TickOffers};
 use super::target::{Actor, Targets};
 use super::{
-    BUSY_REASON, IN_USE_REASON, InteractableRuntime, InteractionAskItem, InteractionAvailability,
-    InteractionCancelReason, InteractionCancelRequest, InteractionCanceledMessage,
-    InteractionEventItem, InteractionEventKind, InteractionInputMode, InteractionMessage,
+    BUSY_REASON, IN_USE_REASON, InteractableRuntime, InteractionAskItem, InteractionAskKind,
+    InteractionAskMessage, InteractionAvailability, InteractionCancelReason,
+    InteractionCancelRequest, InteractionCanceledMessage, InteractionInputMode, InteractionMessage,
     InteractionRefusalItem, InteractionReleaseRequest, InteractionStartedMessage,
     InteractionUserItem, Interactor, InteractorRuntime, NOT_OFFERED_REASON, OUT_OF_REACH_REASON,
 };
@@ -27,8 +27,6 @@ use crate::player_character_input::ListenedInputs;
 
 /// A person who presses for what they saw a moment ago does not get another action instead.
 const SELECTION_SETTLES_SEC: f32 = 0.3;
-/// An event that is lost with a packet comes with the next one, unless this many came after it.
-const KEPT_EVENTS: usize = 16;
 
 struct Refusal {
     /// A key of the string table.
@@ -63,12 +61,8 @@ impl Refusal {
 
 impl InteractorRuntime {
     fn ask(&mut self, ask: InteractionAskItem) {
-        let last = self.asks.last().map_or(0, |ask| ask.serial);
         self.elapsed_sec = 0.0;
-        self.asks.push(InteractionAskItem {
-            serial: last.max(self.answered_ask) + 1,
-            ..ask
-        });
+        self.asks.push(ask);
     }
 
     fn stop(&mut self, reason: InteractionCancelReason) {
@@ -97,47 +91,12 @@ impl InteractorRuntime {
         }
     }
 
-    /// Neither the machine that steers the character nor the host.
-    fn count_time_of_other(&mut self, time: &FixedTime) {
-        let Some(serial) = self.in_progress().map(|ask| ask.serial) else {
-            return;
-        };
-        if self.started_ask != serial {
-            self.started_ask = serial;
-            self.elapsed_sec = 0.0;
+    /// The host ended an ask. Those before it are ones that it never got.
+    fn forget_ended(&mut self, target: EntityRef, action: StringId) {
+        let is_ended = |ask: &InteractionAskItem| ask.target == target && ask.action == action;
+        if let Some(place) = self.asks.iter().position(is_ended) {
+            self.asks.drain(..=place);
         }
-        if !time.is_paused() {
-            self.elapsed_sec += time.delta_sec;
-        }
-    }
-
-    fn next_ask(&self) -> Option<InteractionAskItem> {
-        let open = |ask: &&InteractionAskItem| ask.serial > self.answered_ask;
-        self.asks.iter().find(open).cloned()
-    }
-
-    fn note(
-        &mut self,
-        kind: InteractionEventKind,
-        ask: &InteractionAskItem,
-        reason: InteractionCancelReason,
-    ) {
-        let Some(target) = ask.target else {
-            return;
-        };
-        self.events.push(InteractionEventItem {
-            serial: self.events.last().map_or(0, |event| event.serial) + 1,
-            kind,
-            target,
-            action: ask.action,
-            reason,
-        });
-    }
-
-    /// Before the events of a tick, so that each of those is announced and sent at least once.
-    fn forget_old_events(&mut self) {
-        let surplus = self.events.len().saturating_sub(KEPT_EVENTS);
-        self.events.drain(..surplus);
     }
 
     fn show(&mut self, target: Option<EntityRef>, offers: &[Judged], selected: Option<StringId>) {
@@ -171,6 +130,7 @@ pub(super) struct Interactions<'w> {
     targets: Targets<'w>,
     tick: Res<'w, TickOffers>,
     runtimes: Query<'w, (EntityId, &'static mut InteractableRuntime)>,
+    asks: MessageWriter<'w, InteractionAskMessage>,
     started: MessageWriter<'w, InteractionStartedMessage>,
     completed: MessageWriter<'w, InteractionMessage>,
     canceled: MessageWriter<'w, InteractionCanceledMessage>,
@@ -306,8 +266,6 @@ impl Interactions<'_> {
     /// Goes on with the action that takes time, or finds what else to do.
     #[expect(clippy::too_many_lines)]
     fn choose(&mut self, actor: &Actor, focus: &mut InteractorRuntime) {
-        let answered = focus.answered_ask;
-        focus.asks.retain(|ask| ask.serial > answered);
         let is_paused = self.time.is_paused();
         if let Some(ask) = focus.in_progress().cloned() {
             let reason = if is_paused {
@@ -320,10 +278,7 @@ impl Interactions<'_> {
                 if let Some(pair) = target.and_then(|target| self.tick.find(actor.entity, target))
                     && pair.find(ask.action).is_some()
                 {
-                    focus.show(ask.target, &pair.offers, Some(ask.action));
-                }
-                if !is_paused && !self.entities.is_host() {
-                    focus.elapsed_sec += self.time.delta_sec;
+                    focus.show(Some(ask.target), &pair.offers, Some(ask.action));
                 }
                 self.refuse_as_busy(actor, focus);
                 return;
@@ -456,7 +411,7 @@ impl Interactions<'_> {
                 })
             });
         focus.ask(InteractionAskItem {
-            target: self.entities.find_ref(pair.target),
+            target: self.entities.make_ref(pair.target),
             action,
             duration_sec: offer.option.duration_sec,
             input_action,
@@ -513,34 +468,24 @@ impl Interactions<'_> {
 
     fn decide(&mut self, user: EntityId, focus: &mut InteractorRuntime, used_now: &mut UsedNow) {
         let me = self.entities.make_ref(user);
-        while let Some(ask) = focus.next_ask() {
-            let Some(target_ref) = ask.target else {
-                self.free_everywhere(me);
-                focus.answered_ask = ask.serial;
-                continue;
-            };
-            if focus.started_ask != ask.serial {
+        while let Some(ask) = focus.asks.first().cloned() {
+            if !ask.is_running {
                 if let Some(reason) = ask.cancel {
-                    self.end(me, &ask, InteractionEventKind::Refused, reason, focus);
+                    self.end(me, focus, Some(reason));
                     continue;
                 }
                 if self.time.is_paused() {
                     return;
                 }
                 if let Err(why) = self.find_refusal(user, &ask, used_now) {
-                    focus.refuse(target_ref, Some(ask.action), why);
-                    let reason = InteractionCancelReason::Refused;
-                    self.end(me, &ask, InteractionEventKind::Refused, reason, focus);
+                    focus.refuse(ask.target, Some(ask.action), why);
+                    self.end(me, focus, Some(InteractionCancelReason::Refused));
                     continue;
                 }
-                focus.started_ask = ask.serial;
+                focus.asks[0].is_running = true;
                 focus.elapsed_sec = 0.0;
-                focus.note(
-                    InteractionEventKind::Started,
-                    &ask,
-                    InteractionCancelReason::default(),
-                );
-                if let Some(runtime) = self.runtime_of(target_ref)
+                self.announce_start(user, &mut focus.asks[0]);
+                if let Some(runtime) = self.runtime_of(ask.target)
                     && !runtime.is_used_by(me)
                 {
                     runtime.users.push(InteractionUserItem {
@@ -559,8 +504,8 @@ impl Interactions<'_> {
             let reason = ask
                 .cancel
                 .or((!is_offered).then_some(InteractionCancelReason::ConditionFailed));
-            if let Some(reason) = reason {
-                self.end(me, &ask, InteractionEventKind::Canceled, reason, focus);
+            if reason.is_some() {
+                self.end(me, focus, reason);
                 continue;
             }
             const COMPLETION_TOLERANCE_SEC: f32 = 1.0e-5;
@@ -568,8 +513,7 @@ impl Interactions<'_> {
             if focus.elapsed_sec + COMPLETION_TOLERANCE_SEC < ask.duration_sec {
                 return;
             }
-            let reason = InteractionCancelReason::default();
-            self.end(me, &ask, InteractionEventKind::Completed, reason, focus);
+            self.end(me, focus, None);
             if let Some(target) = self.entities.resolve(&ask.target) {
                 used_now.push((target, me));
                 self.stay_on(target, me, ask.action);
@@ -577,19 +521,41 @@ impl Interactions<'_> {
         }
     }
 
-    /// Also frees what an earlier host let the user begin.
+    /// The oldest ask is done with. Also frees what an earlier host let the user begin.
     fn end(
         &mut self,
-        user: EntityRef,
-        ask: &InteractionAskItem,
-        kind: InteractionEventKind,
-        reason: InteractionCancelReason,
+        interactor: EntityRef,
         focus: &mut InteractorRuntime,
+        canceled: Option<InteractionCancelReason>,
     ) {
-        focus.note(kind, ask, reason);
-        focus.answered_ask = ask.serial;
-        if let Some(runtime) = ask.target.and_then(|target| self.runtime_of(target)) {
-            runtime.users.retain(|item| item.user != user || item.stays);
+        let InteractionAskItem {
+            target,
+            action,
+            is_announced,
+            ..
+        } = focus.asks.remove(0);
+        if let Some(runtime) = self.runtime_of(target) {
+            runtime
+                .users
+                .retain(|item| item.user != interactor || item.stays);
+        }
+        let player = self.player_of(interactor);
+        match canceled {
+            // Asked for and refused in the same tick: nobody saw it start.
+            Some(_) if !is_announced => {}
+            Some(reason) => self.canceled.write(InteractionCanceledMessage {
+                player,
+                interactor,
+                target,
+                action,
+                reason,
+            }),
+            None => self.completed.write(InteractionMessage {
+                player,
+                interactor,
+                target,
+                action,
+            }),
         }
     }
 
@@ -603,72 +569,107 @@ impl Interactions<'_> {
         }
     }
 
-    // Every machine
+    // What the machines tell each other
 
-    fn announce(&mut self, user: EntityId, is_steered_here: bool, focus: &mut InteractorRuntime) {
-        let last = focus.events.last().map_or(0, |event| event.serial);
-        let announced = focus.announced_event.replace(last).unwrap_or(last);
+    fn player_of(&self, interactor: EntityRef) -> Option<EntityRef> {
+        let character = self.entities.resolve(&interactor)?;
+        let (player, _) = self.players.controlling(character)?;
+        self.entities.find_ref(player)
+    }
+
+    /// A machine that joined shows at once what it asks the host for; the host shows only what it lets start.
+    fn announce_start(&mut self, user: EntityId, ask: &mut InteractionAskItem) {
+        if std::mem::replace(&mut ask.is_announced, true) {
+            return;
+        }
+        let &mut InteractionAskItem {
+            target,
+            action,
+            duration_sec,
+            input_action,
+            ..
+        } = ask;
         let interactor = self.entities.make_ref(user);
-        let player =
-            (self.players.controlling(user)).and_then(|(player, _)| self.entities.find_ref(player));
-        // It showed the start when it asked.
-        let has_shown_start = is_steered_here && !self.entities.is_host();
-        for event in focus.events.iter().filter(|event| event.serial > announced) {
-            let &InteractionEventItem {
-                target,
-                action,
-                reason,
-                ..
-            } = event;
-            let is_canceled = match event.kind {
-                InteractionEventKind::Started => {
-                    if !has_shown_start {
-                        self.started.write(InteractionStartedMessage {
-                            player,
-                            interactor,
-                            target,
-                            action,
-                        });
-                    }
-                    false
-                }
-                InteractionEventKind::Completed => {
-                    self.completed.write(InteractionMessage {
-                        player,
-                        interactor,
-                        target,
-                        action,
-                    });
-                    false
-                }
-                InteractionEventKind::Canceled => true,
-                InteractionEventKind::Refused => has_shown_start,
-            };
-            if is_canceled {
-                self.canceled.write(InteractionCanceledMessage {
-                    player,
-                    interactor,
+        self.asks.write(InteractionAskMessage {
+            interactor,
+            kind: InteractionAskKind::Start,
+            target: Some(target),
+            action: Some(action),
+            duration_sec,
+            input_action,
+            reason: None,
+        });
+        self.write_started(interactor, target, action);
+    }
+
+    fn write_started(&mut self, interactor: EntityRef, target: EntityRef, action: StringId) {
+        self.started.write(InteractionStartedMessage {
+            player: self.player_of(interactor),
+            interactor,
+            target,
+            action,
+        });
+    }
+
+    /// From the machine that steers the interactor.
+    fn take_ask(
+        &mut self,
+        user: EntityId,
+        asked: &InteractionAskMessage,
+        focus: &mut InteractorRuntime,
+        used_now: &mut UsedNow,
+    ) {
+        match asked.kind {
+            InteractionAskKind::Start => {
+                let (Some(target), Some(action)) = (asked.target, asked.action) else {
+                    return;
+                };
+                focus.ask(InteractionAskItem {
                     target,
                     action,
-                    reason,
+                    duration_sec: asked.duration_sec,
+                    input_action: asked.input_action,
+                    is_announced: true,
+                    ..InteractionAskItem::default()
                 });
+                self.write_started(asked.interactor, target, action);
             }
+            InteractionAskKind::Stop => focus.stop(asked.reason.unwrap_or_default()),
+            InteractionAskKind::Release if self.entities.is_host() => {
+                // What was asked before it may be what it leaves.
+                self.decide(user, focus, used_now);
+                self.free_everywhere(asked.interactor);
+            }
+            InteractionAskKind::Release => {}
         }
     }
 
-    /// A machine that joined shows at once what it asked the host for.
-    fn announce_asks(&mut self, user: EntityId, asked_before: u32, focus: &InteractorRuntime) {
-        let player =
-            (self.players.controlling(user)).and_then(|(player, _)| self.entities.find_ref(player));
-        for ask in focus.asks.iter().filter(|ask| ask.serial > asked_before) {
-            if let Some(target) = ask.target {
-                self.started.write(InteractionStartedMessage {
-                    player,
-                    interactor: self.entities.make_ref(user),
-                    target,
-                    action: ask.action,
-                });
-            }
+    /// `stopped` is why the action that ran before this tick ends.
+    fn tell_host(
+        &mut self,
+        user: EntityId,
+        focus: &mut InteractorRuntime,
+        stopped: Option<InteractionCancelReason>,
+        is_released: bool,
+    ) {
+        let interactor = self.entities.make_ref(user);
+        if stopped.is_some() {
+            self.asks.write(InteractionAskMessage {
+                interactor,
+                kind: InteractionAskKind::Stop,
+                reason: stopped,
+                ..InteractionAskMessage::default()
+            });
+        }
+        if is_released {
+            self.asks.write(InteractionAskMessage {
+                interactor,
+                kind: InteractionAskKind::Release,
+                ..InteractionAskMessage::default()
+            });
+        }
+        for ask in &mut focus.asks {
+            self.announce_start(user, ask);
         }
     }
 }
@@ -703,6 +704,8 @@ pub(super) fn step_interactions(
         .filter_map(|request| resolve(&request.interactor))
         .collect();
 
+    let (asks, ends) = (world.tick.asks.clone(), world.tick.ends.clone());
+
     let mut used_now = UsedNow::new();
     let mut in_order: Vec<_> = interactors.iter().map(|(entity, ..)| entity).collect();
     in_order.sort_by_key(|&entity| entities.uuid(entity));
@@ -715,48 +718,35 @@ pub(super) fn step_interactions(
             settings,
             place,
         };
-        // What happened before this machine knew the interactor is no news.
-        if focus.announced_event.is_none() {
-            focus.announced_event = Some(focus.events.last().map_or(0, |event| event.serial));
-        }
-        if is_host {
-            focus.forget_old_events();
-        }
+        let me = entities.make_ref(entity);
         let is_steered_here = !world.steering.is_elsewhere(entity);
+        for asked in asks.iter().filter(|asked| asked.interactor == me) {
+            world.take_ask(entity, asked, focus, &mut used_now);
+        }
+        for end in ends.iter().filter(|end| end.interactor == me) {
+            focus.forget_ended(end.target, end.action);
+        }
+        let (is_canceled, is_released) = (canceled.contains(&entity), released.contains(&entity));
+        if is_host && is_released {
+            world.free_everywhere(me);
+        }
         if is_steered_here {
-            let asked_before = focus
-                .asks
-                .last()
-                .map_or(focus.answered_ask, |ask| ask.serial);
-            if canceled.contains(&entity) {
+            let running = focus.in_progress().map(|_| focus.asks.len() - 1);
+            if is_canceled || is_released {
                 focus.stop(InteractionCancelReason::Canceled);
-            }
-            if released.contains(&entity) {
-                focus.stop(InteractionCancelReason::Canceled);
-                focus.ask(InteractionAskItem::default());
             }
             world.choose(&actor, focus);
             if !is_host {
-                world.announce_asks(entity, asked_before, focus);
+                let stopped = running.and_then(|place| focus.asks[place].cancel);
+                world.tell_host(entity, focus, stopped, is_released);
             }
-        } else if is_host {
-            if released.contains(&entity) {
-                world.free_everywhere(entities.make_ref(entity));
-            }
-            if canceled.contains(&entity)
-                && let Some(ask) = focus.next_ask()
-                && focus.started_ask == ask.serial
-            {
-                let reason = InteractionCancelReason::Canceled;
-                let me = entities.make_ref(entity);
-                world.end(me, &ask, InteractionEventKind::Canceled, reason, focus);
-            }
+        } else if is_host && is_canceled && focus.asks.first().is_some_and(|ask| ask.is_running) {
+            world.end(me, focus, Some(InteractionCancelReason::Canceled));
         }
         if is_host {
             world.decide(entity, focus, &mut used_now);
-        } else if !is_steered_here {
-            focus.count_time_of_other(&world.time);
+        } else if focus.in_progress().is_some() && !world.time.is_paused() {
+            focus.elapsed_sec += world.time.delta_sec;
         }
-        world.announce(entity, is_steered_here, focus);
     }
 }

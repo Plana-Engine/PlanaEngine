@@ -4,8 +4,10 @@ use plana_net::line::LineConditions;
 use plana_net::loopback::LoopbackNetwork;
 use plana_net::{CloseReason, NetAddress, Session, SessionConfig, SessionState};
 use plana_world::components::{Replicated, Transform};
-use plana_world::world::World;
+use plana_world::entity::EntityRef;
 use plana_world::world::entities::HOST_PEER;
+use plana_world::world::{Message, SharedBy, World};
+use plana_world::{Component, Reflect};
 
 use crate::TICK_SEC;
 
@@ -20,21 +22,47 @@ fn entity_of(scene: &str, name: &str) -> Uuid {
     Uuid::from_name(&format!("{scene}/{name}"))
 }
 
+#[derive(Clone, Debug, Reflect, Component)]
+struct Bell {
+    #[field(replicated)]
+    rings: u32,
+}
+
+/// The machine that steers the speaker says it.
+#[derive(Clone, Debug, PartialEq, Reflect)]
+struct SaidMessage {
+    #[field(replicated)]
+    speaker: EntityRef,
+    #[field(replicated, range(0.0, 1000.0))]
+    number: u32,
+}
+impl Message for SaidMessage {
+    const SHARED_BY: SharedBy<Self> = SharedBy::OwnerOf(|said| said.speaker);
+}
+
 /// A machine that runs the ticks and scene loads that the runtime runs around a session.
 struct Player {
     world: World,
     session: Session,
     loaded_scenes: Vec<String>,
     has_crashed: bool,
+    /// Written in the next tick.
+    says: Vec<SaidMessage>,
+    heard: Vec<SaidMessage>,
 }
 
 impl Player {
     fn new(session: Session) -> Self {
+        let mut world = World::new(1);
+        world.register::<Bell>();
+        world.register_message::<SaidMessage>();
         Self {
-            world: World::new(1),
+            world,
             session,
             loaded_scenes: Vec::new(),
             has_crashed: false,
+            says: Vec::new(),
+            heard: Vec::new(),
         }
     }
     fn load(&mut self, scene: &str) {
@@ -47,6 +75,7 @@ impl Player {
                 .unwrap();
             self.world.insert(entity, Transform::default());
             self.world.insert(entity, Replicated::default());
+            self.world.insert(entity, Bell::default());
         }
         self.loaded_scenes.push(scene.into());
         self.session.enter_scene(&mut self.world, scene);
@@ -61,6 +90,12 @@ impl Player {
             self.load(&scene);
         }
         self.session.begin_tick(&mut self.world);
+        self.world.clear_messages();
+        self.session.deliver_messages(&mut self.world);
+        for said in std::mem::take(&mut self.says) {
+            self.world.write_message(said);
+        }
+        self.heard.extend_from_slice(self.world.messages());
         self.session.end_tick(&mut self.world);
         self.session.send(now_sec);
     }
@@ -73,6 +108,23 @@ impl Player {
         let entity = self.world.entities().find_by_uuid(entity_of(scene, name));
         let mut transform = self.world.get_mut::<Transform>(entity.unwrap()).unwrap();
         transform.edit(|transform| transform.position.x = x);
+    }
+    fn say(&mut self, speaker: &str, number: u32) {
+        let speaker = EntityRef::to(entity_of("town", speaker));
+        self.says.push(SaidMessage { speaker, number });
+    }
+    fn heard_from(&self, speaker: &str) -> Vec<u32> {
+        let speaker = EntityRef::to(entity_of("town", speaker));
+        let heard = self.heard.iter().filter(|said| said.speaker == speaker);
+        heard.map(|said| said.number).collect()
+    }
+    fn give(&mut self, name: &str, owner_peer: u32) {
+        let entity = self
+            .world
+            .entities()
+            .find_by_uuid(entity_of("town", name))
+            .unwrap();
+        self.world.get_mut::<Replicated>(entity).unwrap().owner_peer = owner_peer;
     }
     fn is_playing(&self) -> bool {
         self.session.state() == SessionState::Playing
@@ -317,4 +369,66 @@ fn the_host_knows_what_each_component_costs() {
     room.run(3.0);
     let still = room.host().session.sent_traffic();
     assert!(still.components.is_empty(), "{still:?}");
+}
+
+#[test]
+fn everyone_hears_each_message_once_and_in_order_from_whoever_steers_its_entity() {
+    let mut room = Room::new(test_game());
+    let ben = room.join_and_play(&[person("ben")]);
+    let cho = room.join_and_play(&[person("cho")]);
+    let peer_of_ben = room.players[ben].session.local_peer();
+    room.host().give("Door", peer_of_ben);
+    room.run(1.0);
+    for player in &mut room.players {
+        player.session.set_line_conditions(LineConditions {
+            loss_rate: 0.2,
+            ..LineConditions::default()
+        });
+    }
+
+    // The same rule runs everywhere.
+    for number in 1..=60 {
+        for player in &mut room.players {
+            player.say("Door", number);
+            player.say("Lamp", number);
+        }
+        room.step();
+    }
+    room.run(3.0);
+    let all: Vec<u32> = (1..=60).collect();
+    for player in [HOST, ben, cho] {
+        assert_eq!(room.players[player].heard_from("Door"), all);
+        assert_eq!(room.players[player].heard_from("Lamp"), all);
+    }
+
+    // Cho's machine claims what it does not steer, and a number that no machine with the same game writes.
+    let peer_of_cho = room.players[cho].session.local_peer();
+    room.players[cho].give("Lamp", peer_of_cho);
+    room.players[cho].say("Lamp", 61);
+    room.players[ben].say("Door", 5000);
+    room.run(1.0);
+    for player in [HOST, ben] {
+        assert_eq!(room.players[player].heard_from("Lamp"), all);
+    }
+    assert_eq!(room.host().heard_from("Door"), all);
+    assert_eq!(room.players[cho].heard_from("Door"), all);
+    assert!(room.players[ben].is_playing() && room.players[cho].is_playing());
+}
+
+#[test]
+fn a_message_comes_after_what_its_writer_had_decided_before() {
+    let mut room = Room::new(test_game());
+    let guest = room.join_and_play(&[person("ben")]);
+    for number in 1..=60 {
+        let host = room.host();
+        let lamp = host.world.find_by_name("Lamp").unwrap();
+        host.world.get_mut::<Bell>(lamp).unwrap().rings = number;
+        host.say("Lamp", number);
+        room.step();
+        let guest = &room.players[guest];
+        let lamp = guest.world.find_by_name("Lamp").unwrap();
+        let rings = guest.world.expect::<Bell>(lamp).rings;
+        assert!(guest.heard_from("Lamp").iter().all(|&heard| heard <= rings));
+    }
+    assert!(room.players[guest].heard_from("Lamp").len() > 30);
 }
