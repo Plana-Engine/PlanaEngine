@@ -1,0 +1,60 @@
+{
+  "schema_version": 5,
+  "screen": "editor_chat_ai_message",
+  "entities": [
+    {
+      "name": "row",
+      "components": {
+        "Node": {
+          "flex_direction": "Column",
+          "flex_shrink_factor": 0,
+          "padding.bottom": "10px",
+          "padding.top": "6px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "text",
+      "components": {
+        "ScrollPosition": {},
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "overflow_x": "Clip"
+        },
+        "TextInput": {
+          "max_characters": 65536,
+          "multi_line": true,
+          "read_only": true,
+          "style": "editor_field"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.text",
+              "to": "TextInput.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "text_value",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "text"
+        },
+        "Text": {
+          "style": "editor_body"
+        }
+      }
+    }
+  ]
+}

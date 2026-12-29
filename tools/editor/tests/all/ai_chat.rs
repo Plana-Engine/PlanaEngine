@@ -139,7 +139,7 @@ impl ChatYard {
     /// What the agent got, by its own words.
     pub fn received(&self) -> Vec<String> {
         let mut answers = self.rows_with("Echo: ");
-        answers.retain(|row| row.title == "AI");
+        answers.retain(|row| row.template.ends_with("ai_message.ui.json"));
         answers.into_iter().map(|row| row.text).collect()
     }
     pub fn has_reached(&self, text: &str) -> bool {
@@ -149,8 +149,7 @@ impl ChatYard {
     /// The agent has the message and answers.
     pub fn is_answering(&self, message: &str) -> bool {
         let rows = self.rows_with(message);
-        rows.iter().any(|row| row.title == "You")
-            && self.view().status.text() == "editor.chat.working"
+        rows.iter().any(is_from_person) && self.view().status.text() == "editor.chat.thinking"
     }
 
     pub fn say(&mut self, text: &str) {
@@ -179,6 +178,9 @@ impl ChatYard {
     }
 }
 
+fn is_from_person(row: &EditorChatItem) -> bool {
+    row.template.ends_with("person_message.ui.json")
+}
 pub fn two_agents() -> Vec<Json> {
     vec![
         agent("claude", "First Agent", &[FAKE_AGENT, "--system-prompt"]),
@@ -213,26 +215,35 @@ fn without_a_connection_the_button_starts_the_agent() {
 }
 
 #[test]
-fn a_finished_replys_steps_fold_and_the_page_shows_how_full_the_context_is() {
+fn a_reply_shows_only_its_last_words_and_the_page_shows_how_full_the_context_is() {
     let mut chat = ChatYard::new();
     assert!(!chat.view().show_context);
     chat.say("do it in steps");
-    chat.wait_until(|chat| chat.view().show_context && chat.0.shows("header"));
+    chat.wait_until(|chat| chat.view().show_context && chat.is_connected());
     assert_eq!(chat.view().context_percent, 45);
 
-    // The only row with something to open is the folded steps. Opening it keeps the conversation where it was.
-    let folded = chat.view().rows;
+    let rows = chat.view().rows;
+    let asked = rows.iter().position(is_from_person).unwrap();
+    let reply: Vec<_> = rows[asked + 1..].iter().collect();
+    assert_eq!(reply.len(), 1, "{reply:#?}");
+    assert_eq!(reply[0].text, "The box is gone, so nothing was moved.");
+}
+
+#[test]
+fn opening_a_row_keeps_the_conversation_where_it_was() {
+    let mut chat = ChatYard::new();
+    chat.say("ask before running");
+    chat.wait_until(|chat| chat.view().status.text() == "editor.chat.waiting");
+    assert!(!chat.view().show_working);
+
+    // What a person is asked to allow is open; it is the only row with something to open.
+    let opened = chat.view().rows;
+    chat.0.click("header");
+    assert_ne!(chat.view().rows, opened);
     let place = chat.0.node("header").min_pixels;
     chat.0.click("header");
-    let opened = chat.view().rows;
-    assert_eq!(chat.0.node("header").min_pixels, place);
-    assert_eq!(chat.rows_with("I will look at the scene first.").len(), 1);
-    let failed = chat.rows_with("entity_patch");
-    assert!(failed.iter().any(|row| row.style.text() == "editor_error"));
-    chat.0.click("header");
-    assert_eq!(chat.view().rows, folded);
-    chat.0.click("header");
     assert_eq!(chat.view().rows, opened);
+    assert_eq!(chat.0.node("header").min_pixels, place);
 }
 
 #[test]
@@ -677,7 +688,10 @@ fn stop_ends_the_reply_and_not_the_messages_after_it() {
     assert!(chat.0.editor.borrow().desk().ai_works);
     chat.say("second message");
     chat.0.step(5);
-    assert_eq!(chat.rows_with("You (waiting").len(), 1);
+    let waiting = chat.rows_with("second message");
+    assert_eq!(waiting.len(), 1);
+    assert!(waiting[0].template.ends_with("person_waiting.ui.json"));
+    assert!(chat.view().show_working);
     chat.0.click("chat_button");
     chat.wait_until(|chat| chat.has_reached("second message"));
     chat.say_and_wait("third message");
