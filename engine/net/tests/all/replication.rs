@@ -9,7 +9,8 @@ use plana_core::random::RandomStream;
 use plana_core::uuid::Uuid;
 use plana_net::connection::ReceivedState;
 use plana_net::connections::{ConnectionEvent, ConnectionsConfig};
-use plana_net::loopback::{LoopbackNetwork, LoopbackOptions, LoopbackTransport};
+use plana_net::line::LineConditions;
+use plana_net::loopback::{LoopbackNetwork, LoopbackTransport};
 use plana_net::replicated_types::ReplicatedTypes;
 use plana_net::replication::WorldReplication;
 use plana_net::{ConnectionId, Connections, NetAddress};
@@ -214,7 +215,7 @@ struct Game {
 const HOST: usize = 0;
 
 impl Game {
-    fn new(line: LoopbackOptions) -> Self {
+    fn new(line: LineConditions) -> Self {
         let network = LoopbackNetwork::new(line);
         let host = Machine::new(&network.make_transport(), HOST_PEER);
         Self {
@@ -264,7 +265,7 @@ fn assert_near(value: f64, wanted: f64) {
 
 #[test]
 fn what_the_host_decides_shows_on_every_machine() {
-    let mut game = Game::new(LoopbackOptions::default());
+    let mut game = Game::new(LineConditions::default());
     let at_host = game.host().spawn_shared(SCENE_CRATE, 3.0);
     let clients = [game.join(), game.join()];
     for client in clients {
@@ -306,7 +307,7 @@ fn what_the_host_decides_shows_on_every_machine() {
 
 #[test]
 fn a_prefab_the_host_spawns_and_despawns_comes_and_goes_everywhere() {
-    let mut game = Game::new(LoopbackOptions::default());
+    let mut game = Game::new(LineConditions::default());
     let client = game.join();
     game.tick(10);
     let options = SpawnOptions::at(WorldPosition {
@@ -333,7 +334,7 @@ fn a_prefab_the_host_spawns_and_despawns_comes_and_goes_everywhere() {
 
 #[test]
 fn a_despawned_entity_shows_its_last_values_for_a_tick() {
-    let mut game = Game::new(LoopbackOptions::default());
+    let mut game = Game::new(LineConditions::default());
     let client = game.join();
     game.tick(10);
     let spawned = game.host().spawn_crate(SpawnOptions::default());
@@ -358,7 +359,7 @@ fn a_despawned_entity_shows_its_last_values_for_a_tick() {
 
 #[test]
 fn the_machine_that_steers_an_entity_decides_where_it_is() {
-    let mut game = Game::new(LoopbackOptions::default());
+    let mut game = Game::new(LineConditions::default());
     let [steering, watching] = [game.join(), game.join()];
     game.tick(10);
     game.host().spawn_shared(CHARACTER, 2.0);
@@ -414,7 +415,7 @@ fn the_host_can_still_move_and_take_back_an_entity_that_another_machine_steers()
 
 #[test]
 fn the_rules_of_the_game_run_on_a_joined_machine_too_and_there_they_decide_nothing() {
-    let mut game = Game::new(LoopbackOptions::default());
+    let mut game = Game::new(LineConditions::default());
     let at_host = game.host().spawn_shared(SCENE_CRATE, 3.0);
     let guest = game.join();
     game.machines[guest].spawn_shared(SCENE_CRATE, 0.0);
@@ -497,7 +498,7 @@ fn components_that_need_or_exclude_each_other_never_break_a_rule_on_the_way() {
 
 #[test]
 fn a_component_waits_for_one_that_no_machine_sends() {
-    let mut game = Game::new(LoopbackOptions::default());
+    let mut game = Game::new(LineConditions::default());
     let at_host = game.host().spawn_shared(SCENE_CRATE, 0.0);
     let guest = game.join();
     game.machines[guest].spawn_shared(SCENE_CRATE, 0.0);
@@ -560,12 +561,12 @@ fn machines_agree_in_the_end_however_bad_the_line_is() {
 #[test]
 fn uneven_packets_still_show_an_even_motion() {
     const STEP_M: f64 = 0.1;
-    let mut game = Game::new(LoopbackOptions {
+    let mut game = Game::new(LineConditions {
         latency_sec: 0.05,
         jitter_sec: 0.03,
         loss_rate: 0.05,
         seed: 9,
-        ..LoopbackOptions::default()
+        ..LineConditions::default()
     });
     game.host().spawn_shared(CHARACTER, 0.0);
     let client = game.join();
@@ -584,7 +585,7 @@ fn uneven_packets_still_show_an_even_motion() {
 
 #[test]
 fn values_that_do_not_fit_are_refused_and_nothing_sent_at_rest_repeats() {
-    let mut game = Game::new(LoopbackOptions::default());
+    let mut game = Game::new(LineConditions::default());
     game.host().spawn_shared(SCENE_CRATE, 0.0);
     let client = game.join();
     game.machines[client].spawn_shared(SCENE_CRATE, 0.0);
@@ -611,7 +612,7 @@ fn values_that_do_not_fit_are_refused_and_nothing_sent_at_rest_repeats() {
 
 #[test]
 fn states_with_changed_bits_break_nothing() {
-    let mut host = Game::new(LoopbackOptions::default());
+    let mut host = Game::new(LineConditions::default());
     host.host().spawn_shared(SCENE_CRATE, 1.0);
     host.host().spawn_crate(SpawnOptions::default());
     let mut line = plana_net::Connection::new(0.0);
@@ -661,7 +662,7 @@ fn machines_with_other_types_notice_it() {
 
 #[test]
 fn a_guest_that_makes_up_items_without_end_is_turned_away() {
-    let network = LoopbackNetwork::new(LoopbackOptions::default());
+    let network = LoopbackNetwork::new(LineConditions::default());
     let mut host = Machine::new(&network.make_transport(), HOST_PEER);
     host.replication.add_peer(1);
     let made_up = |packet_number: u32| {

@@ -15,6 +15,7 @@ mod imports;
 mod kept_edits;
 mod layout;
 mod materials;
+mod multiplayer;
 #[cfg(unix)]
 mod my_games;
 mod other_games;

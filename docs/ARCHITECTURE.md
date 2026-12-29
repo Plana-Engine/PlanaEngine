@@ -108,7 +108,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
 | `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템, AV1 영상 디코딩 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `net`, `ui`, `ai`, `water`, `gameplay`, `dylib`, `render_extract` |
 | `plana_pictures` | 그림 파일(PNG), 그린 그림을 테스트의 기준 그림과 비교 | `core`, `platform`, `rhi`, `render` |
-| `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
+| `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `audio`, `gameplay`, `net`, `render_extract`, `runtime` |
 | `plana_launch` | 모든 실행 파일이 함께 쓰는 옵션, 출시용 게임의 시작점 | `core`, `platform`, `gameplay`, `runtime` |
 | `plana_editor` | Editor의 화면과 단축키, 게임 코드 다시 빌드하기 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
 | `plana` | 엔진 실행 파일: Editor 열기, 개발용 옵션, 명령 받기, 영상 만들기 | `core`, `platform`, `render`, `gameplay`, `runtime`, `launch`, `pictures`, `agent`, `editor` |
@@ -708,6 +708,9 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **길**: 게임은 `HostGameRequest`·`JoinGameRequest`·`LeaveGameRequest`를, 사람은 `--host`·`--join`을 씁니다.
   패킷을 나르는 쪽은 `Transport` trait(UDP, 테스트용 루프백)뿐이고 재전송·순서·쪼개기는 그 위의 `Connection`에 한 번만 있습니다.
   호스트와 들어온 PC가 각각 하는 일은 `Session` 안에서 다른 타입이라, 한쪽 상태를 다른 쪽에서 쓰는 코드는 컴파일되지 않습니다.
+- **혼자서 시험하기** (`plana_agent::test_guests`, `plana_net::line`): 플레이 인원을 2명 이상으로 정하면 Play가 이 PC만 받는 호스트가 되고, 나머지는 이 프로그램을 하나씩 더 띄워 스스로 접속했다가 Stop과 함께 끝납니다.
+  그 창들은 씬을 파일에서 읽으므로 저장하지 않은 씬으로는 시작하지 않습니다.
+  지연·흔들림·유실은 진짜 UDP와 테스트용 루프백이 같은 `Line`을 거쳐 흉내 내며, 한 PC에서 켜면 오가는 양쪽에 모두 걸립니다.
 - 멀티플레이 중에는 되감지 않고, 그 구간의 입력 기록은 리플레이하지 않습니다.
 - **받은 값은 믿지 않음**: 상대가 보낸 필드 값은 파일의 값과 똑같이 범위와 허용 목록을 검사하고, 번호와 길이는 넘치지 않는지 확인한 뒤에만 셈합니다.
   깨진 패킷은 그 패킷만 버립니다.
@@ -757,7 +760,8 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
 | 변경 전후 성능과 GPU 메모리 비교 | `cargo build --release` 뒤 `scripts/capture/benchmark.py --before <커밋>` |
-| 시스템과 렌더 패스별 시간, GPU 메모리 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
+| 시스템과 렌더 패스별 시간, GPU 메모리와 멀티플레이 전송량 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
+| 여러 명이 하는 플레이와 나쁜 네트워크를 한 PC에서 시험 | Editor의 재생 옵션 메뉴, 에이전트는 `multiplayer_set_people`, `multiplayer_set_line` |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |
 | 파티클 후보 나란히 비교 | `scripts/capture/particle_preview.py` |
 | 오프라인 영상 → MP4 | `plana --scene <씬> --write-movie <폴더> --frames <N>`, `scripts/capture/encode_movie.py <폴더>` |
