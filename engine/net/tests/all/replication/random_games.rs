@@ -301,7 +301,7 @@ fn whatever_the_host_does_every_machine_sees_the_same_in_the_end() {
     check_random_plays(12, make_steps, |steps| {
         let line = match steps {
             [Step::Line { seed }, ..] => bad_line(*seed),
-            _ => LoopbackOptions::default(),
+            _ => LineConditions::default(),
         };
         let mut session = Session {
             game: Game::new(line),
