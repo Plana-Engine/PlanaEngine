@@ -20,7 +20,7 @@ fn a_picture_fits_the_reviewed_one_but_for_rounding_and_single_pixels() {
     let folder = tempfile::tempdir().unwrap();
     let (reviewed, failed) = (folder.path().join("box.png"), folder.path().join("failed"));
     save_png(&reviewed, &gray_but_for(0, 0), None).unwrap();
-    let check = |picture: &Picture| check(picture, &reviewed, &failed, false);
+    let check = |picture: &Picture| check(picture, &reviewed, &failed, false, || true);
 
     check(&gray_but_for(200, 102)).unwrap();
     check(&gray_but_for(1, 255)).unwrap();
@@ -40,6 +40,22 @@ fn a_picture_fits_the_reviewed_one_but_for_rounding_and_single_pixels() {
 }
 
 #[test]
+fn water_may_look_a_little_different_on_a_graphics_card() {
+    let folder = tempfile::tempdir().unwrap();
+    let reviewed = folder.path().join("sea_to_the_horizon.png");
+    let failed = folder.path().join("failed");
+    save_png(&reviewed, &gray_but_for(0, 0), None).unwrap();
+    let check = |picture: &Picture, on_a_card| check(picture, &reviewed, &failed, false, on_a_card);
+
+    let glints = gray_but_for(34, 130);
+    check(&glints, || true).unwrap();
+    check(&glints, || false).unwrap_err();
+    check(&gray_but_for(35, 130), || true).unwrap_err();
+    let message = check(&gray_but_for(1, 140), || true).unwrap_err().message;
+    assert!(message.contains("0.50 % by more than 32"), "{message}");
+}
+
+#[test]
 fn a_picture_of_another_size_does_not_fit() {
     let folder = tempfile::tempdir().unwrap();
     let reviewed = folder.path().join("box.png");
@@ -47,7 +63,7 @@ fn a_picture_of_another_size_does_not_fit() {
     let mut smaller = gray_but_for(0, 0);
     smaller.height = 5;
     smaller.rgba8.truncate(20 * 5 * 4);
-    let message = check(&smaller, &reviewed, folder.path(), false).unwrap_err();
+    let message = check(&smaller, &reviewed, folder.path(), false, || true).unwrap_err();
     assert!(message.message.contains("its size is (20, 5)"));
 }
 
@@ -56,7 +72,7 @@ fn only_pictures_that_do_not_fit_are_renewed() {
     let folder = tempfile::tempdir().unwrap();
     let reviewed = folder.path().join("box.png");
     let renew = |picture: &Picture| {
-        check(picture, &reviewed, folder.path(), true).unwrap();
+        check(picture, &reviewed, folder.path(), true, || true).unwrap();
         read_png(&reviewed).unwrap()
     };
     let first = gray_but_for(0, 0);

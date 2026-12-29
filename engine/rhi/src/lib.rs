@@ -26,5 +26,5 @@ pub use rays::{MeshBuffers, RayInstance, RayMesh, RayMeshMotion, RayScene, RayTr
 pub use readback::Readback;
 pub use shaders::{ReadShaderFile, ShaderCompiler, ShaderName, ShaderSource, find_shader_compiler};
 pub use surface::{VSync, Window, WindowPicture, WindowSurface};
-pub use tests_that_draw::can_tests_draw;
+pub use tests_that_draw::{can_tests_draw, do_tests_draw_on_a_card};
 pub use wgpu;

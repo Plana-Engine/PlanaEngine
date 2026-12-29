@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 
 use plana_core::error::Result;
 
+use crate::device::has_graphics_card;
 use crate::{check_graphics, find_shader_compiler};
 
 /// For tests alone: `false` on a machine without a graphics driver that can run the engine or without the Slang
@@ -19,6 +20,12 @@ pub fn can_tests_draw() -> bool {
         missing.is_none()
     });
     *CAN_DRAW
+}
+
+/// For tests alone: whether they draw on a graphics card. CI draws in software.
+pub fn do_tests_draw_on_a_card() -> bool {
+    static ON_A_CARD: LazyLock<bool> = LazyLock::new(has_graphics_card);
+    *ON_A_CARD
 }
 
 fn missing_to_draw(shader_compiler: Option<PathBuf>, graphics: Result<()>) -> Option<String> {

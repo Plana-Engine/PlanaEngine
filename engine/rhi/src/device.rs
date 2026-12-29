@@ -159,6 +159,12 @@ pub fn check_graphics() -> Result<()> {
     check_features(&find_card(&open_vulkan(false), None)?)
 }
 
+/// Not a driver that draws in software.
+pub(crate) fn has_graphics_card() -> bool {
+    let card = find_card(&open_vulkan(false), None);
+    card.is_ok_and(|card| card.get_info().device_type != wgpu::DeviceType::Cpu)
+}
+
 impl Gpu {
     /// The graphics card works on one frame while the CPU prepares the next.
     pub const FRAMES_IN_FLIGHT: usize = 2;

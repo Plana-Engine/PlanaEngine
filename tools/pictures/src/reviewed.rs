@@ -5,12 +5,20 @@ use std::path::{Path, PathBuf};
 use plana_core::error::{Error, Result};
 use plana_platform::disk::path_text;
 use plana_render::Picture;
+use plana_rhi::do_tests_draw_on_a_card as draws_on_a_card;
 
 use crate::file::{read_png, save_png};
 
 /// Graphics devices round differently, most of all where they filter a texture. The pictures were drawn on Linux.
 const LARGEST_ROUNDING: u8 = if cfg!(windows) { 3 } else { 2 };
 const DIFFERENT_SHARE: f64 = if cfg!(windows) { 0.08 } else { 0.005 };
+
+/// The reviewed pictures were drawn in software. A graphics card filters slanted textures (anisotropic filtering) in
+/// its own way, and the slope of waves comes from textures, so their glints move. Without that filtering, card and
+/// software agree. So these may differ more on a card, in this share of the pixels, but only in a few by much.
+const WATER_ON_A_CARD: [(&str, f64); 2] = [("sea_to_the_horizon", 0.17), ("level_water", 0.11)];
+const LARGE_DIFFERENCE: u8 = 32;
+const LARGELY_DIFFERENT_SHARE: f64 = 0.003;
 
 /// With this environment variable the tests replace the reviewed pictures that no longer fit.
 pub const RENEW: &str = "PLANA_RENEW_PICTURES";
@@ -24,17 +32,26 @@ pub fn failed_pictures_folder() -> PathBuf {
 #[track_caller]
 pub fn assert_looks_like(picture: &Picture, reviewed: &Path) {
     let is_renewed = std::env::var_os(RENEW).is_some();
-    if let Err(error) = check(picture, reviewed, &failed_pictures_folder(), is_renewed) {
+    let failed = failed_pictures_folder();
+    if let Err(error) = check(picture, reviewed, &failed, is_renewed, draws_on_a_card) {
         panic!("{}", error.message);
     }
 }
 
-pub fn check(picture: &Picture, reviewed: &Path, failed: &Path, is_renewed: bool) -> Result<()> {
+pub fn check(
+    picture: &Picture,
+    reviewed: &Path,
+    failed: &Path,
+    is_renewed: bool,
+    draws_on_a_card: fn() -> bool,
+) -> Result<()> {
     let name = reviewed.file_stem().unwrap_or_default().to_string_lossy();
+    let water = WATER_ON_A_CARD.iter().find(|(water, _)| *water == name);
+    let water_share = water.filter(|_| draws_on_a_card()).map(|(_, share)| *share);
     let (complaint, comparison) = match read_png(reviewed) {
         Err(error) if reviewed.exists() => return Err(error),
         Err(_) => ("it has no reviewed picture".to_owned(), None),
-        Ok(wanted) => match complain(picture, &wanted) {
+        Ok(wanted) => match complain(picture, &wanted, water_share) {
             None => return Ok(()),
             Some(complaint) => (complaint, Some(side_by_side(&wanted, picture))),
         },
@@ -58,7 +75,7 @@ pub fn check(picture: &Picture, reviewed: &Path, failed: &Path, is_renewed: bool
     Err(Error::invalid(message))
 }
 
-fn complain(drawn: &Picture, wanted: &Picture) -> Option<String> {
+fn complain(drawn: &Picture, wanted: &Picture, water_share: Option<f64>) -> Option<String> {
     let sizes = [drawn, wanted].map(|picture| (picture.width, picture.height));
     if sizes[0] != sizes[1] {
         return Some(format!("its size is {:?}, not {:?}", sizes[0], sizes[1]));
@@ -67,14 +84,26 @@ fn complain(drawn: &Picture, wanted: &Picture) -> Option<String> {
         let channels = a.iter().zip(b);
         channels.map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0)
     });
-    let too_large = differences.filter(|difference| *difference > LARGEST_ROUNDING);
-    let (count, largest) = too_large.fold((0_u32, 0), |(count, largest), difference| {
-        (count + 1, difference.max(largest))
-    });
-    let share = f64::from(count) / f64::from(wanted.width * wanted.height);
-    (share > DIFFERENT_SHARE).then(|| {
-        let percent = share * 100.0;
-        format!("{percent:.2} % of the pixels look different, by up to {largest} of 255")
+    let too_large: Vec<u8> = differences
+        .filter(|difference| *difference > LARGEST_ROUNDING)
+        .collect();
+    let share_of = |count: usize| count as f64 / f64::from(wanted.width * wanted.height);
+    let share = share_of(too_large.len());
+    let large = too_large
+        .iter()
+        .filter(|difference| **difference > LARGE_DIFFERENCE);
+    let large_share = share_of(large.count());
+    let fits = match water_share {
+        None => share <= DIFFERENT_SHARE,
+        Some(allowed) => share <= allowed && large_share <= LARGELY_DIFFERENT_SHARE,
+    };
+    (!fits).then(|| {
+        let largest = too_large.iter().max().copied().unwrap_or(0);
+        format!(
+            "{:.2} % of the pixels look different, by up to {largest} of 255, {:.2} % by more than {LARGE_DIFFERENCE}",
+            share * 100.0,
+            large_share * 100.0
+        )
     })
 }
 

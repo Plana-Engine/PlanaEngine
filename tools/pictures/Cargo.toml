@@ -9,6 +9,7 @@ publish.workspace = true
 plana_core.workspace = true
 plana_platform.workspace = true
 plana_render.workspace = true
+plana_rhi.workspace = true
 png = "0.18"
 
 [dev-dependencies]
