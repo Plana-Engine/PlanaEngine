@@ -107,7 +107,6 @@ type ColliderParts = (
 #[system_param(key = PhysicsKey)]
 struct BodySource<'w> {
     entities: &'w Entities,
-    steering: Steering<'w>,
     surfaces: Res<'w, SurfaceMaterialsParams>,
     layers: Res<'w, PhysicsLayersParams>,
     colliders: Query<'w, ColliderParts>,
@@ -121,6 +120,7 @@ struct BodySource<'w> {
 #[derive(SystemParam)]
 #[system_param(key = PhysicsKey)]
 struct CharacterSource<'w> {
+    steering: Steering<'w>,
     movements: Query<'w, (EntityId, &'static CharacterMovement)>,
     held: Query<'w, &'static CharacterExternalControl>,
     runtimes: Query<'w, &'static mut CharacterMovementRuntime>,
@@ -151,7 +151,6 @@ fn sync_from_world<'w>(
 ) {
     let BodySource {
         entities,
-        steering,
         surfaces,
         layers,
         colliders,
@@ -174,7 +173,6 @@ fn sync_from_world<'w>(
     sync_people(
         &mut physics,
         entities,
-        &steering,
         &mut characters,
         &mut transforms,
         &mut recovers,
@@ -188,7 +186,7 @@ fn sync_from_world<'w>(
             &colliders,
             &transforms,
             &characters.movements,
-            steering.changes(),
+            characters.steering.changes(),
         ],
     );
     let (simulation, layers, mut shapes) = physics.parts();
@@ -219,7 +217,7 @@ fn sync_from_world<'w>(
             layers,
             &surfaces,
             is_character,
-            steering.is_elsewhere(entity),
+            characters.steering.is_elsewhere(entity),
         );
         if simulation.can_become(entity, &wanted) {
             simulation.update_body(
@@ -239,7 +237,7 @@ fn sync_from_world<'w>(
 
     let movables = Movables {
         entities,
-        steering: &steering,
+        steering: &characters.steering,
         characters: &characters.movements,
         held: &characters.held,
         ragdolls: &characters.ragdoll_runtimes,
@@ -258,7 +256,6 @@ fn sync_from_world<'w>(
 fn sync_people<'w>(
     physics: &mut PhysicsWorld,
     entities: &Entities,
-    steering: &Steering<'w>,
     characters: &mut CharacterSource<'w>,
     transforms: &mut Query<'w, &'static mut Transform>,
     recovers: &mut Taker<RagdollRecoverRequest>,
@@ -268,7 +265,7 @@ fn sync_people<'w>(
         transforms,
         ragdolls: &mut characters.ragdoll_runtimes,
         characters: &mut characters.runtimes,
-        steering,
+        steering: &characters.steering,
     };
     physics.simulation.announce_ragdolls(&mut fallen);
     if time.delta_sec > 0.0 {
