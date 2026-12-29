@@ -20,7 +20,7 @@ use plana_runtime::shader_cooking::cook_shaders;
 use crate::cooking::cook_changed_content;
 use crate::editing::EditedProgram;
 use crate::film::Film;
-use crate::game::{TEMPLATE, find_game, find_games_folder};
+use crate::game::{TEMPLATE, find_game, find_samples_folder};
 use crate::new_game::{add_code, make_game};
 use crate::options::DevelopmentOptions;
 use crate::package::package_game;
@@ -45,7 +45,7 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     };
     if let Some(folder) = &options.task.new_game {
         let name = options.task.display_name.as_deref();
-        let template = find_games_folder().unwrap_or_default().join(TEMPLATE);
+        let template = find_samples_folder().unwrap_or_default().join(TEMPLATE);
         return end_task(make_game(&template, folder, name));
     }
     let folder = match options.game.as_deref().map(find_game).transpose() {

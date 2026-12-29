@@ -5,9 +5,7 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use plana_core::error::Result;
-use plana_core::logging;
 use plana_gameplay::game::Game;
-use plana_platform::crash::install_crash_handler;
 use plana_platform::platform::{PlatformMode, show_error};
 use plana_runtime::config::{InputRecording, RuntimeConfig};
 use plana_runtime::runtime::{ContentCheck, Runtime};
@@ -23,17 +21,10 @@ struct PlayerOptions {
     play: PlayOptions,
 }
 
-/// `project` is the text of its `plana_project.json`.
-pub fn run_game(game: Box<dyn Game>, project: &str) -> ExitCode {
-    logging::start();
-    install_crash_handler(None);
-    run_game_with(std::env::args_os(), game, project)
-}
-
-pub fn run_game_with(
+pub fn run_game(
     arguments: impl IntoIterator<Item = impl Into<OsString> + Clone>,
     game: Box<dyn Game>,
-    project: &str,
+    project: &GameProject,
 ) -> ExitCode {
     let options = match PlayerOptions::try_parse_from(arguments) {
         Ok(options) => options.play,
@@ -65,13 +56,12 @@ fn play(
     options: &PlayOptions,
     mode: PlatformMode,
     game: Box<dyn Game>,
-    project: &str,
+    project: &GameProject,
 ) -> Result<ExitCode> {
-    let project = GameProject::parse(project)?;
     let config = RuntimeConfig {
         input_recording: InputRecording::Off,
         hot_reload: false,
-        ..options.runtime_config(Some(&project), mode)?
+        ..options.runtime_config(Some(project), mode)?
     };
     let mut runtime = Runtime::new(config, Some(game))?;
     if options.content_check {
@@ -91,7 +81,7 @@ pub fn report_content_check(check: &ContentCheck) -> ExitCode {
         println!("{}: {}", problem.path, problem.message);
     }
     let (files, wrong) = (check.checked_files, check.problems.len());
-    println!("{files} JSON files checked, {wrong} wrong");
+    println!("{files} files checked, {wrong} wrong");
     if check.problems.is_empty() {
         ExitCode::SUCCESS
     } else {

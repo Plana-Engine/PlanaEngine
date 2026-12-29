@@ -48,8 +48,9 @@ impl Game for VideoGame {
     }
     fn add_systems(&self, systems: &mut GameSystems) {
         systems.add(Gameplay, hear_end);
-        let in_menu = systems.add(Gameplay, hear_end).named("hear_end_in_menu");
-        in_menu.after("video_game.hear_end").only_in(Pause::Menu);
+        let mut in_menu = systems.during_state(Pause::Menu);
+        let system = in_menu.add(Gameplay, hear_end).named("hear_end_in_menu");
+        system.after("video_game.hear_end");
     }
 }
 

@@ -3112,6 +3112,7 @@ dependencies = [
  "plana_pictures",
  "plana_platform",
  "plana_render",
+ "plana_rhi",
  "plana_runtime",
  "plana_world",
  "tempfile",
@@ -3189,6 +3190,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "log",
+ "memchr",
  "meshopt-pure",
  "plana_core",
  "rayon",
@@ -3227,6 +3229,7 @@ dependencies = [
  "plana_core",
  "plana_physics",
  "plana_platform",
+ "plana_rhi",
  "plana_runtime",
  "plana_world",
  "rand_mt",

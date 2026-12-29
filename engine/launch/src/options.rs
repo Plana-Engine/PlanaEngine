@@ -55,7 +55,7 @@ pub struct PlayOptions {
     #[arg(long, value_name = "CODE", help_heading = CONTENT)]
     pub language: Option<String>,
     /// Read every JSON file of engine:// and game:// as the game would, print each wrong one with the field and the
-    /// names it may have, and exit (1 when a file is wrong). Loads no scene
+    /// names it may have, also each wrong content path in the code of the game, and exit (1 when a file is wrong). Loads no scene
     #[arg(long, help_heading = CONTENT)]
     pub content_check: bool,
 

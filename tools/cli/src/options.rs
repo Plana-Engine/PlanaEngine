@@ -30,7 +30,7 @@ Exit codes:
 #[derive(Clone, Debug, Parser)]
 #[command(name = "plana", after_help = EXIT_CODES)]
 pub struct DevelopmentOptions {
-    /// Game to open: the name of a folder in games/, or the path of a game's folder anywhere, whose code is built first.
+    /// Game to open: the name of a folder in samples/, or the path of a game's folder anywhere, whose code is built first.
     /// Without one, an empty world
     #[arg(long, value_name = "NAME|DIR")]
     pub game: Option<String>,

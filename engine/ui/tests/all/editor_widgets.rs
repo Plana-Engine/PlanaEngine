@@ -349,6 +349,26 @@ fn a_tooltip_shows_while_the_pointer_is_on_its_button_and_stays_on_the_display()
 }
 
 #[test]
+fn a_tooltip_is_as_wide_as_its_text_and_not_as_its_button() {
+    let mut editor = Editor::new();
+    let tip = editor.0.entity("play_tip");
+    let mut show = |max_width: &str| {
+        let node = format!(
+            r#"{{"Node": {{"width": "auto", "height": "auto", "max_width": "{max_width}"}},
+                "Text": {{"key": "A tooltip with many more words than its button has room for", "style": "body"}}}}"#
+        );
+        editor.0.set(tip, &node);
+        editor.point(ON_PLAY);
+        editor.placed("play_tip").size_pixels
+    };
+    let one_line = show("1000px");
+    assert!(one_line.x > 200.0 && one_line.x < 1000.0, "{one_line}");
+    let wrapped = show("150px");
+    assert_eq!(wrapped.x, 150.0);
+    assert!(wrapped.y > one_line.y * 1.5, "{wrapped} against {one_line}");
+}
+
+#[test]
 fn a_tooltip_waits_for_the_pointer_to_rest_also_on_a_disabled_button() {
     let mut editor = Editor::new();
     let tip = editor.0.entity("play_tip");

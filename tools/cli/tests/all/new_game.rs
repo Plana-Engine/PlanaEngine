@@ -7,7 +7,7 @@ use plana_core::error::Result;
 use plana_launch::project::GameProject;
 
 fn template() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../games/template_3d")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/template_3d")
 }
 
 fn make(folder: &Path, display_name: Option<&str>) -> Result<()> {

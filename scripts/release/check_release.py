@@ -107,7 +107,7 @@ def check_build(root: Path, bin_folder: Path, work: Path) -> None:
         link(library, programs / library.name)  # for the cooker, which runs there
     for name in ["plana", "plana_cooker", "plana_player"]:
         link(bin_folder / name, programs / f"{name}.exe")
-    games = {project.parent.name: project.parent for project in sorted(root.glob("games/*/plana_project.json"))}
+    games = {project.parent.name: project.parent for project in sorted(root.glob("samples/*/plana_project.json"))}
     for content in [root / "engine/content", *(game / "content" for game in games.values())]:
         run([bin_folder / "plana_cooker", "--content", content], root)
     slang = work / "slang"
@@ -149,7 +149,7 @@ def check_game_package(root: Path, name: str, game: Path, cooker: Path, work: Pa
         write_stand_in(build / file)
     for source, cooked in [
         ("engine/content/cooked", "content/cooked"),
-        (f"games/{name}/content/cooked", f"games/{name}/content/cooked"),
+        (f"samples/{name}/content/cooked", f"samples/{name}/content/cooked"),
     ]:
         for file in build_release.files_below(root / source):
             link(file, build / cooked / file.relative_to(root / source))

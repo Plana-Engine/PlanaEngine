@@ -87,7 +87,11 @@ impl<S: Stage> Default for Scheduler<S> {
 }
 
 fn excludes<S>(first: &System<S>, second: &System<S>) -> bool {
-    matches!((first.only_in, second.only_in), (Some((state, case)), Some((other, other_case))) if state == other && case != other_case)
+    let (Some((switch, cases)), Some((other, other_cases))) = (&first.only_in, &second.only_in)
+    else {
+        return false;
+    };
+    switch == other && !cases.iter().any(|case| other_cases.contains(case))
 }
 
 impl<S: Stage> Scheduler<S> {

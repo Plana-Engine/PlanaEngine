@@ -18,6 +18,7 @@ use crate::layers::{Layers, RAGDOLL_LAYER};
 use crate::ragdoll::{LIMB_COUNT, Ragdoll, RagdollLimbPose, RagdollStart};
 use crate::surface::SurfaceType;
 use crate::tag::Tag;
+use crate::walker::Presence;
 
 const HIPS: usize = 0;
 const CHEST: usize = 1;
@@ -542,7 +543,9 @@ impl Simulation {
         self.ragdolls.insert(start.entity, active);
         self.started_ragdolls
             .insert(start.entity, start.velocity_mps);
-        self.edit_character(start.entity, |character| character.is_present = false);
+        self.edit_character(start.entity, |character| {
+            character.presence = Presence::Fallen;
+        });
     }
 
     pub(crate) fn remove_ragdoll(&mut self, entity: EntityId) {

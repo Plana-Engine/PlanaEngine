@@ -44,6 +44,7 @@ ufbx = "0.11"
 [dev-dependencies]
 plana_agent.workspace = true
 plana_physics.workspace = true
+plana_rhi.workspace = true
 plana_runtime.workspace = true
 plana_world.workspace = true
 

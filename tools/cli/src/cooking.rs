@@ -8,12 +8,12 @@ use plana_launch::options::PlayOptions;
 use plana_platform::disk::path_text;
 use plana_runtime::asset_cooking::find_cooker;
 
-use crate::game::{GameFolder, find_games_folder};
+use crate::game::{GameFolder, find_samples_folder};
 
 /// Leaves the content of an installed engine, which comes cooked, and content from folders of the caller's own.
 /// The answer is whether nothing is wrong with what it cooked.
 pub fn cook_changed_content(options: &PlayOptions, game: Option<&GameFolder>) -> bool {
-    let root = find_games_folder().and_then(|games| Some(games.parent()?.to_owned()));
+    let root = find_samples_folder().and_then(|games| Some(games.parent()?.to_owned()));
     let checkout = root.filter(|root| root.join("Cargo.toml").is_file());
     let mut contents = Vec::new();
     if let (Some(checkout), None) = (&checkout, &options.content_root) {

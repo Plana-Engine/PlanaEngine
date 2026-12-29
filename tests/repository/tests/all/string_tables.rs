@@ -100,7 +100,7 @@ fn every_shown_key_has_a_string_in_the_default_language() {
         ENGINE_CONTENT_LANGUAGE,
         engine_keys,
     );
-    for project in files::list("games", &["plana_project.json"]) {
+    for project in files::list("samples", &["plana_project.json"]) {
         let game = project.trim_end_matches("/plana_project.json");
         let content = format!("{game}/content");
         let project = files::read_json(&project);

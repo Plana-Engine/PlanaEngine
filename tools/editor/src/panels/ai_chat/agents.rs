@@ -10,7 +10,7 @@ use plana_core::error::ErrorCode;
 use plana_platform::disk::path_text;
 use plana_platform::process::executable_folder;
 
-use super::folder::SavedChat;
+use super::folder::{SavedChat, read_picked_agent, write_picked_agent};
 use super::instructions::{INSTALLED_ENGINE, INSTRUCTIONS, OUTSIDE_GAME};
 use super::{AiChat, CHAT_SESSION};
 use crate::context::EditorContext;
@@ -43,13 +43,20 @@ impl AiChat {
             return;
         };
         let saved = place.folder.read_chat();
-        let agent = saved.agent.as_deref().and_then(|id| self.find_agent(id));
-        let Some(agent) = agent else {
+        let picked = read_picked_agent(&place.picked_agent_file);
+        let agent = if continues {
+            saved.agent.clone().or(picked)
+        } else {
+            picked.or_else(|| saved.agent.clone())
+        };
+        let Some(selected) = agent.as_deref().and_then(|id| self.find_agent(id)) else {
             return;
         };
-        self.selected_agent = agent;
-        self.session_id = saved.session.filter(|_| continues);
-        self.picked_mode_id = saved.mode;
+        self.selected_agent = selected;
+        if agent == saved.agent {
+            self.session_id = saved.session.filter(|_| continues);
+            self.picked_mode_id = saved.mode;
+        }
     }
     fn write_saved_chat(&self) {
         let Some((place, agent)) = self.place.as_ref().zip(self.agent()) else {
@@ -80,6 +87,9 @@ impl AiChat {
         self.selected_agent = agent;
         self.session_id = None;
         self.write_saved_chat();
+        if let Some((place, agent)) = self.place.as_ref().zip(self.agent()) {
+            write_picked_agent(&place.picked_agent_file, &agent.id);
+        }
     }
     /// Kept for new chats and the next start.
     pub(super) fn pick_mode(&mut self, id: String) {
