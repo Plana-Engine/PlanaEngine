@@ -25,6 +25,7 @@ use crate::vrm::MaterialHint;
 use plana_asset::material::Material;
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
+use plana_core::math::Vec3;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file};
 
@@ -513,12 +514,21 @@ impl GltfCookJob<'_> {
     }
 
     /// The `MToon` extension wins over the `KHR_materials_unlit` fallback that VRM files carry next to it.
-    fn apply_vrm_hint(&mut self, hint: &MaterialHint, material: &mut Material) -> Result<()> {
+    fn apply_vrm_hint(
+        &mut self,
+        hint: &MaterialHint,
+        base_color_texture: Option<usize>,
+        material: &mut Material,
+    ) -> Result<()> {
         let record = &mut material.record;
         if hint.is_mtoon {
             record.shading_model = ShadingModel::Toon;
             record.shading_shift = hint.shading_shift;
-            if let Some(color) = hint.shade_color {
+            // White over the picture of the lit side is a shade that nobody chose: the ramp of the part gives one.
+            let is_chosen = |color: &Vec3| {
+                *color != Vec3::ONE || hint.shade_multiply_texture != base_color_texture
+            };
+            if let Some(color) = hint.shade_color.filter(is_chosen) {
                 record.shade_color = [color.x, color.y, color.z, 1.0];
                 record.toon_flags |= toon_flag::HAS_SHADE_COLOR;
             }
@@ -549,7 +559,8 @@ impl GltfCookJob<'_> {
             ..Material::default()
         };
         if let Some(hint) = self.vrm.material_hints.get(index).cloned() {
-            self.apply_vrm_hint(&hint, &mut material)?;
+            let base_color_texture = source.base_color_texture.map(|texture| texture.texture);
+            self.apply_vrm_hint(&hint, base_color_texture, &mut material)?;
         }
         let textures = [
             (
