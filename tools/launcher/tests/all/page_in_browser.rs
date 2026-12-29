@@ -70,6 +70,7 @@ fn news(version: &str) -> Arc<ReleaseManifest> {
     release.packs.push(ReleasePack {
         name: "ui".to_owned(),
         archive: release.launcher.clone(),
+        earlier_archives: Vec::new(),
         files: Vec::new(),
     });
     Arc::new(release)
