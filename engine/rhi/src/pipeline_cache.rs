@@ -1,7 +1,7 @@
 //! Keeps the driver's finished pipelines in a file, so that only the first start has to make them.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use plana_platform::disk::write_file_atomic;
 use sha2::{Digest, Sha256};
@@ -10,12 +10,16 @@ use wgpu::Features;
 use crate::vulkan;
 
 const HASH_BYTES: usize = 32;
+/// The driver never forgets a pipeline, so pipelines of older shaders pile up. A file above this starts anew.
+const MOST_BYTES: usize = 64 << 20;
 
 pub struct PipelineCacheFile {
     pub cache: wgpu::PipelineCache,
     file: PathBuf,
-    /// Pipelines were made since the last `save`.
-    pub grew: AtomicBool,
+    /// Pipelines were made since the last `save`, or found in the cache.
+    pub was_used: AtomicBool,
+    /// Bytes of the cache as it is in the file. It only ever grows.
+    saved_bytes: AtomicUsize,
 }
 
 /// The data after its hash. Empty when the file is missing or damaged, which some drivers do not survive.
@@ -33,20 +37,29 @@ impl PipelineCacheFile {
             return None;
         }
         let saved = std::fs::read(&file).unwrap_or_default();
+        let data = if saved.len() > MOST_BYTES {
+            &[]
+        } else {
+            whole_data(&saved)
+        };
         Some(Self {
-            cache: vulkan::create_pipeline_cache(device, whole_data(&saved)),
+            cache: vulkan::create_pipeline_cache(device, data),
             file,
-            grew: AtomicBool::new(false),
+            was_used: AtomicBool::new(false),
+            saved_bytes: AtomicUsize::new(data.len()),
         })
     }
 
     pub fn save(&self) {
-        if !self.grew.swap(false, Ordering::Relaxed) {
+        if !self.was_used.swap(false, Ordering::Relaxed) {
             return;
         }
         let Some(data) = self.cache.get_data() else {
             return;
         };
+        if self.saved_bytes.swap(data.len(), Ordering::Relaxed) == data.len() {
+            return;
+        }
         let mut bytes = Sha256::digest(&data).to_vec();
         bytes.extend(data);
         if let Err(error) = write_file_atomic(&self.file, &bytes) {

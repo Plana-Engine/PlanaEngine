@@ -46,11 +46,11 @@ impl EngineFiles {
     }
 
     /// Windows lets nobody write a file that runs. So it goes on under another name, and a copy takes its place for
-    /// the next build to replace.
+    /// the next build to replace. The copy is what an earlier run left behind, if there is one: Windows looks through a
+    /// new file for a third of a second when it starts.
     pub fn make_room(&self) {
         for (file, _) in &self.built {
             for name in names_of(file) {
-                remove_leftovers(&name);
                 if let Err(error) = step_aside(&name) {
                     warn!("{}; a new engine cannot be built now", error.message);
                 }
@@ -74,23 +74,23 @@ fn names_of(file: &Path) -> Vec<PathBuf> {
     names.filter(|name| name.is_file()).collect()
 }
 
-/// What programs that have ended left behind.
-fn remove_leftovers(running: &Path) {
-    let Some(folder) = running.parent() else {
-        return;
+/// The names under which this file went on in programs that have ended.
+fn leftovers_of(file: &Path) -> Vec<PathBuf> {
+    let entries = file.parent().map(std::fs::read_dir);
+    let entries = entries.into_iter().flatten().flatten().flatten();
+    let is_leftover = |path: &PathBuf| {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let of_process = name.strip_prefix(ASIDE_PREFIX);
+        let Some((process, of_file)) = of_process.and_then(|rest| rest.split_once('_')) else {
+            return false;
+        };
+        let has_ended = |process| wait_for_process_exit(process, Duration::ZERO);
+        file.ends_with(of_file) && process.parse().is_ok_and(has_ended)
     };
-    let Ok(files) = std::fs::read_dir(folder) else {
-        return;
-    };
-    for file in files.flatten() {
-        let name = file.file_name();
-        let name = name.to_string_lossy();
-        let process = name.strip_prefix(ASIDE_PREFIX);
-        let process = process.and_then(|rest| rest.split('_').next()?.parse().ok());
-        if process.is_some_and(|process| wait_for_process_exit(process, Duration::ZERO)) {
-            let _ = std::fs::remove_file(file.path());
-        }
-    }
+    entries
+        .map(|entry| entry.path())
+        .filter(is_leftover)
+        .collect()
 }
 
 fn step_aside(file: &Path) -> Result<()> {
@@ -100,15 +100,82 @@ fn step_aside(file: &Path) -> Result<()> {
         return Ok(());
     }
     let replace_by_copy = || {
-        let time = std::fs::metadata(file)?.modified()?;
+        let built = std::fs::metadata(file)?;
+        let time = built.modified()?;
+        let is_same = |leftover: &PathBuf| {
+            let found = std::fs::metadata(leftover);
+            found.is_ok_and(|found| {
+                found.len() == built.len() && found.modified().ok() == Some(time)
+            })
+        };
+        let leftovers = leftovers_of(file);
+        let copy = leftovers.iter().find(|leftover| is_same(leftover));
         std::fs::rename(file, &aside)?;
-        std::fs::copy(&aside, file)?;
-        // Cargo builds again what is newer than what was made from it.
-        let copy = std::fs::File::options().write(true).open(file)?;
-        copy.set_modified(time)
+        if let Some(copy) = copy {
+            std::fs::rename(copy, file)?;
+        } else {
+            std::fs::copy(&aside, file)?;
+            // Cargo builds again what is newer than what was made from it.
+            let copy = std::fs::File::options().write(true).open(file)?;
+            copy.set_modified(time)?;
+        }
+        for leftover in leftovers {
+            let _ = std::fs::remove_file(leftover);
+        }
+        Ok(())
     };
     replace_by_copy().map_err(|error: std::io::Error| {
         let message = format!("'{}' cannot step aside: {error}", path_text(file));
         Error::new(ErrorCode::IoFailed, message)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ENDED_PROCESS: u32 = u32::MAX - 1;
+
+    #[test]
+    fn a_running_file_steps_aside_for_a_copy_and_what_ended_programs_left_is_used_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let in_folder = |name: String| folder.path().join(name);
+        let file = in_folder("engine".to_owned());
+        let aside = in_folder(format!("{ASIDE_PREFIX}{}_engine", std::process::id()));
+        let left = in_folder(format!("{ASIDE_PREFIX}{ENDED_PROCESS}_engine"));
+        let text = |file: &Path| std::fs::read_to_string(file).unwrap();
+        std::fs::write(&file, "engine").unwrap();
+        let time = built_time(&file).unwrap();
+        let start = || {
+            let built = EngineFiles::of([file.clone()]);
+            built.make_room();
+            assert!(!built.have_changed());
+        };
+        start();
+        assert_eq!(
+            (text(&file), text(&aside)),
+            ("engine".into(), "engine".into())
+        );
+
+        std::fs::rename(&aside, &left).unwrap();
+        std::fs::write(&left, "ENGINE").unwrap();
+        let of_ended = std::fs::File::options().write(true).open(&left).unwrap();
+        of_ended.set_modified(time).unwrap();
+        start();
+        assert_eq!(
+            (text(&file), text(&aside)),
+            ("ENGINE".into(), "engine".into())
+        );
+        assert!(!left.exists());
+
+        // A build has written another engine since.
+        std::fs::rename(&aside, &left).unwrap();
+        std::fs::write(&file, "new engine").unwrap();
+        start();
+        assert_eq!(
+            (text(&file), text(&aside)),
+            ("new engine".into(), "new engine".into())
+        );
+        assert!(!left.exists());
+    }
 }
