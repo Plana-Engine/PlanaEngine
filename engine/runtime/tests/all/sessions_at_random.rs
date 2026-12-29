@@ -3,11 +3,12 @@
 use std::collections::BTreeMap;
 
 use plana_core::asset_path::ScenePath;
+use plana_core::json_object;
 use plana_core::math::Vec2;
 use plana_core::random::RandomStream;
 use plana_core::random_plays::check_random_plays;
 use plana_core::string_id::StringId;
-use plana_gameplay::game_state::{GameStateChangeRequest, SceneLoadRequest};
+use plana_gameplay::game_state::SceneLoadRequest;
 use plana_gameplay::save_game::{DeleteSaveRequest, LoadGameRequest, SaveGameRequest};
 use plana_world::components::Transform;
 
@@ -187,11 +188,12 @@ impl Session {
                 self.rest();
             }
             Step::State { next } => {
-                let next = id(next);
-                self.play
-                    .world
-                    .send_request(GameStateChangeRequest { next });
+                let asked = json_object! { "next": next };
+                (self.play)
+                    .send_recorded_request("GameStateChangeRequest", &asked)
+                    .unwrap();
                 self.rest();
+                assert_eq!(self.play.state(), next);
             }
             Step::Speed { mps } => self.play.set_speed(mps),
             Step::MoveCrate { x } => {
