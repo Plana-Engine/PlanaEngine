@@ -154,8 +154,10 @@ debug = "line-tables-only"
 inherits = "release"
 lto = "thin"
 
+# Below level 2 rustc exports every generic function that a crate uses, so that others can share it. In plana_dylib that
+# is three times as many symbols, and a Windows DLL holds at most 65,535.
 [profile.dev]
-opt-level = 1
+opt-level = 2
 debug = "line-tables-only"
 
 [profile.dev.package."*"]
