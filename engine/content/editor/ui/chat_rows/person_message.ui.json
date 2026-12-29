@@ -1,0 +1,83 @@
+{
+  "schema_version": 5,
+  "screen": "editor_chat_person_message",
+  "entities": [
+    {
+      "name": "row",
+      "components": {
+        "Node": {
+          "align_items": "FlexEnd",
+          "flex_direction": "Column",
+          "flex_shrink_factor": 0,
+          "padding.bottom": "8px",
+          "padding.right": "4px",
+          "padding.top": "8px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "bubble",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "border_radius_pixels": [8, 8, 8, 8],
+          "flex_direction": "Column",
+          "flex_shrink_factor": 0,
+          "max_width": "85%",
+          "padding.bottom": "5px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "5px"
+        },
+        "Panel": {
+          "style": "editor_chat_bubble"
+        }
+      }
+    },
+    {
+      "name": "text",
+      "components": {
+        "ScrollPosition": {},
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "bubble"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "overflow_x": "Clip"
+        },
+        "TextInput": {
+          "max_characters": 65536,
+          "multi_line": true,
+          "read_only": true,
+          "style": "editor_field"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.text",
+              "to": "TextInput.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "text_value",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "text"
+        },
+        "Text": {
+          "style": "editor_body"
+        }
+      }
+    }
+  ]
+}

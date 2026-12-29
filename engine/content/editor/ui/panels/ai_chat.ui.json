@@ -713,8 +713,129 @@
         },
         "UiList": {
           "from": "EditorChat.rows",
-          "item_templates": ["engine://editor/ui/chat_rows/message.ui.json", "engine://editor/ui/chat_rows/detail.ui.json", "engine://editor/ui/chat_rows/detail_open.ui.json", "engine://editor/ui/chat_rows/choice.ui.json"],
+          "item_templates": ["engine://editor/ui/chat_rows/ai_message.ui.json", "engine://editor/ui/chat_rows/person_message.ui.json", "engine://editor/ui/chat_rows/person_waiting.ui.json", "engine://editor/ui/chat_rows/detail.ui.json", "engine://editor/ui/chat_rows/detail_open.ui.json", "engine://editor/ui/chat_rows/choice.ui.json"],
           "template": "engine://editor/ui/chat_rows/line.ui.json"
+        }
+      }
+    },
+    {
+      "name": "chat_working",
+      "components": {
+        "ChildOf": {
+          "parent": "page_ai_chat"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "22px",
+          "padding.left": "4px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorChat.show_working",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "chat_working_ring_area",
+      "components": {
+        "ChildOf": {
+          "parent": "chat_working"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "height": "14px",
+          "margin.right": "8px",
+          "width": "14px"
+        }
+      }
+    },
+    {
+      "name": "chat_working_track",
+      "components": {
+        "ChildOf": {
+          "parent": "chat_working_ring_area"
+        },
+        "Node": {
+          "border_pixels": 2,
+          "border_radius_pixels": [7, 7, 7, 7],
+          "height": "14px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "14px"
+        },
+        "Panel": {
+          "style": "editor_ring_track"
+        }
+      }
+    },
+    {
+      "name": "chat_working_ring",
+      "components": {
+        "ChildOf": {
+          "parent": "chat_working_ring_area"
+        },
+        "Node": {
+          "border_pixels": 2,
+          "border_radius_pixels": [7, 7, 7, 7],
+          "height": "14px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "14px"
+        },
+        "Panel": {
+          "style": "editor_ring"
+        },
+        "UiAnimation": {
+          "loop": true,
+          "keys": [
+            {},
+            {
+              "rotation": 360.0,
+              "time_sec": 1.0
+            }
+          ]
+        },
+        "UiRadialFill": {
+          "fraction": 0.3
+        }
+      }
+    },
+    {
+      "name": "chat_working_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "chat_working"
+        },
+        "Text": {
+          "key": "editor.chat.working",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorChat.status",
+              "to": "Text.key"
+            },
+            {
+              "from": "EditorChat.status_text",
+              "to": "Text.args.text"
+            }
+          ]
         }
       }
     },

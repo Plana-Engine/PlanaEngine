@@ -1,3 +1,4 @@
+use plana_agent::ai_chat::entries::AgentActivity;
 use plana_core::names::shorten;
 use plana_core::string_id::StringId;
 
@@ -51,7 +52,11 @@ impl AiChat {
             let key = if chat.current_step().is_some() {
                 "editor.chat.working_on"
             } else {
-                "editor.chat.working"
+                match chat.activity() {
+                    AgentActivity::Thinking => "editor.chat.thinking",
+                    AgentActivity::Writing => "editor.chat.writing",
+                    AgentActivity::UsingTools => "editor.chat.working",
+                }
             };
             status(key, "editor_muted", stops_reply)
         } else if !chat.is_running() {
@@ -98,6 +103,9 @@ impl AiChat {
             (used / context.window_tokens.max(1)).min(100)
         });
 
+        // A question waits for the person, not they for the AI.
+        let is_working = status.button_tip.is_some() && status.style != "editor_question";
+
         let view = cx.shell.view::<EditorChat>();
         view.show_agent = self.agent().is_some();
         view.agent = self
@@ -111,6 +119,7 @@ impl AiChat {
         view.status = StringId::new(status.key);
         view.status_text = shorten(chat.current_step().unwrap_or_default(), MAX_STEP_BYTES);
         view.status_style = StringId::new(status.style);
+        view.show_working = is_working;
         view.status_icon_style = StringId::new(icon_style);
         view.button = StringId::new(button);
         view.button_tip = StringId::new(button_tip);

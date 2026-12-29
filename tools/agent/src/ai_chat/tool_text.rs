@@ -43,29 +43,12 @@ fn main_input(input: &Json) -> Option<&str> {
     values.into_iter().find(|value| !value.is_empty())
 }
 
-pub(super) fn tool_input(tool_call: &Json) -> String {
+fn tool_input(tool_call: &Json) -> String {
     let input = &tool_call["rawInput"];
     match main_input(input) {
         Some(main) => main.to_owned(),
         None if input.is_null() => String::new(),
         None => input.to_compact_text(),
-    }
-}
-
-pub(super) fn tool_output(update: &Json) -> String {
-    let parts = update["content"].elements().iter();
-    let parts = parts.map(|item| match text(item, "type") {
-        "" => String::new(),
-        "content" => content_text(&item["content"]),
-        "diff" => format!("edited {}", text(item, "path")),
-        kind => format!("[{kind}]"),
-    });
-    let output = join_lines(parts);
-    let raw = &update["rawOutput"];
-    if output.is_empty() && !raw.is_null() {
-        shown(raw)
-    } else {
-        output
     }
 }
 
