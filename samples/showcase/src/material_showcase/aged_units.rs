@@ -135,22 +135,28 @@ pub struct AgedUnitItem {
     pub current: bool,
 }
 
-/// Material showcase: the units and the chosen one
+/// Material showcase: the units and the title of what the camera films
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
 pub struct AgedUnitsViewModel {
+    pub units: Vec<AgedUnitItem>,
     pub shows_row: bool,
-    pub shows_unit: bool,
     /// Goes up with every pick, to play the title again
     pub changes: u32,
     pub title_key: String,
     pub note_key: String,
+}
+
+/// Material showcase: the chosen unit
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct AgedUnitViewModel {
+    /// False while the camera films the whole row
+    pub shown: bool,
     /// 0 to 100
     pub wetness: f32,
     /// 0 to 100
     pub dirt: f32,
     /// 0 to 100
     pub wear: f32,
-    pub units: Vec<AgedUnitItem>,
 }
 
 fn view_aged_units(
@@ -179,14 +185,29 @@ fn view_aged_units(
     };
     AgedUnitsViewModel {
         shows_row,
-        shows_unit: !shows_row,
         changes: choice.changes,
         note_key: format!("{title_key}.note"),
         title_key,
-        wetness: (100.0 * chosen.goal.x).round(),
-        dirt: (100.0 * chosen.goal.y).round(),
-        wear: (100.0 * chosen.goal.z).round(),
         units: items.collect(),
+    }
+}
+
+fn view_aged_unit(
+    units: Query<&AgedUnit>,
+    cameras: Query<&ViewCamera>,
+    choice: Res<AgedUnitChoice>,
+) -> AgedUnitViewModel {
+    let mut units: Vec<_> = units.iter().collect();
+    units.sort_by_key(|unit| unit.order);
+    let (Some(film), Some(chosen)) = (cameras.first(), units.get(choice.unit as usize)) else {
+        return AgedUnitViewModel::default();
+    };
+    let to_percent = |part: f32| (100.0 * part).round();
+    AgedUnitViewModel {
+        shown: film.view != 0,
+        wetness: to_percent(chosen.goal.x),
+        dirt: to_percent(chosen.goal.y),
+        wear: to_percent(chosen.goal.z),
     }
 }
 
@@ -195,6 +216,7 @@ pub fn register_types(types: &mut GameTypes) {
     types.resource::<AgedUnitChoice>();
     types.ui_actions::<AgedUnitAction>();
     types.view_model(view_aged_units);
+    types.view_model(view_aged_unit);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

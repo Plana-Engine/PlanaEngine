@@ -16,7 +16,7 @@
     {
       "tool": "world_query",
       "equals": true,
-      "path": "/resources/Goals/all_reached",
+      "path": "/resources/GoalsViewModel/all_reached",
       "params": {
         "include_resources": true,
         "limit": 0

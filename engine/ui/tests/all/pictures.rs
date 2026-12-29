@@ -7,9 +7,9 @@ use plana_core::ui_draw::UiShape;
 use plana_ui::components::{ImageNode, NodeRuntime};
 use plana_ui::resources::UiCamera;
 use plana_ui::{UiFrame, UiShownVideo, UiVideoFrame};
+use plana_world::ViewModel;
 use plana_world::input::InputPrompts;
 use plana_world::world::World;
-use plana_world::{Resource, ViewModel};
 
 use crate::support::{TestUi, assert_vec_near, at, frame, id};
 
@@ -96,7 +96,7 @@ fn an_input_prompt_shows_the_picture_of_its_action_for_the_device_in_use() {
     assert_eq!(shown(&test), "");
 }
 
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct PromptViewModel {
     position: WorldPosition,
     open: bool,

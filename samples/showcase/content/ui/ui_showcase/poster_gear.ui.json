@@ -86,7 +86,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "BagViewModel.name_key",
+              "from": "BagItemViewModel.name_key",
               "to": "Text.key"
             },
             {
@@ -151,7 +151,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "BagViewModel.picture",
+              "from": "BagItemViewModel.picture",
               "to": "ImageNode.image"
             },
             {
@@ -263,7 +263,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "BagViewModel.note_key",
+              "from": "BagItemViewModel.note_key",
               "to": "Text.key"
             }
           ]

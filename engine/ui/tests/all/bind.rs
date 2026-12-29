@@ -17,7 +17,7 @@ use plana_world::{Resource, ViewModel};
 
 use crate::support::{TestUi, asked, at, id, json, replaced};
 
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct HudViewModel {
     prompt: String,
     ammo: u32,
@@ -211,7 +211,7 @@ struct FieldRow {
     template: String,
     label: String,
 }
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct FieldRowsViewModel {
     rows: Vec<FieldRow>,
 }
@@ -352,7 +352,7 @@ struct TypedRow {
     title: String,
     done: bool,
 }
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct TypedRowsViewModel {
     rows: Vec<TypedRow>,
 }
@@ -412,7 +412,7 @@ fn a_template_opened_alone_shows_its_preview_item() {
     assert_eq!(item_keys(&test), ["sword", "shield"]);
 }
 
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct MeterViewModel {
     fill: String,
     left: String,
@@ -467,7 +467,7 @@ fn bindings_set_the_place_and_size_of_nodes_and_what_controls_hold() {
     assert_eq!(size(&test), bound);
 }
 
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct DrawerViewModel {
     open: bool,
 }
@@ -497,7 +497,7 @@ fn a_binding_takes_a_node_out_of_the_layout_and_puts_it_back() {
     assert_eq!(height(&test, "view"), 200.0);
 }
 
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct NeedleViewModel {
     offset: Vec2,
     scale: Vec2,
@@ -610,7 +610,8 @@ fn a_screen_shows_a_view_model_that_is_made_from_the_game_each_frame() {
         test.of::<Text>("ammo").key.unwrap().text()
     };
     assert_eq!(shown(&mut test), "12 left");
-    test.game_mut::<Gun>().ammo = 3;
+    let game = test.game.as_mut().unwrap();
+    game.resource_mut::<Gun>().unwrap().ammo = 3;
     assert_eq!(shown(&mut test), "3 left");
 
     let error = test.load_error(&screen.replace("ammo_text", "amo_text"));

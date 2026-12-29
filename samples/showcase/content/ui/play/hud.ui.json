@@ -209,11 +209,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "PlayHudViewModel.prompt_position",
+              "from": "InteractionPromptViewModel.position",
               "to": "UiWorldAnchor.position"
             },
             {
-              "from": "PlayHudViewModel.prompt_shown",
+              "from": "InteractionPromptViewModel.shown",
               "to": "Visibility.value"
             }
           ]
@@ -256,7 +256,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "PlayHudViewModel.prompt",
+              "from": "InteractionPromptViewModel.text",
               "to": "Text.key"
             }
           ]
@@ -287,7 +287,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "PlayHudViewModel.memo_shown",
+              "from": "MemoViewModel.shown",
               "to": "Visibility.value"
             }
           ]
@@ -328,7 +328,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "PlayHudViewModel.memo_text",
+              "from": "MemoViewModel.text",
               "to": "Text.key"
             }
           ]
@@ -413,7 +413,7 @@
           "top": "44px"
         },
         "UiList": {
-          "from": "PlayHudViewModel.keys",
+          "from": "KeyRingViewModel.keys",
           "template": "game://ui/play/key_item.ui.json"
         }
       }

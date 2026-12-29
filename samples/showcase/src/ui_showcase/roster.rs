@@ -3,6 +3,8 @@
 
 use std::ops::Deref;
 
+use crate::choice_item::{ChoiceItem, choice_items};
+
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
@@ -13,7 +15,7 @@ use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
 use plana_world::world::params::{Res, ResMut};
-use plana_world::{Component, Reflect, Resource, ViewModel};
+use plana_world::{Component, Reflect, Resource, SystemParam, ViewModel};
 
 use super::percent;
 use super::ui_pages::{UiPages, turn_page};
@@ -454,30 +456,30 @@ pub struct RosterLinkItem {
     pub lit: bool,
 }
 
-/// UI showcase: a voice line in the list
-#[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct RosterLineItem {
-    pub name_key: String,
-    pub current: bool,
-}
-
-/// UI showcase: the hero that the character window shows
+/// UI showcase: the heroes to choose from
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
 pub struct RosterViewModel {
     pub heroes: Vec<RosterHeroItem>,
+    /// Goes up with every change, to play a clip again
+    pub changes: u32,
+    pub turn: Degrees,
+}
+
+/// UI showcase: the tabs of the character window
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct HeroTabsViewModel {
     pub tabs: Vec<RosterTabItem>,
+    /// Goes up with every change, to play a clip again
+    pub changes: u32,
     pub shows_stats: bool,
     pub shows_gear: bool,
     pub shows_skills: bool,
     pub shows_record: bool,
-    /// In degrees
-    pub turn: Degrees,
-    /// They go up with every change, to play a clip again.
-    pub hero_changes: u32,
-    pub tab_changes: u32,
-    pub level_ups: u32,
-    pub gear_changes: u32,
+}
 
+/// UI showcase: who the chosen hero is
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct HeroViewModel {
     pub name_key: String,
     pub title_key: String,
     pub latin_key: String,
@@ -486,6 +488,11 @@ pub struct RosterViewModel {
     pub element_key: String,
     pub element_seal: String,
     pub stars: Vec<RosterStarItem>,
+}
+
+/// UI showcase: the level of the chosen hero and what the next one takes
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct HeroLevelViewModel {
     pub level: u32,
     pub max_level: u32,
     pub experience_fill: String,
@@ -493,31 +500,47 @@ pub struct RosterViewModel {
     pub stats: Vec<RosterStatItem>,
     pub materials: u32,
     pub cost: u32,
-    pub level_up_refused: bool,
+    pub refused: bool,
+    /// Goes up with every level, to play a clip again
+    pub level_ups: u32,
+}
 
+/// UI showcase: all gear and the chosen piece
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct HeroGearViewModel {
     pub gears: Vec<RosterGearItem>,
-    pub gear_name_key: String,
-    pub gear_note_key: String,
-    pub gear_picture: String,
-    pub gear_stat_key: String,
-    pub gear_stat: String,
-    pub gear_stars: Vec<RosterStarItem>,
-    pub gear_equipped: bool,
-    pub gear_taken_from_other: bool,
+    /// Goes up with every change, to play a clip again
+    pub changes: u32,
+    pub name_key: String,
+    pub note_key: String,
+    pub picture: String,
+    pub stat_key: String,
+    pub stat: String,
+    pub stars: Vec<RosterStarItem>,
+    pub equipped: bool,
+    pub taken_from_other: bool,
+}
 
+/// UI showcase: the skill tree of the chosen hero and the chosen skill
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct HeroSkillsViewModel {
     pub skills: Vec<RosterSkillItem>,
     pub links: Vec<RosterLinkItem>,
-    pub skill_name_key: String,
-    pub skill_note_key: String,
-    pub skill_icon: String,
-    pub skill_level: String,
-    pub skill_points: u32,
-    pub learn_refused: bool,
+    pub name_key: String,
+    pub note_key: String,
+    pub icon: String,
+    pub level: String,
+    pub points: u32,
+    pub refused: bool,
+}
 
-    pub lines: Vec<RosterLineItem>,
-    pub line_key: String,
+/// UI showcase: the voice lines of the chosen hero and the one that is spoken
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct HeroLinesViewModel {
+    pub lines: Vec<ChoiceItem>,
+    pub text_key: String,
     /// How much of the text is shown
-    pub line_ratio: f32,
+    pub shown_ratio: f32,
 }
 
 fn picture_of(folder: &str, name: StringId, extension: &str) -> String {
@@ -563,7 +586,6 @@ struct Chosen<'a> {
 }
 
 impl<'a> Chosen<'a> {
-    /// `None` before the first tick, and where a prefab that changed has left fewer things than were chosen.
     fn find(
         choice: &'a RosterChoice,
         roster: &'a Roster,
@@ -662,59 +684,55 @@ impl<'a> Chosen<'a> {
         });
         links.collect()
     }
+}
 
-    fn line_items(&self) -> Vec<RosterLineItem> {
-        let lines = (0..).zip(&self.hero.lines);
-        let items = lines.map(|(index, line)| RosterLineItem {
-            name_key: format!("line.{}", line.name),
-            current: index == self.choice.line,
-        });
-        items.collect()
+/// Everything that the character window shows.
+#[derive(SystemParam)]
+struct HeroWindow<'w> {
+    rosters: Query<'w, &'static Roster>,
+    heroes: Query<'w, &'static Hero>,
+    gears: Query<'w, &'static HeroGear>,
+    choice: Res<'w, RosterChoice>,
+}
+impl HeroWindow<'_> {
+    /// `None` before the first tick, and where a prefab that changed has left fewer things than were chosen.
+    fn find_chosen(&self) -> Option<Chosen<'_>> {
+        let found = Carried::collect(self.heroes.iter(), self.gears.iter())?;
+        Chosen::find(&self.choice, self.rosters.first()?, found)
     }
 }
 
-fn view_roster(
-    rosters: Query<&Roster>,
-    heroes: Query<&Hero>,
-    gears: Query<&HeroGear>,
-    choice: Res<RosterChoice>,
-) -> RosterViewModel {
-    let found = Carried::collect(heroes.iter(), gears.iter());
-    let chosen = rosters.first().zip(found);
-    let Some(chosen) = chosen.and_then(|(roster, found)| Chosen::find(&choice, roster, found))
-    else {
+fn view_roster(window: HeroWindow) -> RosterViewModel {
+    let Some(chosen) = window.find_chosen() else {
         return RosterViewModel::default();
     };
-    let &Chosen {
-        roster,
-        hero,
-        gear,
-        skill,
-        line,
-        ..
-    } = &chosen;
-    let tab = choice.tab_name.text();
-    let level_up_refused = !roster.can_level_up(hero);
-    let added = if level_up_refused {
-        choice.experience_shown
-    } else {
-        (choice.experience_shown + roster.added_experience()).min(1.0)
-    };
-    let holder = chosen.found.holder_of(gear.kind);
-    let gear_equipped = holder == Some(choice.hero as usize);
     RosterViewModel {
         heroes: chosen.hero_items(),
+        changes: window.choice.hero_changes,
+        turn: window.choice.turn,
+    }
+}
+
+fn view_hero_tabs(window: HeroWindow) -> HeroTabsViewModel {
+    let Some(chosen) = window.find_chosen() else {
+        return HeroTabsViewModel::default();
+    };
+    let tab = window.choice.tab_name.text();
+    HeroTabsViewModel {
         tabs: chosen.tab_items(),
+        changes: window.choice.tab_changes,
         shows_stats: tab == "stats",
         shows_gear: tab == "gear",
         shows_skills: tab == "skills",
-        shows_record: choice.shows_record(),
-        turn: choice.turn,
-        hero_changes: choice.hero_changes,
-        tab_changes: choice.tab_changes,
-        level_ups: choice.level_ups,
-        gear_changes: choice.gear_changes,
+        shows_record: window.choice.shows_record(),
+    }
+}
 
+fn view_hero(window: HeroWindow) -> HeroViewModel {
+    let Some(Chosen { hero, .. }) = window.find_chosen() else {
+        return HeroViewModel::default();
+    };
+    HeroViewModel {
         name_key: format!("hero.{}", hero.name),
         title_key: format!("hero.{}.title", hero.name),
         latin_key: format!("hero.{}.latin", hero.name),
@@ -723,6 +741,21 @@ fn view_roster(
         element_key: format!("element.{}", hero.element),
         element_seal: picture_of("seals", hero.element, ".png"),
         stars: star_items(hero.stars),
+    }
+}
+
+fn view_hero_level(window: HeroWindow) -> HeroLevelViewModel {
+    let Some(chosen) = window.find_chosen() else {
+        return HeroLevelViewModel::default();
+    };
+    let (choice, roster, hero) = (chosen.choice, chosen.roster, chosen.hero);
+    let refused = !roster.can_level_up(hero);
+    let added = if refused {
+        choice.experience_shown
+    } else {
+        (choice.experience_shown + roster.added_experience()).min(1.0)
+    };
+    HeroLevelViewModel {
         level: choice.level_shown,
         max_level: hero.max_level,
         experience_fill: percent(choice.experience_shown),
@@ -730,30 +763,58 @@ fn view_roster(
         stats: chosen.stat_items(),
         materials: roster.materials,
         cost: roster.materials_per_press,
-        level_up_refused,
+        refused,
+        level_ups: choice.level_ups,
+    }
+}
 
+fn view_hero_gear(window: HeroWindow) -> HeroGearViewModel {
+    let Some(chosen) = window.find_chosen() else {
+        return HeroGearViewModel::default();
+    };
+    let gear = chosen.gear;
+    let holder = chosen.found.holder_of(gear.kind);
+    let equipped = holder == Some(window.choice.hero as usize);
+    HeroGearViewModel {
         gears: chosen.gear_items(),
-        gear_name_key: format!("hero_gear.{}", gear.kind),
-        gear_note_key: format!("hero_gear.{}.note", gear.kind),
-        gear_picture: picture_of("cards", gear.kind, ".jpg"),
-        gear_stat_key: format!("stat.{}", gear.stat),
-        gear_stat: format!("+{}", value_text(gear.amount, gear.percent)),
-        gear_stars: star_items(gear.stars),
-        gear_equipped,
-        gear_taken_from_other: holder.is_some() && !gear_equipped,
+        changes: window.choice.gear_changes,
+        name_key: format!("hero_gear.{}", gear.kind),
+        note_key: format!("hero_gear.{}.note", gear.kind),
+        picture: picture_of("cards", gear.kind, ".jpg"),
+        stat_key: format!("stat.{}", gear.stat),
+        stat: format!("+{}", value_text(gear.amount, gear.percent)),
+        stars: star_items(gear.stars),
+        equipped,
+        taken_from_other: holder.is_some() && !equipped,
+    }
+}
 
+fn view_hero_skills(window: HeroWindow) -> HeroSkillsViewModel {
+    let Some(chosen) = window.find_chosen() else {
+        return HeroSkillsViewModel::default();
+    };
+    let (hero, skill) = (chosen.hero, chosen.skill);
+    HeroSkillsViewModel {
         skills: chosen.skill_items(),
         links: chosen.link_items(),
-        skill_name_key: format!("skill.{}", skill.name),
-        skill_note_key: format!("skill.{}.note", skill.name),
-        skill_icon: picture_of("icons", skill.icon, ".png"),
-        skill_level: format!("{} / {}", skill.level, skill.max_level),
-        skill_points: hero.skill_points,
-        learn_refused: !hero.can_learn(skill),
+        name_key: format!("skill.{}", skill.name),
+        note_key: format!("skill.{}.note", skill.name),
+        icon: picture_of("icons", skill.icon, ".png"),
+        level: format!("{} / {}", skill.level, skill.max_level),
+        points: hero.skill_points,
+        refused: !hero.can_learn(skill),
+    }
+}
 
-        lines: chosen.line_items(),
-        line_key: format!("line.{}.{}", hero.name, line.name),
-        line_ratio: (choice.line_sec / line.read_sec.max(0.01)).min(1.0),
+fn view_hero_lines(window: HeroWindow) -> HeroLinesViewModel {
+    let Some(Chosen { hero, line, .. }) = window.find_chosen() else {
+        return HeroLinesViewModel::default();
+    };
+    let names = hero.lines.iter().map(|line| format!("line.{}", line.name));
+    HeroLinesViewModel {
+        lines: choice_items(names, window.choice.line),
+        text_key: format!("line.{}.{}", hero.name, line.name),
+        shown_ratio: (window.choice.line_sec / line.read_sec.max(0.01)).min(1.0),
     }
 }
 
@@ -764,6 +825,12 @@ pub fn register_types(types: &mut GameTypes) {
     types.resource::<RosterChoice>();
     types.ui_actions::<RosterAction>();
     types.view_model(view_roster);
+    types.view_model(view_hero_tabs);
+    types.view_model(view_hero);
+    types.view_model(view_hero_level);
+    types.view_model(view_hero_gear);
+    types.view_model(view_hero_skills);
+    types.view_model(view_hero_lines);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

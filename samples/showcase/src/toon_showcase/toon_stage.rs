@@ -24,6 +24,7 @@ use plana_world::world::params::{Res, ResMut, Sender};
 use plana_world::world::{Commands, Entities};
 use plana_world::{Component, Reflect, Resource, ViewModel};
 
+use crate::choice_item::{ChoiceItem, choice_items};
 use crate::material_showcase::aged_units::choose_unit;
 use crate::ui_showcase::roster_stage::film_hero;
 
@@ -328,13 +329,6 @@ fn express_toon_stage(
     follow(&mut face.eye_tremble_strength, mood.eye_tremble_strength);
 }
 
-/// Toon showcase: a light, a view, a mood or a pose to pick
-#[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct ToonChoiceItem {
-    pub name_key: String,
-    pub current: bool,
-}
-
 /// Toon showcase: a character to pick
 #[derive(Clone, Debug, PartialEq, Reflect)]
 pub struct ToonCharacterItem {
@@ -347,25 +341,11 @@ pub struct ToonCharacterItem {
 pub struct ToonStageViewModel {
     /// -180 to 180
     pub light_turn: f32,
-    pub lights: Vec<ToonChoiceItem>,
-    pub views: Vec<ToonChoiceItem>,
-    pub moods: Vec<ToonChoiceItem>,
-    pub poses: Vec<ToonChoiceItem>,
+    pub lights: Vec<ChoiceItem>,
+    pub views: Vec<ChoiceItem>,
+    pub moods: Vec<ChoiceItem>,
+    pub poses: Vec<ChoiceItem>,
     pub characters: Vec<ToonCharacterItem>,
-}
-
-fn choice_items(
-    prefix: &str,
-    names: impl Iterator<Item = StringId>,
-    current: u32,
-) -> Vec<ToonChoiceItem> {
-    (0..)
-        .zip(names)
-        .map(|(index, name)| ToonChoiceItem {
-            name_key: format!("{prefix}.{name}"),
-            current: index == current,
-        })
-        .collect()
 }
 
 /// "game://models/toon_2a7/toon_2a7.vrm" is shown as "toon_2a7".
@@ -383,10 +363,22 @@ fn view_toon_stage(
     let Some(stage) = stages.first() else {
         return ToonStageViewModel::default();
     };
-    let lights = stage.lights.iter().map(|light| light.name);
-    let views = stage.views.iter().map(|view| view.name);
-    let moods = stage.moods.iter().map(|mood| mood.name);
-    let poses = stage.poses.iter().map(|pose| pose.name);
+    let lights = stage
+        .lights
+        .iter()
+        .map(|light| format!("toon_light.{}", light.name));
+    let views = stage
+        .views
+        .iter()
+        .map(|view| format!("toon_view.{}", view.name));
+    let moods = stage
+        .moods
+        .iter()
+        .map(|mood| format!("toon_mood.{}", mood.name));
+    let poses = stage
+        .poses
+        .iter()
+        .map(|pose| format!("toon_pose.{}", pose.name));
     let on_stage = characters.first();
     let on_stage = on_stage.and_then(|mesh| mesh.mesh_asset_path.as_ref());
     let characters = models.models.iter().map(|model| ToonCharacterItem {
@@ -395,10 +387,10 @@ fn view_toon_stage(
     });
     ToonStageViewModel {
         light_turn: choice.light_turn,
-        lights: choice_items("toon_light", lights, choice.light),
-        views: choice_items("toon_view", views, choice.view),
-        moods: choice_items("toon_mood", moods, choice.mood),
-        poses: choice_items("toon_pose", poses, choice.pose),
+        lights: choice_items(lights, choice.light),
+        views: choice_items(views, choice.view),
+        moods: choice_items(moods, choice.mood),
+        poses: choice_items(poses, choice.pose),
         characters: characters.collect(),
     }
 }

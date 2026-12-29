@@ -44,7 +44,7 @@ Gameplay gameplay.step_interactions
     <- showcase.offer_next_sound (before in showcase.offer_next_sound)
 Gameplay showcase.act_hero
     <- showcase.film_bench (after in showcase.act_hero)
-    <- showcase.update_roster (after in showcase.act_hero)
+    <- showcase.use_roster (after in showcase.act_hero)
 Gameplay showcase.age_units
     <- showcase.choose_unit (after in showcase.age_units)
 Gameplay showcase.cast_toon_stage
@@ -57,7 +57,6 @@ Gameplay showcase.choose_toon_stage
 Gameplay showcase.choose_unit
     <- showcase.choose_view (after in showcase.choose_unit)
     <- showcase.film_hero (reads Transform)
-Gameplay showcase.choose_variant
 Gameplay showcase.choose_view
 Gameplay showcase.choose_weather
 Gameplay showcase.close_video
@@ -68,7 +67,7 @@ Gameplay showcase.express_toon_stage
 Gameplay showcase.fill_settings
 Gameplay showcase.film_bench
     <- showcase.update_scan (after in showcase.film_bench)
-    <- showcase.update_workbench (reads Workbench, Workbench)
+    <- showcase.use_workbench (reads Workbench, BenchWork)
 Gameplay showcase.film_hero
     <- showcase.act_hero (after in showcase.film_hero)
 Gameplay showcase.film_toon_stage
@@ -76,9 +75,9 @@ Gameplay showcase.film_toon_stage
 Gameplay showcase.film_view
     <- showcase.choose_unit (after in showcase.film_view)
 Gameplay showcase.greet_hero
-    <- showcase.update_roster (reads Hero, Roster)
+    <- showcase.use_roster (reads Hero, RosterChoice)
 Gameplay showcase.light_bench
-    <- showcase.update_workbench (reads Workbench)
+    <- showcase.use_workbench (reads Workbench)
 Gameplay showcase.light_toon_stage
     <- showcase.cast_toon_stage (after in showcase.light_toon_stage)
 Gameplay showcase.loop_film
@@ -86,6 +85,8 @@ Gameplay showcase.make_running_noise
     <- showcase.film_toon_stage (reads Transform)
 Gameplay showcase.notice_sequence_ends
     <- showcase.press_stage_buttons (after in showcase.notice_sequence_ends)
+Gameplay showcase.notice_thoughts
+    <- ai.run_behaviors (reads BehaviorRuntime)
 Gameplay showcase.offer_door_actions
     <- gameplay.find_interaction_offers (after in showcase.offer_door_actions)
 Gameplay showcase.offer_next_sound
@@ -93,14 +94,24 @@ Gameplay showcase.offer_next_sound
     <- showcase.ring_bells (reads HeadphoneSwitch)
 Gameplay showcase.offer_sliding_actions
     <- showcase.offer_door_actions (after in showcase.offer_sliding_actions)
+Gameplay showcase.open_variants
 Gameplay showcase.pick_up_keys
     <- gameplay.step_interactions (reads InteractionMessage)
+Gameplay showcase.play_report
+    <- showcase.turn_page (after in showcase.play_report)
 Gameplay showcase.play_speakers
     <- gameplay.step_interactions (reads InteractionMessage)
 Gameplay showcase.press_stage_buttons
     <- gameplay.step_interactions (reads InteractionMessage)
 Gameplay showcase.quit
 Gameplay showcase.reach_exit
+Gameplay showcase.reach_goals
+    <- showcase.close_video (takes ReachGoalRequest)
+    <- showcase.notice_sequence_ends (takes ReachGoalRequest)
+    <- showcase.notice_thoughts (takes ReachGoalRequest)
+    <- showcase.reach_exit (takes ReachGoalRequest)
+    <- showcase.reach_goals_by_place (takes ReachGoalRequest)
+    <- showcase.reach_goals_by_use (takes ReachGoalRequest)
 Gameplay showcase.reach_goals_by_place
     <- world.sync_camera_transforms (reads GlobalTransform)
 Gameplay showcase.reach_goals_by_use
@@ -114,10 +125,6 @@ Gameplay showcase.save_checkpoint
     <- showcase.reach_exit (reads ExitReachedMessage)
     <- showcase.slide_parts (reads SlidingPart)
 Gameplay showcase.select_bag_item
-Gameplay showcase.show_thoughts
-    <- ai.run_behaviors (reads BehaviorRuntime)
-Gameplay showcase.show_weathers
-    <- showcase.choose_weather (after in showcase.show_weathers)
 Gameplay showcase.slide_parts
     <- showcase.use_doors (after in showcase.slide_parts)
 Gameplay showcase.spawn_chaser
@@ -126,32 +133,18 @@ Gameplay showcase.throw_balls
 Gameplay showcase.time_run
     <- showcase.reach_exit (reads ExitReachedMessage)
 Gameplay showcase.turn_page
-Gameplay showcase.update_goals
-    <- showcase.close_video (takes ReachGoalRequest)
-    <- showcase.notice_sequence_ends (takes ReachGoalRequest)
-    <- showcase.reach_exit (takes ReachGoalRequest)
-    <- showcase.reach_goals_by_place (takes ReachGoalRequest)
-    <- showcase.reach_goals_by_use (takes ReachGoalRequest)
-    <- showcase.show_thoughts (takes ReachGoalRequest)
-Gameplay showcase.update_hud
-    <- showcase.pick_up_keys (reads KeyRing)
-    <- showcase.read_memos (reads MemoLog)
-Gameplay showcase.update_report
-    <- showcase.turn_page (after in showcase.update_report)
-Gameplay showcase.update_roster
-    <- showcase.turn_page (after in showcase.update_roster)
 Gameplay showcase.update_scan
     <- gameplay.step_camera_rigs (after in showcase.update_scan)
-Gameplay showcase.update_schedule
-    <- showcase.turn_page (after in showcase.update_schedule)
-Gameplay showcase.update_storage
-Gameplay showcase.update_workbench
-    <- showcase.turn_page (after in showcase.update_workbench)
 Gameplay showcase.use_doors
     <- showcase.pick_up_keys (reads KeyRing)
 Gameplay showcase.use_headphone_switches
     <- gameplay.step_interactions (reads InteractionMessage)
 Gameplay showcase.use_pause_menu
+Gameplay showcase.use_roster
+    <- showcase.turn_page (after in showcase.use_roster)
+Gameplay showcase.use_storage
+Gameplay showcase.use_workbench
+    <- showcase.turn_page (after in showcase.use_workbench)
 Gameplay weather.update
     <- showcase.change_weather (before in showcase.change_weather)
     <- showcase.choose_weather (before in showcase.choose_weather)

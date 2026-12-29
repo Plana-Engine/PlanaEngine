@@ -4,8 +4,8 @@ use plana_core::logging::capture;
 use plana_core::reflect::Reflect;
 use plana_ui::components::UiListRuntime;
 use plana_ui::resources::UiEditKey;
+use plana_world::ViewModel;
 use plana_world::entity::EntityId;
-use plana_world::{Resource, ViewModel};
 
 use crate::support::{TestUi, at};
 
@@ -22,7 +22,7 @@ fn item(key: &str, depth: u32) -> Ware {
         depth,
     }
 }
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct GoodsViewModel {
     rows: Vec<Ware>,
 }

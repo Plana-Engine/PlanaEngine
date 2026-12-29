@@ -4,10 +4,9 @@ use plana_core::string_id::StringId;
 use showcase::ai_showcase::chaser::{Chaser, ChaserState};
 use showcase::ai_showcase::hiding::HidingSpot;
 use showcase::interaction_showcase::doors::{CLOSE, Door, DoorChange, OPEN};
-use showcase::interaction_showcase::keys::KeyRing;
+use showcase::interaction_showcase::keys::{KeyRing, key_text_key};
 use showcase::interaction_showcase::memos::{MemoLog, memo_text_key};
 use showcase::interaction_showcase::sliding_parts::{SlideChange, SlidingPart};
-use showcase::play::hud::key_text_key;
 
 fn id(text: &str) -> StringId {
     StringId::new(text)

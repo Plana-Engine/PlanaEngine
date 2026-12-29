@@ -15,7 +15,18 @@
 //! is_system(drop_heavy_things);
 //! ```
 //!
-//! Nor can the function that makes it change the world:
+//! Nor can one be a resource, which rules could read and which would go on from frame to frame:
+//!
+//! ```compile_fail
+//! use plana_world::{Reflect, Resource, ViewModel};
+//!
+//! #[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+//! struct BagViewModel {
+//!     weight: String,
+//! }
+//! ```
+//!
+//! And the function that makes it cannot change the world:
 //!
 //! ```compile_fail,E0277
 //! use plana_world::components::Transform;

@@ -61,11 +61,6 @@ pub struct UiActionMessage {
     /// The row of a UiList that the control is in, if it is in one
     row: Option<UiRowPlace>,
 }
-impl UiActionMessage {
-    pub fn name(&self) -> &'static str {
-        self.action.text()
-    }
-}
 impl Message for UiActionMessage {}
 
 /// What the controls of a screen ask the game for, one enum for each thing that the player acts on.
@@ -87,7 +82,7 @@ impl Message for UiActionMessage {}
 pub trait UiActions: Sized + 'static {
     const ACTIONS: &'static [UiActionForm];
     /// `None` for an action of another enum.
-    fn read(asked: &UiActionMessage) -> Option<Self>;
+    fn read(action: &str, asked: &UiActionMessage) -> Option<Self>;
 }
 
 /// One variant of a `UiActions` enum.
@@ -155,7 +150,8 @@ impl<'w, T: UiActions> Actions<'w, T> {
         }
     }
     pub fn iter(&self) -> impl Iterator<Item = T> {
-        self.asked.iter().filter_map(T::read)
+        let asked = self.asked.iter();
+        asked.filter_map(|asked| T::read(asked.action.text(), asked))
     }
 }
 impl<K, T: UiActions> SystemParam<K> for Actions<'_, T> {

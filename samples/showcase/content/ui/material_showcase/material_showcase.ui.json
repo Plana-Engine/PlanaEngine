@@ -322,7 +322,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "AgedUnitsViewModel.shows_unit",
+              "from": "AgedUnitViewModel.shown",
               "to": "Node.display"
             }
           ]
@@ -386,7 +386,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "AgedUnitsViewModel.wetness",
+              "from": "AgedUnitViewModel.wetness",
               "to": "Slider.value"
             }
           ]
@@ -418,7 +418,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "AgedUnitsViewModel.wetness",
+              "from": "AgedUnitViewModel.wetness",
               "to": "Text.args.value"
             }
           ]
@@ -482,7 +482,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "AgedUnitsViewModel.dirt",
+              "from": "AgedUnitViewModel.dirt",
               "to": "Slider.value"
             }
           ]
@@ -514,7 +514,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "AgedUnitsViewModel.dirt",
+              "from": "AgedUnitViewModel.dirt",
               "to": "Text.args.value"
             }
           ]
@@ -578,7 +578,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "AgedUnitsViewModel.wear",
+              "from": "AgedUnitViewModel.wear",
               "to": "Slider.value"
             }
           ]
@@ -610,7 +610,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "AgedUnitsViewModel.wear",
+              "from": "AgedUnitViewModel.wear",
               "to": "Text.args.value"
             }
           ]
@@ -642,7 +642,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "AgedUnitsViewModel.shows_unit",
+              "from": "AgedUnitViewModel.shown",
               "to": "Node.display"
             }
           ]

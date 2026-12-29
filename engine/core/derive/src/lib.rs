@@ -482,8 +482,20 @@ fn find_field(
     code
 }
 
+/// Rules of the game could read it, and it would remember what only a frame shows.
+fn refuse_view_model(name: &Ident) -> Result<()> {
+    if name.to_string().ends_with("ViewModel") {
+        return Err(Error::new_spanned(
+            name,
+            "a ViewModel is neither a resource nor a component: a function makes it for each frame, `types.view_model(view_bag)`",
+        ));
+    }
+    Ok(())
+}
+
 fn component(input: &DeriveInput) -> Result<Tokens> {
     let name = &input.ident;
+    refuse_view_model(name)?;
     let mut key = quote!(crate_::pool::Open);
     let mut runtime_of = quote!(None);
     let mut has_input = false;
@@ -575,6 +587,7 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
 
 fn resource(input: &DeriveInput) -> Result<Tokens> {
     let name = &input.ident;
+    refuse_view_model(name)?;
     let mut resource_name = name.to_string();
     let mut key = None;
     let mut on_scene_load = None;
@@ -814,8 +827,8 @@ fn ui_actions(input: &DeriveInput) -> Result<Tokens> {
     Ok(quote! {
         impl ::plana_gameplay::ui::UiActions for #name {
             const ACTIONS: &'static [::plana_gameplay::ui::UiActionForm] = &[#(#infos),*];
-            fn read(asked: &::plana_gameplay::ui::UiActionMessage) -> Option<Self> {
-                match asked.name() {
+            fn read(action: &str, asked: &::plana_gameplay::ui::UiActionMessage) -> Option<Self> {
+                match action {
                     #(#reads)*
                     _ => None,
                 }

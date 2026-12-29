@@ -373,7 +373,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "WorkbenchViewModel.name_key",
+              "from": "BenchPartViewModel.name_key",
               "to": "Text.key"
             }
           ]
@@ -398,7 +398,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "WorkbenchViewModel.note_key",
+              "from": "BenchPartViewModel.note_key",
               "to": "Text.key"
             }
           ]
@@ -420,7 +420,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "WorkbenchViewModel.can_build",
+              "from": "BenchPartViewModel.can_build",
               "to": "Node.display"
             }
           ]
@@ -497,7 +497,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "WorkbenchViewModel.held_ratio",
+              "from": "BenchPartViewModel.held_ratio",
               "to": "UiRadialFill.fraction"
             }
           ]
@@ -614,7 +614,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "WorkbenchViewModel.cost",
+              "from": "BenchPartViewModel.cost",
               "to": "Text.args.cost"
             }
           ]
@@ -636,7 +636,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "WorkbenchViewModel.built",
+              "from": "BenchPartViewModel.built",
               "to": "Node.display"
             }
           ]
@@ -693,7 +693,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "WorkbenchViewModel.short",
+              "from": "BenchPartViewModel.short",
               "to": "Node.display"
             }
           ]

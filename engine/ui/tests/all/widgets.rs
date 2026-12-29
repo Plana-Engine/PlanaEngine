@@ -6,11 +6,11 @@ use plana_core::ui_control::UiControlValue;
 use plana_ui::components::{Checkbox, Slider};
 use plana_ui::resources::{UiDirection, UiRequestedAction};
 use plana_ui::style::{UiSliderStyle, UiStyles};
-use plana_world::{Resource, ViewModel};
+use plana_world::ViewModel;
 
 use crate::support::{TestUi, asked_with, assert_near, assert_vec_near, at, id};
 
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct SettingsViewModel {
     vsync: bool,
     volume: f32,

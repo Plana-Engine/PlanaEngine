@@ -16,6 +16,7 @@ use plana_world::time::FixedTime;
 use plana_world::world::params::{Res, Sender};
 use plana_world::{Component, Reflect, ViewModel};
 
+use crate::choice_item::{ChoiceItem, choice_items};
 use crate::material_showcase::aged_units::choose_unit;
 
 /// Showcase: a place the camera films from
@@ -108,31 +109,20 @@ fn film_view(
     focus.focus_distance_m = sight.length();
 }
 
-/// Showcase: a view to pick
-#[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct CameraViewItem {
-    pub name_key: String,
-    pub current: bool,
-}
-
 /// Showcase: the views to film the level from
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
 pub struct ViewCameraViewModel {
-    pub views: Vec<CameraViewItem>,
+    pub views: Vec<ChoiceItem>,
 }
 
 fn view_view_camera(cameras: Query<&ViewCamera>) -> ViewCameraViewModel {
     let Some(camera) = cameras.first() else {
         return ViewCameraViewModel::default();
     };
-    let views = (0..)
-        .zip(&camera.views)
-        .map(|(index, view)| CameraViewItem {
-            name_key: format!("camera_view.{}", view.name),
-            current: index == camera.view,
-        });
+    let views = camera.views.iter();
+    let names = views.map(|view| format!("camera_view.{}", view.name));
     ViewCameraViewModel {
-        views: views.collect(),
+        views: choice_items(names, camera.view),
     }
 }
 

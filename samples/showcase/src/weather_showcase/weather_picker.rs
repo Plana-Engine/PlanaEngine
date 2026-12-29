@@ -14,6 +14,8 @@ use plana_world::weather::Weather;
 use plana_world::world::World;
 use plana_world::{Component, Reflect, ViewModel};
 
+use crate::choice_item::{ChoiceItem, choice_items};
+
 /// Weather showcase: the weather prefabs that the screen offers
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Weather))]
@@ -72,13 +74,6 @@ fn name_key_of(weather: &PrefabPath) -> String {
     format!("weather.{name}")
 }
 
-/// Weather showcase: a weather to pick
-#[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct WeatherItem {
-    pub name_key: String,
-    pub current: bool,
-}
-
 /// Weather showcase: the weathers and the current one
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
 pub struct WeatherPickerViewModel {
@@ -86,26 +81,20 @@ pub struct WeatherPickerViewModel {
     pub note_key: String,
     /// Goes up with every pick, to play the title again
     pub changes: u32,
-    pub weathers: Vec<WeatherItem>,
+    pub weathers: Vec<ChoiceItem>,
 }
 
 fn view_weather_picker(pickers: Query<&WeatherPicker>) -> WeatherPickerViewModel {
     let Some(picker) = pickers.first() else {
         return WeatherPickerViewModel::default();
     };
-    let items = (0..)
-        .zip(&picker.weathers)
-        .map(|(index, weather)| WeatherItem {
-            name_key: name_key_of(weather),
-            current: index == picker.current,
-        });
     let current = picker.weathers.get(picker.current as usize);
     let title_key = current.map(name_key_of).unwrap_or_default();
     WeatherPickerViewModel {
         note_key: format!("{title_key}.note"),
         title_key,
         changes: picker.changes,
-        weathers: items.collect(),
+        weathers: choice_items(picker.weathers.iter().map(name_key_of), picker.current),
     }
 }
 

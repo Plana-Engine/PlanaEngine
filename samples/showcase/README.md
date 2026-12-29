@@ -158,14 +158,13 @@
 
 ### 새 게임에 가져다 쓰기
 
-- 화면 파일 하나, `styles.json`의 그 화면 스타일, `ko.json`의 문자열, 그리고 화면이 읽는 ViewModel이 있는 코드 파일 하나를 가져가면 됩니다.
+- 화면 파일 하나, `styles.json`의 그 화면 스타일, `ko.json`의 문자열, 그리고 화면이 읽는 ViewModel이 있는 코드 파일을 가져가면 됩니다.
 - 화면은 ViewModel의 필드를 `UiBind`로 읽고, 누른 것은 `UiAction`으로 게임에 알립니다.
-  가방(`bag.rs`)과 설정(`settings_form.rs`)이 이 구조이고, 나머지 화면은 아직 `shown` 모듈의 리소스를 읽습니다.
+  코드 파일의 앞쪽이 기억하는 것과 규칙이고, 뒤쪽의 `view_`로 시작하는 함수가 ViewModel을 만듭니다.
   게임 코드는 노드 이름을 모르고, 화면은 규칙을 모릅니다.
-- 컴포넌트와 리소스의 이름이 같으면(`Bag`) 화면이 읽는 리소스를 그 파일의 `shown` 모듈에 둡니다.
-- `BagViewModel` 하나를 `poster_gear`, `minimal_bag`, `document_bag`이 함께 읽습니다.
+- ViewModel은 화면이 아니라 게임의 개념마다 하나입니다: `poster_gear`, `minimal_bag`, `document_bag`이 `BagViewModel`(가방)과 `BagItemViewModel`(고른 물건)을 함께 읽습니다.
   스타일을 바꾸는 일은 화면 파일만 바꾸는 일입니다.
-- 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`Workbench.builds`, `Scan.hits`)를 `UiAnimation.replay_trigger`에 바인딩합니다.
+- 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`WorkbenchViewModel.builds`, `ShieldViewModel.hits`)를 `UiAnimation.replay_trigger`에 바인딩합니다.
   화면을 열 때 재생하지 않으려면 `autoplay`를 끕니다.
 - 캐릭터의 능력치와 기술, 물건, 부품값, 일정은 모두 프리팹의 컴포넌트 값입니다.
 - 캐릭터를 더하려면 `Hero` 프리팹과 무대 프리팹을 하나씩 만들고 문자열, 초상화, 애니메이션 그래프를 넣습니다.

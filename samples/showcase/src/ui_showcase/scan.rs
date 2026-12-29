@@ -215,35 +215,65 @@ pub struct ScanTargetItem {
     pub locked: bool,
 }
 
-/// UI showcase: what the scanner shows
+/// UI showcase: the things in view that can be scanned
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
-pub struct ScanViewModel {
+pub struct ScanTargetsViewModel {
     pub targets: Vec<ScanTargetItem>,
-    pub lock_key: String,
-    pub note_key: String,
-    pub lock_fill: String,
-    pub lock_percent: String,
+}
+
+/// UI showcase: the thing in the middle and how far it is read
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct ScanLockViewModel {
     pub locking: bool,
     /// The thing was in the middle long enough to be read
     pub known: bool,
+    pub name_key: String,
+    pub note_key: String,
+    pub fill: String,
+    pub percent: String,
+}
+
+/// UI showcase: where the camera looks
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct CompassViewModel {
     pub heading: String,
     pub tape_offset: Vec2,
-    pub shield_fill: String,
-    pub shield_percent: String,
-    pub shield_low: bool,
+}
+
+/// UI showcase: the shield
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct ShieldViewModel {
+    pub fill: String,
+    pub percent: String,
+    pub low: bool,
     /// Goes up with every hit, to shake the screen
     pub hits: u32,
 }
 
-fn view_scan(
+fn view_scan_targets(
     targets: Query<(&ScanTarget, &Transform)>,
     cameras: Query<(&ScanView, &Projection, &Transform)>,
-    scan: Res<Scan>,
-) -> ScanViewModel {
+) -> ScanTargetsViewModel {
     let Some((view, lens, eye)) = cameras.first() else {
-        return ScanViewModel::default();
+        return ScanTargetsViewModel::default();
     };
     let (seen, nearest) = see_targets(targets.iter(), view, eye);
+    let items = seen.iter().enumerate();
+    let items = items.map(|(index, seen)| seen.item(lens, nearest == Some(index)));
+    ScanTargetsViewModel {
+        targets: items.collect(),
+    }
+}
+
+fn view_scan_lock(
+    targets: Query<(&ScanTarget, &Transform)>,
+    cameras: Query<(&ScanView, &Transform)>,
+    scan: Res<Scan>,
+) -> ScanLockViewModel {
+    let Some((view, eye)) = cameras.first() else {
+        return ScanLockViewModel::default();
+    };
+    let (_, nearest) = see_targets(targets.iter(), view, eye);
     let locking = nearest.is_some();
     let read_part = if view.lock_sec > 0.0 {
         scan.lock_sec / view.lock_sec
@@ -251,28 +281,40 @@ fn view_scan(
         1.0
     };
     let known = locking && read_part >= 1.0;
-    let lock_key = scan.locked.map(|kind| format!("item.{kind}"));
-    let lock_key = lock_key.unwrap_or_default();
-    let items = seen.iter().enumerate();
-    ScanViewModel {
-        targets: items
-            .map(|(index, seen)| seen.item(lens, nearest == Some(index)))
-            .collect(),
+    let name_key = scan.locked.map(|kind| format!("item.{kind}"));
+    let name_key = name_key.unwrap_or_default();
+    ScanLockViewModel {
+        locking,
+        known,
         note_key: if known {
-            format!("{lock_key}.note")
+            format!("{name_key}.note")
         } else {
             "scan.reading".into()
         },
-        lock_key,
-        lock_fill: percent(read_part),
-        lock_percent: format!("{:.0}", 100.0 * read_part),
-        locking,
-        known,
+        name_key,
+        fill: percent(read_part),
+        percent: format!("{:.0}", 100.0 * read_part),
+    }
+}
+
+fn view_compass(cameras: Query<&ScanView>) -> CompassViewModel {
+    let Some(view) = cameras.first() else {
+        return CompassViewModel::default();
+    };
+    CompassViewModel {
         heading: format!("{:03.0}", (360.0 - view.yaw.0) % 360.0),
         tape_offset: Vec2::new(view.yaw.0 * TAPE_PIXELS_PER_DEG, 0.0),
-        shield_fill: percent(scan.shield),
-        shield_percent: format!("{:.0}", 100.0 * scan.shield),
-        shield_low: scan.shield <= view.low_shield,
+    }
+}
+
+fn view_shield(cameras: Query<&ScanView>, scan: Res<Scan>) -> ShieldViewModel {
+    let Some(view) = cameras.first() else {
+        return ShieldViewModel::default();
+    };
+    ShieldViewModel {
+        fill: percent(scan.shield),
+        percent: format!("{:.0}", 100.0 * scan.shield),
+        low: scan.shield <= view.low_shield,
         hits: scan.hits,
     }
 }
@@ -282,7 +324,10 @@ pub fn register_types(types: &mut GameTypes) {
     types.component::<ScanView>();
     types.resource::<Scan>();
     types.ui_actions::<ScanAction>();
-    types.view_model(view_scan);
+    types.view_model(view_scan_targets);
+    types.view_model(view_scan_lock);
+    types.view_model(view_compass);
+    types.view_model(view_shield);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

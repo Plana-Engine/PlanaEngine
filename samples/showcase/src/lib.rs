@@ -1,6 +1,7 @@
 //! Levels that each show one part of the engine.
 
 pub mod ai_showcase;
+pub mod choice_item;
 pub mod destruction_showcase;
 pub mod escape_showcase;
 pub mod interaction_showcase;

@@ -83,23 +83,40 @@ pub struct BagRowItem {
     pub label_position: WorldPosition,
 }
 
-/// UI showcase: the bag as its screens show it
+/// UI showcase: what is in the bag and how heavy it is
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
 pub struct BagViewModel {
     /// Goes up with every selection, to play a clip again
     pub selections: u32,
     pub items: Vec<BagRowItem>,
-    pub name_key: String,
-    pub note_key: String,
-    pub sort_key: String,
-    pub item_weight: String,
-    pub picture: String,
-    pub photo: String,
-    pub position: WorldPosition,
     pub weight: String,
     pub limit: String,
     /// Of the weight bar, a Node length
     pub fill: String,
+}
+
+/// UI showcase: the thing of the bag that is selected
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct BagItemViewModel {
+    pub name_key: String,
+    pub note_key: String,
+    pub sort_key: String,
+    pub weight: String,
+    pub picture: String,
+    pub photo: String,
+    pub position: WorldPosition,
+}
+
+fn in_order<'w>(
+    things: impl Iterator<Item = (&'w BagItem, &'w Transform)>,
+) -> Vec<(&'w BagItem, &'w Transform)> {
+    let mut things: Vec<_> = things.collect();
+    things.sort_by_key(|(thing, _)| thing.order);
+    things
+}
+
+fn weight_of(thing: &BagItem) -> f32 {
+    thing.weight_kg * thing.count as f32
 }
 
 fn view_bag(
@@ -107,13 +124,10 @@ fn view_bag(
     bags: Query<&Bag>,
     selection: Res<BagSelection>,
 ) -> BagViewModel {
-    let mut things: Vec<_> = things.iter().collect();
-    things.sort_by_key(|(thing, _)| thing.order);
-    let (Some(bag), Some((chosen, place))) = (bags.first(), things.get(selection.item as usize))
-    else {
+    let Some(bag) = bags.first() else {
         return BagViewModel::default();
     };
-    let weight_of = |thing: &BagItem| thing.weight_kg * thing.count as f32;
+    let things = in_order(things.iter());
     let weight_kg: f32 = things.iter().map(|(thing, _)| weight_of(thing)).sum();
     let filled = if bag.limit_kg > 0.0 {
         (weight_kg / bag.limit_kg).min(1.0)
@@ -133,20 +147,32 @@ fn view_bag(
             label_position: place.position.translated(thing.label_offset_m),
         }
     });
-    let kind = chosen.kind;
     BagViewModel {
         selections: selection.changes,
         items: rows.collect(),
-        name_key: format!("item.{kind}"),
-        note_key: format!("item.{kind}.note"),
-        sort_key: format!("sort.{}", chosen.sort),
-        item_weight: format!("{:.1}", chosen.weight_kg),
-        picture: format!("game://ui/ui_showcase/items/{kind}.png"),
-        photo: format!("game://ui/ui_showcase/paper/photo_{kind}.png"),
-        position: place.position,
         weight: format!("{weight_kg:.1}"),
         limit: format!("{:.1}", bag.limit_kg),
         fill: percent(filled),
+    }
+}
+
+fn view_bag_item(
+    things: Query<(&BagItem, &Transform)>,
+    selection: Res<BagSelection>,
+) -> BagItemViewModel {
+    let things = in_order(things.iter());
+    let Some((thing, place)) = things.get(selection.item as usize) else {
+        return BagItemViewModel::default();
+    };
+    let kind = thing.kind;
+    BagItemViewModel {
+        name_key: format!("item.{kind}"),
+        note_key: format!("item.{kind}.note"),
+        sort_key: format!("sort.{}", thing.sort),
+        weight: format!("{:.1}", thing.weight_kg),
+        picture: format!("game://ui/ui_showcase/items/{kind}.png"),
+        photo: format!("game://ui/ui_showcase/paper/photo_{kind}.png"),
+        position: place.position,
     }
 }
 
@@ -156,6 +182,7 @@ pub fn register_types(types: &mut GameTypes) {
     types.resource::<BagSelection>();
     types.ui_actions::<BagAction>();
     types.view_model(view_bag);
+    types.view_model(view_bag_item);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

@@ -61,7 +61,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "BagViewModel.position",
+              "from": "BagItemViewModel.position",
               "to": "UiWorldAnchor.position"
             }
           ]
@@ -160,7 +160,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "BagViewModel.name_key",
+              "from": "BagItemViewModel.name_key",
               "to": "Text.key"
             }
           ]
@@ -197,7 +197,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "BagViewModel.sort_key",
+              "from": "BagItemViewModel.sort_key",
               "to": "Text.key"
             }
           ]
@@ -224,7 +224,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "BagViewModel.item_weight",
+              "from": "BagItemViewModel.weight",
               "to": "Text.args.weight"
             }
           ]
@@ -264,7 +264,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "BagViewModel.note_key",
+              "from": "BagItemViewModel.note_key",
               "to": "Text.key"
             }
           ]

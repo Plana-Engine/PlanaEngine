@@ -6,14 +6,14 @@ use plana_core::ui_control::UiControlValue;
 use plana_gameplay::ui::UiActionRequest;
 use plana_world::components::{Camera, PointLight};
 use plana_world::player_settings::{GraphicsQuality, GraphicsSettings};
-use showcase::ui_showcase::bag::BagViewModel;
+use showcase::ui_showcase::bag::{BagItemViewModel, BagViewModel};
 use showcase::ui_showcase::report::ReportViewModel;
-use showcase::ui_showcase::scan::{Scan, ScanViewModel};
+use showcase::ui_showcase::scan::{Scan, ScanLockViewModel, ScanTargetsViewModel, ShieldViewModel};
 use showcase::ui_showcase::schedule::ScheduleViewModel;
 use showcase::ui_showcase::settings_form::SettingsViewModel;
 use showcase::ui_showcase::storage::StorageViewModel;
 use showcase::ui_showcase::ui_pages::{UiPage, UiPages};
-use showcase::ui_showcase::workbench::{BenchLight, WorkbenchViewModel};
+use showcase::ui_showcase::workbench::{BenchLight, BenchPartViewModel, WorkbenchViewModel};
 
 use crate::{Level, row};
 
@@ -53,12 +53,14 @@ fn every_page_opens_its_screen_without_an_error() {
 fn choosing_a_thing_of_the_bag_describes_it_for_all_three_looks() {
     let mut level = Level::start("ui");
     let bag = level.view::<BagViewModel>();
-    assert_eq!(bag.name_key, "item.compass");
+    let shown = level.view::<BagItemViewModel>();
+    assert_eq!(shown.name_key, "item.compass");
     assert_eq!(bag.items.len(), 7);
     assert_eq!((&*bag.weight, &*bag.fill), ("4.0", "80.0%"));
     level.press_item("bag.select_item", 1);
     let bag = level.view::<BagViewModel>();
-    assert_eq!(bag.note_key, "item.lantern.note");
+    let shown = level.view::<BagItemViewModel>();
+    assert_eq!(shown.note_key, "item.lantern.note");
     assert_eq!(bag.selections, 1);
     assert!(bag.items[0].resting);
 }
@@ -175,15 +177,11 @@ fn the_scan_locks_what_is_in_view_and_a_hit_takes_shield() {
     let mut level = Level::start("ui");
     level.open_page("scan");
     level.ticks(90);
-    let scan = level.view::<ScanViewModel>();
-    assert!(scan.known);
-    assert_eq!(
-        scan.targets.iter().filter(|target| target.locked).count(),
-        1
-    );
+    assert!(level.view::<ScanLockViewModel>().known);
+    let targets = level.view::<ScanTargetsViewModel>().targets;
+    assert_eq!(targets.iter().filter(|target| target.locked).count(), 1);
     level.press("scan.take_hit");
-    let scan = level.view::<ScanViewModel>();
-    assert_eq!(scan.hits, 1);
+    assert_eq!(level.view::<ShieldViewModel>().hits, 1);
     assert!(level.shown::<Scan>().shield < 1.0);
 }
 
@@ -198,12 +196,12 @@ fn every_part_built_makes_the_lantern_on_the_bench_brighter() {
     let before = light(&level);
     let scrap = level.view::<WorkbenchViewModel>().scrap;
     level.press("workbench.build_part");
-    let bench = level.view::<WorkbenchViewModel>();
-    assert_eq!(bench.builds, 0);
-    assert!(bench.held_ratio > 0.0);
+    assert_eq!(level.view::<WorkbenchViewModel>().builds, 0);
+    assert!(level.view::<BenchPartViewModel>().held_ratio > 0.0);
     level.ticks(200);
     let bench = level.view::<WorkbenchViewModel>();
-    assert_eq!((bench.builds, bench.built), (1, true));
+    assert_eq!(bench.builds, 1);
+    assert!(level.view::<BenchPartViewModel>().built);
     assert_eq!(bench.scrap, scrap - 35);
     assert!(light(&level) > before * 1.5);
     level.press("workbench.build_part");

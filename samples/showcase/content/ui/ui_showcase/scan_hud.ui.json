@@ -60,7 +60,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "ScanViewModel.hits",
+              "from": "ShieldViewModel.hits",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -79,7 +79,7 @@
           "top": "0px"
         },
         "UiList": {
-          "from": "ScanViewModel.targets",
+          "from": "ScanTargetsViewModel.targets",
           "template": "game://ui/ui_showcase/scan_target.ui.json"
         }
       }
@@ -118,7 +118,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "ScanViewModel.tape_offset",
+              "from": "CompassViewModel.tape_offset",
               "to": "UiTransform.translation_pixels"
             }
           ]
@@ -1089,7 +1089,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "ScanViewModel.heading",
+              "from": "CompassViewModel.heading",
               "to": "Text.args.heading"
             }
           ]
@@ -1156,7 +1156,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "ScanViewModel.locking",
+              "from": "ScanLockViewModel.locking",
               "to": "Visibility.value"
             }
           ]
@@ -1198,7 +1198,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "ScanViewModel.lock_key",
+              "from": "ScanLockViewModel.name_key",
               "to": "Text.key"
             }
           ]
@@ -1238,7 +1238,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "ScanViewModel.lock_fill",
+              "from": "ScanLockViewModel.fill",
               "to": "Node.width"
             }
           ]
@@ -1261,7 +1261,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "ScanViewModel.note_key",
+              "from": "ScanLockViewModel.note_key",
               "to": "Text.key"
             }
           ]
@@ -1336,7 +1336,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "ScanViewModel.shield_percent",
+              "from": "ShieldViewModel.percent",
               "to": "Text.args.percent"
             }
           ]
@@ -1374,7 +1374,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "ScanViewModel.shield_fill",
+              "from": "ShieldViewModel.fill",
               "to": "Node.width"
             }
           ]
@@ -1421,7 +1421,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "ScanViewModel.shield_low",
+              "from": "ShieldViewModel.low",
               "to": "Visibility.value"
             }
           ]
@@ -1583,7 +1583,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "ScanViewModel.hits",
+              "from": "ShieldViewModel.hits",
               "to": "UiAnimation.replay_trigger"
             }
           ]

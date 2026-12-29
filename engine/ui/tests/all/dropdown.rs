@@ -5,13 +5,13 @@ use plana_core::string_id::StringId;
 use plana_core::ui_control::{UiControlValue, UiRowPlace};
 use plana_ui::components::{Dropdown, DropdownRuntime, NodeRuntime, Text, UiListRuntime};
 use plana_ui::resources::{UiDirection, UiRequestedAction};
+use plana_world::ViewModel;
 use plana_world::components::Name;
 use plana_world::entity::EntityId;
-use plana_world::{Resource, ViewModel};
 
 use crate::support::{TestUi, asked, asked_with, at, id, json, replaced};
 
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct LanguageViewModel {
     chosen: u32,
 }
@@ -242,7 +242,7 @@ struct SettingRow {
     options: Vec<String>,
     selected: u32,
 }
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct SettingsViewModel {
     rows: Vec<SettingRow>,
 }

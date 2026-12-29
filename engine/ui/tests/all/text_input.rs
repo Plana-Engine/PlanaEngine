@@ -8,12 +8,12 @@ use plana_ui::components::{
 use plana_ui::resources::{
     UiDirection, UiEdit, UiEditKey, UiInput, UiInputResult, UiRequestedAction,
 };
+use plana_world::ViewModel;
 use plana_world::entity::EntityId;
-use plana_world::{Resource, ViewModel};
 
 use crate::support::{TestUi, at, id, json, pointer, replaced};
 
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct ProfileViewModel {
     name: String,
 }

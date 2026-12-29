@@ -9,7 +9,7 @@ use plana_ui::components::{
 };
 use plana_ui::resources::{UiDirection, UiInput, UiInputResult, UiRequestedAction};
 use plana_ui::{UiDrawing, UiImage};
-use plana_world::{Resource, ViewModel};
+use plana_world::ViewModel;
 
 use crate::support::{TestUi, Watched, asked, at, id, pointer, read_labels, replaced};
 
@@ -628,7 +628,7 @@ fn these_controls_load_only_where_they_belong() {
 struct WatchedItem {
     label: Watched,
 }
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct HiddenListsViewModel {
     tabs: Vec<WatchedItem>,
     menu: Vec<WatchedItem>,

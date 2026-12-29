@@ -6,13 +6,13 @@ use plana_core::reflect::Reflect;
 use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_ui::components::{Checkbox, ScrollPosition, Text, UiListRuntime, UiTreeRuntime};
 use plana_ui::resources::{UiDirection, UiEditKey, UiInput, UiRequestedAction};
+use plana_world::ViewModel;
 use plana_world::components::{Name, Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
-use plana_world::{Resource, ViewModel};
 
 use crate::support::{TestUi, Watched, assert_near, at, json, pointer, read_labels, replaced};
 
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct ContentViewModel {
     files: Vec<String>,
 }
@@ -249,7 +249,7 @@ fn a_virtual_list_must_scroll_and_its_rows_have_a_fixed_height() {
 struct WatchedFile {
     label: Watched,
 }
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct WatchedContentViewModel {
     files: Vec<WatchedFile>,
 }
@@ -289,7 +289,7 @@ struct ValueItem {
     key: String,
     value: String,
 }
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct ValuesViewModel {
     rows: Vec<ValueItem>,
 }
@@ -370,7 +370,7 @@ struct OutlineItem {
     name: String,
     depth: u32,
 }
-#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+#[derive(Clone, Debug, Reflect, ViewModel)]
 struct OutlineViewModel {
     items: Vec<OutlineItem>,
 }
