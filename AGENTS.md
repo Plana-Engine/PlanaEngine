@@ -1,5 +1,8 @@
 # AGENTS.md — PlanaEngine AI Agent Guide
 
+**Goal: from one plain sentence such as "make me a roguelike", an AI agent makes a complete, AAA-level, fun game with this engine.**
+When unclear, choose what brings that closer; how it is judged: ROADMAP "합격 기준".
+
 Rust game engine (own ECS, Rapier, wgpu, Slang shaders) for PBR and Toon visuals; only AI agents edit its code.
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md) only at the section a rule or task names.
 
