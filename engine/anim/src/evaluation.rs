@@ -40,7 +40,7 @@ pub struct PlayedGraph<'a> {
     pub state_clip: ClipRef,
     pub air_clip: ClipRef,
     pub moving_clips: &'a [MovingClips],
-    /// None when the last action has no landing clip.
+    /// None when the last state has no landing clip.
     pub landing: Option<PlayedLanding<'a>>,
 }
 

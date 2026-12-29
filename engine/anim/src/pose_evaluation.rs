@@ -123,10 +123,10 @@ fn advance_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         run.active_custom_state_name = run.target_custom_state_name;
         run.state_local_time_sec = 0.0;
         run.state_initialized = item.since_last_evaluation_sec > 0.0;
-        run.action_restart = false;
+        run.full_body_montage_restarts = false;
     } else if run.target_state != run.active_state
         || run.target_custom_state_name != run.active_custom_state_name
-        || run.action_restart
+        || run.full_body_montage_restarts
     {
         switch_to_target_state(item, scratch);
     } else {
@@ -192,7 +192,7 @@ fn advance_clocks(item: &mut WorkItem) {
 fn switch_to_target_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     let shown = item.last_base_pose().to_vec();
     let run = &mut *item.run;
-    run.action_restart = false;
+    run.full_body_montage_restarts = false;
     run.frozen_transition_pose = shown;
     run.pending_inertialization = !item.mesh_run.local_poses.is_empty();
     let landed = run.active_state != Posture::Grounded && run.target_state == Posture::Grounded;
@@ -260,7 +260,7 @@ fn pose_from_clips(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         extract_root_motion(item, scratch, span);
     }
     if item.playback_delta_sec > 0.0 {
-        finish_action(item);
+        finish_full_body_montage(item);
     }
 
     blend_transition(item, scratch);
@@ -302,18 +302,18 @@ fn sample_played_clip(item: &mut WorkItem, scratch: &mut WorkerScratch) -> Optio
     })
 }
 
-/// An action that played to its end hands over to the next state.
-fn finish_action(item: &mut WorkItem) {
+/// A montage that played to its end hands over to the next state.
+fn finish_full_body_montage(item: &mut WorkItem) {
     let Some(graph) = item.graph() else {
         return;
     };
     let run = &*item.run;
-    let Some(action) = run.action_state_name else {
+    let Some(montage) = run.full_body_montage else {
         return;
     };
-    let plays_action =
-        run.active_state == Posture::CustomState && run.active_custom_state_name == Some(action);
-    if !plays_action || graph.state.looping {
+    let plays_montage =
+        run.active_state == Posture::CustomState && run.active_custom_state_name == Some(montage);
+    if !plays_montage || graph.state.looping {
         return;
     }
     let duration_sec = graph.state_clip.duration_sec();
@@ -325,12 +325,12 @@ fn finish_action(item: &mut WorkItem) {
     }
     let next = graph.state.on_finish_state;
     item.notifies.push(AnimationNotifyMessage {
-        event_name: StringId::new(&format!("StateFinished:{action}")),
+        event_name: StringId::new(&format!("FullBodyFinished:{montage}")),
         normalized_phase: 1.0,
         locomotion_speed_mps: item.input.locomotion_speed_mps,
         ..AnimationNotifyMessage::default()
     });
-    item.run.action_state_name = next;
+    item.run.full_body_montage = next;
 }
 
 fn blend_transition(item: &mut WorkItem, scratch: &mut WorkerScratch) {

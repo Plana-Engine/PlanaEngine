@@ -1,6 +1,6 @@
 //! The 3D side of the character window: the camera has a view for each tab, and the face follows the voice line.
 
-use plana_anim::components::{AnimationActionRequest, Expression};
+use plana_anim::components::{AnimationMontageRequest, Expression, MontageSlot};
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::{FloatExt, Quat, Vec3, rotation_facing, smoothing_blend};
 use plana_core::string_id::StringId;
@@ -146,14 +146,15 @@ fn greet_hero(
     entities: &Entities,
     shown: Res<shown::Roster>,
     mut heroes: Query<(EntityId, &Hero, &mut HeroGreeting)>,
-    mut actions: Sender<AnimationActionRequest>,
+    mut montages: Sender<AnimationMontageRequest>,
 ) {
     for (entity, hero, greeting) in &mut heroes {
         let is_on_stage = shown.open && hero.order == shown.hero;
         if is_on_stage && !greeting.on_stage {
-            actions.send(AnimationActionRequest {
+            montages.send(AnimationMontageRequest {
                 target: entities.make_ref(entity),
-                state_name: Some(greeting.state_name),
+                montage: Some(greeting.state_name),
+                slot: MontageSlot::FullBody,
             });
         }
         greeting.on_stage = is_on_stage;

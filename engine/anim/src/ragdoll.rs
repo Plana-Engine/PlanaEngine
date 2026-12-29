@@ -78,7 +78,7 @@ pub fn apply_ragdoll_poses(
         run.state_initialized = true;
         run.target_state = Posture::Ragdoll;
         run.target_custom_state_name = None;
-        run.action_state_name = None;
+        run.full_body_montage = None;
     }
 }
 
