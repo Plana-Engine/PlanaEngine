@@ -67,8 +67,6 @@ impl ShadowCascades {
                     let shift = PLANTS_KEPT_FRAMES / 2 * (index % 2) as u64;
                     let is_due = (*frame + shift).is_multiple_of(PLANTS_KEPT_FRAMES);
                     let old = places[index];
-                    let sun = old.map_or(to_sun, |place| place.sun_near(to_sun));
-                    let light = LightSpace::new(sun, camera.world_origin, light.half_depth_m);
                     let wanted = light.place(camera, ball, resolution);
                     let still_serves = old.filter(|place| place.serves(&wanted));
                     draws_far_plants[index] = is_due || still_serves.is_none();
@@ -124,16 +122,7 @@ impl KeptPlace {
     /// How much wider the map is than the view needs, so that it still serves when the camera has moved.
     const MARGIN: f32 = 1.15;
 
-    /// The sun that the map was drawn with, unless it is too far aside by now. By day the sun moves all the time.
-    fn sun_near(&self, to_sun: Vec3) -> Vec3 {
-        const UNSEEN: f32 = 5e-4;
-        if (self.to_sun - to_sun).length() < UNSEEN {
-            self.to_sun
-        } else {
-            to_sun
-        }
-    }
-
+    /// Never under a sun that moves: keeping a map then lets the shadows jump each time that it is drawn anew.
     fn serves(&self, wanted: &Self) -> bool {
         let off_m = (wanted.center - self.center).truncate().length() as f32;
         self.to_sun == wanted.to_sun
@@ -222,21 +211,25 @@ mod tests {
     }
 
     #[test]
-    fn far_plants_are_drawn_anew_in_turns_and_when_the_camera_leaves_their_map() {
+    fn far_plants_are_drawn_anew_in_turns_and_when_the_camera_or_the_sun_moves_away() {
         let mut places = KeptPlaces::default();
         let mut camera = Camera::default();
-        let mut draws = |camera: &Camera, frame| {
+        let mut draws = |camera: &Camera, to_sun, frame| {
             let environment = EnvironmentSettings::default();
             let kept = Some((&mut places, frame));
-            ShadowCascades::new(camera, Vec3::Y, &environment, 2048, kept).draws_far_plants
+            ShadowCascades::new(camera, to_sun, &environment, 2048, kept).draws_far_plants
         };
-        assert_eq!(draws(&camera, 1), [false, false, true, true]);
-        let drawn: Vec<_> = (2..=17).map(|frame| draws(&camera, frame)).collect();
+        assert_eq!(draws(&camera, Vec3::Y, 1), [false, false, true, true]);
+        let drawn: Vec<_> = (2..=17)
+            .map(|frame| draws(&camera, Vec3::Y, frame))
+            .collect();
         let count = |cascade: usize| drawn.iter().filter(|drawn| drawn[cascade]).count();
         assert_eq!([0, 1, 2, 3].map(count), [0, 0, 2, 2]);
         assert!(!drawn.contains(&[false, false, true, true]));
 
         camera.world_origin.x += 100.0;
-        assert_eq!(draws(&camera, 18), [false, false, true, true]);
+        assert_eq!(draws(&camera, Vec3::Y, 18), [false, false, true, true]);
+        let moved_sun = Vec3::new(1e-4, 1.0, 0.0).normalize();
+        assert_eq!(draws(&camera, moved_sun, 19), [false, false, true, true]);
     }
 }
