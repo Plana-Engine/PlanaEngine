@@ -1,6 +1,5 @@
 //! What the rays of a frame can hit: a structure for each mesh and one over all objects.
 
-use std::collections::HashMap;
 use std::ops::Range;
 
 use plana_core::error::Result;
@@ -8,6 +7,7 @@ use plana_rhi::wgpu;
 use plana_rhi::{
     BindResource, Gpu, Pipeline, RayInstance, RayMesh, RayMeshMotion, RayScene, RayTriangles,
 };
+use rustc_hash::FxHashMap;
 
 use crate::geometry::Geometry;
 use crate::gpu_types::{
@@ -56,9 +56,20 @@ struct KnownMeshes {
     taken: usize,
 }
 
+/// What the group of the rays was made from.
+#[derive(PartialEq)]
+struct GroupSource {
+    layout: wgpu::BindGroupLayout,
+    scene_capacity: u32,
+    vertices: wgpu::Buffer,
+    indices: wgpu::Buffer,
+}
+
 pub struct SceneRays {
     scene: RayScene,
-    meshes: HashMap<Vec<Part>, KnownMeshes>,
+    /// Kept while it fits: making it takes longer than recording a pass.
+    group: Option<(GroupSource, wgpu::BindGroup)>,
+    meshes: FxHashMap<Vec<Part>, KnownMeshes>,
     /// Of each level of detail of the `Instances::particle_meshes`, one after the other.
     pub particle_mesh_addresses: Vec<u64>,
     /// In the last frame, without those that only follow a new pose.
@@ -125,7 +136,8 @@ impl SceneRays {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         Ok(Self {
             scene: RayScene::new(gpu)?,
-            meshes: HashMap::new(),
+            group: None,
+            meshes: FxHashMap::default(),
             particle_mesh_addresses: Vec::new(),
             built_count: 0,
             frame: 0,
@@ -134,18 +146,32 @@ impl SceneRays {
 
     /// For the shaders that trace, of which `pipeline` is one.
     pub fn group<P>(
-        &self,
+        &mut self,
         gpu: &Gpu,
         pipeline: &Pipeline<P>,
         geometry: &Geometry,
     ) -> Result<wgpu::BindGroup> {
+        let layout = pipeline.shared_group(GROUP)?;
         let buffers = geometry.mesh_buffers();
+        let made_from = GroupSource {
+            layout: layout.layout.clone(),
+            scene_capacity: self.scene.capacity(),
+            vertices: buffers.vertices.clone(),
+            indices: buffers.indices.clone(),
+        };
+        if let Some((known, group)) = &self.group
+            && *known == made_from
+        {
+            return Ok(group.clone());
+        }
         let resources = [
             ("Tlas", BindResource::from(self.scene.structure())),
             ("Vertices", buffers.vertices.into()),
             ("Indices", buffers.indices.into()),
         ];
-        pipeline.shared_group(GROUP)?.bind(gpu, "rays", &resources)
+        let group = layout.bind(gpu, "rays", &resources)?;
+        self.group = Some((made_from, group.clone()));
+        Ok(group)
     }
 
     /// Particles come first, in the order of `Instances::particle_meshes`.

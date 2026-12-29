@@ -3265,6 +3265,7 @@ dependencies = [
  "glam 0.33.12",
  "log",
  "plana_derive",
+ "rustc-hash 2.1.5",
  "strsim",
 ]
 
@@ -3504,6 +3505,7 @@ dependencies = [
  "plana_water",
  "plana_world",
  "rayon",
+ "rustc-hash 2.1.5",
 ]
 
 [[package]]
