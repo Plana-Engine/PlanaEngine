@@ -32,9 +32,9 @@ Thumbs.db
 /content/
 # Left in a checkout of the C++ engine: delete it by hand.
 /build/
-# Each game project's own local-only assets and cooker output (games/<name>/content/{local,cooked}/).
-/games/*/content/local
-/games/*/content/cooked/
+# Each game project's own local-only assets and cooker output (samples/<name>/content/{local,cooked}/).
+/samples/*/content/local
+/samples/*/content/cooked/
 
 # Cargo
 /target/

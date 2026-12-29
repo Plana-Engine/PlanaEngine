@@ -141,10 +141,10 @@ fn apply_material_json(document: &Json, error_path: &str, material: &mut Materia
     Ok(())
 }
 
-/// `content_root` is the engine's own, or that of a game in the engine's `games/` or outside the engine.
+/// `content_root` is the engine's own, or that of a game in the engine's `samples/` or outside the engine.
 fn find_engine_file(content_root: &Path, relative: &str) -> PathBuf {
     let games = content_root.parent().and_then(Path::parent);
-    let games = games.filter(|games| games.file_name().is_some_and(|name| name == "games"));
+    let games = games.filter(|games| games.file_name().is_some_and(|name| name == "samples"));
     if let Some(engine) = games.and_then(Path::parent) {
         return engine.join("engine/content").join(relative);
     }

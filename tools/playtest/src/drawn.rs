@@ -20,7 +20,7 @@ use tempfile::TempDir;
 use crate::logged_errors::LoggedErrors;
 use crate::{cook_on_every_core, repository};
 
-/// The whole content: `content` or `games/<name>/content`.
+/// The whole content: `content` or `samples/<name>/content`.
 fn cook(folder: &str) {
     static COOKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
     let mut cooked = COOKED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -67,12 +67,12 @@ impl DrawnScene {
         Self::open_with(None, game_content, scene, size, 1.0 / 60.0)
     }
 
-    /// `name` is the folder of the game in `games`. From frame to frame a tenth of a second goes by.
+    /// `name` is the folder of the game in `samples`. From frame to frame a tenth of a second goes by.
     pub fn of_game(game: Box<dyn Game>, name: &str, scene: &str, size: (u32, u32)) -> Option<Self> {
         if !can_tests_draw() {
             return None;
         }
-        let content = format!("games/{name}/content");
+        let content = format!("samples/{name}/content");
         cook(&content);
         Self::open_with(Some(game), &repository().join(content), scene, size, 0.1)
     }

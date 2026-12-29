@@ -37,7 +37,10 @@ fn every_option_is_read_and_a_bad_one_is_named() {
         ),
         (&["--input"], "'--input <FILE|DIR>'"),
         (&["--force"], "--input <FILE|DIR>"),
-        (&["-i", "bin", "--package", "games/demo"], "--output <DIR>"),
+        (
+            &["-i", "bin", "--package", "samples/demo"],
+            "--output <DIR>",
+        ),
     ] {
         let error = Options::try_parse_from(args).unwrap_err().to_string();
         assert!(error.contains(expected), "'{error}' lacks '{expected}'");

@@ -182,7 +182,7 @@ impl Checkout {
         put(&root.join("Cargo.toml"), "");
         put(&root.join("engine/content/ui/styles.json"), "{}");
         put(
-            &root.join("games/test/content/scenes/main.scene.json"),
+            &root.join("samples/test/content/scenes/main.scene.json"),
             "{}",
         );
         put(&checkout.copy().join("scenes/old.scene.json"), "{}");
@@ -197,7 +197,7 @@ impl Checkout {
         }
     }
     fn copy(&self) -> PathBuf {
-        self.0.path().join("target/debug/games/test/content")
+        self.0.path().join("target/debug/samples/test/content")
     }
 }
 

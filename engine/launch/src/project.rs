@@ -1,4 +1,4 @@
-//! `plana_project.json`, the file that makes a folder in `games/` a game.
+//! `plana_project.json`, the file that makes a folder in `samples/` a game.
 
 use std::path::Path;
 

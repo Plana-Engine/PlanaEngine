@@ -70,7 +70,7 @@ pub fn package_game(game: &GameFolder, output: &Path) -> Result<()> {
 
     log::info!("Compressing the textures of '{name}'");
     let game_content = game.path.join("content");
-    let built_game = Path::new("games").join(name).join("content");
+    let built_game = Path::new("samples").join(name).join("content");
     // An installed engine has its content, and that of its samples, only cooked and compressed.
     let is_installed = checkout.is_none();
     for (content, built, is_only_cooked) in [

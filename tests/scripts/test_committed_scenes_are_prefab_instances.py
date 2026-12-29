@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 REPOSITORY = Path(os.path.dirname(os.path.abspath(__file__))).parent.parent
-SCENE_FOLDERS = ["engine/content", "tests", "games"]
+SCENE_FOLDERS = ["engine/content", "tests", "samples"]
 
 
 def committed_scenes() -> list[Path]:

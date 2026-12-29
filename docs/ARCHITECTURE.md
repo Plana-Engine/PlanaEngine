@@ -25,7 +25,7 @@
 ```mermaid
 flowchart TD
     subgraph Tools
-        Games["games/*"]
+        Games["samples/*"]
         CLI["plana"]
         Editor["editor"]
         Pictures["pictures"]
@@ -115,7 +115,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_launcher` | 설치 프로그램과 런처: 배포한 엔진을 설치하고 업데이트하고 삭제 | `core`, `platform`, `rhi` |
 | `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
-게임(`games/*`)은 공유 라이브러리이고 `dylib`가 묶은 모듈과 출시용 실행 파일의 `launch`만 씁니다.
+게임(`samples/*`)은 공유 라이브러리이고 `dylib`가 묶은 모듈과 출시용 실행 파일의 `launch`만 씁니다.
 `tools/playtest`(게임을 통째로 돌리는 테스트 도구)는 필요한 모듈을 모두 쓰므로 표에 없습니다.
 
 ---
@@ -222,7 +222,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   지난 틱의 값을 읽으려면 쓰는 시스템 앞이라고 `before`를 적습니다.
   엔진 시스템이 특정 컴포넌트를 가진 엔티티만 고치면 `writes_only_with`로 그 컴포넌트를 적습니다(카메라 리그는 카메라의 `Transform`만).
   그 컴포넌트를 쓰지도 읽지도 않는 시스템과는 순서가 저절로 정해져, 게임은 `after`·`before` 없이 다른 엔티티의 같은 데이터를 고칩니다.
-  실제 순서와 이유는 `engine_state`의 `systems`(`runs_after`)가 보여 주고, 바뀐 순서는 `games/<game>/tests/system_order.txt`(엔진은 `tools/playtest/tests/engine_system_order.txt`)의 파일 차이로 PR에 드러납니다.
+  실제 순서와 이유는 `engine_state`의 `systems`(`runs_after`)가 보여 주고, 바뀐 순서는 `samples/<game>/tests/system_order.txt`(엔진은 `tools/playtest/tests/engine_system_order.txt`)의 파일 차이로 PR에 드러납니다.
   시스템 함수는 동사로 시작하고, 등록 이름은 crate와 함수의 이름에서 나옵니다(`showcase.use_doors`).
   `System`은 등록된 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Service`입니다.
 - **상태 배치** (AGENTS.md 규칙 `ecs-state-placement`): 엔진 서비스는 저장·복제에 들어가지 않습니다.
@@ -357,7 +357,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   `rav1d`는 C 함수뿐이라 `unsafe`는 `plana_runtime`의 `video/av1.rs`에만 두고, 손상된 데이터에 프로그램이 멈추는 일이 있어 파일의 해시를 먼저 확인합니다.
 
 ### 3.6 `plana_gameplay`, `plana_runtime`
-- **엔진과 게임**: 게임은 `games/<이름>/`의 크레이트에서 `Game` 트레이트를 구현하고, 타입은 `GameTypes`에, 시스템은 `GameSystems`에 등록합니다.
+- **엔진과 게임**: 게임은 `samples/<이름>/`의 크레이트에서 `Game` 트레이트를 구현하고, 타입은 `GameTypes`에, 시스템은 `GameSystems`에 등록합니다.
   게임은 공유 라이브러리이고, 만드는 동안에는 켠 채로 바꿔 끼웁니다(아래 Hot Reload).
   게임 규칙이 필요한 씬은 헤더의 `required_game_module`에 게임 이름을 적습니다.
 - **무엇으로 주고받나**: 유지되는 상태는 컴포넌트 필드, 엔진에 한 번 내리는 명령은 요청(`Sender<T>`, 받는 시스템 하나), 이번 틱에 일어난 일은 메시지(`MessageWriter<T>`, `Messages<T>`로 읽는 시스템 여럿), 바로 답이 필요한 조회는 읽기 전용 함수입니다.
@@ -369,7 +369,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   모든 씬은 `GameTypes::states`에 준 기본 상태(레벨을 플레이하는 상태)로 시작하고, 타이틀처럼 다르게 시작하는 씬만 `InitialGameState` 컴포넌트로 밝힙니다.
   그래서 새 레벨은 바로 플레이되고 그 게임의 타이틀이 뜨지 않습니다.
   일시정지는 게임 상태 옆의 별도 enum(`GameTypes::pauses`)이고 게임 상태 안에서만 있습니다(Bevy의 `SubStates`와 같음): 멈춰도 게임은 그 상태에 그대로 있어 멈춤과 재개에는 일시정지의 `on_enter`·`on_exit` 시스템만 돌고, 게임 상태가 바뀌면 일시정지도 끝납니다.
-  일시정지 메뉴의 예는 쇼케이스 탈출 레벨의 `games/showcase/src/play/pause.rs`입니다.
+  일시정지 메뉴의 예는 쇼케이스 탈출 레벨의 `samples/showcase/src/play/pause.rs`입니다.
   한 틱에 둘 다 바뀌면 일시정지에서 먼저 나오고 게임 상태에 먼저 들어가며, 이 순서는 엔진이 정합니다.
   `GameStateChangeRequest`는 같은 상태로 가도 나갔다 다시 들어갑니다(다시 하기).
   세이브를 불러오거나 `next_state`를 적어 씬을 부를 때도 같은 길이라 `on_enter`가 돕니다.
@@ -527,7 +527,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **실행 파일**: 만드는 동안에는 프로그램 `plana` 하나가 `--game <이름>`으로 게임의 라이브러리를 열고, 플레이어는 `plana --package`가 만든 패키지를 받습니다: `plana_player`에 게임의 이름을 붙인 프로그램, 엔진과 게임의 라이브러리, `Data/`.
   저장소 안의 게임이면 엔진과 게임을 지금 소스로 release 빌드해 넣습니다.
   플레이어의 프로그램은 `plana_launch`만 링크해 `agent`·`editor`·Slang이 없고, 입력 기록과 Hot Reload도 하지 않습니다.
-- **엔진 밖의 게임**: 엔진의 샘플이 아닌 게임은 모두 엔진 폴더 밖의 폴더이고, `--game`에 그 경로를 줍니다(이름만 주면 `games/`의 게임).
+- **엔진 밖의 게임**: 엔진의 샘플이 아닌 게임은 모두 엔진 폴더 밖의 폴더이고, `--game`에 그 경로를 줍니다(이름만 주면 `samples/`의 게임).
   엔진 업데이트는 그 폴더를 건드리지 않습니다.
   만들기(`--new-game`), 코드 넣기(`--add-code`), 패키징(`--package`)은 `plana`에만 있고, 런처와 Editor의 버튼은 `plana`를 부릅니다.
   코드가 없는 게임은 `template_3d`의 라이브러리로 움직이므로 컴파일러가 필요 없습니다.
@@ -593,7 +593,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **불러오기**: `plana_asset`은 쿠킹된 바이너리를 CPU 쪽으로만 읽고 GPU 업로드는 `render`가 하므로, GPU 없는 서버도 같은 경로로 읽습니다.
   쿠킹 형식(`format.rs`)과 그 읽기는 `plana_asset`에만 있고 쿠커도 같은 타입으로 씁니다.
   메시의 정점과 인덱스는 meshoptimizer의 무손실 코덱으로 압축해 두고(`mesh_codec.rs`) 읽을 때 풉니다.
-- **경로**: `engine://`는 `engine/content/`, `game://`는 `games/<이름>/content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
+- **경로**: `engine://`는 `engine/content/`, `game://`는 열려 있는 게임의 `content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
   쿠킹한 에셋의 경로는 확장자까지 원본 파일의 경로와 같고(`game://ui/hero.png`), 모델 안의 메시나 클립은 그 뒤에 이어 적습니다(`game://models/hero.glb/mesh_Body`).
   메시와 클립은 순서가 아니라 모델 안의 이름으로 부르므로, 모델을 다시 내보내 순서가 바뀌어도 같은 것을 가리킵니다.
   그래서 확장자만 다른 두 파일이 겹치지 않습니다.
@@ -680,7 +680,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 빌드 후 Editor (Windows) | `run_plana.bat`, 게임은 `run_plana.bat <이름>` |
 | 게임 플레이하기 | `cargo build` 뒤 `target/debug/plana --game <이름>` |
 | 게임을 Editor로 열기 | `target/debug/plana --game <이름> --editor` |
-| 새 게임 | `plana --new-game <폴더>` (엔진 폴더 밖만 됨, `games/`에는 엔진의 샘플만 둠) |
+| 새 게임 | `plana --new-game <폴더>` (엔진 폴더 밖만 됨, `samples/`에는 엔진의 샘플만 둠) |
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `plana --game <이름> --package <폴더>` (저장소에서는 `cargo-about` 필요) |
 | 게임 JSON과 코드에 적힌 에셋 경로 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
 | 로컬 전용 씬 검사 (`engine/content/local/`) | `plana --content-check` |
@@ -718,7 +718,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 
 ## 5. 저장소 구조
 
-- `engine/<모듈>/`, `tools/`, `games/<이름>/`: crate마다 `src/`와 테스트 프로그램 하나(`tests/all/`).
+- `engine/<모듈>/`, `tools/`, `samples/<이름>/`: crate마다 `src/`와 테스트 프로그램 하나(`tests/all/`).
   한 crate만 쓰는 파일은 그 crate 폴더에 둠
 - `tests/`: crate 하나의 것이 아닌 테스트.
   `repository/`(저장소 규칙), `scripts/`(Python 스크립트)

@@ -135,7 +135,7 @@ fn an_unknown_game_is_answered_with_the_closest_one() {
 
 #[test]
 fn a_game_without_its_library_says_that_it_is_not_built() {
-    let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../games");
+    let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples");
     let mut game = find_game(games.join(TEMPLATE).to_str().unwrap()).unwrap();
     game.is_outside = false;
     game.project.name = "never_built".to_owned();
