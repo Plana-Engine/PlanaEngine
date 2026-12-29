@@ -112,3 +112,22 @@ fn a_sample_rate_that_no_sound_has_is_an_error() {
         assert!(decode_audio(&file, ".wav").is_err(), "{sample_rate_hz} Hz");
     }
 }
+
+/// Silence in MPEG-1 Layer III, mono, 44.1 kHz.
+fn mp3_frames(bit_rate_index: u8, frame_bytes: usize, count: usize) -> Vec<u8> {
+    let mut frame = vec![0; frame_bytes];
+    frame[..4].copy_from_slice(&[0xFF, 0xFB, bit_rate_index << 4, 0xC4]);
+    frame.repeat(count)
+}
+
+#[test]
+fn a_whole_mp3_without_a_length_is_not_cut_off() {
+    let steady = mp3_frames(14, 1044, 220);
+    assert!(decode_audio(&steady, ".mp3").is_ok());
+    // 32 kbit/s at the quiet start, then 320 kbit/s: 220 whole frames.
+    let varying = [mp3_frames(1, 104, 20), mp3_frames(14, 1044, 200)].concat();
+    let decoded = decode_audio(&varying, ".mp3");
+    let sound = decoded.unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(sound.channels, 1);
+    assert!(sound.samples.len() > 200 * 1152);
+}

@@ -10,7 +10,7 @@ use plana_core::bail;
 use plana_core::bytes::read_pod;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::math::Mat4;
+use plana_core::math::{Mat4, Quat};
 use plana_platform::disk::read_file;
 
 const CANNOT_BE_READ: &str = "The glTF cannot be read";
@@ -228,6 +228,7 @@ impl Attributes {
     }
 }
 
+#[derive(Clone)]
 pub struct Primitive {
     pub attributes: Attributes,
     pub targets: Vec<Attributes>,
@@ -236,16 +237,10 @@ pub struct Primitive {
     pub material: Option<usize>,
 }
 
+#[derive(Clone)]
 pub struct Mesh {
     pub name: String,
     pub primitives: Vec<Primitive>,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct Transform {
-    pub translation: [f32; 3],
-    pub rotation_xyzw: [f32; 4],
-    pub scale: [f32; 3],
 }
 
 pub struct Node {
@@ -253,7 +248,8 @@ pub struct Node {
     pub mesh: Option<usize>,
     pub skin: Option<usize>,
     pub children: Vec<usize>,
-    pub transform: Transform,
+    /// Whole, because one that a file gives as a matrix may mirror or shear.
+    pub to_parent: Mat4,
 }
 
 pub struct Skin {
@@ -1060,50 +1056,28 @@ fn read_mesh(object: Object) -> Result<Mesh> {
     })
 }
 
-fn decompose(columns: [f32; 16]) -> Transform {
-    let mut matrix = Mat4::from_cols_array(&columns).to_cols_array_2d();
-    let translation = [matrix[3][0], matrix[3][1], matrix[3][2]];
-    let length = |c: [f32; 4]| (c[0] * c[0] + c[1] * c[1] + c[2] * c[2] + c[3] * c[3]).sqrt();
-    let scale = [length(matrix[0]), length(matrix[1]), length(matrix[2])];
-    if scale.contains(&0.0) {
-        return Transform {
-            translation,
-            rotation_xyzw: [0.0, 0.0, 0.0, 1.0],
-            scale,
-        };
-    }
-    for (column, scale) in matrix.iter_mut().zip(scale) {
-        *column = column.map(|component| component / scale);
-    }
-    let [m0, m1, m2, _] = matrix;
-    let half_root = |squared: f32| f64::from(squared.max(0.0)).sqrt() as f32 / 2.0;
-    Transform {
-        translation,
-        rotation_xyzw: [
-            half_root(1.0 + m0[0] - m1[1] - m2[2]).copysign(m1[2] - m2[1]),
-            half_root(1.0 - m0[0] + m1[1] - m2[2]).copysign(m2[0] - m0[2]),
-            half_root(1.0 - m0[0] - m1[1] + m2[2]).copysign(m0[1] - m1[0]),
-            half_root(1.0 + m0[0] + m1[1] + m2[2]),
-        ],
-        scale,
-    }
-}
-
 fn read_node(object: Object) -> Result<Node> {
-    let transform = match object.numbers("matrix")? {
-        Some(matrix) => decompose(matrix),
-        None => Transform {
-            translation: object.numbers("translation")?.unwrap_or([0.0; 3]),
-            rotation_xyzw: object.numbers("rotation")?.unwrap_or([0.0, 0.0, 0.0, 1.0]),
-            scale: object.numbers("scale")?.unwrap_or([1.0; 3]),
-        },
+    let to_parent = if let Some(matrix) = object.numbers("matrix")? {
+        Mat4::from_cols_array(&matrix)
+    } else {
+        let rotation = object.numbers("rotation")?.unwrap_or([0.0, 0.0, 0.0, 1.0]);
+        let rotation = Quat::from_array(rotation);
+        Mat4::from_scale_rotation_translation(
+            object.numbers("scale")?.unwrap_or([1.0; 3]).into(),
+            if rotation.length_squared() > 1e-8 {
+                rotation.normalize()
+            } else {
+                Quat::IDENTITY
+            },
+            object.numbers("translation")?.unwrap_or([0.0; 3]).into(),
+        )
     };
     Ok(Node {
         name: object.name(),
         mesh: object.index("mesh")?,
         skin: object.index("skin")?,
         children: object.indices("children")?.unwrap_or_default(),
-        transform,
+        to_parent,
     })
 }
 

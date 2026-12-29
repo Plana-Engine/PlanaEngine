@@ -103,15 +103,8 @@ fn measure_mesh(assets: &AssetManager, path: &str) -> Option<Bounds> {
     let Some(model) = model.filter(|model| !model.nodes.is_empty()) else {
         return measure_cooked_mesh(assets, path, &Mat4::IDENTITY);
     };
-    // The bones place a skinned mesh, and not its node.
-    let is_skinned = model.skeleton_path.is_some();
     let parts = model.nodes.iter().filter_map(|node| {
-        let to_model = if is_skinned {
-            &Mat4::IDENTITY
-        } else {
-            &node.local_to_model
-        };
-        measure_cooked_mesh(assets, node.mesh_path.as_deref()?, to_model)
+        measure_cooked_mesh(assets, node.mesh_path.as_deref()?, &node.local_to_model)
     });
     parts.reduce(Bounds::joined_with)
 }
