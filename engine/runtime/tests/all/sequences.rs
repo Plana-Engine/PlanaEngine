@@ -187,7 +187,7 @@ impl Stage {
     /// What player 1 moves with after asking for a step to the right.
     fn move_of_player_1(&mut self) -> f32 {
         let actions = ResolvedInputActions {
-            move_vector: Vec2::new(1.0, 0.0),
+            axes_2d: [(StringId::new("move"), Vec2::new(1.0, 0.0))].into(),
             ..ResolvedInputActions::default()
         };
         assert!(self.submit_player_input(1, actions));

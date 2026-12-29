@@ -12,7 +12,7 @@ use plana_world::entity::EntityId;
 use plana_world::input::actions::InputBindingsParams;
 use plana_world::world::TuningOwner;
 
-use crate::{EmptyGame, Session};
+use crate::{LookingGame, Session};
 
 /// How far the middle of a character stays from a wall it touches.
 const TOUCHING_M: f64 = 0.37;
@@ -26,7 +26,7 @@ struct Shot {
 
 impl Shot {
     fn new() -> Self {
-        let mut session = Session::new(&EmptyGame);
+        let mut session = Session::new(&LookingGame);
         let target = session.spawn_at("Target", 0.0, 0.0, 0.0);
         let camera = session.spawn_at("Camera", 0.0, 0.0, 0.0);
         session.world.insert(camera, Camera::default());

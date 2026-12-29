@@ -9,7 +9,7 @@ use plana_runtime::runtime::Runtime;
 use plana_runtime::sequences::format::TrackType;
 use plana_world::components::SequencePlayer;
 use plana_world::entity::EntityId;
-use plana_world::input::actions::{InputBindingsParams, InputMoveBinding};
+use plana_world::input::actions::{InputAxis2dBinding, InputBindingsParams};
 
 use crate::context::EditorContext;
 use crate::play::PlayState;
@@ -59,29 +59,31 @@ pub(super) enum Move {
     ToEnd,
 }
 
-/// The first key of the action, the one a keyboard player presses: "Space", or "KeyW KeyA KeyS KeyD" for a move.
+/// The first key of the action, the one a keyboard player presses: "Space", or "KeyW KeyA KeyS KeyD" for a 2D axis.
 fn describe_action_keys(
     inputs: &InputBindingsParams,
     context: StringId,
     action: StringId,
 ) -> String {
-    if action != StringId::new("move") {
+    let axis = inputs.contexts.get(&context);
+    let Some(axis) = axis.and_then(|context| context.axes_2d.get(&action)) else {
         let keys = inputs.find_action_keys(context, action);
         return keys.first().map_or("", |key| key.name()).to_owned();
-    }
-    let context = inputs.contexts.get(&context);
-    let Some(InputMoveBinding {
-        forward,
-        backward,
-        left,
-        right,
-    }) = context.and_then(|context| context.r#move.as_ref())
-    else {
-        return String::new();
     };
-    let keys = [forward, left, backward, right];
+    let keys = [&axis.up, &axis.left, &axis.down, &axis.right];
     let names = keys.iter().filter_map(|keys| Some(keys.0.first()?.name()));
     names.collect::<Vec<_>>().join(" ")
+}
+
+/// Looking around with the mouse hardly ever stops, so it gets no track.
+fn is_mouse_axis(inputs: &InputBindingsParams, name: StringId) -> bool {
+    let mut contexts = inputs.contexts.values();
+    contexts.any(|context| {
+        context
+            .axes_2d
+            .get(&name)
+            .is_some_and(InputAxis2dBinding::reads_mouse)
+    })
 }
 
 /// One track for each input action in the order of its first use, and one for the changes made from outside.
@@ -92,7 +94,8 @@ fn list_rewind_tracks(cx: &EditorContext) -> Vec<Track> {
     let context = runtime.input_context();
     let mut tracks: Vec<Track> = Vec::new();
     let mut places = BTreeMap::new();
-    for span in &play.inputs {
+    let spans = play.inputs.iter();
+    for span in spans.filter(|span| !is_mouse_axis(bindings, span.action)) {
         let place = *places.entry(span.action).or_insert_with(|| {
             let action = span.action.text();
             let keys = describe_action_keys(bindings, context, span.action);

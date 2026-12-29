@@ -7,7 +7,7 @@ use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec2, Vec3, WorldPosition};
-use plana_core::reader::{JsonObjectReader, read_object};
+use plana_core::reader::{FromJson, JsonObjectReader, read_object};
 use plana_core::reflect::{FieldFilter, FieldValue};
 use plana_core::string_id::StringId;
 use plana_gameplay::player::{MAX_PLAYER_SLOTS, PlayerInputs};
@@ -60,9 +60,9 @@ pub struct InputLog {
 /// JSON has no -0, so a game that read one would play differently from its replay.
 pub fn clear_negative_zeros(actions: &mut ResolvedInputActions) {
     // -0 + 0 is 0, and every other number stays the same.
-    actions.move_vector += Vec2::ZERO;
-    actions.look_delta += Vec2::ZERO;
     actions.axes.values_mut().for_each(|value| *value += 0.0);
+    let axes_2d = actions.axes_2d.values_mut();
+    axes_2d.for_each(|value| *value += Vec2::ZERO);
     if let Some(pointer) = &mut actions.pointer {
         pointer.pixels += Vec2::ZERO;
         pointer.ray_origin.x += 0.0;
@@ -204,9 +204,8 @@ impl InputLog {
         None
     }
 
-    /// Walking counts as an action named "move".
+    /// A 2D axis counts as an action that is held while it is not zero.
     pub fn list_action_spans(&self) -> Vec<ActionSpan> {
-        let walk = StringId::new("move");
         let mut spans: Vec<ActionSpan> = Vec::new();
         let mut held_before: BTreeMap<StringId, usize> = BTreeMap::new();
         let mut start_sec = 0.0;
@@ -214,9 +213,11 @@ impl InputLog {
             let end_sec = start_sec + run.length_sec();
             let actions = &run.tick.actions;
             let down = names_with(actions, |state| state.down);
-            let walks = (actions.move_vector != Vec2::ZERO).then_some(walk);
+            let pushed = actions.axes_2d.iter();
+            let pushed = pushed.filter(|(_, value)| **value != Vec2::ZERO);
+            let pushed = pushed.map(|(axis, _)| *axis);
             let mut held = BTreeMap::new();
-            for action in down.into_iter().chain(walks) {
+            for action in down.into_iter().chain(pushed) {
                 let span = held_before.get(&action).copied().unwrap_or_else(|| {
                     spans.push(ActionSpan {
                         action,
@@ -311,12 +312,6 @@ fn actions_to_json(actions: &ResolvedInputActions) -> Json {
     if !actions.window_focused {
         entry.set("window_focused", false);
     }
-    if actions.move_vector != idle.move_vector {
-        entry.set("move", field(&actions.move_vector));
-    }
-    if actions.look_delta != idle.look_delta {
-        entry.set("look", field(&actions.look_delta));
-    }
     let named: [(&str, fn(&ActionState) -> bool); 3] = [
         ("down", |state| state.down),
         ("pressed", |state| state.pressed),
@@ -344,6 +339,11 @@ fn actions_to_json(actions: &ResolvedInputActions) -> Json {
         let axes = axes.map(|(name, value)| (name.text().to_owned(), Json::from(*value)));
         entry.set("axes", Json::Object(axes.collect()));
     }
+    if !actions.axes_2d.is_empty() {
+        let axes = actions.axes_2d.iter();
+        let axes = axes.map(|(name, value)| (name.text().to_owned(), field(value)));
+        entry.set("axes_2d", Json::Object(axes.collect()));
+    }
     entry
 }
 
@@ -360,19 +360,24 @@ fn read_actions(entry: &JsonObjectReader) -> Result<ResolvedInputActions> {
     read_names("pressed", |state| state.pressed = true)?;
     read_names("released", |state| state.released = true)?;
     let context = entry.get::<String>("context")?;
-    let axes = entry.object("axes", |axes| {
-        axes.keys()
-            .map(|name| Ok((StringId::new(name), axes.required(name)?)))
-            .collect::<Result<BTreeMap<_, _>>>()
-    })?;
+    fn read_axes<T: FromJson>(
+        entry: &JsonObjectReader,
+        key: &str,
+    ) -> Result<BTreeMap<StringId, T>> {
+        let axes = entry.object(key, |axes| {
+            axes.keys()
+                .map(|name| Ok((StringId::new(name), axes.required(name)?)))
+                .collect::<Result<BTreeMap<_, _>>>()
+        })?;
+        Ok(axes.unwrap_or_default())
+    }
     Ok(ResolvedInputActions {
         active_context: context.map_or(idle.active_context, |name| StringId::new(&name)),
         ui_overlay_active: entry.get_or_default("ui_overlay")?,
         window_focused: entry.get_or("window_focused", idle.window_focused)?,
-        move_vector: entry.get_or("move", idle.move_vector)?,
-        look_delta: entry.get_or("look", idle.look_delta)?,
         actions,
-        axes: axes.unwrap_or_default(),
+        axes: read_axes(entry, "axes")?,
+        axes_2d: read_axes(entry, "axes_2d")?,
         pointer: entry.object("pointer", read_pointer)?,
         known_names: None,
     })

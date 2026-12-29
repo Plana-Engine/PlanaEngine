@@ -8,8 +8,8 @@ use plana_core::string_id::StringId;
 use plana_ui::resources::UiRequestedAction;
 use plana_world::Resource as _;
 use plana_world::input::actions::{
-    FREE_FLY_CAMERA_INPUT_CONTEXT, GamepadCurveParams, InputAxisBinding, InputBindingsParams,
-    InputContextBindings, InputKeyList, UI_INPUT_CONTEXT,
+    FREE_FLY_CAMERA_INPUT_CONTEXT, GamepadCurveParams, InputAxis2dBinding, InputAxisBinding,
+    InputBindingsParams, InputContextBindings, InputKeyList, UI_INPUT_CONTEXT,
 };
 use plana_world::input::prompts::{InputDeviceKind, InputPromptImage};
 
@@ -224,30 +224,44 @@ impl BindingRows<'_, '_> {
         self.add_plain_fields(InputContextBindings::info(), &path);
         self.add_keys_heading();
         let context = read_at(self.live, &path);
-        if context["move"].is_object() {
-            let note = self.cx.text("editor.input.stick_note");
-            let move_path = under(&path, "move");
-            for (key, label) in [
-                ("forward", "editor.input.move_forward"),
-                ("backward", "editor.input.move_backward"),
-                ("left", "editor.input.move_left"),
-                ("right", "editor.input.move_right"),
-            ] {
-                self.add_keys(self.cx.text(label), under(&move_path, key), &note);
-            }
-        }
         let actions = under(&path, "actions");
         for action in context["actions"].members().keys() {
             self.add_keys(action.clone(), under(&actions, action), "");
         }
-        let axes = under(&path, "axes");
-        for axis in context["axes"].members().keys() {
-            let label = [("context", name.into()), ("name", axis.as_str().into())];
+        self.add_axes(name, context, "axes_2d", Self::add_axis_2d);
+        self.add_axes(name, context, "axes", Self::add_axis);
+    }
+
+    fn add_axes(&mut self, of: &str, context: &Json, kind: &str, add: fn(&mut Self, &[String])) {
+        let axes = ["contexts", of, kind].map(str::to_owned);
+        for axis in context[kind].members().keys() {
+            let label = [("context", of.into()), ("name", axis.as_str().into())];
             let label = self.cx.text_with("editor.input.axis", label);
-            let group = group_name(&format!("{name}/{axis}"));
+            let group = group_name(&format!("{of}/{kind}/{axis}"));
             if self.rows.add_opener(Level::Group, group, label) {
-                self.add_axis(&under(&axes, axis));
+                add(self, &under(&axes, axis));
             }
+        }
+    }
+
+    fn add_axis_2d(&mut self, path: &[String]) {
+        self.add_keys_heading();
+        for (key, label) in [
+            ("up", "editor.input.up"),
+            ("down", "editor.input.down"),
+            ("left", "editor.input.left"),
+            ("right", "editor.input.right"),
+        ] {
+            self.add_keys(self.cx.text(label), under(path, key), "");
+        }
+        self.add_sources(InputAxis2dBinding::info(), path);
+    }
+
+    fn add_sources(&mut self, info: &'static TypeInfo, path: &[String]) {
+        if let Some(sources) = info.find_field("sources") {
+            let owner = FieldOwner::Tuning(KeyRow::OWNER);
+            let sources = FieldValue::read(owner, path, sources, read_at(self.live, path));
+            self.rows.add_value(sources);
         }
     }
 
@@ -260,11 +274,7 @@ impl BindingRows<'_, '_> {
             self.add_keys(self.cx.text(label), under(path, key), "");
         }
         let info = InputAxisBinding::info();
-        if let Some(sources) = info.find_field("sources") {
-            let owner = FieldOwner::Tuning(KeyRow::OWNER);
-            let sources = FieldValue::read(owner, path, sources, read_at(self.live, path));
-            self.rows.add_value(sources);
-        }
+        self.add_sources(info, path);
         self.add_plain_fields(info, path);
     }
 

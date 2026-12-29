@@ -30,6 +30,7 @@ use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::game_state::GameState;
 use plana_gameplay::player::Player;
 use plana_gameplay::player::PlayerInputs;
+use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_physics::physics_world::PhysicsWorld;
 use plana_world::components::Transform;
 use plana_world::debug_draw::DebugDrawParams;
@@ -66,6 +67,23 @@ impl Game for EmptyGame {
     }
     fn register_types(&self, _: &mut GameTypes) {}
     fn add_systems(&self, _: &mut GameSystems) {}
+}
+
+/// Its players look around, and do nothing else.
+struct LookingGame;
+impl Game for LookingGame {
+    fn name(&self) -> &'static str {
+        "looking"
+    }
+    fn register_types(&self, _: &mut GameTypes) {}
+    fn add_systems(&self, systems: &mut GameSystems) {
+        systems.add(SystemStage::Input, look_around);
+    }
+}
+fn look_around(mut characters: PlayerCharacters) {
+    for (_, mut character) in characters.iter_mut() {
+        character.look_with(id("look"));
+    }
 }
 
 struct Session {
@@ -187,7 +205,7 @@ impl Session {
     /// One tick in which that player looks around.
     fn look(&mut self, x: f32, y: f32) {
         let mut inputs = PlayerInputs::default();
-        inputs.slots[1].look_delta = Vec2::new(x, y);
+        inputs.slots[1].axes_2d.insert(id("look"), Vec2::new(x, y));
         self.world.set_resource(inputs);
         self.tick();
         self.world.set_resource(PlayerInputs::default());

@@ -11,6 +11,7 @@
 //!
 //! It never runs, opens the unlocked doors in its way and catches a player it sees within `catch_distance_m`.
 
+use crate::play::control_characters;
 use plana_ai::behavior::{AiController, BehaviorRuntime};
 use plana_ai::navigation::components::{
     NavigationAgentRuntime, NavigationAgentStatus, NavigationMoveRequest,
@@ -24,7 +25,6 @@ use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::game_state::{SceneLoadRequest, state_name};
 use plana_gameplay::interaction::InteractRequest;
 use plana_gameplay::player::Players;
-use plana_gameplay::player_character_input::apply_player_character_input;
 use plana_gameplay::save_game::{LoadGameRequest, SaveSlotOperation, SaveSlotResultMessage};
 use plana_physics::character::CharacterMoveInput;
 use plana_physics::queries::{Physics, PhysicsQueryFilter, Raycast};
@@ -443,7 +443,7 @@ pub fn add_systems(systems: &mut GameSystems) {
     playing.add(SystemStage::Gameplay, spawn_chaser);
     playing
         .add(SystemStage::Input, steer_chaser)
-        .after(apply_player_character_input);
+        .after(control_characters);
     playing.add(SystemStage::PrePhysics, open_doors_for_chaser);
     playing.add(SystemStage::Gameplay, catch_player);
     systems

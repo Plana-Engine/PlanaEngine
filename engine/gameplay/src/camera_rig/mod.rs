@@ -29,6 +29,7 @@ pub use drawn::DrawnCameraInput;
 use look::{FreeRoom, Look, LookTurning};
 
 use crate::player::{PlayerInputs, Players};
+use crate::player_character_input::ListenedInputs;
 
 /// 3rd-person spring-arm orbit camera controller with wall avoidance.
 #[derive(Clone, Debug, Reflect, Component)]
@@ -222,6 +223,7 @@ pub struct RigWorld<'w> {
     entities: &'w Entities,
     time: Res<'w, FixedTime>,
     inputs: Res<'w, PlayerInputs>,
+    listened: Res<'w, ListenedInputs>,
     players: Players<'w>,
     physics: Physics<'w>,
     parents: Query<'w, &'static ChildOf>,
@@ -297,7 +299,9 @@ impl RigWorld<'_> {
         if !self.time.is_paused()
             && let Some((_, player)) = self.players.controlling(followed)
         {
-            look = look.turned_by(self.inputs.for_player(player).look_delta, turning);
+            let axis = self.listened.for_player(player).look;
+            let looked = axis.map(|axis| self.inputs.for_player(player).axis_2d(axis));
+            look = look.turned_by(looked.unwrap_or_default(), turning);
         }
         (*memory.yaw, *memory.pitch) = (look.yaw, look.pitch);
         SteppedLook {

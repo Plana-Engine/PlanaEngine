@@ -1,6 +1,7 @@
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::math::{Vec3, WorldPosition};
+use plana_core::string_id::StringId;
 use plana_gameplay::game_state::GameQuitRequest;
 use plana_gameplay::player::PlayerInputs;
 use plana_physics::components::{BodyMotionKind, Collider, RigidBody};
@@ -86,7 +87,7 @@ fn an_input_frame_reaches_one_tick_at_any_frame_rate() {
             play.input(0.0, if (5..10).contains(&frame) { 1.0 } else { 0.0 });
             play.frames(1);
             let inputs = play.world.resource::<PlayerInputs>().unwrap();
-            let walks = inputs.slots[0].move_vector.y > 0.5;
+            let walks = inputs.slots[0].axis_2d(StringId::new("move")).y > 0.5;
             walked.push(if walks { 'w' } else { '.' });
         }
         assert_eq!(walked, ".....wwwww..", "{frame_hz} frames a second");

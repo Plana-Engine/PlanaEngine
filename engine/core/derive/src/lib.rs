@@ -32,10 +32,20 @@ pub fn derive_named_enum(input: TokenStream) -> TokenStream {
     expand(&parse_macro_input!(input as DeriveInput), named_enum)
 }
 
-/// The input actions of a game: `ThrowBall` is "throw_ball" in input_bindings.
+/// The buttons of a game: `ThrowBall` is "throw_ball" in input_bindings.
 #[proc_macro_derive(InputActions)]
 pub fn derive_input_actions(input: TokenStream) -> TokenStream {
-    expand(&parse_macro_input!(input as DeriveInput), input_actions)
+    expand(&parse_macro_input!(input as DeriveInput), |input| {
+        input_names(input, "InputActions")
+    })
+}
+
+/// The same for the names of axes.
+#[proc_macro_derive(InputAxes)]
+pub fn derive_input_axes(input: TokenStream) -> TokenStream {
+    expand(&parse_macro_input!(input as DeriveInput), |input| {
+        input_names(input, "InputAxes")
+    })
 }
 
 /// For a struct with one lifetime whose fields are all system parameters.
@@ -654,17 +664,18 @@ fn resource(input: &DeriveInput) -> Result<Tokens> {
     })
 }
 
-fn input_actions(input: &DeriveInput) -> Result<Tokens> {
+fn input_names(input: &DeriveInput, of: &str) -> Result<Tokens> {
+    let of = format_ident!("{of}");
     let name = &input.ident;
     let Data::Enum(data) = &input.data else {
-        return Err(Error::new_spanned(input, "InputActions is for enums"));
+        return Err(Error::new_spanned(input, format!("{of} is for enums")));
     };
     let variants: Vec<_> = data.variants.iter().map(|variant| &variant.ident).collect();
     let names = variants
         .iter()
         .map(|variant| snake_case(&variant.to_string()));
     Ok(quote! {
-        impl ::plana_world::input::actions::InputActions for #name {
+        impl ::plana_world::input::actions::#of for #name {
             const ALL: &'static [Self] = &[#(Self::#variants),*];
             fn name(self) -> &'static str {
                 match self {

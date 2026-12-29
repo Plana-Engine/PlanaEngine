@@ -4,6 +4,7 @@ use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
+use plana_core::string_id::StringId;
 use plana_gameplay::game_state::SceneLoadRequest;
 use plana_runtime::config::InputRecording;
 use plana_world::input::actions::ResolvedInputActions;
@@ -266,7 +267,7 @@ fn a_replay_sends_the_requests_from_outside_again() {
     assert_eq!(play.state(), "Second");
 
     let forward = ResolvedInputActions {
-        move_vector: Vec2::new(0.0, 1.0),
+        axes_2d: [(StringId::new("move"), Vec2::new(0.0, 1.0))].into(),
         ..ResolvedInputActions::default()
     };
     assert!(play.submit_player_input(1, forward));

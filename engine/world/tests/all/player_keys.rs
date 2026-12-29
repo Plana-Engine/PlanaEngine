@@ -2,7 +2,7 @@
 
 use plana_core::input::KeyCode;
 use plana_core::string_id::StringId;
-use plana_world::input::actions::{InputBindingsParams, MOVE_FORWARD};
+use plana_world::input::actions::InputBindingsParams;
 use plana_world::input::player_keys::{ControlSettings, ControlSettingsRequest};
 use plana_world::player_settings::PlayerSettings;
 
@@ -10,7 +10,7 @@ use crate::id;
 use crate::input_bindings::patched;
 
 const GAME: &str = r#"{"contexts": {"Default": {
-    "move": {"forward": ["KeyW"], "backward": ["KeyS"], "left": ["KeyA"], "right": ["KeyD"]},
+    "axes_2d": {"move": {"up": ["KeyW"], "down": ["KeyS"], "left": ["KeyA"], "right": ["KeyD"]}},
     "actions": {"jump": ["Space", "GamepadSouth"], "crouch": ["LeftControl", "KeyC", "GamepadEast"], "wave": []}
 }}}"#;
 
@@ -52,13 +52,13 @@ fn a_chosen_key_replaces_those_of_its_device_and_is_swapped_with_who_had_it() {
     );
     assert!(on(&settings, id("crouch")).contains(&KeyCode::GamepadSouth));
 
-    choose(&mut settings, &game, *MOVE_FORWARD, KeyCode::Space);
-    assert_eq!(on(&settings, *MOVE_FORWARD), [KeyCode::Space]);
+    choose(&mut settings, &game, id("move.up"), KeyCode::Space);
+    assert_eq!(on(&settings, id("move.up")), [KeyCode::Space]);
     assert!(on(&settings, id("crouch")).contains(&KeyCode::KeyW));
 
     // It had no key to give in return, so both have it.
     choose(&mut settings, &game, id("wave"), KeyCode::Space);
-    assert_eq!(on(&settings, *MOVE_FORWARD), [KeyCode::Space]);
+    assert_eq!(on(&settings, id("move.up")), [KeyCode::Space]);
     assert_eq!(on(&settings, id("wave")), [KeyCode::Space]);
 }
 

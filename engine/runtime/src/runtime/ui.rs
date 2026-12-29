@@ -24,7 +24,8 @@ use plana_ui::{UiFrame, UiWorld, UiWorldConfig, pick_start_language};
 use plana_world::components::SoundPlayRequest;
 use plana_world::draw_pose::DrawnCamera;
 use plana_world::input::actions::{
-    InputBindingsParams, InputName as _, PointerState, UI_INPUT_CONTEXT, UiInputAction,
+    InputActionName as _, InputAxisName as _, InputBindingsParams, PointerState, UI_INPUT_CONTEXT,
+    UiInputAction, UiInputAxis,
 };
 use plana_world::input::player_keys::{ControlSettingsRequest, bindings_in_use};
 use plana_world::input::prompts::InputDeviceKind;
@@ -210,7 +211,7 @@ fn read_ui_input(
         held_direction: UiDirection::find(|it| held(direction_action(it))),
         previous_tab_pressed: pressed(UiInputAction::UiPreviousTab),
         next_tab_pressed: pressed(UiInputAction::UiNextTab),
-        scroll_speed: bindings.axis(*UI_INPUT_CONTEXT, UiInputAction::UiScroll.id(), input),
+        scroll_speed: bindings.axis(*UI_INPUT_CONTEXT, UiInputAxis::UiScroll.id(), input),
         pressed_actions: bindings.pressed_actions(game_context, input).collect(),
         pressed_key: input.keys.pressed.iter().next(),
         confirm_pressed: pressed(UiInputAction::UiConfirm),

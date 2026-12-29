@@ -8,11 +8,17 @@
           "jump": ["Space", "GamepadSouth"],
           "sprint": ["LeftShift", "RightShift", "GamepadRightShoulder"]
         },
-        "move": {
-          "backward": ["KeyS"],
-          "forward": ["KeyW"],
-          "left": ["KeyA"],
-          "right": ["KeyD"]
+        "axes_2d": {
+          "look": {
+            "sources": ["MouseMove", "RightStick"]
+          },
+          "move": {
+            "down": ["KeyS"],
+            "left": ["KeyA"],
+            "right": ["KeyD"],
+            "sources": ["LeftStick"],
+            "up": ["KeyW"]
+          }
         }
       }
     }

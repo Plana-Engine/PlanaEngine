@@ -115,7 +115,7 @@ impl StagedInputs {
         let context = runtime.input_context();
         let pointer = input.pointer;
         let mut frame = InputFrame {
-            injected_move: input.move_axis,
+            injected_left_stick: input.move_axis,
             look_delta: input.look_delta,
             pointer_position: pointer.map(|pixels| runtime.game_view_to_window(pixels)),
             ..InputFrame::default()

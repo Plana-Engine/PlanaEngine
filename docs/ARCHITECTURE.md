@@ -442,8 +442,10 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   규칙은 `Offers<Door>`가 주는 행동을 숨기거나, 이유와 함께 막거나, 안내 글과 걸리는 시간을 바꾸기만 하며, 플레이어의 안내와 NPC의 `InteractRequest`에 똑같이 적용됩니다.
   대상은 한 번에 한 캐릭터만 쓰고, 여럿이 쓰면 `Shared`, 자리가 여럿이면 자식 엔티티마다 `Interactable`을 답니다.
 - **키 바인딩**: 엔진은 자유 카메라(`FreeCamera`)와 UI(`Ui`) 키만 정하고, 게임 키는 게임이 `game://tuning/input_bindings.json`에 적습니다.
-  액션과 축의 이름은 게임마다 enum 하나(`#[derive(InputActions)]`, `GameTypes::input_actions`)가 정하고, 코드는 그 값으로 읽으며 JSON에는 snake_case로 적습니다.
-  엔진에 있는 액션은 에디터 카메라(`EditorInputAction`)와 메뉴 조작(`UiInputAction`)뿐이고, 앉기·점프·달리기·상호작용도 게임의 액션이라 게임이 `CharacterActions`로 어느 액션인지 알려 줍니다.
+  이름은 게임마다 enum 두 개가 정합니다. 누르는 것은 `#[derive(InputActions)] enum InputAction`, 미는 것은 `#[derive(InputAxes)] enum InputAxis`이며, `GameTypes::input_actions`와 `input_axes`로 등록하고 JSON에는 snake_case로 적습니다.
+  JSON의 `actions`는 버튼, `axes`는 값 하나, `axes_2d`는 이동과 시점처럼 값 둘짜리 축이고, 코드는 `is_action_down`, `axis`, `axis_2d`로 읽습니다.
+  엔진에 있는 이름은 에디터 카메라와 메뉴 조작(`UiInputAction`, `UiInputAxis`)뿐이고, 이동·시점·앉기·점프·상호작용은 모두 게임의 것입니다.
+  게임은 `Input` 단계의 시스템 하나에서 `PlayerCharacters`로 자기 입력을 캐릭터에 잇습니다(`walk`, `jump`, `set_sprinting`, `look_with`, `interact_with`). 틱마다 새로 적으며, 적지 않은 틱에는 멈춥니다.
   에디터 카메라(`FreeCamera`)의 키는 게임 코드, 게임 UI, 플레이어의 컨텍스트에서 쓸 수 없습니다.
   키가 없는 이름과 enum에 없는 이름은 content check가 알립니다.
   엔진 컨텍스트의 동작 이름은 `fly_`·`ui_`로 시작해 게임 동작 이름과 겹치지 않습니다.

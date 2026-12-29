@@ -11,7 +11,7 @@ use plana_core::string_id::StringId;
 use plana_core::{NamedEnum, Reflect, bail, json_object};
 
 use plana_core::input::{GamepadAnalog, InputFrame, KeyCode};
-pub use plana_derive::InputActions;
+pub use plana_derive::{InputActions, InputAxes};
 
 /// Analog stick deadzones, trigger deadzone, and non-linear response curves
 #[derive(Clone, Debug, PartialEq, Reflect)]
@@ -38,22 +38,43 @@ pub struct GamepadCurveParams {
     pub invert_look_y: bool,
 }
 
-/// The input actions and axes that a game's code or content uses, one enum per game (`GameTypes::input_actions`).
+/// The buttons that a game's code or content uses, one enum per game (`GameTypes::input_actions`).
 pub trait InputActions: Copy + 'static {
     const ALL: &'static [Self];
     fn name(self) -> &'static str;
 }
 
-/// What names an input action or axis: the enum in code, or the text that content holds.
-pub trait InputName {
+/// The axes and 2D axes that a game's code or content uses, one enum per game (`GameTypes::input_axes`).
+pub trait InputAxes: Copy + 'static {
+    const ALL: &'static [Self];
+    fn name(self) -> &'static str;
+}
+
+/// What names a button: the enum in code, or the text that content holds.
+pub trait InputActionName {
     fn id(self) -> StringId;
 }
-impl InputName for StringId {
+impl InputActionName for StringId {
     fn id(self) -> StringId {
         self
     }
 }
-impl<T: InputActions> InputName for T {
+impl<T: InputActions> InputActionName for T {
+    fn id(self) -> StringId {
+        StringId::new(self.name())
+    }
+}
+
+/// What names an axis or 2D axis: the enum in code, or the text that content holds.
+pub trait InputAxisName {
+    fn id(self) -> StringId;
+}
+impl InputAxisName for StringId {
+    fn id(self) -> StringId {
+        self
+    }
+}
+impl<T: InputAxes> InputAxisName for T {
     fn id(self) -> StringId {
         StringId::new(self.name())
     }
@@ -110,8 +131,6 @@ impl FieldValue for InputKeyList {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
 pub enum InputAxisSource {
     #[default]
-    MoveAxisX,
-    MoveAxisY,
     LeftTrigger,
     RightTrigger,
     LeftStickX,
@@ -140,13 +159,25 @@ pub struct InputAxisBinding {
     pub max_value: f32,
 }
 
-/// Keys of the 2D move vector
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+pub enum InputAxis2dSource {
+    #[default]
+    LeftStick,
+    RightStick,
+    MouseMove,
+}
+
+/// A 2D axis: four directions of keys combined with sticks and the mouse
+///
+/// Without MouseMove it is at most 1 long, x to the right and y up, and the source pushed furthest wins. With MouseMove
+/// it is how many pixels the mouse moved, and a stick adds the pixels it stands for.
 #[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct InputMoveBinding {
-    pub forward: InputKeyList,
-    pub backward: InputKeyList,
+pub struct InputAxis2dBinding {
+    pub up: InputKeyList,
+    pub down: InputKeyList,
     pub left: InputKeyList,
     pub right: InputKeyList,
+    pub sources: Vec<InputAxis2dSource>,
 }
 
 macro_rules! names {
@@ -157,15 +188,10 @@ macro_rules! names {
 names! {
     DEFAULT_INPUT_CONTEXT = "Default";
     FREE_FLY_CAMERA_INPUT_CONTEXT = "FreeCamera";
-    /// Names for the keys of a context's `move`, where a key is shown or chosen.
-    MOVE_FORWARD = "move_forward";
-    MOVE_BACKWARD = "move_backward";
-    MOVE_LEFT = "move_left";
-    MOVE_RIGHT = "move_right";
     UI_INPUT_CONTEXT = "Ui";
 }
 
-/// What the engine reads to move through menus, in the context `Ui`.
+/// The buttons that the engine reads to move through menus, in the context `Ui`.
 #[derive(Clone, Copy, Debug, PartialEq, InputActions)]
 pub enum UiInputAction {
     UiUp,
@@ -176,6 +202,11 @@ pub enum UiInputAction {
     UiCancel,
     UiPreviousTab,
     UiNextTab,
+}
+
+/// The axes that the engine reads in the context `Ui`.
+#[derive(Clone, Copy, Debug, PartialEq, InputAxes)]
+pub enum UiInputAxis {
     UiScroll,
 }
 
@@ -187,27 +218,24 @@ pub enum InputMouseMode {
     Free,
 }
 
-/// The actions, axes and move keys of one input context
+/// The actions and axes of one input context
 #[derive(Clone, Debug, PartialEq, Reflect)]
 pub struct InputContextBindings {
-    /// Whether this context turns the camera (mouse look and right stick)
-    #[field(default = true)]
-    pub camera_look: bool,
     /// Locked hides the mouse and reads only its movement, Free shows it and gives the game a pointer, FollowsCamera
     /// locks it for first and third person cameras
     pub mouse_mode: InputMouseMode,
-    /// Move keys; null = no move vector
-    #[field(keeps_unnamed_entries)]
-    pub r#move: Option<InputMoveBinding>,
     /// Keys of each named action; [] = none
     #[field(keeps_unnamed_entries)]
     pub actions: BTreeMap<StringId, InputKeyList>,
     /// Each named 1D axis
     #[field(keeps_unnamed_entries)]
     pub axes: BTreeMap<StringId, InputAxisBinding>,
+    /// Each named 2D axis, such as walking and looking around
+    #[field(keeps_unnamed_entries)]
+    pub axes_2d: BTreeMap<StringId, InputAxis2dBinding>,
 }
 
-/// Input contexts (named actions, axes and move keys bound to keys and gamepad channels) and gamepad shaping
+/// Input contexts (named actions and axes bound to keys and gamepad channels) and gamepad shaping
 #[derive(Clone, Debug, PartialEq, Reflect)]
 pub struct InputBindingsParams {
     /// Every input context by name
@@ -217,42 +245,58 @@ pub struct InputBindingsParams {
     pub gamepad: GamepadCurveParams,
 }
 
-impl InputMoveBinding {
-    fn named(&self) -> [(StringId, &InputKeyList); 4] {
+impl InputAxis2dBinding {
+    /// The four lists of keys by the name of their direction.
+    pub fn directions(&self) -> [(&'static str, &InputKeyList); 4] {
         [
-            (*MOVE_FORWARD, &self.forward),
-            (*MOVE_BACKWARD, &self.backward),
-            (*MOVE_LEFT, &self.left),
-            (*MOVE_RIGHT, &self.right),
+            ("up", &self.up),
+            ("down", &self.down),
+            ("left", &self.left),
+            ("right", &self.right),
         ]
     }
-    fn named_mut(&mut self) -> [(StringId, &mut InputKeyList); 4] {
-        [
-            (*MOVE_FORWARD, &mut self.forward),
-            (*MOVE_BACKWARD, &mut self.backward),
-            (*MOVE_LEFT, &mut self.left),
-            (*MOVE_RIGHT, &mut self.right),
-        ]
+    fn keys_mut(&mut self, direction: &str) -> Option<&mut InputKeyList> {
+        match direction {
+            "up" => Some(&mut self.up),
+            "down" => Some(&mut self.down),
+            "left" => Some(&mut self.left),
+            "right" => Some(&mut self.right),
+            _ => None,
+        }
+    }
+    pub fn reads_mouse(&self) -> bool {
+        self.sources.contains(&InputAxis2dSource::MouseMove)
     }
 }
 
+/// "move.up" is the direction `up` of the 2D axis `move`.
+fn axis_and_direction(name: StringId) -> Option<(StringId, &'static str)> {
+    let (axis, direction) = name.text().rsplit_once('.')?;
+    Some((StringId::new(axis), direction))
+}
+
 impl InputContextBindings {
-    /// The actions and the four directions of the move vector.
+    /// The actions, and the directions of the 2D axes that have keys ("move.up").
     pub fn names_of_keys(&self) -> impl Iterator<Item = StringId> {
-        let directions = self.r#move.iter().flat_map(InputMoveBinding::named);
-        let directions = directions.map(|(name, _)| name);
+        let directions = self.axes_2d.iter().flat_map(|(axis, binding)| {
+            let with_keys = binding.directions().into_iter();
+            let with_keys = with_keys.filter(|(_, keys)| !keys.0.is_empty());
+            with_keys.map(move |(direction, _)| StringId::new(&format!("{axis}.{direction}")))
+        });
         self.actions.keys().copied().chain(directions)
     }
     pub fn keys(&self, name: StringId) -> Option<&InputKeyList> {
-        let mut directions = self.r#move.iter().flat_map(InputMoveBinding::named);
-        let action = self.actions.get(&name);
-        action.or_else(|| Some(directions.find(|(it, _)| *it == name)?.1))
+        self.actions.get(&name).or_else(|| {
+            let (axis, wanted) = axis_and_direction(name)?;
+            let mut directions = self.axes_2d.get(&axis)?.directions().into_iter();
+            Some(directions.find(|(direction, _)| *direction == wanted)?.1)
+        })
     }
     pub fn keys_mut(&mut self, name: StringId) -> Option<&mut InputKeyList> {
-        let directions = self.r#move.iter_mut();
-        let mut directions = directions.flat_map(InputMoveBinding::named_mut);
-        let action = self.actions.get_mut(&name);
-        action.or_else(|| Some(directions.find(|(it, _)| *it == name)?.1))
+        self.actions.get_mut(&name).or_else(|| {
+            let (axis, direction) = axis_and_direction(name)?;
+            self.axes_2d.get_mut(&axis)?.keys_mut(direction)
+        })
     }
 }
 
@@ -265,12 +309,16 @@ fn engine_input_contexts() -> BTreeMap<StringId, InputContextBindings> {
             .collect()
     };
     let free_camera = InputContextBindings {
-        r#move: Some(InputMoveBinding {
-            forward: [K::KeyW].into(),
-            backward: [K::KeyS].into(),
-            left: [K::KeyA].into(),
-            right: [K::KeyD].into(),
-        }),
+        axes_2d: BTreeMap::from([(
+            StringId::new("fly_move"),
+            InputAxis2dBinding {
+                up: [K::KeyW].into(),
+                down: [K::KeyS].into(),
+                left: [K::KeyA].into(),
+                right: [K::KeyD].into(),
+                sources: vec![InputAxis2dSource::LeftStick],
+            },
+        )]),
         actions: actions(&[
             (
                 "fly_fast",
@@ -283,7 +331,6 @@ fn engine_input_contexts() -> BTreeMap<StringId, InputContextBindings> {
         ..Default::default()
     };
     let ui = InputContextBindings {
-        camera_look: false,
         actions: actions(&[
             (
                 UiInputAction::UiConfirm.name(),
@@ -319,7 +366,7 @@ fn engine_input_contexts() -> BTreeMap<StringId, InputContextBindings> {
             ),
         ]),
         axes: BTreeMap::from([(
-            UiInputAction::UiScroll.id(),
+            UiInputAxis::UiScroll.id(),
             InputAxisBinding {
                 sources: vec![InputAxisSource::RightStickY],
                 ..Default::default()
@@ -392,38 +439,51 @@ impl GamepadCurveParams {
         }
     }
 
-    fn move_vector(&self, keys: &InputMoveBinding, frame: &InputFrame) -> Vec2 {
-        let held = |keys: &InputKeyList| {
-            if keys.any(|key| frame.is_key_down(key)) {
-                1.0
-            } else {
-                0.0
-            }
-        };
-        let from_keys = Vec2::new(
-            held(&keys.right) - held(&keys.left),
-            held(&keys.forward) - held(&keys.backward),
-        );
-        let vector = longer(
-            longer(
-                frame.injected_move,
-                self.stick(frame, |gamepad| gamepad.left_stick),
-            ),
-            from_keys,
-        );
-        if vector.length() > 1.0 {
-            vector.normalize()
+    fn left_stick(&self, frame: &InputFrame) -> Vec2 {
+        let pushed = self.stick(frame, |gamepad| gamepad.left_stick);
+        longer(frame.injected_left_stick, pushed)
+    }
+    fn right_stick(&self, frame: &InputFrame) -> Vec2 {
+        self.stick(frame, |gamepad| gamepad.right_stick)
+    }
+
+    fn axis_2d(&self, axis: &InputAxis2dBinding, frame: &InputFrame) -> Vec2 {
+        if axis.reads_mouse() {
+            self.mouse_move(axis, frame)
         } else {
-            vector
+            self.direction(axis, frame)
         }
     }
 
-    fn look_delta(&self, context: &InputContextBindings, frame: &InputFrame) -> Vec2 {
+    fn keys_direction(axis: &InputAxis2dBinding, frame: &InputFrame) -> Vec2 {
+        let held = |keys: &InputKeyList| f32::from(keys.any(|key| frame.is_key_down(key)));
+        Vec2::new(
+            held(&axis.right) - held(&axis.left),
+            held(&axis.up) - held(&axis.down),
+        )
+    }
+
+    fn direction(&self, axis: &InputAxis2dBinding, frame: &InputFrame) -> Vec2 {
+        let mut furthest = Vec2::ZERO;
+        for source in &axis.sources {
+            let pushed = match source {
+                InputAxis2dSource::LeftStick => self.left_stick(frame),
+                InputAxis2dSource::RightStick => self.right_stick(frame),
+                InputAxis2dSource::MouseMove => Vec2::ZERO,
+            };
+            furthest = longer(furthest, pushed);
+        }
+        let furthest = longer(furthest, Self::keys_direction(axis, frame));
+        if furthest.length() > 1.0 {
+            furthest.normalize()
+        } else {
+            furthest
+        }
+    }
+
+    fn mouse_move(&self, axis: &InputAxis2dBinding, frame: &InputFrame) -> Vec2 {
         const REFERENCE_HZ: f32 = 60.0;
         const FULL_STICK_MOUSE_PIXELS_PER_REFERENCE_FRAME: f32 = 12.0;
-        if !context.camera_look {
-            return Vec2::ZERO;
-        }
         let reference_frames = if frame.delta_sec > 0.0 {
             frame.delta_sec * REFERENCE_HZ
         } else {
@@ -432,15 +492,25 @@ impl GamepadCurveParams {
         let speed = self.gamepad_look_sensitivity_scale
             * FULL_STICK_MOUSE_PIXELS_PER_REFERENCE_FRAME
             * reference_frames;
-        let mut look = frame.look_delta + self.stick(frame, |gamepad| gamepad.right_stick) * speed;
-        if self.invert_look_y {
-            look.y = -look.y;
+        let mut moved = frame.look_delta;
+        for source in &axis.sources {
+            match source {
+                InputAxis2dSource::LeftStick => moved += self.left_stick(frame) * speed,
+                InputAxis2dSource::RightStick => moved += self.right_stick(frame) * speed,
+                InputAxis2dSource::MouseMove => {}
+            }
         }
-        look
+        // The mouse counts down the screen, keys count up.
+        let keys = Self::keys_direction(axis, frame);
+        moved += Vec2::new(keys.x, -keys.y) * speed;
+        if self.invert_look_y {
+            moved.y = -moved.y;
+        }
+        moved
     }
 
     /// Every source of an axis competes and the one pushed furthest wins.
-    fn axis(&self, axis: &InputAxisBinding, move_vector: Vec2, frame: &InputFrame) -> f32 {
+    fn axis(&self, axis: &InputAxisBinding, frame: &InputFrame) -> f32 {
         let stick = |read: fn(&GamepadAnalog) -> f32| {
             frame.gamepad.as_ref().map_or(0.0, |gamepad| {
                 let raw = Vec2::new(read(gamepad), 0.0);
@@ -469,8 +539,6 @@ impl GamepadCurveParams {
         };
         for source in &axis.sources {
             match source {
-                InputAxisSource::MoveAxisX => offer(move_vector.x),
-                InputAxisSource::MoveAxisY => offer(move_vector.y),
                 InputAxisSource::LeftTrigger => {
                     offer(frame.injected_left_trigger);
                     offer(self.trigger(frame, |gamepad| gamepad.left_trigger));
@@ -479,8 +547,14 @@ impl GamepadCurveParams {
                     offer(frame.injected_right_trigger);
                     offer(self.trigger(frame, |gamepad| gamepad.right_trigger));
                 }
-                InputAxisSource::LeftStickX => offer(stick(|gamepad| gamepad.left_stick.x)),
-                InputAxisSource::LeftStickY => offer(stick(|gamepad| gamepad.left_stick.y)),
+                InputAxisSource::LeftStickX => {
+                    offer(frame.injected_left_stick.x);
+                    offer(stick(|gamepad| gamepad.left_stick.x));
+                }
+                InputAxisSource::LeftStickY => {
+                    offer(frame.injected_left_stick.y);
+                    offer(stick(|gamepad| gamepad.left_stick.y));
+                }
                 InputAxisSource::RightStickX => offer(stick(|gamepad| gamepad.right_stick.x)),
                 InputAxisSource::RightStickY => offer(stick(|gamepad| gamepad.right_stick.y)),
                 InputAxisSource::MouseWheel => offer(frame.scroll_delta),
@@ -511,8 +585,6 @@ impl GamepadCurveParams {
             *stick(frame.gamepad.get_or_insert_default()) = raw_stick;
         };
         match source {
-            InputAxisSource::MoveAxisX => frame.injected_move.x = value,
-            InputAxisSource::MoveAxisY => frame.injected_move.y = value,
             InputAxisSource::LeftTrigger | InputAxisSource::RightTrigger if value < 0.0 => {
                 return false;
             }
@@ -666,25 +738,13 @@ impl InputBindingsParams {
     }
     /// 0 when the context has no such axis.
     pub fn axis(&self, context: StringId, axis: StringId, frame: &InputFrame) -> f32 {
-        let binding = self
-            .contexts
-            .get(&context)
-            .and_then(|it| it.axes.get(&axis));
-        let moved = self.move_vector(context, frame);
-        binding.map_or(0.0, |binding| self.gamepad.axis(binding, moved, frame))
+        let binding = (self.contexts.get(&context)).and_then(|it| it.axes.get(&axis));
+        binding.map_or(0.0, |binding| self.gamepad.axis(binding, frame))
     }
-    pub fn move_vector(&self, context: StringId, frame: &InputFrame) -> Vec2 {
-        let keys = self
-            .contexts
-            .get(&context)
-            .and_then(|context| context.r#move.as_ref());
-        keys.map_or(Vec2::ZERO, |keys| self.gamepad.move_vector(keys, frame))
-    }
-    pub fn look_delta(&self, context: StringId, frame: &InputFrame) -> Vec2 {
-        let context = self.contexts.get(&self.context_or_default(context));
-        context.map_or(Vec2::ZERO, |context| {
-            self.gamepad.look_delta(context, frame)
-        })
+    /// Zero when the context has no such 2D axis.
+    pub fn axis_2d(&self, context: StringId, axis: StringId, frame: &InputFrame) -> Vec2 {
+        let binding = (self.contexts.get(&context)).and_then(|it| it.axes_2d.get(&axis));
+        binding.map_or(Vec2::ZERO, |binding| self.gamepad.axis_2d(binding, frame))
     }
 
     /// Holds the first key of the action down in `frame` and returns the context that has it.
@@ -770,13 +830,14 @@ pub struct ActionState {
 pub struct InputNameCatalog {
     pub actions: BTreeSet<StringId>,
     pub axes: BTreeSet<StringId>,
+    pub axes_2d: BTreeSet<StringId>,
     /// Names that were asked for and are not in it.
     warned: Mutex<BTreeSet<StringId>>,
 }
 
 impl PartialEq for InputNameCatalog {
     fn eq(&self, other: &Self) -> bool {
-        (&self.actions, &self.axes) == (&other.actions, &other.axes)
+        (&self.actions, &self.axes, &self.axes_2d) == (&other.actions, &other.axes, &other.axes_2d)
     }
 }
 impl InputNameCatalog {
@@ -791,6 +852,10 @@ impl InputNameCatalog {
                 .contexts_for_players()
                 .flat_map(|(_, context)| context.axes.keys().copied())
                 .collect(),
+            axes_2d: bindings
+                .contexts_for_players()
+                .flat_map(|(_, context)| context.axes_2d.keys().copied())
+                .collect(),
         }
     }
 }
@@ -803,11 +868,9 @@ pub struct ResolvedInputActions {
     /// False while the player is in another program or the window is minimized: a game that should wait pauses itself.
     pub window_focused: bool,
 
-    pub move_vector: Vec2,
-    pub look_delta: Vec2,
-
     pub actions: BTreeMap<StringId, ActionState>,
     pub axes: BTreeMap<StringId, f32>,
+    pub axes_2d: BTreeMap<StringId, Vec2>,
 
     /// `None` while the mouse is locked or outside the game's view, and for every player but the first.
     pub pointer: Option<PointerState>,
@@ -822,10 +885,9 @@ impl Default for ResolvedInputActions {
             active_context: *DEFAULT_INPUT_CONTEXT,
             ui_overlay_active: false,
             window_focused: true,
-            move_vector: Vec2::ZERO,
-            look_delta: Vec2::ZERO,
             actions: BTreeMap::new(),
             axes: BTreeMap::new(),
+            axes_2d: BTreeMap::new(),
             pointer: None,
             known_names: None,
         }
@@ -834,7 +896,7 @@ impl Default for ResolvedInputActions {
 
 impl ResolvedInputActions {
     /// Whether any input context of the game defines the action; the reads below take a name none defines for a typo.
-    pub fn has_action(&self, name: impl InputName) -> bool {
+    pub fn has_action(&self, name: impl InputActionName) -> bool {
         let name = name.id();
         self.known_names
             .as_ref()
@@ -852,29 +914,35 @@ impl ResolvedInputActions {
             && known.warned.lock().unwrap().insert(name)
         {
             log::warn!(
-                "input {what} '{name}' is not defined in any input context (typo, or a context that was never registered)"
+                "input {what} '{name}' is not defined in any input context (a typo, a context that was never registered, or an axis of the other kind)"
             );
         }
     }
-    fn action(&self, name: impl InputName) -> ActionState {
+    fn action(&self, name: impl InputActionName) -> ActionState {
         let name = name.id();
         self.check_known("action", name, |names| &names.actions);
         self.actions.get(&name).copied().unwrap_or_default()
     }
-    pub fn is_action_down(&self, name: impl InputName) -> bool {
+    pub fn is_action_down(&self, name: impl InputActionName) -> bool {
         self.action(name).down
     }
-    pub fn was_action_pressed(&self, name: impl InputName) -> bool {
+    pub fn was_action_pressed(&self, name: impl InputActionName) -> bool {
         self.action(name).pressed
     }
-    pub fn was_action_released(&self, name: impl InputName) -> bool {
+    pub fn was_action_released(&self, name: impl InputActionName) -> bool {
         self.action(name).released
     }
     /// 0 when the active context has no such axis.
-    pub fn axis(&self, name: impl InputName) -> f32 {
+    pub fn axis(&self, name: impl InputAxisName) -> f32 {
         let name = name.id();
-        self.check_known("axis", name, |names| &names.axes);
+        self.check_known("1D axis", name, |names| &names.axes);
         self.axes.get(&name).copied().unwrap_or_default()
+    }
+    /// Zero when the active context has no such 2D axis.
+    pub fn axis_2d(&self, name: impl InputAxisName) -> Vec2 {
+        let name = name.id();
+        self.check_known("2D axis", name, |names| &names.axes_2d);
+        self.axes_2d.get(&name).copied().unwrap_or_default()
     }
 
     pub fn inspect(&self) -> Json {
@@ -893,6 +961,10 @@ impl ResolvedInputActions {
             .iter()
             .map(|(name, value)| (name.text().to_owned(), Json::from(*value)))
             .collect();
+        let axes_2d = self.axes_2d.iter();
+        let axes_2d = axes_2d
+            .map(|(name, value)| (name.text().to_owned(), value.to_json(FieldFilter::All)))
+            .collect();
         let pointer = self.pointer.map_or(Json::Null, |pointer| {
             json_object! {
                 "pixels": pointer.pixels.to_json(FieldFilter::All),
@@ -905,12 +977,11 @@ impl ResolvedInputActions {
             "active_context": self.active_context.text(),
             "ui_overlay_active": self.ui_overlay_active,
             "window_focused": self.window_focused,
-            "move_vector": self.move_vector.to_json(FieldFilter::All),
-            "look_delta": self.look_delta.to_json(FieldFilter::All),
             "actions_down": names(|state| state.down),
             "actions_pressed": names(|state| state.pressed),
             "actions_released": names(|state| state.released),
             "axes": Json::Object(axes),
+            "axes_2d": Json::Object(axes_2d),
             "pointer": pointer,
         }
     }
@@ -958,11 +1029,9 @@ impl InputActionMap {
         }
         if let Some(context) = bindings.contexts.get(&resolved.active_context) {
             let curve = &bindings.gamepad;
-            resolved.look_delta = curve.look_delta(context, frame);
-            let move_vector = curve.move_vector(&context.r#move.clone().unwrap_or_default(), frame);
-            if context.r#move.is_some() {
-                resolved.move_vector = move_vector;
-            }
+            let axes_2d = context.axes_2d.iter();
+            let axes_2d = axes_2d.map(|(name, axis)| (*name, curve.axis_2d(axis, frame)));
+            resolved.axes_2d.extend(axes_2d);
             resolved
                 .actions
                 .extend(context.actions.iter().map(|(name, keys)| {
@@ -983,7 +1052,7 @@ impl InputActionMap {
                 context
                     .axes
                     .iter()
-                    .map(|(name, axis)| (*name, curve.axis(axis, move_vector, frame))),
+                    .map(|(name, axis)| (*name, curve.axis(axis, frame))),
             );
         }
         resolved

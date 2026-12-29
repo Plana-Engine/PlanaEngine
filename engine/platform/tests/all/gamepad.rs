@@ -7,7 +7,7 @@ use plana_core::input::GamepadFamily;
 use plana_core::input::{InputFrame, KeyCode};
 use plana_platform::platform::{Platform, PlatformConfig, PlatformMode};
 use plana_world::input::actions::{
-    InputBindingsParams, InputName as _, UI_INPUT_CONTEXT, UiInputAction,
+    InputActionName as _, InputBindingsParams, UI_INPUT_CONTEXT, UiInputAction,
 };
 use sdl3::sys::gamepad::{
     SDL_GAMEPAD_AXIS_COUNT, SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY,

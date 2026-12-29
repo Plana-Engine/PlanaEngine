@@ -5,7 +5,6 @@ use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_gameplay::camera_rig::FirstPersonCamera;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
-use plana_gameplay::input_names::CharacterActions;
 use plana_gameplay::interaction::{
     BUSY_REASON, IN_USE_REASON, InteractRequest, Interactable, InteractableRuntime,
     InteractionActionItem, InteractionAvailability, InteractionCancelReason,
@@ -14,6 +13,7 @@ use plana_gameplay::interaction::{
     InteractorRuntime, NOT_OFFERED_REASON, OUT_OF_REACH_REASON, Offers,
 };
 use plana_gameplay::player::{Player, PlayerInputs};
+use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_physics::components::{BodyMotionKind, Collider, ColliderShapeKind, RigidBody, Sensor};
 use plana_world::components::{Camera, ChildOf, Transform};
 use plana_world::entity::{EntityId, EntityRef};
@@ -33,12 +33,10 @@ enum InputAction {
     InteractNext,
 }
 
-fn use_things(types: &mut GameTypes) {
-    types.input_actions(CharacterActions {
-        interact: Some(InputAction::Interact),
-        interact_next: Some(InputAction::InteractNext),
-        ..CharacterActions::default()
-    });
+fn use_things(mut characters: PlayerCharacters) {
+    for (_, mut character) in characters.iter_mut() {
+        character.interact_with(InputAction::Interact, InputAction::InteractNext);
+    }
 }
 
 struct DoorGame;
@@ -46,10 +44,10 @@ impl Game for DoorGame {
     fn name(&self) -> &'static str {
         "door"
     }
-    fn register_types(&self, types: &mut GameTypes) {
-        use_things(types);
+    fn register_types(&self, _: &mut GameTypes) {}
+    fn add_systems(&self, systems: &mut GameSystems) {
+        systems.add(SystemStage::Input, use_things);
     }
-    fn add_systems(&self, _: &mut GameSystems) {}
 }
 
 fn action(name: &str) -> InteractionActionItem {
@@ -352,11 +350,11 @@ impl Game for RuleGame {
         "rules"
     }
     fn register_types(&self, types: &mut GameTypes) {
-        use_things(types);
         types.component::<Narrowed>();
         types.component::<KeyCard>();
     }
     fn add_systems(&self, systems: &mut GameSystems) {
+        systems.add(SystemStage::Input, use_things);
         systems.add_interaction_rule(narrow);
         systems.add_interaction_rule(ask_for_a_card);
         systems.add_interaction_rule(pick_faster_with_a_card);
@@ -1048,10 +1046,10 @@ impl Game for NotingGame {
         "noting"
     }
     fn register_types(&self, types: &mut GameTypes) {
-        use_things(types);
         types.component::<LastUsed>();
     }
     fn add_systems(&self, systems: &mut GameSystems) {
+        systems.add(SystemStage::Input, use_things);
         systems.add(SystemStage::Gameplay, note_use);
     }
 }

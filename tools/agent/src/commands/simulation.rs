@@ -22,11 +22,11 @@ pub fn commands() -> Vec<EditorCommand> {
             "sim_step",
             "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, then \
              optionally observe the result in the same call. Each inputs[] entry is one frame (repeat=N for N \
-             frames); without frames it runs as many as inputs hold. An entry has: move_axis, look_delta (mouse), keys \
+             frames); without frames it runs as many as inputs hold. An entry has: move_axis (left stick), look_delta (mouse), keys \
              (KeyCode names such as \"KeyW\", \"Space\", \"GamepadSouth\", \"MouseLeft\"), pointer ([x, y] pixels of \
              the game view, so a UI button is clicked with keys [\"MouseLeft\"] and pointer inside its NodeRuntime \
              box, then a frame with the same pointer and no key) and/or input action names (actions: [\"jump\"], \
-             axes: {\"move_forward\": 1.0}), resolved against the active input context, then Default, then other \
+             axes: {\"throttle\": 1.0}), resolved against the active input context, then Default, then other \
              contexts. Observe: {entities (uuids or names), query (world_query params), engine_state (part names), \
              input, capture}. While the simulation is paused (Editor), each frame advances one tick and the \
              simulation stays paused. Without a window only the last 8 frames are drawn: to measure the drawing, step one \

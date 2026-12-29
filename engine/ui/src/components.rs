@@ -320,7 +320,7 @@ pub struct ImageNode {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(ImageNode))]
 pub struct InputPrompt {
-    /// Input action name from input_bindings, or move_forward, move_backward, move_left or move_right
+    /// Input action name from input_bindings, or a direction of a 2D axis ("move.up")
     pub action: StringId,
 }
 
@@ -567,7 +567,7 @@ pub struct ButtonShortcut {
     conflicts_with(UiAction, Checkbox, Slider, Dropdown, Menu, TabButton)
 )]
 pub struct KeyButton {
-    /// Input action name from input_bindings, or move_forward, move_backward, move_left or move_right
+    /// Input action name from input_bindings, or a direction of a 2D axis ("move.up")
     pub action: StringId,
 }
 
