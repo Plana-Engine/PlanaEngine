@@ -156,8 +156,6 @@ GiCell FindGiCell(GpuGiVolume Volume, float3 P) {
     return Cell;
 }
 
-static const float3 GiLuminanceWeights = float3(0.2126, 0.7152, 0.0722);
-
 // What the probes know about a surface: the light that falls on it, and how bright it is around the direction that the
 // surface reflects. Both are 0 outside every volume and where no probe knows anything yet.
 struct GiLight {
@@ -198,7 +196,7 @@ bool SampleGiVolumeLight(GpuSceneGlobals Globals, GpuGiVolume Volume, float3 P, 
         return false;
     }
     Light.Irradiance = Sum / WeightSum;
-    Light.ReflectedLuminance = dot(ReflectedSum / WeightSum, GiLuminanceWeights);
+    Light.ReflectedLuminance = Luminance(ReflectedSum / WeightSum);
     return true;
 }
 

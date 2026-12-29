@@ -10,7 +10,7 @@ uint LocalExposureCell(uint2 Tile, uint Slice) {
 }
 
 float ExposedEv(float3 ExposedColor) {
-    return clamp(log2(max(dot(ExposedColor, float3(0.2126, 0.7152, 0.0722)), 1e-6)), LocalExposureMinEv,
+    return clamp(log2(max(Luminance(ExposedColor), 1e-6)), LocalExposureMinEv,
                  LocalExposureMinEv + LocalExposureEvRange);
 }
 

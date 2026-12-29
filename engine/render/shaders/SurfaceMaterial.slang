@@ -190,3 +190,15 @@ public struct DefaultSurfaceMaterial : ISurfaceMaterial {
         return Out;
     }
 };
+
+// The normal of a surface that rises by HeightM. Strength 0 leaves it flat.
+// M. Mikkelsen, "Bump mapping unparametrized surfaces on the GPU" (2010).
+public float3 BumpNormal(float3 N, float3 P, float HeightM, float Strength = 1.0) {
+    const float3 Dx = ddx(P);
+    const float3 Dy = ddy(P);
+    const float3 AcrossX = cross(Dy, N);
+    const float3 AcrossY = cross(N, Dx);
+    const float Area = dot(Dx, AcrossX);
+    const float3 Slope = sign(Area) * (ddx(HeightM) * AcrossX + ddy(HeightM) * AcrossY);
+    return normalize(max(abs(Area), 1e-12) * N - Slope * Strength);
+}

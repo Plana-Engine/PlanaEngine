@@ -172,7 +172,7 @@ RectLightRatios FilterMain(FullscreenOutput Input) {
     const float4 Center = LoadTraced(Uv);
     float3 Diffuse = Center.rgb;
     float3 Specular = LoadTracedSpecular(Uv);
-    const float Turn = InterleavedGradientNoise(float2(Pixel) + 5.588238 * float(Push.NoiseFrame)) * 2.0 * Pi;
+    const float Turn = InterleavedGradientNoise(float2(Pixel), Push.NoiseFrame) * 2.0 * Pi;
     const float RadiusPixels = FindFilterRadiusPixels(Uv, Center, Turn, 0.02);
     if (RadiusPixels > 0.0) {
         const SurfaceTaps Taps = MakeSurfaceTaps(Uv, RadiusPixels, Turn);
