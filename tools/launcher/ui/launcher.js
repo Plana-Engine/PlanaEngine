@@ -237,7 +237,7 @@ function getMessage() {
   if (state.error_code && !state.is_offline) {
     return { text: FAILURES[state.error_code] ?? `문제가 생겼습니다: ${state.error_message}`, isFailure: true };
   }
-  if (state.is_offline && state.phase === "Ready") {
+  if (state.is_offline && state.phase === "Ready" && isInstalled(getSelectedProduct())) {
     return { text: "서버에 연결하지 못해 설치된 버전으로 시작합니다.", isFailure: false };
   }
   if (state.is_offline) {
@@ -293,7 +293,7 @@ function getMainButton() {
   const product = getSelectedProduct();
   if (["Ready", "UpdateAvailable"].includes(state.phase) && !isInstalled(product)) {
     const hasSpace = product.disk_bytes <= state.free_bytes;
-    return { label: "받기", run: hasSpace ? () => send("get", { product: product.name }) : null };
+    return { label: state.is_offline ? "다시 시도" : "받기", run: hasSpace ? () => send("get", { product: product.name }) : null };
   }
   switch (state.phase) {
     case "Checking":
