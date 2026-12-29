@@ -32,7 +32,8 @@ use crate::components::{
     SpringBone,
 };
 use crate::evaluation::{
-    Animated, EntityPlace, PlayedClip, PlayedGraph, Player, SwingingBones, UpperLayer, WorkItem,
+    Animated, EntityPlace, PlayedClip, PlayedGraph, Player, Posing, SwingingBones, UpperLayer,
+    WorkItem,
 };
 use crate::graph::{AnimationGraph, AnimationGraphs, StateClip, UpperBodyLayer};
 use crate::pose_evaluation::evaluate;
@@ -358,12 +359,11 @@ struct Character<'a> {
 
 /// What this tick does with a character.
 enum Next {
-    /// It shows the pose of a leader, is hidden or its skeleton is not loaded.
+    /// It shows the pose of a leader, its skeleton is not loaded, or nothing plays while it is hidden.
     Nothing,
-    /// A small one is posed every second tick.
-    Throttle,
     Evaluate {
-        since_last_sec: f32,
+        posing: Posing,
+        since_last_pose_sec: f32,
     },
 }
 
@@ -553,12 +553,7 @@ impl<'a> Character<'a> {
         if !tick.time.is_paused() {
             self.run.pending_root_motion = RootMotionDelta::default();
         }
-        if !self.run.clock_started {
-            self.run.current_time_sec = self
-                .animator
-                .map_or(0.0, |animator| animator.start_time_sec);
-            self.run.clock_started = tick.time.has_time_moved();
-        }
+        self.start_clock(tick);
         self.warn_unknown_names(shared);
         self.apply_requests(tick);
 
@@ -571,7 +566,7 @@ impl<'a> Character<'a> {
             return;
         }
         self.mesh_run.shows_leader_pose = false;
-        if !self.needs_pose {
+        if !self.needs_pose && self.animator.is_none() {
             return;
         }
         let skeleton_before = self
@@ -607,7 +602,24 @@ impl<'a> Character<'a> {
         });
         self.run.only_seen_small =
             self.mesh_run.looks_small && !self.hosts_socket && self.can_wait();
-        self.next = self.take_evaluation_time(tick);
+        self.next = self.plan_pose(tick);
+    }
+
+    /// The clock starts with the character and with every other clip of its clip player.
+    fn start_clock(&mut self, tick: &Tick) {
+        let clip = self
+            .clip_player
+            .and_then(|player| player.clip_asset_path.as_ref());
+        if clip != self.run.clock_clip_path.as_ref() {
+            self.run.clock_clip_path = clip.cloned();
+            self.run.clock_started = false;
+        }
+        if !self.run.clock_started {
+            self.run.current_time_sec = self
+                .animator
+                .map_or(0.0, |animator| animator.start_time_sec);
+            self.run.clock_started = tick.time.has_time_moved();
+        }
     }
 
     fn is_driven(&self) -> bool {
@@ -636,7 +648,8 @@ impl<'a> Character<'a> {
         if let Some(montage) =
             full_body.filter(|&montage| self.can_play_montage(montage, MontageSlot::FullBody))
         {
-            self.run.full_body_montage_restarts = montage == self.run.full_body_montage;
+            self.run.full_body_montage_restarts =
+                montage.is_some() && montage == self.run.full_body_montage;
             self.run.full_body_montage = montage;
             self.run.full_body_montage_in_air = self.input.posture == Posture::Jumping;
         }
@@ -788,55 +801,52 @@ impl<'a> Character<'a> {
         });
     }
 
-    /// Only a pose that is just looked at may wait: root motion, montages and what hangs on a bone feed the game.
+    /// What hangs on a bone and a body moved by physics feed the game.
     fn can_wait(&self) -> bool {
         let run = &*self.run;
-        if self.mesh_run.model_matrices.is_empty()
-            || run.ragdoll_driven
-            || run.upper_body_montage.is_some()
-        {
-            return false;
-        }
-        let state = self
-            .graph
-            .as_ref()
-            .and_then(|graph| graph.find_target_state(run));
-        let moves_entity = self
-            .clip_player
-            .is_some_and(|player| player.extract_root_motion)
-            || state.is_some_and(|(_, state)| state.extract_root_motion);
-        self.animator.is_none()
-            || (!moves_entity
-                && !matches!(run.target_state, Posture::CustomState | Posture::Ragdoll))
+        !self.mesh_run.model_matrices.is_empty()
+            && !run.ragdoll_driven
+            && (self.animator.is_none() || run.target_state != Posture::Ragdoll)
     }
 
-    /// The time of a skipped tick is added to the next evaluation.
-    fn take_evaluation_time(&mut self, tick: &Tick) -> Next {
+    /// The time of a pose that was left out is added to the next one.
+    fn plan_pose(&mut self, tick: &Tick) -> Next {
         let delta_sec = tick.time.delta_sec;
-        if delta_sec <= 0.0 {
+        if !self.needs_pose {
+            self.run.since_last_pose_sec = 0.0;
             return Next::Evaluate {
-                since_last_sec: delta_sec,
+                posing: Posing::Hidden,
+                since_last_pose_sec: 0.0,
             };
         }
-        self.run.accumulated_throttle_sec += delta_sec;
+        if delta_sec <= 0.0 {
+            return Next::Evaluate {
+                posing: Posing::Now,
+                since_last_pose_sec: delta_sec,
+            };
+        }
+        self.run.since_last_pose_sec += delta_sec;
         let turn = u64::from(self.entity.index) + tick.state.steps_executed;
         if self.run.only_seen_small && !turn.is_multiple_of(2) {
-            return Next::Throttle;
+            return Next::Evaluate {
+                posing: Posing::NextTick,
+                since_last_pose_sec: 0.0,
+            };
         }
         Next::Evaluate {
-            since_last_sec: std::mem::take(&mut self.run.accumulated_throttle_sec),
+            posing: Posing::Now,
+            since_last_pose_sec: std::mem::take(&mut self.run.since_last_pose_sec),
         }
     }
 
     fn evaluate(mut self, tick: &Tick, shared: &Shared) -> Evaluated {
         let mut result = Evaluated::default();
-        let since_last_evaluation_sec = match self.next {
-            Next::Nothing => return result,
-            Next::Throttle => {
-                result.stats.throttled_entities = 1;
-                return result;
-            }
-            Next::Evaluate { since_last_sec } => since_last_sec,
+        let Next::Evaluate {
+            posing,
+            since_last_pose_sec,
+        } = self.next
+        else {
+            return result;
         };
         let Some(bound) = self.cache.bound.clone() else {
             return result;
@@ -860,7 +870,9 @@ impl<'a> Character<'a> {
         };
         let mut item = WorkItem {
             entity: self.entity,
-            since_last_evaluation_sec,
+            delta_sec: tick.time.delta_sec,
+            posing,
+            since_last_pose_sec,
             held_by_tools: tick.time.is_paused_by_tools(),
             bound,
             external_drive: self.animator.is_some() && self.run.external_drive_applied,
@@ -881,11 +893,14 @@ impl<'a> Character<'a> {
                 }),
             spring,
             root_offset: None,
+            root_motion: None,
+            upper_body_pose_sec: None,
             notifies: Vec::new(),
             hold_ragdoll_pose: false,
             animated_pose: false,
             matrices_current: false,
             playback_delta_sec: 0.0,
+            pose_playback_delta_sec: 0.0,
             previous_time_sec: 0.0,
         };
         let thread = rayon::current_thread_index().map_or(0, |index| index + 1);
@@ -895,8 +910,11 @@ impl<'a> Character<'a> {
             .unwrap_or_else(PoisonError::into_inner);
         evaluate(&mut item, &mut scratch);
 
-        result.stats.evaluated_entities = 1;
-        result.stats.evaluated_joints = item.mesh_run.skinning_matrices.matrices().len();
+        if posing == Posing::Now {
+            result.stats.evaluated_entities = 1;
+            result.stats.evaluated_joints = item.mesh_run.skinning_matrices.matrices().len();
+        }
+        result.stats.throttled_entities = u32::from(posing == Posing::NextTick);
         result.notifies = item.notifies;
         result
     }

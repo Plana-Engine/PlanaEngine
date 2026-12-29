@@ -1,4 +1,5 @@
 use plana_core::angle::Radians;
+use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_physics::character::{CharacterMoveInput, CharacterMovement, CharacterMovementRuntime};
 use plana_physics::requests::CharacterJumpRequest;
@@ -53,6 +54,19 @@ impl CharacterViews<'_> {
             .filter(|&(_, followed, _)| followed == Some(character))
             .min_by_key(|&(camera, ..)| self.active.entity != Some(camera))
             .map(|(.., yaw_deg)| yaw_deg.into())
+    }
+}
+
+/// Nobody but those who ask in this tick moves a character, so one that is left alone stands still.
+pub(crate) fn forget_last_move_input(
+    steering: Steering,
+    mut characters: Query<(EntityId, &mut CharacterMoveInput)>,
+) {
+    for (entity, asked) in &mut characters {
+        if !steering.is_elsewhere(entity) {
+            asked.move_input = Vec2::ZERO;
+            asked.crouch = false;
+        }
     }
 }
 

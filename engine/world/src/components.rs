@@ -726,16 +726,50 @@ pub struct Replicated {
     pub despawned_here: bool,
 }
 
-/// Moves a sequence player to a time and plays from there (Paused: holds there); no time: pauses or resumes in place
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+pub enum SequenceAction {
+    #[default]
+    PlayFromStart,
+    /// From TimeSec
+    PlayFrom,
+    /// Shows the moment at TimeSec and stands there
+    HoldAt,
+    Pause,
+    /// Goes on after a Pause or a HoldAt; a sequence that is over stays so
+    Resume,
+}
+
+/// Plays, holds, pauses or resumes a sequence player
 #[derive(Clone, Debug, Reflect)]
 pub struct SequencePlayRequest {
     /// Entity with a SequencePlayer
     pub target: EntityRef,
-    /// Sequence time to start from; empty keeps the player's time
+    pub action: SequenceAction,
+    /// Sequence time for PlayFrom and HoldAt
     #[field(at_least = 0.0)]
-    pub time_sec: Option<f32>,
-    /// Hold at time_sec instead of playing
-    pub paused: bool,
+    pub time_sec: f32,
+}
+
+impl SequencePlayRequest {
+    pub fn play_from_start(target: EntityRef) -> Self {
+        Self {
+            target,
+            ..Self::default()
+        }
+    }
+
+    /// The time the sequence jumps to. None: it stays where it is.
+    pub fn seek_sec(&self) -> Option<f32> {
+        match self.action {
+            SequenceAction::PlayFromStart => Some(0.0),
+            SequenceAction::PlayFrom | SequenceAction::HoldAt => Some(self.time_sec),
+            SequenceAction::Pause | SequenceAction::Resume => None,
+        }
+    }
+
+    pub fn plays(&self) -> bool {
+        !matches!(self.action, SequenceAction::HoldAt | SequenceAction::Pause)
+    }
 }
 impl Request for SequencePlayRequest {}
 

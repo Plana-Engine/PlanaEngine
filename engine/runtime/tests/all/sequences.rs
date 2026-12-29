@@ -20,7 +20,8 @@ use plana_gameplay::game_state::{GamePauseRequest, GameStateChangeRequest};
 use plana_runtime::sequences::{SequenceService, TrackSpan};
 use plana_world::components::{
     Camera, ChildOf, DirectionalLight, DirectionalLightRuntime, GlobalTransform, Mesh, Projection,
-    SequenceFinishedMessage, SequencePlayRequest, SequencePlayer, SequencePlayerRuntime, Transform,
+    SequenceAction, SequenceFinishedMessage, SequencePlayRequest, SequencePlayer,
+    SequencePlayerRuntime, Transform,
 };
 use plana_world::entity::EntityId;
 use plana_world::input::actions::ResolvedInputActions;
@@ -166,8 +167,13 @@ impl Stage {
         let target = self.world.entities().make_ref(self.player);
         self.world.send_request(SequencePlayRequest {
             target,
-            time_sec,
-            paused,
+            action: match (time_sec, paused) {
+                (Some(_), false) => SequenceAction::PlayFrom,
+                (Some(_), true) => SequenceAction::HoldAt,
+                (None, false) => SequenceAction::Resume,
+                (None, true) => SequenceAction::Pause,
+            },
+            time_sec: time_sec.unwrap_or_default(),
         });
     }
     fn place_of_camera(&self) -> Vec3 {
@@ -678,11 +684,8 @@ fn play_to_the_middle() -> Play {
     let mut play = play_with_cutscene(false);
     play.frames(120);
     let target = play.world.entities().make_ref(named(&play, "Cutscene"));
-    play.world.send_request(SequencePlayRequest {
-        target,
-        time_sec: Some(0.0),
-        paused: false,
-    });
+    play.world
+        .send_request(SequencePlayRequest::play_from_start(target));
     play.frames(31);
     assert!(cutscene(&play).is_running() && is_shot_active(&play));
     play
@@ -743,11 +746,8 @@ fn a_rewind_into_a_cutscene_shows_what_it_showed_at_first() {
         .unwrap();
     play.frames(120);
     let target = play.world.entities().make_ref(named(&play, "Cutscene"));
-    play.world.send_request(SequencePlayRequest {
-        target,
-        time_sec: Some(0.0),
-        paused: false,
-    });
+    play.world
+        .send_request(SequencePlayRequest::play_from_start(target));
     play.frames(300);
     let shown = |play: &Play| {
         let camera = play.world.expect::<Transform>(named(play, "ShotCamera"));
@@ -763,4 +763,30 @@ fn a_rewind_into_a_cutscene_shows_what_it_showed_at_first() {
     play.set_paused(false);
     play.frames(330);
     assert!(cutscene(&play).at_end && !is_shot_active(&play));
+}
+
+#[test]
+fn a_cutscene_asked_for_again_plays_again_and_one_that_is_over_does_not_resume() {
+    let mut play = play_with_cutscene(false);
+    let target = {
+        let player = named(&play, "Cutscene");
+        play.world.entities().make_ref(player)
+    };
+    let ask = |play: &mut Play, action| {
+        play.world.send_request(SequencePlayRequest {
+            target,
+            action,
+            ..SequencePlayRequest::default()
+        });
+        play.frames(1);
+    };
+    let says_finished = |play: &Play| !play.world.messages::<SequenceFinishedMessage>().is_empty();
+    for _ in 0..2 {
+        ask(&mut play, SequenceAction::PlayFromStart);
+        assert!(cutscene(&play).is_running());
+        play.frames(300);
+        assert!(cutscene(&play).at_end);
+    }
+    ask(&mut play, SequenceAction::Resume);
+    assert!(cutscene(&play).at_end && !says_finished(&play));
 }

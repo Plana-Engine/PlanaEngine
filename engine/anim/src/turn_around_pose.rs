@@ -88,7 +88,7 @@ impl<'a> Turning<'a> {
         let moves_against_intent =
             input.local_move_velocity_xz_mps.dot(input.local_move_input) < 0.0;
         !input.crouching
-            && asks_to_move(item)
+            && turns_into_its_way(item)
             && moves_against_intent
             && input.locomotion_speed_mps >= settings.min_speed_mps
             && yaw_rad_of_xz(input.local_move_input).abs() >= settings.min_angle_deg.0.to_radians()
@@ -98,7 +98,7 @@ impl<'a> Turning<'a> {
         let settings = self.settings();
         let wanted_yaw_rad = item.place.yaw_rad() + yaw_rad_of_xz(item.input.local_move_input);
         let error_rad = wrap_signed_rad(wanted_yaw_rad - turn.start_yaw_rad - turn.turn_yaw_rad);
-        !asks_to_move(item)
+        !turns_into_its_way(item)
             || error_rad.abs() > settings.cancel_angle_deg.0.to_radians()
             || turn.elapsed_sec >= settings.duration_sec
     }
@@ -194,6 +194,10 @@ impl<'a> Turning<'a> {
                 && moved.x.hypot(moved.z) <= settings.contact_speed_mps * CLIP_PROBE_STEP_SEC
         })
     }
+}
+
+fn turns_into_its_way(item: &WorkItem) -> bool {
+    asks_to_move(item) && item.input.local_facing_yaw_rad.is_none()
 }
 
 fn sign(turn_rad: f32) -> f32 {

@@ -301,6 +301,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   재생은 `AnimationClipPlayer`와 `AnimationGraphPlayer` 중 하나가 정합니다.
   틱이 돌지 않은 프레임은 `Animation` 단계를 시간 0으로 돌려 편집이 바로 보입니다.
 - **한 틱의 흐름**: `anim.evaluate`가 캐릭터마다 상태, 클립, 자세 보정을 한 번에 끝까지 계산합니다.
+  상태, 시간, 루트 모션, 이벤트(`advance`)는 보이지 않는 캐릭터도 매 틱 계산하고, 자세(`pose`)만 보이는 만큼 줄입니다.
   다른 엔티티를 보는 일(리더 포즈, 본 소켓을 쓰는지)은 먼저 한 스레드에서 읽고, 나머지는 캐릭터를 몇 묶음으로 나눠 모든 스레드에서 돌립니다.
   `anim.finish`는 결과를 모아 메시지를 보내고 본 소켓의 자리를 적고, 래그돌의 자세는 `Physics` 단계의 `anim.ragdoll_pose`가 받습니다.
   이어지는 상태는 `AnimatorRuntime`에, 다시 만들 수 있는 것은 `AnimationCacheRuntime`과 `AnimationEngine`에 두어 캐시를 버려도 자세가 같습니다.
@@ -318,6 +319,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   충돌 여부는 `Collider::layer`와 `physics_layers.json`만 정하고, 센서와 `MotionKind`는 레이어를 바꾸지 않습니다.
   AI의 시야와 소리, 소리 차단, 카메라, 발 IK가 벽과 바닥으로 보는 레이어도 같은 파일의 `is_wall`이 정합니다.
   플레이어, AI, 네트워크 모두 `CharacterMoveInput`을 써서 캐릭터를 움직입니다(Unreal `AddMovementInput`).
+  이동 입력은 틱마다 비워지므로, 아무도 쓰지 않은 캐릭터는 섭니다.
   속도를 한 번에 바꾸는 일(점프대, 밟고 튀기, 넉백)은 `CharacterLaunchRequest`로 합니다(Unreal `LaunchCharacter`).
   시뮬레이션은 Rapier(f64)이고 기본값과 내장 기능을 그대로 씁니다.
   기본값으로 망가지는 곳만 이유를 적고 바꿉니다.

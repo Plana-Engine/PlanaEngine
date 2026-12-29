@@ -258,6 +258,7 @@ impl<S: Stage> Scheduler<S> {
         self.add_request_edges(&mut edges)?;
         let by_declaration = self.sort_stages(&edges)?;
         self.add_access_edges(&by_declaration, &mut edges);
+        self.add_reset_edges(&mut edges);
         self.add_scope_edges(&mut edges)?;
         let order = self.sort_stages(&edges)?;
         self.check_sharers_are_ordered(&order, &edges)?;
@@ -402,6 +403,21 @@ impl<S: Stage> Scheduler<S> {
                     });
                 }
                 _ => {}
+            }
+        }
+    }
+
+    fn add_reset_edges(&self, edges: &mut Vec<Edge>) {
+        for (from, first) in self.systems() {
+            let Some(reset) = &first.before_writers_of else {
+                continue;
+            };
+            for (to, writer) in self.systems() {
+                if to != from && writer.stage == first.stage && writer.access.writes.contains(reset)
+                {
+                    let reason = format!("before writers of {}", reset.name());
+                    edges.push(Edge { from, to, reason });
+                }
             }
         }
     }

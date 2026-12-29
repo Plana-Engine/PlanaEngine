@@ -2,15 +2,11 @@ use log::Level;
 use plana_core::asset_path::UiScreenPath;
 use plana_core::json_object;
 use plana_core::logging::capture;
-use plana_core::math::Vec2;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::game_state::{
     DespawnOnExit, GamePauseRequest, GameState, GameStateChangeRequest, InitialGameState,
 };
-use plana_gameplay::player::Player;
 use plana_gameplay::ui::{CloseScreenRequest, OpenScreenRequest};
-use plana_physics::character::{CharacterMoveInput, CharacterMovement};
-use plana_world::components::Transform;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
@@ -238,43 +234,6 @@ fn a_request_before_the_first_tick_enters_that_state_instead() {
     mistaken.tick();
     assert_eq!(mistaken.state().current, Some(id("Menu")));
     assert_eq!(log_of(&mistaken).menu_entered, 1);
-}
-
-#[test]
-fn a_players_character_stops_when_the_state_that_moved_it_ends() {
-    let mut session = started();
-    let mut add_walker = |name| {
-        let walker = session.world.spawn(name);
-        session.world.insert(walker, Transform::default());
-        session.world.insert(walker, CharacterMovement::default());
-        let asked = CharacterMoveInput {
-            move_input: Vec2::new(0.0, 1.0),
-            crouch: true,
-            ..CharacterMoveInput::default()
-        };
-        session.world.insert(walker, asked);
-        walker
-    };
-    let [hero, npc] = ["Hero", "Npc"].map(&mut add_walker);
-    let player = session.world.spawn("Player");
-    let controlled = session.world.entities().make_ref(hero);
-    session.world.insert(
-        player,
-        Player {
-            controlled: Some(controlled),
-            ..Player::default()
-        },
-    );
-    session
-        .world
-        .send_request(GameStateChangeRequest::to(Flow::GameOver));
-    session.tick();
-
-    let asked = |walker| session.world.expect::<CharacterMoveInput>(walker);
-    assert_eq!(asked(hero).move_input, Vec2::ZERO);
-    assert!(!asked(hero).crouch);
-    assert_eq!(asked(npc).move_input, Vec2::new(0.0, 1.0));
-    assert!(asked(npc).crouch);
 }
 
 fn started_in(state: &str) -> Session {

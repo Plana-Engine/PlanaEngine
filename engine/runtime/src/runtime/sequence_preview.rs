@@ -6,7 +6,7 @@ use log::error;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::uuid::Uuid;
 use plana_world::components::{
-    GlobalTransform, SequencePlayRequest, SequencePlayer, SequencePlayerRuntime,
+    GlobalTransform, SequenceAction, SequencePlayRequest, SequencePlayer, SequencePlayerRuntime,
 };
 use plana_world::entity::EntityId;
 use plana_world::prefab::SpawnOptions;
@@ -93,8 +93,13 @@ impl Runtime {
         self.spawn_stand_ins(entity, &sequence);
         self.world.send_request(SequencePlayRequest {
             target: self.world.entities().make_ref(entity),
-            time_sec: time_sec.map(|time_sec| time_sec as f32),
-            paused: !playing,
+            action: match (time_sec, playing) {
+                (Some(_), true) => SequenceAction::PlayFrom,
+                (Some(_), false) => SequenceAction::HoldAt,
+                (None, true) => SequenceAction::Resume,
+                (None, false) => SequenceAction::Pause,
+            },
+            time_sec: time_sec.unwrap_or_default() as f32,
         });
         self.sequence_preview = Some(PreviewState {
             player,
@@ -159,8 +164,8 @@ impl Runtime {
         let duration_sec = run.duration_sec;
         self.world.send_request(SequencePlayRequest {
             target: self.world.entities().make_ref(player),
-            time_sec: Some(duration_sec),
-            paused: true,
+            action: SequenceAction::HoldAt,
+            time_sec: duration_sec,
         });
     }
 
