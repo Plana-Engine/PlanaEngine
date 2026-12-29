@@ -8,6 +8,7 @@ use rustc_hash::FxHashMap;
 use super::item::{InstanceOrigin, ItemAnnouncement, SharedItem, is_present, write_value};
 use crate::connection::{Connection, MAX_STATE_BYTES, StateDelivery};
 use crate::replicated_types::ReplicatedTypes;
+use crate::traffic::TrafficCount;
 
 const MAX_PACKETS_PER_SEND: u32 = 8;
 /// They say that no further field and no further item follows.
@@ -86,6 +87,7 @@ impl Sender {
         items: &BTreeMap<u32, SharedItem>,
         tick: u64,
         connection: &mut Connection,
+        traffic: &mut TrafficCount,
     ) {
         let mut draft = self.begin_packet(tick);
         self.write_removals(&mut draft);
@@ -133,6 +135,7 @@ impl Sender {
                     }
                 }
                 draft.append(&entry);
+                traffic.add(field, entry.bit_count());
                 draft.records.push((net_id, news));
             }
             draft.end_item();

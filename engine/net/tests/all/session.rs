@@ -1,6 +1,7 @@
 use plana_core::person_id::PersonId;
 use plana_core::uuid::Uuid;
-use plana_net::loopback::{LoopbackNetwork, LoopbackOptions};
+use plana_net::line::LineConditions;
+use plana_net::loopback::LoopbackNetwork;
 use plana_net::{CloseReason, NetAddress, Session, SessionConfig, SessionState};
 use plana_world::components::{Replicated, Transform};
 use plana_world::world::World;
@@ -96,11 +97,11 @@ const HOST: usize = 0;
 
 impl Room {
     fn new(config: SessionConfig) -> Self {
-        let network = LoopbackNetwork::new(LoopbackOptions {
+        let network = LoopbackNetwork::new(LineConditions {
             latency_sec: 0.03,
             jitter_sec: 0.02,
             loss_rate: 0.05,
-            ..LoopbackOptions::default()
+            ..LineConditions::default()
         });
         let transport = network.make_transport();
         let address = transport.address();
@@ -296,4 +297,24 @@ fn a_session_describes_itself_for_the_tools() {
     let closed = room.players[guest].session.describe();
     assert_eq!(closed["role"].as_str(), Some("Client"));
     assert_eq!(closed["close_reason"].as_str(), Some("Left"));
+}
+
+#[test]
+fn the_host_knows_what_each_component_costs() {
+    let mut room = Room::new(test_game());
+    room.join_and_play(&[person("ben")]);
+    for tick in 0..180 {
+        room.host().move_to("town", "Door", f64::from(tick));
+        room.step();
+    }
+    let sent = room.host().session.sent_traffic().clone();
+    let largest = sent.components[0];
+    assert_eq!(largest.name, "Transform");
+    // The position goes out in every second tick, and a few more times where a packet was lost.
+    assert!((30..45).contains(&largest.values), "{largest:?}");
+    assert!(sent.bytes > largest.bytes());
+
+    room.run(3.0);
+    let still = room.host().session.sent_traffic();
+    assert!(still.components.is_empty(), "{still:?}");
 }

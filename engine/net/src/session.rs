@@ -14,8 +14,10 @@ use plana_world::world::entities::HOST_PEER;
 use crate::connections::{
     CloseReason, ConnectionEvent, ConnectionId, Connections, ConnectionsConfig,
 };
+use crate::line::LineConditions;
 use crate::replicated_types::ReplicatedTypes;
 use crate::replication::{WorldReplication, find_missing, list_replicated};
+use crate::traffic::SentTraffic;
 use crate::transport::{NetAddress, Transport};
 use crate::wire;
 
@@ -140,6 +142,10 @@ pub struct Session {
     /// `None` while the scene is not loaded here.
     replication: Option<WorldReplication>,
     tick_count: u64,
+    /// Of the last whole second.
+    sent_traffic: SentTraffic,
+    /// By all connections until that second ended.
+    sent_bytes_before: u64,
 }
 
 impl Session {
@@ -203,6 +209,8 @@ impl Session {
             scene: None,
             replication: None,
             tick_count: 0,
+            sent_traffic: SentTraffic::default(),
+            sent_bytes_before: 0,
         }
     }
 
@@ -240,6 +248,14 @@ impl Session {
             self.people_here = people.to_vec();
             self.update_players();
         }
+    }
+
+    pub fn line_conditions(&self) -> LineConditions {
+        self.connections.line_conditions()
+    }
+    /// Makes the line of this machine to all others worse, to test a game.
+    pub fn set_line_conditions(&mut self, conditions: LineConditions) {
+        self.connections.set_line_conditions(conditions);
     }
 
     pub fn close(&mut self, reason: CloseReason) {
@@ -659,6 +675,9 @@ impl Session {
 
     pub fn end_tick(&mut self, world: &mut World) {
         self.tick_count += 1;
+        if self.tick_count.is_multiple_of(self.config.tick_hz.into()) {
+            self.sum_up_traffic();
+        }
         let Some(replication) = &mut self.replication else {
             return;
         };
@@ -683,6 +702,24 @@ impl Session {
                 replication.send_to(peer, self.tick_count, connection);
             }
         }
+    }
+
+    fn sum_up_traffic(&mut self) {
+        let replication = self.replication.as_mut();
+        let listed = self.connections.list().into_iter();
+        let connections = listed.filter_map(|connection| self.connections.get(connection));
+        let sent_bytes = connections.map(|connection| connection.stats().sent_bytes);
+        let sent_bytes: u64 = sent_bytes.sum();
+        self.sent_traffic = SentTraffic {
+            // Less than before when a connection was closed.
+            bytes: sent_bytes.saturating_sub(self.sent_bytes_before),
+            components: replication.map_or_else(Vec::new, WorldReplication::take_traffic),
+        };
+        self.sent_bytes_before = sent_bytes;
+    }
+    /// What this machine sent in the last whole second.
+    pub fn sent_traffic(&self) -> &SentTraffic {
+        &self.sent_traffic
     }
 
     pub fn describe(&self) -> Json {
@@ -715,6 +752,11 @@ impl Session {
             "scene": self.scene.as_ref().map(|scene| scene.path.as_str()),
             "players": players.collect::<Vec<_>>(),
             "connections": connections.collect::<Vec<_>>(),
+            "line": json_object! {
+                "added_ping_ms": self.line_conditions().latency_sec * 2.0 * 1000.0,
+                "jitter_ms": self.line_conditions().jitter_sec * 1000.0,
+                "loss_percent": self.line_conditions().loss_rate * 100.0,
+            },
         };
         if let Some(reason) = self.close_reason {
             described.set("close_reason", reason.name());
