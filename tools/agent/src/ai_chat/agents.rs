@@ -98,7 +98,14 @@ pub fn builtin_agents() -> Vec<AiAgent> {
             &["auto", "acceptEdits"],
             &["claude-ai-login", "console-login"],
         ),
-        agent("codex", "Codex", &["codex-acp"], &["auto"], &["chat-gpt"]),
+        agent(
+            "codex",
+            "Codex",
+            &["codex-acp"],
+            // Shown as "Auto review".
+            &["agent"],
+            &["chat-gpt"],
+        ),
         agent(
             "antigravity",
             "Google Antigravity",

@@ -25,6 +25,7 @@ use plana_gameplay::game::Game;
 use plana_gameplay::ui::UiActionNames;
 use plana_physics::requests::TeleportRequest;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
+use plana_rhi::can_tests_draw;
 use plana_runtime::config::{GraphicsMode, RuntimeConfig};
 use plana_runtime::runtime::Runtime;
 use plana_ui::{UiWorld, UiWorldConfig};
@@ -181,14 +182,16 @@ impl Playtest {
 
     /// Before the first tick. `None` on a machine that cannot draw.
     pub fn with_pictures(game: Box<dyn Game>, (width, height): (u32, u32)) -> Option<Self> {
-        Self::start(game, |config| {
+        if !can_tests_draw() {
+            return None;
+        }
+        let play = Self::start(game, |config| {
             config.files.executable_folder = repository().join("target/debug");
             config.graphics.mode = GraphicsMode::Required;
             config.platform.window.width = width;
             config.platform.window.height = height;
-        })
-        .inspect_err(|error| println!("SKIP: {error}"))
-        .ok()
+        });
+        Some(play.expect("the game starts"))
     }
 
     fn start(game: Box<dyn Game>, change: impl FnOnce(&mut RuntimeConfig)) -> Result<Self> {

@@ -110,7 +110,7 @@ pub fn launch_projectiles(
         }
 
         let start = find_ball_start(&physics, entities.resolve(&held_by.parent), launcher);
-        let ball = PrefabPath::from_text("game://prefabs/projectile_ball.prefab.json");
+        let ball = PrefabPath::new("game://prefabs/projectile_ball.prefab.json");
         commands.spawn_prefab(&ball, ball_options(weapon, launcher, start));
     }
 }

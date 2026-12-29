@@ -79,7 +79,7 @@ fn a_length_is_auto_pixels_or_a_percentage() {
 fn a_binding_names_a_field_of_the_game_and_one_of_the_node() {
     let ammo = json_object! { "to": "Text.args.ammo", "from": "PlayerAmmo.current" };
     let binding: UiBinding = read(ammo.clone()).unwrap();
-    assert_eq!(binding.to, UiBindTarget::TextArg("ammo".to_owned()));
+    assert!(matches!(&binding.to, UiBindTarget::TextArg(name) if name == "ammo"));
     assert!(!binding.from.is_item());
     assert_eq!(binding.to_json(FieldFilter::Saved), ammo);
     for source in ["item", "item.name"] {

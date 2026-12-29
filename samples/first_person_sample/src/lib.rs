@@ -121,7 +121,7 @@ pub struct Projectile {
 }
 
 fn spawn_players(mut spawns: PlayerSpawns) {
-    let character = PrefabPath::from_text("game://prefabs/first_person_character.prefab.json");
+    let character = PrefabPath::new("game://prefabs/first_person_character.prefab.json");
     for player in spawns.joining() {
         spawns.spawn_at_start(player, &character);
     }

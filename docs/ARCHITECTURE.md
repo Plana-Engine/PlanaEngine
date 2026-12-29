@@ -90,7 +90,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | Crate | 하는 일 | 쓰는 모듈 |
 | --- | --- | --- |
 | `plana_core` | Reflection, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath`, 수학, 콘텐츠를 읽는 `Files`, 키와 스틱의 상태 | 없음 |
-| `plana_platform` | 창, 입력 장치, 디스크와 `.pak`, 자식 프로세스, 다운로드, 크래시 보고 | `core` |
+| `plana_platform` | 창, 입력 장치, 디스크와 `.pak`, 자식 프로세스, 다운로드, 로그 파일과 크래시 보고 | `core` |
 | `plana_asset` | CPU에서만 하는 비동기 에셋 로딩, 쿠킹 형식 | `core` |
 | `plana_rhi` | wgpu 장치, Slang 셰이더 컴파일과 캐시 | `core`, `platform` |
 | `plana_render` | 렌더 패스, PBR과 Toon. `RenderScene`만 그림 | `core`, `asset`, `rhi` |
@@ -145,6 +145,9 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **다운로드**: 인증서는 OS가 믿는 것을 쓰고, 끊긴 다운로드는 받은 곳부터 이어 받아 SHA-256으로 확인합니다.
 - **크래시 리포트**: 핸들러를 설치한 프로그램에서는 `panic`도 크래시라서 리포트를 남기고 끝납니다.
   `platform`에서 `unsafe`는 OS와 SDL을 직접 부르는 `crash_calls.rs`, `headphones.rs`, `process_tree.rs`, `sdl_calls.rs`에만 있습니다.
+- **플레이어 PC의 기록**: 패키지된 게임은 콘솔이 없어서 로그를 언제나 파일로 씁니다(`log_file`).
+  로그(`logs/`)와 크래시 리포트(`crashes/`)는 세이브와 같은 게임 폴더(Windows는 `%LOCALAPPDATA%\<게임>`)에 있어 폴더 하나만 받으면 됩니다.
+  로그는 최근 파일 10개, 하나에 1 MB까지만 남습니다.
 
 ### 3.2 `plana_rhi`, `plana_render`, `plana_render_extract`
 - **wgpu 위에 얇게**: GPU는 wgpu로만 쓰고, 셰이더는 Slang 하나입니다.
@@ -366,6 +369,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   모든 씬은 `GameTypes::states`에 준 기본 상태(레벨을 플레이하는 상태)로 시작하고, 타이틀처럼 다르게 시작하는 씬만 `InitialGameState` 컴포넌트로 밝힙니다.
   그래서 새 레벨은 바로 플레이되고 그 게임의 타이틀이 뜨지 않습니다.
   일시정지는 게임 상태 옆의 별도 enum(`GameTypes::pauses`)이고 게임 상태 안에서만 있습니다(Bevy의 `SubStates`와 같음): 멈춰도 게임은 그 상태에 그대로 있어 멈춤과 재개에는 일시정지의 `on_enter`·`on_exit` 시스템만 돌고, 게임 상태가 바뀌면 일시정지도 끝납니다.
+  일시정지 메뉴의 예는 쇼케이스 탈출 레벨의 `samples/showcase/src/play/pause.rs`입니다.
   한 틱에 둘 다 바뀌면 일시정지에서 먼저 나오고 게임 상태에 먼저 들어가며, 이 순서는 엔진이 정합니다.
   `GameStateChangeRequest`는 같은 상태로 가도 나갔다 다시 들어갑니다(다시 하기).
   세이브를 불러오거나 `next_state`를 적어 씬을 부를 때도 같은 길이라 `on_enter`가 돕니다.
@@ -510,7 +514,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   컴포넌트와 필드 이름, 로그, AI에게 보내는 글은 코드와 AI가 같은 말을 쓰도록 영어로 둡니다.
 - **엔진 도움말**: 언어마다 파일이 하나이고([한국어](../engine/content/editor/ui/help_ko.md), [영어](../engine/content/editor/ui/help_en.md)), 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `shortcuts.rs`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
 - **AI 연결**: Editor AI 채팅은 사용자의 로컬 에이전트를 Agent Client Protocol로 연결하고, 엔진은 LLM을 부르거나 API 키를 다루지 않습니다.
-  PC에 없는 에이전트는 공식 ACP 목록에서 실행 파일 옆 `ai_agents/`로 받고 PC에는 아무것도 설치하지 않습니다.
+  PC에 없는 에이전트는 공식 ACP 목록에서 사용자 데이터 폴더의 `ai_agents/`로 받고 PC에는 아무것도 설치하지 않습니다.
+  엔진의 버전이나 게임과 상관없는 프로그램이라 한 사람의 모든 엔진이 한 벌을 같이 쓰고, 마지막에 고른 에이전트도 그 폴더에 적어 어느 엔진을 켜도 바로 연결합니다.
   목록에 실행 파일이 없는 에이전트만 같은 폴더에 받은 Node.js로 실행하고, 런처의 제거가 이 폴더도 지웁니다.
   로그인은 에이전트가 알려 주는 방식을 채팅의 버튼으로 시작하고, 계정 정보는 에이전트만 가집니다.
   AI가 일하는 중에 생긴 경고·에러는 MCP 도구 응답에 함께 싣고, 쉬는 중에는 바뀐 파일(에셋, 셰이더, JSON)이 반영되지 못했을 때만 엔진이 먼저 말을 겁니다.
@@ -536,6 +541,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   인스톨러는 폴더를 만들고 런처(`PlanaLauncher.exe`)를 받아 켜며, 설치와 업데이트, 복구, 삭제는 모두 런처가 합니다.
   기본 설치 위치는 `C:\Plana`이고, 설치하는 사용자와 관리자만 그 폴더에 쓸 수 있습니다.
   런처는 이 저장소의 최신 GitHub 릴리스에서 `manifest.json`을 읽고, 바뀐 묶음(pack)만 받습니다.
+  쿠커만 읽는 원본(이미지, 모델)은 배포본에 없으므로, 설치된 엔진의 콘텐츠와 샘플은 쿠킹한 파일을 그대로 씁니다.
   사용자가 고친 파일은 덮어쓰지 않고 `kept_changes/`로 옮깁니다.
   엔진을 실행할 수 있는 그래픽 드라이버인지는 엔진과 같은 조건(`plana_rhi::check_graphics`)으로 검사해 알리고, 드라이버를 설치하지는 않습니다.
 - **지형**: 높이 그림 한 장(`<이름>.terrain.json`과 16비트 회색 `.terrain.heights.png`, 땅 재질을 섞는 `.terrain.layers.png`)을 쿠커가 구우면 `Terrain` 모양의 콜라이더가 그 지형이 되고, 같은 엔티티의 `Terrain`가 그 콜라이더를 그립니다.
@@ -676,7 +682,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 게임을 Editor로 열기 | `target/debug/plana --game <이름> --editor` |
 | 새 게임 | `plana --new-game <폴더>` (엔진 폴더 밖만 됨, `samples/`에는 엔진의 샘플만 둠) |
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `plana --game <이름> --package <폴더>` (저장소에서는 `cargo-about` 필요) |
-| 게임 JSON 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
+| 게임 JSON과 코드에 적힌 에셋 경로 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
 | 로컬 전용 씬 검사 (`engine/content/local/`) | `plana --content-check` |
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |

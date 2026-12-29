@@ -49,6 +49,14 @@ class BuildReleaseTest(unittest.TestCase):
             blank = GAME | {"name": name}
             write(self.root / f"samples/{name}/plana_project.json", json.dumps(blank))
             write(self.root / f"samples/{name}/content/a.scene.json", "{}")
+        write(self.root / "engine/content/skies/a.png", "image")
+        sources = ["models/a.glb", "models/a.png", "materials/a.material.json", "materials/a.slang"]
+        for name in sources:
+            write(self.root / "samples/sample/content" / name, "source")
+        for content, read in [("engine/content", ["skies/a.png"]), ("samples/sample/content", sources)]:
+            record = {"sources": {read[0]: dict.fromkeys(read, None)}}
+            write(self.root / content / "cooked/cooked_sources.json", json.dumps(record))
+        write(self.root / ".gitignore", "cooked/")
         git(self.root, "init")
         git(self.root, "add", ".")
         git(self.root, "commit", "--message", "Released (#1)")
@@ -121,6 +129,8 @@ class BuildReleaseTest(unittest.TestCase):
                 "sample": [
                     "samples/sample/content/a.scene.json",
                     "samples/sample/content/cooked/b.passet",
+                    "samples/sample/content/materials/a.material.json",
+                    "samples/sample/content/materials/a.slang",
                     "samples/sample/plana_project.json",
                 ],
                 "template_3d": ["samples/template_3d/content/a.scene.json", "samples/template_3d/plana_project.json"],

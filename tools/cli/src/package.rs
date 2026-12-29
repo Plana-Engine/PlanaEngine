@@ -71,13 +71,20 @@ pub fn package_game(game: &GameFolder, output: &Path) -> Result<()> {
     log::info!("Compressing the textures of '{name}'");
     let game_content = game.path.join("content");
     let built_game = Path::new("samples").join(name).join("content");
-    for (content, built) in [
-        (&engine.content, Path::new("content")),
-        (&game_content, &built_game),
+    // An installed engine has its content, and that of its samples, only cooked and compressed.
+    let is_installed = checkout.is_none();
+    for (content, built, is_only_cooked) in [
+        (&engine.content, Path::new("content"), is_installed),
+        (&game_content, &built_game, is_installed && !game.is_outside),
     ] {
+        let cooked = build.join(built).join("cooked");
+        if is_only_cooked {
+            copy_folder(&content.join("cooked"), &cooked, |_| true)?;
+            continue;
+        }
         let mut cook = Command::new(&cooker);
         cook.arg("--content").arg(content);
-        cook.arg("--output").arg(build.join(built).join("cooked"));
+        cook.arg("--output").arg(cooked);
         cook.arg("--compress-textures");
         run_step(cook).context(path_text(content))?;
     }
