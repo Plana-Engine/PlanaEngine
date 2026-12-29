@@ -4,7 +4,6 @@ use std::rc::Rc;
 
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::files::Files;
-use plana_core::json::Json;
 use plana_core::logging;
 use plana_ui::components::TextRuntime;
 use plana_ui::{UiLanguageSource, UiWorld, UiWorldConfig, pick_start_language};
@@ -118,12 +117,10 @@ fn a_key_without_a_string_shows_itself_and_is_reported_once() {
         locale.test.update();
         locale.test.ui.set_language("en").unwrap();
         locale.test.update();
-        locale.test.ui.set_pseudo_localized(true);
-        locale.test.update();
     });
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].1.contains("'menu.options' has no string"));
-    assert_eq!(locale.string(missing), "[menu.options~~~]");
+    assert_eq!(locale.string(missing), "menu.options");
     assert_eq!(locale.string(empty), "");
 }
 
@@ -197,33 +194,6 @@ fn a_ui_without_a_default_language_takes_none() {
     let mut test = TestUi::with_files(&TABLES);
     let error = test.ui.set_language("ko").unwrap_err();
     assert!(error.message.contains("no default language"), "{error}");
-}
-
-#[test]
-fn pseudo_localization_makes_every_string_longer_and_puts_it_in_brackets() {
-    let mut locale = Locale::new("en");
-    let title = locale.add("game.title");
-    let ammo = locale.add("hud.ammo");
-    let args = r#"{"Text": {"args": {"ammo": 7}}}"#;
-    locale.test.set(ammo, args);
-    let korean = locale.add("menu.quit");
-    locale.test.update();
-    let plain_letters = locale.text(title).glyphs.len();
-
-    locale.test.ui.set_pseudo_localized(true);
-    assert_eq!(
-        &locale.test.ui.inspect()["pseudo_localized"],
-        &Json::Bool(true)
-    );
-    locale.test.update();
-    assert_eq!(locale.string(title), "[Song of the Forest~~~~~~]");
-    assert_eq!(locale.string(ammo), "[Ammo 7~]");
-    assert_eq!(locale.string(korean), "[그만하기]");
-    assert!(locale.text(title).glyphs.len() > plain_letters);
-
-    locale.test.ui.set_pseudo_localized(false);
-    locale.test.update();
-    assert_eq!(locale.string(title), "Song of the Forest");
 }
 
 #[test]

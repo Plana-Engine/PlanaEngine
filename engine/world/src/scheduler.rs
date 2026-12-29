@@ -39,7 +39,6 @@ pub struct Timing {
 struct Entry<S> {
     system: System<S>,
     is_sync_point: bool,
-    enabled: bool,
     timing: Timing,
 }
 
@@ -131,7 +130,6 @@ impl<S: Stage> Scheduler<S> {
         self.entries.push(Entry {
             system,
             is_sync_point,
-            enabled: true,
             timing: Timing::default(),
         });
         let last = self.entries.len() - 1;
@@ -163,15 +161,6 @@ impl<S: Stage> Scheduler<S> {
         Ok(())
     }
 
-    pub fn remove(&mut self, name: &str) -> bool {
-        let Some(index) = self.index_of(name) else {
-            return false;
-        };
-        self.entries.remove(index);
-        self.schedule = None;
-        true
-    }
-
     fn index_of(&self, name: &str) -> Option<usize> {
         self.entries
             .iter()
@@ -188,24 +177,6 @@ impl<S: Stage> Scheduler<S> {
             added.next().filter(|_| added.next().is_none())
         })
     }
-    pub fn has(&self, name: &str) -> bool {
-        self.index_of(name).is_some()
-    }
-    pub fn set_enabled(&mut self, name: &str, enabled: bool) -> bool {
-        self.index_of(name)
-            .map(|index| self.entries[index].enabled = enabled)
-            .is_some()
-    }
-    pub fn is_enabled(&self, name: &str) -> bool {
-        self.index_of(name)
-            .is_some_and(|index| self.entries[index].enabled)
-    }
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
     pub fn is_built(&self) -> bool {
         self.schedule.is_some()
     }
@@ -216,9 +187,6 @@ impl<S: Stage> Scheduler<S> {
             self.tie_order_seed = seed;
             self.schedule = None;
         }
-    }
-    pub fn tie_order_seed(&self) -> Option<u64> {
-        self.tie_order_seed
     }
 
     pub fn timings(&self) -> impl Iterator<Item = (&System<S>, &Timing)> {
@@ -631,13 +599,8 @@ impl<S: Stage> Scheduler<S> {
             }
         };
         for &index in order {
-            let Entry {
-                system,
-                enabled,
-                timing,
-                ..
-            } = &mut self.entries[index];
-            if !*enabled || stops(system.in_pause) {
+            let Entry { system, timing, .. } = &mut self.entries[index];
+            if stops(system.in_pause) {
                 continue;
             }
             let started = Instant::now();
@@ -712,7 +675,6 @@ impl<S: Stage> Scheduler<S> {
                 let Entry {
                     system,
                     is_sync_point,
-                    enabled,
                     timing,
                 } = &self.entries[index];
                 let runs_after = match (&self.schedule, &runs_before) {
@@ -724,7 +686,6 @@ impl<S: Stage> Scheduler<S> {
                 let mut described = json_object! {
                     "name": &*system.name,
                     "sync_point": *is_sync_point,
-                    "enabled": *enabled,
                     "after": &system.after[..],
                     "before": &system.before[..],
                     "runs_after": runs_after,

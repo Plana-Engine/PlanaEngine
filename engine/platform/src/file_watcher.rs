@@ -97,10 +97,6 @@ impl FileWatcher {
     pub fn unwatch_file(&mut self, content_path: &str) {
         self.files.retain(|file| file.content_path != content_path);
     }
-    pub fn clear(&mut self) {
-        self.files.clear();
-        self.folders.clear();
-    }
     pub fn watched_count(&self) -> usize {
         self.files.len()
     }

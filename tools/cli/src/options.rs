@@ -52,9 +52,6 @@ pub struct DevelopmentOptions {
     /// window or --render
     #[arg(long, value_name = "SCREEN", value_parser = parse_ui_screen, help_heading = CONTENT)]
     pub ui_screen: Option<String>,
-    /// Show every UI string 40% longer and between [ ], to find text that would not fit
-    #[arg(long, help_heading = CONTENT)]
-    pub pseudo_localize: bool,
     /// Folder behind the writable capture/ mount [default: <repo>/scratch/captures]
     #[arg(long, value_name = "DIR", help_heading = CONTENT)]
     pub capture_dir: Option<PathBuf>,
@@ -167,7 +164,6 @@ impl DevelopmentOptions {
             },
             ui: UiConfig {
                 screen: self.ui_screen.clone(),
-                pseudo_localized: self.pseudo_localize,
                 ..config.ui
             },
             graphics: GraphicsConfig {

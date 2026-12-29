@@ -51,9 +51,6 @@ impl MemoryFiles {
     pub fn set(&self, path: &str, text: impl Into<Vec<u8>>) {
         self.0.borrow_mut().insert(path.to_owned(), text.into());
     }
-    pub fn remove(&self, path: &str) {
-        self.0.borrow_mut().remove(path);
-    }
 }
 
 impl Files for MemoryFiles {
