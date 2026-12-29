@@ -88,19 +88,15 @@ mod installer {
         fn install(&mut self) {
             self.notice = None;
             let folder = self.folder().to_owned();
-            let is_ours = self.session.installation().is_folder_ours();
-            let made = make_private_folder(&folder);
-            if let Err(error) = &made {
+            // The rights of a folder with other files stay as they are.
+            let reason = if !self.session.installation().is_folder_ours() {
+                "이미 다른 파일이 있습니다"
+            } else if let Err(error) = make_private_folder(&folder) {
                 log::error!("{error}");
-            }
-            if is_ours && made.is_ok() {
-                self.session.install_launcher();
-                return;
-            }
-            let reason = if is_ours {
                 "폴더를 만들 수 없습니다"
             } else {
-                "이미 다른 파일이 있습니다"
+                self.session.install_launcher();
+                return;
             };
             let fallback = fallback_install_folder();
             let advice = if folder == fallback {

@@ -126,8 +126,8 @@ pub trait Dialog {
     fn discard(&mut self, _cx: &mut EditorContext) {}
     fn cancel(&mut self, _cx: &mut EditorContext) {}
 
-    /// Save Scene confirms it.
-    fn is_about_saving(&self) -> bool {
+    /// Whether the button that confirms it saves. Only then Save Scene presses it.
+    fn confirm_saves(&self, _cx: &EditorContext) -> bool {
         false
     }
     /// In every frame. It closes when somebody else answered it, or when what it waited for is done.

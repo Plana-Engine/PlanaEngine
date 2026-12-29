@@ -371,3 +371,24 @@ fn a_discard_after_a_failed_restore_leaves_none_of_the_edits_behind() {
         .invoke("scene_save", &json!({}), &EditSource::Person);
     assert!(!runs.yard.read_text(YARD).contains("GoneComponent"));
 }
+
+#[test]
+fn a_tuning_that_cannot_be_restored_stays_in_a_file_that_is_named() {
+    let mut runs = Runs::start();
+    let patch = json!({ "domain": "spring_bone", "patch": { "reference_rate_hz": 77.0 } });
+    runs.yard.run("tuning_patch", patch);
+    runs.keep();
+    let kept = fs::read_to_string(runs.file()).unwrap();
+    assert!(kept.contains("reference_rate_hz"));
+    // As after a rebuild in which the field got another name.
+    let kept = kept.replace("reference_rate_hz", "gone_rate_hz");
+    fs::write(runs.file(), &kept).unwrap();
+    runs.start_next();
+    let restored = runs.restore();
+    assert_eq!(restored["problems"].as_array().unwrap().len(), 1);
+    let kept_in = PathBuf::from(restored["kept_in"].as_str().unwrap());
+    runs.keep();
+    assert_eq!(fs::read_to_string(&kept_in).unwrap(), kept);
+    runs.start_next();
+    assert!(!runs.has_leftover());
+}

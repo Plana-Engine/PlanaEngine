@@ -11,8 +11,46 @@ use rustc_hash::FxHashMap;
 use crate::gpu_types::{CHECKER_SQUARES_PER_UV, TABLE_TEXTURE_COUNT};
 use crate::uploads::{AssetInUse, Uploads};
 
-/// One picture for each mip, the largest first, its rows without gaps.
+/// One picture for each mip, the largest first, its rows without gaps. One that the GPU cannot hold is reported and
+/// stays black.
 pub fn create_texture(
+    gpu: &Gpu,
+    label: &str,
+    size: (u32, u32),
+    format: wgpu::TextureFormat,
+    mips: &[&[u8]],
+) -> wgpu::Texture {
+    try_create_texture(gpu, label, size, format, mips).unwrap_or_else(|error| {
+        log::error!("{label}: {error}");
+        let block_bytes = format.block_copy_size(None).unwrap_or(0) as usize;
+        let black = vec![0; block_bytes];
+        make_texture(gpu, label, format.block_dimensions(), format, &[&black])
+    })
+}
+
+/// As `create_texture`, for who has something better to show than black.
+pub fn try_create_texture(
+    gpu: &Gpu,
+    label: &str,
+    (width, height): (u32, u32),
+    format: wgpu::TextureFormat,
+    mips: &[&[u8]],
+) -> Result<wgpu::Texture> {
+    let most = gpu.device.limits().max_texture_dimension_2d;
+    if mips.is_empty() || width.min(height) == 0 || width.max(height) > most {
+        bail!(
+            "{width}x{height} texels with {} mips cannot be uploaded; the graphics card takes 1 to {most} a side",
+            mips.len()
+        );
+    }
+    let (block_width, block_height) = format.block_dimensions();
+    if !width.is_multiple_of(block_width) || !height.is_multiple_of(block_height) {
+        bail!("{width}x{height} texels are no whole blocks of 4x4; cook it again with --force");
+    }
+    Ok(make_texture(gpu, label, (width, height), format, mips))
+}
+
+fn make_texture(
     gpu: &Gpu,
     label: &str,
     (width, height): (u32, u32),
@@ -296,31 +334,13 @@ pub fn upload(gpu: &Gpu, texture: &Texture) -> Result<wgpu::Texture> {
     if header.is_cubemap != 0 || header.array_layers != 1 {
         bail!("only flat textures can be on a surface");
     }
-    let most = gpu.device.limits().max_texture_dimension_2d;
-    if mips.is_empty() || header.width.max(header.height) > most {
-        bail!(
-            "{}x{} texels with {} mips cannot be uploaded",
-            header.width,
-            header.height,
-            mips.len()
-        );
-    }
-    let format = texture_format(header.pixel_format);
-    let (block_width, block_height) = format.block_dimensions();
-    if !header.width.is_multiple_of(block_width) || !header.height.is_multiple_of(block_height) {
-        bail!(
-            "{}x{} texels are no whole blocks of 4x4; cook it again with --force",
-            header.width,
-            header.height
-        );
-    }
-    Ok(create_texture(
+    try_create_texture(
         gpu,
         &texture.logical_path,
         (header.width, header.height),
-        format,
+        texture_format(header.pixel_format),
         &mips,
-    ))
+    )
 }
 
 const CHECKER_TEXELS: u32 = 512;

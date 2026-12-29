@@ -750,6 +750,20 @@ fn a_read_only_text_can_be_selected_and_copied() {
     assert_eq!(field.asked, []);
 }
 
+#[test]
+fn a_read_only_text_does_not_show_what_an_ime_composes() {
+    let mut field = Field::new();
+    field.set_name("Mina");
+    field.change(|input| input.read_only = true);
+    field.test.update();
+    field.click("name");
+    field.press(UiEditKey::SelectAll);
+    field.compose("ㅎ", vec![]);
+    field.compose("", vec![UiEditKey::Type("하".into()).into()]);
+    assert_eq!(field.text(), "Mina");
+    assert_eq!(field.asked, []);
+}
+
 fn field_screen(node: &str, input: &str, text_layout: &str) -> String {
     format!(
         r#"{{"schema_version": 5, "screen": "field", "input_mode": "menu", "entities": [

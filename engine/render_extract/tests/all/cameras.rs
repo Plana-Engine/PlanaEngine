@@ -6,6 +6,7 @@ use plana_core::asset_path::MeshPath;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_render::camera::Projection as RenderProjection;
 use plana_render::scene::RenderScene;
+use plana_render_extract::PostProcess;
 use plana_render_extract::Toon;
 use plana_world::components::{
     Camera, DepthOfField, DepthOfFieldRuntime, Mesh, Projection, ProjectionKind, Transform,
@@ -192,4 +193,16 @@ fn the_viewer_camera_has_its_own_lens_and_cuts() {
 
     let camera_kind = stage.world.expect::<Camera>(camera);
     assert!(camera_kind.is_active);
+}
+
+#[test]
+fn the_viewer_camera_has_no_motion_blur_of_the_game_camera() {
+    let (mut stage, camera) = Stage::with_camera();
+    let mut look = PostProcess::default();
+    look.motion_blur.enabled = true;
+    stage.world.insert(camera, look);
+    stage.tick();
+    assert!(stage.draw().post_process.motion_blur.enabled);
+    look_from(&mut stage, 20.0);
+    assert!(!stage.draw().post_process.motion_blur.enabled);
 }

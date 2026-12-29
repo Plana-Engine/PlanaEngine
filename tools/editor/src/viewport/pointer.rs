@@ -210,9 +210,7 @@ impl EditorContext<'_> {
                 chosen.push(entity);
             }
         }
-        if chosen != self.selection.all() {
-            self.selection.set_range(chosen);
-        }
+        self.select_range(chosen);
     }
 
     pub(super) fn draw_gizmo(&self, list: &mut UiDrawList, view: &ViewportView, panels: &Panels) {

@@ -637,6 +637,7 @@
   "editor.status.reloaded_problems": "Reload All: {count} changed files read again; {problems} files could not be read (Output Log)",
   "editor.status.reloading": "Reloading every watched file",
   "editor.status.removed": "Removed {name}",
+  "editor.status.restore_kept": "What is missing is kept in {path}",
   "editor.status.restore_others": "those of another Editor wait for the next start",
   "editor.status.restore_skipped": "{count} entities are no longer in the scene file",
   "editor.status.restored": "Restored the unsaved changes; they are still unsaved",

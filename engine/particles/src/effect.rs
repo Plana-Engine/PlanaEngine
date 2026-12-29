@@ -480,6 +480,7 @@ impl Emitter {
 pub struct Effect {
     pub path: String,
     pub emitters: Vec<Emitter>,
+    /// Of those with an end: so many emit at a time, and as many more fade out.
     pub max_instances: u32,
     pub cull_distance_m: f32,
 }
