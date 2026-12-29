@@ -13,6 +13,7 @@ use plana_platform::pak::{PACKAGE_DATA_FOLDER_NAME, PakIndex, read_pak_index};
 use crate::{ContentFolder, assert_fails, run_cooker};
 
 const LEVEL: &str = "samples/demo/content/scenes/level.scene.json";
+const LEVEL_CRATE: &str = "samples/demo/content/scenes/level.scene/Crate.entity.json";
 const DEMO_CODE: &str = "samples/demo/src/lib.rs";
 /// The names of button icons are put together at run time, so every package has them.
 const BUTTON_ICON: &str = "engine://ui/input_prompts/xbox/a";
@@ -58,8 +59,9 @@ fn shipping_build() -> ContentFolder {
             ("bin/shaders/cooked/PbrLit.VsMain.vertex.spv", "spirv"),
             ("bin/shaders/AreaLightGgx.dds", "lut"),
             ("bin/licenses/glm.txt", "glm license\r\n"),
+            ("engine/content/scenes/menu.scene.json", "{}"),
             (
-                "engine/content/scenes/menu.scene.json",
+                "engine/content/scenes/menu.scene/Door.entity.json",
                 r#"{"prefab": "engine://prefabs/door.prefab.json"}"#,
             ),
             (
@@ -81,6 +83,7 @@ fn shipping_build() -> ContentFolder {
             ("engine/content/editor/ui/shell.ui.json", "{}"),
             ("samples/demo/demo.plana", r#"{"name": "demo"}"#),
             (LEVEL, "{}"),
+            (LEVEL_CRATE, "{}"),
             ("samples/demo/content/local/scenes/test.scene.json", "{}"),
             (DEMO_CODE, "fn demo() {}"),
         ],
@@ -182,9 +185,11 @@ fn a_game_package_holds_the_executable_and_a_data_folder_with_one_pak_and_one_fi
         "shader://cooked/PbrLit.VsMain.vertex.spv",
         "shader://AreaLightGgx.dds",
         "engine://scenes/menu.scene.json",
+        "engine://scenes/menu.scene/Door.entity.json",
         "engine://audio/rain.wav",
         "engine://cooked/asset_manifest.json",
         "game://scenes/level.scene.json",
+        "game://scenes/level.scene/Crate.entity.json",
         "game://cooked/asset_manifest.json",
     ] {
         assert!(files.contains_key(path), "{path} is missing");
@@ -209,8 +214,9 @@ fn a_game_whose_content_names_files_the_package_lacks_is_refused() {
         "engine://editor/prefabs/prefab_thumbnail/sun_and_sky.prefab.json",
     ] {
         let folder = shipping_build();
-        folder.write(LEVEL, format!(r#"{{"prefab": "{prefab}"}}"#));
-        let error = assert_fails(package(&folder), "game://scenes/level.scene.json");
+        folder.write(LEVEL_CRATE, format!(r#"{{"prefab": "{prefab}"}}"#));
+        let file = "game://scenes/level.scene/Crate.entity.json";
+        let error = assert_fails(package(&folder), file);
         assert_eq!(error.code, ErrorCode::Refused);
         assert_eq!(run_package(&folder, "package"), 1);
         assert!(!folder.path("package").exists());
@@ -474,12 +480,14 @@ fn each_level_of_a_game_lists_the_files_that_nothing_else_uses() {
     write_all(
         &folder,
         &[
+            ("show/content/scenes/ui.scene.json", "{}"),
             (
-                "show/content/scenes/ui.scene.json",
+                "show/content/scenes/ui.scene/Hero.entity.json",
                 r#"{"a": "game://prefabs/hero.prefab.json", "b": "game://models/rock/rock.glb"}"#,
             ),
+            ("show/content/scenes/toon.scene.json", "{}"),
             (
-                "show/content/scenes/toon.scene.json",
+                "show/content/scenes/toon.scene/Rock.entity.json",
                 r#"{"b": "game://models/rock/rock.glb", "night": "game://scenes/toon/night.scene.json"}"#,
             ),
             ("show/content/scenes/toon/night.scene.json", "{}"),
@@ -514,6 +522,7 @@ fn each_level_of_a_game_lists_the_files_that_nothing_else_uses() {
         [
             "cooked/asset4.passet",
             "scenes/toon.scene.json",
+            "scenes/toon.scene/Rock.entity.json",
             "scenes/toon/night.scene.json",
             "ui/icons/sword.png",
         ]
@@ -528,6 +537,7 @@ fn each_level_of_a_game_lists_the_files_that_nothing_else_uses() {
             "models/hero/hero.glb",
             "prefabs/hero.prefab.json",
             "scenes/ui.scene.json",
+            "scenes/ui.scene/Hero.entity.json",
         ]
     );
     assert!(levels.is_empty());

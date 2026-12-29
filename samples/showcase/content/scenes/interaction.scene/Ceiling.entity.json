@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Ceiling",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/ceiling.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 3.0, -1.0]
+        }
+      }
+    }
+  ]
+}

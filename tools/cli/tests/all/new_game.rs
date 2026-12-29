@@ -164,3 +164,27 @@ fn a_game_from_before_plana_files_opens_and_has_one_afterwards() {
     assert!(project_file.is_file());
     assert!(!old.exists());
 }
+
+#[test]
+fn the_scenes_of_an_old_game_are_divided_when_it_opens() {
+    let folder = tempfile::tempdir().unwrap();
+    let game = folder.path().join("space_race");
+    make(&game, None).unwrap();
+    let crates = r#"{"name": "Crate", "components": {}}, {"name": "Lid", "components": {"ChildOf": {"parent": "Crate"}}}"#;
+    let old = format!(r#"{{"schema_version": 5, "scene_name": "old", "entities": [{crates}]}}"#);
+    let scenes = game.join("content/scenes");
+    for (scene, text) in [("old", old.as_str()), ("broken", "{")] {
+        fs::write(scenes.join(format!("{scene}.scene.json")), text).unwrap();
+    }
+    let main = fs::read(scenes.join("main.scene.json")).unwrap();
+
+    for _ in 0..2 {
+        find_game(game.to_str().unwrap()).unwrap();
+        let header = fs::read_to_string(scenes.join("old.scene.json")).unwrap();
+        assert!(header.contains("\"old\"") && !header.contains("entities"));
+        let entities = fs::read_to_string(scenes.join("old.scene/Crate.entity.json")).unwrap();
+        assert!(entities.contains("\"Crate\"") && entities.contains("\"Lid\""));
+        assert_eq!(fs::read(scenes.join("broken.scene.json")).unwrap(), b"{");
+        assert_eq!(fs::read(scenes.join("main.scene.json")).unwrap(), main);
+    }
+}

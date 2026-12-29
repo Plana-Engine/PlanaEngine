@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "PlayerStart",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/first_person_sample/player_start.prefab.json"
+        }
+      }
+    }
+  ]
+}

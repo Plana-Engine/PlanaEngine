@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "SpeakerSmall",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/speakersmall.prefab.json"
+        },
+        "Transform": {
+          "position": [-6.0, 0.0, -2.5]
+        }
+      }
+    }
+  ]
+}

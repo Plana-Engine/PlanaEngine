@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "YardWall13",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "position": [10.0, 0.0, 0.0],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    }
+  ]
+}

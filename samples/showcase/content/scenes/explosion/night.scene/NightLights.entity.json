@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "NightLights",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/explosion_night_lights.prefab.json"
+        }
+      }
+    }
+  ]
+}

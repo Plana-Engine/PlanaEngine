@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "DayAndNight",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/explosion_day_and_night.prefab.json"
+        }
+      }
+    }
+  ]
+}

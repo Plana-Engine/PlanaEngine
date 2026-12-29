@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "CorridorFloor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/floor_corridor.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 1.5]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "ShowcaseCamera",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/humanoid_showcase/showcase_camera.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.48, -3.35],
+          "rotation": [-9.0, 180.0, 0.0]
+        }
+      }
+    }
+  ]
+}

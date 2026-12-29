@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Porch3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/brick/wall_2m.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 10.0]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Brazier2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/brazier_behind_statue.prefab.json"
+        },
+        "Transform": {
+          "position": [-7.4, 0.55, -27]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "entities": [
+    {
+      "name": "IkSlopeRamp",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/humanoid_showcase/ik_slope_ramp.prefab.json"
+        },
+        "Transform": {
+          "position": [3.2, 0.22, 1.0],
+          "rotation": [14.0, 0.0, 0.0],
+          "scale": [1.8, 0.3, 3.2]
+        }
+      }
+    }
+  ]
+}

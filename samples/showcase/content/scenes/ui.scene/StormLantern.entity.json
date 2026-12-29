@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "StormLantern",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/storm_lantern.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.96, 0.8, 0.13],
+          "rotation": [0, 25, 0]
+        }
+      }
+    }
+  ]
+}

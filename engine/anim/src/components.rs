@@ -5,7 +5,7 @@ use plana_core::math::{DVec3, Quat, Vec2, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::components::{GameplayKey, Mesh};
 use plana_world::entity::EntityRef;
-use plana_world::world::{Message, Request};
+use plana_world::world::{Message, Request, SharedBy};
 use plana_world::{Component, NamedEnum, Reflect};
 
 /// What a character does as a whole.
@@ -267,7 +267,8 @@ pub enum MontageSlot {
 }
 
 /// Plays a clip or an entry of the animation graph once on Target (a roll, an attack, a hit reaction). The entry says
-/// how it plays: whether it loops, moves the entity or goes on to another. There is no montage asset.
+/// how it plays: whether it loops, moves the entity or goes on to another. There is no montage asset. In a multiplayer
+/// game the machine that steers the target decides: every other one ignores the request and shows what that one plays
 #[derive(Clone, Debug, Reflect)]
 pub struct AnimationMontageRequest {
     /// Entity with an Animator
@@ -279,6 +280,20 @@ pub struct AnimationMontageRequest {
     pub slot: MontageSlot,
 }
 impl Request for AnimationMontageRequest {}
+
+/// Tells the other machines which montage starts or ends on a character that this one steers
+#[derive(Clone, Debug, Reflect)]
+pub struct AnimationMontageMessage {
+    #[field(replicated)]
+    pub target: EntityRef,
+    #[field(replicated)]
+    pub montage: Option<StringId>,
+    #[field(replicated)]
+    pub slot: MontageSlot,
+}
+impl Message for AnimationMontageMessage {
+    const SHARED_BY: SharedBy<Self> = SharedBy::OwnerOf(|montage| montage.target);
+}
 
 impl AnimationMontageRequest {
     /// Plays a clip that the graph does not name. It does not move the entity.

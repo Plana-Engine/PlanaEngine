@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use plana_asset::asset_manager::AssetManager;
 use plana_core::hash::{hash_bytes64, hash_string64};
 use plana_core::json::Json;
+use plana_core::scene_files::list_files_of;
 use plana_platform::disk::FileStamp;
 use plana_platform::file_system::FileSystem;
 
@@ -77,6 +78,11 @@ impl SeenContent {
             if !next.ends_with(".json") {
                 self.add_cooked(&next, &mut seen);
                 continue;
+            }
+            for file in list_files_of(files, &next).into_iter().skip(1) {
+                if added.insert(file.clone()) {
+                    waiting.push(file);
+                }
             }
             let file = self.read_again(files, &next);
             let names = file.and_then(|file| {

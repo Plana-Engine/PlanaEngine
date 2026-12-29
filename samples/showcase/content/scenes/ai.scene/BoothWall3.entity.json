@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "BoothWall3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/brick/wall_over_door.prefab.json"
+        },
+        "Transform": {
+          "position": [2.0, 0.0, 6.0]
+        }
+      }
+    }
+  ]
+}

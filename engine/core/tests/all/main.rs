@@ -13,6 +13,7 @@ mod pacing;
 mod random_plays;
 mod reader;
 mod reflection;
+mod scene_files;
 mod schema_upgrade;
 mod small_values;
 mod ui_control;

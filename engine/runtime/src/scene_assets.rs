@@ -15,6 +15,7 @@ use plana_asset::mesh::Mesh;
 use plana_asset::skeleton::Skeleton;
 use plana_asset::terrain::Terrain;
 use plana_asset::texture::Texture;
+use plana_core::asset_path::SCENE_SUFFIX;
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
@@ -71,7 +72,7 @@ impl<T: LoadedAsset> SceneAsset for Named<T> {
 
 /// Another scene is loaded only when the game goes there, and the UI has its own copies of its images.
 fn names_assets_of_this_scene(path: &str) -> bool {
-    path.ends_with(".json") && !path.ends_with(".scene.json") && !path.ends_with(".ui.json")
+    path.ends_with(".json") && !path.ends_with(SCENE_SUFFIX) && !path.ends_with(".ui.json")
 }
 
 /// Loads in the background what a scene names, and what that names in turn. Keeps it loaded until it is cleared.

@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Crate",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/crate.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.0, 0.0, -4.9],
+          "rotation": [0.0, 14.0, 0.0]
+        }
+      }
+    }
+  ]
+}

@@ -38,9 +38,12 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dev"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "content"))
+import scene_files  # noqa: E402
 from built_program import find_built_program  # noqa: E402
 from encode_movie import read_description  # noqa: E402
 
@@ -97,13 +100,6 @@ def camera_transform(distance_m, target_height_m, tilt_down_deg):
     return {"position": [round(value, 4) for value in position], "rotation": [-tilt_down_deg, 0.0, 0.0]}
 
 
-def write_json(path, value):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(value, handle, indent=2)
-        handle.write("\n")
-
-
 BACKDROP_ENTITY = {
     "name": "Backdrop",
     "components": {
@@ -122,37 +118,31 @@ def write_scene(path, stage, effect_path, once, camera, effect_height_m, backdro
     effect_component = {"effect_path": effect_path}
     if once:
         effect_component["playback"] = "Once"
-    write_json(
-        path,
+    entities = [
         {
-            "schema_version": 5,
-            "scene_name": "particle_preview",
-            "entities": [
-                {
-                    "name": "PreviewCamera",
-                    "components": {
-                        "Prefab": {"path": f"engine://editor/prefabs/particle_preview/{stage}_camera.prefab.json"},
-                        "Transform": camera,
-                    },
-                },
-                {
-                    "name": "Stage",
-                    "components": {
-                        "Prefab": {"path": f"engine://editor/prefabs/particle_preview/{stage}_stage.prefab.json"},
-                        "Transform": {},
-                    },
-                },
-                {
-                    "name": "Effect",
-                    "components": {
-                        "ParticleEffect": effect_component,
-                        "Transform": {"position": [0.0, effect_height_m, 0.0], "rotation": [90.0, 0.0, 0.0]},
-                    },
-                },
-                *([BACKDROP_ENTITY] if backdrop else []),
-            ],
+            "name": "PreviewCamera",
+            "components": {
+                "Prefab": {"path": f"engine://editor/prefabs/particle_preview/{stage}_camera.prefab.json"},
+                "Transform": camera,
+            },
         },
-    )
+        {
+            "name": "Stage",
+            "components": {
+                "Prefab": {"path": f"engine://editor/prefabs/particle_preview/{stage}_stage.prefab.json"},
+                "Transform": {},
+            },
+        },
+        {
+            "name": "Effect",
+            "components": {
+                "ParticleEffect": effect_component,
+                "Transform": {"position": [0.0, effect_height_m, 0.0], "rotation": [90.0, 0.0, 0.0]},
+            },
+        },
+        *([BACKDROP_ENTITY] if backdrop else []),
+    ]
+    scene_files.write_scene(Path(path), "particle_preview", entities)
 
 
 def effect_label(source, used):

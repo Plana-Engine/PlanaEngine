@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "SunAndIblSky",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/humanoid_showcase/sun_and_ibl_sky.prefab.json"
+        },
+        "Transform": {
+          "rotation": [-46.0426, -138.5035, 0.0]
+        }
+      }
+    }
+  ]
+}

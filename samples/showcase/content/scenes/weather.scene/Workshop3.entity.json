@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Workshop3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/weather_showcase/workshop.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 0, 0]
+        }
+      }
+    }
+  ]
+}

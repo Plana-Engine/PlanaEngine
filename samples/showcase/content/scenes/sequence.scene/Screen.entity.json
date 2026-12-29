@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Screen",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sequence_showcase/screen.prefab.json"
+        },
+        "Transform": {
+          "position": [3.4, 0.0, -5.8]
+        }
+      }
+    }
+  ]
+}

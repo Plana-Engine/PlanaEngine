@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "RedDoor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/red_door.prefab.json"
+        },
+        "Transform": {
+          "position": [1.5, 0.0, -3.5]
+        }
+      }
+    }
+  ]
+}

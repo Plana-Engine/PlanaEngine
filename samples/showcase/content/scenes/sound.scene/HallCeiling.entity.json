@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "HallCeiling",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/ceiling_hall.prefab.json"
+        },
+        "Transform": {
+          "position": [4.0, 5.0, -5.1]
+        }
+      }
+    }
+  ]
+}

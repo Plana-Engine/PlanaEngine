@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Barrier2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/escape_showcase/barrier.prefab.json"
+        },
+        "Transform": {
+          "position": [3.3, 0.0, -2.8],
+          "rotation": [0.0, -14.0, 0.0]
+        }
+      }
+    }
+  ]
+}

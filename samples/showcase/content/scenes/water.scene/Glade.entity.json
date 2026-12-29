@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Glade",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/glade.prefab.json"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Level",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/marsh_showcase/level.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 0.0, 0]
+        }
+      }
+    }
+  ]
+}

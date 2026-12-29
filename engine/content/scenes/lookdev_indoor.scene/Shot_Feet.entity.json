@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Shot_Feet",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_indoor/shot_feet.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.75, 0.42, -1.55],
+          "rotation": [-9.8418, -163.8108, 0.0]
+        }
+      }
+    }
+  ]
+}

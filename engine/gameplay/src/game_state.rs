@@ -9,10 +9,12 @@ use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{SystemStage, WhilePaused};
-use plana_world::world::params::{Res, ResMut, Sender, Taker};
+use plana_world::world::params::{Res, ResMut, Sender, Steering, Taker};
 use plana_world::world::{Commands, Entities, Request, World};
 use plana_world::{Component, Reflect, Resource};
 
+use crate::multiplayer::{Multiplayer, MultiplayerState};
+use crate::player::Player;
 use crate::ui::{CloseScreenRequest, OpenScreenRequest};
 
 pub fn state_name(state: impl NamedEnum) -> StringId {
@@ -56,6 +58,20 @@ pub struct GameState {
     pub pause_entered: Option<StringId>,
     /// The UI screen of each state and pause that has one
     pub screens: Vec<StateScreenItem>,
+    /// How many of the host's changes this machine went along with
+    pub changes: u32,
+}
+
+/// The state the host is in, which the other machines of a multiplayer game enter too. A pause is of one machine alone:
+/// its menu opens there, and the game goes on
+#[derive(Clone, Debug, Reflect, Resource)]
+#[resource(on_scene_load = Keep)]
+pub struct GameStateOfHost {
+    #[field(transient, replicated)]
+    pub current: Option<StringId>,
+    /// Counts what the host entered, also the same state again
+    #[field(transient, replicated)]
+    pub changes: u32,
 }
 
 impl GameState {
@@ -67,6 +83,13 @@ impl GameState {
     }
     pub fn is_paused(&self) -> bool {
         self.pause.is_some()
+    }
+    /// Whether the time of the game stands still under its pause. In a multiplayer game it goes on for all.
+    pub fn is_stopped(world: &World) -> bool {
+        let state = world.resource::<Self>();
+        let multiplayer = world.resource::<Multiplayer>();
+        state.is_some_and(Self::is_paused)
+            && multiplayer.is_none_or(|game| game.state == MultiplayerState::Offline)
     }
     /// Whether the game is in this state or this pause.
     pub fn is_in(&self, state: impl NamedEnum) -> bool {
@@ -120,7 +143,7 @@ pub struct InitialGameState {
 }
 
 /// Leaves the game's flow state and enters the next one, also when it is the same state (a restart). A pause ends with
-/// the state it is over
+/// the state it is over. In a multiplayer game the host decides, and every machine enters the state
 #[derive(Clone, Debug, Reflect)]
 pub struct GameStateChangeRequest {
     /// State to enter: a name from GameState.states
@@ -136,7 +159,8 @@ impl GameStateChangeRequest {
     }
 }
 
-/// Pauses the game, changes its pause, or resumes it; its flow state stays
+/// Pauses the game, changes its pause, or resumes it; its flow state stays. In a multiplayer game only the menu of the
+/// pause opens, on this machine, and the game goes on
 #[derive(Clone, Debug, Reflect)]
 pub struct GamePauseRequest {
     /// Pause to enter: a name from GameState.pause_states; without one the game resumes
@@ -178,6 +202,7 @@ pub struct DespawnOnExit {
 }
 
 pub fn register_game_state_types(world: &mut World) {
+    world.register_game_resource::<GameStateOfHost>();
     world.register::<InitialGameState>();
     world.register::<DespawnOnExit>();
     world.register_request::<GameStateChangeRequest>();
@@ -187,7 +212,9 @@ pub fn register_game_state_types(world: &mut World) {
 }
 
 pub(crate) fn change_game_state(
+    entities: &Entities,
     state: Option<ResMut<GameState>>,
+    mut of_host: ResMut<GameStateOfHost>,
     initial_states: Query<&InitialGameState>,
     mut state_requests: Taker<GameStateChangeRequest>,
     mut pause_requests: Taker<GamePauseRequest>,
@@ -201,8 +228,12 @@ pub(crate) fn change_game_state(
         return;
     };
     state.forget_changes();
+    let is_host = entities.is_host();
     let mut next = None;
-    if state.current.is_none() {
+    if !is_host {
+        let is_new = of_host.changes != state.changes || of_host.current != state.current;
+        next = of_host.current.filter(|_| is_new);
+    } else if state.current.is_none() {
         next = Some(state.default);
         if let Some(initial) = initial_states.first() {
             if state.has(initial.state) {
@@ -215,7 +246,7 @@ pub(crate) fn change_game_state(
             }
         }
     }
-    if let Some(asked) = asked {
+    if let Some(asked) = asked.filter(|_| is_host) {
         if state.has(asked.next) {
             next = Some(asked.next);
         } else {
@@ -233,6 +264,29 @@ pub(crate) fn change_game_state(
     }
     if let Some(asked) = asked_pause {
         state.change_pause(asked.next);
+    }
+    if !is_host {
+        state.changes = of_host.changes;
+    } else if state.entered.is_some() || of_host.current != state.current {
+        of_host.current = state.current;
+        of_host.changes = of_host.changes.wrapping_add(1);
+        state.changes = of_host.changes;
+    }
+}
+
+/// Everyone says anew in each state that they are ready.
+fn forget_who_is_ready(
+    state: Option<Res<GameState>>,
+    steering: Steering,
+    mut players: Query<(EntityId, &mut Player)>,
+) {
+    if state.is_none_or(|state| state.entered.is_none()) {
+        return;
+    }
+    for (entity, player) in &mut players {
+        if player.is_ready && !steering.is_elsewhere(entity) {
+            player.is_ready = false;
+        }
     }
 }
 
@@ -303,6 +357,10 @@ pub fn add_game_state_systems(systems: &mut Scheduler) {
     systems
         .add(stage, despawn_on_exit)
         .before(APPLY_STATE_EXIT)
+        .in_pause(WhilePaused::RunsInGamePause);
+    systems
+        .add_with(&GAMEPLAY_WRITE, stage, forget_who_is_ready)
+        .before(APPLY_PAUSE_EXIT)
         .in_pause(WhilePaused::RunsInGamePause);
     systems
         .add(stage, change_state_screens)

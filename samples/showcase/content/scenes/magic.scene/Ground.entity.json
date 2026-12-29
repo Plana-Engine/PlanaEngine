@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Ground",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/ground.prefab.json"
+        },
+        "Transform": {
+          "position": [0, -0.47, -24]
+        }
+      }
+    }
+  ]
+}

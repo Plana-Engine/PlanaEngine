@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Level",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sequence_showcase/level.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 2.5, -0.5]
+        }
+      }
+    }
+  ]
+}

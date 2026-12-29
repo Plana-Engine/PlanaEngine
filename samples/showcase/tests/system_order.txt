@@ -164,4 +164,3 @@ StateTransition gameplay.despawn_on_exit
     <- showcase.stop_characters (before in showcase.stop_characters)
 StateTransition showcase.stop_characters
     <- gameplay.apply_pause_exit (after in showcase.stop_characters)
-    <- gameplay.change_game_state (after in showcase.stop_characters)

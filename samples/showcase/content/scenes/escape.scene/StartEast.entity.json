@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "StartEast",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "position": [3.0, 0.0, 6.0],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    }
+  ]
+}

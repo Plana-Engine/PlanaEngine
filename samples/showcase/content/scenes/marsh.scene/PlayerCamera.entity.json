@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "PlayerCamera",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/marsh_showcase/player_camera.prefab.json"
+        },
+        "Transform": {
+          "position": [0.4, 2.521, 14.5]
+        }
+      }
+    }
+  ]
+}

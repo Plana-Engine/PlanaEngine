@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Drip",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/dripping_pipe.prefab.json"
+        },
+        "Transform": {
+          "position": [-7.7, 2.8, 0.5]
+        }
+      }
+    }
+  ]
+}

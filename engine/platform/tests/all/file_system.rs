@@ -3,6 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use plana_core::error::ErrorCode;
 use plana_core::logging::capture;
+use plana_platform::disk::path_text;
 use plana_platform::file_system::{Access, FileSystem, FileSystemConfig, report_folder};
 use tempfile::TempDir;
 
@@ -96,12 +97,16 @@ fn a_write_that_names_no_mount_is_refused() {
     let on_disk = content.path().join("by_disk.json");
     files.write_bytes(on_disk.to_str().unwrap(), b"{}").unwrap();
     assert!(files.exists("engine://by_disk.json"));
+    let folder = path_text(content.path());
+    let listed = files.list_files(&folder, "disk.json", true);
+    assert_eq!(listed, [path_text(&on_disk)]);
     let strict = FileSystem::open(&FileSystemConfig {
         content_root: Some(content.path().to_owned()),
         allows_disk_paths: false,
         ..FileSystemConfig::default()
     });
     assert!(!strict.exists(on_disk.to_str().unwrap()));
+    assert_eq!(strict.list_files(&folder, "", true).len(), 0);
     assert!(
         strict
             .write_bytes(on_disk.to_str().unwrap(), b"{}")
@@ -142,8 +147,10 @@ fn a_file_tells_when_it_was_written_and_can_be_removed() {
         .unwrap_or_default();
     assert!(age < Duration::from_mins(1));
 
+    let writes = files.write_count();
     files.remove_file(path).unwrap();
     assert!(!files.exists(path));
+    assert_eq!(files.list_files_written_since(writes).len(), 1);
     assert_eq!(
         files.remove_file(path).unwrap_err().code,
         ErrorCode::NotFound

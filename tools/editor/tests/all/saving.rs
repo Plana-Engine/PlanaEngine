@@ -2,10 +2,11 @@
 
 use std::fs;
 
-use plana_core::asset_path::PREFAB_SUFFIX;
+use plana_core::asset_path::{PREFAB_SUFFIX, SCENE_SUFFIX};
 use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::scene_files::read_scene;
 use plana_editor::dialogs::{PathDefaults, complete_file_path};
 
 use crate::yard::{FIRST_LAMP, LAMP, POST, YARD, Yard, yard};
@@ -15,7 +16,12 @@ const UNTITLED: &str = "game://scenes/untitled.scene.json";
 const CTRL: [KeyCode; 1] = [KeyCode::LeftControl];
 
 impl Yard {
+    /// What all files of a scene hold, or the one file.
     pub fn read(&self, path: &str) -> String {
+        let files = self.commands.runtime().files();
+        if path.ends_with(SCENE_SUFFIX) {
+            return read_scene(files, path).unwrap().to_canonical_text();
+        }
         fs::read_to_string(self.file(path)).unwrap()
     }
     fn save(&mut self) {

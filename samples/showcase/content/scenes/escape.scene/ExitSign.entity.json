@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "ExitSign",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/escape_showcase/exit_sign.prefab.json"
+        },
+        "Transform": {
+          "position": [5.0, 2.55, -3.86]
+        }
+      }
+    }
+  ]
+}

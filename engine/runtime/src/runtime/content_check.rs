@@ -11,7 +11,7 @@ use plana_asset::named_assets::{
     AssetName, EDITOR_CONTENT_PREFIX, FOLDERS_WITHOUT_GAME_CODE, find_quoted_names, is_code,
 };
 use plana_audio::SoundCue;
-use plana_core::asset_path::{PREFAB_SUFFIX, ParticleEffectPath, PrefabPath};
+use plana_core::asset_path::{PREFAB_SUFFIX, ParticleEffectPath, PrefabPath, SCENE_SUFFIX};
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::files::Files;
@@ -19,6 +19,7 @@ use plana_core::json::Json;
 use plana_core::json_library::JsonDocument;
 use plana_core::names::describe_unknown_name;
 use plana_core::reflect::{FieldFilter, FieldValue as _, Reflect as _};
+use plana_core::scene_files::{read_scene, scene_of_entity_file};
 use plana_core::string_id::StringId;
 use plana_gameplay::input_names::InputActionNames;
 use plana_gameplay::interaction::{Interactable, InteractionActionNames};
@@ -273,12 +274,24 @@ impl Runtime {
     }
 
     fn check_content_file(&self, path: &str, paths: &BTreeSet<String>) -> Result<()> {
-        let root = &self.files.read_json(path)?;
+        if let Some(scene) = scene_of_entity_file(path) {
+            // It is checked with its scene.
+            if !paths.contains(&scene) {
+                bail!("the scene of this entity is not there: '{scene}'");
+            }
+            return Ok(());
+        }
+        let is_scene = path.ends_with(SCENE_SUFFIX);
+        let root = &if is_scene {
+            read_scene(&*self.files, path)?
+        } else {
+            self.files.read_json(path)?
+        };
         let ui = &self.ui.world;
         let ends_with = |suffix| path.ends_with(suffix);
         if ends_with(PREFAB_SUFFIX) {
             check_prefab(&self.world, &*self.files, path)?;
-        } else if ends_with(".scene.json") {
+        } else if is_scene {
             check_scene(&self.world, &*self.files, root)?;
         } else if ends_with(".ui.json") {
             ui.check_screen(path, root, Some(&self.world))?;

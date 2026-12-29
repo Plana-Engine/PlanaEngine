@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "ShopShelf2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/shelf.prefab.json"
+        },
+        "Transform": {
+          "position": [-4.6, 0.0, -1.65]
+        }
+      }
+    }
+  ]
+}

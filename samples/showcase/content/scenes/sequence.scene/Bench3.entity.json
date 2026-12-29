@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Bench3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sequence_showcase/bench.prefab.json"
+        },
+        "Transform": {
+          "position": [3.2, 0.0, 2.2]
+        }
+      }
+    }
+  ]
+}

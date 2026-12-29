@@ -1,5 +1,6 @@
 //! Particles across rewinds and repeated pictures of a running game.
 
+use plana_core::json::Json;
 use plana_core::uuid::Uuid;
 use plana_particles::simulation::{EffectInstance, EmitterState};
 use plana_platform::platform::PlatformMode;
@@ -8,7 +9,7 @@ use plana_render_extract::ParticleInstances;
 use plana_world::components::{Camera, Transform};
 use plana_world::entity::EntityId;
 
-use crate::arena::{Disk, Play, TICK_SEC};
+use crate::arena::{Disk, Play, TICK_SEC, write};
 use crate::graphics::open;
 use crate::preview_stages::add_stage_prefabs;
 
@@ -87,7 +88,8 @@ fn three_effects() -> Disk {
     let entities = entities.join(",");
     let scene =
         format!(r#"{{"schema_version": 5, "scene_name": "effects", "entities": [{entities}]}}"#);
-    disk.write("game/scenes/effects.scene.json", &scene);
+    let scene = Json::parse(scene.as_bytes()).unwrap();
+    write(&disk.game(), "scenes/effects.scene.json", &scene);
     disk
 }
 

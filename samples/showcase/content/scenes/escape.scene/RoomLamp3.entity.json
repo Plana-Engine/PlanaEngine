@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "RoomLamp3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/escape_showcase/spot_lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 3.0, -5.6]
+        }
+      }
+    }
+  ]
+}

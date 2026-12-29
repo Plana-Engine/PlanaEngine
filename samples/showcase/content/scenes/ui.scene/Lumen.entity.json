@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Lumen",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/lumen.prefab.json"
+        },
+        "Transform": {
+          "position": [240.0, 0, 0],
+          "rotation": [0, 170.0, 0]
+        }
+      }
+    }
+  ]
+}

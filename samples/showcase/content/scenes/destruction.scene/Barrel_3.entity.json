@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Barrel_3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/destruction_showcase/oak_barrel.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.12, 0.92, -1.2],
+          "rotation": [0, 20, 0]
+        }
+      }
+    }
+  ]
+}

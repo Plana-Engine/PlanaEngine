@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Reeds",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/marsh_showcase/reeds.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 0.0, -13]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Sky",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/marsh_showcase/sky.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 0.0, 0],
+          "rotation": [-15, 62, 0]
+        }
+      }
+    }
+  ]
+}

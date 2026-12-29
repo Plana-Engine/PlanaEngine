@@ -127,3 +127,36 @@ fn a_file_in_a_folder_moved_away_is_told_as_gone() {
     assert_eq!(told.len(), 1, "nothing told that the file is gone");
     assert_eq!(told[0].content, None);
 }
+
+#[test]
+fn new_files_of_a_folder_are_told_also_when_it_was_not_there_yet() {
+    let around = temporary_folder();
+    let folder = around.path().join("yard.scene");
+    let mut watcher = FileWatcher::default();
+    watcher.watch_new_files("game://yard.scene/", &folder, ".entity.json");
+    assert_eq!(watcher.take_changes(), []);
+
+    put(&folder.join("notes.txt"), "not of the scene");
+    put(&folder.join("Crate.entity.json"), "1");
+    let new = wait_for(|| watcher.take_changes().pop());
+    assert_eq!(new.content_path, "game://yard.scene/Crate.entity.json");
+    assert_eq!(new.content.as_deref(), Some(b"1".as_slice()));
+    assert_eq!(watcher.read_all_for_changes(), []);
+
+    put(&folder.join("Crate.entity.json"), "22");
+    let changed = wait_for(|| watcher.take_changes().pop());
+    assert_eq!(changed.content.as_deref(), Some(b"22".as_slice()));
+
+    put(&folder.join("Well.entity.json"), "1");
+    let second = wait_for(|| watcher.take_changes().pop());
+    assert_eq!(second.content_path, "game://yard.scene/Well.entity.json");
+    std::fs::remove_file(folder.join("Crate.entity.json")).unwrap();
+    let gone = wait_for(|| watcher.take_changes().pop());
+    assert_eq!(gone.content_path, "game://yard.scene/Crate.entity.json");
+    assert_eq!(gone.content, None);
+
+    watcher.unwatch_folder("game://yard.scene/");
+    assert_eq!(watcher.watched_count(), 0);
+    put(&folder.join("Later.entity.json"), "1");
+    assert_eq!(watcher.read_all_for_changes(), []);
+}

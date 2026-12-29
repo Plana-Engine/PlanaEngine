@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "BagWatch",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/bag_watch.prefab.json"
+        },
+        "Transform": {
+          "position": [0.16, 0.808, 0.17],
+          "rotation": [-90, 0, -14]
+        }
+      }
+    }
+  ]
+}

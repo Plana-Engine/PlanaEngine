@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "UnitPlain",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/unit_plain.prefab.json"
+        },
+        "Transform": {
+          "position": [-8, 0, 0]
+        }
+      }
+    }
+  ]
+}

@@ -22,8 +22,9 @@ pub fn commands() -> Vec<EditorCommand> {
     vec![
         EditorCommand::control(
             "scene_load",
-            "Load a declarative .scene.json file and watch it for hot-reload; it replaces the loaded one. Unsaved \
-             edits are dropped, but an agent is refused while a person has some in the Editor. path is a content path \
+            "Load a declarative .scene.json file and watch it for hot-reload; it replaces the loaded one. \
+             <name>.scene.json holds the values of the whole scene, and the folder <name>.scene/ beside it one file \
+             for each entity without a parent, with its children: 'Crate.entity.json'. Unsaved edits are dropped, but an agent is refused while a person has some in the Editor. path is a content path \
              such as 'engine://scenes/<name>.scene.json' or 'game://scenes/<name>.scene.json'. A prefab \
              ('game://prefabs/<name>.prefab.json') opens by itself on a preview stage (light, floor, camera) that is \
              never saved: its parts are edited with the same entity commands, entity_spawn adds a part under its \
@@ -66,7 +67,7 @@ pub fn commands() -> Vec<EditorCommand> {
         ),
         EditorCommand::control(
             "scene_reload",
-            "Restart the loaded scene: read its .scene.json file from disk again and reset the simulation to the \
+            "Restart the loaded scene: read its files from disk again and reset the simulation to the \
              file's starting state. Unsaved entity_spawn / entity_patch changes are dropped, but an agent is refused \
              while a person has some in the Editor; sim_stop goes back to the start and keeps them. Unsaved \
              changes of tunings, materials and particle effects stay. Fails when no scene file is loaded",

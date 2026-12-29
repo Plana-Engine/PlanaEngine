@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Night",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/play/night.prefab.json"
+        }
+      }
+    }
+  ]
+}

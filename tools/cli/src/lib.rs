@@ -8,5 +8,6 @@ mod engine_parts;
 mod film;
 pub mod game;
 pub mod new_game;
+pub mod old_scenes;
 pub mod options;
 pub mod package;

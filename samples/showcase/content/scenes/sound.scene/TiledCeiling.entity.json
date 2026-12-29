@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "TiledCeiling",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/ceiling_tiled.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.0, 3.0, -2.1]
+        }
+      }
+    }
+  ]
+}

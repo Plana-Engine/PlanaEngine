@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "LampEast",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [1.8, 3.0, 0.2]
+        }
+      }
+    }
+  ]
+}

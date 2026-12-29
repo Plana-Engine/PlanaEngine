@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Shot_Specials",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_materials/shot_specials.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.62, -1.5],
+          "rotation": [-12.6258, 180.0, 0.0]
+        }
+      }
+    }
+  ]
+}

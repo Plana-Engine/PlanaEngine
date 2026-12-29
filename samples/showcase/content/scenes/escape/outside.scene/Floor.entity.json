@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Floor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/escape_showcase/yard_floor.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, -0.5]
+        }
+      }
+    }
+  ]
+}

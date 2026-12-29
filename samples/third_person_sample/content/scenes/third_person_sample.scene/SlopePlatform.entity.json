@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "SlopePlatform",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/third_person_sample/riser.prefab.json"
+        },
+        "Transform": {
+          "position": [-15.0, 0.75, -13.5],
+          "scale": [9.0, 1.5, 3.0]
+        }
+      }
+    }
+  ]
+}

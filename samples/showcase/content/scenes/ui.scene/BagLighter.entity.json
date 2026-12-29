@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "BagLighter",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/bag_lighter.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.2, 0.8, 0.17],
+          "rotation": [0, 20, 0]
+        }
+      }
+    }
+  ]
+}

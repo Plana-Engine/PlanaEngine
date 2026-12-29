@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "DryGrassThin",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/marsh_showcase/dry_grass_thin.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 0.0, 0]
+        }
+      }
+    }
+  ]
+}

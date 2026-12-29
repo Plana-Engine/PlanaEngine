@@ -3,10 +3,14 @@
 use std::path::Path;
 
 use plana_agent::{EditSource, EditorCommands};
+use plana_core::asset_path::SCENE_SUFFIX;
 use plana_core::error::{ErrorCode, Result};
+use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_core::logging::{self, History};
+use plana_core::scene_files::write_scene;
 use plana_gameplay::game::Game;
+use plana_platform::file_system::{Access, FileSystem};
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_playtest::game_config;
 use plana_rhi::can_tests_draw;
@@ -59,10 +63,16 @@ impl TestEngine {
         let folder = tempfile::tempdir().expect("a temporary folder");
         let mut config = game_config("third_person_sample", folder.path());
         let game = folder.path().join("game");
+        let mut content = FileSystem::default();
+        content.mount_folder("game", &game, 0, Access::ReadWrite);
         for (path, text) in files {
-            let file = game.join(path);
-            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(file, text).unwrap();
+            let path = format!("game://{path}");
+            if path.ends_with(SCENE_SUFFIX) {
+                let scene = Json::parse(text.as_bytes()).unwrap();
+                write_scene(&content, &path, &scene).unwrap();
+            } else {
+                content.write(&path, text).unwrap();
+            }
         }
         let target = Path::new(env!("CARGO_TARGET_TMPDIR"));
         config.files.executable_folder = target.with_file_name("debug");

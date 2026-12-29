@@ -313,8 +313,7 @@ fn source_files_need_a_build() {
 #[test]
 fn only_what_a_persons_command_wrote_is_the_persons_file() {
     let mut engine = TestEngine::new();
-    let path = "engine://scenes/yard.scene.json";
-    let mut save = |source: &EditSource| {
+    let mut save = |path: &str, source: &EditSource| {
         let params = json_object! {"path": path};
         engine
             .commands
@@ -324,6 +323,11 @@ fn only_what_a_persons_command_wrote_is_the_persons_file() {
         assert!(engine.commands.take_files_written_by_person().is_empty());
         written.len()
     };
-    assert_eq!(save(&EditSource::agent("chat")), 0);
-    assert_eq!(save(&EditSource::Person), 1);
+    let by_agent = save(
+        "engine://scenes/yard.scene.json",
+        &EditSource::agent("chat"),
+    );
+    assert_eq!(by_agent, 0);
+    let by_person = save("engine://scenes/park.scene.json", &EditSource::Person);
+    assert_eq!(by_person, 1);
 }

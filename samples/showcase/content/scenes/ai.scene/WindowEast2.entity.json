@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "WindowEast2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/brick/window_over.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 6.0]
+        }
+      }
+    }
+  ]
+}

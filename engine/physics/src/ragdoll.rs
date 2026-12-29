@@ -125,6 +125,7 @@ pub struct Ragdoll {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = PhysicsKey, runtime_of = Ragdoll)]
 pub struct RagdollRuntime {
+    #[field(replicated(owner))]
     pub state: RagdollState,
     pub active_elapsed_sec: f32,
     pub settled_elapsed_sec: f32,

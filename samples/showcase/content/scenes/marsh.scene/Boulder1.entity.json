@@ -1,0 +1,17 @@
+{
+  "entities": [
+    {
+      "name": "Boulder1",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/marsh_showcase/boulder.prefab.json"
+        },
+        "Transform": {
+          "position": [-6.4, 0.067, -0.6],
+          "rotation": [0, 15, 0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

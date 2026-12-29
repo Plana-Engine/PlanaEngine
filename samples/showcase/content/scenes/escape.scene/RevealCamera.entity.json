@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "RevealCamera",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sequence_showcase/cutscene_camera.prefab.json"
+        },
+        "Transform": {
+          "position": [7.0, 1.5, 2.0]
+        }
+      }
+    }
+  ]
+}

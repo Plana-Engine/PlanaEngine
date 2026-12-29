@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Floor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sequence_showcase/floor.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, -0.5]
+        }
+      }
+    }
+  ]
+}
