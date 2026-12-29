@@ -30,6 +30,7 @@ mod ui;
 mod visualization_modes;
 mod water;
 mod world_effects;
+mod zz_growth;
 
 fn is_near(value: f32, expected: f32, tolerance: f32) -> bool {
     (value - expected).abs() <= tolerance
