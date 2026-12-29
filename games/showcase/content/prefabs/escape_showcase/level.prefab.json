@@ -17,6 +17,7 @@
         "PlayLevel": {
           "name": "escape",
           "goals": ["take_key", "unlock_door", "leave"],
+          "has_pause_menu": true,
           "saves_on_key": true
         }
       }

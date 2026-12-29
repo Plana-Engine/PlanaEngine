@@ -1,0 +1,130 @@
+{
+  "schema_version": 5,
+  "cancel_action": "play.resume",
+  "input_mode": "menu",
+  "screen": "pause_menu",
+  "entities": [
+    {
+      "name": "pause_root",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Column",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "row_gap": "14px",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "play_scrim"
+        }
+      }
+    },
+    {
+      "name": "pause_band",
+      "components": {
+        "ChildOf": {
+          "parent": "pause_root"
+        },
+        "Node": {
+          "margin.bottom": "26px",
+          "padding.bottom": "10px",
+          "padding.left": "44px",
+          "padding.right": "44px",
+          "padding.top": "6px"
+        },
+        "Panel": {
+          "style": "yellow"
+        }
+      }
+    },
+    {
+      "name": "pause_title",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "pause_band"
+        },
+        "Text": {
+          "key": "pause_menu.title",
+          "style": "play_title"
+        }
+      }
+    },
+    {
+      "name": "resume",
+      "components": {
+        "Panel": {},
+        "Button": {
+          "style": "poster_button"
+        },
+        "ChildOf": {
+          "parent": "pause_root"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "76px",
+          "justify_content": "Center",
+          "width": "380px"
+        },
+        "UiAction": {
+          "name": "play.resume"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "resume_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "resume"
+        },
+        "Text": {
+          "key": "pause_menu.resume"
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "components": {
+        "Panel": {},
+        "Button": {
+          "style": "poster_button"
+        },
+        "ChildOf": {
+          "parent": "pause_root"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "76px",
+          "justify_content": "Center",
+          "width": "380px"
+        },
+        "UiAction": {
+          "name": "play.quit"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "quit_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "quit"
+        },
+        "Text": {
+          "key": "pause_menu.quit"
+        }
+      }
+    }
+  ]
+}

@@ -14,11 +14,12 @@ use rapier3d_f64::prelude::{
 
 use crate::components::BodyMotionKind;
 use crate::convert::{point, pose, position_of, vector};
-use crate::layers::LayerMask;
+use crate::layers::{LayerMask, Layers};
 use crate::physics_world::PhysicsWorld;
 use crate::shapes::append_triangles;
 use crate::surface::SurfaceType;
 use crate::tag::Tag;
+use crate::walker::Presence;
 
 /// Which kinds of bodies a query finds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -221,12 +222,31 @@ impl<'w> Physics<'w> {
             && !filter.ignore.contains(&entity)
     }
 
+    /// Something else than physics moves it, so it is nothing to bump into.
+    fn is_held_character(&self, collider: &Collider) -> bool {
+        let layers = LayerMask(collider.collision_groups().memberships.bits());
+        let characters = &self.physics.simulation.characters;
+        layers == LayerMask::of(Layers::CHARACTER)
+            && (characters.get(&Tag::of(collider).entity))
+                .is_some_and(|character| character.presence == Presence::Held)
+    }
+
     fn with_pipeline<T>(
         &self,
         filter: &PhysicsQueryFilter,
         ask: impl FnOnce(QueryPipeline) -> T,
     ) -> T {
-        let finds = |_: ColliderHandle, collider: &Collider| self.finds(filter, collider);
+        let finds =
+            |collider: &Collider| self.finds(filter, collider) && !self.is_held_character(collider);
+        self.with_colliders(&finds, ask)
+    }
+
+    fn with_colliders<T>(
+        &self,
+        finds: &dyn Fn(&Collider) -> bool,
+        ask: impl FnOnce(QueryPipeline) -> T,
+    ) -> T {
+        let finds = |_: ColliderHandle, collider: &Collider| finds(collider);
         let filter = rapier3d_f64::prelude::QueryFilter::new().predicate(&finds);
         ask(self.physics.rapier().query_pipeline_with_filter(filter))
     }
@@ -242,7 +262,8 @@ impl<'w> Physics<'w> {
             motions: MotionMask::KINEMATIC_AND_DYNAMIC,
             ..PhysicsQueryFilter::default()
         };
-        let mut inside: Vec<_> = self.with_pipeline(&filter, |bodies| {
+        let finds = |collider: &Collider| self.finds(&filter, collider);
+        let mut inside: Vec<_> = self.with_colliders(&finds, |bodies| {
             (bodies.intersect_shape(*sensor.position(), sensor.shape()))
                 .map(|(_, collider)| Tag::of(collider).entity)
                 .collect()

@@ -29,7 +29,7 @@ use crate::requests::{
 };
 use crate::surface::{SurfaceMaterialsParams, SurfaceType};
 use crate::systems::warn_if_moved_by_others;
-use crate::walker::Slide;
+use crate::walker::{Presence, Slide};
 
 #[derive(SystemParam)]
 #[system_param(key = PhysicsKey)]
@@ -150,6 +150,7 @@ impl PhysicsWorld {
     ) {
         let requests = world.requests.take(entities);
         let every: Vec<EntityId> = self.simulation.characters.keys().copied().collect();
+        let has_dynamic_bodies = self.simulation.has_dynamic_bodies();
         for entity in every {
             let Some(runtime) = world.runtimes.get_mut(entity) else {
                 continue;
@@ -181,13 +182,13 @@ impl PhysicsWorld {
                 continue;
             }
             if runtime.state == CharacterMovementState::Ragdoll {
-                mover.park(runtime, transform);
+                mover.park(runtime, transform, Presence::Fallen);
                 continue;
             }
             if is_held {
                 runtime.state = CharacterMovementState::ExternalControl;
                 runtime.velocity_mps = Vec3::ZERO;
-                mover.park(runtime, transform);
+                mover.park(runtime, transform, Presence::Held);
                 continue;
             }
             if runtime.state == CharacterMovementState::ExternalControl {
@@ -198,12 +199,20 @@ impl PhysicsWorld {
             let place = (known.position, known.rotation);
             warn_if_moved_by_others(&mut self.warned_moved_by_others, entity, transform, place);
             let input = world.inputs.get(entity).cloned().unwrap_or_default();
+            if has_dynamic_bodies {
+                mover.meet_bodies();
+            }
             mover.advance(runtime, &input, &requests);
         }
     }
 }
 
 impl Mover<'_> {
+    fn meet_bodies(&mut self) {
+        self.simulation
+            .meet_bodies(self.entity, self.layers, self.delta_sec);
+    }
+
     fn gravity_mps2(&self) -> f32 {
         GRAVITY_MPS2 * self.movement.gravity_scale
     }
@@ -217,7 +226,12 @@ impl Mover<'_> {
         });
     }
 
-    fn park(&mut self, runtime: &mut CharacterMovementRuntime, transform: &Transform) {
+    fn park(
+        &mut self,
+        runtime: &mut CharacterMovementRuntime,
+        transform: &Transform,
+        presence: Presence,
+    ) {
         // Only what is named here outlives the parking: timers, contacts and blocked velocity belong to the walk it left.
         *runtime = CharacterMovementRuntime {
             state: runtime.state,
@@ -226,7 +240,7 @@ impl Mover<'_> {
             using_crouch_shape: runtime.using_crouch_shape,
             ..CharacterMovementRuntime::default()
         };
-        (self.simulation).edit_character(self.entity, |character| character.is_present = false);
+        (self.simulation).edit_character(self.entity, |character| character.presence = presence);
         self.snap_to(transform, runtime.velocity_mps);
     }
 
@@ -240,9 +254,14 @@ impl Mover<'_> {
         is_host: bool,
     ) {
         const PRESSING_MPS: f32 = 0.1;
+        let presence = match runtime.state {
+            CharacterMovementState::Ragdoll => Presence::Fallen,
+            _ if is_moved => Presence::Walks,
+            _ => Presence::Held,
+        };
         (self.simulation).edit_character(self.entity, |character| {
             character.is_crouching = runtime.using_crouch_shape;
-            character.is_present = is_moved;
+            character.presence = presence;
         });
         self.snap_to(transform, runtime.velocity_mps);
         if is_moved && is_host && runtime.blocked_velocity_mps.length() > PRESSING_MPS {
@@ -309,7 +328,7 @@ impl Mover<'_> {
             root_motion: requests.root_motions.get(&entity).copied(),
             animation_turn_rad: requests.turns_rad.get(&entity).copied(),
         };
-        (self.simulation).edit_character(entity, |character| character.is_present = true);
+        (self.simulation).edit_character(entity, |character| character.presence = Presence::Walks);
         let start = self.simulation.characters[&entity].position;
 
         let footing = self.ride_ground(runtime, direction);

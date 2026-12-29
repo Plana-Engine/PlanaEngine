@@ -30,6 +30,7 @@ MAX_NEWS_LINES = 8
 INSTALLER_FILE_NAME = "PlanaEngineSetup.exe"
 LAUNCHER_FILE_NAME = "PlanaLauncher.exe"
 ENGINE = "plana.exe"
+COOK_RECORD = "cooked_sources.json"  # Which files the cooker read for each asset.
 PROGRAM_FILES = [ENGINE, "plana_dylib.dll", "plana_cooker.exe", "plana_player.exe"]
 # What compiling to SPIR-V needs of the 180 MB of a Slang release.
 SLANG_FILES = ["slangc.exe", "slang.dll", "slang-compiler.dll", "slang-glslang.dll"]
@@ -65,13 +66,19 @@ def find_local_only_content(root: Path) -> list[Path]:
     return [path for path in [root / "engine/content" / "local", *root.glob("games/*/content/local")] if path.exists()]
 
 
-def content_files(root: Path, folder: Path) -> list[Path]:
-    return tracked_files(root, folder.relative_to(root).as_posix()) + cooked_files(folder)
+def content_files(content: Path, root: Path) -> list[Path]:
+    """Without what only the cooker reads, such as images and models. Materials and their shaders are read again."""
+    record = content / "cooked" / COOK_RECORD
+    # The cooker writes none where it found nothing to cook.
+    sources = json.loads(record.read_text(encoding="utf-8"))["sources"] if record.is_file() else {}
+    read_by_cooker = {content / name for files in sources.values() for name in files}
+    tracked = tracked_files(root, content.relative_to(root).as_posix())
+    return [path for path in tracked if path not in read_by_cooker or path.suffix in {".json", ".slang"}]
 
 
 def cooked_files(content: Path) -> list[Path]:
     """Without the cooker's record of the sources, which have other write times once they are installed."""
-    return [path for path in files_below(content / "cooked") if path.name != "cooked_sources.json"]
+    return [path for path in files_below(content / "cooked") if path.name != COOK_RECORD]
 
 
 def tracked_files(root: Path, folder: str) -> list[Path]:
@@ -157,7 +164,7 @@ def collect_products_and_packs(
 
     content = root / "engine/content"
     packs["content"] = {
-        f"content/{path.relative_to(content).as_posix()}": path for path in tracked_files(root, "engine/content")
+        f"content/{path.relative_to(content).as_posix()}": path for path in content_files(content, root)
     }
     cooked = content / "cooked"
     packs["cooked"] = {f"content/cooked/{path.relative_to(cooked).as_posix()}": path for path in cooked_files(content)}
@@ -167,7 +174,10 @@ def collect_products_and_packs(
         packs.setdefault(program, {})[f"{game['name']}.dll"] = bin_folder / f"{game['name']}.dll"
         project = f"games/{game['name']}/plana_project.json"
         folder = f"games/{game['name']}/content"
-        shared = {path.relative_to(root).as_posix(): path for path in content_files(root, root / folder)}
+        shared = {
+            path.relative_to(root).as_posix(): path
+            for path in [*content_files(root / folder, root), *cooked_files(root / folder)]
+        }
         shared[project] = root / project
         packs[game["name"]] = shared
         levels = list_level_files(root, bin_folder, game["name"]) if game["name"] in GAMES_WITH_LEVELS else {}

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use plana_core::NamedEnum;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_platform::download::sha256_hex_of_file;
+use plana_platform::file_system::ai_agents_folder;
 use plana_platform::process::{hide_console, launch};
 
 use crate::installation::{
@@ -187,7 +188,12 @@ impl LauncherSession {
         let version = option_env!("PLANA_RELEASE_VERSION").unwrap_or("0.0.0");
         let version = version.parse().expect("the build names a release");
         let source = Arc::new(GitHubReleases);
-        Self::new(Installation::new(folder), program, version, source)
+        Self::new(
+            Installation::new(folder, ai_agents_folder()),
+            program,
+            version,
+            source,
+        )
     }
 
     pub fn installation(&self) -> &Installation {

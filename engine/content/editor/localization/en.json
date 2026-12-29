@@ -108,7 +108,7 @@
   "editor.chat.undone": "Undid the AI's last reply: {summary}",
   "editor.chat.unpacking_agent": "Unpacking {name}",
   "editor.chat.waiting": "Waiting for your approval below",
-  "editor.chat.which_agent": "Which AI do you want to talk to? The Editor downloads it into the engine folder; nothing is installed on this PC.",
+  "editor.chat.which_agent": "Which AI do you want to talk to? The Editor downloads it once for all engines on this PC; nothing else is installed, and uninstalling the engine deletes it.",
   "editor.chat.working": "Working...",
   "editor.chat.working_on": "Working: {text}",
   "editor.chat.you": "You",

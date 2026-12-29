@@ -67,7 +67,10 @@ fn systems_that_cannot_work_are_refused_when_the_schedule_is_built() {
         "on_enter and on_exit",
     );
     refuses(
-        |systems| _ = systems.add(SystemStage::Input, nothing).only_in(Menu::Bag),
+        |systems| {
+            let mut in_bag = systems.during_state([Menu::Bag]);
+            in_bag.add(SystemStage::Input, nothing);
+        },
         "'Bag', which the game did not register",
     );
     refuses(

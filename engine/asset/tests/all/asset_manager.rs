@@ -12,6 +12,7 @@ use plana_asset::skeleton::{Joint, Skeleton};
 use plana_asset::terrain::Terrain;
 use plana_asset::texture::Texture;
 use plana_core::error::ErrorCode;
+use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging;
 
@@ -122,6 +123,23 @@ fn keys_with_one_cooked_file_share_the_asset() {
     );
     drop((rock, alias));
     assert_eq!(cooked.assets.unload_unused(), 1);
+}
+
+#[test]
+fn the_sources_of_assets_are_listed_without_the_parts_of_models() {
+    let cooked = Cooked::new();
+    let manifest = json_object! {
+        "schema_version": plana_asset::format::MANIFEST_SCHEMA_VERSION,
+        "assets": json_object! {
+            "engine://kit.glb/mesh_a/b": "cooked/one.passet",
+            "engine://sky.png": "cooked/two.passet",
+        },
+        "models": json_object! {"engine://kit.glb": json_object! {"nodes": Vec::<Json>::new()}},
+    };
+    cooked.files.set(MANIFEST, manifest.to_compact_text());
+    cooked.assets.load_manifest(MANIFEST).unwrap();
+    let sources = Vec::from_iter(cooked.assets.list_sources());
+    assert_eq!(sources, ["engine://kit.glb", "engine://sky.png"]);
 }
 
 #[test]

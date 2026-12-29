@@ -21,6 +21,8 @@ pub struct PlayLevel {
     pub goals: Vec<StringId>,
     /// Each key that the player picks up is a checkpoint
     pub saves_on_key: bool,
+    /// The menu key pauses the level under a menu; without it, it ends the level
+    pub has_pause_menu: bool,
 }
 
 /// Showcase: using this entity reaches the goal
@@ -116,10 +118,7 @@ pub fn register_types(types: &mut GameTypes) {
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
-    systems
-        .add(SystemStage::Gameplay, reach_goals_by_use)
-        .only_in(PlayState::Playing);
-    systems
-        .add(SystemStage::Gameplay, update_goals)
-        .only_in(PlayState::Playing);
+    let mut playing = systems.during_state(PlayState::Playing);
+    playing.add(SystemStage::Gameplay, reach_goals_by_use);
+    playing.add(SystemStage::Gameplay, update_goals);
 }

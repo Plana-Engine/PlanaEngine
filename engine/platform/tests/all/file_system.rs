@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use plana_core::error::ErrorCode;
 use plana_core::logging::capture;
-use plana_platform::file_system::{Access, FileSystem, FileSystemConfig};
+use plana_platform::file_system::{Access, FileSystem, FileSystemConfig, report_folder};
 use tempfile::TempDir;
 
 use crate::{put, temporary_folder};
@@ -245,6 +245,29 @@ fn saves_and_captures_lie_in_the_scratch_folder_of_a_checkout() {
     let scratch = checkout.0.path().join("scratch");
     assert!(scratch.join("saves/test/a.json").exists());
     assert!(scratch.join("captures/b.png").exists());
+}
+
+#[test]
+fn reports_lie_in_the_scratch_folder_of_a_checkout_or_beside_the_saves_of_the_game() {
+    let folder = temporary_folder();
+    let checkout = folder.path().join("checkout");
+    put(&checkout.join("Cargo.toml"), "");
+    std::fs::create_dir_all(checkout.join("engine/content")).unwrap();
+    let built = checkout.join("target/debug");
+    assert_eq!(
+        report_folder("pond", "crashes", &built),
+        checkout.join("scratch/crashes")
+    );
+
+    let installed = folder.path().join("installed");
+    let files = FileSystem::open(&FileSystemConfig {
+        game_name: "pond".to_owned(),
+        executable_folder: installed.clone(),
+        ..FileSystemConfig::default()
+    });
+    let save = files.resolve_write_path("save://a.json").unwrap();
+    let logs = report_folder("pond", "logs", &installed);
+    assert_eq!(save.parent().unwrap().with_file_name("logs"), logs);
 }
 
 /// A game's content folder with one scene.
