@@ -269,6 +269,7 @@ impl Mover<'_> {
             let slide = Slide {
                 displacement_m: vector(wanted_mps * self.delta_sec),
                 has_support: runtime.is_grounded,
+                climbs_steps: true,
                 leaves_ground: false,
             };
             (self.simulation).slide_character(self.entity, &slide, self.layers, self.delta_sec);
@@ -317,6 +318,8 @@ impl Mover<'_> {
         input: &CharacterMoveInput,
         requests: &Requests,
     ) {
+        // The animation of a standing character moves it no faster.
+        const SWAY_MPS: f32 = 0.3;
         let entity = self.entity;
         let gets_up = runtime.state == CharacterMovementState::RecoveringFromRagdoll;
         let (direction, input_share) = resolve_input(input, gets_up);
@@ -351,9 +354,12 @@ impl Mover<'_> {
             runtime.coyote_remaining_sec = 0.0;
             runtime.jump_takeoff_remaining_sec = 0.0;
         }
+        let velocity_mps = departure.velocity_mps - footing.ground_mps;
+        let has_way = input_share > 0.0 && !runtime.is_way_closed;
         let slide = Slide {
-            displacement_m: vector((departure.velocity_mps - footing.ground_mps) * self.delta_sec),
+            displacement_m: vector(velocity_mps * self.delta_sec),
             has_support,
+            climbs_steps: has_way || velocity_mps.x.hypot(velocity_mps.z) > SWAY_MPS,
             leaves_ground: departure.leaves_ground,
         };
         self.set_velocity(departure.velocity_mps);

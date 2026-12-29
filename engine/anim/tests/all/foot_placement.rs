@@ -9,7 +9,7 @@ use plana_world::components::Transform;
 
 use crate::{TICK_SEC, assert_near};
 
-/// A floor at 0 with a step down for x below zero, the side of the left foot.
+/// A floor at 0 with another height for x below zero, the side of the left foot. A ray from inside it ends at its start.
 #[derive(Default)]
 struct SteppedGround {
     low_y: f64,
@@ -22,7 +22,7 @@ impl SteppedGround {
         let ground_y = if origin.x < 0.0 { self.low_y } else { 0.0 };
         (origin.y - ground_y <= distance_m).then_some(GroundHit {
             position: WorldPosition {
-                y: ground_y,
+                y: ground_y.min(origin.y),
                 ..origin
             },
             normal: Vec3::Y,
@@ -70,6 +70,18 @@ fn the_pelvis_and_the_lower_foot_drop_onto_the_ground_that_the_rays_find() {
     assert_near(run.right_foot_ground_model_m.y, 0.0, 1e-4);
     let ray_up_m = FootPlacementSettings::DEFAULT.ray_up_margin_m;
     assert_near(ground.probes[0].y as f32, ray_up_m, 1e-5);
+}
+
+#[test]
+fn a_foot_inside_a_wall_stays_on_the_floor() {
+    let mut run = FootPlacementRuntime::default();
+    let mut ground = SteppedGround {
+        low_y: 2.0,
+        ..SteppedGround::default()
+    };
+    ground.stand(10, &LocomotionInputRuntime::default(), false, &mut run);
+    assert_near(run.left_foot_ground_model_m.y, 0.0, 1e-4);
+    assert_near(run.right_foot_ground_model_m.y, 0.0, 1e-4);
 }
 
 #[test]
