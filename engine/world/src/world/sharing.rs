@@ -130,8 +130,38 @@ impl World {
             .push(LastValues { entity, values });
     }
 
-    pub fn spawn_from_peer(&mut self, _key: &NetKey, spawn: PendingSpawn) -> Result<()> {
-        self.spawn_prefab_at_runtime(spawn).map(|_| ())
+    /// Makes an instance without the entities that are gone on the other machine, whose places in the prefab `is_gone`
+    /// tells. What is shared and hung on one of those stays, without a parent.
+    pub fn spawn_from_peer(
+        &mut self,
+        key: &NetKey,
+        spawn: PendingSpawn,
+        is_gone: impl Fn(usize, Uuid) -> bool,
+    ) -> Result<()> {
+        let made = self.spawn_prefab_at_runtime(spawn)?;
+        for &entity in &made {
+            if self.must_be_shared(entity) {
+                self.share_with_peers(key, entity);
+            }
+        }
+        let gone: Vec<_> = made
+            .iter()
+            .enumerate()
+            .filter(|&(place, &entity)| is_gone(place, self.entities.expect_uuid(entity)))
+            .map(|(_, &entity)| entity)
+            .collect();
+        for &entity in &made {
+            let hangs_on_gone = self
+                .parent_of(entity)
+                .is_some_and(|parent| gone.contains(&parent));
+            if hangs_on_gone && !gone.contains(&entity) && self.has::<Replicated>(entity) {
+                self.remove::<ChildOf>(entity);
+            }
+        }
+        for entity in gone {
+            self.despawn(entity);
+        }
+        Ok(())
     }
 
     /// Whether `edit_from_peer` would take the values, apart from the component rules and the parent.

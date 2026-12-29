@@ -190,7 +190,7 @@ impl World {
         }
     }
 
-    /// Gives every entity of the new instance.
+    /// Gives every entity of the new instance in the order of the prefab, the root first.
     pub(super) fn spawn_prefab_at_runtime(&mut self, spawn: PendingSpawn) -> Result<Vec<EntityId>> {
         let root = spawn.root;
         self.spawn_prefab_now(spawn)?;
@@ -198,12 +198,9 @@ impl World {
             .entities
             .find_by_uuid(root)
             .expect("the root that was just spawned");
-        let mut members = self.prefab_instance_members(root);
-        members.extend(self.entities.uuid(root));
-        let made: Vec<_> = members
-            .into_iter()
-            .filter_map(|member| self.entities.find_by_uuid(member))
-            .collect();
+        let mut made = vec![root];
+        let members = self.prefab_instance_members(root).into_iter();
+        made.extend(members.filter_map(|member| self.entities.find_by_uuid(member)));
         for &entity in &made {
             self.mark_spawned_at_runtime(entity);
         }

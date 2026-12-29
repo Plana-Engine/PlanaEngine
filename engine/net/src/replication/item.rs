@@ -7,13 +7,22 @@ use plana_core::uuid::Uuid;
 use crate::connection::MAX_STATE_BYTES;
 use crate::transform_track::TransformTrack;
 
+/// The instance of a prefab that the game spawned and that an entity belongs to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstanceOrigin {
+    pub prefab: PrefabPath,
+    pub root: Uuid,
+    /// For each entity in the order of the prefab: whether the other machine no longer has it.
+    pub gone: Vec<bool>,
+}
+
 /// How a machine learns which entity an item is, or that it has to make it.
 #[derive(Clone, Debug, Default)]
 pub struct ItemAnnouncement {
     /// `None` for the item that holds the game resources.
     pub entity: Option<Uuid>,
-    /// `None` for an entity that comes with the scene or with another entity's prefab.
-    pub prefab: Option<PrefabPath>,
+    /// `None` for an entity that comes with the scene, or with the root of its instance as long as that one lives.
+    pub origin: Option<InstanceOrigin>,
     pub epoch: u32,
 }
 
@@ -40,6 +49,8 @@ pub struct SharedOwner {
 #[derive(Default)]
 pub struct SharedItem {
     pub announcement: ItemAnnouncement,
+    /// Grows when also those must hear the announcement who know the last one.
+    pub announcement_version: u32,
     pub owner: SharedOwner,
     pub fields: BTreeMap<u32, SharedField>,
     pub teleport_serial: u32,
@@ -61,6 +72,14 @@ impl SharedItem {
             known.version += 1;
         }
     }
+
+    /// An announcement only travels together with a field.
+    pub fn announce_again(&mut self) {
+        self.announcement_version += 1;
+        if let Some(mut field) = self.fields.first_entry() {
+            field.get_mut().version += 1;
+        }
+    }
 }
 
 pub struct ReceivedField {
@@ -76,11 +95,17 @@ pub struct ReceivedField {
 #[derive(Default)]
 pub struct ReceivedItem {
     pub announcement: Option<ItemAnnouncement>,
+    pub announced_by_packet: u32,
+    /// The components that the entity did not have there when it was announced, each as the number of its presence,
+    /// until the entity is here.
+    pub lacking: Vec<u32>,
     pub owner: Option<ReceivedField>,
     pub fields: BTreeMap<u32, ReceivedField>,
     pub track: TransformTrack,
     /// The entity was found or made here once. When it is missing later, it is not made again.
     pub was_in_world: bool,
+    /// How often it was not here.
+    pub tries_to_find: u32,
     /// The other machine despawned it. The rules here see its last values for one tick before it goes.
     pub is_leaving: bool,
     pub showed_last_values: bool,

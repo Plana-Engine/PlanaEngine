@@ -171,7 +171,9 @@ fn a_machine_that_joined_gets_shared_prefabs_only_from_the_host() {
         root,
         options: SpawnOptions::default(),
     };
-    world.spawn_from_peer(&NET_WRITE, spawn).unwrap();
+    world
+        .spawn_from_peer(&NET_WRITE, spawn, |_, _| false)
+        .unwrap();
     let slime = world.entities().find_by_uuid(root).unwrap();
     assert!(world.has::<Health>(slime) && world.has::<RuntimeSpawned>(slime));
 }

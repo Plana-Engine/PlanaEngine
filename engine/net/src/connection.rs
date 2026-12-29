@@ -154,6 +154,9 @@ pub struct Connection {
 
     next_packet_number: u32,
     in_flight: BTreeMap<u32, PacketInFlight>,
+    /// When the packets that were taken for lost were sent, as long as their acks can still come. Those tell that the
+    /// way has become longer; without them every later packet would be taken for lost as well.
+    given_up: BTreeMap<u32, f64>,
     deliveries: Vec<StateDelivery>,
 
     /// 0 before the first packet.
@@ -192,6 +195,7 @@ impl Connection {
             packets: Vec::new(),
             next_packet_number: 1,
             in_flight: BTreeMap::new(),
+            given_up: BTreeMap::new(),
             deliveries: Vec::new(),
             largest_received: 0,
             received_before: EarlierPackets::default(),
@@ -453,6 +457,16 @@ impl Connection {
                 has_arrived(packet_number) || largest - packet_number >= PACKETS_LATER_UNTIL_LOST
             })
             .collect();
+        let late: Vec<_> = self
+            .given_up
+            .extract_if(..=largest, |&packet_number, _| {
+                has_arrived(packet_number) || largest - packet_number > EarlierPackets::COUNT
+            })
+            .filter(|&(packet_number, _)| has_arrived(packet_number))
+            .collect();
+        for (_, sent_at_sec) in late {
+            self.measure_round_trip(self.now_sec - sent_at_sec);
+        }
         for (packet_number, packet) in settled {
             if has_arrived(packet_number) {
                 self.packet_arrived(packet_number, &packet);
@@ -491,6 +505,7 @@ impl Connection {
 
     fn packet_lost(&mut self, packet_number: u32, packet: &PacketInFlight) {
         self.stats.lost_packets += 1;
+        self.given_up.insert(packet_number, packet.sent_at_sec);
         self.note_delivery(packet_number, packet, false);
         if let Some(part) = packet.part {
             self.bytes_in_flight -= part.size;
