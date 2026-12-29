@@ -59,6 +59,35 @@ fn a_landing_sinks_the_hips_with_the_feet_planted_and_recovers() {
     assert!(deepest_drop_m(0.0, 0.0) < 1e-3);
 }
 
+#[test]
+fn a_jump_right_after_a_landing_does_not_raise_the_hips_at_once() {
+    let settings = LandingSettings::default();
+    let skeleton = leg_skeleton();
+    let mut state = LocomotionAdjustmentState::default();
+    let mut drops_m = Vec::new();
+    for tick in 0..20 {
+        let grounded = (5..11).contains(&tick);
+        let mut pose = bind_pose(&skeleton);
+        let mut model = model_matrices(&skeleton, &pose);
+        let hips = position(&model, HIPS);
+        let fall_mps = if tick < 5 { -4.0 } else { 0.0 };
+        state.absorb_landing(
+            &settings,
+            &LocomotionFrame {
+                grounded,
+                ..frame()
+            },
+            Vec3::new(0.0, fall_mps, 0.0),
+            &leg_joints(),
+            &mut PoseEdit::new(&skeleton, &mut pose, &mut model),
+        );
+        drops_m.push(hips.y - position(&model, HIPS).y);
+    }
+    assert!(drops_m[10] > 0.08);
+    let risen_m = drops_m[10..].windows(2).map(|drop| drop[0] - drop[1]);
+    assert!(risen_m.fold(0.0, f32::max) < 0.02);
+}
+
 fn angle_from_up_rad(matrix: &Mat4) -> f32 {
     matrix
         .y_axis

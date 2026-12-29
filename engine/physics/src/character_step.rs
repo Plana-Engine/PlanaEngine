@@ -506,25 +506,29 @@ impl Mover<'_> {
         has_support: bool,
     ) -> bool {
         const TICK_ROUNDING_SEC: f32 = 1e-4;
-        let is_free = is_pressed && runtime.jump_takeoff_remaining_sec <= 0.0;
-        let pushes_off = is_free && has_support && self.movement.jump_takeoff_delay_sec > 0.0;
-        let mut goes_off = is_free && !pushes_off;
-        if pushes_off {
-            runtime.jump_takeoff_remaining_sec = self.movement.jump_takeoff_delay_sec;
+        let delay_sec = self.movement.jump_takeoff_delay_sec;
+        if runtime.jump_takeoff_remaining_sec <= 0.0 && has_support && delay_sec > 0.0 {
+            // A jump asked for in the air pushes off after the landing.
+            if !is_pressed && runtime.jump_buffer_remaining_sec <= 0.0 {
+                return false;
+            }
+            runtime.jump_buffer_remaining_sec = 0.0;
+            runtime.jump_takeoff_remaining_sec = delay_sec;
         }
         if runtime.jump_takeoff_remaining_sec > 0.0 {
             runtime.jump_takeoff_remaining_sec -= self.delta_sec;
-            if runtime.jump_takeoff_remaining_sec <= TICK_ROUNDING_SEC {
-                runtime.jump_takeoff_remaining_sec = 0.0;
-                goes_off = true;
+            if runtime.jump_takeoff_remaining_sec > TICK_ROUNDING_SEC {
+                return false;
             }
+            runtime.jump_takeoff_remaining_sec = 0.0;
+            return true;
         }
-        runtime.jump_buffer_remaining_sec = if goes_off {
+        runtime.jump_buffer_remaining_sec = if is_pressed {
             self.movement.jump_buffer_time_sec
         } else {
             (runtime.jump_buffer_remaining_sec - self.delta_sec).max(0.0)
         };
-        goes_off || runtime.jump_buffer_remaining_sec > 0.0
+        is_pressed || runtime.jump_buffer_remaining_sec > 0.0
     }
 
     fn update_crouch(&mut self, runtime: &mut CharacterMovementRuntime, wants_crouch: bool) {

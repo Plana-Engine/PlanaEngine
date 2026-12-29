@@ -81,3 +81,20 @@ fn moving_the_foot_of_a_turned_out_leg_leaves_its_knee_turned_out() {
         assert!(heading.dot(expected) > 0.999, "knee {knee_rad} rad");
     }
 }
+
+#[test]
+fn a_nearly_straight_leg_keeps_its_knee_ahead_when_the_foot_is_lifted() {
+    for step in -20..=20_i16 {
+        // The animated knee points a little to the side and up to 5 cm backward.
+        let backward_rad = 0.006 * f32::from(step);
+        let bend = Vec3::new(backward_rad, 0.0, 0.03).length();
+        let axis = Vec3::new(backward_rad, 0.0, 0.03) / bend;
+        let (_, model) = reach(
+            Quat::from_axis_angle(axis, -bend * 0.5),
+            Quat::from_axis_angle(axis, bend),
+            Vec3::new(0.0, 0.25, 0.0),
+            Bend::AsPosed,
+        );
+        assert!(position(&model, 1).z < -0.1, "knee {backward_rad} rad");
+    }
+}
