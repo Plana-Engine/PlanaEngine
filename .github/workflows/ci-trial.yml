@@ -8,32 +8,28 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: '0'
 jobs:
-  windows:
+  names:
     strategy:
+      fail-fast: false
       matrix:
-        crates: [engine]
+        long: [yes, no]
+        n: [1]
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install --no-self-update
+      - if: matrix.long
+        run: fsutil 8dot3name set C: 1
       - shell: bash
         run: |
           choco install nasm --yes --no-progress
           echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          key: ${{ matrix.crates }}
-          save-if: false
+          key: names-${{ matrix.long }}
+          save-if: true
       - shell: bash
-        env:
-          CARGO_LOG: cargo::core::compiler::fingerprint=info
         run: |
-          cargo fetch --locked > /dev/null 2>&1
-          set +eo pipefail
-          (timeout 100 scripts/ci/test.sh --build engine 2>&1 | sed "s,\x1b\[[0-9;]*m,,g" > log.txt || true)
-          echo "LINES $(wc -l < log.txt)"
-          grep -nE "aws|Compiling" log.txt | cut -c1-2500 | head -30 | sed 's/^/AA /'
-          grep -nE "fingerprint (error|dirty)|stale|Dirty" log.txt | grep -v plana | cut -c1-1500 | head -20 | sed 's/^/DD /'
-          for d in target/debug/build/aws-lc-sys/*/; do find $d -type f | grep -v "/out/build" | head -12; done | sed 's/^/FF /'
-          grep -rahE "rerun-if" target/debug/build/aws-lc-sys/*/run* target/debug/build/aws-lc-sys/*/out/output 2>/dev/null | sort | uniq | head -90 | sed 's/^/RR /'
+          cargo build --locked -p plana_platform -v 2>&1 | sed "s,\x1b\[[0-9;]*m,,g" | grep -E "Dirty|Compiling aws|Fresh aws|Finished|error" | cut -c1-400 | sed 's/^/AA /'
+          grep -rahE "rerun-if-changed=.*universal" target/debug/build/aws-lc-sys/ | sort -u | sed 's/^/RR /'
