@@ -96,7 +96,7 @@ pub struct RigidBodyRuntime {
     pub linear_velocity_mps: Vec3,
     /// World-space angular velocity [wx, wy, wz] in rad/s
     pub angular_velocity_rad_per_sec: Vec3,
-    /// Physics has made the body: a body made again keeps these velocities
+    /// Physics has made the body: a body made again keeps these velocities. They are 0 while it is off or static
     pub had_body: bool,
 }
 

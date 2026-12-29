@@ -93,7 +93,7 @@ impl PhysicsWorld {
         if self.layer_params != *params {
             self.layer_params = params.clone();
             self.layers = Layers::new(params);
-            // Characters and limbs are not made again for a change, as bodies are.
+            // Bodies follow their components, characters and limbs only this.
             for (_, collider) in self.simulation.rapier.colliders.iter_mut() {
                 let layer = collider
                     .collision_groups()
