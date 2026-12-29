@@ -74,12 +74,10 @@ fn needed_features() -> Features {
         | Features::MULTI_DRAW_INDIRECT_COUNT
         | Features::PARTIALLY_BOUND_BINDING_ARRAY
         | Features::PASSTHROUGH_SHADERS
-        | Features::RG11B10UFLOAT_RENDERABLE
         | Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING
         | Features::SHADER_DRAW_INDEX
         | Features::TEXTURE_BINDING_ARRAY
         | Features::TEXTURE_COMPRESSION_BC
-        | Features::TEXTURE_FORMAT_16BIT_NORM
 }
 
 /// Taken where the card has them.
