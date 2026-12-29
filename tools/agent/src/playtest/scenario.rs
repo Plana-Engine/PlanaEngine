@@ -52,6 +52,8 @@ pub enum Action {
     Call {
         tool: String,
         params: Json,
+        /// A JSON Pointer to what the report shows of the answer.
+        path: Option<String>,
     },
 }
 
@@ -171,7 +173,7 @@ impl Check {
     }
 }
 
-fn find_at_pointer<'a>(root: &'a Json, pointer: &str) -> Option<&'a Json> {
+pub fn find_at_pointer<'a>(root: &'a Json, pointer: &str) -> Option<&'a Json> {
     let mut at = root;
     for name in pointer.split('/').skip(1) {
         let name = name.replace("~1", "/").replace("~0", "~");
@@ -189,6 +191,16 @@ fn read_params(reader: &JsonObjectReader) -> Result<Json> {
         Some(params) if params.is_object() => Ok(params.clone()),
         Some(_) => Err(reader.error("params", "must be an object")),
     }
+}
+
+fn read_pointer(reader: &JsonObjectReader) -> Result<Option<String>> {
+    let path: Option<String> = reader.get("path")?;
+    if (path.as_ref()).is_some_and(|path| !path.is_empty() && !path.starts_with('/')) {
+        let message =
+            "must be a JSON Pointer starting with '/' (\"/game_state\", \"/entities/0/name\")";
+        return Err(reader.error("path", message));
+    }
+    Ok(path)
 }
 
 fn read_compare(reader: &JsonObjectReader) -> Result<Compare> {
@@ -226,16 +238,10 @@ fn read_check(reader: &JsonObjectReader, commands: &[EditorCommand]) -> Result<C
         return Err(reader.error("tool", message));
     }
     let params = read_params(reader)?;
-    let path: String = reader.get_or_default("path")?;
-    if !path.is_empty() && !path.starts_with('/') {
-        let message =
-            "must be a JSON Pointer starting with '/' (\"/game_state\", \"/entities/0/name\")";
-        return Err(reader.error("path", message));
-    }
     Ok(Check {
         tool,
         params,
-        path,
+        path: read_pointer(reader)?.unwrap_or_default(),
         compare: read_compare(reader)?,
     })
 }
@@ -315,6 +321,7 @@ fn read_step(reader: &JsonObjectReader, commands: &[EditorCommand]) -> Result<St
             Action::Call {
                 tool,
                 params: read_params(reader)?,
+                path: read_pointer(reader)?,
             }
         }
     };
