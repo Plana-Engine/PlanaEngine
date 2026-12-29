@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "HallFloor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/floor_hall.prefab.json"
+        },
+        "Transform": {
+          "position": [4.0, 0.0, -5.1]
+        }
+      }
+    }
+  ]
+}

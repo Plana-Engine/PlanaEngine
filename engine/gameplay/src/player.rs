@@ -35,6 +35,10 @@ pub struct Player {
     /// input_bindings context this player's input is read in from the next tick on, e.g. on foot or driving
     #[field(default = StringId::new("Default"), replicated(owner))]
     pub input_context: StringId,
+    /// The person wants the next game state to begin (a round, once everyone is ready); a system of the game sets it on
+    /// the machine of the person, and it is false again in each new state
+    #[field(replicated(owner))]
+    pub is_ready: bool,
 }
 
 /// What the engine tracks about a player (runtime only)
@@ -103,6 +107,11 @@ impl<'w> Players<'w> {
         self.iter()
             .map(|(_, player)| player)
             .find(|player| player.slot == Some(slot))
+    }
+    /// Everyone who is in the game, on all machines.
+    pub fn is_everyone_ready(&self) -> bool {
+        let mut in_game = self.iter().filter(|(_, player)| player.connected);
+        in_game.all(|(_, player)| player.is_ready)
     }
     pub fn controlled_by(&self, player: &Player) -> Option<EntityId> {
         self.entities.resolve(&player.controlled)

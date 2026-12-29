@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "SpeakerHall",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/speakerhall.prefab.json"
+        },
+        "Transform": {
+          "position": [4.0, 0.0, -8.6]
+        }
+      }
+    }
+  ]
+}

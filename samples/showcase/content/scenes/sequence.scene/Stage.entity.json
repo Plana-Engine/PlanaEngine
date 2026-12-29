@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Stage",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sequence_showcase/stage.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.6, 0.0, -4.2]
+        }
+      }
+    }
+  ]
+}

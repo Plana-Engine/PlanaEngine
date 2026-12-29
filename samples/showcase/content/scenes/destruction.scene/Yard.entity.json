@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Yard",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/yard.prefab.json"
+        },
+        "Transform": {
+          "position": [1.2, 0, 2.6],
+          "rotation": [0, 180, 0]
+        }
+      }
+    }
+  ]
+}

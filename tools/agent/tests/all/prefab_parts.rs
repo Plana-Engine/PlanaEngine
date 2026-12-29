@@ -59,7 +59,7 @@ fn a_prefab_file_that_cannot_take_the_edits_refuses_the_save() {
     yard.move_to(POST, 1.0);
     let bulb = yard.bulb_of(FIRST_LAMP);
     yard.patch(&bulb, at_height(2.0));
-    let scene = yard.read_text(YARD);
+    let scene = yard.read(YARD);
     let break_file: [fn(&Yard); 3] = [
         |yard| yard.write(LAMP, &lamp_prefab_with(None)),
         |yard| std::fs::write(yard.file_of(LAMP), "{").unwrap(),
@@ -69,7 +69,7 @@ fn a_prefab_file_that_cannot_take_the_edits_refuses_the_save() {
         break_file(&yard);
         let refused = yard.refusal("scene_save", json!({}));
         assert!(refused.contains("lamp.prefab.json"), "{refused}");
-        assert_eq!(yard.read_text(YARD), scene);
+        assert_eq!(yard.read(YARD), scene);
     }
 }
 

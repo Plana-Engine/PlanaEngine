@@ -39,10 +39,10 @@ use plana_world::world::params::{Messages, Res, ResMut, Sender};
 use plana_world::{Component, InputActions, InputAxes, Reflect, Resource};
 use tempfile::TempDir;
 
-use crate::arena::{cook_model, engine_content};
+use crate::arena::{cook_model, engine_content, write};
 
-const FIELD: &str = "game://scenes/field.scene.json";
-const ARENA: &str = "game://scenes/arena.scene.json";
+pub const FIELD: &str = "game://scenes/field.scene.json";
+pub const ARENA: &str = "game://scenes/arena.scene.json";
 
 /// Two starts 6 m apart on a floor whose top is at height 0.
 const FIELD_SCENE: &str = r#"{
@@ -86,7 +86,7 @@ struct Enemy {
     health: f32,
 }
 
-fn prefab(name: &str) -> PrefabPath {
+pub fn prefab(name: &str) -> PrefabPath {
     PrefabPath::from_text(format!("game://prefabs/{name}.prefab.json"))
 }
 
@@ -168,7 +168,7 @@ fn control_characters(mut characters: PlayerCharacters) {
     }
 }
 
-struct FieldGame;
+pub struct FieldGame;
 impl Game for FieldGame {
     fn name(&self) -> &'static str {
         "field"
@@ -196,10 +196,10 @@ impl Game for FieldGame {
     }
 }
 
-struct Disk(TempDir);
+pub struct Disk(TempDir);
 
 impl Disk {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self::with_field(FIELD_SCENE)
     }
 
@@ -215,6 +215,13 @@ impl Disk {
         Self::with_field(&scene)
     }
 
+    /// The field with one more entity.
+    pub fn with_things(entity: &str) -> Self {
+        let end = FIELD_SCENE.rfind(']').expect("a list of entities");
+        let (before, after) = FIELD_SCENE.split_at(end);
+        Self::with_field(&format!("{before},\n{entity}{after}"))
+    }
+
     fn with_field(field: &str) -> Self {
         let disk = Self(tempfile::tempdir().unwrap());
         let one = |uuid: &str, name: &str, components: Json| {
@@ -227,6 +234,10 @@ impl Disk {
         hero.set("CharacterMovement", Json::object());
         hero.set("CharacterMoveInput", Json::object());
         hero.set("Interactor", json_object! { "probe_mode": "Proximity" });
+        hero.set("Ragdoll", Json::object());
+        hero.set("Mesh", Json::object());
+        hero.set("SkinnedMesh", Json::object());
+        hero.set("Animator", Json::object());
         let mut enemy = place();
         enemy.set("Enemy", Json::object());
         let bindings = r#"{"schema_version": 1, "values": {"contexts": {
@@ -244,18 +255,23 @@ impl Disk {
                 "prefabs/spark.prefab.json",
                 one("33333333-3333-4333-8333-333333333333", "Spark", place()),
             ),
-            ("scenes/field.scene.json", field.to_owned()),
-            ("scenes/arena.scene.json", FIELD_SCENE.to_owned()),
             ("tuning/input_bindings.json", bindings.to_owned()),
         ] {
             let path = disk.0.path().join("game").join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
         }
+        for (path, text) in [
+            ("scenes/field.scene.json", field),
+            ("scenes/arena.scene.json", FIELD_SCENE),
+        ] {
+            let scene = Json::parse(text.as_bytes()).unwrap();
+            write(&disk.0.path().join("game"), path, &scene);
+        }
         disk
     }
 
-    fn config(&self, machine: &str, scene: Option<&str>) -> RuntimeConfig {
+    pub fn config(&self, machine: &str, scene: Option<&str>) -> RuntimeConfig {
         let folder = |name: &str| Some(self.0.path().join(name));
         let mut config = RuntimeConfig {
             platform: PlatformConfig {
@@ -275,7 +291,7 @@ impl Disk {
     fn guest(&self, machine: &str) -> GameMachine {
         GameMachine::new(Box::new(FieldGame), BEN, self.config(machine, None))
     }
-    fn table(&self) -> GameTable {
+    pub fn table(&self) -> GameTable {
         let config = self.config("host", Some(FIELD));
         let host = GameMachine::new(Box::new(FieldGame), ANN, config);
         GameTable::new(host, self.guest("guest"))
@@ -618,11 +634,7 @@ fn a_machine_that_still_loads_the_scene_stays_in_the_game_and_catches_up() {
         "uuid": "00000000-0000-4000-8000-00000000000f", "name": "Chair", "components": furniture,
     });
     yard.set("entities", entities);
-    std::fs::write(
-        game.join("scenes/yard.scene.json"),
-        yard.to_canonical_text(),
-    )
-    .unwrap();
+    write(&game, "scenes/yard.scene.json", &yard);
 
     let in_real_time = |machine, scene, person| {
         let mut config = disk.config(machine, scene);

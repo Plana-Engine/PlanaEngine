@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Shot_Metals",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_materials/shot_metals.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.8, -0.55],
+          "rotation": [-22.6938, 180.0, 0.0]
+        }
+      }
+    }
+  ]
+}

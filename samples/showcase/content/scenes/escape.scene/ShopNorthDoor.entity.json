@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "ShopNorthDoor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/door.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.5, 0.0, -2.0]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Shot_Floor",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_materials/shot_floor.prefab.json"
+        },
+        "Transform": {
+          "position": [1.7, 0.3, -1.7],
+          "rotation": [-2.5698, 141.0725, 0.0]
+        }
+      }
+    }
+  ]
+}

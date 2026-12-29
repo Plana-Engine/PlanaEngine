@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Shot_Face",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_day/shot.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.24, 1.42, -0.72],
+          "rotation": [-3.7692, -161.5651, 0.0]
+        }
+      }
+    }
+  ]
+}

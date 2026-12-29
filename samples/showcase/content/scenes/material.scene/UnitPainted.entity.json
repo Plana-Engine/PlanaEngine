@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "UnitPainted",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/unit_painted.prefab.json"
+        },
+        "Transform": {
+          "position": [8, 0, 0]
+        }
+      }
+    }
+  ]
+}

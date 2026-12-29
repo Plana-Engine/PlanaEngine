@@ -6,7 +6,7 @@ use plana_core::error::ErrorCode;
 use plana_core::json::Json;
 use serde_json::{Value, json};
 
-use crate::yard::{POST, YARD, Yard, agent, to_value};
+use crate::yard::{POST, Yard, agent, to_value};
 
 fn list(yard: &mut Yard) -> Vec<EditorCommand> {
     yard.commands_mut().list().to_vec()
@@ -242,6 +242,6 @@ fn a_scene_path_leads_to_the_content_folders_only() {
         yard.refusal("scene_save", json!({ "path": path }));
     }
     assert!(!outside.exists());
-    std::fs::copy(yard.file_of(YARD), &outside).unwrap();
+    std::fs::write(&outside, r#"{"schema_version": 5}"#).unwrap();
     yard.refusal("scene_load", json!({ "path": outside_text }));
 }

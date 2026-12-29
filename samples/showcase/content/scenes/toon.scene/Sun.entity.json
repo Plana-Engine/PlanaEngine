@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Sun",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/toon_showcase/sun.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 0, 0],
+          "rotation": [-40, 35, 0]
+        }
+      }
+    }
+  ]
+}

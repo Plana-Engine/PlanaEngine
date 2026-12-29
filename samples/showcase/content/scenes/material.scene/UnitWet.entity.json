@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "UnitWet",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/unit_wet.prefab.json"
+        },
+        "Transform": {
+          "position": [-4, 0, 0]
+        }
+      }
+    }
+  ]
+}

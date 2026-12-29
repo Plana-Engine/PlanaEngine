@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "BuildingWall9",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/brick/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "position": [9.5, 0.0, 8.0]
+        }
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 //! Tells when the content of single files changed.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
 
@@ -22,7 +22,6 @@ pub struct FileChange {
 }
 
 struct WatchedFile {
-    content_path: String,
     disk_path: PathBuf,
     last_stamp: FileStamp,
     last_hash: u64,
@@ -46,10 +45,20 @@ fn hash_of(content: &[u8]) -> u64 {
     hasher.finish()
 }
 
+/// Whose new files are told too.
+struct GrowingFolder {
+    /// With a `/` at the end.
+    content_path: String,
+    disk_path: PathBuf,
+    suffix: String,
+}
+
 #[derive(Default)]
 pub struct FileWatcher {
     folders: FolderWatcher,
-    files: Vec<WatchedFile>,
+    growing_folders: Vec<GrowingFolder>,
+    /// By content path.
+    files: BTreeMap<String, WatchedFile>,
     change_count: u64,
 }
 
@@ -72,30 +81,74 @@ impl FileWatcher {
             Error::not_found(message)
         })?;
         let last_hash = hash_of(&read_file(disk_path)?);
-        let known = self
-            .files
-            .iter()
-            .position(|file| file.content_path == content_path);
-        let revision = known.map_or(0, |index| self.files.remove(index).revision);
-        self.files.push(WatchedFile {
-            content_path: content_path.to_owned(),
+        let known = self.files.get(content_path);
+        let file = WatchedFile {
             disk_path: disk_path.to_owned(),
             last_stamp,
             last_hash,
-            revision,
+            revision: known.map_or(0, |known| known.revision),
             could_not_be_read: false,
             missing_polls: 0,
-        });
+        };
+        self.files.insert(content_path.to_owned(), file);
         Ok(())
     }
 
+    /// From now on a file that comes into the folder is watched, and told as changed. The folder need not be there yet.
+    pub fn watch_new_files(&mut self, content_folder: &str, disk_folder: &Path, suffix: &str) {
+        if let Some(around) = disk_folder.parent()
+            && !self.folders.is_watching(disk_folder)
+            && around.is_dir()
+        {
+            self.folders.watch(around);
+        }
+        self.growing_folders.push(GrowingFolder {
+            content_path: content_folder.to_owned(),
+            disk_path: disk_folder.to_owned(),
+            suffix: suffix.to_owned(),
+        });
+    }
+
+    /// Those of the growing folders of which `may_have_new` is true.
+    fn find_new_files(&mut self, may_have_new: impl Fn(&Path) -> bool) -> Vec<FileChange> {
+        let mut found = Vec::new();
+        for folder in &self.growing_folders {
+            if !may_have_new(&folder.disk_path) {
+                continue;
+            }
+            let entries = folder.disk_path.read_dir().into_iter().flatten().flatten();
+            for name in entries.map(|entry| entry.file_name().to_string_lossy().into_owned()) {
+                let content_path = format!("{}{name}", folder.content_path);
+                if name.ends_with(&folder.suffix) && !self.files.contains_key(&content_path) {
+                    found.push((content_path, folder.disk_path.join(name)));
+                }
+            }
+        }
+        found.sort();
+        let mut changes = Vec::new();
+        for (content_path, disk_path) in found {
+            // One that cannot be read yet is found again.
+            if let Ok(content) = read_file(&disk_path)
+                && self.watch_file(&content_path, &disk_path).is_ok()
+            {
+                changes.push(self.files[&content_path].change(&content_path, Some(content)));
+            }
+        }
+        changes
+    }
+
     pub fn is_watching(&self, content_path: &str) -> bool {
-        self.files
-            .iter()
-            .any(|file| file.content_path == content_path)
+        self.files.contains_key(content_path)
     }
     pub fn unwatch_file(&mut self, content_path: &str) {
-        self.files.retain(|file| file.content_path != content_path);
+        self.files.remove(content_path);
+    }
+    /// The files of the folder, and new ones.
+    pub fn unwatch_folder(&mut self, content_folder: &str) {
+        self.growing_folders
+            .retain(|folder| folder.content_path != content_folder);
+        self.files
+            .retain(|path, _| !path.starts_with(content_folder));
     }
     pub fn watched_count(&self) -> usize {
         self.files.len()
@@ -121,16 +174,24 @@ impl FileWatcher {
                 && (file.ancestors().skip(1)).any(|folder| gone.contains(&name_of(folder)))
         };
         let mut changes = Vec::new();
-        for file in &mut self.files {
+        for (content_path, file) in &mut self.files {
             let reads_content = read_all
                 || file.could_not_be_read
                 || !changed_names.is_empty() && changed_names.contains(&name_of(&file.disk_path));
             let may_be_replaced = (1..POLLS_UNTIL_REMOVED).contains(&file.missing_polls);
             let is_looked_at = told.any_file || was_in_gone_folder(&file.disk_path);
             if reads_content || is_looked_at || may_be_replaced {
-                changes.extend(file.look(reads_content));
+                changes.extend(file.look(content_path, reads_content));
             }
         }
+        let told_folders: BTreeSet<_> = (told.files.iter())
+            .flat_map(|file| [Some(file.as_path()), file.parent()])
+            .flatten()
+            .map(name_of)
+            .collect();
+        changes.extend(self.find_new_files(|folder| {
+            read_all || told.any_file || told_folders.contains(&name_of(folder))
+        }));
         self.change_count += changes.len() as u64;
         changes
     }
@@ -139,9 +200,9 @@ impl FileWatcher {
         let files: Vec<_> = self
             .files
             .iter()
-            .map(|file| {
+            .map(|(content_path, file)| {
                 json_object! {
-                    "logical_path": file.content_path.as_str(),
+                    "logical_path": content_path.as_str(),
                     "physical_path": path_text(&file.disk_path),
                     "size_bytes": file.last_stamp.size_bytes,
                     "content_hash": file.last_hash,
@@ -158,19 +219,20 @@ impl FileWatcher {
 }
 
 impl WatchedFile {
-    fn change(&self, content: Option<Vec<u8>>) -> FileChange {
+    fn change(&self, content_path: &str, content: Option<Vec<u8>>) -> FileChange {
         FileChange {
-            content_path: self.content_path.clone(),
+            content_path: content_path.to_owned(),
             disk_path: self.disk_path.clone(),
             revision: self.revision,
             content,
         }
     }
 
-    fn look(&mut self, reads_content: bool) -> Option<FileChange> {
+    fn look(&mut self, content_path: &str, reads_content: bool) -> Option<FileChange> {
         let Some(stamp) = FileStamp::read(&self.disk_path) else {
             self.missing_polls += 1;
-            return (self.missing_polls == POLLS_UNTIL_REMOVED).then(|| self.change(None));
+            return (self.missing_polls == POLLS_UNTIL_REMOVED)
+                .then(|| self.change(content_path, None));
         };
         let is_back = self.missing_polls >= POLLS_UNTIL_REMOVED;
         let is_only_truncated = stamp.size_bytes == 0 && self.last_stamp.size_bytes > 0;
@@ -192,6 +254,6 @@ impl WatchedFile {
         }
         self.last_hash = hash;
         self.revision += 1;
-        Some(self.change(Some(content)))
+        Some(self.change(content_path, Some(content)))
     }
 }

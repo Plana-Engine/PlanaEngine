@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "ShopSouth7",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "position": [5.5, 0.0, 2.0]
+        }
+      }
+    }
+  ]
+}

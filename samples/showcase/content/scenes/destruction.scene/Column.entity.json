@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Column",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/destruction_showcase/concrete_column.prefab.json"
+        },
+        "Transform": {
+          "position": [3.5, 0, 0.2],
+          "rotation": [0, -166, 0]
+        }
+      }
+    }
+  ]
+}

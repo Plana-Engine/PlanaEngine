@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "ForestSun",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/forest_sun.prefab.json"
+        },
+        "Transform": {
+          "rotation": [-47.0, 100.0, 0.0]
+        }
+      }
+    }
+  ]
+}

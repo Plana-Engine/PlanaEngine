@@ -1,13 +1,20 @@
 //! Scenes that need more room on the graphics card than any scene before.
 
+use std::sync::Arc;
+
+use bytemuck::bytes_of;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::{
-    LodSlice, MeshHeader, OctahedralNormal, StaticVertex, SubmeshRecord, TextureSlot,
+    AssetKind, Chunk, LodSlice, MANIFEST_SCHEMA_VERSION, MeshHeader, OctahedralNormal,
+    StaticVertex, SubmeshRecord, TextureSlot, chunk, serialize_container,
 };
 use plana_asset::material::{Material, TexturePaths};
 use plana_asset::mesh::Mesh;
+use plana_core::json_object;
 use plana_core::math::{Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
+use plana_core::uuid::Uuid;
+use plana_platform::file_system::{Access, FileSystem};
 use plana_render::scene::{
     BuiltinMesh, DebugLine, ObjectShape, Placement, RenderScene, SceneObject,
 };
@@ -199,4 +206,68 @@ fn a_texture_that_finds_no_room_is_reported_once_and_comes_when_others_go() {
         with_texture < without_texture * 0.5,
         "{with_texture} of {without_texture}"
     );
+}
+
+#[test]
+fn two_names_of_one_texture_file_take_one_place_on_the_gpu() {
+    const FILE: &str = "cooked/black.passet";
+    const MANIFEST: &str = "cooked/asset_manifest.json";
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let black = made_texture(1, 1, vec![vec![0, 0, 0, 255]]);
+    let chunks = [
+        Chunk::new(chunk::TEXTURE_HEADER, bytes_of(&black.header)),
+        Chunk {
+            param1: 1 | 1 << 16,
+            ..Chunk::new(chunk::TEXTURE_MIP, &black.mips[0].pixels)
+        },
+    ];
+    let cooked = serialize_container(AssetKind::Texture, Uuid::from_name("black"), &chunks);
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir(folder.path().join("cooked")).unwrap();
+    std::fs::write(folder.path().join(FILE), cooked.unwrap().bytes).unwrap();
+    let names = ["game://test/first.png", "game://test/second.png"];
+    let manifest = json_object! {
+        "schema_version": MANIFEST_SCHEMA_VERSION,
+        "assets": json_object! { "game://test/first.png": FILE, "game://test/second.png": FILE },
+    };
+    std::fs::write(folder.path().join(MANIFEST), manifest.to_compact_text()).unwrap();
+    let mut files = FileSystem::default();
+    files.mount_folder("game", folder.path(), 0, Access::ReadOnly);
+    let assets = AssetManager::new(Arc::new(files));
+    assets
+        .load_manifest("game://cooked/asset_manifest.json")
+        .unwrap();
+
+    let mut in_use = Vec::new();
+    let boxes = names.map(|name| {
+        let mut textures = TexturePaths::default();
+        textures[TextureSlot::Albedo] = Some(name.to_owned());
+        let material = Material {
+            textures,
+            ..Material::default()
+        };
+        let key = format!("{name}/material");
+        in_use.push(assets.add_made(&key, material));
+        let placement = Placement {
+            position: IN_VIEW,
+            ..Placement::default()
+        };
+        object_of(&key, BuiltinMesh::Box, placement)
+    });
+    let uploads_before = renderer.asset_counts().uploads;
+    let mut scene = empty_scene();
+    scene.objects = boxes.into();
+    draw(&mut renderer, &assets, &scene);
+    assert_eq!(renderer.asset_counts().uploads - uploads_before, 1);
+
+    // The texture stays when only one of its names goes.
+    scene.objects.remove(0);
+    renderer.mark_assets_unused();
+    let before = draw(&mut renderer, &assets, &scene);
+    renderer.free_unused_assets(&[]);
+    let after = draw(&mut renderer, &assets, &scene);
+    assert!(mean_luma(&after, 150..170, 110..130) < 0.2);
+    assert!(mean_difference(&before, &after) < 0.001);
 }

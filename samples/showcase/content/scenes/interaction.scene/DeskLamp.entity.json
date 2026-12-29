@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "DeskLamp",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/desk_lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.62, 0.78, -1.9]
+        }
+      }
+    }
+  ]
+}

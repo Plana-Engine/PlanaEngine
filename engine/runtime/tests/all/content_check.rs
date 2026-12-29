@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use plana_core::asset_path::SCENE_SUFFIX;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_gameplay::game::Game;
@@ -161,6 +162,10 @@ const WRONG_FILES: &[(&str, &str, &str)] = &[
 fn every_wrong_json_file_is_named_with_its_field_and_the_right_ones_are_not() {
     let disk = Disk::new();
     for (path, text, _) in WRONG_FILES {
+        if path.ends_with(SCENE_SUFFIX) {
+            write(&disk.game(), path, &Json::parse(text.as_bytes()).unwrap());
+            continue;
+        }
         let path = disk.game().join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();

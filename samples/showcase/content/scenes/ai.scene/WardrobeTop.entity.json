@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "WardrobeTop",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/wardrobe/top.prefab.json"
+        },
+        "Transform": {
+          "position": [3.65, 0.0, -4.5],
+          "rotation": [0.0, -90.0, 0.0]
+        }
+      }
+    }
+  ]
+}

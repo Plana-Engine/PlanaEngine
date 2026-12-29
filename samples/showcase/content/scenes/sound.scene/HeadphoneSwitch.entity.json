@@ -1,0 +1,18 @@
+{
+  "entities": [
+    {
+      "name": "HeadphoneSwitch",
+      "components": {
+        "HeadphoneSwitch": {
+          "behind": "BellsBehind"
+        },
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/headphone_switch.prefab.json"
+        },
+        "Transform": {
+          "position": [1.0, 0.0, 0.35]
+        }
+      }
+    }
+  ]
+}

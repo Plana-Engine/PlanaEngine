@@ -1,6 +1,6 @@
 //! One multiplayer game as one machine sees it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use plana_core::bits::{BitReader, BitWriter, Packed};
 use plana_core::json::Json;
@@ -94,6 +94,7 @@ struct Guest {
 struct HostRole {
     guests: BTreeMap<ConnectionId, Guest>,
     next_peer: u32,
+    kicked: BTreeSet<PersonId>,
 }
 
 struct GuestRole {
@@ -168,6 +169,7 @@ impl Session {
         let role = Role::Host(HostRole {
             guests: BTreeMap::new(),
             next_peer: HOST_PEER + 1,
+            kicked: BTreeSet::new(),
         });
         let mut session = Self::new(config, connections, role, people_here);
         session.update_players();
@@ -250,6 +252,21 @@ impl Session {
             self.people_here = people.to_vec();
             self.update_players();
         }
+    }
+
+    /// Only on the host. Closes the machine of the person, and lets its people in no more. False when they play on no other machine.
+    pub fn kick(&mut self, person: PersonId) -> bool {
+        let Role::Host(host) = &mut self.role else {
+            return false;
+        };
+        let mut guests = host.guests.iter();
+        let found = guests.find(|(_, guest)| guest.people.contains(&person));
+        let Some((&connection, guest)) = found else {
+            return false;
+        };
+        host.kicked.extend(&guest.people);
+        self.drop_connection(connection, CloseReason::Kicked);
+        true
     }
 
     pub fn line_conditions(&self) -> LineConditions {
@@ -356,7 +373,9 @@ impl Session {
         if host.guests.get(&from)?.peer.is_some() || !can_play_at_one_machine(&people) {
             return None;
         }
-        let refusal = if game_name != self.config.game_name {
+        let refusal = if host.kicked.iter().any(|person| people.contains(person)) {
+            Some(CloseReason::Kicked)
+        } else if game_name != self.config.game_name {
             Some(CloseReason::DifferentGame)
         } else if version != make_version(world) || tick_hz != u64::from(self.config.tick_hz) {
             Some(CloseReason::DifferentVersion)

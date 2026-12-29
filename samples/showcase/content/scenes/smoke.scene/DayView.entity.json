@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "DayView",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/day_view.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.0, 1.6, 11.5],
+          "rotation": [8.2048, -12.7396, 0.0]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Shelter",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/weather_showcase/shelter.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.4, -0.14, 6.1]
+        }
+      }
+    }
+  ]
+}

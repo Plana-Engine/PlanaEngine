@@ -116,7 +116,7 @@ fn ctrl_s_writes_the_scene_and_the_next_start_reads_it() {
     assert!(!yard.commands.runtime().scene_edits().is_empty());
     yard.press(KeyCode::KeyS, &[KeyCode::LeftControl]);
     assert!(yard.commands.runtime().scene_edits().is_empty());
-    let written = std::fs::read_to_string(yard.file(YARD)).unwrap();
+    let written = yard.read(YARD);
     assert!(!written.contains(POST) && written.contains(FIRST_LAMP));
 
     let yard = yard.reopen();

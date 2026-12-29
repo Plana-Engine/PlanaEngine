@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Slab11",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/floor/slab_11.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.815, -0.074, -26.748]
+        }
+      }
+    }
+  ]
+}

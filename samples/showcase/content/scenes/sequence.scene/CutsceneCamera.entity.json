@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "CutsceneCamera",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sequence_showcase/cutscene_camera.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.6, 2.0, 0.0]
+        }
+      }
+    }
+  ]
+}

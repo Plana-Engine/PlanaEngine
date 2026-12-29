@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "ShopNorth",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "position": [-4.0, 0.0, -2.0]
+        }
+      }
+    }
+  ]
+}

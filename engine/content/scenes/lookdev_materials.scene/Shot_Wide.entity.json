@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Shot_Wide",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_materials/shot_wide.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.6, -3.6],
+          "rotation": [-17.354, 180.0, 0.0]
+        }
+      }
+    }
+  ]
+}

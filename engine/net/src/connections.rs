@@ -30,6 +30,8 @@ pub enum CloseReason {
     DifferentVersion,
     /// Someone who joins already plays at the host, or came back from another machine.
     SamePerson,
+    /// The host sent them out, and lets them in no more.
+    Kicked,
 }
 
 /// Opening: Request (salt), Challenge (ticket), Ticket (salt, ticket), then Data. The ticket is a hash that only the

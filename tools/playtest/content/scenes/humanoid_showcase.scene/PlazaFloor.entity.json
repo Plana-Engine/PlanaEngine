@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "PlazaFloor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/humanoid_showcase/plaza_floor.prefab.json"
+        },
+        "Transform": {
+          "scale": [120.0, 1.0, 120.0]
+        }
+      }
+    }
+  ]
+}

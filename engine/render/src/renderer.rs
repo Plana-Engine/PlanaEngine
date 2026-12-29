@@ -346,7 +346,9 @@ impl Renderer {
         };
         let view = FrameView::new(scene, self.targets.size, None);
         let camera = view.camera;
-        let freed_indices = self.assets.begin_frame(&scene.material_overrides);
+        let freed_indices = self
+            .assets
+            .begin_frame(&self.gpu, &scene.material_overrides);
         if let Some(rays) = &mut world.rays {
             rays.scene.forget_triangles(gpu, &freed_indices);
         }
@@ -379,10 +381,12 @@ impl Renderer {
                 lights_with_shadows: Vec::new(),
                 reaches_everything: true,
             },
+            captured_probe: None,
             manager,
         };
         let instances = Instances::new(&source, &mut self.assets);
         particles::prepare_assets(gpu, manager, &mut self.assets, scene);
+        self.assets.stream_textures(gpu, manager, scene.urgency());
         let mode = scene.post_process.visualization_mode;
         self.waits_for_surface_code = !world.surfaces.prepare(gpu, files, &instances, mode, false);
         // wgpu keeps what is written until the next submit: that of the first picture would carry the whole scene.

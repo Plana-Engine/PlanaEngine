@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Ceiling",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/escape_showcase/ceiling.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 3.0, 0.0]
+        }
+      }
+    }
+  ]
+}

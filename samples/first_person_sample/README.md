@@ -49,7 +49,7 @@ target\debug\plana --game first_person_sample --join 192.168.0.5:7777
 - 게임 모듈(`FirstPersonSample`)은 공 발사기(`ProjectileLauncher`: 속도·크기·무게·수명·연사 간격·최대 개수)와 공(`Projectile`: 남은 수명, 처음 맞힌 물체)만 담당하고, 에이전트는 두 컴포넌트를 `world_query`로 읽습니다.
   플레이어가 발사를 누르면 조종하는 캐릭터가 든 무기가 그 캐릭터의 1인칭 시점 방향으로 쏩니다.
   공은 프리팹 `samples/first_person_sample/content/prefabs/projectile_ball.prefab.json`이고, 빠르게 날아도 얇은 물체를 뚫지 않도록 연속 충돌 감지(CCD)를 켠 구 강체입니다.
-- 씬은 `samples/first_person_sample/content/scenes/first_person_sample.scene.json`이며, Editor나 AI가 부르는 에디터 명령으로 고칩니다.
+- 씬은 `samples/first_person_sample/content/scenes/first_person_sample.scene.json`과 놓인 물체마다 파일 하나가 있는 옆 폴더이며, Editor나 AI가 부르는 에디터 명령으로 고칩니다.
 - 씬에는 플레이어 캐릭터가 없고 `PlayerStart`만 있습니다.
   `PlayerStart`가 없는 씬에서는 캐릭터를 만들지 않고 플레이어는 아무것도 조종하지 않습니다.
   플레이어가 참가하면 `first_person_sample.spawn_players`가 `samples/first_person_sample/content/prefabs/first_person_character.prefab.json`을 그 자리에 만들고, 플레이어의 `controlled`를 그 캐릭터로 정합니다.

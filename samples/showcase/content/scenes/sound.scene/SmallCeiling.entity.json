@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "SmallCeiling",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/ceiling_small.prefab.json"
+        },
+        "Transform": {
+          "position": [-6.0, 3.0, -1.6]
+        }
+      }
+    }
+  ]
+}

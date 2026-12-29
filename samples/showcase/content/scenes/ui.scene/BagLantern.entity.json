@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "BagLantern",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/bag_lantern.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.4, 0.8, -0.17],
+          "rotation": [0, 25, 0]
+        }
+      }
+    }
+  ]
+}

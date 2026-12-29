@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Props",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/character_closeup/props.prefab.json"
+        }
+      }
+    }
+  ]
+}

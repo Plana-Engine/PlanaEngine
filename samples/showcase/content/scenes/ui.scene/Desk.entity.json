@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Desk",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/desk.prefab.json"
+        }
+      }
+    }
+  ]
+}

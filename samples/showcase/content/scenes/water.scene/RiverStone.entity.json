@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "RiverStone",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/river_stone.prefab.json"
+        },
+        "Transform": {
+          "position": [1.0, 2.6, -2.2],
+          "rotation": [20, 40, 0]
+        }
+      }
+    }
+  ]
+}

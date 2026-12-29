@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "BoothDoor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/door.prefab.json"
+        },
+        "Transform": {
+          "position": [2.5, 0.0, 6.0],
+          "rotation": [0.0, 180.0, 0.0]
+        }
+      }
+    }
+  ]
+}

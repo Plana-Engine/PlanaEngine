@@ -5,14 +5,17 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use plana_agent::EditorCommands;
+use plana_core::files::Files as _;
 use plana_core::hash::hash_string64;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging::History;
+use plana_core::scene_files::write_scene;
 use plana_editor::dialogs::{EditorDialog, LoadScene};
 use plana_editor::panels::EditorContent;
 use plana_editor::{EditorOptions, ProgramStart, RunningEditor};
 use plana_pictures::file::read_png;
+use plana_platform::file_system::{Access, FileSystem};
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_render::Picture;
 use plana_rhi::can_tests_draw;
@@ -36,25 +39,13 @@ fn write_game(game: &Path) {
         "Transform": Json::object(),
         "Prefab": json_object! { "path": CRATE },
     };
-    for (path, uuid, components) in [
-        (
-            "prefabs/crate.prefab.json",
-            "5d2e8f41-7a3b-4c6d-9e10-2f3a4b5c6d7e",
-            bare,
-        ),
-        (
-            "scenes/yard.scene.json",
-            "5d2e8f41-7a3b-4c6d-9e10-2f3a4b5c6d7f",
-            placed,
-        ),
-    ] {
-        let file = game.join(path);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        let content = json_object! {
-            "schema_version": 5, "entities": vec![entity(uuid, components)],
-        };
-        fs::write(file, content.to_canonical_text()).unwrap();
-    }
+    let file = |entity| json_object! { "schema_version": 5, "entities": vec![entity] };
+    let mut files = FileSystem::default();
+    files.mount_folder("game", game, 0, Access::ReadWrite);
+    let prefab = file(entity("5d2e8f41-7a3b-4c6d-9e10-2f3a4b5c6d7e", bare));
+    files.write(CRATE, &prefab.to_canonical_text()).unwrap();
+    let scene = file(entity("5d2e8f41-7a3b-4c6d-9e10-2f3a4b5c6d7f", placed));
+    write_scene(&files, YARD, &scene).unwrap();
 }
 
 /// `None` on a machine that cannot draw.

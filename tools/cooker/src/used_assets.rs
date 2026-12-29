@@ -14,6 +14,7 @@ use plana_asset::source_files::{MATERIAL_SUFFIX, SEA_SHORE_SUFFIX, WATER_FLOW_SU
 use plana_asset::source_files::{MODEL_EXTENSIONS, lower_extension};
 use plana_core::engine_assets::ENGINE_CODE_ASSETS;
 use plana_core::error::{Error, Result};
+use plana_core::scene_files::scene_of_entity_file;
 use plana_platform::disk::read_file;
 use plana_platform::pak::PakFileList;
 
@@ -129,6 +130,7 @@ fn has_its_assets(
     let mut seen = BTreeSet::from([file.to_owned()]);
     let mut waiting = vec![file.to_owned()];
     while let Some(name) = waiting.pop() {
+        waiting.extend(engine.entity_files_of(&name));
         if let Some(asset) = engine.assets().get(&name) {
             if !cooked_paths.contains(cooked_path_of(asset)) {
                 return Ok(false);
@@ -178,7 +180,9 @@ pub fn find_used_engine_assets(
         .keys()
         .filter(|path| path.ends_with(".json") && !names.contains(*path))
     {
-        if !has_its_assets(&engine, &cooked_paths, path)? {
+        // All of a scene is packed, or nothing.
+        let scene = scene_of_entity_file(path);
+        if !has_its_assets(&engine, &cooked_paths, scene.as_ref().unwrap_or(path))? {
             files_without_assets.insert(path.clone());
         }
     }

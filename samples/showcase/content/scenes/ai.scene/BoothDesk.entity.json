@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "BoothDesk",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/desk.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.6, 0.0, 9.4]
+        }
+      }
+    }
+  ]
+}

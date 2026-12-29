@@ -6,7 +6,8 @@
 | 폴더, 파일 | 내용 |
 | --- | --- |
 | `{name}.plana` | 게임의 이름, 첫 씬, 언어 (JSON). 탐색기에서 더블클릭하면 이 게임이 Editor에서 열립니다 |
-| `content/scenes`, `content/prefabs`, `content/materials` | 씬, 프리팹, 재질 (JSON) |
+| `content/scenes` | 씬 (JSON): `main.scene.json`은 씬 전체의 값, 옆 폴더 `main.scene/`은 놓인 물체마다 파일 하나(`Crate.entity.json`)라 여러 AI가 한 씬을 함께 고쳐도 충돌하지 않습니다 |
+| `content/prefabs`, `content/materials` | 프리팹, 재질 (JSON) |
 | `content/tuning` | 입력과 조정 값 |
 | `src`, `Cargo.toml` | 게임의 Rust 코드. 처음에는 없고, 그동안은 엔진의 템플릿이 1인칭 이동을 맡습니다 |
 | `content/cooked`, `target` | 엔진이 만드는 파일. 고치지 않습니다 |

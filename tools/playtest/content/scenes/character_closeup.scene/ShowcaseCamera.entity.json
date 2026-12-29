@@ -1,0 +1,19 @@
+{
+  "entities": [
+    {
+      "name": "ShowcaseCamera",
+      "components": {
+        "DepthOfField": {
+          "focus_target": "VrmHeroine"
+        },
+        "Prefab": {
+          "path": "game://prefabs/character_closeup/showcase_camera.prefab.json"
+        },
+        "Transform": {
+          "position": [0.2, 1.38, -0.72],
+          "rotation": [-3.9573, -165.5792, 0.0]
+        }
+      }
+    }
+  ]
+}

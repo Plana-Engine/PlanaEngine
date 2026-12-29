@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "GladeLight",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/glade_light.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 2.1, -4.0]
+        }
+      }
+    }
+  ]
+}

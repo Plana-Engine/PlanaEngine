@@ -12,6 +12,7 @@ use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_library::{JsonDocument, JsonLibrary};
 use plana_core::json_object;
+use plana_core::scene_files::{ENTITY_SUFFIX, entity_folder_of, list_files_of};
 use plana_platform::disk::path_text;
 use plana_platform::file_system::FileSystem;
 use plana_platform::file_watcher::{FileChange, FileWatcher};
@@ -89,9 +90,30 @@ impl WatchedContent {
             warn!("Hot reload does not watch '{path}': {}", error.message);
         }
     }
-    pub fn unwatch(&mut self, path: &str) {
-        if let Some(watcher) = &mut self.watcher {
-            watcher.unwatch_file(path);
+
+    /// The files of the scene, and those that others add to it. Lets go of files that it no longer has.
+    pub fn watch_scene_files(&mut self, files: &FileSystem, scene: &str) {
+        if let (Some(watcher), Some(folder)) = (&mut self.watcher, entity_folder_of(scene)) {
+            watcher.unwatch_folder(&folder);
+        }
+        for path in list_files_of(files, scene) {
+            self.watch(files, &path);
+        }
+        if let (Some(watcher), Some(folder), Some(header)) = (
+            &mut self.watcher,
+            entity_folder_of(scene),
+            files.find_loose_file(scene),
+        ) {
+            watcher.watch_new_files(&folder, &header.with_extension(""), ENTITY_SUFFIX);
+        }
+    }
+    pub fn unwatch_scene_files(&mut self, scene: &str) {
+        let Some(watcher) = &mut self.watcher else {
+            return;
+        };
+        watcher.unwatch_file(scene);
+        if let Some(folder) = entity_folder_of(scene) {
+            watcher.unwatch_folder(&folder);
         }
     }
 
@@ -309,9 +331,15 @@ impl Runtime {
         for change in shaders {
             self.reload_shader(change.content_path);
         }
+        let (of_scene, changes): (Vec<_>, Vec<_>) = changes
+            .into_iter()
+            .partition(|change| self.is_of_open_scene(&change.content_path));
         let mut reloaded = u32::from(self.take_in_reloaded_shaders());
         for change in changes {
             reloaded += u32::from(self.take_in_change(change));
+        }
+        if !of_scene.is_empty() {
+            reloaded += u32::from(self.take_in_scene_changes(&of_scene));
         }
         reloaded
     }
@@ -336,6 +364,23 @@ impl Runtime {
     fn color_table_path(&self) -> Option<&str> {
         let extractor = self.world.service::<RenderExtractor>()?;
         Some(extractor.color_lut_path()?.as_str())
+    }
+
+    /// The scene is read again once, however many of its files changed.
+    fn take_in_scene_changes(&mut self, changes: &[FileChange]) -> bool {
+        let scene = self.scene.path_or_empty().to_owned();
+        let is_removed =
+            |change: &FileChange| change.content_path == scene && change.content.is_none();
+        if changes.iter().any(is_removed) {
+            self.take_in_removal(&scene);
+            return false;
+        }
+        let loaded = self.reload_open_scene();
+        self.content.report_reload("scene", &scene, &loaded);
+        if loaded.is_ok() {
+            self.recorder.note_hot_reload();
+        }
+        loaded.is_ok()
     }
 
     /// Returns whether the file is in use with its new content.
@@ -364,8 +409,7 @@ impl Runtime {
                 return false;
             }
         };
-        let text = String::from_utf8_lossy(&content).into_owned();
-        let Some((kind, loaded)) = self.reload_file(&path, &root, text, tuning) else {
+        let Some((kind, loaded)) = self.reload_file(&path, &root, tuning) else {
             return false;
         };
         self.content.report_reload(kind, &path, &loaded);
@@ -380,7 +424,6 @@ impl Runtime {
         &mut self,
         path: &str,
         root: &Json,
-        text: String,
         tuning: Option<&'static str>,
     ) -> Option<(&'static str, Result<()>)> {
         if is_effect_file(path) {
@@ -388,9 +431,9 @@ impl Runtime {
             return is_in_use.then(|| ("Particle effect", self.reload_effect_file(path, root)));
         }
         if self.scene_path() == Some(path) {
-            let loaded = self.reload_open_scene(text);
+            let loaded = self.reload_open_scene();
             return Some((
-                "scene",
+                "prefab",
                 loaded.and_then(|()| self.refresh_prefab(path, root)),
             ));
         }
@@ -399,7 +442,7 @@ impl Runtime {
             .iter()
             .any(|base| base.as_str() == path)
         {
-            let loaded = self.reload_open_scene_from_disk();
+            let loaded = self.reload_open_scene();
             let loaded = loaded.and_then(|()| self.refresh_prefab(path, root));
             return Some(("base prefab", loaded));
         }

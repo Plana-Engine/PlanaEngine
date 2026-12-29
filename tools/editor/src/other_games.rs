@@ -6,12 +6,12 @@ use std::time::Duration;
 
 use log::info;
 use plana_agent::unsaved::WorkLostBy;
-use plana_core::bail;
+use plana_core::asset_path::SCENE_SUFFIX;
 use plana_core::error::Result;
 use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_core::names::file_name;
-use plana_platform::disk::{path_text, read_file, read_json_file};
+use plana_platform::disk::{path_text, read_json_file};
 use plana_platform::file_system::{Access, FileSystem};
 use plana_platform::known_games::{KnownGames, find_project_file};
 use plana_platform::process::{launch, stop_process, wait_for_process_exit};
@@ -21,10 +21,9 @@ use plana_runtime::game_library::library_file_name;
 use crate::content_kind::describe_file_name;
 use crate::context::EditorContext;
 use crate::dialogs::{Dialog, DialogState, EditorDialog, Next};
-use crate::names::SCENE_SUFFIX;
 use crate::next_run::take_over_mark;
 use crate::panels::Panels;
-use crate::scenes::SCENE_FOLDERS;
+use crate::scenes::{SCENE_FOLDERS, hash_files_of};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameScene {
@@ -58,9 +57,14 @@ pub fn list_scenes_of_samples(samples: &Path, open: Option<&str>) -> Vec<GameSce
     scenes.collect()
 }
 
-fn list_scenes_of_game(game: String, folder: &Path) -> Vec<GameScene> {
+fn open_content_of_game(folder: &Path) -> FileSystem {
     let mut files = FileSystem::default();
     files.mount_folder("game", &folder.join("content"), 0, Access::ReadOnly);
+    files
+}
+
+fn list_scenes_of_game(game: String, folder: &Path) -> Vec<GameScene> {
+    let files = open_content_of_game(folder);
     let folders = SCENE_FOLDERS.iter();
     let paths = folders.flat_map(|folder| files.list_files(folder, SCENE_SUFFIX, true));
     let game = |path| GameScene {
@@ -197,8 +201,8 @@ impl EditorContext<'_> {
             path: path.to_owned(),
         })
     }
-    /// Fails also when the game is not built, as nothing can open the scene then.
-    pub(crate) fn read_scene_of_other_game(&self, scene: &GameScene) -> Result<Vec<u8>> {
+    /// `None` also when the game is not built, as nothing can open the scene then.
+    pub(crate) fn hash_scene_of_other_game(&self, scene: &GameScene) -> Option<u64> {
         let start = self.program_start;
         let samples = start.and_then(|start| start.samples_folder.as_ref());
         let folder = if scene.is_outside() {
@@ -209,17 +213,16 @@ impl EditorContext<'_> {
         let library = if !scene.is_outside() {
             start.map(|start| start.program.with_file_name(library_file_name(&scene.game)))
         } else if has_own_code(&folder) {
-            let project = read_json_file(&find_project_file(&folder)?)?;
+            let project = read_json_file(&find_project_file(&folder).ok()?).ok()?;
             let name = project.str_or("name", "");
             Some(outside_library(&folder, name, OutsideBuild::Making))
         } else {
             None // The template's, which every engine has.
         };
         if library.is_some_and(|library| !library.is_file()) {
-            bail!("the game '{}' is not built", scene.game);
+            return None;
         }
-        let content = folder.join("content");
-        read_file(&content.join(scene.path.trim_start_matches("game://")))
+        hash_files_of(&open_content_of_game(&folder), &scene.path)
     }
 
     /// Those of the person's own games first.

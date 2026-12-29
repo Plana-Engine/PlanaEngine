@@ -15,6 +15,8 @@ use plana_runtime::game_build::{
 };
 use plana_runtime::game_library::{GameLibrary, library_file_name};
 
+use crate::old_scenes::divide_old_scenes;
+
 /// The game that every new one starts from.
 pub const TEMPLATE: &str = "template_3d";
 
@@ -55,6 +57,7 @@ pub fn find_game(game: &str) -> Result<GameFolder> {
     if !is_name {
         let path = real_path(&std::path::absolute(path).unwrap_or(path.to_owned()));
         rename_old_project_file(&path)?;
+        divide_old_scenes(&path.join("content"));
         return Ok(GameFolder {
             project: GameProject::read(&path)?,
             is_outside: path.parent() != Some(&real_path(&games)),
@@ -69,6 +72,7 @@ pub fn find_game(game: &str) -> Result<GameFolder> {
         return Err(Error::not_found(problem));
     }
     let path = games.join(game);
+    divide_old_scenes(&path.join("content/local"));
     Ok(GameFolder {
         project: GameProject::read(&path)?,
         path,

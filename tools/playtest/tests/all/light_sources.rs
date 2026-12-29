@@ -12,6 +12,8 @@ use plana_asset::mesh::Mesh;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec3;
+use plana_core::scene_files::write_scene;
+use plana_platform::file_system::{Access, FileSystem};
 use plana_playtest::drawn::DrawnScene;
 use plana_world::components::{PointLight, RectLight};
 use tempfile::TempDir;
@@ -117,9 +119,10 @@ const ROOM: &str = r#"{
 impl DarkRoom {
     fn open() -> Option<Self> {
         let content = tempfile::tempdir().unwrap();
-        std::fs::create_dir(content.path().join("scenes")).unwrap();
-        std::fs::write(content.path().join("scenes/room.scene.json"), ROOM).unwrap();
         let path = "game://scenes/room.scene.json";
+        let mut files = FileSystem::default();
+        files.mount_folder("game", content.path(), 0, Access::ReadWrite);
+        write_scene(&files, path, &Json::parse(ROOM.as_bytes()).unwrap()).unwrap();
         let mut scene = DrawnScene::open_in(content.path(), path, (320, 240))?;
         scene.change_rendering(&json_object! { "auto_exposure_enabled": false });
         let (mesh, material) = glowing_square();

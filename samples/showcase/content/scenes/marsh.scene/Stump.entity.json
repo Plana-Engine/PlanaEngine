@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Stump",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/marsh_showcase/stump.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.6, 0.415, 4.4],
+          "rotation": [0, 40, 0]
+        }
+      }
+    }
+  ]
+}

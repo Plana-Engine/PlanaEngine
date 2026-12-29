@@ -1,7 +1,6 @@
 use std::fs;
 use std::path::Path;
 
-use plana_core::json::Json;
 use plana_core::json_object;
 use plana_editor::dialogs::LoadScene;
 use plana_editor::other_games::{GameScene, list_scenes_of_samples};
@@ -18,7 +17,7 @@ fn add_game(games: &Path, name: &str, scenes: &[&str]) {
     let folder = games.join(name).join("content/scenes");
     fs::create_dir_all(&folder).unwrap();
     let scene = json_object! {
-        "schema_version": 5, "required_game_module": name, "entities": Json::array(),
+        "schema_version": 5, "required_game_module": name,
     };
     for file in scenes {
         fs::create_dir_all(folder.join(file).parent().unwrap()).unwrap();
@@ -134,7 +133,7 @@ fn a_scene_of_a_game_that_is_not_there_or_not_built_does_not_open() {
 
     // A scene of this game's folder can name another game too.
     let lost = json_object! {
-        "schema_version": 5, "required_game_module": "harbor", "entities": Json::array(),
+        "schema_version": 5, "required_game_module": "harbor",
     };
     fs::write(
         yard.file("game://scenes/lost.scene.json"),

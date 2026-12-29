@@ -20,16 +20,16 @@ use plana_world::entity::{EntityId, EntityRef};
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
 use plana_world::weather::WeatherRuntime;
-use plana_world::world::params::{MessageWriter, Res, ResMut, SrvMut, Taker};
+use plana_world::world::params::{MessageWriter, Res, ResMut, SrvMut, Steering, Taker};
 use plana_world::world::{Entities, Service};
 use plana_world::world_systems::ActiveCamera;
 
 use crate::clips::{ClipRef, GraphClips, RetargetRigs};
 use crate::components::{
     AnimationClipPlayer, AnimationExternalDriveRequest, AnimationGraphPlayer,
-    AnimationMontageRequest, AnimationNotifyMessage, Animator, Expression, FootPlacementRuntime,
-    HandIk, LeaderPose, LocomotionInputRuntime, LookAtIk, MontageSlot, Posture, SkinnedMesh,
-    SpringBone,
+    AnimationMontageMessage, AnimationMontageRequest, AnimationNotifyMessage, Animator, Expression,
+    FootPlacementRuntime, HandIk, LeaderPose, LocomotionInputRuntime, LookAtIk, MontageSlot,
+    Posture, SkinnedMesh, SpringBone,
 };
 use crate::evaluation::{
     Animated, EntityPlace, PlayedClip, PlayedGraph, Player, Posing, SwingingBones, UpperLayer,
@@ -267,6 +267,8 @@ impl RequiredPoses {
 pub struct AnimationRequests<'w> {
     drives: Taker<'w, AnimationExternalDriveRequest>,
     montages: Taker<'w, AnimationMontageRequest>,
+    shared_montages: MessageWriter<'w, AnimationMontageMessage>,
+    steering: Steering<'w>,
 }
 
 /// The last drive of an entity and the last montage of each of its slots count.
@@ -277,16 +279,31 @@ struct TickRequests {
 
 impl TickRequests {
     fn take(mut requests: AnimationRequests, entities: &Entities) -> Self {
+        let mut montages = HashMap::new();
+        for shown in requests.shared_montages.received() {
+            if let Some(entity) = entities.resolve(&shown.target) {
+                montages.insert((entity, shown.slot), shown.montage);
+            }
+        }
+        for asked in requests.montages.take() {
+            let entity = entities.resolve(&asked.target);
+            let Some(entity) = entity.filter(|it| !requests.steering.is_elsewhere(*it)) else {
+                continue;
+            };
+            montages.insert((entity, asked.slot), asked.montage);
+            if requests.steering.is_shared(entity) {
+                requests.shared_montages.write(AnimationMontageMessage {
+                    target: asked.target,
+                    montage: asked.montage,
+                    slot: asked.slot,
+                });
+            }
+        }
         Self {
             drives: (requests.drives.take().into_iter())
                 .filter_map(|drive| Some((entities.resolve(&drive.target)?, drive)))
                 .collect(),
-            montages: (requests.montages.take().into_iter())
-                .filter_map(|asked| {
-                    let entity = entities.resolve(&asked.target)?;
-                    Some(((entity, asked.slot), asked.montage))
-                })
-                .collect(),
+            montages,
         }
     }
 }

@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "WalkerController",
+      "components": {
+        "Transform": {},
+        "AiController": {
+          "controlled": "Walker"
+        },
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/walker_controller.prefab.json"
+        }
+      }
+    }
+  ]
+}
