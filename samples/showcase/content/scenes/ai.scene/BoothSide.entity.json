@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "BoothSide",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/brick/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.0, 0.0, 8.0],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "PostcardUnder",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/postcard_under.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.34, 0.804, 0.2],
+          "rotation": [-90, 0, -9]
+        }
+      }
+    }
+  ]
+}

@@ -46,11 +46,11 @@ fn a_range_grows_and_shrinks_from_the_first_picked_row() {
     let shift = [KeyCode::LeftShift];
     yard.click_at(yard.outliner_row(0), &[]);
     yard.click_at(yard.outliner_row(2), &shift);
-    assert_eq!(yard.selected(), [POST, FIRST_LAMP, SECOND_LAMP]);
+    assert_eq!(yard.selected(), [FIRST_LAMP, SECOND_LAMP, POST]);
     yard.click_at(yard.outliner_row(1), &shift);
-    assert_eq!(yard.selected(), [POST, FIRST_LAMP]);
+    assert_eq!(yard.selected(), [FIRST_LAMP, SECOND_LAMP]);
     yard.click_at(yard.outliner_row(0), &[KeyCode::LeftControl]);
-    assert_eq!(yard.selected(), [FIRST_LAMP]);
+    assert_eq!(yard.selected(), [SECOND_LAMP]);
 }
 
 #[test]
@@ -67,7 +67,7 @@ fn a_row_dropped_on_another_goes_under_it_and_stays_in_place() {
     let transform = |x, y, z| json_object! { "Transform": place(x, y, z) };
     let mut yard = Yard::with_scene(&scene(vec![
         entity(FIRST, "shelf", transform(10.0, 0.0, 0.0)),
-        entity(SECOND, "cup", transform(1.0, 2.0, 3.0)),
+        entity(SECOND, "vase", transform(1.0, 2.0, 3.0)),
     ]));
     yard.drag(yard.outliner_row(1), yard.outliner_row(0));
     assert_eq!(yard.parent_of(SECOND).as_deref(), Some(FIRST));
@@ -148,7 +148,7 @@ fn a_right_click_on_a_row_picks_it_and_opens_its_menu() {
     let mut yard = Yard::new();
     let row = yard.outliner_row(1);
     yard.right_click_at(row);
-    assert_eq!(yard.selected(), [FIRST_LAMP]);
+    assert_eq!(yard.selected(), [SECOND_LAMP]);
     assert!(yard.shows("selected_menu_popup"));
 }
 

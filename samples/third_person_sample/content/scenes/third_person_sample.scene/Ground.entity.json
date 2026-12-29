@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Ground",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/third_person_sample/ground.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, -10.0],
+          "scale": [80.0, 1.0, 80.0]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Nave",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/nave.prefab.json"
+        }
+      }
+    }
+  ]
+}

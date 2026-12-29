@@ -4,7 +4,8 @@ use plana_core::bits::BitReader;
 use plana_core::random::RandomStream;
 use plana_net::connection::MAX_STATE_BYTES;
 use plana_net::connections::{ConnectionEvent, ConnectionsConfig};
-use plana_net::loopback::{LoopbackNetwork, LoopbackOptions, LoopbackTransport};
+use plana_net::line::LineConditions;
+use plana_net::loopback::{LoopbackNetwork, LoopbackTransport};
 use plana_net::{CloseReason, Connection, Connections, Transport};
 
 use crate::{TICK_SEC, bad_line, random_bytes};
@@ -35,7 +36,7 @@ fn step(network: &LoopbackNetwork, machines: &mut [&mut Connections]) {
 }
 
 impl TwoMachines {
-    fn new(options: LoopbackOptions, max_incoming: usize) -> Self {
+    fn new(options: LineConditions, max_incoming: usize) -> Self {
         let network = LoopbackNetwork::new(options);
         let host_transport = network.make_transport();
         let client_transport = network.make_transport();
@@ -47,7 +48,7 @@ impl TwoMachines {
             client_transport,
         }
     }
-    fn connected(options: LoopbackOptions) -> Self {
+    fn connected(options: LineConditions) -> Self {
         let mut two = Self::new(options, 1);
         let id = two.client.connect(two.host_transport.address());
         for _ in 0..600 {
@@ -148,9 +149,9 @@ fn the_sender_hears_once_about_each_state_and_never_that_a_lost_one_arrived() {
 
 #[test]
 fn a_large_message_uses_the_line_and_does_not_wait_for_each_packet() {
-    let mut two = TwoMachines::connected(LoopbackOptions {
+    let mut two = TwoMachines::connected(LineConditions {
         latency_sec: 0.05,
-        ..LoopbackOptions::default()
+        ..LineConditions::default()
     });
     let sent = random_bytes(4 * 1024 * 1024, 11);
     two.at_host().send_message(&sent);
@@ -164,7 +165,7 @@ fn a_large_message_uses_the_line_and_does_not_wait_for_each_packet() {
 
 #[test]
 fn the_other_side_hears_that_a_connection_was_closed() {
-    let mut two = TwoMachines::connected(LoopbackOptions::default());
+    let mut two = TwoMachines::connected(LineConditions::default());
     two.client.close_all(CloseReason::Left);
     two.step(2);
     assert_eq!(close_reason_of(&mut two.host), Some(CloseReason::Left));
@@ -173,10 +174,10 @@ fn the_other_side_hears_that_a_connection_was_closed() {
 
 #[test]
 fn silence_ends_a_connection_after_a_while() {
-    let mut two = TwoMachines::connected(LoopbackOptions::default());
-    two.network.set_options(LoopbackOptions {
+    let mut two = TwoMachines::connected(LineConditions::default());
+    two.network.set_conditions(LineConditions {
         loss_rate: 1.0,
-        ..LoopbackOptions::default()
+        ..LineConditions::default()
     });
     two.step(60 * 14);
     assert_eq!(two.host.list().len(), 1);
@@ -188,7 +189,7 @@ fn silence_ends_a_connection_after_a_while() {
 
 #[test]
 fn connecting_to_a_machine_that_takes_nobody_gets_no_answer() {
-    let mut two = TwoMachines::new(LoopbackOptions::default(), 0);
+    let mut two = TwoMachines::new(LineConditions::default(), 0);
     two.client.connect(two.host_transport.address());
     two.step(60 * 6);
     assert_eq!(
@@ -199,7 +200,7 @@ fn connecting_to_a_machine_that_takes_nobody_gets_no_answer() {
 
 #[test]
 fn a_full_host_says_so() {
-    let mut two = TwoMachines::connected(LoopbackOptions::default());
+    let mut two = TwoMachines::connected(LineConditions::default());
     let mut third = accepting(&two.network.make_transport(), 0);
     third.connect(two.host_transport.address());
     for _ in 0..30 {
@@ -214,7 +215,7 @@ fn a_full_host_says_so() {
 
 #[test]
 fn a_machine_that_stood_still_for_a_while_keeps_its_connections() {
-    let mut two = TwoMachines::connected(LoopbackOptions::default());
+    let mut two = TwoMachines::connected(LineConditions::default());
     two.network.advance_time(60.0);
     two.step(10);
     assert_eq!(two.host.list().len(), 1);
@@ -223,7 +224,7 @@ fn a_machine_that_stood_still_for_a_while_keeps_its_connections() {
 
 #[test]
 fn a_program_that_starts_again_at_the_same_address_replaces_its_old_connection() {
-    let mut two = TwoMachines::connected(LoopbackOptions::default());
+    let mut two = TwoMachines::connected(LineConditions::default());
     let old = two.host.list();
     two.host.take_events();
     let mut restarted = accepting(&two.client_transport, 0);
@@ -239,7 +240,7 @@ fn a_program_that_starts_again_at_the_same_address_replaces_its_old_connection()
 
 #[test]
 fn made_up_packets_open_and_break_nothing() {
-    let mut two = TwoMachines::connected(LoopbackOptions::default());
+    let mut two = TwoMachines::connected(LineConditions::default());
     let mut stranger = two.network.make_transport();
     let mut random = RandomStream::new(99);
     let host = two.host_transport.address();
@@ -303,4 +304,49 @@ fn a_way_that_gets_longer_is_not_taken_for_loss_for_ever() {
         "{arrived_after} states said to arrive"
     );
     assert!(received.is_some_and(|message| message == sent));
+}
+
+#[test]
+fn a_line_made_worse_at_one_machine_is_worse_both_ways_until_it_is_mended() {
+    let mut two = TwoMachines::connected(LineConditions::default());
+    let mut talk = |line| {
+        two.host.set_line_conditions(line);
+        let lost_before = two.at_client().stats().lost_packets;
+        for number in 0..=255 {
+            two.at_client().send_message(&[number]);
+            two.step(4);
+        }
+        two.step(120);
+        let received: Vec<_> = std::iter::from_fn(|| two.at_host().take_message()).collect();
+        assert!(received.iter().map(|message| message[0]).eq(0..=255));
+        let stats = two.at_client().stats();
+        let lost = stats.lost_packets - lost_before;
+        (stats.round_trip.unwrap().smoothed_sec, lost)
+    };
+    let (good_sec, lost) = talk(LineConditions::default());
+    assert_eq!(lost, 0);
+    let (worse_sec, lost) = talk(LineConditions {
+        latency_sec: 0.05,
+        loss_rate: 0.1,
+        ..LineConditions::default()
+    });
+    let added_sec = worse_sec - good_sec;
+    assert!((0.08..0.15).contains(&added_sec), "{added_sec}");
+    assert!(lost > 10);
+    let (mended_sec, lost) = talk(LineConditions::default());
+    assert!((mended_sec - good_sec).abs() < 0.02, "{mended_sec}");
+    assert!(lost < 5, "{lost}");
+}
+
+#[test]
+fn a_goodbye_does_not_wait_on_a_slow_line() {
+    let mut two = TwoMachines::connected(LineConditions::default());
+    two.host.set_line_conditions(LineConditions {
+        latency_sec: 1.0,
+        ..LineConditions::default()
+    });
+    two.host.close_all(CloseReason::Left);
+    // The host is gone, so nobody advances its line any more.
+    step(&two.network, &mut [&mut two.client]);
+    assert_eq!(close_reason_of(&mut two.client), Some(CloseReason::Left));
 }

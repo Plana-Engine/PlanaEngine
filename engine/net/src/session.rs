@@ -1,6 +1,6 @@
 //! One multiplayer game as one machine sees it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use plana_core::bits::{BitReader, BitWriter, Packed};
 use plana_core::json::Json;
@@ -14,13 +14,15 @@ use plana_world::world::entities::HOST_PEER;
 use crate::connections::{
     CloseReason, ConnectionEvent, ConnectionId, Connections, ConnectionsConfig,
 };
+use crate::line::LineConditions;
 use crate::replicated_types::ReplicatedTypes;
 use crate::replication::{WorldReplication, find_missing, list_replicated};
+use crate::traffic::SentTraffic;
 use crate::transport::{NetAddress, Transport};
 use crate::wire;
 
 /// Raise it when the messages below change.
-const SESSION_VERSION: u64 = 1;
+const SESSION_VERSION: u64 = 2;
 
 const TICKS_PER_STATE: u64 = 2;
 const HELLO_TIMEOUT_SEC: f64 = 10.0;
@@ -75,6 +77,8 @@ enum MessageKind {
     Ready,
     /// The ones of them that the host no longer has.
     Missing,
+    /// The messages of a tick that all machines read.
+    TickMessages,
 }
 
 /// Another machine, as the host knows it.
@@ -90,6 +94,7 @@ struct Guest {
 struct HostRole {
     guests: BTreeMap<ConnectionId, Guest>,
     next_peer: u32,
+    kicked: BTreeSet<PersonId>,
 }
 
 struct GuestRole {
@@ -140,6 +145,10 @@ pub struct Session {
     /// `None` while the scene is not loaded here.
     replication: Option<WorldReplication>,
     tick_count: u64,
+    /// Of the last whole second.
+    sent_traffic: SentTraffic,
+    /// By all connections until that second ended.
+    sent_bytes_before: u64,
 }
 
 impl Session {
@@ -160,6 +169,7 @@ impl Session {
         let role = Role::Host(HostRole {
             guests: BTreeMap::new(),
             next_peer: HOST_PEER + 1,
+            kicked: BTreeSet::new(),
         });
         let mut session = Self::new(config, connections, role, people_here);
         session.update_players();
@@ -203,6 +213,8 @@ impl Session {
             scene: None,
             replication: None,
             tick_count: 0,
+            sent_traffic: SentTraffic::default(),
+            sent_bytes_before: 0,
         }
     }
 
@@ -240,6 +252,29 @@ impl Session {
             self.people_here = people.to_vec();
             self.update_players();
         }
+    }
+
+    /// Only on the host. Closes the machine of the person, and lets its people in no more. False when they play on no other machine.
+    pub fn kick(&mut self, person: PersonId) -> bool {
+        let Role::Host(host) = &mut self.role else {
+            return false;
+        };
+        let mut guests = host.guests.iter();
+        let found = guests.find(|(_, guest)| guest.people.contains(&person));
+        let Some((&connection, guest)) = found else {
+            return false;
+        };
+        host.kicked.extend(&guest.people);
+        self.drop_connection(connection, CloseReason::Kicked);
+        true
+    }
+
+    pub fn line_conditions(&self) -> LineConditions {
+        self.connections.line_conditions()
+    }
+    /// Makes the line of this machine to all others worse, to test a game.
+    pub fn set_line_conditions(&mut self, conditions: LineConditions) {
+        self.connections.set_line_conditions(conditions);
     }
 
     pub fn close(&mut self, reason: CloseReason) {
@@ -317,6 +352,7 @@ impl Session {
             (MessageKind::Players, false) => self.take_players(&mut reader),
             (MessageKind::Scene, false) => self.take_scene(&mut reader),
             (MessageKind::Missing, false) => self.take_missing(&mut reader),
+            (MessageKind::TickMessages, _) => self.take_tick_messages(from, &mut reader),
             _ => None,
         }
     }
@@ -337,7 +373,9 @@ impl Session {
         if host.guests.get(&from)?.peer.is_some() || !can_play_at_one_machine(&people) {
             return None;
         }
-        let refusal = if game_name != self.config.game_name {
+        let refusal = if host.kicked.iter().any(|person| people.contains(person)) {
+            Some(CloseReason::Kicked)
+        } else if game_name != self.config.game_name {
             Some(CloseReason::DifferentGame)
         } else if version != make_version(world) || tick_hz != u64::from(self.config.tick_hz) {
             Some(CloseReason::DifferentVersion)
@@ -477,12 +515,26 @@ impl Session {
         Some(())
     }
 
+    fn peer_of(&self, connection: ConnectionId) -> Option<u32> {
+        match &self.role {
+            Role::Host(host) => host.guests.get(&connection)?.peer,
+            Role::Guest(_) => Some(HOST_PEER),
+        }
+    }
+
+    fn take_tick_messages(&mut self, from: ConnectionId, reader: &mut BitReader) -> Option<()> {
+        let serial = reader.read_unsigned()?;
+        let current = self.scene_serial();
+        if serial != current {
+            return (serial < current).then_some(());
+        }
+        let peer = self.peer_of(from)?;
+        self.replication.as_mut()?.receive_messages(peer, reader)
+    }
+
     fn take_states(&mut self) {
         for from in self.connections.list() {
-            let peer = match &self.role {
-                Role::Host(host) => host.guests.get(&from).and_then(|guest| guest.peer),
-                Role::Guest(_) => Some(HOST_PEER),
-            };
+            let peer = self.peer_of(from);
             let Some(connection) = self.connections.get_mut(from) else {
                 continue;
             };
@@ -657,32 +709,80 @@ impl Session {
         }
     }
 
-    pub fn end_tick(&mut self, world: &mut World) {
-        self.tick_count += 1;
+    /// In a tick in which time passes, before its systems and after the messages of the last one were cleared.
+    pub fn deliver_messages(&mut self, world: &mut World) {
         let Some(replication) = &mut self.replication else {
             return;
         };
+        let broken = replication.deliver_messages(world);
+        for connection in self.connections.list() {
+            if self
+                .peer_of(connection)
+                .is_some_and(|peer| broken.contains(&peer))
+            {
+                self.drop_connection(connection, CloseReason::BrokenData);
+            }
+        }
+    }
+
+    pub fn end_tick(&mut self, world: &mut World) {
+        self.tick_count += 1;
+        if self.tick_count.is_multiple_of(self.config.tick_hz.into()) {
+            self.sum_up_traffic();
+        }
+        let Some(replication) = &mut self.replication else {
+            return;
+        };
+        let receivers: Vec<_> = match &self.role {
+            Role::Host(host) => host
+                .guests
+                .iter()
+                .filter(|(_, guest)| guest.in_scene)
+                .filter_map(|(&connection, guest)| Some((connection, guest.peer?)))
+                .collect(),
+            Role::Guest(guest) => vec![(guest.host, HOST_PEER)],
+        };
+        let serial = self.scene.as_ref().map_or(0, |scene| scene.serial);
+        for (peer, messages) in replication.write_messages(world, self.tick_count) {
+            let receiver = receivers.iter().find(|&&(_, known)| known == peer);
+            if let Some(&(connection, _)) = receiver {
+                let mut message = wire::begin(MessageKind::TickMessages);
+                message.write_unsigned(serial.into());
+                message.append(messages.bytes(), messages.bit_count());
+                send_message(&mut self.connections, connection, &message);
+            }
+        }
         replication.restore_decisions(world);
         if !self.tick_count.is_multiple_of(TICKS_PER_STATE) {
             return;
         }
-        let receivers = match &self.role {
-            Role::Host(host) => {
-                world.share_all_with_peers(&NET_WRITE);
-                host.guests
-                    .iter()
-                    .filter(|(_, guest)| guest.in_scene)
-                    .filter_map(|(&connection, guest)| Some((connection, guest.peer?)))
-                    .collect()
-            }
-            Role::Guest(guest) => vec![(guest.host, HOST_PEER)],
-        };
+        if world.entities().is_host() {
+            world.share_all_with_peers(&NET_WRITE);
+        }
         replication.collect(world);
         for (connection, peer) in receivers {
             if let Some(connection) = self.connections.get_mut(connection) {
                 replication.send_to(peer, self.tick_count, connection);
             }
         }
+    }
+
+    fn sum_up_traffic(&mut self) {
+        let replication = self.replication.as_mut();
+        let listed = self.connections.list().into_iter();
+        let connections = listed.filter_map(|connection| self.connections.get(connection));
+        let sent_bytes = connections.map(|connection| connection.stats().sent_bytes);
+        let sent_bytes: u64 = sent_bytes.sum();
+        self.sent_traffic = SentTraffic {
+            // Less than before when a connection was closed.
+            bytes: sent_bytes.saturating_sub(self.sent_bytes_before),
+            components: replication.map_or_else(Vec::new, WorldReplication::take_traffic),
+        };
+        self.sent_bytes_before = sent_bytes;
+    }
+    /// What this machine sent in the last whole second.
+    pub fn sent_traffic(&self) -> &SentTraffic {
+        &self.sent_traffic
     }
 
     pub fn describe(&self) -> Json {
@@ -692,15 +792,11 @@ impl Session {
                 "peer": player.peer,
             }
         });
-        let peer_of = |connection| match &self.role {
-            Role::Host(host) => host.guests.get(connection)?.peer,
-            Role::Guest(_) => None,
-        };
         let listed = self.connections.list();
         let connections = listed.iter().filter_map(|connection| {
             let stats = self.connections.get(*connection)?.stats();
             Some(json_object! {
-                "peer": peer_of(connection).unwrap_or(HOST_PEER),
+                "peer": self.peer_of(*connection).unwrap_or(HOST_PEER),
                 "address": self.connections.describe_address(*connection),
                 "round_trip_sec": stats.round_trip.map(|round_trip| round_trip.smoothed_sec),
                 "sent_bytes": stats.sent_bytes,
@@ -715,6 +811,11 @@ impl Session {
             "scene": self.scene.as_ref().map(|scene| scene.path.as_str()),
             "players": players.collect::<Vec<_>>(),
             "connections": connections.collect::<Vec<_>>(),
+            "line": json_object! {
+                "added_ping_ms": self.line_conditions().latency_sec * 2.0 * 1000.0,
+                "jitter_ms": self.line_conditions().jitter_sec * 1000.0,
+                "loss_percent": self.line_conditions().loss_rate * 100.0,
+            },
         };
         if let Some(reason) = self.close_reason {
             described.set("close_reason", reason.name());

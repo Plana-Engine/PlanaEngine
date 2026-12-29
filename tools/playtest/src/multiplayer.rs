@@ -10,7 +10,8 @@ use plana_core::uuid::Uuid;
 use plana_gameplay::game::Game;
 use plana_gameplay::multiplayer::{Multiplayer, MultiplayerState};
 use plana_gameplay::player::Player;
-use plana_net::loopback::{LoopbackNetwork, LoopbackOptions};
+use plana_net::line::LineConditions;
+use plana_net::loopback::LoopbackNetwork;
 use plana_net::transport::NetAddress;
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::runtime::Runtime;
@@ -58,7 +59,7 @@ impl GameMachine {
         }
     }
 
-    fn frame(&mut self) {
+    pub fn frame(&mut self) {
         let down_before = self.keys.down;
         self.keys = Keys::default();
         if let Some(key) = self.key {
@@ -138,11 +139,11 @@ impl GameTable {
     }
 
     pub fn new(mut host: GameMachine, guest: GameMachine) -> Self {
-        let network = LoopbackNetwork::new(LoopbackOptions {
+        let network = LoopbackNetwork::new(LineConditions {
             latency_sec: 0.03,
             jitter_sec: 0.01,
             loss_rate: 0.03,
-            ..LoopbackOptions::default()
+            ..LineConditions::default()
         });
         let transport = network.make_transport();
         let host_address = transport.address();
@@ -169,6 +170,15 @@ impl GameTable {
             self.network.advance_time(FRAME_SEC);
             self.host.frame();
             self.guest.frame();
+        }
+    }
+    /// Loses this part of all packets from now on.
+    pub fn lose(&mut self, loss_rate: f32) {
+        for machine in [&mut self.host, &mut self.guest] {
+            machine.set_line_conditions(LineConditions {
+                loss_rate,
+                ..LineConditions::default()
+            });
         }
     }
     /// Ben's machine is off: only the host runs.

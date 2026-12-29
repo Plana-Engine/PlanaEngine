@@ -5,20 +5,23 @@ use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
 use log::{debug, error, info, warn};
-use plana_core::asset_path::{Scene, check_form};
+use plana_core::asset_path::{Scene, ScenePath, check_form};
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::person_id::PersonId;
 use plana_core::reflect::NamedEnum;
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
-use plana_gameplay::game_state::SceneLoadRequest;
+use plana_gameplay::game_state::{GameState, SceneLoadRequest};
 use plana_gameplay::multiplayer::{
-    HostGameRequest, JoinGameRequest, LeaveGameRequest, Multiplayer, MultiplayerState,
+    HostGameRequest, JoinGameRequest, KickPlayerRequest, LeaveGameRequest, Multiplayer,
+    MultiplayerState,
 };
 use plana_gameplay::player::{LocalPlayersRequest, Player};
+use plana_net::LineConditions;
 use plana_net::connections::CloseReason;
 use plana_net::session::{Player as NetPlayer, Session, SessionConfig, SessionState};
+use plana_net::traffic::SentTraffic;
 use plana_net::transport::{NetAddress, Transport};
 use plana_net::udp::UdpTransport;
 use plana_world::components::Replicated;
@@ -36,6 +39,8 @@ pub(super) struct MultiplayerGame {
     controlled: BTreeSet<Uuid>,
     /// The scene that is loading is the host's.
     enters_scene_of_host: bool,
+    /// Where a machine that joined goes when the game is over for it: the scene and the game state it joined from.
+    home: Option<SceneLoadRequest>,
     /// When the next frame of a run without a window is due. `None` when the other machines run in the same program.
     next_frame: Option<Instant>,
 }
@@ -47,6 +52,7 @@ impl MultiplayerGame {
             clock_sec: 0.0,
             controlled: BTreeSet::new(),
             enters_scene_of_host: false,
+            home: None,
             next_frame: None,
         }
     }
@@ -164,7 +170,16 @@ fn give_controlled_to_players(
 impl Runtime {
     /// Lets others join over UDP. Returns the port, which the system picks for 0.
     pub fn host_game(&mut self, port: u16, max_players: u32) -> Result<u16> {
-        let transport = UdpTransport::open(Ipv4Addr::UNSPECIFIED, port)?;
+        self.host_game_from(Ipv4Addr::UNSPECIFIED, port, max_players)
+    }
+
+    /// Only programs on this PC can join. Returns the port.
+    pub fn host_game_on_this_pc(&mut self, max_players: u32) -> Result<u16> {
+        self.host_game_from(Ipv4Addr::LOCALHOST, 0, max_players)
+    }
+
+    fn host_game_from(&mut self, from: Ipv4Addr, port: u16, max_players: u32) -> Result<u16> {
+        let transport = UdpTransport::open(from, port)?;
         let port = transport.port();
         self.host_game_over(Box::new(transport), max_players)?;
         self.play_in_real_time();
@@ -183,8 +198,7 @@ impl Runtime {
         if let Some(scene) = &self.scene.path {
             session.enter_scene(&mut self.world, scene);
         }
-        self.multiplayer = Some(MultiplayerGame::new(session));
-        self.publish_multiplayer_state();
+        self.start_multiplayer(session);
         Ok(())
     }
 
@@ -206,9 +220,40 @@ impl Runtime {
     ) -> Result<()> {
         self.check_multiplayer_can_start()?;
         let session = Session::join(transport, host, self.session_config(0), self.people_here());
+        self.start_multiplayer(session);
+        let home = self.scene_path().map(|scene| SceneLoadRequest {
+            path: Some(ScenePath::from_text(scene)),
+            next_state: self
+                .world
+                .resource::<GameState>()
+                .and_then(|state| state.current),
+        });
+        if let Some(game) = &mut self.multiplayer {
+            game.home = home;
+        }
+        Ok(())
+    }
+
+    fn start_multiplayer(&mut self, mut session: Session) {
+        session.set_line_conditions(self.line_conditions);
         self.multiplayer = Some(MultiplayerGame::new(session));
         self.publish_multiplayer_state();
-        Ok(())
+    }
+
+    pub fn line_conditions(&self) -> LineConditions {
+        self.line_conditions
+    }
+    /// Makes the line of this machine to all others worse, now and in the games to come, to test how a game plays then.
+    pub fn set_line_conditions(&mut self, conditions: LineConditions) {
+        self.line_conditions = conditions;
+        if let Some(game) = &mut self.multiplayer {
+            game.session.set_line_conditions(conditions);
+        }
+    }
+
+    /// What this machine sent to the others in the last whole second.
+    pub fn sent_traffic(&self) -> Option<&SentTraffic> {
+        Some(self.multiplayer.as_ref()?.session.sent_traffic())
     }
 
     pub fn leave_game(&mut self) {
@@ -282,6 +327,14 @@ impl Runtime {
         info!("The multiplayer game ended: {reason}");
     }
 
+    fn end_multiplayer_and_go_home(&mut self, reason: CloseReason) {
+        let home = self.multiplayer.as_mut().and_then(|game| game.home.take());
+        self.end_multiplayer(reason);
+        if let Some(home) = home {
+            self.load_asked_scene(home);
+        }
+    }
+
     fn publish_multiplayer_state(&mut self) {
         if let Some(game) = &self.multiplayer {
             self.world.set_resource(Multiplayer {
@@ -298,7 +351,11 @@ impl Runtime {
         game.clock_sec += frame_sec;
         game.session.receive(&self.world, game.clock_sec);
         if let Some(reason) = game.session.close_reason() {
-            self.end_multiplayer(reason);
+            let has_left = reason == CloseReason::Left;
+            self.end_multiplayer_and_go_home(reason);
+            if has_left && let Some(shown) = self.world.resource_mut::<Multiplayer>() {
+                shown.end_reason = Some(StringId::new("HostLeft"));
+            }
             return;
         }
         if let Some(scene) = game.session.take_scene_to_load() {
@@ -359,6 +416,13 @@ impl Runtime {
         sync_players(&mut self.world, game.session.players(), &self.local_persons);
     }
 
+    /// What happened on other machines goes to the systems of a tick in which time passes: the others do not read.
+    pub(super) fn deliver_multiplayer_messages(&mut self) {
+        if let Some(game) = self.multiplayer.as_mut().filter(|game| game.is_playing()) {
+            game.session.deliver_messages(&mut self.world);
+        }
+    }
+
     pub(super) fn end_multiplayer_tick(&mut self) {
         let Some(game) = self.multiplayer.as_mut().filter(|game| game.is_playing()) else {
             return;
@@ -379,7 +443,10 @@ impl Runtime {
             return;
         }
         if leave.is_some() {
-            self.leave_game();
+            self.end_multiplayer_and_go_home(CloseReason::Left);
+        }
+        for kick in self.world.take_requests::<KickPlayerRequest>() {
+            self.kick(&kick);
         }
         if let Some(HostGameRequest { port, max_players }) = host {
             let hosted = u16::try_from(port)
@@ -394,6 +461,22 @@ impl Runtime {
             && let Err(error) = self.join_game(&join.address)
         {
             error!("JoinGameRequest failed: {}", error.message);
+        }
+    }
+
+    fn kick(&mut self, asked: &KickPlayerRequest) {
+        if !self.world.entities().is_host() {
+            return;
+        }
+        let entity = self.world.entities().resolve(&asked.player);
+        let player = entity.and_then(|entity| self.world.get::<Player>(entity));
+        let person = player.map(|player| player.person);
+        let game = self.multiplayer.as_mut();
+        if !game
+            .zip(person)
+            .is_some_and(|(game, person)| game.session.kick(person))
+        {
+            warn!("KickPlayerRequest did nothing: it names nobody who plays on another machine");
         }
     }
 

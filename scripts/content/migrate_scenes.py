@@ -5,7 +5,8 @@
 CI never sees the gitignored scenes under engine/content/local/, so a format change cannot update them in its own
 commit: run this on them when `plana --content-check` says that their format is old. This is the only scene migrator: a
 change that renames or removes a reflected field, or changes the scene format in another way, adds its step here in the
-same commit. A step is deleted once every committed file has passed it and no uncommitted old file is left.
+same commit. A step is deleted once every committed file has passed it and no uncommitted old file is left. A scene that
+still holds its entities itself is divided by plana, when it opens the content.
 
     python scripts/content/migrate_scenes.py engine/content/local
     python scripts/content/migrate_scenes.py path/to/file.scene.json
@@ -449,7 +450,7 @@ STEPS = [
 
 
 CONTENT_FILES = re.compile(
-    r"\.(animgraph|behavior|cook|material|particle|playtest|prefab|scene|sequence|soundcue|ui|variant|water)\.json$"
+    r"\.(animgraph|behavior|cook|entity|material|particle|playtest|prefab|scene|sequence|soundcue|ui|variant|water)\.json$"
 )
 OTHER_CONTENT_FILES = ("styles.json", "default_styles.json", "input_bindings.json")
 
@@ -506,7 +507,7 @@ def migrate(path: Path, backup_directory: Path) -> bool:
     text = path.read_text(encoding="utf-8")
     scene = json.loads(text)
     before = json.dumps(scene, sort_keys=True)
-    if path.name.endswith((".scene.json", ".prefab.json")):
+    if path.name.endswith((".scene.json", ".entity.json", ".prefab.json")):
         for step in STEPS:
             step(scene)
     elif path.name.endswith(SIDECAR_SUFFIX):

@@ -47,6 +47,7 @@ use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::multiplayer::Multiplayer;
 use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::save_game::SaveSlots;
+use plana_net::LineConditions;
 use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::terrain::register_terrain;
 use plana_platform::crash::set_crash_report_note;
@@ -78,7 +79,7 @@ use self::sequence_preview::PreviewState;
 use self::ui::GameUi;
 use self::viewer::ViewerPlaces;
 use crate::config::RuntimeConfig;
-use crate::interpolation::add_interpolation_systems;
+use crate::interpolation::add_interpolation;
 use crate::player_settings::{add_player_settings_systems, register_player_settings};
 use crate::players::LocalPersons;
 use crate::recording::DEFAULT_PERSON;
@@ -177,6 +178,8 @@ pub struct Runtime {
     captures: u64,
     game_quits: bool,
     multiplayer: Option<MultiplayerGame>,
+    /// Of the games to come too.
+    line_conditions: LineConditions,
     recorder: InputRecorder,
     replay: Replay,
     /// The slots are those of a replayed play; the first tick played after it looks at the files again.
@@ -265,6 +268,7 @@ impl Runtime {
             captures: 0,
             game_quits: false,
             multiplayer: None,
+            line_conditions: LineConditions::default(),
             recorder: InputRecorder::default(),
             replay: Replay::default(),
             save_slots_are_recorded: false,
@@ -473,7 +477,7 @@ fn make_world(
     );
     add_navigation(&mut world, &mut systems);
     add_ai(&mut world, &mut systems, shared_files);
-    add_interpolation_systems(&mut systems);
+    add_interpolation(&mut world, &mut systems);
     add_sounds(&mut world, &mut systems, files.clone(), assets.clone());
     add_sequences(&mut world, &mut systems, files.clone(), assets.clone());
     if let Some(game) = game {

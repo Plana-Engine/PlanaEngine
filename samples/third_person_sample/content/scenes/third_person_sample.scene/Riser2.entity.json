@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Riser2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.6, -7.0],
+          "scale": [3.0, 1.2, 2.0]
+        }
+      }
+    }
+  ]
+}

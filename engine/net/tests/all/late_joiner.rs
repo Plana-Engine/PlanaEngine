@@ -6,7 +6,8 @@ use plana_core::asset_path::PrefabPath;
 use plana_core::files::MemoryFiles;
 use plana_core::person_id::PersonId;
 use plana_core::uuid::Uuid;
-use plana_net::loopback::{LoopbackNetwork, LoopbackOptions};
+use plana_net::line::LineConditions;
+use plana_net::loopback::LoopbackNetwork;
 use plana_net::{NetAddress, Session, SessionConfig, SessionState};
 use plana_world::components::{ChildOf, Replicated, Transform};
 use plana_world::entity::EntityRef;
@@ -130,9 +131,9 @@ struct Room {
 impl Room {
     /// The host changes its scene with `before_hosting` and then lets others join.
     fn new(lamp_is_child: bool, before_hosting: impl FnOnce(&mut Machine)) -> Self {
-        let network = LoopbackNetwork::new(LoopbackOptions {
+        let network = LoopbackNetwork::new(LineConditions {
             latency_sec: 0.03,
-            ..LoopbackOptions::default()
+            ..LineConditions::default()
         });
         let transport = network.make_transport();
         let address = transport.address();

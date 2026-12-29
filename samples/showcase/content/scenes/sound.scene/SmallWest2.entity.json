@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "SmallWest2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "position": [-8.0, 0.0, -0.5],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    }
+  ]
+}

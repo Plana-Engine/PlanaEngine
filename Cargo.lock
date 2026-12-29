@@ -3214,6 +3214,7 @@ dependencies = [
  "plana_cooker",
  "plana_core",
  "plana_gameplay",
+ "plana_net",
  "plana_particles",
  "plana_physics",
  "plana_pictures",

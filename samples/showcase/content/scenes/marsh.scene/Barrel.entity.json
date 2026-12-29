@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Barrel",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/marsh_showcase/barrel.prefab.json"
+        },
+        "Transform": {
+          "position": [3.1, 0.73, 8.6],
+          "rotation": [0, 20, 90]
+        }
+      }
+    }
+  ]
+}

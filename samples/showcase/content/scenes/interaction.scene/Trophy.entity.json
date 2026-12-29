@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Trophy",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/trophy.prefab.json"
+        },
+        "Transform": {
+          "position": [2.0, 0.0, -4.9]
+        }
+      }
+    }
+  ]
+}

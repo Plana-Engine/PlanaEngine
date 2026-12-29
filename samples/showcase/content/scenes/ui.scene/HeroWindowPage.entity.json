@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "HeroWindowPage",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/hero_window_page.prefab.json"
+        },
+        "Transform": {
+          "position": [200.3, 1.22, 3.7],
+          "rotation": [-2.629, -1.858, 0.0]
+        }
+      }
+    }
+  ]
+}

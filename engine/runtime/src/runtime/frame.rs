@@ -382,9 +382,7 @@ impl Runtime {
     }
 
     pub fn is_paused_by_game(&self) -> bool {
-        self.world
-            .resource::<GameState>()
-            .is_some_and(GameState::is_paused)
+        GameState::is_stopped(&self.world)
     }
     pub(super) fn is_in_any_pause(&self) -> bool {
         self.simulation.paused || self.is_paused_by_game()

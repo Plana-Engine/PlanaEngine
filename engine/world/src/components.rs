@@ -143,7 +143,7 @@ pub struct Transform {
 
 /// World pose computed from Transform and its parents by World::SyncTransforms (runtime only, read-only)
 #[derive(Clone, Debug, PartialEq, Reflect, Component)]
-#[component(key = WorldKey, runtime_only)]
+#[component(key = WorldKey, runtime_only, by_value)]
 pub struct GlobalTransform {
     /// World [x, y, z] in meters (float64)
     pub position: WorldPosition,
@@ -166,8 +166,8 @@ pub struct PreviousGlobalTransformRuntime {
     pub scale: Vec3,
     pub teleport_serial: u32,
     pub camera_cut_serial: u32,
-    #[field(default = u64::MAX)]
-    pub tick: u64,
+    /// False until the entity's first tick starts
+    pub is_recorded: bool,
     #[field(default = true)]
     pub shown: bool,
     #[field(skip)]
@@ -275,8 +275,8 @@ pub struct Visibility {
 }
 
 /// Whether the entity is drawn once its parents' Visibility applies, by World::SyncTransforms (runtime only)
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(key = WorldKey, runtime_only)]
+#[derive(Clone, Debug, PartialEq, Reflect, Component)]
+#[component(key = WorldKey, runtime_only, by_value)]
 pub struct GlobalVisibility {
     /// Drawn (its own Visibility and its parents' allow it)
     #[field(default = true)]

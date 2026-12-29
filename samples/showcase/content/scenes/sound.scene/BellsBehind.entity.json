@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "BellsBehind",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/bells_behind.prefab.json"
+        },
+        "Transform": {
+          "position": [1.0, 0.0, 2.65],
+          "rotation": [0.0, 180.0, 0.0]
+        }
+      }
+    }
+  ]
+}

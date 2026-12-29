@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "ShopBarrel",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/steel_barrel.prefab.json"
+        },
+        "Transform": {
+          "position": [5.3, 0.0, -1.3]
+        }
+      }
+    }
+  ]
+}

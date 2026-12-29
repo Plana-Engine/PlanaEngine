@@ -18,6 +18,7 @@
 ## 구성
 
 - 씬 `samples/template_3d/content/scenes/main.scene.json`은 프리팹 다섯 개를 놓은 것입니다(`sun_and_sky`, `ground`, `crate`, `player_camera`, `player_start` 넷).
+  놓인 물체는 옆 폴더 `main.scene/`에 하나씩 파일로 있습니다.
 - 상자의 색은 재질 파일 `samples/template_3d/content/materials/crate.material.json`(단색)이고, 프리팹은 `MaterialOverride`의 `material_asset_path`에 `game://materials/crate.material.json`로 적습니다.
   `tint_color`는 재질의 색에 곱해지므로 재질 없이 색만 바꿀 때 씁니다.
 - 플레이어 캐릭터는 프리팹 `samples/template_3d/content/prefabs/player_character.prefab.json`(`CharacterMovement` + `CharacterMoveInput`)입니다.

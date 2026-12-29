@@ -61,6 +61,10 @@ impl EditorContext<'_> {
         let is_paused = runtime.is_paused();
         if is_paused {
             self.finish_typing();
+            if self.commands.check_play_can_start().is_err() {
+                self.show_error(self.text("editor.status.save_to_play_together"));
+                return;
+            }
             self.desk.viewport_has_focus = true;
             if self.play_state() == PlayState::Editing && self.runtime().scene_path().is_none() {
                 self.say("editor.status.plays_unsaved");

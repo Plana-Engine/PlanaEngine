@@ -158,6 +158,36 @@ fn the_escape_level_is_played_to_its_end_again_and_again() {
 }
 
 #[test]
+fn the_report_shows_what_the_steps_read_on_the_way() {
+    let is_crouched = crouched(true).to_compact_text();
+    let read = format!(
+        r#"{{"do": "Call", "label": "standing", "tool": "world_query", "params": {{"name": "PlayerMannequin"}}, "path": "{CROUCHED}"}}"#
+    );
+    let steps = format!(
+        r#"{{"do": "Step", "duration_sec": 0.2}},
+        {read},
+        {{"do": "WaitUntil", "check": {is_crouched}, "input": {{"actions": ["crouch"]}}, "max_sec": 2}},
+        {{"do": "Check", "check": {is_crouched}}},
+        {{"do": "Call", "tool": "world_query", "params": {{"name": "PlayerMannequin"}}}}"#
+    );
+    let report = run_written(&mut third_person(), &scenario(&steps, crouched(true))).unwrap();
+    assert_passed(&report);
+    let steps = report["steps"].elements();
+    let actual = |index: usize| steps[index].get("actual").and_then(Json::as_bool);
+    assert_eq!(steps[1]["label"].as_str(), Some("standing"));
+    assert_eq!(number(&steps[1]["sim_sec"]), 0.0);
+    assert_eq!(actual(1), Some(false));
+    assert_eq!(actual(2), Some(true));
+    assert_eq!(actual(3), Some(true));
+    assert!(!steps[0].contains("actual") && !steps[4].contains("actual"));
+
+    let missing = read.replace(CROUCHED, "/entities/0/nothing");
+    let report = run_written(&mut third_person(), &scenario(&missing, crouched(false))).unwrap();
+    assert_eq!(report["failure"]["step"].as_u64(), Some(0));
+    assert!(reason(&report).contains("/entities/0/nothing"));
+}
+
+#[test]
 fn a_missed_goal_names_no_step() {
     let scenario = scenario(r#"{"do": "Step", "duration_sec": 0.2}"#, crouched(true));
     let report = run_written(&mut third_person(), &scenario).unwrap();

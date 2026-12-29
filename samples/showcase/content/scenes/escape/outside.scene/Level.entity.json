@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Level",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/escape_showcase/outside_level.prefab.json"
+        }
+      }
+    }
+  ]
+}

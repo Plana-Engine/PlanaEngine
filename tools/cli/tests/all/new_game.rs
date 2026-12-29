@@ -111,6 +111,20 @@ fn a_new_game_takes_no_folder_with_files_and_no_bad_name() {
 }
 
 #[test]
+fn a_broken_template_leaves_nothing_behind() {
+    let folder = tempfile::tempdir().unwrap();
+    let broken = folder.path().join("engine/samples/template_3d");
+    fs::create_dir_all(broken.join("content")).unwrap();
+    fs::write(broken.join("content/pond.json"), "{}").unwrap();
+    fs::write(broken.join("template_3d.plana"), "{ broken").unwrap();
+    let game = folder.path().join("space_race");
+    let error = make_game(&broken, &game, None).unwrap_err();
+    assert!(error.message.contains("template_3d.plana"), "{error}");
+    assert!(!game.exists());
+    make(&game, None).unwrap();
+}
+
+#[test]
 fn a_game_is_found_by_its_folder() {
     let folder = tempfile::tempdir().unwrap();
     let game = folder.path().join("space_race");
@@ -149,4 +163,28 @@ fn a_game_from_before_plana_files_opens_and_has_one_afterwards() {
     assert_eq!(found.project.name, "space_race");
     assert!(project_file.is_file());
     assert!(!old.exists());
+}
+
+#[test]
+fn the_scenes_of_an_old_game_are_divided_when_it_opens() {
+    let folder = tempfile::tempdir().unwrap();
+    let game = folder.path().join("space_race");
+    make(&game, None).unwrap();
+    let crates = r#"{"name": "Crate", "components": {}}, {"name": "Lid", "components": {"ChildOf": {"parent": "Crate"}}}"#;
+    let old = format!(r#"{{"schema_version": 5, "scene_name": "old", "entities": [{crates}]}}"#);
+    let scenes = game.join("content/scenes");
+    for (scene, text) in [("old", old.as_str()), ("broken", "{")] {
+        fs::write(scenes.join(format!("{scene}.scene.json")), text).unwrap();
+    }
+    let main = fs::read(scenes.join("main.scene.json")).unwrap();
+
+    for _ in 0..2 {
+        find_game(game.to_str().unwrap()).unwrap();
+        let header = fs::read_to_string(scenes.join("old.scene.json")).unwrap();
+        assert!(header.contains("\"old\"") && !header.contains("entities"));
+        let entities = fs::read_to_string(scenes.join("old.scene/Crate.entity.json")).unwrap();
+        assert!(entities.contains("\"Crate\"") && entities.contains("\"Lid\""));
+        assert_eq!(fs::read(scenes.join("broken.scene.json")).unwrap(), b"{");
+        assert_eq!(fs::read(scenes.join("main.scene.json")).unwrap(), main);
+    }
 }

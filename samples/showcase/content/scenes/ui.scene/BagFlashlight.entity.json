@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "BagFlashlight",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/bag_flashlight.prefab.json"
+        },
+        "Transform": {
+          "position": [0.13, 0.8, -0.2],
+          "rotation": [0, -20, 0]
+        }
+      }
+    }
+  ]
+}

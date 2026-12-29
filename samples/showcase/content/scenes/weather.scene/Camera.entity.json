@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Camera",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/weather_showcase/camera.prefab.json"
+        }
+      }
+    }
+  ]
+}

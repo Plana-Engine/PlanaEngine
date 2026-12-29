@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Evening",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/evening.prefab.json"
+        },
+        "Transform": {
+          "rotation": [-15, 68, 0]
+        }
+      }
+    }
+  ]
+}

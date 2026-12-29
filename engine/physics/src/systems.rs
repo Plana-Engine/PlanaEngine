@@ -6,6 +6,7 @@ use log::warn;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::SystemParam;
+use plana_world::changes::EntityBlock;
 use plana_world::components::{Mesh, Transform};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
@@ -106,7 +107,6 @@ type ColliderParts = (
 #[system_param(key = PhysicsKey)]
 struct BodySource<'w> {
     entities: &'w Entities,
-    steering: Steering<'w>,
     surfaces: Res<'w, SurfaceMaterialsParams>,
     layers: Res<'w, PhysicsLayersParams>,
     colliders: Query<'w, ColliderParts>,
@@ -120,6 +120,7 @@ struct BodySource<'w> {
 #[derive(SystemParam)]
 #[system_param(key = PhysicsKey)]
 struct CharacterSource<'w> {
+    steering: Steering<'w>,
     movements: Query<'w, (EntityId, &'static CharacterMovement)>,
     held: Query<'w, &'static CharacterExternalControl>,
     runtimes: Query<'w, &'static mut CharacterMovementRuntime>,
@@ -150,7 +151,6 @@ fn sync_from_world<'w>(
 ) {
     let BodySource {
         entities,
-        steering,
         surfaces,
         layers,
         colliders,
@@ -161,7 +161,6 @@ fn sync_from_world<'w>(
         mut broken,
     } = source;
     physics.follow_layers(&layers);
-    physics.simulation.remember_parts();
     follow_breakables(
         &mut physics,
         entities,
@@ -171,25 +170,37 @@ fn sync_from_world<'w>(
         &breakables,
         &mut broken,
     );
-    let mut fallen = RagdollBodies {
-        transforms: &mut transforms,
-        ragdolls: &mut characters.ragdoll_runtimes,
-        characters: &mut characters.runtimes,
-    };
-    physics.simulation.announce_ragdolls(&mut fallen);
-    if time.delta_sec > 0.0 {
-        let requested = recovers.take().into_iter();
-        let requested = requested.filter_map(|recover| entities.resolve(&recover.target));
-        physics.recover_ragdolls(requested.collect(), entities, &mut fallen);
-    }
-    let (simulation, layers, mut shapes) = physics.parts();
-    let ragdolls = &characters.ragdolls;
-    simulation.sync_ragdolls(entities, ragdolls, &mut fallen, time.delta_sec);
-    sync_characters(simulation, layers, entities, &characters, &transforms);
+    sync_people(
+        &mut physics,
+        entities,
+        &mut characters,
+        &mut transforms,
+        &mut recovers,
+        &time,
+    );
 
-    remove_stale_bodies(simulation, entities, &colliders, &transforms, &mut runtimes);
+    let changed = physics.find_changed_blocks(
+        &surfaces,
+        entities.local_peer(),
+        &[
+            &colliders,
+            &transforms,
+            &characters.movements,
+            characters.steering.changes(),
+        ],
+    );
+    let (simulation, layers, mut shapes) = physics.parts();
+    remove_stale_bodies(
+        simulation,
+        &changed,
+        entities,
+        &colliders,
+        &transforms,
+        &mut runtimes,
+    );
     let mut second_shapes = Vec::new();
-    for (entity, collider, body, locked, sensor) in &colliders {
+    let changed = changed.iter().flat_map(|&block| colliders.iter_in(block));
+    for (entity, collider, body, locked, sensor) in changed {
         let is_enabled = collider.enabled
             && body.is_none_or(|body| body.enabled)
             && !simulation.breaking.broken.contains_key(&entity);
@@ -201,17 +212,13 @@ fn sync_from_world<'w>(
             second_shapes.push(entity);
             continue;
         }
-        let is_steered_elsewhere = steering.is_elsewhere(entity);
-        let mut wanted = read_wanted(
+        let wanted = read_wanted(
             (collider, body, locked, sensor.is_some()),
             layers,
             &surfaces,
-            is_steered_elsewhere,
+            is_character,
+            characters.steering.is_elsewhere(entity),
         );
-        if is_character {
-            // Its sensor goes where the character goes.
-            wanted.settings.body.motion_kind = BodyMotionKind::Kinematic;
-        }
         if simulation.can_become(entity, &wanted) {
             simulation.update_body(
                 entity,
@@ -230,7 +237,7 @@ fn sync_from_world<'w>(
 
     let movables = Movables {
         entities,
-        steering: &steering,
+        steering: &characters.steering,
         characters: &characters.movements,
         held: &characters.held,
         ragdolls: &characters.ragdoll_runtimes,
@@ -245,14 +252,43 @@ fn sync_from_world<'w>(
     physics.warn_of_second_shapes(second_shapes);
 }
 
+/// The characters and the ragdolls that some of them have become.
+fn sync_people<'w>(
+    physics: &mut PhysicsWorld,
+    entities: &Entities,
+    characters: &mut CharacterSource<'w>,
+    transforms: &mut Query<'w, &'static mut Transform>,
+    recovers: &mut Taker<RagdollRecoverRequest>,
+    time: &FixedTime,
+) {
+    let mut fallen = RagdollBodies {
+        transforms,
+        ragdolls: &mut characters.ragdoll_runtimes,
+        characters: &mut characters.runtimes,
+        steering: &characters.steering,
+    };
+    physics.simulation.announce_ragdolls(&mut fallen);
+    if time.delta_sec > 0.0 {
+        let requested = recovers.take().into_iter();
+        let requested = requested.filter_map(|recover| entities.resolve(&recover.target));
+        physics.recover_ragdolls(requested.collect(), entities, &mut fallen);
+    }
+    let (simulation, layers, _) = physics.parts();
+    let ragdolls = &characters.ragdolls;
+    simulation.sync_ragdolls(entities, ragdolls, &mut fallen, time.delta_sec);
+    sync_characters(simulation, layers, entities, characters, transforms);
+}
+
 fn remove_stale_bodies(
     simulation: &mut Simulation,
+    changed: &[EntityBlock],
     entities: &Entities,
     colliders: &Query<ColliderParts>,
     transforms: &Query<&'static mut Transform>,
     runtimes: &mut Query<&'static mut RigidBodyRuntime>,
 ) {
-    let stale: Vec<EntityId> = (simulation.bodies.keys().copied())
+    let stale: Vec<EntityId> = (changed.iter())
+        .flat_map(|&block| simulation.bodies_in(block))
         .filter(|entity| {
             let parts = colliders
                 .get(*entity)
@@ -282,6 +318,7 @@ fn follow_breakables(
     breakables: &Query<(EntityId, &'static Mesh, &'static BreakableRuntime)>,
     broken: &mut MessageWriter<BrokenMessage>,
 ) {
+    physics.simulation.remember_parts();
     let mut still_broken = BTreeSet::new();
     for (entity, mesh, runtime) in breakables {
         if runtime.loose_pieces.is_empty() || !entities.is_alive(entity) {
@@ -297,7 +334,7 @@ fn follow_breakables(
         }
         still_broken.insert(entity);
         let parts = (collider, body, locked, sensor.is_some());
-        let wanted = read_wanted(parts, &physics.layers, surfaces, false);
+        let wanted = read_wanted(parts, &physics.layers, surfaces, false, false);
         let loosened = physics.follow_breakable(BreakableParts {
             entity,
             mesh: mesh.mesh_asset_path.as_ref(),
@@ -368,6 +405,7 @@ fn read_wanted(
     (collider, body, locked, is_sensor): (&Collider, Option<&RigidBody>, Option<&LockedAxes>, bool),
     layers: &Layers,
     surfaces: &SurfaceMaterialsParams,
+    is_character: bool,
     is_steered_elsewhere: bool,
 ) -> WantedBody {
     let surface = surfaces.of(collider.surface);
@@ -377,7 +415,10 @@ fn read_wanted(
         ..RigidBody::default()
     });
     let locked = locked.cloned().unwrap_or_default();
-    if locks_everything(&locked) {
+    if is_character {
+        // Its sensor goes where the character goes.
+        body.motion_kind = BodyMotionKind::Kinematic;
+    } else if locks_everything(&locked) {
         body.motion_kind = BodyMotionKind::Static;
     } else if body.motion_kind == BodyMotionKind::Dynamic && is_steered_elsewhere {
         body.motion_kind = BodyMotionKind::Kinematic;
@@ -468,13 +509,13 @@ struct MovedParts<'w> {
     ragdoll_runtimes: Query<'w, &'static mut RagdollRuntime>,
 }
 
-fn sync_to_world(
+fn sync_to_world<'w>(
     mut physics: ResMut<PhysicsWorld>,
     time: Res<FixedTime>,
     entities: &Entities,
-    steering: Steering,
+    steering: Steering<'w>,
     held: Query<&CharacterExternalControl>,
-    moved: MovedParts,
+    moved: MovedParts<'w>,
 ) {
     let MovedParts {
         mut transforms,
@@ -487,6 +528,7 @@ fn sync_to_world(
         transforms: &mut transforms,
         ragdolls: &mut ragdoll_runtimes,
         characters: &mut characters,
+        steering: &steering,
     };
     physics.follow_ragdolls(entities, &ragdolls, fallen, time.delta_sec);
     let PhysicsWorld {
@@ -506,10 +548,11 @@ fn sync_to_world(
             });
         }
     }
-    for (&entity, body) in &mut simulation.bodies {
-        if body.motion() == BodyMotionKind::Static || !entities.is_alive(entity) {
+    for &entity in &simulation.moving {
+        let Some(body) = (simulation.bodies.get_mut(&entity)).filter(|_| entities.is_alive(entity))
+        else {
             continue;
-        }
+        };
         let moved = &simulation.rapier.bodies[body.handle];
         if body.motion() == BodyMotionKind::Dynamic {
             let place = (position_of(moved.translation()), quat_of(moved.rotation()));

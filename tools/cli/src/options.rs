@@ -1,7 +1,10 @@
+use std::ffi::OsString;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 
-use clap::{Args, Parser};
+use clap::error::ErrorKind;
+use clap::parser::ValueSource;
+use clap::{ArgMatches, Args, Command, CommandFactory as _, FromArgMatches as _, Parser};
 use plana_agent::launch::{AgentOptions, FrameRun};
 use plana_core::bail;
 use plana_core::error::Result;
@@ -18,6 +21,9 @@ use crate::editing::EditOptions;
 use crate::game::GameFolder;
 
 const PROJECT: &str = "Game projects";
+const TASKS: [&str; 4] = ["new_game", "add_code", "package", "test"];
+/// All that a task heeds; it would silently leave out the rest.
+const USED_BY_TASKS: [&str; 3] = ["game", "display_name", "log_level"];
 const EXIT_CODES: &str = "\
 Exit codes:
   0  done
@@ -97,10 +103,10 @@ pub struct ProjectTask {
     #[arg(long, requires = "game", help_heading = PROJECT)]
     pub add_code: bool,
     /// Only make the game's package in this new folder: its program and its data, to copy to any PC
-    #[arg(long, value_name = "DIR", requires = "game", conflicts_with = "add_code", help_heading = PROJECT)]
+    #[arg(long, value_name = "DIR", requires = "game", help_heading = PROJECT)]
     pub package: Option<PathBuf>,
     /// Only run the tests of the game's own code: those in tests/all/main.rs and those in src
-    #[arg(long, requires = "game", conflicts_with_all = ["add_code", "package"], help_heading = PROJECT)]
+    #[arg(long, requires = "game", help_heading = PROJECT)]
     pub test: bool,
 }
 
@@ -112,7 +118,40 @@ fn parse_ui_screen(text: &str) -> std::result::Result<String, &'static str> {
     }
 }
 
+fn check_task_is_alone(
+    command: &mut Command,
+    given: &ArgMatches,
+) -> std::result::Result<(), clap::Error> {
+    let is_given = |id: &str| given.value_source(id) == Some(ValueSource::CommandLine);
+    let Some(task) = TASKS.into_iter().find(|task| is_given(task)) else {
+        return Ok(());
+    };
+    let other = command.get_arguments().find(|argument| {
+        let id = argument.get_id().as_str();
+        id != task && !USED_BY_TASKS.contains(&id) && is_given(id)
+    });
+    let Some(other) = other.and_then(|other| other.get_long()) else {
+        return Ok(());
+    };
+    let message = format!(
+        "--{} does only that, so --{other} would be left out; nothing was done. Run plana once for each, with \
+         --game <DIR> once the game is made",
+        task.replace('_', "-")
+    );
+    Err(command.error(ErrorKind::ArgumentConflict, message))
+}
+
 impl DevelopmentOptions {
+    /// `arguments` start with the name of the program.
+    pub fn read(
+        arguments: impl IntoIterator<Item = impl Into<OsString> + Clone>,
+    ) -> std::result::Result<Self, clap::Error> {
+        let mut command = Self::command();
+        let given = command.try_get_matches_from_mut(arguments)?;
+        check_task_is_alone(&mut command, &given)?;
+        Self::from_arg_matches(&given)
+    }
+
     /// Its caller waits for the end.
     pub fn ends_by_itself(&self) -> bool {
         matches!(self.frame_run(), FrameRun::Count(_)) || self.agents.takes_requests()

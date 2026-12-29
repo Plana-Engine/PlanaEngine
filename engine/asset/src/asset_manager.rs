@@ -165,6 +165,7 @@ pub struct AssetManager {
     state: RwLock<State>,
     counts: Arc<LoadCounts>,
     manifest_revision: AtomicU64,
+    made_count: AtomicU64,
     reported_keys: Mutex<HashSet<String>>,
 }
 
@@ -175,6 +176,7 @@ impl AssetManager {
             state: RwLock::default(),
             counts: Arc::default(),
             manifest_revision: AtomicU64::new(0),
+            made_count: AtomicU64::new(0),
             reported_keys: Mutex::default(),
         }
     }
@@ -255,6 +257,10 @@ impl AssetManager {
         Ok(())
     }
 
+    /// Goes on whenever a lease that is held may have become `Unloaded`.
+    pub fn unload_revision(&self) -> u64 {
+        self.manifest_revision() + self.made_count.load(Ordering::Acquire)
+    }
     /// Moves with every manifest that was read: what was worked out from assets before it can be out of date.
     pub fn manifest_revision(&self) -> u64 {
         self.manifest_revision.load(Ordering::Acquire)
@@ -292,7 +298,9 @@ impl AssetManager {
         if let Err(error) = self.check_key(key) {
             return Lease::failed(key, error);
         }
-        T::table_mut(&mut self.state_mut().tables).add_made(key, data)
+        let made = T::table_mut(&mut self.state_mut().tables).add_made(key, data);
+        self.made_count.fetch_add(1, Ordering::Release);
+        made
     }
 
     /// Unloads what no lease holds and returns how many that were.

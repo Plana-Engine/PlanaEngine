@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "NorthWall2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.0, 0.0, -8.0]
+        }
+      }
+    }
+  ]
+}

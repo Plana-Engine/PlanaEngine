@@ -304,6 +304,7 @@ impl Simulation {
             broken.standing.insert(piece, collider);
         }
         self.breaking.broken.insert(entity, broken);
+        self.unsynced.insert(entity);
     }
 
     fn add_piece(
@@ -327,6 +328,7 @@ impl Simulation {
         let Some(broken) = self.breaking.broken.remove(&entity) else {
             return;
         };
+        self.unsynced.insert(entity);
         for collider in broken.colliders() {
             self.wake_touching(collider);
         }

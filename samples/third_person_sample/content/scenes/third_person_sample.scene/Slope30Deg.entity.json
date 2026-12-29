@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Slope30Deg",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/third_person_sample/slope_30_deg.prefab.json"
+        },
+        "Transform": {
+          "position": [-18.0, 0.75, -10.701],
+          "scale": [3.0, 1.5, 2.5981]
+        }
+      }
+    }
+  ]
+}

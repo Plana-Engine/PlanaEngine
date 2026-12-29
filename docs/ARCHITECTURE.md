@@ -108,7 +108,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
 | `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템, AV1 영상 디코딩 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `net`, `ui`, `ai`, `water`, `gameplay`, `dylib`, `render_extract` |
 | `plana_pictures` | 그림 파일(PNG), 그린 그림을 테스트의 기준 그림과 비교 | `core`, `platform`, `rhi`, `render` |
-| `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
+| `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `audio`, `gameplay`, `net`, `render_extract`, `runtime` |
 | `plana_launch` | 모든 실행 파일이 함께 쓰는 옵션, 출시용 게임의 시작점 | `core`, `platform`, `gameplay`, `runtime` |
 | `plana_editor` | Editor의 화면과 단축키, 게임 코드 다시 빌드하기 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
 | `plana` | 엔진 실행 파일: Editor 열기, 개발용 옵션, 명령 받기, 영상 만들기 | `core`, `platform`, `render`, `gameplay`, `runtime`, `launch`, `pictures`, `agent`, `editor` |
@@ -254,6 +254,10 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   빠진 것을 엔진이 대신 붙이지 않고 편집 전체를 거절합니다(Bevy와 다름).
   `Tag`는 찾기용 라벨이고 게임 규칙은 읽을 수 없습니다.
 - **값 변경 감지**: `by_value` 컴포넌트는 `Tracked::set`과 `edit`으로만 바뀌고, 입력이 그대로면 동기화 시스템이 순회를 건너뜁니다.
+  무엇이 바뀌었는지는 엔티티 64개 묶음(`EntityBlock`)마다 기억하고, 매 틱 모든 엔티티를 따라가야 하는 시스템(위치 동기화, 물리, 틱 시작 위치 기록)은 `SeenChanges`로 바뀐 묶음만 다시 계산합니다.
+  묶음에는 안 바뀐 엔티티도 있으므로 다시 계산한 결과는 같아야 합니다.
+  되감기와 씬 교체 뒤에는 모든 묶음이 바뀐 것으로 칩니다.
+  그래서 멈춘 물체는 틱 비용이 없고, `work_counts` 테스트가 방문한 엔티티 수로 지킵니다.
 - **생명주기**: 시스템의 구조 변경은 `Commands`에 쌓여 동기화 지점에서 반영되고, `World::spawn`·`despawn`을 바로 부르는 것은 틱 밖의 저작 변경뿐입니다.
   명령의 대상은 반영할 때 찾으므로 같은 틱에 스폰한 프리팹도 `EntityRef`로 가리킬 수 있고, 디스폰이 반영된 엔티티는 물리 쿼리에도 바로 걸리지 않습니다.
   게임은 엔티티를 프리팹으로만 만들고, 디스폰은 `ChildOf` 자손을 함께 지웁니다.
@@ -268,8 +272,15 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   참가한 쪽에서도 같은 규칙이 돌지만 공유 엔티티의 스폰, 디스폰, 공유 컴포넌트의 추가와 제거는 호스트의 것만 반영됩니다.
 - **씬과 레벨**: 씬(`.scene.json`)은 엔진이 저장하고 여는 단위이고, 레벨은 그중 플레이어가 한 장소로 플레이하는 씬입니다.
   코드와 데이터의 이름은 모두 `Scene`이고, 레벨은 게임을 설명하는 글과 런처에서만 씁니다.
+- **물체마다 파일 하나** (언리얼의 One File Per Actor): 여러 사람과 AI가 한 씬을 함께 고쳐도 서로 다른 물체의 변경은 Git에서 충돌하지 않습니다.
+  `main.scene.json`에는 씬 전체의 값만 있고, 엔티티는 옆 폴더 `main.scene/`의 `<이름>.entity.json`에 부모 없는 엔티티마다 하나씩, 그 아래 엔티티와 함께 들어 있습니다.
+  파일 이름은 엔티티의 이름에서 정해지므로, 둘이 같은 이름의 물체를 만들면 병합할 때 바로 드러납니다.
+  Windows가 못 쓰는 글자는 `_`가 되고, 대소문자만 다른 이름을 포함해 이름이 겹치는 엔티티들은 `Crate~1a2b3c4d.entity.json`처럼 uuid의 끝 여덟 글자가 붙습니다.
+  이름과 맞지 않는 파일이나 두 파일에 있는 같은 엔티티는 여는 때와 `--content-check`에서 오류이고, 오류가 맞는 파일 이름을 알려 줍니다.
+  메모리에서는 씬 하나가 여전히 한 문서이고(`engine/core/src/scene_files.rs`의 `read_scene`, `write_scene`), 엔티티의 순서는 파일 이름순입니다.
+  저장은 달라진 파일만 쓰고, 씬을 나누기 전의 게임은 `plana`가 열 때 나눕니다.
 - **씬·프리팹·UI 파일**: 기본값과 `uuid`는 적지 않습니다.
-  uuid는 이름에서 나오므로 같은 파일의 엔티티는 이름으로, 다른 파일의 엔티티나 이름이 겹치는 엔티티는 uuid로 가리킵니다.
+  uuid는 이름에서 나오므로 같은 씬이나 파일의 엔티티는 이름으로, 다른 씬이나 파일의 엔티티나 이름이 겹치는 엔티티는 uuid로 가리킵니다.
   이름을 바꾼 엔티티에는 옛 `uuid`(`scripts/content/entity_uuid.py`의 `uuid_from_name`)를 적어 두어야 세이브와 Fast Restart가 계속 맞습니다.
 - **프리팹 변형**: 값만 조금 다른 종류(체력이나 색이 다른 적)는 프리팹을 복사하지 않고, 원본(`base_prefab`)과 다른 것만 적은 프리팹 파일로 만듭니다(`prefab_create_variant`).
   엔티티는 원본에서의 이름으로 가리키고, 적은 필드는 통째로 바뀌며, 빼는 것은 `removed_entities`와 `removed_components`에 적습니다.
@@ -297,7 +308,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   밝기는 광원의 루멘, 색은 메시의 발광이 정합니다.
   그 메시는 자기 빛을 가리지 않고, 광원이 이미 비춘 몫은 GI, 화면 반사, 반사 프로브에 다시 더해지지 않습니다.
 - **디버그 드로우**: 시뮬레이션 모듈은 `render`를 부르지 않고 `DebugDraw` 서비스를 채웁니다.
-- **월드 스트리밍** (예정 Stage 10): 그리드 셀 단위 비동기 로드와 HLOD입니다.
+- **월드 스트리밍** (예정, ROADMAP "오픈월드 기반"): 그리드 셀 단위 비동기 로드와 HLOD입니다.
   에셋을 미리 읽는 일은 씬 로딩의 `SceneAssets`를 씁니다.
 
 ### 3.4 `plana_anim`, `plana_physics`, `plana_ai`
@@ -425,6 +436,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   새 게임에만 할 일은 새 게임을 시작하는 동작에 두거나, `on_enter`에서 `SaveSlotResultMessage`로 불러온 게임인지 봅니다.
   멈춤은 시간이 0인 틱이고, 도구가 멈추는 것과 게임이 멈추는 것(일시정지)은 따로 걸립니다.
   멈춘 틱에는 게임 로직이 돌지 않고, 게임이 멈춘 틱에는 그 일시정지에 딸린 시스템(메뉴)만 돕니다.
+  멀티플레이에서는 일시정지가 게임을 멈추지 않습니다.
   엔진 시스템도 멈추는 것이 기본이고, 멈춘 동안 돌아야 하는 시스템만 등록할 때 `in_pause`로 밝힙니다.
   물리는 멈춘 동안 시간만 흐르지 않고, `TeleportRequest`처럼 자리를 옮기는 요청은 그때도 실행합니다.
 - **세이브 슬롯** (`save_game`): 게임은 요청으로 저장·불러오기·삭제하고 다음 틱에 `SaveSlotResultMessage`로 결과를, `SaveSlots`로 지금 있는 슬롯을 읽습니다.
@@ -695,23 +707,46 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   표시에는 누가 정하는지(보통은 호스트, `owner`를 적으면 그 엔티티를 조종하는 PC)와 보낼 정밀도(`precision`)를 적습니다.
   위치는 틱 번호와 함께 보내 받는 쪽이 조금 늦게 이어 그리고, 물리 바디와 캐릭터는 그 위치를 따라가기만 합니다.
   호스트가 정하는 물체를 다른 PC의 캐릭터가 밀면, 호스트가 그 캐릭터의 막힌 속도(`blocked_velocity_mps`)로 대신 밉니다.
-  상호작용은 조종하는 PC가 대상을 골라 요청하고 호스트가 판정하며, `InteractionMessage`는 호스트가 허락한 뒤 모든 PC에 옵니다.
-  그 밖에 다른 PC가 호스트의 물체에 하는 일은 캐릭터의 `owner` 필드로 알립니다(예: 1인칭 샘플의 발사).
+- **한 번 일어난 일**: 메시지 타입에 `Message::SHARED_BY`를 적으면 모든 PC의 시스템이 같은 메시지를 정확히 한 번씩, 일어난 순서대로 읽습니다.
+  누가 쓰는지는 호스트(`Host`) 아니면 메시지가 가리키는 엔티티를 조종하는 PC(`OwnerOf`)이고, 다른 PC에서 쓴 것은 엔진이 버리므로 같은 규칙이 모든 PC에서 돌아도 됩니다.
+  엔티티는 캐릭터처럼 PC들이 나누는 것이어야 하고, 필드에는 모두 `#[field(replicated)]`를 붙입니다.
+  받은 메시지는 그 틱의 상태가 온 뒤에 읽히며, 나중에 들어온 사람은 지난 메시지를 받지 않으므로 남아야 하는 결과는 복제 필드에 둡니다.
+  예: 1인칭 샘플의 발사(`ShotMessage`)는 쏜 사람의 PC가, `InteractionMessage`는 호스트가 씁니다.
+  상호작용은 조종하는 PC가 대상을 골라 요청하고 호스트가 판정합니다.
+- **피격 판정**: 총알, 칼, 주먹이 무엇을 맞혔는지는 고정 틱의 `gameplay.judge_hits` 한 곳에서만 정합니다.
+  게임은 `HitRequest`(공격자, 공격 이름, 시작점, 방향, 거리, 굵기)를 보내고 `HitMessage`를 읽어 자기 규칙으로 체력을 깎습니다.
+  플레이어의 공격은 쏜 사람이, 적이 플레이어를 때린 것은 맞은 사람이 자기 화면에서 본 대로 정하고, 나머지는 호스트가 정합니다.
+  그래서 지연이 있어도 조준한 대로 맞고, 화면에서 피한 공격에는 맞지 않습니다.
+  적의 공격은 모든 PC에서 `HitRequest`를 보내야 하므로, 때리는 순간을 `Host` 메시지로 알리고 그 메시지를 읽는 시스템이 보냅니다.
+- **몽타주와 래그돌**: `AnimationMontageRequest`와 `RagdollActivateRequest`는 그 캐릭터를 조종하는 PC(적은 호스트)의 것만 실행되고, 엔진이 다른 PC에도 한 번 보여 줍니다.
+  그래서 모든 PC에서 도는 규칙이 보내도 두 번 재생되지 않습니다.
+  래그돌은 넘어진 상태와 힘만 나누고 팔다리는 PC마다 따로 시뮬레이션하되, 정하는 PC의 자리로 끌려가 같은 곳에서 일어납니다.
+- **게임 흐름**: 게임 상태는 호스트가 정하고 모든 PC가 같은 상태에 들어가 `on_enter`·`on_exit`를 돌립니다.
+  나중에 들어온 PC도 호스트의 상태로 들어갑니다.
+  일시정지는 그 PC에 메뉴만 띄우고 게임은 계속 갑니다.
+  모두 준비되면 시작하는 로비는 `Player.is_ready`와 `Players::is_everyone_ready`로 만들고, 준비 표시는 상태가 바뀔 때마다 엔진이 지웁니다.
+  `PlayerStart`보다 사람이 많으면 이미 쓰는 자리 옆의 막히지 않은 땅에서 시작합니다.
 - **시스템은 어디서 도나**: 모든 PC에서 똑같이 돌고, 게임 코드는 혼자 하는 게임처럼 짭니다.
   결과의 주인은 엔진이 지킵니다: 들어온 PC가 나누는 엔티티를 만들거나 지우거나 컴포넌트를 붙이고 떼는 명령은 버리고, 다른 PC가 정하는 필드는 틱이 끝날 때 원래 값으로 되돌립니다.
   나누지 않는 엔티티(효과, 장식)는 PC마다 따로 만들고 지웁니다.
   그래서 들어온 PC의 시스템은 한 틱 동안만 자기가 계산한 값을 봅니다.
-  한 번만 나야 하는 효과는 나누는 필드의 변화를 보고 만듭니다(예: 1인칭 샘플의 탄착).
   클라이언트가 보낸 씬 이동·저장·불러오기·인원 요청은 버립니다.
 - **플레이어 ID**: `PersonId`는 PC의 `save://player_profile.json`에 한 번 만들어 두는 사람의 ID이고, 세이브와 재접속이 이것으로 자기 캐릭터를 찾습니다.
   입력 슬롯은 이 PC에 앉은 사람에게만 있습니다.
   나간 사람의 `Player`와 캐릭터는 월드에 남고, 같은 ID로 다시 들어오면 그대로 이어 조종합니다.
   ID가 정말 그 사람 것인지는 확인하지 않습니다(예정 Stage 7, EOS).
 - **들어오기와 레벨 이동**: 들어온 PC는 호스트의 씬을 평소 씬 이동과 같은 길로 읽고, 다 읽으면 호스트가 지금 상태를 보냅니다.
-  연결이 끝나면 월드는 그 PC 혼자의 게임으로 이어지며, 타이틀로 갈지는 게임이 `Multiplayer` 리소스를 보고 정합니다.
+  연결이 끝나면 호스트는 혼자의 게임으로 이어 가고, 들어왔던 PC는 접속하기 전의 씬과 게임 상태(타이틀)로 돌아갑니다.
+  씬 없이 켜서 바로 접속한 PC만 그 자리에서 이어 갑니다.
+  끝난 까닭(`HostLeft`, `TimedOut`, `Kicked` 등)은 화면이 `MultiplayerViewModel`에서 읽습니다.
+  호스트가 나가면 그 게임은 끝나며, 다른 PC가 호스트를 넘겨받지 않습니다.
 - **길**: 게임은 `HostGameRequest`·`JoinGameRequest`·`LeaveGameRequest`를, 사람은 `--host`·`--join`을 씁니다.
+  호스트는 `KickPlayerRequest`로 내보내고, 내보낸 사람은 그 게임에 다시 들어오지 못합니다.
   패킷을 나르는 쪽은 `Transport` trait(UDP, 테스트용 루프백)뿐이고 재전송·순서·쪼개기는 그 위의 `Connection`에 한 번만 있습니다.
   호스트와 들어온 PC가 각각 하는 일은 `Session` 안에서 다른 타입이라, 한쪽 상태를 다른 쪽에서 쓰는 코드는 컴파일되지 않습니다.
+- **혼자서 시험하기** (`plana_agent::test_guests`, `plana_net::line`): 플레이 인원을 2명 이상으로 정하면 Play가 이 PC만 받는 호스트가 되고, 나머지는 이 프로그램을 하나씩 더 띄워 스스로 접속했다가 Stop과 함께 끝납니다.
+  그 창들은 씬을 파일에서 읽으므로 저장하지 않은 씬으로는 시작하지 않습니다.
+  지연·흔들림·유실은 진짜 UDP와 테스트용 루프백이 같은 `Line`을 거쳐 흉내 내며, 한 PC에서 켜면 오가는 양쪽에 모두 걸립니다.
 - 멀티플레이 중에는 되감지 않고, 그 구간의 입력 기록은 리플레이하지 않습니다.
 - **받은 값은 믿지 않음**: 상대가 보낸 필드 값은 파일의 값과 똑같이 범위와 허용 목록을 검사하고, 번호와 길이는 넘치지 않는지 확인한 뒤에만 셈합니다.
   깨진 패킷은 그 패킷만 버립니다.
@@ -761,7 +796,8 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
 | 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
 | 변경 전후 성능과 GPU 메모리 비교 | `cargo build --release` 뒤 `scripts/capture/benchmark.py --before <커밋>` |
-| 시스템과 렌더 패스별 시간, GPU 메모리 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
+| 시스템과 렌더 패스별 시간, GPU 메모리와 멀티플레이 전송량 내역 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
+| 여러 명이 하는 플레이와 나쁜 네트워크를 한 PC에서 시험 | Editor의 재생 옵션 메뉴, 에이전트는 `multiplayer_set_people`, `multiplayer_set_line` |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |
 | 파티클 후보 나란히 비교 | `scripts/capture/particle_preview.py` |
 | 오프라인 영상 → MP4 | `plana --scene <씬> --write-movie <폴더> --frames <N>`, `scripts/capture/encode_movie.py <폴더>` |

@@ -1,0 +1,18 @@
+{
+  "entities": [
+    {
+      "name": "CutsceneButton",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sequence_showcase/cutscene_button.prefab.json"
+        },
+        "SequenceButton": {
+          "player": "WakeUp"
+        },
+        "Transform": {
+          "position": [-1.2, 0.0, -1.4]
+        }
+      }
+    }
+  ]
+}

@@ -7,6 +7,7 @@ use std::time::Instant;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::NamedEnum;
+use plana_net::traffic::SentTraffic;
 use plana_platform::process::process_memory_bytes;
 use plana_rhi::{Gpu, GpuMemory};
 use plana_world::debug_draw::DebugDraw;
@@ -292,6 +293,7 @@ impl Runtime {
                 "hot_reload_events": stats.files_reloaded,
             },
             "memory": self.inspect_memory(),
+            "multiplayer_sent_last_second": self.sent_traffic().map(SentTraffic::describe),
         }
     }
 

@@ -60,7 +60,7 @@ fn the_report_says_when_a_scene_needs_another_game() {
             scene.set("required_game_module", game);
         }
         let path = "game://scenes/needy.scene.json";
-        write_text(&play, path, &scene.to_canonical_text());
+        write(&play.disk.game(), "scenes/needy.scene.json", &scene);
         play.load_scene(path).unwrap();
         assert_eq!(play.world.required_game_module.as_deref(), needed);
         let game = play.inspect_part("game").unwrap();

@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "StartLampSmall",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/desk_lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.1, 0.78, 7.0]
+        }
+      }
+    }
+  ]
+}

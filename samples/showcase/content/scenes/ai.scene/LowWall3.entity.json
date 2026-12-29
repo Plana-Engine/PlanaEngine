@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "LowWall3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ai_showcase/low_wall_2m.prefab.json"
+        },
+        "Transform": {
+          "position": [2.0, 0.0, 0.0]
+        }
+      }
+    }
+  ]
+}

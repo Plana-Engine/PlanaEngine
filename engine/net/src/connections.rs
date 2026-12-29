@@ -7,6 +7,7 @@ use plana_core::uuid::Uuid;
 use sha2::{Digest as _, Sha256};
 
 use crate::connection::Connection;
+use crate::line::{LineConditions, TransportOverLine};
 use crate::transport::{NetAddress, NetPacket, Transport};
 use crate::wire;
 
@@ -29,6 +30,8 @@ pub enum CloseReason {
     DifferentVersion,
     /// Someone who joins already plays at the host, or came back from another machine.
     SamePerson,
+    /// The host sent them out, and lets them in no more.
+    Kicked,
 }
 
 /// Opening: Request (salt), Challenge (ticket), Ticket (salt, ticket), then Data. The ticket is a hash that only the
@@ -87,7 +90,7 @@ struct Opening {
 /// Every connection this machine has through one transport: opening them, telling them apart, noticing that one is gone.
 /// A machine that only claims an address cannot open one, because the opening needs an answer from that address.
 pub struct Connections {
-    transport: Box<dyn Transport>,
+    transport: TransportOverLine,
     config: ConnectionsConfig,
     secret: Uuid,
     /// Runs like the real clock but skips this machine's own pauses, which say nothing about the others.
@@ -102,7 +105,7 @@ pub struct Connections {
 impl Connections {
     pub fn new(transport: Box<dyn Transport>, config: ConnectionsConfig) -> Self {
         Self {
-            transport,
+            transport: TransportOverLine::new(transport),
             config,
             secret: Uuid::new_random(),
             clock_sec: 0.0,
@@ -144,7 +147,7 @@ impl Connections {
         packet.write_bits(link.token, 64);
         wire::write_kind(&mut packet, reason);
         for _ in 0..CLOSE_COPIES {
-            self.transport.send(&link.address, packet.bytes());
+            self.transport.send_at_once(&link.address, packet.bytes());
         }
     }
     pub fn close_all(&mut self, reason: CloseReason) {
@@ -163,6 +166,15 @@ impl Connections {
             self.clock_sec += (real_now_sec - last_sec).clamp(0.0, LONGEST_STEP_SEC);
         }
         self.last_real_sec = Some(real_now_sec);
+        self.transport.advance_to(self.clock_sec);
+    }
+
+    pub fn line_conditions(&self) -> LineConditions {
+        self.transport.conditions()
+    }
+    /// Makes the line of this machine to all others worse, to test a game.
+    pub fn set_line_conditions(&mut self, conditions: LineConditions) {
+        self.transport.set_conditions(conditions);
     }
 
     /// Call it before the work of a frame and `send` after it, each with the time since any fixed moment.
@@ -188,7 +200,7 @@ impl Connections {
                 .last_sent_sec
                 .is_none_or(|sent_sec| now_sec - sent_sec >= OPENING_RESEND_SEC)
             {
-                opening.send(&mut *self.transport, now_sec);
+                opening.send(&mut self.transport, now_sec);
             }
         }
         let mut gone = Vec::new();
@@ -273,7 +285,7 @@ impl Connections {
             opening.address == *from && opening.salt == salt && opening.ticket.is_none()
         })?;
         opening.ticket = Some(ticket);
-        opening.send(&mut *self.transport, self.clock_sec);
+        opening.send(&mut self.transport, self.clock_sec);
         Some(())
     }
 

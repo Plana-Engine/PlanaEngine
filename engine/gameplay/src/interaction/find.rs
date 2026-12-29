@@ -13,18 +13,27 @@ use plana_world::query::Query;
 use plana_world::time::FixedTime;
 use plana_world::world::Entities;
 use plana_world::world::MAX_PARENT_DEPTH;
-use plana_world::world::params::{Res, ResMut, Steering, Taker};
+use plana_world::world::params::{Received, Res, ResMut, Steering, Taker};
 use plana_world::world_systems::ActiveCamera;
 
-use super::offers::{Asked, Judged, Pair, TickOffers};
+use super::offers::{Asked, Ended, Judged, Pair, TickOffers};
 use super::target::{Actor, Target, Targets};
 use super::{
-    IN_USE_REASON, InteractRequest, InteractableRuntime, InteractionAvailability,
-    InteractionOptionItem, InteractionProbeMode, Interactor, InteractorRuntime,
+    IN_USE_REASON, InteractRequest, InteractableRuntime, InteractionAskMessage,
+    InteractionAvailability, InteractionCanceledMessage, InteractionMessage, InteractionOptionItem,
+    InteractionProbeMode, Interactor, InteractorRuntime,
 };
 use crate::camera_rig::{CameraRig, FirstPersonCamera, FixedAngleCamera, ThirdPersonCamera};
 use crate::player::Players;
 use crate::player_character_input::ListenedInputs;
+
+/// From the other machines.
+#[derive(SystemParam)]
+pub(super) struct ReceivedNews<'w> {
+    asks: Received<'w, InteractionAskMessage>,
+    completed: Received<'w, InteractionMessage>,
+    canceled: Received<'w, InteractionCanceledMessage>,
+}
 
 #[derive(SystemParam)]
 struct Views<'w> {
@@ -298,6 +307,7 @@ pub(super) fn find_interaction_offers(
     steering: Steering,
     time: Res<FixedTime>,
     interactors: Query<(EntityId, &Interactor, &InteractorRuntime, &GlobalTransform)>,
+    received: ReceivedNews,
     mut requests: Taker<InteractRequest>,
     mut tick: ResMut<TickOffers>,
 ) {
@@ -313,11 +323,13 @@ pub(super) fn find_interaction_offers(
             let previous = entities.resolve(&focus.focused);
             pairs.append(&mut finder.find_candidates(&actor, previous));
         }
-        let open = focus
-            .asks
-            .iter()
-            .filter(|ask| ask.serial > focus.answered_ask);
-        for target in open.filter_map(|ask| entities.resolve(&ask.target)) {
+        let me = entities.make_ref(entity);
+        let new = received.asks.iter().filter(|ask| ask.interactor == me);
+        let open = focus.asks.iter().map(|ask| ask.target);
+        for target in open.chain(new.filter_map(|ask| ask.target)) {
+            let Some(target) = entities.resolve(&target) else {
+                continue;
+            };
             add_pair(&mut pairs, &finder, &actor, target);
         }
     }
@@ -364,9 +376,21 @@ pub(super) fn find_interaction_offers(
             action: request.action,
         });
     }
+    let completed = received.completed.iter().map(|end| Ended {
+        interactor: end.interactor,
+        target: end.target,
+        action: end.action,
+    });
+    let canceled = received.canceled.iter().map(|end| Ended {
+        interactor: end.interactor,
+        target: end.target,
+        action: end.action,
+    });
     *tick = TickOffers {
         pairs,
         requests: asked,
+        asks: received.asks.to_vec(),
+        ends: completed.chain(canceled).collect(),
     };
 }
 

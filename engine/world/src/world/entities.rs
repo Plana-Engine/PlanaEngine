@@ -105,8 +105,7 @@ impl Entities {
 
     /// Every living entity, by index.
     pub fn all(&self) -> Vec<EntityId> {
-        self.visited
-            .set(self.visited.get() + self.slots.len() as u64);
+        self.count_visits(self.slots.len());
         let living = |(index, slot): (u32, &Slot)| {
             slot.uuid.map(|_| EntityId {
                 index,
@@ -116,6 +115,13 @@ impl Entities {
         (0..).zip(&self.slots).filter_map(living).collect()
     }
 
+    pub(crate) fn count_visits(&self, count: usize) {
+        self.visited.set(self.visited.get() + count as u64);
+    }
+    pub(crate) fn living_at(&self, index: u32) -> Option<EntityId> {
+        let entity = self.at(index as usize);
+        self.is_alive(entity).then_some(entity)
+    }
     pub(crate) fn blocks(&self) -> usize {
         self.living.len()
     }

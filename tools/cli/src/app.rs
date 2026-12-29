@@ -4,7 +4,6 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
 
-use clap::Parser as _;
 use plana_agent::EditorCommands;
 use plana_agent::launch::{FrameRun, RunEnd};
 use plana_agent::server::AgentServer;
@@ -31,7 +30,7 @@ const REQUEST_FAILED: u8 = 5;
 
 /// `arguments` start with the name of the program. `--help` lists what each exit code means.
 pub fn run(arguments: Vec<OsString>) -> ExitCode {
-    let options = match DevelopmentOptions::try_parse_from(&arguments) {
+    let options = match DevelopmentOptions::read(&arguments) {
         Ok(options) => options,
         Err(answer) => {
             // A console that is gone cannot show it either way.

@@ -619,4 +619,39 @@ impl Simulation {
         }
         true
     }
+
+    /// Brings a body whose place another machine decides back to that place, which is `away_m` from here and moves
+    /// `faster_mps` than it, along the ground and without a visible jolt.
+    pub(crate) fn pull_ragdoll(
+        &mut self,
+        entity: EntityId,
+        (away_m, faster_mps): (Vec3, Vec3),
+        delta_sec: f32,
+    ) {
+        /// Further apart something holds it, such as a wall that it fell on the other side of.
+        const LOST_M: f32 = 1.5;
+        const CLOSE_M: f32 = 0.05;
+        const PULL_PER_SEC: f32 = 10.0;
+        const MAX_PULL_MPS2: f32 = 60.0;
+        let Some(ragdoll) = self.ragdolls.get(&entity) else {
+            return;
+        };
+        let along_ground = |it: Vec3| Vec3::new(it.x, 0.0, it.z);
+        let limbs = ragdoll.limbs;
+        if away_m.length() > LOST_M {
+            for limb in limbs {
+                let limb = &mut self.rapier.bodies[limb];
+                let place = limb.translation() + vector(away_m);
+                limb.set_translation(place, true);
+            }
+        } else if along_ground(away_m).length() > CLOSE_M {
+            let spring = along_ground(away_m) * PULL_PER_SEC.powi(2);
+            let damping = along_ground(faster_mps) * (2.0 * PULL_PER_SEC);
+            let pull_mps2 = (spring + damping).clamp_length_max(MAX_PULL_MPS2);
+            for limb in limbs {
+                let limb = &mut self.rapier.bodies[limb];
+                limb.apply_impulse(vector(pull_mps2 * delta_sec) * limb.mass(), true);
+            }
+        }
+    }
 }

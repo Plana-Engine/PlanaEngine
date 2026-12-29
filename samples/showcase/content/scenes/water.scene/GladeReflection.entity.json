@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "GladeReflection",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/glade_reflection.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.3, -4.5]
+        }
+      }
+    }
+  ]
+}

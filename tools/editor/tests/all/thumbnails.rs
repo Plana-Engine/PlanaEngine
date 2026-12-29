@@ -145,8 +145,9 @@ fn a_scene_without_a_picture_has_a_mark_until_there_is_one() {
     let shown = (format!("thumbnail:{YARD}"), String::new());
     // It looked already, and nothing changed since.
     assert_eq!(open(&mut yard).1, "?");
-    let mut scene = fs::read_to_string(yard.file(YARD)).unwrap();
-    scene.push('\n');
-    fs::write(yard.file(YARD), scene).unwrap();
+    let post = yard.file("game://scenes/yard.scene/Post.entity.json");
+    let mut entity = fs::read_to_string(&post).unwrap();
+    entity.push('\n');
+    fs::write(post, entity).unwrap();
     assert_eq!(open(&mut yard), shown);
 }

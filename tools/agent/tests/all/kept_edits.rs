@@ -369,7 +369,7 @@ fn a_discard_after_a_failed_restore_leaves_none_of_the_edits_behind() {
     _ = runs
         .yard
         .invoke("scene_save", &json!({}), &EditSource::Person);
-    assert!(!runs.yard.read_text(YARD).contains("GoneComponent"));
+    assert!(runs.yard.read_entity(YARD, "Fence").is_null());
 }
 
 #[test]

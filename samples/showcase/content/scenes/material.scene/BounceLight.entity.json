@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "BounceLight",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/bounce_light.prefab.json"
+        },
+        "Transform": {
+          "position": [0.25, 4.0, 2.5]
+        }
+      }
+    }
+  ]
+}

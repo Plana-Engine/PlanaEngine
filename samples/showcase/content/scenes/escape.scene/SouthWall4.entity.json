@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "SouthWall4",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_beside_door.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.76, 0.0, 4.0]
+        }
+      }
+    }
+  ]
+}

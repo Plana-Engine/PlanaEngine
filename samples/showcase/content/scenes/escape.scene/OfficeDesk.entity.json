@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "OfficeDesk",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/desk.prefab.json"
+        },
+        "Transform": {
+          "position": [-7.4, 0.0, -6.2],
+          "rotation": [0.0, -90.0, 0.0]
+        }
+      }
+    }
+  ]
+}

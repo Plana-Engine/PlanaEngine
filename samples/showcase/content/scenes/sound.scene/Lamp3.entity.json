@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Lamp3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/high_lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [4.0, 5.0, -7.4]
+        }
+      }
+    }
+  ]
+}

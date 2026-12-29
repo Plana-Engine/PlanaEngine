@@ -43,8 +43,12 @@ impl Stage {
             };
             write(
                 "scenes/capture.scene.json",
+                r#"{"schema_version": 5, "scene_name": "capture"}"#,
+            );
+            write(
+                "scenes/capture.scene/ShotCamera.entity.json",
                 &format!(
-                    r#"{{"schema_version": 5, "scene_name": "capture", "entities": [
+                    r#"{{"entities": [
                         {{"uuid": "{CAMERA}", "name": "ShotCamera", "components": {{
                             "Transform": {{"position": [0, 1.5, -4]}}, "Camera": {{"is_active": true}},
                             "Projection": {{"fov_y_deg": 40}}}}}}]}}"#

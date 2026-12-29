@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "PlayerCamera",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/player_camera.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.6, 0.0]
+        }
+      }
+    }
+  ]
+}

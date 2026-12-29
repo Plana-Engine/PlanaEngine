@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "FallenTrunk",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/marsh_showcase/fallen_trunk.prefab.json"
+        },
+        "Transform": {
+          "position": [4.6, -0.371, 0.6],
+          "rotation": [0, 28, 0]
+        }
+      }
+    }
+  ]
+}

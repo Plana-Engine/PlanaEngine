@@ -1,0 +1,22 @@
+{
+  "entities": [
+    {
+      "name": "WakeUp",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sequence_showcase/wake_up.prefab.json"
+        },
+        "SequencePlayer": {
+          "bindings": {
+            "Actor": "Mannequin",
+            "Camera": "CutsceneCamera"
+          }
+        },
+        "Transform": {
+          "position": [-2.6, 0.45, -4.1],
+          "rotation": [0.0, 180.0, 0.0]
+        }
+      }
+    }
+  ]
+}

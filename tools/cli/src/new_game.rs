@@ -93,6 +93,8 @@ pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> 
         let message = format!("{} already holds files", path_text(&folder));
         return Err(Error::refused(message));
     }
+    // Before anything is written: a folder with files in it could not be tried again.
+    let mut project = read_project(template)?;
     let display_name = display_name.unwrap_or(&name);
     copy_template(
         &template.join("content"),
@@ -102,7 +104,6 @@ pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> 
     )
     .context("the template was not copied")?;
 
-    let mut project = read_project(template)?;
     project.set("name", &*name);
     project.set("display_name", display_name);
     project.set("description", "");

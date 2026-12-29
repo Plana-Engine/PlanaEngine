@@ -9,6 +9,7 @@ use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::player::{Player, begin_player_join};
 use plana_gameplay::player_spawn::{PlayerSpawns, PlayerStart};
+use plana_physics::components::Collider;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 use plana_world::world::World;
@@ -120,11 +121,51 @@ fn the_first_start_no_character_stands_on_is_free() {
     add_player_at(world, 0.0, 0.5);
     add_player_at(world, 5.0, 0.5);
     let (free, logged) = capture(|| free_start(world));
-    assert_eq!(free, None);
+    assert_eq!(
+        free,
+        Some(0.0),
+        "without ground beside it the start has to do"
+    );
     assert!(
-        matches!(&logged[..], [(Level::Error, text)] if text.contains("every PlayerStart of scene")),
+        matches!(&logged[..], [(Level::Warn, text)] if text.contains("fewer PlayerStarts")),
         "{logged:?}"
     );
+}
+
+#[test]
+fn more_players_than_starts_stand_beside_each_other_but_not_behind_a_wall() {
+    let mut session = arena();
+    let world = &mut session.world;
+    add_start(world, at(0.0, 0.0));
+    let mut add_box = |name: &str, place: Transform, half_extents_m| {
+        let entity = world.spawn(name);
+        world.insert(entity, place);
+        let collider = Collider {
+            half_extents_m,
+            ..Collider::default()
+        };
+        world.insert(entity, collider);
+    };
+    let mut floor = at(0.0, 0.0);
+    floor.position.y = -0.5;
+    add_box("Floor", floor, Vec3::new(20.0, 0.5, 20.0));
+    add_box("Wall", at(0.0, -0.8), Vec3::new(20.0, 3.0, 0.1));
+    session.tick();
+    let players: Vec<_> = (0..4).map(|_| join(&mut session.world)).collect();
+    session.tick();
+    let places: Vec<_> = players
+        .iter()
+        .map(|&player| {
+            let character = character_of(&session.world, player).expect("a character");
+            session.world.expect::<Transform>(character).position
+        })
+        .collect();
+    for (index, place) in places.iter().enumerate() {
+        assert!(place.z > -0.5, "{place:?} is behind the wall");
+        for other in &places[..index] {
+            assert!(place.distance_to(*other) >= 0.9, "{places:?}");
+        }
+    }
 }
 
 #[test]

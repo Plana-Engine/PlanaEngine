@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Mannequin",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/humanoid_showcase/mannequin.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.8, 0.2, 0.05]
+        }
+      }
+    }
+  ]
+}

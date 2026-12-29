@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Explosion",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/repeating_explosion.prefab.json"
+        }
+      }
+    }
+  ]
+}

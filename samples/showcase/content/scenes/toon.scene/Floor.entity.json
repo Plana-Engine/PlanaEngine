@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Floor",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/toon_showcase/floor.prefab.json"
+        }
+      }
+    }
+  ]
+}

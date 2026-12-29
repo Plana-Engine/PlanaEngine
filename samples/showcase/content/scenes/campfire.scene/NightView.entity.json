@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "NightView",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/night_view.prefab.json"
+        },
+        "Transform": {
+          "position": [0.9, 1.15, 4.2],
+          "rotation": [-5.32, 12.095, 0.0]
+        }
+      }
+    }
+  ]
+}

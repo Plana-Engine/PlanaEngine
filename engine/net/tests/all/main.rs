@@ -8,12 +8,12 @@ mod session;
 mod udp;
 
 use plana_core::random::RandomStream;
-use plana_net::loopback::LoopbackOptions;
+use plana_net::line::LineConditions;
 
 const TICK_SEC: f64 = 1.0 / 60.0;
 
-fn bad_line(seed: u64) -> LoopbackOptions {
-    LoopbackOptions {
+fn bad_line(seed: u64) -> LineConditions {
+    LineConditions {
         latency_sec: 0.05,
         jitter_sec: 0.05,
         loss_rate: 0.12,

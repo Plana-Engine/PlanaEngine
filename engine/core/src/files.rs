@@ -10,6 +10,9 @@ use plana_core::json::Json;
 pub trait Files {
     fn read(&self, path: &str) -> Result<Vec<u8>>;
     fn write(&self, path: &str, text: &str) -> Result<()>;
+    fn remove(&self, path: &str) -> Result<()> {
+        Err(Error::refused(format!("'{path}' cannot be deleted here")))
+    }
     /// The files under a folder and its subfolders that end in `suffix`, sorted.
     fn list(&self, folder: &str, suffix: &str) -> Vec<String>;
 
@@ -27,6 +30,9 @@ impl<T: Files + ?Sized> Files for Arc<T> {
     }
     fn write(&self, path: &str, text: &str) -> Result<()> {
         (**self).write(path, text)
+    }
+    fn remove(&self, path: &str) -> Result<()> {
+        (**self).remove(path)
     }
     fn list(&self, folder: &str, suffix: &str) -> Vec<String> {
         (**self).list(folder, suffix)
@@ -59,6 +65,10 @@ impl Files for MemoryFiles {
     }
     fn write(&self, path: &str, text: &str) -> Result<()> {
         self.set(path, text);
+        Ok(())
+    }
+    fn remove(&self, path: &str) -> Result<()> {
+        self.0.borrow_mut().remove(path);
         Ok(())
     }
     fn list(&self, folder: &str, suffix: &str) -> Vec<String> {

@@ -1,12 +1,13 @@
 //! The files of the open scene: saves the edits into them, and takes over what someone else changed in them.
 
 use log::{info, warn};
-use plana_core::asset_path::{PREFAB_SUFFIX, PrefabPath};
+use plana_core::asset_path::{PREFAB_SUFFIX, PrefabPath, SCENE_SUFFIX};
 use plana_core::bail;
-use plana_core::error::{Error, Result, ResultContext};
+use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
+use plana_core::scene_files::{read_scene, scene_of_entity_file, write_scene_changes};
 use plana_core::uuid::Uuid;
 use plana_physics::teleports::teleport_to_edited_transform;
 use plana_world::components::ChildOf;
@@ -25,6 +26,7 @@ use plana_world::scene::{apply_world_difference, hot_reload_scene, to_file_form}
 use plana_world::world::World;
 
 use super::Runtime;
+use super::particle_edits::is_effect_file;
 use super::scenes::SceneFile;
 
 /// What a save wrote besides the scene file, and could not write.
@@ -99,14 +101,15 @@ fn warn_about_hidden_changes(old: &Json, new: &Json, edits: &SceneEditSet) {
 }
 
 impl Runtime {
-    /// The text of a scene file. A variant is edited as a whole, with the parts of its base prefab in the text.
+    /// The text of a scene with all its entities, of a prefab or of an effect. A variant is edited as a whole, with the
+    /// parts of its base prefab in the text.
     pub(super) fn read_scene_text(&self, path: &str) -> Result<String> {
+        if !is_prefab_file(path) && !is_effect_file(path) {
+            return Ok(read_scene(&*self.files, path)?.to_canonical_text());
+        }
         let bytes = self.files.read(path)?;
-        self.fill_in_scene_text(path, String::from_utf8_lossy(&bytes).into_owned())
-    }
-
-    fn fill_in_scene_text(&self, path: &str, text: String) -> Result<String> {
-        if !is_prefab_file(path) {
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        if is_effect_file(path) {
             return Ok(text);
         }
         let root = Json::parse(text.as_bytes()).context(format!("'{path}' is not valid JSON"))?;
@@ -141,7 +144,7 @@ impl Runtime {
     pub(super) fn watch_open_scene(&mut self) {
         let path = self.scene.path_or_empty().to_owned();
         self.content.forget_problem(&path);
-        self.content.watch(&self.files, &path);
+        self.content.watch_scene_files(&self.files, &path);
         for base in self.bases_of_open_prefab() {
             self.content.watch(&self.files, base.as_str());
         }
@@ -150,8 +153,19 @@ impl Runtime {
     /// Prefabs and effects stay watched: the next scene may use the one that was open by itself.
     pub(super) fn unwatch_closed_scene(&mut self, path: &str) {
         if !self.world.prefabs.contains(path) && !self.effect_library().contains(path) {
-            self.content.unwatch(path);
+            self.content.unwatch_scene_files(path);
         }
+    }
+
+    /// Not for a prefab or an effect that is open by itself.
+    pub(super) fn is_of_open_scene(&self, path: &str) -> bool {
+        let Some(open) = self
+            .scene_path()
+            .filter(|open| open.ends_with(SCENE_SUFFIX))
+        else {
+            return false;
+        };
+        open == path || scene_of_entity_file(path).is_some_and(|scene| scene == open)
     }
 
     /// The open scene, its file as last read, with these edits on it.
@@ -167,16 +181,20 @@ impl Runtime {
         let Some(path) = self.scene_path() else {
             return self.scene_as_last_read();
         };
-        let text = self.read_scene_text(path).map_err(|error| {
+        let read = self.read_scene_text(path);
+        if let Err(error) = &read
+            && error.code == ErrorCode::NotFound
+        {
             let message = format!(
                 "loaded scene file can no longer be read ({}); restore it, or save the scene under another name",
                 error.message
             );
-            Error::new(error.code, message)
-        })?;
-        self.scene_file(Some(path.to_owned()), text).context(format!(
-            "scene file '{path}' cannot be used any more; fix it, or save the scene under another name"
-        ))
+            return Err(Error::new(error.code, message));
+        }
+        read.and_then(|text| self.scene_file(Some(path.to_owned()), text))
+            .context(format!(
+                "scene file '{path}' cannot be used any more; fix it, or save the scene under another name"
+            ))
     }
 
     /// The scene as its file has it now, without the unsaved edits.
@@ -305,6 +323,7 @@ impl Runtime {
             read => read?,
         }
         .root;
+        let in_files = is_open_file.then(|| root.clone());
         let mut saved: Vec<Uuid> = match only {
             None => self.scene.edits.iter().map(|(uuid, _)| uuid).collect(),
             Some(picked) => {
@@ -339,8 +358,16 @@ impl Runtime {
 
         let skipped = of_scene.apply_to(&mut root);
         let root = self.to_saved_file(path, root)?;
-        let text = root.to_canonical_text();
-        self.files.write(path, &text).context("scene")?;
+        if is_prefab_file(path) {
+            let text = root.to_canonical_text();
+            self.files.write(path, &text).context("prefab")?;
+        } else {
+            let in_files = in_files.map(|mut scene| {
+                to_file_form(&self.world, &mut scene, "");
+                scene
+            });
+            write_scene_changes(&*self.files, path, in_files.as_ref(), &root).context("scene")?;
+        }
         if is_open_file {
             for uuid in saved.into_iter().filter(|uuid| !skipped.contains(uuid)) {
                 self.scene.edits.set(uuid, EntityEdits::default());
@@ -354,7 +381,12 @@ impl Runtime {
 
     fn check_can_save_to(&self, path: &str) -> Result<()> {
         let open = self.scene.path_or_empty();
-        if is_prefab_file(path) != is_prefab_file(open) {
+        let suffix = if is_prefab_file(open) {
+            PREFAB_SUFFIX
+        } else {
+            SCENE_SUFFIX
+        };
+        if !path.ends_with(suffix) {
             bail!(
                 "a scene is saved as .scene.json and a prefab as .prefab.json, so '{path}' has the wrong name"
             );
@@ -400,7 +432,7 @@ impl Runtime {
                 error.message
             ),
         }
-        self.content.watch(&self.files, &path);
+        self.content.watch_scene_files(&self.files, &path);
     }
 
     /// The open scene goes on in the file it was just saved to under another name, with these edits still unsaved.
@@ -487,16 +519,11 @@ impl Runtime {
         Ok(())
     }
 
-    pub(super) fn reload_open_scene_from_disk(&mut self) -> Result<()> {
-        let text = self.files.read(self.scene.path_or_empty())?;
-        self.reload_open_scene(String::from_utf8_lossy(&text).into_owned())
-    }
-
     /// With the unsaved edits on the old and the new file, the world keeps showing them and a save writes what is on
     /// the screen.
-    pub(super) fn reload_open_scene(&mut self, file_text: String) -> Result<()> {
+    pub(super) fn reload_open_scene(&mut self) -> Result<()> {
         let path = self.scene.path_or_empty().to_owned();
-        let text = self.fill_in_scene_text(&path, file_text)?;
+        let text = self.read_scene_text(&path)?;
         let file = self.scene_file(Some(path.clone()), text.clone())?;
         self.check_prefab_file(&path, &file.root)?;
         let last_read = self.scene_as_last_read();

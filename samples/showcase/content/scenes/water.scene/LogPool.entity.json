@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "LogPool",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/driftwood.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.6, 1.9, -1.1],
+          "rotation": [0, -20, 84]
+        }
+      }
+    }
+  ]
+}

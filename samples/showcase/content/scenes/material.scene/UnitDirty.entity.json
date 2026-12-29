@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "UnitDirty",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/unit_dirty.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 0, 0]
+        }
+      }
+    }
+  ]
+}

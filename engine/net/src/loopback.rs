@@ -3,54 +3,19 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use plana_core::random::RandomStream;
-
-use crate::transport::{MAX_PACKET_BYTES, NetAddress, NetPacket, Transport};
-
-#[derive(Clone, Copy, Debug)]
-pub struct LoopbackOptions {
-    pub latency_sec: f64,
-    /// Added to the latency, drawn anew for each packet, so packets overtake each other.
-    pub jitter_sec: f64,
-    pub loss_rate: f32,
-    pub duplicate_rate: f32,
-    pub seed: u64,
-}
-
-impl Default for LoopbackOptions {
-    fn default() -> Self {
-        Self {
-            latency_sec: 0.0,
-            jitter_sec: 0.0,
-            loss_rate: 0.0,
-            duplicate_rate: 0.0,
-            seed: 1,
-        }
-    }
-}
-
-struct PacketOnTheWay {
-    to: NetAddress,
-    packet: NetPacket,
-    arrives_at_sec: f64,
-    order: u64,
-}
+use crate::line::{Line, LineConditions};
+use crate::transport::{NetAddress, NetPacket, Transport};
 
 #[derive(Default)]
-struct Line {
-    options: LoopbackOptions,
-    chances: RandomStream,
-    on_the_way: Vec<PacketOnTheWay>,
-    now_sec: f64,
+struct Wire {
+    line: Line,
     sent_bytes: u64,
-    next_order: u64,
     transports: u8,
 }
 
-/// Has the delay and loss a test asks for. Time moves only through `advance_time` and the chances come from the seed, so
-/// a run repeats exactly. A clone is the same network.
+/// Has the delay and loss a test asks for. Time moves only through `advance_time`. A clone is the same network.
 #[derive(Clone)]
-pub struct LoopbackNetwork(Rc<RefCell<Line>>);
+pub struct LoopbackNetwork(Rc<RefCell<Wire>>);
 
 /// A clone has the same address, as a program that starts again on the same machine.
 #[derive(Clone)]
@@ -60,79 +25,36 @@ pub struct LoopbackTransport {
 }
 
 impl LoopbackNetwork {
-    pub fn new(options: LoopbackOptions) -> Self {
-        Self(Rc::new(RefCell::new(Line {
-            options,
-            chances: RandomStream::new(options.seed),
-            ..Line::default()
+    pub fn new(conditions: LineConditions) -> Self {
+        Self(Rc::new(RefCell::new(Wire {
+            line: Line::new(conditions),
+            ..Wire::default()
         })))
     }
 
     pub fn make_transport(&self) -> LoopbackTransport {
-        let mut line = self.0.borrow_mut();
-        line.transports = line
+        let mut wire = self.0.borrow_mut();
+        wire.transports = wire
             .transports
             .checked_add(1)
             .expect("a loopback network has room for 255 transports");
         LoopbackTransport {
             network: self.clone(),
-            address: NetAddress::new(&[line.transports]),
+            address: NetAddress::new(&[wire.transports]),
         }
     }
 
     pub fn advance_time(&self, delta_sec: f64) {
-        self.0.borrow_mut().now_sec += delta_sec;
+        self.0.borrow_mut().line.now_sec += delta_sec;
     }
     pub fn now_sec(&self) -> f64 {
-        self.0.borrow().now_sec
+        self.0.borrow().line.now_sec
     }
-    /// The chances go on from where they are, whatever the seed says.
-    pub fn set_options(&self, options: LoopbackOptions) {
-        self.0.borrow_mut().options = options;
+    pub fn set_conditions(&self, conditions: LineConditions) {
+        self.0.borrow_mut().line.conditions = conditions;
     }
     pub fn sent_bytes(&self) -> u64 {
         self.0.borrow().sent_bytes
-    }
-}
-
-impl Line {
-    fn send(&mut self, from: NetAddress, to: NetAddress, bytes: &[u8]) {
-        assert!(bytes.len() <= MAX_PACKET_BYTES);
-        self.sent_bytes += bytes.len() as u64;
-        if self.chances.next_f32() < self.options.loss_rate {
-            return;
-        }
-        self.send_copy(from, to, bytes);
-        if self.chances.next_f32() < self.options.duplicate_rate {
-            self.send_copy(from, to, bytes);
-        }
-    }
-
-    fn send_copy(&mut self, from: NetAddress, to: NetAddress, bytes: &[u8]) {
-        let jitter_sec = self.options.jitter_sec * f64::from(self.chances.next_f32());
-        self.on_the_way.push(PacketOnTheWay {
-            to,
-            packet: NetPacket {
-                from,
-                bytes: bytes.to_vec(),
-            },
-            arrives_at_sec: self.now_sec + self.options.latency_sec + jitter_sec,
-            order: self.next_order,
-        });
-        self.next_order += 1;
-    }
-
-    fn receive(&mut self, at: NetAddress) -> Option<NetPacket> {
-        let (next, _) = self
-            .on_the_way
-            .iter()
-            .enumerate()
-            .filter(|(_, each)| each.to == at && each.arrives_at_sec <= self.now_sec)
-            .min_by(|(_, left), (_, right)| {
-                (left.arrives_at_sec.total_cmp(&right.arrives_at_sec))
-                    .then(left.order.cmp(&right.order))
-            })?;
-        Some(self.on_the_way.remove(next).packet)
     }
 }
 
@@ -144,10 +66,14 @@ impl LoopbackTransport {
 
 impl Transport for LoopbackTransport {
     fn send(&mut self, to: &NetAddress, bytes: &[u8]) {
-        self.network.0.borrow_mut().send(self.address, *to, bytes);
+        let mut wire = self.network.0.borrow_mut();
+        wire.sent_bytes += bytes.len() as u64;
+        wire.line.send(self.address, *to, bytes);
     }
     fn receive(&mut self) -> Option<NetPacket> {
-        self.network.0.borrow_mut().receive(self.address)
+        let mut wire = self.network.0.borrow_mut();
+        let arrived = wire.line.receive(|to| *to == self.address);
+        arrived.map(|(_, packet)| packet)
     }
     fn describe_address(&self, address: &NetAddress) -> String {
         format!("loopback:{}", address.bytes()[0])

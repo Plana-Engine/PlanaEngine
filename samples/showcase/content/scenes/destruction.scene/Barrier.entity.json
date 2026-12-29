@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Barrier",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/destruction_showcase/road_barrier.prefab.json"
+        },
+        "Transform": {
+          "position": [1.5, 0, -2.4],
+          "rotation": [0, -164, 0]
+        }
+      }
+    }
+  ]
+}

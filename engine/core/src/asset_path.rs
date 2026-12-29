@@ -57,6 +57,7 @@ path_kinds! {
 }
 
 pub const PREFAB_SUFFIX: &str = ".prefab.json";
+pub const SCENE_SUFFIX: &str = ".scene.json";
 
 pub enum Prefab {}
 impl PathKind for Prefab {
