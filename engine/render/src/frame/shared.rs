@@ -13,7 +13,6 @@ use crate::light_buffers::LightBuffers;
 use crate::pass_set::WorldPasses;
 use crate::passes::SharedGroups;
 use crate::passes::probe_gi::ProbeGi;
-use crate::passes::ray_scene::SceneRays;
 use crate::passes::rect_light_visibility::RectLightVisibilityTargets;
 use crate::passes::sky_light::Sky;
 use crate::passes::sun_visibility::SunVisibilityTargets;
@@ -249,8 +248,9 @@ impl Frame<'_> {
         world.particles.record_meshes(
             gpu,
             &mut self.encoder,
+            instances,
             &self.buffers.instances.buffer,
-            ray_scene.as_deref().map(SceneRays::instances),
+            ray_scene.as_deref(),
         )?;
 
         let layouts = self.world.surfaces.lit_pipeline();

@@ -116,6 +116,7 @@ impl Culling {
             count_element_index: view.list.index(),
             indirect_base_offset: self.first_draw(view.list),
             filter_flags,
+            padding0: [0; 1],
         }
     }
 

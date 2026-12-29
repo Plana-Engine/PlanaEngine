@@ -145,6 +145,7 @@ fn constants_of(
         refine_step_count: advanced.screen_reflection_refine_steps.min(16),
         screen_edge_fade: advanced.screen_reflection_edge_fade_fraction.max(0.001),
         thickness_per_m: advanced.screen_reflection_thickness_per_m,
+        padding0: [0; 1],
     }
 }
 

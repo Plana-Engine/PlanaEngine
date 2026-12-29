@@ -98,12 +98,10 @@ fn a_player_of_the_same_name_is_the_same_person() {
 
 #[test]
 fn a_screen_and_the_folders_reach_the_engine() {
-    let config = config(
-        "--ui-screen engine://ui/pause_menu.ui.json --pseudo-localize --capture-dir shots --save-dir saves",
-    );
+    let config =
+        config("--ui-screen engine://ui/pause_menu.ui.json --capture-dir shots --save-dir saves");
     let screen = "engine://ui/pause_menu.ui.json";
     assert_eq!(config.ui.screen.as_deref(), Some(screen));
-    assert!(config.ui.pseudo_localized);
     let folders = [config.files.capture_folder, config.files.save_folder];
     let folders = folders.map(|folder| folder.unwrap().display().to_string());
     assert_eq!(folders, ["shots", "saves"]);

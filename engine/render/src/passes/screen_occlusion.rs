@@ -66,6 +66,7 @@ fn constants_of(scene: &RenderScene, view: &FrameView) -> ScreenOcclusionPushCon
         contact_thickness_m: advanced.contact_shadow_thickness_m,
         contact_thickness_per_m: advanced.contact_shadow_thickness_per_m,
         contact_step_count: advanced.contact_shadow_steps.clamp(1, 128),
+        padding0: [0; 1],
     }
 }
 

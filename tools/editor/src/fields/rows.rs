@@ -391,12 +391,6 @@ impl ShownRows {
     pub fn find(&self, asked: &UiRequestedAction) -> Option<&RowSource> {
         self.0.get(asked.item()?)
     }
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-    pub fn iter(&self) -> impl Iterator<Item = &RowSource> {
-        self.0.iter()
-    }
     pub fn find_value(&self, wanted: &FieldValue) -> Option<(usize, &FieldValue)> {
         let mut rows = self.0.iter().enumerate();
         rows.find_map(|(place, row)| match row {

@@ -111,7 +111,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
 | `plana_launch` | 모든 실행 파일이 함께 쓰는 옵션, 출시용 게임의 시작점 | `core`, `platform`, `gameplay`, `runtime` |
 | `plana_editor` | Editor의 화면과 단축키, 게임 코드 다시 빌드하기 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
-| `plana` | 엔진 실행 파일: Editor 열기, 개발용 옵션, 명령 받기, 영상 만들기 | `core`, `platform`, `render`, `audio`, `gameplay`, `runtime`, `launch`, `pictures`, `agent`, `editor` |
+| `plana` | 엔진 실행 파일: Editor 열기, 개발용 옵션, 명령 받기, 영상 만들기 | `core`, `platform`, `render`, `gameplay`, `runtime`, `launch`, `pictures`, `agent`, `editor` |
 | `plana_launcher` | 설치 프로그램과 런처: 배포한 엔진을 설치하고 업데이트하고 삭제 | `core`, `platform`, `rhi` |
 | `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
@@ -154,6 +154,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   그 위에 자체 백엔드 추상화를 두지 않으며, `plana_rhi`는 장치, 셰이더 빌드, 이름으로 하는 바인딩만 맡습니다.
   지금 켜는 백엔드는 Vulkan이고, wgpu에 없는 것을 직접 부르는 코드는 `vulkan.rs`에만 둡니다.
 - **GPU 구조체는 셰이더에 한 번만**: `engine/render/shaders/GpuTypes.slang`이 원본이고 `build.rs`가 Rust 구조체를 만듭니다.
+  배치는 WGSL과 같은 표준(std430)이고, 모자란 여백은 `build.rs`가 넣습니다.
   재질 바이너리는 끝에 필드를 덧붙여서만 늘립니다(이미 쿠킹한 에셋이 그대로 맞음).
 - **Render Graph 없음**: 배리어와 리소스 수명은 wgpu가 맡으므로, 프레임은 패스를 순서대로 부르는 코드입니다.
   패스마다 `passes/`에 파일과 구조체가 하나씩 있고, 부르는 순서는 `frame/`에서 읽습니다.

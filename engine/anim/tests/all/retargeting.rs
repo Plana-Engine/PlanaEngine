@@ -243,7 +243,7 @@ fn a_clip_retargeted_to_an_mmd_rig_keeps_its_legs_and_the_own_clip_of_the_rig_so
     });
     ik_off.keyframe_values.push(0.0);
 
-    let thigh_kicks = |clip: &str, through_graph: bool, upper_body_action: &str| {
+    let thigh_kicks = |clip: &str, through_graph: bool, upper_body_layer: &str| {
         let mut stage = Stage::new();
         stage.spawn_made(&source);
         let entity = stage.spawn_made(&mmd_leg());
@@ -251,7 +251,7 @@ fn a_clip_retargeted_to_an_mmd_rig_keeps_its_legs_and_the_own_clip_of_the_rig_so
         stage.add_made(OWN, own.clone());
         stage.add_made(IK_OFF, ik_off.clone());
         let animator = Animator {
-            upper_body_action: StringId::named(upper_body_action),
+            upper_body_layer: StringId::named(upper_body_layer),
             ..Animator::default()
         };
         stage.world.insert(entity, animator);
