@@ -116,11 +116,7 @@ fn measure_update(state: &LauncherState, new_product: Option<&str>) -> UpdateSiz
     products.extend(new_product.map(str::to_owned));
     let missing = list_missing_packs(installed, latest, &products);
     let download = missing.iter().map(|pack| pack.archive.size).sum();
-    let unpacked: u64 = missing
-        .iter()
-        .flat_map(|pack| &pack.files)
-        .map(|file| file.size)
-        .sum();
+    let unpacked: u64 = missing.iter().map(|pack| pack.unpacked_size()).sum();
     UpdateSize {
         download,
         disk: download + unpacked,

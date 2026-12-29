@@ -36,6 +36,13 @@ fn a_release_manifest_survives_writing_and_reading() {
 }
 
 #[test]
+fn a_pack_takes_the_room_of_its_files() {
+    let mut pack = pack_with("a.txt");
+    pack.files.extend(pack_with("b.txt").files);
+    assert_eq!(pack.unpacked_size(), 6);
+}
+
+#[test]
 fn a_release_manifest_cannot_name_a_file_outside_the_engine_folder() {
     for path in ["../a", "a/../../b", "/etc/a", "C:/a", "a\\b", "", "a//b"] {
         let mut manifest = release("1");

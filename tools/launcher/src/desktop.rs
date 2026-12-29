@@ -239,6 +239,20 @@ pub fn register_install(folder: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Completes the entry in Windows' list of installed apps, which `register_install` makes before anything is unpacked.
+pub fn list_version_and_size(version: &str, bytes: u64) -> Result<()> {
+    let list = || {
+        let key = CURRENT_USER.create(UNINSTALL_KEY)?;
+        key.set_string("DisplayVersion", version)?;
+        // Windows wants KB.
+        key.set_u32(
+            "EstimatedSize",
+            u32::try_from(bytes / 1024).unwrap_or(u32::MAX),
+        )
+    };
+    list().map_err(|error| failed("cannot list the version", &error))
+}
+
 fn create_shortcut(shortcut: &Path, program: &Path) -> windows::core::Result<()> {
     // SAFETY: every text lives until its call returns.
     unsafe {
