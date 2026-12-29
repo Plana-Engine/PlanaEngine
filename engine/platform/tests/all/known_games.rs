@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use plana_platform::disk::real_path;
-use plana_platform::known_games::{KnownGames, PROJECT_FILE};
+use plana_platform::known_games::{KnownGames, find_project_file, rename_old_project_file};
 use tempfile::TempDir;
 
 struct Pc {
@@ -27,7 +27,7 @@ impl Pc {
     fn add_game(&self, game: &str) -> PathBuf {
         let game = self.path(game);
         fs::create_dir_all(&game).unwrap();
-        fs::write(game.join(PROJECT_FILE), "{}").unwrap();
+        fs::write(game.join("any.plana"), "{}").unwrap();
         game
     }
 }
@@ -93,5 +93,38 @@ fn a_damaged_list_is_an_empty_one() {
     fs::write(&pc.known.list_file, "{\"folders\": 3").unwrap();
     assert_eq!(pc.known.find(), Vec::<PathBuf>::new());
     pc.known.put_first(game).unwrap();
+    assert_eq!(pc.known.find(), [game]);
+}
+
+#[test]
+fn a_game_has_one_project_file() {
+    let pc = Pc::new();
+    let game = pc.add_game("work/star");
+    assert_eq!(find_project_file(&game).unwrap(), game.join("any.plana"));
+    fs::write(game.join("copy.plana"), "{}").unwrap();
+    let error = find_project_file(&game).unwrap_err();
+    assert!(error.message.contains("a game has only one"));
+    let error = find_project_file(&pc.path("work")).unwrap_err();
+    assert!(error.message.contains("holds no .plana file"));
+}
+
+#[test]
+fn an_old_project_file_gets_the_name_of_its_game() {
+    let pc = Pc::new();
+    let game = pc.path("PlanaGames/folder");
+    let old = game.join("plana_project.json");
+    fs::create_dir_all(&game).unwrap();
+    fs::write(&old, "{}").unwrap();
+    assert!(rename_old_project_file(&game).is_err());
+
+    let project = r#"{"name": "star"}"#;
+    fs::write(&old, project).unwrap();
+    assert_eq!(pc.known.find(), [&*game]);
+    rename_old_project_file(&game).unwrap();
+    rename_old_project_file(&game).unwrap();
+    assert!(!old.exists());
+    let new = game.join("star.plana");
+    assert_eq!(fs::read_to_string(&new).unwrap(), project);
+    assert_eq!(find_project_file(&game).unwrap(), new);
     assert_eq!(pc.known.find(), [game]);
 }

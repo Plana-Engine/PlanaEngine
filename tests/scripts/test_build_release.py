@@ -45,10 +45,10 @@ class BuildReleaseTest(unittest.TestCase):
         write(self.root / "engine/render/shaders/pbr.slang", "shader")
         write(self.root / "scripts/content/make_model.py", "import bpy")
         write(self.root / "samples/sample/content/a.scene.json", "{}")
-        write(self.root / "samples/sample/plana_project.json", json.dumps(GAME))
+        write(self.root / "samples/sample/sample.plana", json.dumps(GAME))
         for name in build_release.GAMES_FOR_ALL:
             blank = GAME | {"name": name}
-            write(self.root / f"samples/{name}/plana_project.json", json.dumps(blank))
+            write(self.root / f"samples/{name}/{name}.plana", json.dumps(blank))
             write(self.root / f"samples/{name}/content/a.scene.json", "{}")
         write(self.root / "engine/content/skies/a.png", "image")
         sources = ["models/a.glb", "models/a.png", "materials/a.material.json", "materials/a.slang"]
@@ -132,9 +132,9 @@ class BuildReleaseTest(unittest.TestCase):
                     "samples/sample/content/cooked/b.passet",
                     "samples/sample/content/materials/a.material.json",
                     "samples/sample/content/materials/a.slang",
-                    "samples/sample/plana_project.json",
+                    "samples/sample/sample.plana",
                 ],
-                "template_3d": ["samples/template_3d/content/a.scene.json", "samples/template_3d/plana_project.json"],
+                "template_3d": ["samples/template_3d/content/a.scene.json", "samples/template_3d/template_3d.plana"],
             },
         )
         self.assertEqual(
@@ -170,7 +170,7 @@ class BuildReleaseTest(unittest.TestCase):
         game = GAME | {"name": "showcase"}
         folder = "samples/showcase/content"
         own = {level: [f"scenes/{level}.scene.json", f"cooked/{level}.passet"] for level in ["ui", "toon"]}
-        write(self.root / "samples/showcase/plana_project.json", json.dumps(game))
+        write(self.root / "samples/showcase/showcase.plana", json.dumps(game))
         texts = {f"level.{level}{ending}": level for level in own for ending in ["", ".note"]}
         write(self.root / folder / "localization/ko.json", json.dumps(texts))
         for path in [name for names in own.values() for name in names]:
@@ -181,7 +181,7 @@ class BuildReleaseTest(unittest.TestCase):
         with mock.patch.object(build_release, "list_level_files", return_value=own):
             manifest = self.build("1")
         packs = {pack["name"]: [file["path"] for file in pack["files"]] for pack in manifest["packs"]}
-        self.assertEqual(packs["showcase"], [f"{folder}/localization/ko.json", "samples/showcase/plana_project.json"])
+        self.assertEqual(packs["showcase"], [f"{folder}/localization/ko.json", "samples/showcase/showcase.plana"])
         for level in own:
             self.assertEqual(
                 packs[f"showcase_{level}"], [f"{folder}/cooked/{level}.passet", f"{folder}/scenes/{level}.scene.json"]

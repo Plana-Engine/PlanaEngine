@@ -100,7 +100,7 @@ fn assert_parent_comes_from_the_engine_of_the_cooker(game: &str) {
         r#"{"roughness": 0.25}"#,
     );
     std::fs::copy(cooker, &installed).unwrap();
-    folder.write(&format!("{game}/plana_project.json"), "{}");
+    folder.write(&format!("{game}/game.plana"), "{}");
     folder.write(
         &format!("{game}/content/materials/child.material.json"),
         r#"{"parent": "engine://materials/base.material.json"}"#,

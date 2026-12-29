@@ -17,6 +17,7 @@ use plana_core::json_object;
 use plana_platform::disk::{
     FileStamp, normalize, path_text, read_file, read_json_file, write_file_atomic,
 };
+use plana_platform::known_games::is_game;
 use rayon::prelude::*;
 
 use crate::files::{manifest_path_in, sidecar_path_of, update_manifest};
@@ -61,11 +62,10 @@ impl ContentCookSummary {
     }
 }
 
-/// "game://" for the content folder beside a `plana_project.json`, "engine://" for the engine's.
+/// "game://" for the content folder beside a `.plana` file, "engine://" for the engine's.
 pub fn key_start_of(content: &Path) -> &'static str {
     let content = std::path::absolute(content).unwrap_or_default();
-    let project = content.with_file_name("plana_project.json");
-    if project.is_file() {
+    if content.parent().is_some_and(is_game) {
         "game://"
     } else {
         "engine://"

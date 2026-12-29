@@ -95,7 +95,7 @@ def files_below(folder: Path) -> list[Path]:
 
 
 def read_released_games(root: Path) -> list[dict]:
-    projects = sorted(root.glob("samples/*/plana_project.json"))
+    projects = sorted(root.glob("samples/*/*.plana"))
     return [json.loads(path.read_text(encoding="utf-8")) for path in projects]
 
 
@@ -174,7 +174,7 @@ def collect_products_and_packs(
         # Apart from the content, which changes far less often than the program.
         program = "program" if game["name"] in GAMES_FOR_ALL else f"{game['name']}_program"
         packs.setdefault(program, {})[f"{game['name']}.dll"] = bin_folder / f"{game['name']}.dll"
-        project = f"samples/{game['name']}/plana_project.json"
+        project = f"samples/{game['name']}/{game['name']}.plana"
         folder = f"samples/{game['name']}/content"
         shared = {
             path.relative_to(root).as_posix(): path

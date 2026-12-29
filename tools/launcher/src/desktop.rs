@@ -12,6 +12,7 @@ use std::process::Command;
 
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_platform::disk::path_text;
+use plana_platform::known_games::PROJECT_EXTENSION;
 use tao::platform::windows::WindowExtWindows as _;
 use tao::window::Window;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -53,7 +54,8 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_LocalAppData, FOLDERID_Programs, FOLDERID_System, IShellLinkW,
-    KF_FLAG_DEFAULT, SHGetKnownFolderPath, ShellExecuteW, ShellLink,
+    KF_FLAG_DEFAULT, SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify, SHGetKnownFolderPath,
+    ShellExecuteW, ShellLink,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GetClientRect, GetWindowThreadProcessId, IsWindow, SW_RESTORE, SW_SHOWNORMAL,
@@ -69,6 +71,9 @@ use crate::window::TITLE;
 /// Launchers of every version bring each other to the front by this name.
 pub const WINDOW_CLASS: &str = "PlanaLauncherWindow";
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PlanaEngine";
+/// What Windows knows of the programs that open files, for this user.
+const FILE_KINDS_KEY: &str = r"Software\Classes";
+const GAME_FILE_KIND: &str = "PlanaEngine.Game";
 const DEFAULT_INSTALL_FOLDER: &str = r"C:\Plana";
 
 fn failed(what: &str, error: &windows::core::Error) -> Error {
@@ -256,6 +261,40 @@ pub fn list_version_and_size(version: &str, bytes: u64) -> Result<()> {
     list().map_err(|error| failed("cannot list the version", &error))
 }
 
+/// A double-click on a game's `.plana` file starts the launcher with it. Every launcher calls this as it starts, because
+/// an update brings no installer.
+pub fn register_game_files(launcher: &Path) -> Result<()> {
+    let kind_key = format!(r"{FILE_KINDS_KEY}\{GAME_FILE_KIND}");
+    let command_key = format!(r"{kind_key}\shell\open\command");
+    let command = format!("\"{}\" \"%1\"", launcher.display());
+    let present = CURRENT_USER
+        .open(&command_key)
+        .and_then(|key| key.get_string(""));
+    if present.is_ok_and(|present| present == command) {
+        return Ok(());
+    }
+    let register = || {
+        let kind = CURRENT_USER.create(&kind_key)?;
+        kind.set_string("", "프라나 엔진 게임")?;
+        let icon = kind.create("DefaultIcon")?;
+        icon.set_string("", format!("\"{}\",0", launcher.display()))?;
+        let extension = format!(r"{FILE_KINDS_KEY}\.{PROJECT_EXTENSION}");
+        CURRENT_USER
+            .create(extension)?
+            .set_string("", GAME_FILE_KIND)?;
+        // Last: with it everything is there.
+        CURRENT_USER.create(&command_key)?.set_string("", &command)
+    };
+    register().map_err(|error| failed("cannot register the files of games", &error))?;
+    tell_file_kinds_changed();
+    Ok(())
+}
+
+fn tell_file_kinds_changed() {
+    // SAFETY: this event takes no items.
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+}
+
 fn create_shortcut(shortcut: &Path, program: &Path) -> windows::core::Result<()> {
     // SAFETY: every text lives until its call returns.
     unsafe {
@@ -275,6 +314,10 @@ pub fn unregister_install() {
         _ = std::fs::remove_file(shortcut);
     }
     _ = CURRENT_USER.remove_tree(UNINSTALL_KEY);
+    for kind in [GAME_FILE_KIND, &format!(".{PROJECT_EXTENSION}")] {
+        _ = CURRENT_USER.remove_tree(format!(r"{FILE_KINDS_KEY}\{kind}"));
+    }
+    tell_file_kinds_changed();
 }
 
 /// A running program cannot delete its own file, so a hidden cmd does it a few seconds later. It takes the paths from

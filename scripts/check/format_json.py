@@ -30,6 +30,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
+ENDINGS = (".json", ".plana")
 INCLUDE_PREFIXES = ("engine/content/", "samples/", "tools/playtest/content/")
 EXCLUDE_PREFIXES = ("engine/content/local/",)
 
@@ -152,12 +153,12 @@ def write_canonical(path: Path | str, value) -> None:
 
 def is_formatted(name: str) -> bool:
     """Whether the canonical form is asked of a file, by its repository path."""
-    return name.endswith(".json") and name.startswith(INCLUDE_PREFIXES) and not name.startswith(EXCLUDE_PREFIXES)
+    return name.endswith(ENDINGS) and name.startswith(INCLUDE_PREFIXES) and not name.startswith(EXCLUDE_PREFIXES)
 
 
 def _default_files() -> list[str]:
     listed = subprocess.run(
-        ["git", "ls-files", "-z", "--", "*.json"],
+        ["git", "ls-files", "-z", "--", *(f"*{ending}" for ending in ENDINGS)],
         cwd=REPO_ROOT,
         check=True,
         capture_output=True,
@@ -174,7 +175,7 @@ def main(argv: list[str]) -> int:
         if arg == "--check":
             check = True
         elif arg == "--":
-            files = [name for name in argv[index + 1 :] if name.endswith(".json")]
+            files = [name for name in argv[index + 1 :] if name.endswith(ENDINGS)]
             break
         else:
             print(f"usage: {sys.argv[0]} [--check] [-- files...]", file=sys.stderr)

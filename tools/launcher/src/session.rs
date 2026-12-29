@@ -18,7 +18,7 @@ use crate::installation::{
     move_file,
 };
 use crate::manifest::{ReleaseAsset, ReleaseManifest, ReleaseProduct, Version};
-use crate::my_games::{CODE_TOOLS, MyGame, no_game_in, package_folder, run_engine};
+use crate::my_games::{CODE_TOOLS, MyGame, package_folder, run_engine};
 use crate::source::{GitHubReleases, ReleaseSource};
 
 /// Installed launchers of every version find each other by this name.
@@ -50,7 +50,7 @@ pub enum LauncherPhase {
 }
 
 impl LauncherPhase {
-    fn is_busy(self) -> bool {
+    pub fn is_busy(self) -> bool {
         match self {
             Self::NotInstalled | Self::UpdateAvailable | Self::Ready | Self::Uninstalled => false,
             Self::Checking
@@ -443,7 +443,9 @@ impl Shared {
 
     /// Brings the tools that build its code, when it has some and they are not here.
     fn prepare_game(&self, folder: &Path, stop: &AtomicBool) -> Result<MyGame> {
-        let game = MyGame::read(folder).ok_or_else(|| no_game_in(folder))?;
+        let game = MyGame::read(folder)
+            // Its text is what helps here, which the page shows for this code.
+            .map_err(|error| Error::new(ErrorCode::Internal, error.message))?;
         let installed = self.installation.read_installed()?;
         let has_tools = find_installed_product(installed.as_ref(), CODE_TOOLS).is_some();
         if game.needs_code_tools() && !has_tools {

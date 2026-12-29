@@ -8,7 +8,7 @@ use plana_core::names::describe_unknown_name;
 use plana_gameplay::game::Game;
 use plana_launch::project::GameProject;
 use plana_platform::disk::{path_text, real_path};
-use plana_platform::known_games::is_game;
+use plana_platform::known_games::{is_game, rename_old_project_file};
 use plana_platform::process::executable_folder;
 use plana_runtime::game_build::{
     self, BuildOutcome, FinishedBuild, GameBuild, OutsideBuild, has_own_code, outside_library,
@@ -54,6 +54,7 @@ pub fn find_game(game: &str) -> Result<GameFolder> {
     let games = find_samples_folder().unwrap_or_default();
     if !is_name {
         let path = real_path(&std::path::absolute(path).unwrap_or(path.to_owned()));
+        rename_old_project_file(&path)?;
         return Ok(GameFolder {
             project: GameProject::read(&path)?,
             is_outside: path.parent() != Some(&real_path(&games)),
