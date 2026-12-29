@@ -23,7 +23,7 @@ pub const WATER_FLOW_SUFFIX: &str = ".water.json";
 pub const SIDECAR_SUFFIX: &str = ".cook.json";
 
 /// A `*` stands for any part of one name.
-const ENGINE_FILES: [&str; 20] = [
+const ENGINE_FILES: [&str; 21] = [
     "models/pbr_test_kit/pbr_test_kit.gltf",
     "models/mpfb2_human/mpfb2_human.glb",
     "models/ual_mannequin/ual_mannequin.glb",
@@ -38,6 +38,7 @@ const ENGINE_FILES: [&str; 20] = [
     "decals/*.png",
     "particles/textures/*.png",
     "materials/*/*.png",
+    "materials/*/*.glb",
     "materials/*/*.material.json",
     "lights/cookies/*.png",
     "ui/input_prompts/*/*.png",

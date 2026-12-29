@@ -1,0 +1,42 @@
+{
+  "schema_version": 5,
+  "input_mode": "game",
+  "screen": "hint",
+  "entities": [
+    {
+      "name": "hint",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "keys",
+      "components": {
+        "ChildOf": {
+          "parent": "hint"
+        },
+        "Node": {
+          "left": "36px",
+          "position_type": "Absolute",
+          "top": "1024px"
+        },
+        "Text": {
+          "key": "destruction.keys",
+          "style": "bar_text"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiOpacity": {
+          "value": 0.8
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,163 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "PlanaEngine scripts/content/generate_breakable_props.py",
+  "copyright": "CC0-1.0"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "name": "concrete_wall",
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "concrete_wall",
+   "mesh": 0
+  }
+ ],
+ "meshes": [
+  {
+   "name": "concrete_wall",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "name": "concrete",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.78,
+     0.84,
+     1.0,
+     1.0
+    ],
+    "metallicFactor": 0.0,
+    "baseColorTexture": {
+     "index": 0
+    },
+    "metallicRoughnessTexture": {
+     "index": 2
+    }
+   },
+   "normalTexture": {
+    "index": 1
+   },
+   "occlusionTexture": {
+    "index": 2
+   }
+  }
+ ],
+ "textures": [
+  {
+   "source": 0,
+   "sampler": 0
+  },
+  {
+   "source": 1,
+   "sampler": 0
+  },
+  {
+   "source": 2,
+   "sampler": 0
+  }
+ ],
+ "samplers": [
+  {
+   "wrapS": 10497,
+   "wrapT": 10497
+  }
+ ],
+ "images": [
+  {
+   "uri": "concrete_color.jpg"
+  },
+  {
+   "uri": "concrete_normal.jpg"
+  },
+  {
+   "uri": "concrete_arm.jpg"
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "concrete_wall.bin",
+   "byteLength": 310560
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 69552,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 69552,
+   "byteLength": 69552,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 139104,
+   "byteLength": 46368,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 185472,
+   "byteLength": 125088,
+   "target": 34963
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 5796,
+   "type": "VEC3",
+   "min": [
+    -2.46,
+    0.0,
+    -0.2
+   ],
+   "max": [
+    2.46,
+    2.7,
+    0.2
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 5796,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 5796,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5125,
+   "count": 31272,
+   "type": "SCALAR"
+  }
+ ]
+}

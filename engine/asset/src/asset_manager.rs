@@ -12,6 +12,7 @@ use rayon::{ThreadPool, ThreadPoolBuilder};
 use crate::animation::AnimationClip;
 use crate::cloth_folds::ClothFolds;
 use crate::format::AssetKind;
+use crate::fracture::Fracture;
 use crate::humanoid::Avatar;
 use crate::lease::{Asset, Lease, LoadCounts, MovedAsset, SharedFiles, Table};
 use crate::manifest::{CookedAsset, CookedModel, Manifest, check_asset_key};
@@ -106,6 +107,7 @@ loaded_assets! {
     animations: AnimationClip = "animation", "alive_animations";
     terrains: Terrain = "terrain", "alive_terrains";
     cloth_folds: ClothFolds = "cloth folds", "alive_cloth_folds";
+    fractures: Fracture = "fracture", "alive_fractures";
 }
 
 impl State {

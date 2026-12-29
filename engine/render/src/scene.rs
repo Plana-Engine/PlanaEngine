@@ -607,6 +607,8 @@ pub struct RenderScene {
     pub post_process: PostProcessSettings,
     pub toon: ToonSettings,
     pub objects: Vec<SceneObject>,
+    /// Meshes that may have to be there from one frame to the next, such as the pieces of a wall that can break.
+    pub coming_meshes: BTreeSet<StringId>,
     /// The GPU keeps the places as long as someone holds them.
     pub mesh_copies: Vec<Arc<MeshCopies>>,
     pub local_lights: Vec<LocalLight>,
@@ -664,6 +666,7 @@ impl Default for RenderScene {
             post_process: PostProcessSettings::default(),
             toon: ToonSettings::default(),
             objects: Vec::new(),
+            coming_meshes: BTreeSet::new(),
             mesh_copies: Vec::new(),
             local_lights: Vec::new(),
             local_light_settings: LocalLightSettings::default(),

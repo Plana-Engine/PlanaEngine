@@ -9,11 +9,11 @@ pub mod navigation_state;
 mod tiles;
 
 use plana_world::scheduler::Scheduler;
-use plana_world::system::SystemStage::{Physics, PrePhysics};
+use plana_world::system::SystemStage::{Physics, PostPhysics, PrePhysics};
 use plana_world::system::{ScopeOrder, WhilePaused};
 use plana_world::world::World;
 
-use build::build_navmesh;
+use build::{build_navmesh, rebuild_after_a_break};
 use components::{
     NavigationAgent, NavigationAgentRuntime, NavigationMoveRequest, NavigationObstacle,
     NavigationRebuildRequest, NavigationStopRequest, NavigationSurface,
@@ -36,6 +36,7 @@ pub fn add_navigation(world: &mut World, systems: &mut Scheduler) {
         .before(plana_physics::systems::step)
         .before(plana_world::world_systems::sync_transforms)
         .in_pause(WhilePaused::RunsInAnyPause);
+    systems.add(PostPhysics, rebuild_after_a_break);
     systems
         .add_with(&NAVIGATION_WRITE, PrePhysics, follow_paths)
         .writes_only_with::<NavigationAgent>(ScopeOrder::BeforeOthers);

@@ -99,6 +99,18 @@ fn a_skeleton_over_the_joint_limit_is_refused() {
 }
 
 #[test]
+fn a_model_with_a_skeleton_cannot_break() {
+    let folder = ContentFolder::new();
+    folder.write(
+        "big.glb.cook.json",
+        r#"{"fracture": {"material": "Stone"}}"#,
+    );
+    let model = folder.write("big.glb", joint_skin_model(2, true, false));
+    let cooked = folder.try_cook_model(&model, "engine://big");
+    assert_fails(cooked, "a model with a skeleton cannot break");
+}
+
+#[test]
 fn ior_specular_and_clearcoat_extensions_reach_the_material() {
     let folder = ContentFolder::new();
     let mut glb = GlbWriter::default();

@@ -34,6 +34,7 @@ use crate::scene::{
 };
 use crate::settings::ToonShadingParams;
 use crate::transparent_order::{Transparent, TransparentItem};
+use crate::uploads::Urgency;
 
 /// Rounded down to what the caster maps can tell apart.
 const MAX_CHARACTER_ID: u32 = 255;
@@ -463,6 +464,10 @@ impl Instances {
         filler.instances.vertex_counts.reserve(object_count);
         for object in &source.scene.objects {
             filler.add_object(object);
+        }
+        for path in &source.scene.coming_meshes {
+            let (winding, urgency) = (Winding::AsCooked, Urgency::WhenReady);
+            (filler.assets).mesh(source.gpu, source.manager, *path, None, winding, urgency);
         }
         filler.instances
     }

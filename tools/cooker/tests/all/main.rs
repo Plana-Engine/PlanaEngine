@@ -12,6 +12,7 @@ mod drawn_maps;
 mod engine_code_assets;
 mod errors;
 mod fbx;
+mod fracture;
 mod game_packages;
 mod gltf;
 mod humanoid;

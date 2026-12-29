@@ -255,6 +255,7 @@ impl RenderExtractor {
         parts
             .rigid_meshes
             .extract(frame, &light_sources, on_ground, &mut make);
+        parts.rigid_meshes.extract_coming_pieces(&mut make);
         parts.water.extract_river_banks(frame, make.scene);
         parts.water.extract_sea(frame, &mut make);
         let face = parts.toon.get().face;

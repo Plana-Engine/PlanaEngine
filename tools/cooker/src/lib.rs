@@ -15,6 +15,7 @@ pub mod fbx_animations;
 pub mod fbx_materials;
 pub mod fbx_meshes;
 pub mod files;
+mod fracture;
 pub mod glb_writer;
 pub mod gltf;
 pub mod gltf_animations;

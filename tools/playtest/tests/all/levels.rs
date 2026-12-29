@@ -3,9 +3,12 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use first_person_sample::FirstPersonSample;
+use plana_core::math::Vec3;
 use plana_gameplay::game::Game;
+use plana_physics::breakable::BreakRequest;
 use plana_playtest::drawn::DrawnScene;
 use plana_playtest::pictures::assert_looks_like;
+use plana_world::components::Transform;
 use showcase::Showcase;
 use template_3d::Template3d;
 use third_person_sample::ThirdPersonSample;
@@ -54,6 +57,30 @@ fn showcase_ai() {
 #[test]
 fn showcase_campfire() {
     draw_showcase("campfire");
+}
+
+/// With a hole in the wall and a column that falls.
+#[test]
+fn showcase_destruction() {
+    let _alone = wait_for_other_levels();
+    let scene = "game://scenes/destruction.scene.json";
+    let Some(mut drawn) = DrawnScene::of_game(Box::new(Showcase), "showcase", scene, SIZE) else {
+        return;
+    };
+    let picture = drawn.draw_after_frames(FRAMES, |scene| {
+        for (name, y_m) in [("Wall", 1.3), ("Column", 1.6)] {
+            let entity = scene.world.find_by_name(name).expect("the level has it");
+            let place = scene.world.expect::<Transform>(entity).position;
+            let target = scene.world.entities().make_ref(entity);
+            scene.world.send_request(BreakRequest {
+                target,
+                position: place.translated(Vec3::Y * y_m),
+                radius_m: 0.5,
+                impulse_ns: Vec3::Z * 6000.0,
+            });
+        }
+    });
+    assert_looks_like(&picture, "level_destruction.png");
 }
 
 #[test]

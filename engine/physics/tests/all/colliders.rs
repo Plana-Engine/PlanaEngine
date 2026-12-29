@@ -42,7 +42,7 @@ impl Files for Memory {
     }
 }
 
-struct NoFiles;
+pub struct NoFiles;
 
 impl Files for NoFiles {
     fn read(&self, path: &str) -> Result<Vec<u8>> {

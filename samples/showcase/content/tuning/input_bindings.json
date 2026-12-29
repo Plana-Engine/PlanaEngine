@@ -17,7 +17,8 @@
           "previous_page": ["KeyQ", "GamepadLeftShoulder"],
           "sprint": ["LeftShift", "RightShift", "GamepadRightShoulder"],
           "start_over": ["KeyR", "GamepadNorth"],
-          "take_hit": ["Space", "GamepadSouth"]
+          "take_hit": ["Space", "GamepadSouth"],
+          "throw": ["MouseLeft", "GamepadRightTrigger"]
         },
         "move": {
           "backward": ["KeyS"],
