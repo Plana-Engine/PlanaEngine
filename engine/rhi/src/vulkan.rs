@@ -36,6 +36,27 @@ pub fn open_device(
     .map_err(device_lost)
 }
 
+/// Of the graphics card itself, or of what it shares with the CPU.
+pub fn device_memory_bytes(adapter: &wgpu::Adapter) -> u64 {
+    /// `VK_MEMORY_HEAP_DEVICE_LOCAL_BIT`
+    const DEVICE_LOCAL: u32 = 1;
+    // SAFETY: only asks for sizes.
+    let heaps = unsafe {
+        adapter.as_hal::<Vulkan>().map(|adapter| {
+            let instance = adapter.shared_instance().raw_instance();
+            instance.get_physical_device_memory_properties(adapter.raw_physical_device())
+        })
+    };
+    let sizes = heaps.iter().flat_map(|heaps| {
+        let heaps = &heaps.memory_heaps[..heaps.memory_heap_count as usize];
+        heaps
+            .iter()
+            .filter(|heap| heap.flags.as_raw() & DEVICE_LOCAL != 0)
+            .map(|heap| heap.size)
+    });
+    sizes.max().unwrap_or(u64::MAX)
+}
+
 /// `saved` is what `PipelineCache::get_data` gave in an earlier run, or empty.
 pub fn create_pipeline_cache(device: &wgpu::Device, saved: &[u8]) -> wgpu::PipelineCache {
     // SAFETY: the file is only taken when its hash says that it is whole, and wgpu refuses the data of another graphics

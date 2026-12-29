@@ -1,14 +1,18 @@
 //! How much memory of the graphics card pictures take.
 
 use plana_asset::asset_manager::AssetManager;
+use plana_asset::format::TextureSlot;
+use plana_asset::material::{Material, TexturePaths};
+use plana_asset::texture::Texture;
 use plana_core::asset_path::TexturePath;
-use plana_core::math::{Vec3, WorldPosition};
-use plana_render::scene::RenderScene;
+use plana_core::math::{DVec3, Vec3, WorldPosition};
+use plana_render::scene::{BuiltinMesh, Placement, RenderScene};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
 
 use crate::pictures::{
-    assert_no_complaints, engine_assets, made_texture, open_renderer, sunlit_shapes,
+    assert_no_complaints, engine_assets, largest_difference, made_texture, object_of,
+    open_renderer, sunlit_shapes,
 };
 
 /// No other test draws in this size, so its images are new.
@@ -123,4 +127,101 @@ fn a_sky_that_stays_the_same_gives_back_its_panorama_and_can_still_be_turned() {
     let (turned_later, _) = draw(&mut renderer, &assets, &turned);
     assert_eq!(turned_later, turned_at_first);
     assert_ne!(turned_later, settled);
+}
+
+/// Four colors in squares of 4 texels, with all mips.
+fn chequered(side: u32) -> Texture {
+    let shade = |x: u32, y: u32| {
+        let square = (x / 4 % 2, y / 4 % 2);
+        [
+            square.0 as f32 * 200.0,
+            square.1 as f32 * 200.0,
+            90.0,
+            255.0,
+        ]
+    };
+    let mut texels: Vec<_> = (0..side * side)
+        .map(|texel| shade(texel % side, texel / side))
+        .collect();
+    let mut mips = Vec::new();
+    let mut side = side as usize;
+    loop {
+        let bytes = texels
+            .iter()
+            .flat_map(|texel| texel.map(|value| value as u8));
+        mips.push(bytes.collect());
+        if side == 1 {
+            break;
+        }
+        let half = side / 2;
+        texels = (0..half * half)
+            .map(|texel| texel / half * 2 * side + texel % half * 2)
+            .map(|at| [at, at + 1, at + side, at + side + 1])
+            .map(|four| std::array::from_fn(|c| four.iter().map(|&at| texels[at][c] / 4.0).sum()))
+            .collect();
+        side = half;
+    }
+    let side = 1 << (mips.len() - 1);
+    made_texture(side, side, mips)
+}
+
+#[test]
+fn a_texture_takes_the_memory_of_the_size_in_which_it_is_seen_and_looks_the_same() {
+    const TEXTURE: &str = "engine://tests/large_chequers.png";
+    const MATERIAL: &str = "engine://tests/large_chequers";
+    const SIDE: u32 = 2048;
+    /// Without its smaller mips.
+    const TEXTURE_BYTES: u64 = 2048 * 2048 * 4;
+    /// More than it takes until nobody expects the box to come back.
+    const FRAMES: u32 = 80;
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let mut textures = TexturePaths::default();
+    textures[TextureSlot::Albedo] = Some(TEXTURE.to_owned());
+    let material = Material {
+        textures,
+        ..Material::default()
+    };
+    let _in_use = (
+        assets.add_made(TEXTURE, chequered(SIDE)),
+        assets.add_made(MATERIAL, material),
+    );
+    let box_at = |z| {
+        let mut scene = sunlit_shapes();
+        scene.camera.forward = Vec3::NEG_Z;
+        scene.post_process.anti_aliasing = AntiAliasingMode::None;
+        let placement = Placement {
+            position: scene.camera.world_origin + DVec3::new(0.0, 0.0, z),
+            ..Placement::default()
+        };
+        scene.objects = vec![object_of(MATERIAL, BuiltinMesh::Box, placement)];
+        scene
+    };
+    let (near, far) = (box_at(-0.9), box_at(-6.0));
+    let settle = |renderer: &mut Renderer, scene: &RenderScene| {
+        for _ in 0..FRAMES {
+            renderer.draw(scene, &assets, SIZE).unwrap();
+            renderer.end_frame(None).unwrap();
+        }
+        draw(renderer, &assets, scene)
+    };
+
+    let (far_with_few_mips, few_bytes) = settle(&mut renderer, &far);
+    let (near_at_first, all_bytes) = settle(&mut renderer, &near);
+    assert!(
+        few_bytes + TEXTURE_BYTES <= all_bytes,
+        "{few_bytes} to {all_bytes} bytes"
+    );
+    // Right after, while all mips are still there.
+    let (far_with_all_mips, _) = draw(&mut renderer, &assets, &far);
+    assert!(largest_difference(&far_with_few_mips, &far_with_all_mips) <= 1);
+
+    let (_, few_bytes_again) = settle(&mut renderer, &far);
+    assert!(few_bytes_again + TEXTURE_BYTES <= all_bytes);
+    // It is sharp in the first frame that needs it.
+    renderer.forget_last_frame();
+    renderer.draw(&near, &assets, SIZE).unwrap();
+    assert_eq!(renderer.read_picture().unwrap(), near_at_first);
 }

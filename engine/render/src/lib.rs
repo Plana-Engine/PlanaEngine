@@ -38,6 +38,7 @@ mod shadow_cascades;
 pub mod sky_atmosphere;
 pub mod soft_ground;
 mod surface_pipelines;
+mod texture_detail;
 mod textures;
 mod toon;
 mod transparent_order;

@@ -197,7 +197,12 @@ fn mesh_parts(
         let material = assets.materials.get(part.material_index);
         material.material_flags & MATERIAL_FLAG_ALPHA_BLEND == 0 && part.lods[0].index_count > 0
     };
-    parts.into_iter().filter(is_solid).collect()
+    let parts: Vec<_> = parts.into_iter().filter(is_solid).collect();
+    for part in &parts {
+        // Only the GPU knows where they fly.
+        assets.materials.need(part.material_index, f32::INFINITY);
+    }
+    parts
 }
 
 fn load_textures(
