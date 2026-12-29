@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the marsh of games/showcase: its terrain, the ground materials on it, the reeds and the dry grass.
+"""Generates the marsh of samples/showcase: its terrain, the ground materials on it, the reeds and the dry grass.
 
     python scripts/content/generate_marsh.py  # needs Pillow and numpy
 
@@ -24,7 +24,7 @@ from format_json import write_canonical  # noqa: E402
 from gltf_mesh import GltfWriter, Part, join  # noqa: E402
 
 DOWNLOADS = downloads_directory() / "marsh"
-CONTENT = ROOT / "games/showcase/content"
+CONTENT = ROOT / "samples/showcase/content"
 MODELS = CONTENT / "models/marsh_showcase"
 TERRAIN = CONTENT / "terrains/marsh"
 

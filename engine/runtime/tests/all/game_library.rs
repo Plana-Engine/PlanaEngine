@@ -56,7 +56,7 @@ impl ProgramFolder {
             ..RuntimeConfig::default()
         };
         config.files.content_root = Some(repository.join("engine/content"));
-        config.files.game_content_root = Some(repository.join("games/showcase/content"));
+        config.files.game_content_root = Some(repository.join("samples/showcase/content"));
         config.files.save_folder = Some(self.0.path().join("save"));
         config
     }

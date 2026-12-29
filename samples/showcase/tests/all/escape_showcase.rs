@@ -1,8 +1,10 @@
 use plana_ai::navigation::components::NavigationAgentRuntime;
+use plana_core::input::{InputFrame, KeyCode, Keys};
 use plana_core::math::{Vec3, WorldPosition, rotation_facing};
 use plana_core::string_id::StringId;
 use plana_gameplay::interaction::{InteractRequest, Interactable, InteractionActionItem};
 use plana_gameplay::save_game::LoadGameRequest;
+use plana_gameplay::ui::UiActionRequest;
 use plana_physics::character::CharacterMoveInput;
 use plana_world::components::{
     Camera, ChildOf, PointLight, SequencePlayer, SequencePlayerRuntime, SpotLight, Transform,
@@ -394,4 +396,70 @@ fn a_patrol_goes_on_in_the_start_room_out_of_sight() {
         play.ticks(1);
         assert_eq!(play.chaser_state(), ChaserState::Patrol);
     }
+}
+
+fn press_escape(play: &mut OnFoot) {
+    let mut keys = Keys::default();
+    keys.down.insert(KeyCode::Escape);
+    keys.add_changes_since(Keys::default().down);
+    play.platform().inject_input(InputFrame {
+        keys,
+        injected: true,
+        ..InputFrame::default()
+    });
+    play.step_frames(1).unwrap();
+}
+
+fn choose(play: &mut OnFoot, action: &str) {
+    play.world.send_request(UiActionRequest {
+        action: StringId::new(action),
+        ..UiActionRequest::default()
+    });
+    play.step_frames(1).unwrap();
+}
+
+#[test]
+fn the_pause_menu_stops_the_run_until_it_is_left() {
+    let mut play = with_chaser();
+    let choose_resume = |play: &mut OnFoot| choose(play, "play.resume");
+    for leave_menu in [press_escape, choose_resume] {
+        press_escape(&mut play);
+        play.ticks(2);
+        assert!(play.is_ui_shown("pause_root"));
+        assert!(!play.platform().should_quit());
+        let moment = |play: &OnFoot| {
+            let at = play.position(play.character());
+            (play.shown::<EscapeRun>().play_sec, at, play.chaser_place())
+        };
+        let paused_at = moment(&play);
+        play.run(2 * SEC);
+        assert_eq!(moment(&play), paused_at);
+
+        leave_menu(&mut play);
+        play.ticks(2);
+        assert!(play.is_in(PlayState::Playing));
+        play.run(SEC);
+        assert!(play.shown::<EscapeRun>().play_sec > paused_at.0);
+        assert_ne!(moment(&play).1, paused_at.1);
+        assert_ne!(moment(&play).2, paused_at.2);
+    }
+}
+
+#[test]
+fn the_pause_menu_ends_the_game_and_the_yard_has_it_too() {
+    let mut play = take_both_keys();
+    leave(&mut play);
+    press_escape(&mut play);
+    play.ticks(2);
+    assert!(play.is_ui_shown("pause_root"));
+    assert!(!play.platform().should_quit());
+    choose(&mut play, "play.quit");
+    assert!(play.platform().should_quit());
+}
+
+#[test]
+fn the_menu_key_ends_a_level_without_a_pause_menu() {
+    let mut play = OnFoot::start("interaction");
+    press_escape(&mut play);
+    assert!(play.platform().should_quit());
 }

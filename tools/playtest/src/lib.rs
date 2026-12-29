@@ -26,6 +26,7 @@ use plana_gameplay::game::Game;
 use plana_gameplay::ui::UiActionNames;
 use plana_physics::requests::TeleportRequest;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
+use plana_rhi::can_tests_draw;
 use plana_runtime::config::{GraphicsMode, RuntimeConfig};
 use plana_runtime::runtime::Runtime;
 use plana_ui::{UiWorld, UiWorldConfig};
@@ -103,14 +104,14 @@ fn cook_characters() {
 /// The characters, colliders, terrains, rivers and videos that a game brings itself; a river after its terrain. Call it once, before the
 /// first `Playtest`.
 pub fn cook_files_of(game: &str, files: &[&str]) {
-    let content = repository().join("games").join(game).join("content");
+    let content = repository().join("samples").join(game).join("content");
     cook_files(&content, "game://", files);
 }
 
 /// The first scene of a game of this repository, with `outputs` as the folder for what it writes.
 pub fn game_config(game: &str, outputs: &Path) -> RuntimeConfig {
     cook_characters();
-    let folder = repository().join("games").join(game);
+    let folder = repository().join("samples").join(game);
     let project = std::fs::read(folder.join("plana_project.json"))
         .ok()
         .and_then(|text| Json::parse(&text).ok())
@@ -186,14 +187,16 @@ impl Playtest {
 
     /// Before the first tick. `None` on a machine that cannot draw.
     pub fn with_pictures(game: Box<dyn Game>, (width, height): (u32, u32)) -> Option<Self> {
-        Self::start(game, |config| {
+        if !can_tests_draw() {
+            return None;
+        }
+        let play = Self::start(game, |config| {
             config.files.executable_folder = repository().join("target/debug");
             config.graphics.mode = GraphicsMode::Required;
             config.platform.window.width = width;
             config.platform.window.height = height;
-        })
-        .inspect_err(|error| println!("SKIP: {error}"))
-        .ok()
+        });
+        Some(play.expect("the game starts"))
     }
 
     fn start(game: Box<dyn Game>, change: impl FnOnce(&mut RuntimeConfig)) -> Result<Self> {

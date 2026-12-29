@@ -42,7 +42,7 @@ class Scenarios(unittest.TestCase):
             )
 
     def test_the_repository_has_the_three_sample_scenarios(self) -> None:
-        games = {game for game, _ in playtests.find_scenarios(REPO_ROOT / "games")}
+        games = {game for game, _ in playtests.find_scenarios(REPO_ROOT / "samples")}
         self.assertTrue({"first_person_sample", "third_person_sample", "showcase"} <= games)
 
 

@@ -24,6 +24,8 @@ pub struct PlayLevel {
     pub saves_on_key: bool,
     /// Who the player is; unset is somebody seen through their own eyes
     pub character: Option<PrefabPath>,
+    /// The menu key pauses the level under a menu; without it, it ends the level
+    pub has_pause_menu: bool,
 }
 
 /// Showcase: using this entity reaches the goal

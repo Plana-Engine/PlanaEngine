@@ -76,5 +76,7 @@ if [ -n "${PLANA_SLANG_DIR:-}" ] && grep --quiet '^SKIP: ' "$log"; then
 fi
 if [ -n "$report" ]; then
     mkdir -p "$(dirname "$report")"
-    cargo llvm-cov report --lcov --output-path "$report"
+    # A program that is stopped while it writes its counts leaves a broken file. Without those counts its lines are
+    # uncovered at worst.
+    cargo llvm-cov report --failure-mode all --lcov --output-path "$report"
 fi

@@ -8,16 +8,16 @@
 
 ## 레벨 넣기
 
-1. 씬을 `games/showcase/content/scenes/<이름>.scene.json`에 만듭니다.
+1. 씬을 `samples/showcase/content/scenes/<이름>.scene.json`에 만듭니다.
    이름은 `ui`처럼 짧게 짓습니다.
    이 폴더의 씬은 모두 런처에 레벨로 나오므로 레벨이 아닌 씬은 두지 않습니다.
    한 레벨에 씬이 더 있으면(`smoke`의 밤처럼) `scenes/<이름>/`에 두고, `LevelVariants`에 적어 화면 왼쪽 아래 단추로 오갑니다.
-2. `games/showcase/content/localization/ko.json`에 런처가 보여 줄 제목 `level.<이름>`과 설명 `level.<이름>.note`를 넣습니다.
+2. `samples/showcase/content/localization/ko.json`에 런처가 보여 줄 제목 `level.<이름>`과 설명 `level.<이름>.note`를 넣습니다.
 3. 레벨을 끝내는 버튼이나 `cancel_action`에는 UI 동작 `showcase.quit`을 씁니다.
 4. 게임 코드가 필요하면 `src/<이름>_showcase/`에 기능마다 파일 하나로 두고, 그 파일의 `register_types`와 `add_systems`를 `src/lib.rs`의 `Showcase`가 부르게 합니다.
 5. 런처는 레벨마다 따로 보여 주고 따로 받습니다.
    레벨의 씬과 위 폴더의 코드가 부르는 파일을 따라가 그 레벨만 쓰는 파일을 가려내므로 적을 목록은 없습니다.
-   확인은 `plana_cooker --list-level-files --input games/showcase`로 합니다.
+   확인은 `plana_cooker --list-level-files --input samples/showcase`로 합니다.
    그 레벨의 그림 `showcase_<이름>.webp`(1920x1080)와 아이콘 `showcase_<이름>_icon.webp`(104x104)를 `tools/launcher/ui/`에 두고 `launcher.js`의 `PICTURED`에 이름을 넣습니다.
 6. 걸어 다니는 레벨은 `play/`의 플레이어, HUD, 목표를 씁니다.
    `level.prefab.json`의 `PlayLevel.goals`에 목표를 적고 `ko.json`에 `goal.<목표>`를 넣으면 화면 왼쪽 위에 나오고, 규칙은 `ReachGoalRequest`를 보내 목표를 끝냅니다.
@@ -34,7 +34,7 @@
 | `W` `A` `S` `D`와 마우스 (또는 패드 스틱) | 걷기와 둘러보기 |
 | `Shift` | 뛰기; 발소리가 멀리 들립니다 |
 | `E` | 보고 있는 것 쓰기 |
-| `Esc` | 끝내기 |
+| `Esc` | 끝내기; 탈출 레벨에서는 일시정지 메뉴 |
 
 | 레벨 | 볼 것 | 코드 (`src/`) |
 | --- | --- | --- |
@@ -43,7 +43,7 @@
 | `sequence` | 무대 위의 컷신, 스크린의 영상 | `sequence_showcase/` |
 | `sound` | 방마다 다른 잔향, 소리의 방향과 거리 | `sound_showcase/` |
 | `marsh` | 눈과 진흙에 남는 자국, 몸에 밀리는 갈대, 땅에 따라 바뀌는 발소리, 눈이 오고 녹는 날씨 | `marsh_showcase/` |
-| `escape` | 열쇠, 문, 체크포인트, 잡힌 뒤 다시 하기, 다음 씬으로 나가기 | `escape_showcase/` |
+| `escape` | 열쇠, 문, 체크포인트, 잡힌 뒤 다시 하기, 일시정지 메뉴, 다음 씬으로 나가기 | `escape_showcase/` |
 
 - 문은 `Door`이고 `required_key`를 적으면 그 열쇠가 있어야 열립니다.
   서랍과 철문은 밀려서 움직이는 `SlidingPart`입니다.
@@ -56,6 +56,8 @@
 - 습지의 자국과 갈대에는 레벨 코드가 없습니다: `weather.prefab.json`의 `snow_depth_m`, `ground.prefab.json`의 `mud_depth_m`, 갈대의 `GroundCover`가 전부입니다.
   날씨는 갬, 눈, 해빙을 돌며, 눈이 오면 발자국이 메워지고 녹으면 진흙 자국에 물이 고입니다.
   지형, 갈대, 마른 풀은 `python scripts/content/generate_marsh.py`로 다시 만듭니다.
+- `PlayLevel`의 `has_pause_menu`를 켜면 `Esc`가 레벨을 끝내지 않고 일시정지 메뉴를 엽니다.
+  멈춤과 메뉴는 `play/pause.rs` 하나에 있으니, 새 게임에 일시정지를 넣을 때 이 파일을 보고 따라 합니다.
 - 추적자, 문, 열쇠, 메모처럼 여러 레벨이 쓰는 코드는 그 기능을 보여 주는 레벨의 폴더에 있습니다.
 
 ## Material Showcase
@@ -75,8 +77,8 @@
 
 - 칸 하나는 `AgedUnit`을 가진 프리팹이고, `AgedUnits`가 자식 메시의 `MaterialOverride.shader_params`에 물기, 때, 마모를 씁니다.
 - `ViewCamera.views`의 첫 자리는 줄 전체, 나머지는 칸을 기준으로 한 자리입니다.
-- 스캔은 `python scripts/content/material_library.py --game games/showcase --pick <재질>/<변형>`으로 넣고, 칠한 색처럼 이 레벨에만 있는 재질은 `games/showcase/content/materials/material_showcase/`에 둡니다.
-- 건물 모델을 고치면 `python scripts/content/bake_surface_aging.py --game games/showcase`로 때와 녹의 자리를 다시 굽습니다(약 20초).
+- 스캔은 `python scripts/content/material_library.py --game samples/showcase --pick <재질>/<변형>`으로 넣고, 칠한 색처럼 이 레벨에만 있는 재질은 `samples/showcase/content/materials/material_showcase/`에 둡니다.
+- 건물 모델을 고치면 `python scripts/content/bake_surface_aging.py --game samples/showcase`로 때와 녹의 자리를 다시 굽습니다(약 20초).
   재질은 `custom_mask_texture`로 읽습니다.
 - 스캔과 하늘은 Poly Haven의 CC0이며 각 폴더의 `README.md`나 `LICENSE.txt`에 적혀 있습니다.
 
@@ -89,7 +91,7 @@
 
 - 왼쪽 목록에는 쿠킹한 휴머노이드 모델이 모두 나옵니다.
   누르면 그 캐릭터가 같은 자세로 서고, 시점은 키에 맞춰집니다.
-  새 모델은 `games/showcase/content/models/`에 넣고 빌드하면 저절로 나옵니다.
+  새 모델은 `samples/showcase/content/models/`에 넣고 빌드하면 저절로 나옵니다.
   엔진 콘텐츠로 쿠킹한 모델도 나옵니다.
 - 빛, 시점, 감정, 자세는 `prefabs/toon_showcase/camera.prefab.json`의 `ToonStage`에 있습니다.
   한 줄을 더하고 `ko.json`에 `toon_light.<이름>`, `toon_view.<이름>`, `toon_mood.<이름>`, `toon_pose.<이름>`을 넣으면 단추가 생깁니다.
@@ -117,14 +119,14 @@
 - 게임 도중에 바꾸려면 `Weather`의 값을 바꿉니다.
   `change_sec` 동안 서서히 넘어갑니다.
 - 다른 prefab의 날씨로 통째로 바꾸는 코드는 `weather_picker.rs`에 있습니다(`World::read_prefab_root`).
-- 짧은 시간에 볼 수 있도록 `games/showcase/content/tuning/weather.json`에서 물이 고이고 눈이 쌓이는 시간을 줄였습니다.
-- 소품과 식물은 Poly Haven의 CC0이며 `games/showcase/content/models/LICENSE.txt`에 적혀 있습니다.
+- 짧은 시간에 볼 수 있도록 `samples/showcase/content/tuning/weather.json`에서 물이 고이고 눈이 쌓이는 시간을 줄였습니다.
+- 소품과 식물은 Poly Haven의 CC0이며 `samples/showcase/content/models/LICENSE.txt`에 적혀 있습니다.
 
 ## UI Showcase
 
 게임에 흔히 쓰는 화면을 일곱 가지 스타일, 열두 장으로 보여 줍니다.
 
-| 화면 (`games/showcase/content/ui/ui_showcase/`) | 스타일 | 볼 것 |
+| 화면 (`samples/showcase/content/ui/ui_showcase/`) | 스타일 | 볼 것 |
 | --- | --- | --- |
 | `poster_title` | 포스터 | 순서대로 들어오는 큰 글자, 반복 동작 |
 | `poster_gear` | 포스터 | 고를 때마다 다시 재생되는 이름과 그림 |
@@ -191,7 +193,7 @@
 폐허가 된 성당에서 마법사가 비전 화살을 쏘고 석상이 부서지는 약 12초의 장면입니다.
 끝나면 씬을 다시 열어 처음부터 되풀이하고, `Esc`(또는 패드 Start)로 나갑니다.
 
-| 볼 것 | 파일 (`games/showcase/content/`) |
+| 볼 것 | 파일 (`samples/showcase/content/`) |
 | --- | --- |
 | 네 겹이 서로 거꾸로 도는 마법진 (`Dissolve.aligned`, `render.facing = Effect`) | `prefabs/magic_showcase/cast.prefab.json` |
 | 빛을 끌어모으는 소용돌이 (`Vortex`, `SpawnRing`) | `particles/magic_showcase/cast.particle.json` |
@@ -209,10 +211,10 @@
 - `toon_showcase/ToonStage`가 카툰 레벨의 빛, 카메라, 화면을 맡습니다.
 - `LevelVariants`가 한 레벨의 씬(낮, 밤)을 고르는 단추를 띄우고 씬을 바꿉니다.
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.
-- 화면 하나가 프리팹 하나(`games/showcase/content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.
+- 화면 하나가 프리팹 하나(`samples/showcase/content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.
 - 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Roster`(캐릭터창), `roster_stage.rs`(그 카메라와 표정과 인사), `Workbench`.
 - `magic_showcase/`에서 `spell_cast.rs`가 마법 한 번을, `timed_effects.rs`가 빛과 조각의 시간차 동작을, `film_shots.rs`가 카메라 컷과 되풀이를 맡습니다.
-- 폰트(`games/showcase/content/fonts/`)는 모두 SIL OFL 1.1, 아이콘은 Phosphor(MIT), 모델은 Poly Haven과 VRoid의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.
+- 폰트(`samples/showcase/content/fonts/`)는 모두 SIL OFL 1.1, 아이콘은 Phosphor(MIT), 모델은 Poly Haven과 VRoid의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.
 
 ## Water Showcase
 
@@ -222,9 +224,9 @@
 | --- | --- |
 | 오른쪽 마우스 버튼을 누른 채 마우스와 `W` `A` `S` `D` | 둘러보기 |
 
-- 개울의 흐름은 `games/showcase/content/water/water_showcase/stream.water.json`을 쿠커가 지형 모델 위에서 계산한 것입니다.
+- 개울의 흐름은 `samples/showcase/content/water/water_showcase/stream.water.json`을 쿠커가 지형 모델 위에서 계산한 것입니다.
   통나무와 돌은 그 흐름을 타고 뜨거나 가라앉고, 물결과 물보라를 만듭니다.
-- 물 표면은 메시 하나(`pool`)와 셰이더 하나(`games/showcase/content/shaders/water_showcase/WaterPool.slang`)입니다.
+- 물 표면은 메시 하나(`pool`)와 셰이더 하나(`samples/showcase/content/shaders/water_showcase/WaterPool.slang`)입니다.
   정점 색의 빨강과 초록이 흐름, 파랑이 거품입니다.
   셰이더는 폭포가 만드는 물결과 거품만 정하고, 색과 굴절은 바다와 강이 함께 쓰는 `WaterSurface.slang`이 그립니다.
 - 물줄기는 바위 위로 물 입자를 흘려 본 유체 시뮬레이션의 2.2초(64장면)를 텍스처에 구워 재생합니다(`SimulatedFall.slang`).

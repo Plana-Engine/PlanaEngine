@@ -4,7 +4,7 @@
     python3 scripts/ci/duplicate_report.py                # print the report
     python3 scripts/ci/duplicate_report.py --summary FILE  # also append it as Markdown (CI: $GITHUB_STEP_SUMMARY)
 
-Needs Node.js (runs the pinned jscpd through npx). Scans engine/, games/, tools/ (Rust and Slang) and scripts/ (Python).
+Needs Node.js (runs the pinned jscpd through npx). Scans engine/, samples/ and tools/ (Rust and Slang), and scripts/.
 Tests are left out on purpose: repeated test setup is expected. jscpd's raw JSON goes to a temporary folder that is
 deleted afterwards.
 
@@ -23,7 +23,7 @@ from pathlib import Path
 
 JSCPD = "jscpd@4.3.0"
 ROOT = Path(__file__).resolve().parents[2]
-SCAN_DIRS = ["engine", "games", "tools", "scripts"]
+SCAN_DIRS = ["engine", "samples", "tools", "scripts"]
 ARGS = [
     "--formats-exts",
     "rust:rs;c:slang;python:py",

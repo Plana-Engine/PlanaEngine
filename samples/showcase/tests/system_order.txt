@@ -2,12 +2,12 @@ Input gameplay.end_player_joins
     <- showcase.spawn_players (before in showcase.spawn_players)
 Input showcase.apply_player_character_input
     <- showcase.spawn_players (reads Player)
-Input showcase.quit_from_play
-    <- showcase.spawn_players (reads Player)
 Input showcase.spawn_players
 Input showcase.steer_chaser
     <- runtime.play_sequences (reads SequencePlayerRuntime, Transform)
     <- showcase.apply_player_character_input (after in showcase.steer_chaser)
+Input showcase.use_menu_key
+    <- showcase.spawn_players (reads Player)
 PrePhysics gameplay.ragdoll_activation
     <- showcase.direct_camera (reads Transform)
 PrePhysics showcase.break_pieces
@@ -147,6 +147,7 @@ Gameplay showcase.use_doors
     <- showcase.pick_up_keys (reads KeyRing)
 Gameplay showcase.use_headphone_switches
     <- gameplay.step_interactions (reads InteractionMessage)
+Gameplay showcase.use_pause_menu
 Gameplay weather.update
     <- showcase.change_weather (before in showcase.change_weather)
     <- showcase.choose_weather (before in showcase.choose_weather)

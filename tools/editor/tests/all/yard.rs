@@ -20,7 +20,7 @@ use plana_editor::viewport_view::ViewportView;
 use plana_editor::{EditorOptions, RunningEditor};
 use plana_gameplay::game::Game;
 use plana_platform::platform::{PlatformConfig, PlatformMode, WindowDescription};
-use plana_rhi::find_shader_compiler;
+use plana_rhi::can_tests_draw;
 use plana_runtime::config::{GraphicsMode, RuntimeConfig};
 use plana_runtime::runtime::Runtime;
 use plana_ui::components::NodeArea;
@@ -129,14 +129,12 @@ impl Yard {
     }
     /// One of the files has to be the scene `YARD`.
     pub fn with_game(files: &[(&str, &Json)], game: Box<dyn Game>) -> Self {
-        Self::try_start(make_folder(files), Some(game), |_| {}, |_, _| {})
-            .expect("the engine starts")
+        Self::start_game(make_folder(files), Some(game), |_| {}, |_, _| {})
     }
 
     /// `None` on a machine that cannot draw.
     pub fn drawing() -> Option<Self> {
-        if find_shader_compiler().is_none() {
-            println!("SKIP: the Slang compiler is not here");
+        if !can_tests_draw() {
             return None;
         }
         let folder = make_folder(&[(YARD, &yard())]);
@@ -147,8 +145,7 @@ impl Yard {
             config.graphics.validation = true;
             config.graphics.cache_folder = Some(target.join("graphics_cache"));
         };
-        let started = Self::try_start(folder, None, draws, |_, _| {});
-        started.inspect_err(|error| println!("SKIP: {error}")).ok()
+        Some(Self::start(folder, draws, |_, _| {}))
     }
 
     /// With engine files of its own, among them the cooked model `TOON_KIT`, so that a save may change them.
@@ -183,14 +180,14 @@ impl Yard {
         change: impl FnOnce(&mut RuntimeConfig),
         change_options: impl FnOnce(&Path, &mut EditorOptions),
     ) -> Self {
-        Self::try_start(folder, None, change, change_options).expect("the engine starts")
+        Self::start_game(folder, None, change, change_options)
     }
-    fn try_start(
+    fn start_game(
         folder: TempDir,
         game: Option<Box<dyn Game>>,
         change: impl FnOnce(&mut RuntimeConfig),
         change_options: impl FnOnce(&Path, &mut EditorOptions),
-    ) -> Result<Self> {
+    ) -> Self {
         logging::start();
         logging::set_console(false);
         let mut config = RuntimeConfig {
@@ -211,7 +208,7 @@ impl Yard {
         config.files.capture_folder = Some(folder.path().join("capture"));
         change(&mut config);
         let history = History::new(History::DEFAULT_CAPACITY);
-        let mut runtime = Runtime::new(config, game)?;
+        let mut runtime = Runtime::new(config, game).expect("the engine starts");
         runtime.set_paused(true);
         runtime.load_scene(YARD).expect("the yard opens");
         let mut commands = EditorCommands::new(runtime, history);
@@ -228,7 +225,7 @@ impl Yard {
             folder,
         };
         yard.step(2);
-        Ok(yard)
+        yard
     }
     /// The next start of the Editor on the same files.
     pub fn reopen(self) -> Self {

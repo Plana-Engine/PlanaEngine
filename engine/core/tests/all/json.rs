@@ -82,7 +82,7 @@ fn committed_content_files_are_canonical() {
     let mut count = 0;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     check_folder(&root.join("engine/content"), &mut not_canonical, &mut count);
-    for game in std::fs::read_dir(root.join("games")).unwrap().flatten() {
+    for game in std::fs::read_dir(root.join("samples")).unwrap().flatten() {
         check_folder(&game.path().join("content"), &mut not_canonical, &mut count);
     }
     assert!(count > 300, "only {count} files");
