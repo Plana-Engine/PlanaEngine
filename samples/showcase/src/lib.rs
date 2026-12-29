@@ -30,7 +30,8 @@ use crate::sequence_showcase::stage;
 use crate::sound_showcase::{headphone_switch, speakers};
 use crate::toon_showcase::toon_stage;
 use crate::ui_showcase::{
-    bag, report, roster, roster_stage, scan, schedule, settings_form, storage, ui_pages, workbench,
+    bag, report, roster, roster_stage, roster_view, scan, schedule, settings_form, storage,
+    ui_pages, workbench,
 };
 use crate::weather_showcase::weather_picker;
 
@@ -67,6 +68,7 @@ impl Game for Showcase {
         report::register_types(types);
         roster::register_types(types);
         roster_stage::register_types(types);
+        roster_view::register_types(types);
         scan::register_types(types);
         settings_form::register_types(types);
         storage::register_types(types);

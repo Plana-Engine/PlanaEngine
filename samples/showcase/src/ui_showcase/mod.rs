@@ -4,6 +4,7 @@ pub mod bag;
 pub mod report;
 pub mod roster;
 pub mod roster_stage;
+pub mod roster_view;
 pub mod scan;
 pub mod schedule;
 pub mod settings_form;

@@ -3,9 +3,10 @@
 use plana_anim::components::Expression;
 use plana_anim::runtime::AnimatorRuntime;
 use plana_core::string_id::StringId;
-use showcase::ui_showcase::roster::{
-    Hero, HeroGearViewModel, HeroGearsViewModel, HeroLevelViewModel, HeroLineViewModel,
-    HeroSkillsViewModel, HeroTabsViewModel, RosterChoice,
+use showcase::ui_showcase::roster::{Hero, RosterChoice};
+use showcase::ui_showcase::roster_view::{
+    HeroGearViewModel, HeroGearsViewModel, HeroLevelViewModel, HeroLineViewModel,
+    HeroSkillsViewModel, HeroTabsViewModel,
 };
 
 use crate::Level;
