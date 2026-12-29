@@ -8,7 +8,7 @@ use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::string_id::StringId;
 use plana_platform::disk::{path_text, read_json_file};
-use plana_platform::known_games::PROJECT_FILE;
+use plana_platform::known_games::find_project_file;
 use plana_platform::process::{ChildProcess, FinishedProcess};
 
 use crate::context::EditorContext;
@@ -94,7 +94,7 @@ fn usual_place(cx: &EditorContext) -> PathBuf {
 
 /// The first scene of the game in this folder.
 fn read_first_scene(game: &Path) -> Option<GameScene> {
-    let project = read_json_file(&game.join(PROJECT_FILE)).ok()?;
+    let project = read_json_file(&find_project_file(game).ok()?).ok()?;
     let scene = project.get("default_scene").and_then(Json::as_str)?;
     Some(GameScene {
         game: path_text(game),

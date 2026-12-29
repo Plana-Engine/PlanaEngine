@@ -23,7 +23,7 @@ struct Game {
 impl Game {
     fn new() -> Self {
         let folder = ContentFolder::new();
-        folder.write("game/plana_project.json", "{}");
+        folder.write("game/game.plana", "{}");
         Self {
             folder,
             write_count: Mutex::default(),

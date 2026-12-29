@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_core::json::Json;
 use plana_platform::disk::{path_text, read_file, real_path, write_file_atomic};
-use plana_platform::known_games::PROJECT_FILE;
+use plana_platform::known_games::{find_project_file, project_file_name};
 use plana_runtime::game_build::has_own_code;
 
 use crate::game::{GameFolder, TEMPLATE};
@@ -106,16 +106,18 @@ pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> 
     project.set("display_name", display_name);
     project.set("description", "");
     let agents = AGENTS.replace("{display_name}", display_name);
+    let agents = agents.replace("{name}", &name);
     write(&folder.join("AGENTS.md"), &agents)?;
     write(&folder.join(".gitignore"), IGNORED_BY_GIT)?;
     // Last: with it the folder is a game.
-    write(&folder.join(PROJECT_FILE), &project.to_canonical_text())?;
+    let project_file = folder.join(project_file_name(&name));
+    write(&project_file, &project.to_canonical_text())?;
     log::info!("Made the game '{name}' in {}", path_text(&folder));
     Ok(folder)
 }
 
 fn read_project(game: &Path) -> Result<Json> {
-    let file = game.join(PROJECT_FILE);
+    let file = find_project_file(game)?;
     Json::parse(&read_file(&file)?).context(path_text(&file))
 }
 
@@ -136,9 +138,6 @@ fn copy_template(from: &Path, to: &Path, name: &str, display_name: &str) -> Resu
                 copy_template(&source, &target, name, display_name)?;
             }
             continue;
-        }
-        if source.ends_with(PROJECT_FILE) {
-            continue; // make_game writes it.
         }
         let bytes = read_file(&source)?;
         match std::str::from_utf8(&bytes) {
@@ -162,7 +161,7 @@ pub fn add_code(game: &GameFolder) -> Result<()> {
     let name = &game.project.name;
     if let Some(problem) = explain_bad_name(name) {
         return Err(Error::invalid(format!(
-            "'{name}' in {PROJECT_FILE} {problem}"
+            "'{name}' in the .plana file {problem}"
         )));
     }
     let code = folder.join("src/lib.rs");

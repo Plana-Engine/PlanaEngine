@@ -49,7 +49,7 @@ pub struct Options {
     #[arg(short, long, value_name = "DIR")]
     pub output: Option<PathBuf>,
     /// Key of the asset, or what the keys of a model start with [default: engine://<folder of its kind>/<file>]; for
-    /// --content game:// or engine:// [default: game:// beside a plana_project.json]
+    /// --content game:// or engine:// [default: game:// beside a .plana file]
     #[arg(long, value_name = "KEY")]
     pub prefix: Option<String>,
     /// The model of a .vmd, converted by scripts/content/convert_pmx_to_gltf.py

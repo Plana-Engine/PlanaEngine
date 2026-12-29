@@ -13,6 +13,7 @@ use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_platform::disk::{path_text, read_file, read_json_file, write_file_atomic};
+use plana_platform::known_games::find_project_file;
 use plana_platform::pak::{PACKAGE_DATA_FOLDER_NAME, PakSource, write_pak};
 
 pub struct GamePackageOptions<'a> {
@@ -32,7 +33,7 @@ pub struct GamePackageSummary {
 
 /// Its folder may have another one.
 fn read_game_name(game: &Path) -> Result<String> {
-    let file = game.join("plana_project.json");
+    let file = find_project_file(game)?;
     let project = read_json_file(&file)?;
     let name = project.get("name").and_then(Json::as_str);
     name.map(str::to_owned)

@@ -26,6 +26,8 @@ use plana_core::math::{Quat, Vec2, WorldPosition};
 use plana_gameplay::game::Game;
 use plana_gameplay::ui::UiActionNames;
 use plana_physics::requests::TeleportRequest;
+use plana_platform::disk::read_file;
+use plana_platform::known_games::find_project_file;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_rhi::can_tests_draw;
 use plana_runtime::config::{GraphicsMode, RuntimeConfig};
@@ -113,10 +115,11 @@ pub fn cook_files_of(game: &str, files: &[&str]) {
 pub fn game_config(game: &str, outputs: &Path) -> RuntimeConfig {
     cook_characters();
     let folder = repository().join("samples").join(game);
-    let project = std::fs::read(folder.join("plana_project.json"))
+    let project = find_project_file(&folder)
+        .and_then(|file| read_file(&file))
         .ok()
         .and_then(|text| Json::parse(&text).ok())
-        .expect("the game has a plana_project.json");
+        .expect("the game has a .plana file");
     let mut config = RuntimeConfig {
         platform: PlatformConfig {
             mode: PlatformMode::Headless,

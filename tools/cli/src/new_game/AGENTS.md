@@ -5,7 +5,7 @@
 
 | 폴더, 파일 | 내용 |
 | --- | --- |
-| `plana_project.json` | 게임의 이름, 첫 씬, 언어 |
+| `{name}.plana` | 게임의 이름, 첫 씬, 언어 (JSON). 탐색기에서 더블클릭하면 이 게임이 Editor에서 열립니다 |
 | `content/scenes`, `content/prefabs`, `content/materials` | 씬, 프리팹, 재질 (JSON) |
 | `content/tuning` | 입력과 조정 값 |
 | `src`, `Cargo.toml` | 게임의 Rust 코드. 처음에는 없고, 그동안은 엔진의 템플릿이 1인칭 이동을 맡습니다 |

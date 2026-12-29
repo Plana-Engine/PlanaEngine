@@ -247,7 +247,7 @@ fn a_package_is_made_in_a_new_folder_outside_the_game() {
     let [star, dylib] = ["star", "plana_dylib"].map(library_file_name);
     let expected = ["Data", &dylib, &star, &libstd, "plana_star", "played.txt"];
     assert_eq!(files, expected);
-    assert!(engine.path("out/Data/plana_project.json").is_file());
+    assert!(engine.path("out/Data/star.plana").is_file());
     assert_eq!(engine.read("out/played.txt"), "--content-check\n");
     let made = engine.path("star/target/package");
     assert!(made.join("licenses/glam.txt").is_file());

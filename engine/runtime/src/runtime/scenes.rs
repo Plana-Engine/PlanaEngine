@@ -394,7 +394,7 @@ impl Runtime {
         };
         warn!(
             "Scene '{}' requires game module '{required}' but {running}; its game-rule interactions are inactive. \
-             Launch the game executable that provides '{required}' (see its plana_project.json).",
+             Launch the game executable that provides '{required}' (see its .plana file).",
             self.world.scene_name
         );
     }
