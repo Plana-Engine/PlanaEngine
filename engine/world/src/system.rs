@@ -1,6 +1,7 @@
 //! Systems: functions that run in a stage of each tick or frame, with the access that their parameters declare.
 
 use std::any::type_name;
+use std::fmt;
 use std::sync::Arc;
 
 use crate::NamedEnum;
@@ -158,11 +159,11 @@ pub(crate) type Run = Box<dyn Fn(&mut World)>;
 /// access cannot: both write the same data, each reads what the other writes, or the value of the last tick is wanted.
 pub struct System<S = SystemStage> {
     pub(crate) name: Arc<str>,
-    /// The name it had before `named`, by which `after` and `before` know a function.
-    pub(crate) function: String,
+    /// By which `after` and `before` know a function.
+    pub(crate) function: &'static str,
     pub(crate) stage: S,
-    pub(crate) after: Vec<String>,
-    pub(crate) before: Vec<String>,
+    pub(crate) after: Vec<SystemName>,
+    pub(crate) before: Vec<SystemName>,
     pub access: Access,
     pub(crate) writes_only_with: Vec<&'static str>,
     pub(crate) scope_order: ScopeOrder,
@@ -183,21 +184,36 @@ fn name_of_function(path: &str) -> String {
     )
 }
 
+/// Two modules may each have a function of one name, so a function goes by its whole path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SystemName {
+    Function(&'static str),
+    Text(String),
+}
+impl fmt::Display for SystemName {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::Function(path) => formatter.write_str(&name_of_function(path)),
+            Self::Text(name) => formatter.write_str(name),
+        }
+    }
+}
+
 /// A system named in `after` and `before`: its function, or its name.
 pub trait SystemRef<Kind> {
-    fn system_name(self) -> String;
+    fn system_name(self) -> SystemName;
 }
 pub enum ByName {}
 impl SystemRef<ByName> for &str {
-    fn system_name(self) -> String {
-        self.to_owned()
+    fn system_name(self) -> SystemName {
+        SystemName::Text(self.to_owned())
     }
 }
 macro_rules! function_ref {
     ($($param:ident)*) => {
         impl<Run: Fn($($param),*), $($param),*> SystemRef<fn($($param),*)> for Run {
-            fn system_name(self) -> String {
-                name_of_function(type_name::<Run>())
+            fn system_name(self) -> SystemName {
+                SystemName::Function(type_name::<Run>())
             }
         }
     };
@@ -219,9 +235,9 @@ impl<S: Stage> System<S> {
         F::declare(&mut access);
         // What a system writes it also reads, and one name is enough.
         access.reads.retain(|data| !access.writes.contains(data));
-        let function = name_of_function(type_name::<F>());
+        let function = type_name::<F>();
         Self {
-            name: function.as_str().into(),
+            name: name_of_function(function).into(),
             function,
             stage,
             after: Vec::new(),

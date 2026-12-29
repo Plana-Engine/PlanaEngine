@@ -18,7 +18,7 @@ pub use plana_derive::Component;
 /// `key = K`: only the module that holds a `K` writes it. `runtime_of = C`: engine state that comes and goes with `C`.
 /// `moves_entity`, or `moves_entity = Self::is_moving`: the engine moves an entity that has it, or whose value says so.
 /// `by_value`: written through `Tracked::set`, so that readers notice real changes. `authoring_only`: systems cannot
-/// read it.
+/// read it. `only_by_commands`: `Commands` insert it, which check it; a query does not write it.
 pub trait Component: Reflect {
     type Key: 'static;
     const OWNED: bool;
@@ -33,6 +33,11 @@ pub trait Component: Reflect {
 
 pub trait ByValue: Component + PartialEq {}
 pub trait GameReadable: Component {}
+#[diagnostic::on_unimplemented(
+    message = "a query cannot write `{Self}`",
+    note = "insert it with `Commands`, which check it"
+)]
+pub trait WritableInPlace: Component {}
 
 /// The key of a component that anyone may write.
 pub enum Open {}

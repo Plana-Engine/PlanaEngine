@@ -19,8 +19,8 @@ use plana_core::string_id::StringId;
 use plana_gameplay::game_state::{GamePauseRequest, GameStateChangeRequest};
 use plana_runtime::sequences::{SequenceService, TrackSpan};
 use plana_world::components::{
-    Camera, DirectionalLight, DirectionalLightRuntime, Mesh, Projection, SequenceFinishedMessage,
-    SequencePlayRequest, SequencePlayer, SequencePlayerRuntime, Transform,
+    Camera, ChildOf, DirectionalLight, DirectionalLightRuntime, GlobalTransform, Mesh, Projection,
+    SequenceFinishedMessage, SequencePlayRequest, SequencePlayer, SequencePlayerRuntime, Transform,
 };
 use plana_world::entity::EntityId;
 use plana_world::input::actions::ResolvedInputActions;
@@ -238,6 +238,25 @@ fn camera_and_sun_follow_the_time_of_the_sequence() {
     stage.send(None, false);
     stage.frames(6);
     assert!(is_near(stage.run().time_sec, held_sec + 0.1, 1e-5));
+}
+
+#[test]
+fn a_camera_with_a_parent_shows_the_sequence_from_the_same_place() {
+    let mut stage = Stage::new();
+    let dolly = stage.world.spawn("Dolly");
+    let place = Transform {
+        position: WorldPosition::new(10.0, 2.0, 0.0),
+        rotation: Quat::from_axis_angle(Vec3::Y, 1.0),
+        ..Transform::default()
+    };
+    stage.world.insert(dolly, place);
+    let parent = Some(stage.world.entities().make_ref(dolly));
+    let camera = stage.camera;
+    stage.world.insert(camera, ChildOf { parent });
+    stage.frames(61);
+    let shown = stage.world.expect::<GlobalTransform>(camera).position;
+    let shown = Vec3::new(shown.x as f32, shown.y as f32, shown.z as f32);
+    assert!((shown - on_orbit(0.25)).length() < 1e-4, "{shown:?}");
 }
 
 #[test]
