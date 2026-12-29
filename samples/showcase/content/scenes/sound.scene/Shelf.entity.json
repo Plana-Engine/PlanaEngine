@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Shelf",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/shelf.prefab.json"
+        },
+        "Transform": {
+          "position": [-4.9, 0.0, -2.7]
+        }
+      }
+    }
+  ]
+}

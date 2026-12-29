@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Memo",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/red_key_memo.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.35, 0.78, -1.35],
+          "rotation": [0.0, -80.0, 0.0]
+        }
+      }
+    }
+  ]
+}

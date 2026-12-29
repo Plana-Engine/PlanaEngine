@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "BoothCeilingLamp",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [1.2, 4.0, 8.0]
+        }
+      }
+    }
+  ]
+}

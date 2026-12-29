@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "BagBinoculars",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/bag_binoculars.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.13, 0.8, -0.19],
+          "rotation": [0, -25, 0]
+        }
+      }
+    }
+  ]
+}

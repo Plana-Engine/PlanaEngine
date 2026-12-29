@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Wall7",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/hall/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "position": [-6.0, 0.0, 4.5],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    }
+  ]
+}

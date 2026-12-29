@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "StageLumen",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/stage_lumen.prefab.json"
+        },
+        "Transform": {
+          "position": [240.0, 0, 0]
+        }
+      }
+    }
+  ]
+}

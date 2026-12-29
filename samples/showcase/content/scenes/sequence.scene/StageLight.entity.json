@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "StageLight",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sequence_showcase/stage_light.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.6, 4.15, -3.2],
+          "rotation": [13.0, 0.0, 0.0]
+        }
+      }
+    }
+  ]
+}

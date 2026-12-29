@@ -48,7 +48,7 @@ path_kinds! {
     Avatar AvatarPath "an avatar",
     ParticleEffect ParticleEffectPath "a particle effect",
     AnimationGraph AnimationGraphPath "an animation graph" ".animgraph.json",
-    Scene ScenePath "a scene",
+    Scene ScenePath "a scene" ".scene.json",
     Behavior BehaviorPath "a behavior" ".behavior.json",
     Sequence SequencePath "a sequence" ".sequence.json",
     WaterFlow WaterFlowPath "a water flow",
@@ -57,6 +57,7 @@ path_kinds! {
 }
 
 pub const PREFAB_SUFFIX: &str = ".prefab.json";
+pub const SCENE_SUFFIX: &str = ".scene.json";
 
 pub enum Prefab {}
 impl PathKind for Prefab {

@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "StageMora",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/stage_mora.prefab.json"
+        },
+        "Transform": {
+          "position": [200.0, 0, 0]
+        }
+      }
+    }
+  ]
+}

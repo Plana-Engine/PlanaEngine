@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Crate3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/third_person_sample/crate.prefab.json"
+        },
+        "Transform": {
+          "position": [5.45, 1.2, -3.0],
+          "scale": [0.8, 0.8, 0.8]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "CrateWest",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/crate.prefab.json"
+        },
+        "Transform": {
+          "position": [-6.3, 0.0, 5.2],
+          "rotation": [0.0, 8.0, 0.0]
+        }
+      }
+    }
+  ]
+}

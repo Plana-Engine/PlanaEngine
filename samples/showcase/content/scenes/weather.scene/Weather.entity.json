@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Weather",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/weather_showcase/weather.prefab.json"
+        }
+      }
+    }
+  ]
+}

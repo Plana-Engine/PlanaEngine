@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Fridge",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/fridge.prefab.json"
+        },
+        "Transform": {
+          "position": [-7.4, 0.0, -2.55]
+        }
+      }
+    }
+  ]
+}

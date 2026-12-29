@@ -68,7 +68,7 @@ fn save_writes_the_scene_and_then_closes() {
     yard.click("dialog_confirm");
     assert!(yard.is_closed());
     assert!(yard.unsaved().is_empty());
-    let written = std::fs::read_to_string(yard.file(YARD)).unwrap();
+    let written = yard.read(YARD);
     assert!(!written.contains(FIRST_LAMP));
 }
 
@@ -167,7 +167,7 @@ fn a_value_still_being_typed_is_part_of_a_save() {
     let mut yard = type_range();
     yard.press(KeyCode::KeyS, &CTRL);
     assert_eq!(range(&yard), 3.5);
-    let written = std::fs::read_to_string(yard.file(ROOM)).unwrap();
+    let written = yard.read(ROOM);
     assert!(written.contains("3.5"), "{written}");
 
     let mut yard = type_range();

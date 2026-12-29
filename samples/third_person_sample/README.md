@@ -48,7 +48,7 @@ target\debug\plana --game third_person_sample --join 192.168.0.5:7777
 - 게임 모듈(`ThirdPersonSample`)은 참가한 플레이어에게 캐릭터를 주고, 입력을 캐릭터 이동으로 옮기고, 떨어진 캐릭터를 다시 만드는 일만 합니다.
 - 플레이어 마네킹은 프리팹 `samples/third_person_sample/content/prefabs/player_mannequin.prefab.json`입니다(이동·애니메이션·발 IK 컴포넌트 값이 모두 여기에 있음).
   씬에는 프리팹 경로와 놓인 위치만 적혀 있으므로, 캐릭터 설정을 바꿀 때는 프리팹 파일을 고칩니다.
-- 씬은 `samples/third_person_sample/content/scenes/third_person_sample.scene.json`이며, Editor나 AI가 부르는 에디터 명령으로 고칩니다.
+- 씬은 `samples/third_person_sample/content/scenes/third_person_sample.scene.json`과 놓인 물체마다 파일 하나가 있는 옆 폴더이며, Editor나 AI가 부르는 에디터 명령으로 고칩니다.
 - 씬에는 플레이어 캐릭터가 없고 `PlayerStart`만 있습니다.
   `PlayerStart`가 없는 씬에서는 캐릭터를 만들지 않고 플레이어는 아무것도 조종하지 않습니다.
   플레이어가 참가하면 `third_person_sample.spawn_players`가 `samples/third_person_sample/content/prefabs/player_mannequin.prefab.json`을 그 자리에 만들고, 플레이어의 `controlled`를 그 캐릭터로 정합니다.

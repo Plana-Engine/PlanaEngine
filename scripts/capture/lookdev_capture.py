@@ -11,11 +11,12 @@ Images are named <preset>_<shot>.png (Lit) or <preset>_<shot>.<view>.png; script
 labels into a side-by-side / slider / diff page. The run is deterministic: each scene steps a fixed number of
 ticks, then every shot renders `--settle` frames on the paused pose (TAA / AO history) before it is saved.
 
-The scenes are engine/content/scenes/lookdev_<preset>.scene.json, edited as JSON; every camera named Shot_* is a shot.
+The scenes are engine/content/scenes/lookdev_<preset>.scene.json, each with the folder of its entities,
+edited as JSON; every camera named Shot_* is a shot.
 - Light values are those of real equipment, so correct the brightness with the camera, not the lights. Only the night
   moon (8 lux) is brighter than the real one, on purpose.
 - The directional light of day points along the sun in its HDR sky.
-- A model that must not be committed: copy the scenes to engine/content/local/scenes/lookdev/, change the character's
+- A model that must not be committed: copy the scenes and their folders to engine/content/local/scenes/lookdev/, change the character's
   mesh, avatar and skeleton paths and the camera heights there, and pass --scene-dir.
 """
 
@@ -25,12 +26,14 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "content"))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dev"))
 from built_program import find_built_program  # noqa: E402
 from entity_uuid import entity_uuid  # noqa: E402
+from scene_files import read_entities  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PRESETS = ("day", "night", "indoor", "materials")
@@ -103,10 +106,8 @@ def root_components(entity, content_root):
 
 def shot_cameras(path, content_root):
     """{shot: uuid} from the scene's Shot_* camera instances; a root keeps the scene's uuid."""
-    with open(path, encoding="utf-8") as handle:
-        scene = json.load(handle)
     cameras = {}
-    for entity in scene["entities"]:
+    for entity in read_entities(Path(path)):
         name = entity.get("name", "")
         if name.startswith("Shot_") and "Camera" in root_components(entity, content_root):
             cameras[name[len("Shot_") :].lower()] = entity_uuid(entity)

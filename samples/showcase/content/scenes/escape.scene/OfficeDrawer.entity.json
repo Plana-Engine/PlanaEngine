@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "OfficeDrawer",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/blue_key_drawer.prefab.json"
+        },
+        "Transform": {
+          "position": [-7.4, 0.72, -5.75],
+          "rotation": [0.0, -90.0, 0.0]
+        }
+      }
+    }
+  ]
+}

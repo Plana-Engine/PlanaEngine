@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "StoreWardrobeDoor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/wardrobe/door.prefab.json"
+        },
+        "Transform": {
+          "position": [0.5, 0.0, -6.95],
+          "rotation": [0.0, 180.0, 0.0]
+        }
+      }
+    }
+  ]
+}

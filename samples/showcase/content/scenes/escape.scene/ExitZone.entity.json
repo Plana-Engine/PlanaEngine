@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "ExitZone",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/escape_showcase/exit_zone.prefab.json"
+        },
+        "Transform": {
+          "position": [5.0, 0.0, -7.0]
+        }
+      }
+    }
+  ]
+}

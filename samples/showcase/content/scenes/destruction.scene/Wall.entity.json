@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Wall",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/destruction_showcase/concrete_wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.2, 0, 1.2],
+          "rotation": [0, 180, 0]
+        }
+      }
+    }
+  ]
+}

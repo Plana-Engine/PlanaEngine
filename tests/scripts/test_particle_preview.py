@@ -9,10 +9,12 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "capture"))
 import particle_preview  # noqa: E402
+from scene_files import read_entities  # noqa: E402
 
 
 def emitter(spawn, lifetime=None):
@@ -70,15 +72,17 @@ class CameraTest(unittest.TestCase):
         self.assertEqual(camera["rotation"], [-30.0, 0.0, 0.0])
 
 
+def entities_of(scene):
+    return {entity["name"]: entity["components"] for entity in read_entities(Path(scene))}
+
+
 class SceneTest(unittest.TestCase):
     def test_scene_holds_stage_prefabs_and_the_effect_pointing_up(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "scenes", "fire.scene.json")
             camera = particle_preview.camera_transform(6.0, 1.5, 8.0)
             particle_preview.write_scene(path, "day", "game://particles/fire.particle.json", True, camera, 0.5)
-            with open(path, encoding="utf-8") as handle:
-                scene = json.load(handle)
-        entities = {entity["name"]: entity["components"] for entity in scene["entities"]}
+            entities = entities_of(path)
         self.assertEqual(
             entities["PreviewCamera"]["Prefab"]["path"],
             "engine://editor/prefabs/particle_preview/day_camera.prefab.json",
@@ -105,33 +109,28 @@ class SceneTest(unittest.TestCase):
             path = os.path.join(directory, "loop.scene.json")
             camera = particle_preview.camera_transform(6.0, 1.5, 8.0)
             particle_preview.write_scene(path, "night", "engine://particles/x.particle.json", False, camera, 0.0)
-            with open(path, encoding="utf-8") as handle:
-                scene = json.load(handle)
+            entities = entities_of(path)
         self.assertEqual(
-            scene["entities"][2]["components"]["ParticleEffect"], {"effect_path": "engine://particles/x.particle.json"}
+            entities["Effect"]["ParticleEffect"], {"effect_path": "engine://particles/x.particle.json"}
         )
-        self.assertEqual(len(scene["entities"]), 3)
+        self.assertEqual(len(entities), 3)
 
     def test_backdrop_adds_a_checkered_wall_behind_the_effect(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "wall.scene.json")
             camera = particle_preview.camera_transform(5.0, 1.2, 8.0)
             particle_preview.write_scene(path, "day", "game://particles/haze.particle.json", False, camera, 0.0, True)
-            with open(path, encoding="utf-8") as handle:
-                scene = json.load(handle)
-        wall = scene["entities"][3]
-        self.assertEqual(wall["name"], "Backdrop")
-        self.assertLess(wall["components"]["Transform"]["position"][2], 0.0)
+            entities = entities_of(path)
+        self.assertLess(entities["Backdrop"]["Transform"]["position"][2], 0.0)
 
     def test_a_once_effect_ends_after_playing(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "spark.scene.json")
             camera = particle_preview.camera_transform(5.0, 1.2, 8.0)
             particle_preview.write_scene(path, "night", "game://spark.particle.json", True, camera, 0.0)
-            with open(path, encoding="utf-8") as handle:
-                scene = json.load(handle)
+            entities = entities_of(path)
         self.assertEqual(
-            scene["entities"][2]["components"]["ParticleEffect"],
+            entities["Effect"]["ParticleEffect"],
             {"effect_path": "game://spark.particle.json", "playback": "Once"},
         )
 

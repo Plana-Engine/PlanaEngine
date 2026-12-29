@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Props",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_day/props.prefab.json"
+        }
+      }
+    }
+  ]
+}

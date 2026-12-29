@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "ChaserController",
+      "components": {
+        "Transform": {},
+        "AiController": {
+          "controlled": "Chaser"
+        },
+        "Prefab": {
+          "path": "game://prefabs/ai_showcase/watched_controller.prefab.json"
+        }
+      }
+    }
+  ]
+}

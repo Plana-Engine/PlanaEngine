@@ -1,0 +1,21 @@
+{
+  "entities": [
+    {
+      "name": "ChaserStart",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/escape_showcase/chaser_start.prefab.json"
+        },
+        "SequencePlayer": {
+          "bindings": {
+            "Camera": "RevealCamera"
+          }
+        },
+        "Transform": {
+          "position": [7.0, 0.0, -2.4],
+          "rotation": [0.0, 180.0, 0.0]
+        }
+      }
+    }
+  ]
+}

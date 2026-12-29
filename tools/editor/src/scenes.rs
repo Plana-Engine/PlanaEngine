@@ -1,17 +1,19 @@
 //! Opens and saves scenes, and keeps what no file has yet from getting lost.
 
 use plana_agent::unsaved::{UnsavedWork, WorkLostBy};
+use plana_core::asset_path::SCENE_SUFFIX;
 use plana_core::error::Result;
 use plana_core::files::Files as _;
 use plana_core::hash::hash_bytes64;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::scene_files::list_files_of;
+use plana_platform::file_system::FileSystem;
 
 use crate::content_kind::describe_file_name;
 use crate::context::{EditorContext, EditorTask};
 use crate::dialogs::{DialogChoice, DialogTile, NewParticleEffect, Picker, SavePath, Unsaved};
 use crate::entity_edits::read_uuids;
-use crate::names::SCENE_SUFFIX;
 use crate::other_games::Reopen;
 use crate::panels::Panels;
 use crate::thumbnails::ThumbnailSource;
@@ -32,9 +34,13 @@ pub fn is_in_scene_folder(path: &str) -> bool {
     SCENE_FOLDERS.into_iter().any(is_in)
 }
 
-/// The scene's own file only: the pictures of all scenes would be old with every edit of a prefab.
-fn hash_file(bytes: Result<Vec<u8>>) -> Option<u64> {
-    Some(hash_bytes64(&bytes.ok()?))
+/// The scene's own files only: the pictures of all scenes would be old with every edit of a prefab.
+pub(crate) fn hash_files_of(files: &FileSystem, path: &str) -> Option<u64> {
+    let mut content = Vec::new();
+    for file in list_files_of(files, path) {
+        content.append(&mut files.read_bytes(&file).ok()?);
+    }
+    Some(hash_bytes64(&content))
 }
 
 impl EditorContext<'_> {
@@ -61,7 +67,7 @@ impl EditorContext<'_> {
         let picture = ThumbnailSource {
             path: path.to_owned(),
             other_game: None,
-            content_hash: hash_file(self.runtime().files().read_bytes(path)),
+            content_hash: hash_files_of(self.runtime().files(), path),
         };
         DialogChoice {
             label: path.to_owned(),
@@ -112,7 +118,7 @@ impl EditorContext<'_> {
             let picture = ThumbnailSource {
                 path: scene.path.clone(),
                 other_game: Some(scene.game.clone()),
-                content_hash: hash_file(self.read_scene_of_other_game(&scene)),
+                content_hash: self.hash_scene_of_other_game(&scene),
             };
             let choice = DialogChoice {
                 label: picture.name(),

@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "OfficeLampSmall",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/desk_lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [-7.6, 0.78, -6.8]
+        }
+      }
+    }
+  ]
+}

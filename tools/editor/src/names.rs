@@ -3,7 +3,6 @@
 use plana_world::entity::EntityId;
 use plana_world::world::World;
 
-pub const SCENE_SUFFIX: &str = ".scene.json";
 pub const PARTICLE_EFFECT_SUFFIX: &str = ".particle.json";
 /// After what is not saved yet.
 pub const UNSAVED_MARK: &str = " *";

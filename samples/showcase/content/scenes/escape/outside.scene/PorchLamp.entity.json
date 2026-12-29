@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "PorchLamp",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 4.0, 9.0]
+        }
+      }
+    }
+  ]
+}

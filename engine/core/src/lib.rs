@@ -24,6 +24,7 @@ pub mod person_id;
 pub mod random;
 pub mod reader;
 pub mod reflect;
+pub mod scene_files;
 pub mod schema_upgrade;
 pub mod srgb;
 pub mod string_id;

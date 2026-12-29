@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Campfire",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/campfire/campfire.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.6]
+        }
+      }
+    }
+  ]
+}

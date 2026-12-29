@@ -10,6 +10,7 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec3;
 use plana_core::reflect::{FieldFilter, NamedEnum};
+use plana_core::scene_files::read_scene;
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::game_state::{GamePauseRequest, GameStateChangeRequest, SceneLoadRequest};
@@ -27,7 +28,7 @@ use plana_world::world::{Request, World};
 use plana_world::{Reflect, Resource};
 
 use crate::arena::{
-    ARENA, ArenaGame, CAVE, CRATE, Disk, Pause, Play, Round, Score, at, entity, write,
+    ARENA, ArenaGame, CAVE, CRATE, Disk, Pause, Play, Round, Score, at, entity, open_content, write,
 };
 
 /// What happened, in order; one text for the whole play
@@ -485,8 +486,7 @@ fn a_door_saved_while_it_opens_opens_to_the_end_after_a_load() {
         "Transform": at(0.0), "Saved": Json::object(),
         "KinematicMover": json_object! { "move_duration_sec": 0.5 },
     };
-    let path = disk.game().join("scenes/arena.scene.json");
-    let mut scene = Json::parse(&std::fs::read(&path).unwrap()).unwrap();
+    let mut scene = read_scene(&open_content(&disk.game()), ARENA).unwrap();
     let mut entities = scene["entities"].elements().to_vec();
     entities.push(entity(DOOR, "Door", door));
     scene.set("entities", Json::from(entities));

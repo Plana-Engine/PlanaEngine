@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "StreamEnd",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/stream_end.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.5, -0.5, -14.1]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "SunLight",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/default_sandbox/sun_light.prefab.json"
+        },
+        "Transform": {
+          "rotation": [-51.2142, -123.9436, 0.0]
+        }
+      }
+    }
+  ]
+}

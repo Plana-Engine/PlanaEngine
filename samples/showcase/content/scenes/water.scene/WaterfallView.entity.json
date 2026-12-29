@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "WaterfallView",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/waterfall_view.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.6, 1.2, -5.0],
+          "rotation": [-2.33, -173.45, 0.0]
+        }
+      }
+    }
+  ]
+}

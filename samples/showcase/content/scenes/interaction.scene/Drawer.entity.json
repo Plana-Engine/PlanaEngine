@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Drawer",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/red_key_drawer.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.5, 0.72, -0.85],
+          "rotation": [0.0, -90.0, 0.0]
+        }
+      }
+    }
+  ]
+}

@@ -288,7 +288,9 @@ fn an_edit_of_an_entity_that_the_file_lost_outside_stays_unsaved() {
     let mut scene = yard_of_prefabs();
     scene["entities"].as_array_mut().unwrap().remove(0);
     yard.write(YARD, &scene);
-    assert_eq!(yard.reloaded_in_a_frame(), 1);
+    // For a few frames a file that is gone may only be being replaced.
+    let reloaded: Vec<_> = (0..4).map(|_| yard.reloaded_in_a_frame()).collect();
+    assert_eq!(reloaded.iter().sum::<u64>(), 1);
     assert!(!yard.has(POST));
     let saved = yard.run("scene_save", json!({}));
     assert_eq!(saved["skipped_uuids"], json!([POST]));

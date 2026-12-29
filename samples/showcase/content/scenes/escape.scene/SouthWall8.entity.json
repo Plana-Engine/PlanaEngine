@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "SouthWall8",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_2m.prefab.json"
+        },
+        "Transform": {
+          "position": [6.0, 0.0, 4.0]
+        }
+      }
+    }
+  ]
+}

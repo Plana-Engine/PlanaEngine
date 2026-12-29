@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Waterfall",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/waterfall.prefab.json"
+        }
+      }
+    }
+  ]
+}

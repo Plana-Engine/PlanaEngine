@@ -1,0 +1,18 @@
+{
+  "entities": [
+    {
+      "name": "PatrolPoint1",
+      "components": {
+        "ChaserPatrolPoint": {
+          "next": "PatrolPoint2"
+        },
+        "Prefab": {
+          "path": "game://prefabs/ai_showcase/patrol_point.prefab.json"
+        },
+        "Transform": {
+          "position": [-4.0, 0.0, -2.0]
+        }
+      }
+    }
+  ]
+}

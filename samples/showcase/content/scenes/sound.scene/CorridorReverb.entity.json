@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "CorridorReverb",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/reverb_room.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, 1.5],
+          "scale": [16.0, 3.0, 3.0]
+        }
+      }
+    }
+  ]
+}

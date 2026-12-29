@@ -39,7 +39,7 @@ use plana_world::world::params::{Messages, Res, ResMut, Sender};
 use plana_world::{Component, InputActions, InputAxes, Reflect, Resource};
 use tempfile::TempDir;
 
-use crate::arena::{cook_model, engine_content};
+use crate::arena::{cook_model, engine_content, write};
 
 const FIELD: &str = "game://scenes/field.scene.json";
 const ARENA: &str = "game://scenes/arena.scene.json";
@@ -244,13 +244,18 @@ impl Disk {
                 "prefabs/spark.prefab.json",
                 one("33333333-3333-4333-8333-333333333333", "Spark", place()),
             ),
-            ("scenes/field.scene.json", field.to_owned()),
-            ("scenes/arena.scene.json", FIELD_SCENE.to_owned()),
             ("tuning/input_bindings.json", bindings.to_owned()),
         ] {
             let path = disk.0.path().join("game").join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
+        }
+        for (path, text) in [
+            ("scenes/field.scene.json", field),
+            ("scenes/arena.scene.json", FIELD_SCENE),
+        ] {
+            let scene = Json::parse(text.as_bytes()).unwrap();
+            write(&disk.0.path().join("game"), path, &scene);
         }
         disk
     }
@@ -618,11 +623,7 @@ fn a_machine_that_still_loads_the_scene_stays_in_the_game_and_catches_up() {
         "uuid": "00000000-0000-4000-8000-00000000000f", "name": "Chair", "components": furniture,
     });
     yard.set("entities", entities);
-    std::fs::write(
-        game.join("scenes/yard.scene.json"),
-        yard.to_canonical_text(),
-    )
-    .unwrap();
+    write(&game, "scenes/yard.scene.json", &yard);
 
     let in_real_time = |machine, scene, person| {
         let mut config = disk.config(machine, scene);

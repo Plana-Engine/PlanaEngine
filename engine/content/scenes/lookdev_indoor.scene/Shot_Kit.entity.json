@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Shot_Kit",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_indoor/shot.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.74, 1.05, -1.4000000000000001],
+          "rotation": [-7.4191, -174.7261, 0.0]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "CorridorNorth4",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_beside_door.prefab.json"
+        },
+        "Transform": {
+          "position": [-5.24, 0.0, 0.0]
+        }
+      }
+    }
+  ]
+}

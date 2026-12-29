@@ -207,7 +207,7 @@ pub fn ai_agents_folder() -> Option<PathBuf> {
     Some(user_data_folder("plana")?.join("ai_agents"))
 }
 
-/// Each file on the disk that was written, with the number of its newest write.
+/// Each file on the disk that was written or deleted, with the number of its newest write.
 #[derive(Default)]
 struct Writes {
     count: u64,
@@ -537,7 +537,7 @@ impl FileSystem {
         std::fs::metadata(location.disk_path).ok()?.modified().ok()
     }
 
-    /// The content paths in a folder that end in `suffix`, sorted.
+    /// The paths in a folder that end in `suffix`, sorted.
     pub fn list_files(&self, folder: &str, suffix: &str, recursive: bool) -> Vec<String> {
         if folder.is_empty() {
             return Vec::new();
@@ -547,10 +547,7 @@ impl FileSystem {
             .split_once("://")
             .filter(|(alias, _)| !alias.is_empty())
         else {
-            log::error!(
-                "list_files('{folder}') needs an 'alias://' prefix such as 'engine://' or 'game://'"
-            );
-            return Vec::new();
+            return self.list_files_on_disk(&folder, suffix, recursive);
         };
         let inside = inside.trim_matches('/');
         if !inside.is_empty() && !stays_below_mount(inside) {
@@ -579,6 +576,23 @@ impl FileSystem {
         found.into_iter().collect()
     }
 
+    fn list_files_on_disk(&self, folder: &str, suffix: &str, recursive: bool) -> Vec<String> {
+        let mut found = BTreeSet::new();
+        if self.refuses_disk_paths || !Path::new(folder).has_root() {
+            log::error!(
+                "list_files('{folder}') needs an 'alias://' prefix such as 'engine://' or 'game://'"
+            );
+            return Vec::new();
+        }
+        let prefix = format!("{}/", folder.trim_end_matches('/'));
+        list_loose_files(Path::new(folder), &prefix, recursive, &mut |path| {
+            if path.ends_with(suffix) {
+                found.insert(path);
+            }
+        });
+        found.into_iter().collect()
+    }
+
     pub fn read_bytes(&self, path: &str) -> Result<Vec<u8>> {
         let location = self.locate_for_read(path)?;
         let mut bytes = vec![0; location.size_bytes as usize];
@@ -601,17 +615,19 @@ impl FileSystem {
         })?;
         write_file_atomic(&target, bytes)
             .context(format!("atomic write failed for '{}'", path_text(&target)))?;
+        self.note_write(target);
+        Ok(())
+    }
+    fn note_write(&self, file: PathBuf) {
         let mut writes = self.writes.lock().unwrap_or_else(PoisonError::into_inner);
         writes.count += 1;
         let number = writes.count;
-        writes.files.insert(target, number);
-        Ok(())
+        writes.files.insert(file, number);
     }
 
-    /// Only in a writable mount.
     pub fn remove_file(&self, path: &str) -> Result<()> {
         let target = self
-            .resolve_mounted_write_path(path)
+            .resolve_write_path(path)
             .ok_or_else(|| Error::refused(no_writable_location(path)))?;
         if !target.is_file() {
             return Err(Error::not_found(format!("'{path}': file not found")));
@@ -619,7 +635,9 @@ impl FileSystem {
         std::fs::remove_file(&target).map_err(|error| {
             let message = format!("'{}' was not deleted: {error}", path_text(&target));
             Error::new(ErrorCode::IoFailed, message)
-        })
+        })?;
+        self.note_write(target);
+        Ok(())
     }
 
     pub fn write_count(&self) -> u64 {
@@ -628,7 +646,7 @@ impl FileSystem {
             .unwrap_or_else(PoisonError::into_inner)
             .count
     }
-    /// The files on the disk written since `write_count` gave that number.
+    /// The files on the disk written or deleted since `write_count` gave that number.
     pub fn list_files_written_since(&self, write_count: u64) -> Vec<PathBuf> {
         let writes = self.writes.lock().unwrap_or_else(PoisonError::into_inner);
         let newer = writes
@@ -668,6 +686,9 @@ impl Files for FileSystem {
     }
     fn write(&self, path: &str, text: &str) -> Result<()> {
         self.write_bytes(path, text.as_bytes())
+    }
+    fn remove(&self, path: &str) -> Result<()> {
+        self.remove_file(path)
     }
     fn list(&self, folder: &str, suffix: &str) -> Vec<String> {
         self.list_files(folder, suffix, true)

@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Shot_Medium",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_indoor/shot_medium.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.75, 1.4, -2.6],
+          "rotation": [-8.6359, -170.8238, 0.0]
+        }
+      }
+    }
+  ]
+}

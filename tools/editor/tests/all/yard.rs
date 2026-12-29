@@ -5,12 +5,14 @@ use std::path::{Path, PathBuf};
 
 use plana_agent::{EditSource, EditorCommands};
 use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
+use plana_core::asset_path::SCENE_SUFFIX;
 use plana_core::error::Result;
 use plana_core::input::{InputFrame, KeyCode};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging::{self, History};
 use plana_core::math::{Vec2, WorldPosition};
+use plana_core::scene_files::write_scene;
 use plana_core::uuid::Uuid;
 use plana_editor::dialogs::EditorDialog;
 use plana_editor::fields::EditorFieldItem;
@@ -19,6 +21,7 @@ use plana_editor::play::PlayState;
 use plana_editor::viewport_view::ViewportView;
 use plana_editor::{EditorOptions, RunningEditor};
 use plana_gameplay::game::Game;
+use plana_platform::file_system::{Access, FileSystem};
 use plana_platform::platform::{PlatformConfig, PlatformMode, WindowDescription};
 use plana_rhi::can_tests_draw;
 use plana_runtime::config::{GraphicsMode, RuntimeConfig};
@@ -101,7 +104,13 @@ pub struct Yard {
 fn make_folder(files: &[(&str, &Json)]) -> TempDir {
     let folder = tempfile::tempdir().expect("a temporary folder");
     let lamp = lamp_prefab();
+    let mut game = FileSystem::default();
+    game.mount_folder("game", &folder.path().join("game"), 0, Access::ReadWrite);
     for (path, content) in files.iter().copied().chain([(LAMP, &lamp)]) {
+        if path.ends_with(SCENE_SUFFIX) {
+            write_scene(&game, path, content).unwrap();
+            continue;
+        }
         let file = folder
             .path()
             .join("game")

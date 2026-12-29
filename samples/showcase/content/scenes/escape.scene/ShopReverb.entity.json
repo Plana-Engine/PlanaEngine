@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "ShopReverb",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/reverb_room.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, 0.0],
+          "scale": [12.0, 3.0, 4.0]
+        }
+      }
+    }
+  ]
+}

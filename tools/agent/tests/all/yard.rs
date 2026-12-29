@@ -3,13 +3,15 @@
 use std::path::{Path, PathBuf};
 
 use plana_agent::{EditSource, EditorCommands};
-use plana_core::asset_path::ScenePath;
+use plana_core::asset_path::{SCENE_SUFFIX, ScenePath};
 use plana_core::json::Json;
 use plana_core::logging::{self, History};
 use plana_core::reflect::FieldFilter;
+use plana_core::scene_files::{read_scene, write_scene};
 use plana_core::uuid::Uuid;
 use plana_gameplay::game::Game;
 use plana_gameplay::game_state::SceneLoadRequest;
+use plana_platform::file_system::{Access, FileSystem};
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::runtime::{FrameEnd, Runtime};
@@ -464,7 +466,21 @@ impl Yard {
         let path = path.strip_prefix("game://").expect("a game path");
         self.folder.path().join("game").join(path)
     }
+    fn content(&self) -> FileSystem {
+        let mut files = FileSystem::default();
+        files.mount_folder(
+            "game",
+            &self.folder.path().join("game"),
+            0,
+            Access::ReadWrite,
+        );
+        files
+    }
+    /// A scene gets all its files.
     pub fn write(&self, path: &str, content: &Value) {
+        if path.ends_with(SCENE_SUFFIX) {
+            return write_scene(&self.content(), path, &to_json(content)).unwrap();
+        }
         let file = self.file_of(path);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, to_json(content).to_canonical_text()).unwrap();
@@ -473,11 +489,15 @@ impl Yard {
     pub fn read_text(&self, path: &str) -> String {
         std::fs::read_to_string(self.file_of(path)).unwrap()
     }
+    /// A scene comes with all its entities.
     #[track_caller]
     pub fn read(&self, path: &str) -> Value {
+        if path.ends_with(SCENE_SUFFIX) {
+            return to_value(&read_scene(&self.content(), path).unwrap());
+        }
         serde_json::from_str(&self.read_text(path)).unwrap()
     }
-    /// The entity of that name in a scene or prefab file; null when the file has none.
+    /// The entity of that name in a scene or prefab; null when it has none.
     #[track_caller]
     pub fn read_entity(&self, path: &str, name: &str) -> Value {
         let file = self.read(path);

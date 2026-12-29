@@ -1,11 +1,12 @@
 //! Files that someone changes, breaks or deletes while the engine runs, and what a save writes then.
 
-use plana_core::asset_path::{PrefabPath, ScenePath};
+use plana_core::asset_path::{PrefabPath, SCENE_SUFFIX, ScenePath};
 use plana_core::error::ErrorCode;
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
+use plana_core::scene_files::read_scene;
 use plana_runtime::runtime::Runtime;
 use plana_world::components::{ChildOf, Name, Transform};
 use plana_world::entity::EntityId;
@@ -63,6 +64,9 @@ fn write_lamp(play: &Play, json: &Json) {
     write(&play.disk.game(), "prefabs/lamp.prefab.json", json);
 }
 fn read(play: &Play, path: &str) -> Json {
+    if path.ends_with(SCENE_SUFFIX) {
+        return read_scene(play.files(), path).unwrap();
+    }
     play.files().read_json(path).unwrap()
 }
 fn files_reloaded_in_a_frame(play: &mut Play) -> u64 {
@@ -308,7 +312,9 @@ fn a_save_while_the_scene_file_cannot_be_read_keeps_the_edits() {
 fn a_save_that_cannot_be_written_says_why() {
     let mut play = Play::new();
     play.open_empty_scene("empty").unwrap();
-    let error = play.save_scene("game://scenes").err().unwrap();
+    let taken = "game://scenes/taken.scene.json";
+    std::fs::create_dir(play.disk.game().join("scenes/taken.scene.json")).unwrap();
+    let error = play.save_scene(taken).err().unwrap();
     assert_eq!(error.code, ErrorCode::IoFailed);
     let error = play.save_scene(LAMP).err().unwrap();
     assert!(error.message.contains("has the wrong name"), "{error}");
@@ -571,4 +577,68 @@ fn the_error_of_a_source_that_is_deleted_goes_with_it() {
         frames_until(5, &|play| !is_told(play)),
         "the file is gone, and its error is still told"
     );
+}
+
+const CRATE_FILE: &str = "game://scenes/arena.scene/Crate.entity.json";
+const POST_FILE: &str = "game://scenes/arena.scene/Post.entity.json";
+
+fn put_entity(play: &Play, last: u8, name: &str, x: f64) {
+    let entity = entity(last, name, json_object! { "Transform": at(x) });
+    let file = json_object! { "entities": Json::from(vec![entity]) };
+    let path = format!("scenes/arena.scene/{name}.entity.json");
+    write(&play.disk.game(), &path, &file);
+}
+
+#[test]
+fn entity_files_that_others_add_change_and_delete_reach_the_running_game() {
+    let mut play = start();
+    play.frames(1);
+    put_entity(&play, 9, "Barrel", 1.0);
+    put_entity(&play, CRATE, "Crate", 6.0);
+    // The scene is read once, with both files.
+    assert_eq!(files_reloaded_in_a_frame(&mut play), 1);
+    assert_eq!(play.x_of(9), 1.0);
+    assert_eq!(play.x_of(CRATE), 6.0);
+
+    put_entity(&play, 9, "Barrel", 2.0);
+    assert_eq!(files_reloaded_in_a_frame(&mut play), 1);
+    assert_eq!(play.x_of(9), 2.0);
+
+    play.files().remove_file(POST_FILE).unwrap();
+    play.frames(6);
+    assert_eq!(play.entity(POST), None);
+    assert!(play.file_problems().is_empty());
+}
+
+#[test]
+fn an_entity_file_broken_from_outside_leaves_the_scene_as_it_is_until_it_is_right() {
+    let mut play = start();
+    write_text(&play, CRATE_FILE, "<<<<<<< HEAD");
+    play.frames(6);
+    let problem = &play.file_problems()[ARENA];
+    assert!(problem.contains("Crate.entity.json"), "{problem}");
+    assert_eq!(play.count_named("Crate"), 1);
+    put_entity(&play, CRATE, "Crate", 6.0);
+    play.frames(6);
+    assert!(play.file_problems().is_empty());
+    assert_eq!(play.x_of(CRATE), 6.0);
+}
+
+#[test]
+fn a_save_writes_only_the_file_of_the_entity_that_was_edited() {
+    let mut play = start();
+    let header = play.files().read(ARENA).unwrap();
+    // As someone else formats it: a save of another entity leaves it alone.
+    let post = play.files().read(POST_FILE).unwrap();
+    let post = String::from_utf8(post).unwrap() + "\n";
+    write_text(&play, POST_FILE, &post);
+    play.frames(1);
+    play.edit_x(CRATE, 3.0);
+    let writes = play.files().write_count();
+    play.save_scene(ARENA).unwrap();
+    let written = play.files().list_files_written_since(writes);
+    assert_eq!(written.len(), 1, "{written:?}");
+    assert!(written[0].ends_with("Crate.entity.json"));
+    assert_eq!(play.files().read(ARENA).unwrap(), header);
+    assert_eq!(files_reloaded_in_a_frame(&mut play), 0);
 }

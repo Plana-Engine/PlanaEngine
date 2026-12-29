@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "WorkbenchViewPage",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/workbench_view_page.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.2, 1.2, 1.0],
+          "rotation": [-15.483, -15.422, 0.0]
+        }
+      }
+    }
+  ]
+}
