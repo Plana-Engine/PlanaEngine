@@ -197,7 +197,7 @@ impl RenderExtractor {
             wait_for_assets: request.wait_for_assets,
             sim_tick,
             delta_sec: frame.tick.step_sec as f32,
-            elapsed_sec: (sim_tick as f64 * frame.tick.step_sec) as f32,
+            elapsed_sec: (frame.tick.game_sec + frame.tick.game_delta_sec()) as f32,
             material_overrides: request.material_overrides.clone(),
             objects: std::mem::take(&mut self.spare_objects),
             ..RenderScene::default()

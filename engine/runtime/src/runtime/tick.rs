@@ -8,7 +8,7 @@ use plana_gameplay::save_game::{DeleteSaveRequest, LoadGameRequest, SaveGameRequ
 use plana_gameplay::scene_loading::SceneReadyMessage;
 use plana_gameplay::ui::{CloseScreenRequest, OpenScreenRequest};
 use plana_world::system::Stage;
-use plana_world::time::{FixedTime, TimePause};
+use plana_world::time::{FixedTime, PlayedTime, TimePause};
 
 use super::Runtime;
 use super::frame::{FrameSpan, TickPace};
@@ -52,15 +52,16 @@ impl Runtime {
         let catching_up = self.replay.is_catching_up();
         let played_sec = self.replay_next_tick(&mut inputs).unwrap_or(live_sec);
         let time_passes = played_sec > 0.0;
-        if !self.simulation.started {
+        let scene_started = self.played_time().scene_started;
+        if !scene_started {
             self.drop_navigation_of_edited_scene(time_passes);
         }
-        if time_passes && !self.simulation.started {
+        if time_passes && !scene_started {
             self.join_local_player(0);
         }
         if time_passes {
             self.start_play_if_waiting();
-            self.simulation.started = true;
+            self.played_time_mut().scene_started = true;
         }
         self.record_tick(&inputs, played_sec);
         let paused_by_game = time_passes && self.is_paused_by_game();
@@ -86,8 +87,10 @@ impl Runtime {
             (delta_sec, played_sec / tick_sec)
         };
         let is_one = |factor: f64| (factor - 1.0).abs() < 1.0e-6;
+        let played = self.played_time().clone();
         self.world.set_resource(FixedTime {
             tick: self.simulation.tick,
+            game_sec: played.game_sec,
             step_sec: tick_sec,
             delta_sec: delta_sec_shown as f32,
             speed,
@@ -103,8 +106,9 @@ impl Runtime {
             } else {
                 TimePause::ByTools
             },
-            scene_started: self.simulation.started,
+            scene_started: played.scene_started,
         });
+        self.played_time_mut().game_sec += delta_sec;
         self.run_stages(|stage| stage.rules().on_fixed_tick)?;
 
         self.end_multiplayer_tick();
@@ -118,13 +122,22 @@ impl Runtime {
         Ok(delta_sec)
     }
 
+    pub(super) fn played_time(&self) -> &PlayedTime {
+        let played = self.world.resource::<PlayedTime>();
+        played.expect("the world was made with it")
+    }
+    pub(super) fn played_time_mut(&mut self) -> &mut PlayedTime {
+        let played = self.world.resource_mut::<PlayedTime>();
+        played.expect("the world was made with it")
+    }
+
     fn write_scene_ready_if_due(&mut self, delta_sec: f64) {
-        let moved = &mut self.simulation.moved_ticks;
-        if delta_sec <= 0.0 || *moved == SCENE_READY_IN_TICK {
+        if delta_sec <= 0.0 {
             return;
         }
-        *moved += 1;
-        if *moved == SCENE_READY_IN_TICK {
+        let played = self.played_time_mut();
+        played.scene_ticks += 1;
+        if played.scene_ticks == SCENE_READY_IN_TICK {
             self.world.write_message(SceneReadyMessage {});
         }
     }

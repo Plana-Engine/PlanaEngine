@@ -63,10 +63,11 @@ impl Runtime {
         let effects = self.world.resource::<ParticleInstances>();
         let particle_lifetime_sec =
             effects.map_or(0.0, |effects| f64::from(effects.longest_lifetime_sec()));
-        let scene_edit_records = self.scene.edits.record_count();
+        let edits = &self.scene.edits;
+        let scene_revision = (edits.record_count(), edits.file_revision());
         let last = self.recorder.recording.as_ref();
         let last = last.and_then(|recording| recording.keyframes.kept.last());
-        let scene = match last.filter(|last| last.scene_edit_records == scene_edit_records) {
+        let scene = match last.filter(|last| last.scene_revision == scene_revision) {
             Some(last) => last.scene.clone(),
             None => Rc::new(self.scene_with_edits(&self.scene.edits)?),
         };
@@ -79,13 +80,15 @@ impl Runtime {
             world: self.world.capture_snapshot()?,
             open_screens: self.ui.copy_open_screens(),
             scene,
-            scene_edit_records,
+            scene_revision,
+            prefabs: self.world.prefabs.clone(),
             particles_gone_at_sec: time_sec + particle_lifetime_sec,
         })
     }
 
     fn restore_keyframe(&mut self, saved: &Keyframe) -> Result<()> {
         self.world.restore_snapshot(&saved.world)?;
+        self.bring_prefabs_up_to_date(saved)?;
         release_sounds(&mut self.world, Release::AllSounds);
         self.drop_drawn_particles();
         self.restore_screens(&saved.open_screens)?;
@@ -96,6 +99,23 @@ impl Runtime {
         let time = self.world.resource::<FixedTime>();
         let tick_sec = time.map_or(0.0, |time| f64::from(time.delta_sec));
         self.run_undrawn_frame_update(tick_sec)
+    }
+
+    /// A prefab file that changed since stays as it is now, in the instances of that time too.
+    fn bring_prefabs_up_to_date(&mut self, saved: &Keyframe) -> Result<()> {
+        let now = std::mem::replace(&mut self.world.prefabs, saved.prefabs.clone());
+        if !self.world.take_prefabs(now)? {
+            return Ok(());
+        }
+        let mut edits = SceneEditSet::default();
+        for (uuid, made) in saved.scene.instance_edits.iter() {
+            if self.world.entities().find_by_uuid(uuid).is_some() {
+                edits.set(uuid, made.clone());
+            }
+        }
+        apply_instance_edits(&mut self.world, &edits)?;
+        self.world.sync_transforms();
+        Ok(())
     }
 
     /// The timeline of the play so far, or the one that was rewound before if no time has passed since.

@@ -265,8 +265,9 @@ impl Runtime {
         self.move_viewer_camera_to_open_scene();
         self.set_scene_edits(SceneEditSet::default());
         self.loaded_save = None;
-        self.simulation.started = false;
-        self.simulation.moved_ticks = 0;
+        let played = self.played_time_mut();
+        played.scene_ticks = 0;
+        played.scene_started = false;
         self.recorder.start_with_next_tick();
         self.forget_derived_state();
         self.forget_what_was_shown();
@@ -539,6 +540,7 @@ impl Runtime {
     /// One player, no menu, and no state of the game, as when the program starts.
     fn reset_session(&mut self) {
         self.sequence_preview = None;
+        self.played_time_mut().game_sec = 0.0;
         self.set_local_players(1);
         self.reset_ui();
         if let Some(state) = self.world.resource_mut::<GameState>() {

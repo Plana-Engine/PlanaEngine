@@ -26,7 +26,7 @@ pub fn move_seas(
 }
 
 fn move_sea(sea: &Sea, moving: &mut SeaRuntime, time: &FixedTime) {
-    let time_sec = time.tick as f64 * time.step_sec;
+    let time_sec = time.game_sec;
     let waves = match &moving.waves {
         Some(waves) if waves.sea() == sea => waves.clone(),
         _ => {
@@ -39,6 +39,8 @@ fn move_sea(sea: &Sea, moving: &mut SeaRuntime, time: &FixedTime) {
         }
     };
     if (moving.surface.as_ref()).is_some_and(|surface| surface.time_sec == time_sec) {
+        // It stands, so a frame between two ticks has no way to show.
+        moving.tick_before = None;
         return;
     }
     moving.tick_before = moving.surface.take().filter(|surface| {

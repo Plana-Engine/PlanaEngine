@@ -57,7 +57,7 @@ impl Runtime {
         }
     }
 
-    /// Of a replay or a keyframe.
+    /// Of a replay, a keyframe or a Fast Restart.
     pub(super) fn restore_screens(&mut self, paths: &[String]) -> Result<()> {
         if self.open_screens() == paths {
             return Ok(());

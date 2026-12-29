@@ -153,8 +153,11 @@ impl Runtime {
         }
         let state = self.world.resource::<GameState>();
         let slots = self.world.resource::<SaveSlots>();
+        let played = self.played_time();
         RecordedStart {
             tick: self.simulation.tick,
+            game_sec: played.game_sec,
+            scene_ticks: played.scene_ticks,
             scene_path: self.scene.path.clone(),
             scene: edited.scene,
             instance_edits: edited.instance_edits,

@@ -1,12 +1,16 @@
 use plana_core::json_object;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
+use plana_gameplay::scene_loading::SceneReadyMessage;
 use plana_world::components::Transform;
 use plana_world::query::{Query, With};
 use plana_world::system::SystemStage::Gameplay;
 use plana_world::{Component, Reflect};
 
-use crate::arena::{ArenaGame, CRATE, Disk, Hero, Play, write};
+use crate::arena::{ArenaGame, CRATE, Disk, Hero, Play, TICK_SEC, write};
 use crate::players::{FORWARD, RIGHT, ask_for_players, sticks};
+use plana_world::time::PlayedTime;
+
+const MENU: &str = "game://ui/menu.ui.json";
 
 fn position(play: &Play) -> (u32, f64, f64) {
     let heroes = play.world.query::<(&Hero, &Transform)>();
@@ -212,4 +216,35 @@ fn another_process_goes_on_with_every_local_player() {
     assert_eq!(after.count_players(), 2);
     assert_eq!(after.moved(), FORWARD);
     assert_eq!(after.moved_by(1), RIGHT);
+}
+
+#[test]
+fn open_screens_and_the_time_played_come_along_into_another_process() {
+    // The arena has no actions for the menu of `with_menu`, so a plain one.
+    let plain = r#"{"schema_version": 5, "screen": "menu", "entities": [{"name": "a", "components": {"Node": {}}}]}"#;
+    let disk = || {
+        let disk = Disk::with_menu();
+        disk.write("game/ui/menu.ui.json", plain);
+        disk
+    };
+    let mut before = Play::on(disk(), |_| {});
+    before.walk(0, 5);
+    before
+        .send_recorded_request("OpenScreenRequest", &json_object! { "path": MENU })
+        .unwrap();
+    before.frames(2);
+    assert_eq!(before.open_screens(), [MENU]);
+    let restart = before.fast_restart_to_json().unwrap();
+
+    let next = disk();
+    write(next.folder.path(), "save/restart.json", &restart);
+    let mut after = Play::on(next, |_| {});
+    after.load_fast_restart("save://restart.json").unwrap();
+    for _ in 0..3 {
+        after.frames(1);
+        assert!(after.world.messages::<SceneReadyMessage>().is_empty());
+    }
+    assert_eq!(after.open_screens(), [MENU]);
+    let played = |play: &Play| play.world.resource::<PlayedTime>().unwrap().game_sec;
+    assert!((played(&after) - played(&before) - 3.0 * TICK_SEC).abs() < 1.0e-9);
 }

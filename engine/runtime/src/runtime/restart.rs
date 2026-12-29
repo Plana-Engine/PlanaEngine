@@ -51,8 +51,11 @@ impl Runtime {
 
     /// Everything the game needs to go on in another world or process.
     pub fn fast_restart_to_json(&self) -> Result<Json> {
+        let played = self.played_time();
         let run = FastRestartRun {
             tick: self.simulation.tick,
+            game_sec: played.game_sec,
+            scene_ticks: played.scene_ticks,
             random_seed: self.world.entities().seed(),
             paused: self.simulation.paused,
             local_players: self.local_players,
@@ -72,6 +75,7 @@ impl Runtime {
             unsaved_particle_effects: json_of(self.unsaved_effects()),
             unsaved_materials: json_of(self.changed_material_looks()),
             waiting_requests: self.world.waiting_requests_to_json(),
+            open_screens: self.ui.copy_open_screens(),
         };
         fast_restart_to_json(&self.world, self.scene.path_or_empty(), &run)
     }
@@ -154,6 +158,12 @@ impl Runtime {
         self.loaded_save = Some(root);
         self.set_scene_edits(edits);
         self.simulation.tick = run.tick;
+        let played = self.played_time_mut();
+        played.game_sec = run.game_sec;
+        played.scene_ticks = run.scene_ticks;
+        if let Err(error) = self.restore_screens(&run.open_screens) {
+            dropped.push(format!("open UI screens: {}", error.message));
+        }
         self.set_random_seed(run.random_seed);
         self.set_paused(run.paused);
         self.play_start = play_start;

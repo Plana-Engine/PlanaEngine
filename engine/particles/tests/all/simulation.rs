@@ -460,3 +460,16 @@ fn a_hidden_effect_emits_nothing_not_even_its_burst() {
         assert_eq!(stage.only().spawned_total(), 0);
     }
 }
+
+#[test]
+fn a_delayed_burst_that_repeats_comes_once_when_the_delay_is_over() {
+    for delay_sec in [0.1, 0.15, 0.2, 0.25] {
+        let mut stage = Stage::playing(&one_emitter(&format!(
+            r#"{{"spawn": {{"burst_count": 5, "burst_interval_sec": 0.25, "duration_sec": 1.0, "delay_sec": {delay_sec}}},
+                "init": [{{"type": "Lifetime", "sec": 2.0}}]}}"#
+        )));
+        stage.add(ParticlePlayback::Once);
+        stage.advance(19);
+        assert_eq!(stage.spawned_counts(), [5], "after {delay_sec} s");
+    }
+}

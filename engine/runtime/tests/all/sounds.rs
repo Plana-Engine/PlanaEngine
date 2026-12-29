@@ -12,7 +12,7 @@ use plana_physics::components::Collider;
 use plana_runtime::sounds::{Audio, SoundPlayer, inspect_sounds};
 use plana_world::audio_clock::AudioClock;
 use plana_world::components::{
-    AmbientSound, AmbientSoundRuntime, Camera, FootstepSound, Projection, ReverbZone,
+    AmbientSound, AmbientSoundRuntime, Camera, ChildOf, FootstepSound, Projection, ReverbZone,
     SoundPlayRequest, Transform,
 };
 use plana_world::entity::{EntityId, EntityRef};
@@ -747,4 +747,28 @@ fn a_thunder_that_was_on_its_way_is_heard_after_a_rewind() {
     room.set_paused(false);
     room.frames(180);
     assert!(number(&only_stream(&room), "gain") > 0.0);
+}
+
+/// A car of 4.4 m with the sound of its engine on a child in its middle, in the open.
+#[test]
+fn a_sound_is_not_muffled_by_the_body_it_belongs_to() {
+    let mut room = Room::new();
+    let car = room.spawn_at(0.0, 0.0, -6.0);
+    let body = Collider {
+        half_extents_m: Vec3::new(1.0, 0.7, 2.2),
+        ..Collider::default()
+    };
+    room.world.insert(car, body);
+    let motor = room.spawn_at(0.0, 0.0, 0.0);
+    let parent = Some(room.world.entities().make_ref(car));
+    room.world.insert(motor, ChildOf { parent });
+    room.frames(2);
+    room.add_ambient(motor, HUM);
+    room.frames(5);
+    let heard = number(&only_stream(&room), "gain");
+    let in_the_open = (1.0 / 6.0) * (24.0 / 29.0);
+    assert!(
+        (heard - in_the_open).abs() < 0.01,
+        "{heard} is not {in_the_open}"
+    );
 }

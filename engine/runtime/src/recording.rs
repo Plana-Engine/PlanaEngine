@@ -27,6 +27,9 @@ pub const DEFAULT_PERSON: PersonId = PersonId(Uuid {
 #[derive(Clone, Debug)]
 pub struct RecordedStart {
     pub tick: u64,
+    pub game_sec: f64,
+    /// Of the scene, whose Fast Restart may have been loaded.
+    pub scene_ticks: u32,
     /// `None` for a scene made empty.
     pub scene_path: Option<String>,
     pub scene: Json,
@@ -163,6 +166,8 @@ impl RecordedStart {
         };
         Ok(Self {
             tick: check_tick(reader, "start_tick", reader.required("start_tick")?)?,
+            game_sec: reader.get_or_default("start_game_sec")?,
+            scene_ticks: reader.get_or_default("start_scene_ticks")?,
             scene_path: Some(scene_path).filter(|path| !path.is_empty()),
             scene: object(reader, "start_scene")?,
             instance_edits: SceneEditSet::from_json(&object(reader, "start_instance_edits")?)
@@ -208,6 +213,8 @@ impl PlayRecording {
             "start_kept_resources": start.kept_resources.clone(),
             "fixed_timestep_sec": self.tick_sec,
             "start_tick": start.tick,
+            "start_game_sec": start.game_sec,
+            "start_scene_ticks": start.scene_ticks,
             "start_local_players": start.local_players,
             "start_person": start.person.to_string(),
             "tick_count": self.ticks.tick_count(),

@@ -22,6 +22,7 @@ use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::save_game::{
     SaveScope, SaveSlots, SaveSlotsUpdateRequest, save_game_from_json,
 };
+use plana_world::prefab::PrefabLibrary;
 use plana_world::prefab::authoring::EditedScene;
 use plana_world::world::Snapshot;
 use plana_world::world::World;
@@ -56,7 +57,10 @@ pub(super) struct Keyframe {
     open_screens: Vec<String>,
     /// The scene with the edits that the world has.
     scene: Rc<EditedScene>,
-    scene_edit_records: u64,
+    /// How many edits and writes of its file made that scene.
+    scene_revision: (u64, u64),
+    /// The prefabs that the instances in the world were made from.
+    prefabs: PrefabLibrary,
     /// Then no particle that was alive is left. A rewind to an earlier time would lack those, as only the GPU had them.
     particles_gone_at_sec: f64,
 }
@@ -463,6 +467,9 @@ impl Runtime {
             self.set_random_seed(start.random_seed);
         }
         self.simulation.tick = start.tick;
+        let played = self.played_time_mut();
+        played.game_sec = start.game_sec;
+        played.scene_ticks = start.scene_ticks;
         Ok(warnings)
     }
 
