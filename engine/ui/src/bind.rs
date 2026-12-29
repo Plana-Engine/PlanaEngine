@@ -5,10 +5,13 @@ use std::rc::Rc;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::names::describe_unknown_name;
 use plana_core::reflect::{FieldFilter, FieldInfo, FieldKind, FieldValue, Reflect, TypeInfo};
+use plana_core::string_id::StringId;
 use plana_world::entity::EntityId;
 use plana_world::input::InputPrompts;
 use plana_world::query::Query;
+use plana_world::view_model::ShownViewModel;
 use plana_world::world::{GameField, World};
 use rustc_hash::FxHashMap;
 
@@ -16,36 +19,123 @@ use crate::binding::{UiBindSource, UiBindTarget, UiBinding};
 use crate::bound_field::is_text;
 use crate::components::{ImageNode, InputPrompt, Text, UiBind};
 use crate::links::{Links, ancestry};
+use crate::ui_world::UiPurpose;
 
-pub(crate) fn find_game_field<'g>(game: &'g World, source: &UiBindSource) -> Option<GameField<'g>> {
-    game.find_game_field(source.resource.text(), &source.field)
+/// What a screen can bind: the ViewModels of the game, or the resources that an Editor panel fills.
+#[derive(Clone, Copy)]
+pub(crate) struct Bindable<'a> {
+    pub game: Option<&'a World>,
+    pub purpose: UiPurpose,
+}
+impl Bindable<'_> {
+    pub fn find(self, source: &UiBindSource) -> Result<&'static FieldInfo> {
+        let Some(game) = self.game else {
+            bail!("source '{source}': no game runs that could have it");
+        };
+        let (what, types) = match self.purpose {
+            UiPurpose::Runtime => ("ViewModel", game.view_model_types()),
+            UiPurpose::Editor => ("resource", game.game_resource_types()),
+        };
+        let name = source.resource.text();
+        if let Some(owner) = types.iter().find(|info| info.name == name) {
+            let Some(field) = owner.find_field(&source.field) else {
+                let known: Vec<_> = owner.fields.iter().map(|field| field.key).collect();
+                let unknown = describe_unknown_name("field", &source.field, &known);
+                bail!("source '{source}': {unknown}");
+            };
+            return Ok(field);
+        }
+        if game.game_resource_type(name).is_some() {
+            bail!(
+                "source '{source}': '{name}' is a resource; a screen binds a ViewModel made from it"
+            );
+        }
+        let known: Vec<_> = types.iter().map(|info| info.name).collect();
+        bail!(
+            "source '{source}': {}",
+            describe_unknown_name(what, name, &known)
+        );
+    }
+}
+
+/// A field that a screen binds.
+#[derive(Clone)]
+pub(crate) enum ShownField<'g> {
+    OfView(ShownViewModel, usize),
+    OfResource(GameField<'g>),
+}
+impl ShownField<'_> {
+    pub fn read(&self) -> Json {
+        match self {
+            Self::OfView(view, index) => view.read_field(*index),
+            Self::OfResource(field) => field.read(),
+        }
+    }
+    /// Of an array.
+    pub fn element_count(&self) -> usize {
+        match self {
+            Self::OfView(view, index) => view.count_elements(*index),
+            Self::OfResource(field) => field.element_count(),
+        }
+    }
+    pub fn read_element(&self, element: usize) -> Json {
+        match self {
+            Self::OfView(view, index) => view.read_element(*index, element),
+            Self::OfResource(field) => field.read_element(element),
+        }
+    }
 }
 
 /// What a frame reads from the game, each value once.
 pub(crate) struct GameValues<'g> {
     pub game: &'g World,
+    purpose: UiPurpose,
     /// Stands in for the list item of a template that is opened alone.
     pub preview_item: Option<Rc<Json>>,
     /// The items of the rows that show.
     pub row_items: FxHashMap<EntityId, Rc<Json>>,
     fields: FxHashMap<UiBindSource, Option<Rc<Json>>>,
+    /// Those that something on the open screens binds.
+    view_models: FxHashMap<StringId, Option<ShownViewModel>>,
 }
 
 impl<'g> GameValues<'g> {
-    pub fn new(game: &'g World, preview_item: Option<Rc<Json>>) -> Self {
+    pub fn new(game: &'g World, purpose: UiPurpose, preview_item: Option<Rc<Json>>) -> Self {
         Self {
             game,
+            purpose,
             preview_item,
             row_items: FxHashMap::default(),
             fields: FxHashMap::default(),
+            view_models: FxHashMap::default(),
         }
+    }
+
+    pub fn bindable(&self) -> Bindable<'g> {
+        Bindable {
+            game: Some(self.game),
+            purpose: self.purpose,
+        }
+    }
+
+    pub fn find_field(&mut self, source: &UiBindSource) -> Option<ShownField<'g>> {
+        let (game, name) = (self.game, source.resource);
+        if self.purpose == UiPurpose::Editor {
+            let field = game.find_game_field(name.text(), &source.field)?;
+            return Some(ShownField::OfResource(field));
+        }
+        let fields = &game.view_model_type(name.text())?.fields;
+        let index = fields.iter().position(|field| field.key == source.field)?;
+        let made = self.view_models.entry(name);
+        let made = made.or_insert_with(|| game.make_view_model(name.text()));
+        Some(ShownField::OfView(made.clone()?, index))
     }
 
     fn game_value(&mut self, source: &UiBindSource) -> Option<Rc<Json>> {
         if let Some(known) = self.fields.get(source) {
             return known.clone();
         }
-        let value = find_game_field(self.game, source).map(|field| Rc::new(field.read()));
+        let value = self.find_field(source).map(|field| Rc::new(field.read()));
         self.fields.insert(source.clone(), value.clone());
         value
     }
@@ -157,17 +247,11 @@ pub(crate) fn show_input_prompts(ui: &mut World, game: &World) {
 /// `item` is what the list items are where the screen file is a template of a list.
 fn find_source_kind(
     source: &UiBindSource,
-    game: Option<&World>,
+    game: Bindable,
     item: Option<&ItemKind>,
 ) -> Result<FieldKind> {
     if !source.is_item() {
-        let Some(game) = game else {
-            bail!("source '{source}': no game runs that could have it");
-        };
-        let Some(found) = find_game_field(game, source) else {
-            bail!("source '{source}': the game has no such resource field");
-        };
-        return Ok(found.info().kind);
+        return Ok(game.find(source)?.kind);
     }
     let Some(item) = item else {
         bail!("source '{source}' names a list item outside a UiList template");
@@ -190,7 +274,7 @@ fn find_source_kind(
 /// `components` are those of one entity in a screen file.
 pub(crate) fn check_entity_bindings(
     components: &Json,
-    game: Option<&World>,
+    game: Bindable,
     item: Option<&ItemKind>,
 ) -> Result<()> {
     let Some(bind) = components.get(UiBind::NAME) else {

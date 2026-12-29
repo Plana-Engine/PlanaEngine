@@ -15,7 +15,7 @@ use plana_world::world::Entities;
 use plana_world::world::params::{Res, Sender};
 use plana_world::{Component, Reflect};
 
-use super::roster::{Hero, HeroLine, shown, update_roster};
+use super::roster::{Hero, HeroLine, RosterChoice, use_roster};
 use super::workbench::film_bench;
 
 /// UI showcase: where the camera stands for a tab, seen from the hero
@@ -71,7 +71,7 @@ pub struct HeroGreeting {
 /// Cuts to a new hero and arrives from a little further away; a new tab moves the camera on the same stage.
 pub(crate) fn film_hero(
     time: Res<FixedTime>,
-    shown: Res<shown::Roster>,
+    choice: Res<RosterChoice>,
     heroes: Query<(EntityId, &Hero)>,
     mut cameras: Query<(EntityId, &mut RosterCamera, &mut DepthOfField)>,
     mut places: Query<&mut Transform>,
@@ -80,18 +80,18 @@ pub(crate) fn film_hero(
         return;
     };
     let mut views = film.views.iter();
-    let Some(view) = views.find(|view| view.tab == shown.tab_name).cloned() else {
+    let Some(view) = views.find(|view| view.tab == choice.tab_name).cloned() else {
         return;
     };
-    let hero = heroes.iter().find(|(_, hero)| hero.order == shown.hero);
+    let hero = heroes.iter().find(|(_, hero)| hero.order == choice.hero);
     let Some(stage) = hero.and_then(|(hero, _)| Some(places.get(hero)?.position)) else {
         return;
     };
 
-    if !film.placed || film.hero_changes != shown.hero_changes {
+    if !film.placed || film.hero_changes != choice.hero_changes {
         film.look_at = view.look_at;
         film.eye = view.look_at + (view.eye - view.look_at) * film.arrive_scale;
-        film.hero_changes = shown.hero_changes;
+        film.hero_changes = choice.hero_changes;
         film.placed = true;
     }
     let blend = smoothing_blend(film.follow_per_sec, time.delta_sec);
@@ -108,21 +108,21 @@ pub(crate) fn film_hero(
 }
 
 /// The voice line that the hero reads now.
-fn line_of<'a>(hero: &'a Hero, shown: &shown::Roster) -> Option<&'a HeroLine> {
-    if hero.order != shown.hero || !shown.shows_record {
+fn line_of<'a>(hero: &'a Hero, choice: &RosterChoice) -> Option<&'a HeroLine> {
+    if hero.order != choice.hero || !choice.shows_record() {
         return None;
     }
-    hero.lines.get(shown.line as usize)
+    hero.lines.get(choice.line as usize)
 }
 
 fn act_hero(
     time: Res<FixedTime>,
-    shown: Res<shown::Roster>,
+    choice: Res<RosterChoice>,
     mut heroes: Query<(&Hero, &HeroFace, &mut Transform, &mut Expression)>,
 ) {
     for (hero, acting, mut place, face) in &mut heroes {
         let blend = smoothing_blend(acting.follow_per_sec, time.delta_sec);
-        let [happy, relaxed, sad, surprised] = line_of(hero, &shown)
+        let [happy, relaxed, sad, surprised] = line_of(hero, &choice)
             .map_or([0.0, acting.smile, 0.0, 0.0], |line| {
                 [line.happy, line.relaxed, line.sad, line.surprised]
             });
@@ -131,8 +131,8 @@ fn act_hero(
         face.sad_weight = face.sad_weight.lerp(sad, blend);
         face.surprised_weight = face.surprised_weight.lerp(surprised, blend);
 
-        let turn = if hero.order == shown.hero {
-            shown.turn
+        let turn = if hero.order == choice.hero {
+            choice.turn
         } else {
             Degrees(0.0)
         };
@@ -144,12 +144,12 @@ fn act_hero(
 /// Greets every time the hero steps into view: when the page opens and when another hero is chosen.
 fn greet_hero(
     entities: &Entities,
-    shown: Res<shown::Roster>,
+    choice: Res<RosterChoice>,
     mut heroes: Query<(EntityId, &Hero, &mut HeroGreeting)>,
     mut montages: Sender<AnimationMontageRequest>,
 ) {
     for (entity, hero, greeting) in &mut heroes {
-        let is_on_stage = shown.open && hero.order == shown.hero;
+        let is_on_stage = choice.open && hero.order == choice.hero;
         if is_on_stage && !greeting.on_stage {
             montages.send(AnimationMontageRequest {
                 target: entities.make_ref(entity),
@@ -171,7 +171,7 @@ pub fn add_systems(systems: &mut GameSystems) {
     systems
         .add(SystemStage::Gameplay, act_hero)
         .after(step_camera_rigs)
-        .after(update_roster)
+        .after(use_roster)
         .after(film_bench);
     systems.add(SystemStage::Gameplay, greet_hero);
     systems

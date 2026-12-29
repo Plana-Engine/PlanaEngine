@@ -44,6 +44,18 @@ pub fn derive_system_param(input: TokenStream) -> TokenStream {
     expand(&parse_macro_input!(input as DeriveInput), system_param)
 }
 
+/// What a screen shows; also derives `Reflect`.
+#[proc_macro_derive(ViewModel)]
+pub fn derive_view_model(input: TokenStream) -> TokenStream {
+    expand(&parse_macro_input!(input as DeriveInput), view_model)
+}
+
+/// What the controls of a screen ask the game for: `SelectItem` of `BagAction` is "bag.select_item" in a `.ui.json`.
+#[proc_macro_derive(UiActions)]
+pub fn derive_ui_actions(input: TokenStream) -> TokenStream {
+    expand(&parse_macro_input!(input as DeriveInput), ui_actions)
+}
+
 fn expand(input: &DeriveInput, make: fn(&DeriveInput) -> Result<Tokens>) -> TokenStream {
     make(input)
         .unwrap_or_else(|error| error.to_compile_error())
@@ -476,8 +488,20 @@ fn find_field(
     code
 }
 
+/// Rules of the game could read it, and it would remember what only a frame shows.
+fn refuse_view_model(name: &Ident) -> Result<()> {
+    if name.to_string().ends_with("ViewModel") {
+        return Err(Error::new_spanned(
+            name,
+            "a ViewModel is neither a resource nor a component: a function makes it for each frame, `types.view_model(view_bag)`",
+        ));
+    }
+    Ok(())
+}
+
 fn component(input: &DeriveInput) -> Result<Tokens> {
     let name = &input.ident;
+    refuse_view_model(name)?;
     let mut key = quote!(crate_::pool::Open);
     let mut runtime_of = quote!(None);
     let mut has_input = false;
@@ -569,6 +593,7 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
 
 fn resource(input: &DeriveInput) -> Result<Tokens> {
     let name = &input.ident;
+    refuse_view_model(name)?;
     let mut resource_name = name.to_string();
     let mut key = None;
     let mut on_scene_load = None;
@@ -736,9 +761,25 @@ fn system_param(input: &DeriveInput) -> Result<Tokens> {
     };
     let names: Vec<_> = fields.named.iter().map(|field| &field.ident).collect();
     let types: Vec<_> = fields.named.iter().map(|field| &field.ty).collect();
-    let declared = types
+    let declared: Vec<_> = types
         .iter()
-        .map(|value| with_lifetime(value, lifetime, "'_"));
+        .map(|value| with_lifetime(value, lifetime, "'_"))
+        .collect();
+    let viewed = types
+        .iter()
+        .map(|value| with_lifetime(value, lifetime, "'view"));
+    // Only a struct that writes nothing is also a parameter of a function that makes a ViewModel.
+    let view = quote! {
+        impl<#lifetime> ::plana_world::view_model::ViewParam for #name<#lifetime>
+        where
+            #(#types: for<'view> ::plana_world::view_model::ViewParam<Item<'view> = #viewed>),*
+        {
+            type Item<'view> = #name<'view>;
+            fn read(world: &::plana_world::world::World) -> Self::Item<'_> {
+                #name { #(#names: <#types as ::plana_world::view_model::ViewParam>::read(world)),* }
+            }
+        }
+    };
     Ok(quote! {
         impl #generics ::plana_world::world::params::SystemParam<#key> for #name<'_> {
             type Item<#lifetime> = #name<#lifetime>;
@@ -747,6 +788,77 @@ fn system_param(input: &DeriveInput) -> Result<Tokens> {
             }
             fn take<#lifetime>(parts: &mut ::plana_world::world::params::WorldParts<#lifetime>) -> Self::Item<#lifetime> {
                 #name { #(#names: <#types as ::plana_world::world::params::SystemParam<#key>>::take(parts)),* }
+            }
+        }
+        #view
+    })
+}
+
+fn view_model(input: &DeriveInput) -> Result<Tokens> {
+    let name = &input.ident;
+    if !name.to_string().ends_with("ViewModel") {
+        return Err(Error::new_spanned(
+            name,
+            "the name of a ViewModel ends in ViewModel: BagViewModel",
+        ));
+    }
+    Ok(quote!(impl ::plana_world::view_model::ViewModel for #name {}))
+}
+
+fn ui_actions(input: &DeriveInput) -> Result<Tokens> {
+    let name = &input.ident;
+    let Data::Enum(data) = &input.data else {
+        return Err(Error::new_spanned(name, "UiActions is for enums"));
+    };
+    let text = name.to_string();
+    let Some(group) = text
+        .strip_suffix("Action")
+        .filter(|group| !group.is_empty())
+    else {
+        return Err(Error::new_spanned(
+            name,
+            "the name of UI actions ends in Action: BagAction, for \"bag.select_item\"",
+        ));
+    };
+    let mut infos = Vec::new();
+    let mut reads = Vec::new();
+    for variant in &data.variants {
+        let action = format!(
+            "{}.{}",
+            snake_case(group),
+            snake_case(&variant.ident.to_string())
+        );
+        let case = &variant.ident;
+        let types: Vec<_> = match &variant.fields {
+            Fields::Unit => Vec::new(),
+            Fields::Unnamed(fields) => fields.unnamed.iter().map(|field| &field.ty).collect(),
+            Fields::Named(_) => {
+                return Err(Error::new_spanned(
+                    variant,
+                    "what an action takes from its control has no names: SetMusic(f32)",
+                ));
+            }
+        };
+        let code = format!("::{name}::{case}");
+        infos.push(quote!(::plana_gameplay::ui::UiActionForm {
+            name: #action,
+            takes: &[#(<#types as ::plana_gameplay::ui::UiActionValue>::PART),*],
+            code: concat!(module_path!(), #code),
+        }));
+        reads.push(if types.is_empty() {
+            quote!(#action => Some(Self::#case),)
+        } else {
+            quote!(#action => Some(Self::#case(#(<#types as ::plana_gameplay::ui::UiActionValue>::read(asked)?),*)),)
+        });
+    }
+    Ok(quote! {
+        impl ::plana_gameplay::ui::UiActions for #name {
+            const ACTIONS: &'static [::plana_gameplay::ui::UiActionForm] = &[#(#infos),*];
+            fn read(action: &str, asked: &::plana_gameplay::ui::UiActionMessage) -> Option<Self> {
+                match action {
+                    #(#reads)*
+                    _ => None,
+                }
             }
         }
     })

@@ -7,7 +7,7 @@ use plana_core::ui_draw::UiShape;
 use plana_ui::components::{ImageNode, NodeRuntime};
 use plana_ui::resources::UiCamera;
 use plana_ui::{UiFrame, UiShownVideo, UiVideoFrame};
-use plana_world::Resource;
+use plana_world::ViewModel;
 use plana_world::input::InputPrompts;
 use plana_world::world::World;
 
@@ -96,9 +96,8 @@ fn an_input_prompt_shows_the_picture_of_its_action_for_the_device_in_use() {
     assert_eq!(shown(&test), "");
 }
 
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct Prompt {
+#[derive(Clone, Debug, Reflect, ViewModel)]
+struct PromptViewModel {
     position: WorldPosition,
     open: bool,
 }
@@ -108,7 +107,7 @@ const ANCHORED_SCREEN: &str = r#"{"schema_version": 5, "screen": "prompt", "enti
       "Node": {"position_type": "Absolute", "width": "100px", "height": "40px"},
       "Panel": {"style": "panel"},
       "UiWorldAnchor": {"max_distance_m": 10.0},
-      "UiBind": {"bindings": [{"to": "UiWorldAnchor.position", "from": "Prompt.position"}]}}},
+      "UiBind": {"bindings": [{"to": "UiWorldAnchor.position", "from": "PromptViewModel.position"}]}}},
     {"name": "icon", "components": {
       "Node": {"position_type": "Absolute", "left": "10px", "top": "10px", "width": "20px", "height": "20px"},
       "Panel": {"style": "button"},
@@ -131,7 +130,7 @@ struct Anchored(TestUi);
 
 impl Anchored {
     fn new() -> Self {
-        let prompt = Prompt {
+        let prompt = PromptViewModel {
             position: WorldPosition::default(),
             open: false,
         };
@@ -142,7 +141,7 @@ impl Anchored {
     /// Seen by a camera there, or by none.
     fn show(&mut self, camera: Option<WorldPosition>, point: [f64; 3]) -> &NodeRuntime {
         let [x, y, z] = point;
-        self.0.game_mut::<Prompt>().position = WorldPosition::new(x, y, z);
+        self.0.game_mut::<PromptViewModel>().position = WorldPosition::new(x, y, z);
         self.0.update_with(&UiFrame {
             camera: camera.map(camera_at),
             ..frame()
@@ -195,7 +194,7 @@ fn an_anchored_node_hides_behind_the_camera_and_past_its_distance() {
 #[test]
 fn an_anchor_binds_only_a_position() {
     let mut anchored = Anchored::new();
-    let screen = ANCHORED_SCREEN.replace("Prompt.position", "Prompt.open");
+    let screen = ANCHORED_SCREEN.replace("PromptViewModel.position", "PromptViewModel.open");
     let error = anchored.0.load_error(&screen);
     assert!(error.contains("UiWorldAnchor.position"), "{error}");
 }

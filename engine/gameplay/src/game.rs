@@ -8,6 +8,7 @@ use plana_world::input::actions::InputActions;
 use plana_world::pool::Open;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{Stage, System, SystemRef, SystemStage, WhilePaused};
+use plana_world::view_model::{ViewFn, ViewModel};
 use plana_world::world::params::SystemFn;
 use plana_world::world::{GameResource, Message, Request, Tuning, TuningOwner, World};
 
@@ -18,7 +19,7 @@ use crate::game_state::{
 use crate::input_names::{CharacterActions, InputActionNames};
 use crate::interaction::{add_interaction_action_name, place_interaction_rule};
 use crate::player_spawn::end_player_joins;
-use crate::ui::add_ui_action_name;
+use crate::ui::{UiActions, register_ui_actions};
 
 pub trait Game {
     /// The name of its crate and of its folder in `samples/`, and the first part of its systems' names.
@@ -52,8 +53,13 @@ impl<'w> GameTypes<'w> {
     pub fn tuning<T: Tuning + Reflect>(&mut self) {
         self.world.register_tuning::<T>(TuningOwner::Game);
     }
-    pub fn ui_action(&mut self, name: &str) {
-        add_ui_action_name(self.world, name).unwrap_or_else(|problem| panic!("{problem}"));
+    /// What the controls of screens ask for; systems read it as `Actions<T>`.
+    pub fn ui_actions<T: UiActions>(&mut self) {
+        register_ui_actions::<T>(self.world).unwrap_or_else(|problem| panic!("{problem}"));
+    }
+    /// What screens bind, by the function that makes it: `view_model(view_bag)`.
+    pub fn view_model<T: ViewModel, Params>(&mut self, make: impl ViewFn<T, Params>) {
+        self.world.register_view_model(make);
     }
 
     /// Every input action and axis that the game gives keys in input_bindings, and those that its characters answer to.

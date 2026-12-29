@@ -4,8 +4,10 @@ use plana_playtest::Playtest;
 use plana_world::components::Transform;
 use showcase::Showcase;
 use showcase::interaction_showcase::keys::KeyPickup;
-use showcase::play::goals::Goals;
-use showcase::play::hud::PlayHud;
+use showcase::interaction_showcase::keys::KeyRingViewModel;
+use showcase::interaction_showcase::memos::MemoViewModel;
+use showcase::play::goals::{Goals, GoalsViewModel};
+use showcase::play::hud::InteractionPromptViewModel;
 
 use crate::on_foot::OnFoot;
 
@@ -78,30 +80,31 @@ fn the_hud_shows_the_goals_the_prompt_the_memo_in_hand_and_the_keys() {
     play.ticks(2);
     assert_eq!(play.open_screens(), ["game://ui/play/hud.ui.json"]);
     assert_eq!(play.shown_text("title"), "상호작용");
-    let hud = |play: &OnFoot| play.shown::<PlayHud>().clone();
-    assert!(!hud(&play).prompt_shown && hud(&play).keys.is_empty());
+    let prompt = |play: &OnFoot| play.view::<InteractionPromptViewModel>();
+    let memo = |play: &OnFoot| play.view::<MemoViewModel>();
+    let keys = |play: &OnFoot| play.view::<KeyRingViewModel>().keys;
+    assert!(!prompt(&play).shown && keys(&play).is_empty());
 
     play.aim(AT_DESK, "Memo", MEMO);
-    let shown = hud(&play);
-    assert!(shown.prompt_shown && !shown.memo_shown);
-    assert_eq!(shown.prompt, "prompt.read_memo");
-    assert!(shown.prompt_position.distance_to(MEMO) < 0.1);
+    let shown = prompt(&play);
+    assert!(shown.shown && !memo(&play).shown);
+    assert_eq!(shown.text, "prompt.read_memo");
+    assert!(shown.position.distance_to(MEMO) < 0.1);
 
     play.tap_interact();
     play.ticks(2);
-    let shown = hud(&play);
-    assert!(shown.memo_shown && !shown.prompt_shown);
-    assert_eq!(shown.memo_text, "memo.red_key_note");
-    let first = &play.shown::<Goals>().items[0];
+    assert!(memo(&play).shown && !prompt(&play).shown);
+    assert_eq!(memo(&play).text, "memo.red_key_note");
+    let first = &play.view::<GoalsViewModel>().items[0];
     assert!(first.reached && first.text_key == "goal.read_memo");
 
     play.look_toward(Vec3::Z);
     play.ticks(1);
-    assert!(!hud(&play).memo_shown);
+    assert!(!memo(&play).shown);
 
     take_key(&mut play);
     play.ticks(1);
-    assert_eq!(hud(&play).keys, ["item.red_key"]);
+    assert_eq!(keys(&play), ["item.red_key"]);
 }
 
 #[test]

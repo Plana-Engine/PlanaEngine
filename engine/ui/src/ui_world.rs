@@ -6,6 +6,7 @@ use plana_core::error::{Error, Result};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::string_id::StringId;
+use plana_core::ui_control::UiActionInfo;
 use plana_core::ui_draw::UiDrawList;
 use plana_core::{NamedEnum, bail, json_object};
 use plana_world::Resource;
@@ -278,7 +279,7 @@ impl UiWorld {
     pub fn update(&mut self, game: Option<&World>, frame: &UiFrame) -> Result<()> {
         self.begin_frame(frame);
         if let Some(game) = game {
-            let mut values = GameValues::new(game, self.screens.preview_item.clone());
+            let mut values = GameValues::new(game, self.purpose, self.screens.preview_item.clone());
             sync_lists(&mut self.world, &self.screens.templates, &mut values);
             apply_bindings(&mut self.world, &mut values);
             show_input_prompts(&mut self.world, game);
@@ -298,7 +299,7 @@ impl UiWorld {
             game,
             components: &self.screens.components,
             styles: self.resource(),
-            action_names: &self.screens.action_names,
+            actions: &self.screens.actions,
         };
         read_screen_file(&rules, path, file)
     }
@@ -403,8 +404,9 @@ impl UiWorld {
     }
 
     /// The actions that a screen may ask for.
-    pub fn set_action_names(&mut self, names: impl IntoIterator<Item = StringId>) {
-        self.screens.action_names = names.into_iter().collect();
+    pub fn set_actions(&mut self, actions: impl IntoIterator<Item = impl Into<UiActionInfo>>) {
+        let actions = actions.into_iter().map(Into::into);
+        self.screens.actions = actions.map(|action| (action.name, action.takes)).collect();
     }
 
     pub fn set_language(&mut self, language: &str) -> Result<()> {

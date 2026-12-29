@@ -43,7 +43,7 @@
           "width": "150px"
         },
         "UiAction": {
-          "name": "material_showcase.choose_unit"
+          "name": "aged_unit.choose"
         },
         "UiTransform": {
           "rotation": -4

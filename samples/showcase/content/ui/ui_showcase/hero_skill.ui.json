@@ -86,7 +86,7 @@
           "width": "92px"
         },
         "UiAction": {
-          "name": "ui_showcase.select_hero_skill"
+          "name": "roster.select_skill"
         },
         "UiTransition": {
           "duration_sec": 0.12

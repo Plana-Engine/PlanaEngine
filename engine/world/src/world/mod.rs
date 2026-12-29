@@ -13,7 +13,7 @@ pub(crate) mod transform_sync;
 pub mod tuning;
 
 use std::any::{Any, TypeId};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 pub use commands::{Commands, Target};
 pub use entities::{Entities, HOST_PEER};
@@ -32,6 +32,7 @@ use crate::entity::EntityId;
 use crate::pool::{AnyPool, Component, Open, Pool};
 use crate::prefab::PrefabLibrary;
 use crate::query::{Query, QueryFilter, ReadOnlyQueryData};
+use crate::view_model::ViewModelSlot;
 use commands::CommandQueue;
 use params::{SystemParam, WorldParts};
 use plana_core::error::{Error, Result};
@@ -65,6 +66,8 @@ pub struct World {
     checked_revisions: Vec<u64>,
     resources: Table<dyn resources::AnyResource>,
     game_resources: Vec<resources::GameResourceSlot>,
+    pub(crate) view_models: Vec<ViewModelSlot>,
+    pub(crate) is_running_system: Cell<bool>,
     tunings: Vec<tuning::TuningSlot>,
     events: Table<dyn events::AnyQueue>,
     commands: RefCell<CommandQueue>,
@@ -92,6 +95,8 @@ impl World {
             checked_revisions: Vec::new(),
             resources: Table::default(),
             game_resources: Vec::new(),
+            view_models: Vec::new(),
+            is_running_system: Cell::new(false),
             tunings: Vec::new(),
             events: Table::default(),
             commands: RefCell::default(),

@@ -421,7 +421,7 @@ fn choose(play: &mut OnFoot, action: &str) {
 #[test]
 fn the_pause_menu_stops_the_run_until_it_is_left() {
     let mut play = with_chaser();
-    let choose_resume = |play: &mut OnFoot| choose(play, "play.resume");
+    let choose_resume = |play: &mut OnFoot| choose(play, "pause.resume");
     for leave_menu in [press_escape, choose_resume] {
         press_escape(&mut play);
         play.ticks(2);
@@ -453,7 +453,7 @@ fn the_pause_menu_ends_the_game_and_the_yard_has_it_too() {
     play.ticks(2);
     assert!(play.is_ui_shown("pause_root"));
     assert!(!play.platform().should_quit());
-    choose(&mut play, "play.quit");
+    choose(&mut play, "pause.quit");
     assert!(play.platform().should_quit());
 }
 

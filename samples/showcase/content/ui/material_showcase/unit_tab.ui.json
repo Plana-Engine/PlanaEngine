@@ -16,7 +16,7 @@
           "padding.right": "22px"
         },
         "UiAction": {
-          "name": "material_showcase.choose_unit"
+          "name": "aged_unit.choose"
         },
         "UiTransition": {
           "duration_sec": 0.12

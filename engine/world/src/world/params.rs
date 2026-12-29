@@ -131,6 +131,11 @@ impl<'w, T> Deref for Messages<'w, T> {
         self.0
     }
 }
+impl<'w, T> From<&'w [T]> for Messages<'w, T> {
+    fn from(messages: &'w [T]) -> Self {
+        Self(messages)
+    }
+}
 pub struct MessageWriter<'w, T>(&'w mut Queue<T>);
 impl<T: Message> MessageWriter<'_, T> {
     pub fn write(&mut self, message: T) {
@@ -298,6 +303,11 @@ param_tuple!(A B C D E F G H I);
 param_tuple!(A B C D E F G H I J);
 
 /// A function whose parameters are all `SystemParam`s, or that takes the whole world.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a system",
+    note = "its parameters are `Query`, `Res`, `ResMut`, `Messages`, `Sender` and structs that derive `SystemParam`",
+    note = "a ViewModel is only for screens: a system reads the components and resources that it is made from"
+)]
 pub trait SystemFn<K, Params>: 'static {
     fn declare(access: &mut Access);
     fn run(&self, world: &mut World);

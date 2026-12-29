@@ -17,7 +17,7 @@
           "width": "96px"
         },
         "UiAction": {
-          "name": "ui_showcase.select_hero"
+          "name": "roster.select_hero"
         },
         "UiTransition": {
           "duration_sec": 0.12

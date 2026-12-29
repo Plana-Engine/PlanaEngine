@@ -13,7 +13,7 @@
    이 폴더의 씬은 모두 런처에 레벨로 나오므로 레벨이 아닌 씬은 두지 않습니다.
    한 레벨에 씬이 더 있으면(`smoke`의 밤처럼) `scenes/<이름>/`에 두고, `LevelVariants`에 적어 화면 왼쪽 아래 단추로 오갑니다.
 2. `samples/showcase/content/localization/ko.json`에 런처가 보여 줄 제목 `level.<이름>`과 설명 `level.<이름>.note`를 넣습니다.
-3. 레벨을 끝내는 버튼이나 `cancel_action`에는 UI 동작 `showcase.quit`을 씁니다.
+3. 레벨을 끝내는 버튼이나 `cancel_action`에는 UI 동작 `game.quit`을 씁니다.
 4. 게임 코드가 필요하면 `src/<이름>_showcase/`에 기능마다 파일 하나로 두고, 그 파일의 `register_types`와 `add_systems`를 `src/lib.rs`의 `Showcase`가 부르게 합니다.
 5. 런처는 레벨마다 따로 보여 주고 따로 받습니다.
    레벨의 씬과 위 폴더의 코드가 부르는 파일을 따라가 그 레벨만 쓰는 파일을 가려내므로 적을 목록은 없습니다.
@@ -158,13 +158,13 @@
 
 ### 새 게임에 가져다 쓰기
 
-- 화면 파일 하나, `styles.json`의 그 화면 스타일, `ko.json`의 문자열, 그리고 화면이 읽는 게임 리소스 하나를 가져가면 됩니다.
-- 화면은 게임 리소스의 필드를 `UiBind`로 읽고, 누른 것은 `UiAction`으로 게임에 알립니다.
+- 화면 파일 하나, `styles.json`의 그 화면 스타일, `ko.json`의 문자열, 그리고 화면이 읽는 ViewModel이 있는 코드 파일을 가져가면 됩니다.
+- 화면은 ViewModel의 필드를 `UiBind`로 읽고, 누른 것은 `UiAction`으로 게임에 알립니다.
+  코드 파일의 앞쪽이 기억하는 것과 규칙이고, 뒤쪽의 `view_`로 시작하는 함수가 ViewModel을 만듭니다.
   게임 코드는 노드 이름을 모르고, 화면은 규칙을 모릅니다.
-- 컴포넌트와 리소스의 이름이 같으면(`Bag`) 화면이 읽는 리소스를 그 파일의 `shown` 모듈에 둡니다.
-- `shown::Bag` 하나를 `poster_gear`, `minimal_bag`, `document_bag`이 함께 읽습니다.
+- ViewModel은 화면이 아니라 게임의 개념마다 하나입니다: `poster_gear`, `minimal_bag`, `document_bag`이 `BagViewModel`(가방)과 `BagItemViewModel`(고른 물건)을 함께 읽습니다.
   스타일을 바꾸는 일은 화면 파일만 바꾸는 일입니다.
-- 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`Workbench.builds`, `Scan.hits`)를 `UiAnimation.replay_trigger`에 바인딩합니다.
+- 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`WorkbenchViewModel.builds`, `ShieldViewModel.hits`)를 `UiAnimation.replay_trigger`에 바인딩합니다.
   화면을 열 때 재생하지 않으려면 `autoplay`를 끕니다.
 - 캐릭터의 능력치와 기술, 물건, 부품값, 일정은 모두 프리팹의 컴포넌트 값입니다.
 - 캐릭터를 더하려면 `Hero` 프리팹과 무대 프리팹을 하나씩 만들고 문자열, 초상화, 애니메이션 그래프를 넣습니다.
@@ -225,7 +225,7 @@
 
 ## 구성
 
-- `quit_action.rs`가 `showcase.quit`을 받아 게임을 끝냅니다.
+- `quit_action.rs`가 `game.quit`을 받아 게임을 끝냅니다.
 - `ViewCamera`가 카메라에 적어 둔 자리 사이를 옮겨 다닙니다: 재질과 날씨 레벨이 함께 씁니다.
 - `toon_showcase/ToonStage`가 카툰 레벨의 빛, 카메라, 화면을 맡습니다.
 - `LevelVariants`가 한 레벨의 씬(낮, 밤)을 고르는 단추를 띄우고 씬을 바꿉니다.

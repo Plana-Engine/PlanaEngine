@@ -4,14 +4,16 @@ use plana_core::asset_path::SoundCuePath;
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::interaction::InteractionMessage;
+use plana_gameplay::player::Players;
 use plana_world::components::SoundPlayRequest;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::world::params::{MessageWriter, Messages, Sender};
 use plana_world::world::{Commands, Entities};
-use plana_world::{Component, Reflect};
+use plana_world::{Component, Reflect, ViewModel};
 
 use crate::play::PlayState;
+use crate::play::hud::find_character;
 use crate::play::messages::KeyPickedUpMessage;
 
 pub const TAKE: &str = "take";
@@ -37,6 +39,25 @@ impl KeyRing {
         if !self.has(key) {
             self.keys.push(key);
         }
+    }
+}
+
+/// The key of the key's name in the string table.
+pub fn key_text_key(key: StringId) -> String {
+    format!("item.{key}")
+}
+
+/// Showcase: the keys that the player carries
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct KeyRingViewModel {
+    pub keys: Vec<String>,
+}
+
+fn view_key_ring(players: Players, rings: Query<&KeyRing>) -> KeyRingViewModel {
+    let ring = find_character(&players).and_then(|character| rings.get(character));
+    let keys = ring.map(|ring| ring.keys.iter().map(|&key| key_text_key(key)).collect());
+    KeyRingViewModel {
+        keys: keys.unwrap_or_default(),
     }
 }
 
@@ -81,6 +102,7 @@ pub fn register_types(types: &mut GameTypes) {
     types.component::<KeyPickup>();
     types.interaction_action(TAKE);
     types.component::<KeyRing>();
+    types.view_model(view_key_ring);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

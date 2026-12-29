@@ -336,7 +336,7 @@
       "check": {
         "tool": "world_query",
         "at_least": 2,
-        "path": "/resources/PlayHud/keys",
+        "path": "/resources/KeyRingViewModel/keys",
         "params": {
           "include_resources": true,
           "limit": 0

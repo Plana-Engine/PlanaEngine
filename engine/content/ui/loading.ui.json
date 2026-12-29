@@ -73,7 +73,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "SceneLoading.progress",
+              "from": "LoadingViewModel.progress",
               "to": "UiRadialFill.fraction"
             }
           ]

@@ -20,7 +20,10 @@ use plana_ui::{UiFrame, UiImage, UiWorld, UiWorldConfig};
 use plana_world::Component;
 use plana_world::components::{ChildOf, Name};
 use plana_world::entity::EntityId;
-use plana_world::world::{GameResource, World};
+use plana_world::pool::Open;
+use plana_world::view_model::ViewModel;
+use plana_world::world::params::Res;
+use plana_world::world::{Resource, World};
 
 pub const ICON: UiImage = UiImage {
     texture: 41,
@@ -83,6 +86,14 @@ impl Files for TestFiles {
     fn list(&self, folder: &str, suffix: &str) -> Vec<String> {
         self.0.list(folder, suffix)
     }
+}
+
+/// Stands in the world for what a real ViewModel is made from.
+#[derive(Clone)]
+struct Shown<T>(T);
+impl<T: ViewModel> Resource for Shown<T> {
+    const RESOURCE_NAME: &'static str = T::NAME;
+    type Key = Open;
 }
 
 pub struct TestUi {
@@ -169,20 +180,20 @@ impl TestUi {
         });
     }
 
-    /// Lets a game with this resource run.
-    pub fn with_game<T: GameResource>(mut self, resource: T) -> Self {
+    /// Lets a game run that shows this ViewModel.
+    pub fn with_game<T: ViewModel>(mut self, shown: T) -> Self {
         let mut game = World::new(0);
-        game.register_game_resource::<T>();
-        game.set_resource(resource);
+        game.register_view_model(|shown: Res<Shown<T>>| -> T { shown.0.clone() });
+        game.set_resource(Shown(shown));
         self.game = Some(game);
         self
     }
-    pub fn game_mut<T: GameResource>(&mut self) -> &mut T {
+    pub fn game_mut<T: ViewModel>(&mut self) -> &mut T {
         let game = self.game.as_mut().unwrap();
-        game.resource_mut::<T>().unwrap()
+        &mut game.resource_mut::<Shown<T>>().unwrap().0
     }
     pub fn allow_actions(&mut self, names: &[&str]) {
-        self.ui.set_action_names(names.iter().map(|name| id(name)));
+        self.ui.set_actions(names.iter().map(|name| id(name)));
     }
 
     pub fn load(&mut self, screen: &str) {

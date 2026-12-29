@@ -1,6 +1,5 @@
 use plana_core::error::Result;
-use plana_core::string_id::StringId;
-use plana_gameplay::ui::{UiActionMessage, add_ui_action_name};
+use plana_gameplay::ui::{Actions, UiActions, register_ui_actions};
 use plana_world::components::RUNTIME_WRITE;
 use plana_world::input::actions::InputBindingsParams;
 use plana_world::input::player_keys::{ControlSettings, ControlSettingsRequest};
@@ -8,10 +7,14 @@ use plana_world::player_settings::{SoundSettings, SoundSettingsRequest};
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{SystemStage, WhilePaused};
 use plana_world::world::World;
-use plana_world::world::params::{Messages, Res, ResMut, Taker};
+use plana_world::world::params::{Res, ResMut, Taker};
 
-/// The engine's own UI action: every key is the game's again.
-const RESET_CONTROLS_ACTION: &str = "controls.reset";
+/// What any game's screen can ask of the engine
+#[derive(Clone, Debug, UiActions)]
+enum ControlsAction {
+    /// Every key is the game's again.
+    Reset,
+}
 
 /// After the types of `plana_gameplay`.
 pub fn register_player_settings(world: &mut World) -> Result<()> {
@@ -19,7 +22,7 @@ pub fn register_player_settings(world: &mut World) -> Result<()> {
     world.register_request::<SoundSettingsRequest>();
     world.set_resource(ControlSettings::default());
     world.register_request::<ControlSettingsRequest>();
-    add_ui_action_name(world, RESET_CONTROLS_ACTION)
+    register_ui_actions::<ControlsAction>(world)
 }
 
 fn take_sound_settings(
@@ -45,13 +48,12 @@ fn take_control_settings(
     game: Res<InputBindingsParams>,
     mut settings: ResMut<ControlSettings>,
     mut requests: Taker<ControlSettingsRequest>,
-    actions: Messages<UiActionMessage>,
+    actions: Actions<ControlsAction>,
 ) {
     for request in requests.take() {
         settings.choose(&game, &request);
     }
-    let reset = StringId::new(RESET_CONTROLS_ACTION);
-    if actions.iter().any(|message| message.action == reset) {
+    for ControlsAction::Reset in actions.iter() {
         settings.chosen.clear();
     }
 }

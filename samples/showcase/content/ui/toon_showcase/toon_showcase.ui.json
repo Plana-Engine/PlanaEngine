@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "cancel_action": "showcase.quit",
+  "cancel_action": "game.quit",
   "input_mode": "menu",
   "screen": "toon_showcase",
   "entities": [
@@ -78,7 +78,7 @@
           "height": "52px"
         },
         "UiList": {
-          "from": "ToonStage.lights",
+          "from": "ToonStageViewModel.lights",
           "template": "game://ui/toon_showcase/light_tab.ui.json"
         }
       }
@@ -113,7 +113,7 @@
           "height": "52px"
         },
         "UiList": {
-          "from": "ToonStage.views",
+          "from": "ToonStageViewModel.views",
           "template": "game://ui/toon_showcase/view_tab.ui.json"
         }
       }
@@ -158,12 +158,12 @@
           "value": 0.0
         },
         "UiAction": {
-          "name": "toon_showcase.turn_light"
+          "name": "toon_stage.turn_light"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "ToonStage.light_turn",
+              "from": "ToonStageViewModel.light_turn",
               "to": "Slider.value"
             }
           ]
@@ -235,7 +235,7 @@
           "height": "52px"
         },
         "UiList": {
-          "from": "ToonStage.moods",
+          "from": "ToonStageViewModel.moods",
           "template": "game://ui/toon_showcase/mood_tab.ui.json"
         }
       }
@@ -270,7 +270,7 @@
           "height": "52px"
         },
         "UiList": {
-          "from": "ToonStage.poses",
+          "from": "ToonStageViewModel.poses",
           "template": "game://ui/toon_showcase/pose_tab.ui.json"
         }
       }
@@ -329,7 +329,7 @@
           "row_gap": "2px"
         },
         "UiList": {
-          "from": "ToonStage.characters",
+          "from": "ToonStageViewModel.characters",
           "template": "game://ui/toon_showcase/character_tab.ui.json"
         }
       }
@@ -354,7 +354,7 @@
           "top": "40px"
         },
         "UiAction": {
-          "name": "showcase.quit"
+          "name": "game.quit"
         },
         "UiTransition": {
           "duration_sec": 0.12

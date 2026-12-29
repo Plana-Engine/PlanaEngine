@@ -141,7 +141,7 @@ impl GameUi {
     /// Takes the actions of a game whose world was made anew. The mixer is a new one too, so videos start again.
     pub fn follow_game(&mut self, game: &World) {
         if let Some(actions) = game.resource::<UiActionNames>() {
-            self.world.set_action_names(actions.iter());
+            self.world.set_actions(actions.infos());
         }
         self.videos = UiVideos::default();
     }

@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "cancel_action": "ui_showcase.open_menu",
+  "cancel_action": "page.open_menu",
   "input_mode": "menu",
   "screen": "poster_schedule",
   "entities": [
@@ -279,7 +279,7 @@
           "row_gap": "10px"
         },
         "UiList": {
-          "from": "Schedule.rows",
+          "from": "ScheduleViewModel.rows",
           "template": "game://ui/ui_showcase/poster_schedule_row.ui.json"
         }
       }

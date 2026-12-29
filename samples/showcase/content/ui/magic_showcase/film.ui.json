@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "cancel_action": "showcase.quit",
+  "cancel_action": "game.quit",
   "input_mode": "menu",
   "screen": "film",
   "entities": [

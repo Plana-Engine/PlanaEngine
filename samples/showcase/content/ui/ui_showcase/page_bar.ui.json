@@ -53,7 +53,7 @@
           "width": "64px"
         },
         "UiAction": {
-          "name": "ui_showcase.previous_page"
+          "name": "page.previous"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -98,7 +98,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "UiPages.number",
+              "from": "UiPagesViewModel.number",
               "to": "Text.args.number"
             }
           ]
@@ -122,7 +122,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "UiPages.style_key",
+              "from": "UiPagesViewModel.style_key",
               "to": "Text.key"
             }
           ]
@@ -152,7 +152,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "UiPages.title_key",
+              "from": "UiPagesViewModel.title_key",
               "to": "Text.key"
             }
           ]
@@ -179,7 +179,7 @@
           "width": "64px"
         },
         "UiAction": {
-          "name": "ui_showcase.next_page"
+          "name": "page.next"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -218,7 +218,7 @@
           "width": "64px"
         },
         "UiAction": {
-          "name": "ui_showcase.open_menu"
+          "name": "page.open_menu"
         },
         "UiTransition": {
           "duration_sec": 0.12

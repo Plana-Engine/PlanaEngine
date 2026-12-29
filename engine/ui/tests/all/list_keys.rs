@@ -4,7 +4,7 @@ use plana_core::logging::capture;
 use plana_core::reflect::Reflect;
 use plana_ui::components::UiListRuntime;
 use plana_ui::resources::UiEditKey;
-use plana_world::Resource;
+use plana_world::ViewModel;
 use plana_world::entity::EntityId;
 
 use crate::support::{TestUi, at};
@@ -22,9 +22,8 @@ fn item(key: &str, depth: u32) -> Ware {
         depth,
     }
 }
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct Goods {
+#[derive(Clone, Debug, Reflect, ViewModel)]
+struct GoodsViewModel {
     rows: Vec<Ware>,
 }
 
@@ -40,15 +39,15 @@ fn list_screen(list_components: &str) -> String {
           "ScrollPosition": {{}}, {list_components}}}}}]}}"#
     )
 }
-const VIRTUAL_LIST: &str =
-    r#""UiList": {"from": "Goods.rows", "template": "game://ui/row.ui.json", "virtual": true}"#;
-const PLAIN_LIST: &str = r#""UiList": {"from": "Goods.rows", "template": "game://ui/row.ui.json"}"#;
+const VIRTUAL_LIST: &str = r#""UiList": {"from": "GoodsViewModel.rows", "template": "game://ui/row.ui.json", "virtual": true}"#;
+const PLAIN_LIST: &str =
+    r#""UiList": {"from": "GoodsViewModel.rows", "template": "game://ui/row.ui.json"}"#;
 const BUTTON_ROW: &str = r#"{"schema_version": 5, "screen": "row", "entities": [
     {"name": "row", "components": {"Node": {"height": "40px", "flex_shrink_factor": 0}, "Button": {"style": "row"},
       "UiAction": {"name": "goods.pick"}}}]}"#;
 
 fn open_list(screen: &str, row: &str, rows: Vec<Ware>) -> TestUi {
-    let mut test = TestUi::with_files(&[(ROW_PATH, row)]).with_game(Goods { rows });
+    let mut test = TestUi::with_files(&[(ROW_PATH, row)]).with_game(GoodsViewModel { rows });
     test.allow_actions(&["goods.pick", "goods.text"]);
     test.load(screen);
     test.update();
@@ -84,7 +83,9 @@ fn typed_text_stays_with_its_item_in_a_list_that_is_not_virtual() {
     let typed = test.edit([UiEditKey::Type("x".into()).into()]);
     assert_eq!(typed.actions[0].row.unwrap().item, 1);
     test.update();
-    test.game_mut::<Goods>().rows.insert(0, item("new", 0));
+    test.game_mut::<GoodsViewModel>()
+        .rows
+        .insert(0, item("new", 0));
     test.update();
     let submitted = test.edit([UiEditKey::Submit.into()]);
     let action = submitted.actions.last().unwrap();
@@ -129,7 +130,9 @@ fn what_is_expanded_in_a_tree_stays_when_an_item_comes_before_it() {
     assert_eq!(row_items(&test), [0, 2]);
     test.click(at(20.0, 120.0));
     assert_eq!(row_items(&test), [0, 1, 2]);
-    test.game_mut::<Goods>().rows.insert(0, item("new", 0));
+    test.game_mut::<GoodsViewModel>()
+        .rows
+        .insert(0, item("new", 0));
     test.update();
     test.update();
     // new, level, its room, props.

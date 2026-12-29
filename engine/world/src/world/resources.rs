@@ -17,6 +17,10 @@ pub use plana_derive::Resource;
 /// `key = K`: of the engine, only the module that holds a `K` writes it.
 /// `on_scene_load = Reset` or `Keep`: a `GameResource`, which also derives `Reflect`.
 /// `tuning = "debug_draw"`: a `Tuning`, which also derives `Reflect`.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a resource",
+    note = "a ViewModel is only for screens: read the components and resources that it is made from"
+)]
 pub trait Resource: Clone + 'static {
     const RESOURCE_NAME: &'static str;
     type Key;

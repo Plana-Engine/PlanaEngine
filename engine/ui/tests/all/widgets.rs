@@ -6,13 +6,12 @@ use plana_core::ui_control::UiControlValue;
 use plana_ui::components::{Checkbox, Slider};
 use plana_ui::resources::{UiDirection, UiRequestedAction};
 use plana_ui::style::{UiSliderStyle, UiStyles};
-use plana_world::Resource;
+use plana_world::ViewModel;
 
 use crate::support::{TestUi, asked_with, assert_near, assert_vec_near, at, id};
 
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct Settings {
+#[derive(Clone, Debug, Reflect, ViewModel)]
+struct SettingsViewModel {
     vsync: bool,
     volume: f32,
 }
@@ -36,7 +35,7 @@ fn on_slider(part: f32) -> Vec2 {
 }
 
 fn open(screen: &str) -> TestUi {
-    let settings = Settings {
+    let settings = SettingsViewModel {
         vsync: false,
         volume: 50.0,
     };
@@ -139,23 +138,23 @@ fn bound_controls_show_the_values_of_the_game_whatever_was_asked() {
     let bound = SETTINGS
         .replace(
             r#""UiAction": {"name": "settings.vsync"}"#,
-            r#""UiBind": {"bindings": [{"to": "Checkbox.checked", "from": "Settings.vsync"}]}"#,
+            r#""UiBind": {"bindings": [{"to": "Checkbox.checked", "from": "SettingsViewModel.vsync"}]}"#,
         )
         .replace(
             r#""UiAction": {"name": "settings.volume"}"#,
-            r#""UiBind": {"bindings": [{"to": "Slider.value", "from": "Settings.volume"}]}"#,
+            r#""UiBind": {"bindings": [{"to": "Slider.value", "from": "SettingsViewModel.volume"}]}"#,
         );
     let mut test = open(&bound);
     assert!(!is_checked(&test));
     assert_eq!(volume(&test), 50.0);
 
-    let settings = test.game_mut::<Settings>();
+    let settings = test.game_mut::<SettingsViewModel>();
     settings.vsync = true;
     settings.volume = 33.0;
     test.update();
     assert!(is_checked(&test));
     assert_eq!(volume(&test), 30.0);
-    test.game_mut::<Settings>().volume = 250.0;
+    test.game_mut::<SettingsViewModel>().volume = 250.0;
     test.update();
     assert_eq!(volume(&test), 100.0);
 
@@ -274,7 +273,7 @@ fn controls_need_a_button_their_style_and_a_range() {
         ),
         (
             r#""Button": {"style": "row"}, "Slider": {"style": "slider"},
-               "UiBind": {"bindings": [{"to": "Slider.value", "from": "Settings.vsync"}]}"#,
+               "UiBind": {"bindings": [{"to": "Slider.value", "from": "SettingsViewModel.vsync"}]}"#,
             "Slider.value",
         ),
     ] {

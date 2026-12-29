@@ -11,18 +11,8 @@ pub mod storage;
 pub mod ui_pages;
 pub mod workbench;
 
-/// "12,480"
-fn with_commas(number: u32) -> String {
-    let mut text = number.to_string();
-    let mut end = text.len();
-    while end > 3 {
-        end -= 3;
-        text.insert(end, ',');
-    }
-    text
-}
+use plana_core::string_id::StringId;
 
-/// "80.0%", also a length of a `Node`.
-fn percent(ratio: f32) -> String {
-    format!("{:.1}%", 100.0 * ratio)
+fn item_picture(kind: StringId) -> String {
+    format!("game://ui/ui_showcase/items/{kind}.png")
 }

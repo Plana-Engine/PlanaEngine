@@ -14,7 +14,7 @@
           "width": "700px"
         },
         "UiAction": {
-          "name": "ui_showcase.select_item"
+          "name": "bag.select_item"
         },
         "UiTransition": {
           "duration_sec": 0.12

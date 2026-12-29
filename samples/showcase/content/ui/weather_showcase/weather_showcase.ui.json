@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "cancel_action": "showcase.quit",
+  "cancel_action": "game.quit",
   "input_mode": "menu",
   "screen": "weather_showcase",
   "entities": [
@@ -45,7 +45,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "WeatherPicker.changes",
+              "from": "WeatherPickerViewModel.changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -89,7 +89,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "WeatherPicker.title_key",
+              "from": "WeatherPickerViewModel.title_key",
               "to": "Text.key"
             }
           ]
@@ -131,7 +131,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "WeatherPicker.note_key",
+              "from": "WeatherPickerViewModel.note_key",
               "to": "Text.key"
             }
           ]
@@ -158,7 +158,7 @@
           "top": "44px"
         },
         "UiAction": {
-          "name": "showcase.quit"
+          "name": "game.quit"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -234,7 +234,7 @@
           "top": "20px"
         },
         "UiList": {
-          "from": "WeatherPicker.weathers",
+          "from": "WeatherPickerViewModel.weathers",
           "template": "game://ui/weather_showcase/weather_tab.ui.json"
         }
       }
@@ -274,7 +274,7 @@
           "top": "104px"
         },
         "UiList": {
-          "from": "ViewCamera.views",
+          "from": "ViewCameraViewModel.views",
           "template": "game://ui/view_tab.ui.json"
         }
       }

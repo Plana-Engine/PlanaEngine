@@ -12,6 +12,7 @@ mod player_spawn;
 mod registration;
 mod save_game;
 mod ui_actions;
+mod view_text;
 
 use std::rc::Rc;
 use std::sync::Arc;

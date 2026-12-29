@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "cancel_action": "ui_showcase.open_menu",
+  "cancel_action": "page.open_menu",
   "input_mode": "menu",
   "screen": "document_bag",
   "entities": [
@@ -365,7 +365,7 @@
           "top": "247px"
         },
         "UiList": {
-          "from": "Bag.items",
+          "from": "BagViewModel.items",
           "template": "game://ui/ui_showcase/document_row.ui.json"
         }
       }
@@ -409,7 +409,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.limit",
+              "from": "BagViewModel.limit",
               "to": "Text.args.limit"
             }
           ]
@@ -436,7 +436,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.weight",
+              "from": "BagViewModel.weight",
               "to": "Text.args.weight"
             }
           ]
@@ -578,11 +578,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.photo",
+              "from": "BagItemViewModel.photo",
               "to": "ImageNode.image"
             },
             {
-              "from": "Bag.selections",
+              "from": "BagViewModel.selections",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -611,7 +611,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.note_key",
+              "from": "BagItemViewModel.note_key",
               "to": "Text.key"
             }
           ]

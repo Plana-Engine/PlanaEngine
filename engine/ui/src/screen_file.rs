@@ -10,12 +10,13 @@ use plana_core::json::Json;
 use plana_core::names::describe_unknown_name;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue as _, Reflect};
 use plana_core::string_id::StringId;
+use plana_core::ui_control::UiActionPart;
 use plana_core::uuid::Uuid;
 use plana_world::components::ChildOf;
 use plana_world::scene::resolve_file_names;
 use plana_world::world::{MAX_PARENT_DEPTH, World};
 
-use crate::bind::{ItemKind, check_entity_bindings};
+use crate::bind::{Bindable, ItemKind, check_entity_bindings};
 use crate::binding::{UiBindSource, UiBindTarget, UiBinding};
 use crate::components::{
     Button, Checkbox, DropTarget, Dropdown, ImageNode, Menu, Node, Panel, Popup, ScrollPosition,
@@ -45,6 +46,9 @@ pub(crate) struct ScreenFile {
     pub templates: ListTemplates,
 }
 
+/// By name, what each takes from its control.
+pub(crate) type KnownActions = BTreeMap<StringId, Option<&'static [UiActionPart]>>;
+
 /// What a screen file is checked against.
 pub(crate) struct ScreenRules<'a> {
     pub purpose: UiPurpose,
@@ -53,7 +57,15 @@ pub(crate) struct ScreenRules<'a> {
     pub game: Option<&'a World>,
     pub components: &'a BTreeSet<&'static str>,
     pub styles: &'a UiStyles,
-    pub action_names: &'a BTreeSet<StringId>,
+    pub actions: &'a KnownActions,
+}
+impl<'a> ScreenRules<'a> {
+    fn bindable(&self) -> Bindable<'a> {
+        Bindable {
+            game: self.game,
+            purpose: self.purpose,
+        }
+    }
 }
 
 fn entities(file: &Json) -> &[Json] {
@@ -273,7 +285,19 @@ fn check_content(rules: &ScreenRules, file: &Json) -> Result<()> {
     check_screen_styles(file, rules.styles)
 }
 
-fn check_actions(file: &Json, action_names: &BTreeSet<StringId>) -> Result<()> {
+/// Whether a control of the entity, which is in a row of a list or not, gives the action this part.
+fn gives_part(entity: &Json, is_drop: bool, is_in_row: bool, part: UiActionPart) -> bool {
+    match part {
+        UiActionPart::Checked => has::<Checkbox>(entity) && !is_drop,
+        UiActionPart::Slider => has::<Slider>(entity) && !is_drop,
+        UiActionPart::Option => has::<Dropdown>(entity) && !is_drop,
+        UiActionPart::Text => has::<TextInput>(entity) || is_drop,
+        UiActionPart::TextEdit => has::<TextInput>(entity) && !is_drop,
+        UiActionPart::Row => is_in_row,
+    }
+}
+
+fn check_actions(file: &Json, actions: &KnownActions, is_in_row: bool) -> Result<()> {
     for entity in entities(file) {
         let pressed = fields_of::<UiAction>(entity).str_or("name", "");
         let dropped = fields_of::<DropTarget>(entity).str_or("action", "");
@@ -284,10 +308,20 @@ fn check_actions(file: &Json, action_names: &BTreeSet<StringId>) -> Result<()> {
         if has::<DropTarget>(entity) && dropped.is_empty() {
             bail!(r#"'DropTarget' names its action: "action": "editor.drop""#);
         }
-        for name in [pressed, dropped, finished] {
-            if !name.is_empty() && !action_names.contains(&StringId::new(name)) {
+        for (name, is_drop) in [(pressed, false), (dropped, true), (finished, false)] {
+            if name.is_empty() {
+                continue;
+            }
+            let Some(takes) = actions.get(&StringId::new(name)) else {
                 bail!(
                     "UI action '{name}' is not an action the game handles: the game registers it"
+                );
+            };
+            let mut takes = takes.unwrap_or_default().iter();
+            if let Some(part) = takes.find(|part| !gives_part(entity, is_drop, is_in_row, **part)) {
+                bail!(
+                    "UI action '{name}' takes a {part:?}, which '{}' does not give",
+                    name_of(entity)
                 );
             }
         }
@@ -331,16 +365,20 @@ fn read_input_mode(file: &Json) -> Result<UiInputMode> {
 fn read_cancel_action(
     file: &Json,
     input_mode: UiInputMode,
-    action_names: &BTreeSet<StringId>,
+    actions: &KnownActions,
 ) -> Result<Option<StringId>> {
     if file[CANCEL_ACTION].is_null() {
         return Ok(None);
     }
     let action = StringId::new(file.str_or(CANCEL_ACTION, ""));
-    if input_mode != UiInputMode::Menu || !action_names.contains(&action) {
+    let known = actions.get(&action);
+    let (UiInputMode::Menu, Some(takes)) = (input_mode, known) else {
         bail!(
             r#"cancel_action is a UI action the game handles, and only a menu ("input_mode": "menu") has one"#
         );
+    };
+    if let Some(part) = takes.unwrap_or_default().first() {
+        bail!("cancel_action '{action}' takes a {part:?}, which Escape does not give");
     }
     Ok(Some(action))
 }
@@ -379,7 +417,7 @@ fn read_list_settings(
     let from = UiBindSource::from_json(&list["from"], FieldFilter::All)?;
     let item = match row {
         Some(row) => find_nested_item_kind(&from, row)?,
-        None => find_list_item_kind(rules.game, &from)?,
+        None => find_list_item_kind(rules.bindable(), &from)?,
     };
     let template = list.str_or("template", "");
     if template.is_empty() {
@@ -425,7 +463,7 @@ fn check_template(
         if !may_hold_lists && has::<UiList>(entity) {
             bail!("lists nest one level");
         }
-        check_entity_bindings(&entity["components"], rules.game, Some(item))?;
+        check_entity_bindings(&entity["components"], rules.bindable(), Some(item))?;
     }
     if root_count != 1 {
         bail!("needs exactly one root");
@@ -494,13 +532,13 @@ fn read_templates(
 ) -> Result<ListTemplates> {
     let mut templates = BTreeMap::new();
     for entity in entities(file) {
-        check_entity_bindings(&entity["components"], rules.game, preview_item)?;
+        check_entity_bindings(&entity["components"], rules.bindable(), preview_item)?;
         if has::<UiList>(entity) {
             read_list(rules, entity, preview_item, &mut templates)?;
         }
     }
     let resolve = |(path, mut template): (String, Json)| {
-        check_actions(&template, rules.action_names)
+        check_actions(&template, rules.actions, true)
             .and_then(|()| resolve_entities(rules, &mut template, &path))
             .context(format!("template '{path}'"))?;
         Ok((path, Rc::new(template)))
@@ -509,7 +547,8 @@ fn read_templates(
 }
 
 fn read_scene(rules: &ScreenRules, path: &str, file: &Json) -> Result<Json> {
-    check_actions(file, rules.action_names)?;
+    // A template that is opened alone shows its preview_item.
+    check_actions(file, rules.actions, file.contains(PREVIEW_ITEM))?;
     let mut scene = file.clone();
     scene.set("scene_name", file["screen"].clone());
     for of_screen in ["screen", PREVIEW_ITEM, INPUT_MODE, CANCEL_ACTION] {
@@ -527,7 +566,7 @@ fn read_checked_screen(rules: &ScreenRules, path: &str, file: &Json) -> Result<S
     Ok(ScreenFile {
         path: path.to_owned(),
         input_mode,
-        cancel_action: read_cancel_action(file, input_mode, rules.action_names)?,
+        cancel_action: read_cancel_action(file, input_mode, rules.actions)?,
         preview_item: preview.map(|item| Rc::new(item.clone())),
         templates: read_templates(rules, file, preview_kind.as_ref())?,
         scene: read_scene(rules, path, file)?,

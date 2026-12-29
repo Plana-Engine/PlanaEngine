@@ -3,23 +3,18 @@
 
 use plana_core::asset_path::UiScreenPath;
 use plana_core::string_id::StringId;
+use plana_core::ui_control::UiRowPlace;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::player::{PlayerInputs, Players};
-use plana_gameplay::ui::{CloseScreenRequest, OpenScreenRequest, UiActionMessage};
+use plana_gameplay::ui::{Actions, CloseScreenRequest, OpenScreenRequest, UiActions};
 use plana_world::components::Camera;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
-use plana_world::world::params::{Messages, Res, ResMut, Sender};
-use plana_world::{Component, Reflect, Resource, SystemParam};
+use plana_world::world::params::{Res, ResMut, Sender};
+use plana_world::{Component, Reflect, Resource, SystemParam, ViewModel};
 
 use crate::input_action::InputAction;
-
-const NEXT_PAGE: &str = "ui_showcase.next_page";
-const PREVIOUS_PAGE: &str = "ui_showcase.previous_page";
-const CHOOSE_PAGE: &str = "ui_showcase.choose_page";
-const OPEN_MENU: &str = "ui_showcase.open_menu";
-const CLOSE_MENU: &str = "ui_showcase.close_menu";
 
 /// UI showcase: opens a screen and films it from this camera
 #[derive(Clone, Debug, Reflect, Component)]
@@ -34,16 +29,7 @@ pub struct UiPage {
     pub screen: UiScreenPath,
 }
 
-/// UI showcase: a page in the menu
-#[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct UiPageItem {
-    pub style_key: String,
-    pub title_key: String,
-    pub number: String,
-    pub current: bool,
-}
-
-/// UI showcase: the page shown and the list of all pages
+/// UI showcase: the page shown
 #[derive(Clone, Debug, PartialEq, Reflect, Resource)]
 #[resource(on_scene_load = Reset)]
 pub struct UiPages {
@@ -60,15 +46,17 @@ pub struct UiPages {
     #[field(transient, read_only)]
     pub shown_screen: Option<UiScreenPath>,
     #[field(transient, read_only)]
-    pub style_key: String,
-    #[field(transient, read_only)]
-    pub title_key: String,
-    #[field(transient, read_only)]
-    pub number: String,
-    #[field(transient, read_only)]
     pub page_count: u32,
-    #[field(transient, read_only)]
-    pub pages: Vec<UiPageItem>,
+}
+
+/// What the player does in the menu and the bar of the pages.
+#[derive(Clone, Debug, UiActions)]
+pub enum PageAction {
+    Next,
+    Previous,
+    Choose(UiRowPlace),
+    OpenMenu,
+    CloseMenu,
 }
 
 impl UiPages {
@@ -93,36 +81,18 @@ impl UiPages {
         }
     }
 
-    fn apply_actions(&mut self, actions: &[UiActionMessage], count: u32) {
-        for message in actions {
-            match (message.action.text(), message.row.map(|row| row.item)) {
-                (NEXT_PAGE, _) => self.turn(count, 1),
-                (PREVIOUS_PAGE, _) => self.turn(count, count - 1),
-                (CHOOSE_PAGE, Some(page)) if page < count => {
-                    self.page = page;
-                    self.menu_open = false;
-                }
-                (OPEN_MENU, _) => self.menu_open = true,
-                (CLOSE_MENU, _) => self.menu_open = false,
-                _ => {}
+    fn apply(&mut self, action: &PageAction, count: u32) {
+        match action {
+            PageAction::Next => self.turn(count, 1),
+            PageAction::Previous => self.turn(count, count - 1),
+            PageAction::Choose(row) if row.item < count => {
+                self.page = row.item;
+                self.menu_open = false;
             }
+            PageAction::Choose(_) => {}
+            PageAction::OpenMenu => self.menu_open = true,
+            PageAction::CloseMenu => self.menu_open = false,
         }
-    }
-
-    fn describe(&mut self, pages: &[(&UiPage, &mut Camera)]) {
-        let items = (0..).zip(pages);
-        self.pages = items
-            .map(|(index, (page, _))| UiPageItem {
-                style_key: format!("style.{}", page.style),
-                title_key: format!("page.{}", page.title),
-                number: format!("{:02}", index + 1),
-                current: index == self.page,
-            })
-            .collect();
-        let current = &self.pages[self.page as usize];
-        self.style_key.clone_from(&current.style_key);
-        self.title_key.clone_from(&current.title_key);
-        self.number.clone_from(&current.number);
     }
 }
 
@@ -157,7 +127,7 @@ fn page_bar() -> UiScreenPath {
 }
 
 pub(super) fn turn_page(
-    actions: Messages<UiActionMessage>,
+    actions: Actions<PageAction>,
     players: Players,
     inputs: Res<PlayerInputs>,
     time: Res<FixedTime>,
@@ -174,8 +144,9 @@ pub(super) fn turn_page(
     shown.page_count = count;
     shown.page = shown.page.min(count - 1);
     shown.apply_menu_key(&players, &inputs);
-    shown.apply_actions(&actions, count);
-    shown.describe(&pages);
+    for action in actions.iter() {
+        shown.apply(&action, count);
+    }
 
     for (index, (_, camera)) in (0..).zip(&mut pages) {
         camera.is_active = index == shown.page;
@@ -197,12 +168,49 @@ pub(super) fn turn_page(
     }
 }
 
+/// UI showcase: a page in the menu
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct UiPageItem {
+    pub style_key: String,
+    pub title_key: String,
+    pub number: String,
+    pub current: bool,
+}
+
+/// UI showcase: the page shown and the list of all pages
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct UiPagesViewModel {
+    pub style_key: String,
+    pub title_key: String,
+    pub number: String,
+    pub pages: Vec<UiPageItem>,
+}
+
+fn view_ui_pages(pages: Query<&UiPage>, shown: Res<UiPages>) -> UiPagesViewModel {
+    let mut pages: Vec<_> = pages.iter().collect();
+    pages.sort_by_key(|page| page.order);
+    let items = (0..).zip(pages).map(|(index, page)| UiPageItem {
+        style_key: format!("style.{}", page.style),
+        title_key: format!("page.{}", page.title),
+        number: format!("{:02}", index + 1),
+        current: index == shown.page,
+    });
+    let pages: Vec<_> = items.collect();
+    let current = pages.iter().find(|page| page.current).cloned();
+    let current = current.unwrap_or_default();
+    UiPagesViewModel {
+        style_key: current.style_key,
+        title_key: current.title_key,
+        number: current.number,
+        pages,
+    }
+}
+
 pub fn register_types(types: &mut GameTypes) {
     types.component::<UiPage>();
     types.resource::<UiPages>();
-    for action in [NEXT_PAGE, PREVIOUS_PAGE, CHOOSE_PAGE, OPEN_MENU, CLOSE_MENU] {
-        types.ui_action(action);
-    }
+    types.ui_actions::<PageAction>();
+    types.view_model(view_ui_pages);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

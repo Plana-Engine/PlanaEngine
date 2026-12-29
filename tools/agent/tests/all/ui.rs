@@ -2,14 +2,13 @@
 
 use plana_core::files::Files;
 use plana_core::math::Vec2;
-use plana_core::string_id::StringId;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::player::PlayerInputs;
-use plana_gameplay::ui::UiActionMessage;
+use plana_gameplay::ui::{Actions, UiActions};
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::runtime::GameViewArea;
 use plana_world::system::SystemStage::Gameplay;
-use plana_world::world::params::{Messages, ResMut};
+use plana_world::world::params::ResMut;
 use plana_world::{Reflect, Resource};
 use serde_json::{Value, json};
 
@@ -24,11 +23,13 @@ struct Resumed {
     count: u32,
 }
 
-fn count_resumes(actions: Messages<UiActionMessage>, mut resumed: ResMut<Resumed>) {
-    let resumes = actions
-        .iter()
-        .filter(|action| action.action == StringId::new("menu.resume"));
-    resumed.count += u32::try_from(resumes.count()).unwrap();
+#[derive(Clone, Debug, UiActions)]
+enum MenuAction {
+    Resume,
+}
+
+fn count_resumes(actions: Actions<MenuAction>, mut resumed: ResMut<Resumed>) {
+    resumed.count += u32::try_from(actions.iter().count()).unwrap();
 }
 
 struct MenuGame;
@@ -38,7 +39,7 @@ impl Game for MenuGame {
     }
     fn register_types(&self, types: &mut GameTypes) {
         types.resource::<Resumed>();
-        types.ui_action("menu.resume");
+        types.ui_actions::<MenuAction>();
     }
     fn add_systems(&self, systems: &mut GameSystems) {
         systems.add(Gameplay, count_resumes);
@@ -91,6 +92,12 @@ fn an_agent_reads_the_screens_and_presses_a_button() {
     assert_eq!(state["screens"][0]["path"], SCREEN);
     assert_eq!(state["screens"][0]["input_mode"], "menu");
     assert!(read_ui(&mut yard, "resume")["NodeRuntime"].is_object());
+
+    let query = json!({ "limit": 0, "schemas": ["menu.resume", "LoadingViewModel"] });
+    let schemas = yard.agent_runs("world_query", query)["schemas"].clone();
+    let code = schemas["menu.resume"]["code"].as_str().unwrap();
+    assert!(code.ends_with("ui::MenuAction::Resume"), "{code}");
+    assert!(schemas["LoadingViewModel"]["properties"]["progress"].is_object());
 
     let on_resume = json!([300.0, 150.0]);
     let click = json!([

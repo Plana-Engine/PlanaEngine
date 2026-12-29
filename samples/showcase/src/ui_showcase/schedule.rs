@@ -3,13 +3,12 @@
 
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
-use plana_gameplay::game::{GameSystems, GameTypes};
+use plana_gameplay::game::GameTypes;
 use plana_world::query::Query;
-use plana_world::system::SystemStage;
-use plana_world::world::params::{Res, ResMut};
-use plana_world::{Component, Reflect, Resource};
+use plana_world::world::params::Res;
+use plana_world::{Component, Reflect, ViewModel};
 
-use super::ui_pages::{UiPages, turn_page};
+use super::ui_pages::UiPages;
 
 const DIGIT_FLAPS: u32 = 10;
 
@@ -65,10 +64,8 @@ pub struct ScheduleItem {
 }
 
 /// UI showcase: the board as it hangs now
-#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-pub struct Schedule {
-    #[field(transient, read_only)]
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct ScheduleViewModel {
     pub rows: Vec<ScheduleItem>,
 }
 
@@ -135,27 +132,23 @@ impl RowTurn<'_> {
     }
 }
 
-fn update_schedule(
+fn view_schedule(
     pages: Res<UiPages>,
     boards: Query<&ScheduleBoard>,
     events: Query<&ScheduledEvent>,
-    mut shown: ResMut<Schedule>,
-) {
+) -> ScheduleViewModel {
+    let mut shown = ScheduleViewModel::default();
     let Some(board) = boards.first() else {
-        return;
+        return shown;
     };
-    if !pages.shows("schedule") {
-        return;
-    }
     let mut events: Vec<_> = events.iter().collect();
     events.sort_by_key(|event| event.order);
-    shown.rows.clear();
     if events.is_empty()
         || board.events.is_empty()
         || board.remarks.is_empty()
         || board.stay_sec <= 0.0
     {
-        return;
+        return shown;
     }
     let turns = (pages.open_sec / board.stay_sec).floor();
     let gone = turns as usize;
@@ -170,16 +163,11 @@ fn update_schedule(
         };
         shown.rows.push(turn.row());
     }
+    shown
 }
 
 pub fn register_types(types: &mut GameTypes) {
     types.component::<ScheduledEvent>();
     types.component::<ScheduleBoard>();
-    types.resource::<Schedule>();
-}
-
-pub fn add_systems(systems: &mut GameSystems) {
-    systems
-        .add(SystemStage::Gameplay, update_schedule)
-        .after(turn_page);
+    types.view_model(view_schedule);
 }

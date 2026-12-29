@@ -13,7 +13,7 @@ use plana_world::system::{
 use plana_world::time::{FixedTime, TimePause};
 use plana_world::world::params::{MessageWriter, Messages, Res, ResMut, Sender, Taker};
 use plana_world::world::{Message, Request, World};
-use plana_world::{NamedEnum, Reflect, Resource, SystemParam};
+use plana_world::{NamedEnum, Reflect, Resource, SystemParam, ViewModel};
 
 use crate::{fails, message};
 
@@ -821,4 +821,32 @@ fn a_system_that_resets_a_component_runs_before_those_that_write_it() {
         with(systems, "engine.forget", &[], OTHER).before_writers_of::<Transform>();
     });
     assert_eq!(order, ["engine.forget", "game.steer"]);
+}
+
+#[derive(Clone, Debug, Reflect, ViewModel)]
+struct ClockViewModel {
+    ticks: u32,
+}
+fn view_clock(clock: Res<StepClock>) -> ClockViewModel {
+    ClockViewModel {
+        ticks: clock.ticks as u32,
+    }
+}
+
+fn look_at_the_clock(world: &mut World) {
+    world.view::<ClockViewModel>();
+}
+
+#[test]
+#[should_panic(expected = "a system asked for 'ClockViewModel'")]
+fn a_system_that_takes_the_whole_world_makes_no_view_model() {
+    let mut world = World::new(1);
+    world.set_resource(StepClock::default());
+    world.register_view_model(view_clock);
+    assert_eq!(world.view::<ClockViewModel>().unwrap().ticks, 0);
+    let mut scheduler = Scheduler::default();
+    scheduler.add(SystemStage::Gameplay, look_at_the_clock);
+    scheduler
+        .run_stage(SystemStage::Gameplay, &mut world)
+        .unwrap();
 }

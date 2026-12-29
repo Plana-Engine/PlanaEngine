@@ -82,7 +82,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Goals.title_key",
+              "from": "GoalsViewModel.title_key",
               "to": "Text.key"
             }
           ]
@@ -120,7 +120,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Goals.note_key",
+              "from": "GoalsViewModel.note_key",
               "to": "Text.key"
             }
           ]
@@ -140,7 +140,7 @@
           "row_gap": "4px"
         },
         "UiList": {
-          "from": "Goals.items",
+          "from": "GoalsViewModel.items",
           "template": "game://ui/play/goal_item.ui.json"
         }
       }
@@ -164,7 +164,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Goals.all_reached",
+              "from": "GoalsViewModel.all_reached",
               "to": "Visibility.value"
             }
           ]
@@ -209,11 +209,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "PlayHud.prompt_position",
+              "from": "InteractionPromptViewModel.position",
               "to": "UiWorldAnchor.position"
             },
             {
-              "from": "PlayHud.prompt_shown",
+              "from": "InteractionPromptViewModel.shown",
               "to": "Visibility.value"
             }
           ]
@@ -256,7 +256,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "PlayHud.prompt",
+              "from": "InteractionPromptViewModel.text",
               "to": "Text.key"
             }
           ]
@@ -287,7 +287,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "PlayHud.memo_shown",
+              "from": "MemoViewModel.shown",
               "to": "Visibility.value"
             }
           ]
@@ -328,7 +328,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "PlayHud.memo_text",
+              "from": "MemoViewModel.text",
               "to": "Text.key"
             }
           ]
@@ -359,7 +359,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "EscapeRun.shown",
+              "from": "EscapeRunViewModel.shown",
               "to": "Visibility.value"
             }
           ]
@@ -387,11 +387,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "EscapeRun.minutes",
+              "from": "EscapeRunViewModel.minutes",
               "to": "Text.args.minutes"
             },
             {
-              "from": "EscapeRun.seconds",
+              "from": "EscapeRunViewModel.seconds",
               "to": "Text.args.seconds"
             }
           ]
@@ -413,7 +413,7 @@
           "top": "44px"
         },
         "UiList": {
-          "from": "PlayHud.keys",
+          "from": "KeyRingViewModel.keys",
           "template": "game://ui/play/key_item.ui.json"
         }
       }
@@ -437,11 +437,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "ChaserThoughts.position",
+              "from": "ChaserThoughtsViewModel.position",
               "to": "UiWorldAnchor.position"
             },
             {
-              "from": "ChaserThoughts.patrolling",
+              "from": "ChaserThoughtsViewModel.patrolling",
               "to": "Visibility.value"
             }
           ]
@@ -486,11 +486,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "ChaserThoughts.position",
+              "from": "ChaserThoughtsViewModel.position",
               "to": "UiWorldAnchor.position"
             },
             {
-              "from": "ChaserThoughts.searching",
+              "from": "ChaserThoughtsViewModel.searching",
               "to": "Visibility.value"
             }
           ]
@@ -535,11 +535,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "ChaserThoughts.position",
+              "from": "ChaserThoughtsViewModel.position",
               "to": "UiWorldAnchor.position"
             },
             {
-              "from": "ChaserThoughts.chasing",
+              "from": "ChaserThoughtsViewModel.chasing",
               "to": "Visibility.value"
             }
           ]

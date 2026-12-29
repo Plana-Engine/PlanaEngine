@@ -3,24 +3,18 @@
 
 use plana_core::math::{Vec3, WorldPosition, smoothing_blend};
 use plana_core::string_id::StringId;
-use plana_core::ui_control::UiControlValue;
+use plana_core::ui_control::UiRowPlace;
 use plana_gameplay::game::{GameSystems, GameTypes};
-use plana_gameplay::ui::UiActionMessage;
+use plana_gameplay::ui::{Actions, UiActions};
 use plana_world::components::{ChildOf, MaterialOverride, Transform};
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
 use plana_world::world::Entities;
-use plana_world::world::params::{Messages, Res, ResMut};
-use plana_world::{Component, Reflect, Resource};
+use plana_world::world::params::{Res, ResMut};
+use plana_world::{Component, Reflect, Resource, ViewModel};
 
-use crate::view_camera::{self, CHOOSE_VIEW, choose_view};
-
-const CHOOSE_UNIT: &str = "material_showcase.choose_unit";
-const SET_WETNESS: &str = "material_showcase.set_wetness";
-const SET_DIRT: &str = "material_showcase.set_dirt";
-const SET_WEAR: &str = "material_showcase.set_wear";
-const RESET_UNIT: &str = "material_showcase.reset_unit";
+use crate::view_camera::{CameraViewAction, ViewCamera, choose_view};
 
 /// Material showcase: ages the layered materials of its children
 #[derive(Clone, Debug, Reflect, Component)]
@@ -44,54 +38,39 @@ pub struct AgedUnit {
     pub shown: Vec3,
 }
 
-/// Material showcase: a unit to pick
-#[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct AgedUnitItem {
-    pub name_key: String,
-    pub label_position: WorldPosition,
-    pub current: bool,
-}
-
-/// Material showcase: the chosen unit and view
+/// Material showcase: the chosen unit
 #[derive(Clone, Debug, PartialEq, Reflect, Resource)]
 #[resource(on_scene_load = Reset)]
-pub struct AgedUnits {
+pub struct AgedUnitChoice {
+    /// Its place in the row, from 0
     #[field(transient, read_only)]
     pub unit: u32,
-    #[field(default = true, transient, read_only)]
-    pub shows_row: bool,
-    #[field(transient, read_only)]
-    pub shows_unit: bool,
-    /// How often a unit or a view was picked; plays the title again
+    /// How often a unit or a view was picked
     #[field(transient, read_only)]
     pub changes: u32,
-    #[field(transient, read_only)]
-    pub title_key: String,
-    #[field(transient, read_only)]
-    pub note_key: String,
-    /// 0 to 100
-    #[field(transient, read_only)]
-    pub wetness: f32,
-    /// 0 to 100
-    #[field(transient, read_only)]
-    pub dirt: f32,
-    /// 0 to 100
-    #[field(transient, read_only)]
-    pub wear: f32,
-    #[field(transient, read_only)]
-    pub units: Vec<AgedUnitItem>,
+}
+
+/// What the player does with the units. The sliders go from 0 to 100.
+#[derive(Clone, Debug, UiActions)]
+pub enum AgedUnitAction {
+    Choose(UiRowPlace),
+    SetWetness(f32),
+    SetDirt(f32),
+    SetWear(f32),
+    Reset,
 }
 
 pub(crate) fn choose_unit(
-    actions: Messages<UiActionMessage>,
+    actions: Actions<AgedUnitAction>,
+    views: Actions<CameraViewAction>,
     mut units: Query<(&mut AgedUnit, &Transform)>,
-    mut shown: ResMut<AgedUnits>,
-    mut film: ResMut<view_camera::shown::ViewCamera>,
+    mut choice: ResMut<AgedUnitChoice>,
+    mut cameras: Query<&mut ViewCamera>,
 ) {
     let mut units: Vec<_> = units.iter_mut().collect();
-    if units.is_empty() {
+    let Some(film) = cameras.first_mut().filter(|_| !units.is_empty()) else {
         return;
-    }
+    };
     units.sort_by_key(|(unit, _)| unit.order);
     for (unit, _) in &mut units {
         if !unit.placed {
@@ -102,55 +81,31 @@ pub(crate) fn choose_unit(
     }
 
     let count = units.len() as u32;
-    shown.unit = shown.unit.min(count - 1);
-    for message in actions.iter() {
-        let chosen = &mut *units[shown.unit as usize].0;
-        let item = message.row.map(|row| row.item);
-        match (message.action.text(), item, message.value) {
-            (CHOOSE_UNIT, Some(unit), _) if unit < count => {
-                shown.unit = unit;
+    choice.unit = choice.unit.min(count - 1);
+    choice.changes += views.iter().count() as u32;
+    for action in actions.iter() {
+        let chosen = &mut *units[choice.unit as usize].0;
+        match action {
+            AgedUnitAction::Choose(row) if row.item < count => {
+                choice.unit = row.item;
                 film.view = film.view.max(1);
-                shown.changes += 1;
+                choice.changes += 1;
             }
-            (CHOOSE_VIEW, ..) => shown.changes += 1,
-            (SET_WETNESS, _, UiControlValue::Slider(percent)) => chosen.goal.x = 0.01 * percent,
-            (SET_DIRT, _, UiControlValue::Slider(percent)) => chosen.goal.y = 0.01 * percent,
-            (SET_WEAR, _, UiControlValue::Slider(percent)) => chosen.goal.z = 0.01 * percent,
-            (RESET_UNIT, ..) => chosen.goal = chosen.aging,
-            _ => {}
+            AgedUnitAction::Choose(_) => {}
+            AgedUnitAction::SetWetness(percent) => chosen.goal.x = 0.01 * percent,
+            AgedUnitAction::SetDirt(percent) => chosen.goal.y = 0.01 * percent,
+            AgedUnitAction::SetWear(percent) => chosen.goal.z = 0.01 * percent,
+            AgedUnitAction::Reset => chosen.goal = chosen.aging,
         }
     }
 
-    let chosen = shown.unit as usize;
-    shown.shows_row = film.view == 0;
-    shown.shows_unit = !shown.shows_row;
-    let items = units.iter().enumerate();
-    shown.units = items
-        .map(|(index, (unit, place))| AgedUnitItem {
-            name_key: format!("aged_unit.{}", unit.name),
-            label_position: place.position.translated(unit.label_offset_m),
-            current: shown.shows_unit && index == chosen,
-        })
-        .collect();
-    let (unit, place) = &units[chosen];
-    shown.title_key = if shown.shows_row {
-        "material_showcase.row_title".into()
-    } else {
-        shown.units[chosen].name_key.clone()
-    };
-    shown.note_key = format!("{}.note", shown.title_key);
-    shown.wetness = (100.0 * unit.goal.x).round();
-    shown.dirt = (100.0 * unit.goal.y).round();
-    shown.wear = (100.0 * unit.goal.z).round();
-
     // The first view shows the whole row, the others are the same for each unit, so that they compare the same spot.
-    film.origin = if shown.shows_row {
+    film.origin = if film.view == 0 {
         Vec3::ZERO
     } else {
-        place
-            .position
-            .offset_from(WorldPosition::default())
-            .as_vec3()
+        let place = units[choice.unit as usize].1;
+        let from_middle = place.position.offset_from(WorldPosition::default());
+        from_middle.as_vec3()
     };
 }
 
@@ -172,12 +127,96 @@ fn age_units(
     }
 }
 
+/// Material showcase: a unit to pick
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct AgedUnitItem {
+    pub name_key: String,
+    pub label_position: WorldPosition,
+    pub current: bool,
+}
+
+/// Material showcase: the units and the title of what the camera films
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct AgedUnitsViewModel {
+    pub units: Vec<AgedUnitItem>,
+    pub shows_row: bool,
+    /// Goes up with every pick, to play the title again
+    pub changes: u32,
+    pub title_key: String,
+    pub note_key: String,
+}
+
+/// Material showcase: the chosen unit
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct AgedUnitViewModel {
+    /// False while the camera films the whole row
+    pub shown: bool,
+    /// 0 to 100
+    pub wetness: f32,
+    /// 0 to 100
+    pub dirt: f32,
+    /// 0 to 100
+    pub wear: f32,
+}
+
+fn view_aged_units(
+    units: Query<(&AgedUnit, &Transform)>,
+    cameras: Query<&ViewCamera>,
+    choice: Res<AgedUnitChoice>,
+) -> AgedUnitsViewModel {
+    let mut units: Vec<_> = units.iter().collect();
+    units.sort_by_key(|(unit, _)| unit.order);
+    let (Some(film), Some((chosen, _))) = (cameras.first(), units.get(choice.unit as usize)) else {
+        return AgedUnitsViewModel::default();
+    };
+    let shows_row = film.view == 0;
+    let name_key_of = |unit: &AgedUnit| format!("aged_unit.{}", unit.name);
+    let items = (0..)
+        .zip(&units)
+        .map(|(index, (unit, place))| AgedUnitItem {
+            name_key: name_key_of(unit),
+            label_position: place.position.translated(unit.label_offset_m),
+            current: !shows_row && index == choice.unit,
+        });
+    let title_key = if shows_row {
+        "material_showcase.row_title".into()
+    } else {
+        name_key_of(chosen)
+    };
+    AgedUnitsViewModel {
+        shows_row,
+        changes: choice.changes,
+        note_key: format!("{title_key}.note"),
+        title_key,
+        units: items.collect(),
+    }
+}
+
+fn view_aged_unit(
+    units: Query<&AgedUnit>,
+    cameras: Query<&ViewCamera>,
+    choice: Res<AgedUnitChoice>,
+) -> AgedUnitViewModel {
+    let mut units: Vec<_> = units.iter().collect();
+    units.sort_by_key(|unit| unit.order);
+    let (Some(film), Some(chosen)) = (cameras.first(), units.get(choice.unit as usize)) else {
+        return AgedUnitViewModel::default();
+    };
+    let to_percent = |part: f32| (100.0 * part).round();
+    AgedUnitViewModel {
+        shown: film.view != 0,
+        wetness: to_percent(chosen.goal.x),
+        dirt: to_percent(chosen.goal.y),
+        wear: to_percent(chosen.goal.z),
+    }
+}
+
 pub fn register_types(types: &mut GameTypes) {
     types.component::<AgedUnit>();
-    types.resource::<AgedUnits>();
-    for action in [CHOOSE_UNIT, SET_WETNESS, SET_DIRT, SET_WEAR, RESET_UNIT] {
-        types.ui_action(action);
-    }
+    types.resource::<AgedUnitChoice>();
+    types.ui_actions::<AgedUnitAction>();
+    types.view_model(view_aged_units);
+    types.view_model(view_aged_unit);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

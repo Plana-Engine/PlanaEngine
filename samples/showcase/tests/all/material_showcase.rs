@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use plana_core::math::Vec3;
 use plana_world::components::{ChildOf, MaterialOverride};
-use showcase::material_showcase::aged_units::{AgedUnit, AgedUnits};
+use showcase::material_showcase::aged_units::{AgedUnit, AgedUnitViewModel, AgedUnitsViewModel};
 use showcase::view_camera::ViewCamera;
 
 use crate::Level;
@@ -12,20 +12,23 @@ use crate::Level;
 #[test]
 fn the_material_level_starts_with_all_five_units_in_view() {
     let level = Level::start("material");
-    assert_eq!(level.shown::<AgedUnits>().units.len(), 5);
-    assert!(level.shown::<AgedUnits>().shows_row);
+    assert_eq!(level.view::<AgedUnitsViewModel>().units.len(), 5);
+    assert!(level.view::<AgedUnitsViewModel>().shows_row);
 }
 
 #[test]
 fn a_slider_ages_every_part_of_the_chosen_unit_and_of_no_other() {
     let mut level = Level::start("material");
-    level.press_item("material_showcase.choose_unit", 1);
-    let shown = level.shown::<AgedUnits>();
-    assert_eq!(shown.title_key, "aged_unit.wet");
-    assert!(shown.shows_unit);
+    level.press_item("aged_unit.choose", 1);
+    assert_eq!(
+        level.view::<AgedUnitsViewModel>().title_key,
+        "aged_unit.wet"
+    );
+    let shown = level.view::<AgedUnitViewModel>();
+    assert!(shown.shown);
     assert!(shown.wetness > 0.0);
-    level.slide("material_showcase.set_wetness", 0.0);
-    level.slide("material_showcase.set_wear", 100.0);
+    level.slide("aged_unit.set_wetness", 0.0);
+    level.slide("aged_unit.set_wear", 100.0);
     level.ticks(300);
 
     let mut checked = BTreeSet::new();
@@ -47,16 +50,16 @@ fn a_slider_ages_every_part_of_the_chosen_unit_and_of_no_other() {
     }
     assert_eq!(checked.len(), 5);
 
-    level.press("material_showcase.reset_unit");
-    assert!(level.shown::<AgedUnits>().wear.abs() < 1e-3);
+    level.press("aged_unit.reset");
+    assert!(level.view::<AgedUnitViewModel>().wear.abs() < 1e-3);
 }
 
 #[test]
 fn changing_the_unit_keeps_the_view_on_the_same_spot() {
     let mut level = Level::start("material");
     let mut eye_of = |unit| {
-        level.press_item("showcase.choose_view", 3);
-        level.press_item("material_showcase.choose_unit", unit);
+        level.press_item("camera_view.choose", 3);
+        level.press_item("aged_unit.choose", unit);
         level.ticks(300);
         level.only::<ViewCamera>().eye
     };

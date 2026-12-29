@@ -10,7 +10,7 @@ use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::player::PlayerInputs;
-use plana_gameplay::ui::{CloseScreenRequest, OpenScreenRequest, UiActionMessage};
+use plana_gameplay::ui::{Actions, CloseScreenRequest, OpenScreenRequest, UiActions};
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::runtime::Runtime;
 use plana_ui::components::{Panel, TextInput};
@@ -18,7 +18,7 @@ use plana_ui::resources::UiLocale;
 use plana_ui::style::UiStyles;
 use plana_ui::values::UiTextArgs;
 use plana_world::system::SystemStage::Gameplay;
-use plana_world::world::params::{Messages, ResMut, Sender};
+use plana_world::world::params::{ResMut, Sender};
 use plana_world::{Reflect, Resource};
 
 use crate::arena::{Disk, Play};
@@ -54,19 +54,26 @@ struct MenuLog {
     quit: u32,
 }
 
+#[derive(Clone, Debug, UiActions)]
+enum MenuAction {
+    Resume,
+    Quit,
+}
+
 fn hear_menu(
-    actions: Messages<UiActionMessage>,
+    actions: Actions<MenuAction>,
     mut log: ResMut<MenuLog>,
     mut closes: Sender<CloseScreenRequest>,
 ) {
     for action in actions.iter() {
-        if action.action == StringId::new("menu.quit") {
-            log.quit += 1;
-        } else {
-            log.resumed += 1;
-            closes.send(CloseScreenRequest {
-                path: UiScreenPath::from_text(MENU),
-            });
+        match action {
+            MenuAction::Quit => log.quit += 1,
+            MenuAction::Resume => {
+                log.resumed += 1;
+                closes.send(CloseScreenRequest {
+                    path: UiScreenPath::from_text(MENU),
+                });
+            }
         }
     }
 }
@@ -78,8 +85,7 @@ impl Game for MenuGame {
     }
     fn register_types(&self, types: &mut GameTypes) {
         types.resource::<MenuLog>();
-        types.ui_action("menu.resume");
-        types.ui_action("menu.quit");
+        types.ui_actions::<MenuAction>();
     }
     fn add_systems(&self, systems: &mut GameSystems) {
         systems.add(Gameplay, hear_menu);

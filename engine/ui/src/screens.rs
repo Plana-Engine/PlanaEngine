@@ -8,7 +8,6 @@ use plana_core::error::{Result, ResultContext as _};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::Reflect as _;
-use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_world::components::ChildOf;
 use plana_world::entity::{EntityId, EntityRef};
@@ -17,7 +16,7 @@ use plana_world::world::World;
 
 use crate::list::{ListTemplates, despawn_rows_of};
 use crate::resources::{FileOrder, InputFocus, UiInputMode, UiScreenLayer, UiScreens};
-use crate::screen_file::{ScreenFile, check_screen_styles};
+use crate::screen_file::{KnownActions, ScreenFile, check_screen_styles};
 use crate::style::UiStyles;
 
 #[derive(Default)]
@@ -28,7 +27,7 @@ pub(crate) struct Screens {
     pub preview_item: Option<Rc<Json>>,
     pub templates: ListTemplates,
     pub components: BTreeSet<&'static str>,
-    pub action_names: BTreeSet<StringId>,
+    pub actions: KnownActions,
 }
 
 /// One scene that holds the entities of every open screen.

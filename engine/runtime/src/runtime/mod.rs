@@ -484,5 +484,6 @@ fn make_world(
         .build()
         .and_then(|()| systems.check_components(&world))
         .context("the system schedule is invalid")?;
+    world.check_view_models();
     Ok((world, systems))
 }

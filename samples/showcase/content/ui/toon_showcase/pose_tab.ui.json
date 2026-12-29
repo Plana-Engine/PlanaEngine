@@ -16,7 +16,7 @@
           "padding.right": "22px"
         },
         "UiAction": {
-          "name": "toon_showcase.choose_pose"
+          "name": "toon_stage.choose_pose"
         },
         "UiTransition": {
           "duration_sec": 0.12
