@@ -4,6 +4,7 @@ use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::pacing::{DEFAULT_TICK_HZ, FixedStepper};
 use plana_core::person_id::PersonId;
+use plana_gameplay::player::MAX_PLAYER_SLOTS;
 use plana_platform::file_system::FileSystemConfig;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_rhi::VSync;
@@ -112,6 +113,8 @@ pub struct RuntimeConfig {
     pub random_seed: Option<u64>,
     /// Who plays; `None` takes the profile of this machine, which only a run with a window makes.
     pub person: Option<PersonId>,
+    /// Nobody plays at this machine: it only hosts for others.
+    pub is_server: bool,
     pub input_recording: InputRecording,
     pub game_quit: GameQuit,
     /// Reads content files again that change while the engine runs. So a tuning file with a mistake does not keep it
@@ -138,6 +141,7 @@ impl Default for RuntimeConfig {
             headless_clock: HeadlessClock::default(),
             random_seed: Some(DEFAULT_RANDOM_SEED),
             person: None,
+            is_server: false,
             input_recording: InputRecording::default(),
             game_quit: GameQuit::default(),
             hot_reload: true,
@@ -161,6 +165,14 @@ impl RuntimeConfig {
 
     pub fn has_window(&self) -> bool {
         self.platform.mode == PlatformMode::Window
+    }
+    /// The nearest number of people who can play at this machine.
+    pub fn possible_local_players(&self, count: u32) -> u32 {
+        if self.is_server {
+            0
+        } else {
+            count.clamp(1, MAX_PLAYER_SLOTS as u32)
+        }
     }
     pub fn tick_sec(&self) -> f64 {
         1.0 / f64::from(self.tick_hz)

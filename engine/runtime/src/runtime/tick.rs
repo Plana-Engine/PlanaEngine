@@ -57,7 +57,7 @@ impl Runtime {
             self.drop_navigation_of_edited_scene(time_passes);
         }
         if time_passes && !scene_started {
-            self.join_local_player(0);
+            self.join_local_players(0);
         }
         if time_passes {
             self.start_play_if_waiting();

@@ -244,7 +244,8 @@ impl Runtime {
         let players_join = path.is_some() || save.is_some();
         self.spawn_preview_stage(path.as_deref().unwrap_or_default());
         if let Some(save) = save {
-            restore_save(&mut self.world, save, &self.local_persons);
+            let seats = self.config.possible_local_players(MAX_PLAYER_SLOTS as u32);
+            restore_save(&mut self.world, save, self.local_persons.first(seats));
         }
         let generation = self.scene.generation + 1;
         let closed = std::mem::replace(
@@ -274,9 +275,7 @@ impl Runtime {
         release_sounds(&mut self.world, Release::SoundsOfScene);
         restart_sound_state(&mut self.world);
         if players_join {
-            for slot in 0..self.local_players {
-                self.join_local_player(slot);
-            }
+            self.join_local_players(0);
         }
         self.enter_multiplayer_scene();
         self.warn_about_missing_game();
@@ -549,22 +548,22 @@ impl Runtime {
     }
 
     pub(super) fn set_local_players(&mut self, count: u32) {
-        let count = count.clamp(1, MAX_PLAYER_SLOTS as u32);
+        let count = self.config.possible_local_players(count);
         let before = std::mem::replace(&mut self.local_players, count);
         self.platform.set_local_player_count(count as usize);
-        // Player 0 joined when the scene loaded.
-        for slot in 1..count {
-            self.join_local_player(slot);
-        }
+        // Player 0 joins when the scene loads or first plays.
+        self.join_local_players(1);
         for slot in count..before {
             remove_local_player(&mut self.world, slot);
         }
     }
 
-    pub(super) fn join_local_player(&mut self, slot: u32) {
+    pub(super) fn join_local_players(&mut self, first_slot: u32) {
         // The host tells the other machines who plays.
         if self.world.entities().is_host() {
-            join_player(&mut self.world, self.local_persons.at(slot), Some(slot));
+            for slot in first_slot..self.local_players {
+                join_player(&mut self.world, self.local_persons.at(slot), Some(slot));
+            }
         }
     }
 }
