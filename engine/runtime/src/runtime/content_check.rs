@@ -20,6 +20,7 @@ use plana_core::json_library::JsonDocument;
 use plana_core::names::describe_unknown_name;
 use plana_core::reflect::{FieldFilter, FieldValue as _, Reflect as _};
 use plana_core::string_id::StringId;
+use plana_gameplay::input_names::InputActionNames;
 use plana_gameplay::interaction::{Interactable, InteractionActionNames};
 use plana_particles::effect::Effect;
 use plana_physics::character::CharacterMovement;
@@ -244,6 +245,15 @@ impl Runtime {
         if let Err(problem) = self.check_game_code(&paths, &mut check) {
             check.problems.push(ContentProblem {
                 path: "the code of the game".to_owned(),
+                message: problem.message,
+            });
+        }
+        let names = self.world.resource::<InputActionNames>();
+        if self.game.is_some()
+            && let Some(Err(problem)) = names.map(|names| names.check(self.world.tuning()))
+        {
+            check.problems.push(ContentProblem {
+                path: "input_bindings".to_owned(),
                 message: problem.message,
             });
         }

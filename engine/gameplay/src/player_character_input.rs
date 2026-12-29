@@ -1,6 +1,5 @@
 use plana_core::angle::Radians;
 use plana_core::math::Vec2;
-use plana_core::string_id::StringId;
 use plana_physics::character::{CharacterMoveInput, CharacterMovement, CharacterMovementRuntime};
 use plana_physics::requests::CharacterJumpRequest;
 use plana_world::SystemParam;
@@ -14,6 +13,7 @@ use crate::camera_rig::{
     CameraRig, FirstPersonCamera, FirstPersonCameraRuntime, FixedAngleCamera, ThirdPersonCamera,
     ThirdPersonCameraRuntime,
 };
+use crate::input_names::EngineInputAction;
 use crate::player::{PlayerInputs, Players};
 
 /// The cameras that follow a character, and where each of them looks.
@@ -99,20 +99,18 @@ pub fn apply_player_character_input(
             asked.reference_yaw_rad = yaw;
         }
         let input = inputs.for_player(player);
-        let is_down = |action| {
-            let action = StringId::new(action);
-            input.has_action(action) && input.is_action_down(action)
-        };
+        let is_down =
+            |action: EngineInputAction| input.has_action(action) && input.is_action_down(action);
         asked.move_input = input.move_vector;
-        asked.crouch = is_down("crouch");
+        asked.crouch = is_down(EngineInputAction::Crouch);
         asked.move_speed_mps = if run.is_some_and(|run| run.using_crouch_shape) {
             character.crouch_speed_mps
-        } else if is_down("sprint") {
+        } else if is_down(EngineInputAction::Sprint) {
             character.sprint_speed_mps
         } else {
             character.walk_speed_mps
         };
-        let jump = StringId::new("jump");
+        let jump = EngineInputAction::Jump;
         if input.has_action(jump) && input.was_action_pressed(jump) {
             jumps.send(CharacterJumpRequest {
                 target: entities.make_ref(entity),

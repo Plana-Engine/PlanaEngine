@@ -25,6 +25,7 @@ pub mod weather;
 pub mod world;
 pub mod world_systems;
 
+pub use input::actions::InputActions;
 pub use plana_core::{NamedEnum, Reflect};
 pub use pool::Component;
 pub use view_model::ViewModel;

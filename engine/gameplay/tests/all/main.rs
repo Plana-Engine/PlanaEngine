@@ -4,6 +4,7 @@ mod camera_rig;
 mod debug_lines;
 mod follow_lag;
 mod game_state;
+mod input_names;
 mod interaction;
 mod kinematic_mover;
 mod player_character_input;

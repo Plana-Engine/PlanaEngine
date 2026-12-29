@@ -4,6 +4,7 @@ pub mod ai_showcase;
 pub mod choice_item;
 pub mod destruction_showcase;
 pub mod escape_showcase;
+pub mod input_action;
 pub mod interaction_showcase;
 pub mod level_variants;
 pub mod magic_showcase;
@@ -21,6 +22,7 @@ pub mod weather_showcase;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 
 use crate::destruction_showcase::iron_balls;
+use crate::input_action::InputAction;
 use crate::magic_showcase::{film_shots, spell_cast, timed_effects};
 use crate::material_showcase::aged_units;
 use crate::sequence_showcase::stage;
@@ -41,6 +43,7 @@ impl Game for Showcase {
     }
 
     fn register_types(&self, types: &mut GameTypes) {
+        types.input_actions::<InputAction>();
         quit_action::register_types(types);
         view_camera::register_types(types);
         level_variants::register_types(types);

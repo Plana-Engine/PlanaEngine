@@ -14,6 +14,8 @@ use plana_world::time::FixedTime;
 use plana_world::world::params::{Res, ResMut, Sender};
 use plana_world::{Component, Reflect, Resource, SystemParam, ViewModel};
 
+use crate::input_action::InputAction;
+
 /// UI showcase: opens a screen and films it from this camera
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Camera))]
@@ -69,9 +71,12 @@ impl UiPages {
 
     /// A page that is a menu opens the list by its `cancel_action` instead. The bar takes the keys that turn the pages.
     fn apply_menu_key(&mut self, players: &Players, inputs: &PlayerInputs) {
-        let menu = StringId::new("menu");
         let mut players = players.iter();
-        if players.any(|(_, player)| inputs.for_player(player).was_action_pressed(menu)) {
+        if players.any(|(_, player)| {
+            inputs
+                .for_player(player)
+                .was_action_pressed(InputAction::Menu)
+        }) {
             self.menu_open = true;
         }
     }

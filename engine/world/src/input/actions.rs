@@ -11,6 +11,7 @@ use plana_core::string_id::StringId;
 use plana_core::{NamedEnum, Reflect, bail, json_object};
 
 use plana_core::input::{GamepadAnalog, InputFrame, KeyCode};
+pub use plana_derive::InputActions;
 
 /// Analog stick deadzones, trigger deadzone, and non-linear response curves
 #[derive(Clone, Debug, PartialEq, Reflect)]
@@ -35,6 +36,27 @@ pub struct GamepadCurveParams {
     pub gamepad_look_sensitivity_scale: f32,
     /// Invert vertical camera look axis
     pub invert_look_y: bool,
+}
+
+/// The input actions and axes that a game's code or content uses, one enum per game (`GameTypes::input_actions`).
+pub trait InputActions: Copy + 'static {
+    const ALL: &'static [Self];
+    fn name(self) -> &'static str;
+}
+
+/// What names an input action or axis: the enum in code, or the text that content holds.
+pub trait InputName {
+    fn id(self) -> StringId;
+}
+impl InputName for StringId {
+    fn id(self) -> StringId {
+        self
+    }
+}
+impl<T: InputActions> InputName for T {
+    fn id(self) -> StringId {
+        StringId::new(self.name())
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -804,7 +826,8 @@ impl Default for ResolvedInputActions {
 
 impl ResolvedInputActions {
     /// Whether any input context of the game defines the action; the reads below take a name none defines for a typo.
-    pub fn has_action(&self, name: StringId) -> bool {
+    pub fn has_action(&self, name: impl InputName) -> bool {
+        let name = name.id();
         self.known_names
             .as_ref()
             .is_some_and(|names| names.actions.contains(&name))
@@ -825,21 +848,23 @@ impl ResolvedInputActions {
             );
         }
     }
-    fn action(&self, name: StringId) -> ActionState {
+    fn action(&self, name: impl InputName) -> ActionState {
+        let name = name.id();
         self.check_known("action", name, |names| &names.actions);
         self.actions.get(&name).copied().unwrap_or_default()
     }
-    pub fn is_action_down(&self, name: StringId) -> bool {
+    pub fn is_action_down(&self, name: impl InputName) -> bool {
         self.action(name).down
     }
-    pub fn was_action_pressed(&self, name: StringId) -> bool {
+    pub fn was_action_pressed(&self, name: impl InputName) -> bool {
         self.action(name).pressed
     }
-    pub fn was_action_released(&self, name: StringId) -> bool {
+    pub fn was_action_released(&self, name: impl InputName) -> bool {
         self.action(name).released
     }
     /// 0 when the active context has no such axis.
-    pub fn axis(&self, name: StringId) -> f32 {
+    pub fn axis(&self, name: impl InputName) -> f32 {
+        let name = name.id();
         self.check_known("axis", name, |names| &names.axes);
         self.axes.get(&name).copied().unwrap_or_default()
     }
