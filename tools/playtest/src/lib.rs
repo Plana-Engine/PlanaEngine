@@ -13,8 +13,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
-use plana_asset::source_files::{WATER_FLOW_SUFFIX, has_suffix};
+use plana_asset::source_files::{TERRAIN_SUFFIX, WATER_FLOW_SUFFIX, has_suffix};
 use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
+use plana_cooker::terrain::cook_terrain_file;
 use plana_cooker::video::{cook_video_file, is_video_extension};
 use plana_cooker::water_flow::cook_water_flow_file;
 use plana_core::error::Result;
@@ -54,6 +55,10 @@ fn cook_file(content: &Path, scheme: &str, file: &str) -> Result<()> {
     let key = format!("{scheme}{file}");
     if has_suffix(file, WATER_FLOW_SUFFIX) {
         cook_water_flow_file(&source, &output, Some(&key), false)?;
+        return Ok(());
+    }
+    if has_suffix(file, TERRAIN_SUFFIX) {
+        cook_terrain_file(&source, &output, Some(&key), false)?;
         return Ok(());
     }
     let extension = file.rfind('.').map_or("", |dot| &file[dot..]);
@@ -97,7 +102,7 @@ fn cook_characters() {
     });
 }
 
-/// The characters, colliders, rivers and videos that a game brings itself; a river after its terrain. Call it once, before the
+/// The characters, colliders, terrains, rivers and videos that a game brings itself; a river after its terrain. Call it once, before the
 /// first `Playtest`.
 pub fn cook_files_of(game: &str, files: &[&str]) {
     let content = repository().join("samples").join(game).join("content");

@@ -13,6 +13,8 @@ enum PartValue {
     Position(WorldPosition),
     Rotation(Quat),
     TeleportSerial(u32),
+    /// The places after it are relative to something else.
+    NewParent,
 }
 
 struct ReceivedPart {
@@ -23,6 +25,7 @@ struct ReceivedPart {
 struct Place {
     tick: f64,
     transform: Transform,
+    starts_anew: bool,
 }
 
 /// How an entity moved on the machine that steers it. The places arrive unevenly, so they are shown a little later, at
@@ -64,18 +67,31 @@ impl TransformTrack {
         }
     }
 
+    pub fn note_new_parent(&mut self, tick: u64) {
+        self.not_yet_placed.push(ReceivedPart {
+            tick: tick as f64,
+            value: PartValue::NewParent,
+        });
+    }
+
     pub fn clear(&mut self) {
         self.not_yet_placed.clear();
         self.places.clear();
     }
 
-    fn place_at(&mut self, tick: f64, current: &Transform) -> &mut Transform {
+    fn place_at(&mut self, tick: f64, current: &Transform) -> &mut Place {
         let (last_tick, last) = self
             .places
             .back()
             .map_or((None, current), |last| (Some(last.tick), &last.transform));
         let last = last.clone();
-        let mut push = |tick, transform| self.places.push_back(Place { tick, transform });
+        let mut push = |tick, transform| {
+            self.places.push_back(Place {
+                tick,
+                transform,
+                starts_anew: false,
+            });
+        };
         match last_tick {
             None => push(tick, last),
             Some(last_tick) if last_tick < tick => {
@@ -87,26 +103,40 @@ impl TransformTrack {
             Some(_) => {}
         }
         let end = self.places.len() - 1;
-        &mut self.places[end].transform
+        &mut self.places[end]
     }
 
-    /// The place at a tick of the sender. `None` when that is `current` already, or when nothing has come yet.
-    pub fn follow(&mut self, tick: f64, current: &Transform) -> Option<Transform> {
+    /// The tick of the sender whose place is shown now.
+    pub fn advance(&mut self, tick: f64, current: &Transform) {
         for part in std::mem::take(&mut self.not_yet_placed) {
             let place = self.place_at(part.tick, current);
             match part.value {
-                PartValue::Position(position) => place.position = position,
-                PartValue::Rotation(rotation) => place.rotation = rotation,
-                PartValue::TeleportSerial(serial) => place.teleport_serial = serial,
+                PartValue::Position(position) => place.transform.position = position,
+                PartValue::Rotation(rotation) => place.transform.rotation = rotation,
+                PartValue::TeleportSerial(serial) => place.transform.teleport_serial = serial,
+                PartValue::NewParent => place.starts_anew = true,
             }
         }
         while self.places.get(1).is_some_and(|next| next.tick <= tick) {
             self.places.pop_front();
         }
+    }
+
+    /// Whether what came with this tick is shown now, with the place of the tick. An entity without places shows
+    /// everything at once.
+    pub fn has_reached(&self, tick: u64) -> bool {
+        self.places
+            .front()
+            .is_none_or(|shown| shown.tick >= tick as f64)
+    }
+
+    /// The place at a tick of the sender. `None` when that is `current` already, or when nothing has come yet.
+    pub fn shown(&self, tick: f64, current: &Transform) -> Option<Transform> {
         let from = self.places.front()?;
         let mut shown = from.transform.clone();
         if let Some(to) = self.places.get(1)
             && to.transform.teleport_serial == shown.teleport_serial
+            && !to.starts_anew
         {
             let ratio = ((tick - from.tick) / (to.tick - from.tick)).clamp(0.0, 1.0);
             let step = to.transform.position.offset_from(shown.position);

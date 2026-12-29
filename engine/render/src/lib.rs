@@ -36,6 +36,7 @@ pub mod settings;
 mod settled_light;
 mod shadow_cascades;
 pub mod sky_atmosphere;
+pub mod soft_ground;
 mod surface_pipelines;
 mod textures;
 mod toon;

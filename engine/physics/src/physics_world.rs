@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use log::warn;
 use plana_asset::asset_manager::AssetManager;
+use plana_asset::terrain::Terrain;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::Resource;
@@ -19,6 +20,7 @@ use crate::bodies::{Simulation, groups_of};
 use crate::components::{BodyMotionKind, CollisionMessage, PhysicsKey};
 use crate::contacts::ContactCollector;
 use crate::convert::{position_of, vector};
+use crate::ground_marks::GroundMarks;
 use crate::layers::{LayerMask, Layers, PhysicsLayersParams};
 use crate::shapes::ShapeBuilder;
 
@@ -65,6 +67,7 @@ impl PhysicsWorld {
         crate::systems::register(world);
         crate::systems::add(scheduler);
         world.set_resource(self);
+        world.set_resource(GroundMarks::default());
     }
 
     /// Removes every body, as for a new scene.
@@ -134,6 +137,10 @@ impl PhysicsWorld {
             None => simulation.characters.get(&entity)?.collider,
         };
         simulation.rapier.colliders.get(collider)
+    }
+    /// The form of the ground, for an entity whose collider is a terrain.
+    pub(crate) fn terrain_of(&self, entity: EntityId) -> Option<&Terrain> {
+        self.simulation.bodies.get(&entity)?.terrain()
     }
     pub(crate) fn standing_colliders(&self) -> impl Iterator<Item = &Collider> {
         (self.simulation.bodies.values())

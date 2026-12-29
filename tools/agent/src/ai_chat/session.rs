@@ -13,6 +13,7 @@ use plana_platform::disk::path_text;
 use plana_platform::process::ChildProcess;
 
 use super::agents::{AgentProgram, AiAgent};
+use super::attachments::{PersonMessage, describe_files, split_files};
 use super::entries::{ChatEntry, Choice, EntryKind, Transcript};
 use super::tool_text::{content_text, describe_error, permission_option_name};
 use crate::server::MCP_PATH;
@@ -79,6 +80,7 @@ pub enum NoticeOrder {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WaitingMessage {
     pub text: String,
+    pub files: Vec<PathBuf>,
     /// Otherwise the engine's notice.
     pub from_person: bool,
 }
@@ -97,8 +99,14 @@ pub fn is_agent_command(text: &str) -> bool {
     name.is_some_and(|name| !name.is_empty() && !name.contains('/'))
 }
 
-/// What a person wrote, of a message as the agent got it: nothing of a notice.
-pub fn strip_context_lines(text: &str) -> &str {
+/// What a person sent, of a message as the agent got it: nothing of a notice.
+pub fn read_person_message(message: &str) -> PersonMessage {
+    let mut sent = split_files(message);
+    sent.text = strip_context_lines(&sent.text).to_owned();
+    sent
+}
+
+fn strip_context_lines(text: &str) -> &str {
     let mut text = text;
     if text.starts_with(INSTRUCTIONS_START)
         && let Some(end) = text.find(INSTRUCTIONS_END)
@@ -136,7 +144,7 @@ pub struct ChatSession {
     current_step: Option<String>,
     waiting: VecDeque<Turn>,
     holds_waiting: bool,
-    unsent: Vec<String>,
+    unsent: Vec<PersonMessage>,
     answer_count: u64,
     /// The agent's number for each open permission question, by entry.
     permission_requests: BTreeMap<usize, Json>,
@@ -306,31 +314,36 @@ impl ChatSession {
 
     /// What a person sends while the chat is not running goes nowhere, and the chat says so; an engine notice waits for
     /// the next start.
-    pub fn send(&mut self, text: &str, context_header: &str) {
+    pub fn send(&mut self, message: impl Into<PersonMessage>, context_header: &str) {
         if self.agent.is_some() {
-            self.queue_person_messages([text], context_header);
+            self.queue_person_messages([message], context_header);
         } else {
             self.push_error("Not sent: the AI is not running");
         }
     }
 
     /// Also takes what a person had sent before a restart and the AI did not get yet.
-    pub fn queue_person_messages<T: Into<String>>(
+    pub fn queue_person_messages<T: Into<PersonMessage>>(
         &mut self,
         messages: impl IntoIterator<Item = T>,
         context_header: &str,
     ) {
         self.waiting.extend(messages.into_iter().map(|message| {
-            let text: String = message.into();
-            let prompt = if is_agent_command(&text) {
+            let PersonMessage { text, files } = message.into();
+            let mut prompt = if is_agent_command(&text) {
                 text.clone()
             } else {
                 with_context(&text, context_header)
             };
+            prompt += &describe_files(&files);
             let from_person = true;
             Turn {
                 prompt,
-                message: WaitingMessage { text, from_person },
+                message: WaitingMessage {
+                    text,
+                    files,
+                    from_person,
+                },
             }
         }));
         self.transcript.touch();
@@ -342,6 +355,7 @@ impl ChatSession {
             prompt: with_context(&format!("{NOTICE_START} {notice}"), context_header),
             message: WaitingMessage {
                 text: notice.to_owned(),
+                files: Vec::new(),
                 from_person: false,
             },
         };
@@ -545,7 +559,7 @@ impl ChatSession {
         self.waiting.iter().map(|turn| &turn.message)
     }
     /// What a person sent and the agent never got, since it stopped or the person took it back.
-    pub fn take_unsent_messages(&mut self) -> Vec<String> {
+    pub fn take_unsent_messages(&mut self) -> Vec<PersonMessage> {
         std::mem::take(&mut self.unsent)
     }
 
@@ -646,7 +660,10 @@ impl ChatSession {
     fn give_back_waiting(&mut self) {
         let messages = self.waiting.drain(..).map(|turn| turn.message);
         let from_person = messages.filter(|message| message.from_person);
-        self.unsent.extend(from_person.map(|message| message.text));
+        self.unsent.extend(from_person.map(|message| PersonMessage {
+            text: message.text,
+            files: message.files,
+        }));
         self.transcript.touch();
     }
 
@@ -778,7 +795,10 @@ impl ChatSession {
         self.answer_count += 1;
         self.transcript.fold_turn();
         if message.from_person {
-            self.transcript.push(EntryKind::User, message.text);
+            self.transcript.push_user(PersonMessage {
+                text: message.text,
+                files: message.files,
+            });
         } else {
             let (first_line, detail) = match message.text.split_once('\n') {
                 Some((first_line, _)) => (first_line, message.text.clone()),
@@ -942,8 +962,8 @@ impl ChatSession {
             "user_message_chunk" => {
                 let text = content_text(&update["content"]);
                 let begins_turn = !self.is_answering();
-                self.transcript
-                    .add_user_text(strip_context_lines(&text), begins_turn);
+                let sent = read_person_message(&text);
+                self.transcript.add_user_message(sent, begins_turn);
             }
             "tool_call" => self.transcript.add_tool_call(update),
             "tool_call_update" => self.transcript.update_tool_call(update),

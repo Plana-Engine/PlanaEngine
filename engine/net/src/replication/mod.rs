@@ -494,6 +494,9 @@ impl WorldReplication {
             };
             take_lacking(world, &self.types, entity, item);
             self.apply_owner(world, entity, id, item);
+            if let Some(place) = world.get::<Transform>(entity) {
+                item.track.advance(playback_tick, place);
+            }
             if owner_of(world, entity) == self.local_peer {
                 self.apply_fields(world, entity, item, OwnerFields::Skip);
                 item.track.clear();
@@ -522,6 +525,9 @@ impl WorldReplication {
             if received.waiting && self.types.is_owner_decided(field) {
                 shared.set_field(field, &received.value);
             }
+        }
+        if let Some(place) = world.get::<Transform>(entity) {
+            item.track.advance(playback_tick, place);
         }
         self.apply_fields(world, entity, item, OwnerFields::Include);
         apply_track(world, entity, playback_tick, item);
@@ -588,6 +594,13 @@ impl WorldReplication {
         while let Some((&first, _)) = item.fields.range(next..).next() {
             let group = types.group_of(first);
             next = group.fields.end;
+            // What the Transform is relative to changes together with the place that is shown.
+            let mut received = item.fields.range(group.fields.clone());
+            if received.any(|(&field, received)| {
+                self.types.field(field).names_parent && !item.track.has_reached(received.tick)
+            }) {
+                continue;
+            }
             // Packets overtake each other, so a value may come after the news that its component is gone.
             let is_removed = group
                 .presence_field()
@@ -912,6 +925,7 @@ fn take_lacking(world: &World, types: &ReplicatedTypes, entity: EntityId, item: 
             item.fields.entry(field).or_insert(ReceivedField {
                 value,
                 packet_number: item.announced_by_packet,
+                tick: 0,
                 waiting: true,
                 is_refused: false,
             });
@@ -921,7 +935,7 @@ fn take_lacking(world: &World, types: &ReplicatedTypes, entity: EntityId, item: 
 
 fn apply_track(world: &mut World, entity: EntityId, playback_tick: f64, item: &mut ReceivedItem) {
     if let Some(mut transform) = world.get_mut::<Transform>(entity)
-        && let Some(place) = item.track.follow(playback_tick, &transform)
+        && let Some(place) = item.track.shown(playback_tick, &transform)
     {
         transform.set(place);
     }

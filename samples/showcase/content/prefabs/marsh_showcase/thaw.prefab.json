@@ -1,0 +1,22 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "thaw",
+  "entities": [
+    {
+      "name": "Thaw",
+      "components": {
+        "Transform": {},
+        "Weather": {
+          "change_sec": 12.0,
+          "cloud_cover_ratio": 1.0,
+          "cloud_transmittance_ratio": 0.5,
+          "fog_density_per_m": 0.012,
+          "rain_per_hour_mm": 7.0,
+          "snow_depth_m": 0.12,
+          "wind_speed_mps": 3.0
+        }
+      }
+    }
+  ]
+}

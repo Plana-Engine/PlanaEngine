@@ -7,17 +7,20 @@ use plana_asset::manifest::CookedModel;
 use plana_core::asset_path::MeshPath;
 use plana_core::math::{Mat3, Mat4, Vec3};
 use plana_core::string_id::StringId;
+use plana_physics::ground_marks::GroundMarks;
 use plana_physics::ragdoll::RagdollRuntime;
 use plana_render::scene::{
     EyeLook, FaceFrame, MorphWeight as MorphChannel, ObjectShape, Poses, RenderScene, SceneObject,
     SkinnedBones,
 };
 use plana_render::settings::ToonFaceParams;
+use plana_render::soft_ground::Coating;
 use plana_world::SystemParam;
 use plana_world::components::{GlobalTransform, GlobalVisibility, MaterialOverride, Mesh};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::skinning::SkinningPalette;
+use plana_world::world::params::Res;
 
 use crate::frame::{Frame, Problems, placement_of};
 use crate::meshes::{ObjectMaker, apply_material};
@@ -41,6 +44,7 @@ pub(crate) struct SkinnedMeshes<'w> {
     poses: ShownPoses<'w>,
     ragdolls: Query<'w, &'static RagdollRuntime>,
     expressions: Query<'w, &'static Expression>,
+    marks: Option<Res<'w, GroundMarks>>,
 }
 
 struct Draw<'a> {
@@ -133,6 +137,16 @@ impl SkinnedMeshes<'_> {
         !is_rejected || owner == entity
     }
 
+    fn coating(&self, owner: EntityId) -> Coating {
+        let marks = self.marks.as_ref();
+        let coating = marks.and_then(|marks| marks.coating_of(owner));
+        coating.map_or_else(Coating::default, |coating| Coating {
+            snow: coating.snow,
+            mud: coating.mud,
+            height_m: coating.height_m,
+        })
+    }
+
     fn add_parts(&self, draw: &Draw, face: &ToonFaceParams, make: &mut ObjectMaker) {
         let pose_key = draw.owner.to_bits();
         let path = draw.mesh_path.as_str();
@@ -147,6 +161,7 @@ impl SkinnedMeshes<'_> {
             character_id: Some(pose_key),
             face: self.face_frame(draw, face),
             bones: bones_of(make.scene, pose_key),
+            coating: self.coating(draw.owner),
             ..SceneObject::new(draw.entity.to_bits(), shape, placement_of(&draw.place))
         };
         apply_material(draw.material, &mut look);

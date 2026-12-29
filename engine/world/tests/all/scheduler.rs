@@ -774,3 +774,42 @@ fn a_system_that_writes_only_its_own_kind_of_entity_orders_itself() {
             && error.contains("both write Transform")
     );
 }
+
+#[derive(Clone, plana_world::Resource)]
+struct Order(Log);
+mod doors {
+    use super::Order;
+    use plana_world::world::params::Res;
+    pub fn move_parts(order: Res<Order>) {
+        order.0.borrow_mut().push("doors".to_owned());
+    }
+}
+mod lifts {
+    use super::Order;
+    use plana_world::world::params::Res;
+    pub fn move_parts(order: Res<Order>) {
+        order.0.borrow_mut().push("lifts".to_owned());
+    }
+}
+fn ring_bell(order: Res<Order>) {
+    order.0.borrow_mut().push("bell".to_owned());
+}
+
+#[test]
+fn after_a_function_means_that_function_and_no_namesake() {
+    let log = Log::default();
+    let mut world = World::new(1);
+    world.set_resource(Order(log.clone()));
+    let mut scheduler = Scheduler::default();
+    let stage = SystemStage::PrePhysics;
+    scheduler.add(stage, ring_bell).after(lifts::move_parts);
+    scheduler.add(stage, doors::move_parts);
+    scheduler
+        .add(stage, lifts::move_parts)
+        .named("all.move_lifts");
+    scheduler.build().unwrap();
+    scheduler.run_stage(stage, &mut world).unwrap();
+    let order = log.borrow();
+    let at = |name| order.iter().position(|ran| *ran == name).unwrap();
+    assert!(at("lifts") < at("bell"), "{order:?}");
+}

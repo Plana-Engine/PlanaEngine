@@ -1,0 +1,37 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "player_camera",
+  "entities": [
+    {
+      "name": "PlayerCamera",
+      "components": {
+        "Camera": {},
+        "FollowLag": {},
+        "Saved": {},
+        "Transform": {},
+        "Exposure": {
+          "ev100": 11.35
+        },
+        "PostProcess": {
+          "ao.enabled": true,
+          "bloom.enabled": true,
+          "bloom.intensity_scale": 0.05,
+          "color_grading.enabled": true,
+          "color_grading.highlight_tint": [1.03, 1.0, 0.96],
+          "color_grading.shadow_tint": [0.96, 0.98, 1.04]
+        },
+        "Projection": {
+          "far_plane_m": 400.0,
+          "fov_y_deg": 52.0,
+          "near_plane_m": 0.08
+        },
+        "ThirdPersonCamera": {
+          "arm_length_m": 3.4,
+          "fov_deg": 52.0,
+          "start_pitch_deg": -14.0
+        }
+      }
+    }
+  ]
+}

@@ -424,6 +424,7 @@ impl Runtime {
             start.scene.to_canonical_text(),
             &edited,
             save,
+            start.uuid_counter,
         )
         .inspect_err(|_| {
             self.local_players = live_players;

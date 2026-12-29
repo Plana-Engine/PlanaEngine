@@ -2,6 +2,7 @@
 //! what the engine itself tells the agent.
 
 pub mod agents;
+pub mod attachments;
 pub mod code_checkpoint;
 pub mod entries;
 pub mod installer;

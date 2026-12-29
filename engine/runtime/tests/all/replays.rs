@@ -1,8 +1,10 @@
+use plana_core::asset_path::ScenePath;
 use plana_core::error::Result;
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
+use plana_gameplay::game_state::SceneLoadRequest;
 use plana_runtime::config::InputRecording;
 use plana_world::input::actions::ResolvedInputActions;
 use plana_world::time::{FixedTime, FrameTime};
@@ -174,6 +176,24 @@ fn a_game_that_records_nothing_plays_the_same_and_has_nothing_to_replay() {
     refused(unrecorded.build_replay(), "does not record input");
     refused(unrecorded.rewind_to(0.5), "nothing to rewind");
     assert_eq!(unrecorded.rewind_position().length_sec, 0.0);
+}
+
+#[test]
+fn a_replay_of_a_scene_that_the_game_loaded_makes_the_same_entities() {
+    let mut play = Play::new();
+    play.walk(0, 20);
+    play.world.send_request(SceneLoadRequest {
+        path: Some(ScenePath::new(ARENA)),
+        ..SceneLoadRequest::default()
+    });
+    play.walk(20, 40);
+    let recording = play.build_replay().unwrap();
+    // The game goes on counting, so that a link kept from before never finds a new entity.
+    assert!(recording["start_uuid_counter"].as_u64().unwrap() > 0);
+    let mut other = Play::new();
+    other.start_replay(&recording, None).unwrap();
+    other.watch();
+    assert_eq!(other.matches_recording(), Some(true));
 }
 
 #[test]

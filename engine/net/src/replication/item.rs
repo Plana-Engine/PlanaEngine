@@ -85,6 +85,8 @@ impl SharedItem {
 pub struct ReceivedField {
     pub value: BitWriter,
     pub packet_number: u32,
+    /// Of the other machine.
+    pub tick: u64,
     /// Not yet in the world.
     pub waiting: bool,
     /// Does not fit its field here, so the world keeps what it has.

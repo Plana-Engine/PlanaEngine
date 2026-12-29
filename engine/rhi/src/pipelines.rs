@@ -554,6 +554,8 @@ impl Gpu {
         let mut entries = vec![(&*vertex, recipe.vertex.name)];
         entries.extend(fragment.iter().map(|(module, name)| (&**module, *name)));
         let reads = Reads::new(self, &entries)?;
+        let (last_module, last_entry) = entries[entries.len() - 1];
+        let alone = last_module.make_alone(last_entry);
         let pipeline = self
             .device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -577,12 +579,14 @@ impl Gpu {
                 multiview_mask: None,
                 cache: self.pipeline_cache(),
             });
+        drop(alone);
         Ok(reads.with(pipeline))
     }
 
     pub fn compute_pipeline(&self, entry: &ShaderEntry) -> Result<ComputePipeline> {
         let module = self.shader(&entry.shader)?;
         let reads = Reads::new(self, &[(&module, entry.name)])?;
+        let alone = module.make_alone(entry.name);
         let pipeline = self
             .device
             .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
@@ -593,6 +597,7 @@ impl Gpu {
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 cache: self.pipeline_cache(),
             });
+        drop(alone);
         Ok(reads.with(pipeline))
     }
 }

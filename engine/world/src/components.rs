@@ -176,7 +176,7 @@ pub struct PreviousGlobalTransformRuntime {
 
 /// The entity's parent: its Transform is relative to the parent, and despawning the parent despawns it
 #[derive(Clone, Debug, PartialEq, Reflect, Component)]
-#[component(by_value)]
+#[component(by_value, only_by_commands)]
 pub struct ChildOf {
     /// Parent entity UUID
     #[field(replicated)]
@@ -787,6 +787,9 @@ macro_rules! pose {
             pub fn transform_point3(&self, local: Vec3) -> WorldPosition {
                 self.position.translated(self.transform_vector(local))
             }
+            pub fn inverse_transform_point3(&self, world: WorldPosition) -> Vec3 {
+                self.rotation.inverse() * world.offset_from(self.position).as_vec3() / self.scale
+            }
         }
     };
 }
@@ -854,6 +857,33 @@ impl SequencePlayerRuntime {
 }
 
 impl GlobalTransform {
+    /// The place that a child of `parent` needs to be here. `None` under a parent without a size.
+    pub fn relative_to(
+        &self,
+        parent: &Self,
+        socket: Option<&BoneSocketRuntime>,
+    ) -> Option<Transform> {
+        let to_parent = parent.rotation.inverse();
+        let offset = to_parent.as_dquat() * self.position.offset_from(parent.position);
+        let mut offset = offset / parent.scale.as_dvec3();
+        let mut rotation = to_parent * self.rotation;
+        let mut scale = self.scale / parent.scale;
+        if let Some(socket) = socket.filter(|socket| socket.found) {
+            let to_socket = socket.rotation.inverse();
+            offset = to_socket.as_dquat() * (offset - socket.offset_m.as_dvec3())
+                / socket.scale.as_dvec3();
+            rotation = to_socket * rotation;
+            scale /= socket.scale;
+        }
+        let place = Transform {
+            position: WorldPosition::default() + offset,
+            rotation: rotation.normalize(),
+            scale,
+            ..Transform::default()
+        };
+        (offset.is_finite() && scale.is_finite()).then_some(place)
+    }
+
     pub(crate) fn of_child(&self, local: &Transform, socket: Option<&BoneSocketRuntime>) -> Self {
         let mut offset = local
             .position

@@ -5,6 +5,7 @@ pub mod escape_showcase;
 pub mod interaction_showcase;
 pub mod level_variants;
 pub mod magic_showcase;
+pub mod marsh_showcase;
 pub mod material_showcase;
 pub mod play;
 pub mod quit_action;
@@ -63,6 +64,7 @@ impl Game for Showcase {
         speakers::register_types(types);
         headphone_switch::register_types(types);
         escape_showcase::register_types(types);
+        marsh_showcase::register_types(types);
     }
 
     fn add_systems(&self, systems: &mut GameSystems) {
@@ -92,5 +94,6 @@ impl Game for Showcase {
         speakers::add_systems(systems);
         headphone_switch::add_systems(systems);
         escape_showcase::add_systems(systems);
+        marsh_showcase::add_systems(systems);
     }
 }

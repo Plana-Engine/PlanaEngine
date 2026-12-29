@@ -1,6 +1,7 @@
 //! The AI Chat page: a conversation with an AI agent that works on this engine.
 
 mod agents;
+mod attachments;
 mod dialogs;
 mod folder;
 mod instructions;
@@ -16,6 +17,7 @@ use log::warn;
 use plana_agent::HeldEngine;
 use plana_agent::ai_chat::ChatSession;
 use plana_agent::ai_chat::agents::AiAgent;
+use plana_agent::ai_chat::attachments::PersonMessage;
 use plana_agent::ai_chat::entries::EntryKind;
 use plana_agent::ai_chat::installer::{AgentInstaller, AgentSource, Internet};
 use plana_agent::ai_chat::reload_notice::ReloadNotice;
@@ -26,6 +28,7 @@ use plana_agent::server::AgentServer;
 use plana_core::string_id::StringId;
 use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_platform::crash::find_crash_report;
+use plana_platform::disk::path_text;
 use plana_platform::file_system::ai_agents_folder;
 use plana_platform::process::executable_folder;
 use plana_ui::resources::UiRequestedAction;
@@ -38,11 +41,13 @@ use crate::play::PlayState;
 use crate::rebuild::{self, Restarted};
 use crate::shell::Shell;
 
+use attachments::pick_files;
 use dialogs::UndoReply;
 use folder::{keep_text, take_kept_text};
 use instructions::describe_editor;
 use rows::{Row, Rows};
 
+pub use attachments::EditorChatFile;
 pub use folder::ChatFolder;
 pub use reply_undo::{CHAT_SESSION, ReplyUndo, UndoneReply};
 pub use rows::{EditorChatItem, SHOWN_ROWS};
@@ -88,6 +93,8 @@ pub struct EditorChat {
     #[field(default = StringId::new("editor_question"))]
     pub log_style: StringId,
     pub rows: Vec<EditorChatItem>,
+    /// That go with the next message
+    pub files: Vec<EditorChatFile>,
 }
 
 pub struct ChatOptions {
@@ -177,9 +184,11 @@ pub struct AiChat {
     /// What the agent reads first: how the restart or the crash of the last run went.
     news_of_start: Option<String>,
     /// Sent by the person in the last run, and not given to the agent.
-    kept_messages: Vec<String>,
+    kept_messages: Vec<PersonMessage>,
     /// What was typed in the last run and not sent.
     kept_draft: String,
+    /// Goes with the next message.
+    attached: Vec<PathBuf>,
     /// The sent message that the input field shows again, and what was typed there before.
     recalled_message: Option<usize>,
     typed_before_recall: String,
@@ -209,6 +218,7 @@ impl AiChat {
             self.undo.continue_saved();
             self.untold = take_kept_text(&folder.untold_file());
             self.kept_draft = take_kept_text(&folder.draft_file());
+            self.attach(take_kept_text(&folder.draft_files_file()).lines());
         } else {
             self.undo.forget(cx.commands);
         }
@@ -221,6 +231,9 @@ impl AiChat {
             connects_at_start: options.connects_at_start,
             keeps_edits: options.keeps_edits,
         });
+        if !continues {
+            self.delete_pasted();
+        }
         self.read_agents();
         self.read_saved_chat(continues);
 
@@ -282,16 +295,23 @@ impl AiChat {
         self.undo.is_reply_open() || self.undo.is_working()
     }
     /// Sent by the person, and not given to the agent yet.
-    pub(crate) fn waiting_person_messages(&self) -> Vec<String> {
+    pub(crate) fn waiting_person_messages(&self) -> Vec<PersonMessage> {
         let waiting = self.chat.waiting_messages();
         let of_person = waiting.filter(|message| message.from_person);
-        of_person.map(|message| message.text.clone()).collect()
+        let messages = of_person.map(|message| PersonMessage {
+            text: message.text.clone(),
+            files: message.files.clone(),
+        });
+        messages.collect()
     }
     /// What the agent is not told yet, and what is typed but not sent.
     pub fn keep_for_next_run(&self, shell: &Shell) {
         if let Some(place) = &self.place {
             keep_text(&place.folder.untold_file(), &self.untold);
             keep_text(&place.folder.draft_file(), shell.field_text(INPUT_FIELD));
+            let files = self.attached.iter().map(|file| path_text(file));
+            let files = files.collect::<Vec<_>>().join("\n");
+            keep_text(&place.folder.draft_files_file(), &files);
         }
     }
     pub(crate) fn add_note(&mut self, kind: EntryKind, text: String) {
@@ -359,7 +379,7 @@ impl AiChat {
     /// Returns false when no agent could start.
     fn send_input(&mut self, cx: &mut EditorContext, typed: &str) -> bool {
         let text = typed.trim();
-        if text.is_empty() {
+        if text.is_empty() && self.attached.is_empty() {
             return true;
         }
         if !self.ensure_runs(cx) {
@@ -370,7 +390,11 @@ impl AiChat {
         } else {
             self.make_context(cx)
         };
-        self.chat.send(text, &context);
+        let message = PersonMessage {
+            text: text.to_owned(),
+            files: std::mem::take(&mut self.attached),
+        };
+        self.chat.send(message, &context);
         self.scrolls_to_end = true;
         self.reload_notice.note_person_message();
         true
@@ -381,7 +405,10 @@ impl AiChat {
         let entries = self.chat.entries().iter();
         let sent = entries.filter(|entry| entry.kind == EntryKind::User);
         let mut sent: Vec<_> = sent.map(|entry| entry.text.clone()).collect();
-        sent.append(&mut self.waiting_person_messages());
+        let waiting = self.waiting_person_messages().into_iter();
+        sent.extend(waiting.map(|message| message.text));
+        // Of files alone.
+        sent.retain(|text| !text.is_empty());
 
         let from = self
             .recalled_message
@@ -424,6 +451,7 @@ impl AiChat {
         self.chat.stop();
         self.chat.clear();
         self.undo.forget(cx.commands);
+        self.delete_pasted();
         self.untold.clear();
         self.read_agents();
         self.select_agent(agent);
@@ -503,17 +531,16 @@ impl AiChat {
 
     fn update_input_field(&mut self, cx: &mut EditorContext) {
         let draft = std::mem::take(&mut self.kept_draft);
-        let mut lines = self.chat.take_unsent_messages();
-        if !draft.is_empty() {
-            lines.insert(0, draft);
+        let mut lines = vec![draft];
+        for message in self.chat.take_unsent_messages() {
+            lines.push(message.text);
+            self.attach(message.files);
         }
-        if self.place.is_some() && cx.shell.is_pointer_on(PAGE) {
-            let dropped = cx.runtime_mut().platform().take_opened_files();
-            self.focuses_input |= !dropped.is_empty();
-            lines.extend(dropped);
+        for line in lines.iter().filter(|line| !line.is_empty()) {
+            cx.shell.add_field_line(INPUT_FIELD, line);
         }
-        for line in lines {
-            cx.shell.add_field_line(INPUT_FIELD, &line);
+        if self.place.is_some() {
+            self.take_given_files(cx);
         }
     }
 
@@ -600,6 +627,7 @@ impl AiChat {
                     cx.shell.edit_text(INPUT_FIELD, Some(asked.text.clone()));
                 }
             }
+            UiTextEdit::PastedNoText => self.paste_files(cx),
             UiTextEdit::Typed | UiTextEdit::Left => {}
         }
     }
@@ -632,8 +660,10 @@ impl Panel for AiChat {
     type View = EditorChat;
     const ACTIONS: &'static [(&'static str, PanelAction<Self>)] = &[
         ("editor.chat_agent", |chat, cx, _| chat.ask_for_agent(cx)),
+        ("editor.chat_attach", |_, cx, _| pick_files(cx)),
         ("editor.chat_button", Self::press_button),
         ("editor.chat_choice", Self::pick_answer),
+        ("editor.chat_detach", Self::detach),
         ("editor.chat_input", Self::type_input),
         ("editor.chat_log", |_, cx, _| {
             cx.shell.select_page("page_output_log");
@@ -670,6 +700,7 @@ impl Panel for AiChat {
 
         self.update_toolbar(cx);
         if is_shown {
+            self.show_attached(cx);
             if let Some(rows) = self.rows.update(cx, &self.chat) {
                 cx.shell.view::<EditorChat>().rows = rows;
             }

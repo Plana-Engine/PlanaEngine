@@ -170,7 +170,7 @@ fn hit_object(
     let ray = LocalRay::new(ray, object);
     let material = object.material.map(StringId::text);
     match object.shape {
-        ObjectShape::Sea => None,
+        ObjectShape::Sea | ObjectShape::Snow => None,
         ObjectShape::Builtin { mesh, .. } => {
             let mesh = build_builtin_mesh(mesh.path())?;
             let positions: Vec<Vec3> = mesh.vertices.iter().map(|v| v.position).collect();

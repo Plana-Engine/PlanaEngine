@@ -22,16 +22,17 @@ use crate::gpu_types::{
     INSTANCE_FLAG_CUSTOM_SHADER, INSTANCE_FLAG_DEFORMED, INSTANCE_FLAG_DOUBLE_SIDED,
     INSTANCE_FLAG_HAIR_STENCIL, INSTANCE_FLAG_HAS_EXTRA, INSTANCE_FLAG_LIGHT_SOURCE,
     INSTANCE_FLAG_OUTLINE, INSTANCE_FLAG_OUTLINE_NORMAL, INSTANCE_FLAG_OVERRIDE_SHADING,
-    INSTANCE_FLAG_PARTICLE, INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1, INSTANCE_LOD_LEVEL_SHIFT,
-    INSTANCE_OVERRIDE_MODEL_SHIFT, MATERIAL_FLAG_ALPHA_BLEND, MATERIAL_FLAG_ALPHA_MASK,
-    MATERIAL_FLAG_DOUBLE_SIDED, columns,
+    INSTANCE_FLAG_PARTICLE, INSTANCE_FLAG_SNOW, INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1,
+    INSTANCE_LOD_LEVEL_SHIFT, INSTANCE_OVERRIDE_MODEL_SHIFT, MATERIAL_FLAG_ALPHA_BLEND,
+    MATERIAL_FLAG_ALPHA_MASK, MATERIAL_FLAG_DOUBLE_SIDED, columns,
 };
 use crate::materials::{BuiltinMaterial, MaterialTable};
+use crate::passes::snow_mesh;
 use crate::scene::{
     EyeLook, FaceFrame, MeshCopies, MeshCopyGroup, ObjectShape, RenderScene, SceneObject,
     ShadingOverride,
 };
-use crate::settings::{ToonShadingParams, Wind};
+use crate::settings::ToonShadingParams;
 use crate::transparent_order::{Transparent, TransparentItem};
 
 /// Rounded down to what the caster maps can tell apart.
@@ -146,16 +147,23 @@ impl Bounds {
     }
 }
 
-/// How far the wind can carry the top of a mesh that is this high.
-fn wind_reach_m(material: &GpuMaterialData, wind: &Wind, height_m: f32) -> f32 {
+/// How far the wind, and bodies that push plants, can carry the top of a mesh that is this high.
+fn wind_reach_m(material: &GpuMaterialData, scene: &RenderScene, height_m: f32) -> f32 {
     const REFERENCE_WIND_MPS: f32 = 10.0;
     const SWAY_SHARE: f32 = 0.25;
     if material.wind_bend <= 0.0 && material.wind_flutter_m <= 0.0 {
         return 0.0;
     }
+    let wind = &scene.wind;
     let push =
         wind.velocity_mps.length() / REFERENCE_WIND_MPS * (1.0 + wind.gustiness + SWAY_SHARE);
-    (push * material.wind_bend * height_m * height_m).min(height_m) + push * material.wind_flutter_m
+    let is_pushed = material.wind_bend > 0.0 && !scene.plant_pushes.is_empty();
+    let bend_m = if is_pushed {
+        height_m
+    } else {
+        (push * material.wind_bend * height_m * height_m).min(height_m)
+    };
+    bend_m + push * material.wind_flutter_m
 }
 
 /// From the camera to the nearest place of what lies in the bounds.
@@ -599,6 +607,23 @@ impl Filler<'_> {
                     Err(error) => log::warn!("The sea is not drawn: {error}"),
                 }
             }
+            ObjectShape::Snow => {
+                let Some(ground) = &source.scene.snow_ground else {
+                    return;
+                };
+                match self.assets.geometry.snow_grid(source.gpu) {
+                    Ok(mut part) => {
+                        let header = &ground.terrain.header;
+                        part.center = snow_mesh::grid_center(ground, source.camera.world_origin);
+                        part.center.y = f32::midpoint(header.lowest_m, header.highest_m);
+                        part.radius_m = snow_mesh::grid_radius_m()
+                            + 0.5 * (header.highest_m - header.lowest_m)
+                            + source.scene.weather.snow_depth_m;
+                        self.add_parts(&mut prepared, &[part]);
+                    }
+                    Err(error) => log::warn!("The snow is not drawn: {error}"),
+                }
+            }
         }
     }
 
@@ -693,7 +718,7 @@ impl Filler<'_> {
         } else {
             (part.center.length() + part.radius_m) * world_scale
         };
-        bounds.radius_m += wind_reach_m(&material, &scene.wind, height_m);
+        bounds.radius_m += wind_reach_m(&material, scene, height_m);
 
         let shading = PartShading::new(object, &material);
         let mut flags = object_flags(object)
@@ -723,6 +748,11 @@ impl Filler<'_> {
             tint_color: object.tint_color.to_array(),
             shader_params: object.shader_params.to_array(),
             uv_scale: object.uv_scale.to_array(),
+            coating: [
+                object.coating.snow,
+                object.coating.mud,
+                object.coating.height_m,
+            ],
             emission_scale: object.emission_scale.to_array(),
             first_index: lod.first_index,
             index_count: lod.index_count,
@@ -766,9 +796,18 @@ impl Filler<'_> {
             self.fold_cloth(object, part, &bounds, &mut instance);
         }
         let is_sea = matches!(object.shape, ObjectShape::Sea);
-        if is_sea {
+        let is_snow = matches!(object.shape, ObjectShape::Snow);
+        if is_sea || is_snow {
+            let deform = &mut self.instances.deform;
+            instance.deformed_vertex_base = deform.add_room(lod.vertex_count);
+            let place = if is_sea {
+                &mut deform.sea_vertex_base
+            } else {
+                flags |= INSTANCE_FLAG_SNOW;
+                &mut deform.snow_vertex_base
+            };
+            *place = Some(instance.deformed_vertex_base);
             flags |= INSTANCE_FLAG_DEFORMED;
-            instance.deformed_vertex_base = self.instances.deform.add_sea();
         }
         instance.flags = flags;
 

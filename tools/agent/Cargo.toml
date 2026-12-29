@@ -37,6 +37,9 @@ serde_json = "1"
 tokio = { version = "1", features = ["io-util", "net", "rt", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+
 [dev-dependencies]
 first_person_sample = { path = "../../samples/first_person_sample" }
 flate2 = "1.1"

@@ -82,6 +82,11 @@ fn showcase_interaction() {
 }
 
 #[test]
+fn showcase_marsh() {
+    draw_showcase("marsh");
+}
+
+#[test]
 fn showcase_magic() {
     draw_showcase("magic");
 }

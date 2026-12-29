@@ -162,6 +162,7 @@ impl Runtime {
             ui_screens: self.ui.copy_open_screens(),
             tuning: all_tunings_in_play(&self.world),
             random_seed: self.world.entities().seed(),
+            uuid_counter: self.scene.uuid_counter,
             local_players: self.local_players,
             person: self.local_persons.owner(),
             game_state: state.and_then(|state| state.current),

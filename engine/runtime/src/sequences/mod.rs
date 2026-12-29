@@ -23,9 +23,9 @@ use plana_core::string_id::StringId;
 use plana_platform::file_system::FileSystem;
 use plana_world::SystemParam;
 use plana_world::components::{
-    CAMERA_MAX_FOV_Y, CAMERA_MIN_FOV_Y, Camera, CameraRuntime, DirectionalLightRuntime,
-    GlobalTransform, Projection, RUNTIME_WRITE, RuntimeKey, SequenceFinishedMessage,
-    SequencePlayRequest, SequencePlayer, SequencePlayerRuntime, Transform,
+    BoneSocketRuntime, CAMERA_MAX_FOV_Y, CAMERA_MIN_FOV_Y, Camera, CameraRuntime, ChildOf,
+    DirectionalLightRuntime, GlobalTransform, Projection, RUNTIME_WRITE, RuntimeKey,
+    SequenceFinishedMessage, SequencePlayRequest, SequencePlayer, SequencePlayerRuntime, Transform,
 };
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
@@ -205,6 +205,8 @@ type Cameras<'w> = Query<
         &'static mut CameraRuntime,
         &'static mut Transform,
         Option<&'static mut Projection>,
+        Option<&'static ChildOf>,
+        Option<&'static BoneSocketRuntime>,
     ),
 >;
 type SequencePlayers<'w> = Query<
@@ -223,6 +225,7 @@ type SequencePlayers<'w> = Query<
 struct Stage<'w> {
     entities: &'w Entities,
     cameras: Cameras<'w>,
+    places: Query<'w, &'static GlobalTransform>,
     lights: Query<'w, &'static mut DirectionalLightRuntime>,
     drives: Sender<'w, AnimationExternalDriveRequest>,
     audio: SrvMut<'w, Audio>,
@@ -556,7 +559,7 @@ impl Stage<'_> {
     /// Every tick gives the cameras back first and takes the ones it shows again, so no way a sequence can end keeps
     /// one.
     fn give_back_cameras(&mut self) {
-        for (camera, run, _, _) in &mut self.cameras {
+        for (camera, run, ..) in &mut self.cameras {
             if run.taken_by_sequence {
                 camera.is_active = run.was_active_before_sequence;
                 *run = CameraRuntime::default();
@@ -626,7 +629,9 @@ impl Stage<'_> {
         moment: Moment,
         run: &mut SequencePlayerRuntime,
     ) {
-        let Some((camera, camera_run, mut place, projection)) = self.cameras.get_mut(entity) else {
+        let Some((camera, camera_run, mut place, projection, child_of, socket)) =
+            self.cameras.get_mut(entity)
+        else {
             return;
         };
         if !camera_run.taken_by_sequence {
@@ -637,10 +642,26 @@ impl Stage<'_> {
         let Some(pose) = pose else {
             return;
         };
-        place.edit(|place| {
-            place.position = anchor.position.translated(anchor.rotation * pose.position);
-            place.rotation = (anchor.rotation * pose.rotation).normalize();
-        });
+        let shown = GlobalTransform {
+            position: anchor.position.translated(anchor.rotation * pose.position),
+            rotation: (anchor.rotation * pose.rotation).normalize(),
+            ..GlobalTransform::default()
+        };
+        let parent = child_of.and_then(|link| self.entities.resolve(&link.parent));
+        let local = match parent.and_then(|parent| self.places.get(parent)) {
+            Some(parent) => shown.relative_to(parent, socket),
+            None => Some(Transform {
+                position: shown.position,
+                rotation: shown.rotation,
+                ..Transform::default()
+            }),
+        };
+        if let Some(local) = local {
+            place.edit(|place| {
+                place.position = local.position;
+                place.rotation = local.rotation;
+            });
+        }
         if let Some((projection, fov_y)) = projection.zip(pose.fov_y) {
             projection.fov_y_deg = Degrees(fov_y.0.clamp(CAMERA_MIN_FOV_Y.0, CAMERA_MAX_FOV_Y.0));
         }

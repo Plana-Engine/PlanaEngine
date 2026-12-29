@@ -274,7 +274,7 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
                 type_info
                     .extend(quote!(info.conflicting_components = &[#(<#other as crate_::reflect::Reflect>::NAME),*];));
             }
-            "key" | "by_value" | "authoring_only" | "moves_entity" => {}
+            "key" | "by_value" | "authoring_only" | "moves_entity" | "only_by_commands" => {}
             _ => return Err(unknown(&meta)),
         }
     }
@@ -477,6 +477,7 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
     let mut has_input = false;
     let mut by_value = false;
     let mut authoring_only = false;
+    let mut only_by_commands = false;
     let mut owned = false;
     let mut moves_entity = quote!(None);
     for meta in settings(&input.attrs, "component")? {
@@ -494,6 +495,7 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
             }
             "by_value" => by_value = true,
             "authoring_only" => authoring_only = true,
+            "only_by_commands" => only_by_commands = true,
             "moves_entity" => {
                 moves_entity = if let Meta::NameValue(pair) = &meta {
                     let is_moving = &pair.value;
@@ -541,6 +543,7 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
     let markers = [
         by_value.then(|| quote!(impl crate_::pool::ByValue for #name {})),
         (!authoring_only).then(|| quote!(impl crate_::pool::GameReadable for #name {})),
+        (!only_by_commands).then(|| quote!(impl crate_::pool::WritableInPlace for #name {})),
     ];
     let markers = markers.iter().flatten();
     Ok(quote! {

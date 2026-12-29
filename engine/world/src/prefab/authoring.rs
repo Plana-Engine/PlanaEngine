@@ -373,8 +373,16 @@ pub fn paste_entities(
         renamed.insert(uuid.to_string(), copy.to_string());
         // The copy may write its UUIDs in upper case, and its links in the same way.
         renamed.insert(text.to_owned(), copy.to_string());
-        let prefab = PrefabPath::from_text(entity["components"]["Prefab"].str_or("path", ""));
-        if let Some(template) = target.prefabs.find(&prefab) {
+        if entity["components"].contains("Prefab") {
+            if parent_of_orphans.is_some() {
+                let message =
+                    "a prefab cannot hold another prefab: paste the parts of the instance instead";
+                return Err(Error::refused(message));
+            }
+            let prefab = PrefabPath::from_text(entity["components"]["Prefab"].str_or("path", ""));
+            let template = target
+                .load_prefab(&prefab)
+                .context("the prefab of a copied instance")?;
             for part in &template.entities[1..] {
                 let of = |root| template.instance_uuid(root, part.uuid).to_string();
                 renamed.entry(of(uuid)).or_insert_with(|| of(copy));
@@ -387,23 +395,29 @@ pub fn paste_entities(
     let new_uuids: BTreeSet<_> = renamed.values().cloned().collect();
 
     let mut copies = EntityCopies::default();
-    for entity in copied["entities"].elements() {
-        let pasted = paste_entity(
-            target,
-            entity,
-            &renamed,
-            &new_uuids,
-            parent_of_orphans,
-            &mut copies,
-        );
-        if let Err(refused) = pasted {
-            copies
-                .all
-                .iter()
-                .rev()
-                .for_each(|&copy| target.despawn(copy));
-            return Err(refused);
+    let mut paste_all = || {
+        for entity in copied["entities"].elements() {
+            paste_entity(
+                target,
+                entity,
+                &renamed,
+                &new_uuids,
+                parent_of_orphans,
+                &mut copies,
+            )?;
         }
+        for &copy in &copies.all {
+            target
+                .check_own_parent(copy)
+                .context(format!("'{}'", target.name_of(copy)))?;
+        }
+        Ok(())
+    };
+    if let Err(refused) = paste_all() {
+        for &copy in copies.all.iter().rev() {
+            target.despawn(copy);
+        }
+        return Err(refused);
     }
     target.sync_transforms();
     Ok(copies)

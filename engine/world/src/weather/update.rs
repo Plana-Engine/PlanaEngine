@@ -86,7 +86,8 @@ fn approach(now: &Weather, wanted: &Weather, share: f32) -> Weather {
         fog_density_per_m,
         dust_density_per_m,
         wind_speed_mps,
-        lightnings_per_sec
+        lightnings_per_sec,
+        snow_depth_m
     )
 }
 
@@ -206,6 +207,10 @@ impl WeatherRuntime {
         let target = lasting_snow_cover(&self.now);
         let set = self.following.snow_cover_ratio;
         change(&mut self.snow_cover_ratio, set, target, rate);
+        if snows {
+            let filled_m = self.now.snow_depth_m / tuning.snow_mark_fill_sec;
+            self.fallen_snow_m += filled_m * delta_sec;
+        }
     }
 
     fn change_lightning(&mut self, mut random: RandomStream, delta_sec: f32) {

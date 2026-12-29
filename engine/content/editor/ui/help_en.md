@@ -148,6 +148,7 @@ While it does, every key, F1 and Esc too, is the game's, and the Editor takes on
 - Pick an agent in AI Chat, press Connect, and write what you want in your own words.
 - An Editor started from the engine's repository connects by itself.
 - The AI knows the open scene and the selected entity, so "make this a bit brighter" works.
+- Give the AI a design document, picture, video (without its sound) or other file with + File, by dropping it on AI Chat, or with Ctrl+V (screenshots too).
 - When something looks wrong while you play, stopping and asking right away is the fastest way.
 - When the AI asks for permission, answer with the buttons in the chat.
 - Changes shows what the AI changed and has not saved, and discards it one entity at a time.
