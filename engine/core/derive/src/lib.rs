@@ -562,20 +562,22 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
     let write = if by_value {
         quote! {
             type Write<'a> = crate_::pool::Tracked<'a, Self>;
-            fn write<'a>(stored: &'a mut Self, changes: &'a ::core::cell::Cell<u64>) -> Self::Write<'a> {
-                crate_::pool::Tracked::new(stored, changes)
+            fn write<'a>(stored: &'a mut Self, change: crate_::pool::Change<'a>) -> Self::Write<'a> {
+                crate_::pool::Tracked::new(stored, change)
             }
-            fn replace(stored: &mut Self, value: Self, changes: &::core::cell::Cell<u64>) {
-                crate_::pool::Tracked::new(stored, changes).set(value);
+            fn replace(stored: &mut Self, value: Self, change: crate_::pool::Change) {
+                crate_::pool::Tracked::new(stored, change).set(value);
             }
         }
     } else {
         quote! {
             type Write<'a> = &'a mut Self;
-            fn write<'a>(stored: &'a mut Self, _: &'a ::core::cell::Cell<u64>) -> Self::Write<'a> {
+            fn write<'a>(stored: &'a mut Self, change: crate_::pool::Change<'a>) -> Self::Write<'a> {
+                change.note();
                 stored
             }
-            fn replace(stored: &mut Self, value: Self, _: &::core::cell::Cell<u64>) {
+            fn replace(stored: &mut Self, value: Self, change: crate_::pool::Change) {
+                change.note();
                 *stored = value;
             }
         }

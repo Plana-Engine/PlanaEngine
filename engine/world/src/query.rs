@@ -7,6 +7,7 @@ use std::any::{Any, TypeId};
 use std::cell::Cell;
 use std::marker::PhantomData;
 
+use crate::changes::{Changing, EntityBlock};
 use crate::entity::EntityId;
 use crate::pool::{
     BLOCK, Component, GameReadable, Members, OpenedBy, Pool, Walk, WalkMut, WritableInPlace,
@@ -125,8 +126,10 @@ pub trait QueryData {
     fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Fetch<'w>;
     /// Lends it on for a shorter time.
     fn lend<'a>(fetch: &'a mut Self::Fetch<'_>) -> Self::Fetch<'a>;
-    /// Goes on with every added, removed or (for a component written by value) changed component that is read.
+    /// Goes on with every added, removed or changed component that is asked for.
     fn revision(fetch: &Self::Fetch<'_>) -> u64;
+    fn revised_blocks(fetch: &Self::Fetch<'_>) -> usize;
+    fn block_revision(fetch: &Self::Fetch<'_>, block: usize) -> u64;
     fn walk<'a>(fetch: &'a Self::Fetch<'_>) -> Self::Walk<'a>;
     fn walk_mut(fetch: Self::Fetch<'_>) -> Self::WalkMut<'_>;
     fn shared<'a>(fetch: &'a Self::Fetch<'_>, entity: EntityId) -> Option<Self::Shared<'a>>;
@@ -164,6 +167,12 @@ impl<T: Component> QueryData for &T {
     }
     fn revision(fetch: &Self::Fetch<'_>) -> u64 {
         fetch.map_or(0, Pool::revision)
+    }
+    fn revised_blocks(fetch: &Self::Fetch<'_>) -> usize {
+        fetch.map_or(0, Changing::revised_blocks)
+    }
+    fn block_revision(fetch: &Self::Fetch<'_>, block: usize) -> u64 {
+        fetch.map_or(0, |pool| pool.block_revision(block))
     }
     fn walk<'a>(fetch: &'a Self::Fetch<'_>) -> Walk<'a, T> {
         fetch.map(Pool::walk).unwrap_or_default()
@@ -204,8 +213,16 @@ impl<T: Component> QueryData for &mut T {
     fn lend<'a>(fetch: &'a mut Self::Fetch<'_>) -> Self::Fetch<'a> {
         fetch.as_deref_mut()
     }
-    fn revision(_: &Self::Fetch<'_>) -> u64 {
-        0
+    fn revision(fetch: &Self::Fetch<'_>) -> u64 {
+        fetch.as_deref().map_or(0, Pool::revision)
+    }
+    fn revised_blocks(fetch: &Self::Fetch<'_>) -> usize {
+        fetch.as_deref().map_or(0, Changing::revised_blocks)
+    }
+    fn block_revision(fetch: &Self::Fetch<'_>, block: usize) -> u64 {
+        fetch
+            .as_deref()
+            .map_or(0, |pool| pool.block_revision(block))
     }
     fn walk<'a>(fetch: &'a Self::Fetch<'_>) -> Walk<'a, T> {
         fetch.as_deref().map(Pool::walk).unwrap_or_default()
@@ -239,6 +256,12 @@ impl<D: QueryData> QueryData for Option<D> {
     }
     fn revision(fetch: &Self::Fetch<'_>) -> u64 {
         D::revision(fetch)
+    }
+    fn revised_blocks(fetch: &Self::Fetch<'_>) -> usize {
+        D::revised_blocks(fetch)
+    }
+    fn block_revision(fetch: &Self::Fetch<'_>, block: usize) -> u64 {
+        D::block_revision(fetch, block)
     }
     fn walk<'a>(fetch: &'a Self::Fetch<'_>) -> Self::Walk<'a> {
         OptionWalk(D::walk(fetch))
@@ -277,6 +300,12 @@ impl QueryData for EntityId {
         fetch
     }
     fn revision(_: &Self::Fetch<'_>) -> u64 {
+        0
+    }
+    fn revised_blocks(_: &Self::Fetch<'_>) -> usize {
+        0
+    }
+    fn block_revision(_: &Self::Fetch<'_>, _: usize) -> u64 {
         0
     }
     fn walk<'a>(fetch: &'a Self::Fetch<'_>) -> EntityWalk<'a> {
@@ -396,6 +425,12 @@ macro_rules! tuples {
             fn revision(fetch: &Self::Fetch<'_>) -> u64 {
                 0 $(+ $name::revision(&fetch.$place))*
             }
+            fn revised_blocks(fetch: &Self::Fetch<'_>) -> usize {
+                0 $(.max($name::revised_blocks(&fetch.$place)))*
+            }
+            fn block_revision(fetch: &Self::Fetch<'_>, block: usize) -> u64 {
+                0 $(+ $name::block_revision(&fetch.$place, block))*
+            }
             fn walk<'a>(fetch: &'a Self::Fetch<'_>) -> Self::Walk<'a> {
                 ($($name::walk(&fetch.$place),)*)
             }
@@ -465,7 +500,8 @@ pub struct Query<'w, D: QueryData, F: QueryFilter = ()> {
 }
 
 impl<D: QueryData, F: QueryFilter> Query<'_, D, F> {
-    /// Goes on with every added, removed or (for a component written by value) changed component that is read.
+    /// Goes on with every added, removed or changed component that is asked for. One that is not written by value counts as
+    /// changed when it is lent to write.
     pub fn revision(&self) -> u64 {
         D::revision(&self.fetch)
     }
@@ -481,6 +517,13 @@ impl<D: QueryData, F: QueryFilter> Query<'_, D, F> {
             F::shorten(self.filter),
             self.entities,
         )
+    }
+    /// The matches among the entities of the block, to read.
+    pub fn iter_in(&self, block: EntityBlock) -> Iter<'_, D::Walk<'_>, F> {
+        self.iter().only_in(block)
+    }
+    pub fn iter_mut_in(&mut self, block: EntityBlock) -> Iter<'_, D::WalkMut<'_>, F> {
+        self.iter_mut().only_in(block)
     }
     fn matches(&self, entity: EntityId) -> bool {
         self.entities.is_alive(entity) && F::matches(self.filter, entity)
@@ -505,6 +548,16 @@ impl<D: QueryData, F: QueryFilter> Query<'_, D, F> {
     }
     pub fn first_mut(&mut self) -> Option<D::Item<'_>> {
         self.iter_mut().next()
+    }
+}
+
+/// A filter would let entities come and go unnoticed.
+impl<D: QueryData> Changing for Query<'_, D> {
+    fn revised_blocks(&self) -> usize {
+        D::revised_blocks(&self.fetch)
+    }
+    fn block_revision(&self, block: usize) -> u64 {
+        D::block_revision(&self.fetch, block)
     }
 }
 
@@ -539,6 +592,7 @@ pub struct Iter<'a, W, F: QueryFilter> {
     entities: &'a Entities,
     visited: &'a Cell<u64>,
     next_group: usize,
+    end_group: usize,
     /// The blocks of the group that are still to come.
     blocks: u64,
     /// The matches of the block that are still to come.
@@ -553,16 +607,26 @@ impl<'a, W: BlockWalk, F: QueryFilter> Iter<'a, W, F> {
             entities,
             visited: &entities.visited,
             next_group: 0,
+            end_group: entities.blocks().div_ceil(BLOCK),
             blocks: 0,
             left: 0,
         }
+    }
+
+    /// For one that has not begun.
+    fn only_in(mut self, EntityBlock(block): EntityBlock) -> Self {
+        let group = block / BLOCK;
+        let used = self.walk.used_blocks(group) & F::used_blocks(self.filter, group);
+        self.blocks = used & 1 << (block % BLOCK);
+        (self.next_group, self.end_group) = (group + 1, group + 1);
+        self
     }
 
     /// Whether there is another block with matches.
     fn enter_next_block(&mut self) -> bool {
         loop {
             while self.blocks == 0 {
-                if self.next_group * BLOCK >= self.entities.blocks() {
+                if self.next_group >= self.end_group {
                     return false;
                 }
                 self.blocks = self.walk.used_blocks(self.next_group)

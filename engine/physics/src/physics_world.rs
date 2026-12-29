@@ -11,6 +11,7 @@ use plana_asset::terrain::Terrain;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::Resource;
+use plana_world::changes::{Changing, EntityBlock, SeenChanges};
 use plana_world::entity::EntityId;
 use plana_world::scheduler::Scheduler;
 use plana_world::world::{Entities, World};
@@ -25,6 +26,7 @@ use crate::convert::{position_of, vector};
 use crate::ground_marks::GroundMarks;
 use crate::layers::{LayerMask, Layers, PhysicsLayersParams};
 use crate::shapes::ShapeBuilder;
+use crate::surface::SurfaceMaterialsParams;
 
 pub(crate) const GRAVITY_MPS2: f32 = -9.81;
 
@@ -36,12 +38,24 @@ pub struct BodyBounds {
     pub linear_velocity_mps: Vec3,
 }
 
+/// What every body follows besides its own components.
+#[derive(Clone, Default, PartialEq)]
+struct SharedInputs {
+    surfaces: SurfaceMaterialsParams,
+    layers: PhysicsLayersParams,
+    /// Which of the bodies are moved here.
+    local_peer: u32,
+    /// Goes on when the asset of a shape may have changed.
+    unload_revision: u64,
+}
+
 /// All of it is copied into a snapshot of the world, the bodies that Rapier has included.
 #[derive(Clone, Resource)]
 #[resource(key = PhysicsKey)]
 pub struct PhysicsWorld {
     pub(crate) assets: Option<Arc<AssetManager>>,
     layer_params: PhysicsLayersParams,
+    shared_inputs: SharedInputs,
     pub(crate) layers: Layers,
     pub(crate) warned_meshes: BTreeSet<String>,
     pub(crate) warned_moved_by_others: BTreeSet<EntityId>,
@@ -59,6 +73,7 @@ impl PhysicsWorld {
             assets,
             layers: Layers::new(&layer_params),
             layer_params,
+            shared_inputs: SharedInputs::default(),
             warned_meshes: BTreeSet::new(),
             warned_moved_by_others: BTreeSet::new(),
             warned_second_shapes: BTreeSet::new(),
@@ -104,6 +119,32 @@ impl PhysicsWorld {
                 collider.set_collision_groups(groups);
             }
         }
+    }
+
+    /// The entities whose body may no longer be what their components say.
+    pub(crate) fn find_changed_blocks(
+        &mut self,
+        surfaces: &SurfaceMaterialsParams,
+        local_peer: u32,
+        components: &[&dyn Changing],
+    ) -> Vec<EntityBlock> {
+        let assets = self.assets.as_ref();
+        let inputs = SharedInputs {
+            surfaces: surfaces.clone(),
+            layers: self.layer_params.clone(),
+            local_peer,
+            unload_revision: assets.map_or(0, |assets| assets.unload_revision()),
+        };
+        if self.shared_inputs != inputs {
+            self.shared_inputs = inputs;
+            self.simulation.seen = SeenChanges::default();
+        }
+        let mut changed = self.simulation.seen.take_changed(components);
+        let unsynced = std::mem::take(&mut self.simulation.unsynced);
+        changed.extend(unsynced.into_iter().map(EntityBlock::of));
+        changed.sort_unstable();
+        changed.dedup();
+        changed
     }
 
     /// The simulation, with what makes shapes for it.

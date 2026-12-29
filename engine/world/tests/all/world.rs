@@ -458,7 +458,7 @@ fn the_membership_revision_changes_only_with_the_members() {
     [c, a, b]
         .into_iter()
         .for_each(|entity| world.insert(entity, Tag::default()));
-    let members = |world: &World| world.pool_by_name("Tag").unwrap().membership_revision();
+    let members = |world: &World| world.pool_by_name("Tag").unwrap().members().revision();
     assert_eq!(with_tag(&world), [a, b, c]);
     let before = members(&world);
     world.insert(b, tag("updated"));

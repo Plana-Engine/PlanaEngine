@@ -140,9 +140,10 @@ fn the_interpolation_record_comes_and_goes_with_the_global_transform() {
     let mut world = World::new(1);
     let entity = world.spawn("Box");
     world.insert(entity, Transform::default());
-    assert_eq!(
-        world.expect::<PreviousGlobalTransformRuntime>(entity).tick,
-        u64::MAX
+    assert!(
+        !world
+            .expect::<PreviousGlobalTransformRuntime>(entity)
+            .is_recorded
     );
     world.remove::<Transform>(entity);
     assert!(!world.has::<PreviousGlobalTransformRuntime>(entity));

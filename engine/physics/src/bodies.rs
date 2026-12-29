@@ -1,10 +1,12 @@
 //! The bodies that stand for entities with a `Collider`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU32;
 
 use plana_asset::terrain::Terrain;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
+use plana_world::changes::{EntityBlock, SeenChanges};
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 use rapier3d_f64::parry::bounding_volume::BoundingVolume;
@@ -83,6 +85,12 @@ impl Body {
 pub struct Simulation {
     pub(crate) rapier: RapierWorld,
     pub(crate) bodies: BTreeMap<EntityId, Body>,
+    /// The bodies that are not static.
+    pub(crate) moving: BTreeSet<EntityId>,
+    /// What of the components the bodies follow already.
+    pub(crate) seen: SeenChanges,
+    /// Their body no longer follows the components, though these did not change.
+    pub(crate) unsynced: BTreeSet<EntityId>,
     pub(crate) characters: BTreeMap<EntityId, Character>,
     pub(crate) ragdolls: BTreeMap<EntityId, ActiveRagdoll>,
     /// Those of which the world does not know yet, with the velocity they started with.
@@ -118,6 +126,9 @@ impl Clone for Simulation {
         Self {
             rapier,
             bodies: self.bodies.clone(),
+            moving: self.moving.clone(),
+            seen: self.seen.clone(),
+            unsynced: self.unsynced.clone(),
             characters: self.characters.clone(),
             ragdolls: self.ragdolls.clone(),
             started_ragdolls: self.started_ragdolls.clone(),
@@ -134,6 +145,9 @@ impl Default for Simulation {
         Self {
             rapier: RapierWorld::new(),
             bodies: BTreeMap::new(),
+            moving: BTreeSet::new(),
+            seen: SeenChanges::default(),
+            unsynced: BTreeSet::new(),
             characters: BTreeMap::new(),
             ragdolls: BTreeMap::new(),
             started_ragdolls: BTreeMap::new(),
@@ -217,6 +231,17 @@ pub(crate) fn collider_for(
 }
 
 impl Simulation {
+    /// By index.
+    pub(crate) fn bodies_in(&self, block: EntityBlock) -> impl Iterator<Item = EntityId> {
+        let indices = block.indices();
+        let first = |index| EntityId {
+            index,
+            generation: NonZeroU32::MIN,
+        };
+        let bodies = self.bodies.range(first(indices.start)..first(indices.end));
+        bodies.map(|(entity, _)| *entity)
+    }
+
     pub(crate) fn add_body(
         &mut self,
         entity: EntityId,
@@ -287,6 +312,9 @@ impl Simulation {
             teleport_serial: transform.teleport_serial,
             starts_at_step,
         };
+        if body.motion() != BodyMotionKind::Static {
+            self.moving.insert(entity);
+        }
         self.bodies.insert(entity, body);
     }
 
@@ -316,6 +344,7 @@ impl Simulation {
         let Some(body) = self.bodies.remove(&entity) else {
             return;
         };
+        self.moving.remove(&entity);
         if let Some(runtime) = runtime.filter(|_| self.waits_for_first_step(&body)) {
             runtime.had_body = false;
         }

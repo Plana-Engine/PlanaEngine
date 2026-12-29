@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use clap::{CommandFactory as _, Parser as _};
+use clap::CommandFactory as _;
 use plana_agent::launch::FrameRun;
 use plana_cli::options::DevelopmentOptions;
 use plana_editor::next_run::take_over_mark;
@@ -48,7 +48,7 @@ fn help_leaves_out_what_only_an_editor_gives_to_the_next() {
     ] {
         assert!(!help.contains(hidden), "{hidden}");
         let without_editor = ["plana", hidden, "1"];
-        assert!(DevelopmentOptions::try_parse_from(without_editor).is_err());
+        assert!(DevelopmentOptions::read(without_editor).is_err());
     }
 }
 
