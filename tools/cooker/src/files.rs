@@ -11,13 +11,14 @@ use crate::format::{AssetKind, ContainerHeader, Cooked, MANIFEST_SCHEMA_VERSION,
 use plana_asset::manifest::check_asset_key;
 use plana_asset::source_files::SIDECAR_SUFFIX;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
-use plana_core::hash::hash_string64;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reader::{read_object, read_object_allowing_unknown};
 use plana_core::reflect::NamedEnum;
 use plana_core::uuid::Uuid;
-use plana_platform::disk::{ExclusiveFileLock, path_text, read_file, real_path, write_file_atomic};
+use plana_platform::disk::{
+    ExclusiveFileLock, cooked_lock_file, path_text, read_file, write_file_atomic,
+};
 use plana_platform::pak::PakSource;
 
 /// A cooked file that the manifest no longer lists stays this long, for running engines that still read it.
@@ -202,7 +203,7 @@ pub fn write_cooked_file(output: &Path, cooked: &Cooked, force: bool) -> Result<
             return Ok(true);
         }
         // Another cooker could be about to remove it.
-        let _lock = ExclusiveFileLock::acquire(&manifest_lock_file(output))
+        let _lock = ExclusiveFileLock::acquire(&cooked_lock_file(output))
             .context("failed locking manifest")?;
         if mark_as_needed_now(&path) {
             return Ok(true);
@@ -279,19 +280,10 @@ pub fn list_cooked_paths(manifest: &Json) -> BTreeSet<String> {
         .collect()
 }
 
-pub fn manifest_lock_file(output: &Path) -> PathBuf {
-    // In the temporary folder: everything inside a cooked directory ships with the game.
-    let folder = real_path(&std::path::absolute(output).unwrap_or_else(|_| output.to_owned()));
-    std::env::temp_dir().join(format!(
-        "plana_cook_{:016x}.lock",
-        hash_string64(&path_text(&folder))
-    ))
-}
-
-/// The only way to change the manifest: reads it, applies the change and writes it while no other cooker process can.
+/// The only way to cook into the manifest: reads it, applies the change and writes it while no other cooker process can.
 pub fn update_manifest(output: &Path, change: impl FnOnce(&mut Json)) -> Result<()> {
-    let _lock = ExclusiveFileLock::acquire(&manifest_lock_file(output))
-        .context("failed locking manifest")?;
+    let _lock =
+        ExclusiveFileLock::acquire(&cooked_lock_file(output)).context("failed locking manifest")?;
     let file = manifest_path_in(output);
     let mut manifest = load_manifest(&file).context("failed reading manifest")?;
     let listed_before = list_cooked_paths(&manifest);
@@ -307,7 +299,7 @@ pub fn update_manifest(output: &Path, change: impl FnOnce(&mut Json)) -> Result<
         mark_as_needed_now(&output.join(Path::new(path).file_name().unwrap_or_default()));
     }
     // The time of the lock file says when old files were last removed.
-    let lock_file = manifest_lock_file(output);
+    let lock_file = cooked_lock_file(output);
     if is_older_than(&lock_file, MIN_UNLISTED_AGE) && mark_as_needed_now(&lock_file) {
         remove_old_unlisted_files(output, &listed);
     }

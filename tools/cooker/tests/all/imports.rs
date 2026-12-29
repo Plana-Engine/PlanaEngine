@@ -1,6 +1,7 @@
 //! `asset_import` with real files: this program has the cooker that it starts.
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use plana_agent::asset_import::AssetImport;
 use plana_agent::{EditSource, EditorCommands};
@@ -69,6 +70,23 @@ impl Session {
     }
     fn read_json(&self, path: &str) -> Json {
         Json::parse(&std::fs::read(self.in_game(path)).unwrap()).unwrap()
+    }
+
+    /// As the engine does it when a source file changes.
+    fn cook_changed(&self) {
+        let cooked = Command::new(env!("CARGO_BIN_EXE_plana_cooker"))
+            .arg("--content")
+            .arg(self.game.path())
+            .arg("--output")
+            .arg(self.game.path().join("cooked"))
+            .args(["--prefix", "game://", "--while-running", "--json"])
+            .output()
+            .unwrap();
+        assert!(
+            cooked.status.success(),
+            "{}",
+            String::from_utf8_lossy(&cooked.stderr)
+        );
     }
 
     fn call(&mut self, command: &str, params: Json) -> Result<Json> {
@@ -170,6 +188,31 @@ fn a_dropped_import_takes_its_files_back() {
     drop(import);
     assert!(!session.is_in_game("models/dummy.glb"));
     assert!(!session.is_in_game(MANIFEST));
+}
+
+#[test]
+fn an_import_that_is_taken_back_keeps_what_was_cooked_meanwhile() {
+    const HUM: &str = "game://audio/hum.wav";
+    let mut session = Session::new();
+    let first = session.copy("audio/blip.wav", "first.wav");
+    session.import(&first).unwrap();
+
+    let second = session.copy("audio/blip.wav", "second.wav");
+    let import = AssetImport::start(session.commands.runtime(), &second, None, false).unwrap();
+    // While that cooks, another source of the game is saved and the engine's recook takes it.
+    let hum = session.game.path().join("audio/hum.wav");
+    std::fs::copy(content().join("audio/hum.wav"), hum).unwrap();
+    session.cook_changed();
+    assert!(session.read_json(MANIFEST)["assets"].contains(HUM), "setup");
+
+    // As with Cancel in the dialog, or a file that does not cook.
+    drop(import);
+    // Not even the next cook brings it back: the record of cooked sources says that nothing changed.
+    session.cook_changed();
+    assert!(
+        session.read_json(MANIFEST)["assets"].contains(HUM),
+        "the import that was taken back also took the cooked hum.wav away"
+    );
 }
 
 #[test]

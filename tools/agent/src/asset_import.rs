@@ -4,7 +4,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use log::{error, info, warn};
-use plana_asset::manifest::CookedModel;
+use plana_asset::manifest::{CookedModel, is_asset_of_source};
 use plana_asset::source_files::{
     MODEL_EXTENSIONS, SIDECAR_SUFFIX, is_cooked_game_file, list_gltf_files, lower_extension,
 };
@@ -15,7 +15,9 @@ use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::names::is_file_name_character;
-use plana_platform::disk::{path_text, read_file, write_file_atomic};
+use plana_platform::disk::{
+    ExclusiveFileLock, cooked_lock_file, path_text, read_file, read_json_file, write_file_atomic,
+};
 use plana_platform::file_system::FileSystem;
 use plana_runtime::asset_cooking::{CookProcess, find_cooker};
 use plana_runtime::config::GAME_MANIFEST;
@@ -261,15 +263,67 @@ pub fn model_components(key: &str, model: &CookedModel) -> Json {
     components
 }
 
+/// What the manifest says of the assets of one source. The engine may cook other sources meanwhile, whose assets stay.
+struct ManifestEntries {
+    manifest_file: PathBuf,
+    source_key: String,
+    /// `None` when there was no manifest.
+    before: Option<Json>,
+}
+
+impl ManifestEntries {
+    fn note(manifest_file: &Path, source_key: &str) -> Result<Self> {
+        let has_manifest = manifest_file.is_file();
+        let before = has_manifest.then(|| read_json_file(manifest_file));
+        Ok(Self {
+            manifest_file: manifest_file.to_owned(),
+            source_key: source_key.to_owned(),
+            before: before.transpose()?,
+        })
+    }
+
+    fn put_back(&self) -> Result<()> {
+        let cooked_folder = self.manifest_file.parent().unwrap_or(Path::new(""));
+        let _lock = ExclusiveFileLock::acquire(&cooked_lock_file(cooked_folder))?;
+        if !self.manifest_file.is_file() {
+            return Ok(());
+        }
+        let mut manifest = read_json_file(&self.manifest_file)?;
+        let is_of_source = |key: &str| is_asset_of_source(key, &self.source_key);
+        for table in ["assets", "models"] {
+            let entries = manifest[table].members_mut();
+            entries.retain(|key, _| !is_of_source(key));
+            let before = self.before.iter();
+            let before = before.flat_map(|manifest| manifest[table].members());
+            let before = before.filter(|(key, _)| is_of_source(key));
+            entries.extend(before.map(|(key, entry)| (key.clone(), entry.clone())));
+        }
+        if self.before.is_none() && manifest["assets"].members().is_empty() {
+            _ = std::fs::remove_file(&self.manifest_file);
+            return Ok(());
+        }
+        write_file_atomic(&self.manifest_file, manifest.to_canonical_text().as_bytes())
+    }
+}
+
 /// Puts the disk back as it was, unless the import went through.
-#[derive(Default)]
 struct Rollback {
+    manifest: ManifestEntries,
     made: Vec<PathBuf>,
     overwritten: Vec<(PathBuf, Vec<u8>)>,
     is_done: bool,
 }
 
 impl Rollback {
+    fn new(manifest: ManifestEntries) -> Self {
+        Self {
+            manifest,
+            made: Vec::new(),
+            overwritten: Vec::new(),
+            is_done: false,
+        }
+    }
+
     /// Before the file is written.
     fn note(&mut self, file: &Path) -> Result<()> {
         if file.exists() {
@@ -297,6 +351,9 @@ impl Drop for Rollback {
                     path_text(file)
                 );
             }
+        }
+        if let Err(problem) = self.manifest.put_back() {
+            error!("A failed import left its assets in the manifest: {problem}");
         }
     }
 }
@@ -498,8 +555,7 @@ impl AssetImport {
         let plan = Plan::make(runtime, source, target)?;
         plan.check_files(replaces)?;
         let cooker = pick_cooker(runtime)?;
-        let mut rollback = Rollback::default();
-        rollback.note(&plan.manifest_file)?;
+        let mut rollback = Rollback::new(ManifestEntries::note(&plan.manifest_file, &plan.key)?);
         for copy in &plan.copies {
             rollback.note(&copy.to)?;
             copy_file(copy)?;

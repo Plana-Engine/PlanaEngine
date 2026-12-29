@@ -6,6 +6,7 @@ mod command_line;
 mod compression_cache;
 mod content;
 mod conventions;
+mod cook_record;
 mod cooked_files;
 mod drawn_maps;
 mod engine_code_assets;
