@@ -7,16 +7,19 @@ use plana_asset::manifest::CookedModel;
 use plana_core::asset_path::MeshPath;
 use plana_core::math::{Mat3, Mat4, Vec3};
 use plana_core::string_id::StringId;
+use plana_physics::ground_marks::GroundMarks;
 use plana_physics::ragdoll::RagdollRuntime;
 use plana_render::scene::{
     EyeLook, FaceFrame, MorphWeight as MorphChannel, ObjectShape, Poses, RenderScene, SceneObject,
     SkinnedBones,
 };
 use plana_render::settings::ToonFaceParams;
+use plana_render::soft_ground::Coating;
 use plana_world::SystemParam;
 use plana_world::components::{GlobalTransform, GlobalVisibility, MaterialOverride, Mesh};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
+use plana_world::world::params::Res;
 use rustc_hash::FxHashMap;
 
 use crate::frame::{Frame, Problems, placement_of};
@@ -41,6 +44,7 @@ pub(crate) struct SkinnedMeshes<'w> {
     poses: ShownPoses<'w>,
     ragdolls: Query<'w, &'static RagdollRuntime>,
     expressions: Query<'w, &'static Expression>,
+    marks: Option<Res<'w, GroundMarks>>,
 }
 
 struct Draw<'a> {
@@ -52,6 +56,13 @@ struct Draw<'a> {
     owner: EntityId,
     shown: &'a SkinnedMeshRuntime,
     place: GlobalTransform,
+}
+
+/// One mesh of a model.
+#[derive(PartialEq)]
+struct Part {
+    mesh: StringId,
+    mesh_to_model: Option<Mat4>,
 }
 
 impl SkinnedMeshes<'_> {
@@ -97,13 +108,13 @@ impl SkinnedMeshes<'_> {
         poses.sort_unstable_by_key(|(owner, _)| owner.to_bits());
         poses.dedup_by_key(|(owner, _)| *owner);
         share_poses(frame, &poses, make.motion, make.scene);
-        let mut meshes_of_models = FxHashMap::default();
+        let mut parts_of_models = FxHashMap::default();
         for draw in &draws {
             let path = draw.mesh_path.as_str();
-            let meshes = meshes_of_models
+            let parts = parts_of_models
                 .entry(path)
-                .or_insert_with(|| meshes_of(assets.cooked_model(path).as_deref(), path));
-            self.add_parts(draw, meshes, face, make);
+                .or_insert_with(|| parts_of(assets.cooked_model(path).as_deref(), path));
+            self.add_parts(draw, parts, face, make);
         }
         for (owner, shown) in &poses {
             make.motion
@@ -141,10 +152,20 @@ impl SkinnedMeshes<'_> {
         !is_rejected || owner == entity
     }
 
+    fn coating(&self, owner: EntityId) -> Coating {
+        let marks = self.marks.as_ref();
+        let coating = marks.and_then(|marks| marks.coating_of(owner));
+        coating.map_or_else(Coating::default, |coating| Coating {
+            snow: coating.snow,
+            mud: coating.mud,
+            height_m: coating.height_m,
+        })
+    }
+
     fn add_parts(
         &self,
         draw: &Draw,
-        meshes: &[StringId],
+        parts: &[Part],
         face: &ToonFaceParams,
         make: &mut ObjectMaker,
     ) {
@@ -153,16 +174,18 @@ impl SkinnedMeshes<'_> {
         let bounds_radius_m = ragdoll.map(RagdollRuntime::draw_bounds_radius_m);
         let face = self.face_frame(draw, face);
         let bones = bones_of(make.scene, pose_key);
-        for (part, &mesh) in (0..).zip(meshes) {
+        let coating = self.coating(draw.owner);
+        for (number, part) in (0..).zip(parts) {
             let channels = &mut make.scene.morph_channels;
             let first = channels.len() as u32;
             add_morph_channels(
-                mesh.text(),
+                part.mesh.text(),
                 &draw.shown.morph_weights,
                 make.motion.previous_morph_weights(pose_key),
                 channels,
             );
             let mut object = SceneObject {
+                mesh_to_model: part.mesh_to_model,
                 cast_shadows: draw.mesh.cast_shadows,
                 bounds_radius_m: bounds_radius_m.filter(|&radius_m| radius_m > 0.0),
                 lod_distance_scale: make.detail.lod_distance_scale,
@@ -170,15 +193,16 @@ impl SkinnedMeshes<'_> {
                 character_id: Some(pose_key),
                 face,
                 bones,
+                coating,
                 morph_channels: first..channels.len() as u32,
                 ..SceneObject::new(
                     draw.entity.to_bits(),
-                    ObjectShape::Cooked(mesh),
+                    ObjectShape::Cooked(part.mesh),
                     placement_of(&draw.place),
                 )
             };
             apply_material(draw.material, &mut object);
-            make.motion.track(&mut object, part);
+            make.motion.track(&mut object, number);
             make.scene.objects.push(object);
         }
     }
@@ -289,20 +313,30 @@ fn expected_skeleton(assets: &AssetManager, mesh_path: &str) -> Option<String> {
     of_mesh.or(model.skeleton_path.as_ref()).cloned()
 }
 
-/// Each mesh of the model once; the path itself when it names one mesh.
-fn meshes_of(model: Option<&CookedModel>, path: &str) -> Vec<StringId> {
+/// Each mesh of the model once at each place; the path itself when it names one mesh. A mesh that follows the joints is
+/// in the space of the model, any other one is placed by its node.
+fn parts_of(model: Option<&CookedModel>, path: &str) -> Vec<Part> {
     let nodes = model.map_or(&[][..], |model| &model.nodes);
     if nodes.is_empty() {
-        return vec![StringId::new(path)];
+        return vec![Part {
+            mesh: StringId::new(path),
+            mesh_to_model: None,
+        }];
     }
-    let mut meshes = Vec::new();
-    for path in nodes.iter().filter_map(|node| node.mesh_path.as_deref()) {
-        let mesh = StringId::new(path);
-        if !meshes.contains(&mesh) {
-            meshes.push(mesh);
+    let mut parts = Vec::new();
+    for node in nodes {
+        let Some(path) = &node.mesh_path else {
+            continue;
+        };
+        let part = Part {
+            mesh: StringId::new(path),
+            mesh_to_model: Some(node.local_to_model),
+        };
+        if !parts.contains(&part) {
+            parts.push(part);
         }
     }
-    meshes
+    parts
 }
 
 /// Without weights of the last frame the morphs count as not moving.

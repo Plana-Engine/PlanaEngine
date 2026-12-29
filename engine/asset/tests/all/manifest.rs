@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
-use plana_asset::format::AssetKind;
+use plana_asset::format::{AssetKind, MANIFEST_SCHEMA_VERSION};
+use plana_asset::mesh_geometry::MeshGeometry;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::Mat4;
+use plana_core::math::{Mat4, Vec3};
 
-use crate::{Cooked, MANIFEST, assert_fails};
+use crate::{Cooked, MANIFEST, TestMesh, assert_fails};
 
 #[test]
 fn a_manifest_that_does_not_load_says_why() {
@@ -161,4 +162,38 @@ fn cooked_paths_stand_in_the_content_root_of_their_manifest() {
     cooked.assets.load_manifest(path).unwrap();
     let rock = cooked.assets.cooked_path("game://rock");
     assert_eq!(rock.unwrap(), "game://cooked/rock.passet");
+}
+
+/// A floor whose front is up still has its front up when its node is mirrored along X.
+#[test]
+fn a_mirrored_part_keeps_its_front() {
+    let cooked = Cooked::new();
+    let mut floor = TestMesh::new(1);
+    floor.vertices[0].position = [0.0, 0.0, 0.0];
+    floor.vertices[1].position = [0.0, 0.0, 1.0];
+    floor.vertices[2].position = [1.0, 0.0, 0.0];
+    cooked.files.set("cooked/one.passet", floor.cook());
+    let node = |scale_x: f64| {
+        let mut matrix: Vec<f64> = vec![0.0; 16];
+        for (index, value) in [(0, scale_x), (5, 1.0), (10, 1.0), (15, 1.0)] {
+            matrix[index] = value;
+        }
+        json_object! {"name": "Floor", "mesh": "engine://kit/mesh_0", "matrix": matrix}
+    };
+    let manifest = json_object! {
+        "schema_version": MANIFEST_SCHEMA_VERSION,
+        "assets": json_object! {"engine://kit/mesh_0": "cooked/one.passet"},
+        "models": json_object! {"engine://kit": json_object! {"nodes": vec![node(1.0), node(-1.0)]}},
+    };
+    cooked.files.set(MANIFEST, manifest.to_compact_text());
+    cooked.assets.load_manifest(MANIFEST).unwrap();
+
+    let geometry = MeshGeometry::load(Some(&cooked.assets), "engine://kit");
+    assert_eq!(geometry.indices.len(), 6);
+    let front = |triangle: usize| -> Vec3 {
+        let corner = |at: usize| geometry.positions[geometry.indices[triangle * 3 + at] as usize];
+        (corner(1) - corner(0)).cross(corner(2) - corner(0))
+    };
+    assert!(front(0).y > 0.0, "the floor as it was made");
+    assert!(front(1).y > 0.0, "the mirrored floor");
 }

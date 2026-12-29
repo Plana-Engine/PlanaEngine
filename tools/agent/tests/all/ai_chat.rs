@@ -1,12 +1,13 @@
 //! The chat with a stand-in for an AI agent.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use plana_agent::ai_chat::agents::{AgentProgram, AiAgent, builtin_agents, load_agents};
+use plana_agent::ai_chat::attachments::PersonMessage;
 use plana_agent::ai_chat::entries::{ChatEntry, EntryKind};
 use plana_agent::ai_chat::session::{
-    ContextUse, McpServer, NoticeOrder, is_agent_command, strip_context_lines,
+    ContextUse, McpServer, NoticeOrder, is_agent_command, read_person_message,
 };
 use plana_agent::ai_chat::{ChatConfig, ChatSession};
 use plana_core::error::ErrorCode;
@@ -186,7 +187,7 @@ fn a_replayed_message_hides_what_the_editor_added() {
         ("plain text", "plain text"),
         ("[Plana Editor] only a header", ""),
     ] {
-        assert_eq!(strip_context_lines(message), shown);
+        assert_eq!(read_person_message(message), shown.into());
     }
 }
 
@@ -543,8 +544,8 @@ fn a_conversation_that_the_chat_shows_is_not_repeated() {
     chat.send("still waiting", "");
     wait_until(&mut chat, |chat| !chat.is_running());
     assert!(texts(&chat, EntryKind::Error).contains(&"The message was not sent"));
-    assert_eq!(chat.take_unsent_messages(), ["still waiting"]);
-    assert_eq!(chat.take_unsent_messages(), [""; 0]);
+    assert_eq!(chat.take_unsent_messages(), ["still waiting".into()]);
+    assert_eq!(chat.take_unsent_messages(), []);
 
     chat.start(continuing(&[])).unwrap();
     chat.send("hello again", "");
@@ -616,8 +617,45 @@ fn a_person_takes_back_a_message_that_did_not_go_out() {
     chat.send("hello", "");
     chat.interrupt();
     assert!(!chat.is_busy());
-    assert_eq!(chat.take_unsent_messages(), ["hello"]);
+    assert_eq!(chat.take_unsent_messages(), ["hello".into()]);
     assert_eq!(last(&chat).text, "Stopped: the message was not sent");
+}
+
+#[test]
+fn files_reach_the_agent_by_their_paths() {
+    let files = ["/art/기획서 1.md", "/art/rock.png"].map(PathBuf::from);
+    let message = PersonMessage {
+        text: "look".to_owned(),
+        files: files.to_vec(),
+    };
+    let mut chat = started(config(&[]));
+    chat.send(message.clone(), "[Plana Editor] game=a");
+    wait_until_idle(&mut chat);
+    let told = "Echo: [Plana Editor] game=a\n\nlook\n[Plana Editor] attached: /art/기획서 1.md\n\
+                [Plana Editor] attached: /art/rock.png";
+    assert_eq!(texts(&chat, EntryKind::Assistant), [told]);
+    let mut entries = chat.entries().iter();
+    let sent = entries.find(|entry| entry.kind == EntryKind::User).unwrap();
+    assert_eq!((&sent.text, &sent.files), (&message.text, &message.files));
+}
+
+#[test]
+fn files_stay_with_a_message_that_was_not_sent_and_with_one_that_is_repeated() {
+    let message = PersonMessage {
+        text: String::new(),
+        files: vec!["/art/rock.glb".into()],
+    };
+    let mut chat = started(config(&[]));
+    chat.send(message.clone(), "");
+    chat.interrupt();
+    assert_eq!(chat.take_unsent_messages(), [message]);
+
+    let mut chat = started(continuing(&[]));
+    wait_until(&mut chat, ChatSession::is_ready);
+    let mut entries = chat.entries().iter();
+    let repeated = entries.find(|entry| entry.kind == EntryKind::User).unwrap();
+    assert_eq!(repeated.text, "earlier question");
+    assert_eq!(repeated.files, [Path::new("/art/plan.md")]);
 }
 
 #[test]

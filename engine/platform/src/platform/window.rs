@@ -9,8 +9,11 @@ use sdl3::dialog::{
     DialogCallback, DialogError, DialogFileFilter, show_open_file_dialog, show_open_folder_dialog,
 };
 use sdl3::event::{Event, WindowEvent};
+use sdl3::iostream::IOStream;
 use sdl3::keyboard::{Mod, Scancode};
+use sdl3::pixels::PixelFormat;
 use sdl3::rect::Rect;
+use sdl3::surface::Surface;
 use sdl3::video::{FlashOperation, FullscreenType, WindowFlags, WindowPos};
 use sdl3::{EventPump, Sdl, VideoSubsystem};
 use send_wrapper::SendWrapper;
@@ -18,8 +21,8 @@ use send_wrapper::SendWrapper;
 use super::gamepads::Gamepads;
 use super::keys::{edits_text, key_of, key_of_mouse_button, read_key_label};
 use super::{
-    DialogAnswer, State, TextInputState, WindowDescription, WindowPlacement, WindowSafeArea,
-    sdl_calls,
+    ClipboardImage, DialogAnswer, FileAsker, State, TextInputState, WindowDescription,
+    WindowPlacement, WindowSafeArea, sdl_calls,
 };
 use crate::disk::path_text;
 use crate::held::Held;
@@ -51,6 +54,32 @@ impl HasDisplayHandle for DrawableWindow {
     fn display_handle(&self) -> std::result::Result<DisplayHandle<'_>, HandleError> {
         self.0.display_handle()
     }
+}
+
+#[cfg(windows)]
+pub fn clipboard_files() -> Vec<String> {
+    // SDL gives only text and pictures of it. An error means that no files were copied.
+    clipboard_win::get_clipboard(clipboard_win::formats::FileList).unwrap_or_default()
+}
+/// Elsewhere copied files come with their paths as text.
+#[cfg(not(windows))]
+pub fn clipboard_files() -> Vec<String> {
+    Vec::new()
+}
+
+fn read_bmp(bmp: &[u8]) -> std::result::Result<ClipboardImage, sdl3::Error> {
+    let picture = Surface::load_bmp_rw(&mut IOStream::from_bytes(bmp)?)?;
+    let picture = picture.convert_format(PixelFormat::RGBA32)?;
+    let row_bytes = picture.width() as usize * 4;
+    let rgba8 = picture.with_lock(|bytes| {
+        let rows = bytes.chunks(picture.pitch() as usize);
+        rows.flat_map(|row| &row[..row_bytes]).copied().collect()
+    });
+    Ok(ClipboardImage::Pixels {
+        width: picture.width(),
+        height: picture.height(),
+        rgba8,
+    })
 }
 
 fn device_lost(message: String) -> Error {
@@ -425,6 +454,17 @@ impl Window {
             )
         })
     }
+    pub fn clipboard_image(&self) -> Option<ClipboardImage> {
+        if let Some(png) = sdl_calls::clipboard_bytes(&self.video, c"image/png") {
+            return Some(ClipboardImage::Png(png));
+        }
+        let bmp = sdl_calls::clipboard_bytes(&self.video, c"image/bmp")?;
+        read_bmp(&bmp)
+            .inspect_err(|error| {
+                log::warn!("The picture on the clipboard is not readable: {error}");
+            })
+            .ok()
+    }
     pub fn clipboard_text(&self) -> String {
         self.video.clipboard().clipboard_text().unwrap_or_default()
     }
@@ -459,6 +499,7 @@ impl Window {
         &self,
         filter_name: &str,
         extensions: &str,
+        asker: FileAsker,
         answer: Arc<Mutex<DialogAnswer>>,
     ) {
         let lock = |answer: &Arc<Mutex<DialogAnswer>>, change: &dyn Fn(&mut DialogAnswer)| {
@@ -476,9 +517,10 @@ impl Window {
             &self.handle,
             Box::new(move |files, _| {
                 lock(&answer, &|answer| match &files {
-                    Ok(files) => answer
-                        .picked
-                        .extend(files.iter().map(|file| file.to_string_lossy().into_owned())),
+                    Ok(files) => {
+                        let files = files.iter().map(|file| file.to_string_lossy().into_owned());
+                        answer.picked.entry(asker).or_default().extend(files);
+                    }
                     Err(DialogError::Canceled) => {}
                     Err(error) => answer.error = Some(error.to_string()),
                 });

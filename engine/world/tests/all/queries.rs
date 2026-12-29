@@ -211,3 +211,61 @@ fn taking_the_last_component_of_a_block_leaves_the_other_blocks_alone() {
     let found: Vec<_> = query.iter_mut().map(|(entity, _)| entity).collect();
     assert_eq!(found, [first, last]);
 }
+
+#[derive(Clone, Debug, PartialEq, Reflect, Component)]
+struct Shield {
+    points: i32,
+}
+#[derive(Clone, Debug, PartialEq, Reflect, Component)]
+struct Armor {
+    points: i32,
+}
+#[derive(Clone, Debug, Reflect, Component)]
+struct Downed {}
+
+#[test]
+fn an_optional_pair_gives_the_components_of_its_own_entity() {
+    let mut world = World::new(1);
+    let [only_armor, both] = ["only armor", "both"].map(|name| world.spawn(name));
+    world.insert(only_armor, Armor { points: 100 });
+    world.insert(both, Armor { points: 7 });
+    world.insert(both, Shield { points: 1 });
+
+    // One by one it is right.
+    let query = world.query::<(EntityId, Option<(&Shield, &Armor)>)>();
+    let (_, pair) = query.get(both).unwrap();
+    assert_eq!(pair.map(|(_, armor)| armor.points), Some(7));
+    let seen: Vec<_> = query
+        .iter()
+        .map(|(entity, pair)| (entity, pair.map(|(_, armor)| armor.points)))
+        .collect();
+    assert_eq!(seen, [(only_armor, None), (both, Some(7))]);
+
+    // To write it must reach the right entity too.
+    let mut query = world.split::<Query<(EntityId, Option<(&Shield, &mut Armor)>)>>();
+    for (_, pair) in &mut query {
+        if let Some((_, armor)) = pair {
+            armor.points = 0;
+        }
+    }
+    assert_eq!(world.expect::<Armor>(only_armor).points, 100);
+    assert_eq!(world.expect::<Armor>(both).points, 0);
+}
+
+#[test]
+fn a_query_does_not_find_an_entity_that_is_gone() {
+    let mut world = World::new(1);
+    let target = world.spawn("target");
+    assert!(
+        world
+            .query_filtered::<EntityId, Without<Downed>>()
+            .contains(target)
+    );
+    world.despawn(target);
+    assert!(!world.entities().is_alive(target));
+    let standing = world.query_filtered::<EntityId, Without<Downed>>();
+    assert_eq!(standing.iter().count(), 0);
+    assert!(!standing.contains(target));
+    let shields = world.query::<(EntityId, Option<&Shield>)>();
+    assert!(shields.get(target).is_none());
+}

@@ -1,10 +1,12 @@
 //! What the chat shows, one entry under the other.
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 
 use plana_core::json::Json;
 use plana_core::names::shorten;
 
+use super::attachments::PersonMessage;
 use super::tool_text::{content_text, describe_tool_call, tool_input, tool_output, tool_title};
 
 const MAX_DETAIL_BYTES: usize = 600;
@@ -38,6 +40,8 @@ pub struct ChatEntry {
     pub kind: EntryKind,
     pub text: String,
     pub detail: String,
+    /// Sent by the person with the text.
+    pub files: Vec<PathBuf>,
     pub choices: Vec<Choice>,
     /// The name of the choice that was made, or how the question was settled.
     pub answer: Option<String>,
@@ -86,12 +90,18 @@ impl Transcript {
             kind,
             text: text.into(),
             detail,
+            files: Vec::new(),
             choices: Vec::new(),
             answer: None,
             folded_into_turn: None,
         });
         self.touch();
         self.entries.len() - 1
+    }
+    pub fn push_user(&mut self, sent: PersonMessage) -> usize {
+        let entry = self.push(EntryKind::User, sent.text);
+        self.entries[entry].files = sent.files;
+        entry
     }
     pub fn ask(&mut self, text: String, choices: Vec<Choice>) -> usize {
         let entry = self.push(EntryKind::Question, text);
@@ -170,19 +180,23 @@ impl Transcript {
         self.append(entry, &content_text(&update["content"]));
     }
 
-    /// `shown`: what the person wrote, of a message that the agent repeats.
-    pub fn add_user_text(&mut self, shown: &str, begins_turn: bool) {
+    /// `sent`: a part of a message that the agent repeats.
+    pub fn add_user_message(&mut self, sent: PersonMessage, begins_turn: bool) {
         self.streaming = None;
-        if shown.is_empty() {
+        if sent == PersonMessage::default() {
             return;
         }
         match self.replayed_user {
-            Some(entry) if entry + 1 == self.entries.len() => self.append(entry, shown),
+            Some(entry) if entry + 1 == self.entries.len() => {
+                self.append(entry, &sent.text);
+                self.entries[entry].files.extend(sent.files);
+                self.touch();
+            }
             _ => {
                 if begins_turn {
                     self.fold_turn();
                 }
-                self.replayed_user = Some(self.push(EntryKind::User, shown));
+                self.replayed_user = Some(self.push_user(sent));
             }
         }
     }

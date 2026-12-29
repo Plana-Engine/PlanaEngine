@@ -48,6 +48,7 @@ Gameplay showcase.cast_toon_stage
     <- showcase.film_view (reads Transform)
 Gameplay showcase.catch_player
     <- ai.perceive (reads PerceptionRuntime)
+Gameplay showcase.change_weather
 Gameplay showcase.choose_toon_stage
 Gameplay showcase.choose_unit
     <- showcase.choose_view (after in showcase.choose_unit)
@@ -95,6 +96,8 @@ Gameplay showcase.press_stage_buttons
     <- gameplay.step_interactions (reads InteractionMessage)
 Gameplay showcase.quit
 Gameplay showcase.reach_exit
+Gameplay showcase.reach_goals_by_place
+    <- world.sync_camera_transforms (reads GlobalTransform)
 Gameplay showcase.reach_goals_by_use
     <- gameplay.step_interactions (reads InteractionMessage)
 Gameplay showcase.read_memos
@@ -122,6 +125,7 @@ Gameplay showcase.update_goals
     <- showcase.close_video (takes ReachGoalRequest)
     <- showcase.notice_sequence_ends (takes ReachGoalRequest)
     <- showcase.reach_exit (takes ReachGoalRequest)
+    <- showcase.reach_goals_by_place (takes ReachGoalRequest)
     <- showcase.reach_goals_by_use (takes ReachGoalRequest)
     <- showcase.show_thoughts (takes ReachGoalRequest)
 Gameplay showcase.update_hud
@@ -145,6 +149,7 @@ Gameplay showcase.use_headphone_switches
     <- gameplay.step_interactions (reads InteractionMessage)
 Gameplay showcase.use_pause_menu
 Gameplay weather.update
+    <- showcase.change_weather (before in showcase.change_weather)
     <- showcase.choose_weather (before in showcase.choose_weather)
     <- showcase.light_toon_stage (reads Environment)
 Gameplay world.sync_camera_transforms

@@ -209,6 +209,5 @@ impl Entities {
             .map(|(index, _)| Reverse(index))
             .collect();
         self.by_uuid.clear();
-        self.uuid_counter.set(0);
     }
 }

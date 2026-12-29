@@ -589,7 +589,7 @@ impl AssetImport {
         // A file of motion alone has nothing to place in a scene.
         let has_mesh = report["meshes_cooked"].as_u64().unwrap_or_default() > 0;
         if let Some(prefab) = plan.prefab_path.as_deref().filter(|_| has_mesh) {
-            write_model_prefab(runtime, prefab, &plan.key, &mut self.rollback)?;
+            let prefab = write_model_prefab(runtime, prefab, &plan.key, &mut self.rollback)?;
             answer.set("prefab", prefab);
         }
         warn_of_missing_bones(&plan.key, &report);
@@ -600,17 +600,27 @@ impl AssetImport {
     }
 }
 
-/// Leaves a prefab that is there already, which a person may have changed.
+/// Leaves a prefab of this model that is there already, which a person may have changed. One of another model keeps its
+/// name, and the new one gets a number.
 fn write_model_prefab(
     runtime: &mut Runtime,
-    path: &str,
+    wanted: &str,
     key: &str,
     rollback: &mut Rollback,
-) -> Result<()> {
+) -> Result<String> {
     let files: &FileSystem = runtime.files();
-    if files.exists(path) {
-        return Ok(());
+    let quoted_key = format!("\"{key}\"");
+    let without_suffix = wanted.trim_end_matches(PREFAB_SUFFIX);
+    let mut number = 1;
+    let mut path = wanted.to_owned();
+    while files.exists(&path) {
+        if String::from_utf8_lossy(&files.read(&path)?).contains(&quoted_key) {
+            return Ok(path);
+        }
+        number += 1;
+        path = format!("{without_suffix}_{number}{PREFAB_SUFFIX}");
     }
+    let path = path.as_str();
     let model = runtime.assets().cooked_model(key).unwrap_or_default();
     let name = last_name(path).trim_end_matches(PREFAB_SUFFIX);
     let root = json_object! { "name": name, "components": model_components(key, &model) };
@@ -624,5 +634,5 @@ fn write_model_prefab(
     written.context("prefab")?;
     let read_back = runtime.world.load_prefab(&PrefabPath::from_text(path));
     read_back.context("the new prefab does not read back, so nothing was imported")?;
-    Ok(())
+    Ok(path.to_owned())
 }

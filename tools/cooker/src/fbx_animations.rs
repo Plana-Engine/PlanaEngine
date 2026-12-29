@@ -163,10 +163,20 @@ impl<'a> ClipWriter<'a> {
     }
 }
 
-/// Blender writes Armature|Walk. A file of one clip is named after the clip; Mixamo and Maya call every such clip the
-/// same.
+/// Blender writes Armature|Walk, and Armature|Walk|BaseLayer for a clip that it read from an FBX. A file of one clip is
+/// named after the clip; Mixamo and Maya call every such clip the same.
 fn clip_name_of(scene: &SceneRoot, stack: &AnimStack, file: &Path) -> String {
-    let name = stack.element.name.rsplit('|').next().unwrap_or_default();
+    let is_layer = |part: &&str| {
+        let mut layers = stack.layers.iter();
+        ["BaseLayer", "Layer0"].contains(part) || layers.any(|layer| *layer.element.name == **part)
+    };
+    let mut parts = stack.element.name.rsplit('|').peekable();
+    let last = parts.next().unwrap_or_default();
+    let name = if is_layer(&last) {
+        parts.next().unwrap_or(last)
+    } else {
+        last
+    };
     if scene.anim_stacks.len() == 1 && ["", "mixamo.com", "Take 001"].contains(&name) {
         return path_text(Path::new(file.file_stem().unwrap_or_default()));
     }

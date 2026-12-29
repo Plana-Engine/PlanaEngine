@@ -53,6 +53,28 @@ fn decode_error(error: &DecodeError) -> Error {
     ))
 }
 
+/// An MP3 says how long it is only in a header that encoders write into its first frame. Without one the length that
+/// the reader gives is a guess from the size of the first frames.
+fn has_mp3_length(encoded: &[u8]) -> bool {
+    const TAG_HEADER_BYTES: usize = 10;
+    const SEARCHED_BYTES: usize = 4096;
+    let tag_bytes = match encoded.first_chunk::<TAG_HEADER_BYTES>() {
+        Some([b'I', b'D', b'3', _, _, _, size @ ..]) => {
+            let size = size
+                .iter()
+                .fold(0, |sum, &byte| sum << 7 | usize::from(byte & 0x7F));
+            TAG_HEADER_BYTES + size
+        }
+        _ => 0,
+    };
+    let sound = encoded.get(tag_bytes..).unwrap_or_default();
+    let start = &sound[..sound.len().min(SEARCHED_BYTES)];
+    let headers = [b"Xing", b"Info", b"VBRI"];
+    headers
+        .iter()
+        .any(|&header| memchr::memmem::find(start, header).is_some())
+}
+
 fn decode_whole_file(encoded: &[u8], lower_extension: &str) -> Result<SourceAudio> {
     let mut hint = Hint::new();
     hint.with_extension(lower_extension.trim_start_matches('.'));
@@ -72,7 +94,8 @@ fn decode_whole_file(encoded: &[u8], lower_extension: &str) -> Result<SourceAudi
         bail!("the file has no sound");
     };
     let track_id = track.id;
-    let expected_frames = track.num_frames;
+    let is_guess = lower_extension == ".mp3" && !has_mp3_length(encoded);
+    let expected_frames = track.num_frames.filter(|_| !is_guess);
     // A program that writes a WAV to a pipe cannot fill in its length: such a file ends where its bytes end.
     let was_piped = file.format_info().format == FORMAT_ID_WAVE && expected_frames.is_none();
     let Some(codec) = track.codec_params.as_ref().and_then(|codec| codec.audio()) else {

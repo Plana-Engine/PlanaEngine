@@ -1,0 +1,29 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "reeds",
+  "entities": [
+    {
+      "name": "Reeds",
+      "components": {
+        "Transform": {},
+        "GroundCover": {
+          "brush_cue": "engine://audio/ground/plant_rustle.soundcue.json",
+          "clump_size_m": 2.2,
+          "full_density_distance_m": 10.0,
+          "layer_density_scale": [0, 0.04, 1, 0],
+          "max_scale": 1.15,
+          "min_scale": 0.85,
+          "seed": 1,
+          "size_m": [90, 34],
+          "slope_align_weight": 0.0,
+          "spacing_m": 0.42,
+          "view_distance_m": 60.0
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/marsh_showcase/plants/reeds.gltf/mesh_reeds_a"
+        }
+      }
+    }
+  ]
+}

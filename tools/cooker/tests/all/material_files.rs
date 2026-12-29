@@ -202,3 +202,31 @@ fn the_command_line_cooks_material_files() {
     assert_eq!(run(&good, &["--json"]), 0);
     assert_eq!(run(&broken, &[]), 1);
 }
+
+#[test]
+fn a_game_in_any_folder_called_games_takes_a_parent_from_the_engine_of_the_cooker() {
+    let folder = ContentFolder::new();
+    let cooker = Path::new(env!("CARGO_BIN_EXE_plana_cooker"));
+    let installed = folder.path("installed").join(cooker.file_name().unwrap());
+    folder.write(
+        "installed/content/materials/base.material.json",
+        r#"{"roughness": 0.25}"#,
+    );
+    std::fs::copy(cooker, &installed).unwrap();
+    // The person's own folder for games, nowhere near the engine.
+    folder.write("games/star/plana_project.json", "{}");
+    folder.write(
+        "games/star/content/materials/child.material.json",
+        r#"{"parent": "engine://materials/base.material.json"}"#,
+    );
+    let cooked = Command::new(installed)
+        .arg("--content")
+        .arg(folder.path("games/star/content"))
+        .arg("--output")
+        .arg(folder.cooked())
+        .output()
+        .unwrap();
+    assert!(cooked.status.success(), "{cooked:?}");
+    let child = folder.load::<Material>("game://materials/child.material.json");
+    assert_eq!(child.record.roughness, 0.25);
+}

@@ -114,7 +114,7 @@ pub fn name_parts<'a>(
     let keep = |character: char| match character {
         ' ' | '.' => Some('_'),
         '_' | '-' => Some(character),
-        _ => character.is_ascii_alphanumeric().then_some(character),
+        _ => character.is_alphanumeric().then_some(character),
     };
     let mut copies: BTreeMap<String, u32> = BTreeMap::new();
     let name_part = |(index, name): (usize, &str)| {

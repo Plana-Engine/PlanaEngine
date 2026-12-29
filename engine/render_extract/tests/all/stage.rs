@@ -30,7 +30,7 @@ use plana_world::time::{FixedTime, FrameTime};
 use plana_world::world::World;
 use plana_world::world_systems::{ActiveCamera, add_world_systems};
 
-/// Names a model with a skeleton, `SKINNED_MODEL`.
+/// Names a model with a skeleton, `SKINNED_MODEL`, and a lamp that no joint moves.
 pub const MANIFEST: &str = "cooked/characters.json";
 pub const SKINNED_MODEL: &str = "engine://test/hero.glb";
 
@@ -43,9 +43,12 @@ impl Files for StageFiles {
             return Err(Error::new(ErrorCode::NotFound, path));
         }
         let part = |mesh: &str| json_object! {"mesh": format!("{SKINNED_MODEL}/{mesh}")};
+        let mut lamp = part("lamp");
+        let place = Mat4::from_translation(Vec3::new(0.0, 9.0, 0.0));
+        lamp.set("matrix", place.to_cols_array().to_vec());
         let model = json_object! {
             "skeleton": format!("{SKINNED_MODEL}/skeleton"),
-            "nodes": vec![part("body"), part("hair")],
+            "nodes": vec![part("body"), part("hair"), lamp],
         };
         let manifest = json_object! {
             "schema_version": MANIFEST_SCHEMA_VERSION,

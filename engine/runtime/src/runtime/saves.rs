@@ -164,7 +164,7 @@ impl Runtime {
         let scene = contents.scene.clone();
         let game_state = contents.game_state;
         // Not the scene's own code: a missing scene is a broken save, a missing slot is not.
-        self.go_to_scene(scene.as_deref(), Some(contents))
+        self.go_to_scene(scene.as_deref(), Some(contents), 0)
             .map_err(|error| Error::invalid(error.context(&path).message))?;
         self.loaded_save = Some(root);
         if let Some(next) = game_state {

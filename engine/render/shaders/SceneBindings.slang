@@ -65,6 +65,7 @@ public struct SceneBindings {
     public StructuredBuffer<GpuExtraVertex> ExtraVertices;
     public StructuredBuffer<GpuMeshCopy> MeshCopies;
     public StructuredBuffer<GpuDeformedVertex> DeformedVertices;
+    public StructuredBuffer<GpuPlantLean> PlantLeans;
     public StructuredBuffer<GpuLocalLight> LocalLights;
     public StructuredBuffer<uint> ClusterGrid;
     public StructuredBuffer<uint> ClusterLightIndices;
@@ -103,6 +104,8 @@ public struct LightingBindings {
     public Texture2D ToonRampAtlas;
     public Texture2D ToonMatCap;
     public Texture2D WaterRipple;
+    public Texture2D GroundMarks;
+    public Texture2D GroundMarkHeights;
     public Texture2DArray SeaWaves;
     public Texture2D SeaGround;
     public Texture2D SeaArrivalLower;

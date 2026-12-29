@@ -13,7 +13,8 @@ use plana_render::{Picture, Renderer, cook_shaders};
 use plana_rhi::ShaderSource;
 
 use crate::pictures::{
-    MadeMaterial, assert_no_complaints, make_renderer_with, shader_compiler, sunlit_shapes,
+    MadeMaterial, assert_no_complaints, largest_difference, make_renderer_with, shader_compiler,
+    sunlit_shapes,
 };
 
 const SIZE: (u32, u32) = (96, 64);
@@ -187,7 +188,9 @@ fn cooked_shaders_draw_the_same_without_a_compiler() {
         std::thread::sleep(Duration::from_millis(5));
     }
     renderer.forget_last_frame();
-    let is_same = game.draw(&mut renderer) == built;
-    assert!(is_same, "the cooked shaders draw something else");
+    // Only cooked shaders are optimized, which may round the last bit of a color otherwise.
+    let drawn = game.draw(&mut renderer);
+    let difference = largest_difference(&drawn, &built);
+    assert!(difference <= 1, "a color is {difference} of 255 apart");
     assert_no_complaints();
 }
