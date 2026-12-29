@@ -464,7 +464,8 @@ impl TextureTable {
             let coarsest = texture.choices.coarsest();
             // `find_or_load` has counted the smallest mips.
             let counted = texture.current.map_or(coarsest.bytes, |_| 0);
-            if uploads.take((first.bytes - counted) as usize) {
+            let bytes = (first.bytes - counted) as usize;
+            if bytes == 0 || uploads.take(bytes) {
                 texture.start_with(first, uploads.gpu, place, places);
             } else if texture.current.is_none() {
                 texture.start_with(coarsest, uploads.gpu, place, places);
