@@ -10,6 +10,7 @@ use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_gameplay::player_spawn::PlayerSpawns;
 use plana_world::entity::EntityRef;
 use plana_world::system::SystemStage;
+use plana_world::world::{Message, SharedBy};
 use plana_world::{Component, InputActions, InputAxes, Reflect};
 
 pub struct FirstPersonSample;
@@ -28,6 +29,8 @@ impl Game for FirstPersonSample {
         types.component::<ProjectileLauncher>();
         types.component::<FirstPersonModel>();
         types.component::<Projectile>();
+        types.message::<ShotMessage>();
+        types.message::<ImpactMessage>();
     }
 
     fn add_systems(&self, systems: &mut GameSystems) {
@@ -97,18 +100,24 @@ pub struct ProjectileLauncher {
 
     #[field(transient, read_only)]
     pub cooldown_remaining_sec: f32,
-    // A shot is the word of the player who fired it.
-    #[field(transient, read_only, replicated(owner))]
-    pub shots_fired: u32,
-    /// Eye position at the last shot
-    #[field(transient, read_only, replicated(owner))]
-    pub aim_position: WorldPosition,
-    /// Direction of the last shot
-    #[field(transient, read_only, replicated(owner))]
-    pub aim_direction: Vec3,
-    /// Shots that a ball was made for; it catches up with shots_fired
     #[field(transient, read_only)]
-    pub shots_launched: u32,
+    pub shots_fired: u32,
+}
+
+/// A character fired a ProjectileLauncher
+#[derive(Clone, Debug, Reflect)]
+pub struct ShotMessage {
+    #[field(replicated)]
+    pub shooter: EntityRef,
+    #[field(replicated)]
+    pub launcher: EntityRef,
+    #[field(replicated)]
+    pub eye_position: WorldPosition,
+    #[field(replicated)]
+    pub direction: Vec3,
+}
+impl Message for ShotMessage {
+    const SHARED_BY: SharedBy<Self> = SharedBy::OwnerOf(|shot| shot.shooter);
 }
 
 /// What a first-person camera shows of the weapon its character has equipped; looks only, spawned under the camera
@@ -128,14 +137,21 @@ pub struct Projectile {
     pub shot_number: u32,
     #[field(transient, read_only, replicated)]
     pub first_hit: Option<EntityRef>,
-    #[field(transient, read_only, replicated)]
-    pub hit_position: WorldPosition,
+}
+
+/// A ball hit something for the first time
+#[derive(Clone, Debug, Reflect)]
+pub struct ImpactMessage {
+    #[field(replicated)]
+    pub launcher: EntityRef,
+    #[field(replicated)]
+    pub position: WorldPosition,
     /// Away from what it hit
-    #[field(transient, read_only, replicated)]
-    pub hit_normal: Vec3,
-    /// This machine has shown the impact effect
-    #[field(transient, read_only)]
-    pub showed_impact: bool,
+    #[field(replicated)]
+    pub normal: Vec3,
+}
+impl Message for ImpactMessage {
+    const SHARED_BY: SharedBy<Self> = SharedBy::Host;
 }
 
 fn spawn_players(mut spawns: PlayerSpawns) {

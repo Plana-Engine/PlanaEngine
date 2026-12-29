@@ -172,6 +172,15 @@ impl GameTable {
             self.guest.frame();
         }
     }
+    /// Loses this part of all packets from now on.
+    pub fn lose(&mut self, loss_rate: f32) {
+        for machine in [&mut self.host, &mut self.guest] {
+            machine.set_line_conditions(LineConditions {
+                loss_rate,
+                ..LineConditions::default()
+            });
+        }
+    }
     /// Ben's machine is off: only the host runs.
     pub fn frames_of_host(&mut self, count: u32) {
         for _ in 0..count {

@@ -931,7 +931,7 @@ fn each_of_ten_items_taken_in_one_tick_is_told() {
     }
     assert_eq!(room.step().len(), items.len());
     room.step_quietly();
-    assert!(room.focus_of(npc).events.len() <= 16);
+    assert!(room.focus_of(npc).asks.is_empty());
 }
 
 #[test]

@@ -6,13 +6,13 @@ use std::panic::Location;
 use plana_core::string_id::StringId;
 use plana_world::Resource;
 use plana_world::components::GameplayKey;
-use plana_world::entity::EntityId;
+use plana_world::entity::{EntityId, EntityRef};
 use plana_world::pool::GameReadable;
 use plana_world::query::Query;
 use plana_world::system::Access;
 use plana_world::world::params::{ResMut, SystemParam, WorldParts};
 
-use super::{InteractionAvailability, InteractionOptionItem};
+use super::{InteractionAskMessage, InteractionAvailability, InteractionOptionItem};
 
 #[derive(Clone)]
 pub(super) struct Judged {
@@ -59,6 +59,17 @@ pub(super) struct Asked {
 pub struct TickOffers {
     pub(super) pairs: Vec<Pair>,
     pub(super) requests: Vec<Asked>,
+    /// What other machines asked and ended.
+    pub(super) asks: Vec<InteractionAskMessage>,
+    pub(super) ends: Vec<Ended>,
+}
+
+/// An ask that the host is done with.
+#[derive(Clone)]
+pub(super) struct Ended {
+    pub interactor: EntityRef,
+    pub target: EntityRef,
+    pub action: StringId,
 }
 
 impl TickOffers {

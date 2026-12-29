@@ -22,7 +22,7 @@ use crate::transport::{NetAddress, Transport};
 use crate::wire;
 
 /// Raise it when the messages below change.
-const SESSION_VERSION: u64 = 1;
+const SESSION_VERSION: u64 = 2;
 
 const TICKS_PER_STATE: u64 = 2;
 const HELLO_TIMEOUT_SEC: f64 = 10.0;
@@ -77,6 +77,8 @@ enum MessageKind {
     Ready,
     /// The ones of them that the host no longer has.
     Missing,
+    /// The messages of a tick that all machines read.
+    TickMessages,
 }
 
 /// Another machine, as the host knows it.
@@ -333,6 +335,7 @@ impl Session {
             (MessageKind::Players, false) => self.take_players(&mut reader),
             (MessageKind::Scene, false) => self.take_scene(&mut reader),
             (MessageKind::Missing, false) => self.take_missing(&mut reader),
+            (MessageKind::TickMessages, _) => self.take_tick_messages(from, &mut reader),
             _ => None,
         }
     }
@@ -493,12 +496,26 @@ impl Session {
         Some(())
     }
 
+    fn peer_of(&self, connection: ConnectionId) -> Option<u32> {
+        match &self.role {
+            Role::Host(host) => host.guests.get(&connection)?.peer,
+            Role::Guest(_) => Some(HOST_PEER),
+        }
+    }
+
+    fn take_tick_messages(&mut self, from: ConnectionId, reader: &mut BitReader) -> Option<()> {
+        let serial = reader.read_unsigned()?;
+        let current = self.scene_serial();
+        if serial != current {
+            return (serial < current).then_some(());
+        }
+        let peer = self.peer_of(from)?;
+        self.replication.as_mut()?.receive_messages(peer, reader)
+    }
+
     fn take_states(&mut self) {
         for from in self.connections.list() {
-            let peer = match &self.role {
-                Role::Host(host) => host.guests.get(&from).and_then(|guest| guest.peer),
-                Role::Guest(_) => Some(HOST_PEER),
-            };
+            let peer = self.peer_of(from);
             let Some(connection) = self.connections.get_mut(from) else {
                 continue;
             };
@@ -673,6 +690,22 @@ impl Session {
         }
     }
 
+    /// In a tick in which time passes, before its systems and after the messages of the last one were cleared.
+    pub fn deliver_messages(&mut self, world: &mut World) {
+        let Some(replication) = &mut self.replication else {
+            return;
+        };
+        let broken = replication.deliver_messages(world);
+        for connection in self.connections.list() {
+            if self
+                .peer_of(connection)
+                .is_some_and(|peer| broken.contains(&peer))
+            {
+                self.drop_connection(connection, CloseReason::BrokenData);
+            }
+        }
+    }
+
     pub fn end_tick(&mut self, world: &mut World) {
         self.tick_count += 1;
         if self.tick_count.is_multiple_of(self.config.tick_hz.into()) {
@@ -681,21 +714,32 @@ impl Session {
         let Some(replication) = &mut self.replication else {
             return;
         };
+        let receivers: Vec<_> = match &self.role {
+            Role::Host(host) => host
+                .guests
+                .iter()
+                .filter(|(_, guest)| guest.in_scene)
+                .filter_map(|(&connection, guest)| Some((connection, guest.peer?)))
+                .collect(),
+            Role::Guest(guest) => vec![(guest.host, HOST_PEER)],
+        };
+        let serial = self.scene.as_ref().map_or(0, |scene| scene.serial);
+        for (peer, messages) in replication.write_messages(world, self.tick_count) {
+            let receiver = receivers.iter().find(|&&(_, known)| known == peer);
+            if let Some(&(connection, _)) = receiver {
+                let mut message = wire::begin(MessageKind::TickMessages);
+                message.write_unsigned(serial.into());
+                message.append(messages.bytes(), messages.bit_count());
+                send_message(&mut self.connections, connection, &message);
+            }
+        }
         replication.restore_decisions(world);
         if !self.tick_count.is_multiple_of(TICKS_PER_STATE) {
             return;
         }
-        let receivers = match &self.role {
-            Role::Host(host) => {
-                world.share_all_with_peers(&NET_WRITE);
-                host.guests
-                    .iter()
-                    .filter(|(_, guest)| guest.in_scene)
-                    .filter_map(|(&connection, guest)| Some((connection, guest.peer?)))
-                    .collect()
-            }
-            Role::Guest(guest) => vec![(guest.host, HOST_PEER)],
-        };
+        if world.entities().is_host() {
+            world.share_all_with_peers(&NET_WRITE);
+        }
         replication.collect(world);
         for (connection, peer) in receivers {
             if let Some(connection) = self.connections.get_mut(connection) {
@@ -729,15 +773,11 @@ impl Session {
                 "peer": player.peer,
             }
         });
-        let peer_of = |connection| match &self.role {
-            Role::Host(host) => host.guests.get(connection)?.peer,
-            Role::Guest(_) => None,
-        };
         let listed = self.connections.list();
         let connections = listed.iter().filter_map(|connection| {
             let stats = self.connections.get(*connection)?.stats();
             Some(json_object! {
-                "peer": peer_of(connection).unwrap_or(HOST_PEER),
+                "peer": self.peer_of(*connection).unwrap_or(HOST_PEER),
                 "address": self.connections.describe_address(*connection),
                 "round_trip_sec": stats.round_trip.map(|round_trip| round_trip.smoothed_sec),
                 "sent_bytes": stats.sent_bytes,

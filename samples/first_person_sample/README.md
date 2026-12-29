@@ -31,7 +31,7 @@ target\debug\plana --game first_person_sample --join 192.168.0.5:7777
 - 상대는 마네킹으로 보입니다.
   내 몸은 내 화면에만 보이지 않고, 상대의 총은 보이지 않습니다.
 - 공은 호스트가 만들고 움직입니다.
-  접속한 사람의 총은 쏜 횟수와 방향(`ProjectileLauncher`의 `shots_fired`, `aim_position`, `aim_direction`)만 알리므로, 누가 쏴도 모두 같은 상자가 무너지는 것을 봅니다.
+  접속한 사람의 PC는 쏠 때마다 눈의 위치와 방향(`ShotMessage`)만 알리므로, 누가 쏴도 모두 같은 상자가 무너지는 것을 봅니다.
 
 ## 레벨
 
