@@ -1,0 +1,23 @@
+name: Launcher update trial
+on:
+  push:
+    branches: ["claude/project-thread-rdoouv"]
+permissions:
+  contents: read
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{old: "0.1.99"}, {old: "0.1.95", all: "1"}, {old: "0.1.100", all: "1"}]
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: scripts/ci/install_software_vulkan.ps1
+        shell: powershell
+      - run: pip install pillow
+      - env: {OLD: "${{ matrix.old }}", ALL: "${{ matrix.all }}"}
+        run: python -X utf8 .github/launcher_update_trial.py
