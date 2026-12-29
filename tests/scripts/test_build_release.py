@@ -198,6 +198,7 @@ class BuildReleaseTest(unittest.TestCase):
     def test_news_are_the_changes_since_the_last_release(self) -> None:
         self.build("1")
         git(self.root, "commit", "--allow-empty", "--message", "문 여는 소리 추가 (#2)")
+        git(self.root, "commit", "--allow-empty", "--message", "Keep one copy of the noise (#3)")
         manifest = self.build("2", self.folder / "1/manifest.json", notes="")
         self.assertEqual(manifest["notes"], ["문 여는 소리 추가"])
 

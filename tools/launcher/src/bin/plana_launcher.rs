@@ -6,17 +6,21 @@ mod launcher {
     use std::ops::ControlFlow;
     use std::path::{Path, PathBuf};
     use std::process::{Command, ExitCode};
+    use std::sync::Arc;
 
     use plana_core::json::Json;
     use plana_launcher::desktop::{
         delete_launcher_after_exit, find_install_folder, focus_open_window, free_bytes,
-        open_in_shell, show_error, take_libraries_from_the_system_only, unregister_install,
+        list_version_and_size, open_in_shell, show_error, take_libraries_from_the_system_only,
+        unregister_install,
     };
     use plana_launcher::graphics_check::GraphicsCheck;
+    use plana_launcher::manifest::{ReleaseManifest, ReleasePack};
     use plana_launcher::my_games::{MyGame, list_my_games};
     use plana_launcher::page::{PageAction, PageContext, PageMode, page_json};
     use plana_launcher::session::{
-        LAUNCHER_FILE_NAME, LauncherPhase, LauncherSession, ProductMode, replaced_launcher_program,
+        LAUNCHER_FILE_NAME, LauncherPhase, LauncherSession, LauncherState, ProductMode,
+        replaced_launcher_program,
     };
     use plana_launcher::window::{Program, show_or_explain};
     use plana_platform::disk::real_path;
@@ -33,6 +37,8 @@ mod launcher {
         graphics: GraphicsCheck,
         my_games: Vec<MyGame>,
         tick_count: u32,
+        /// What Windows' list of installed apps shows.
+        listed: Option<Arc<ReleaseManifest>>,
         after_closing: Option<AfterClosing>,
     }
 
@@ -66,6 +72,7 @@ mod launcher {
             graphics: GraphicsCheck::default(),
             my_games: read_my_games(),
             tick_count: 0,
+            listed: None,
             after_closing: None,
         };
         if has_argument("--uninstall") {
@@ -104,6 +111,24 @@ mod launcher {
             self.session.installation().root()
         }
 
+        fn list_what_is_installed(&mut self, state: &LauncherState) {
+            let is_settled = matches!(
+                state.phase,
+                LauncherPhase::Ready | LauncherPhase::UpdateAvailable
+            );
+            let (Some(installed), Some(version)) = (&state.installed, state.installed_version())
+            else {
+                return;
+            };
+            let is_listed = |listed: &Arc<_>| Arc::ptr_eq(listed, installed);
+            if is_settled && !self.listed.as_ref().is_some_and(is_listed) {
+                let bytes = installed.packs.iter().map(ReleasePack::unpacked_size).sum();
+                // Only for show: without it the engine works all the same.
+                _ = list_version_and_size(&version.to_string(), bytes);
+                self.listed = Some(installed.clone());
+            }
+        }
+
         fn start(&mut self, product: &str, mode: ProductMode, window: &Window) {
             let started = self.session.start_product(product, mode);
             if started.is_ok() {
@@ -126,6 +151,7 @@ mod launcher {
                 open_in_shell(package.as_path());
             }
             let state = self.session.state();
+            self.list_what_is_installed(&state);
             // The new one opens a window, which must not cover what the person started meanwhile.
             if state.is_launcher_new
                 && state.phase != LauncherPhase::Checking

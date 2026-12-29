@@ -242,9 +242,13 @@ def git_lines(root: Path, *arguments: str) -> list[str]:
 
 
 def list_changes(root: Path, released: str) -> list[str]:
-    """The newest merged changes since a released commit, without the numbers of their pull requests."""
-    subjects = git_lines(root, "log", f"--max-count={MAX_NEWS_LINES}", "--format=%s", f"{released}..HEAD")
-    return [re.sub(r" \(#\d+\)$", "", subject) for subject in subjects]
+    """The newest merged changes since a released commit, without the numbers of their pull requests.
+
+    The launcher is in Korean, so a change with an English title is no news.
+    """
+    subjects = git_lines(root, "log", "--format=%s", f"{released}..HEAD")
+    korean = [subject for subject in subjects if re.search("[가-힣]", subject)]
+    return [re.sub(r" \(#\d+\)$", "", subject) for subject in korean[:MAX_NEWS_LINES]]
 
 
 def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict:

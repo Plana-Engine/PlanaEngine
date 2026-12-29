@@ -64,6 +64,12 @@ pub struct ReleasePack {
     pub files: Vec<ReleaseFile>,
 }
 
+impl ReleasePack {
+    pub fn unpacked_size(&self) -> u64 {
+        self.files.iter().map(|file| file.size).sum()
+    }
+}
+
 /// Something the launcher can start: the Editor or a sample game.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReleaseProduct {
