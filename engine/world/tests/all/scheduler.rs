@@ -833,6 +833,10 @@ fn view_clock(clock: Res<StepClock>) -> ClockViewModel {
     }
 }
 
+fn look_at_the_clock(world: &mut World) {
+    world.view::<ClockViewModel>();
+}
+
 #[test]
 #[should_panic(expected = "a system asked for 'ClockViewModel'")]
 fn a_system_that_takes_the_whole_world_makes_no_view_model() {
@@ -841,9 +845,7 @@ fn a_system_that_takes_the_whole_world_makes_no_view_model() {
     world.register_view_model(view_clock);
     assert_eq!(world.view::<ClockViewModel>().unwrap().ticks, 0);
     let mut scheduler = Scheduler::default();
-    scheduler.add(SystemStage::Gameplay, |world: &mut World| {
-        world.view::<ClockViewModel>();
-    });
+    scheduler.add(SystemStage::Gameplay, look_at_the_clock);
     scheduler
         .run_stage(SystemStage::Gameplay, &mut world)
         .unwrap();
