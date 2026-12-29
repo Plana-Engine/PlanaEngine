@@ -3,7 +3,6 @@
 use std::env::consts::EXE_SUFFIX;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::thread::JoinHandle;
 use std::time::Instant;
 
 use plana_core::error::{Error, Result, ResultContext as _};
@@ -11,7 +10,7 @@ use plana_dylib::ENGINE_BUILD;
 use plana_platform::disk::{path_text, read_file};
 use plana_platform::process::{ChildProcess, executable_folder, find_executable_on_path};
 
-use crate::engine_files::{ENGINE_DYLIB, EngineFiles, make_room};
+use crate::engine_files::{ENGINE_DYLIB, EngineFiles};
 use crate::game_library::library_file_name;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,8 +41,6 @@ pub struct GameBuild {
     /// Since the start of the program: a build that failed after the engine was linked counts too.
     engine: EngineFiles,
     profile: String,
-    /// Makes room for a new engine beside the one that runs. A build waits for it.
-    preparation: Option<JoinHandle<()>>,
     running: Option<RunningBuild>,
 }
 
@@ -52,15 +49,15 @@ impl GameBuild {
     pub fn new(program: &Path) -> Self {
         let folder = program.parent().unwrap_or(Path::new(""));
         let library = folder.join(library_file_name(ENGINE_DYLIB));
-        let files = [program.to_owned(), library];
-        let engine = EngineFiles::of(files.clone());
-        let preparation = cfg!(windows).then(|| std::thread::spawn(move || make_room(&files)));
+        let engine = EngineFiles::of([program.to_owned(), library]);
+        if cfg!(windows) {
+            engine.make_room();
+        }
         let folder = folder.file_name().unwrap_or_default().to_string_lossy();
         let profile = if folder == "debug" { "dev" } else { &folder };
         Self {
             engine,
             profile: profile.to_owned(),
-            preparation,
             running: None,
         }
     }
@@ -84,7 +81,6 @@ impl GameBuild {
     }
 
     fn run(&mut self, cargo: Command) -> Result<()> {
-        self.finish_preparation();
         let mut process = ChildProcess::start(cargo).context("the build did not start")?;
         process.close_input();
         self.running = Some(RunningBuild {
@@ -126,19 +122,6 @@ impl GameBuild {
 
     pub fn cancel(&mut self) {
         self.running = None;
-    }
-
-    fn finish_preparation(&mut self) {
-        if let Some(preparation) = self.preparation.take() {
-            // It has warned of what went wrong.
-            _ = preparation.join();
-        }
-    }
-}
-
-impl Drop for GameBuild {
-    fn drop(&mut self) {
-        self.finish_preparation();
     }
 }
 
@@ -219,7 +202,7 @@ pub fn release_build(checkout: &Path) -> Command {
             format!("plana{EXE_SUFFIX}"),
             library_file_name(ENGINE_DYLIB),
         ];
-        make_room(&names.map(|name| programs.join(name)));
+        EngineFiles::of(names.map(|name| programs.join(name))).make_room();
     }
     let mut cargo = checkout_build(checkout);
     cargo.args(["--locked", "--release"]);
