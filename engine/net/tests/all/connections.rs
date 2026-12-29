@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use plana_core::bits::BitReader;
 use plana_core::random::RandomStream;
 use plana_net::connection::MAX_STATE_BYTES;
 use plana_net::connections::{ConnectionEvent, ConnectionsConfig};
@@ -255,4 +256,51 @@ fn made_up_packets_open_and_break_nothing() {
     two.step(10);
     assert_eq!(two.host.list().len(), 1);
     assert_eq!(close_reason_of(&mut two.host), None);
+}
+
+/// The way to the other machine becomes 0.15 s long from one moment to the next, and loses nothing.
+#[test]
+fn a_way_that_gets_longer_is_not_taken_for_loss_for_ever() {
+    let mut ends = [Connection::new(0.0), Connection::new(0.0)];
+    let mut on_the_way: Vec<(f64, usize, Vec<u8>)> = Vec::new();
+    let sent = vec![7; 1_000_000];
+    let mut received = None;
+    let (mut arrived_before, mut arrived_after) = (0, 0);
+    const SLOWER_FROM: u32 = 300;
+    for frame in 0..60 * 60 {
+        let now_sec = f64::from(frame) * TICK_SEC;
+        let latency_sec = if frame < SLOWER_FROM { 0.01 } else { 0.15 };
+        for at in 0..2 {
+            let due = |packet: &mut (f64, usize, Vec<u8>)| packet.1 == at && packet.0 <= now_sec;
+            for (_, _, bytes) in on_the_way.extract_if(.., due).collect::<Vec<_>>() {
+                let mut reader = BitReader::new(&bytes);
+                ends[at].receive_packet(&mut reader, bytes.len()).unwrap();
+            }
+            _ = ends[at].take_states();
+            received = ends[at].take_message().or(received);
+            if at == 0 {
+                for delivery in ends[0].take_state_deliveries() {
+                    if frame < SLOWER_FROM {
+                        arrived_before += u32::from(delivery.arrived);
+                    } else if frame > SLOWER_FROM + 600 {
+                        arrived_after += u32::from(delivery.arrived);
+                    }
+                }
+                ends[0].send_state(&[1, 2, 3]);
+                if frame == SLOWER_FROM + 600 {
+                    ends[0].send_message(&sent);
+                }
+            }
+            ends[at].advance(now_sec);
+            for bytes in ends[at].take_packets() {
+                on_the_way.push((now_sec + latency_sec, 1 - at, bytes));
+            }
+        }
+    }
+    assert!(arrived_before > 200);
+    assert!(
+        arrived_after > 1000,
+        "{arrived_after} states said to arrive"
+    );
+    assert!(received.is_some_and(|message| message == sent));
 }

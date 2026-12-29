@@ -237,8 +237,8 @@ pub fn blend_upper_body_layer(
 
 pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     let weight = item.run.target_upper_body_weight;
-    let Some(action) = item.run.target_upper_body_action.filter(|_| weight > 1e-3) else {
-        item.run.active_upper_body_action = None;
+    let Some(name) = item.run.target_upper_body_layer.filter(|_| weight > 1e-3) else {
+        item.run.active_upper_body_layer = None;
         item.run.upper_body_time_sec = 0.0;
         return;
     };
@@ -247,8 +247,8 @@ pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) 
     };
     let settings = layer.settings;
     if matches!(layer.clip, ClipRef::Failed) && !settings.looping {
-        if item.run.active_upper_body_action.replace(action) != Some(action) {
-            finish_upper_body_action(item, action);
+        if item.run.active_upper_body_layer.replace(name) != Some(name) {
+            finish_upper_body_layer(item, name);
         }
         return;
     }
@@ -257,11 +257,11 @@ pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) 
     }
     let duration_sec = layer.clip.duration_sec();
     let run = &mut *item.run;
-    if run.active_upper_body_action != Some(action) {
+    if run.active_upper_body_layer != Some(name) {
         if !settings.looping {
             run.upper_body_time_sec = 0.0;
         }
-        run.active_upper_body_action = Some(action);
+        run.active_upper_body_layer = Some(name);
     }
     let previous_time_sec = run.upper_body_time_sec;
     run.upper_body_time_sec += item.playback_delta_sec;
@@ -305,23 +305,22 @@ pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) 
         && time_sec >= duration_sec
         && previous_time_sec < duration_sec;
     if ends_now {
-        finish_upper_body_action(item, action);
+        finish_upper_body_layer(item, name);
     }
 }
 
-fn finish_upper_body_action(item: &mut WorkItem, action: StringId) {
+fn finish_upper_body_layer(item: &mut WorkItem, name: StringId) {
     item.notifies.push(AnimationNotifyMessage {
-        event_name: StringId::new(&format!("UpperBodyFinished:{action}")),
+        event_name: StringId::new(&format!("UpperBodyFinished:{name}")),
         normalized_phase: 1.0,
         locomotion_speed_mps: item.input.locomotion_speed_mps,
         ..AnimationNotifyMessage::default()
     });
     let run = &mut *item.run;
-    if run.upper_body_action_name == Some(action) {
-        run.upper_body_action_name = None;
-        run.upper_body_action_weight = 0.0;
+    if run.upper_body_montage == Some(name) {
+        run.upper_body_montage = None;
         run.upper_body_time_sec = 0.0;
-        run.active_upper_body_action = None;
+        run.active_upper_body_layer = None;
     }
 }
 

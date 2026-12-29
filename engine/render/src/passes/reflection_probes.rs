@@ -263,6 +263,7 @@ impl ReflectionProbes {
                 center_and_blend_distance: center(probe.index).extend(blend_distance_m).to_array(),
                 half_extents: half_extents_m.extend(exposure_change).to_array(),
                 cube_index: probe.slot as u32,
+                padding0: [0; 3],
             }
         });
         let probes: Vec<_> = probes.collect();
@@ -332,6 +333,7 @@ impl ReflectionProbes {
                 step: ReflectionProbeCaptureStep::CopyFace,
                 face_index: face,
                 target_dimension: targets.texels,
+                padding0: [0; 1],
             };
             let source = [
                 ("Source", (&targets.color.read_view).into()),

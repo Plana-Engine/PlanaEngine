@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use plana_asset::terrain::Terrain;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::components::Transform;
@@ -61,6 +62,9 @@ pub(crate) struct Body {
 impl Body {
     pub fn motion(&self) -> BodyMotionKind {
         self.wanted.settings.body.motion_kind
+    }
+    pub fn terrain(&self) -> Option<&Terrain> {
+        self.shape.terrain()
     }
 }
 

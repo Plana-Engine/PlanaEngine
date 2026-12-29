@@ -3,18 +3,13 @@
 use std::collections::VecDeque;
 
 use plana_core::math::{Vec3, WorldPosition};
-use plana_physics::character::{CharacterMovement, CharacterMovementRuntime};
-use plana_physics::components::{BodyMotionKind, RigidBody};
-use plana_physics::physics_world::{BodyBounds, PhysicsWorld};
-use plana_physics::ragdoll::RagdollRuntime;
-use plana_world::components::GlobalTransform;
-use plana_world::entity::EntityId;
+use plana_physics::movers::{Movers, MovingBody};
+use plana_world::Resource;
 use plana_world::prefab::SpawnOptions;
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
 use plana_world::world::commands::Commands;
 use plana_world::world::params::{Res, ResMut};
-use plana_world::{Resource, SystemParam};
 
 use crate::WaterKey;
 use crate::components::WaterSplash;
@@ -52,83 +47,13 @@ impl WaterContacts {
     pub const MAX_STEPS: usize = 600;
 }
 
-type Walker = (
-    EntityId,
-    &'static CharacterMovement,
-    &'static CharacterMovementRuntime,
-    &'static GlobalTransform,
-);
-
-/// What can touch water.
-#[derive(SystemParam)]
-pub(crate) struct Movers<'w> {
-    physics: Res<'w, PhysicsWorld>,
-    bodies: Query<'w, (EntityId, &'static RigidBody)>,
-    ragdolls: Query<'w, (EntityId, &'static RagdollRuntime)>,
-    characters: Query<'w, Walker>,
+/// Takes the body as an ellipsoid.
+trait InWater {
+    fn reaches_through(&self, water: &WaterInfo) -> bool;
+    fn drops_in(&self, water: &WaterInfo, splash: &WaterSplash, delta_sec: f32) -> bool;
 }
 
-struct MovingBody {
-    center: WorldPosition,
-    velocity_mps: Vec3,
-    half_width_m: f32,
-    half_height_m: f32,
-    splashes: bool,
-}
-
-impl Movers<'_> {
-    fn find(&self) -> Vec<MovingBody> {
-        let bodies = self.bodies.iter();
-        let bodies = bodies.filter(|(_, body)| body.motion_kind != BodyMotionKind::Static);
-        let ragdolls = self.ragdolls.iter();
-        let ragdolls = ragdolls.filter(|(_, ragdoll)| ragdoll.is_physics_active());
-        let parts = (bodies.map(|(entity, _)| entity))
-            .chain(ragdolls.map(|(entity, _)| entity))
-            .flat_map(|entity| self.physics.body_bounds(entity).enumerate())
-            .map(|(index, part)| MovingBody::of_part(&part, index == 0));
-        let is_ragdoll = |entity: EntityId| {
-            let ragdoll = self.ragdolls.get(entity);
-            ragdoll.is_some_and(|(_, ragdoll)| ragdoll.is_physics_active())
-        };
-        let characters = (self.characters.iter())
-            .filter(|&(entity, ..)| !is_ragdoll(entity))
-            .map(|(_, character, motion, feet)| MovingBody::of_character(character, motion, feet));
-        parts.chain(characters).collect()
-    }
-}
-
-impl MovingBody {
-    fn of_part(part: &BodyBounds, splashes: bool) -> Self {
-        Self {
-            center: part.center,
-            velocity_mps: part.linear_velocity_mps,
-            half_width_m: f32::midpoint(part.half_extents_m.x, part.half_extents_m.z),
-            half_height_m: part.half_extents_m.y,
-            splashes,
-        }
-    }
-
-    fn of_character(
-        character: &CharacterMovement,
-        motion: &CharacterMovementRuntime,
-        feet: &GlobalTransform,
-    ) -> Self {
-        let cylinder_half_height_m = if motion.using_crouch_shape {
-            character.crouch_cylinder_half_height_m
-        } else {
-            character.standing_cylinder_half_height_m
-        };
-        let half_height_m = character.capsule_radius_m + cylinder_half_height_m;
-        Self {
-            center: feet.position.translated(Vec3::Y * half_height_m),
-            velocity_mps: motion.velocity_mps,
-            // Legs are thinner than the capsule around them.
-            half_width_m: 0.5 * character.capsule_radius_m,
-            half_height_m,
-            splashes: true,
-        }
-    }
-
+impl InWater for MovingBody {
     fn reaches_through(&self, water: &WaterInfo) -> bool {
         let half_height_m = f64::from(self.half_height_m);
         self.center.y - half_height_m < water.surface.y
@@ -139,7 +64,7 @@ impl MovingBody {
     fn drops_in(&self, water: &WaterInfo, splash: &WaterSplash, delta_sec: f32) -> bool {
         let bottom_y = self.center.y - f64::from(self.half_height_m);
         let bottom_before_y = bottom_y - f64::from(self.velocity_mps.y * delta_sec);
-        self.splashes
+        self.is_main_part()
             && bottom_before_y >= water.surface.y
             && -self.velocity_mps.y >= splash.min_drop_speed_mps
     }

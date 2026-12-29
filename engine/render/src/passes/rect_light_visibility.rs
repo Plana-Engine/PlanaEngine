@@ -94,6 +94,7 @@ impl RectLightVisibility {
         let constants = RectLightVisibilityPushConstants {
             screen: view.screen_shape(),
             noise_frame: view.temporal_frame % 64,
+            padding0: [0; 1],
         };
         let RectLightVisibilityTargets { traced, filtered } = targets;
         let depth = ("Depth", depth.into());

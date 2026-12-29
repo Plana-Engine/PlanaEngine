@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use plana_asset::asset_manager::AssetManager;
 use plana_core::asset_path::TexturePath;
 use plana_core::error::Result;
-use plana_core::math::{Vec3, WorldPosition, safe_normalize};
+use plana_core::math::{Vec2, Vec3, WorldPosition, safe_normalize};
 use plana_core::string_id::StringId;
 use plana_rhi::wgpu;
 use plana_rhi::{
@@ -15,17 +15,18 @@ use plana_rhi::{
 };
 
 use super::particle_refraction::SHIFT_FORMAT;
+use super::ray_scene::SceneRays;
 use super::surfaces::SurfaceTargets;
 use super::{SharedGroups, TRANSMITTANCE_BLEND, color_attachment};
 use crate::assets::GpuAssets;
 use crate::geometry::{MeshPart, Winding};
 use crate::globals::FrameView;
 use crate::gpu_types::{
-    GpuParticle, GpuParticleEmitter, GpuParticlePuff, GpuParticleRibbonSegment, GpuParticleSpawn,
-    GpuParticleState, MATERIAL_FLAG_ALPHA_BLEND, PARTICLE_FLAG_MESH, PARTICLE_FLAG_SIX_WAY_LIGHT,
-    ParticlePushConstants, ParticleSimulatePushConstants,
+    GpuParticle, GpuParticleEmitter, GpuParticleMeshLod, GpuParticlePuff, GpuParticleRibbonSegment,
+    GpuParticleSpawn, GpuParticleState, MATERIAL_FLAG_ALPHA_BLEND, PARTICLE_FLAG_MESH,
+    PARTICLE_FLAG_SIX_WAY_LIGHT, ParticlePushConstants, ParticleSimulatePushConstants,
 };
-use crate::instances::Instances;
+use crate::instances::{Instances, ParticleMeshes};
 use crate::materials::BuiltinMaterial;
 use crate::particle_emitters::{EmitterTextures, gpu_emitter};
 use crate::particle_slots::{GpuStep, ParticleSlots};
@@ -69,6 +70,7 @@ struct Buffers {
     ribbons: StorageBuffer<GpuParticleRibbonSegment>,
     puffs: StorageBuffer<GpuParticlePuff>,
     sort_pairs: StorageBuffer<SortPair>,
+    mesh_lods: StorageBuffer<GpuParticleMeshLod>,
 }
 
 /// What the passes of one frame need to know.
@@ -107,6 +109,25 @@ pub struct ParticleSource<'a> {
     pub view: &'a FrameView,
     pub manager: &'a AssetManager,
     pub runs: &'a [TransparentRun],
+}
+
+/// `addresses`: of the meshes for rays, one for each level, if there are rays.
+fn mesh_lods(meshes: &[ParticleMeshes], addresses: &[u64]) -> Vec<GpuParticleMeshLod> {
+    let mut addresses = addresses.iter().copied();
+    let mut lods = Vec::new();
+    for parts in meshes.iter().flat_map(|meshes| &meshes.levels) {
+        let address = addresses.next().unwrap_or(0);
+        let errors_m = parts.iter().map(|part| part.simplify_error_m);
+        let simplify_error_m = errors_m.fold(0.0, f32::max);
+        lods.extend(parts.iter().map(|part| GpuParticleMeshLod {
+            first_index: part.first_index,
+            index_count: part.index_count,
+            simplify_error_m,
+            ray_mesh_address_low: address as u32,
+            ray_mesh_address_high: (address >> 32) as u32,
+        }));
+    }
+    lods
 }
 
 /// The emitters for `transparent_runs`.
@@ -271,6 +292,7 @@ impl Particles {
                 ribbons: StorageBuffer::new(gpu, "particle ribbons"),
                 puffs: StorageBuffer::new(gpu, "smoke puffs"),
                 sort_pairs: StorageBuffer::new(gpu, "particle sort pairs"),
+                mesh_lods: StorageBuffer::new(gpu, "particle mesh LODs"),
             },
             frame: None,
             last_particle_frame: None,
@@ -335,6 +357,7 @@ impl Particles {
         let (run_slots, run_of) = count_runs(source.runs, &scene.particle_emitters);
         let mut emitters = Vec::new();
         let mut ray_instance_count = 0;
+        let mut mesh_lod_count = 0;
         let mut draws = 0;
         for (emitter, run) in scene.particle_emitters.iter().zip(run_of) {
             let textures = load_textures(gpu, source.manager, assets, emitter, Urgency::Now);
@@ -361,6 +384,12 @@ impl Particles {
                     packed.first_mesh_instance =
                         instances.add_particles(&parts, &assets.materials, packed.capacity);
                     packed.instances_per_particle = parts.len() as u32;
+                    packed.first_mesh_lod = mesh_lod_count;
+                    packed.mesh_lod_count = instances
+                        .particle_meshes
+                        .last()
+                        .map_or(0, |meshes| meshes.levels.len() as u32);
+                    mesh_lod_count += packed.mesh_lod_count * packed.instances_per_particle;
                     packed.first_ray_instance = ray_instance_count;
                     ray_instance_count += packed.capacity;
                 }
@@ -423,6 +452,8 @@ impl Particles {
             .world_origin
             .offset_from(view.previous.camera)
             .as_vec3();
+        let shape = camera.view_shape();
+        let pixel_m = 2.0 * Vec2::new(shape.half_slope.y, shape.half_offset.y) / view.size.1 as f32;
         self.frame = Some(ParticleFrame {
             keys: scene
                 .particle_emitters
@@ -436,6 +467,8 @@ impl Particles {
                 camera_move_x: camera_moved.x,
                 camera_move_y: camera_moved.y,
                 camera_move_z: camera_moved.z,
+                pixel_slope: pixel_m.x,
+                pixel_offset_m: pixel_m.y,
                 ..Default::default()
             },
             start_sec: scene.elapsed_sec - steps.iter().map(|step| step.delta_sec).sum::<f32>(),
@@ -455,25 +488,30 @@ impl Particles {
     }
 
     /// Particles that are meshes, before the culling. No group of the scene may be in use, as it has the instances too.
-    /// `ray_instances`: of `SceneRays`, if there are rays in this frame.
+    /// `rays`: if there are any in this frame, after they were placed.
     pub fn record_meshes(
-        &self,
+        &mut self,
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
-        instances: &wgpu::Buffer,
-        ray_instances: Option<&wgpu::Buffer>,
+        instances: &Instances,
+        instance_buffer: &wgpu::Buffer,
+        rays: Option<&SceneRays>,
     ) -> Result<()> {
         let Some(frame) = self.frame.as_ref().filter(|frame| frame.has_meshes) else {
             return Ok(());
         };
+        let addresses = rays.map_or(&[][..], |rays| &rays.particle_mesh_addresses);
+        let lods = mesh_lods(&instances.particle_meshes, addresses);
+        self.buffers.mesh_lods.write(gpu, &lods);
         let buffers = &self.buffers;
         let reads = [
             ("Emitter", (&buffers.emitters.buffer).into()),
             ("Spawn", (&buffers.spawns.buffer).into()),
             ("State", (&self.slots.states.buffer).into()),
             ("Stats", (&buffers.counts.buffer).into()),
-            ("Instance", instances.into()),
-            ("RayInstances", ray_instances.into()),
+            ("Instance", instance_buffer.into()),
+            ("RayInstances", rays.map(SceneRays::instances).into()),
+            ("MeshLod", (&buffers.mesh_lods.buffer).into()),
         ];
         let own = self.pipelines.update_meshes.bind(gpu, 3, &reads)?;
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -483,7 +521,7 @@ impl Particles {
         pass.set_bind_group(3, &own, &[]);
         let constants = ParticleSimulatePushConstants {
             mesh_pass: 1,
-            has_ray_instances: u32::from(ray_instances.is_some()),
+            has_ray_instances: u32::from(rays.is_some()),
             ..frame.constants
         };
         self.record_steps(&mut pass, frame, constants, |pass| {
@@ -609,6 +647,7 @@ impl Particles {
             camera_right,
             camera_up,
             camera_forward,
+            padding0: [0; 1],
         };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("particles"),

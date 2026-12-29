@@ -111,7 +111,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
 | `plana_launch` | 모든 실행 파일이 함께 쓰는 옵션, 출시용 게임의 시작점 | `core`, `platform`, `gameplay`, `runtime` |
 | `plana_editor` | Editor의 화면과 단축키, 게임 코드 다시 빌드하기 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
-| `plana` | 엔진 실행 파일: Editor 열기, 개발용 옵션, 명령 받기, 영상 만들기 | `core`, `platform`, `render`, `audio`, `gameplay`, `runtime`, `launch`, `pictures`, `agent`, `editor` |
+| `plana` | 엔진 실행 파일: Editor 열기, 개발용 옵션, 명령 받기, 영상 만들기 | `core`, `platform`, `render`, `gameplay`, `runtime`, `launch`, `pictures`, `agent`, `editor` |
 | `plana_launcher` | 설치 프로그램과 런처: 배포한 엔진을 설치하고 업데이트하고 삭제 | `core`, `platform`, `rhi` |
 | `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
@@ -154,6 +154,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   그 위에 자체 백엔드 추상화를 두지 않으며, `plana_rhi`는 장치, 셰이더 빌드, 이름으로 하는 바인딩만 맡습니다.
   지금 켜는 백엔드는 Vulkan이고, wgpu에 없는 것을 직접 부르는 코드는 `vulkan.rs`에만 둡니다.
 - **GPU 구조체는 셰이더에 한 번만**: `engine/render/shaders/GpuTypes.slang`이 원본이고 `build.rs`가 Rust 구조체를 만듭니다.
+  배치는 WGSL과 같은 표준(std430)이고, 모자란 여백은 `build.rs`가 넣습니다.
   재질 바이너리는 끝에 필드를 덧붙여서만 늘립니다(이미 쿠킹한 에셋이 그대로 맞음).
 - **Render Graph 없음**: 배리어와 리소스 수명은 wgpu가 맡으므로, 프레임은 패스를 순서대로 부르는 코드입니다.
   패스마다 `passes/`에 파일과 구조체가 하나씩 있고, 부르는 순서는 `frame/`에서 읽습니다.
@@ -198,6 +199,13 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   땅의 물과 눈은 `WeatherRuntime`에 쌓이므로 저장, 되감기, 리플레이가 이어집니다.
   떨어지는 비와 눈은 상태 없이 카메라 둘레에 그리고, 떨어지는 방향으로 본 깊이 맵 하나로 지붕 아래를 가립니다.
   하늘을 읽는 셰이더는 모두 `SkyLight.slang`을 거쳐 구름이 한 번만 적용됩니다.
+- **무른 땅의 자국은 기록 하나에서**: 발과 구르거나 끌리는 몸이 눈과 진흙을 누르면 `GroundMarks`(물리 모듈)에 자리, 모양, 깊이가 적히고, 그림은 모두 그 기록에서 나옵니다.
+  레벨이나 캐릭터에 켤 것은 없습니다: 눈은 `Weather.snow_depth_m`, 진흙은 지형 재질의 `mud_depth_m`이 있으면 생깁니다.
+  기록은 틱에서 만들어 되감기와 리플레이가 같은 자국을 내고, 개수에 한도가 있어 오래된 것부터 지워집니다.
+  렌더러는 카메라 둘레의 자국 지도 한 장에 기록을 다시 그려, 카메라가 멀리 갔다 와도 자국이 남아 있습니다.
+  지도는 그림에만 쓰고, 발소리, 튀는 입자, 게임 규칙은 `Grounds::below`로 땅을 묻습니다.
+  눈은 카메라 둘레의 격자를 컴퓨트로 눌러 진짜 깊이를 만들고, 그 밖의 먼 눈과 진흙은 음영으로만 보입니다.
+  새로 내린 눈은 자국마다 그때까지의 적설량과 비교해 메우므로 자국을 고쳐 쓰지 않습니다.
 - **캐릭터 변형은 프레임마다 한 번**: 컴퓨트 패스 하나가 모프와 스키닝을 계산해 정점 버퍼에 씁니다.
   그림자, 깊이, 메인 패스는 캐릭터를 움직이지 않는 메시와 똑같이 읽으므로, 버텍스 셰이더에 스키닝 코드를 넣지 않습니다.
 - **렌더 설정의 자리**: 한 게임의 모든 씬이 함께 쓰는 값은 World 튜닝 `"render"`(`game://tuning/render.json`), 씬마다 다른 룩은 환경 엔티티의 `Toon`·`Fog`·`SkyAtmosphere`와 카메라 엔티티의 `PostProcess`·`Exposure`·`Projection`·`DepthOfField`, 재질 값은 쿠킹된 재질에 있습니다.
@@ -555,6 +563,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **풀과 꽃**: 부딪힐 일이 없는 풀·꽃·자갈은 `GroundCover`가 넓이·간격·시드로 심고, 부딪히거나 자리를 골라 놓는 것(나무, 바위)은 언제나 엔티티입니다.
   위치 목록을 받지 않으므로 물건 하나를 놓는 두 번째 방법이 되지 않습니다.
   둘레에 지형이 있으면 그 위에 서고, 경사와 땅 재질마다 얼마나 자랄지 정합니다.
+  바람에 휘는 재질이면 지나가는 몸에도 밀려 눕고, 흔들리다가 일어섭니다.
+  그림자와 이전 프레임도 같은 함수로 휘며, 밀림은 게임 결과에 영향을 주지 않습니다.
 - **소품 모델 만들기** (`scripts/content/make_model.py`): 모델 하나가 파이썬 레시피 하나이고, AI가 레시피를 쓰고 고쳐 가며 다듬습니다.
   스크립트가 Blender를 창 없이 돌려 점 약 200만 개짜리 형태를 조각하고, 그 표면을 게임용 메시의 텍스처로 구워 `.glb` 하나로 씁니다.
   결과 `.glb`를 커밋하므로 빌드, CI, 게임에는 Blender가 필요 없고, 켜 둔 엔진은 바뀐 `.glb`를 스스로 다시 쿠킹해 바꿔 끼웁니다.

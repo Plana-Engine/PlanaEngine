@@ -152,7 +152,6 @@ const OPTIONS: &[&str] = &[
     "spirv",
     "-profile",
     "spirv_1_5",
-    "-force-glsl-scalar-layout",
     "-fvk-use-entrypoint-name",
     "-matrix-layout-column-major",
     // Reading a member of a struct that only some callers fill, and a texture index that varies within a draw.

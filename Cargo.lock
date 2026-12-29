@@ -1021,7 +1021,6 @@ dependencies = [
  "plana_dylib",
  "plana_gameplay",
  "plana_physics",
- "plana_platform",
  "plana_playtest",
  "plana_render_extract",
  "plana_world",
@@ -3121,7 +3120,6 @@ dependencies = [
  "log",
  "memchr",
  "plana_agent",
- "plana_audio",
  "plana_core",
  "plana_editor",
  "plana_gameplay",
@@ -3397,7 +3395,6 @@ dependencies = [
  "log",
  "plana_asset",
  "plana_core",
- "plana_platform",
  "plana_world",
  "rapier3d-f64",
 ]
@@ -3521,7 +3518,6 @@ dependencies = [
 name = "plana_rhi"
 version = "0.1.0"
 dependencies = [
- "ash",
  "bytemuck",
  "log",
  "plana_core",
@@ -4534,7 +4530,6 @@ dependencies = [
  "plana_dylib",
  "plana_gameplay",
  "plana_physics",
- "plana_platform",
  "plana_playtest",
  "plana_runtime",
  "plana_ui",
@@ -5112,7 +5107,6 @@ dependencies = [
  "plana_dylib",
  "plana_gameplay",
  "plana_physics",
- "plana_platform",
  "plana_playtest",
  "plana_render",
  "plana_render_extract",

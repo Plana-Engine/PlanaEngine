@@ -264,29 +264,26 @@ fn a_schedule_that_does_not_build_runs_nothing() {
 }
 
 #[test]
-fn systems_are_switched_off_and_removed() {
+fn a_built_scheduler_tells_its_systems_and_how_often_they_ran() {
     let log = Log::default();
     let mut scheduler = Scheduler::default();
-    for name in ["engine.one", "game.one", "game.two"] {
+    for name in ["engine.one", "game.one"] {
         logging(&mut scheduler, &log, name, Input);
     }
-    assert!(scheduler.set_enabled("game.one", false) && !scheduler.is_enabled("game.one"));
+    assert!(!scheduler.is_built());
     scheduler.run_stage(Input, &mut World::new(1)).unwrap();
-    assert_eq!(*log.borrow(), ["engine.one", "game.two"]);
-    assert!(scheduler.remove("game.one") && scheduler.remove("game.two"));
-    assert!(!scheduler.is_built() && !scheduler.remove("game.one"));
-    scheduler.build().unwrap();
-    assert_eq!(scheduler.stage_order(Input), ["engine.one"]);
+    assert_eq!(*log.borrow(), ["engine.one", "game.one"]);
+    assert_eq!(scheduler.stage_order(Input), ["engine.one", "game.one"]);
     let state = scheduler.inspect();
     assert_eq!(
         (&state["built"], &state["system_count"]),
-        (&Json::from(true), &Json::from(1))
+        (&Json::from(true), &Json::from(2))
     );
     let stages = &state["stages"];
     let of_input = &stages["Input"];
     assert_eq!(
         (of_input.elements().len(), of_input[0].str_or("name", "")),
-        (1, "engine.one")
+        (2, "engine.one")
     );
     assert_eq!(of_input[0]["run_count"].as_i32(), Some(1));
     assert!(stages["Animation"].is_empty());
@@ -776,4 +773,43 @@ fn a_system_that_writes_only_its_own_kind_of_entity_orders_itself() {
         error.contains("'engine.camera' and 'game.shake'")
             && error.contains("both write Transform")
     );
+}
+
+#[derive(Clone, plana_world::Resource)]
+struct Order(Log);
+mod doors {
+    use super::Order;
+    use plana_world::world::params::Res;
+    pub fn move_parts(order: Res<Order>) {
+        order.0.borrow_mut().push("doors".to_owned());
+    }
+}
+mod lifts {
+    use super::Order;
+    use plana_world::world::params::Res;
+    pub fn move_parts(order: Res<Order>) {
+        order.0.borrow_mut().push("lifts".to_owned());
+    }
+}
+fn ring_bell(order: Res<Order>) {
+    order.0.borrow_mut().push("bell".to_owned());
+}
+
+#[test]
+fn after_a_function_means_that_function_and_no_namesake() {
+    let log = Log::default();
+    let mut world = World::new(1);
+    world.set_resource(Order(log.clone()));
+    let mut scheduler = Scheduler::default();
+    let stage = SystemStage::PrePhysics;
+    scheduler.add(stage, ring_bell).after(lifts::move_parts);
+    scheduler.add(stage, doors::move_parts);
+    scheduler
+        .add(stage, lifts::move_parts)
+        .named("all.move_lifts");
+    scheduler.build().unwrap();
+    scheduler.run_stage(stage, &mut world).unwrap();
+    let order = log.borrow();
+    let at = |name| order.iter().position(|ran| *ran == name).unwrap();
+    assert!(at("lifts") < at("bell"), "{order:?}");
 }

@@ -1,12 +1,10 @@
-//! The only place that talks to Vulkan. wgpu cannot turn on `scalarBlockLayout`, which gives the shaders the memory
-//! layout of Rust's `repr(C)`, and takes SPIR-V as it is only on the caller's word. It also cannot refit what rays are
-//! traced against, or build it from objects that a shader has placed.
+//! The only place that talks to Vulkan. wgpu cannot refit what rays are traced against, or build it from objects that a
+//! shader has placed, and takes SPIR-V as it is only on the caller's word.
 #![allow(unsafe_code)]
 
 use std::borrow::Cow;
 use std::ops::Deref;
 
-use ash::vk;
 use plana_core::error::{Error, ErrorCode, Result};
 use wgpu::hal::api::Vulkan;
 use wgpu::hal::{
@@ -27,31 +25,15 @@ fn device_lost(error: impl std::fmt::Display) -> Error {
 
 pub fn open_device(
     adapter: &wgpu::Adapter,
-    mut description: wgpu::DeviceDescriptor<'_>,
+    description: wgpu::DeviceDescriptor<'_>,
 ) -> Result<(wgpu::Device, wgpu::Queue)> {
-    let mut layout =
-        vk::PhysicalDeviceScalarBlockLayoutFeatures::default().scalar_block_layout(true);
-    // SAFETY: the callback only adds a feature, which every desktop driver has supported since Vulkan 1.2, and the
-    // device goes to the adapter that opened it, with the same features and limits. Ray queries, the one experimental
-    // feature, only run on structures that wgpu or this file has built.
-    unsafe {
-        description.experimental_features = wgpu::ExperimentalFeatures::enabled();
-        let opened = adapter
-            .as_hal::<Vulkan>()
-            .ok_or_else(|| device_lost("it is not a Vulkan device"))?
-            .open_with_callback(
-                description.required_features,
-                &description.required_limits,
-                &description.memory_hints,
-                Some(Box::new(|arguments| {
-                    *arguments.create_info = arguments.create_info.push_next(&mut layout);
-                })),
-            )
-            .map_err(device_lost)?;
-        adapter
-            .create_device_from_hal(opened, &description)
-            .map_err(device_lost)
-    }
+    // SAFETY: ray queries, the one experimental feature, only run on structures that wgpu or this file has built.
+    let experimental_features = unsafe { wgpu::ExperimentalFeatures::enabled() };
+    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        experimental_features,
+        ..description
+    }))
+    .map_err(device_lost)
 }
 
 /// `saved` is what `PipelineCache::get_data` gave in an earlier run, or empty.

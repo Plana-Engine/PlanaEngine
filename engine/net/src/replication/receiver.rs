@@ -6,8 +6,8 @@ use plana_core::asset_path::{self, PrefabPath, check_form};
 use plana_core::bits::{BitReader, Packed, bits_for};
 use plana_core::uuid::Uuid;
 
-use super::item::{ItemAnnouncement, ReceivedField, ReceivedItem, read_value};
-use crate::connection::ReceivedState;
+use super::item::{InstanceOrigin, ItemAnnouncement, ReceivedField, ReceivedItem, read_value};
+use crate::connection::{MAX_STATE_BYTES, ReceivedState};
 use crate::replicated_types::ReplicatedTypes;
 
 /// How far the shown tick stays behind the newest one: long enough for a lost packet and an uneven network.
@@ -22,10 +22,17 @@ const OLDEST_PACKET_AGE: u32 = 256;
 /// More than any game shares. A machine that sends more only fills the memory of this one.
 const MOST_ITEMS: usize = 1 << 16;
 
+struct EndedItem {
+    packet_number: u32,
+    entity: Option<Uuid>,
+}
+
 struct ItemNews {
     net_id: u32,
     is_removal: bool,
+    /// Of a removal only the entity.
     announcement: Option<ItemAnnouncement>,
+    lacking: Vec<u32>,
     fields: Vec<(u32, ReceivedField)>,
 }
 
@@ -36,7 +43,7 @@ pub struct Receiver {
     scene_serial: u32,
     pub items: BTreeMap<u32, ReceivedItem>,
     /// The packet that ended an item, kept until no earlier packet can come and bring it back.
-    ended_by_packet: BTreeMap<u32, u32>,
+    ended: BTreeMap<u32, EndedItem>,
     latest_tick: u64,
     /// The tick of the other machine whose places are shown now.
     playback_tick: Option<f64>,
@@ -48,7 +55,7 @@ impl Receiver {
             types,
             scene_serial,
             items: BTreeMap::new(),
-            ended_by_packet: BTreeMap::new(),
+            ended: BTreeMap::new(),
             latest_tick: 0,
             playback_tick: None,
         }
@@ -64,28 +71,35 @@ impl Receiver {
         let tick = reader.read_unsigned()?;
         let mut news = Vec::new();
         while reader.read_bool()? {
-            news.push(self.read_item(&mut reader, state.packet_number)?);
+            news.push(self.read_item(&mut reader, state.packet_number, tick)?);
         }
         self.playback_tick
             .get_or_insert(tick as f64 - PLAYBACK_DELAY_TICKS);
         self.latest_tick = self.latest_tick.max(tick);
         for item in news {
-            self.take(item, state.packet_number, tick);
+            self.take(item, state.packet_number);
         }
         if self.items.len() > MOST_ITEMS {
             return None;
         }
-        self.ended_by_packet
-            .retain(|_, ended| state.packet_number.saturating_sub(*ended) <= OLDEST_PACKET_AGE);
+        self.ended.retain(|_, ended| {
+            state.packet_number.saturating_sub(ended.packet_number) <= OLDEST_PACKET_AGE
+        });
         Some(())
     }
 
-    fn read_item(&self, reader: &mut BitReader, packet_number: u32) -> Option<ItemNews> {
+    fn read_item(&self, reader: &mut BitReader, packet_number: u32, tick: u64) -> Option<ItemNews> {
         let field_count = self.types.field_count();
         let net_id = u32::unpack(reader, 0.0)?;
         let is_removal = reader.read_bool()?;
-        let announcement = if !is_removal && reader.read_bool()? {
-            Some(read_announcement(reader)?)
+        let mut lacking = Vec::new();
+        let announcement = if is_removal {
+            Some(ItemAnnouncement {
+                entity: Some(Uuid::unpack(reader, 0.0)?),
+                ..ItemAnnouncement::default()
+            })
+        } else if reader.read_bool()? {
+            Some(read_announcement(reader, &self.types, &mut lacking)?)
         } else {
             None
         };
@@ -98,6 +112,7 @@ impl Receiver {
             let received = ReceivedField {
                 value: read_value(reader)?,
                 packet_number,
+                tick,
                 waiting: true,
                 is_refused: false,
             };
@@ -107,28 +122,42 @@ impl Receiver {
             net_id,
             is_removal,
             announcement,
+            lacking,
             fields,
         })
     }
 
-    fn take(&mut self, news: ItemNews, packet_number: u32, tick: u64) {
-        let has_ended = self.ended_by_packet.contains_key(&news.net_id);
-        if news.is_removal {
-            self.ended_by_packet
-                .entry(news.net_id)
-                .or_insert(packet_number);
-        }
-        if has_ended || (news.is_removal && !self.items.contains_key(&news.net_id)) {
+    fn take(&mut self, news: ItemNews, packet_number: u32) {
+        if self.ended.contains_key(&news.net_id) {
             return;
         }
         let item = self.items.entry(news.net_id).or_default();
-        if item.announcement.is_none() {
-            item.announcement = news.announcement;
+        if news.is_removal {
+            let entity = news.announcement.as_ref().and_then(|ended| ended.entity);
+            let ended = EndedItem {
+                packet_number,
+                entity,
+            };
+            self.ended.insert(news.net_id, ended);
+            item.is_leaving = true;
+            item.announcement
+                .get_or_insert_with(|| news.announcement.unwrap_or_default());
+        } else if let Some(announcement) = news.announcement
+            && item.announced_by_packet < packet_number
+        {
+            item.announced_by_packet = packet_number;
+            item.announcement = Some(announcement);
+            item.lacking = news.lacking;
         }
         for (field, received) in news.fields {
-            take_field(&self.types, item, field, received, tick);
+            take_field(&self.types, item, field, received);
         }
-        item.is_leaving |= news.is_removal;
+    }
+
+    /// Whether the other machine despawned it a short while ago.
+    pub fn has_ended(&self, entity: Uuid) -> bool {
+        let mut ended = self.ended.values();
+        ended.any(|ended| ended.entity == Some(entity))
     }
 
     pub fn playback_tick(&self) -> f64 {
@@ -155,7 +184,6 @@ fn take_field(
     item: &mut ReceivedItem,
     field: u32,
     received: ReceivedField,
-    tick: u64,
 ) {
     if field == types.field_count() {
         if item
@@ -172,39 +200,64 @@ fn take_field(
         let ReceivedField {
             value,
             packet_number,
+            tick,
             ..
         } = &received;
         item.track
-            .add(part, known.rule.precision, value, *packet_number, tick);
+            .add(part, known.rule.precision, value, *packet_number, *tick);
     }
+    let tick = received.tick;
     match item.fields.entry(field) {
         Entry::Vacant(place) => {
             place.insert(received);
         }
-        Entry::Occupied(mut known) => {
-            if known.get().packet_number < received.packet_number {
-                known.insert(received);
+        Entry::Occupied(mut place) => {
+            if place.get().packet_number >= received.packet_number {
+                return;
             }
+            place.insert(received);
         }
+    }
+    if known.names_parent {
+        item.track.note_new_parent(tick);
     }
 }
 
-fn read_announcement(reader: &mut BitReader) -> Option<ItemAnnouncement> {
-    let entity = if reader.read_bool()? {
-        Some(Uuid::unpack(reader, 0.0)?)
-    } else {
-        None
-    };
-    let prefab = if reader.read_bool()? {
-        let path = String::unpack(reader, 0.0)?;
-        check_form::<asset_path::Prefab>(&path).ok()?;
-        Some(PrefabPath::from_text(path))
+fn read_announcement(
+    reader: &mut BitReader,
+    types: &ReplicatedTypes,
+    lacking: &mut Vec<u32>,
+) -> Option<ItemAnnouncement> {
+    let mut entity = None;
+    if reader.read_bool()? {
+        entity = Some(Uuid::unpack(reader, 0.0)?);
+        for field in types.presence_fields() {
+            if !reader.read_bool()? {
+                lacking.push(field);
+            }
+        }
+    }
+    let origin = if reader.read_bool()? {
+        Some(read_origin(reader)?)
     } else {
         None
     };
     Some(ItemAnnouncement {
         entity,
-        prefab,
+        origin,
         epoch: u32::unpack(reader, 0.0)?,
+    })
+}
+
+fn read_origin(reader: &mut BitReader) -> Option<InstanceOrigin> {
+    let path = String::unpack(reader, 0.0)?;
+    check_form::<asset_path::Prefab>(&path).ok()?;
+    let root = Uuid::unpack(reader, 0.0)?;
+    let count = reader.read_unsigned_to(MAX_STATE_BYTES as u64 * 8)?;
+    let gone = (0..count).map(|_| reader.read_bool());
+    Some(InstanceOrigin {
+        prefab: PrefabPath::from_text(path),
+        root,
+        gone: gone.collect::<Option<_>>()?,
     })
 }

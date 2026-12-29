@@ -57,6 +57,12 @@ pub fn check_asset_key(key: &str) -> Result<()> {
     )
 }
 
+/// Every asset has the key of its source, or one below it: a model's meshes, materials and clips.
+pub fn is_asset_of_source(key: &str, source_key: &str) -> bool {
+    let rest = key.strip_prefix(source_key);
+    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 /// "game://" for "game://cooked/asset_manifest.json"; empty when the folder of the manifest is not in another.
 fn root_of(manifest_path: &str) -> &str {
     let folder = manifest_path

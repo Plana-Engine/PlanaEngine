@@ -20,7 +20,6 @@ plana_anim.workspace = true
 plana_asset.workspace = true
 plana_audio.workspace = true
 plana_physics.workspace = true
-plana_platform.workspace = true
 plana_playtest.workspace = true
 plana_render.workspace = true
 plana_render_extract.workspace = true

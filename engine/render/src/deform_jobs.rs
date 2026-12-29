@@ -6,9 +6,7 @@ use plana_asset::format::vertex_flag;
 use plana_asset::mesh::Mesh;
 
 use crate::geometry::MeshPart;
-use crate::gpu_types::{
-    GpuActiveMorphChannel, GpuDeformJob, GpuDeformJobSet, SEA_GRID_CIRCLES, SEA_GRID_SPOKES,
-};
+use crate::gpu_types::{GpuActiveMorphChannel, GpuDeformJob, GpuDeformJobSet};
 use crate::passes::deform::GROUP_SIZE;
 use crate::scene::{MorphWeight, Poses, RenderScene, SceneObject};
 
@@ -96,6 +94,8 @@ pub struct DeformJobs {
     pub vertex_count: u32,
     /// Where the vertices of the sea go, which a pass of its own moves.
     pub sea_vertex_base: Option<u32>,
+    /// The same for the snow on the ground.
+    pub snow_vertex_base: Option<u32>,
 }
 
 /// A mesh of many small parts is moved at once when its vertices lie next to each other.
@@ -198,11 +198,10 @@ impl DeformJobs {
         place
     }
 
-    /// Room for the vertices of the sea. Returns their place among those of the frame.
-    pub fn add_sea(&mut self) -> u32 {
+    /// Room for vertices that a pass of its own makes. Returns their place among those of the frame.
+    pub fn add_room(&mut self, vertex_count: u32) -> u32 {
         let place = self.vertex_count;
-        self.vertex_count += SEA_GRID_CIRCLES * SEA_GRID_SPOKES;
-        self.sea_vertex_base = Some(place);
+        self.vertex_count += vertex_count;
         place
     }
 

@@ -140,6 +140,30 @@ impl World {
             .map(|info| info.name)
     }
 
+    /// Whether an entity with these components can hang under the parent.
+    pub(super) fn check_hanging(
+        &self,
+        entity: EntityId,
+        held: &BTreeSet<&str>,
+        parent: Uuid,
+    ) -> Result<()> {
+        let mut pools = held.iter().filter_map(|name| self.pool_by_name(name));
+        if let Some(pool) = pools.find(|pool| pool.info().root_only) {
+            bail!(
+                "its {} component only works on an entity without a parent",
+                pool.info().name
+            );
+        }
+        self.check_parent(entity, parent)
+    }
+    /// Whether the entity can hang where it hangs.
+    pub fn check_own_parent(&self, entity: EntityId) -> Result<()> {
+        let link = self.get::<ChildOf>(entity);
+        link.and_then(|link| link.parent).map_or(Ok(()), |parent| {
+            self.check_hanging(entity, &self.component_names(entity), parent.id)
+        })
+    }
+
     /// Whether the entity can hang under the parent.
     pub fn check_parent(&self, entity: EntityId, parent: Uuid) -> Result<()> {
         check_depth(

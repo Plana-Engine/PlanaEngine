@@ -313,8 +313,8 @@ impl Stage {
     pub fn run(&self, entity: EntityId) -> &AnimatorRuntime {
         self.world.expect(entity)
     }
-    pub fn action(&self, entity: EntityId) -> Option<&'static str> {
-        self.run(entity).action_state_name.map(StringId::text)
+    pub fn montage(&self, entity: EntityId) -> Option<&'static str> {
+        self.run(entity).full_body_montage.map(StringId::text)
     }
 
     /// All distances between the joints of two characters added up.

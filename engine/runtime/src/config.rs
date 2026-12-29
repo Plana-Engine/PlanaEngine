@@ -78,8 +78,6 @@ pub struct UiConfig {
     pub languages: Vec<String>,
     /// Of texts that a language lacks, and the language itself where the game has none that the player knows.
     pub default_language: String,
-    /// Shows longer texts with accents, so that untranslated and cut off ones are seen.
-    pub pseudo_localized: bool,
     /// The size of the view that the screens are made for.
     pub reference_width_pixels: u32,
     pub reference_height_pixels: u32,
@@ -92,7 +90,6 @@ impl Default for UiConfig {
             language: None,
             languages: vec![ENGINE_CONTENT_LANGUAGE.to_owned()],
             default_language: ENGINE_CONTENT_LANGUAGE.to_owned(),
-            pseudo_localized: false,
             reference_width_pixels: 1920,
             reference_height_pixels: 1080,
         }

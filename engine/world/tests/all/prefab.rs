@@ -11,7 +11,9 @@ use plana_world::components::{
     VisibilityMode,
 };
 use plana_world::entity::EntityRef;
+use plana_world::prefab::authoring::{copy_entities, paste_entities};
 use plana_world::prefab::{PendingSpawn, Prefab, PrefabTemplate, SpawnOptions, list_prefab_paths};
+use plana_world::scene::{load_scene, scene_to_json};
 use plana_world::world::{MAX_PARENT_DEPTH, World};
 use plana_world::{Component, Reflect};
 
@@ -521,4 +523,33 @@ fn a_component_is_read_from_the_root_of_a_prefab_without_spawning_it() {
             .read_prefab_root::<Transform>(&prefab_path("none"))
             .is_err()
     );
+}
+
+const TURRET: &str = r#"{"schema_version": 5, "entities": [
+    {"uuid": "11111111-1111-4111-8111-111111111111", "name": "Turret", "components": {"Transform": {}}},
+    {"uuid": "22222222-2222-4222-8222-222222222222", "name": "Barrel", "components": {
+        "Transform": {}, "ChildOf": {"parent": "11111111-1111-4111-8111-111111111111"}}}]}"#;
+
+#[test]
+fn a_pasted_instance_reads_a_prefab_that_this_world_has_not_read_yet() {
+    let mut first = Content::new(&[("turret", &parse(TURRET))]);
+    let path = prefab_path("turret");
+    let root = first
+        .world
+        .commands()
+        .spawn_prefab(&path, SpawnOptions::default());
+    first.world.apply_commands();
+    let root = first.world.entities().resolve(&root).unwrap();
+    let copied = copy_entities(&first.world, &[root]).unwrap();
+
+    let mut second = Content::new(&[("turret", &parse(TURRET))]);
+    let pasted = paste_entities(&mut second.world, &copied, None).unwrap();
+    assert_eq!(pasted.all.len(), 2);
+    let saved = scene_to_json(&second.world);
+    load_scene(&mut second.world, &saved).unwrap();
+    assert_eq!(second.world.entities().count(), 2);
+
+    let mut without_the_file = Content::new(&[]);
+    assert!(paste_entities(&mut without_the_file.world, &copied, None).is_err());
+    assert_eq!(without_the_file.world.entities().count(), 0);
 }

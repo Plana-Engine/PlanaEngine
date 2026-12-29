@@ -6,8 +6,6 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-# The version that wgpu's Vulkan layer uses.
-ash = { version = "0.38", default-features = false }
 bytemuck.workspace = true
 log.workspace = true
 plana_core.workspace = true

@@ -59,6 +59,8 @@ struct KnownMeshes {
 pub struct SceneRays {
     scene: RayScene,
     meshes: HashMap<Vec<Part>, KnownMeshes>,
+    /// Of each level of detail of the `Instances::particle_meshes`, one after the other.
+    pub particle_mesh_addresses: Vec<u64>,
     /// In the last frame, without those that only follow a new pose.
     pub built_count: u32,
     frame: u64,
@@ -124,6 +126,7 @@ impl SceneRays {
         Ok(Self {
             scene: RayScene::new(gpu)?,
             meshes: HashMap::new(),
+            particle_mesh_addresses: Vec::new(),
             built_count: 0,
             frame: 0,
         })
@@ -162,13 +165,24 @@ impl SceneRays {
                 && ray_mask(a) == ray_mask(b)
                 && a.camera_relative_model == b.camera_relative_model
         };
+        self.particle_mesh_addresses.clear();
         let mut placed = Vec::new();
         for particles in &instances.particle_meshes {
             let first = particles.instances.start;
-            let one = first..first + particles.part_count;
-            let vertex_counts = &instances.vertex_counts[one.clone()];
-            let mesh = self.find_mesh(gpu, &instances.data[one], vertex_counts);
-            placed.extend(hidden_particles(gpu, particles, mesh));
+            let mut parts = instances.data[first..first + particles.part_count].to_vec();
+            for (level, lods) in particles.levels.iter().enumerate() {
+                for (part, lod) in parts.iter_mut().zip(lods) {
+                    part.first_index = lod.first_index;
+                    part.index_count = lod.index_count;
+                }
+                let vertex_counts: Vec<_> = lods.iter().map(|lod| lod.vertex_count).collect();
+                let mesh = self.find_mesh(gpu, &parts, &vertex_counts);
+                let address = mesh.address();
+                if level == 0 {
+                    placed.extend(hidden_particles(gpu, particles, mesh));
+                }
+                self.particle_mesh_addresses.push(address);
+            }
         }
         let mut first_instance = 0;
         for parts in instances.data.chunk_by(share_structure) {

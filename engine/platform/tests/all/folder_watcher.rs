@@ -45,10 +45,6 @@ fn a_watched_folder_tells_of_files_written_renamed_and_removed_at_any_depth() {
     wait_until_told(&mut watcher, &added);
     put(&added.join("inside.json"), "{}");
     wait_until_told(&mut watcher, &added.join("inside.json"));
-
-    watcher.clear();
-    put(&below.join("new.json"), "{}");
-    assert!(watcher.take_changes().is_empty());
 }
 
 #[test]

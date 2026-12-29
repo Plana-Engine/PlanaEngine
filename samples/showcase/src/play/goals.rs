@@ -1,6 +1,7 @@
 //! What a level asks the player to try. The HUD lists the goals, so that whoever enters sees what the level shows, and
 //! a playtest has played it to the end once all are reached.
 
+use plana_core::asset_path::PrefabPath;
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::interaction::InteractionMessage;
@@ -21,6 +22,8 @@ pub struct PlayLevel {
     pub goals: Vec<StringId>,
     /// Each key that the player picks up is a checkpoint
     pub saves_on_key: bool,
+    /// Who the player is; unset is somebody seen through their own eyes
+    pub character: Option<PrefabPath>,
     /// The menu key pauses the level under a menu; without it, it ends the level
     pub has_pause_menu: bool,
 }

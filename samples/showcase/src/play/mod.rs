@@ -23,6 +23,7 @@ use plana_world::system::SystemStage;
 use plana_world::world::Entities;
 use plana_world::world::params::{Messages, Sender};
 
+use crate::play::goals::PlayLevel;
 use crate::play::messages::PlayerCaughtMessage;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, NamedEnum)]
@@ -35,9 +36,11 @@ pub enum PlayState {
     Caught,
 }
 
-/// The scene's first-person camera rides on the character.
-fn spawn_players(mut spawns: PlayerSpawns) {
-    let character = PrefabPath::new("game://prefabs/play/character.prefab.json");
+/// The scene's camera rides on the character or follows it.
+fn spawn_players(mut spawns: PlayerSpawns, levels: Query<&PlayLevel>) {
+    let own = levels.first().and_then(|level| level.character.clone());
+    let character =
+        own.unwrap_or_else(|| PrefabPath::new("game://prefabs/play/character.prefab.json"));
     for player in spawns.joining() {
         spawns.spawn_at_start(player, &character);
     }

@@ -1,15 +1,18 @@
 //! Changes that a system asks for and that the world makes once no system runs.
 
+use std::any::Any;
 use std::cell::{Ref, RefCell};
+use std::collections::BTreeSet;
 use std::marker::PhantomData;
 
 use super::{Entities, World};
-use crate::components::Replicated;
+use crate::components::{ChildOf, Replicated};
 use crate::entity::{EntityId, EntityRef};
 use crate::pool::{Component, GameReadable, Open};
 use crate::prefab::{PendingSpawn, SpawnOptions};
 use plana_core::asset_path::PrefabPath;
 use plana_core::error::Result;
+use plana_core::reflect::Reflect;
 use rustc_hash::FxHashMap;
 
 /// What a command acts on, looked up when the commands apply: the `EntityRef` of a prefab spawned in this tick works
@@ -34,6 +37,8 @@ struct Edit {
     target: Target,
     component: &'static str,
     adds: bool,
+    /// Of an inserted `ChildOf`.
+    parent: Option<EntityRef>,
     apply: Box<dyn FnOnce(&mut World, EntityId)>,
 }
 
@@ -120,7 +125,9 @@ impl<'w, W> Commands<'w, W> {
     ) where
         W: Includes<T, Place>,
     {
-        self.edit::<T>(target.into(), true, move |world, entity| {
+        let link = <dyn Any>::downcast_ref::<ChildOf>(&value);
+        let parent = link.and_then(|link| link.parent);
+        self.edit::<T>(target.into(), true, parent, move |world, entity| {
             world.insert(entity, value);
         });
     }
@@ -129,19 +136,21 @@ impl<'w, W> Commands<'w, W> {
     where
         W: Includes<T, Place>,
     {
-        self.edit::<T>(target.into(), false, super::World::remove::<T>);
+        self.edit::<T>(target.into(), false, None, super::World::remove::<T>);
     }
 
     fn edit<T: Component>(
         &self,
         target: Target,
         adds: bool,
+        parent: Option<EntityRef>,
         apply: impl FnOnce(&mut World, EntityId) + 'static,
     ) {
         let edit = Edit {
             target,
             component: T::NAME,
             adds,
+            parent,
             apply: Box::new(apply),
         };
         self.queue.borrow_mut().edits.push(edit);
@@ -190,7 +199,7 @@ impl World {
         }
     }
 
-    /// Gives every entity of the new instance.
+    /// Gives every entity of the new instance in the order of the prefab, the root first.
     pub(super) fn spawn_prefab_at_runtime(&mut self, spawn: PendingSpawn) -> Result<Vec<EntityId>> {
         let root = spawn.root;
         self.spawn_prefab_now(spawn)?;
@@ -198,12 +207,9 @@ impl World {
             .entities
             .find_by_uuid(root)
             .expect("the root that was just spawned");
-        let mut members = self.prefab_instance_members(root);
-        members.extend(self.entities.uuid(root));
-        let made: Vec<_> = members
-            .into_iter()
-            .filter_map(|member| self.entities.find_by_uuid(member))
-            .collect();
+        let mut made = vec![root];
+        let members = self.prefab_instance_members(root).into_iter();
+        made.extend(members.filter_map(|member| self.entities.find_by_uuid(member)));
         for &entity in &made {
             self.mark_spawned_at_runtime(entity);
         }
@@ -235,7 +241,10 @@ impl World {
                     held.remove(edit.component);
                 }
             }
-            match self.check_rules(&held) {
+            let checked = self
+                .check_rules(&held)
+                .and_then(|()| self.check_edited_parent(entity, &edits, &held));
+            match checked {
                 Ok(()) => edits
                     .into_iter()
                     .for_each(|edit| (edit.apply)(self, entity)),
@@ -247,6 +256,30 @@ impl World {
                 }
             }
         }
+    }
+
+    /// As a scene file is checked.
+    fn check_edited_parent(
+        &self,
+        entity: EntityId,
+        edits: &[Edit],
+        held: &BTreeSet<&str>,
+    ) -> Result<()> {
+        let link = edits.iter().rfind(|edit| edit.component == ChildOf::NAME);
+        let adds_root_only = edits.iter().any(|edit| {
+            edit.adds
+                && self
+                    .pool_by_name(edit.component)
+                    .is_some_and(|pool| pool.info().root_only)
+        });
+        if link.is_none() && !adds_root_only {
+            return Ok(());
+        }
+        let parent = match link {
+            Some(link) => link.parent,
+            None => self.get::<ChildOf>(entity).and_then(|link| link.parent),
+        };
+        parent.map_or(Ok(()), |parent| self.check_hanging(entity, held, parent.id))
     }
 
     fn despawn_pending(&mut self) {

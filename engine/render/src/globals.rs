@@ -89,6 +89,7 @@ impl FrameView {
             near_plane: camera.near_plane_m,
             far_plane: camera.far_plane_m,
             orthographic: u32::from(camera.is_orthographic()),
+            padding0: [0; 1],
         }
     }
 }
@@ -216,6 +217,7 @@ fn fill_weather(globals: &mut GpuSceneGlobals, scene: &RenderScene, to_sun: Vec3
     globals.ground_wetness = weather.ground_wetness;
     globals.puddle_fill = weather.puddle_fill;
     globals.snow_cover = weather.snow_cover;
+    globals.snow_depth_m = weather.snow_depth_m;
     globals.rain_mm_per_hour = weather.rain_mm_per_hour;
     globals.lightning_direction_and_light = weather
         .lightning_direction

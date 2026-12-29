@@ -282,9 +282,6 @@ impl AiChat {
         self.server = None;
     }
 
-    pub fn session(&self) -> &ChatSession {
-        &self.chat
-    }
     /// `None` in an Editor without a chat.
     pub fn folder(&self) -> Option<&ChatFolder> {
         self.place.as_ref().map(|place| &place.folder)

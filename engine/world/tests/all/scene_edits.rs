@@ -13,7 +13,7 @@ use plana_world::prefab::authoring::{build_prefab_from_entities, paste_entities}
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::world::World;
 
-use crate::{attach, fails, id_of, link_to, parse};
+use crate::{RigidBody, attach, fails, id_of, link_to, parse};
 
 fn statue_scene(statue: Uuid) -> Json {
     parse(&format!(
@@ -241,6 +241,27 @@ fn a_copy_that_names_an_entity_twice_is_refused() {
         paste_entities(&mut world, &copied, None),
         ErrorCode::InvalidData,
         "copied twice",
+    );
+    assert_eq!(world.entities().all().len(), before);
+}
+
+#[test]
+fn a_paste_with_a_parent_that_a_file_refuses_pastes_nothing() {
+    let mut world = tower();
+    world.register_component::<RigidBody>();
+    let root = world.find_by_name("Tower").unwrap();
+    let before = world.entities().all().len();
+    let copied = parse(
+        r#"{"entities": [
+            {"uuid": "00000000-0000-4000-8000-00000000c001", "name": "Post", "root": true,
+             "components": {"Transform": {}}},
+            {"uuid": "00000000-0000-4000-8000-00000000c002", "name": "Crate", "root": true,
+             "components": {"Transform": {}, "RigidBody": {}}}]}"#,
+    );
+    fails(
+        paste_entities(&mut world, &copied, Some(root)),
+        ErrorCode::InvalidData,
+        "RigidBody",
     );
     assert_eq!(world.entities().all().len(), before);
 }

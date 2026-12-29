@@ -12,8 +12,9 @@ use plana_audio::{
 use plana_core::asset_path::SoundCuePath;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{FloatExt, WorldPosition};
+use plana_core::math::{FloatExt, Vec3, WorldPosition};
 use plana_core::random::RandomStream;
+use plana_physics::ground_marks::{GroundUnder, Grounds};
 use plana_physics::queries::{Physics, PhysicsQueryFilter, Raycast};
 use plana_platform::file_system::FileSystem;
 use plana_world::components::{
@@ -476,21 +477,39 @@ impl SoundPlayer {
     }
 }
 
+/// None where the walker's own sound fits.
+fn soft_ground_cue(ground: &GroundUnder) -> Option<&'static str> {
+    const LEAST_SNOW_M: f32 = 0.015;
+    const LEAST_MUD_M: f32 = 0.02;
+    if ground.snow_depth_m > LEAST_SNOW_M {
+        Some("engine://audio/ground/snow_step.soundcue.json")
+    } else if ground.mud_depth_m > LEAST_MUD_M {
+        Some("engine://audio/ground/mud_step.soundcue.json")
+    } else {
+        None
+    }
+}
+
 pub fn play_footsteps(
     notifies: Messages<AnimationNotifyMessage>,
-    walkers: Query<&FootstepSound>,
+    walkers: Query<(&FootstepSound, &GlobalTransform)>,
+    grounds: Grounds,
     entities: &Entities,
     mut requests: Sender<SoundPlayRequest>,
 ) {
     for notify in notifies.iter() {
         let walker = entities.resolve(&notify.source);
-        let sound = walker.and_then(|walker| walkers.find(walker));
-        if let Some(sound) = sound
+        if let Some(walker) = walker
+            && let Some((sound, place)) = walkers.find(walker)
             && let Some(cue) = &sound.cue
             && notify.event_name.text().starts_with("Footstep")
         {
+            const REACH_M: f32 = 1.5;
+            let from = place.position.translated(0.5 * REACH_M * Vec3::Y);
+            let ground = grounds.below(from, REACH_M, &[walker]);
+            let soft = ground.as_ref().and_then(soft_ground_cue);
             requests.send(SoundPlayRequest {
-                cue: cue.clone(),
+                cue: soft.map_or_else(|| cue.clone(), SoundCuePath::from_text),
                 emitter: Some(notify.source),
                 ..SoundPlayRequest::default()
             });

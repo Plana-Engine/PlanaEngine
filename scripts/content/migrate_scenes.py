@@ -38,6 +38,7 @@ RENAMED_COMPONENTS = {"CharacterController": "CharacterMovement", "UiClip": "UiA
 
 # {component: {old JSON key at any depth: new key, or None when the field was removed}}
 RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
+    "Animator": {"UpperBodyAction": "UpperBodyLayer"},
     "CharacterMovement": {
         "CrouchCapsuleHalfHeightM": "CrouchCylinderHalfHeightM",
         "StandingCapsuleHalfHeightM": "StandingCylinderHalfHeightM",
