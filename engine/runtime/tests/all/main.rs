@@ -11,6 +11,7 @@ mod game_build;
 mod game_flow;
 mod game_library;
 mod graphics;
+mod hits;
 mod input_log;
 mod interpolation;
 mod material_edits;

@@ -49,6 +49,7 @@ Gameplay ai.run_behaviors
     <- ai.perceive (reads PerceptionRuntime)
 Gameplay gameplay.find_interaction_offers
     <- world.sync_camera_transforms (reads GlobalTransform)
+Gameplay gameplay.judge_hits
 Gameplay gameplay.step_camera_rigs
 Gameplay gameplay.step_camera_shakes
 Gameplay gameplay.step_interactions

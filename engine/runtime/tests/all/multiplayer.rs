@@ -41,7 +41,7 @@ use tempfile::TempDir;
 
 use crate::arena::{cook_model, engine_content};
 
-const FIELD: &str = "game://scenes/field.scene.json";
+pub const FIELD: &str = "game://scenes/field.scene.json";
 const ARENA: &str = "game://scenes/arena.scene.json";
 
 /// Two starts 6 m apart on a floor whose top is at height 0.
@@ -86,7 +86,7 @@ struct Enemy {
     health: f32,
 }
 
-fn prefab(name: &str) -> PrefabPath {
+pub fn prefab(name: &str) -> PrefabPath {
     PrefabPath::from_text(format!("game://prefabs/{name}.prefab.json"))
 }
 
@@ -196,7 +196,7 @@ impl Game for FieldGame {
     }
 }
 
-struct Disk(TempDir);
+pub struct Disk(TempDir);
 
 impl Disk {
     fn new() -> Self {
@@ -213,6 +213,13 @@ impl Disk {
             .replace(gate, &format!(r#""Interactable": {interactable}"#))
             .replace(far_start, r#"{"position": [3.0, 0.0, -3.0]}"#);
         Self::with_field(&scene)
+    }
+
+    /// The field with one more entity.
+    pub fn with_things(entity: &str) -> Self {
+        let end = FIELD_SCENE.rfind(']').expect("a list of entities");
+        let (before, after) = FIELD_SCENE.split_at(end);
+        Self::with_field(&format!("{before},\n{entity}{after}"))
     }
 
     fn with_field(field: &str) -> Self {
@@ -255,7 +262,7 @@ impl Disk {
         disk
     }
 
-    fn config(&self, machine: &str, scene: Option<&str>) -> RuntimeConfig {
+    pub fn config(&self, machine: &str, scene: Option<&str>) -> RuntimeConfig {
         let folder = |name: &str| Some(self.0.path().join(name));
         let mut config = RuntimeConfig {
             platform: PlatformConfig {

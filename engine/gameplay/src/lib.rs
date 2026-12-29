@@ -9,6 +9,7 @@ pub mod follow_lag;
 pub mod game;
 pub mod game_state;
 pub mod ground_marks;
+pub mod hits;
 pub mod input_names;
 pub mod interaction;
 pub mod kinematic_mover;
@@ -37,6 +38,7 @@ pub fn register_types(world: &mut World) {
     camera_rig::register_camera_rig_types(world);
     camera_shake::register_camera_shake_types(world);
     interaction::register_interaction_types(world);
+    hits::register_hit_types(world);
 }
 
 pub fn add_systems(systems: &mut Scheduler) {
@@ -49,6 +51,7 @@ pub fn add_systems(systems: &mut Scheduler) {
     save_game::add_save_game_systems(systems);
     kinematic_mover::add_kinematic_mover_systems(systems);
     interaction::add_interaction_systems(systems);
+    hits::add_hit_systems(systems);
     character_systems::add_character_systems(systems);
     break_dust::add_break_dust_systems(systems);
     debug_lines::add_debug_line_systems(systems);
