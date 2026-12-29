@@ -5,10 +5,10 @@ mod look;
 
 use std::collections::BTreeMap;
 
-use plana_core::angle::Degrees;
+use plana_core::angle::{Degrees, Radians};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{FloatExt, Vec3, WorldPosition, smoothing_blend};
+use plana_core::math::{FloatExt, Vec3, WorldPosition, smoothing_blend, yaw_rad_of};
 use plana_physics::queries::Physics;
 use plana_world::components::{
     Camera, ChildOf, FollowLagRuntime, GAMEPLAY_WRITE, GameplayKey, GlobalTransform, Projection,
@@ -96,6 +96,7 @@ pub struct FirstPersonCamera {
     pub target: Option<EntityRef>,
     #[field(default = Vec3::new(0.0, 1.6, 0.0))]
     pub eye_offset_m: Vec3,
+    /// Turn away from where the character faces when the camera begins to ride on it
     pub start_yaw_deg: Degrees,
     pub start_pitch_deg: Degrees,
     #[field(default = Degrees(-85.0), range(-90.0, 0.0))]
@@ -230,9 +231,7 @@ pub struct RigWorld<'w> {
 type Places<'w> = Query<'w, &'static mut Transform>;
 
 impl RigWorld<'_> {
-    /// This tick's global transforms are not made yet: a child is where it was, moved by what its topmost parent
-    /// moved. `None` for an entity without a place.
-    fn position_of(&self, places: &Places, entity: EntityId) -> Option<WorldPosition> {
+    fn root_of(&self, places: &Places, entity: EntityId) -> EntityId {
         let mut root = entity;
         for _ in 0..MAX_PARENT_DEPTH {
             let parent = self.parents.get(root);
@@ -241,6 +240,22 @@ impl RigWorld<'_> {
                 _ => break,
             }
         }
+        root
+    }
+
+    fn yaw_of(&self, places: &Places, entity: EntityId) -> Option<Degrees> {
+        let rotation = if self.root_of(places, entity) == entity {
+            places.get(entity)?.rotation
+        } else {
+            self.globals.get(entity)?.rotation
+        };
+        Some(Radians(yaw_rad_of(rotation * Vec3::NEG_Z)).into())
+    }
+
+    /// This tick's global transforms are not made yet: a child is where it was, moved by what its topmost parent
+    /// moved. `None` for an entity without a place.
+    fn position_of(&self, places: &Places, entity: EntityId) -> Option<WorldPosition> {
+        let root = self.root_of(places, entity);
         let root_position = places.get(root)?.position;
         if root == entity {
             return Some(root_position);
@@ -363,7 +378,7 @@ impl RigWorld<'_> {
         let followed = rig.followed(&self.players)?;
         let position = self.position_of(places, followed)?;
         let start = Look {
-            yaw: rig.start_yaw_deg,
+            yaw: (self.yaw_of(places, followed)? + rig.start_yaw_deg).wrap_signed(),
             pitch: rig.start_pitch_deg,
         };
         let memory = LookMemory {

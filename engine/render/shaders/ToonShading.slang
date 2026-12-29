@@ -371,11 +371,10 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
 
     // Light that reaches the shade comes from the sky, so the shade takes the sky's color at the light's own
     // brightness.
-    const float3 Luma = float3(0.2126, 0.7152, 0.0722);
     // Blood under the skin keeps its shade warm.
     const float ShadeSkyBlend =
         Globals.Toon.ShadeSkyColorBlend * (Role == PartRoleFace || Role == PartRoleSkin ? 0.45 : 1.0);
-    const float3 SkyLight = AmbientLight * (dot(DirectLight, Luma) / max(dot(AmbientLight, Luma), 1e-6));
+    const float3 SkyLight = AmbientLight * (Luminance(DirectLight) / max(Luminance(AmbientLight), 1e-6));
     Diffuse *= lerp(DirectLight, SkyLight, ShadeSkyBlend * (1.0 - RampLit));
 
     // Past display white an edge loses the light's color, so it stops there.

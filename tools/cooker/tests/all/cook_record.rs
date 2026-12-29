@@ -8,6 +8,8 @@ use std::time::{Duration, SystemTime};
 use plana_cooker::app::{self, Options};
 use plana_cooker::content::{ContentCook, ContentCookSummary, cook_content};
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::json::Json;
+use plana_platform::disk::read_json_file;
 
 use crate::fbx::CHARACTER;
 use crate::{ContentFolder, content};
@@ -154,4 +156,24 @@ fn an_image_that_an_fbx_lacked_cooks_it_again_when_it_comes() {
     let second = game.cook();
     assert!(second.failed.is_empty(), "{second:?}");
     assert!(second.cooked.iter().any(|key| key == MODEL), "{second:?}");
+}
+
+#[test]
+fn the_cooker_is_hashed_again_only_when_its_file_changed() {
+    let game = Game::new();
+    game.write("materials/bank.material.json", r#"{"roughness": 0.5}"#);
+    game.cook();
+    let record_file = game.folder.cooked().join("cooked_sources.json");
+    let change_record = |change: &dyn Fn(&mut Json)| {
+        let mut record = read_json_file(&record_file).unwrap();
+        change(&mut record["cooker"]);
+        fs::write(&record_file, record.to_compact_text()).unwrap();
+    };
+
+    change_record(&|cooker| cooker.set("program_hash", "of another build"));
+    assert_eq!(game.cook().unchanged, 1);
+
+    change_record(&|cooker| cooker["program"].set("size", 1));
+    assert_eq!(game.cook().cooked.len(), 1);
+    assert_eq!(game.cook().unchanged, 1);
 }

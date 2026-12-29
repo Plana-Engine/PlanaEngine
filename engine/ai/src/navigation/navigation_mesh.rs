@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use navmesh_rs::detour::{DefaultFilter, NavMesh, NavMeshParams, NavMeshQuery, PolyRef};
+use log::warn;
+use navmesh_rs::detour::{DefaultFilter, NavMesh, NavMeshParams, NavMeshQuery, PolyRef, Status};
 use plana_core::angle::Degrees;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
@@ -22,8 +23,10 @@ pub(crate) const RADIUS_CELLS: i32 = 3;
 /// Cells that a tile knows beyond its edges, so that it fits its neighbors.
 pub(crate) const BORDER_CELLS: i32 = RADIUS_CELLS + 3;
 pub(crate) const MAX_TILES: usize = 1 << 14;
-const MAX_QUERY_NODES: usize = 4096;
-const MAX_CORNERS: usize = 512;
+/// Detour's numbers for the nodes of a search have 16 bits.
+const MAX_QUERY_NODES: usize = 65_535;
+/// A polygon at the edge of its tile is a node of its own for each side a way comes from.
+const NODES_PER_POLYGON: usize = 2;
 const STRAIGHT_CORNER_TOLERANCE_M: f32 = 0.001;
 
 /// A box that blocks walking.
@@ -364,11 +367,12 @@ impl NavigationMesh {
     }
 
     fn try_find_path(&self, from: Vec3, to: Vec3) -> Option<Vec<Vec3>> {
-        let mut query = NavMeshQuery::new(&self.mesh, MAX_QUERY_NODES).ok()?;
+        let nodes = (self.polygon_count * NODES_PER_POLYGON).clamp(1, MAX_QUERY_NODES);
+        let mut query = NavMeshQuery::new(&self.mesh, nodes).ok()?;
         let (start, start_point) = self.find_nearest(&query, from)?;
         let (end, end_point) = self.find_nearest(&query, to)?;
         let mut corridor = Vec::new();
-        query
+        let status = query
             .find_path(
                 start,
                 end,
@@ -376,10 +380,16 @@ impl NavigationMesh {
                 &end_point,
                 &DefaultFilter::default(),
                 &mut corridor,
-                MAX_QUERY_NODES,
+                nodes,
             )
             .ok()?;
         if corridor.last() != Some(&end) {
+            if status.has_detail(Status::OUT_OF_NODES) {
+                warn!(
+                    "navigation mesh: gave up looking for a way after {nodes} of {} polygons",
+                    self.polygon_count
+                );
+            }
             return None;
         }
         let mut corners = Vec::new();
@@ -389,7 +399,7 @@ impl NavigationMesh {
                 &end_point,
                 &corridor,
                 &mut corners,
-                MAX_CORNERS,
+                corridor.len() + 2,
                 0,
             )
             .ok()?;

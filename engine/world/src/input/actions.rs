@@ -162,10 +162,13 @@ pub struct InputContextBindings {
     /// locks it for first and third person cameras
     pub mouse_mode: InputMouseMode,
     /// Move keys; null = no move vector
+    #[field(keeps_unnamed_entries)]
     pub r#move: Option<InputMoveBinding>,
-    /// Keys of each named action
+    /// Keys of each named action; [] = none
+    #[field(keeps_unnamed_entries)]
     pub actions: BTreeMap<StringId, InputKeyList>,
     /// Each named 1D axis
+    #[field(keeps_unnamed_entries)]
     pub axes: BTreeMap<StringId, InputAxisBinding>,
 }
 
@@ -348,7 +351,7 @@ impl GamepadCurveParams {
     }
 
     /// Every source of an axis competes and the one pushed furthest wins.
-    fn axis(&self, axis: &InputAxisBinding, frame: &InputFrame) -> f32 {
+    fn axis(&self, axis: &InputAxisBinding, move_vector: Vec2, frame: &InputFrame) -> f32 {
         let stick = |read: fn(&GamepadAnalog) -> f32| {
             frame.gamepad.as_ref().map_or(0.0, |gamepad| {
                 let raw = Vec2::new(read(gamepad), 0.0);
@@ -377,8 +380,8 @@ impl GamepadCurveParams {
         };
         for source in &axis.sources {
             match source {
-                InputAxisSource::MoveAxisX => offer(frame.injected_move.x),
-                InputAxisSource::MoveAxisY => offer(frame.injected_move.y),
+                InputAxisSource::MoveAxisX => offer(move_vector.x),
+                InputAxisSource::MoveAxisY => offer(move_vector.y),
                 InputAxisSource::LeftTrigger => {
                     offer(frame.injected_left_trigger);
                     offer(self.trigger(frame, |gamepad| gamepad.left_trigger));
@@ -816,8 +819,9 @@ impl InputActionMap {
         if let Some(context) = bindings.contexts.get(&resolved.active_context) {
             let curve = &bindings.gamepad;
             resolved.look_delta = curve.look_delta(context, frame);
-            if let Some(keys) = &context.r#move {
-                resolved.move_vector = curve.move_vector(keys, frame);
+            let move_vector = curve.move_vector(&context.r#move.clone().unwrap_or_default(), frame);
+            if context.r#move.is_some() {
+                resolved.move_vector = move_vector;
             }
             resolved
                 .actions
@@ -839,7 +843,7 @@ impl InputActionMap {
                 context
                     .axes
                     .iter()
-                    .map(|(name, axis)| (*name, curve.axis(axis, frame))),
+                    .map(|(name, axis)| (*name, curve.axis(axis, move_vector, frame))),
             );
         }
         resolved

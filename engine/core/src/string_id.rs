@@ -1,7 +1,8 @@
-use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, PoisonError, RwLock};
+
+use rustc_hash::FxHashMap;
 
 use crate::hash::hash_string64;
 
@@ -10,14 +11,14 @@ use crate::hash::hash_string64;
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StringId(u64);
 
-static TEXTS: LazyLock<RwLock<HashMap<u64, &'static str>>> = LazyLock::new(RwLock::default);
+static TEXTS: LazyLock<RwLock<FxHashMap<u64, &'static str>>> = LazyLock::new(RwLock::default);
 
 /// Another machine can invent new names without end, and each is kept.
 const MOST_BYTES_FROM_NETWORK: usize = 16 << 20;
 static BYTES_FROM_NETWORK: AtomicUsize = AtomicUsize::new(0);
 
 /// The id of a text, or the free one that it would get.
-fn find(texts: &HashMap<u64, &'static str>, text: &str) -> Result<u64, u64> {
+fn find(texts: &FxHashMap<u64, &'static str>, text: &str) -> Result<u64, u64> {
     let mut id = hash_string64(text).max(1);
     // Someone who wants to can find two texts with the same hash.
     while let Some(&kept) = texts.get(&id) {

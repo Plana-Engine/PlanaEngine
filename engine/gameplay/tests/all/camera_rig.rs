@@ -1,7 +1,7 @@
 use plana_core::angle::Degrees;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{Vec3, WorldPosition, quat_from_pitch_yaw_roll_deg};
+use plana_core::math::{Quat, Vec3, WorldPosition, quat_from_pitch_yaw_roll_deg};
 use plana_gameplay::camera_rig::{
     CameraAimRequest, FirstPersonCamera, FirstPersonCameraRuntime, FixedAngleCamera,
     ThirdPersonCamera, ThirdPersonCameraRuntime, inspect_camera_rigs, wants_mouse_lock,
@@ -484,4 +484,30 @@ fn a_rig_without_a_target_stays_where_it_is() {
     });
     shot.ticks(3);
     assert_eq!(shot.position(), WorldPosition::new(-40.0, 0.0, 0.0));
+}
+
+#[test]
+fn a_first_person_view_begins_where_its_character_faces() {
+    for is_child in [false, true] {
+        let mut shot = Shot::first_person();
+        let quarter = Quat::from_axis_angle(Vec3::Y, 90_f32.to_radians());
+        let mut turned = shot.target;
+        if is_child {
+            turned = shot.session.spawn_at("Car", 0.0, 0.0, 0.0);
+            let parent = Some(shot.session.world.entities().make_ref(turned));
+            shot.session.world.insert(shot.target, ChildOf { parent });
+        }
+        shot.session
+            .edit_place(turned, |place| place.rotation = quarter);
+        shot.session.paused_by_tools = true;
+        shot.ticks(1);
+        shot.session.paused_by_tools = false;
+        shot.ticks(1);
+        assert_direction(shot.forward(), Vec3::NEG_X);
+        // From then on the look input alone turns it.
+        shot.session
+            .edit_place(turned, |place| place.rotation = Quat::IDENTITY);
+        shot.ticks(2);
+        assert_direction(shot.forward(), Vec3::NEG_X);
+    }
 }

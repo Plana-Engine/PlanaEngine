@@ -1,4 +1,4 @@
-import GpuTypes;
+import PbrCommon;
 #include "LocalExposureGrid.slang"
 
 struct LocalExposureBindings {

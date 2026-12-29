@@ -39,6 +39,7 @@ pub mod texel_positions;
 pub mod texture;
 pub mod used_assets;
 pub mod video;
+pub mod video_stills;
 pub mod vmd;
 pub mod vrm;
 pub mod water_flow;

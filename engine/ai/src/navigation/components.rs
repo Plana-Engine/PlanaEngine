@@ -45,6 +45,7 @@ pub struct NavigationAgentRuntime {
     pub corners: Vec<WorldPosition>,
     pub next_corner: u32,
     pub planned_mesh_version: Option<u64>,
+    pub planned_teleport_serial: u32,
     // The distance to the next corner when it last came nearer.
     pub progress_from_m: f32,
     pub since_progress_sec: f32,
