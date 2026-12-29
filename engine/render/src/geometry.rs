@@ -7,6 +7,7 @@ use plana_asset::format::{
     ExtraVertex, MAX_MESH_LODS, MorphDelta, OctahedralNormal, OctahedralTangent, SkinnedVertex,
     StaticVertex,
 };
+use plana_asset::uv_stretch::meters_per_uv;
 use plana_core::error::Result;
 use plana_core::math::Vec3;
 use plana_rhi::{Gpu, MeshBuffers, RayTracing, wgpu};
@@ -101,6 +102,8 @@ pub struct MeshPart {
     /// Around the vertices, in the space of the mesh.
     pub center: Vec3,
     pub radius_m: f32,
+    /// How many meters a texture reaches from one edge to the other. `None` when that is not known.
+    pub meters_per_uv: Option<f32>,
 }
 
 impl MeshPart {
@@ -186,6 +189,14 @@ impl Geometry {
                 material_index: BuiltinMaterial::Checker as u32,
                 center: Vec3::ZERO,
                 radius_m: RADII_M[kind],
+                meters_per_uv: meters_per_uv(mesh.indices.as_chunks::<3>().0.iter().map(
+                    |corners| {
+                        corners.map(|index| {
+                            let vertex = &mesh.vertices[index as usize];
+                            (vertex.position, vertex.uv)
+                        })
+                    },
+                )),
             };
             made_vertices.extend(mesh.vertices.iter().map(|vertex| {
                 let normal = vertex.normal.normalize();
@@ -289,6 +300,7 @@ impl Geometry {
             material_index: BuiltinMaterial::Solid as u32,
             center: Vec3::ZERO,
             radius_m: 0.0,
+            meters_per_uv: None,
         })
     }
 

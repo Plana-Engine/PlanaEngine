@@ -26,4 +26,5 @@ pub mod source_files;
 pub mod spring_bones;
 pub mod terrain;
 pub mod texture;
+pub mod uv_stretch;
 pub mod water_flow;

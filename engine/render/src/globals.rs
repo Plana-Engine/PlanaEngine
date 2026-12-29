@@ -124,6 +124,9 @@ pub fn scene_globals(
     globals
 }
 
+/// The average takes many samples of a pixel, so each can come from a mip a level finer.
+pub const AVERAGED_MIP_BIAS: f32 = -1.0;
+
 fn fill_camera(globals: &mut GpuSceneGlobals, view: &FrameView, is_averaged: bool) {
     let camera = &view.camera;
     let (width, height) = (view.size.0 as f32, view.size.1 as f32);
@@ -143,8 +146,7 @@ fn fill_camera(globals: &mut GpuSceneGlobals, view: &FrameView, is_averaged: boo
         }
     };
     if is_averaged {
-        // The average takes many samples of a pixel, so each can come from a mip a level finer.
-        globals.material_mip_bias = -1.0;
+        globals.material_mip_bias = AVERAGED_MIP_BIAS;
     }
     globals.viewport_size_and_inverse = [width, height, 1.0 / width, 1.0 / height];
     globals.camera_params = [

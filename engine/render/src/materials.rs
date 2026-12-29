@@ -11,7 +11,7 @@ use crate::gpu_types::{
     MATERIAL_FLAG_DOUBLE_SIDED, MATERIAL_FLAG_WORLD_GRID,
 };
 use crate::scene::MaterialOverrides;
-use crate::textures::{BuiltinTexture, TextureTable};
+use crate::textures::{BuiltinTexture, TextureDetail, TextureTable};
 use crate::uploads::{AssetInUse, Uploads, Urgency};
 
 /// Places of the materials that the engine makes itself.
@@ -37,6 +37,8 @@ struct Entry {
     data: GpuMaterialData,
     custom_shader: Option<String>,
     cloth_folds: Option<String>,
+    /// The most that an object of this frame asked for.
+    pixels_per_uv: f32,
 }
 
 /// All materials that something draws, by the index that instances name.
@@ -72,6 +74,7 @@ impl MaterialTable {
             data,
             custom_shader: None,
             cloth_folds: None,
+            pixels_per_uv: 0.0,
         });
         Self {
             entries: builtin.into(),
@@ -89,6 +92,38 @@ impl MaterialTable {
     pub fn begin_frame(&mut self, frame: u64, overrides: &Arc<MaterialOverrides>) {
         self.frame = frame;
         self.overrides = Arc::clone(overrides);
+        for entry in &mut self.entries {
+            entry.pixels_per_uv = 0.0;
+        }
+    }
+
+    /// Something in this frame shows the material this large: one unit of its texture coordinates covers that many
+    /// pixels.
+    pub fn need(&mut self, index: u32, pixels_per_uv: f32) {
+        let entry = &mut self.entries[index as usize];
+        entry.pixels_per_uv = entry.pixels_per_uv.max(pixels_per_uv);
+    }
+
+    /// Tells the textures how large this frame shows them.
+    pub fn tell_needs(&self, textures: &mut TextureTable) {
+        for entry in self
+            .entries
+            .iter()
+            .filter(|entry| entry.pixels_per_uv > 0.0)
+        {
+            // Surface code lays textures over a surface as it likes.
+            let has_own_places = entry.custom_shader.is_some();
+            let pixels_per_uv = if has_own_places {
+                f32::INFINITY
+            } else {
+                entry.pixels_per_uv
+            };
+            need_textures(textures, &entry.data, pixels_per_uv);
+            let layers = entry.data.layer_materials.iter();
+            for layer in layers.filter_map(|&layer| self.entries.get(layer as usize)) {
+                need_textures(textures, &layer.data, f32::INFINITY);
+            }
+        }
     }
 
     pub fn mark_all_unused(&mut self) {
@@ -193,6 +228,7 @@ impl MaterialTable {
             data: plain_white(),
             custom_shader: None,
             cloth_folds: None,
+            pixels_per_uv: 0.0,
         };
         if let Some(index) = self.free.pop() {
             self.entries[index as usize] = entry;
@@ -230,6 +266,32 @@ impl MaterialTable {
             stays
         });
         before - self.cached.len()
+    }
+}
+
+fn need_textures(textures: &mut TextureTable, data: &GpuMaterialData, pixels_per_uv: f32) {
+    let on_mesh = [
+        data.albedo_bindless_index,
+        data.normal_bindless_index,
+        data.orm_bindless_index,
+        data.emissive_bindless_index,
+        data.custom_bindless_index,
+        data.toon_control_bindless_index,
+    ];
+    for texture in on_mesh {
+        textures.need(texture, pixels_per_uv);
+    }
+    let detail = pixels_per_uv / data.detail_uv_scale.abs();
+    textures.need(data.detail_normal_bindless_index, detail);
+    // The coordinates of these are no places on the mesh, or their exact values count.
+    let looked_up = [
+        data.ramp_bindless_index,
+        data.face_sdf_bindless_index,
+        data.mat_cap_bindless_index,
+        data.custom_mask_bindless_index,
+    ];
+    for texture in looked_up {
+        textures.need(texture, f32::INFINITY);
     }
 }
 
@@ -271,7 +333,7 @@ fn gpu_material(
         let path = material.textures[slot].as_deref();
         path.map_or(fallback, |path| {
             textures
-                .find_or_load(uploads, path)
+                .find_or_load(uploads, path, TextureDetail::AsSeen)
                 .unwrap_or(if slot == TextureSlot::Emissive {
                     // While the texture loads the material does not glow.
                     BuiltinTexture::Black as u32
