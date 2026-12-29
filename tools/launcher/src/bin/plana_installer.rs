@@ -114,7 +114,7 @@ mod installer {
     }
 
     impl Program for Installer {
-        fn tick(&mut self) -> ControlFlow<()> {
+        fn tick(&mut self, _: &Window) -> ControlFlow<()> {
             if !self.session.state().is_launcher_new {
                 return ControlFlow::Continue(());
             }
