@@ -3172,7 +3172,6 @@ dependencies = [
  "third_person_sample",
  "tokio",
  "tokio-util",
- "windows 0.62.2",
 ]
 
 [[package]]
@@ -3244,7 +3243,9 @@ dependencies = [
  "plana_asset",
  "plana_core",
  "plana_physics",
+ "plana_pictures",
  "plana_platform",
+ "plana_render",
  "plana_rhi",
  "plana_runtime",
  "plana_world",
@@ -3255,6 +3256,7 @@ dependencies = [
  "symphonia",
  "tempfile",
  "ufbx",
+ "windows 0.62.2",
 ]
 
 [[package]]

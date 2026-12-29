@@ -16,6 +16,7 @@ use crate::format::VideoHeader;
 use crate::gltf_cook::{self, GltfCookOptions, GltfCookSummary};
 use crate::packager::{self, GamePackageOptions};
 use crate::texture::missing_file;
+use crate::video_stills::{StillsWanted, read_stills};
 use crate::vmd::VmdCookOptions;
 use crate::{
     audio, fbx, level_files, material, sea_shore, terrain, texture, video, vmd, water_flow,
@@ -27,7 +28,7 @@ use plana_platform::disk::path_text;
 
 /// Cooks glTF 2.0, VRM and FBX models, images, light profiles, sounds, videos, VMD motions, materials, terrain, rivers
 /// and beaches into the files that the engine loads.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Parser)]
+#[derive(Clone, Debug, Default, PartialEq, Parser)]
 #[command(name = "plana_cooker", no_binary_name = true)]
 pub struct Options {
     /// Cook what changed since the last time in a whole content folder: the engine's content/ or a game's
@@ -76,6 +77,18 @@ pub struct Options {
     /// Print as JSON the content files that each scene of samples/<name>, the --input, has for itself
     #[arg(long)]
     pub list_level_files: bool,
+    /// Print as JSON this many stills of the video --input, and cook nothing
+    #[arg(long, value_name = "COUNT", requires = "largest_still")]
+    pub list_stills: Option<u32>,
+    /// The first second for --list-stills
+    #[arg(long, value_name = "SEC", default_value_t = 0.0)]
+    pub from_sec: f64,
+    /// The last second for --list-stills [default: the end of the video]
+    #[arg(long, value_name = "SEC", requires = "list_stills")]
+    pub to_sec: Option<f64>,
+    /// Make larger stills of --list-stills smaller, in pixels
+    #[arg(long, num_args = 2, value_names = ["WIDTH", "HEIGHT"], requires = "list_stills")]
+    pub largest_still: Vec<u32>,
     /// With --content, beside an engine that runs: leave the assets of deleted sources and of another build of the
     /// cooker
     #[arg(long, requires = "content")]
@@ -505,6 +518,11 @@ fn list_textures(model: &Path) -> Result<()> {
     Ok(())
 }
 
+fn list_stills(video: &Path, wanted: &StillsWanted) -> Result<()> {
+    print!("{}", read_stills(video, wanted)?.to_canonical_text());
+    Ok(())
+}
+
 fn list_level_files(game: &Path) -> Result<()> {
     let mut report = Json::object();
     for (level, files) in level_files::find_level_files(game)? {
@@ -589,6 +607,18 @@ fn run_options(options: &Options) -> Result<()> {
         list_level_files(input)
     } else if options.list_textures {
         list_textures(input)
+    } else if let (Some(count), &[width, height]) =
+        (options.list_stills, &options.largest_still[..])
+    {
+        list_stills(
+            input,
+            &StillsWanted {
+                count,
+                from_sec: options.from_sec,
+                to_sec: options.to_sec,
+                largest: (width, height),
+            },
+        )
     } else if let (Some(game), Some(content)) = (&options.package, &options.engine_content) {
         package(game, content, input, &options.output()).context(path_text(game))
     } else if input.is_dir() {

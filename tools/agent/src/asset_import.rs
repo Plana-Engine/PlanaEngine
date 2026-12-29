@@ -372,7 +372,7 @@ struct Plan {
     copies: Vec<Copy>,
 }
 
-fn pick_cooker(runtime: &Runtime) -> Result<PathBuf> {
+pub(crate) fn pick_cooker(runtime: &Runtime) -> Result<PathBuf> {
     let cooker = runtime.config().asset_cooker.clone().or_else(find_cooker);
     cooker.ok_or_else(|| {
         Error::not_found(
