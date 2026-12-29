@@ -1,12 +1,12 @@
 //! Takes entities out of the world for as long as nobody is near them, and puts them back exactly as they were.
 
 use std::any::{Any, TypeId};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::World;
 use crate::components::Name;
 use crate::entity::EntityId;
-use crate::pool::Component;
+use crate::pool::{Component, taken_values};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, Reflect as _};
@@ -57,6 +57,19 @@ impl World {
     pub fn are_any_with<T: Component>(&self, parked: &ParkedEntities) -> bool {
         let pool = self.pools.place(TypeId::of::<T>());
         parked.values.iter().any(|(place, _)| Some(*place) == pool)
+    }
+
+    /// Those of them that have the component.
+    pub fn list_parked_with<T: Component>(&self, parked: &ParkedEntities) -> Vec<Uuid> {
+        let pool = self.pools.place(TypeId::of::<T>());
+        let values = parked.values.iter().find(|(place, _)| Some(*place) == pool);
+        let holders = values.map(|(_, values)| taken_values::<T>(&**values));
+        let holders: BTreeSet<_> = holders.into_iter().flatten().map(|it| it.0).collect();
+        let entities = parked.entities.iter();
+        entities
+            .filter(|(entity, _)| holders.contains(entity))
+            .map(|&(_, uuid)| uuid)
+            .collect()
     }
 
     /// Each of them as `entity_to_json` writes it with all fields while it is in the world.

@@ -44,13 +44,8 @@ impl Runtime {
 
     /// Until the first tick is played the level can still be edited, so it is divided once more then.
     pub(super) fn divide_level(&mut self) {
-        // Every machine of a multiplayer game has the whole level.
-        let level = if self.is_in_multiplayer_game() {
-            DividedLevel::default()
-        } else {
-            self.world.sync_transforms();
-            DividedLevel::divide(&self.world, &self.assets)
-        };
+        self.world.sync_transforms();
+        let level = DividedLevel::divide(&self.world, &self.assets);
         self.world.set_resource(level);
     }
 
@@ -61,17 +56,13 @@ impl Runtime {
             self.divide_level();
         }
         if !self.divided_level().is_whole() {
-            self.change_level(|level, world| level.follow_viewers(world, play_began));
+            let change = self.change_level(|level, world| level.follow_viewers(world, play_began));
+            self.tell_level_change(&change);
         }
     }
 
     pub(super) fn list_level_entities(&self) -> FxHashSet<EntityId> {
         self.divided_level().list_entities(&self.world)
-    }
-
-    /// Until the next scene.
-    pub(super) fn keep_level_whole(&mut self) {
-        self.with_whole_level(|runtime| runtime.world.set_resource(DividedLevel::default()));
     }
 
     /// As `entity_to_json` writes them with all fields.
@@ -107,9 +98,11 @@ impl Runtime {
             return true;
         }
         let play_began = self.has_play_begun_in_scene();
-        let needs = self
-            .divided_level()
-            .list_needed_files(&self.world, play_began);
+        let needs = self.divided_level().list_needed_files(
+            &self.world,
+            play_began,
+            self.is_in_multiplayer_game(),
+        );
         let units = &mut self.loading.units.0;
         units.resize_with(needs.len().max(units.len()), || None);
         let mut is_ready = true;

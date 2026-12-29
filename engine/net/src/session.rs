@@ -22,7 +22,7 @@ use crate::transport::{NetAddress, Transport};
 use crate::wire;
 
 /// Raise it when the messages below change.
-const SESSION_VERSION: u64 = 2;
+const SESSION_VERSION: u64 = 3;
 
 const TICKS_PER_STATE: u64 = 2;
 const HELLO_TIMEOUT_SEC: f64 = 10.0;
@@ -75,7 +75,9 @@ enum MessageKind {
     Scene,
     /// To the host: the scene is loaded, with these entities.
     Ready,
-    /// The ones of them that the host no longer has.
+    /// To the host: which entities this machine took out of its world, as nobody here is near them, and which are back.
+    Level,
+    /// Of the entities that are in the world of a guest, those that the host no longer has.
     Missing,
     /// The messages of a tick that all machines read.
     TickMessages,
@@ -349,6 +351,7 @@ impl Session {
         match (wire::read_kind(&mut reader)?, self.is_host()) {
             (MessageKind::Hello, true) => self.take_hello(world, from, &mut reader),
             (MessageKind::Ready, true) => self.take_ready(world, from, &mut reader),
+            (MessageKind::Level, true) => self.take_level(world, from, &mut reader),
             (MessageKind::Welcome, false) => self.take_welcome(&mut reader),
             (MessageKind::Players, false) => self.take_players(&mut reader),
             (MessageKind::Scene, false) => self.take_scene(&mut reader),
@@ -450,11 +453,36 @@ impl Session {
         }
         self.replication.as_mut()?.add_peer(peer);
         guest.in_scene = true;
-        let mut missing = wire::begin(MessageKind::Missing);
-        missing.write_unsigned(serial);
-        write_uuids(&mut missing, &find_missing(world, &entities));
-        send_message(&mut self.connections, from, &missing);
+        self.send_missing(world, from, &entities);
         Some(())
+    }
+
+    fn take_level(
+        &mut self,
+        world: &World,
+        from: ConnectionId,
+        reader: &mut BitReader,
+    ) -> Option<()> {
+        let serial = reader.read_unsigned()?;
+        let parked = read_uuids(reader)?;
+        let back = read_uuids(reader)?;
+        let current = self.scene_serial();
+        if serial != current {
+            return (serial < current).then_some(());
+        }
+        let peer = self.peer_of(from)?;
+        self.replication
+            .as_mut()?
+            .note_level_of(peer, &parked, &back);
+        self.send_missing(world, from, &back);
+        Some(())
+    }
+
+    fn send_missing(&mut self, world: &World, to: ConnectionId, entities: &[Uuid]) {
+        let mut missing = wire::begin(MessageKind::Missing);
+        missing.write_unsigned(self.scene_serial());
+        write_uuids(&mut missing, &find_missing(world, entities));
+        send_message(&mut self.connections, to, &missing);
     }
 
     fn take_welcome(&mut self, reader: &mut BitReader) -> Option<()> {
@@ -511,7 +539,7 @@ impl Session {
         if let Role::Guest(guest) = &mut self.role
             && serial == current
         {
-            guest.missing_at_host = entities;
+            guest.missing_at_host.extend(entities);
         }
         Some(())
     }
@@ -697,11 +725,28 @@ impl Session {
         self.replication = Some(replication);
     }
 
+    /// On a machine that joined: which shared entities went out of its world, as nobody here is near them, and which
+    /// came back. The host tells it only of what is in its world.
+    pub fn tell_level_change(&mut self, parked: &[Uuid], back: &[Uuid]) {
+        if let (Role::Guest(guest), Some(scene), Some(_)) =
+            (&self.role, &self.scene, &self.replication)
+        {
+            let mut message = wire::begin(MessageKind::Level);
+            message.write_unsigned(scene.serial.into());
+            write_uuids(&mut message, parked);
+            write_uuids(&mut message, back);
+            send_message(&mut self.connections, guest.host, &message);
+        }
+    }
+
     pub fn begin_tick(&mut self, world: &mut World) {
         if let Role::Guest(guest) = &mut self.role {
             for id in guest.missing_at_host.drain(..) {
                 if let Some(entity) = world.entities().find_by_uuid(id) {
                     world.despawn(entity);
+                    if let Some(replication) = &mut self.replication {
+                        replication.forget_received(id);
+                    }
                 }
             }
         }

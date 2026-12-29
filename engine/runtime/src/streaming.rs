@@ -21,7 +21,8 @@ use plana_render_extract::{Fog, PostProcess, PostProcessVolume, SkyAtmosphere, S
 use plana_water::components::{River, Sea, SeaShore, StillWater};
 use plana_world::components::{
     AmbientSound, Camera, ChildOf, Decal, DirectionalLight, Environment, GiVolume, GlobalTransform,
-    Mesh, ParticleEffect, PointLight, RectLight, ReflectionProbe, SequencePlayer, SpotLight,
+    Mesh, ParticleEffect, PointLight, RectLight, ReflectionProbe, Replicated, SequencePlayer,
+    SpotLight,
 };
 use plana_world::entity::EntityId;
 use plana_world::links::{parse_link, visit_links};
@@ -111,6 +112,13 @@ pub(crate) struct DividedLevel {
     ground: Rc<FxHashMap<(i64, i64), Vec<usize>>>,
 }
 
+/// What a tick took out of the world and brought back.
+#[derive(Default)]
+pub(crate) struct LevelChange {
+    pub parked: Vec<Rc<ParkedEntities>>,
+    pub back: Vec<Rc<ParkedEntities>>,
+}
+
 /// Which files the units need now.
 pub(crate) enum FileNeed {
     /// The next tick has the unit in the world.
@@ -126,6 +134,13 @@ fn as_vector(position: WorldPosition) -> DVec3 {
 }
 fn place_of(world: &World, entity: EntityId) -> Option<DVec3> {
     Some(as_vector(world.get::<GlobalTransform>(entity)?.position))
+}
+fn find_places<T: Component>(world: &World) -> Vec<DVec3> {
+    let entities = world.query::<(EntityId, &T)>();
+    let entities = entities.iter().map(|(entity, _)| entity);
+    entities
+        .filter_map(|entity| place_of(world, entity))
+        .collect()
 }
 fn square_of(coordinate: f64) -> i64 {
     (coordinate / CELL_M).floor() as i64
@@ -143,25 +158,35 @@ fn nearest_m(bounds: &Bounds, places: &[DVec3]) -> f64 {
     distances.fold(f64::INFINITY, f64::min)
 }
 
+/// What the players control: on the host of a multiplayer game those of all machines, as it decides what happens around
+/// them, and elsewhere those of this machine.
+fn list_controlled(world: &World) -> Vec<Uuid> {
+    let entities = world.entities();
+    let players = world.query::<(EntityId, &Player)>();
+    let players = players.iter().filter(|&(player, it)| {
+        let owner = world.get::<Replicated>(player).map(|it| it.owner_peer);
+        // Who left may come back to their character, but looks at nothing until then.
+        it.connected && (entities.is_host() || owner == Some(entities.local_peer()))
+    });
+    players
+        .filter_map(|(_, player)| Some(player.controlled.as_ref()?.id))
+        .collect()
+}
+
 /// Where the game is looked at and played from. Before the first tick there are no characters yet, so it is every place
 /// that they and the view can start from.
 fn find_viewers(world: &World, play_began: bool) -> Vec<DVec3> {
     let mut viewers = Vec::new();
     if play_began {
-        let players = world.query::<&Player>();
-        let controlled = players.iter().map(|player| &player.controlled);
-        let controlled = controlled.filter_map(|link| world.entities().resolve(link));
+        let controlled = list_controlled(world).into_iter();
+        let controlled = controlled.filter_map(|id| world.entities().find_by_uuid(id));
         let camera = world.resource::<ActiveCamera>();
         let camera = camera.and_then(|camera| camera.entity);
         viewers.extend(controlled.chain(camera));
     } else {
-        viewers.extend(
-            world
-                .query::<(EntityId, &PlayerStart)>()
-                .iter()
-                .map(|it| it.0),
-        );
-        viewers.extend(world.query::<(EntityId, &Camera)>().iter().map(|it| it.0));
+        let mut places = find_places::<PlayerStart>(world);
+        places.extend(find_places::<Camera>(world));
+        return places;
     }
     let places = viewers.into_iter();
     places
@@ -194,9 +219,20 @@ impl DividedLevel {
         self.units.iter().filter_map(|unit| unit.parked.as_ref())
     }
 
-    /// Of every unit, by its place in the level.
-    pub fn list_needed_files(&self, world: &World, play_began: bool) -> Vec<FileNeed> {
+    /// Of every unit, by its place in the level. When `others_join`, the files around each `PlayerStart` stay loaded, so
+    /// that nobody waits for whoever begins there.
+    pub fn list_needed_files(
+        &self,
+        world: &World,
+        play_began: bool,
+        others_join: bool,
+    ) -> Vec<FileNeed> {
         let viewers = find_viewers(world, play_began);
+        let starts = if others_join {
+            find_places::<PlayerStart>(world)
+        } else {
+            Vec::new()
+        };
         let need = |unit: &Unit| {
             let distance_m = nearest_m(&unit.bounds_now(world), &viewers);
             let reach = unit.reach();
@@ -207,7 +243,7 @@ impl DividedLevel {
             };
             if is_in {
                 FileNeed::Now(unit.files.clone())
-            } else if distance_m < LOAD_M {
+            } else if distance_m < LOAD_M || nearest_m(&unit.bounds, &starts) < STILL.in_m {
                 FileNeed::Soon(unit.files.clone())
             } else if distance_m < UNLOAD_M {
                 FileNeed::Kept
@@ -219,20 +255,35 @@ impl DividedLevel {
     }
 
     /// Brings in what is near and parks what is far.
-    pub fn follow_viewers(&mut self, world: &mut World, play_began: bool) {
-        if self.is_whole() {
-            return;
-        }
+    pub fn follow_viewers(&mut self, world: &mut World, play_began: bool) -> LevelChange {
+        let mut change = LevelChange::default();
+        self.bring_in_controlled(world, &mut change);
         let viewers = find_viewers(world, play_began);
         // Between two characters, or in a level without a camera, everything stays as it is.
-        if viewers.is_empty() {
-            return;
+        if !viewers.is_empty() {
+            self.follow_moving(world, &viewers, &mut change);
+            self.follow_still(world, &viewers, play_began, &mut change);
         }
-        self.follow_moving(world, &viewers);
-        self.follow_still(world, &viewers, play_began);
+        change
     }
 
-    fn follow_moving(&mut self, world: &mut World, viewers: &[DVec3]) {
+    /// The host of a multiplayer game can give a player something that is far from them.
+    fn bring_in_controlled(&mut self, world: &mut World, change: &mut LevelChange) {
+        for id in list_controlled(world) {
+            let Some(entity) = world.entities().find_parked(id) else {
+                continue;
+            };
+            let holds_it = |unit: &Unit| {
+                let parked = unit.parked.as_ref();
+                parked.is_some_and(|parked| parked.entities().any(|it| it == entity))
+            };
+            if let Some(index) = self.units.iter().position(holds_it) {
+                change.back.extend(self.bring_in(world, index));
+            }
+        }
+    }
+
+    fn follow_moving(&mut self, world: &mut World, viewers: &[DVec3], change: &mut LevelChange) {
         let mut far = Vec::new();
         for index in 0..self.units.len() {
             let unit = &self.units[index];
@@ -241,15 +292,21 @@ impl DividedLevel {
             }
             let distance_m = nearest_m(&unit.bounds_now(world), viewers);
             if unit.parked.is_some() && distance_m < MOVING.in_m {
-                self.bring_in(world, index);
+                change.back.extend(self.bring_in(world, index));
             } else if unit.parked.is_none() && distance_m > MOVING.out_m {
                 far.push(index);
             }
         }
-        self.park(world, &far);
+        change.parked.extend(self.park(world, &far));
     }
 
-    fn follow_still(&mut self, world: &mut World, viewers: &[DVec3], play_began: bool) {
+    fn follow_still(
+        &mut self,
+        world: &mut World,
+        viewers: &[DVec3],
+        play_began: bool,
+        change: &mut LevelChange,
+    ) {
         let carries = self.find_units_under_movers(world);
         let mut next_in: Option<(f64, usize)> = None;
         let mut far: Vec<(f64, usize)> = Vec::new();
@@ -264,14 +321,14 @@ impl DividedLevel {
                     far.push((distance_m, index));
                 }
             } else if distance_m < STILL.in_at_once_m || carries.contains(&index) {
-                self.bring_in(world, index);
+                change.back.extend(self.bring_in(world, index));
             } else if distance_m < STILL.in_m && next_in.is_none_or(|(least, _)| distance_m < least)
             {
                 next_in = Some((distance_m, index));
             }
         }
         if let Some((_, index)) = next_in {
-            self.bring_in(world, index);
+            change.back.extend(self.bring_in(world, index));
         }
         if play_began {
             // One a tick, as a cell costs time. The farthest first; of two as far, the first.
@@ -280,7 +337,7 @@ impl DividedLevel {
         }
         let far: Vec<_> = far.into_iter().map(|(_, index)| index).collect();
         self.let_go_of_carried_away(world, &far);
-        self.park(world, &far);
+        change.parked.extend(self.park(world, &far));
     }
 
     /// The still units near whatever moves, so that nothing falls out of the level.
@@ -330,15 +387,15 @@ impl DividedLevel {
         }
     }
 
-    fn bring_in(&mut self, world: &mut World, index: usize) {
-        if let Some(parked) = self.units[index].parked.take() {
-            world.unpark(&parked);
-        }
+    fn bring_in(&mut self, world: &mut World, index: usize) -> Option<Rc<ParkedEntities>> {
+        let parked = self.units[index].parked.take()?;
+        world.unpark(&parked);
+        Some(parked)
     }
 
-    fn park(&mut self, world: &mut World, indices: &[usize]) {
+    fn park(&mut self, world: &mut World, indices: &[usize]) -> Vec<Rc<ParkedEntities>> {
         if indices.is_empty() {
-            return;
+            return Vec::new();
         }
         let mut unit_of: FxHashMap<EntityId, usize> = FxHashMap::default();
         let mut entities = Vec::new();
@@ -373,9 +430,13 @@ impl DividedLevel {
             unit_of.insert(entity, index);
             of_units.entry(index).or_default().push(entity);
         }
+        let mut all_parked = Vec::new();
         for (index, entities) in of_units {
-            self.units[index].parked = Some(Rc::new(world.park(&entities)));
+            let parked = Rc::new(world.park(&entities));
+            all_parked.push(parked.clone());
+            self.units[index].parked = Some(parked);
         }
+        all_parked
     }
 
     /// Brings in the parked units that `is_wanted`, and returns which those were.

@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use log::{debug, error, info, warn};
@@ -26,11 +27,12 @@ use plana_net::transport::{NetAddress, Transport};
 use plana_net::udp::UdpTransport;
 use plana_world::components::Replicated;
 use plana_world::entity::EntityId;
-use plana_world::world::World;
 use plana_world::world::entities::HOST_PEER;
+use plana_world::world::{ParkedEntities, World};
 
 use super::Runtime;
 use crate::players::{LocalPersons, disconnect_player, find_player, join_player};
+use crate::streaming::LevelChange;
 
 pub(super) struct MultiplayerGame {
     session: Session,
@@ -235,7 +237,6 @@ impl Runtime {
     }
 
     fn start_multiplayer(&mut self, mut session: Session) {
-        self.keep_level_whole();
         session.set_line_conditions(self.line_conditions);
         self.multiplayer = Some(MultiplayerGame::new(session));
         self.publish_multiplayer_state();
@@ -396,6 +397,20 @@ impl Runtime {
                 "Another scene than the host's was opened, so this machine leaves the multiplayer game"
             );
             self.leave_game();
+        }
+    }
+
+    pub(super) fn tell_level_change(&mut self, change: &LevelChange) {
+        let Some(game) = &mut self.multiplayer else {
+            return;
+        };
+        let list_shared = |units: &[Rc<ParkedEntities>]| -> Vec<Uuid> {
+            let shared = |unit| self.world.list_parked_with::<Replicated>(unit);
+            units.iter().flat_map(|unit| shared(unit)).collect()
+        };
+        let (parked, back) = (list_shared(&change.parked), list_shared(&change.back));
+        if !(parked.is_empty() && back.is_empty()) {
+            game.session.tell_level_change(&parked, &back);
         }
     }
 
