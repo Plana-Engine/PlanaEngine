@@ -293,7 +293,7 @@ impl Gpu {
     /// For a new pipeline.
     pub(crate) fn pipeline_cache(&self) -> Option<&wgpu::PipelineCache> {
         let file = self.pipeline_cache.as_ref()?;
-        file.grew.store(true, Ordering::Relaxed);
+        file.was_used.store(true, Ordering::Relaxed);
         Some(&file.cache)
     }
 

@@ -1,5 +1,6 @@
 //! The files that the running program was started from.
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -44,17 +45,15 @@ impl EngineFiles {
         let time = built_time(file);
         self.built.iter().any(|(_, built)| time < *built)
     }
+}
 
-    /// Windows lets nobody write a file that runs. So it goes on under another name, and a copy takes its place for
-    /// the next build to replace.
-    pub fn make_room(&self) {
-        for (file, _) in &self.built {
-            for name in names_of(file) {
-                remove_leftovers(&name);
-                if let Err(error) = step_aside(&name) {
-                    warn!("{}; a new engine cannot be built now", error.message);
-                }
-            }
+/// Windows lets nobody write a file that runs. So it goes on under another name, and a copy takes its place for the next
+/// build to replace.
+pub(crate) fn make_room(running: &[PathBuf]) {
+    for name in running.iter().flat_map(|file| names_of(file)) {
+        remove_leftovers(&name);
+        if let Err(error) = step_aside(&name) {
+            warn!("{}; a new engine cannot be built now", error.message);
         }
     }
 }
@@ -95,20 +94,50 @@ fn remove_leftovers(running: &Path) {
 
 fn step_aside(file: &Path) -> Result<()> {
     let name = file.file_name().unwrap_or_default().to_string_lossy();
-    let aside = file.with_file_name(format!("{ASIDE_PREFIX}{}_{name}", std::process::id()));
+    let process = std::process::id();
+    let aside = file.with_file_name(format!("{ASIDE_PREFIX}{process}_{name}"));
     if aside.exists() {
         return Ok(());
     }
+    let copy = file.with_file_name(format!("{ASIDE_PREFIX}{process}_copy_of_{name}"));
     let replace_by_copy = || {
-        let time = std::fs::metadata(file)?.modified()?;
-        std::fs::rename(file, &aside)?;
-        std::fs::copy(&aside, file)?;
+        std::fs::copy(file, &copy)?;
+        // Windows looks through a new file when it is first read. Done here, the next start need not wait for it.
+        std::io::copy(&mut File::open(&copy)?, &mut std::io::sink())?;
         // Cargo builds again what is newer than what was made from it.
-        let copy = std::fs::File::options().write(true).open(file)?;
-        copy.set_modified(time)
+        let time = std::fs::metadata(file)?.modified()?;
+        File::options()
+            .write(true)
+            .open(&copy)?
+            .set_modified(time)?;
+        std::fs::rename(file, &aside)?;
+        std::fs::rename(&copy, file)
     };
     replace_by_copy().map_err(|error: std::io::Error| {
         let message = format!("'{}' cannot step aside: {error}", path_text(file));
         Error::new(ErrorCode::IoFailed, message)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_running_file_steps_aside_for_a_copy_of_the_same_time() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("engine");
+        std::fs::write(&file, "engine").unwrap();
+        let built = EngineFiles::of([file.clone()]);
+        make_room(std::slice::from_ref(&file));
+        assert!(!built.have_changed());
+
+        std::fs::write(&file, "new engine").unwrap();
+        let entries = std::fs::read_dir(folder.path()).unwrap();
+        let mut texts: Vec<_> = entries
+            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect();
+        texts.sort();
+        assert_eq!(texts, ["engine", "new engine"]);
+    }
 }
