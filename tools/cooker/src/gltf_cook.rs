@@ -10,6 +10,7 @@ use crate::files::{
     write_cooked_file,
 };
 use crate::format::{AssetKind, Cooked};
+use crate::fracture::SourceMesh;
 use crate::gltf::{Gltf, uri_file};
 use crate::gltf_materials::{CookedGltfMaterial, TextureRequests};
 use crate::humanoid::Avatar;
@@ -131,6 +132,8 @@ pub struct GltfCookJob<'a> {
     pub materials: Vec<CookedGltfMaterial>,
     pub default_material: String,
     pub meshes: Vec<CookedGltfMesh>,
+    /// Kept for a model that can break.
+    pub source_meshes: Vec<SourceMesh>,
     pub body_points: Vec<BodyPoint>,
     /// By the key of their material.
     pub garments: BTreeMap<String, Garment>,
@@ -259,6 +262,7 @@ impl GltfCookJob<'_> {
         self.cook_skeleton_and_avatar()?;
         self.cook_animations()?;
         self.build_model();
+        self.cook_fracture()?;
         self.write_manifest()
     }
 
@@ -787,6 +791,7 @@ pub fn cook_gltf_file(
         materials: Vec::new(),
         default_material: String::new(),
         meshes: Vec::new(),
+        source_meshes: Vec::new(),
         body_points: Vec::new(),
         garments: BTreeMap::new(),
         root_ancestors: BTreeMap::new(),

@@ -37,6 +37,8 @@ pub mod chunk {
         TERRAIN_HEADER = b"TRHD"; TERRAIN_HEIGHTS = b"TRHT"; TERRAIN_LAYERS = b"TRLW";
         CLOTH_FOLDS_HEADER = b"CFHD"; CLOTH_FOLDS_TILES = b"CFTL"; CLOTH_FOLDS_ENTRIES = b"CFEN";
         CLOTH_FOLDS_ATLAS = b"CFAT"; CLOTH_FOLDS_PLACES = b"CFPL";
+        FRACTURE_HEADER = b"FRHD"; FRACTURE_PIECES = b"FRPC"; FRACTURE_BONDS = b"FRBD"; FRACTURE_CORNERS = b"FRCR";
+        FRACTURE_INDICES = b"FRIX";
     }
 }
 
@@ -55,6 +57,7 @@ pub enum AssetKind {
     SeaShore = 10,
     Terrain = 11,
     ClothFolds = 12,
+    Fracture = 13,
 }
 
 impl AssetKind {

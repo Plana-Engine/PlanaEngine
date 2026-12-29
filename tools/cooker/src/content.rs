@@ -160,7 +160,7 @@ pub fn cook_content(
     };
     tried += cook_all(changed_waters, &mut record);
 
-    if tried > 0 || !gone.is_empty() {
+    if tried > 0 || !gone.is_empty() || record.is_of_other_cooker {
         record.write(options.output)?;
     }
     summary.unchanged = others.len() + waters.len() - tried;
@@ -186,22 +186,26 @@ type ReadFiles = BTreeMap<String, Option<FileStamp>>;
 
 struct Record {
     /// Another cooker, or another way to cook, makes other files of the same sources.
-    cooker: String,
+    cooker: Cooker,
     sources: BTreeMap<String, ReadFiles>,
     /// The sources of the last cook, whichever cooker did it.
     known: BTreeSet<String>,
+    /// The file holds another cooker.
+    is_of_other_cooker: bool,
 }
 
 impl Record {
     fn read(options: &ContentCook) -> Result<Self> {
         let last = read_json_file(&options.output.join(RECORD_FILE)).unwrap_or_default();
-        let cooker = match last["cooker"].as_str() {
-            Some(cooker) if options.while_running => cooker.to_owned(),
-            _ => describe_this_cooker(options.compress_textures)?,
+        let last_cooker = Cooker::from_json(&last["cooker"]);
+        let cooker = match &last_cooker {
+            Some(cooker) if options.while_running => cooker.clone(),
+            _ => Cooker::this(options.compress_textures, last_cooker.as_ref())?,
         };
+        let is_of_other_cooker = last_cooker.as_ref() != Some(&cooker);
         let mut sources = BTreeMap::new();
         let known = last["sources"].members().keys().cloned().collect();
-        if last.str_or("cooker", "") == cooker {
+        if last_cooker.is_some_and(|last| last.makes_the_same(&cooker)) {
             for (source, files) in last["sources"].members() {
                 let files = files.members().iter();
                 let files = files.map(|(file, stamp)| (file.clone(), stamp_from_json(stamp)));
@@ -212,6 +216,7 @@ impl Record {
             cooker,
             sources,
             known,
+            is_of_other_cooker,
         })
     }
 
@@ -219,7 +224,8 @@ impl Record {
     fn holds(&self, content: &Path, source: &str, files: &ListedFiles) -> bool {
         self.sources.get(source).is_some_and(|read| {
             let is_same = |(file, stamp): (&String, &Option<FileStamp>)| {
-                FileStamp::read(&content.join(file)) == *stamp
+                let listed = files.get(file).copied();
+                listed.or_else(|| FileStamp::read(&content.join(file))) == *stamp
             };
             let beside = files_beside(source, files);
             read.iter().all(is_same) && beside.keys().all(|file| read.contains_key(file))
@@ -247,21 +253,56 @@ impl Record {
             }
             sources.set(source, files);
         }
-        let record = json_object! { "cooker": self.cooker.clone(), "sources": sources };
+        let record = json_object! { "cooker": self.cooker.to_json(), "sources": sources };
         let text = record.to_compact_text();
         write_file_atomic(&output.join(RECORD_FILE), text.as_bytes())
     }
 }
 
-fn describe_this_cooker(compress_textures: bool) -> Result<String> {
-    let program = std::env::current_exe().unwrap_or_default();
-    let compressed = if compress_textures {
-        ", compressed textures"
-    } else {
-        ""
-    };
-    let hash = hash_bytes64(&read_file(&program)?);
-    Ok(format!("{hash:016x}{compressed}"))
+/// A build of this program, and how it cooks.
+#[derive(Clone, PartialEq, Eq)]
+struct Cooker {
+    program_hash: String,
+    /// As long as it stays the same, the program is not read to hash it again.
+    program: Option<FileStamp>,
+    compresses_textures: bool,
+}
+
+impl Cooker {
+    fn this(compresses_textures: bool, last: Option<&Self>) -> Result<Self> {
+        let path = std::env::current_exe().unwrap_or_default();
+        let program = FileStamp::read(&path);
+        let known = last.filter(|last| last.program == program && program.is_some());
+        let program_hash = match known {
+            Some(last) => last.program_hash.clone(),
+            None => format!("{:016x}", hash_bytes64(&read_file(&path)?)),
+        };
+        Ok(Self {
+            program_hash,
+            program,
+            compresses_textures,
+        })
+    }
+
+    fn makes_the_same(&self, other: &Self) -> bool {
+        self.program_hash == other.program_hash
+            && self.compresses_textures == other.compresses_textures
+    }
+
+    fn to_json(&self) -> Json {
+        json_object! {
+            "program_hash": self.program_hash.clone(),
+            "program": self.program.as_ref().map_or(Json::Null, stamp_to_json),
+            "compresses_textures": self.compresses_textures,
+        }
+    }
+    fn from_json(cooker: &Json) -> Option<Self> {
+        Some(Self {
+            program_hash: cooker["program_hash"].as_str()?.to_owned(),
+            program: stamp_from_json(&cooker["program"]),
+            compresses_textures: cooker["compresses_textures"].as_bool()?,
+        })
+    }
 }
 
 fn stamp_to_json(stamp: &FileStamp) -> Json {
@@ -310,9 +351,13 @@ fn list_files(content: &Path) -> Result<ListedFiles> {
     let mut folders = vec![content.to_owned()];
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(&folder).map_err(|error| cannot_read(&folder, &error))? {
-            let path = entry.map_err(|error| cannot_read(&folder, &error))?.path();
+            let entry = entry.map_err(|error| cannot_read(&folder, &error))?;
+            let path = entry.path();
             let name = path_text(path.strip_prefix(content).unwrap_or(&path));
-            if let Some(stamp) = FileStamp::read(&path) {
+            // Windows lists files with their stamps. What a link leads to has to be asked for.
+            let listed = entry.metadata().ok().filter(|file| !file.is_symlink());
+            let stamp = listed.map_or_else(|| FileStamp::read(&path), |file| FileStamp::of(&file));
+            if let Some(stamp) = stamp {
                 files.insert(name, stamp);
             } else if path.is_dir() && name != "cooked" && name != "local" {
                 folders.push(path);

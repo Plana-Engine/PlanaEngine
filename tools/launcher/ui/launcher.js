@@ -31,6 +31,7 @@ const PICTURED = [
   "first_person_sample",
   "showcase_ai",
   "showcase_campfire",
+  "showcase_destruction",
   "showcase_escape",
   "showcase_explosion",
   "showcase_interaction",

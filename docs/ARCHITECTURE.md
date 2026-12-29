@@ -107,7 +107,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_dylib` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `anim`, `ui`, `ai`, `water`, `gameplay` |
 | `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
 | `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템, AV1 영상 디코딩 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `net`, `ui`, `ai`, `water`, `gameplay`, `dylib`, `render_extract` |
-| `plana_pictures` | 그림 파일(PNG), 그린 그림을 테스트의 기준 그림과 비교 | `core`, `platform`, `render` |
+| `plana_pictures` | 그림 파일(PNG), 그린 그림을 테스트의 기준 그림과 비교 | `core`, `platform`, `rhi`, `render` |
 | `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
 | `plana_launch` | 모든 실행 파일이 함께 쓰는 옵션, 출시용 게임의 시작점 | `core`, `platform`, `gameplay`, `runtime` |
 | `plana_editor` | Editor의 화면과 단축키, 게임 코드 다시 빌드하기 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
@@ -181,6 +181,10 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   레이 트레이싱이 없으면 화면 안의 반사와 IBL만 남습니다.
   해 그림자는 같은 레이 장면으로 픽셀마다 광선 하나를 쏘아 구합니다.
   레이 트레이싱이나 TAA가 없는 화면, Toon과 반투명 표면, 안개와 파티클은 캐스케이드 그림자 맵을 읽습니다.
+  먼 캐스케이드에서 풀과 갈대의 그림자는 여덟 프레임에 한 번만 따로 그려 보관하고, 매 프레임 그 맵을 복사한 위에 다른 물체를 그립니다.
+  보관한 그림자는 바람에 기울기만 하고 흔들리지 않습니다.
+  흔들리면 다시 그릴 때마다 튀어 깜빡이기 때문입니다.
+  해가 움직이는 동안에는 같은 까닭으로 매 프레임 새로 그립니다.
   Toon 캐릭터는 자기 그림자를 그림자 맵에서 받지 않습니다.
   얼룩이 지기 때문이고, 대신 빛을 등진 면을 램프의 그늘색보다 어둡게 칠합니다.
 - **옷 주름**: 모델 옆 `.cook.json`의 머티리얼 규칙에 `fabric`(`Cotton`, `Knit`, `Leather`, `Stocking`)만 적으면 자세를 따라 주름이 집니다.
@@ -325,6 +329,16 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   기본값으로 망가지는 곳만 이유를 적고 바꿉니다.
   캐릭터는 강체가 한 틱 움직인 뒤에 움직이므로, 올라탄 발판의 이번 틱 움직임을 그대로 따라갑니다.
   래그돌은 팔다리마다 각도를 막는 관절과 마찰을 주는 관절을 하나씩 두고, 게임이 정한 요청으로만 시작합니다.
+- **메시 파괴**: 모델 옆 `.cook.json`에 `"fracture": {"material": "Stone"}`(`Stone`, `Wood`, `Glass`, `Metal`)을 적고 엔티티에 `Breakable`을 붙이면 `BreakRequest`로 부서집니다.
+  쿠커가 조각, 볼록 껍질, 조각끼리 맞닿은 관계, 부서진 면을 미리 만들고, 게임 중에는 메시를 자르지 않습니다.
+  닫히지 않은 모델도 되도록 거리 격자로 속을 채운 모양을 잘라 단면을 얻고, 겉면은 원래 삼각형을 나눠 씁니다.
+  통처럼 속이 빈 모델은 벽 두께 `wall_thickness_m`을 함께 적습니다.
+  고정된 물체는 맞은 조각이 떨어지고, 바닥에 이어지지 않게 된 나머지는 한 덩어리로 쓰러집니다.
+  움직이는 물체는 통째로 부서집니다.
+  엔티티는 조각 수와 관계없이 하나이고, 상태는 떨어진 조각의 번호(`BreakableRuntime`)뿐이라 저장과 복제가 작습니다.
+  바닥의 조각은 화면에 보이는지와 관계없이 정한 시간 뒤에 사라집니다.
+  먼지와 길찾기 갱신은 `BrokenMessage`를 읽어 엔진이 스스로 합니다.
+  무게를 견디지 못해 휘거나 무너지는 계산은 하지 않습니다.
 - **내비게이션**: NavMesh는 정적 콜라이더로 미리 구운 타일이고, 문 같은 동적 제한은 `NavigationObstacle`로 따로 둡니다.
   Recast와 Detour를 Rust로 옮긴 `navmesh-rs`를 씁니다(`rerecast`에는 길 찾기와 장애물이 없음).
   첫 메시는 그 틱에 바로 굽고, `NavigationRebuildRequest`는 바뀐 타일만 뒤에서 구워 다음 틱에 바꿉니다.
@@ -490,6 +504,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   영상만 받은 에이전트는 `capture_read`의 `at_sec`로 문제가 난 순간을 읽고, `replay_play`로 같은 플레이를 다시 돌린 뒤 `sim_rewind`로 그 순간의 모든 상태를 봅니다.
 - **동영상 보기** (`video_read`): AI는 동영상을 받지 못하므로, 사람이 AI Chat에 첨부한 동영상이나 녹화에서 고른 시간의 장면을 그림 한 장으로 모아 보여 줍니다.
   Windows에서는 OS의 디코더를 써서 설치할 것이 없고, 다른 OS에서는 ffmpeg을 씁니다.
+  동영상은 `plana_cooker`를 자식 프로세스로 돌려 읽습니다.
+  한 프로그램이 같은 동영상을 다시 열면 Windows의 디코더가 가끔 비정상 종료하므로, 엔진이 직접 열지 않습니다.
 - **비정상 종료 뒤 복구** (`scene_recover`): Editor는 저장 안 된 편집(씬, tuning, 머티리얼, 파티클)을 AI Chat 상태 폴더의 파일에 최대 1초 간격으로 베껴 두고 정상 종료할 때 지웁니다.
   시작할 때 파일이 남아 있으면 지난 실행이 비정상 종료된 것이므로, 되살릴지 묻습니다.
   답을 미루면(`action`의 `put_off`) 보관했다가 다음에 켤 때 다시 묻고, 함께 꺼진 다른 Editor의 편집도 차례로 묻습니다.
@@ -616,6 +632,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   FBX는 쿠커 안에서 메모리의 glTF로 바꿔 glTF와 같은 코드로 쿠킹합니다.
 - **같은 입력은 같은 바이트**: 쿠킹한 파일의 이름이 내용의 해시라서, 스레드 수가 달라도 결과가 같아야 합니다.
   외부 형식을 읽고 압축하는 라이브러리는 모두 crate이고, 결과를 바꿀 수 있는 버전은 `Cargo.lock`이 고정합니다.
+  메시 파괴의 입체 자르기는 `manifold-rust`이고, 관리가 끊기면 `manifold3d`로 바꿉니다.
 - **패키지**: Editor만 쓰는 콘텐츠는 `engine/content/editor/`에 두고 게임 패키지에는 넣지 않습니다.
   `.pak` 안의 쿠킹한 파일은 해시 이름이 아니라 에셋 경로 순서로 놓아, 한 에셋이 바뀐 업데이트가 작습니다.
   텍스처 압축은 릴리즈와 게임 패키지만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.

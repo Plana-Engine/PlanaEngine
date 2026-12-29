@@ -1,0 +1,25 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "oak_barrel",
+  "entities": [
+    {
+      "name": "OakBarrel",
+      "components": {
+        "Breakable": {},
+        "Transform": {},
+        "Collider": {
+          "mesh_asset_path": "game://models/oak_barrel/oak_barrel.glb/mesh_oak_barrel",
+          "shape": "ConvexHull",
+          "surface": "Wood"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/oak_barrel/oak_barrel.glb/mesh_oak_barrel"
+        },
+        "RigidBody": {
+          "mass_kg": 45.0
+        }
+      }
+    }
+  ]
+}

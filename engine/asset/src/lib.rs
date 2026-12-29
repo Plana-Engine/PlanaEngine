@@ -7,6 +7,7 @@ pub mod builtin_primitives;
 pub mod cloth_folds;
 pub mod fold_poses;
 pub mod format;
+pub mod fracture;
 pub mod humanoid;
 pub mod lease;
 pub mod manifest;

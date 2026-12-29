@@ -6,20 +6,33 @@ use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry};
 
 use super::culling::Culling;
 use super::{SharedGroups, color_attachment};
+use crate::camera::Camera;
 use crate::draw_lists::{CasterKind, DrawList};
 use crate::geometry::{Geometry, SHADOW_VERTICES};
 use crate::gpu_types::{ShadowPushConstants, columns};
-use crate::shadow_cascades::{MAX_SHADOW_CASCADES, ShadowCascades};
+use crate::settings::EnvironmentSettings;
+use crate::shadow_cascades::{FIRST_FAR_CASCADE, KeptPlaces, MAX_SHADOW_CASCADES, ShadowCascades};
+use plana_core::math::Vec3;
 
 pub struct SunShadows {
     casters: CasterPipelines,
     maps: ShadowMaps,
     /// None while there are no toon characters.
     characters: Option<ShadowMaps>,
+    /// None while there are no plants with shadows.
+    far_plants: Option<FarPlants>,
+}
+
+/// The shadows of grass and reeds alone in the far cascades, drawn once for several frames.
+struct FarPlants {
+    maps: ShadowMaps,
+    places: KeptPlaces,
+    frame: u64,
 }
 
 /// One layer for each cascade.
 struct ShadowMaps {
+    texture: wgpu::Texture,
     resolution: u32,
     layers: Vec<wgpu::TextureView>,
     all: wgpu::TextureView,
@@ -30,19 +43,28 @@ const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 pub const CHARACTER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
 
 impl ShadowMaps {
-    fn new(gpu: &Gpu, label: &str, resolution: u32, format: wgpu::TextureFormat) -> Self {
+    fn new(
+        gpu: &Gpu,
+        label: &str,
+        resolution: u32,
+        format: wgpu::TextureFormat,
+        layer_count: usize,
+    ) -> Self {
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
             size: wgpu::Extent3d {
                 width: resolution,
                 height: resolution,
-                depth_or_array_layers: MAX_SHADOW_CASCADES as u32,
+                depth_or_array_layers: layer_count as u32,
             },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
@@ -56,11 +78,37 @@ impl ShadowMaps {
         };
         Self {
             resolution,
-            layers: (0..MAX_SHADOW_CASCADES as u32).map(layer).collect(),
+            texture: texture.clone(),
+            layers: (0..layer_count as u32).map(layer).collect(),
             all: texture.create_view(&wgpu::TextureViewDescriptor::default()),
         }
     }
+
+    fn copy_layer(&self, encoder: &mut wgpu::CommandEncoder, from: u32, onto: (&Self, u32)) {
+        let in_layer = |texture, layer| wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d {
+                z: layer,
+                ..wgpu::Origin3d::ZERO
+            },
+            aspect: wgpu::TextureAspect::All,
+        };
+        let size = wgpu::Extent3d {
+            width: self.resolution,
+            height: self.resolution,
+            depth_or_array_layers: 1,
+        };
+        encoder.copy_texture_to_texture(
+            in_layer(&self.texture, from),
+            in_layer(&onto.0.texture, onto.1),
+            size,
+        );
+    }
 }
+
+/// Of a map without any caster.
+pub const EMPTY: wgpu::LoadOp<f32> = wgpu::LoadOp::Clear(1.0);
 
 const DEPTH_LABEL: &str = "sun shadow maps";
 
@@ -106,12 +154,13 @@ impl CasterPipelines {
     }
 
     /// Fills one shadow map and, where there is one, the map of characters beside it. `draw` draws all casters of a
-    /// kind.
+    /// kind, onto what `base` leaves in the map.
     pub fn record(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         depth: &wgpu::TextureView,
         characters: Option<&wgpu::TextureView>,
+        base: wgpu::LoadOp<f32>,
         draw: impl Fn(&mut wgpu::RenderPass<'_>, &RenderPipeline, CasterKind),
     ) {
         let onto = |load| wgpu::RenderPassDepthStencilAttachment {
@@ -124,7 +173,7 @@ impl CasterPipelines {
         };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("shadow"),
-            depth_stencil_attachment: Some(onto(wgpu::LoadOp::Clear(1.0))),
+            depth_stencil_attachment: Some(onto(base)),
             ..Default::default()
         });
         draw(&mut pass, &self.solid, CasterKind::Solid);
@@ -154,8 +203,9 @@ impl SunShadows {
         };
         Ok(Self {
             casters: CasterPipelines::new(gpu, primitive)?,
-            maps: ShadowMaps::new(gpu, DEPTH_LABEL, 256, DEPTH_FORMAT),
+            maps: ShadowMaps::new(gpu, DEPTH_LABEL, 256, DEPTH_FORMAT, MAX_SHADOW_CASCADES),
             characters: None,
+            far_plants: None,
         })
     }
 
@@ -174,8 +224,45 @@ impl SunShadows {
     pub fn resize(&mut self, gpu: &Gpu, wanted_resolution: u32) {
         let resolution = wanted_resolution.clamp(256, 4096);
         if resolution != self.maps.resolution {
-            self.maps = ShadowMaps::new(gpu, DEPTH_LABEL, resolution, DEPTH_FORMAT);
+            self.maps = ShadowMaps::new(
+                gpu,
+                DEPTH_LABEL,
+                resolution,
+                DEPTH_FORMAT,
+                MAX_SHADOW_CASCADES,
+            );
         }
+    }
+
+    pub fn place_cascades(
+        &mut self,
+        gpu: &Gpu,
+        camera: &Camera,
+        to_sun: Vec3,
+        environment: &EnvironmentSettings,
+        has_plants: bool,
+    ) -> ShadowCascades {
+        let resolution = self.maps.resolution;
+        let old = self.far_plants.take().filter(|_| has_plants);
+        let old = old.filter(|plants| plants.maps.resolution == resolution);
+        self.far_plants = old.or_else(|| {
+            has_plants.then(|| FarPlants {
+                maps: ShadowMaps::new(
+                    gpu,
+                    "far shadows of plants",
+                    resolution,
+                    DEPTH_FORMAT,
+                    MAX_SHADOW_CASCADES - FIRST_FAR_CASCADE,
+                ),
+                places: KeptPlaces::default(),
+                frame: 0,
+            })
+        });
+        let kept = self.far_plants.as_mut().map(|plants| {
+            plants.frame += 1;
+            (&mut plants.places, plants.frame)
+        });
+        ShadowCascades::new(camera, to_sun, environment, resolution, kept)
     }
 
     /// Makes room to tell the casters of the characters apart, or gives it back.
@@ -185,7 +272,13 @@ impl SunShadows {
         let old = old.filter(|maps| maps.resolution == resolution);
         self.characters = old.or_else(|| {
             marks.then(|| {
-                ShadowMaps::new(gpu, "sun shadow characters", resolution, CHARACTER_FORMAT)
+                ShadowMaps::new(
+                    gpu,
+                    "sun shadow characters",
+                    resolution,
+                    CHARACTER_FORMAT,
+                    MAX_SHADOW_CASCADES,
+                )
             })
         });
     }
@@ -206,16 +299,46 @@ impl SunShadows {
         for ((cascade, map), view_projection) in maps {
             let characters = self.characters.as_ref();
             let characters = characters.map(|maps| &maps.layers[cascade as usize]);
-            let constants = ShadowPushConstants {
-                light_view_proj: columns(view_projection),
+            let casters = &self.casters;
+            let fill = |encoder: &mut _,
+                        onto: &_,
+                        characters: Option<&_>,
+                        base,
+                        list: &dyn Fn(CasterKind) -> DrawList| {
+                casters.record(
+                    encoder,
+                    onto,
+                    characters,
+                    base,
+                    |pass, pipeline, casters| {
+                        let list = list(casters);
+                        let is_kept = matches!(list, DrawList::FarPlants { .. });
+                        let constants = ShadowPushConstants {
+                            light_view_proj: columns(view_projection),
+                            holds_plants_still: is_kept.into(),
+                            padding0: [0; 3],
+                        };
+                        geometry.set_on(pass);
+                        shared.set_for_drawing(pass, pipeline);
+                        pass.set_immediates(0, bytemuck::bytes_of(&constants));
+                        culling.draw(pass, list);
+                    },
+                );
             };
-            self.casters
-                .record(encoder, map, characters, |pass, pipeline, casters| {
-                    geometry.set_on(pass);
-                    shared.set_for_drawing(pass, pipeline);
-                    pass.set_immediates(0, bytemuck::bytes_of(&constants));
-                    culling.draw(pass, DrawList::SunShadow { cascade, casters });
-                });
+            let others = |casters| DrawList::SunShadow { cascade, casters };
+            let kept = (cascade as usize).checked_sub(FIRST_FAR_CASCADE);
+            let Some((plants, kept)) = self.far_plants.as_ref().zip(kept) else {
+                fill(encoder, map, characters, EMPTY, &others);
+                continue;
+            };
+            if cascades.draws_far_plants[cascade as usize] {
+                let of_plants = |casters| DrawList::FarPlants { cascade, casters };
+                fill(encoder, &plants.maps.layers[kept], None, EMPTY, &of_plants);
+            }
+            plants
+                .maps
+                .copy_layer(encoder, kept as u32, (&self.maps, cascade));
+            fill(encoder, map, characters, wgpu::LoadOp::Load, &others);
         }
     }
 }

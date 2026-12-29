@@ -1,4 +1,4 @@
-import GpuTypes;
+import PbrCommon;
 import SceneBindings;
 #include "ToneCurves.slang"
 
@@ -19,7 +19,7 @@ uint ColorToHistogramBin(float3 HdrColor) {
     if (any(isnan(HdrColor)) || any(isinf(HdrColor))) {
         return 0u;
     }
-    float Lum = dot(HdrColor, float3(0.2126, 0.7152, 0.0722));
+    float Lum = Luminance(HdrColor);
     if (Lum < 0.0005) {
         return 0u;
     }

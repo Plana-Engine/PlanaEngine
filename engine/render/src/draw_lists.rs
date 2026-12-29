@@ -3,14 +3,14 @@
 use crate::gpu_types::{
     CULL_FILTER_ALPHA_MASK, CULL_FILTER_DEPTH_ONLY_CASTERS, CULL_FILTER_DOUBLE_SIDED,
     CULL_FILTER_FRAGMENT_CASTERS, CULL_FILTER_HAIR_STENCIL, CULL_FILTER_OUTLINE,
-    CULL_FILTER_SHADOW_CASTERS, CULL_FILTER_SINGLE_SIDED, CULL_FILTER_STATIC_ONLY,
-    CULL_FILTER_STOPS_RAIN, CULL_FILTER_TOON, CULL_FILTER_WITHOUT_ALPHA_MASK,
-    CULL_FILTER_WITHOUT_TOON, INSTANCE_FLAG_ALPHA_MASK, INSTANCE_FLAG_DOUBLE_SIDED,
-    INSTANCE_FLAG_TOON, MAIN_BUCKET_ALPHA_MASK_BIT, MAIN_BUCKET_DOUBLE_SIDED_BIT,
-    MAIN_BUCKET_TOON_BIT,
+    CULL_FILTER_PLANTS, CULL_FILTER_SHADOW_CASTERS, CULL_FILTER_SINGLE_SIDED,
+    CULL_FILTER_STATIC_ONLY, CULL_FILTER_STOPS_RAIN, CULL_FILTER_TOON,
+    CULL_FILTER_WITHOUT_ALPHA_MASK, CULL_FILTER_WITHOUT_PLANTS, CULL_FILTER_WITHOUT_TOON,
+    INSTANCE_FLAG_ALPHA_MASK, INSTANCE_FLAG_DOUBLE_SIDED, INSTANCE_FLAG_TOON,
+    MAIN_BUCKET_ALPHA_MASK_BIT, MAIN_BUCKET_DOUBLE_SIDED_BIT, MAIN_BUCKET_TOON_BIT,
 };
 use crate::local_lights::MAX_LOCAL_SHADOWS;
-use crate::shadow_cascades::MAX_SHADOW_CASCADES;
+use crate::shadow_cascades::{FIRST_FAR_CASCADE, MAX_SHADOW_CASCADES};
 
 /// Surfaces of the main view that one pipeline draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,6 +104,11 @@ pub enum DrawList {
         cascade: u32,
         casters: CasterKind,
     },
+    /// Grass and reeds in a far cascade, which are not drawn into it in each frame.
+    FarPlants {
+        cascade: u32,
+        casters: CasterKind,
+    },
     /// By the place among the shadow views of the frame.
     LocalShadow {
         index: u32,
@@ -125,7 +130,9 @@ impl DrawList {
     const PROBE_FACES: u32 = Self::SKY_COVER + 2;
     const SURFACES: u32 = Self::PROBE_FACES + 6;
     const TOON: u32 = Self::SURFACES + 2 * SurfaceKind::COUNT as u32;
-    pub const COUNT: u32 = Self::TOON + 2;
+    const FAR_PLANTS: u32 = Self::TOON + 2;
+    const FAR_CASCADES: u32 = Self::CASCADES - FIRST_FAR_CASCADE as u32;
+    pub const COUNT: u32 = Self::FAR_PLANTS + 2 * Self::FAR_CASCADES;
 
     pub fn index(self) -> u32 {
         match self {
@@ -133,6 +140,14 @@ impl DrawList {
                 CasterKind::Solid => cascade,
                 CasterKind::Shaded => Self::CASCADES + cascade,
             },
+            Self::FarPlants { cascade, casters } => {
+                let map = cascade - FIRST_FAR_CASCADE as u32;
+                Self::FAR_PLANTS
+                    + match casters {
+                        CasterKind::Solid => map,
+                        CasterKind::Shaded => Self::FAR_CASCADES + map,
+                    }
+            }
             Self::LocalShadow { index, casters } => {
                 Self::LOCAL_SHADOWS
                     + match casters {
@@ -157,6 +172,10 @@ impl DrawList {
 
     pub fn cull_filter(self) -> u32 {
         match self {
+            Self::SunShadow { cascade, casters } if cascade as usize >= FIRST_FAR_CASCADE => {
+                casters.cull_filter() | CULL_FILTER_WITHOUT_PLANTS
+            }
+            Self::FarPlants { casters, .. } => casters.cull_filter() | CULL_FILTER_PLANTS,
             Self::SunShadow { casters, .. } | Self::LocalShadow { casters, .. } => {
                 casters.cull_filter()
             }

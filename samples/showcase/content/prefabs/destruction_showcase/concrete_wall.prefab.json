@@ -1,0 +1,22 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "concrete_wall",
+  "entities": [
+    {
+      "name": "ConcreteWall",
+      "components": {
+        "Breakable": {},
+        "Transform": {},
+        "Collider": {
+          "mesh_asset_path": "game://models/destruction_showcase/concrete_wall.gltf/mesh_concrete_wall",
+          "shape": "StaticTriangleMesh",
+          "surface": "Concrete"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/destruction_showcase/concrete_wall.gltf/mesh_concrete_wall"
+        }
+      }
+    }
+  ]
+}

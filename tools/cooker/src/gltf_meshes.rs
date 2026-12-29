@@ -8,6 +8,7 @@ use crate::format::{
     AlphaMode, AssetKind, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission, MorphDelta, PartRole,
     SkinnedVertex, vertex_flag,
 };
+use crate::fracture::SourceMesh;
 use crate::gltf::{Accessor, Attributes, Gltf, Mesh, Number, Primitive};
 use crate::gltf_cook::{GltfCookJob, SkinBinding};
 use crate::mesh::{RawMesh, RawVertex, Submesh, compute_smoothed_outline_normals, cook_mesh_data};
@@ -534,6 +535,9 @@ impl GltfCookJob<'_> {
             }
             self.save(&key, AssetKind::Mesh, &cooked)?;
             self.summary.meshes += 1;
+            if self.sidecar.fracture.is_some() {
+                self.source_meshes.push(SourceMesh { key, mesh });
+            }
         }
         Ok(())
     }

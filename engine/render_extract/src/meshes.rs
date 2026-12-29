@@ -1,10 +1,15 @@
 //! Meshes without a skeleton.
 
+use std::collections::BTreeSet;
+
 use plana_anim::components::SkinnedMesh;
 use plana_asset::builtin_primitives::CHECKER_MATERIAL_PATH;
+use plana_asset::fracture::{Fracture, fracture_key};
 use plana_asset::mesh::Mesh as MeshAsset;
 use plana_core::math::Vec3;
 use plana_core::string_id::StringId;
+use plana_physics::breakable::Breakable;
+use plana_physics::physics_world::{DrawnPiece, PhysicsWorld};
 use plana_render::camera::{Camera as RenderCamera, Projection};
 use plana_render::scene::{
     BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject, ShadingOverride,
@@ -15,7 +20,8 @@ use plana_world::components::{
     ShadingModelOverride,
 };
 use plana_world::entity::EntityId;
-use plana_world::query::{Query, Without};
+use plana_world::query::{Query, With, Without};
+use plana_world::world::params::Res;
 
 use crate::frame::{AssetAccess, Frame, MeshDetail, Problems, each_visible, placement_of};
 use crate::lights::LightSources;
@@ -44,6 +50,8 @@ pub(crate) struct RigidMeshes<'w> {
         ),
         PlainCamera,
     >,
+    physics: Option<Res<'w, PhysicsWorld>>,
+    breakables: Query<'w, (&'static GlobalVisibility, &'static Mesh), With<Breakable>>,
 }
 
 /// Puts the look of a MaterialOverride on an object.
@@ -73,6 +81,16 @@ pub(crate) struct ObjectMaker<'a> {
     pub scene: &'a mut RenderScene,
 }
 
+/// Where a frame that stands between two ticks draws the piece.
+fn placement_between(piece: &DrawnPiece, alpha: f64) -> Placement {
+    let ((from, turned_from), (to, turned_to)) = (piece.before, piece.now);
+    Placement {
+        position: from + to.offset_from(from) * alpha,
+        rotation: turned_from.slerp(turned_to, alpha as f32),
+        scale: piece.scale,
+    }
+}
+
 impl RigidMeshes<'_> {
     pub fn extract(
         &self,
@@ -96,6 +114,20 @@ impl RigidMeshes<'_> {
                 ..SceneObject::new(id, shape, placement_of(&drawn_place))
             };
             apply_material(material, &mut object);
+            if let Some(pieces) = (self.physics.as_ref()).and_then(|it| it.drawn_pieces(entity)) {
+                object.lod_distance_scale = make.detail.lod_distance_scale;
+                object.forced_lod = make.detail.forced_lod;
+                for piece in pieces {
+                    let mut object = SceneObject {
+                        shape: ObjectShape::Cooked(StringId::new(piece.mesh_path)),
+                        placement: placement_between(&piece, frame.alpha()),
+                        ..object.clone()
+                    };
+                    make.motion.track(&mut object, piece.piece);
+                    make.scene.objects.push(object);
+                }
+                continue;
+            }
             if let Some(copies) = terrains.copies_of(entity, place, drawn_terrains) {
                 object.copies = Some(make.scene.mesh_copies.len() as u32);
                 make.scene.mesh_copies.push(copies);
@@ -141,6 +173,20 @@ impl RigidMeshes<'_> {
             }
         }
         make.scene.objects.append(&mut cooked);
+    }
+
+    /// The pieces of what can break: a hit shows them at once.
+    pub fn extract_coming_pieces(&self, make: &mut ObjectMaker) {
+        let mut models = BTreeSet::new();
+        for (visibility, mesh) in &self.breakables {
+            let path = mesh.mesh_asset_path.as_ref().filter(|_| visibility.visible);
+            let Some(path) = path.filter(|path| models.insert(path.as_str())) else {
+                continue;
+            };
+            let fracture = make.assets.load::<Fracture>(&fracture_key(path.as_str()));
+            let pieces = fracture.get().into_iter().flat_map(|it| it.mesh_paths());
+            (make.scene.coming_meshes).extend(pieces.map(|piece| StringId::new(piece)));
+        }
     }
 
     /// Shows where the cameras of the scene are.

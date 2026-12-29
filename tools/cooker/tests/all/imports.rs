@@ -27,14 +27,14 @@ const CAMERA_BUFFER: &str = "editor/models/editor_camera/editor_camera.bin";
 const MANIFEST: &str = "cooked/asset_manifest.json";
 
 /// A game without any content, and a folder from which files are imported into it.
-struct Session {
+pub struct Session {
     commands: EditorCommands,
     game: TempDir,
-    downloads: TempDir,
+    pub downloads: TempDir,
 }
 
 impl Session {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let game = tempfile::tempdir().unwrap();
         let mut config = RuntimeConfig {
             asset_cooker: Some(env!("CARGO_BIN_EXE_plana_cooker").into()),
@@ -89,7 +89,7 @@ impl Session {
         );
     }
 
-    fn call(&mut self, command: &str, params: Json) -> Result<Json> {
+    pub fn call(&mut self, command: &str, params: Json) -> Result<Json> {
         self.commands.invoke(command, &params, &EditSource::Person)
     }
     fn import(&mut self, source: &Path) -> Result<Json> {

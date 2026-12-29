@@ -29,6 +29,7 @@ Made for Plana Engine
   marsh_showcase/plants: scripts/content/generate_marsh.py
   sequence_showcase/film_still: a frame of the magic level
   oak_barrel: scripts/content/model_recipes/oak_barrel.py, with the Poly Haven textures rough_wood and rust_coarse_01
+  destruction_showcase: scripts/content/generate_breakable_props.py, with the Poly Haven texture concrete_wall_008
 
 2A-7/2ERO by NEFCO (gaku2_sigehiro), https://booth.pm/ja/items/1197108
 Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/

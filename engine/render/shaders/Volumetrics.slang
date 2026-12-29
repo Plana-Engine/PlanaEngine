@@ -283,23 +283,12 @@ void IntegrateFroxels(uint3 Id : SV_DispatchThreadID) {
     }
 }
 
-float InterleavedGradientNoise(float2 Pixel, uint Frame) {
-    float2 P = Pixel + 5.588238 * float(Frame % 64u);
-    return frac(52.9829189 * frac(dot(P, float2(0.06711056, 0.00583715))));
-}
-
 float BeamShadowDither(float2 Pixel, uint Frame) {
     uint2 P = uint2(Pixel);
     uint State = P.x * 747796405u + P.y * 2891336453u + 2246822519u;
     uint Word = ((State >> ((State >> 28u) + 4u)) ^ State) * 277803737u;
     Word = (Word >> 22u) ^ Word;
     return frac(float(Word) * (1.0 / 4294967296.0) + 0.6180339887 * float(Frame % 64u));
-}
-
-float ViewDepthOf(GpuSceneGlobals Globals, float DeviceDepth) {
-    const float Near = Globals.CameraParams.x;
-    const float Far = Globals.CameraParams.y;
-    return (Near * Far) / max(Far - DeviceDepth * (Far - Near), 1e-6);
 }
 
 void PixelRay(GpuSceneGlobals Globals, GpuFogParams Fog, float2 PixelPosition, float ViewDepth, out float3 RayDirection,
@@ -467,7 +456,7 @@ float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
     const float2 PixelPosition = Input.Position.xy;
     const float DeviceDepth =
         Pass.Depth.SampleLevel(Pass.NearestClamp, Input.Uv, 0.0).r;
-    const float ViewDepth = ViewDepthOf(Globals, DeviceDepth);
+    const float ViewDepth = LinearizeSceneDepth(Globals, DeviceDepth);
 
     float4 Volume = float4(0.0, 0.0, 0.0, 1.0);
     if (Globals.HasFogParams != 0u) {

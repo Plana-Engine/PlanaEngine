@@ -7,6 +7,7 @@ use plana_asset::animation::AnimationClip;
 use plana_asset::asset_manager::{AssetManager, LoadedAsset};
 use plana_asset::cloth_folds::ClothFolds;
 use plana_asset::format::AssetKind;
+use plana_asset::fracture::{Fracture, fracture_key};
 use plana_asset::lease::{Lease, LoadState};
 use plana_asset::manifest::CookedModel;
 use plana_asset::material::Material;
@@ -129,6 +130,10 @@ impl SceneAssets {
         if !self.seen.insert(path.to_owned()) {
             return;
         }
+        let fracture = fracture_key(path);
+        if self.assets.cooked_kind(&fracture).is_some() {
+            self.add(&fracture);
+        }
         match self.assets.cooked_kind(path) {
             Some(AssetKind::Mesh) => {
                 return self.load::<Mesh>(path, |mesh| mesh.material_paths.clone());
@@ -148,6 +153,17 @@ impl SceneAssets {
             Some(AssetKind::Animation) => return self.load::<AnimationClip>(path, |_| Vec::new()),
             Some(AssetKind::ClothFolds) => {
                 return self.load::<ClothFolds>(path, |_| Vec::new());
+            }
+            Some(AssetKind::Fracture) => {
+                return self.load::<Fracture>(path, |fracture| {
+                    let dust = fracture.dust.as_str().to_owned();
+                    fracture
+                        .mesh_paths()
+                        .iter()
+                        .cloned()
+                        .chain([dust])
+                        .collect()
+                });
             }
             Some(AssetKind::Terrain) => return self.load::<Terrain>(path, |_| Vec::new()),
             _ => {}

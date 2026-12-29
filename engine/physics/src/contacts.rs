@@ -18,7 +18,7 @@ use crate::tag::Tag;
 pub(crate) struct ContactCollector(Mutex<Vec<(EntityId, EntityId, CollisionMessage)>>);
 
 impl ContactCollector {
-    /// In an order that does not depend on the threads.
+    /// In an order that does not depend on the threads. Pieces of one thing that broke meet each other too.
     pub fn into_messages(self, entities: &Entities) -> Vec<CollisionMessage> {
         let mut found = self.0.into_inner().unwrap_or_else(PoisonError::into_inner);
         found.sort_by(|(a, b, contact), (other_a, other_b, other)| {

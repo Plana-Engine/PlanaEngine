@@ -3,6 +3,7 @@
 mod ai_showcase;
 mod character_window;
 mod content;
+mod destruction_showcase;
 mod escape_showcase;
 mod interaction_showcase;
 mod magic_showcase;
@@ -58,13 +59,19 @@ fn row(item: u32) -> UiRowPlace {
     UiRowPlace { list: None, item }
 }
 
-fn cook_characters_and_water() {
+fn cook_what_the_levels_need() {
     static COOKED: Once = Once::new();
     COOKED.call_once(|| {
         let files = [
             "models/avatar_flora/avatar_flora.vrm",
             "models/avatar_lumen/avatar_lumen.vrm",
             "models/avatar_mora/avatar_mora.vrm",
+            "models/concrete_road_barrier_02/concrete_road_barrier_02.glb",
+            "models/destruction_showcase/concrete_column.gltf",
+            "models/destruction_showcase/concrete_wall.gltf",
+            "models/destruction_showcase/glass_frame.gltf",
+            "models/destruction_showcase/glass_pane.gltf",
+            "models/oak_barrel/oak_barrel.glb",
             "models/toon_2a7/toon_2a7.vrm",
             "models/water_showcase/stream_terrain.glb",
             "water/water_showcase/stream.water.json",
@@ -78,7 +85,7 @@ impl Level {
         Self::with(name, |_| {})
     }
     fn with(name: &str, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
-        cook_characters_and_water();
+        cook_what_the_levels_need();
         let mut play = Playtest::before_first_tick(Box::new(Showcase), |config| {
             config.scene = Some(format!("game://scenes/{name}.scene.json"));
             change(config);

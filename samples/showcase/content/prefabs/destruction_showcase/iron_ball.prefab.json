@@ -1,0 +1,32 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "iron_ball",
+  "entities": [
+    {
+      "name": "IronBall",
+      "components": {
+        "Collider": {
+          "shape": "Sphere",
+          "surface": "Metal"
+        },
+        "IronBall": {
+          "remaining_sec": 12.0
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron.material.json"
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/sphere"
+        },
+        "RigidBody": {
+          "continuous_collision_detection": true,
+          "mass_kg": 80.0
+        },
+        "Transform": {
+          "scale": [0.3, 0.3, 0.3]
+        }
+      }
+    }
+  ]
+}

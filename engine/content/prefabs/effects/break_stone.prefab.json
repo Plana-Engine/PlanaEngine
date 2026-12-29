@@ -1,0 +1,18 @@
+{
+  "schema_version": 5,
+  "scene_name": "break_stone",
+  "entities": [
+    {
+      "name": "Dust",
+      "components": {
+        "ParticleEffect": {
+          "effect_path": "engine://particles/break_stone.particle.json",
+          "playback": "Once"
+        },
+        "Transform": {
+          "rotation": [90, 0, 0]
+        }
+      }
+    }
+  ]
+}

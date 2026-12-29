@@ -457,6 +457,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "clipper2-rust"
+version = "2.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2051deceb1032218f832cefd81bcfb63522641251ab1a9bdf96ff2f43767e6f"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
 name = "cmake"
 version = "0.1.58"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -689,6 +698,38 @@ checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "dashu-base"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a64b04cdfc4c8533100fe00304eb9687173bda47b1f1dac8af12ba13712ed49d"
+
+[[package]]
+name = "dashu-int"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6ee98721d5d223e5b64b642dd9588b79d9ef415554b13720308b77d628c3be6"
+dependencies = [
+ "cfg-if",
+ "dashu-base",
+ "num-modular",
+ "num-traits",
+ "rustversion",
+ "static_assertions",
+]
+
+[[package]]
+name = "dashu-ratio"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "727613e0312d442301147d9e45eb2e7c2797230fc6d223a2c51ecf0e98dfeb5e"
+dependencies = [
+ "dashu-base",
+ "dashu-int",
+ "num-traits",
+ "rustversion",
 ]
 
 [[package]]
@@ -2224,6 +2265,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
 
 [[package]]
+name = "manifold-rust"
+version = "0.19.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "384dd7f4b2a33567b9b33bf3e28ba157e78c1f767a7f8f363bd6e492f14b307f"
+dependencies = [
+ "clipper2-rust",
+ "dashu-int",
+ "dashu-ratio",
+ "num-traits",
+ "rustc-hash 2.1.5",
+]
+
+[[package]]
 name = "markup5ever"
 version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2557,6 +2611,12 @@ checksum = "7ce2d95d4b3734dc35aa2f45e1aa22cd416814592a4f9d9205e11affd5b8e10b"
 dependencies = [
  "num-traits",
 ]
+
+[[package]]
+name = "num-modular"
+version = "0.6.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bd8e500409e6cd603b03e477c26a6caecdc27ac58979a53e881c75eafc079f44"
 
 [[package]]
 name = "num-rational"
@@ -3172,7 +3232,6 @@ dependencies = [
  "third_person_sample",
  "tokio",
  "tokio-util",
- "windows 0.62.2",
 ]
 
 [[package]]
@@ -3182,6 +3241,7 @@ dependencies = [
  "bytemuck",
  "log",
  "navmesh-rs",
+ "plana_asset",
  "plana_core",
  "plana_physics",
  "plana_world",
@@ -3237,6 +3297,7 @@ dependencies = [
  "half",
  "image",
  "log",
+ "manifold-rust",
  "memchr",
  "meshopt-pure",
  "opus",
@@ -3244,7 +3305,9 @@ dependencies = [
  "plana_asset",
  "plana_core",
  "plana_physics",
+ "plana_pictures",
  "plana_platform",
+ "plana_render",
  "plana_rhi",
  "plana_runtime",
  "plana_world",
@@ -3255,6 +3318,7 @@ dependencies = [
  "symphonia",
  "tempfile",
  "ufbx",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -3265,6 +3329,7 @@ dependencies = [
  "glam 0.33.12",
  "log",
  "plana_derive",
+ "rustc-hash 2.1.5",
  "strsim",
 ]
 
@@ -3392,6 +3457,7 @@ dependencies = [
 name = "plana_physics"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "log",
  "plana_asset",
  "plana_core",
@@ -3406,6 +3472,7 @@ dependencies = [
  "plana_core",
  "plana_platform",
  "plana_render",
+ "plana_rhi",
  "png",
  "tempfile",
 ]
@@ -3504,6 +3571,7 @@ dependencies = [
  "plana_water",
  "plana_world",
  "rayon",
+ "rustc-hash 2.1.5",
 ]
 
 [[package]]
@@ -4531,6 +4599,7 @@ dependencies = [
  "plana_gameplay",
  "plana_physics",
  "plana_playtest",
+ "plana_render_extract",
  "plana_runtime",
  "plana_ui",
  "plana_world",

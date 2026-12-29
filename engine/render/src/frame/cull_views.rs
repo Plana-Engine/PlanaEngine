@@ -15,12 +15,18 @@ pub fn shadow_cull_views(
     let mut views = Vec::new();
     for (cascade, view_projection) in (0..).zip(&cascades.view_projections) {
         let frustum = Frustum::new(view_projection).without_near_side();
-        for casters in [CasterKind::Solid, CasterKind::Shaded] {
+        let mut push = |list| {
             views.push(CullView {
-                list: DrawList::SunShadow { cascade, casters },
+                list,
                 frustum,
                 leaves_out_light_sources: false,
             });
+        };
+        for casters in CasterKind::ALL {
+            push(DrawList::SunShadow { cascade, casters });
+            if cascades.draws_far_plants[cascade as usize] {
+                push(DrawList::FarPlants { cascade, casters });
+            }
         }
     }
     for (index, shadow) in (0..).zip(local_shadows) {

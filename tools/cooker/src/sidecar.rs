@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::format::{MaterialRecord, TextureSlot};
 use crate::texture::TextureSemantic;
 use plana_asset::cloth_folds::Fabric;
+use plana_asset::fracture::FractureMaterial;
 use plana_asset::humanoid::BoneId;
 use plana_asset::material_rule::{apply_material_rule, is_material_rule_field};
 use plana_core::error::{Result, ResultContext};
@@ -80,11 +81,20 @@ pub struct BoneOverride {
     pub joint_name: String,
 }
 
+/// Lets the model break into pieces.
+#[derive(Clone, Copy, Debug)]
+pub struct FractureRule {
+    pub material: FractureMaterial,
+    /// For a hollow model, such as a barrel, that does not show its inside. None = solid.
+    pub wall_thickness_m: Option<f32>,
+}
+
 #[derive(Clone, Default)]
 pub struct CookSidecar {
     pub outline_normals: bool,
     pub materials: Vec<MaterialRule>,
     pub humanoid_bones: Vec<BoneOverride>,
+    pub fracture: Option<FractureRule>,
 }
 
 fn read_rule(rule: &JsonObjectReader) -> Result<MaterialRule> {
@@ -112,6 +122,17 @@ fn read_rule(rule: &JsonObjectReader) -> Result<MaterialRule> {
         texture_files,
         look_fields,
         fabric: rule.get("fabric")?,
+    })
+}
+
+fn read_fracture(fracture: &JsonObjectReader) -> Result<FractureRule> {
+    let wall_thickness_m: Option<f32> = fracture.get("wall_thickness_m")?;
+    if wall_thickness_m.is_some_and(|wall| wall <= 0.0) {
+        return Err(fracture.error("wall_thickness_m", "must be more than 0"));
+    }
+    Ok(FractureRule {
+        material: fracture.required("material")?,
+        wall_thickness_m,
     })
 }
 
@@ -149,6 +170,7 @@ pub fn parse_cook_sidecar(text: &[u8]) -> Result<CookSidecar> {
             humanoid_bones: sidecar
                 .object("humanoid_bones", read_humanoid_bones)?
                 .unwrap_or_default(),
+            fracture: sidecar.object("fracture", read_fracture)?,
         })
     })?;
     for (index, rule) in parsed.materials.iter().enumerate() {

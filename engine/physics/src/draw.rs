@@ -61,6 +61,16 @@ impl Pen<'_> {
             };
             self.collider(&colliders[body.collider], color);
         }
+        for broken in simulation.breaking.broken.values() {
+            for piece in broken.colliders() {
+                self.collider(&colliders[piece], color_of(BodyMotionKind::Static));
+            }
+            for body in broken.bodies() {
+                for piece in simulation.rapier.bodies[body].colliders() {
+                    self.collider(&colliders[*piece], color_of(BodyMotionKind::Dynamic));
+                }
+            }
+        }
         for character in simulation
             .characters
             .values()

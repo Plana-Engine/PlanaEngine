@@ -1,0 +1,31 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "destruction_view",
+  "entities": [
+    {
+      "name": "DestructionView",
+      "components": {
+        "Camera": {},
+        "Exposure": {},
+        "FreeFlyCamera": {},
+        "Transform": {},
+        "BallThrower": {
+          "ball": "game://prefabs/destruction_showcase/iron_ball.prefab.json",
+          "scene": "game://scenes/destruction.scene.json",
+          "screen": "game://ui/destruction_showcase/hint.ui.json"
+        },
+        "PostProcess": {
+          "ao.enabled": true,
+          "bloom.enabled": true,
+          "bloom.intensity_scale": 0.06
+        },
+        "Projection": {
+          "far_plane_m": 400.0,
+          "fov_y_deg": 42.0,
+          "near_plane_m": 0.05
+        }
+      }
+    }
+  ]
+}
