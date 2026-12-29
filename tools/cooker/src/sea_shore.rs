@@ -5,7 +5,7 @@ use std::cmp::{Ordering, Reverse};
 use std::collections::BinaryHeap;
 use std::path::Path;
 
-use crate::files;
+use crate::files::{self, CookedFile};
 use crate::format::{self, AssetKind, Chunk, Cooked, SeaShoreArrival, SeaShoreHeader, chunk};
 use crate::terrain_grid::{load_cooked_terrain, measure_terrain};
 use plana_asset::sea_shore::SeaShoreMap;
@@ -15,7 +15,7 @@ use plana_core::json::Json;
 use plana_core::math::{FloatExt, Vec2, Vec3, Vec4};
 use plana_core::reader::read_object;
 use plana_core::uuid::Uuid;
-use plana_platform::disk::read_file;
+use plana_platform::disk::{path_text, read_file};
 
 /// Raise it when the same file and terrain give another map, so that they cook again.
 const BAKE_VERSION: u32 = 1;
@@ -443,8 +443,10 @@ pub fn bake_sea_shore(
 
 pub struct SeaShoreCookSummary {
     pub key: String,
-    pub header: SeaShoreHeader,
-    pub file: files::CookedFile,
+    pub cooked_path: String,
+    pub manifest_path: String,
+    /// Nothing when the shore was already cooked from this source.
+    pub fresh: Option<SeaShoreHeader>,
 }
 
 pub fn cook_sea_shore_file(
@@ -457,14 +459,31 @@ pub fn cook_sea_shore_file(
     let text = read_file(input)?;
     let description = parse_description(&text)?;
     let terrain = load_cooked_terrain(output, &description.terrain)?;
-    let map = bake_sea_shore(&description, &terrain.triangles)?;
     let title = format!("sea shore {BAKE_VERSION}\n");
     let source_hash = format::content_hash(&[title.as_bytes(), &text, &terrain.identity].concat());
+    if !force
+        && let Some(cooked_path) =
+            files::find_cooked_path_made_from(output, &key, AssetKind::SeaShore, source_hash)
+    {
+        return Ok(SeaShoreCookSummary {
+            key,
+            cooked_path,
+            manifest_path: path_text(&files::manifest_path_in(output)),
+            fresh: None,
+        });
+    }
+
+    let map = bake_sea_shore(&description, &terrain.triangles)?;
     let cooked = pack(&map, source_hash)?;
-    let file = files::write_cooked_asset(output, &key, AssetKind::SeaShore, &cooked, force)?;
+    let CookedFile {
+        cooked_path,
+        manifest_path,
+        ..
+    } = files::write_cooked_asset(output, &key, AssetKind::SeaShore, &cooked, force)?;
     Ok(SeaShoreCookSummary {
         key,
-        header: map.header,
-        file,
+        cooked_path,
+        manifest_path,
+        fresh: Some(map.header),
     })
 }

@@ -328,26 +328,30 @@ fn cook_terrain(options: &Options, file: &Path, key: Option<&str>) -> Result<Vec
 
 fn cook_sea_shore(options: &Options, file: &Path, key: Option<&str>) -> Result<()> {
     let cooked = sea_shore::cook_sea_shore_file(file, &options.output(), key, options.force)?;
-    let header = &cooked.header;
+    let (key, path) = (&cooked.key, &cooked.cooked_path);
     if options.json {
-        print_report(json_object! {
+        let mut report = json_object! {
             "ok": true,
-            "sea_shore_key": cooked.key,
-            "cooked_path": cooked.file.cooked_path,
-            "manifest_path": cooked.file.manifest_path,
-            "cell_count_x": header.cell_count_x,
-            "cell_count_z": header.cell_count_z,
-            "level_count": header.level_count,
-        });
-    } else {
+            "sea_shore_key": key.clone(),
+            "cooked_path": path.clone(),
+            "skipped_up_to_date": cooked.fresh.is_none(),
+            "manifest_path": cooked.manifest_path,
+        };
+        if let Some(fresh) = cooked.fresh {
+            report.set("cell_count_x", fresh.cell_count_x);
+            report.set("cell_count_z", fresh.cell_count_z);
+            report.set("level_count", fresh.level_count);
+        }
+        print_report(report);
+    } else if let Some(fresh) = cooked.fresh {
         log::info!(
-            "Cooked sea shore '{}' -> {} ({} x {} cells, {} levels)",
-            cooked.key,
-            cooked.file.cooked_path,
-            header.cell_count_x,
-            header.cell_count_z,
-            header.level_count
+            "Cooked sea shore '{key}' -> {path} ({} x {} cells, {} levels)",
+            fresh.cell_count_x,
+            fresh.cell_count_z,
+            fresh.level_count
         );
+    } else {
+        log::info!("Sea shore '{key}' is already cooked from this source");
     }
     Ok(())
 }
