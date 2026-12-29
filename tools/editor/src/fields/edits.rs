@@ -10,6 +10,7 @@ use plana_core::ui_control::UiControlValue;
 use plana_core::uuid::Uuid;
 use plana_ui::resources::UiRequestedAction;
 
+use crate::component_rows::read_start_values;
 use crate::context::{EditorContext, Window};
 use crate::entity_links::LinkField;
 use crate::fields::EditorFieldItem;
@@ -121,7 +122,7 @@ impl EditorContext<'_> {
 
     fn run_value_action(&mut self, value: &FieldValue, asked: &UiRequestedAction) {
         match asked.action.text() {
-            "editor.field_reset" => self.edit_field(value, false, |_, _| value.start.clone()),
+            "editor.field_reset" => self.edit_field(value, false, |_, edited| edited.start.clone()),
             "editor.field_pick" => self.pick_link(value, false),
             "editor.field_pick_in_viewport" => self.pick_link(value, true),
             "editor.field_open" => {
@@ -136,6 +137,11 @@ impl EditorContext<'_> {
     }
 
     fn change_field(&mut self, value: &FieldValue, asked: &UiRequestedAction) {
+        let stepped = value.step_by_keys(asked);
+        if let Some(stepped) = &stepped {
+            self.shell.retype(&stepped.text);
+        }
+        let asked = stepped.as_ref().unwrap_or(asked);
         if let Some(notice) = value.check_typed(asked) {
             notice.show(self);
         }
@@ -237,10 +243,22 @@ impl EditorContext<'_> {
                 name,
             };
             if let Some(values) = self.read_owner(&owner) {
-                edited.push(FieldValue::read(owner, &[], value.field, &values));
+                let start = value.start.as_ref();
+                edited.push(FieldValue {
+                    start: start.and_then(|_| self.read_start_value(other, name, value.field.key)),
+                    ..FieldValue::read(owner, &[], value.field, &values)
+                });
             }
         }
         edited
+    }
+
+    /// What a reset gives the field of this entity.
+    fn read_start_value(&self, entity: Uuid, component: &str, key: &str) -> Option<Json> {
+        let world = self.world();
+        let entity = world.entities().find_by_uuid(entity)?;
+        let values = read_start_values(world, entity, world.pool_by_name(component)?);
+        Some(values[key].clone())
     }
 
     /// The JSON of what the owner holds now; `None` when it is gone.

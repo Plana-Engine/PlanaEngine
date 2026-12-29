@@ -153,10 +153,11 @@ class CleanBuildTest(unittest.TestCase):
                 ("local-scene", "engine/content/local/scenes/mine.scene.json"),
                 ("game-scene", "samples/pong/content/local/mine.scene.json"),
                 ("download", "downloads/walk.fbx"),
+                ("name[2]", "downloads/walk.fbx"),
             ):
-                local_files[name] = os.path.join(add_tree(name, "-b", name), *file.split("/"))
+                local_files[name] = os.path.join(add_tree(name, "-b", name.strip("[2]")), *file.split("/"))
                 write(local_files[name])
-                git(os.path.join(trees, name), "push", "-q", "-u", "origin", name)
+                git(os.path.join(trees, name), "push", "-q", "-u", "origin", "HEAD")
             write(os.path.join(merged, "scratch", "capture.png"))
             detached = add_tree("detached", "--detach")
             write(os.path.join(repo, "scratch", "measure.py"), age_sec=OLD_SEC)

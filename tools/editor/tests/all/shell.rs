@@ -3,7 +3,7 @@ use plana_core::json_object;
 use plana_core::math::Vec2;
 use plana_editor::play::PlayState;
 
-use crate::yard::{FIRST_LAMP, POST, YARD, Yard};
+use crate::yard::{FIRST_LAMP, POST, YARD, Yard, scene, yard as yard_scene};
 
 #[test]
 fn the_menu_bar_the_toolbar_and_one_page_of_every_region_show() {
@@ -236,4 +236,30 @@ fn a_click_in_a_window_does_not_reach_the_view_behind_it() {
         assert!(!yard.editor.borrow().desk().viewport_has_focus, "{window}");
         yard.press(KeyCode::Escape, &[]);
     }
+}
+
+#[test]
+fn a_recent_scene_opens_although_another_has_the_same_file_name() {
+    const A: &str = "game://scenes/a/level.scene.json";
+    const B: &str = "game://scenes/b/level.scene.json";
+    let empty = scene(Vec::new());
+    let files = [(YARD, &yard_scene()), (A, &empty), (B, &empty)];
+    let mut yard = Yard::with_files(&files, |_| {});
+    // The Editor remembers the open scene about once a second.
+    for path in [A, B, YARD] {
+        yard.open(path);
+        yard.step(90);
+    }
+    // Nine rows of its own, then B, then A.
+    yard.click("menu_file");
+    let popup = yard.node("menu_file_popup").min_pixels;
+    let row_of_a = 5.0 + 31.0 * 10.0 + 7.0 + 12.0;
+    yard.click_at(popup + Vec2::new(40.0, row_of_a), &[]);
+    yard.step(3);
+    assert_eq!(yard.commands.runtime().scene_path(), Some(A));
+
+    // The open scene is not listed, so the name alone is clear now.
+    yard.run_by_name("open level");
+    yard.step(3);
+    assert_eq!(yard.commands.runtime().scene_path(), Some(B));
 }

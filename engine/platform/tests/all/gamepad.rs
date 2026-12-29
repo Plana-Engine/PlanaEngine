@@ -247,8 +247,13 @@ fn two_local_players_each_play_with_their_own_gamepad() {
             .was_key_released(KeyCode::GamepadSouth)
     );
 
+    first.button(SDL_GAMEPAD_BUTTON_SOUTH, true);
+    window.poll();
     drop(first);
     let unplugged = window.poll();
+    let left = unplugged.for_local_player(first_player);
+    assert!(!left.is_key_down(KeyCode::GamepadSouth));
+    assert!(left.was_key_released(KeyCode::GamepadSouth));
     assert_eq!(unplugged.for_local_player(first_player).gamepad, None);
     assert!(unplugged.for_local_player(second_player).gamepad.is_some());
 }

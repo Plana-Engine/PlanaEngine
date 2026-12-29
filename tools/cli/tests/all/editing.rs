@@ -58,7 +58,6 @@ fn an_editor_takes_the_place_of_the_one_before_it() {
     let mut before = Command::new(env!("CARGO_BIN_EXE_plana"));
     let mut before = before.arg("--help").stdout(Stdio::null()).spawn().unwrap();
     before.wait().unwrap();
-    let mark = take_over_mark(before.id());
 
     let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/content");
     let mut editor = Command::new(env!("CARGO_BIN_EXE_plana"));
@@ -70,7 +69,10 @@ fn an_editor_takes_the_place_of_the_one_before_it() {
     editor.arg("--save-dir").arg(folder.path());
     editor.arg("--ai-chat-dir").arg(folder.path().join("chat"));
     editor.args(["--takes-over", &before.id().to_string()]);
-    let done = editor.output().unwrap();
+    editor.stdout(Stdio::null()).stderr(Stdio::piped());
+    let editor = editor.spawn().unwrap();
+    let mark = take_over_mark(before.id(), editor.id());
+    let done = editor.wait_with_output().unwrap();
     std::fs::remove_file(mark).expect("the Editor before it is told to close");
     if done.status.success() {
         assert!(folder.path().join("chat").is_dir());

@@ -310,6 +310,10 @@ impl Shell {
             warn!("The Editor has no text field named '{field}'");
         }
     }
+    /// Replaces what the field being typed in holds, as if the person had typed it.
+    pub fn retype(&mut self, text: &str) {
+        self.ui.retype(text);
+    }
     pub fn field_text(&self, field: &str) -> &str {
         self.component::<TextInput>(field)
             .map_or("", |field| &field.text)

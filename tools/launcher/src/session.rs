@@ -11,7 +11,7 @@ use plana_core::NamedEnum;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_platform::download::sha256_hex_of_file;
 use plana_platform::file_system::ai_agents_folder;
-use plana_platform::process::{hide_console, launch};
+use plana_platform::process::{WatchedProcess, hide_console};
 
 use crate::installation::{
     Installation, find_installed_product, list_chosen_products, list_missing_packs, move_file,
@@ -145,6 +145,8 @@ struct Shared {
     launcher_version: Version,
     source: Arc<dyn ReleaseSource>,
     state: Mutex<LauncherState>,
+    /// The Editors and games that this launcher started.
+    started: Mutex<Vec<WatchedProcess>>,
 }
 
 impl LauncherSession {
@@ -174,6 +176,7 @@ impl LauncherSession {
             launcher_version,
             source,
             state: Mutex::new(state),
+            started: Mutex::default(),
         };
         shared.settle(Ok(()));
         Self {
@@ -364,13 +367,18 @@ impl LauncherSession {
         self.shared.state().made_package.take()
     }
 
-    /// Notices the Editor and games starting and closing. Call about once a second.
-    pub fn refresh_engine_running(&self) {
+    /// Notices the Editor and games starting and closing. Call about once a second. Says whether one that the launcher
+    /// started has just failed, which is then the failure of the state.
+    pub fn refresh_engine_running(&self) -> bool {
         let state = self.state();
-        if let Some(installed) = state.installed.filter(|_| !state.phase.is_busy()) {
+        if state.phase.is_busy() {
+            return false;
+        }
+        if let Some(installed) = state.installed {
             let is_running = self.installation().is_any_product_running(&installed);
             self.shared.state().is_engine_running = is_running;
         }
+        self.shared.note_failed_engines()
     }
 }
 
@@ -404,9 +412,32 @@ impl Shared {
 
     fn start_engine(&self, mut command: Command) -> Result<()> {
         hide_console(&mut command);
-        launch(command)?;
-        self.state().is_engine_running = true;
+        let engine = WatchedProcess::launch(command)?;
+        self.started().push(engine);
+        let mut state = self.state();
+        state.is_engine_running = true;
+        state.failure = None;
         Ok(())
+    }
+    fn started(&self) -> MutexGuard<'_, Vec<WatchedProcess>> {
+        self.started.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    fn note_failed_engines(&self) -> bool {
+        let mut failure = None;
+        self.started().retain_mut(|engine| {
+            let Some(end) = engine.poll_end() else {
+                return true;
+            };
+            if end.exit_code != 0 {
+                failure = Some(Error::new(ErrorCode::Internal, end.engine_error()));
+            }
+            false
+        });
+        let has_failed = failure.is_some();
+        if has_failed {
+            self.state().failure = failure;
+        }
+        has_failed
     }
 
     /// Brings the tools that build its code, when it has some and they are not here.

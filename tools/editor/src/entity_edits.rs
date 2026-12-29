@@ -102,9 +102,15 @@ impl EditorContext<'_> {
     }
 
     /// Runs a command that makes entities and selects what it made.
-    fn select_new_entities(&mut self, command: &str, params: &Json, one: &str, several: &str) {
+    fn select_new_entities(
+        &mut self,
+        command: &str,
+        params: &Json,
+        one: &str,
+        several: &str,
+    ) -> bool {
         let Ok(made) = self.invoke(command, params) else {
-            return;
+            return false;
         };
         let roots = read_uuids(&made["root_uuids"]);
         self.select_uuids(&roots);
@@ -113,16 +119,18 @@ impl EditorContext<'_> {
         } else {
             self.say_with(several, [("count", roots.len().into())]);
         }
+        true
     }
 
     pub(crate) fn duplicate_selected(&mut self) {
         if let Some(emitter) = self.selected_emitter().map(str::to_owned) {
             self.add_emitter(Some(&emitter));
-            return;
+        } else if self.require_selected().is_some() {
+            self.duplicate_selected_entities();
         }
-        if self.require_selected().is_none() {
-            return;
-        }
+    }
+    /// Says whether there are copies now, which are selected then.
+    pub(crate) fn duplicate_selected_entities(&mut self) -> bool {
         let world = self.world();
         let roots = self.list_topmost_selected();
         let is_of_game = roots.iter().any(|root| world.is_spawned_at_runtime(*root));
@@ -131,16 +139,17 @@ impl EditorContext<'_> {
             "uuid": uuids.next().unwrap_or_default(),
             "with_uuids": uuids.collect::<Vec<_>>(),
         };
-        self.select_new_entities(
+        let is_copied = self.select_new_entities(
             "entity_duplicate",
             &params,
             "editor.status.duplicated",
             "editor.status.duplicated_several",
         );
-        if is_of_game {
+        if is_copied && is_of_game {
             let note = self.text("editor.status.duplicated_from_game");
             self.add_status(&format!("; {note}"));
         }
+        is_copied
     }
 
     /// To the system's clipboard, so that another window can paste it. Returns whether it worked.
