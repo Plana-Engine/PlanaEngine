@@ -22,6 +22,7 @@ use super::{
     InteractionRefusalItem, InteractionReleaseRequest, InteractionStartedMessage,
     InteractionUserItem, Interactor, InteractorRuntime, NOT_OFFERED_REASON, OUT_OF_REACH_REASON,
 };
+use crate::input_names::InputActionNames;
 use crate::player::{PlayerInputs, Players};
 
 /// A person who presses for what they saw a moment ago does not get another action instead.
@@ -166,6 +167,7 @@ pub(super) struct Interactions<'w> {
     steering: Steering<'w>,
     players: Players<'w>,
     inputs: Res<'w, PlayerInputs>,
+    input_names: Res<'w, InputActionNames>,
     targets: Targets<'w>,
     tick: Res<'w, TickOffers>,
     runtimes: Query<'w, (EntityId, &'static mut InteractableRuntime)>,
@@ -365,7 +367,7 @@ impl Interactions<'_> {
         };
         let input = self.input_of(actor.entity).filter(|_| !is_paused).cloned();
         let cycles = input.as_ref().is_some_and(|input| {
-            let cycle = actor.settings.cycle_input_action;
+            let cycle = self.input_names.character.interact_next;
             cycle.is_some_and(|cycle| input.was_action_pressed(cycle))
         });
         if cycles && let Some(now) = selected {

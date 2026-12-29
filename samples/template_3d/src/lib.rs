@@ -2,8 +2,10 @@
 
 use plana_core::asset_path::PrefabPath;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
+use plana_gameplay::input_names::CharacterActions;
 use plana_gameplay::player_character_input::apply_player_character_input;
 use plana_gameplay::player_spawn::PlayerSpawns;
+use plana_world::InputActions;
 use plana_world::system::SystemStage;
 
 pub struct Template3d;
@@ -15,12 +17,27 @@ impl Game for Template3d {
         "template_3d"
     }
 
-    fn register_types(&self, _: &mut GameTypes) {}
+    fn register_types(&self, types: &mut GameTypes) {
+        types.input_actions(CharacterActions {
+            crouch: Some(InputAction::Crouch),
+            jump: Some(InputAction::Jump),
+            sprint: Some(InputAction::Sprint),
+            ..CharacterActions::default()
+        });
+    }
 
     fn add_systems(&self, systems: &mut GameSystems) {
         systems.on_player_joined(spawn_players);
         systems.add(SystemStage::Input, apply_player_character_input);
     }
+}
+
+/// What the player can do besides moving and looking around; the keys are in input_bindings.
+#[derive(Clone, Copy, Debug, PartialEq, InputActions)]
+pub enum InputAction {
+    Crouch,
+    Jump,
+    Sprint,
 }
 
 fn spawn_players(mut spawns: PlayerSpawns) {

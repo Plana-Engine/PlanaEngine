@@ -3,22 +3,38 @@ use std::sync::Arc;
 
 use plana_core::math::{Vec2, Vec3};
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
+use plana_gameplay::input_names::CharacterActions;
 use plana_gameplay::player::{Player, PlayerInputs};
 use plana_gameplay::player_character_input::apply_player_character_input;
 use plana_physics::character::{CharacterMoveInput, CharacterMovement, CharacterMovementRuntime};
 use plana_physics::components::Collider;
+use plana_world::InputActions;
 use plana_world::entity::EntityId;
 use plana_world::input::actions::{ActionState, InputNameCatalog, ResolvedInputActions};
 use plana_world::system::SystemStage::Input;
 
 use crate::{Session, id};
 
+#[derive(Clone, Copy, InputActions)]
+enum InputAction {
+    Crouch,
+    Jump,
+    Sprint,
+}
+
 struct WalkingGame;
 impl Game for WalkingGame {
     fn name(&self) -> &'static str {
         "walking"
     }
-    fn register_types(&self, _: &mut GameTypes) {}
+    fn register_types(&self, types: &mut GameTypes) {
+        types.input_actions(CharacterActions {
+            crouch: Some(InputAction::Crouch),
+            jump: Some(InputAction::Jump),
+            sprint: Some(InputAction::Sprint),
+            ..CharacterActions::default()
+        });
+    }
     fn add_systems(&self, systems: &mut GameSystems) {
         systems.add(Input, apply_player_character_input);
     }

@@ -6,17 +6,38 @@ use plana_core::angle::Radians;
 use plana_core::input::InputFrame;
 use plana_core::math::{Quat, Vec2, Vec3, WorldPosition, pitch_yaw_roll_deg_of};
 use plana_core::math::{quat_from_pitch_yaw_roll_deg, yaw_rad_of};
-use plana_core::string_id::StringId;
 use plana_render::camera::Camera as RenderCamera;
 use plana_render::scene::RenderScene;
+use plana_world::InputActions;
 use plana_world::components::{
     FreeFlyCamera, GlobalTransform, Projection, ProjectionKind, Transform,
 };
 use plana_world::draw_pose::DrawnCamera;
-use plana_world::input::actions::{FREE_FLY_CAMERA_INPUT_CONTEXT, InputBindingsParams};
+use plana_world::input::actions::{
+    FREE_FLY_CAMERA_INPUT_CONTEXT, InputBindingsParams, InputName as _,
+};
 
 use crate::camera::{Viewer, cut_key, render_camera};
 use crate::post_process::PostProcess;
+
+/// Private: a game cannot name the actions of the Editor.
+#[derive(Clone, Copy, InputActions)]
+#[expect(
+    clippy::enum_variant_names,
+    reason = "the names in input_bindings start with fly_"
+)]
+enum EditorInputAction {
+    FlyDown,
+    FlyFast,
+    FlyLook,
+    FlyUp,
+}
+
+impl EditorInputAction {
+    fn is_down(self, bindings: &InputBindingsParams, frame: &InputFrame) -> bool {
+        bindings.is_action_down(*FREE_FLY_CAMERA_INPUT_CONTEXT, self.id(), frame)
+    }
+}
 
 const MIN_FOCUS_RADIUS_M: f32 = 0.1;
 const FOCUS_FROM_ABOVE_PITCH_DEG: f32 = -15.0;
@@ -51,26 +72,25 @@ pub enum FlightKeys {
 
 impl FlightInput {
     pub fn read(bindings: &InputBindingsParams, frame: &InputFrame, keys: FlightKeys) -> Self {
-        let context = *FREE_FLY_CAMERA_INPUT_CONTEXT;
-        let is_down = |action| bindings.is_action_down(context, StringId::new(action), frame);
+        let is_down = |action: EditorInputAction| action.is_down(bindings, frame);
         let mut input = Self {
-            fast: is_down("fly_fast"),
+            fast: is_down(EditorInputAction::FlyFast),
             ..Self::default()
         };
         let is_looking = Self::is_looking(bindings, frame);
         if is_looking {
             input.look_pixels = frame.look_delta;
-            input.climb = f32::from(is_down("fly_up")) - f32::from(is_down("fly_down"));
+            input.climb = f32::from(is_down(EditorInputAction::FlyUp))
+                - f32::from(is_down(EditorInputAction::FlyDown));
         }
         if is_looking || keys == FlightKeys::Always {
-            input.steer = bindings.move_vector(context, frame);
+            input.steer = bindings.move_vector(*FREE_FLY_CAMERA_INPUT_CONTEXT, frame);
         }
         input
     }
 
     pub fn is_looking(bindings: &InputBindingsParams, frame: &InputFrame) -> bool {
-        let look = StringId::new("fly_look");
-        bindings.is_action_down(*FREE_FLY_CAMERA_INPUT_CONTEXT, look, frame)
+        EditorInputAction::FlyLook.is_down(bindings, frame)
     }
 
     pub fn is_idle(&self) -> bool {

@@ -20,6 +20,7 @@ pub mod view_camera;
 pub mod weather_showcase;
 
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
+use plana_gameplay::input_names::CharacterActions;
 
 use crate::destruction_showcase::iron_balls;
 use crate::input_action::InputAction;
@@ -43,7 +44,13 @@ impl Game for Showcase {
     }
 
     fn register_types(&self, types: &mut GameTypes) {
-        types.input_actions::<InputAction>();
+        types.input_actions(CharacterActions {
+            crouch: Some(InputAction::Crouch),
+            interact: Some(InputAction::Interact),
+            interact_next: Some(InputAction::InteractNext),
+            jump: Some(InputAction::Jump),
+            sprint: Some(InputAction::Sprint),
+        });
         quit_action::register_types(types);
         view_camera::register_types(types);
         level_variants::register_types(types);

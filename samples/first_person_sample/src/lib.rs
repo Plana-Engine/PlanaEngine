@@ -6,6 +6,7 @@ mod shooting;
 use plana_core::asset_path::PrefabPath;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
+use plana_gameplay::input_names::CharacterActions;
 use plana_gameplay::player_character_input::apply_player_character_input;
 use plana_gameplay::player_spawn::PlayerSpawns;
 use plana_world::entity::EntityRef;
@@ -22,7 +23,12 @@ impl Game for FirstPersonSample {
     }
 
     fn register_types(&self, types: &mut GameTypes) {
-        types.input_actions::<InputAction>();
+        types.input_actions(CharacterActions {
+            crouch: Some(InputAction::Crouch),
+            jump: Some(InputAction::Jump),
+            sprint: Some(InputAction::Sprint),
+            ..CharacterActions::default()
+        });
         types.component::<WeaponHolder>();
         types.component::<ProjectileLauncher>();
         types.component::<FirstPersonModel>();
@@ -47,10 +53,13 @@ impl Game for FirstPersonSample {
     }
 }
 
-/// What the player can do besides walking; the keys are in input_bindings.
+/// What the player can do besides moving and looking around; the keys are in input_bindings.
 #[derive(Clone, Copy, Debug, PartialEq, InputActions)]
 pub enum InputAction {
+    Crouch,
+    Jump,
     PrimaryAction,
+    Sprint,
 }
 
 /// First-person sample character that carries weapons as its ChildOf children and fires the equipped one
