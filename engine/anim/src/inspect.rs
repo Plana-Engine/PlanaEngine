@@ -1,9 +1,11 @@
 //! What tools see of the animation.
 
 use plana_asset::humanoid::{Avatar, BoneId};
+use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Mat4, Vec2, Vec3};
+use plana_core::names::describe_unknown_name;
 use plana_core::reflect::NamedEnum;
 use plana_core::string_id::StringId;
 use plana_world::entity::EntityId;
@@ -15,7 +17,8 @@ use crate::engine::AnimationEngine;
 use crate::graph::{AnimationGraph, MotionMatchingDescription};
 use crate::locomotion_adjustment::FootPhase;
 use crate::motion::{
-    CostBreakdown, LastSearch, MotionDatabase, SearchResult, Situation, SituationState, Trajectory,
+    ClipGait, ClipMove, CostBreakdown, LastSearch, MotionClip, MotionDatabase, SearchResult,
+    Situation, SituationState, Trajectory,
 };
 use crate::motion_matching_pose::wanted_gait;
 use crate::runtime::{
@@ -113,6 +116,46 @@ impl AnimationEngine {
         };
         out.set("ik_state", ik);
         out
+    }
+
+    /// The clips of the motion matching that a character plays, and how each moves it. An empty situation lists all.
+    pub fn inspect_motion_clips(
+        &self,
+        world: &World,
+        entity: EntityId,
+        situation: &str,
+    ) -> Result<Json> {
+        let situation = if situation.is_empty() {
+            None
+        } else {
+            let known: Vec<_> = Situation::ALL.iter().map(|(name, _)| *name).collect();
+            let found = Situation::from_name(situation);
+            Some(found.ok_or_else(|| {
+                Error::invalid(describe_unknown_name("situation", situation, &known))
+            })?)
+        };
+        let cache = world.get::<AnimationCacheRuntime>(ShownPoses::of(world).owner(entity));
+        let graph_use = cache.and_then(|cache| cache.graph_use.as_ref());
+        let clips = graph_use.and_then(|graph_use| self.shared.clips_of(graph_use));
+        let database = clips.and_then(|clips| clips.motion_database.as_ref());
+        let Some((graph_use, database)) = graph_use.zip(database) else {
+            return Err(Error::new(
+                ErrorCode::NotFound,
+                format!(
+                    "'{}' plays no graph with motion_matching, or its clips are not loaded yet",
+                    world.name_of(entity)
+                ),
+            ));
+        };
+        let listed =
+            (graph_use.graph.motion_matching.clips.iter().enumerate()).filter(|(_, clip)| {
+                !clip.is_mirror
+                    && situation
+                        .is_none_or(|one| clip.plays_in(one, false) || clip.plays_in(one, true))
+            });
+        Ok(array(listed.map(|(index, clip)| {
+            motion_clip_to_json(clip, &database.clip_move(index))
+        })))
     }
 
     fn inspect_character(
@@ -243,6 +286,31 @@ fn cost_to_json(cost: Option<&CostBreakdown>) -> Json {
     }
 }
 
+fn names_of(situations: &[Situation]) -> Json {
+    array(situations.iter().map(|one| one.name()))
+}
+
+fn motion_clip_to_json(clip: &MotionClip, moves: &ClipMove) -> Json {
+    let rounded = |value: f32| (value * 100.0).round() / 100.0;
+    let gait_to_json = |gait: &ClipGait| {
+        json_object! {
+            "speed_mps": rounded(gait.speed_mps),
+            "way_deg": gait.way_rad.map(|way_rad| way_rad.to_degrees().round()),
+        }
+    };
+    json_object! {
+        "clip": clip.path.as_str(),
+        "situations": names_of(&clip.situations),
+        "aim_situations": names_of(&clip.aim_situations),
+        "cost": clip.cost,
+        "length_sec": rounded(moves.duration_sec),
+        "turn_deg": moves.turn_rad.to_degrees().round(),
+        "top_speed_mps": rounded(moves.top_speed_mps),
+        "start": gait_to_json(&moves.start),
+        "end": gait_to_json(&moves.end),
+    }
+}
+
 fn situation_to_json(state: &SituationState) -> Json {
     json_object! {
         "name": state.situation.name(),
@@ -265,13 +333,12 @@ fn candidates_to_json(
     let to_json = |result: &SearchResult| {
         let frame = &database.frames[result.frame];
         let clip = &settings.clips[frame.clip];
-        let names = |situations: &[Situation]| array(situations.iter().map(|one| one.name()));
         let cost = database.cost_breakdown(&search.query, result.frame, &gait);
         json_object! {
             "clip": clip.path.as_str(),
             "time_sec": frame.time_sec,
-            "situations": names(&clip.situations),
-            "aim_situations": names(&clip.aim_situations),
+            "situations": names_of(&clip.situations),
+            "aim_situations": names_of(&clip.aim_situations),
             "cost": cost_to_json(cost.as_ref()),
         }
     };

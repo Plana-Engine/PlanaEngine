@@ -1,6 +1,8 @@
 //! What the engine knows of itself that is not data of the world, for tools.
 
 use plana_anim::engine::AnimationEngine;
+use plana_core::bail;
+use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, FieldValue, NamedEnum};
@@ -68,6 +70,14 @@ impl Runtime {
             "anim": animation
                 .map_or(Json::Null, |animation| animation.inspect_entity(&self.world, entity)),
         }
+    }
+
+    /// The clips of the motion matching that a character plays, those of one situation or, when it is empty, all.
+    pub fn inspect_motion_clips(&self, entity: EntityId, situation: &str) -> Result<Json> {
+        let Some(animation) = self.world.service::<AnimationEngine>() else {
+            bail!("this engine runs without animation");
+        };
+        animation.inspect_motion_clips(&self.world, entity, situation)
     }
 
     /// What the first player's input came to in the last tick.

@@ -58,6 +58,35 @@ fn check_shown_search(mannequin: &Mannequin) -> u64 {
     matching["database_frames"].as_u64().unwrap()
 }
 
+#[test]
+fn the_clips_of_a_character_are_listed_with_how_they_move_it() {
+    let mut mannequin = Mannequin::with_graph(MOTION_MATCHING_GRAPH);
+    mannequin.stage.ticks(1);
+    let world = &mannequin.stage.world;
+    let engine: &AnimationEngine = world.service().unwrap();
+    let list = |situation| engine.inspect_motion_clips(world, mannequin.entity, situation);
+    let (all, stops) = (list("").unwrap(), list("Stop").unwrap());
+    assert!(stops.elements().len() < all.elements().len());
+    for clip in all.elements() {
+        assert!(!clip["clip"].as_str().unwrap().ends_with("Mirror"));
+        assert!(clip["length_sec"].as_f32() > Some(0.0), "{clip:?}");
+    }
+    for stop in stops.elements() {
+        let mut names = (stop["situations"].elements().iter())
+            .chain(stop["aim_situations"].elements())
+            .map(|name| name.as_str());
+        assert!(names.any(|name| name == Some("Stop")), "{stop:?}");
+    }
+    let unknown = list("Sprint").unwrap_err().to_string();
+    assert!(unknown.contains("TurnBack"), "{unknown}");
+
+    let mut walks = Mannequin::new();
+    walks.stage.ticks(1);
+    let engine: &AnimationEngine = walks.stage.world.service().unwrap();
+    let none = engine.inspect_motion_clips(&walks.stage.world, walks.entity, "");
+    assert!(none.unwrap_err().message.contains("motion_matching"));
+}
+
 /// Walks off, straight on, a quarter turn to the left, straight on, and stops.
 fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
     let mut mannequin = Mannequin::with_graph(graph);
