@@ -143,6 +143,28 @@ fn a_character_climbs_stairs_and_not_a_wall_higher_than_its_step() {
 }
 
 #[test]
+fn a_character_climbs_a_step_evenly_and_no_faster_than_it_walks() {
+    for (x, y) in [(0.0, 1.0), (0.5, 0.87), (0.97, 0.26)] {
+        for speed_mps in [0.4_f32, 1.6, 3.7] {
+            let mut walk = Walk::new();
+            walk.stage.spawn([0.0, 0.2, -2.0], box_of([20.0, 0.2, 1.0]));
+            walk.stage.place_character(walk.walker, [0.0, 0.0, -0.6]);
+            walk.walk(x, y, speed_mps);
+            let mut before = walk.stage.position(walk.walker);
+            while before.z > -1.3 {
+                walk.step(1);
+                let at = walk.stage.position(walk.walker);
+                let moved_m = (at.x - before.x).hypot(at.z - before.z);
+                assert!(moved_m < f64::from(speed_mps) / 60.0 + 1e-3, "{moved_m} m");
+                assert!(at.y > before.y - 0.01, "{} m, then {} m", before.y, at.y);
+                before = at;
+            }
+            assert_near(before.y, 0.4, 0.01);
+        }
+    }
+}
+
+#[test]
 fn a_standing_character_that_sways_against_a_step_does_not_climb_it() {
     let mut walk = Walk::new();
     walk.stage.spawn([0.0, 0.2, -2.4], box_of([2.0, 0.2, 2.0]));
