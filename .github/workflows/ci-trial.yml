@@ -15,4 +15,4 @@ jobs:
           run-id: 52515454348
           github-token: ${{ github.token }}
           path: art
-      - run: python3 .trial/an.py w-base
+      - run: python3 .trial/an.py sccache-same sccache-render
