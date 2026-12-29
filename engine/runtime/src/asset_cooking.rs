@@ -50,6 +50,27 @@ impl CookProcess {
         Self::run(command, path_text(fbx))
     }
 
+    /// Reports stills spread evenly over a part of a video, `to_sec` being its end where there is none:
+    /// `{"duration_sec": number, "stills": [{"at_sec": number, "png_base64": text}]}`.
+    pub fn list_stills(
+        cooker: &Path,
+        video: &Path,
+        count: u32,
+        (from_sec, to_sec): (f64, Option<f64>),
+        largest: (u32, u32),
+    ) -> Result<Self> {
+        let mut command = Command::new(cooker);
+        command.arg("--input").arg(video);
+        command.args(["--list-stills", &count.to_string()]);
+        command.args(["--from-sec", &from_sec.to_string()]);
+        if let Some(to_sec) = to_sec {
+            command.args(["--to-sec", &to_sec.to_string()]);
+        }
+        let (width, height) = (largest.0.to_string(), largest.1.to_string());
+        command.args(["--largest-still", &width, &height]);
+        Self::run(command, path_text(video))
+    }
+
     fn run(command: Command, cooked: String) -> Result<Self> {
         let mut process = ChildProcess::start(command).context("plana_cooker did not start")?;
         process.close_input();
@@ -76,8 +97,7 @@ impl CookProcess {
         if exit_code != 0 {
             let errors = self.process.take_error_lines();
             let error = errors.last().map_or("no error output", String::as_str);
-            let message =
-                format!("plana_cooker could not cook it (exit code {exit_code}): {error}");
+            let message = format!("plana_cooker failed (exit code {exit_code}): {error}");
             return Err(Error::new(ErrorCode::InvalidData, message));
         }
         let text = self.process.take_output_lines().join("\n");

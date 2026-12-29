@@ -3,9 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
-use plana_pictures::file::decode_png;
 use plana_platform::process::find_executable_on_path;
-use plana_render::Picture;
 
 pub struct Video {
     ffmpeg: PathBuf,
@@ -41,8 +39,8 @@ impl Video {
         })
     }
 
-    /// Made smaller where it is larger than `largest`; `None` after the last picture.
-    pub fn read_still(&self, at_sec: f64, largest: (u32, u32)) -> Result<Option<Picture>> {
+    /// A PNG file, made smaller where it is larger than `largest`; `None` after the last picture.
+    pub fn read_still(&self, at_sec: f64, largest: (u32, u32)) -> Result<Option<Vec<u8>>> {
         let (width, height) = largest;
         let size = format!(
             "scale=w='min(iw,{width})':h='min(ih,{height})':force_original_aspect_ratio=decrease"
@@ -53,7 +51,7 @@ impl Video {
             .args(["-map", "0:v:0", "-frames:v", "1", "-vf", &size])
             .args(["-c:v", "png", "-f", "image2pipe", "pipe:1"]);
         let png = run(read)?;
-        (!png.is_empty()).then(|| decode_png(&png)).transpose()
+        Ok((!png.is_empty()).then_some(png))
     }
 }
 

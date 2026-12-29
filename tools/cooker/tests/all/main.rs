@@ -30,6 +30,7 @@ mod sounds;
 mod terrain;
 mod textures;
 mod toon_materials;
+mod video_stills;
 mod vmd;
 mod vrm_metadata;
 mod water_flow;

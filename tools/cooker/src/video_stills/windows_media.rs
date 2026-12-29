@@ -1,7 +1,8 @@
+use std::io::Cursor;
 use std::path::Path;
 
+use image::{ImageFormat, RgbaImage};
 use plana_core::error::{Error, ErrorCode, Result};
-use plana_render::Picture;
 use windows::Foundation::TimeSpan;
 use windows::Graphics::Imaging::{
     BitmapAlphaMode, BitmapDecoder, BitmapPixelFormat, BitmapTransform, ColorManagementMode,
@@ -40,16 +41,21 @@ impl Video {
         })
     }
 
-    /// Made smaller where it is larger than `largest`; `None` after the last picture.
-    pub fn read_still(&self, at_sec: f64, largest: (u32, u32)) -> Result<Option<Picture>> {
+    /// A PNG file, made smaller where it is larger than `largest`; `None` after the last picture.
+    pub fn read_still(&self, at_sec: f64, largest: (u32, u32)) -> Result<Option<Vec<u8>>> {
         if at_sec >= self.duration_sec {
             return Ok(None);
         }
         let still = self.decode_still(at_sec, largest);
-        still.map(Some).map_err(|error| told_by_windows(&error))
+        let still = still.map_err(|error| told_by_windows(&error))?;
+        let mut png = Cursor::new(Vec::new());
+        still
+            .write_to(&mut png, ImageFormat::Png)
+            .map_err(|error| Error::new(ErrorCode::Internal, format!("PNG encoding: {error}")))?;
+        Ok(Some(png.into_inner()))
     }
 
-    fn decode_still(&self, at_sec: f64, largest: (u32, u32)) -> windows::core::Result<Picture> {
+    fn decode_still(&self, at_sec: f64, largest: (u32, u32)) -> windows::core::Result<RgbaImage> {
         let scale = [(largest.0, self.size.0), (largest.1, self.size.1)]
             .map(|(largest, size)| f64::from(largest) / f64::from(size))
             .into_iter()
@@ -77,11 +83,10 @@ impl Video {
                 ColorManagementMode::DoNotColorManage,
             )?
             .join()?;
-        Ok(Picture {
-            width: decoder.PixelWidth()?,
-            height: decoder.PixelHeight()?,
-            rgba8: pixels.DetachPixelData()?.to_vec(),
-        })
+        let (width, height) = (decoder.PixelWidth()?, decoder.PixelHeight()?);
+        let rgba8 = pixels.DetachPixelData()?.to_vec();
+        let still = RgbaImage::from_raw(width, height, rgba8);
+        Ok(still.expect("Windows gives all pixels of the size that it tells"))
     }
 }
 

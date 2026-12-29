@@ -8,7 +8,7 @@ use plana_pictures::file::decode_png;
 use plana_platform::process::find_executable_on_path;
 use plana_render::Picture;
 
-use crate::engine::TestEngine;
+use crate::imports::Session;
 
 const RED: [u8; 3] = [255, 0, 0];
 const GREEN: [u8; 3] = [0, 255, 0];
@@ -24,15 +24,15 @@ const THREE_COLORS: &[u8] = include_bytes!("three_colors.mp4");
 const UPRIGHT: &[u8] = include_bytes!("three_colors_upright.mp4");
 
 /// `None` where nothing decodes videos.
-fn open(video: &[u8]) -> Option<(TestEngine, String)> {
+fn open(video: &[u8]) -> Option<(Session, String)> {
     if !cfg!(windows) && find_executable_on_path("ffmpeg").is_none() {
         println!("SKIP: ffmpeg is not here");
         return None;
     }
-    let engine = TestEngine::new();
-    let file = engine.folder.path().join("a film.mp4");
+    let session = Session::new();
+    let file = session.downloads.path().join("a film.mp4");
     std::fs::write(&file, video).unwrap();
-    Some((engine, file.to_string_lossy().into_owned()))
+    Some((session, file.to_string_lossy().into_owned()))
 }
 
 fn picture(answer: &Json) -> Picture {
@@ -61,39 +61,39 @@ fn assert_colors(answer: &Json, expected: &[[u8; 3]]) {
 
 #[test]
 fn an_agent_sees_stills_of_a_video_and_a_part_of_it_closer() {
-    let Some((mut engine, path)) = open(THREE_COLORS) else {
+    let Some((mut session, path)) = open(THREE_COLORS) else {
         return;
     };
     let whole = json_object! { "path": path.clone(), "still_count": 6 };
-    let whole = engine.call("video_read", whole).unwrap();
+    let whole = session.call("video_read", whole).unwrap();
     assert_colors(&whole, &[RED, RED, GREEN, GREEN, BLUE, BLUE]);
     assert!((whole["duration_sec"].as_f64().unwrap() - 3.0).abs() < 0.05);
     assert!((whole["stills"].elements()[1]["at_sec"].as_f64().unwrap() - 0.75).abs() < 0.05);
     assert_eq!(picture(&whole).width, 3 * 320);
 
     let part = json_object! { "path": path, "from_sec": 1.0, "to_sec": 2.0, "still_count": 1 };
-    let part = engine.call("video_read", part).unwrap();
+    let part = session.call("video_read", part).unwrap();
     assert_colors(&part, &[GREEN]);
     assert_eq!((picture(&part).width, picture(&part).height), (320, 160));
 }
 
 #[test]
 fn a_video_of_a_phone_held_upright_stands_upright() {
-    let Some((mut engine, path)) = open(UPRIGHT) else {
+    let Some((mut session, path)) = open(UPRIGHT) else {
         return;
     };
     let seen = json_object! { "path": path, "still_count": 1 };
-    let seen = engine.call("video_read", seen).unwrap();
+    let seen = session.call("video_read", seen).unwrap();
     assert_colors(&seen, &[GREEN]);
     assert_eq!((picture(&seen).width, picture(&seen).height), (160, 320));
 }
 
 #[test]
 fn what_is_not_a_video_is_refused_with_the_reason() {
-    let Some((mut engine, path)) = open(b"no video") else {
+    let Some((mut session, path)) = open(b"no video") else {
         return;
     };
-    let mut refusal = |params: Json| engine.call("video_read", params).unwrap_err().message;
+    let mut refusal = |params: Json| session.call("video_read", params).unwrap_err().message;
     let broken = refusal(json_object! { "path": path.clone() });
     assert!(broken.contains("a film.mp4"), "{broken}");
     let missing = refusal(json_object! { "path": "capture/none.mp4" });
