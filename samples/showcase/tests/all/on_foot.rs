@@ -13,10 +13,10 @@ use plana_playtest::{Held, Playtest};
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::sounds::Audio;
 use plana_ui::components::{NodeRuntime, TextRuntime};
-use plana_world::Component;
 use plana_world::components::{GlobalTransform, SequencePlayerRuntime};
 use plana_world::entity::EntityId;
 use plana_world::world::Resource;
+use plana_world::{Component, ViewModel};
 use showcase::Showcase;
 use showcase::ai_showcase::chaser::{Chaser, ChaserState};
 use showcase::interaction_showcase::doors::Door;
@@ -73,6 +73,9 @@ impl OnFoot {
     }
     pub fn shown<T: Resource>(&self) -> &T {
         self.world.resource().expect("the showcase registered it")
+    }
+    pub fn view<T: ViewModel>(&self) -> T {
+        self.world.view().expect("the showcase registered it")
     }
     fn ui_node<T: Component>(&self, name: &str) -> &T {
         let ui = self.ui().world();

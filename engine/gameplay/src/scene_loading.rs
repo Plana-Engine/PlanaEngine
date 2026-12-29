@@ -1,6 +1,7 @@
 use plana_core::asset_path::UiScreenPath;
+use plana_world::world::params::Res;
 use plana_world::world::{Message, TuningOwner, World};
-use plana_world::{Reflect, Resource};
+use plana_world::{Reflect, Resource, ViewModel};
 
 /// The scene has loaded, its first tick has run and the player sees it
 ///
@@ -10,7 +11,7 @@ use plana_world::{Reflect, Resource};
 pub struct SceneReadyMessage {}
 impl Message for SceneReadyMessage {}
 
-/// How far the scene has loaded, for the loading screen to show
+/// How far the scene has loaded
 ///
 /// No tick runs while a scene loads, so every system reads 1.
 #[derive(Clone, Debug, Reflect, Resource)]
@@ -19,6 +20,18 @@ pub struct SceneLoading {
     /// 0 nothing, 1 everything
     #[field(default = 1.0, transient)]
     pub progress: f32,
+}
+
+/// What a loading screen shows
+#[derive(Clone, Debug, Reflect, ViewModel)]
+pub struct LoadingViewModel {
+    /// 0 nothing, 1 everything
+    pub progress: f32,
+}
+fn view_loading(loading: Res<SceneLoading>) -> LoadingViewModel {
+    LoadingViewModel {
+        progress: loading.progress,
+    }
 }
 
 /// The UI screen shown while a scene loads
@@ -39,5 +52,6 @@ pub struct LoadingScreenParams {
 pub fn register_scene_loading_types(world: &mut World) {
     world.register_message::<SceneReadyMessage>();
     world.register_game_resource::<SceneLoading>();
+    world.register_view_model(view_loading);
     world.register_tuning::<LoadingScreenParams>(TuningOwner::Game);
 }

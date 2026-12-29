@@ -3,17 +3,15 @@
 
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
-use plana_gameplay::ui::UiActionMessage;
+use plana_gameplay::ui::{Actions, UiActions};
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
-use plana_world::world::params::{Messages, Res, ResMut};
-use plana_world::{Component, Reflect};
+use plana_world::world::params::{Res, ResMut};
+use plana_world::{Component, Reflect, Resource, ViewModel};
 
 use super::ui_pages::{UiPages, turn_page};
 use super::with_commas;
-
-const REPORT_AGAIN: &str = "ui_showcase.report_again";
 
 /// UI showcase: a line of the results
 #[derive(Clone, Debug, Reflect)]
@@ -41,40 +39,35 @@ pub struct Report {
     pub count_sec: f32,
 }
 
-/// What the screens bind.
-pub mod shown {
-    use plana_world::{Reflect, Resource};
+/// UI showcase: how far the results have come in
+#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+pub struct ReportProgress {
+    #[field(transient, read_only)]
+    pub played_sec: f32,
+    /// How often the grade came in
+    #[field(transient, read_only)]
+    pub grade_plays: u32,
+}
 
-    /// UI showcase: a line of the results, as the screen shows it
-    #[derive(Clone, Debug, PartialEq, Reflect)]
-    pub struct ReportLineItem {
-        pub name_key: String,
-        pub amount: String,
-        pub record: bool,
-    }
-
-    /// UI showcase: the results that have come in so far
-    #[derive(Clone, Debug, PartialEq, Reflect, Resource)]
-    #[resource(on_scene_load = Reset)]
-    pub struct Report {
-        #[field(transient, read_only)]
-        pub played_sec: f32,
-        #[field(transient, read_only)]
-        pub lines: Vec<ReportLineItem>,
-        #[field(transient, read_only)]
-        pub score: String,
-        #[field(transient, read_only)]
-        pub grade_key: String,
-        #[field(transient, read_only)]
-        pub score_shown: bool,
-        #[field(transient, read_only)]
-        pub grade_shown: bool,
-        #[field(transient, read_only)]
-        pub grade_plays: u32,
-    }
+/// What the player does with the results.
+#[derive(Clone, Debug, UiActions)]
+pub enum ReportAction {
+    PlayAgain,
 }
 
 impl Report {
+    /// When the score comes in, after the last line.
+    fn score_sec(&self) -> f32 {
+        let lines = self.lines.iter();
+        lines.fold(self.first_line_sec, |start_sec, _| {
+            start_sec + self.line_sec
+        })
+    }
+    fn is_grade_in(&self, played_sec: f32) -> bool {
+        played_sec >= self.score_sec() + self.count_sec
+    }
+
     /// The number as it counts up, `sec` after it came in.
     fn counted_to(&self, amount: u32, sec: f32) -> String {
         let part = if self.count_sec > 0.0 {
@@ -87,56 +80,85 @@ impl Report {
     }
 }
 
-fn update_report(
-    actions: Messages<UiActionMessage>,
+fn play_report(
+    actions: Actions<ReportAction>,
     time: Res<FixedTime>,
     pages: Res<UiPages>,
     reports: Query<&Report>,
-    mut shown: ResMut<shown::Report>,
+    mut progress: ResMut<ReportProgress>,
 ) {
     let Some(report) = reports.first() else {
         return;
     };
-    let mut actions = actions.iter();
-    let starts_again = actions.any(|message| message.action.text() == REPORT_AGAIN);
+    let starts_again = actions.iter().next().is_some();
     let is_playing = pages.shows("results") && pages.open_sec > 0.0 && !starts_again;
-    shown.played_sec = if is_playing {
-        shown.played_sec + time.delta_sec
+    let was_grade_in = report.is_grade_in(progress.played_sec);
+    progress.played_sec = if is_playing {
+        progress.played_sec + time.delta_sec
     } else {
         0.0
     };
+    if !was_grade_in && report.is_grade_in(progress.played_sec) {
+        progress.grade_plays += 1;
+    }
+}
 
-    shown.lines.clear();
+/// UI showcase: a line of the results, as the screen shows it
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct ReportLineItem {
+    pub name_key: String,
+    pub amount: String,
+    pub record: bool,
+}
+
+/// UI showcase: the results that have come in so far
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct ReportViewModel {
+    pub lines: Vec<ReportLineItem>,
+    pub score: String,
+    pub grade_key: String,
+    pub score_shown: bool,
+    pub grade_shown: bool,
+    /// Goes up when the grade comes in, to play its clip
+    pub grade_plays: u32,
+}
+
+fn view_report(reports: Query<&Report>, progress: Res<ReportProgress>) -> ReportViewModel {
+    let Some(report) = reports.first() else {
+        return ReportViewModel::default();
+    };
+    let played_sec = progress.played_sec;
+    let mut lines = Vec::new();
     let mut start_sec = report.first_line_sec;
     for line in &report.lines {
-        if shown.played_sec >= start_sec {
-            let amount = report.counted_to(line.amount, shown.played_sec - start_sec);
-            shown.lines.push(shown::ReportLineItem {
+        if played_sec >= start_sec {
+            lines.push(ReportLineItem {
                 name_key: format!("report.{}", line.name),
-                amount,
+                amount: report.counted_to(line.amount, played_sec - start_sec),
                 record: line.record,
             });
         }
         start_sec += report.line_sec;
     }
-    shown.score_shown = shown.played_sec >= start_sec;
-    shown.score = report.counted_to(report.score, shown.played_sec - start_sec);
-    let is_grade_in = shown.played_sec >= start_sec + report.count_sec;
-    if is_grade_in && !shown.grade_shown {
-        shown.grade_plays += 1;
+    ReportViewModel {
+        lines,
+        score: report.counted_to(report.score, played_sec - start_sec),
+        grade_key: format!("grade.{}", report.grade),
+        score_shown: played_sec >= start_sec,
+        grade_shown: report.is_grade_in(played_sec),
+        grade_plays: progress.grade_plays,
     }
-    shown.grade_shown = is_grade_in;
-    shown.grade_key = format!("grade.{}", report.grade);
 }
 
 pub fn register_types(types: &mut GameTypes) {
     types.component::<Report>();
-    types.resource::<shown::Report>();
-    types.ui_action(REPORT_AGAIN);
+    types.resource::<ReportProgress>();
+    types.ui_actions::<ReportAction>();
+    types.view_model(view_report);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
     systems
-        .add(SystemStage::Gameplay, update_report)
+        .add(SystemStage::Gameplay, play_report)
         .after(turn_page);
 }

@@ -18,12 +18,13 @@ use plana_world::world::{Service, World};
 
 use crate::bind::{GameValues, apply_bindings, show_input_prompts};
 use crate::components::{NodeArea, NodeRuntime, TextInput, TextInputRuntime};
-use crate::focus::{UiDrag, UiPointer, UiScrollBarDrag};
+use crate::focus::{UiDrag, UiKeyWait, UiPointer, UiScrollBarDrag};
 use crate::layout::LayoutService;
 use crate::list::sync_lists;
 use crate::localization::{
     EDITOR_STRING_TABLE_FOLDER, check_language_code, check_same_args, localized_text, read_language,
 };
+use crate::navigation::UiNavigation;
 use crate::pictures::{Pictures, UiDrawing, UiImage, UiImageResolver, UiShownVideo, UiVideoFrame};
 use crate::resources::{
     FileOrder, InputFocus, NodeTree, UiCamera, UiDrawOutput, UiInput, UiInputMode, UiInputResult,
@@ -147,6 +148,7 @@ fn set_resources(world: &mut World, default_language: &str) {
     set!(
         UiTime UiViewport UiWorldView UiScale UiSafeArea UiDrawOutput UiInput InputFocus UiInputResult UiStringTable
         UiStyles UiScreens FileOrder NodeTree UiDrag UiScrollBarDrag UiPointer
+        UiNavigation UiKeyWait
     );
     world.set_resource(UiLocale {
         default_language: default_language.to_owned(),
@@ -277,7 +279,7 @@ impl UiWorld {
     pub fn update(&mut self, game: Option<&World>, frame: &UiFrame) -> Result<()> {
         self.begin_frame(frame);
         if let Some(game) = game {
-            let mut values = GameValues::new(game, self.screens.preview_item.clone());
+            let mut values = GameValues::new(game, self.purpose, self.screens.preview_item.clone());
             sync_lists(&mut self.world, &self.screens.templates, &mut values);
             apply_bindings(&mut self.world, &mut values);
             show_input_prompts(&mut self.world, game);
@@ -465,6 +467,25 @@ impl UiWorld {
     /// The pictures of all videos that have one, by their nodes.
     pub fn set_video_frames(&mut self, frames: impl IntoIterator<Item = (EntityId, UiVideoFrame)>) {
         self.service_mut::<Pictures>().video_frames = frames.into_iter().collect();
+    }
+
+    /// Replaces what the field being typed in holds, as if the person had typed it.
+    pub fn retype(&mut self, text: &str) {
+        let now_sec = self.resource::<UiTime>().elapsed_sec;
+        let focused = self.resource::<InputFocus>().focused;
+        let world = &mut self.world;
+        let Some(field) = world.entities().resolve(&focused) else {
+            return;
+        };
+        let Some(input) = world.get_mut::<TextInput>(field) else {
+            return;
+        };
+        let before = std::mem::replace(&mut input.text, text.to_owned());
+        if let Some(state) = world.get_mut_with::<TextInputRuntime>(&UiKey(()), field)
+            && state.editing
+        {
+            state.note_retyped(before, text.len(), now_sec);
+        }
     }
 
     /// Starts typing in the text field with this name, first giving it `text` where there is one. Returns whether there

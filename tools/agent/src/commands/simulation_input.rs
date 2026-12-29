@@ -13,7 +13,7 @@ use plana_core::names::find_closest_name;
 use plana_core::reflect::{NamedEnum, Reflect};
 use plana_core::string_id::StringId;
 use plana_runtime::runtime::Runtime;
-use plana_world::input::actions::InputBindingsParams;
+use plana_world::input::player_keys::bindings_in_use;
 
 #[derive(Clone, Debug, Reflect)]
 pub struct SimulatedGamepad {
@@ -111,7 +111,7 @@ fn hold_gamepads(given: &[SimulatedGamepad], frame: &mut InputFrame) -> Result<(
 
 impl StagedInputs {
     fn make_frame(&mut self, input: &SimulatedInput, runtime: &Runtime) -> Result<InputFrame> {
-        let bindings = runtime.world.tuning::<InputBindingsParams>();
+        let bindings = bindings_in_use(&runtime.world);
         let context = runtime.input_context();
         let pointer = input.pointer;
         let mut frame = InputFrame {

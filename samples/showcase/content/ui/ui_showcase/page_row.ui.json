@@ -16,7 +16,7 @@
           "padding.left": "110px"
         },
         "UiAction": {
-          "name": "ui_showcase.choose_page"
+          "name": "page.choose"
         },
         "UiTransition": {
           "duration_sec": 0.12

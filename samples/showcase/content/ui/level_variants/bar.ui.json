@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "cancel_action": "showcase.quit",
+  "cancel_action": "game.quit",
   "input_mode": "menu",
   "screen": "variant_bar",
   "entities": [
@@ -45,7 +45,7 @@
           "column_gap": "2px"
         },
         "UiList": {
-          "from": "LevelVariants.variants",
+          "from": "LevelVariantsViewModel.variants",
           "template": "game://ui/level_variants/button.ui.json"
         }
       }

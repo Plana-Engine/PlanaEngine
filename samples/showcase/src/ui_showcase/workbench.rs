@@ -4,25 +4,24 @@
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::{FloatExt, Quat, Vec3, smoothing_blend};
 use plana_core::string_id::StringId;
+use plana_core::ui_control::UiRowPlace;
 use plana_gameplay::camera_rig::step_camera_rigs;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::player::{PlayerInputs, Players};
-use plana_gameplay::ui::UiActionMessage;
+use plana_gameplay::ui::{Actions, UiActions};
 use plana_world::components::{Camera, DepthOfField, PointLight, Transform};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
-use plana_world::world::params::{Messages, Res, ResMut};
-use plana_world::{Component, Reflect};
+use plana_world::world::params::{Res, ResMut};
+use plana_world::{Component, Reflect, Resource, ViewModel};
 
 use super::percent;
 use super::scan::update_scan;
 use super::ui_pages::{UiPages, turn_page};
 
 const PAGE: &str = "workbench";
-const SELECT_PART: &str = "ui_showcase.select_part";
-const BUILD_PART: &str = "ui_showcase.build_part";
 
 /// UI showcase: a value of the thing on the bench
 #[derive(Clone, Debug, Reflect)]
@@ -89,68 +88,33 @@ pub struct BenchCamera {
     pub placed: bool,
 }
 
-/// What the screens bind.
-pub mod shown {
-    use plana_world::{Reflect, Resource};
+/// UI showcase: the chosen part and the work on it
+#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+pub struct BenchWork {
+    /// Its place in the list of parts
+    #[field(transient, read_only)]
+    pub selected: u32,
+    #[field(transient, read_only)]
+    pub held_sec: f32,
+    /// A click builds without holding
+    #[field(transient, read_only)]
+    pub building_by_click: bool,
+    #[field(transient, read_only)]
+    pub wait_for_release: bool,
+    /// How often another part was selected
+    #[field(transient, read_only)]
+    pub selections: u32,
+    /// How often a part was built
+    #[field(transient, read_only)]
+    pub builds: u32,
+}
 
-    /// UI showcase: a part in the list
-    #[derive(Clone, Debug, PartialEq, Reflect)]
-    pub struct BenchPartItem {
-        pub name_key: String,
-        pub cost: String,
-        pub built: bool,
-        pub for_sale: bool,
-        pub current: bool,
-    }
-
-    /// UI showcase: a value and what the chosen part adds
-    #[derive(Clone, Debug, PartialEq, Reflect)]
-    pub struct BenchStatItem {
-        pub name_key: String,
-        pub fill: String,
-        pub after_fill: String,
-        pub grows: bool,
-    }
-
-    /// UI showcase: the bench as its screen shows it
-    #[derive(Clone, Debug, PartialEq, Reflect, Resource)]
-    #[resource(on_scene_load = Reset)]
-    pub struct Workbench {
-        #[field(transient, read_only)]
-        pub selected: u32,
-        #[field(transient, read_only)]
-        pub held_sec: f32,
-        /// A click builds without holding
-        #[field(transient, read_only)]
-        pub building_by_click: bool,
-        #[field(transient, read_only)]
-        pub wait_for_release: bool,
-        #[field(transient, read_only)]
-        pub parts: Vec<BenchPartItem>,
-        #[field(transient, read_only)]
-        pub stats: Vec<BenchStatItem>,
-        #[field(transient, read_only)]
-        pub name_key: String,
-        #[field(transient, read_only)]
-        pub note_key: String,
-        #[field(transient, read_only)]
-        pub scrap: u32,
-        #[field(transient, read_only)]
-        pub cost: String,
-        #[field(transient, read_only)]
-        pub can_build: bool,
-        #[field(transient, read_only)]
-        pub built: bool,
-        #[field(transient, read_only)]
-        pub short: bool,
-        /// How much of the build time the key has been held
-        #[field(transient, read_only)]
-        pub held_ratio: f32,
-        #[field(transient, read_only)]
-        pub selections: u32,
-        #[field(transient, read_only)]
-        pub builds: u32,
-    }
+/// What the player does at the bench.
+#[derive(Clone, Debug, UiActions)]
+pub enum WorkbenchAction {
+    SelectPart(UiRowPlace),
+    BuildPart,
 }
 
 #[derive(Default)]
@@ -195,7 +159,7 @@ impl Workbench {
     }
 }
 
-impl shown::Workbench {
+impl BenchWork {
     fn select(&mut self, part: u32) {
         if part != self.selected {
             self.selected = part;
@@ -209,22 +173,22 @@ impl shown::Workbench {
         &mut self,
         bench: &mut Workbench,
         keys: &BenchKeys,
-        actions: &[UiActionMessage],
+        actions: &Actions<WorkbenchAction>,
     ) {
         if keys.start_over {
             bench.start_over();
         }
         let count = bench.parts.len() as i64;
         self.select((i64::from(self.selected) + keys.step).rem_euclid(count) as u32);
-        for message in actions {
-            match (message.action.text(), message.row.map(|row| row.item)) {
-                (SELECT_PART, Some(part)) if (part as usize) < bench.parts.len() => {
-                    self.select(part);
+        for action in actions.iter() {
+            match action {
+                WorkbenchAction::SelectPart(row) if (row.item as usize) < bench.parts.len() => {
+                    self.select(row.item);
                 }
-                (BUILD_PART, _) => {
+                WorkbenchAction::SelectPart(_) => {}
+                WorkbenchAction::BuildPart => {
                     self.building_by_click = bench.can_build(&bench.parts[self.selected as usize]);
                 }
-                _ => {}
             }
         }
     }
@@ -250,50 +214,16 @@ impl shown::Workbench {
             self.wait_for_release = is_held;
         }
     }
-
-    fn describe(&mut self, bench: &Workbench) {
-        let chosen = &bench.parts[self.selected as usize];
-        let parts = (0..).zip(&bench.parts);
-        self.parts = parts
-            .map(|(index, part)| shown::BenchPartItem {
-                name_key: format!("bench.{}", part.name),
-                cost: part.cost.to_string(),
-                built: part.built,
-                for_sale: !part.built,
-                current: index == self.selected,
-            })
-            .collect();
-        let stats = bench.stats.iter().map(|stat| {
-            let now = bench.value_now(stat);
-            let grows = !chosen.built && chosen.stat == stat.name;
-            let added = if grows { chosen.amount } else { 0.0 };
-            shown::BenchStatItem {
-                name_key: format!("stat.{}", stat.name),
-                fill: percent(now),
-                after_fill: percent(now + added),
-                grows,
-            }
-        });
-        self.stats = stats.collect();
-        self.name_key = format!("bench.{}", chosen.name);
-        self.note_key = format!("bench.{}.note", chosen.name);
-        self.scrap = bench.scrap;
-        self.cost = chosen.cost.to_string();
-        self.built = chosen.built;
-        self.can_build = bench.can_build(chosen);
-        self.short = !chosen.built && !self.can_build;
-        self.held_ratio = (self.held_sec / bench.build_sec.max(0.01)).min(1.0);
-    }
 }
 
-fn update_workbench(
-    actions: Messages<UiActionMessage>,
+fn use_workbench(
+    actions: Actions<WorkbenchAction>,
     players: Players,
     inputs: Res<PlayerInputs>,
     time: Res<FixedTime>,
     pages: Res<UiPages>,
     mut benches: Query<&mut Workbench>,
-    mut shown: ResMut<shown::Workbench>,
+    mut work: ResMut<BenchWork>,
 ) {
     let Some(bench) = benches.first_mut() else {
         return;
@@ -301,13 +231,12 @@ fn update_workbench(
     if bench.parts.is_empty() {
         return;
     }
-    shown.selected = shown.selected.min(bench.parts.len() as u32 - 1);
+    work.selected = work.selected.min(bench.parts.len() as u32 - 1);
     if pages.shows(PAGE) {
         let keys = BenchKeys::read(&players, &inputs);
-        shown.apply_input(bench, &keys, &actions);
-        shown.build(bench, keys.build_held, time.delta_sec);
+        work.apply_input(bench, &keys, &actions);
+        work.build(bench, keys.build_held, time.delta_sec);
     }
-    shown.describe(bench);
 }
 
 fn light_bench(
@@ -330,7 +259,7 @@ fn light_bench(
 pub(super) fn film_bench(
     time: Res<FixedTime>,
     pages: Res<UiPages>,
-    shown: Res<shown::Workbench>,
+    work: Res<BenchWork>,
     benches: Query<(EntityId, &Workbench)>,
     mut cameras: Query<(EntityId, &mut BenchCamera, &mut DepthOfField)>,
     mut places: Query<&mut Transform>,
@@ -341,7 +270,7 @@ pub(super) fn film_bench(
     let Some((camera, film, focus)) = cameras.first_mut() else {
         return;
     };
-    let Some(part) = workbench.parts.get(shown.selected as usize) else {
+    let Some(part) = workbench.parts.get(work.selected as usize) else {
         return;
     };
     let turn = Quat::from_axis_angle(Vec3::Y, Radians::from(part.yaw).0)
@@ -372,18 +301,99 @@ pub(super) fn film_bench(
     film.placed = true;
 }
 
+/// UI showcase: a part in the list
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct BenchPartItem {
+    pub name_key: String,
+    pub cost: String,
+    pub built: bool,
+    pub for_sale: bool,
+    pub current: bool,
+}
+
+/// UI showcase: a value and what the chosen part adds
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct BenchStatItem {
+    pub name_key: String,
+    pub fill: String,
+    pub after_fill: String,
+    pub grows: bool,
+}
+
+/// UI showcase: the bench as its screen shows it
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct WorkbenchViewModel {
+    pub parts: Vec<BenchPartItem>,
+    pub stats: Vec<BenchStatItem>,
+    pub name_key: String,
+    pub note_key: String,
+    pub scrap: u32,
+    pub cost: String,
+    pub can_build: bool,
+    pub built: bool,
+    pub short: bool,
+    /// How much of the build time the key has been held
+    pub held_ratio: f32,
+    /// Goes up with every selection, to play a clip again
+    pub selections: u32,
+    /// Goes up with every part that is built
+    pub builds: u32,
+}
+
+fn view_workbench(benches: Query<&Workbench>, work: Res<BenchWork>) -> WorkbenchViewModel {
+    let Some(bench) = benches.first() else {
+        return WorkbenchViewModel::default();
+    };
+    let Some(chosen) = bench.parts.get(work.selected as usize) else {
+        return WorkbenchViewModel::default();
+    };
+    let parts = (0..).zip(&bench.parts).map(|(index, part)| BenchPartItem {
+        name_key: format!("bench.{}", part.name),
+        cost: part.cost.to_string(),
+        built: part.built,
+        for_sale: !part.built,
+        current: index == work.selected,
+    });
+    let stats = bench.stats.iter().map(|stat| {
+        let now = bench.value_now(stat);
+        let grows = !chosen.built && chosen.stat == stat.name;
+        let added = if grows { chosen.amount } else { 0.0 };
+        BenchStatItem {
+            name_key: format!("stat.{}", stat.name),
+            fill: percent(now),
+            after_fill: percent(now + added),
+            grows,
+        }
+    });
+    let can_build = bench.can_build(chosen);
+    WorkbenchViewModel {
+        parts: parts.collect(),
+        stats: stats.collect(),
+        name_key: format!("bench.{}", chosen.name),
+        note_key: format!("bench.{}.note", chosen.name),
+        scrap: bench.scrap,
+        cost: chosen.cost.to_string(),
+        can_build,
+        built: chosen.built,
+        short: !chosen.built && !can_build,
+        held_ratio: (work.held_sec / bench.build_sec.max(0.01)).min(1.0),
+        selections: work.selections,
+        builds: work.builds,
+    }
+}
+
 pub fn register_types(types: &mut GameTypes) {
     types.component::<Workbench>();
     types.component::<BenchLight>();
     types.component::<BenchCamera>();
-    types.resource::<shown::Workbench>();
-    types.ui_action(SELECT_PART);
-    types.ui_action(BUILD_PART);
+    types.resource::<BenchWork>();
+    types.ui_actions::<WorkbenchAction>();
+    types.view_model(view_workbench);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
     systems
-        .add(SystemStage::Gameplay, update_workbench)
+        .add(SystemStage::Gameplay, use_workbench)
         .after(turn_page);
     systems.add(SystemStage::Gameplay, light_bench);
     systems

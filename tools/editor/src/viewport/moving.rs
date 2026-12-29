@@ -248,7 +248,10 @@ impl EditorContext<'_> {
         };
         if let Some(pose) = drag.gizmo.drag_to(view, pointer, snap) {
             if std::mem::take(&mut drag.copies_first) {
-                self.duplicate_selected();
+                if !self.duplicate_selected_entities() {
+                    self.end_pointer_drag();
+                    return;
+                }
                 drag.active = self.selection.active();
                 drag.entities = self.list_dragged();
             }
@@ -336,8 +339,8 @@ pub(crate) fn list_snap_rows(cx: &EditorContext) -> Vec<MenuRow> {
     let mut add = |label, text: String, steps: GizmoSnap, is_first: bool| {
         let mut row = MenuRow::new(label, move |cx, _| {
             cx.viewport.snapping = Snapping { is_on: true, steps };
-        });
-        row.item.text = text;
+        })
+        .about(text.clone(), text);
         row.item.checked = steps == chosen;
         row.item.group_start = is_first && !rows.is_empty();
         rows.push(row);

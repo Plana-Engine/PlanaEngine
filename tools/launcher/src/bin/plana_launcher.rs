@@ -141,10 +141,12 @@ mod launcher {
     }
 
     impl Program for Launcher {
-        fn tick(&mut self) -> ControlFlow<()> {
+        fn tick(&mut self, window: &Window) -> ControlFlow<()> {
             self.tick_count += 1;
             if self.tick_count.is_multiple_of(TICKS_PER_ENGINE_CHECK) {
-                self.session.refresh_engine_running();
+                if self.session.refresh_engine_running() {
+                    window.set_minimized(false);
+                }
                 self.my_games = read_my_games();
             }
             if let Some(package) = self.session.take_made_package() {

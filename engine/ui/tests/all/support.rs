@@ -20,7 +20,9 @@ use plana_ui::{UiFrame, UiImage, UiWorld, UiWorldConfig};
 use plana_world::Component;
 use plana_world::components::{ChildOf, Name};
 use plana_world::entity::EntityId;
-use plana_world::world::{GameResource, World};
+use plana_world::view_model::ViewModel;
+use plana_world::world::params::Res;
+use plana_world::world::{Resource, World};
 
 pub const ICON: UiImage = UiImage {
     texture: 41,
@@ -169,15 +171,15 @@ impl TestUi {
         });
     }
 
-    /// Lets a game with this resource run.
-    pub fn with_game<T: GameResource>(mut self, resource: T) -> Self {
+    /// Lets a game run that shows this ViewModel, which stands in the world for what a real one is made from.
+    pub fn with_game<T: Resource + ViewModel>(mut self, shown: T) -> Self {
         let mut game = World::new(0);
-        game.register_game_resource::<T>();
-        game.set_resource(resource);
+        game.register_view_model(|shown: Res<T>| -> T { shown.clone() });
+        game.set_resource(shown);
         self.game = Some(game);
         self
     }
-    pub fn game_mut<T: GameResource>(&mut self) -> &mut T {
+    pub fn game_mut<T: Resource>(&mut self) -> &mut T {
         let game = self.game.as_mut().unwrap();
         game.resource_mut::<T>().unwrap()
     }

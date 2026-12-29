@@ -34,16 +34,18 @@
 //! ```
 
 use std::any::Any;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 
 use plana_core::json::Json;
-use plana_core::reflect::{FieldFilter, FieldInfo, Reflect, TypeInfo};
+use plana_core::json_object;
+use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
 pub use plana_derive::ViewModel;
 
 use crate::pool::Open;
 use crate::query::{OpenTo, Query, QueryFilter, ReadOnlyQueryData};
 use crate::world::params::{Res, SceneName};
-use crate::world::{Entities, GameField, Resource, World};
+use crate::world::{Entities, Resource, World};
 
 /// What screens bind. It is made anew for each frame in which an open screen shows it, so it remembers nothing: what is
 /// remembered, such as the row that is selected, is a resource or a component.
@@ -155,31 +157,16 @@ pub(crate) struct ViewModelSlot {
 #[derive(Clone)]
 pub struct ShownViewModel(Rc<dyn AnyViewModel>);
 
-/// A field that a screen binds: of a `ViewModel`, or of a game resource.
-#[derive(Clone)]
-pub enum ShownField<'w> {
-    OfView(ShownViewModel, usize),
-    OfResource(GameField<'w>),
-}
-impl ShownField<'_> {
-    pub fn read(&self) -> Json {
-        match self {
-            Self::OfView(view, index) => view.0.read_field(*index),
-            Self::OfResource(field) => field.read(),
-        }
+impl ShownViewModel {
+    pub fn read_field(&self, index: usize) -> Json {
+        self.0.read_field(index)
     }
     /// Of an array.
-    pub fn element_count(&self) -> usize {
-        match self {
-            Self::OfView(view, index) => view.0.count_elements(*index),
-            Self::OfResource(field) => field.element_count(),
-        }
+    pub fn count_elements(&self, index: usize) -> usize {
+        self.0.count_elements(index)
     }
-    pub fn read_element(&self, element: usize) -> Json {
-        match self {
-            Self::OfView(view, index) => view.0.read_element(*index, element),
-            Self::OfResource(field) => field.read_element(element),
-        }
+    pub fn read_element(&self, index: usize, element: usize) -> Json {
+        self.0.read_element(index, element)
     }
 }
 
@@ -209,38 +196,47 @@ impl World {
         self.view_models.iter().find(|slot| slot.info.name == name)
     }
 
-    /// As a screen would show it now.
+    pub fn view_model_type(&self, name: &str) -> Option<&'static TypeInfo> {
+        self.find_view_model(name).map(|slot| slot.info)
+    }
+    pub fn view_model_types(&self) -> Vec<&'static TypeInfo> {
+        self.view_models.iter().map(|slot| slot.info).collect()
+    }
+
+    fn make_view(&self, slot: &ViewModelSlot) -> Rc<dyn AnyViewModel> {
+        assert!(
+            !self.is_running_system.get(),
+            "a system asked for '{}': rules read the components and resources that it is made from",
+            slot.info.name
+        );
+        (slot.make)(self)
+    }
+    /// A screen can open at any time, so the function that makes a `ViewModel` works on any world, also an empty one.
+    pub fn check_view_models(&self) {
+        for slot in &self.view_models {
+            self.make_view(slot);
+        }
+    }
+    /// As a screen would show it now, for tests and tools.
     pub fn view<T: ViewModel>(&self) -> Option<T> {
-        let made: Rc<dyn Any> = (self.find_view_model(T::NAME)?.make)(self);
+        let made: Rc<dyn Any> = self.make_view(self.find_view_model(T::NAME)?);
         made.downcast_ref::<T>().cloned()
     }
     pub fn make_view_model(&self, name: &str) -> Option<ShownViewModel> {
-        Some(ShownViewModel((self.find_view_model(name)?.make)(self)))
+        let slot = self.find_view_model(name)?;
+        Some(ShownViewModel(self.make_view(slot)))
     }
+    /// All, also those that no open screen shows. One whose function panics has the text of the panic instead.
     pub fn view_models_to_json(&self) -> Json {
-        let made = |slot: &ViewModelSlot| (slot.info.name.to_owned(), (slot.make)(self).to_json());
-        Json::Object(self.view_models.iter().map(made).collect())
-    }
-
-    /// Of a `ViewModel` or a game resource, without making the `ViewModel`.
-    pub fn shown_field_info(&self, owner: &str, field: &str) -> Option<&'static FieldInfo> {
-        let view = self.find_view_model(owner).map(|slot| slot.info);
-        view.or_else(|| self.game_resource_type(owner))?
-            .find_field(field)
-    }
-    /// `make` gives the `ViewModel` of that name, so that a frame makes each only once.
-    pub fn find_shown_field(
-        &self,
-        owner: &str,
-        field: &str,
-        make: impl FnOnce() -> Option<ShownViewModel>,
-    ) -> Option<ShownField<'_>> {
-        let Some(slot) = self.find_view_model(owner) else {
-            return self
-                .find_game_field(owner, field)
-                .map(ShownField::OfResource);
+        let made = |slot: &ViewModelSlot| {
+            let shown = catch_unwind(AssertUnwindSafe(|| self.make_view(slot).to_json()));
+            let shown = shown.unwrap_or_else(|panic| {
+                let text = panic.downcast_ref::<String>().map(String::as_str);
+                let text = text.or_else(|| panic.downcast_ref::<&str>().copied());
+                json_object! { "panicked": text.unwrap_or_default() }
+            });
+            (slot.info.name.to_owned(), shown)
         };
-        let index = slot.info.fields.iter().position(|info| info.key == field)?;
-        Some(ShownField::OfView(make()?, index))
+        Json::Object(self.view_models.iter().map(made).collect())
     }
 }

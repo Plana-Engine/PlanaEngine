@@ -126,11 +126,11 @@ pub(crate) fn list_visualization_rows(cx: &EditorContext) -> Vec<MenuRow> {
     let mut rows = Vec::new();
     for group in MODES {
         for (place, mode) in group.iter().copied().enumerate() {
-            let mut row = MenuRow::new("editor.text", move |cx, _| cx.set_visualization_mode(mode));
+            let mut row = MenuRow::new("editor.text", move |cx, _| cx.set_visualization_mode(mode))
+                .about(mode.name().to_owned(), mode.name().to_owned());
             let shortcut = SHORTCUTS.iter().find(|(_, known)| *known == mode);
             let chord = shortcut.and_then(|(command, _)| cx.preferences.keys.find_chord(*command));
             row.item.keys = chord.map(|chord| chord.to_string()).unwrap_or_default();
-            row.item.text = mode.name().to_owned();
             row.item.checked = mode == shown;
             row.item.group_start = place == 0 && !rows.is_empty();
             rows.push(row);

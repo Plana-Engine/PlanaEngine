@@ -60,7 +60,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Scan.hits",
+              "from": "ScanViewModel.hits",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -79,7 +79,7 @@
           "top": "0px"
         },
         "UiList": {
-          "from": "Scan.targets",
+          "from": "ScanViewModel.targets",
           "template": "game://ui/ui_showcase/scan_target.ui.json"
         }
       }
@@ -118,7 +118,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Scan.tape_offset",
+              "from": "ScanViewModel.tape_offset",
               "to": "UiTransform.translation_pixels"
             }
           ]
@@ -1089,7 +1089,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Scan.heading",
+              "from": "ScanViewModel.heading",
               "to": "Text.args.heading"
             }
           ]
@@ -1156,7 +1156,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Scan.locking",
+              "from": "ScanViewModel.locking",
               "to": "Visibility.value"
             }
           ]
@@ -1198,7 +1198,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Scan.lock_key",
+              "from": "ScanViewModel.lock_key",
               "to": "Text.key"
             }
           ]
@@ -1238,7 +1238,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Scan.lock_fill",
+              "from": "ScanViewModel.lock_fill",
               "to": "Node.width"
             }
           ]
@@ -1261,7 +1261,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Scan.note_key",
+              "from": "ScanViewModel.note_key",
               "to": "Text.key"
             }
           ]
@@ -1336,7 +1336,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Scan.shield_percent",
+              "from": "ScanViewModel.shield_percent",
               "to": "Text.args.percent"
             }
           ]
@@ -1374,7 +1374,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Scan.shield_fill",
+              "from": "ScanViewModel.shield_fill",
               "to": "Node.width"
             }
           ]
@@ -1421,7 +1421,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Scan.shield_low",
+              "from": "ScanViewModel.shield_low",
               "to": "Visibility.value"
             }
           ]
@@ -1479,7 +1479,7 @@
           "padding.right": "24px"
         },
         "UiAction": {
-          "name": "ui_showcase.take_hit"
+          "name": "scan.take_hit"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -1583,7 +1583,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Scan.hits",
+              "from": "ScanViewModel.hits",
               "to": "UiAnimation.replay_trigger"
             }
           ]

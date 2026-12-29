@@ -77,7 +77,6 @@ pub fn add_systems(systems: &mut GameSystems) {
     playing.add(SystemStage::Gameplay, end_round);
     systems.on_exit(PlayState::Playing, stop_characters);
     goals::add_systems(systems);
-    hud::add_systems(systems);
     checkpoints::add_systems(systems);
     pause::add_systems(systems);
 }

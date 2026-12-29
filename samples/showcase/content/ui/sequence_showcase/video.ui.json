@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "cancel_action": "sequence_showcase.close_video",
+  "cancel_action": "video.close",
   "input_mode": "menu",
   "screen": "video",
   "entities": [
@@ -32,7 +32,7 @@
           "width": "100%"
         },
         "VideoNode": {
-          "finished_action": "sequence_showcase.close_video",
+          "finished_action": "video.close",
           "video": "game://videos/magic_film.mp4"
         }
       }

@@ -13,7 +13,7 @@
    이 폴더의 씬은 모두 런처에 레벨로 나오므로 레벨이 아닌 씬은 두지 않습니다.
    한 레벨에 씬이 더 있으면(`smoke`의 밤처럼) `scenes/<이름>/`에 두고, `LevelVariants`에 적어 화면 왼쪽 아래 단추로 오갑니다.
 2. `samples/showcase/content/localization/ko.json`에 런처가 보여 줄 제목 `level.<이름>`과 설명 `level.<이름>.note`를 넣습니다.
-3. 레벨을 끝내는 버튼이나 `cancel_action`에는 UI 동작 `showcase.quit`을 씁니다.
+3. 레벨을 끝내는 버튼이나 `cancel_action`에는 UI 동작 `game.quit`을 씁니다.
 4. 게임 코드가 필요하면 `src/<이름>_showcase/`에 기능마다 파일 하나로 두고, 그 파일의 `register_types`와 `add_systems`를 `src/lib.rs`의 `Showcase`가 부르게 합니다.
 5. 런처는 레벨마다 따로 보여 주고 따로 받습니다.
    레벨의 씬과 위 폴더의 코드가 부르는 파일을 따라가 그 레벨만 쓰는 파일을 가려내므로 적을 목록은 없습니다.
@@ -58,6 +58,7 @@
   지형, 갈대, 마른 풀은 `python scripts/content/generate_marsh.py`로 다시 만듭니다.
 - `PlayLevel`의 `has_pause_menu`를 켜면 `Esc`가 레벨을 끝내지 않고 일시정지 메뉴를 엽니다.
   멈춤과 메뉴는 `play/pause.rs` 하나에 있으니, 새 게임에 일시정지를 넣을 때 이 파일을 보고 따라 합니다.
+  메뉴의 키 바꾸기에는 코드가 없습니다: `pause_menu.ui.json`의 `KeyButton`이 전부입니다.
 - 추적자, 문, 열쇠, 메모처럼 여러 레벨이 쓰는 코드는 그 기능을 보여 주는 레벨의 폴더에 있습니다.
 
 ## Material Showcase
@@ -145,10 +146,10 @@
 
 | 입력 | 동작 |
 | --- | --- |
-| 마우스, 또는 방향키와 `Enter` | 고르기와 누르기 |
+| 마우스, 또는 방향키와 `Enter` (또는 패드 십자·좌스틱과 남쪽 버튼) | 고르기와 누르기 |
 | `Esc` (또는 패드 Start) | 화면 목록; 목록에서는 끝내기 |
 | 왼쪽 아래 `이전` / `다음` / `목록` | 화면 넘기기 |
-| `Q` / `E` (또는 패드 L1 / R1) | 스캔 HUD와 작업대에서 화면 넘기기 |
+| `Q` / `E` (또는 패드 L1 / R1) | 화면 넘기기 |
 | `A` / `D` (또는 좌스틱) | 스캔 HUD에서 둘러보기 |
 | `Space` (또는 패드 남쪽 버튼) | 스캔 HUD에서 충격 받기 |
 | `W` / `S` (또는 패드 십자 위아래) | 작업대에서 부품 고르기 |
@@ -170,6 +171,7 @@
 - 캐릭터를 더하려면 `Hero` 프리팹과 무대 프리팹을 하나씩 만들고 문자열, 초상화, 애니메이션 그래프를 넣습니다.
 - 그래프에는 서 있는 상태와 `HeroGreeting.state_name`에 적은 인사 상태가 있어야 합니다.
 - 단추 그림은 `InputPrompt`가 고르므로 키보드와 패드 가운데 마지막에 쓴 쪽으로 바뀝니다.
+- 포커스와 상관없이 정해진 키로 눌리는 버튼은 `ButtonShortcut`에 입력 액션 이름을 적습니다(`page_bar.ui.json`의 이전과 다음).
 
 ## Smoke
 
@@ -224,7 +226,7 @@
 
 ## 구성
 
-- `quit_action.rs`가 `showcase.quit`을 받아 게임을 끝냅니다.
+- `quit_action.rs`가 `game.quit`을 받아 게임을 끝냅니다.
 - `ViewCamera`가 카메라에 적어 둔 자리 사이를 옮겨 다닙니다: 재질과 날씨 레벨이 함께 씁니다.
 - `toon_showcase/ToonStage`가 카툰 레벨의 빛, 카메라, 화면을 맡습니다.
 - `LevelVariants`가 한 레벨의 씬(낮, 밤)을 고르는 단추를 띄우고 씬을 바꿉니다.

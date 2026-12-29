@@ -264,8 +264,10 @@ impl Playtest {
         self.errors.assert_none();
     }
 
-    /// Reads every open screen as the game would show it: its styles, texts, actions and what it binds.
+    /// Reads every open screen as the game would show it: its styles, texts, actions and what it binds. A screen that
+    /// is closed can open in this level too, so every ViewModel is made.
     pub fn check_open_screens(&self) -> Result<()> {
+        self.world.check_view_models();
         let files: Rc<dyn Files> = Rc::new(self.files().clone());
         let mut ui = UiWorld::new(UiWorldConfig::new(files))?;
         if let Some(problem) = ui.load_styles()?.into_iter().next() {

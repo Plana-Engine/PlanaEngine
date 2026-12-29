@@ -11,6 +11,8 @@ pub struct EditorMenuItem {
     pub icon: StringId,
     /// String key
     pub label: StringId,
+    /// Tells it from the rows with the same label
+    pub key: String,
     /// The {text} of the label
     pub text: String,
     /// The shortcut at the right

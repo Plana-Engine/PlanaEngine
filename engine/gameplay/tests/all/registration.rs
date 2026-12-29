@@ -2,6 +2,7 @@ use plana_core::asset_path::UiScreenPath;
 use plana_gameplay::game::{Game, GameSystem, GameSystems, GameTypes};
 use plana_gameplay::game_state::GameState;
 use plana_gameplay::player::{Player, PlayerInputs};
+use plana_gameplay::ui::UiActions;
 use plana_world::NamedEnum;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage;
@@ -167,10 +168,25 @@ fn a_screen_needs_a_registered_state() {
         types.screen(Menu::Bag, title());
     });
 }
+mod other {
+    use super::UiActions;
+
+    #[derive(Clone, Debug, UiActions)]
+    pub enum MenuAction {
+        Resume,
+    }
+}
+#[derive(Clone, Debug, UiActions)]
+enum MenuAction {
+    Resume,
+}
 #[test]
-#[should_panic(expected = "'menu resume' is empty or has spaces")]
-fn a_ui_action_name_has_no_spaces() {
-    types_of(|types| types.ui_action("menu resume"));
+#[should_panic(expected = "'menu.resume' is both")]
+fn two_enums_cannot_both_have_a_ui_action() {
+    types_of(|types| {
+        types.ui_actions::<MenuAction>();
+        types.ui_actions::<other::MenuAction>();
+    });
 }
 
 #[test]

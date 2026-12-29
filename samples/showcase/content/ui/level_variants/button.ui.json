@@ -16,7 +16,7 @@
           "width": "64px"
         },
         "UiAction": {
-          "name": "showcase.open_variant"
+          "name": "level_variant.open"
         },
         "UiTransition": {
           "duration_sec": 0.12

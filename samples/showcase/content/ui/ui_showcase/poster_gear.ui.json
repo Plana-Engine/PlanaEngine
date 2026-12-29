@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "cancel_action": "ui_showcase.open_menu",
+  "cancel_action": "page.open_menu",
   "input_mode": "menu",
   "screen": "poster_gear",
   "entities": [

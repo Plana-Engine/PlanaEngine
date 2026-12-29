@@ -31,6 +31,8 @@ pub enum UiActionPart {
     Option,
     /// Of a TextInput, or what a DragSource carries to a DropTarget.
     Text,
+    /// Of a TextInput: whether the player types, pressed Enter or left the field.
+    TextEdit,
     /// The row of a UiList that the control is in.
     Row,
 }
@@ -41,10 +43,16 @@ pub struct UiActionInfo {
     pub name: StringId,
     /// `None` when only the code that hears the action knows.
     pub takes: Option<&'static [UiActionPart]>,
+    /// The enum and variant that it is in the game's code, or "".
+    pub code: &'static str,
 }
 impl From<StringId> for UiActionInfo {
     fn from(name: StringId) -> Self {
-        Self { name, takes: None }
+        Self {
+            name,
+            takes: None,
+            code: "",
+        }
     }
 }
 

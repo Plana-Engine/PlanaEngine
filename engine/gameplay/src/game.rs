@@ -17,7 +17,7 @@ use crate::game_state::{
 };
 use crate::interaction::{add_interaction_action_name, place_interaction_rule};
 use crate::player_spawn::end_player_joins;
-use crate::ui::{UiActions, add_ui_action_name};
+use crate::ui::{UiActions, register_ui_actions};
 
 pub trait Game {
     /// The name of its crate and of its folder in `samples/`, and the first part of its systems' names.
@@ -51,15 +51,9 @@ impl<'w> GameTypes<'w> {
     pub fn tuning<T: Tuning + Reflect>(&mut self) {
         self.world.register_tuning::<T>(TuningOwner::Game);
     }
-    pub fn ui_action(&mut self, name: &str) {
-        add_ui_action_name(self.world, name, None).unwrap_or_else(|problem| panic!("{problem}"));
-    }
     /// What the controls of screens ask for; systems read it as `Actions<T>`.
     pub fn ui_actions<T: UiActions>(&mut self) {
-        for &(name, takes) in T::ACTIONS {
-            add_ui_action_name(self.world, name, Some(takes))
-                .unwrap_or_else(|problem| panic!("{problem}"));
-        }
+        register_ui_actions::<T>(self.world).unwrap_or_else(|problem| panic!("{problem}"));
     }
     /// What screens bind, by the function that makes it: `view_model(view_bag)`.
     pub fn view_model<T: ViewModel, Params>(&mut self, make: impl ViewFn<T, Params>) {

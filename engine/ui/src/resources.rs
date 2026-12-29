@@ -3,6 +3,7 @@
 use plana_core::asset_path::SoundCuePath;
 use plana_core::bail;
 use plana_core::error::Result;
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::math::{Mat4, Vec2, WorldPosition};
 use plana_core::string_id::StringId;
@@ -112,6 +113,20 @@ impl From<UiEditKey> for UiEdit {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UiDirection {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+impl UiDirection {
+    pub fn find(is_asked: impl Fn(Self) -> bool) -> Option<Self> {
+        let all = [Self::Up, Self::Down, Self::Left, Self::Right];
+        all.into_iter().find(|direction| is_asked(*direction))
+    }
+}
+
 #[derive(Clone, Debug, Default, Resource)]
 #[resource(key = UiKey)]
 pub struct UiInput {
@@ -125,12 +140,19 @@ pub struct UiInput {
     /// The window went behind another one: open menus close.
     pub focus_lost: bool,
     pub wheel_steps: f32,
-    pub up_pressed: bool,
-    pub down_pressed: bool,
-    pub left_pressed: bool,
-    pub right_pressed: bool,
+    pub pressed_direction: Option<UiDirection>,
+    /// Goes on from button to button after a while.
+    pub held_direction: Option<UiDirection>,
     pub confirm_pressed: bool,
     pub cancel_pressed: bool,
+    pub previous_tab_pressed: bool,
+    pub next_tab_pressed: bool,
+    /// How fast the shown text or list scrolls without a pointer: from -1, up, to 1, down.
+    pub scroll_speed: f32,
+    /// Every input action pressed in this frame, for the `ButtonShortcut`s.
+    pub pressed_actions: Vec<StringId>,
+    /// For a `KeyButton` that waits for one.
+    pub pressed_key: Option<KeyCode>,
     /// A gamepad has no pointer to show what it would press, so while one is in use an open menu always has a focus.
     pub gamepad_in_use: bool,
     pub composing_text: String,
@@ -171,6 +193,10 @@ pub struct UiInputResult {
     pub pointer_over_ui: bool,
     pub wheel_used: bool,
     pub navigation_used: bool,
+    /// The input action that pressed a `ButtonShortcut`.
+    pub shortcut_used: Option<StringId>,
+    /// The input action of a `KeyButton`, and the key that was pressed for it.
+    pub chosen_key: Option<(StringId, KeyCode)>,
     pub all_input_used: bool,
     pub actions: Vec<UiRequestedAction>,
     pub sounds: Vec<SoundCuePath>,

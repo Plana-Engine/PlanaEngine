@@ -438,8 +438,8 @@ fn make_world(
     world.register_tuning::<InputBindingsParams>(TuningOwner::Game);
     world.register_tuning::<InputPromptParams>(TuningOwner::Game);
     world.register_tuning::<DebugDrawParams>(TuningOwner::Engine);
-    register_player_settings(&mut world);
     plana_gameplay::register_types(&mut world);
+    register_player_settings(&mut world)?;
     world.set_resource(AudioClock::default());
     world.set_resource(PlayedTime::default());
     world.set_resource(FixedTime::default());
@@ -484,5 +484,6 @@ fn make_world(
         .build()
         .and_then(|()| systems.check_components(&world))
         .context("the system schedule is invalid")?;
+    world.check_view_models();
     Ok((world, systems))
 }

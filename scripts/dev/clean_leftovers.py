@@ -210,7 +210,7 @@ def unlink_links(folder: str) -> int:
 def local_only_error(tree: str) -> str | None:
     """Why a worktree must stay: git ignores these files, so removing it would lose the only copy."""
     for pattern in LOCAL_ONLY_FOLDERS:
-        for folder in glob.glob(os.path.join(tree, pattern)):
+        for folder in glob.glob(os.path.join(glob.escape(tree), pattern)):
             own_files = [] if is_link(folder) else [e.path for e in files_and_links(folder) if not is_link(e)]
             if own_files:
                 return f"{os.path.relpath(own_files[0], tree)} is in no commit; move it or remove the worktree by hand"

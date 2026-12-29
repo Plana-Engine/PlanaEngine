@@ -65,6 +65,8 @@ impl SituationState {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MotionClip {
     pub path: String,
+    /// The same move with left and right swapped, which the graph adds to the clip it names.
+    pub is_mirror: bool,
     /// Makes the search choose it less often.
     pub cost: f32,
     /// Where it plays while the character faces its way.

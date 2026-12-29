@@ -22,7 +22,8 @@ use plana_ui::components::{
     Splitter, TabPage, Tabs, TextInput, TextInputRuntime, UiFlexDirection, UiInteraction,
 };
 use plana_ui::resources::{
-    InputFocus, UiInput, UiInputResult, UiLocale, UiRequestedAction, UiScale, UiViewport,
+    InputFocus, UiDirection, UiInput, UiInputResult, UiLocale, UiRequestedAction, UiScale,
+    UiViewport,
 };
 use plana_ui::values::{UiLength, UiTextArgs};
 use plana_ui::{UiFrame, UiImage, UiPurpose, UiWorld, UiWorldConfig};
@@ -63,6 +64,15 @@ pub struct Shell {
     pointer_pixels: Option<Vec2>,
     is_typing: bool,
     dragged: Option<String>,
+}
+
+fn arrow_key(direction: UiDirection) -> KeyCode {
+    match direction {
+        UiDirection::Up => KeyCode::Up,
+        UiDirection::Down => KeyCode::Down,
+        UiDirection::Left => KeyCode::Left,
+        UiDirection::Right => KeyCode::Right,
+    }
 }
 
 fn read_screen(files: &FileSystem, panels: &[PanelScreen]) -> Result<Json> {
@@ -164,10 +174,8 @@ impl Shell {
         input: &InputFrame,
     ) -> Vec<UiRequestedAction> {
         let mut offered = UiInput {
-            up_pressed: input.was_key_pressed(KeyCode::Up),
-            down_pressed: input.was_key_pressed(KeyCode::Down),
-            left_pressed: input.was_key_pressed(KeyCode::Left),
-            right_pressed: input.was_key_pressed(KeyCode::Right),
+            pressed_direction: UiDirection::find(|it| input.was_key_pressed(arrow_key(it))),
+            held_direction: UiDirection::find(|it| input.is_key_down(arrow_key(it))),
             confirm_pressed: input.was_key_pressed(KeyCode::Enter),
             cancel_pressed: input.was_key_pressed(KeyCode::Escape),
             ..pointer_input(input, self.pointer_pixels)
@@ -309,6 +317,10 @@ impl Shell {
         if !self.ui.edit_text(field, text) {
             warn!("The Editor has no text field named '{field}'");
         }
+    }
+    /// Replaces what the field being typed in holds, as if the person had typed it.
+    pub fn retype(&mut self, text: &str) {
+        self.ui.retype(text);
     }
     pub fn field_text(&self, field: &str) -> &str {
         self.component::<TextInput>(field)

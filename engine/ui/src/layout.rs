@@ -1,5 +1,7 @@
 //! Gives each node its place and size by flexbox.
 
+use crate::components::KeyWaitHint;
+use crate::focus::UiKeyWait;
 use plana_core::math::{Vec2, Vec4};
 use plana_world::components::{ChildOf, Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
@@ -411,6 +413,8 @@ pub(crate) struct LayoutParams<'w> {
     popups: Query<'w, &'static Popup>,
     parents: Query<'w, &'static ChildOf>,
     pages: Query<'w, &'static TabPage>,
+    key_hints: Query<'w, &'static KeyWaitHint>,
+    key_wait: Res<'w, UiKeyWait>,
     tabs: Query<'w, &'static Tabs>,
     texts: Query<'w, (EntityId, &'static TextRuntime, Option<&'static TextLayout>)>,
     text_nodes: Query<'w, &'static Text>,
@@ -444,8 +448,14 @@ impl LayoutParams<'_> {
         tabs.is_some_and(|tabs| tabs.selected != page.name)
     }
 
+    fn is_idle_key_hint(&self, entity: EntityId) -> bool {
+        let waiting = self.key_wait.button.as_ref();
+        let waiting = waiting.and_then(|button| self.entities.resolve(button));
+        self.key_hints.contains(entity) && (waiting.is_none() || self.parent_of(entity) != waiting)
+    }
+
     fn display_of(&self, entity: EntityId, node: &Node) -> UiDisplay {
-        if self.is_unselected_page(entity) {
+        if self.is_unselected_page(entity) || self.is_idle_key_hint(entity) {
             UiDisplay::None
         } else {
             node.display

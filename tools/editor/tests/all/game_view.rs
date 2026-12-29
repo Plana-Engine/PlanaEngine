@@ -5,12 +5,11 @@ use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
-use plana_core::string_id::StringId;
 use plana_editor::play::PlayState;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
-use plana_gameplay::ui::{OpenScreenRequest, UiActionMessage};
+use plana_gameplay::ui::{Actions, OpenScreenRequest, UiActions};
 use plana_world::system::SystemStage::Gameplay;
-use plana_world::world::params::{Messages, ResMut, Sender};
+use plana_world::world::params::{ResMut, Sender};
 use plana_world::{Reflect, Resource};
 
 use crate::yard::{POST, YARD, Yard, yard};
@@ -26,10 +25,13 @@ struct Presses {
     count: u32,
 }
 
-fn count_presses(actions: Messages<UiActionMessage>, mut presses: ResMut<Presses>) {
-    let start = StringId::new("menu.start");
-    let pressed = actions.iter().filter(|action| action.action == start);
-    presses.count += pressed.count() as u32;
+#[derive(Clone, Debug, UiActions)]
+enum MenuAction {
+    Start,
+}
+
+fn count_presses(actions: Actions<MenuAction>, mut presses: ResMut<Presses>) {
+    presses.count += actions.iter().count() as u32;
 }
 
 fn open_start(mut presses: ResMut<Presses>, mut opens: Sender<OpenScreenRequest>) {
@@ -48,7 +50,7 @@ impl Game for ButtonGame {
     }
     fn register_types(&self, types: &mut GameTypes) {
         types.resource::<Presses>();
-        types.ui_action("menu.start");
+        types.ui_actions::<MenuAction>();
     }
     fn add_systems(&self, systems: &mut GameSystems) {
         systems.add(Gameplay, open_start);

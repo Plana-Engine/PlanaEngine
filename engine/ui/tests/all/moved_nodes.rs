@@ -2,6 +2,7 @@
 
 use plana_core::ui_draw::UiShape;
 use plana_ui::components::{NodeRuntime, Slider};
+use plana_ui::resources::UiDirection;
 
 use crate::support::{TestUi, asked, at};
 
@@ -98,7 +99,7 @@ fn a_turned_and_scaled_button_is_clicked_where_it_is_drawn() {
 fn a_button_that_is_faded_out_is_neither_clicked_nor_focused() {
     let mut test = open_button(r#""UiOpacity": {"value": 0}"#);
     assert_eq!(test.click_on("button").actions, []);
-    test.key(|input| input.down_pressed = true);
+    test.key(|input| input.pressed_direction = Some(UiDirection::Down));
     assert_eq!(test.focused(), None);
 }
 

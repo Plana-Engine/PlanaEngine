@@ -161,6 +161,27 @@ fn best_clip(database: &MotionDatabase, query: &Features) -> usize {
     database.frames[best(database, query, &GaitQuery::default())].clip
 }
 
+#[test]
+fn a_clip_tells_how_it_moves_the_character() {
+    let turning = walker(1.5).turning(FRAC_PI_2 / CLIP_SEC);
+    let aiming = Walker {
+        chest_turn_rad: FRAC_PI_2,
+        ..walker(2.0)
+    };
+    let database = database_of(&[walker(0.0), turning, aiming], &[false, false, true]);
+    let [stands, turns, aims] = [0, 1, 2].map(|clip| database.clip_move(clip));
+    assert!(stands.top_speed_mps < 0.01 && stands.start.way_rad.is_none());
+    assert_near(turns.duration_sec, CLIP_SEC, 0.05);
+    assert_near(turns.turn_rad, FRAC_PI_2, 0.05);
+    for gait in [turns.start, turns.end] {
+        assert_near(gait.speed_mps, 1.5, 0.05);
+        assert_near(gait.way_rad.unwrap(), 0.0, 0.05);
+    }
+    // The shoulders face left, so the way ahead is to the right of them.
+    assert_near(aims.turn_rad, 0.0, 0.01);
+    assert_near(aims.start.way_rad.unwrap(), -FRAC_PI_2, 0.05);
+}
+
 const LEFT_TURN: Goal = Goal {
     turn_rad: FRAC_PI_2,
     travel_rad: None,

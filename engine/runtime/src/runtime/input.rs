@@ -9,6 +9,7 @@ use plana_world::input::InputPrompts;
 use plana_world::input::actions::{
     InputActionMap, InputBindingsParams, PointerState, ResolvedInputActions,
 };
+use plana_world::input::player_keys::{ControlSettings, bindings_in_use};
 use plana_world::input::prompts::{
     InputDeviceKind, InputPromptParams, resolve_action_images, resolve_input_device,
 };
@@ -19,12 +20,13 @@ use crate::input_log::clear_negative_zeros;
 use crate::sequences::SequenceService;
 
 /// What the prompts on the screen were last made for.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(PartialEq)]
 struct PromptSource {
     device: InputDeviceKind,
     family: GamepadFamily,
     context: StringId,
     bindings_revision: u64,
+    controls: ControlSettings,
     images_revision: u64,
 }
 
@@ -131,6 +133,7 @@ impl Runtime {
         let mut input = self.platform.take_game_input(devices);
         self.input.device = resolve_input_device(&input, self.input.device);
         self.update_input_prompts();
+        self.show_or_hide_pointer();
         self.give_input_to_ui(&mut input, span);
         if self.viewer_camera().enabled {
             self.take_viewer_input(&mut input, devices, span);
@@ -190,7 +193,7 @@ impl Runtime {
             self.input.waiting.flight_look_delta = Vec2::ZERO;
         } else if !span.deterministic {
             self.fly_camera(frame, span.sec.clamp(0.0, LONGEST_SEC));
-        } else if FlightInput::is_looking(self.world.tuning::<InputBindingsParams>(), frame) {
+        } else if FlightInput::is_looking(&bindings_in_use(&self.world), frame) {
             self.input.waiting.flight_look_delta += frame.look_delta;
         } else {
             self.input.waiting.flight_look_delta = Vec2::ZERO;
@@ -223,7 +226,7 @@ impl Runtime {
             if alpha <= 0.0 {
                 look.gamepad = None;
             }
-            let bindings = self.world.tuning::<InputBindingsParams>();
+            let bindings = bindings_in_use(&self.world);
             pending_look = bindings.look_delta(self.input_context(), &look);
         }
         self.world.set_resource(DrawnCameraInput {
@@ -238,15 +241,16 @@ impl Runtime {
             family: self.platform.gamepad_family(),
             context: self.input_context(),
             bindings_revision: self.world.tuning_revision::<InputBindingsParams>(),
+            controls: self.world.resource().cloned().unwrap_or_default(),
             images_revision: self.world.tuning_revision::<InputPromptParams>(),
         };
         let is_shown = self.world.resource::<InputPrompts>().is_some();
-        if is_shown && self.input.prompts_made_for == Some(source) {
+        if is_shown && self.input.prompts_made_for.as_ref() == Some(&source) {
             return;
         }
         let PromptSource { device, family, .. } = source;
         let action_images = resolve_action_images(
-            self.world.tuning::<InputBindingsParams>(),
+            &bindings_in_use(&self.world),
             source.context,
             self.world.tuning::<InputPromptParams>(),
             device,
@@ -281,7 +285,7 @@ impl Runtime {
         }
 
         let players = Players::of(&self.world);
-        let bindings = self.world.tuning::<InputBindingsParams>();
+        let bindings = bindings_in_use(&self.world);
         let revision = self.world.tuning_revision::<InputBindingsParams>();
         let mut inputs = PlayerInputs::default();
         for slot in 0..self.local_players {
@@ -297,7 +301,7 @@ impl Runtime {
             let context = players.input_context_of(slot);
             let pointer = self.input.pointer.filter(|_| slot == 0);
             let mut actions =
-                self.input.actions[place].resolve(bindings, revision, context, &own, pointer);
+                self.input.actions[place].resolve(&bindings, revision, context, &own, pointer);
             clear_negative_zeros(&mut actions);
             inputs.slots[place] = actions;
         }

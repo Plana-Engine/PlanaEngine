@@ -9,12 +9,12 @@ use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::game_state::GameState;
-use plana_gameplay::ui::UiActionMessage;
+use plana_gameplay::ui::{Actions, UiActions};
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::runtime::Runtime;
 use plana_runtime::sounds::inspect_sounds;
 use plana_world::system::SystemStage::Gameplay;
-use plana_world::world::params::{Messages, ResMut};
+use plana_world::world::params::ResMut;
 use plana_world::{Reflect, Resource};
 
 use crate::arena::{Disk, Pause, Round};
@@ -29,12 +29,29 @@ struct VideoLog {
     ended: u32,
 }
 
-fn hear_end(actions: Messages<UiActionMessage>, mut log: ResMut<VideoLog>) {
-    log.ended += actions.iter().count() as u32;
+#[derive(Clone, Debug, UiActions)]
+enum IntroAction {
+    Done,
+}
+mod newer {
+    use super::UiActions;
+
+    #[derive(Clone, Debug, UiActions)]
+    pub enum IntroAction {
+        Over,
+    }
+}
+
+fn hear_end(
+    actions: Actions<IntroAction>,
+    newer: Actions<newer::IntroAction>,
+    mut log: ResMut<VideoLog>,
+) {
+    log.ended += (actions.iter().count() + newer.iter().count()) as u32;
 }
 
 struct VideoGame {
-    action: &'static str,
+    is_newer: bool,
 }
 impl Game for VideoGame {
     fn name(&self) -> &'static str {
@@ -44,7 +61,11 @@ impl Game for VideoGame {
         types.states(Round::First);
         types.pauses::<Pause>();
         types.resource::<VideoLog>();
-        types.ui_action(self.action);
+        if self.is_newer {
+            types.ui_actions::<newer::IntroAction>();
+        } else {
+            types.ui_actions::<IntroAction>();
+        }
     }
     fn add_systems(&self, systems: &mut GameSystems) {
         systems.add(Gameplay, hear_end);
@@ -97,9 +118,7 @@ pub fn disk_with_video(screen: &str) -> (Disk, RuntimeConfig) {
 
 fn start(screen: &str) -> (Disk, Runtime) {
     let (disk, config) = disk_with_video(screen);
-    let game = VideoGame {
-        action: "intro.done",
-    };
+    let game = VideoGame { is_newer: false };
     let engine = Runtime::new(config, Some(Box::new(game))).unwrap();
     (disk, engine)
 }
@@ -182,9 +201,7 @@ fn a_video_that_does_not_load_shows_nothing_and_stays_quiet() {
 fn another_build_of_the_game_goes_on_with_the_ui_and_its_own_actions() {
     let (disk, mut engine) = start(&intro(VIDEO, false, "intro.done"));
     engine.step_frames(45).unwrap();
-    let game = VideoGame {
-        action: "intro.over",
-    };
+    let game = VideoGame { is_newer: true };
     engine.swap_game(Some(Box::new(game))).unwrap();
     disk.write("game/ui/intro.ui.json", intro(VIDEO, false, "intro.over"));
     engine.load_ui_screen(INTRO).unwrap();

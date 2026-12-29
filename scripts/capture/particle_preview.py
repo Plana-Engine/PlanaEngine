@@ -85,7 +85,8 @@ def once_length_sec(effect):
         for module in emitter.get("init", []):
             if module.get("type") == "Lifetime":
                 lifetime = max_value(module["sec"])
-        length = max(length, emitter.get("spawn", {}).get("duration_sec", 0.0) + lifetime)
+        spawn = emitter.get("spawn", {})
+        length = max(length, spawn.get("delay_sec", 0.0) + spawn.get("duration_sec", 0.0) + lifetime)
     return length + ONCE_TAIL_SEC
 
 

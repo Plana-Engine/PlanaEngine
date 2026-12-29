@@ -102,11 +102,25 @@ pub struct PlatformConfig {
     pub window: WindowDescription,
 }
 
+/// What each local player's gamepad held down in the frame before, whichever gamepad that was.
+#[derive(Default)]
+struct PlayerKeys([KeySet; MAX_LOCAL_PLAYERS]);
+
+impl PlayerKeys {
+    fn add_changes_to(&mut self, frame: &mut InputFrame) {
+        for (gamepad, down) in frame.player_gamepads.iter_mut().zip(&mut self.0) {
+            gamepad
+                .keys
+                .add_changes_since(std::mem::replace(down, gamepad.keys.down));
+        }
+    }
+}
+
 /// Frames of input that code made, waiting for the frame that takes them.
 #[derive(Default)]
 struct InjectedInput {
     frames: VecDeque<InputFrame>,
-    player_keys_down: [KeySet; MAX_LOCAL_PLAYERS],
+    player_keys: PlayerKeys,
 }
 
 impl InjectedInput {
@@ -119,15 +133,7 @@ impl InjectedInput {
         frame
             .keys
             .add_changes_since(std::mem::replace(keys_down, frame.keys.down));
-        for (gamepad, down) in frame
-            .player_gamepads
-            .iter_mut()
-            .zip(&mut self.player_keys_down)
-        {
-            gamepad
-                .keys
-                .add_changes_since(std::mem::replace(down, gamepad.keys.down));
-        }
+        self.player_keys.add_changes_to(&mut frame);
         Some(frame)
     }
 }
@@ -366,6 +372,13 @@ impl Platform {
         self.window
             .as_deref()
             .is_some_and(|window| window.mouse_locked)
+    }
+
+    /// Shows or hides the pointer over the window.
+    pub fn show_pointer(&mut self, shown: bool) {
+        if let Some(window) = &self.window {
+            window.show_pointer(shown);
+        }
     }
 
     /// Always without a window.

@@ -17,9 +17,8 @@ use plana_world::{Resource, ViewModel};
 
 use crate::support::{TestUi, asked, at, id, json, replaced};
 
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct Hud {
+#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+struct HudViewModel {
     prompt: String,
     ammo: u32,
     shown: bool,
@@ -28,8 +27,8 @@ struct Hud {
     aim_offset: Vec2,
 }
 
-fn hud(prompt: &str, items: &[&str]) -> Hud {
-    Hud {
+fn hud(prompt: &str, items: &[&str]) -> HudViewModel {
+    HudViewModel {
         prompt: prompt.into(),
         ammo: 12,
         shown: true,
@@ -48,11 +47,11 @@ const HUD: &str = r#"{"schema_version": 5, "screen": "hud", "entities": [
       "Node": {"height": "60px"}, "Panel": {"style": "panel"}, "Text": {"key": "hud.ammo", "style": "body"},
       "Visibility": {"value": "Inherited"},
       "UiBind": {"bindings": [
-        {"to": "Text.args.ammo", "from": "Hud.ammo"}, {"to": "Text.key", "from": "Hud.prompt"},
-        {"to": "Panel.style", "from": "Hud.panel_style"}, {"to": "Visibility.value", "from": "Hud.shown"}]},
+        {"to": "Text.args.ammo", "from": "HudViewModel.ammo"}, {"to": "Text.key", "from": "HudViewModel.prompt"},
+        {"to": "Panel.style", "from": "HudViewModel.panel_style"}, {"to": "Visibility.value", "from": "HudViewModel.shown"}]},
       "ChildOf": {"parent": "root"}}},
     {"name": "inventory", "components": {
-      "Node": {"flex_direction": "Column"}, "UiList": {"from": "Hud.items", "template": "game://ui/slot.ui.json"},
+      "Node": {"flex_direction": "Column"}, "UiList": {"from": "HudViewModel.items", "template": "game://ui/slot.ui.json"},
       "ChildOf": {"parent": "root"}}}]}"#;
 
 const SLOT_FILE: &str = "game://ui/slot.ui.json";
@@ -72,7 +71,7 @@ fn open_hud(slot: &str) -> TestUi {
     test
 }
 fn show_items(test: &mut TestUi, items: &[&str]) {
-    test.game_mut::<Hud>().items = names(items);
+    test.game_mut::<HudViewModel>().items = names(items);
     test.update();
 }
 fn rows(test: &TestUi, list: &str) -> Vec<EntityId> {
@@ -107,7 +106,7 @@ fn a_binding_copies_the_values_of_the_game_in_every_frame() {
     let prompt = test.entity("prompt");
     assert_eq!(test.text(prompt).string, "press_e");
 
-    let hud = test.game_mut::<Hud>();
+    let hud = test.game_mut::<HudViewModel>();
     hud.ammo = 3;
     hud.prompt = "reload".into();
     hud.panel_style = "button".into();
@@ -120,7 +119,7 @@ fn a_binding_copies_the_values_of_the_game_in_every_frame() {
     assert_eq!(visibility(&test), VisibilityMode::Hidden);
     assert!(!test.placed(prompt).shown);
 
-    test.game_mut::<Hud>().shown = true;
+    test.game_mut::<HudViewModel>().shown = true;
     test.update();
     assert_eq!(visibility(&test), VisibilityMode::Inherited);
 }
@@ -212,9 +211,8 @@ struct FieldRow {
     template: String,
     label: String,
 }
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct FieldRows {
+#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+struct FieldRowsViewModel {
     rows: Vec<FieldRow>,
 }
 
@@ -233,7 +231,7 @@ fn an_item_can_name_another_template_of_its_list() {
     let screen = r#"{"schema_version": 5, "screen": "rows", "entities": [{"name": "rows", "components": {
         "Node": {"width": "400px", "height": "300px", "flex_direction": "Column", "overflow_y": "Scroll"},
         "ScrollPosition": {},
-        "UiList": {"from": "FieldRows.rows", "template": "game://ui/text_row.ui.json",
+        "UiList": {"from": "FieldRowsViewModel.rows", "template": "game://ui/text_row.ui.json",
                    "item_templates": ["game://ui/bool_row.ui.json"], "virtual": true}}}]}"#;
     let row = |template: &str, label: &str| FieldRow {
         template: template.into(),
@@ -246,7 +244,7 @@ fn an_item_can_name_another_template_of_its_list() {
         ),
         (BOOL_ROW, &*row_template("bool_row", "24px")),
     ];
-    let mut test = TestUi::with_files(&files).with_game(FieldRows {
+    let mut test = TestUi::with_files(&files).with_game(FieldRowsViewModel {
         rows: vec![row("", "name"), row(BOOL_ROW, "enabled")],
     });
     test.load(screen);
@@ -257,7 +255,7 @@ fn an_item_can_name_another_template_of_its_list() {
             .collect::<Vec<_>>()
     };
     assert_eq!(row_names(&mut test), ["text_row", "bool_row"]);
-    test.game_mut::<FieldRows>().rows[0].template = BOOL_ROW.into();
+    test.game_mut::<FieldRowsViewModel>().rows[0].template = BOOL_ROW.into();
     assert_eq!(row_names(&mut test), ["bool_row", "bool_row"]);
 
     test.files.0.set(BOOL_ROW, row_template("bool_row", "30px"));
@@ -284,21 +282,28 @@ fn a_binding_must_fit_the_game_and_its_node() {
         format!(r#""UiList": {{"from": "{from}", "template": "game://ui/{template}.ui.json"}}"#)
     };
     let shown = r#""Visibility": {"value": "Inherited"},
-        "UiBind": {"bindings": [{"to": "Visibility.value", "from": "Hud.prompt"}]}"#;
-    let styled = r#""UiBind": {"bindings": [{"to": "Panel.style", "from": "Hud.panel_style"}]}"#;
+        "UiBind": {"bindings": [{"to": "Visibility.value", "from": "HudViewModel.prompt"}]}"#;
+    let styled =
+        r#""UiBind": {"bindings": [{"to": "Panel.style", "from": "HudViewModel.panel_style"}]}"#;
     for (components, reason) in [
         (bound_text("Text.key", "score.value"), "score.value"),
-        (bound_text("Text.key", "Hud.score"), "Hud.score"),
-        (bound_text("Text.key", "Hud.ammo"), "Hud.ammo"),
         (
-            bound_text("Text.args.aim", "Hud.aim_offset"),
-            "Hud.aim_offset",
+            bound_text("Text.key", "HudViewModel.score"),
+            "HudViewModel.score",
         ),
-        (shown.into(), "Hud.prompt"),
+        (
+            bound_text("Text.key", "HudViewModel.ammo"),
+            "HudViewModel.ammo",
+        ),
+        (
+            bound_text("Text.args.aim", "HudViewModel.aim_offset"),
+            "HudViewModel.aim_offset",
+        ),
+        (shown.into(), "HudViewModel.prompt"),
         (styled.into(), "Panel"),
         (bound_text("Text.key", "item"), "item"),
-        (list("Hud.ammo", "slot"), "Hud.ammo"),
-        (list("Hud.items", "missing"), "missing.ui.json"),
+        (list("HudViewModel.ammo", "slot"), "HudViewModel.ammo"),
+        (list("HudViewModel.items", "missing"), "missing.ui.json"),
         (list("item", "slot"), "item"),
     ] {
         let error = test.load_error(&one_node(&components));
@@ -327,7 +332,9 @@ fn the_template_of_a_list_is_checked_with_the_screen() {
         (replaced(SLOT, r#""item""#, r#""item.name""#), "item.name"),
         (one(r#", "Panel": {"style": "missing"}"#), "missing"),
         (
-            one(r#", "UiList": {"from": "Hud.items", "template": "game://ui/slot.ui.json"}"#),
+            one(
+                r#", "UiList": {"from": "HudViewModel.items", "template": "game://ui/slot.ui.json"}"#,
+            ),
             "UiList",
         ),
         (unnamed, "needs a name"),
@@ -345,9 +352,8 @@ struct TypedRow {
     title: String,
     done: bool,
 }
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct TypedRows {
+#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+struct TypedRowsViewModel {
     rows: Vec<TypedRow>,
 }
 
@@ -357,11 +363,12 @@ fn a_binding_in_a_row_names_a_field_of_the_item_with_a_fitting_type() {
         title: "a".into(),
         done: false,
     };
-    let screen =
-        one_node(r#""UiList": {"from": "TypedRows.rows", "template": "game://ui/slot.ui.json"}"#);
+    let screen = one_node(
+        r#""UiList": {"from": "TypedRowsViewModel.rows", "template": "game://ui/slot.ui.json"}"#,
+    );
     let slot = |field: &str| replaced(SLOT, r#""item""#, &format!(r#""item.{field}""#));
-    let mut test =
-        TestUi::with_files(&[(SLOT_FILE, &slot("title"))]).with_game(TypedRows { rows: vec![row] });
+    let mut test = TestUi::with_files(&[(SLOT_FILE, &slot("title"))])
+        .with_game(TypedRowsViewModel { rows: vec![row] });
     test.load(&screen);
     for wrong in ["Titel", "Done"] {
         test.files.0.set(SLOT_FILE, slot(wrong));
@@ -405,9 +412,8 @@ fn a_template_opened_alone_shows_its_preview_item() {
     assert_eq!(item_keys(&test), ["sword", "shield"]);
 }
 
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct Meter {
+#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+struct MeterViewModel {
     fill: String,
     left: String,
     top: String,
@@ -418,7 +424,7 @@ struct Meter {
 #[test]
 fn bindings_set_the_place_and_size_of_nodes_and_what_controls_hold() {
     const CRATE: &str = "game://prefabs/crate.prefab.json";
-    let mut test = TestUi::new().with_game(Meter {
+    let mut test = TestUi::new().with_game(MeterViewModel {
         fill: "25%".into(),
         left: "50%".into(),
         top: "6px".into(),
@@ -430,17 +436,17 @@ fn bindings_set_the_place_and_size_of_nodes_and_what_controls_hold() {
         {"name": "track", "components": {"Node": {"width": "400px", "height": "40px"}}},
         {"name": "fill", "components": {
           "ChildOf": {"parent": "track"}, "Node": {"width": "0px", "height": "0px"},
-          "UiBind": {"bindings": [{"to": "Node.width", "from": "Meter.fill"},
-            {"to": "Node.height", "from": "Meter.top"}]}}},
+          "UiBind": {"bindings": [{"to": "Node.width", "from": "MeterViewModel.fill"},
+            {"to": "Node.height", "from": "MeterViewModel.top"}]}}},
         {"name": "tile", "components": {
           "ChildOf": {"parent": "track"},
           "Node": {"position_type": "Absolute", "width": "20px", "height": "20px"}, "Button": {"style": "button"},
           "DragSource": {"payload": ""}, "TextureNode": {"texture": ""}, "DrawingNode": {"drawing": ""},
-          "UiBind": {"bindings": [{"to": "Node.left", "from": "Meter.left"}, {"to": "Node.top", "from": "Meter.top"},
-            {"to": "DragSource.payload", "from": "Meter.payload"},
-            {"to": "TextureNode.texture", "from": "Meter.payload"},
-            {"to": "DrawingNode.drawing", "from": "Meter.payload"},
-            {"to": "Button.disabled", "from": "Meter.disabled"}]}}}]}"#,
+          "UiBind": {"bindings": [{"to": "Node.left", "from": "MeterViewModel.left"}, {"to": "Node.top", "from": "MeterViewModel.top"},
+            {"to": "DragSource.payload", "from": "MeterViewModel.payload"},
+            {"to": "TextureNode.texture", "from": "MeterViewModel.payload"},
+            {"to": "DrawingNode.drawing", "from": "MeterViewModel.payload"},
+            {"to": "Button.disabled", "from": "MeterViewModel.disabled"}]}}}]}"#,
     );
     test.update();
     let size = |test: &TestUi| {
@@ -456,20 +462,19 @@ fn bindings_set_the_place_and_size_of_nodes_and_what_controls_hold() {
     assert_eq!(test.of::<DrawingNode>("tile").drawing, id(CRATE));
     assert!(test.of::<Button>("tile").disabled);
 
-    test.game_mut::<Meter>().fill = "not a length".into();
+    test.game_mut::<MeterViewModel>().fill = "not a length".into();
     test.update();
     assert_eq!(size(&test), bound);
 }
 
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct Drawer {
+#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+struct DrawerViewModel {
     open: bool,
 }
 
 #[test]
 fn a_binding_takes_a_node_out_of_the_layout_and_puts_it_back() {
-    let mut test = TestUi::new().with_game(Drawer { open: false });
+    let mut test = TestUi::new().with_game(DrawerViewModel { open: false });
     test.load(
         r#"{"schema_version": 5, "screen": "drawer", "entities": [
         {"name": "column", "components": {
@@ -477,7 +482,7 @@ fn a_binding_takes_a_node_out_of_the_layout_and_puts_it_back() {
         {"name": "view", "components": {"ChildOf": {"parent": "column"}, "Node": {"flex_grow_factor": 1}}},
         {"name": "drawer", "components": {
           "ChildOf": {"parent": "column"}, "Node": {"height": "100px", "flex_shrink_factor": 0},
-          "UiBind": {"bindings": [{"to": "Node.display", "from": "Drawer.open"}]}}}]}"#,
+          "UiBind": {"bindings": [{"to": "Node.display", "from": "DrawerViewModel.open"}]}}}]}"#,
     );
     let height = |test: &TestUi, name: &str| test.area(test.entity(name))[3];
     test.update();
@@ -485,16 +490,15 @@ fn a_binding_takes_a_node_out_of_the_layout_and_puts_it_back() {
     assert_eq!(test.ui.find_node_area("drawer"), None);
     assert_eq!(height(&test, "view"), 300.0);
 
-    test.game_mut::<Drawer>().open = true;
+    test.game_mut::<DrawerViewModel>().open = true;
     test.update();
     assert_eq!(test.of::<Node>("drawer").display, UiDisplay::Flex);
     assert_eq!(height(&test, "drawer"), 100.0);
     assert_eq!(height(&test, "view"), 200.0);
 }
 
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct Needle {
+#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+struct NeedleViewModel {
     offset: Vec2,
     scale: Vec2,
     angle_deg: f32,
@@ -504,7 +508,7 @@ struct Needle {
 
 #[test]
 fn bindings_move_and_fade_a_node_and_play_its_clip_again() {
-    let mut test = TestUi::new().with_game(Needle {
+    let mut test = TestUi::new().with_game(NeedleViewModel {
         offset: at(12.0, -4.0),
         scale: at(2.0, 0.5),
         angle_deg: 30.0,
@@ -515,17 +519,17 @@ fn bindings_move_and_fade_a_node_and_play_its_clip_again() {
         r#"{"schema_version": 5, "screen": "needle", "entities": [
         {"name": "needle", "components": {
           "Node": {}, "UiTransform": {}, "UiOpacity": {},
-          "UiBind": {"bindings": [{"to": "UiTransform.translation_pixels", "from": "Needle.offset"},
-            {"to": "UiTransform.scale", "from": "Needle.scale"},
-            {"to": "UiTransform.rotation", "from": "Needle.angle_deg"},
-            {"to": "UiOpacity.value", "from": "Needle.opacity"}]}}},
+          "UiBind": {"bindings": [{"to": "UiTransform.translation_pixels", "from": "NeedleViewModel.offset"},
+            {"to": "UiTransform.scale", "from": "NeedleViewModel.scale"},
+            {"to": "UiTransform.rotation", "from": "NeedleViewModel.angle_deg"},
+            {"to": "UiOpacity.value", "from": "NeedleViewModel.opacity"}]}}},
         {"name": "stamp", "components": {
           "Node": {}, "UiAnimation": {"keys": [{"time_sec": 0, "opacity": 0}, {"time_sec": 1}]},
-          "UiBind": {"bindings": [{"to": "UiAnimation.replay_trigger", "from": "Needle.hits"}]}}},
+          "UiBind": {"bindings": [{"to": "UiAnimation.replay_trigger", "from": "NeedleViewModel.hits"}]}}},
         {"name": "bump", "components": {
           "Node": {},
           "UiAnimation": {"autoplay": false, "keys": [{"time_sec": 0, "opacity": 0}, {"time_sec": 1}]},
-          "UiBind": {"bindings": [{"to": "UiAnimation.replay_trigger", "from": "Needle.hits"}]}}}]}"#,
+          "UiBind": {"bindings": [{"to": "UiAnimation.replay_trigger", "from": "NeedleViewModel.hits"}]}}}]}"#,
     );
     let opacities_after = |test: &mut TestUi, delta_sec: f64| {
         test.update_after(delta_sec);
@@ -542,7 +546,7 @@ fn bindings_move_and_fade_a_node_and_play_its_clip_again() {
     assert_eq!(test.of::<UiOpacity>("needle").value, 0.25);
 
     assert_eq!(opacities_after(&mut test, 2.0), [1.0, 1.0]);
-    test.game_mut::<Needle>().hits = 1;
+    test.game_mut::<NeedleViewModel>().hits = 1;
     assert_eq!(opacities_after(&mut test, 0.5), [0.0, 0.0]);
     assert_eq!(opacities_after(&mut test, 0.5), [0.5, 0.5]);
 }
@@ -574,49 +578,48 @@ fn a_splitter_in_a_row_resizes_a_node_of_its_own_row() {
     assert_eq!(target_rows.len(), 2);
 }
 
-#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
-struct HudViewModel {
-    ammo_text: String,
-    things: Vec<String>,
+#[derive(Clone, Debug, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+struct Gun {
+    ammo: u32,
 }
-fn view_hud(hud: Res<Hud>) -> HudViewModel {
-    HudViewModel {
-        ammo_text: format!("{} left", hud.ammo),
-        things: hud.items.iter().map(|item| format!("a {item}")).collect(),
+#[derive(Clone, Debug, Reflect, ViewModel)]
+struct GunViewModel {
+    ammo_text: String,
+}
+fn view_gun(gun: Res<Gun>) -> GunViewModel {
+    GunViewModel {
+        ammo_text: format!("{} left", gun.ammo),
     }
 }
 
 #[test]
 fn a_screen_shows_a_view_model_that_is_made_from_the_game_each_frame() {
     let mut game = World::new(0);
-    game.register_game_resource::<Hud>();
-    game.register_view_model(view_hud);
-    game.set_resource(hud("", &["sword", "shield"]));
+    game.register_game_resource::<Gun>();
+    game.register_view_model(view_gun);
+    game.set_resource(Gun { ammo: 12 });
     let mut test = TestUi::new();
     test.game = Some(game);
     let screen = r#"{"schema_version": 5, "screen": "hud", "entities": [
         {"name": "ammo", "components": {"Node": {}, "Text": {"style": "body"},
-            "UiBind": {"bindings": [{"from": "HudViewModel.ammo_text", "to": "Text.key"}]}}}]}"#;
+            "UiBind": {"bindings": [{"from": "GunViewModel.ammo_text", "to": "Text.key"}]}}}]}"#;
     test.load(screen);
     let shown = |test: &mut TestUi| {
         test.update();
         test.of::<Text>("ammo").key.unwrap().text()
     };
     assert_eq!(shown(&mut test), "12 left");
-    test.game_mut::<Hud>().ammo = 3;
+    test.game_mut::<Gun>().ammo = 3;
     assert_eq!(shown(&mut test), "3 left");
-    assert_eq!(
-        test.game
-            .as_ref()
-            .unwrap()
-            .view::<HudViewModel>()
-            .unwrap()
-            .things,
-        ["a sword", "a shield"]
-    );
 
     let error = test.load_error(&screen.replace("ammo_text", "amo_text"));
-    assert!(error.contains("HudViewModel.amo_text"), "{error}");
+    assert!(
+        error.contains("unknown field 'amo_text' (known: ammo_text)"),
+        "{error}"
+    );
+    let error = test.load_error(&screen.replace("GunViewModel.ammo_text", "Gun.ammo"));
+    assert!(error.contains("'Gun' is a resource"), "{error}");
 }
 
 #[test]
@@ -625,10 +628,16 @@ fn a_screen_asks_for_an_action_only_with_a_control_that_gives_what_it_takes() {
     let action = |name: &str, takes| UiActionInfo {
         name: id(name),
         takes: Some(takes),
+        code: "",
     };
     test.ui.set_actions([
         action("sound.set_volume", &[UiActionPart::Slider][..]),
         action("bag.select_item", &[UiActionPart::Row][..]),
+        action(
+            "bag.search",
+            &[UiActionPart::Text, UiActionPart::TextEdit][..],
+        ),
+        action("bag.drop", &[UiActionPart::TextEdit][..]),
     ]);
     let with = |name: &str| {
         format!(
@@ -643,4 +652,13 @@ fn a_screen_asks_for_an_action_only_with_a_control_that_gives_what_it_takes() {
     );
     let error = test.load_error(&with("bag.select_item"));
     assert!(error.contains("takes a Row"), "{error}");
+
+    let with_target = r#"{"schema_version": 5, "screen": "bag", "entities": [{"name": "a", "components": {
+        "Node": {}, "DropTarget": {"action": "bag.drop"}}}]}"#;
+    let error = test.load_error(with_target);
+    assert!(error.contains("takes a TextEdit"), "{error}");
+    let menu = r#"{"schema_version": 5, "screen": "bag", "input_mode": "menu",
+        "cancel_action": "bag.select_item", "entities": []}"#;
+    let error = test.load_error(menu);
+    assert!(error.contains("which Escape does not give"), "{error}");
 }

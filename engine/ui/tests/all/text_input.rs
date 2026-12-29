@@ -5,15 +5,16 @@ use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_ui::components::{
     NodeRuntime, Panel, ScrollPosition, TextInput, TextInputRuntime, TextRuntime,
 };
-use plana_ui::resources::{UiEdit, UiEditKey, UiInput, UiInputResult, UiRequestedAction};
-use plana_world::Resource;
+use plana_ui::resources::{
+    UiDirection, UiEdit, UiEditKey, UiInput, UiInputResult, UiRequestedAction,
+};
 use plana_world::entity::EntityId;
+use plana_world::{Resource, ViewModel};
 
 use crate::support::{TestUi, at, id, json, pointer, replaced};
 
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct Profile {
+#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+struct ProfileViewModel {
     name: String,
 }
 
@@ -24,7 +25,7 @@ const NAME_ENTRY: &str = r#"{"schema_version": 5, "screen": "name_entry", "input
       "Panel": {}, "Button": {"style": "text_input"},
       "TextInput": {"style": "text_input", "max_characters": 20},
       "ScrollPosition": {}, "UiAction": {"name": "profile.name"},
-      "UiBind": {"bindings": [{"to": "TextInput.text", "from": "Profile.name"}]}}},
+      "UiBind": {"bindings": [{"to": "TextInput.text", "from": "ProfileViewModel.name"}]}}},
     {"name": "value", "components": {
       "Node": {"flex_shrink_factor": 0}, "Text": {"key": "placeholder", "style": "body"},
       "TextLayout": {"line_break": "NoWrap"}, "ChildOf": {"parent": "name"}}},
@@ -46,7 +47,7 @@ impl Field {
         Self::on(&json(NAME_ENTRY))
     }
     fn on(screen: &Json) -> Self {
-        let profile = Profile {
+        let profile = ProfileViewModel {
             name: String::new(),
         };
         let mut test = TestUi::new().with_game(profile);
@@ -112,7 +113,7 @@ impl Field {
         })
     }
     fn set_name(&mut self, name: &str) {
-        self.test.game_mut::<Profile>().name = name.into();
+        self.test.game_mut::<ProfileViewModel>().name = name.into();
     }
     fn change(&mut self, change: impl FnOnce(&mut TextInput)) {
         change(self.test.world().get_mut::<TextInput>(self.entity).unwrap());
@@ -548,12 +549,16 @@ fn confirm_starts_the_editing_of_a_focused_field_and_navigation_waits_for_its_en
         press(&mut input);
         field.input(input);
     };
-    press(&mut field, |it| it.up_pressed = true);
+    press(&mut field, |it| {
+        it.pressed_direction = Some(UiDirection::Up);
+    });
     assert_eq!(field.test.focused().unwrap(), "name");
     press(&mut field, |it| it.confirm_pressed = true);
     assert!(field.state().editing);
     assert_eq!(field.asked, []);
-    press(&mut field, |it| it.down_pressed = true);
+    press(&mut field, |it| {
+        it.pressed_direction = Some(UiDirection::Down);
+    });
     assert_eq!(field.test.focused().unwrap(), "name");
 
     // Enter is also Confirm, which must not start it again.

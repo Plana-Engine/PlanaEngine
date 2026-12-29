@@ -6,6 +6,8 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::names::describe_unknown_name;
 use plana_core::reflect::{FieldFilter, NamedEnum, Reflect, TypeInfo};
+use plana_core::string_id::StringId;
+use plana_gameplay::ui::UiActionNames;
 use plana_runtime::runtime::Runtime;
 use plana_world::components::Tag;
 use plana_world::entity::EntityId;
@@ -27,8 +29,9 @@ pub fn commands(world: &World) -> Vec<EditorCommand> {
             "world_query",
             "The one way to read the World: alive entities and their component values (filters, limit/offset; limit 0 \
              lists none), include_resources for every World resource (tunings by tuning_patch domain, game resources by \
-             type name), schemas [\"PointLight\"] for the fields of component, request and message types. Pass \
-             show_components when you need only some: every component of every entity is a very long answer. A field \
+             type name) and every ViewModel, which is what screens show, schemas [\"PointLight\", \"bag.drop\"] for \
+             the fields of component, request, message and ViewModel types and for the place of a UI action in the \
+             game's code. Pass show_components when you need only some: every component of every entity is a very long answer. A field \
              that links to an entity shows {uuid, name}, {uuid, missing: true} when that entity is gone, or null; \
              every tool that sets one takes the entity's name, its uuid when several share the name, or null. Engine \
              internals outside the World are engine_state, one entity's engine internals entity_inspect, timings \
@@ -55,8 +58,17 @@ pub fn commands(world: &World) -> Vec<EditorCommand> {
         EditorCommand::query(
             "entity_inspect",
             "One entity's engine internals: physics (body, character, ragdoll) and anim (graph, blend space, IK, \
-             retarget, morphs; motion matching: the situation, what decided it, the closest clips and their costs). Its component values are world_query {uuid}",
+             retarget, morphs; motion matching: the situation, what decided it, the closest clips and their costs). \
+             All its motion matching clips are motion_inspect, its component values world_query {uuid}",
             inspect_entity,
+        ),
+        EditorCommand::query(
+            "motion_inspect",
+            "The motion matching clips of a character and how each moves it, to choose the situations of a clip in the \
+             graph file: length, turn from start to end (+ is left), speed and way at the start and the end (way_deg \
+             from where it faces: 0 ahead, + left, 180 back, null standing). Mirrors, which play in the same \
+             situations and turn the other way, are not listed. Why a clip plays right now is entity_inspect",
+            inspect_motion,
         ),
         EditorCommand::control(
             "world_send_request",
@@ -111,9 +123,10 @@ struct Query {
     /// Show only these components of the matched entities; [] shows only uuid, name and tag
     #[field(default = vec!["all".to_owned()])]
     show_components: Vec<String>,
-    /// Names of the component, request or message types whose fields to describe
+    /// Names to describe: component, request, message and ViewModel types, and UI actions ("bag.drop"), which tell
+    /// what they take from their control and which variant of which enum in the code they are
     schemas: Vec<String>,
-    /// true adds every tuning domain and game resource
+    /// true adds every tuning domain, game resource and ViewModel
     include_resources: bool,
     /// Most entities to list; 0 lists none
     #[field(default = 10_000)]
@@ -139,16 +152,25 @@ fn describe_schemas(world: &World, names: &[String]) -> Result<Json> {
         world.component_types(),
         world.request_types(),
         world.message_types(),
+        world.view_model_types(),
     ]
     .concat();
+    let actions = world.resource::<UiActionNames>();
+    let find_action = |name: &str| actions.and_then(|actions| actions.find(StringId::new(name)));
     let mut schemas = Json::object();
     for name in names {
-        let Some(info) = types.iter().find(|info| info.name == name) else {
+        let schema = if let Some(info) = types.iter().find(|info| info.name == name) {
+            info.json_schema()
+        } else if let Some(action) = find_action(name) {
+            let takes = action.takes.unwrap_or_default().iter();
+            let takes: Vec<_> = takes.map(|part| format!("{part:?}")).collect();
+            json_object! { "ui_action": name.as_str(), "takes": takes, "code": action.code }
+        } else {
             return Err(Error::not_found(format!(
-                "Schemas: no component, request or message type '{name}'"
+                "Schemas: no component, request, message or ViewModel type and no UI action '{name}'"
             )));
         };
-        schemas.set(name.as_str(), info.json_schema());
+        schemas.set(name.as_str(), schema);
     }
     Ok(schemas)
 }
@@ -275,6 +297,22 @@ fn inspect_entity(commands: &EditorCommands, params: Target) -> Result<Json> {
         answer.set(part.as_str(), inner.clone());
     }
     Ok(answer)
+}
+
+#[derive(Clone, Debug, Reflect)]
+struct InspectMotion {
+    /// Character's uuid or unique name
+    #[field(required)]
+    uuid: String,
+    /// Only the clips for it: Stand, Start, Go, Turn, TurnBack or Stop. Empty: all
+    situation: String,
+}
+
+fn inspect_motion(commands: &EditorCommands, params: InspectMotion) -> Result<Json> {
+    let runtime = commands.runtime();
+    let entity = find_target(&runtime.world, &params.uuid)?;
+    let clips = runtime.inspect_motion_clips(entity, &params.situation)?;
+    Ok(json_object! { "count": clips.elements().len(), "clips": clips })
 }
 
 fn find_type(

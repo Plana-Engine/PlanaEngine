@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "cancel_action": "ui_showcase.open_menu",
+  "cancel_action": "page.open_menu",
   "input_mode": "menu",
   "screen": "poster_results",
   "entities": [
@@ -133,7 +133,7 @@
           "width": "800px"
         },
         "UiList": {
-          "from": "Report.lines",
+          "from": "ReportViewModel.lines",
           "template": "game://ui/ui_showcase/poster_results_line.ui.json"
         }
       }
@@ -155,7 +155,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Report.score_shown",
+              "from": "ReportViewModel.score_shown",
               "to": "Visibility.value"
             }
           ]
@@ -217,7 +217,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Report.score",
+              "from": "ReportViewModel.score",
               "to": "Text.args.score"
             }
           ]
@@ -241,7 +241,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Report.grade_shown",
+              "from": "ReportViewModel.grade_shown",
               "to": "Visibility.value"
             }
           ]
@@ -294,7 +294,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Report.grade_plays",
+              "from": "ReportViewModel.grade_plays",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -318,7 +318,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Report.grade_key",
+              "from": "ReportViewModel.grade_key",
               "to": "Text.key"
             }
           ]
@@ -345,7 +345,7 @@
           "width": "290px"
         },
         "UiAction": {
-          "name": "ui_showcase.report_again"
+          "name": "report.play_again"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -387,7 +387,7 @@
           "width": "290px"
         },
         "UiAction": {
-          "name": "ui_showcase.next_page"
+          "name": "page.next"
         },
         "UiTransition": {
           "duration_sec": 0.12

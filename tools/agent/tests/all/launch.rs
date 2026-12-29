@@ -1,3 +1,4 @@
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use clap::Parser;
@@ -141,4 +142,31 @@ fn only_a_window_opens_a_port_by_itself() {
     let mut opens = |mode| options(&[]).start_server(commands, mode).unwrap().is_some();
     assert!(!opens(PlatformMode::Headless));
     assert!(opens(PlatformMode::Window));
+}
+
+/// In a process of its own, because the folder comes from the environment.
+#[test]
+fn a_window_opens_without_a_place_for_the_agent_token() {
+    const IN_CHILD: &str = "PLANA_TEST_WITHOUT_TOKEN_FOLDER";
+    if std::env::var_os(IN_CHILD).is_some() {
+        let mut engine = TestEngine::new();
+        let commands = &mut engine.commands;
+        let by_itself = options(&[]).start_server(commands, PlatformMode::Window);
+        assert!(by_itself.unwrap().is_none());
+        let asked = options(&["--agent-port", "0"]).start_server(commands, PlatformMode::Window);
+        assert!(asked.is_err());
+        return;
+    }
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let done = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "launch::a_window_opens_without_a_place_for_the_agent_token",
+            "--exact",
+        ])
+        .env(IN_CHILD, "1")
+        .env("PLANA_AGENT_TOKEN_DIR", file.path().join("agent"))
+        .output()
+        .unwrap();
+    let told = String::from_utf8_lossy(&done.stdout);
+    assert!(told.contains("1 passed"), "{told}");
 }

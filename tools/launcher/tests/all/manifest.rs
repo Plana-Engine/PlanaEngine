@@ -16,10 +16,12 @@ fn pack_with(path: &str) -> ReleasePack {
             size: 5_000_000_000,
             sha256: some_hash(),
         },
+        earlier_archives: Vec::new(),
         files: vec![ReleaseFile {
             path: path.to_owned(),
             size: 3,
             sha256: some_hash(),
+            earlier_archive: None,
         }],
     }
 }
@@ -33,6 +35,20 @@ fn a_release_manifest_survives_writing_and_reading() {
     assert_eq!(write_and_read(&manifest).unwrap(), manifest);
     manifest.version = None;
     assert_eq!(write_and_read(&manifest).unwrap(), manifest);
+}
+
+#[test]
+fn a_file_names_one_of_its_packs_archives() {
+    let mut manifest = release("3");
+    let mut pack = pack_with("a.txt");
+    pack.earlier_archives = vec![pack.archive.clone()];
+    pack.earlier_archives[0].release_tag = "v1".to_owned();
+    pack.files[0].earlier_archive = Some(0);
+    assert_eq!(pack.archive_of(&pack.files[0]).release_tag, "v1");
+    manifest.packs = vec![pack];
+    assert_eq!(write_and_read(&manifest).unwrap(), manifest);
+    manifest.packs[0].files[0].earlier_archive = Some(1);
+    assert!(write_and_read(&manifest).is_err());
 }
 
 #[test]

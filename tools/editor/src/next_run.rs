@@ -123,16 +123,17 @@ fn set_option(arguments: &mut Vec<String>, name: &str, value: Option<String>) {
     }
 }
 
-/// The file that the Editor which takes the place of `process` leaves once it is up.
-pub fn take_over_mark(process: u32) -> PathBuf {
+/// The file that the Editor in process `next` leaves once it is up and takes the place of the one in `process`.
+pub fn take_over_mark(process: u32, next: u32) -> PathBuf {
     let marks = std::env::temp_dir().join("plana_take_over");
-    marks.join(format!("{process}.up"))
+    marks.join(format!("{process}_{next}.up"))
 }
 
 /// Tells the Editor of this process to close, whose agent port this one goes on with, and waits for its end.
 pub fn take_over(process: u32) {
     const LONGEST_END: Duration = Duration::from_secs(30);
-    if let Err(error) = write_file_atomic(&take_over_mark(process), &[]) {
+    let mark = take_over_mark(process, std::process::id());
+    if let Err(error) = write_file_atomic(&mark, &[]) {
         warn!(
             "The Editor before this one is not told to close: {}",
             error.message

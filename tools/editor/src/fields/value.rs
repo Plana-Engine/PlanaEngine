@@ -162,21 +162,6 @@ fn show_option(options: &[&str], option: &str) -> String {
     shown.to_owned()
 }
 
-/// Up and Down in a number's field change it by one step.
-fn step_by_keys(field: &FieldInfo, asked: &UiRequestedAction) -> UiRequestedAction {
-    let mut stepped = asked.clone();
-    let step = match asked.value {
-        UiControlValue::TextEdit(UiTextEdit::Above) => key_step(field),
-        UiControlValue::TextEdit(UiTextEdit::Below) => -key_step(field),
-        _ => return stepped,
-    };
-    if let Some(number) = parse_number(&asked.text) {
-        stepped.text = (((number + step) * 1e4).round() / 1e4).to_string();
-        stepped.value = UiControlValue::TextEdit(UiTextEdit::Submitted);
-    }
-    stepped
-}
-
 impl FieldValue {
     /// `values` is the JSON of what holds the field.
     pub fn read(
@@ -407,13 +392,30 @@ impl FieldValue {
         is_rounded.then_some(ValueNotice::Rounded)
     }
 
+    /// Up and Down in a number's field change it by one step: the same as typing that number and Enter.
+    pub(crate) fn step_by_keys(&self, asked: &UiRequestedAction) -> Option<UiRequestedAction> {
+        let field = self.field;
+        if self.is_unset || !(field.kind.is_number() || vector_size(field.kind) > 0) {
+            return None;
+        }
+        let step = match asked.value {
+            UiControlValue::TextEdit(UiTextEdit::Above) => key_step(field),
+            UiControlValue::TextEdit(UiTextEdit::Below) => -key_step(field),
+            _ => return None,
+        };
+        let number = parse_number(&asked.text)? + step;
+        let Limits { low, high } = typed_limits(field);
+        Some(UiRequestedAction {
+            text: ((number.clamp(low, high) * 1e4).round() / 1e4).to_string(),
+            value: UiControlValue::TextEdit(UiTextEdit::Submitted),
+            ..asked.clone()
+        })
+    }
+
     /// The new value that the action wants. A text field gives its text when the typing ends, and a text that is no
     /// value of the field's kind gives nothing.
     pub fn read_edit(&self, asked: &UiRequestedAction) -> Option<Json> {
         let field = self.field;
-        let stepped = (field.kind.is_number() || vector_size(field.kind) > 0)
-            .then(|| step_by_keys(field, asked));
-        let asked = stepped.as_ref().unwrap_or(asked);
         let is_checked = asked.value == UiControlValue::Checked(true);
         if asked.action.text() == "editor.field_set" {
             return Some(if is_checked {

@@ -83,7 +83,6 @@ impl Game for Showcase {
         iron_balls::add_systems(systems);
         ui_pages::add_systems(systems);
         bag::add_systems(systems);
-        schedule::add_systems(systems);
         report::add_systems(systems);
         roster::add_systems(systems);
         roster_stage::add_systems(systems);

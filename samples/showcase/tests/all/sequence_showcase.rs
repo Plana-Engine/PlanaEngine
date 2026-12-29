@@ -50,7 +50,7 @@ fn the_button_opens_the_video_until_it_is_skipped() {
     assert_eq!(play.open_screens(), [HUD, VIDEO]);
     // What the video sends when it ends or is skipped.
     play.world.send_request(UiActionRequest {
-        action: StringId::new("sequence_showcase.close_video"),
+        action: StringId::new("video.close"),
         ..UiActionRequest::default()
     });
     play.ticks(3);

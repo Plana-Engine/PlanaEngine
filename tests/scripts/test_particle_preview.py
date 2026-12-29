@@ -50,6 +50,10 @@ class OnceLengthTest(unittest.TestCase):
         }
         self.assertAlmostEqual(particle_preview.once_length_sec(effect), 1.2 + particle_preview.ONCE_TAIL_SEC)
 
+    def test_a_delayed_emitter_plays_to_its_end(self):
+        effect = {"emitters": [emitter({"burst_count": 5, "delay_sec": 3.0}, lifetime=0.5)]}
+        self.assertAlmostEqual(particle_preview.once_length_sec(effect), 3.5 + particle_preview.ONCE_TAIL_SEC)
+
     def test_missing_lifetime_counts_the_engine_default_of_one_second(self):
         effect = {"emitters": [emitter({"burst_count": 1, "duration_sec": 0.5})]}
         self.assertAlmostEqual(particle_preview.once_length_sec(effect), 1.5 + particle_preview.ONCE_TAIL_SEC)

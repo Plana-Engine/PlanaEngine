@@ -799,8 +799,12 @@ fn ui_actions(input: &DeriveInput) -> Result<Tokens> {
                 ));
             }
         };
-        infos
-            .push(quote!((#action, &[#(<#types as ::plana_gameplay::ui::UiActionValue>::PART),*])));
+        let code = format!("::{name}::{case}");
+        infos.push(quote!(::plana_gameplay::ui::UiActionForm {
+            name: #action,
+            takes: &[#(<#types as ::plana_gameplay::ui::UiActionValue>::PART),*],
+            code: concat!(module_path!(), #code),
+        }));
         reads.push(if types.is_empty() {
             quote!(#action => Some(Self::#case),)
         } else {
@@ -809,9 +813,9 @@ fn ui_actions(input: &DeriveInput) -> Result<Tokens> {
     }
     Ok(quote! {
         impl ::plana_gameplay::ui::UiActions for #name {
-            const ACTIONS: &'static [(&'static str, &'static [::plana_core::ui_control::UiActionPart])] = &[#(#infos),*];
+            const ACTIONS: &'static [::plana_gameplay::ui::UiActionForm] = &[#(#infos),*];
             fn read(asked: &::plana_gameplay::ui::UiActionMessage) -> Option<Self> {
-                match asked.action.text() {
+                match asked.name() {
                     #(#reads)*
                     _ => None,
                 }

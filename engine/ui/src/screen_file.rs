@@ -16,7 +16,7 @@ use plana_world::components::ChildOf;
 use plana_world::scene::resolve_file_names;
 use plana_world::world::{MAX_PARENT_DEPTH, World};
 
-use crate::bind::{ItemKind, check_entity_bindings};
+use crate::bind::{Bindable, ItemKind, check_entity_bindings};
 use crate::binding::{UiBindSource, UiBindTarget, UiBinding};
 use crate::components::{
     Button, Checkbox, DropTarget, Dropdown, ImageNode, Menu, Node, Panel, Popup, ScrollPosition,
@@ -58,6 +58,14 @@ pub(crate) struct ScreenRules<'a> {
     pub components: &'a BTreeSet<&'static str>,
     pub styles: &'a UiStyles,
     pub actions: &'a KnownActions,
+}
+impl<'a> ScreenRules<'a> {
+    fn bindable(&self) -> Bindable<'a> {
+        Bindable {
+            game: self.game,
+            purpose: self.purpose,
+        }
+    }
 }
 
 fn entities(file: &Json) -> &[Json] {
@@ -284,6 +292,7 @@ fn gives_part(entity: &Json, is_drop: bool, is_in_row: bool, part: UiActionPart)
         UiActionPart::Slider => has::<Slider>(entity) && !is_drop,
         UiActionPart::Option => has::<Dropdown>(entity) && !is_drop,
         UiActionPart::Text => has::<TextInput>(entity) || is_drop,
+        UiActionPart::TextEdit => has::<TextInput>(entity) && !is_drop,
         UiActionPart::Row => is_in_row,
     }
 }
@@ -362,10 +371,14 @@ fn read_cancel_action(
         return Ok(None);
     }
     let action = StringId::new(file.str_or(CANCEL_ACTION, ""));
-    if input_mode != UiInputMode::Menu || !actions.contains_key(&action) {
+    let known = actions.get(&action);
+    let (UiInputMode::Menu, Some(takes)) = (input_mode, known) else {
         bail!(
             r#"cancel_action is a UI action the game handles, and only a menu ("input_mode": "menu") has one"#
         );
+    };
+    if let Some(part) = takes.unwrap_or_default().first() {
+        bail!("cancel_action '{action}' takes a {part:?}, which Escape does not give");
     }
     Ok(Some(action))
 }
@@ -404,7 +417,7 @@ fn read_list_settings(
     let from = UiBindSource::from_json(&list["from"], FieldFilter::All)?;
     let item = match row {
         Some(row) => find_nested_item_kind(&from, row)?,
-        None => find_list_item_kind(rules.game, &from)?,
+        None => find_list_item_kind(rules.bindable(), &from)?,
     };
     let template = list.str_or("template", "");
     if template.is_empty() {
@@ -450,7 +463,7 @@ fn check_template(
         if !may_hold_lists && has::<UiList>(entity) {
             bail!("lists nest one level");
         }
-        check_entity_bindings(&entity["components"], rules.game, Some(item))?;
+        check_entity_bindings(&entity["components"], rules.bindable(), Some(item))?;
     }
     if root_count != 1 {
         bail!("needs exactly one root");
@@ -519,7 +532,7 @@ fn read_templates(
 ) -> Result<ListTemplates> {
     let mut templates = BTreeMap::new();
     for entity in entities(file) {
-        check_entity_bindings(&entity["components"], rules.game, preview_item)?;
+        check_entity_bindings(&entity["components"], rules.bindable(), preview_item)?;
         if has::<UiList>(entity) {
             read_list(rules, entity, preview_item, &mut templates)?;
         }

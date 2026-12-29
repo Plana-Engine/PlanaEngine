@@ -16,7 +16,7 @@
           "padding.right": "22px"
         },
         "UiAction": {
-          "name": "showcase.choose_view"
+          "name": "camera_view.choose"
         },
         "UiTransition": {
           "duration_sec": 0.12

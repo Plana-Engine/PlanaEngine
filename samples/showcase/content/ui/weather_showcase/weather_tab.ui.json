@@ -16,7 +16,7 @@
           "padding.right": "22px"
         },
         "UiAction": {
-          "name": "weather_showcase.choose_weather"
+          "name": "weather.choose"
         },
         "UiTransition": {
           "duration_sec": 0.12

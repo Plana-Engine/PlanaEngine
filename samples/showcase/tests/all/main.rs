@@ -33,7 +33,7 @@ use plana_world::entity::EntityId;
 use plana_world::world::Resource;
 use plana_world::{Component, ViewModel};
 use showcase::Showcase;
-use showcase::level_variants::shown::LevelVariants;
+use showcase::level_variants::{LevelVariants, LevelVariantsViewModel};
 use showcase::play::PlayState;
 use showcase::ui_showcase::ui_pages::{UiPage, UiPages};
 
@@ -132,7 +132,7 @@ impl Level {
         let mut pages = pages.iter();
         let page = pages.find(|page| page.title.text() == title);
         let order = page.expect("the level has the page").order;
-        self.press_item("ui_showcase.choose_page", order);
+        self.press_item("page.choose", order);
         assert!(self.shown::<UiPages>().shows(title));
     }
 
@@ -148,7 +148,7 @@ fn leaving_the_list_of_pages_ends_the_game() {
     let mut level = Level::start("ui");
     assert!(level.shown::<UiPages>().menu_open);
     assert!(!level.platform().should_quit());
-    let action = StringId::new("showcase.quit");
+    let action = StringId::new("game.quit");
     level.world.send_request(UiActionRequest {
         action,
         ..UiActionRequest::default()
@@ -161,13 +161,13 @@ fn leaving_the_list_of_pages_ends_the_game() {
 fn a_level_with_a_day_and_a_night_scene_switches_between_them() {
     for name in ["smoke", "explosion"] {
         let mut level = Level::start(name);
-        assert_eq!(level.shown::<LevelVariants>().variants.len(), 2);
-        level.press_item("showcase.open_variant", 7);
+        assert_eq!(level.view::<LevelVariantsViewModel>().variants.len(), 2);
+        level.press_item("level_variant.open", 7);
         assert_eq!(level.world.scene_name, name);
-        level.press_item("showcase.open_variant", 1);
+        level.press_item("level_variant.open", 1);
         assert_eq!(level.world.scene_name, format!("{name}_night"));
-        assert!(level.shown::<LevelVariants>().opened);
-        level.press_item("showcase.open_variant", 0);
+        assert!(level.only::<LevelVariants>().opened);
+        level.press_item("level_variant.open", 0);
         assert_eq!(level.world.scene_name, name);
     }
 }

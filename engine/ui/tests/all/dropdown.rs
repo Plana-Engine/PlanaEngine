@@ -4,16 +4,15 @@ use plana_core::reflect::Reflect;
 use plana_core::string_id::StringId;
 use plana_core::ui_control::{UiControlValue, UiRowPlace};
 use plana_ui::components::{Dropdown, DropdownRuntime, NodeRuntime, Text, UiListRuntime};
-use plana_ui::resources::UiRequestedAction;
-use plana_world::Resource;
+use plana_ui::resources::{UiDirection, UiRequestedAction};
 use plana_world::components::Name;
 use plana_world::entity::EntityId;
+use plana_world::{Resource, ViewModel};
 
 use crate::support::{TestUi, asked, asked_with, at, id, json, replaced};
 
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct Language {
+#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+struct LanguageViewModel {
     chosen: u32,
 }
 
@@ -52,7 +51,7 @@ const ON_KOREAN: Vec2 = Vec2::new(300.0, 250.0);
 const ON_APPLY_BESIDE_THE_LIST: Vec2 = Vec2::new(600.0, 230.0);
 
 fn open_languages() -> TestUi {
-    let mut test = TestUi::new().with_game(Language { chosen: 0 });
+    let mut test = TestUi::new().with_game(LanguageViewModel { chosen: 0 });
     test.allow_actions(&["settings.apply", "settings.close", "settings.language"]);
     test.load(LANGUAGES);
     test.update();
@@ -108,12 +107,12 @@ fn keys_choose_another_option_when_the_chosen_one_is_disabled() {
     let mut test = open_languages();
     let english = test.entity("english");
     test.set(english, r#"{"Button": {"style": "row", "disabled": true}}"#);
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     test.key(|it| it.confirm_pressed = true);
     test.update();
     test.key(|_| {});
     assert_eq!(test.focused().unwrap(), "korean");
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     let confirmed = test.key(|it| it.confirm_pressed = true);
     assert_eq!(confirmed.actions, [chose(2)]);
 }
@@ -143,7 +142,7 @@ fn a_second_click_closes_the_list() {
 fn a_click_beside_an_open_list_only_closes_it() {
     let mut test = open_languages();
     test.click(ON_DROPDOWN);
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     assert_eq!(test.focused().unwrap(), "english");
     let beside = test.press(ON_APPLY_BESIDE_THE_LIST);
     assert!(beside.pointer_used);
@@ -155,14 +154,14 @@ fn a_click_beside_an_open_list_only_closes_it() {
 #[test]
 fn keys_choose_an_option_and_go_nowhere_else_while_the_list_is_open() {
     let mut test = open_languages();
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     assert_eq!(test.focused().unwrap(), "language");
     test.key(|it| it.confirm_pressed = true);
     test.update();
     test.key(|_| {});
     assert_eq!(test.focused().unwrap(), "english");
     for _ in 0..3 {
-        test.key(|it| it.down_pressed = true);
+        test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     }
     assert_eq!(test.focused().unwrap(), "japanese");
 
@@ -175,7 +174,7 @@ fn keys_choose_an_option_and_go_nowhere_else_while_the_list_is_open() {
 
     test.key(|it| it.confirm_pressed = true);
     test.update();
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     let confirmed = test.key(|it| it.confirm_pressed = true);
     assert_eq!(confirmed.actions, [chose(1)]);
     assert!(!is_open(&test));
@@ -186,9 +185,9 @@ fn keys_choose_an_option_and_go_nowhere_else_while_the_list_is_open() {
 fn a_bound_dropdown_shows_the_choice_of_the_game() {
     let mut test = open_languages();
     let bound = r#""Dropdown": {},
-        "UiBind": {"bindings": [{"to": "Dropdown.selected", "from": "Language.chosen"}]},"#;
+        "UiBind": {"bindings": [{"to": "Dropdown.selected", "from": "LanguageViewModel.chosen"}]},"#;
     test.load(&replaced(LANGUAGES, r#""Dropdown": {},"#, bound));
-    test.game_mut::<Language>().chosen = 2;
+    test.game_mut::<LanguageViewModel>().chosen = 2;
     test.update();
     assert_eq!(selected(&test), 2);
     assert_eq!(face(&test), "lang.ja");
@@ -243,16 +242,15 @@ struct SettingRow {
     options: Vec<String>,
     selected: u32,
 }
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct Settings {
+#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+struct SettingsViewModel {
     rows: Vec<SettingRow>,
 }
 
 const SETTINGS: &str = r#"{"schema_version": 5, "screen": "settings", "input_mode": "menu", "entities": [
     {"name": "rows", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "400px", "flex_direction": "Column"},
-      "UiList": {"from": "Settings.rows", "template": "game://ui/setting_row.ui.json"}}}]}"#;
+      "UiList": {"from": "SettingsViewModel.rows", "template": "game://ui/setting_row.ui.json"}}}]}"#;
 const SETTING_ROW: &str = r#"{"schema_version": 5, "screen": "setting_row", "entities": [
     {"name": "setting", "components": {"Node": {"width": "400px", "height": "40px"}}},
     {"name": "choice", "components": {
@@ -295,7 +293,7 @@ fn make_settings() -> TestUi {
         },
     ];
     let files = [(ROW_FILE, SETTING_ROW), (OPTION_FILE, SETTING_OPTION)];
-    let mut test = TestUi::with_files(&files).with_game(Settings { rows });
+    let mut test = TestUi::with_files(&files).with_game(SettingsViewModel { rows });
     test.allow_actions(&["settings.pick"]);
     test
 }
@@ -334,8 +332,8 @@ fn a_dropdown_in_a_list_row_lists_the_options_of_its_row() {
     assert_eq!(face_of_row(&test, 1), "ko".into());
 
     test.click(at(200.0, 20.0));
-    test.key(|it| it.down_pressed = true);
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     let chosen = test.key(|it| it.confirm_pressed = true);
     let expected = UiRequestedAction {
         action: id("settings.pick"),
@@ -347,7 +345,7 @@ fn a_dropdown_in_a_list_row_lists_the_options_of_its_row() {
     };
     assert_eq!(chosen.actions, [expected]);
 
-    let rows = &mut test.game_mut::<Settings>().rows;
+    let rows = &mut test.game_mut::<SettingsViewModel>().rows;
     rows[0].selected = 1;
     rows[1].options.push("ja".into());
     test.update();
@@ -359,7 +357,7 @@ fn a_dropdown_in_a_list_row_lists_the_options_of_its_row() {
 fn options_are_counted_in_the_order_of_the_list_after_rows_came_and_went() {
     let mut test = open_settings();
     let mut set_options = |first: &[&str], second: &[&str]| {
-        let rows = &mut test.game_mut::<Settings>().rows;
+        let rows = &mut test.game_mut::<SettingsViewModel>().rows;
         rows[0].options = options(first);
         rows[1].options = options(second);
         test.update();
@@ -368,7 +366,7 @@ fn options_are_counted_in_the_order_of_the_list_after_rows_came_and_went() {
     let names = ["off", "low", "medium", "high"];
     set_options(&names, &["en", "ko", "ja"]);
     for (option, name) in (0..).zip(names) {
-        test.game_mut::<Settings>().rows[0].selected = option;
+        test.game_mut::<SettingsViewModel>().rows[0].selected = option;
         test.update();
         test.update();
         assert_eq!(face_of_row(&test, 0), name.into());
@@ -378,7 +376,7 @@ fn options_are_counted_in_the_order_of_the_list_after_rows_came_and_went() {
 #[test]
 fn a_list_in_a_list_row_lists_an_array_of_its_item_and_has_no_list_in_its_rows() {
     let mut test = make_settings();
-    for source in ["item", "Settings.rows"] {
+    for source in ["item", "SettingsViewModel.rows"] {
         let row = replaced(SETTING_ROW, "item.options", source);
         test.files.0.set(ROW_FILE, row);
         test.load_error(SETTINGS);

@@ -7,6 +7,7 @@ mod input;
 mod input_actions;
 mod input_bindings;
 mod input_prompts;
+mod player_keys;
 mod prefab;
 mod prefab_reload;
 mod prefab_scene;

@@ -1,5 +1,6 @@
 //! Motion matching: every tick the character plays the recorded frame that fits its pose and its way best.
 
+mod clip_move;
 mod database;
 mod root;
 mod search;
@@ -7,6 +8,7 @@ mod situation;
 mod state;
 mod trajectory;
 
+pub use clip_move::{ClipGait, ClipMove};
 pub use database::{
     Activity, ActivityRules, ClipSampler, DatabaseFrame, FeatureJoints, FeatureWeights,
     MotionDatabase, SourceClip, label_activities,

@@ -299,6 +299,12 @@ impl Window {
         self.mouse_locked |= mouse.relative_mouse_mode(&self.handle);
         self.mouse_locked
     }
+    pub fn show_pointer(&self, shown: bool) {
+        let mouse = self.sdl.mouse();
+        if mouse.is_cursor_showing() != shown {
+            mouse.show_cursor(shown);
+        }
+    }
     pub fn unlock_mouse(&mut self) {
         if self.mouse_locked {
             let mouse = self.sdl.mouse();

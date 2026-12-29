@@ -15,7 +15,7 @@
           "width": "520px"
         },
         "UiAction": {
-          "name": "ui_showcase.play_hero_line"
+          "name": "roster.play_line"
         },
         "UiTransition": {
           "duration_sec": 0.12

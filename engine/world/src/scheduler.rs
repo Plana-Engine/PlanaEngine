@@ -632,7 +632,9 @@ impl<S: Stage> Scheduler<S> {
                 continue;
             }
             let started = Instant::now();
+            world.is_running_system.set(true);
             (system.run)(world);
+            world.is_running_system.set(false);
             let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
             timing.run_count += 1;
             timing.last_ms = elapsed_ms;

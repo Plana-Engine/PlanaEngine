@@ -1,10 +1,10 @@
 use log::Level;
 use plana_core::logging::capture;
-use plana_core::ui_control::UiControlValue;
+use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
-use plana_gameplay::ui::{Actions, UiActionMessage, UiActionNames, UiActionRequest, UiActions};
+use plana_gameplay::ui::{Actions, UiActionNames, UiActionRequest, UiActions};
 use plana_world::system::SystemStage;
-use plana_world::world::params::{Messages, ResMut};
+use plana_world::world::params::ResMut;
 use plana_world::{Reflect, Resource};
 
 use crate::{Session, id};
@@ -15,6 +15,7 @@ use crate::{Session, id};
 struct MenuLog {
     resumed: u32,
     volume: f32,
+    name: String,
 }
 
 #[derive(Clone, Debug, UiActions)]
@@ -27,11 +28,19 @@ fn hear_sound(actions: Actions<SoundAction>, mut log: ResMut<MenuLog>) {
     }
 }
 
-fn hear_menu(actions: Messages<UiActionMessage>, mut log: ResMut<MenuLog>) {
-    let resumes = actions
-        .iter()
-        .filter(|message| message.action == id("menu.resume"));
-    log.resumed += resumes.count() as u32;
+#[derive(Clone, Debug, UiActions)]
+enum MenuAction {
+    Resume,
+    Rename(String, UiTextEdit),
+}
+fn hear_menu(actions: Actions<MenuAction>, mut log: ResMut<MenuLog>) {
+    for action in actions.iter() {
+        match action {
+            MenuAction::Resume => log.resumed += 1,
+            MenuAction::Rename(name, UiTextEdit::Submitted) => log.name = name,
+            MenuAction::Rename(..) => {}
+        }
+    }
 }
 
 struct MenuGame;
@@ -41,8 +50,7 @@ impl Game for MenuGame {
     }
     fn register_types(&self, types: &mut GameTypes) {
         types.resource::<MenuLog>();
-        types.ui_action("menu.resume");
-        types.ui_action("menu.resume");
+        types.ui_actions::<MenuAction>();
         types.ui_actions::<SoundAction>();
     }
     fn add_systems(&self, systems: &mut GameSystems) {
@@ -72,7 +80,10 @@ fn an_action_reaches_the_systems_of_the_game_once_and_waits_while_tools_pause() 
         .unwrap()
         .iter()
         .collect();
-    assert_eq!(names, [id("menu.resume"), id("sound.set_volume")]);
+    assert_eq!(
+        names,
+        [id("menu.rename"), id("menu.resume"), id("sound.set_volume")]
+    );
     ask(&mut session, "menu.resume");
     session.ticks(3);
     assert_eq!(resumed(&session), 1);
@@ -98,7 +109,7 @@ fn a_name_the_game_did_not_register_warns_with_the_names_it_has() {
         .collect();
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(warnings[0].1.contains("unknown UI action 'menu.resum'"));
-    assert!(warnings[0].1.contains("known: menu.resume"));
+    assert!(warnings[0].1.contains("known: menu.rename, menu.resume"));
 }
 
 #[test]
@@ -118,4 +129,33 @@ fn an_action_comes_with_the_value_of_its_control_or_not_at_all() {
     };
     assert_eq!(set_volume(UiControlValue::Slider(0.5)), (0.5, false));
     assert_eq!(set_volume(UiControlValue::Checked(true)), (0.5, true));
+}
+
+#[test]
+fn a_text_action_tells_enter_from_typing() {
+    let mut session = Session::new(&MenuGame);
+    let mut rename = |text: &str, edit| {
+        session.world.send_request(UiActionRequest {
+            action: id("menu.rename"),
+            value: UiControlValue::TextEdit(edit),
+            text: text.into(),
+            row: None,
+        });
+        session.ticks(2);
+        session.world.resource::<MenuLog>().unwrap().name.clone()
+    };
+    assert_eq!(rename("Mi", UiTextEdit::Typed), "");
+    assert_eq!(rename("Mina", UiTextEdit::Submitted), "Mina");
+}
+
+#[test]
+fn an_action_names_its_place_in_the_code() {
+    let session = Session::new(&MenuGame);
+    let names = session.world.resource::<UiActionNames>().unwrap();
+    let action = names.find(id("sound.set_volume")).unwrap();
+    assert!(
+        action.code.ends_with("ui_actions::SoundAction::SetVolume"),
+        "{}",
+        action.code
+    );
 }

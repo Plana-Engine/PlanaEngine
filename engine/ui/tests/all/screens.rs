@@ -6,7 +6,10 @@ use plana_core::reflect::Reflect;
 use plana_core::uuid::Uuid;
 use plana_ui::UiPurpose;
 use plana_ui::components::{NodeRuntime, Panel};
-use plana_world::Resource;
+use plana_ui::resources::UiDirection;
+use plana_world::world::World;
+use plana_world::world::params::Res;
+use plana_world::{Resource, ViewModel};
 
 use crate::support::{TestUi, asked, id, json, replaced};
 
@@ -148,33 +151,58 @@ fn a_reload_can_turn_a_text_into_a_node_with_children() {
 struct Purpose {
     items: Vec<String>,
 }
+#[derive(Clone, Debug, Reflect, ViewModel)]
+struct PurposeViewModel {
+    items: Vec<String>,
+}
+fn view_purpose(purpose: Res<Purpose>) -> PurposeViewModel {
+    PurposeViewModel {
+        items: purpose.items.clone(),
+    }
+}
 
 #[test]
 fn the_editor_and_a_game_each_read_only_their_own_screens() {
-    let list_of = |template: &str| {
+    let list_of = |source: &str, template: &str| {
         json(&format!(
             r#"{{"schema_version": 5, "screen": "rows", "entities": [{{"name": "rows", "components": {{
-                "Node": {{}}, "UiList": {{"from": "Purpose.items", "template": "{template}"}}}}}}]}}"#
+                "Node": {{}}, "UiList": {{"from": "{source}.items", "template": "{template}"}}}}}}]}}"#
         ))
     };
     let row = r#"{"schema_version": 5, "screen": "row", "entities": [{"name": "row", "components": {"Node": {}}}]}"#;
     let (game_row, editor_row) = ("game://ui/row.ui.json", "engine://editor/ui/row.ui.json");
-    for (purpose, name, own, others) in [
-        (UiPurpose::Runtime, "runtime", game_row, editor_row),
-        (UiPurpose::Editor, "editor", editor_row, game_row),
+    for (purpose, name, [source, other_source], own, others) in [
+        (
+            UiPurpose::Runtime,
+            "runtime",
+            ["PurposeViewModel", "Purpose"],
+            game_row,
+            editor_row,
+        ),
+        (
+            UiPurpose::Editor,
+            "editor",
+            ["Purpose", "PurposeViewModel"],
+            editor_row,
+            game_row,
+        ),
     ] {
         let mut test = TestUi::with(&[(game_row, row), (editor_row, row)], |config| {
             config.purpose = purpose;
-        })
-        .with_game(Purpose { items: Vec::new() });
+        });
+        let mut game = World::new(0);
+        game.register_game_resource::<Purpose>();
+        game.register_view_model(view_purpose);
+        test.game = Some(game);
         assert_eq!(test.ui.purpose(), purpose);
         assert_eq!(test.ui.inspect()["purpose"].as_str(), Some(name));
         let own_path = own.replace("row", "rows");
         let mut open =
             |path: &str, screen: &Json| test.ui.open_screen(path, screen, test.game.as_ref());
         open(&others.replace("row", "rows"), &json(PAUSE_MENU)).unwrap_err();
-        open(&own_path, &list_of(others)).unwrap_err();
-        open(&own_path, &list_of(own)).unwrap();
+        open(&own_path, &list_of(source, others)).unwrap_err();
+        open(&own_path, &list_of(other_source, own)).unwrap_err();
+        open(&own_path, &list_of(source, own)).unwrap();
         assert_eq!(open_screens(&test), [own_path]);
     }
     let mut editor = TestUi::with(&[], |config| config.purpose = UiPurpose::Editor);
@@ -251,7 +279,7 @@ fn close(test: &mut TestUi, path: &str) {
     test.update();
 }
 fn press_down(test: &mut TestUi) -> Option<String> {
-    test.key(|input| input.down_pressed = true);
+    test.key(|input| input.pressed_direction = Some(UiDirection::Down));
     test.focused()
 }
 
@@ -261,7 +289,7 @@ fn a_menu_over_a_hud_is_drawn_on_top_and_takes_the_input() {
     open(&mut test, HUD_PATH, &hud());
     assert_eq!(test.click(ON_FIRST_BUTTON).actions, [asked("hud.map")]);
     let keys = test.key(|input| {
-        input.down_pressed = true;
+        input.pressed_direction = Some(UiDirection::Down);
         input.confirm_pressed = true;
     });
     assert!(!keys.navigation_used && !keys.all_input_used);
@@ -276,7 +304,7 @@ fn a_menu_over_a_hud_is_drawn_on_top_and_takes_the_input() {
     assert_eq!(test.click(ON_FIRST_BUTTON).actions, [asked("pause.resume")]);
     assert_eq!(test.focused(), None);
     assert_eq!(press_down(&mut test).as_deref(), Some("pause.resume"));
-    let keys = test.key(|input| input.down_pressed = true);
+    let keys = test.key(|input| input.pressed_direction = Some(UiDirection::Down));
     assert!(keys.navigation_used && keys.all_input_used);
     assert_eq!(test.focused().as_deref(), Some("pause.options"));
     let cancelled = test.key(|input| input.cancel_pressed = true);
@@ -392,7 +420,7 @@ fn a_screen_that_takes_no_input_leaves_the_focus_to_the_menu_under_it() {
     test.load(&menu_with_two_buttons());
     test.update();
     for _ in 0..2 {
-        test.key(|input| input.down_pressed = true);
+        test.key(|input| input.pressed_direction = Some(UiDirection::Down));
     }
     assert_eq!(test.focused().as_deref(), Some("second"));
     test.ui

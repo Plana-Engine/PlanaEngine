@@ -457,6 +457,28 @@ fn dragging_the_gizmo_with_alt_moves_a_copy() {
 }
 
 #[test]
+fn dragging_with_alt_leaves_a_part_that_cannot_be_copied_where_it_is() {
+    let mut yard = Yard::new();
+    let parts = yard.world().with_descendants(&[yard.find(FIRST_LAMP)]);
+    let bulb = yard.world().entities().uuid(parts[1]).unwrap().to_string();
+    let viewer = yard.commands.runtime_mut().viewer_camera_mut();
+    viewer.stand_at(WorldPosition::new(2.0, 1.0, 5.0), Quat::IDENTITY);
+    yard.step(2);
+    yard.select(&[&bulb]);
+    let start = yard.place_of(&bulb);
+    let (grab, raised) = grab_arrow_up(&yard, &bulb, 0.4);
+    let alt = [KeyCode::LeftAlt];
+    yard.point(grab, false, false, &alt);
+    yard.drag_with(grab, raised, &alt);
+    assert_eq!(yard.place_of(&bulb), start, "{}", yard.status());
+
+    // The same drag without Alt moves it, so the pointer was on the arrow.
+    yard.point(grab, false, false, &[]);
+    yard.drag_with(grab, raised, &[]);
+    assert!(yard.place_of(&bulb).y > start.y + 0.2);
+}
+
+#[test]
 fn the_mouse_moves_the_viewer_camera_over_the_view_only() {
     let mut yard = two_boxes();
     yard.select(&[LEFT]);

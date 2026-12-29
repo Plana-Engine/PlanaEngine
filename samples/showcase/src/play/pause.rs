@@ -6,21 +6,25 @@ use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::game_state::{GamePauseRequest, GameQuitRequest};
 use plana_gameplay::player::{PlayerInputs, Players};
-use plana_gameplay::ui::UiActionMessage;
+use plana_gameplay::ui::{Actions, UiActions};
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
-use plana_world::world::params::{Messages, Res, Sender};
+use plana_world::world::params::{Res, Sender};
 
 use crate::play::PlayState;
 use crate::play::goals::PlayLevel;
-
-const RESUME: &str = "play.resume";
-const QUIT: &str = "play.quit";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, NamedEnum)]
 pub enum PlayPause {
     #[default]
     PauseMenu,
+}
+
+/// What the player does in the pause menu.
+#[derive(Clone, Debug, UiActions)]
+pub enum PauseAction {
+    Resume,
+    Quit,
 }
 
 fn use_menu_key(
@@ -45,15 +49,14 @@ fn use_menu_key(
 }
 
 fn use_pause_menu(
-    actions: Messages<UiActionMessage>,
+    actions: Actions<PauseAction>,
     mut pauses: Sender<GamePauseRequest>,
     mut quits: Sender<GameQuitRequest>,
 ) {
-    for message in actions.iter() {
-        match message.action.text() {
-            RESUME => pauses.send(GamePauseRequest::resume()),
-            QUIT => quits.send(GameQuitRequest {}),
-            _ => {}
+    for action in actions.iter() {
+        match action {
+            PauseAction::Resume => pauses.send(GamePauseRequest::resume()),
+            PauseAction::Quit => quits.send(GameQuitRequest {}),
         }
     }
 }
@@ -64,8 +67,7 @@ pub fn register_types(types: &mut GameTypes) {
         PlayPause::PauseMenu,
         UiScreenPath::from_text("game://ui/play/pause_menu.ui.json"),
     );
-    types.ui_action(RESUME);
-    types.ui_action(QUIT);
+    types.ui_actions::<PauseAction>();
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

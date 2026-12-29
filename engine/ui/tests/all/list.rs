@@ -5,16 +5,15 @@ use plana_core::math::Vec2;
 use plana_core::reflect::Reflect;
 use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_ui::components::{Checkbox, ScrollPosition, Text, UiListRuntime, UiTreeRuntime};
-use plana_ui::resources::{UiEditKey, UiInput, UiRequestedAction};
-use plana_world::Resource;
+use plana_ui::resources::{UiDirection, UiEditKey, UiInput, UiRequestedAction};
 use plana_world::components::{Name, Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
+use plana_world::{Resource, ViewModel};
 
 use crate::support::{TestUi, Watched, assert_near, at, json, pointer, read_labels, replaced};
 
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct Content {
+#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+struct ContentViewModel {
     files: Vec<String>,
 }
 
@@ -23,7 +22,7 @@ const BROWSER: &str = r#"{"schema_version": 5, "screen": "browser", "input_mode"
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "600px", "height": "400px",
                "overflow_y": "Scroll"},
       "ScrollPosition": {"bar": "scroll_bar"},
-      "UiList": {"from": "Content.files", "template": "game://ui/row.ui.json", "virtual": true}}}]}"#;
+      "UiList": {"from": "ContentViewModel.files", "template": "game://ui/row.ui.json", "virtual": true}}}]}"#;
 
 const FILE_ROW: &str = r#"{"schema_version": 5, "screen": "row", "entities": [
     {"name": "row", "components": {"Node": {"height": "40px"}, "Button": {"style": "row"}}},
@@ -43,7 +42,8 @@ fn open_list(mut test: TestUi, screen: &str) -> TestUi {
 }
 fn make_browser(screen: &str, row: &str) -> TestUi {
     let files = (0..1000).map(|file| format!("file_{file}")).collect();
-    let test = TestUi::with_files(&[("game://ui/row.ui.json", row)]).with_game(Content { files });
+    let test =
+        TestUi::with_files(&[("game://ui/row.ui.json", row)]).with_game(ContentViewModel { files });
     open_list(test, screen)
 }
 
@@ -134,7 +134,7 @@ fn a_scroll_bar_is_drawn_while_the_rows_overflow_and_the_rows_always_leave_it_ro
     assert!(draws_bar(&test));
     assert_eq!(row_width(&test), 590.0);
 
-    test.game_mut::<Content>().files.truncate(3);
+    test.game_mut::<ContentViewModel>().files.truncate(3);
     test.update();
     test.update();
     assert!(!draws_bar(&test));
@@ -203,7 +203,7 @@ fn moving_the_focus_down_scrolls_to_the_focused_row() {
     let mut test = make_browser(BROWSER, FILE_ROW);
     for _ in 0..13 {
         test.input(UiInput {
-            down_pressed: true,
+            pressed_direction: Some(UiDirection::Down),
             ..UiInput::default()
         });
         test.update();
@@ -218,7 +218,7 @@ fn moving_the_focus_down_scrolls_to_the_focused_row() {
 fn a_scrolled_list_that_gets_shorter_shows_what_is_left() {
     let mut test = make_browser(BROWSER, FILE_ROW);
     scroll(&mut test, OVER_LIST, -50.0);
-    test.game_mut::<Content>().files.truncate(3);
+    test.game_mut::<ContentViewModel>().files.truncate(3);
     test.update();
     test.update();
     assert_eq!(rows(&test).shown_item_count, 3);
@@ -249,9 +249,8 @@ fn a_virtual_list_must_scroll_and_its_rows_have_a_fixed_height() {
 struct WatchedFile {
     label: Watched,
 }
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct WatchedContent {
+#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+struct WatchedContentViewModel {
     files: Vec<WatchedFile>,
 }
 
@@ -264,11 +263,15 @@ fn a_virtual_list_reads_only_the_items_in_view() {
     let files = labels(0..=999).into_iter().map(|label| WatchedFile {
         label: Watched(label),
     });
-    let content = WatchedContent {
+    let content = WatchedContentViewModel {
         files: files.collect(),
     };
     let test = TestUi::with_files(&[("game://ui/row.ui.json", &row)]).with_game(content);
-    let screen = replaced(BROWSER, "Content.files", "WatchedContent.files");
+    let screen = replaced(
+        BROWSER,
+        "ContentViewModel.files",
+        "WatchedContentViewModel.files",
+    );
 
     // The first frame does not know the height of the list yet and takes that of the display.
     let mut test = open_list(test, &screen);
@@ -286,9 +289,8 @@ struct ValueItem {
     key: String,
     value: String,
 }
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct Values {
+#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+struct ValuesViewModel {
     rows: Vec<ValueItem>,
 }
 
@@ -297,7 +299,7 @@ const VALUES: &str = r#"{"schema_version": 5, "screen": "values", "input_mode": 
       "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "400px", "height": "200px",
                "overflow_y": "Scroll"},
       "ScrollPosition": {},
-      "UiList": {"from": "Values.rows", "template": "game://ui/row.ui.json", "virtual": true}}}]}"#;
+      "UiList": {"from": "ValuesViewModel.rows", "template": "game://ui/row.ui.json", "virtual": true}}}]}"#;
 const VALUE_ROW: &str = r#"{"schema_version": 5, "screen": "row", "entities": [
     {"name": "field", "components": {
       "Node": {"height": "40px", "overflow_x": "Scroll"},
@@ -320,8 +322,8 @@ fn type_in_second_row() -> TestUi {
         value: row.to_string(),
     };
     let rows = (0..30).map(row).collect();
-    let mut test =
-        TestUi::with_files(&[("game://ui/row.ui.json", VALUE_ROW)]).with_game(Values { rows });
+    let mut test = TestUi::with_files(&[("game://ui/row.ui.json", VALUE_ROW)])
+        .with_game(ValuesViewModel { rows });
     test.allow_actions(&["values.text"]);
     let mut test = open_list(test, VALUES);
     test.click(at(100.0, 60.0));
@@ -348,7 +350,7 @@ fn typed_text_stays_with_its_item_when_rows_come_before_it() {
         key: "reset".into(),
         value: "Reset".into(),
     };
-    test.game_mut::<Values>().rows.insert(0, reset);
+    test.game_mut::<ValuesViewModel>().rows.insert(0, reset);
     test.update();
     assert_eq!(submit(&mut test).row.unwrap().item, 2);
 }
@@ -368,9 +370,8 @@ struct OutlineItem {
     name: String,
     depth: u32,
 }
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct Outline {
+#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+struct OutlineViewModel {
     items: Vec<OutlineItem>,
 }
 
@@ -379,7 +380,7 @@ const OUTLINE: &str = r#"{"schema_version": 5, "screen": "outline", "input_mode"
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "600px", "height": "400px",
                "overflow_y": "Scroll"},
       "ScrollPosition": {},
-      "UiList": {"from": "Outline.items", "template": "game://ui/row.ui.json", "virtual": true},
+      "UiList": {"from": "OutlineViewModel.items", "template": "game://ui/row.ui.json", "virtual": true},
       "UiTree": {"indent_pixels": 20}}}]}"#;
 const OUTLINE_ROW: &str = r#"{"schema_version": 5, "screen": "row", "entities": [
     {"name": "row", "components": {"Node": {"height": "40px", "flex_direction": "Row"}}},
@@ -404,9 +405,10 @@ fn make_outline() -> TestUi {
         name: name.into(),
         depth,
     });
-    let test = TestUi::with_files(&[("game://ui/row.ui.json", OUTLINE_ROW)]).with_game(Outline {
-        items: items.to_vec(),
-    });
+    let test =
+        TestUi::with_files(&[("game://ui/row.ui.json", OUTLINE_ROW)]).with_game(OutlineViewModel {
+            items: items.to_vec(),
+        });
     open_list(test, OUTLINE)
 }
 fn click_toggle(test: &mut TestUi, item: u32) {
@@ -449,7 +451,7 @@ fn the_toggle_of_a_row_expands_and_collapses_its_item() {
     click_toggle(&mut test, 0);
     assert_eq!(row_items(&test), [0, 1, 2, 3, 4, 5]);
 
-    test.game_mut::<Outline>().items.truncate(1);
+    test.game_mut::<OutlineViewModel>().items.truncate(1);
     test.update();
     assert_eq!(row_items(&test), [0]);
     assert_eq!(test.of::<UiTreeRuntime>("list").expanded, ["0"]);
@@ -473,8 +475,8 @@ fn a_template_with_a_wrong_field_is_refused() {
         r#""height": "40px", "widht": "9px""#,
     );
     let files = vec!["a".to_owned()];
-    let mut test =
-        TestUi::with_files(&[("game://ui/row.ui.json", &row)]).with_game(Content { files });
+    let mut test = TestUi::with_files(&[("game://ui/row.ui.json", &row)])
+        .with_game(ContentViewModel { files });
     let game = test.game.as_ref();
     let loaded = (test.ui).load_screen(BROWSER_PATH, &json(BROWSER), game);
     let refused = loaded.unwrap_err().message;

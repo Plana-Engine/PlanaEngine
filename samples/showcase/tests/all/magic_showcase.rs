@@ -58,7 +58,7 @@ fn the_bolt_breaks_the_statue_and_the_film_starts_over_until_the_player_quits() 
     assert!(!level.platform().should_quit());
     level.check_open_screens().unwrap();
     level.world.send_request(UiActionRequest {
-        action: StringId::new("showcase.quit"),
+        action: StringId::new("game.quit"),
         ..UiActionRequest::default()
     });
     level.step_frames(1).expect("a tick runs");

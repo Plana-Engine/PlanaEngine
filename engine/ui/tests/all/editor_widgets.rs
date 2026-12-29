@@ -7,9 +7,9 @@ use plana_ui::components::{
     InteractionRuntime, MenuRuntime, NodeArea, NodeRuntime, Panel, Tabs, UiInteraction,
     UiListRuntime,
 };
-use plana_ui::resources::{UiInput, UiInputResult, UiRequestedAction};
+use plana_ui::resources::{UiDirection, UiInput, UiInputResult, UiRequestedAction};
 use plana_ui::{UiDrawing, UiImage};
-use plana_world::Resource;
+use plana_world::{Resource, ViewModel};
 
 use crate::support::{TestUi, Watched, asked, at, id, pointer, read_labels, replaced};
 
@@ -321,7 +321,9 @@ fn the_arrows_start_at_the_first_item_of_a_menu_and_confirm_runs_it() {
         confirmed.actions
     };
     editor.click(ON_SCENE_MENU);
-    editor.key(ON_SCENE_MENU, |it| it.down_pressed = true);
+    editor.key(ON_SCENE_MENU, |it| {
+        it.pressed_direction = Some(UiDirection::Down);
+    });
     assert_eq!(confirm(&mut editor), [asked("editor.save")]);
     assert!(!editor.is_open("scene_menu"));
     assert_eq!(confirm(&mut editor), []);
@@ -626,9 +628,8 @@ fn these_controls_load_only_where_they_belong() {
 struct WatchedItem {
     label: Watched,
 }
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct HiddenLists {
+#[derive(Clone, Debug, Reflect, Resource, ViewModel)]
+struct HiddenListsViewModel {
     tabs: Vec<WatchedItem>,
     menu: Vec<WatchedItem>,
     undisplayed: Vec<WatchedItem>,
@@ -650,7 +651,7 @@ const HIDDEN_LISTS: &str = r#"{
       "ChildOf": {"parent": "scene_menu"}}},
     {"name": "menu_list", "components": {
       "Node": {"flex_direction": "Column"},
-      "UiList": {"from": "HiddenLists.menu", "template": "game://ui/widget_row.ui.json"},
+      "UiList": {"from": "HiddenListsViewModel.menu", "template": "game://ui/widget_row.ui.json"},
       "ChildOf": {"parent": "scene_popup"}}},
 
     {"name": "tabs", "components": {
@@ -673,14 +674,14 @@ const HIDDEN_LISTS: &str = r#"{
       "ChildOf": {"parent": "tabs"}}},
     {"name": "inspector_list", "components": {
       "Node": {"flex_direction": "Column"},
-      "UiList": {"from": "HiddenLists.tabs", "template": "game://ui/widget_row.ui.json"},
+      "UiList": {"from": "HiddenListsViewModel.tabs", "template": "game://ui/widget_row.ui.json"},
       "ChildOf": {"parent": "page_inspector"}}},
 
     {"name": "none_box", "components": {
       "Node": {"display": "None", "flex_direction": "Column"}}},
     {"name": "none_list", "components": {
       "Node": {"flex_direction": "Column"},
-      "UiList": {"from": "HiddenLists.undisplayed", "template": "game://ui/widget_row.ui.json"},
+      "UiList": {"from": "HiddenListsViewModel.undisplayed", "template": "game://ui/widget_row.ui.json"},
       "ChildOf": {"parent": "none_box"}}}
   ]
 }"#;
@@ -696,7 +697,7 @@ fn lists_on_other_pages_in_closed_menus_and_in_hidden_nodes_have_no_rows_and_rea
         let labels = labels.iter().map(|&label| Watched(label.into()));
         labels.map(|label| WatchedItem { label }).collect()
     };
-    let lists = HiddenLists {
+    let lists = HiddenListsViewModel {
         tabs: items(&["a", "b", "c"]),
         menu: items(&["load", "save"]),
         undisplayed: items(&["hidden"]),

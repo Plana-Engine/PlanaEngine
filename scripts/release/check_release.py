@@ -84,15 +84,18 @@ def check_release(release: Path, repository: str, engine: Path) -> None:
     packs = {pack["name"]: pack for pack in manifest["packs"]}
 
     def unpack(name: str, folder: Path) -> list[str]:
-        archive = packs[name]["archive"]
-        file = release / archive["file_name"]
-        if not file.exists():  # unchanged since an earlier release
-            file = engine.parent / archive["file_name"]
-            if not file.exists():
-                url = f"{repository}/releases/download/{archive['release_tag']}/{archive['file_name']}"
-                urllib.request.urlretrieve(url, file)
-        with tarfile.open(file) as tar:
-            tar.extractall(folder)
+        archives = build_release.archives_of(packs[name])
+        for index, archive in enumerate(archives):
+            file = release / archive["file_name"]
+            if archive["release_tag"] != f"v{manifest['version']}":
+                file = engine.parent / f"{archive['release_tag']}_{archive['file_name']}"
+                if not file.exists():
+                    url = f"{repository}/releases/download/{archive['release_tag']}/{archive['file_name']}"
+                    urllib.request.urlretrieve(url, file)
+            with tarfile.open(file) as tar:
+                for entry in packs[name]["files"]:
+                    if entry.get("earlier_archive", len(archives) - 1) == index:
+                        tar.extract(entry["path"], folder)
         return [entry["path"] for entry in packs[name]["files"]]
 
     check_products(manifest["products"], list(packs), unpack, engine)

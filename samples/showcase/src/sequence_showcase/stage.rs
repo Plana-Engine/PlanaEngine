@@ -1,7 +1,7 @@
 use plana_core::asset_path::UiScreenPath;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::interaction::InteractionMessage;
-use plana_gameplay::ui::{CloseScreenRequest, OpenScreenRequest, UiActionMessage};
+use plana_gameplay::ui::{Actions, CloseScreenRequest, OpenScreenRequest, UiActions};
 use plana_world::components::{SequencePlayRequest, SequencePlayerRuntime};
 use plana_world::entity::EntityRef;
 use plana_world::query::Query;
@@ -13,8 +13,12 @@ use plana_world::{Component, Reflect};
 use crate::play::PlayState;
 use crate::play::goals::ReachGoalRequest;
 
-/// Sent by the screen of a video when the video ends or the player skips it.
-const CLOSE_VIDEO: &str = "sequence_showcase.close_video";
+/// What the screen of a video asks for.
+#[derive(Clone, Debug, UiActions)]
+pub enum VideoAction {
+    /// The video ended or the player skips it.
+    Close,
+}
 
 /// Showcase: using it plays a sequence from its start
 #[derive(Clone, Debug, Reflect, Component)]
@@ -74,15 +78,12 @@ fn notice_sequence_ends(
 }
 
 fn close_video(
-    actions: Messages<UiActionMessage>,
+    actions: Actions<VideoAction>,
     buttons: Query<&VideoButton>,
     mut screens: Sender<CloseScreenRequest>,
     mut goals: Sender<ReachGoalRequest>,
 ) {
-    if actions
-        .iter()
-        .any(|message| message.action.text() == CLOSE_VIDEO)
-    {
+    if actions.iter().next().is_some() {
         for button in &buttons {
             screens.send(CloseScreenRequest {
                 path: button.screen.clone(),
@@ -95,7 +96,7 @@ fn close_video(
 pub fn register_types(types: &mut GameTypes) {
     types.component::<SequenceButton>();
     types.component::<VideoButton>();
-    types.ui_action(CLOSE_VIDEO);
+    types.ui_actions::<VideoAction>();
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

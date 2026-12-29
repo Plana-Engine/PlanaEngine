@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "cancel_action": "ui_showcase.open_menu",
+  "cancel_action": "page.open_menu",
   "input_mode": "menu",
   "screen": "hero_window",
   "entities": [
@@ -66,7 +66,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.hero_changes",
+              "from": "RosterViewModel.hero_changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -137,7 +137,7 @@
           "width": "400px"
         },
         "UiList": {
-          "from": "Roster.heroes",
+          "from": "RosterViewModel.heroes",
           "template": "game://ui/ui_showcase/hero_portrait.ui.json"
         }
       }
@@ -175,7 +175,7 @@
           "top": "318px"
         },
         "UiList": {
-          "from": "Roster.tabs",
+          "from": "RosterViewModel.tabs",
           "template": "game://ui/ui_showcase/hero_tab_button.ui.json"
         }
       }
@@ -217,11 +217,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.hero_changes",
+              "from": "RosterViewModel.hero_changes",
               "to": "UiAnimation.replay_trigger"
             },
             {
-              "from": "Roster.shows_stats",
+              "from": "RosterViewModel.shows_stats",
               "to": "Visibility.value"
             }
           ]
@@ -262,7 +262,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.quote_key",
+              "from": "RosterViewModel.quote_key",
               "to": "Text.key"
             }
           ]
@@ -293,12 +293,12 @@
           "value": 0.0
         },
         "UiAction": {
-          "name": "ui_showcase.turn_hero"
+          "name": "roster.turn_hero"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.turn",
+              "from": "RosterViewModel.turn",
               "to": "Slider.value"
             }
           ]
@@ -333,7 +333,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.shows_stats",
+              "from": "RosterViewModel.shows_stats",
               "to": "Node.display"
             }
           ]
@@ -376,7 +376,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.hero_changes",
+              "from": "RosterViewModel.hero_changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -399,7 +399,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.element_seal",
+              "from": "RosterViewModel.element_seal",
               "to": "ImageNode.image"
             }
           ]
@@ -436,7 +436,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.hero_changes",
+              "from": "RosterViewModel.hero_changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -460,7 +460,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.latin_key",
+              "from": "RosterViewModel.latin_key",
               "to": "Text.key"
             }
           ]
@@ -486,7 +486,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.name_key",
+              "from": "RosterViewModel.name_key",
               "to": "Text.key"
             }
           ]
@@ -512,7 +512,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.title_key",
+              "from": "RosterViewModel.title_key",
               "to": "Text.key"
             }
           ]
@@ -552,7 +552,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.hero_changes",
+              "from": "RosterViewModel.hero_changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -570,7 +570,7 @@
           "row_gap": "3px"
         },
         "UiList": {
-          "from": "Roster.stars",
+          "from": "RosterViewModel.stars",
           "template": "game://ui/ui_showcase/hero_star.ui.json"
         }
       }
@@ -594,7 +594,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.element_key",
+              "from": "RosterViewModel.element_key",
               "to": "Text.key"
             }
           ]
@@ -636,7 +636,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.path_key",
+              "from": "RosterViewModel.path_key",
               "to": "Text.key"
             }
           ]
@@ -676,7 +676,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.hero_changes",
+              "from": "RosterViewModel.hero_changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -716,11 +716,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.level_ups",
+              "from": "RosterViewModel.level_ups",
               "to": "UiAnimation.replay_trigger"
             },
             {
-              "from": "Roster.level",
+              "from": "RosterViewModel.level",
               "to": "Text.args.level"
             }
           ]
@@ -749,7 +749,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.max_level",
+              "from": "RosterViewModel.max_level",
               "to": "Text.args.level"
             }
           ]
@@ -825,7 +825,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.added_fill",
+              "from": "RosterViewModel.added_fill",
               "to": "Node.width"
             }
           ]
@@ -851,7 +851,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.experience_fill",
+              "from": "RosterViewModel.experience_fill",
               "to": "Node.width"
             }
           ]
@@ -908,13 +908,13 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.hero_changes",
+              "from": "RosterViewModel.hero_changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
         },
         "UiList": {
-          "from": "Roster.stats",
+          "from": "RosterViewModel.stats",
           "template": "game://ui/ui_showcase/hero_stat.ui.json"
         }
       }
@@ -937,12 +937,12 @@
           "width": "520px"
         },
         "UiAction": {
-          "name": "ui_showcase.level_hero_up"
+          "name": "roster.level_up"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.level_up_refused",
+              "from": "RosterViewModel.level_up_refused",
               "to": "Button.disabled"
             }
           ]
@@ -1001,11 +1001,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.materials",
+              "from": "RosterViewModel.materials",
               "to": "Text.args.have"
             },
             {
-              "from": "Roster.cost",
+              "from": "RosterViewModel.cost",
               "to": "Text.args.cost"
             }
           ]
@@ -1043,11 +1043,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.tab_changes",
+              "from": "RosterViewModel.tab_changes",
               "to": "UiAnimation.replay_trigger"
             },
             {
-              "from": "Roster.shows_gear",
+              "from": "RosterViewModel.shows_gear",
               "to": "Node.display"
             }
           ]
@@ -1089,7 +1089,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.gear_name_key",
+              "from": "RosterViewModel.gear_name_key",
               "to": "Text.key"
             }
           ]
@@ -1108,7 +1108,7 @@
           "row_gap": "3px"
         },
         "UiList": {
-          "from": "Roster.gear_stars",
+          "from": "RosterViewModel.gear_stars",
           "template": "game://ui/ui_showcase/hero_star.ui.json"
         }
       }
@@ -1146,7 +1146,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.gear_stat_key",
+              "from": "RosterViewModel.gear_stat_key",
               "to": "Text.key"
             }
           ]
@@ -1173,7 +1173,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.gear_stat",
+              "from": "RosterViewModel.gear_stat",
               "to": "Text.args.value"
             }
           ]
@@ -1216,7 +1216,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.gear_note_key",
+              "from": "RosterViewModel.gear_note_key",
               "to": "Text.key"
             }
           ]
@@ -1235,7 +1235,7 @@
           "row_gap": "16px"
         },
         "UiList": {
-          "from": "Roster.gears",
+          "from": "RosterViewModel.gears",
           "template": "game://ui/ui_showcase/hero_gear_button.ui.json"
         }
       }
@@ -1258,12 +1258,12 @@
           "width": "520px"
         },
         "UiAction": {
-          "name": "ui_showcase.equip_hero_gear"
+          "name": "roster.equip_gear"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.gear_equipped",
+              "from": "RosterViewModel.gear_equipped",
               "to": "Button.disabled"
             }
           ]
@@ -1303,7 +1303,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.gear_taken_from_other",
+              "from": "RosterViewModel.gear_taken_from_other",
               "to": "Visibility.value"
             }
           ]
@@ -1357,11 +1357,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.tab_changes",
+              "from": "RosterViewModel.tab_changes",
               "to": "UiAnimation.replay_trigger"
             },
             {
-              "from": "Roster.shows_skills",
+              "from": "RosterViewModel.shows_skills",
               "to": "Node.display"
             }
           ]
@@ -1401,7 +1401,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.skill_icon",
+              "from": "RosterViewModel.skill_icon",
               "to": "ImageNode.image"
             }
           ]
@@ -1427,7 +1427,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.skill_name_key",
+              "from": "RosterViewModel.skill_name_key",
               "to": "Text.key"
             }
           ]
@@ -1456,7 +1456,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.skill_level",
+              "from": "RosterViewModel.skill_level",
               "to": "Text.args.level"
             }
           ]
@@ -1500,7 +1500,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.skill_note_key",
+              "from": "RosterViewModel.skill_note_key",
               "to": "Text.key"
             }
           ]
@@ -1525,12 +1525,12 @@
           "width": "520px"
         },
         "UiAction": {
-          "name": "ui_showcase.learn_hero_skill"
+          "name": "roster.learn_skill"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.learn_refused",
+              "from": "RosterViewModel.learn_refused",
               "to": "Button.disabled"
             }
           ]
@@ -1588,7 +1588,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.skill_points",
+              "from": "RosterViewModel.skill_points",
               "to": "Text.args.points"
             }
           ]
@@ -1626,11 +1626,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.tab_changes",
+              "from": "RosterViewModel.tab_changes",
               "to": "UiAnimation.replay_trigger"
             },
             {
-              "from": "Roster.shows_record",
+              "from": "RosterViewModel.shows_record",
               "to": "Node.display"
             }
           ]
@@ -1672,7 +1672,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.name_key",
+              "from": "RosterViewModel.name_key",
               "to": "Text.key"
             }
           ]
@@ -1690,7 +1690,7 @@
           "margin.top": "26px"
         },
         "UiList": {
-          "from": "Roster.lines",
+          "from": "RosterViewModel.lines",
           "template": "game://ui/ui_showcase/hero_line_button.ui.json"
         }
       }
@@ -1712,7 +1712,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.shows_gear",
+              "from": "RosterViewModel.shows_gear",
               "to": "Visibility.value"
             }
           ]
@@ -1782,7 +1782,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.gear_changes",
+              "from": "RosterViewModel.gear_changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -1805,7 +1805,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.gear_picture",
+              "from": "RosterViewModel.gear_picture",
               "to": "ImageNode.image"
             }
           ]
@@ -1860,11 +1860,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.tab_changes",
+              "from": "RosterViewModel.tab_changes",
               "to": "UiAnimation.replay_trigger"
             },
             {
-              "from": "Roster.shows_skills",
+              "from": "RosterViewModel.shows_skills",
               "to": "Visibility.value"
             }
           ]
@@ -1925,7 +1925,7 @@
           "top": "0px"
         },
         "UiList": {
-          "from": "Roster.links",
+          "from": "RosterViewModel.links",
           "template": "game://ui/ui_showcase/hero_link.ui.json"
         }
       }
@@ -1942,7 +1942,7 @@
           "top": "0px"
         },
         "UiList": {
-          "from": "Roster.skills",
+          "from": "RosterViewModel.skills",
           "template": "game://ui/ui_showcase/hero_skill.ui.json"
         }
       }
@@ -1967,7 +1967,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.shows_record",
+              "from": "RosterViewModel.shows_record",
               "to": "Visibility.value"
             }
           ]
@@ -1992,7 +1992,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.shows_record",
+              "from": "RosterViewModel.shows_record",
               "to": "Visibility.value"
             }
           ]
@@ -2034,11 +2034,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Roster.line_key",
+              "from": "RosterViewModel.line_key",
               "to": "Text.key"
             },
             {
-              "from": "Roster.line_ratio",
+              "from": "RosterViewModel.line_ratio",
               "to": "TextLayout.visible_ratio"
             }
           ]

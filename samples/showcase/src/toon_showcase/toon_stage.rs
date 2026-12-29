@@ -8,10 +8,10 @@ use plana_core::asset_path::{MeshPath, PrefabPath, TexturePath, UiScreenPath};
 use plana_core::math::{FloatExt, Quat, Vec3, WorldPosition, rotation_facing, smoothing_blend};
 use plana_core::names::file_name;
 use plana_core::string_id::StringId;
-use plana_core::ui_control::UiControlValue;
+use plana_core::ui_control::UiRowPlace;
 use plana_gameplay::camera_rig::step_camera_rigs;
 use plana_gameplay::game::{GameSystems, GameTypes};
-use plana_gameplay::ui::{OpenScreenRequest, UiActionMessage};
+use plana_gameplay::ui::{Actions, OpenScreenRequest, UiActions};
 use plana_world::components::{
     Camera, DirectionalLight, Environment, Exposure, Mesh, Projection, Transform,
 };
@@ -20,19 +20,12 @@ use plana_world::prefab::SpawnOptions;
 use plana_world::query::{Query, With};
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
-use plana_world::world::params::{Messages, Res, ResMut, Sender};
+use plana_world::world::params::{Res, ResMut, Sender};
 use plana_world::world::{Commands, Entities};
-use plana_world::{Component, Reflect};
+use plana_world::{Component, Reflect, Resource, ViewModel};
 
 use crate::material_showcase::aged_units::choose_unit;
 use crate::ui_showcase::roster_stage::film_hero;
-
-const CHOOSE_LIGHT: &str = "toon_showcase.choose_light";
-const CHOOSE_VIEW: &str = "toon_showcase.choose_view";
-const CHOOSE_MOOD: &str = "toon_showcase.choose_mood";
-const CHOOSE_POSE: &str = "toon_showcase.choose_pose";
-const CHOOSE_CHARACTER: &str = "toon_showcase.choose_character";
-const TURN_LIGHT: &str = "toon_showcase.turn_light";
 
 /// Toon showcase: a sun or moon with its sky
 #[derive(Clone, Debug, Reflect)]
@@ -119,70 +112,38 @@ pub struct ToonStage {
     pub fov_y: Degrees,
 }
 
-/// What the screens bind.
-pub mod shown {
-    use plana_world::{Reflect, Resource};
-
-    /// Toon showcase: a light, a view, a mood or a pose to pick
-    #[derive(Clone, Debug, PartialEq, Reflect)]
-    pub struct ToonChoiceItem {
-        pub name_key: String,
-        pub current: bool,
-    }
-
-    /// Toon showcase: a character to pick
-    #[derive(Clone, Debug, PartialEq, Reflect)]
-    pub struct ToonCharacterItem {
-        pub name: String,
-        pub current: bool,
-    }
-
-    /// Toon showcase: the chosen light, view, mood and pose
-    #[derive(Clone, Debug, PartialEq, Reflect, Resource)]
-    #[resource(on_scene_load = Reset)]
-    pub struct ToonStage {
-        #[field(transient, read_only)]
-        pub light: u32,
-        #[field(transient, read_only)]
-        pub view: u32,
-        #[field(transient, read_only)]
-        pub mood: u32,
-        #[field(transient, read_only)]
-        pub pose: u32,
-        /// Degrees the slider adds to the side of the light, -180 to 180
-        #[field(transient, read_only)]
-        pub light_turn: f32,
-        #[field(transient, read_only)]
-        pub lights: Vec<ToonChoiceItem>,
-        #[field(transient, read_only)]
-        pub views: Vec<ToonChoiceItem>,
-        #[field(transient, read_only)]
-        pub moods: Vec<ToonChoiceItem>,
-        #[field(transient, read_only)]
-        pub poses: Vec<ToonChoiceItem>,
-        #[field(transient, read_only)]
-        pub characters: Vec<ToonCharacterItem>,
-    }
+/// Toon showcase: the chosen light, view, mood and pose, each by its place in the list
+#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+pub struct ToonChoice {
+    #[field(transient, read_only)]
+    pub light: u32,
+    #[field(transient, read_only)]
+    pub view: u32,
+    #[field(transient, read_only)]
+    pub mood: u32,
+    #[field(transient, read_only)]
+    pub pose: u32,
+    /// Degrees the slider adds to the side of the light, -180 to 180
+    #[field(transient, read_only)]
+    pub light_turn: f32,
 }
 
-fn describe_choices(
-    prefix: &str,
-    names: impl Iterator<Item = StringId>,
-    current: u32,
-) -> Vec<shown::ToonChoiceItem> {
-    (0..)
-        .zip(names)
-        .map(|(index, name)| shown::ToonChoiceItem {
-            name_key: format!("{prefix}.{name}"),
-            current: index == current,
-        })
-        .collect()
+/// What the player does with the stage.
+#[derive(Clone, Debug, UiActions)]
+pub enum ToonStageAction {
+    ChooseLight(UiRowPlace),
+    ChooseView(UiRowPlace),
+    ChooseMood(UiRowPlace),
+    ChoosePose(UiRowPlace),
+    ChooseCharacter(UiRowPlace),
+    TurnLight(f32),
 }
 
 fn choose_toon_stage(
-    actions: Messages<UiActionMessage>,
+    actions: Actions<ToonStageAction>,
     stages: Query<&ToonStage>,
-    mut shown: ResMut<shown::ToonStage>,
+    mut choice: ResMut<ToonChoice>,
     mut screens: Sender<OpenScreenRequest>,
 ) {
     let Some(stage) = stages.first() else {
@@ -193,84 +154,63 @@ fn choose_toon_stage(
             path: stage.screen.clone(),
         });
     }
-    for message in actions.iter() {
-        let item = message.row.map(|row| row.item);
-        let chosen = |count: usize| item.filter(|&item| (item as usize) < count);
-        match message.action.text() {
-            CHOOSE_LIGHT => {
-                if let Some(light) = chosen(stage.lights.len()) {
-                    shown.light = light;
-                    shown.light_turn = 0.0;
-                }
+    let is_in = |row: UiRowPlace, count: usize| (row.item as usize) < count;
+    for action in actions.iter() {
+        match action {
+            ToonStageAction::ChooseLight(row) if is_in(row, stage.lights.len()) => {
+                choice.light = row.item;
+                choice.light_turn = 0.0;
             }
-            CHOOSE_VIEW => shown.view = chosen(stage.views.len()).unwrap_or(shown.view),
-            CHOOSE_MOOD => shown.mood = chosen(stage.moods.len()).unwrap_or(shown.mood),
-            CHOOSE_POSE => shown.pose = chosen(stage.poses.len()).unwrap_or(shown.pose),
-            TURN_LIGHT => {
-                if let UiControlValue::Slider(turn) = message.value {
-                    shown.light_turn = turn;
-                }
+            ToonStageAction::ChooseView(row) if is_in(row, stage.views.len()) => {
+                choice.view = row.item;
             }
+            ToonStageAction::ChooseMood(row) if is_in(row, stage.moods.len()) => {
+                choice.mood = row.item;
+            }
+            ToonStageAction::ChoosePose(row) if is_in(row, stage.poses.len()) => {
+                choice.pose = row.item;
+            }
+            ToonStageAction::TurnLight(turn) => choice.light_turn = turn,
+            // `cast_toon_stage` puts the character on the stage.
             _ => {}
         }
     }
-    let shown = &mut *shown;
-    let lights = stage.lights.iter().map(|light| light.name);
-    shown.lights = describe_choices("toon_light", lights, shown.light);
-    let views = stage.views.iter().map(|view| view.name);
-    shown.views = describe_choices("toon_view", views, shown.view);
-    let moods = stage.moods.iter().map(|mood| mood.name);
-    shown.moods = describe_choices("toon_mood", moods, shown.mood);
-    let poses = stage.poses.iter().map(|pose| pose.name);
-    shown.poses = describe_choices("toon_pose", poses, shown.pose);
-}
-
-/// "game://models/toon_2a7/toon_2a7.vrm" is shown as "toon_2a7".
-fn model_name(mesh: &MeshPath) -> &str {
-    let file = file_name(mesh.as_str());
-    file.rsplit_once('.').map_or(file, |(name, _)| name)
 }
 
 fn cast_toon_stage(
     commands: Commands,
-    actions: Messages<UiActionMessage>,
+    actions: Actions<ToonStageAction>,
     models: Res<CharacterModels>,
     stages: Query<&ToonStage>,
     characters: Query<(EntityId, &Mesh, &Transform), With<SkinnedMesh>>,
-    mut shown: ResMut<shown::ToonStage>,
 ) {
     let (Some(stage), Some((character, mesh, place))) = (stages.first(), characters.first()) else {
         return;
     };
-    let mut asked = actions
-        .iter()
-        .filter(|message| message.action.text() == CHOOSE_CHARACTER)
-        .filter_map(|message| models.models.get(message.row?.item as usize));
-    let mut on_stage = mesh.mesh_asset_path.clone();
-    if let Some(model) = asked.find(|model| Some(&model.mesh) != on_stage.as_ref()) {
-        on_stage = Some(model.mesh.clone());
-        let model = model.clone();
-        commands.despawn(character);
-        let options = SpawnOptions::at(place.position)
-            .with_rotation(place.rotation)
-            .edit_root::<Mesh>(move |mesh| mesh.mesh_asset_path = Some(model.mesh))
-            .edit_root::<SkinnedMesh>(move |skin| {
-                skin.skeleton_asset_path = Some(model.skeleton);
-                skin.avatar_asset_path = Some(model.avatar);
-            });
-        commands.spawn_prefab(&stage.character, options);
-    }
-    let models = models.models.iter();
-    shown.characters = models
-        .map(|model| shown::ToonCharacterItem {
-            name: model_name(&model.mesh).into(),
-            current: Some(&model.mesh) == on_stage.as_ref(),
-        })
-        .collect();
+    let on_stage = &mesh.mesh_asset_path;
+    let asked = actions.iter().find_map(|action| match action {
+        ToonStageAction::ChooseCharacter(row) => {
+            let model = models.models.get(row.item as usize)?;
+            (Some(&model.mesh) != on_stage.as_ref()).then(|| model.clone())
+        }
+        _ => None,
+    });
+    let Some(model) = asked else {
+        return;
+    };
+    commands.despawn(character);
+    let options = SpawnOptions::at(place.position)
+        .with_rotation(place.rotation)
+        .edit_root::<Mesh>(move |mesh| mesh.mesh_asset_path = Some(model.mesh))
+        .edit_root::<SkinnedMesh>(move |skin| {
+            skin.skeleton_asset_path = Some(model.skeleton);
+            skin.avatar_asset_path = Some(model.avatar);
+        });
+    commands.spawn_prefab(&stage.character, options);
 }
 
 fn light_toon_stage(
-    shown: Res<shown::ToonStage>,
+    choice: Res<ToonChoice>,
     mut cameras: Query<(&ToonStage, &mut Exposure)>,
     mut suns: Query<(&mut Transform, &mut DirectionalLight, &mut Environment)>,
 ) {
@@ -279,10 +219,10 @@ fn light_toon_stage(
     else {
         return;
     };
-    let Some(light) = stage.lights.get(shown.light as usize) else {
+    let Some(light) = stage.lights.get(choice.light as usize) else {
         return;
     };
-    let side = Radians::from(light.side + Degrees(shown.light_turn));
+    let side = Radians::from(light.side + Degrees(choice.light_turn));
     let turn = Quat::from_axis_angle(Vec3::Y, side.0)
         * Quat::from_axis_angle(Vec3::X, -Radians::from(light.height).0);
     place.edit(|place| place.rotation = turn);
@@ -325,7 +265,7 @@ impl ToonStage {
 
 fn film_toon_stage(
     entities: &Entities,
-    shown: Res<shown::ToonStage>,
+    choice: Res<ToonChoice>,
     time: Res<FixedTime>,
     characters: Query<(EntityId, &SkinnedMeshRuntime), With<Expression>>,
     mut cameras: Query<(&mut ToonStage, &mut Transform, &mut Projection)>,
@@ -333,7 +273,7 @@ fn film_toon_stage(
     let Some((stage, mut place, lens)) = cameras.first_mut() else {
         return;
     };
-    let Some(view) = stage.views.get(shown.view as usize).cloned() else {
+    let Some(view) = stage.views.get(choice.view as usize).cloned() else {
         return;
     };
     if let Some((character, pose)) = characters.first() {
@@ -356,7 +296,7 @@ fn film_toon_stage(
 }
 
 fn express_toon_stage(
-    shown: Res<shown::ToonStage>,
+    choice: Res<ToonChoice>,
     time: Res<FixedTime>,
     stages: Query<&ToonStage>,
     mut characters: Query<(
@@ -369,8 +309,8 @@ fn express_toon_stage(
     else {
         return;
     };
-    let mood = stage.moods.get(shown.mood as usize);
-    let pose = stage.poses.get(shown.pose as usize);
+    let mood = stage.moods.get(choice.mood as usize);
+    let pose = stage.poses.get(choice.pose as usize);
     let (Some(mood), Some(pose)) = (mood, pose) else {
         return;
     };
@@ -388,19 +328,86 @@ fn express_toon_stage(
     follow(&mut face.eye_tremble_strength, mood.eye_tremble_strength);
 }
 
+/// Toon showcase: a light, a view, a mood or a pose to pick
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct ToonChoiceItem {
+    pub name_key: String,
+    pub current: bool,
+}
+
+/// Toon showcase: a character to pick
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct ToonCharacterItem {
+    pub name: String,
+    pub current: bool,
+}
+
+/// Toon showcase: what the player can choose for the stage
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct ToonStageViewModel {
+    /// -180 to 180
+    pub light_turn: f32,
+    pub lights: Vec<ToonChoiceItem>,
+    pub views: Vec<ToonChoiceItem>,
+    pub moods: Vec<ToonChoiceItem>,
+    pub poses: Vec<ToonChoiceItem>,
+    pub characters: Vec<ToonCharacterItem>,
+}
+
+fn choice_items(
+    prefix: &str,
+    names: impl Iterator<Item = StringId>,
+    current: u32,
+) -> Vec<ToonChoiceItem> {
+    (0..)
+        .zip(names)
+        .map(|(index, name)| ToonChoiceItem {
+            name_key: format!("{prefix}.{name}"),
+            current: index == current,
+        })
+        .collect()
+}
+
+/// "game://models/toon_2a7/toon_2a7.vrm" is shown as "toon_2a7".
+fn model_name(mesh: &MeshPath) -> &str {
+    let file = file_name(mesh.as_str());
+    file.rsplit_once('.').map_or(file, |(name, _)| name)
+}
+
+fn view_toon_stage(
+    stages: Query<&ToonStage>,
+    choice: Res<ToonChoice>,
+    models: Res<CharacterModels>,
+    characters: Query<&Mesh, With<SkinnedMesh>>,
+) -> ToonStageViewModel {
+    let Some(stage) = stages.first() else {
+        return ToonStageViewModel::default();
+    };
+    let lights = stage.lights.iter().map(|light| light.name);
+    let views = stage.views.iter().map(|view| view.name);
+    let moods = stage.moods.iter().map(|mood| mood.name);
+    let poses = stage.poses.iter().map(|pose| pose.name);
+    let on_stage = characters.first();
+    let on_stage = on_stage.and_then(|mesh| mesh.mesh_asset_path.as_ref());
+    let characters = models.models.iter().map(|model| ToonCharacterItem {
+        name: model_name(&model.mesh).into(),
+        current: Some(&model.mesh) == on_stage,
+    });
+    ToonStageViewModel {
+        light_turn: choice.light_turn,
+        lights: choice_items("toon_light", lights, choice.light),
+        views: choice_items("toon_view", views, choice.view),
+        moods: choice_items("toon_mood", moods, choice.mood),
+        poses: choice_items("toon_pose", poses, choice.pose),
+        characters: characters.collect(),
+    }
+}
+
 pub fn register_types(types: &mut GameTypes) {
     types.component::<ToonStage>();
-    types.resource::<shown::ToonStage>();
-    for action in [
-        CHOOSE_LIGHT,
-        CHOOSE_VIEW,
-        CHOOSE_MOOD,
-        CHOOSE_POSE,
-        CHOOSE_CHARACTER,
-        TURN_LIGHT,
-    ] {
-        types.ui_action(action);
-    }
+    types.resource::<ToonChoice>();
+    types.ui_actions::<ToonStageAction>();
+    types.view_model(view_toon_stage);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

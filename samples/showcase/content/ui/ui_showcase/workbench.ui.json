@@ -172,7 +172,7 @@
           "row_gap": "12px"
         },
         "UiList": {
-          "from": "Workbench.stats",
+          "from": "WorkbenchViewModel.stats",
           "template": "game://ui/ui_showcase/bench_stat.ui.json"
         }
       }
@@ -206,7 +206,7 @@
           "row_gap": "2px"
         },
         "UiList": {
-          "from": "Workbench.parts",
+          "from": "WorkbenchViewModel.parts",
           "template": "game://ui/ui_showcase/bench_part.ui.json"
         }
       }
@@ -293,11 +293,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Workbench.builds",
+              "from": "WorkbenchViewModel.builds",
               "to": "UiAnimation.replay_trigger"
             },
             {
-              "from": "Workbench.scrap",
+              "from": "WorkbenchViewModel.scrap",
               "to": "Text.args.scrap"
             }
           ]
@@ -349,7 +349,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Workbench.selections",
+              "from": "WorkbenchViewModel.selections",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -373,7 +373,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Workbench.name_key",
+              "from": "WorkbenchViewModel.name_key",
               "to": "Text.key"
             }
           ]
@@ -398,7 +398,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Workbench.note_key",
+              "from": "WorkbenchViewModel.note_key",
               "to": "Text.key"
             }
           ]
@@ -420,7 +420,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Workbench.can_build",
+              "from": "WorkbenchViewModel.can_build",
               "to": "Node.display"
             }
           ]
@@ -497,7 +497,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Workbench.held_ratio",
+              "from": "WorkbenchViewModel.held_ratio",
               "to": "UiRadialFill.fraction"
             }
           ]
@@ -545,7 +545,7 @@
           "width": "92px"
         },
         "UiAction": {
-          "name": "ui_showcase.build_part"
+          "name": "workbench.build_part"
         }
       }
     },
@@ -614,7 +614,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Workbench.cost",
+              "from": "WorkbenchViewModel.cost",
               "to": "Text.args.cost"
             }
           ]
@@ -636,7 +636,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Workbench.built",
+              "from": "WorkbenchViewModel.built",
               "to": "Node.display"
             }
           ]
@@ -693,7 +693,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Workbench.short",
+              "from": "WorkbenchViewModel.short",
               "to": "Node.display"
             }
           ]
@@ -841,7 +841,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Workbench.builds",
+              "from": "WorkbenchViewModel.builds",
               "to": "UiAnimation.replay_trigger"
             }
           ]

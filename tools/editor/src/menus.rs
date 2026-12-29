@@ -36,6 +36,12 @@ impl MenuRow {
         row.item.disabled = !can_run_command(cx, command);
         row
     }
+    /// One of several rows with the same label: `key` names what it is about, which it shows as `text`.
+    pub fn about(mut self, key: String, text: String) -> Self {
+        self.item.key = key;
+        self.item.text = text;
+        self
+    }
     /// A line above it.
     fn starts_group(mut self) -> Self {
         self.item.group_start = true;
@@ -169,13 +175,20 @@ fn list_file_rows(cx: &EditorContext) -> Vec<MenuRow> {
         MenuRow::of_command(cx, "editor.item.reload_all", ShortcutCommand::ReloadAll)
             .starts_group(),
     ];
-    let recent = cx.recent_scenes().into_iter().enumerate();
-    rows.extend(recent.map(|(place, scene)| {
-        let text = describe_file_name(&scene).to_owned();
+    let recent = cx.recent_scenes();
+    let names: Vec<_> = recent
+        .iter()
+        .map(|scene| describe_file_name(scene).to_owned())
+        .collect();
+    rows.extend(recent.into_iter().enumerate().map(|(place, scene)| {
+        let name = describe_file_name(&scene);
+        let alike = names.iter().filter(|other| *other == name).count();
+        let text = if alike > 1 { &scene } else { name };
+        let (key, text) = (scene.clone(), text.to_owned());
         let mut row = MenuRow::new("editor.item.recent_scene", move |cx, _| {
             cx.pick_scene(&scene);
-        });
-        row.item.text = text;
+        })
+        .about(key, text);
         row.item.group_start = place == 0;
         row
     }));
@@ -378,7 +391,7 @@ pub(crate) fn run_menu_row(cx: &mut EditorContext, panels: &mut Panels, asked: &
     // A list such as that of the recent scenes may have changed since it was shown.
     let is_clicked = |row: &MenuRow| {
         let mut shown = clicked.iter();
-        shown.any(|item| item.label == row.item.label && item.text == row.item.text)
+        shown.any(|item| item.label == row.item.label && item.key == row.item.key)
     };
     let row = (menu.list_rows)(cx).into_iter().find(is_clicked);
     if let Some(row) = row.filter(|row| !row.item.disabled) {

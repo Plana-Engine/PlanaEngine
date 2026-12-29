@@ -131,6 +131,11 @@ impl<'w, T> Deref for Messages<'w, T> {
         self.0
     }
 }
+impl<'w, T> From<&'w [T]> for Messages<'w, T> {
+    fn from(messages: &'w [T]) -> Self {
+        Self(messages)
+    }
+}
 pub struct MessageWriter<'w, T>(&'w mut Queue<T>);
 impl<T: Message> MessageWriter<'_, T> {
     pub fn write(&mut self, message: T) {

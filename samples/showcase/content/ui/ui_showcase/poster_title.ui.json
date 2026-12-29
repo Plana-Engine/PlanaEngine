@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "cancel_action": "ui_showcase.open_menu",
+  "cancel_action": "page.open_menu",
   "input_mode": "menu",
   "screen": "poster_title",
   "entities": [
@@ -264,7 +264,7 @@
           "padding.left": "150px"
         },
         "UiAction": {
-          "name": "ui_showcase.next_page"
+          "name": "page.next"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -302,7 +302,7 @@
           "padding.left": "150px"
         },
         "UiAction": {
-          "name": "ui_showcase.next_page"
+          "name": "page.next"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -340,7 +340,7 @@
           "padding.left": "150px"
         },
         "UiAction": {
-          "name": "ui_showcase.open_menu"
+          "name": "page.open_menu"
         },
         "UiTransition": {
           "duration_sec": 0.12

@@ -71,21 +71,13 @@
     "velocity_half_life_sec": 0.25,
     "clips": {
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BR": {},
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BRMirror": {},
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BW": {},
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_BWMirror": {},
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FR": {},
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FRMirror": {},
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FW": {},
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_FWMirror": {},
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_ID": {},
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_IDMirror": {},
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SR": {},
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SRMirror": {},
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SW": {},
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_SWMirror": {},
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_TR1": {},
-      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_TR1Mirror": {}
+      "engine://models/mpfb2_human/mpfb2_human.glb/anim_MM_TR1": {}
     }
   },
   "states": {

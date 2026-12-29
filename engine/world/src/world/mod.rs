@@ -13,7 +13,7 @@ pub(crate) mod transform_sync;
 pub mod tuning;
 
 use std::any::{Any, TypeId};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 pub use commands::{Commands, Target};
 pub use entities::{Entities, HOST_PEER};
@@ -67,6 +67,7 @@ pub struct World {
     resources: Table<dyn resources::AnyResource>,
     game_resources: Vec<resources::GameResourceSlot>,
     pub(crate) view_models: Vec<ViewModelSlot>,
+    pub(crate) is_running_system: Cell<bool>,
     tunings: Vec<tuning::TuningSlot>,
     events: Table<dyn events::AnyQueue>,
     commands: RefCell<CommandQueue>,
@@ -95,6 +96,7 @@ impl World {
             resources: Table::default(),
             game_resources: Vec::new(),
             view_models: Vec::new(),
+            is_running_system: Cell::new(false),
             tunings: Vec::new(),
             events: Table::default(),
             commands: RefCell::default(),
