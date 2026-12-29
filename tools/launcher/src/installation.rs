@@ -11,7 +11,7 @@ use plana_platform::disk::{
 };
 use plana_platform::download::{sha256_hex_of_file, unpack_archive};
 
-use crate::manifest::{ReleaseManifest, ReleasePack, ReleaseProduct};
+use crate::manifest::{ReleaseAsset, ReleaseFile, ReleaseManifest, ReleasePack, ReleaseProduct};
 use crate::session::LAUNCHER_FILE_NAME;
 
 pub type ProductNames = BTreeSet<String>;
@@ -78,13 +78,14 @@ impl Installation {
         write_file_atomic(&self.list_file(), installed.to_text().as_bytes())
     }
 
-    /// Unpacks a pack of `latest` over the installed files and records it. Safe to repeat after a crash or a stop.
+    /// Unpacks what is missing of a pack of `latest` over the installed files and records the pack. `archives`: where
+    /// each of `missing.archives()` lies. Safe to repeat after a crash or a stop.
     /// Returns how many files the user had changed; they are in `kept_changes_folder()`.
     pub fn install_pack(
         &self,
         latest: &ReleaseManifest,
-        pack: &ReleasePack,
-        archive: &Path,
+        missing: &MissingPack,
+        archives: &[PathBuf],
         stop: &AtomicBool,
     ) -> Result<u32> {
         let mut installed = self.read_installed()?.unwrap_or_else(|| ReleaseManifest {
@@ -92,18 +93,21 @@ impl Installation {
             packs: Vec::new(),
             ..latest.clone()
         });
+        let pack = missing.pack;
         let staging = self.download_folder().join("unpacked");
-        unpack_archive(archive, &staging, stop)?;
-
         let mut replacement = Replacement::new(self);
         // Of every pack: a file may have moved here from another one.
         let old_hashes: HashMap<_, _> = files_of(&installed.packs).collect();
-        for file in &pack.files {
-            // The new hash is known too: an update that stopped halfway already moved some new files in.
-            let old_hash = old_hashes.get(file.path.as_str()).copied();
-            replacement.keep_if_changed(&file.path, &[Some(&file.sha256), old_hash])?;
-            let target = replacement.engine_folder.join(&file.path);
-            move_file(&staging.join(&file.path), &target)?;
+        for (asset, archive) in missing.archives().into_iter().zip(archives) {
+            unpack_archive(archive, &staging, stop)?;
+            let files = missing.files.iter();
+            for file in files.filter(|file| pack.archive_of(file) == asset) {
+                // The new hash is known too: an update that stopped halfway already moved some new files in.
+                let old_hash = old_hashes.get(file.path.as_str()).copied();
+                replacement.keep_if_changed(&file.path, &[Some(&file.sha256), old_hash])?;
+                let target = replacement.engine_folder.join(&file.path);
+                move_file(&staging.join(&file.path), &target)?;
+            }
         }
         let place = installed.packs.iter().position(|old| old.name == pack.name);
         let old = place.map(|place| installed.packs.remove(place));
@@ -132,23 +136,20 @@ impl Installation {
         Ok(replacement.kept_count)
     }
 
-    /// Makes the next update unpack every pack with a missing or changed file again. Returns their count.
-    pub fn mark_damaged_packs(&self) -> Result<usize> {
+    /// Makes the next update bring every missing or changed file again. Returns their count.
+    pub fn mark_damaged_files(&self) -> Result<usize> {
         let Some(mut installed) = self.read_installed()? else {
             return Ok(0);
         };
         let engine_folder = self.engine_folder();
-        let is_damaged = |pack: &ReleasePack| {
-            pack.files.iter().any(|file| {
-                let hash = sha256_hex_of_file(&engine_folder.join(&file.path));
-                hash.map_or(true, |hash| hash != file.sha256)
-            })
-        };
         let mut damaged_count = 0;
-        for pack in installed.packs.iter_mut().filter(|pack| is_damaged(pack)) {
-            // The hash of no archive, so the pack counts as missing.
-            pack.archive.sha256 = "0".repeat(64);
-            damaged_count += 1;
+        for file in installed.packs.iter_mut().flat_map(|pack| &mut pack.files) {
+            let hash = sha256_hex_of_file(&engine_folder.join(&file.path));
+            if hash.map_or(true, |hash| hash != file.sha256) {
+                // The hash of no file, so this one counts as missing.
+                file.sha256 = "0".repeat(64);
+                damaged_count += 1;
+            }
         }
         if damaged_count > 0 {
             self.write_installed(&installed)?;
@@ -190,8 +191,10 @@ impl Installation {
 }
 
 /// Of the files of `packs`: path and hash.
-fn files_of(packs: &[ReleasePack]) -> impl Iterator<Item = (&str, &str)> {
-    let files = packs.iter().flat_map(|pack| &pack.files);
+fn files_of<'a>(
+    packs: impl IntoIterator<Item = &'a ReleasePack>,
+) -> impl Iterator<Item = (&'a str, &'a str)> {
+    let files = packs.into_iter().flat_map(|pack| &pack.files);
     files.map(|file| (file.path.as_str(), file.sha256.as_str()))
 }
 
@@ -310,19 +313,45 @@ pub fn list_chosen_products(
         .collect()
 }
 
+/// A pack that is not here as its release has it.
+pub struct MissingPack<'a> {
+    pub pack: &'a ReleasePack,
+    /// The new and changed ones. Empty when the pack only lost files.
+    files: Vec<&'a ReleaseFile>,
+}
+
+impl<'a> MissingPack<'a> {
+    /// What to download for `files`.
+    pub fn archives(&self) -> Vec<&'a ReleaseAsset> {
+        let pack = self.pack;
+        let archives = pack.earlier_archives.iter().chain([&pack.archive]);
+        let has_missing_file = |archive: &&ReleaseAsset| {
+            let mut files = self.files.iter();
+            files.any(|file| pack.archive_of(file) == *archive)
+        };
+        archives.filter(has_missing_file).collect()
+    }
+}
+
 /// The packs of `latest` that `products` need and `installed` does not have.
 pub fn list_missing_packs<'a>(
     installed: Option<&ReleaseManifest>,
     latest: &'a ReleaseManifest,
     products: &ProductNames,
-) -> Vec<&'a ReleasePack> {
-    let is_present = |pack: &ReleasePack| {
+) -> Vec<MissingPack<'a>> {
+    let find_missing = |pack: &'a ReleasePack| {
         let present = installed.and_then(|installed| installed.find_pack(&pack.name));
-        present.is_some_and(|present| present.archive.sha256 == pack.archive.sha256)
+        let present_files: HashMap<_, _> = files_of(present).collect();
+        let is_missing = |file: &&ReleaseFile| {
+            present_files.get(file.path.as_str()) != Some(&file.sha256.as_str())
+        };
+        let files: Vec<_> = pack.files.iter().filter(is_missing).collect();
+        let is_complete = present.is_some_and(|present| present.files.len() == pack.files.len());
+        (!files.is_empty() || !is_complete).then_some(MissingPack { pack, files })
     };
-    latest
-        .packs
-        .iter()
-        .filter(|pack| is_pack_needed(latest, &pack.name, products) && !is_present(pack))
+    let needed = latest.packs.iter();
+    needed
+        .filter(|pack| is_pack_needed(latest, &pack.name, products))
+        .filter_map(find_missing)
         .collect()
 }

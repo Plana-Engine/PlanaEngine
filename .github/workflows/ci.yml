@@ -123,8 +123,8 @@ jobs:
           if [ -n "$BASE_SHA" ]; then
             changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
             echo "$changed"
-            # The Lint job checks the documents.
-            if [ -n "$changed" ] && ! grep -qvE '^docs/|\.md$' <<< "$changed"; then linux=false; tests=false; fi
+            # The Lint job checks the documents. Markdown under content/ and src/ is part of the program.
+            if [ -n "$changed" ] && ! grep -qvP '^docs/|^(?!.*\b(content|src)/).*\.md$' <<< "$changed"; then linux=false; tests=false; fi
           fi
           echo "linux=$linux" >> "$GITHUB_OUTPUT"
           echo "tests=$tests" >> "$GITHUB_OUTPUT"

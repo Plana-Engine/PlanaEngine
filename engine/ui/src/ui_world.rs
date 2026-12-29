@@ -467,6 +467,25 @@ impl UiWorld {
         self.service_mut::<Pictures>().video_frames = frames.into_iter().collect();
     }
 
+    /// Replaces what the field being typed in holds, as if the person had typed it.
+    pub fn retype(&mut self, text: &str) {
+        let now_sec = self.resource::<UiTime>().elapsed_sec;
+        let focused = self.resource::<InputFocus>().focused;
+        let world = &mut self.world;
+        let Some(field) = world.entities().resolve(&focused) else {
+            return;
+        };
+        let Some(input) = world.get_mut::<TextInput>(field) else {
+            return;
+        };
+        let before = std::mem::replace(&mut input.text, text.to_owned());
+        if let Some(state) = world.get_mut_with::<TextInputRuntime>(&UiKey(()), field)
+            && state.editing
+        {
+            state.note_retyped(before, text.len(), now_sec);
+        }
+    }
+
     /// Starts typing in the text field with this name, first giving it `text` where there is one. Returns whether there
     /// is such a field.
     pub fn edit_text(&mut self, entity_name: &str, text: Option<String>) -> bool {

@@ -45,7 +45,7 @@ struct Fonts;
 /// What the window shows and does.
 pub trait Program {
     /// About ten times a second. `Break` closes the window.
-    fn tick(&mut self) -> ControlFlow<()>;
+    fn tick(&mut self, window: &Window) -> ControlFlow<()>;
     fn page(&self) -> Json;
     /// All but the actions of the window itself.
     fn act(&mut self, action: PageAction, window: &Window);
@@ -89,7 +89,7 @@ fn show(program: &mut impl Program) -> Result<()> {
     events.run_return(|event, _, flow| match event {
         Event::NewEvents(StartCause::Init | StartCause::ResumeTimeReached { .. }) => {
             *flow = Flow::WaitUntil(Instant::now() + TICK);
-            if program.tick().is_break() {
+            if program.tick(&window).is_break() {
                 *flow = Flow::Exit;
             }
             page.show(&program.page());

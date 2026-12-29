@@ -234,7 +234,8 @@ function getMessage() {
   if (state.notice) {
     return { text: state.notice, isFailure: true };
   }
-  if (state.error_code && !state.is_offline) {
+  const isUnreachable = state.is_offline && state.error_code === "NotFound";
+  if (state.error_code && !isUnreachable) {
     return { text: FAILURES[state.error_code] ?? `문제가 생겼습니다: ${state.error_message}`, isFailure: true };
   }
   if (state.is_offline && state.phase === "Ready" && isInstalled(getSelectedProduct())) {

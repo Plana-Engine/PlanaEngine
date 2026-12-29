@@ -8,7 +8,9 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_platform::disk::path_text;
 
-use crate::installation::{find_installed_product, list_chosen_products, list_missing_packs};
+use crate::installation::{
+    MissingPack, find_installed_product, list_chosen_products, list_missing_packs,
+};
 use crate::manifest::Version;
 use crate::my_games::{CODE_TOOLS, MyGame};
 use crate::session::LauncherState;
@@ -115,8 +117,12 @@ fn measure_update(state: &LauncherState, new_product: Option<&str>) -> UpdateSiz
     let mut products = list_chosen_products(installed, latest);
     products.extend(new_product.map(str::to_owned));
     let missing = list_missing_packs(installed, latest, &products);
-    let download = missing.iter().map(|pack| pack.archive.size).sum();
-    let unpacked: u64 = missing.iter().map(|pack| pack.unpacked_size()).sum();
+    let archives = missing.iter().flat_map(MissingPack::archives);
+    let download = archives.map(|archive| archive.size).sum();
+    let unpacked: u64 = missing
+        .iter()
+        .map(|missing| missing.pack.unpacked_size())
+        .sum();
     UpdateSize {
         download,
         disk: download + unpacked,

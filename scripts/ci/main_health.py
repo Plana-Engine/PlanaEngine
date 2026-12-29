@@ -15,6 +15,8 @@ import subprocess
 import sys
 
 TITLE = "main is red"
+# Markdown under content/ and src/ is part of the program. The first job of ci.yml has the same pattern.
+DOCUMENT = re.compile(r"^docs/|^(?!.*\b(content|src)/).*\.md$")
 
 
 def gh(*arguments: str) -> str:
@@ -74,7 +76,7 @@ def open_report(run: dict) -> None:
 def people_receive(path: str) -> bool:
     if path.startswith("scripts/"):
         return path.startswith("scripts/release/")
-    return not path.startswith((".github/", "docs/", "tests/")) and not path.endswith(".md")
+    return not path.startswith((".github/", "tests/")) and not DOCUMENT.search(path)
 
 
 def changes_the_release(commit: str) -> bool:

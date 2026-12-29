@@ -11,10 +11,11 @@ use plana_core::NamedEnum;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_platform::download::sha256_hex_of_file;
 use plana_platform::file_system::ai_agents_folder;
-use plana_platform::process::{hide_console, launch};
+use plana_platform::process::{WatchedProcess, hide_console};
 
 use crate::installation::{
-    Installation, find_installed_product, list_chosen_products, list_missing_packs, move_file,
+    Installation, MissingPack, find_installed_product, list_chosen_products, list_missing_packs,
+    move_file,
 };
 use crate::manifest::{ReleaseAsset, ReleaseManifest, ReleaseProduct, Version};
 use crate::my_games::{CODE_TOOLS, MyGame, no_game_in, package_folder, run_engine};
@@ -145,6 +146,8 @@ struct Shared {
     launcher_version: Version,
     source: Arc<dyn ReleaseSource>,
     state: Mutex<LauncherState>,
+    /// The Editors and games that this launcher started.
+    started: Mutex<Vec<WatchedProcess>>,
 }
 
 impl LauncherSession {
@@ -174,6 +177,7 @@ impl LauncherSession {
             launcher_version,
             source,
             state: Mutex::new(state),
+            started: Mutex::default(),
         };
         shared.settle(Ok(()));
         Self {
@@ -287,7 +291,7 @@ impl LauncherSession {
     /// Finds changed and missing files and installs them again.
     pub fn repair(&mut self) {
         self.start_job(LauncherPhase::Verifying, |shared, stop| {
-            if shared.installation.mark_damaged_packs()? == 0 {
+            if shared.installation.mark_damaged_files()? == 0 {
                 return Ok(());
             }
             shared.state().phase = LauncherPhase::Downloading;
@@ -364,13 +368,18 @@ impl LauncherSession {
         self.shared.state().made_package.take()
     }
 
-    /// Notices the Editor and games starting and closing. Call about once a second.
-    pub fn refresh_engine_running(&self) {
+    /// Notices the Editor and games starting and closing. Call about once a second. Says whether one that the launcher
+    /// started has just failed, which is then the failure of the state.
+    pub fn refresh_engine_running(&self) -> bool {
         let state = self.state();
-        if let Some(installed) = state.installed.filter(|_| !state.phase.is_busy()) {
+        if state.phase.is_busy() {
+            return false;
+        }
+        if let Some(installed) = state.installed {
             let is_running = self.installation().is_any_product_running(&installed);
             self.shared.state().is_engine_running = is_running;
         }
+        self.shared.note_failed_engines()
     }
 }
 
@@ -404,9 +413,32 @@ impl Shared {
 
     fn start_engine(&self, mut command: Command) -> Result<()> {
         hide_console(&mut command);
-        launch(command)?;
-        self.state().is_engine_running = true;
+        let engine = WatchedProcess::launch(command)?;
+        self.started().push(engine);
+        let mut state = self.state();
+        state.is_engine_running = true;
+        state.failure = None;
         Ok(())
+    }
+    fn started(&self) -> MutexGuard<'_, Vec<WatchedProcess>> {
+        self.started.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    fn note_failed_engines(&self) -> bool {
+        let mut failure = None;
+        self.started().retain_mut(|engine| {
+            let Some(end) = engine.poll_end() else {
+                return true;
+            };
+            if end.exit_code != 0 {
+                failure = Some(Error::new(ErrorCode::Internal, end.engine_error()));
+            }
+            false
+        });
+        let has_failed = failure.is_some();
+        if has_failed {
+            self.state().failure = failure;
+        }
+        has_failed
     }
 
     /// Brings the tools that build its code, when it has some and they are not here.
@@ -559,22 +591,26 @@ impl Shared {
         }
         let missing = list_missing_packs(installed.as_ref(), &latest, &products);
 
-        let sizes = missing.iter().map(|pack| pack.archive.size);
-        self.state().download.total_bytes = sizes.sum();
+        let assets = missing.iter().flat_map(MissingPack::archives);
+        self.state().download.total_bytes = assets.map(|asset| asset.size).sum();
         // Every download first: the installed engine stays usable until all of the new one is here.
         let mut speed = SpeedMeter::new();
         let archives = missing
             .iter()
-            .map(|pack| self.download_asset(&pack.archive, stop, &mut speed))
+            .map(|pack| {
+                let assets = pack.archives().into_iter();
+                let downloads = assets.map(|asset| self.download_asset(asset, stop, &mut speed));
+                downloads.collect::<Result<Vec<_>>>()
+            })
             .collect::<Result<Vec<_>>>()?;
 
         self.refuse_while_running(installed.as_ref())?;
         self.state().phase = LauncherPhase::Installing;
         let mut kept_count = 0;
-        for (pack, archive) in missing.iter().zip(&archives) {
+        for (pack, archives) in missing.iter().zip(&archives) {
             kept_count += self
                 .installation
-                .install_pack(&latest, pack, archive, stop)?;
+                .install_pack(&latest, pack, archives, stop)?;
         }
         kept_count += self.installation.finish_update(&latest, &products)?;
         self.state().kept_change_count = kept_count;

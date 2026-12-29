@@ -21,7 +21,7 @@ pub(crate) fn is_edited_by_people(pool: &dyn AnyPool) -> bool {
 }
 
 /// What the component held before anyone changed the entity: the prefab's values, or else the defaults.
-fn read_start_values(world: &World, entity: EntityId, pool: &dyn AnyPool) -> Json {
+pub(crate) fn read_start_values(world: &World, entity: EntityId, pool: &dyn AnyPool) -> Json {
     let mut values = pool.default_json();
     let of_prefab = || {
         let instance = find_instance_of(world, entity)?;

@@ -1,8 +1,9 @@
 //! Other programs: starting them, talking to them and waiting for their end.
 
-use std::io::{Read, Write as _};
+use std::fs::File;
+use std::io::{Read, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{ChildStdin, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{JoinHandle, sleep};
@@ -56,6 +57,46 @@ pub fn launch(mut command: Command) -> Result<u32> {
     match command.spawn() {
         Ok(child) => Ok(child.id()),
         Err(error) => Err(cannot_start(&command, &error)),
+    }
+}
+
+/// A program that goes on by itself, also when this one ends. Until then this one learns how it ended.
+pub struct WatchedProcess {
+    child: Child,
+    /// All that it writes. A pipe would break when this program ends.
+    told: File,
+}
+
+impl WatchedProcess {
+    pub fn launch(mut command: Command) -> Result<Self> {
+        let no_file = |error: std::io::Error| Error::new(ErrorCode::IoFailed, error.to_string());
+        let told = tempfile::tempfile().map_err(no_file)?;
+        command.stdin(Stdio::null());
+        command.stdout(told.try_clone().map_err(no_file)?);
+        command.stderr(told.try_clone().map_err(no_file)?);
+        match command.spawn() {
+            Ok(child) => Ok(Self { child, told }),
+            Err(error) => Err(cannot_start(&command, &error)),
+        }
+    }
+
+    /// `None` while it runs; afterwards with the end of what it wrote.
+    pub fn poll_end(&mut self) -> Option<FinishedProcess> {
+        const MOST_BYTES: u64 = 4096;
+        let status = self.child.try_wait().ok()??;
+        let length = self.told.seek(SeekFrom::End(0)).unwrap_or(0);
+        let start = SeekFrom::Start(length.saturating_sub(MOST_BYTES));
+        let mut bytes = Vec::new();
+        let read = self.told.seek(start);
+        if let Err(error) = read.and_then(|_| self.told.read_to_end(&mut bytes)) {
+            log::warn!("What a program wrote cannot be read: {error}");
+        }
+        let text = String::from_utf8_lossy(&bytes);
+        Some(FinishedProcess {
+            exit_code: code_of(status),
+            output_lines: text.lines().map(str::to_owned).collect(),
+            error_lines: Vec::new(),
+        })
     }
 }
 
