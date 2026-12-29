@@ -48,7 +48,7 @@
       }
     },
     {
-      "name": "current",
+      "name": "selected",
       "components": {
         "Visibility": {},
         "ChildOf": {
@@ -69,7 +69,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "item.current",
+              "from": "item.selected",
               "to": "Visibility.value"
             }
           ]
@@ -81,7 +81,7 @@
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "current"
+          "parent": "selected"
         },
         "Text": {
           "key": "aged_unit.wet",
@@ -102,8 +102,8 @@
     }
   ],
   "preview_item": {
-    "current": false,
     "label_position": [0, 0, 0],
-    "name_key": "aged_unit.wet"
+    "name_key": "aged_unit.wet",
+    "selected": false
   }
 }

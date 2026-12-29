@@ -174,7 +174,7 @@ pub struct UiPageItem {
     pub style_key: String,
     pub title_key: String,
     pub number: String,
-    pub current: bool,
+    pub selected: bool,
 }
 
 /// UI showcase: the page shown and the list of all pages
@@ -193,15 +193,15 @@ fn view_ui_pages(pages: Query<&UiPage>, shown: Res<UiPages>) -> UiPagesViewModel
         style_key: format!("style.{}", page.style),
         title_key: format!("page.{}", page.title),
         number: format!("{:02}", index + 1),
-        current: index == shown.page,
+        selected: index == shown.page,
     });
     let pages: Vec<_> = items.collect();
-    let current = pages.iter().find(|page| page.current).cloned();
-    let current = current.unwrap_or_default();
+    let selected = pages.iter().find(|page| page.selected).cloned();
+    let selected = selected.unwrap_or_default();
     UiPagesViewModel {
-        style_key: current.style_key,
-        title_key: current.title_key,
-        number: current.number,
+        style_key: selected.style_key,
+        title_key: selected.title_key,
+        number: selected.number,
         pages,
     }
 }

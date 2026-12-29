@@ -49,7 +49,7 @@
       }
     },
     {
-      "name": "current",
+      "name": "selected",
       "components": {
         "Visibility": {},
         "ChildOf": {
@@ -71,7 +71,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "item.current",
+              "from": "item.selected",
               "to": "Visibility.value"
             }
           ]
@@ -83,7 +83,7 @@
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "current"
+          "parent": "selected"
         },
         "Text": {
           "key": "toon_showcase.character",
@@ -105,6 +105,6 @@
   ],
   "preview_item": {
     "name": "toon_2a7",
-    "current": false
+    "selected": false
   }
 }

@@ -30,8 +30,8 @@ use crate::sequence_showcase::stage;
 use crate::sound_showcase::{headphone_switch, speakers};
 use crate::toon_showcase::toon_stage;
 use crate::ui_showcase::{
-    bag, report, roster, roster_stage, roster_view, scan, schedule, settings_form, storage,
-    ui_pages, workbench,
+    bag, hero, hero_stage, hero_view, report, scan, scan_view, schedule, settings_form, storage,
+    ui_pages, workbench, workbench_stage, workbench_view,
 };
 use crate::weather_showcase::weather_picker;
 
@@ -66,13 +66,16 @@ impl Game for Showcase {
         bag::register_types(types);
         schedule::register_types(types);
         report::register_types(types);
-        roster::register_types(types);
-        roster_stage::register_types(types);
-        roster_view::register_types(types);
+        hero::register_types(types);
+        hero_stage::register_types(types);
+        hero_view::register_types(types);
         scan::register_types(types);
+        scan_view::register_types(types);
         settings_form::register_types(types);
         storage::register_types(types);
         workbench::register_types(types);
+        workbench_stage::register_types(types);
+        workbench_view::register_types(types);
         play::register_types(types);
         interaction_showcase::register_types(types);
         ai_showcase::register_types(types);
@@ -97,12 +100,13 @@ impl Game for Showcase {
         ui_pages::add_systems(systems);
         bag::add_systems(systems);
         report::add_systems(systems);
-        roster::add_systems(systems);
-        roster_stage::add_systems(systems);
+        hero::add_systems(systems);
+        hero_stage::add_systems(systems);
         scan::add_systems(systems);
         settings_form::add_systems(systems);
         storage::add_systems(systems);
         workbench::add_systems(systems);
+        workbench_stage::add_systems(systems);
         play::add_systems(systems);
         interaction_showcase::add_systems(systems);
         ai_showcase::add_systems(systems);

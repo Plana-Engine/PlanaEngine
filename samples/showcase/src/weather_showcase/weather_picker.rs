@@ -22,7 +22,7 @@ use crate::choice_item::{ChoiceItem, choice_items};
 pub struct WeatherPicker {
     pub weathers: Vec<PrefabPath>,
     /// Which of Weathers the scene's Weather came from, counted from 0
-    pub current: u32,
+    pub selected: u32,
     /// How often a weather was picked
     #[field(transient)]
     pub changes: u32,
@@ -61,7 +61,7 @@ fn choose_weather(world: &mut World) {
             },
         );
         if let Some(picker) = world.get_mut::<WeatherPicker>(entity) {
-            picker.current = row.item;
+            picker.selected = row.item;
             picker.changes += 1;
         }
     }
@@ -74,7 +74,7 @@ fn name_key_of(weather: &PrefabPath) -> String {
     format!("weather.{name}")
 }
 
-/// Weather showcase: the weathers and the current one
+/// Weather showcase: the weathers and the selected one
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
 pub struct WeatherPickerViewModel {
     pub title_key: String,
@@ -88,13 +88,13 @@ fn view_weather_picker(pickers: Query<&WeatherPicker>) -> WeatherPickerViewModel
     let Some(picker) = pickers.first() else {
         return WeatherPickerViewModel::default();
     };
-    let current = picker.weathers.get(picker.current as usize);
-    let title_key = current.map(name_key_of).unwrap_or_default();
+    let selected = picker.weathers.get(picker.selected as usize);
+    let title_key = selected.map(name_key_of).unwrap_or_default();
     WeatherPickerViewModel {
         note_key: format!("{title_key}.note"),
         title_key,
         changes: picker.changes,
-        weathers: choice_items(picker.weathers.iter().map(name_key_of), picker.current),
+        weathers: choice_items(picker.weathers.iter().map(name_key_of), picker.selected),
     }
 }
 

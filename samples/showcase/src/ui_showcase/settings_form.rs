@@ -127,6 +127,11 @@ pub struct SettingsViewModel {
     pub stamp_plays: u32,
 }
 
+fn row_of(quality: GraphicsQuality) -> u32 {
+    let row = QUALITY_OF_ROW.iter().position(|&known| known == quality);
+    row.unwrap_or(0) as u32
+}
+
 fn view_settings(form: Res<FilledSettings>, settings: Res<GraphicsSettings>) -> SettingsViewModel {
     SettingsViewModel {
         music: form.music,
@@ -135,11 +140,7 @@ fn view_settings(form: Res<FilledSettings>, settings: Res<GraphicsSettings>) -> 
         effects_text: format!("{:.0}", form.effects),
         subtitles: form.subtitles,
         invert_look: form.invert_look,
-        graphics_quality: match settings.quality {
-            GraphicsQuality::High => 0,
-            GraphicsQuality::Medium => 1,
-            GraphicsQuality::Low => 2,
-        },
+        graphics_quality: row_of(settings.quality),
         player_name: form.player_name.clone(),
         stamped: form.saved,
         stamp_plays: form.saves,

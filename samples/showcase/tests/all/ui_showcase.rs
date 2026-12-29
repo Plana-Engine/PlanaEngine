@@ -8,12 +8,14 @@ use plana_world::components::{Camera, PointLight};
 use plana_world::player_settings::{GraphicsQuality, GraphicsSettings};
 use showcase::ui_showcase::bag::{BagItemViewModel, BagViewModel};
 use showcase::ui_showcase::report::ReportViewModel;
-use showcase::ui_showcase::scan::{Scan, ScanLockViewModel, ScanTargetsViewModel, ShieldViewModel};
+use showcase::ui_showcase::scan::Scan;
+use showcase::ui_showcase::scan_view::{ScanLockViewModel, ScanTargetsViewModel, ShieldViewModel};
 use showcase::ui_showcase::schedule::ScheduleViewModel;
 use showcase::ui_showcase::settings_form::SettingsViewModel;
 use showcase::ui_showcase::storage::StorageViewModel;
 use showcase::ui_showcase::ui_pages::{UiPage, UiPages};
-use showcase::ui_showcase::workbench::{BenchLight, BenchPartViewModel, WorkbenchViewModel};
+use showcase::ui_showcase::workbench_stage::BenchLight;
+use showcase::ui_showcase::workbench_view::{BenchPartViewModel, WorkbenchViewModel};
 
 use crate::{Level, row};
 

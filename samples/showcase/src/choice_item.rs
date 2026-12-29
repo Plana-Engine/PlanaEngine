@@ -6,14 +6,14 @@ use plana_world::Reflect;
 #[derive(Clone, Debug, PartialEq, Reflect)]
 pub struct ChoiceItem {
     pub name_key: String,
-    pub current: bool,
+    pub selected: bool,
 }
 
 /// The rows for these keys of the string table.
-pub fn choice_items(name_keys: impl Iterator<Item = String>, current: u32) -> Vec<ChoiceItem> {
+pub fn choice_items(name_keys: impl Iterator<Item = String>, selected: u32) -> Vec<ChoiceItem> {
     let rows = (0..).zip(name_keys).map(|(index, name_key)| ChoiceItem {
         name_key,
-        current: index == current,
+        selected: index == selected,
     });
     rows.collect()
 }

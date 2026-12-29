@@ -159,8 +159,9 @@
 ### 새 게임에 가져다 쓰기
 
 - 화면 파일 하나, `styles.json`의 그 화면 스타일, `ko.json`의 문자열, 그리고 화면이 읽는 ViewModel이 있는 코드 파일을 가져가면 됩니다.
+- 처음 보면 `bag.rs`부터 읽습니다: 작은 화면은 파일 하나에 기억하는 것, 액션, 시스템, ViewModel 순서로 적습니다.
+  큰 화면은 셋으로 나눕니다: `hero.rs`(기억하는 것과 규칙), `hero_view.rs`(ViewModel), `hero_stage.rs`(카메라, 빛, 표정 같은 3D 연출).
 - 화면은 ViewModel의 필드를 `UiBind`로 읽고, 누른 것은 `UiAction`으로 게임에 알립니다.
-  코드 파일의 앞쪽이 기억하는 것과 규칙이고, 뒤쪽의 `view_`로 시작하는 함수가 ViewModel을 만듭니다.
   게임 코드는 노드 이름을 모르고, 화면은 규칙을 모릅니다.
 - ViewModel은 화면이 아니라 게임의 개념마다 하나입니다: `poster_gear`, `minimal_bag`, `document_bag`이 `BagViewModel`(가방)과 `BagItemViewModel`(고른 물건)을 함께 읽습니다.
   스타일을 바꾸는 일은 화면 파일만 바꾸는 일입니다.
@@ -231,7 +232,7 @@
 - `LevelVariants`가 한 레벨의 씬(낮, 밤)을 고르는 단추를 띄우고 씬을 바꿉니다.
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.
 - 화면 하나가 프리팹 하나(`samples/showcase/content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.
-- 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Roster`(캐릭터창), `roster_view.rs`(그 ViewModel), `roster_stage.rs`(그 카메라와 표정과 인사), `Workbench`.
+- 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Hero`(캐릭터창), `Workbench`. `_view.rs`는 그 기능의 ViewModel, `_stage.rs`는 3D 연출입니다.
 - `destruction_showcase/iron_balls.rs`가 쇠공과 다시 세우기를 맡습니다.
 - `magic_showcase/`에서 `spell_cast.rs`가 마법 한 번을, `timed_effects.rs`가 빛과 조각의 시간차 동작을, `film_shots.rs`가 카메라 컷과 되풀이를 맡습니다.
 - 폰트(`samples/showcase/content/fonts/`)는 모두 SIL OFL 1.1, 아이콘은 Phosphor(MIT), 모델은 Poly Haven과 VRoid의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.

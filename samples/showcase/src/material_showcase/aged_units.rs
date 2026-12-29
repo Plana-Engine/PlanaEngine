@@ -132,7 +132,7 @@ fn age_units(
 pub struct AgedUnitItem {
     pub name_key: String,
     pub label_position: WorldPosition,
-    pub current: bool,
+    pub selected: bool,
 }
 
 /// Material showcase: the units and the title of what the camera films
@@ -176,7 +176,7 @@ fn view_aged_units(
         .map(|(index, (unit, place))| AgedUnitItem {
             name_key: name_key_of(unit),
             label_position: place.position.translated(unit.label_offset_m),
-            current: !shows_row && index == choice.unit,
+            selected: !shows_row && index == choice.unit,
         });
     let title_key = if shows_row {
         "material_showcase.row_title".into()

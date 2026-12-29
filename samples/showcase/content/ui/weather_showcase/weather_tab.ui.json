@@ -48,7 +48,7 @@
       }
     },
     {
-      "name": "current",
+      "name": "selected",
       "components": {
         "Visibility": {},
         "ChildOf": {
@@ -69,7 +69,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "item.current",
+              "from": "item.selected",
               "to": "Visibility.value"
             }
           ]
@@ -81,7 +81,7 @@
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "current"
+          "parent": "selected"
         },
         "Text": {
           "key": "weather.rain",
@@ -102,7 +102,7 @@
     }
   ],
   "preview_item": {
-    "current": false,
-    "name_key": "weather.rain"
+    "name_key": "weather.rain",
+    "selected": false
   }
 }

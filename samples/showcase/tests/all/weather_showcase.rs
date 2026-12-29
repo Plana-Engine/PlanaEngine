@@ -16,10 +16,10 @@ fn the_weather_level_offers_every_weather_and_turns_the_sky_to_the_chosen_one() 
     for item in 0..count {
         level.press_item("weather.choose", item as u32);
         let picker = level.view::<WeatherPickerViewModel>();
-        let current = picker.weathers.iter().filter(|weather| weather.current);
+        let current = picker.weathers.iter().filter(|weather| weather.selected);
         assert_eq!(current.count(), 1);
         let chosen = &picker.weathers[item];
-        assert!(chosen.current);
+        assert!(chosen.selected);
         assert_eq!(picker.title_key, chosen.name_key);
         if chosen.name_key == "weather.snow" {
             snow = Some(item as u32);

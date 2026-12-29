@@ -18,7 +18,7 @@
           "width": "118px"
         },
         "UiAction": {
-          "name": "roster.select_gear"
+          "name": "hero.select_gear"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -68,7 +68,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "item.current",
+              "from": "item.selected",
               "to": "Visibility.value"
             }
           ]
@@ -124,10 +124,10 @@
     }
   ],
   "preview_item": {
-    "current": true,
     "held": true,
     "holder": "game://ui/ui_showcase/heroes/mora.png",
     "name_key": "hero_gear.ember_lantern",
-    "picture": "game://ui/ui_showcase/cards/ember_lantern.jpg"
+    "picture": "game://ui/ui_showcase/cards/ember_lantern.jpg",
+    "selected": true
   }
 }

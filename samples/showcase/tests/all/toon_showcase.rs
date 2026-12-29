@@ -33,7 +33,7 @@ fn the_toon_level_lights_the_character_as_chosen() {
     let stage = level.only::<ToonStage>().clone();
     for (index, light) in (0..).zip(&stage.lights) {
         level.press_item("toon_stage.choose_light", index);
-        assert!(level.view::<ToonStageViewModel>().lights[index as usize].current);
+        assert!(level.view::<ToonStageViewModel>().lights[index as usize].selected);
         let rays = level.only::<DirectionalLight>();
         assert_eq!(rays.illuminance_lux, light.illuminance_lux);
         let sky = level.only::<Environment>();
@@ -102,7 +102,7 @@ fn every_cooked_character_can_stand_in_the_toon_level() {
         level.press_item("toon_stage.choose_character", index as u32);
         level.ticks(5);
         assert!(on_stage(&level).contains(&format!("/{name}.")));
-        assert!(level.view::<ToonStageViewModel>().characters[index].current);
+        assert!(level.view::<ToonStageViewModel>().characters[index].selected);
         let scale = level.only::<ToonStage>().view_scale;
         if name == "toon_2a7" {
             assert!((scale - 1.0).abs() < 0.02, "{scale}");

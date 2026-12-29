@@ -26,7 +26,7 @@ use plana_world::{Component, Reflect, Resource, ViewModel};
 
 use crate::choice_item::{ChoiceItem, choice_items};
 use crate::material_showcase::aged_units::choose_unit;
-use crate::ui_showcase::roster_stage::film_hero;
+use crate::ui_showcase::hero_stage::film_hero;
 
 /// Toon showcase: a sun or moon with its sky
 #[derive(Clone, Debug, Reflect)]
@@ -333,7 +333,7 @@ fn express_toon_stage(
 #[derive(Clone, Debug, PartialEq, Reflect)]
 pub struct ToonCharacterItem {
     pub name: String,
-    pub current: bool,
+    pub selected: bool,
 }
 
 /// Toon showcase: what the player can choose for the stage
@@ -383,7 +383,7 @@ fn view_toon_stage(
     let on_stage = on_stage.and_then(|mesh| mesh.mesh_asset_path.as_ref());
     let characters = models.models.iter().map(|model| ToonCharacterItem {
         name: model_name(&model.mesh).into(),
-        current: Some(&model.mesh) == on_stage,
+        selected: Some(&model.mesh) == on_stage,
     });
     ToonStageViewModel {
         light_turn: choice.light_turn,

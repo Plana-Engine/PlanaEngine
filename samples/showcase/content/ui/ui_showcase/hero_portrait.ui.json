@@ -17,7 +17,7 @@
           "width": "96px"
         },
         "UiAction": {
-          "name": "roster.select_hero"
+          "name": "hero.select_hero"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -67,7 +67,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "item.other",
+              "from": "item.resting",
               "to": "Visibility.value"
             }
           ]
@@ -94,7 +94,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "item.current",
+              "from": "item.selected",
               "to": "Visibility.value"
             }
           ]
@@ -103,9 +103,9 @@
     }
   ],
   "preview_item": {
-    "current": true,
     "name_key": "hero.mora",
-    "other": false,
-    "portrait": "game://ui/ui_showcase/heroes/mora.png"
+    "portrait": "game://ui/ui_showcase/heroes/mora.png",
+    "resting": false,
+    "selected": true
   }
 }

@@ -1,9 +1,10 @@
 //! The character window. One hero at a time is shown with a tab for the values, the gear, the skills and the voice
-//! lines. A hero is an entity, so a new one needs no code. `roster_view` makes what the window
-//! shows, `roster_stage` moves the camera and the faces.
+//! lines. A hero is an entity, so a new one needs no code. `hero_view` makes what the window
+//! shows, `hero_stage` moves the camera and the faces.
 
 use std::ops::Deref;
 
+use plana_core::NamedEnum;
 use plana_core::angle::Degrees;
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
@@ -18,7 +19,18 @@ use plana_world::{Component, Reflect, Resource};
 
 use super::ui_pages::{UiPages, turn_page};
 
+pub(super) const PAGE: &str = "character";
 pub(super) const MOST_STARS: u32 = 5;
+
+/// In the order of the buttons
+#[derive(Clone, Copy, Debug, Default, PartialEq, NamedEnum)]
+pub enum HeroTab {
+    #[default]
+    Stats,
+    Gear,
+    Skills,
+    Record,
+}
 
 /// UI showcase: a value of a hero
 #[derive(Clone, Debug, Reflect)]
@@ -104,9 +116,7 @@ pub struct HeroGear {
 
 /// UI showcase: what all heroes of the character window share
 #[derive(Clone, Debug, Reflect, Component)]
-pub struct Roster {
-    /// stats, gear, skills or record, in the order of the buttons
-    pub tabs: Vec<StringId>,
+pub struct HeroTraining {
     /// For levels
     pub materials: u32,
     #[field(default = 1)]
@@ -122,33 +132,20 @@ pub struct Roster {
 /// UI showcase: what the player chose in the character window
 #[derive(Clone, Debug, PartialEq, Reflect, Resource)]
 #[resource(on_scene_load = Reset)]
-pub struct RosterChoice {
-    /// The character window is the page on the screen
-    #[field(transient, read_only)]
-    pub open: bool,
+pub struct HeroChoice {
     #[field(transient, read_only)]
     pub hero: u32,
     #[field(transient, read_only)]
-    pub tab: u32,
-    #[field(transient, read_only)]
-    pub tab_name: StringId,
+    pub tab: HeroTab,
     #[field(transient, read_only)]
     pub skill: u32,
     #[field(transient, read_only)]
     pub gear: u32,
     #[field(transient, read_only)]
     pub line: u32,
-    #[field(transient, read_only)]
-    pub line_sec: f32,
     /// Of the hero on the stage
     #[field(transient, read_only)]
     pub turn: Degrees,
-    /// Follows the level of the hero, once the bar has run to its end
-    #[field(transient, read_only)]
-    pub level_shown: u32,
-    /// Follows the experience of the hero
-    #[field(transient, read_only)]
-    pub experience_shown: f32,
 
     #[field(transient, read_only)]
     pub hero_changes: u32,
@@ -160,9 +157,24 @@ pub struct RosterChoice {
     pub gear_changes: u32,
 }
 
+/// UI showcase: what runs on by itself in the character window
+#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+pub struct HeroProgress {
+    /// Follows the level of the hero, once the bar has run to its end
+    #[field(transient, read_only)]
+    pub level: u32,
+    /// Follows the experience of the hero
+    #[field(transient, read_only)]
+    pub experience: f32,
+    /// For how long the voice line has been read
+    #[field(transient, read_only)]
+    pub line_sec: f32,
+}
+
 /// What the player does in the character window.
 #[derive(Clone, Debug, UiActions)]
-pub enum RosterAction {
+pub enum HeroAction {
     SelectHero(UiRowPlace),
     SelectTab(UiRowPlace),
     LevelUp,
@@ -194,7 +206,7 @@ impl Hero {
     }
 }
 
-impl Roster {
+impl HeroTraining {
     pub(super) fn can_level_up(&self, hero: &Hero) -> bool {
         hero.level < hero.max_level && self.materials >= self.materials_per_press
     }
@@ -264,30 +276,27 @@ impl Carried<'_, &mut Hero> {
     }
 }
 
-impl RosterChoice {
-    pub fn shows_record(&self) -> bool {
-        self.tab_name.text() == "record"
-    }
-
-    fn show_hero(&mut self, found: &Carried<&mut Hero>, index: u32) {
+impl HeroChoice {
+    fn show_hero(&mut self, progress: &mut HeroProgress, found: &Carried<&mut Hero>, index: u32) {
         let hero = &found.heroes[index as usize];
         let held = found.gears.iter().position(|gear| gear.kind == hero.gear);
         self.hero = index;
         self.skill = 0;
         self.line = 0;
-        self.line_sec = 0.0;
         self.turn = Degrees(0.0);
         self.gear = held.unwrap_or(0) as u32;
-        self.level_shown = hero.level;
-        self.experience_shown = hero.experience;
         self.hero_changes += 1;
+        *progress = HeroProgress {
+            level: hero.level,
+            experience: hero.experience,
+            line_sec: 0.0,
+        };
     }
 
     /// A prefab that changed while the game runs may have left fewer things to choose from.
-    fn keep_choices(&mut self, found: &Carried<&mut Hero>, roster: &Roster) {
+    fn keep_choices(&mut self, found: &Carried<&mut Hero>) {
         let last = |count: usize| count.saturating_sub(1) as u32;
         self.hero = self.hero.min(last(found.heroes.len()));
-        self.tab = self.tab.min(last(roster.tabs.len()));
         self.gear = self.gear.min(last(found.gears.len()));
         let hero = &found.heroes[self.hero as usize];
         self.skill = self.skill.min(last(hero.skills.len()));
@@ -296,109 +305,110 @@ impl RosterChoice {
 
     fn apply(
         &mut self,
+        progress: &mut HeroProgress,
         found: &mut Carried<&mut Hero>,
-        roster: &mut Roster,
-        action: &RosterAction,
+        training: &mut HeroTraining,
+        action: &HeroAction,
     ) {
         let hero_count = found.heroes.len();
         let hero = &mut *found.heroes[self.hero as usize];
         let is_in = |row: &UiRowPlace, count: usize| (row.item as usize) < count;
         match action {
-            RosterAction::SelectHero(row) if is_in(row, hero_count) && row.item != self.hero => {
-                self.show_hero(found, row.item);
+            HeroAction::SelectHero(row) if is_in(row, hero_count) && row.item != self.hero => {
+                self.show_hero(progress, found, row.item);
             }
-            RosterAction::SelectTab(row)
-                if is_in(row, roster.tabs.len()) && row.item != self.tab =>
-            {
-                self.tab = row.item;
-                self.line_sec = 0.0;
-                self.tab_changes += 1;
+            HeroAction::SelectTab(row) => {
+                if let Some(&(_, tab)) = HeroTab::ALL.get(row.item as usize)
+                    && tab != self.tab
+                {
+                    self.tab = tab;
+                    self.tab_changes += 1;
+                }
             }
-            RosterAction::SelectGear(row) if is_in(row, found.gears.len()) => self.gear = row.item,
-            RosterAction::SelectSkill(row) if is_in(row, hero.skills.len()) => {
+            HeroAction::SelectGear(row) if is_in(row, found.gears.len()) => self.gear = row.item,
+            HeroAction::SelectSkill(row) if is_in(row, hero.skills.len()) => {
                 self.skill = row.item;
             }
-            RosterAction::PlayLine(row) if is_in(row, hero.lines.len()) => {
+            HeroAction::PlayLine(row) if is_in(row, hero.lines.len()) => {
                 self.line = row.item;
-                self.line_sec = 0.0;
+                progress.line_sec = 0.0;
             }
-            RosterAction::LevelUp => self.level_ups += roster.level_up(hero),
-            RosterAction::EquipGear => {
+            HeroAction::LevelUp => self.level_ups += training.level_up(hero),
+            HeroAction::EquipGear => {
                 let kind = found.gears[self.gear as usize].kind;
                 if hero.gear != kind {
                     found.equip(self.hero as usize, kind);
                     self.gear_changes += 1;
                 }
             }
-            RosterAction::LearnSkill => hero.learn(self.skill as usize),
-            RosterAction::TurnHero(turn) => self.turn = Degrees(*turn),
+            HeroAction::LearnSkill => hero.learn(self.skill as usize),
+            HeroAction::TurnHero(turn) => self.turn = Degrees(*turn),
             _ => {}
         }
     }
+}
 
+impl HeroProgress {
     /// The bar runs to its end and starts again for every level that was reached.
     fn follow_experience(&mut self, hero: &Hero, step: f32) {
-        let is_level_reached = hero.level > self.level_shown;
+        let is_level_reached = hero.level > self.level;
         let goal = if is_level_reached {
             1.0
         } else {
             hero.experience
         };
-        self.experience_shown = (self.experience_shown + step).min(goal);
-        if is_level_reached && self.experience_shown >= 1.0 {
-            self.experience_shown = 0.0;
-            self.level_shown += 1;
+        self.experience = (self.experience + step).min(goal);
+        if is_level_reached && self.experience >= 1.0 {
+            self.experience = 0.0;
+            self.level += 1;
         }
     }
 }
 
-pub(super) fn use_roster(
-    actions: Actions<RosterAction>,
+pub(super) fn use_heroes(
+    actions: Actions<HeroAction>,
     time: Res<FixedTime>,
     pages: Res<UiPages>,
-    mut rosters: Query<&mut Roster>,
+    mut trainings: Query<&mut HeroTraining>,
     mut heroes: Query<&mut Hero>,
     gears: Query<&HeroGear>,
-    mut choice: ResMut<RosterChoice>,
+    mut choice: ResMut<HeroChoice>,
+    mut progress: ResMut<HeroProgress>,
 ) {
-    let (Some(roster), Some(mut found)) = (
-        rosters.first_mut(),
+    let (Some(training), Some(mut found)) = (
+        trainings.first_mut(),
         Carried::collect(heroes.iter_mut(), gears.iter()),
     ) else {
         return;
     };
-    if roster.tabs.is_empty() {
-        return;
-    }
     if choice.hero_changes == 0 {
-        choice.show_hero(&found, 0);
+        choice.show_hero(&mut progress, &found, 0);
     }
-    choice.keep_choices(&found, roster);
+    choice.keep_choices(&found);
     for action in actions.iter() {
-        choice.apply(&mut found, roster, &action);
+        choice.apply(&mut progress, &mut found, training, &action);
     }
 
     let hero = &*found.heroes[choice.hero as usize];
-    choice.follow_experience(hero, roster.fill_per_sec * time.delta_sec);
-    choice.tab_name = roster.tabs[choice.tab as usize];
-    choice.open = pages.shows("character");
-    choice.line_sec = if choice.open && choice.shows_record() {
-        choice.line_sec + time.delta_sec
+    progress.follow_experience(hero, training.fill_per_sec * time.delta_sec);
+    progress.line_sec = if pages.shows(PAGE) && choice.tab == HeroTab::Record {
+        progress.line_sec + time.delta_sec
     } else {
         0.0
     };
 }
 
 pub fn register_types(types: &mut GameTypes) {
-    types.component::<Roster>();
+    types.component::<HeroTraining>();
     types.component::<Hero>();
     types.component::<HeroGear>();
-    types.resource::<RosterChoice>();
-    types.ui_actions::<RosterAction>();
+    types.resource::<HeroChoice>();
+    types.resource::<HeroProgress>();
+    types.ui_actions::<HeroAction>();
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
     systems
-        .add(SystemStage::Gameplay, use_roster)
+        .add(SystemStage::Gameplay, use_heroes)
         .after(turn_page);
 }

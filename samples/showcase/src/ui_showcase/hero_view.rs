@@ -1,6 +1,7 @@
-//! What the character window shows. Its rules are in `roster`.
+//! What the character window shows. Its rules are in `hero`.
 
 use plana_core::angle::{Degrees, Radians};
+use plana_core::reflect::NamedEnum;
 use plana_core::string_id::StringId;
 use plana_gameplay::game::GameTypes;
 use plana_gameplay::view_text::{percent, pixels};
@@ -8,31 +9,32 @@ use plana_world::query::Query;
 use plana_world::world::params::Res;
 use plana_world::{Reflect, SystemParam, ViewModel};
 
-use super::roster::{
-    Carried, Hero, HeroGear, HeroLine, HeroSkill, MOST_STARS, Roster, RosterChoice,
+use super::hero::{
+    Carried, Hero, HeroChoice, HeroGear, HeroLine, HeroProgress, HeroSkill, HeroTab, HeroTraining,
+    MOST_STARS,
 };
 use crate::choice_item::{ChoiceItem, choice_items};
 
 /// UI showcase: a hero in the list
 #[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct RosterHeroItem {
+pub struct HeroItem {
     pub portrait: String,
     pub name_key: String,
-    pub current: bool,
-    pub other: bool,
+    pub selected: bool,
+    pub resting: bool,
 }
 
 /// UI showcase: a tab
 #[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct RosterTabItem {
+pub struct HeroTabItem {
     pub name_key: String,
-    pub current: bool,
-    pub other: bool,
+    pub selected: bool,
+    pub resting: bool,
 }
 
 /// UI showcase: a value with what the gear adds
 #[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct RosterStatItem {
+pub struct HeroStatItem {
     pub name_key: String,
     pub value: String,
     pub bonus: String,
@@ -41,36 +43,36 @@ pub struct RosterStatItem {
 
 /// UI showcase: a star
 #[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct RosterStarItem {
+pub struct HeroStarItem {
     pub lit: bool,
 }
 
 /// UI showcase: a piece of gear in the list
 #[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct RosterGearItem {
+pub struct HeroGearItem {
     pub name_key: String,
     pub picture: String,
     /// Picture of the hero that holds it
     pub holder: String,
     pub held: bool,
-    pub current: bool,
+    pub selected: bool,
 }
 
 /// UI showcase: a skill in the tree, as the screen places it
 #[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct RosterSkillItem {
+pub struct HeroSkillItem {
     pub left: String,
     pub top: String,
     pub icon: String,
     pub level: String,
     pub known: bool,
     pub open: bool,
-    pub current: bool,
+    pub selected: bool,
 }
 
 /// UI showcase: the line from a skill to the one that opens it
 #[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct RosterLinkItem {
+pub struct HeroLinkItem {
     pub left: String,
     pub top: String,
     pub width: String,
@@ -80,8 +82,8 @@ pub struct RosterLinkItem {
 
 /// UI showcase: the heroes to choose from
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
-pub struct RosterViewModel {
-    pub heroes: Vec<RosterHeroItem>,
+pub struct HeroListViewModel {
+    pub heroes: Vec<HeroItem>,
     /// Goes up with every change, to play a clip again
     pub changes: u32,
     pub turn: Degrees,
@@ -90,7 +92,7 @@ pub struct RosterViewModel {
 /// UI showcase: the tabs of the character window
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
 pub struct HeroTabsViewModel {
-    pub tabs: Vec<RosterTabItem>,
+    pub tabs: Vec<HeroTabItem>,
     /// Goes up with every change, to play a clip again
     pub changes: u32,
     pub shows_stats: bool,
@@ -109,7 +111,7 @@ pub struct HeroViewModel {
     pub path_key: String,
     pub element_key: String,
     pub element_seal: String,
-    pub stars: Vec<RosterStarItem>,
+    pub stars: Vec<HeroStarItem>,
 }
 
 /// UI showcase: the level of the chosen hero and what the next one takes
@@ -119,7 +121,7 @@ pub struct HeroLevelViewModel {
     pub max_level: u32,
     pub experience_fill: String,
     pub added_fill: String,
-    pub stats: Vec<RosterStatItem>,
+    pub stats: Vec<HeroStatItem>,
     pub materials: u32,
     pub cost: u32,
     pub refused: bool,
@@ -130,7 +132,7 @@ pub struct HeroLevelViewModel {
 /// UI showcase: all gear
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
 pub struct HeroGearsViewModel {
-    pub gears: Vec<RosterGearItem>,
+    pub gears: Vec<HeroGearItem>,
     /// Goes up with every change, to play a clip again
     pub changes: u32,
 }
@@ -143,7 +145,7 @@ pub struct HeroGearViewModel {
     pub picture: String,
     pub stat_key: String,
     pub stat: String,
-    pub stars: Vec<RosterStarItem>,
+    pub stars: Vec<HeroStarItem>,
     pub equipped: bool,
     pub taken_from_other: bool,
 }
@@ -151,8 +153,8 @@ pub struct HeroGearViewModel {
 /// UI showcase: the skill tree of the chosen hero
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
 pub struct HeroSkillsViewModel {
-    pub skills: Vec<RosterSkillItem>,
-    pub links: Vec<RosterLinkItem>,
+    pub skills: Vec<HeroSkillItem>,
+    pub links: Vec<HeroLinkItem>,
     pub points: u32,
 }
 
@@ -192,17 +194,17 @@ fn value_text(value: f32, is_percent: bool) -> String {
     }
 }
 
-fn star_items(lit: u32) -> Vec<RosterStarItem> {
+fn star_items(lit: u32) -> Vec<HeroStarItem> {
     (0..MOST_STARS)
-        .map(|star| RosterStarItem { lit: star < lit })
+        .map(|star| HeroStarItem { lit: star < lit })
         .collect()
 }
 
-fn link_between(from: &HeroSkill, to: &HeroSkill) -> RosterLinkItem {
+fn link_between(from: &HeroSkill, to: &HeroSkill) -> HeroLinkItem {
     let way = to.place - from.place;
     let middle = (from.place + to.place) * 0.5;
     let length = way.length();
-    RosterLinkItem {
+    HeroLinkItem {
         left: pixels(middle.x - length * 0.5),
         top: pixels(middle.y),
         width: pixels(length),
@@ -213,8 +215,9 @@ fn link_between(from: &HeroSkill, to: &HeroSkill) -> RosterLinkItem {
 
 /// What the window reads: all that the choices name is there.
 struct Chosen<'a> {
-    choice: &'a RosterChoice,
-    roster: &'a Roster,
+    choice: &'a HeroChoice,
+    progress: &'a HeroProgress,
+    training: &'a HeroTraining,
     found: Carried<'a, &'a Hero>,
     hero: &'a Hero,
     gear: &'a HeroGear,
@@ -224,14 +227,16 @@ struct Chosen<'a> {
 
 impl<'a> Chosen<'a> {
     fn find(
-        choice: &'a RosterChoice,
-        roster: &'a Roster,
+        choice: &'a HeroChoice,
+        progress: &'a HeroProgress,
+        training: &'a HeroTraining,
         found: Carried<'a, &'a Hero>,
     ) -> Option<Self> {
         let hero = *found.heroes.get(choice.hero as usize)?;
         Some(Self {
             choice,
-            roster,
+            progress,
+            training,
             hero,
             gear: found.gears.get(choice.gear as usize)?,
             skill: hero.skills.get(choice.skill as usize)?,
@@ -240,36 +245,41 @@ impl<'a> Chosen<'a> {
         })
     }
 
-    fn hero_items(&self) -> Vec<RosterHeroItem> {
+    fn hero_items(&self) -> Vec<HeroItem> {
         let heroes = (0..).zip(&self.found.heroes);
-        let items = heroes.map(|(index, hero)| RosterHeroItem {
+        let items = heroes.map(|(index, hero)| HeroItem {
             portrait: picture_of("heroes", hero.name, ".png"),
             name_key: format!("hero.{}", hero.name),
-            current: index == self.choice.hero,
-            other: index != self.choice.hero,
+            selected: index == self.choice.hero,
+            resting: index != self.choice.hero,
         });
         items.collect()
     }
 
-    fn tab_items(&self) -> Vec<RosterTabItem> {
-        let tabs = (0..).zip(&self.roster.tabs);
-        let items = tabs.map(|(index, tab)| RosterTabItem {
-            name_key: format!("hero_tab.{tab}"),
-            current: index == self.choice.tab,
-            other: index != self.choice.tab,
+    fn tab_items(&self) -> Vec<HeroTabItem> {
+        let items = HeroTab::ALL.iter().map(|&(_, tab)| HeroTabItem {
+            name_key: match tab {
+                HeroTab::Stats => "hero_tab.stats",
+                HeroTab::Gear => "hero_tab.gear",
+                HeroTab::Skills => "hero_tab.skills",
+                HeroTab::Record => "hero_tab.record",
+            }
+            .into(),
+            selected: tab == self.choice.tab,
+            resting: tab != self.choice.tab,
         });
         items.collect()
     }
 
-    fn stat_items(&self) -> Vec<RosterStatItem> {
-        let levels = self.choice.level_shown.saturating_sub(1) as f32;
+    fn stat_items(&self) -> Vec<HeroStatItem> {
+        let levels = self.progress.level.saturating_sub(1) as f32;
         let held = self.found.gears.iter();
         let held: Vec<_> = held.filter(|gear| gear.kind == self.hero.gear).collect();
         let items = self.hero.stats.iter().map(|stat| {
             let raising = held.iter().filter(|gear| gear.stat == stat.name);
             let bonus: f32 = raising.map(|gear| gear.amount).sum();
             let raised = bonus > 0.0;
-            RosterStatItem {
+            HeroStatItem {
                 name_key: format!("stat.{}", stat.name),
                 value: value_text(stat.base + stat.per_level * levels, stat.percent),
                 bonus: if raised {
@@ -283,38 +293,38 @@ impl<'a> Chosen<'a> {
         items.collect()
     }
 
-    fn gear_items(&self) -> Vec<RosterGearItem> {
+    fn gear_items(&self) -> Vec<HeroGearItem> {
         let gears = (0..).zip(&self.found.gears);
         let items = gears.map(|(index, gear)| {
             let holder = self.found.holder_of(gear.kind);
-            RosterGearItem {
+            HeroGearItem {
                 name_key: format!("hero_gear.{}", gear.kind),
                 picture: picture_of("cards", gear.kind, ".jpg"),
                 holder: holder.map_or_else(String::new, |holder| {
                     picture_of("heroes", self.found.heroes[holder].name, ".png")
                 }),
                 held: holder.is_some(),
-                current: index == self.choice.gear,
+                selected: index == self.choice.gear,
             }
         });
         items.collect()
     }
 
-    fn skill_items(&self) -> Vec<RosterSkillItem> {
+    fn skill_items(&self) -> Vec<HeroSkillItem> {
         let skills = (0..).zip(&self.hero.skills);
-        let items = skills.map(|(index, skill)| RosterSkillItem {
+        let items = skills.map(|(index, skill)| HeroSkillItem {
             left: pixels(skill.place.x),
             top: pixels(skill.place.y),
             icon: picture_of("icons", skill.icon, ".png"),
             level: format!("{}/{}", skill.level, skill.max_level),
             known: skill.level > 0,
             open: self.hero.is_open(skill),
-            current: index == self.choice.skill,
+            selected: index == self.choice.skill,
         });
         items.collect()
     }
 
-    fn link_items(&self) -> Vec<RosterLinkItem> {
+    fn link_items(&self) -> Vec<HeroLinkItem> {
         let links = self.hero.skills.iter().filter_map(|skill| {
             let before = self.hero.find_skill(skill.after?)?;
             Some(link_between(before, skill))
@@ -326,24 +336,25 @@ impl<'a> Chosen<'a> {
 /// Everything that the character window shows.
 #[derive(SystemParam)]
 struct HeroWindow<'w> {
-    rosters: Query<'w, &'static Roster>,
+    trainings: Query<'w, &'static HeroTraining>,
     heroes: Query<'w, &'static Hero>,
     gears: Query<'w, &'static HeroGear>,
-    choice: Res<'w, RosterChoice>,
+    choice: Res<'w, HeroChoice>,
+    progress: Res<'w, HeroProgress>,
 }
 impl HeroWindow<'_> {
     /// `None` before the first tick, and where a prefab that changed has left fewer things than were chosen.
     fn find_chosen(&self) -> Option<Chosen<'_>> {
         let found = Carried::collect(self.heroes.iter(), self.gears.iter())?;
-        Chosen::find(&self.choice, self.rosters.first()?, found)
+        Chosen::find(&self.choice, &self.progress, self.trainings.first()?, found)
     }
 }
 
-fn view_roster(window: HeroWindow) -> RosterViewModel {
+fn view_hero_list(window: HeroWindow) -> HeroListViewModel {
     let Some(chosen) = window.find_chosen() else {
-        return RosterViewModel::default();
+        return HeroListViewModel::default();
     };
-    RosterViewModel {
+    HeroListViewModel {
         heroes: chosen.hero_items(),
         changes: window.choice.hero_changes,
         turn: window.choice.turn,
@@ -354,14 +365,14 @@ fn view_hero_tabs(window: HeroWindow) -> HeroTabsViewModel {
     let Some(chosen) = window.find_chosen() else {
         return HeroTabsViewModel::default();
     };
-    let tab = window.choice.tab_name.text();
+    let tab = window.choice.tab;
     HeroTabsViewModel {
         tabs: chosen.tab_items(),
         changes: window.choice.tab_changes,
-        shows_stats: tab == "stats",
-        shows_gear: tab == "gear",
-        shows_skills: tab == "skills",
-        shows_record: window.choice.shows_record(),
+        shows_stats: tab == HeroTab::Stats,
+        shows_gear: tab == HeroTab::Gear,
+        shows_skills: tab == HeroTab::Skills,
+        shows_record: tab == HeroTab::Record,
     }
 }
 
@@ -385,23 +396,23 @@ fn view_hero_level(window: HeroWindow) -> HeroLevelViewModel {
     let Some(chosen) = window.find_chosen() else {
         return HeroLevelViewModel::default();
     };
-    let (choice, roster, hero) = (chosen.choice, chosen.roster, chosen.hero);
-    let refused = !roster.can_level_up(hero);
+    let (progress, training, hero) = (chosen.progress, chosen.training, chosen.hero);
+    let refused = !training.can_level_up(hero);
     let added = if refused {
-        choice.experience_shown
+        progress.experience
     } else {
-        (choice.experience_shown + roster.added_experience()).min(1.0)
+        (progress.experience + training.added_experience()).min(1.0)
     };
     HeroLevelViewModel {
-        level: choice.level_shown,
+        level: progress.level,
         max_level: hero.max_level,
-        experience_fill: percent(choice.experience_shown),
+        experience_fill: percent(progress.experience),
         added_fill: percent(added),
         stats: chosen.stat_items(),
-        materials: roster.materials,
-        cost: roster.materials_per_press,
+        materials: training.materials,
+        cost: training.materials_per_press,
         refused,
-        level_ups: choice.level_ups,
+        level_ups: chosen.choice.level_ups,
     }
 }
 
@@ -473,12 +484,12 @@ fn view_hero_line(window: HeroWindow) -> HeroLineViewModel {
     };
     HeroLineViewModel {
         text_key: format!("line.{}.{}", hero.name, line.name),
-        shown_ratio: (window.choice.line_sec / line.read_sec.max(0.01)).min(1.0),
+        shown_ratio: (window.progress.line_sec / line.read_sec.max(0.01)).min(1.0),
     }
 }
 
 pub fn register_types(types: &mut GameTypes) {
-    types.view_model(view_roster);
+    types.view_model(view_hero_list);
     types.view_model(view_hero_tabs);
     types.view_model(view_hero);
     types.view_model(view_hero_level);

@@ -15,7 +15,7 @@
           "width": "520px"
         },
         "UiAction": {
-          "name": "roster.play_line"
+          "name": "hero.play_line"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -64,7 +64,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "item.current",
+              "from": "item.selected",
               "to": "Visibility.value"
             }
           ]
@@ -94,7 +94,7 @@
     }
   ],
   "preview_item": {
-    "current": true,
-    "name_key": "line.hello"
+    "name_key": "line.hello",
+    "selected": true
   }
 }

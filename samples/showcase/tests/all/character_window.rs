@@ -3,8 +3,8 @@
 use plana_anim::components::Expression;
 use plana_anim::runtime::AnimatorRuntime;
 use plana_core::string_id::StringId;
-use showcase::ui_showcase::roster::{Hero, RosterChoice};
-use showcase::ui_showcase::roster_view::{
+use showcase::ui_showcase::hero::{Hero, HeroChoice};
+use showcase::ui_showcase::hero_view::{
     HeroGearViewModel, HeroGearsViewModel, HeroLevelViewModel, HeroLineViewModel,
     HeroSkillsViewModel, HeroTabsViewModel,
 };
@@ -18,7 +18,7 @@ fn a_hero_levels_up_while_the_materials_last() {
     assert_eq!(shown.level, 63);
     assert!(level.view::<HeroTabsViewModel>().shows_stats);
     for _ in 0..20 {
-        level.press("roster.level_up");
+        level.press("hero.level_up");
     }
     level.ticks(300);
     let shown = level.view::<HeroLevelViewModel>();
@@ -35,15 +35,15 @@ fn two_heroes_trade_gear_when_one_takes_what_the_other_holds() {
     assert!(level.view::<HeroGearViewModel>().equipped);
     let mora = shown.gears[0].holder.clone();
     let lumen = shown.gears[1].holder.clone();
-    level.press_item("roster.select_gear", 1);
+    level.press_item("hero.select_gear", 1);
     assert!(level.view::<HeroGearViewModel>().taken_from_other);
-    level.press("roster.equip_gear");
+    level.press("hero.equip_gear");
     let shown = level.view::<HeroGearsViewModel>();
     assert!(level.view::<HeroGearViewModel>().equipped);
     assert_eq!(shown.gears[1].holder, mora);
     assert_eq!(shown.gears[0].holder, lumen);
-    level.press_item("roster.select_gear", 3);
-    level.press("roster.equip_gear");
+    level.press_item("hero.select_gear", 3);
+    level.press("hero.equip_gear");
     let shown = level.view::<HeroGearsViewModel>();
     assert_eq!(shown.gears[3].holder, mora);
     assert!(!shown.gears[1].held);
@@ -55,12 +55,12 @@ fn a_skill_opens_after_the_one_before_it_is_learned() {
     let shown = level.view::<HeroSkillsViewModel>();
     assert_eq!((shown.skills.len(), shown.links.len()), (8, 7));
     let points = shown.points;
-    level.press_item("roster.select_skill", 6);
+    level.press_item("hero.select_skill", 6);
     assert!(!level.view::<HeroSkillsViewModel>().skills[6].open);
-    level.press("roster.learn_skill");
+    level.press("hero.learn_skill");
     assert_eq!(level.view::<HeroSkillsViewModel>().points, points);
-    level.press_item("roster.select_skill", 4);
-    level.press("roster.learn_skill");
+    level.press_item("hero.select_skill", 4);
+    level.press("hero.learn_skill");
     let shown = level.view::<HeroSkillsViewModel>();
     assert_eq!(shown.points, points - 1);
     assert!(shown.skills[4].known);
@@ -71,14 +71,14 @@ fn a_skill_opens_after_the_one_before_it_is_learned() {
 fn a_voice_line_is_read_out_and_changes_the_face() {
     let mut level = Level::start("ui");
     level.open_page("character");
-    level.press_item("roster.select_tab", 3);
-    level.press_item("roster.play_line", 2);
+    level.press_item("hero.select_tab", 3);
+    level.press_item("hero.play_line", 2);
     assert!(level.view::<HeroLineViewModel>().shown_ratio < 0.5);
     level.ticks(240);
     assert!(level.view::<HeroLineViewModel>().shown_ratio >= 1.0);
     let heroes = level.world.query::<(&Hero, &Expression)>();
     let mut heroes = heroes.iter();
-    let on_stage = heroes.find(|(hero, _)| hero.order == level.shown::<RosterChoice>().hero);
+    let on_stage = heroes.find(|(hero, _)| hero.order == level.shown::<HeroChoice>().hero);
     let (hero, face) = on_stage.expect("a hero is shown");
     let line = &hero.lines[2];
     assert!(line.relaxed > 0.0);
@@ -101,7 +101,7 @@ fn a_hero_greets_once_when_it_steps_into_view() {
     level.ticks(10);
     assert!(greets(&level, 0));
     assert!(!greets(&level, 1));
-    level.press_item("roster.select_hero", 1);
+    level.press_item("hero.select_hero", 1);
     level.ticks(10);
     assert!(greets(&level, 1));
     level.ticks(300);

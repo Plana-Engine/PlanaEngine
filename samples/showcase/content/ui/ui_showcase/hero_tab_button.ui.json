@@ -26,7 +26,7 @@
           "width": "300px"
         },
         "UiAction": {
-          "name": "roster.select_tab"
+          "name": "hero.select_tab"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -74,7 +74,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "item.current",
+              "from": "item.selected",
               "to": "Visibility.value"
             }
           ]
@@ -101,7 +101,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "item.other",
+              "from": "item.resting",
               "to": "Visibility.value"
             }
           ]
@@ -145,7 +145,7 @@
               "to": "Text.key"
             },
             {
-              "from": "item.current",
+              "from": "item.selected",
               "to": "Node.display"
             }
           ]
@@ -173,7 +173,7 @@
               "to": "Text.key"
             },
             {
-              "from": "item.other",
+              "from": "item.resting",
               "to": "Node.display"
             }
           ]
@@ -182,8 +182,8 @@
     }
   ],
   "preview_item": {
-    "current": true,
     "name_key": "hero_tab.stats",
-    "other": false
+    "resting": false,
+    "selected": true
   }
 }

@@ -79,8 +79,8 @@
     }
   ],
   "preview_item": {
-    "current": false,
     "label_position": [0, 0, 0],
-    "name_key": "aged_unit.wet"
+    "name_key": "aged_unit.wet",
+    "selected": false
   }
 }

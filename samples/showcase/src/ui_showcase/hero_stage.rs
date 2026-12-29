@@ -15,13 +15,14 @@ use plana_world::world::Entities;
 use plana_world::world::params::{Res, Sender};
 use plana_world::{Component, Reflect};
 
-use super::roster::{Hero, HeroLine, RosterChoice, use_roster};
-use super::workbench::film_bench;
+use super::hero::{Hero, HeroChoice, HeroLine, HeroTab, PAGE, use_heroes};
+use super::ui_pages::UiPages;
+use super::workbench_stage::film_bench;
 
 /// UI showcase: where the camera stands for a tab, seen from the hero
 #[derive(Clone, Debug, Reflect)]
-pub struct RosterView {
-    pub tab: StringId,
+pub struct HeroCameraView {
+    pub tab: HeroTab,
     pub eye: Vec3,
     pub look_at: Vec3,
 }
@@ -29,8 +30,8 @@ pub struct RosterView {
 /// UI showcase: films the hero that the character window shows
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Camera))]
-pub struct RosterCamera {
-    pub views: Vec<RosterView>,
+pub struct HeroCamera {
+    pub views: Vec<HeroCameraView>,
     #[field(default = 4.0)]
     pub follow_per_sec: f32,
     /// How much further away the camera starts at a new hero
@@ -71,16 +72,16 @@ pub struct HeroGreeting {
 /// Cuts to a new hero and arrives from a little further away; a new tab moves the camera on the same stage.
 pub(crate) fn film_hero(
     time: Res<FixedTime>,
-    choice: Res<RosterChoice>,
+    choice: Res<HeroChoice>,
     heroes: Query<(EntityId, &Hero)>,
-    mut cameras: Query<(EntityId, &mut RosterCamera, &mut DepthOfField)>,
+    mut cameras: Query<(EntityId, &mut HeroCamera, &mut DepthOfField)>,
     mut places: Query<&mut Transform>,
 ) {
     let Some((camera, film, focus)) = cameras.first_mut() else {
         return;
     };
     let mut views = film.views.iter();
-    let Some(view) = views.find(|view| view.tab == choice.tab_name).cloned() else {
+    let Some(view) = views.find(|view| view.tab == choice.tab).cloned() else {
         return;
     };
     let hero = heroes.iter().find(|(_, hero)| hero.order == choice.hero);
@@ -108,8 +109,8 @@ pub(crate) fn film_hero(
 }
 
 /// The voice line that the hero reads now.
-fn line_of<'a>(hero: &'a Hero, choice: &RosterChoice) -> Option<&'a HeroLine> {
-    if hero.order != choice.hero || !choice.shows_record() {
+fn line_of<'a>(hero: &'a Hero, choice: &HeroChoice) -> Option<&'a HeroLine> {
+    if hero.order != choice.hero || choice.tab != HeroTab::Record {
         return None;
     }
     hero.lines.get(choice.line as usize)
@@ -117,7 +118,7 @@ fn line_of<'a>(hero: &'a Hero, choice: &RosterChoice) -> Option<&'a HeroLine> {
 
 fn act_hero(
     time: Res<FixedTime>,
-    choice: Res<RosterChoice>,
+    choice: Res<HeroChoice>,
     mut heroes: Query<(&Hero, &HeroFace, &mut Transform, &mut Expression)>,
 ) {
     for (hero, acting, mut place, face) in &mut heroes {
@@ -144,12 +145,13 @@ fn act_hero(
 /// Greets every time the hero steps into view: when the page opens and when another hero is chosen.
 fn greet_hero(
     entities: &Entities,
-    choice: Res<RosterChoice>,
+    pages: Res<UiPages>,
+    choice: Res<HeroChoice>,
     mut heroes: Query<(EntityId, &Hero, &mut HeroGreeting)>,
     mut montages: Sender<AnimationMontageRequest>,
 ) {
     for (entity, hero, greeting) in &mut heroes {
-        let is_on_stage = choice.open && hero.order == choice.hero;
+        let is_on_stage = pages.shows(PAGE) && hero.order == choice.hero;
         if is_on_stage && !greeting.on_stage {
             montages.send(AnimationMontageRequest {
                 target: entities.make_ref(entity),
@@ -162,7 +164,7 @@ fn greet_hero(
 }
 
 pub fn register_types(types: &mut GameTypes) {
-    types.component::<RosterCamera>();
+    types.component::<HeroCamera>();
     types.component::<HeroFace>();
     types.component::<HeroGreeting>();
 }
@@ -171,7 +173,7 @@ pub fn add_systems(systems: &mut GameSystems) {
     systems
         .add(SystemStage::Gameplay, act_hero)
         .after(step_camera_rigs)
-        .after(use_roster)
+        .after(use_heroes)
         .after(film_bench);
     systems.add(SystemStage::Gameplay, greet_hero);
     systems

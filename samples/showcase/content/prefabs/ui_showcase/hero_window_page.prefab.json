@@ -17,6 +17,32 @@
         "Exposure": {
           "ev100": 3.0
         },
+        "HeroCamera": {
+          "arrive_scale": 1.32,
+          "follow_per_sec": 3.2,
+          "views": [
+            {
+              "eye": [0.3, 1.22, 3.7],
+              "look_at": [0.42, 1.05, 0.0],
+              "tab": "Stats"
+            },
+            {
+              "eye": [0.52, 1.18, 3.3],
+              "look_at": [0.66, 1.12, 0.0],
+              "tab": "Gear"
+            },
+            {
+              "eye": [0.62, 1.16, 3.7],
+              "look_at": [0.8, 1.06, 0.0],
+              "tab": "Skills"
+            },
+            {
+              "eye": [0.19, 1.44, 1.45],
+              "look_at": [0.23, 1.405, 0.0],
+              "tab": "Record"
+            }
+          ]
+        },
         "PostProcess": {
           "ao.enabled": true,
           "bloom.enabled": true,
@@ -30,32 +56,6 @@
           "fov_y_deg": 27.0,
           "near_plane_m": 0.02
         },
-        "RosterCamera": {
-          "arrive_scale": 1.32,
-          "follow_per_sec": 3.2,
-          "views": [
-            {
-              "eye": [0.3, 1.22, 3.7],
-              "look_at": [0.42, 1.05, 0.0],
-              "tab": "stats"
-            },
-            {
-              "eye": [0.52, 1.18, 3.3],
-              "look_at": [0.66, 1.12, 0.0],
-              "tab": "gear"
-            },
-            {
-              "eye": [0.62, 1.16, 3.7],
-              "look_at": [0.8, 1.06, 0.0],
-              "tab": "skills"
-            },
-            {
-              "eye": [0.19, 1.44, 1.45],
-              "look_at": [0.23, 1.405, 0.0],
-              "tab": "record"
-            }
-          ]
-        },
         "UiPage": {
           "order": 10,
           "screen": "game://ui/ui_showcase/hero_window.ui.json",
@@ -65,17 +65,16 @@
       }
     },
     {
-      "name": "Roster",
+      "name": "HeroTraining",
       "components": {
         "Transform": {},
         "ChildOf": {
           "parent": "HeroWindowPage"
         },
-        "Roster": {
+        "HeroTraining": {
           "experience_per_material": 0.09,
           "materials": 46,
-          "materials_per_press": 4,
-          "tabs": ["stats", "gear", "skills", "record"]
+          "materials_per_press": 4
         }
       }
     },

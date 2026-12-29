@@ -66,7 +66,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "RosterViewModel.changes",
+              "from": "HeroListViewModel.changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -137,7 +137,7 @@
           "width": "400px"
         },
         "UiList": {
-          "from": "RosterViewModel.heroes",
+          "from": "HeroListViewModel.heroes",
           "template": "game://ui/ui_showcase/hero_portrait.ui.json"
         }
       }
@@ -217,7 +217,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "RosterViewModel.changes",
+              "from": "HeroListViewModel.changes",
               "to": "UiAnimation.replay_trigger"
             },
             {
@@ -293,12 +293,12 @@
           "value": 0.0
         },
         "UiAction": {
-          "name": "roster.turn_hero"
+          "name": "hero.turn_hero"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "RosterViewModel.turn",
+              "from": "HeroListViewModel.turn",
               "to": "Slider.value"
             }
           ]
@@ -376,7 +376,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "RosterViewModel.changes",
+              "from": "HeroListViewModel.changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -436,7 +436,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "RosterViewModel.changes",
+              "from": "HeroListViewModel.changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -552,7 +552,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "RosterViewModel.changes",
+              "from": "HeroListViewModel.changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -676,7 +676,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "RosterViewModel.changes",
+              "from": "HeroListViewModel.changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -908,7 +908,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "RosterViewModel.changes",
+              "from": "HeroListViewModel.changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -937,7 +937,7 @@
           "width": "520px"
         },
         "UiAction": {
-          "name": "roster.level_up"
+          "name": "hero.level_up"
         },
         "UiBind": {
           "bindings": [
@@ -1258,7 +1258,7 @@
           "width": "520px"
         },
         "UiAction": {
-          "name": "roster.equip_gear"
+          "name": "hero.equip_gear"
         },
         "UiBind": {
           "bindings": [
@@ -1525,7 +1525,7 @@
           "width": "520px"
         },
         "UiAction": {
-          "name": "roster.learn_skill"
+          "name": "hero.learn_skill"
         },
         "UiBind": {
           "bindings": [
