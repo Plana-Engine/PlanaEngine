@@ -1235,7 +1235,7 @@
           "row_gap": "16px"
         },
         "UiList": {
-          "from": "HeroGearViewModel.gears",
+          "from": "HeroGearsViewModel.gears",
           "template": "game://ui/ui_showcase/hero_gear_button.ui.json"
         }
       }
@@ -1401,7 +1401,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "HeroSkillsViewModel.icon",
+              "from": "HeroSkillViewModel.icon",
               "to": "ImageNode.image"
             }
           ]
@@ -1427,7 +1427,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "HeroSkillsViewModel.name_key",
+              "from": "HeroSkillViewModel.name_key",
               "to": "Text.key"
             }
           ]
@@ -1456,7 +1456,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "HeroSkillsViewModel.level",
+              "from": "HeroSkillViewModel.level",
               "to": "Text.args.level"
             }
           ]
@@ -1500,7 +1500,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "HeroSkillsViewModel.note_key",
+              "from": "HeroSkillViewModel.note_key",
               "to": "Text.key"
             }
           ]
@@ -1530,7 +1530,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "HeroSkillsViewModel.refused",
+              "from": "HeroSkillViewModel.refused",
               "to": "Button.disabled"
             }
           ]
@@ -1782,7 +1782,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "HeroGearViewModel.changes",
+              "from": "HeroGearsViewModel.changes",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -2034,11 +2034,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "HeroLinesViewModel.text_key",
+              "from": "HeroLineViewModel.text_key",
               "to": "Text.key"
             },
             {
-              "from": "HeroLinesViewModel.shown_ratio",
+              "from": "HeroLineViewModel.shown_ratio",
               "to": "TextLayout.visible_ratio"
             }
           ]

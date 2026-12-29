@@ -91,14 +91,23 @@ pub struct DrawerItem {
     pub selected: bool,
 }
 
-/// UI showcase: the chest as its screen shows it
+/// UI showcase: the drawers of the chest
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
 pub struct StorageViewModel {
     pub drawers: Vec<DrawerItem>,
+    pub used: u32,
+}
+
+/// UI showcase: what is in the selected drawer
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct StoredItemViewModel {
     pub name_key: String,
     pub note_key: String,
     pub picture: String,
-    pub used: u32,
+}
+
+fn picture_of(item: &StoredItem) -> String {
+    format!("game://ui/ui_showcase/items/{}.png", item.kind)
 }
 
 fn view_storage(chests: Query<&Storage>, items: Query<&StoredItem>) -> StorageViewModel {
@@ -112,26 +121,37 @@ fn view_storage(chests: Query<&Storage>, items: Query<&StoredItem>) -> StorageVi
     });
     let mut shown = StorageViewModel {
         drawers: drawers.collect(),
-        name_key: "storage.empty".into(),
-        note_key: "storage.empty.note".into(),
-        ..StorageViewModel::default()
+        used: 0,
     };
     for item in &items {
         let Some(drawer) = shown.drawers.get_mut(item.drawer as usize) else {
             continue;
         };
-        drawer.picture = format!("game://ui/ui_showcase/items/{}.png", item.kind);
+        drawer.picture = picture_of(item);
         drawer.count = item.count;
         drawer.filled = true;
         drawer.several = item.count > 1;
         shown.used += 1;
-        if drawer.selected {
-            shown.name_key = format!("item.{}", item.kind);
-            shown.note_key = format!("item.{}.note", item.kind);
-            shown.picture.clone_from(&drawer.picture);
-        }
     }
     shown
+}
+
+fn view_stored_item(chests: Query<&Storage>, items: Query<&StoredItem>) -> StoredItemViewModel {
+    let Some(chest) = chests.first() else {
+        return StoredItemViewModel::default();
+    };
+    let Some(item) = items.iter().find(|item| item.drawer == chest.selected) else {
+        return StoredItemViewModel {
+            name_key: "storage.empty".into(),
+            note_key: "storage.empty.note".into(),
+            picture: String::new(),
+        };
+    };
+    StoredItemViewModel {
+        name_key: format!("item.{}", item.kind),
+        note_key: format!("item.{}.note", item.kind),
+        picture: picture_of(item),
+    }
 }
 
 pub fn register_types(types: &mut GameTypes) {
@@ -139,6 +159,7 @@ pub fn register_types(types: &mut GameTypes) {
     types.component::<Storage>();
     types.ui_actions::<StorageAction>();
     types.view_model(view_storage);
+    types.view_model(view_stored_item);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

@@ -89,7 +89,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "StorageViewModel.picture",
+              "from": "StoredItemViewModel.picture",
               "to": "ImageNode.image"
             }
           ]
@@ -115,7 +115,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "StorageViewModel.name_key",
+              "from": "StoredItemViewModel.name_key",
               "to": "Text.key"
             }
           ]
@@ -158,7 +158,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "StorageViewModel.note_key",
+              "from": "StoredItemViewModel.note_key",
               "to": "Text.key"
             }
           ]

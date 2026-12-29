@@ -505,12 +505,17 @@ pub struct HeroLevelViewModel {
     pub level_ups: u32,
 }
 
-/// UI showcase: all gear and the chosen piece
+/// UI showcase: all gear
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
-pub struct HeroGearViewModel {
+pub struct HeroGearsViewModel {
     pub gears: Vec<RosterGearItem>,
     /// Goes up with every change, to play a clip again
     pub changes: u32,
+}
+
+/// UI showcase: the chosen piece of gear
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct HeroGearViewModel {
     pub name_key: String,
     pub note_key: String,
     pub picture: String,
@@ -521,23 +526,33 @@ pub struct HeroGearViewModel {
     pub taken_from_other: bool,
 }
 
-/// UI showcase: the skill tree of the chosen hero and the chosen skill
+/// UI showcase: the skill tree of the chosen hero
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
 pub struct HeroSkillsViewModel {
     pub skills: Vec<RosterSkillItem>,
     pub links: Vec<RosterLinkItem>,
+    pub points: u32,
+}
+
+/// UI showcase: the chosen skill
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct HeroSkillViewModel {
     pub name_key: String,
     pub note_key: String,
     pub icon: String,
     pub level: String,
-    pub points: u32,
     pub refused: bool,
 }
 
-/// UI showcase: the voice lines of the chosen hero and the one that is spoken
+/// UI showcase: the voice lines of the chosen hero
 #[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
 pub struct HeroLinesViewModel {
     pub lines: Vec<ChoiceItem>,
+}
+
+/// UI showcase: the voice line that is spoken
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+pub struct HeroLineViewModel {
     pub text_key: String,
     /// How much of the text is shown
     pub shown_ratio: f32,
@@ -768,16 +783,23 @@ fn view_hero_level(window: HeroWindow) -> HeroLevelViewModel {
     }
 }
 
-fn view_hero_gear(window: HeroWindow) -> HeroGearViewModel {
+fn view_hero_gears(window: HeroWindow) -> HeroGearsViewModel {
     let Some(chosen) = window.find_chosen() else {
-        return HeroGearViewModel::default();
+        return HeroGearsViewModel::default();
     };
-    let gear = chosen.gear;
-    let holder = chosen.found.holder_of(gear.kind);
-    let equipped = holder == Some(window.choice.hero as usize);
-    HeroGearViewModel {
+    HeroGearsViewModel {
         gears: chosen.gear_items(),
         changes: window.choice.gear_changes,
+    }
+}
+
+fn view_hero_gear(window: HeroWindow) -> HeroGearViewModel {
+    let Some(Chosen { gear, found, .. }) = window.find_chosen() else {
+        return HeroGearViewModel::default();
+    };
+    let holder = found.holder_of(gear.kind);
+    let equipped = holder == Some(window.choice.hero as usize);
+    HeroGearViewModel {
         name_key: format!("hero_gear.{}", gear.kind),
         note_key: format!("hero_gear.{}.note", gear.kind),
         picture: picture_of("cards", gear.kind, ".jpg"),
@@ -793,26 +815,41 @@ fn view_hero_skills(window: HeroWindow) -> HeroSkillsViewModel {
     let Some(chosen) = window.find_chosen() else {
         return HeroSkillsViewModel::default();
     };
-    let (hero, skill) = (chosen.hero, chosen.skill);
     HeroSkillsViewModel {
         skills: chosen.skill_items(),
         links: chosen.link_items(),
+        points: chosen.hero.skill_points,
+    }
+}
+
+fn view_hero_skill(window: HeroWindow) -> HeroSkillViewModel {
+    let Some(Chosen { hero, skill, .. }) = window.find_chosen() else {
+        return HeroSkillViewModel::default();
+    };
+    HeroSkillViewModel {
         name_key: format!("skill.{}", skill.name),
         note_key: format!("skill.{}.note", skill.name),
         icon: picture_of("icons", skill.icon, ".png"),
         level: format!("{} / {}", skill.level, skill.max_level),
-        points: hero.skill_points,
         refused: !hero.can_learn(skill),
     }
 }
 
 fn view_hero_lines(window: HeroWindow) -> HeroLinesViewModel {
-    let Some(Chosen { hero, line, .. }) = window.find_chosen() else {
+    let Some(Chosen { hero, .. }) = window.find_chosen() else {
         return HeroLinesViewModel::default();
     };
     let names = hero.lines.iter().map(|line| format!("line.{}", line.name));
     HeroLinesViewModel {
         lines: choice_items(names, window.choice.line),
+    }
+}
+
+fn view_hero_line(window: HeroWindow) -> HeroLineViewModel {
+    let Some(Chosen { hero, line, .. }) = window.find_chosen() else {
+        return HeroLineViewModel::default();
+    };
+    HeroLineViewModel {
         text_key: format!("line.{}.{}", hero.name, line.name),
         shown_ratio: (window.choice.line_sec / line.read_sec.max(0.01)).min(1.0),
     }
@@ -828,9 +865,12 @@ pub fn register_types(types: &mut GameTypes) {
     types.view_model(view_hero_tabs);
     types.view_model(view_hero);
     types.view_model(view_hero_level);
+    types.view_model(view_hero_gears);
     types.view_model(view_hero_gear);
     types.view_model(view_hero_skills);
+    types.view_model(view_hero_skill);
     types.view_model(view_hero_lines);
+    types.view_model(view_hero_line);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
