@@ -152,7 +152,7 @@ pub struct Session {
 }
 
 impl Session {
-    /// `people_here` are the persons at this machine.
+    /// `people_here` are the persons at this machine, nobody on a server.
     pub fn host(
         transport: Box<dyn Transport>,
         config: SessionConfig,
@@ -199,7 +199,8 @@ impl Session {
         people_here: Vec<PersonId>,
     ) -> Self {
         assert!(
-            can_play_at_one_machine(&people_here),
+            matches!(role, Role::Host(_)) && people_here.is_empty()
+                || can_play_at_one_machine(&people_here),
             "{} persons at one machine",
             people_here.len()
         );

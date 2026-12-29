@@ -754,7 +754,9 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   씬 없이 켜서 바로 접속한 PC만 그 자리에서 이어 갑니다.
   끝난 까닭(`HostLeft`, `TimedOut`, `Kicked` 등)은 화면이 `MultiplayerViewModel`에서 읽습니다.
   호스트가 나가면 그 게임은 끝나며, 다른 PC가 호스트를 넘겨받지 않습니다.
-- **길**: 게임은 `HostGameRequest`·`JoinGameRequest`·`LeaveGameRequest`를, 사람은 `--host`·`--join`을 씁니다.
+- **전용 서버** (`--server <PORT>`, `RuntimeConfig::is_server`): 창도 자기 플레이어도 없는 호스트이고, 자리는 모두 들어온 사람이 씁니다.
+  따로 만든 서버 프로그램은 없고 게임 코드도 같으므로, 게임은 0번 플레이어가 항상 있다고 여기면 안 됩니다.
+- **길**: 게임은 `HostGameRequest`·`JoinGameRequest`·`LeaveGameRequest`를, 사람은 `--host`·`--join`·`--server`를 씁니다.
   호스트는 `KickPlayerRequest`로 내보내고, 내보낸 사람은 그 게임에 다시 들어오지 못합니다.
   패킷을 나르는 쪽은 `Transport` trait(UDP, 테스트용 루프백)뿐이고 재전송·순서·쪼개기는 그 위의 `Connection`에 한 번만 있습니다.
   호스트와 들어온 PC가 각각 하는 일은 `Session` 안에서 다른 타입이라, 한쪽 상태를 다른 쪽에서 쓰는 코드는 컴파일되지 않습니다.

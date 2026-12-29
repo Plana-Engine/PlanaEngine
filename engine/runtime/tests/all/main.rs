@@ -5,6 +5,7 @@ mod cameras;
 mod changed_files;
 mod content_check;
 mod conventions;
+mod dedicated_server;
 mod drawn_assets;
 mod frames;
 mod game_build;

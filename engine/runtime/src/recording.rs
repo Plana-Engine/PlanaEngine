@@ -153,8 +153,8 @@ impl RecordedStart {
         };
         let scene_path: String = reader.required("scene_path")?;
         let local_players = reader.get_or("start_local_players", 1)?;
-        if !(1..=MAX_PLAYER_SLOTS as u32).contains(&local_players) {
-            let expected = format!("must be 1 to {MAX_PLAYER_SLOTS}");
+        if !(0..=MAX_PLAYER_SLOTS as u32).contains(&local_players) {
+            let expected = format!("must be 0 to {MAX_PLAYER_SLOTS}");
             return Err(reader.error("start_local_players", expected));
         }
         let person = match reader.get::<String>("start_person")? {

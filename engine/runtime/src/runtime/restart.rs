@@ -9,7 +9,6 @@ use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game::Game;
-use plana_gameplay::player::MAX_PLAYER_SLOTS;
 use plana_gameplay::save_game::{
     FastRestartRun, SaveScope, SavedPlayStart, fast_restart_to_json, save_game_from_json,
 };
@@ -136,7 +135,7 @@ impl Runtime {
             skipped: Vec::<Uuid>::new(),
         };
         // The scene load joins this many players.
-        let players = run.local_players.clamp(1, MAX_PLAYER_SLOTS as u32);
+        let players = self.config.possible_local_players(run.local_players);
         let players_before = std::mem::replace(&mut self.local_players, players);
         self.load_world(path, text, &unedited, Some(contents), 0)
             .inspect_err(|_| self.local_players = players_before)?;

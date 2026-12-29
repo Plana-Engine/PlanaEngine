@@ -232,6 +232,7 @@ impl Runtime {
         let graphics = Graphics::start(&config, &files, &platform)?;
         let loading = LoadingScene::new(files.clone(), assets.clone());
         let default_persons = LocalPersons::of_owner(DEFAULT_PERSON);
+        let local_players = config.possible_local_players(1);
         let mut runtime = Self {
             platform,
             pace: Pace::new(&config),
@@ -257,7 +258,7 @@ impl Runtime {
             loaded_save: None,
             play_start: None,
             sequence_preview: None,
-            local_players: 1,
+            local_players,
             own_persons: default_persons,
             local_persons: default_persons,
             settings_in_file: PlayerSettings::default(),

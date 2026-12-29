@@ -118,11 +118,13 @@ pub fn remove_local_player(world: &mut World, slot: u32) {
 }
 
 /// The save's players steer again what they steered. A person at this machine takes the place of the saved one in
-/// their slot, unless they have a place of their own in the save.
-pub fn restore_players(world: &mut World, saved: &[SavedPlayer], local: &LocalPersons) {
+/// their slot, unless they have a place of their own in the save. `local` are those by slot.
+pub fn restore_players(world: &mut World, saved: &[SavedPlayer], local: &[PersonId]) {
     let is_saved = |person| saved.iter().any(|player| player.person == Some(person));
     for player in saved {
-        let here = player.slot.map(|slot| local.at(slot));
+        let here = player
+            .slot
+            .and_then(|slot| local.get(slot as usize).copied());
         let person = match (player.person, here) {
             (None, here) => here,
             (Some(_), Some(here)) if !is_saved(here) => Some(here),

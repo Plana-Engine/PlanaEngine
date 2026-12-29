@@ -108,10 +108,10 @@ impl<'w> Players<'w> {
             .map(|(_, player)| player)
             .find(|player| player.slot == Some(slot))
     }
-    /// Everyone who is in the game, on all machines.
+    /// Everyone who is in the game, on all machines. False while nobody is.
     pub fn is_everyone_ready(&self) -> bool {
-        let mut in_game = self.iter().filter(|(_, player)| player.connected);
-        in_game.all(|(_, player)| player.is_ready)
+        let in_game = || self.iter().filter(|(_, player)| player.connected);
+        in_game().next().is_some() && in_game().all(|(_, player)| player.is_ready)
     }
     pub fn controlled_by(&self, player: &Player) -> Option<EntityId> {
         self.entities.resolve(&player.controlled)

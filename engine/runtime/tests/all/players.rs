@@ -5,7 +5,7 @@ use plana_core::math::Vec2;
 use plana_core::person_id::PersonId;
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
-use plana_gameplay::player::{Player, PlayerInputs, PlayerRuntime};
+use plana_gameplay::player::{MAX_PLAYER_SLOTS, Player, PlayerInputs, PlayerRuntime};
 use plana_gameplay::save_game::SavedPlayer;
 use plana_runtime::players::{LocalPersons, disconnect_player, join_player, restore_players};
 use plana_world::components::Name;
@@ -109,7 +109,11 @@ fn a_saved_player_waits_for_the_same_person() {
             controlled: uuid(hero_of_ann),
         },
     ];
-    restore_players(&mut world, &saved, &LocalPersons::of_owner(ANN));
+    restore_players(
+        &mut world,
+        &saved,
+        LocalPersons::of_owner(ANN).first(MAX_PLAYER_SLOTS as u32),
+    );
     assert!(!find_player(&world, ANN).connected);
 
     let joined = join_player(&mut world, ANN, Some(0));
@@ -133,11 +137,29 @@ fn a_person_the_save_does_not_know_goes_on_at_the_saved_slot() {
             slot: Some(0),
             controlled: world.entities().uuid(hero).unwrap(),
         }];
-        restore_players(&mut world, &saved, &LocalPersons::of_owner(ANN));
+        restore_players(
+            &mut world,
+            &saved,
+            LocalPersons::of_owner(ANN).first(MAX_PLAYER_SLOTS as u32),
+        );
         let joined = join_player(&mut world, ANN, Some(0));
         assert_eq!(controls(&world, joined), Some(hero));
         assert_eq!(count_players(&world), 1);
     }
+}
+
+#[test]
+fn a_save_loaded_where_nobody_plays_keeps_the_place_of_who_hosted() {
+    let mut world = engine_world();
+    let hero = world.spawn("Hero");
+    let saved = [SavedPlayer {
+        person: Some(BEN),
+        slot: Some(0),
+        controlled: world.entities().uuid(hero).unwrap(),
+    }];
+    restore_players(&mut world, &saved, &[]);
+    let joined = join_player(&mut world, BEN, None);
+    assert_eq!(controls(&world, joined), Some(hero));
 }
 
 pub fn ask_for_players(play: &mut Play, count: u32) {
