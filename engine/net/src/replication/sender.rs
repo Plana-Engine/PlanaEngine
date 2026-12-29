@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use plana_core::bits::{BitWriter, Packed, bits_for};
 use plana_core::uuid::Uuid;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::item::{InstanceOrigin, ItemAnnouncement, SharedItem, is_present, write_value};
 use crate::connection::{Connection, MAX_STATE_BYTES, StateDelivery};
@@ -59,6 +59,11 @@ pub struct Sender {
     types: Rc<ReplicatedTypes>,
     peer: u32,
     scene_serial: u32,
+    /// The items that the other machine is told of.
+    told: BTreeSet<u32>,
+    /// What the other machine has out of its world, as nobody there is near it. It is told of these again once they are
+    /// back.
+    parked_there: FxHashSet<Uuid>,
     sent_items: FxHashMap<u32, SentItem>,
     removals_to_send: BTreeSet<u32>,
     /// What the removals that have not arrived yet say.
@@ -74,6 +79,8 @@ impl Sender {
             types,
             peer,
             scene_serial,
+            told: BTreeSet::new(),
+            parked_there: FxHashSet::default(),
             sent_items: FxHashMap::default(),
             removals_to_send: BTreeSet::new(),
             farewells: BTreeMap::new(),
@@ -93,7 +100,9 @@ impl Sender {
         self.write_removals(&mut draft);
         let mut packets_left = MAX_PACKETS_PER_SEND;
         let from = self.next_net_id;
-        for (&net_id, item) in items.range(from..).chain(items.range(..from)) {
+        let told = std::mem::take(&mut self.told);
+        let in_turn = told.range(from..).chain(told.range(..from));
+        for (&net_id, item) in in_turn.filter_map(|net_id| items.get_key_value(net_id)) {
             let mut sent = self.sent_items.remove(&net_id).unwrap_or_default();
             let mut header = None;
             for (news, field, value) in self.list_changes(item, &sent) {
@@ -142,9 +151,11 @@ impl Sender {
             self.sent_items.insert(net_id, sent);
             if packets_left == 0 {
                 self.next_net_id = net_id;
+                self.told = told;
                 return;
             }
         }
+        self.told = told;
         self.end_packet(draft, connection);
     }
 
@@ -266,10 +277,32 @@ impl Sender {
         }
     }
 
+    pub fn add(&mut self, net_id: u32, entity: Option<Uuid>) {
+        if entity.is_none_or(|entity| !self.parked_there.contains(&entity)) {
+            self.told.insert(net_id);
+        }
+    }
+    /// The other machine took the entity out of its world. `net_id` is `None` for one that is no item yet.
+    pub fn note_parked(&mut self, entity: Uuid, net_id: Option<u32>) {
+        self.parked_there.insert(entity);
+        if let Some(net_id) = net_id {
+            self.forget(net_id);
+        }
+    }
+    pub fn note_back(&mut self, entity: Uuid, net_id: Option<u32>) {
+        if self.parked_there.remove(&entity) {
+            self.told.extend(net_id);
+        }
+    }
+
     /// The entity is gone. `farewell` holds the values it ended with. The other machine hears it as well when it was
     /// not told of the item: its own scene may have the entity.
+    /// One that is out of the world there is asked for when it comes back.
     pub fn remove(&mut self, net_id: u32, entity: Uuid, farewell: &BitWriter) {
-        self.sent_items.remove(&net_id);
+        self.forget(net_id);
+        if self.parked_there.contains(&entity) {
+            return;
+        }
         let mut removal = BitWriter::default();
         entity.pack(&mut removal, 0.0);
         removal.append(farewell.bytes(), farewell.bit_count());
@@ -278,6 +311,7 @@ impl Sender {
     }
     /// The entity lives on, but this machine has nothing more to say about it.
     pub fn forget(&mut self, net_id: u32) {
+        self.told.remove(&net_id);
         self.sent_items.remove(&net_id);
     }
 }

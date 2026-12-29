@@ -79,8 +79,11 @@ impl Entities {
     }
     /// Whether the entity is out of the world for as long as nobody is near it.
     pub fn is_parked(&self, uuid: Uuid) -> bool {
-        let entity = self.by_uuid.get(&uuid);
-        entity.is_some_and(|&entity| !self.is_alive(entity))
+        self.find_parked(uuid).is_some()
+    }
+    pub fn find_parked(&self, uuid: Uuid) -> Option<EntityId> {
+        let entity = self.by_uuid.get(&uuid).copied();
+        entity.filter(|&entity| !self.is_alive(entity))
     }
     pub fn parked_count(&self) -> usize {
         self.parked_count

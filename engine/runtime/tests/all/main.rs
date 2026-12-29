@@ -37,6 +37,7 @@ mod sequences;
 mod sessions_at_random;
 mod sounds;
 mod streaming;
+mod streaming_together;
 mod ui;
 mod ui_pictures;
 mod ui_videos;

@@ -11,26 +11,26 @@ use plana_world::scene::SCHEMA_VERSION;
 
 use crate::arena::{Disk, Hero, Play, TICK_SEC, file, write};
 
-const ROWS: usize = 60;
-const COLUMNS: usize = 4;
-const BLOCK_M: f64 = 64.0;
+pub const ROWS: usize = 60;
+pub const COLUMNS: usize = 4;
+pub const BLOCK_M: f64 = 64.0;
 const PARTS: usize = 43;
 /// Of all that stands in the town.
 const ENTITIES: usize = ROWS * COLUMNS * (PARTS + 3);
-const FAST_MPS: f64 = 70.0;
+pub const FAST_MPS: f64 = 70.0;
 
-fn uuid(kind: u32, index: usize) -> Uuid {
+pub fn uuid(kind: u32, index: usize) -> Uuid {
     Uuid::parse(&format!("{kind:08x}-0000-4000-8000-{index:012x}")).unwrap()
 }
 const BLOCK: u32 = 1;
-const CRATE: u32 = 2;
+pub const CRATE: u32 = 2;
 const SLAB: u32 = 3;
-const OTHER: u32 = 4;
+pub const OTHER: u32 = 4;
 
-fn at(x: f64, y: f64, z: f64) -> Json {
+pub fn at(x: f64, y: f64, z: f64) -> Json {
     json_object! { "position": Json::from(vec![x, y, z].into_iter().map(Json::from).collect::<Vec<_>>()) }
 }
-fn entity(uuid: Uuid, name: &str, components: Json) -> Json {
+pub fn entity(uuid: Uuid, name: &str, components: Json) -> Json {
     json_object! { "uuid": uuid.to_string(), "name": name, "components": components }
 }
 fn boxed() -> Json {
@@ -38,7 +38,7 @@ fn boxed() -> Json {
 }
 
 /// `rows`: how much of the town there is. `others` are added to it.
-fn write_town(disk: &Disk, rows: usize, others: Vec<Json>) {
+pub fn write_town(disk: &Disk, rows: usize, others: Vec<Json>) {
     let root = json_object! {
         "Transform": Json::object(), "Mesh": boxed(), "Collider": Json::object(),
     };
@@ -111,7 +111,7 @@ fn run(play: &mut Play, forwards: f32, frames: u64) {
         play.frames(1);
     }
 }
-fn frames_for(meters: f64) -> u64 {
+pub fn frames_for(meters: f64) -> u64 {
     (meters / FAST_MPS / TICK_SEC) as u64
 }
 fn find(play: &Play, uuid: Uuid) -> Option<EntityId> {
@@ -121,7 +121,7 @@ fn hero_z(play: &Play) -> f64 {
     let heroes = play.world.query::<(&Hero, &Transform)>();
     heroes.iter().next().unwrap().1.position.z
 }
-fn block_in_row(row: usize) -> Uuid {
+pub fn block_in_row(row: usize) -> Uuid {
     uuid(BLOCK, row * COLUMNS)
 }
 

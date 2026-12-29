@@ -465,7 +465,7 @@ pub trait AnyPool: Any {
     }
 }
 
-fn taken_values<T: Component>(taken: &dyn Any) -> &[(EntityId, T)] {
+pub(crate) fn taken_values<T: Component>(taken: &dyn Any) -> &[(EntityId, T)] {
     taken
         .downcast_ref::<Vec<(EntityId, T)>>()
         .expect("values that a pool of the same component gave out")
