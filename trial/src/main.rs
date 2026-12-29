@@ -34,16 +34,46 @@ fn read(mode: &str, file: &str, count: i64) -> Result<()> {
     if mode == "leak" { std::mem::forget((file, clip, composition)); }
     Ok(())
 }
+
+fn open_and_drop(mode: &str, path: &str) -> Result<()> {
+    let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path))?.join()?;
+    let clip = MediaClip::CreateFromFileAsync(&file)?.join()?;
+    if mode != "clip_only" {
+        let composition = MediaComposition::new()?;
+        composition.Clips()?.Append(&clip)?;
+        let still = composition.GetThumbnailAsync(TimeSpan { Duration: 1_000_000 }, 320, 160, VideoFramePrecision::NearestFrame)?.join()?;
+        drop(still);
+    }
+    Ok(())
+}
+/// How long until nobody has the file open.
+fn wait_for_release(path: &str) {
+    use std::os::windows::fs::OpenOptionsExt;
+    let start = std::time::Instant::now();
+    while std::fs::OpenOptions::new().read(true).share_mode(0).open(path).is_err() {
+        if start.elapsed().as_secs() > 10 { println!("never released"); break; }
+        std::thread::yield_now();
+    }
+}
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args[1] == "mta" { unsafe { _ = windows::Win32::System::Com::CoIncrementMTAUsage(); } }
-    if args[1] == "one_thread" {
-        for count in [6, 1] { read(&args[1], &args[2], count).unwrap(); }
-    } else {
-        for count in [6, 1] {
-            std::thread::scope(|scope| scope.spawn(|| read(&args[1], &args[2], count).unwrap()).join().unwrap());
-            step("thread over");
-        }
+    let (mode, seconds) = (args[1].as_str(), args[3].parse::<u64>().unwrap());
+    let own = std::env::temp_dir().join(format!("trial_{}.mp4", std::process::id()));
+    std::fs::copy(&args[2], &own).unwrap();
+    let start = std::time::Instant::now();
+    let mut count = 0;
+    while start.elapsed().as_secs() < seconds {
+        count += 1;
+        let path = if mode == "other_name" {
+            let link = std::env::temp_dir().join(format!("trial_{}_{count}.mp4", std::process::id()));
+            std::fs::hard_link(&own, &link).unwrap();
+            link
+        } else { own.clone() };
+        let path = path.to_string_lossy().into_owned();
+        eprintln!("{count}");
+        std::thread::scope(|scope| scope.spawn(|| open_and_drop(mode, &path).unwrap()).join().unwrap());
+        if mode == "released" { wait_for_release(&path); }
+        if mode == "pause" { std::thread::sleep(std::time::Duration::from_millis(100)); }
     }
-    step("end");
+    println!("ran {count}");
 }

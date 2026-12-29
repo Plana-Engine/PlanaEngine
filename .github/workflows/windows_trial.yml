@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install --no-self-update
-      - run: cd trial && cargo build && ./target/debug/trial.exe base ../tools/agent/tests/all/three_colors.mp4 || true
+      - run: cd trial && cargo build && ./target/debug/trial.exe clip_only ../tools/agent/tests/all/three_colors.mp4 2 || true
         env:
           RUSTFLAGS: "-C prefer-dynamic=no"
       - run: python trial/loop.py
