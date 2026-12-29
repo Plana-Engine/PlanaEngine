@@ -367,6 +367,7 @@ fn outside_build(programs: &Path, game: &Path, build: OutsideBuild, tools: &Code
         OutsideBuild::Testing => {
             // One test that fails hides no other.
             cargo.arg("--no-fail-fast");
+            cargo.args(["--", "--show-output"]);
             find_libraries_in(&mut cargo, programs);
         }
     }

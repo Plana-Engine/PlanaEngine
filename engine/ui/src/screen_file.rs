@@ -254,6 +254,7 @@ fn resolve_entities(rules: &ScreenRules, file: &mut Json, path: &str) -> Result<
     for entity in entities(file) {
         (rules.ui)
             .check_components_json(None, &entity["components"], FieldFilter::All)
+            .and_then(|()| rules.ui.check_rules_after(None, &entity["components"], &[]))
             .context(format!("'{}'", name_of(entity)))?;
         tree.check_parents(entity)?;
         tree.check_places(entity)?;
