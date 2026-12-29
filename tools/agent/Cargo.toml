@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[lib]
+test = false
+
 # Only for the tests of the AI chat.
 [[bin]]
 name = "plana_fake_acp_agent"

@@ -6,12 +6,17 @@ rust-version.workspace = true
 publish.workspace = true
 default-run = "plana_launcher"
 
+[lib]
+test = false
+
 [[bin]]
 name = "plana_installer"
+test = false
 doc = false
 
 [[bin]]
 name = "plana_launcher"
+test = false
 doc = false
 
 [dependencies]
