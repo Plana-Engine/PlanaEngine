@@ -64,8 +64,10 @@ pub(crate) struct Ground {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Slide {
     pub displacement_m: Vector,
-    /// On its feet it climbs steps and follows the ground down; else it slips off every edge.
+    /// On its feet it follows the ground down; else it slips off every edge.
     pub has_support: bool,
+    /// A step takes it over the edge at once, so one that only sways in place must not climb.
+    pub climbs_steps: bool,
     pub leaves_ground: bool,
 }
 
@@ -541,8 +543,13 @@ impl Simulation {
     ) {
         let character = &self.characters[&entity];
         let movement = &character.movement;
+        let step_up_m = if slide.climbs_steps {
+            movement.max_step_height_m
+        } else {
+            0.0
+        };
         let footing = (slide.has_support && !slide.leaves_ground).then(|| Footing {
-            step_up_m: movement.max_step_height_m.into(),
+            step_up_m: step_up_m.into(),
             step_down_m: movement.stick_to_floor_step_down_m.into(),
         });
         let mut bumps: Vec<Bump> = Vec::new();

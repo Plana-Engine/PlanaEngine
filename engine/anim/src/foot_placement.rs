@@ -165,16 +165,19 @@ struct GroundProber<'a, Probe> {
 }
 
 impl<Probe: FnMut(WorldPosition, f64) -> Option<GroundHit>> GroundProber<'_, Probe> {
+    /// None inside a wall, where the ray hits at its very start.
     fn ground_at(&mut self, model_position: Vec3) -> Option<FootGround> {
+        const IN_WALL_M: f32 = 0.01;
         let up_m = self.settings.ray_up_margin_m;
         let origin = self
             .transform
             .transform_point3(model_position)
             .translated(Vec3::Y * up_m);
         let hit = (self.probe)(origin, f64::from(up_m + self.settings.ray_down_margin_m))?;
+        let height_m = (hit.position.y - self.transform.position.y) as f32;
         let normal = self.transform.rotation.inverse() * hit.normal;
-        Some(FootGround {
-            height_m: (hit.position.y - self.transform.position.y) as f32,
+        (height_m < up_m - IN_WALL_M).then(|| FootGround {
+            height_m,
             normal: safe_normalize(normal, Vec3::Y),
         })
     }
@@ -196,11 +199,10 @@ impl<Probe: FnMut(WorldPosition, f64) -> Option<GroundHit>> GroundProber<'_, Pro
             Vec3::new(foot_velocity_mps.x, 0.0, foot_velocity_mps.z) * SWING_LOOKAHEAD_SEC;
         let swing_m = swing_m * (MAX_SWING_AHEAD_M / swing_m.length().max(1e-4)).min(1.0);
         let toes = foot + Vec3::NEG_Z * TOE_AHEAD_M;
-        let max_height_m = self.settings.ray_up_margin_m - 0.01;
         let height_m = [toes, toes + swing_m]
             .into_iter()
             .filter_map(|place| self.ground_at(place))
-            .filter(|ahead| ahead.is_flat() && ahead.height_m < max_height_m)
+            .filter(FootGround::is_flat)
             .fold(ground.height_m, |height_m, ahead| {
                 height_m.max(ahead.height_m)
             });

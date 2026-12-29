@@ -143,6 +143,17 @@ fn a_character_climbs_stairs_and_not_a_wall_higher_than_its_step() {
 }
 
 #[test]
+fn a_standing_character_that_sways_against_a_step_does_not_climb_it() {
+    let mut walk = Walk::new();
+    walk.stage.spawn([0.0, 0.2, -2.4], box_of([2.0, 0.2, 2.0]));
+    for _ in 0..60 {
+        walk.send_root_motion([0.0, 0.0, -0.1]);
+        walk.step(1);
+        assert_near(walk.height_m(), 0.0, 0.01);
+    }
+}
+
+#[test]
 fn a_slope_carries_a_character_up_to_its_limit() {
     for (slope_deg, climbs) in [(35.0_f32, true), (55.0, false)] {
         let mut walk = Walk::new();

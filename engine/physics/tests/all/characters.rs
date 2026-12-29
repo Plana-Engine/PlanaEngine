@@ -78,7 +78,7 @@ impl Walk {
             keep_horizontal,
         });
     }
-    fn send_root_motion(&mut self, velocity: [f32; 3]) {
+    pub fn send_root_motion(&mut self, velocity: [f32; 3]) {
         let target = self.target();
         self.stage.world.send_request(CharacterRootMotionRequest {
             target,
