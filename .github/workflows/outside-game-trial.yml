@@ -1,0 +1,42 @@
+name: Outside game trial
+on:
+  push:
+    branches: ["claude/project-thread-rccgf3"]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install --no-self-update
+      - shell: bash
+        run: |
+          choco install nasm --yes --no-progress
+          echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - run: cargo build --locked
+      - name: Play and test a game beside the checkout
+        shell: bash
+        run: |
+          python -B - <<'P'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts/release")
+          import check_release
+          check_release.check_game_beside_checkout(Path("target/debug/plana.exe").resolve())
+          P
+      - name: Change the engine under a game
+        shell: bash
+        run: |
+          plana="$PWD/target/debug/plana.exe"; game="$RUNNER_TEMP/my_game"
+          "$plana" --new-game "$game"; "$plana" --game "$game" --add-code
+          time "$plana" --game "$game" --frames 2
+          time "$plana" --game "$game" --frames 2
+          echo 'pub fn added_probe() -> u32 { 7 }' >> engine/world/src/time.rs
+          "$plana" --game "$game" --frames 2 && exit 1
+          "$plana" --game "$game" --frames 2
+          wc -c target/flags_of_games.txt
