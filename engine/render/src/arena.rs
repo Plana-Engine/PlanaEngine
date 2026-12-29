@@ -60,19 +60,29 @@ impl RangeAllocator {
     }
 }
 
+/// The buffer that an arena moves into, a piece in each frame.
+struct Growth {
+    larger: wgpu::Buffer,
+    moved_bytes: u64,
+}
+
 /// A buffer that grows and keeps what is in it.
 pub struct Arena<T> {
     pub buffer: wgpu::Buffer,
     label: &'static str,
-    capacity: u32,
     ranges: RangeAllocator,
+    /// Shaders change what is in them at any time.
+    written_by_gpu: Vec<Range<u32>>,
     /// Instances of this frame may still name them.
     freed: Vec<Range<u32>>,
+    growth: Option<Growth>,
     element: std::marker::PhantomData<fn(T)>,
 }
 
 impl<T: NoUninit> Arena<T> {
     const ELEMENT_BYTES: u64 = size_of::<T>() as u64;
+    /// About a third of a millisecond on a fast graphics card, where a whole gigabyte takes longer than a frame.
+    const MOVED_BYTES_PER_FRAME: u64 = 16 << 20;
 
     pub fn new(gpu: &Gpu, label: &'static str, usage: wgpu::BufferUsages, capacity: u32) -> Self {
         let usage = usage
@@ -82,9 +92,10 @@ impl<T: NoUninit> Arena<T> {
         Self {
             buffer: Self::create(gpu, label, usage, capacity),
             label,
-            capacity,
             ranges: RangeAllocator::default(),
+            written_by_gpu: Vec::new(),
             freed: Vec::new(),
+            growth: None,
             element: std::marker::PhantomData,
         }
     }
@@ -98,13 +109,62 @@ impl<T: NoUninit> Arena<T> {
         })
     }
 
-    /// The numbers in the new places are anything.
-    pub fn allocate(&mut self, gpu: &Gpu, count: u32) -> Result<Range<u32>> {
+    fn capacity(buffer: &wgpu::Buffer) -> u32 {
+        (buffer.size() / Self::ELEMENT_BYTES) as u32
+    }
+
+    fn largest_capacity(gpu: &Gpu) -> u32 {
         let limits = gpu.device.limits();
         let most_bytes = limits
             .max_buffer_size
             .min(limits.max_storage_buffer_binding_size);
-        let most = (most_bytes / Self::ELEMENT_BYTES).min(u64::from(u32::MAX)) as u32;
+        (most_bytes / Self::ELEMENT_BYTES).min(u64::from(u32::MAX)) as u32
+    }
+
+    fn start_growth(&self, gpu: &Gpu, needed: u32) -> Growth {
+        let capacity = Self::capacity(&self.buffer);
+        let larger = needed.max(capacity.saturating_add(capacity / 2));
+        let larger = larger.min(Self::largest_capacity(gpu));
+        Growth {
+            larger: Self::create(gpu, self.label, self.buffer.usage(), larger),
+            moved_bytes: 0,
+        }
+    }
+
+    /// Moves up to this many bytes more, and switches to the larger buffer when all are there.
+    fn grow(&mut self, gpu: &Gpu, mut growth: Growth, most_bytes: u64) {
+        let capacity = Self::capacity(&self.buffer);
+        let used_bytes = u64::from(self.ranges.used_end().min(capacity)) * Self::ELEMENT_BYTES;
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let mut copy = |start: u64, end: u64| {
+            encoder.copy_buffer_to_buffer(&self.buffer, start, &growth.larger, start, end - start);
+        };
+        let start = growth.moved_bytes;
+        let end = used_bytes.min(start.saturating_add(most_bytes));
+        if start < end {
+            copy(start, end);
+        }
+        let has_all = end == used_bytes;
+        if has_all {
+            for range in &self.written_by_gpu {
+                let start = u64::from(range.start) * Self::ELEMENT_BYTES;
+                copy(start, start + range.len() as u64 * Self::ELEMENT_BYTES);
+            }
+        }
+        // At once: what was written so far goes to the old buffer before the copy, what follows to the new one.
+        gpu.queue.submit([encoder.finish()]);
+        if has_all {
+            self.buffer = growth.larger;
+        } else {
+            growth.moved_bytes = end;
+            self.growth = Some(growth);
+        }
+    }
+
+    fn place(&mut self, gpu: &Gpu, count: u32) -> Result<Range<u32>> {
+        let most = Self::largest_capacity(gpu);
         let range = self.ranges.allocate(count);
         let Some(range) = range.clone().filter(|_| self.ranges.used_end() <= most) else {
             self.ranges.free(range.unwrap_or_default());
@@ -114,30 +174,34 @@ impl<T: NoUninit> Arena<T> {
             );
         };
         let needed = self.ranges.used_end();
-        if needed > self.capacity {
-            self.grow(gpu, needed.max(self.capacity.saturating_mul(2)).min(most));
+        if needed > Self::capacity(&self.buffer) {
+            let started = self.growth.take();
+            let growth = started
+                .filter(|growth| needed <= Self::capacity(&growth.larger))
+                .unwrap_or_else(|| self.start_growth(gpu, needed));
+            self.grow(gpu, growth, u64::MAX);
         }
         Ok(range)
     }
 
-    fn grow(&mut self, gpu: &Gpu, capacity: u32) {
-        let larger = Self::create(gpu, self.label, self.buffer.usage(), capacity);
-        let mut encoder = gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        encoder.copy_buffer_to_buffer(&self.buffer, 0, &larger, 0, self.buffer.size());
-        // At once: what was written so far goes to the old buffer before the copy, what follows to the new one.
-        gpu.queue.submit([encoder.finish()]);
-        self.buffer = larger;
-        self.capacity = capacity;
+    /// Room for what shaders write. The numbers in it are anything at first.
+    pub fn allocate(&mut self, gpu: &Gpu, count: u32) -> Result<Range<u32>> {
+        let range = self.place(gpu, count)?;
+        self.written_by_gpu
+            .extend(std::iter::once(range.clone()).filter(|range| !range.is_empty()));
+        Ok(range)
     }
 
+    /// Shaders must only read these places.
     pub fn upload(&mut self, gpu: &Gpu, values: &[T]) -> Result<Range<u32>> {
-        let range = self.allocate(gpu, values.len() as u32)?;
+        let range = self.place(gpu, values.len() as u32)?;
         if !values.is_empty() {
             let offset = u64::from(range.start) * Self::ELEMENT_BYTES;
-            gpu.queue
-                .write_buffer(&self.buffer, offset, bytemuck::cast_slice(values));
+            let larger = self.growth.as_ref().map(|growth| &growth.larger);
+            for buffer in std::iter::once(&self.buffer).chain(larger) {
+                gpu.queue
+                    .write_buffer(buffer, offset, bytemuck::cast_slice(values));
+            }
         }
         Ok(range)
     }
@@ -153,10 +217,90 @@ impl<T: NoUninit> Arena<T> {
     }
 
     /// Returns what was freed since the last call. Others may get these places from now on.
-    pub fn begin_frame(&mut self) -> Vec<Range<u32>> {
-        for range in &self.freed {
+    /// Nothing of the frame may be recorded yet, as the buffer may change.
+    pub fn begin_frame(&mut self, gpu: &Gpu) -> Vec<Range<u32>> {
+        let freed = std::mem::take(&mut self.freed);
+        for range in &freed {
             self.ranges.free(range.clone());
+            self.written_by_gpu.retain(|written| written != range);
         }
-        std::mem::take(&mut self.freed)
+        let capacity = Self::capacity(&self.buffer);
+        let is_nearly_full = self.ranges.used_end() > capacity - capacity / 8;
+        let growth = self.growth.take().or_else(|| {
+            let can_grow = capacity < Self::largest_capacity(gpu);
+            (is_nearly_full && can_grow).then(|| self.start_growth(gpu, 0))
+        });
+        if let Some(growth) = growth {
+            self.grow(gpu, growth, Self::MOVED_BYTES_PER_FRAME);
+        }
+        freed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use plana_rhi::{GpuConfig, ShaderCompiler, can_tests_draw, find_shader_compiler};
+
+    use super::*;
+
+    fn open_gpu() -> Option<Gpu> {
+        let shaders = can_tests_draw().then(|| ShaderCompiler {
+            program: find_shader_compiler().unwrap(),
+            shader_folder: "shaders".into(),
+            cache_folder: std::env::temp_dir().join("plana_arena_tests"),
+        })?;
+        let config = GpuConfig {
+            validation: true,
+            shaders: shaders.into(),
+            pipeline_cache_file: None,
+        };
+        Some(Gpu::open(config).unwrap())
+    }
+
+    #[test]
+    fn a_nearly_full_buffer_moves_in_pieces_and_loses_nothing_that_is_written_meanwhile() {
+        const CAPACITY: u32 = 10 << 20;
+        let Some(gpu) = open_gpu() else {
+            return;
+        };
+        let mut arena = Arena::<u32>::new(&gpu, "test", wgpu::BufferUsages::empty(), CAPACITY);
+        let start_size = arena.buffer.size();
+        // Shaders are played by writes to the buffer that is current.
+        let shader_writes = |arena: &Arena<u32>, place: &Range<u32>, value: u32| {
+            let values = vec![value; place.len()];
+            let offset = u64::from(place.start) * 4;
+            gpu.queue
+                .write_buffer(&arena.buffer, offset, bytemuck::cast_slice(&values));
+        };
+        let by_shaders = arena.allocate(&gpu, 100).unwrap();
+        shader_writes(&arena, &by_shaders, 1);
+        let gone = arena.upload(&gpu, &[2; 100]).unwrap();
+        let many: Vec<u32> = (0..CAPACITY - 1000).collect();
+        let many_at = arena.upload(&gpu, &many).unwrap();
+        arena.free(gone.clone());
+
+        let mut frames = 0;
+        let mut expected = vec![(many_at, many)];
+        while arena.buffer.size() == start_size {
+            arena.begin_frame(&gpu);
+            shader_writes(&arena, &by_shaders, 10 + frames);
+            let values = vec![20 + frames; 50];
+            expected.push((arena.upload(&gpu, &values).unwrap(), values));
+            frames += 1;
+        }
+        assert_eq!(expected[1].0.start, gone.start);
+        assert_eq!(frames, 3, "40 MB in pieces of 16 MB");
+        expected.push((by_shaders, vec![12; 100]));
+
+        // More than what is left: at once.
+        let larger = vec![7; CAPACITY as usize];
+        expected.push((arena.upload(&gpu, &larger).unwrap(), larger));
+        let bytes = gpu.read_buffer(&arena.buffer).unwrap();
+        let all: &[u32] = bytemuck::cast_slice(&bytes);
+        for (place, values) in expected {
+            let is_there = all[place.start as usize..place.end as usize] == values;
+            assert!(is_there, "{place:?}");
+        }
+        gpu.check().unwrap();
     }
 }

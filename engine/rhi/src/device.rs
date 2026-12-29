@@ -40,6 +40,8 @@ pub struct Gpu {
     pub queue: wgpu::Queue,
     pub adapter: wgpu::AdapterInfo,
     pub ray_tracing: RayTracing,
+    /// How much of the memory of the graphics card the engine uses at most. The rest is for other programs.
+    pub memory_limit_bytes: u64,
     pub(crate) samplers: Mutex<Samplers>,
     pub(crate) fallbacks: Fallbacks,
     pub(crate) bind_groups: Mutex<BindGroups>,
@@ -237,6 +239,7 @@ impl Gpu {
             } else {
                 RayTracing::Unsupported
             },
+            memory_limit_bytes: vulkan::device_memory_bytes(adapter) / 4 * 3,
             device,
             queue,
             adapter: info,
