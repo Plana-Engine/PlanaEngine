@@ -41,17 +41,6 @@ void BuildDepthPyramid(uint3 DispatchThreadId : SV_DispatchThreadID) {
                 [BuildPush.TargetOffset + DispatchThreadId.y * BuildPush.TargetSize.x + DispatchThreadId.x] = MaxDepth;
 }
 
-bool IsSphereInFrustum(GpuOcclusionCullParams Params, float4 Sphere) {
-    [unroll]
-    for (int PlaneIndex = 0; PlaneIndex < 6; ++PlaneIndex) {
-        float4 Plane = Params.FrustumPlanes[PlaneIndex];
-        if (dot(Plane.xyz, Sphere.xyz) + Plane.w < -Sphere.w) {
-            return false;
-        }
-    }
-    return true;
-}
-
 uint DepthPyramidLevelOffset(GpuOcclusionCullParams Params, uint Level) {
     return Params.DepthPyramidLevelOffsets[Level >> 2u][Level & 3u];
 }
@@ -133,7 +122,7 @@ void CullMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     uint MainBucket = ((Instance.Flags & InstanceFlagDoubleSided) != 0u ? MainBucketDoubleSidedBit : 0u) |
                     ((Instance.Flags & InstanceFlagToon) != 0u ? MainBucketToonBit : 0u) |
                     ((Instance.Flags & InstanceFlagAlphaMask) != 0u ? MainBucketAlphaMaskBit : 0u);
-    bool InFrustum = IsSphereInFrustum(Params, Instance.BoundingSphere);
+    bool InFrustum = IsSphereInFrustum(Params.FrustumPlanes, Instance.BoundingSphere);
     bool WasVisible = Pass.Hidden[InstanceIndex] == 0u;
 
     if (Push.Phase == OcclusionPhaseEarly) {

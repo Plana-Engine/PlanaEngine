@@ -1,5 +1,5 @@
 import Fullscreen;
-import GpuTypes;
+import PbrCommon;
 import SceneBindings;
 #include "LocalExposureGrid.slang"
 #include "ToneCurves.slang"
@@ -47,7 +47,7 @@ float SampleLocalExposure(float2 Uv, float Ev) {
 }
 
 float3 ApplyColorGrading(float3 Color) {
-    float Luma = dot(Color, float3(0.2126, 0.7152, 0.0722));
+    float Luma = Luminance(Color);
     float ShadowPivot = max(Push.ShadowTintAndPivot.w, 1e-3);
     float HighlightPivot = max(Push.MidtoneTintAndPivot.w, ShadowPivot + 1e-3);
     float ShadowWeight = 1.0 - smoothstep(0.0, ShadowPivot * 2.0, Luma);
@@ -57,7 +57,7 @@ float3 ApplyColorGrading(float3 Color) {
                   Push.HighlightTintAndSaturation.rgb * HighlightWeight;
     float3 Graded = Color * Tint;
 
-    float GradedLuma = dot(Graded, float3(0.2126, 0.7152, 0.0722));
+    float GradedLuma = Luminance(Graded);
     Graded = lerp(float3(GradedLuma, GradedLuma, GradedLuma), Graded, Push.HighlightTintAndSaturation.w);
     // A power around middle gray: a straight line would push shadows below black.
     Graded = 0.18 * pow(max(Graded, float3(0.0, 0.0, 0.0)) / 0.18, float3(Push.Contrast, Push.Contrast, Push.Contrast));
@@ -87,7 +87,7 @@ float GrainNoise(uint2 Pixel, uint Frame) {
 }
 
 float3 ApplyFilmGrain(float3 Srgb, uint2 Pixel) {
-    float Luma = dot(Srgb, float3(0.2126, 0.7152, 0.0722));
+    float Luma = Luminance(Srgb);
     float Grain = GrainNoise(Pixel, Push.FrameIndex) * Push.FilmGrainStrength * (1.0 - 0.7 * Luma);
     return saturate(Srgb + Grain);
 }

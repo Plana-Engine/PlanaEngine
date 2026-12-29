@@ -4,6 +4,27 @@ __exported import GpuTypes;
 
 public static const float Pi = 3.14159265359;
 
+public float Luminance(float3 Color) {
+    return dot(Color, float3(0.2126, 0.7152, 0.0722));
+}
+
+// Noise from 0 to 1 whose neighbouring pixels differ as much as they can. Each of 64 frames has another pattern.
+public float InterleavedGradientNoise(float2 Pixel, uint Frame = 0u) {
+    const float2 P = Pixel + 5.588238 * float(Frame % 64u);
+    return frac(52.9829189 * frac(dot(P, float2(0.06711056, 0.00583715))));
+}
+
+public bool IsSphereInFrustum(Array<float4, 6> FrustumPlanes, float4 Sphere) {
+    [unroll]
+    for (int PlaneIndex = 0; PlaneIndex < 6; ++PlaneIndex) {
+        const float4 Plane = FrustumPlanes[PlaneIndex];
+        if (dot(Plane.xyz, Sphere.xyz) + Plane.w < -Sphere.w) {
+            return false;
+        }
+    }
+    return true;
+}
+
 public bool VisualizationModeHidesSky(VisualizationMode Mode) {
     return Mode == VisualizationMode::Roughness || Mode == VisualizationMode::Metallic ||
            Mode == VisualizationMode::ShadingModel || Mode == VisualizationMode::Wireframe ||

@@ -10,31 +10,10 @@ struct ReflectionProbeCaptureBindings {
 
 [[vk::push_constant]] ConstantBuffer<ReflectionProbeCapturePushConstants> Push;
 
-float3 CubeFaceUvToDirectionUnnormalized(uint FaceIndex, float2 Uv) {
-    float U = Uv.x * 2.0 - 1.0;
-    float V = Uv.y * 2.0 - 1.0;
-    if (FaceIndex == 0u) {
-        return float3(1.0, -V, -U);
-    }
-    if (FaceIndex == 1u) {
-        return float3(-1.0, -V, U);
-    }
-    if (FaceIndex == 2u) {
-        return float3(U, 1.0, V);
-    }
-    if (FaceIndex == 3u) {
-        return float3(U, -1.0, -V);
-    }
-    if (FaceIndex == 4u) {
-        return float3(U, -V, 1.0);
-    }
-    return float3(-U, -V, -1.0);
-}
-
 [shader("fragment")]
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     if (Push.Step == ReflectionProbeCaptureStep::CopyFace) {
-        float3 Direction = normalize(CubeFaceUvToDirectionUnnormalized(Push.FaceIndex, Input.Uv));
+        float3 Direction = CubeFaceUvToDirection(Push.FaceIndex, Input.Uv);
         float4 Clip = mul(Push.FaceViewProj, float4(Direction, 1.0));
         float2 Ndc = Clip.xy / max(Clip.w, 1e-6);
         float2 SourceUv = float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
@@ -53,7 +32,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     for (uint Y = 0u; Y < TapsPerAxis; ++Y) {
         for (uint X = 0u; X < TapsPerAxis; ++X) {
             float2 Offset = ((float2(float(X), float(Y)) + 0.5) / float(TapsPerAxis) - 0.5) * TexelUv;
-            float3 Direction = normalize(CubeFaceUvToDirectionUnnormalized(Push.FaceIndex, Input.Uv + Offset));
+            float3 Direction = CubeFaceUvToDirection(Push.FaceIndex, Input.Uv + Offset);
             Sum += Pass.SourceCube.SampleLevel(Pass.LinearClamp, Direction, 0.0).rgb;
         }
     }

@@ -338,7 +338,7 @@ float RelightProbeReflection(GiLight Light, float3 CapturedIrradiance) {
     if (!Light.InVolume) {
         return 1.0;
     }
-    return min(Light.ReflectedLuminance / max(dot(CapturedIrradiance, GiLuminanceWeights), 1e-4), MaxProbeRelight);
+    return min(Light.ReflectedLuminance / max(Luminance(CapturedIrradiance), 1e-4), MaxProbeRelight);
 }
 
 // What occlusion leaves of the light once light from the occluders themselves is counted, fitted to path traced scenes:
@@ -1191,7 +1191,7 @@ public PbrTransparentOutput EvaluatePbrTransparentWithSurface<TSurface : ISurfac
     PbrFragmentOutput Output = EvaluatePbrFragmentWithSurface<TSurface, true, false>(Input, IsFrontFace, SurfaceShader);
     float Alpha = saturate(Output.HdrColor.a);
     if (any(GlassSpecularWeight > 0.0)) {
-        const float Reflected = saturate(dot(GlassSpecularWeight, float3(0.2126, 0.7152, 0.0722)));
+        const float Reflected = saturate(Luminance(GlassSpecularWeight));
         Alpha = max(1.0 - (1.0 - Alpha) * (1.0 - Reflected), 1e-3);
         Output.HdrColor.rgb /= Alpha;
     }

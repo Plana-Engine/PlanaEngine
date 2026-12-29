@@ -1,5 +1,5 @@
 import Fullscreen;
-import GpuTypes;
+import PbrCommon;
 
 struct MotionBlurBindings {
     SamplerState LinearClamp;
@@ -13,13 +13,8 @@ struct MotionBlurBindings {
 [[vk::push_constant]] ConstantBuffer<MotionBlurPushConstants> Push;
 
 float SampleViewDepth(float2 Uv) {
-    float DeviceDepth =
-        Pass.Depth.SampleLevel(Pass.NearestClamp, Uv, 0.0).r;
-    if (Push.Orthographic != 0u) {
-        return Push.NearPlane + DeviceDepth * (Push.FarPlane - Push.NearPlane);
-    }
-    return (Push.NearPlane * Push.FarPlane) /
-           max(Push.FarPlane - DeviceDepth * (Push.FarPlane - Push.NearPlane), 1e-6);
+    const float DeviceDepth = Pass.Depth.SampleLevel(Pass.NearestClamp, Uv, 0.0).r;
+    return LinearizeViewDepth(DeviceDepth, Push.NearPlane, Push.FarPlane, Push.Orthographic != 0u);
 }
 
 float2 SampleBlurVectorPixels(float2 Uv) {
@@ -45,11 +40,6 @@ float Cylinder(float DistancePixels, float BlurLengthPixels) {
 
 float SoftDepthCompare(float DepthA, float DepthB) {
     return saturate(1.0 - (DepthA - DepthB) / Push.SoftDepthExtentM);
-}
-
-float InterleavedGradientNoise(float2 PixelPosition, uint FrameIndex) {
-    float2 P = PixelPosition + float(FrameIndex % 64u) * 5.588238;
-    return frac(52.9829189 * frac(dot(P, float2(0.06711056, 0.00583715))));
 }
 
 [shader("fragment")]
