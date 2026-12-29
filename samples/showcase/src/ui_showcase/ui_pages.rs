@@ -13,6 +13,8 @@ use plana_world::time::FixedTime;
 use plana_world::world::params::{Messages, Res, ResMut, Sender};
 use plana_world::{Component, Reflect, Resource, SystemParam};
 
+use crate::input_action::InputAction;
+
 const NEXT_PAGE: &str = "ui_showcase.next_page";
 const PREVIOUS_PAGE: &str = "ui_showcase.previous_page";
 const CHOOSE_PAGE: &str = "ui_showcase.choose_page";
@@ -81,9 +83,12 @@ impl UiPages {
 
     /// A page that is a menu opens the list by its `cancel_action` instead. The bar takes the keys that turn the pages.
     fn apply_menu_key(&mut self, players: &Players, inputs: &PlayerInputs) {
-        let menu = StringId::new("menu");
         let mut players = players.iter();
-        if players.any(|(_, player)| inputs.for_player(player).was_action_pressed(menu)) {
+        if players.any(|(_, player)| {
+            inputs
+                .for_player(player)
+                .was_action_pressed(InputAction::Menu)
+        }) {
             self.menu_open = true;
         }
     }

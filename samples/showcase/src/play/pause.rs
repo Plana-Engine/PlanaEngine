@@ -2,7 +2,6 @@
 
 use plana_core::NamedEnum;
 use plana_core::asset_path::UiScreenPath;
-use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::game_state::{GamePauseRequest, GameQuitRequest};
 use plana_gameplay::player::{PlayerInputs, Players};
@@ -11,6 +10,7 @@ use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::world::params::{Messages, Res, Sender};
 
+use crate::input_action::InputAction;
 use crate::play::PlayState;
 use crate::play::goals::PlayLevel;
 
@@ -30,11 +30,11 @@ fn use_menu_key(
     mut pauses: Sender<GamePauseRequest>,
     mut quits: Sender<GameQuitRequest>,
 ) {
-    let menu = StringId::new("menu");
-    if !players
-        .iter()
-        .any(|(_, player)| inputs.for_player(player).was_action_pressed(menu))
-    {
+    if !players.iter().any(|(_, player)| {
+        inputs
+            .for_player(player)
+            .was_action_pressed(InputAction::Menu)
+    }) {
         return;
     }
     if levels.first().is_some_and(|level| level.has_pause_menu) {

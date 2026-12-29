@@ -4,6 +4,7 @@ use plana_core::asset_path::UiScreenPath;
 use plana_core::reflect::{NamedEnum, Reflect};
 use plana_core::string_id::StringId;
 use plana_world::Component;
+use plana_world::input::actions::InputActions;
 use plana_world::pool::Open;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{Stage, System, SystemRef, SystemStage, WhilePaused};
@@ -14,6 +15,7 @@ use crate::game_state::{
     APPLY_PAUSE_EXIT, APPLY_STATE_ENTER, APPLY_STATE_EXIT, GameState, StateScreenItem,
     change_game_state, despawn_on_exit, state_name,
 };
+use crate::input_names::InputActionNames;
 use crate::interaction::{add_interaction_action_name, place_interaction_rule};
 use crate::player_spawn::end_player_joins;
 use crate::ui::add_ui_action_name;
@@ -52,6 +54,13 @@ impl<'w> GameTypes<'w> {
     }
     pub fn ui_action(&mut self, name: &str) {
         add_ui_action_name(self.world, name).unwrap_or_else(|problem| panic!("{problem}"));
+    }
+
+    /// Every input action and axis that the game gives keys in input_bindings, besides those of the engine.
+    pub fn input_actions<A: InputActions>(&mut self) {
+        let names = self.world.resource_mut::<InputActionNames>();
+        let names = names.expect("register_input_names sets the names");
+        names.add_game::<A>();
     }
 
     /// An action that an `Interactable` of the game's content offers, such as "open".

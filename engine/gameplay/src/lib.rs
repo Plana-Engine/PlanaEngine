@@ -9,6 +9,7 @@ pub mod follow_lag;
 pub mod game;
 pub mod game_state;
 pub mod ground_marks;
+pub mod input_names;
 pub mod interaction;
 pub mod kinematic_mover;
 pub mod multiplayer;
@@ -26,6 +27,7 @@ use plana_world::world::World;
 pub fn register_types(world: &mut World) {
     game_state::register_game_state_types(world);
     player::register_player_types(world);
+    input_names::register_input_names(world);
     save_game::register_save_game_types(world);
     multiplayer::register_multiplayer_types(world);
     scene_loading::register_scene_loading_types(world);

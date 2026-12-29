@@ -32,6 +32,12 @@ pub fn derive_named_enum(input: TokenStream) -> TokenStream {
     expand(&parse_macro_input!(input as DeriveInput), named_enum)
 }
 
+/// The input actions of a game: `ThrowBall` is "throw_ball" in input_bindings.
+#[proc_macro_derive(InputActions)]
+pub fn derive_input_actions(input: TokenStream) -> TokenStream {
+    expand(&parse_macro_input!(input as DeriveInput), input_actions)
+}
+
 /// For a struct with one lifetime whose fields are all system parameters.
 #[proc_macro_derive(SystemParam, attributes(system_param))]
 pub fn derive_system_param(input: TokenStream) -> TokenStream {
@@ -620,6 +626,27 @@ fn resource(input: &DeriveInput) -> Result<Tokens> {
             }
             #kind
         };
+    })
+}
+
+fn input_actions(input: &DeriveInput) -> Result<Tokens> {
+    let name = &input.ident;
+    let Data::Enum(data) = &input.data else {
+        return Err(Error::new_spanned(input, "InputActions is for enums"));
+    };
+    let variants: Vec<_> = data.variants.iter().map(|variant| &variant.ident).collect();
+    let names = variants
+        .iter()
+        .map(|variant| snake_case(&variant.to_string()));
+    Ok(quote! {
+        impl ::plana_world::input::actions::InputActions for #name {
+            const ALL: &'static [Self] = &[#(Self::#variants),*];
+            fn name(self) -> &'static str {
+                match self {
+                    #(Self::#variants => #names),*
+                }
+            }
+        }
     })
 }
 

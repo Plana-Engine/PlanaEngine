@@ -10,7 +10,7 @@ use plana_gameplay::player_character_input::apply_player_character_input;
 use plana_gameplay::player_spawn::PlayerSpawns;
 use plana_world::entity::EntityRef;
 use plana_world::system::SystemStage;
-use plana_world::{Component, Reflect};
+use plana_world::{Component, InputActions, Reflect};
 
 pub struct FirstPersonSample;
 
@@ -22,6 +22,7 @@ impl Game for FirstPersonSample {
     }
 
     fn register_types(&self, types: &mut GameTypes) {
+        types.input_actions::<InputAction>();
         types.component::<WeaponHolder>();
         types.component::<ProjectileLauncher>();
         types.component::<FirstPersonModel>();
@@ -44,6 +45,12 @@ impl Game for FirstPersonSample {
             .add(SystemStage::PostPhysics, looks::show_impacts)
             .after(shooting::record_projectile_hits);
     }
+}
+
+/// What the player can do besides walking; the keys are in input_bindings.
+#[derive(Clone, Copy, Debug, PartialEq, InputActions)]
+pub enum InputAction {
+    PrimaryAction,
 }
 
 /// First-person sample character that carries weapons as its ChildOf children and fires the equipped one

@@ -18,6 +18,7 @@ use plana_world::{Component, Reflect, Resource};
 
 use super::percent;
 use super::ui_pages::{UiPages, turn_page};
+use crate::input_action::InputAction;
 
 const TAKE_HIT: &str = "ui_showcase.take_hit";
 /// The compass tape in content/ui/ui_showcase/scan_hud.ui.json has this many pixels for each degree.
@@ -226,7 +227,7 @@ pub(super) fn update_scan(
     for (_, player) in players.iter() {
         let input = inputs.for_player(player);
         turn += input.move_vector.x;
-        hits += u32::from(input.was_action_pressed(StringId::new("take_hit")));
+        hits += u32::from(input.was_action_pressed(InputAction::TakeHit));
     }
     view.turn(turn, time.delta_sec);
     place.edit(|place| place.rotation = view.rotation());
