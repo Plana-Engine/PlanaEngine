@@ -4,7 +4,7 @@ use plana_core::math::Vec2;
 use plana_core::reflect::Reflect;
 use plana_core::ui_control::UiControlValue;
 use plana_ui::components::{Checkbox, Slider};
-use plana_ui::resources::UiRequestedAction;
+use plana_ui::resources::{UiDirection, UiRequestedAction};
 use plana_ui::style::{UiSliderStyle, UiStyles};
 use plana_world::Resource;
 
@@ -67,7 +67,7 @@ fn a_checkbox_flips_on_a_click_and_on_confirm() {
     assert_eq!(test.release(ON_VSYNC).actions, [asked_vsync(true)]);
     assert!(is_checked(&test));
 
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     let confirmed = test.key(|it| it.confirm_pressed = true);
     assert_eq!(confirmed.actions, [asked_vsync(false)]);
     assert!(!is_checked(&test));
@@ -121,16 +121,16 @@ fn an_endless_slider_starts_from_its_middle_and_goes_on_past_its_ends() {
 #[test]
 fn left_and_right_step_a_focused_slider_and_up_and_down_leave_it() {
     let mut test = open(SETTINGS);
-    test.key(|it| it.down_pressed = true);
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     assert_eq!(test.focused().unwrap(), "volume");
-    let right = test.key(|it| it.right_pressed = true);
+    let right = test.key(|it| it.pressed_direction = Some(UiDirection::Right));
     assert!(right.navigation_used);
     assert_eq!(right.actions, [asked_volume(60.0)]);
-    let left = test.key(|it| it.left_pressed = true);
+    let left = test.key(|it| it.pressed_direction = Some(UiDirection::Left));
     assert_eq!(left.actions, [asked_volume(50.0)]);
     assert_eq!(test.key(|it| it.confirm_pressed = true).actions, []);
-    test.key(|it| it.up_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Up));
     assert_eq!(test.focused().unwrap(), "vsync");
 }
 
@@ -221,9 +221,9 @@ fn the_parts_of_controls_follow_the_display_the_border_the_padding_and_the_trans
     let pressed = test.press(at(254.0 + 692.0 * 0.25, 660.0));
     assert_eq!(pressed.actions, [asked_volume(35.0)]);
     test.release(at(427.0, 660.0));
-    test.key(|it| it.down_pressed = true);
-    test.key(|it| it.down_pressed = true);
-    let stepped = test.key(|it| it.right_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
+    let stepped = test.key(|it| it.pressed_direction = Some(UiDirection::Right));
     assert_eq!(stepped.actions, [asked_volume(45.0)]);
 }
 

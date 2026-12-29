@@ -131,6 +131,7 @@ impl Runtime {
         let mut input = self.platform.take_game_input(devices);
         self.input.device = resolve_input_device(&input, self.input.device);
         self.update_input_prompts();
+        self.show_or_hide_pointer();
         self.give_input_to_ui(&mut input, span);
         if self.viewer_camera().enabled {
             self.take_viewer_input(&mut input, devices, span);

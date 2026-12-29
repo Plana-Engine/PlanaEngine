@@ -4,7 +4,7 @@ use plana_core::reflect::Reflect;
 use plana_core::string_id::StringId;
 use plana_core::ui_control::{UiControlValue, UiRowPlace};
 use plana_ui::components::{Dropdown, DropdownRuntime, NodeRuntime, Text, UiListRuntime};
-use plana_ui::resources::UiRequestedAction;
+use plana_ui::resources::{UiDirection, UiRequestedAction};
 use plana_world::Resource;
 use plana_world::components::Name;
 use plana_world::entity::EntityId;
@@ -108,12 +108,12 @@ fn keys_choose_another_option_when_the_chosen_one_is_disabled() {
     let mut test = open_languages();
     let english = test.entity("english");
     test.set(english, r#"{"Button": {"style": "row", "disabled": true}}"#);
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     test.key(|it| it.confirm_pressed = true);
     test.update();
     test.key(|_| {});
     assert_eq!(test.focused().unwrap(), "korean");
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     let confirmed = test.key(|it| it.confirm_pressed = true);
     assert_eq!(confirmed.actions, [chose(2)]);
 }
@@ -143,7 +143,7 @@ fn a_second_click_closes_the_list() {
 fn a_click_beside_an_open_list_only_closes_it() {
     let mut test = open_languages();
     test.click(ON_DROPDOWN);
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     assert_eq!(test.focused().unwrap(), "english");
     let beside = test.press(ON_APPLY_BESIDE_THE_LIST);
     assert!(beside.pointer_used);
@@ -155,14 +155,14 @@ fn a_click_beside_an_open_list_only_closes_it() {
 #[test]
 fn keys_choose_an_option_and_go_nowhere_else_while_the_list_is_open() {
     let mut test = open_languages();
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     assert_eq!(test.focused().unwrap(), "language");
     test.key(|it| it.confirm_pressed = true);
     test.update();
     test.key(|_| {});
     assert_eq!(test.focused().unwrap(), "english");
     for _ in 0..3 {
-        test.key(|it| it.down_pressed = true);
+        test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     }
     assert_eq!(test.focused().unwrap(), "japanese");
 
@@ -175,7 +175,7 @@ fn keys_choose_an_option_and_go_nowhere_else_while_the_list_is_open() {
 
     test.key(|it| it.confirm_pressed = true);
     test.update();
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     let confirmed = test.key(|it| it.confirm_pressed = true);
     assert_eq!(confirmed.actions, [chose(1)]);
     assert!(!is_open(&test));
@@ -334,8 +334,8 @@ fn a_dropdown_in_a_list_row_lists_the_options_of_its_row() {
     assert_eq!(face_of_row(&test, 1), "ko".into());
 
     test.click(at(200.0, 20.0));
-    test.key(|it| it.down_pressed = true);
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     let chosen = test.key(|it| it.confirm_pressed = true);
     let expected = UiRequestedAction {
         action: id("settings.pick"),

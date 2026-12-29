@@ -5,7 +5,7 @@ use plana_core::math::Vec2;
 use plana_core::reflect::Reflect;
 use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_ui::components::{Checkbox, ScrollPosition, Text, UiListRuntime, UiTreeRuntime};
-use plana_ui::resources::{UiEditKey, UiInput, UiRequestedAction};
+use plana_ui::resources::{UiDirection, UiEditKey, UiInput, UiRequestedAction};
 use plana_world::Resource;
 use plana_world::components::{Name, Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
@@ -203,7 +203,7 @@ fn moving_the_focus_down_scrolls_to_the_focused_row() {
     let mut test = make_browser(BROWSER, FILE_ROW);
     for _ in 0..13 {
         test.input(UiInput {
-            down_pressed: true,
+            pressed_direction: Some(UiDirection::Down),
             ..UiInput::default()
         });
         test.update();

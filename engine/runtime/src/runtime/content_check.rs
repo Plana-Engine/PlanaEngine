@@ -26,7 +26,7 @@ use plana_physics::character::CharacterMovement;
 use plana_physics::components::{Collider, Sensor};
 use plana_platform::disk::read_file;
 use plana_platform::pak::PakSource;
-use plana_ui::components::InputPrompt;
+use plana_ui::components::{ButtonShortcut, InputPrompt};
 use plana_ui::{EDITOR_SCREEN_FOLDER, EDITOR_STRING_TABLE_FOLDER, UiPurpose, list_style_files};
 use plana_world::components::ParticleEffect;
 use plana_world::entity::EntityId;
@@ -179,13 +179,15 @@ fn interaction_actions(game: &World) -> &InteractionActionNames {
         .expect("register_interaction_types sets the names")
 }
 
-fn check_input_prompts(screen: &Json, bindings: &InputBindingsParams) -> Result<()> {
+fn check_input_actions(screen: &Json, bindings: &InputBindingsParams) -> Result<()> {
     for entity in screen["entities"].elements() {
-        let prompt = &entity["components"][InputPrompt::NAME];
-        if let Some(action) = StringId::named(prompt.str_or("action", "")) {
-            bindings
-                .check_action_name(action)
-                .context("'InputPrompt'")?;
+        for component in [InputPrompt::NAME, ButtonShortcut::NAME] {
+            let fields = &entity["components"][component];
+            if let Some(action) = StringId::named(fields.str_or("action", "")) {
+                bindings
+                    .check_action_name(action)
+                    .context(format!("'{component}'"))?;
+            }
         }
     }
     Ok(())
@@ -266,7 +268,7 @@ impl Runtime {
             check_scene(&self.world, &*self.files, root)?;
         } else if ends_with(".ui.json") {
             ui.check_screen(path, root, Some(&self.world))?;
-            check_input_prompts(root, self.world.tuning())?;
+            check_input_actions(root, self.world.tuning())?;
         } else if ends_with(".animgraph.json") {
             check_format::<AnimationGraph>(path, root)?;
         } else if ends_with(".behavior.json") {
