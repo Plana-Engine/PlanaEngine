@@ -4,7 +4,6 @@ length, the camera placement, where an effect file is played from, the preview s
 library only; runs neither the engine nor ffmpeg."""
 
 import argparse
-import json
 import os
 import sys
 import tempfile
@@ -110,9 +109,7 @@ class SceneTest(unittest.TestCase):
             camera = particle_preview.camera_transform(6.0, 1.5, 8.0)
             particle_preview.write_scene(path, "night", "engine://particles/x.particle.json", False, camera, 0.0)
             entities = entities_of(path)
-        self.assertEqual(
-            entities["Effect"]["ParticleEffect"], {"effect_path": "engine://particles/x.particle.json"}
-        )
+        self.assertEqual(entities["Effect"]["ParticleEffect"], {"effect_path": "engine://particles/x.particle.json"})
         self.assertEqual(len(entities), 3)
 
     def test_backdrop_adds_a_checkered_wall_behind_the_effect(self):

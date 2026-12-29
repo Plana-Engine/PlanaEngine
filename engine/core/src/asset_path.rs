@@ -48,7 +48,7 @@ path_kinds! {
     Avatar AvatarPath "an avatar",
     ParticleEffect ParticleEffectPath "a particle effect",
     AnimationGraph AnimationGraphPath "an animation graph" ".animgraph.json",
-    Scene ScenePath "a scene" ".scene.json",
+    Scene ScenePath "a scene",
     Behavior BehaviorPath "a behavior" ".behavior.json",
     Sequence SequencePath "a sequence" ".sequence.json",
     WaterFlow WaterFlowPath "a water flow",

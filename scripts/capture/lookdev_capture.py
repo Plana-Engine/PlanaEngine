@@ -16,8 +16,8 @@ edited as JSON; every camera named Shot_* is a shot.
 - Light values are those of real equipment, so correct the brightness with the camera, not the lights. Only the night
   moon (8 lux) is brighter than the real one, on purpose.
 - The directional light of day points along the sun in its HDR sky.
-- A model that must not be committed: copy the scenes and their folders to engine/content/local/scenes/lookdev/, change the character's
-  mesh, avatar and skeleton paths and the camera heights there, and pass --scene-dir.
+- A model that must not be committed: copy the scenes and their folders to engine/content/local/scenes/lookdev/,
+  change the character's mesh, avatar and skeleton paths and the camera heights there, and pass --scene-dir.
 """
 
 import argparse

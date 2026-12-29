@@ -1,5 +1,5 @@
-"""The files of a scene, as engine/core/src/scene_files.rs has them: yard.scene.json, and in yard.scene/ one file for each
-entity without a parent."""
+"""The files of a scene, as engine/core/src/scene_files.rs has them: yard.scene.json, and in yard.scene/ one file for
+each entity without a parent."""
 
 import json
 from pathlib import Path
