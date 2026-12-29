@@ -81,12 +81,7 @@ def people_receive(path: str) -> bool:
 
 def changes_the_release(commit: str) -> bool:
     latest = json.loads(gh("release", "download", "--pattern", "manifest.json", "--output", "-"))
-    if "installer" not in latest:
-        print("The latest release is of the C++ engine: a person starts release.yml for the first one in Rust.")
-        return False
-    # Releases up to 0.1.59 name no commit; their tag is on it.
-    released = latest.get("commit", f"v{latest['version']}")
-    files = api(f"compare/{released}...{commit}").get("files", [])
+    files = api(f"compare/{latest['commit']}...{commit}").get("files", [])
     # GitHub lists 300 files at most.
     return len(files) >= 300 or any(people_receive(file["filename"]) for file in files)
 

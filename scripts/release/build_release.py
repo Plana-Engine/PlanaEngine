@@ -299,8 +299,7 @@ def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict
     )
     notes = [note.strip() for note in arguments.notes.split(";") if note.strip()]
     if not notes and arguments.previous:
-        # Releases up to 0.1.59 name no commit; their tag is on it.
-        notes = list_changes(root, previous.get("commit", f"v{previous['version']}"))
+        notes = list_changes(root, previous["commit"])
     launcher = arguments.output / LAUNCHER_FILE_NAME
     installer = arguments.output / INSTALLER_FILE_NAME
     shutil.copyfile(arguments.launcher / "plana_launcher.exe", launcher)
