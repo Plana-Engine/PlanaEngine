@@ -29,9 +29,10 @@ jobs:
         env:
           CARGO_LOG: cargo::core::compiler::fingerprint=info
         run: |
-          (timeout 60 scripts/ci/test.sh --build engine > log.txt 2>&1 || true)
-          grep -n "aws" log.txt | cut -c1-1500 | head -40
-          grep -c Dirty log.txt || true
-          ls -la --time-style=full-iso target/debug/build | grep -i aws || true
-          find target/debug -path '*aws-lc-sys*' -maxdepth 6 | head -40
-          for f in $(find target/debug -path '*aws-lc-sys*' -name '*output*' | head -5); do echo "== $f"; grep -aE "rerun-if" $f | sort | uniq | head -60; done
+          cargo fetch --locked > /dev/null 2>&1
+          (timeout 90 scripts/ci/test.sh --build engine > log.txt 2>&1 || true)
+          echo "LINES $(wc -l < log.txt)"
+          grep -nE "aws|Compiling" log.txt | cut -c1-2500 | head -30 | sed 's/^/AA /'
+          grep -nE "fingerprint (error|dirty)|stale|Dirty" log.txt | grep -v plana | cut -c1-1500 | head -20 | sed 's/^/DD /'
+          for d in target/debug/build/aws-lc-sys/*/; do find $d -type f | grep -v "/out/build" | head -12; done | sed 's/^/FF /'
+          grep -rahE "rerun-if" target/debug/build/aws-lc-sys/*/run* target/debug/build/aws-lc-sys/*/out/output 2>/dev/null | sort | uniq | head -90 | sed 's/^/RR /'
