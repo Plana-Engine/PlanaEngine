@@ -13,7 +13,7 @@ use plana_core::json::Json;
 use plana_core::names::file_name;
 use plana_platform::disk::{path_text, read_file, read_json_file};
 use plana_platform::file_system::{Access, FileSystem};
-use plana_platform::known_games::{KnownGames, PROJECT_FILE};
+use plana_platform::known_games::{KnownGames, find_project_file};
 use plana_platform::process::{launch, stop_process, wait_for_process_exit};
 use plana_runtime::game_build::{OutsideBuild, has_own_code, outside_library};
 use plana_runtime::game_library::library_file_name;
@@ -209,7 +209,7 @@ impl EditorContext<'_> {
         let library = if !scene.is_outside() {
             start.map(|start| start.program.with_file_name(library_file_name(&scene.game)))
         } else if has_own_code(&folder) {
-            let project = read_json_file(&folder.join(PROJECT_FILE))?;
+            let project = read_json_file(&find_project_file(&folder)?)?;
             let name = project.str_or("name", "");
             Some(outside_library(&folder, name, OutsideBuild::Making))
         } else {

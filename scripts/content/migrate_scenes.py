@@ -451,7 +451,7 @@ STEPS = [
 CONTENT_FILES = re.compile(
     r"\.(animgraph|behavior|cook|material|particle|playtest|prefab|scene|sequence|soundcue|ui|variant|water)\.json$"
 )
-OTHER_CONTENT_FILES = ("styles.json", "default_styles.json", "plana_project.json", "input_bindings.json")
+OTHER_CONTENT_FILES = ("styles.json", "default_styles.json", "input_bindings.json")
 
 
 SITUATIONS = ["Stand", "Start", "Go", "Turn", "TurnBack", "Stop"]
@@ -497,6 +497,7 @@ def is_content_file(path: Path) -> bool:
     return (
         CONTENT_FILES.search(path.name) is not None
         or path.name in OTHER_CONTENT_FILES
+        or path.suffix == ".plana"
         or (path.parent.name == "tuning")
     )
 
@@ -542,7 +543,8 @@ def main(argv: list[str]) -> int:
                     print(f"renamed {sidecar} to {renamed.name}")
             except (OSError, ValueError) as error:
                 print(f"skipped {sidecar}: {error}", file=sys.stderr)
-        files = sorted(path for path in root.rglob("*.json") if is_content_file(path)) if root.is_dir() else [root]
+        found = [*root.rglob("*.json"), *root.rglob("*.plana")]
+        files = sorted(path for path in found if is_content_file(path)) if root.is_dir() else [root]
         for path in files:
             try:
                 migrated = migrate(path, backup_directory)

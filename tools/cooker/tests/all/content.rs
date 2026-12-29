@@ -54,7 +54,7 @@ impl Game {
             folder: ContentFolder::new(),
             write_count: Mutex::default(),
         };
-        game.folder.write("plana_project.json", "{}");
+        game.folder.write("game.plana", "{}");
         for name in ["chair", "table"] {
             let texture = format!(
                 r#""textures": [{{"source": 0}}], "images": [{{"uri": "textures/{name}.tga"}}],

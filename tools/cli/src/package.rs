@@ -7,7 +7,7 @@ use std::sync::atomic::AtomicBool;
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_platform::disk::{path_text, real_path};
-use plana_platform::known_games::PROJECT_FILE;
+use plana_platform::known_games::{find_project_file, project_file_name};
 use plana_platform::pak::PACKAGE_DATA_FOLDER_NAME;
 use plana_platform::process::{executable_folder, run};
 use plana_runtime::game_build::{OutsideBuild, find_checkout, outside_library};
@@ -103,7 +103,8 @@ pub fn package_game(game: &GameFolder, output: &Path) -> Result<()> {
     pack.arg("--input").arg(&build).arg("--output").arg(&output);
     run_step(pack)?;
     let data = output.join(PACKAGE_DATA_FOLDER_NAME);
-    copy(&game.path.join(PROJECT_FILE), &data.join(PROJECT_FILE))?;
+    let project = find_project_file(&game.path)?;
+    copy(&project, &data.join(project_file_name(name)))?;
     copy(&library, &output.join(library_file_name(name)))?;
     let folders = [Some(&engine.programs), engine.runtime.as_ref()];
     for folder in folders.into_iter().flatten() {

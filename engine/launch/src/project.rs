@@ -1,4 +1,4 @@
-//! `plana_project.json`, the file that makes a folder in `samples/` a game.
+//! `<name>.plana`, the file that makes a folder a game.
 
 use std::path::Path;
 
@@ -7,10 +7,12 @@ use plana_core::json::Json;
 use plana_core::pacing::DEFAULT_TICK_HZ;
 use plana_core::reader::read_object;
 use plana_platform::disk::{path_text, read_file};
-use plana_platform::known_games::PROJECT_FILE;
+use plana_platform::known_games::find_project_file;
 use plana_runtime::config::UiConfig;
 
 const SCHEMA_VERSION: i32 = 1;
+/// In errors.
+const PROJECT: &str = "the .plana file";
 
 #[derive(Clone, Debug)]
 pub struct GameProject {
@@ -29,9 +31,9 @@ pub struct GameProject {
 
 impl GameProject {
     pub fn parse(text: &str) -> Result<Self> {
-        let root = Json::parse(text.as_bytes()).context(PROJECT_FILE)?;
+        let root = Json::parse(text.as_bytes()).context(PROJECT)?;
         let ui = UiConfig::default();
-        let project = read_object(&root, PROJECT_FILE, |project| {
+        let project = read_object(&root, PROJECT, |project| {
             let schema: i32 = project.required("schema_version")?;
             if schema != SCHEMA_VERSION {
                 let problem = format!("is {schema}, this engine reads {SCHEMA_VERSION}");
@@ -62,7 +64,7 @@ impl GameProject {
 
     /// Reads the project of the game in this folder.
     pub fn read(game_folder: &Path) -> Result<Self> {
-        let file = game_folder.join(PROJECT_FILE);
+        let file = find_project_file(game_folder)?;
         let text = String::from_utf8(read_file(&file)?)
             .map_err(|error| Error::invalid(error.to_string()))
             .context(path_text(&file))?;

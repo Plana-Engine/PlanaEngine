@@ -7,7 +7,7 @@ use plana_editor::dialogs::LoadScene;
 use plana_editor::other_games::{GameScene, list_scenes_of_samples};
 use plana_editor::{EditorOptions, ProgramStart, RunningEditor};
 use plana_platform::disk::{path_text, real_path};
-use plana_platform::known_games::{KnownGames, PROJECT_FILE};
+use plana_platform::known_games::KnownGames;
 use plana_runtime::game_library::library_file_name;
 
 use crate::yard::Yard;
@@ -41,7 +41,7 @@ fn yard_beside_mill(is_built: bool) -> Yard {
     add_game(&games, "mill", &["mill.scene.json"]);
     let own_games = folder.join("PlanaGames");
     add_game(&own_games, "racing", &["main.scene.json"]);
-    fs::write(own_games.join("racing").join(PROJECT_FILE), "{}").unwrap();
+    fs::write(own_games.join("racing/racing.plana"), "{}").unwrap();
     if is_built {
         fs::write(folder.join(library_file_name("mill")), "built").unwrap();
     }

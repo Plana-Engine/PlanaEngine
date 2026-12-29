@@ -18,6 +18,7 @@ import format_code  # noqa: E402
 
 UNFORMATTED = {
     "engine/content/scenes/flat.scene.json": '{"b":1,"a":[1,2]}',
+    "samples/pond/pond.plana": '{"b":1,"a":[1,2]}',
     "docs/two_sentences.md": "One sentence. Another one.\n",
     "scripts/spaced.py": "value   =  1\n",
 }
@@ -62,6 +63,7 @@ class FormatCodeTest(unittest.TestCase):
 
     def test_json_data(self):
         self.assert_check_fails_until_formatted("engine/content/scenes/flat.scene.json")
+        self.assert_check_fails_until_formatted("samples/pond/pond.plana")
 
     def test_markdown(self):
         self.assert_check_fails_until_formatted("docs/two_sentences.md")

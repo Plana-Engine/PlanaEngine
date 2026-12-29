@@ -14,7 +14,7 @@ const SCRIPT: &str = r#"#!/bin/sh
 echo "$*" >> "FOLDER/started.txt"
 case "$*" in
     --new-game*bad*) echo "[ERROR][Cli] the name is bad" >&2; exit 1 ;;
-    --new-game*) mkdir -p "$2"; echo '{"default_scene": "game://scenes/a.scene.json"}' > "$2/plana_project.json" ;;
+    --new-game*) mkdir -p "$2"; echo '{"default_scene": "game://scenes/a.scene.json"}' > "$2/star.plana" ;;
     *--takes-over*) mkdir -p "$(dirname MARK)"; touch MARK_$$.up ;;
 esac
 "#;
@@ -89,7 +89,7 @@ fn a_folder_without_a_game_does_not_open() {
     let mut yard = yard();
     let folder = yard.folder.path().to_owned();
     ask_for(&mut yard, "open game folder", &folder);
-    assert!(has_line(&yard, "has no plana_project.json"));
+    assert!(has_line(&yard, "has no .plana file"));
     assert_eq!(read_starts(&yard), Vec::<String>::new());
 }
 
