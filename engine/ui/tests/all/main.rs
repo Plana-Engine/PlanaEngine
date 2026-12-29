@@ -6,6 +6,7 @@ mod button;
 mod components;
 mod dropdown;
 mod editor_widgets;
+mod gamepad;
 mod layout;
 mod list;
 mod list_keys;

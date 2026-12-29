@@ -375,6 +375,19 @@ impl Field<'_, '_> {
                     || matches!(press.key, UiEditKey::Submit | UiEditKey::Cancel)
             })
             .find_map(|press| self.press_key(press))
+            .or_else(|| self.end_by_gamepad())
+    }
+
+    /// The keyboard sends edits for it instead.
+    fn end_by_gamepad(&self) -> Option<EditEnd> {
+        let input = &*self.view.input;
+        if !input.gamepad_in_use {
+            None
+        } else if input.confirm_pressed {
+            Some(EditEnd::Submitted)
+        } else {
+            input.cancel_pressed.then_some(EditEnd::Cancelled)
+        }
     }
 
     fn keep_for_undo(&mut self, before: TextInputState) {

@@ -142,6 +142,9 @@ names! {
     UI_RIGHT_ACTION = "ui_right";
     UI_CONFIRM_ACTION = "ui_confirm";
     UI_CANCEL_ACTION = "ui_cancel";
+    UI_PREVIOUS_TAB_ACTION = "ui_previous_tab";
+    UI_NEXT_TAB_ACTION = "ui_next_tab";
+    UI_SCROLL_AXIS = "ui_scroll";
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
@@ -235,7 +238,22 @@ fn engine_input_contexts() -> BTreeMap<StringId, InputContextBindings> {
                 UI_RIGHT_ACTION.text(),
                 &[K::Right, K::GamepadDpadRight, K::GamepadLeftStickRight],
             ),
+            (
+                UI_PREVIOUS_TAB_ACTION.text(),
+                &[K::PageUp, K::GamepadLeftShoulder],
+            ),
+            (
+                UI_NEXT_TAB_ACTION.text(),
+                &[K::PageDown, K::GamepadRightShoulder],
+            ),
         ]),
+        axes: BTreeMap::from([(
+            *UI_SCROLL_AXIS,
+            InputAxisBinding {
+                sources: vec![InputAxisSource::RightStickY],
+                ..Default::default()
+            },
+        )]),
         ..Default::default()
     };
     BTreeMap::from([
@@ -537,6 +555,27 @@ impl InputBindingsParams {
         {
             frame.consume_key_press(key);
         }
+    }
+    /// The actions of the context that were pressed in `frame`.
+    pub fn pressed_actions(
+        &self,
+        context: StringId,
+        frame: &InputFrame,
+    ) -> impl Iterator<Item = StringId> {
+        let context = self.contexts.get(&self.context_or_default(context));
+        let actions = context.into_iter().flat_map(|context| &context.actions);
+        actions
+            .filter(|(_, keys)| keys.any(|key| frame.was_key_pressed(key)))
+            .map(|(action, _)| *action)
+    }
+    /// 0 when the context has no such axis.
+    pub fn axis(&self, context: StringId, axis: StringId, frame: &InputFrame) -> f32 {
+        let binding = self
+            .contexts
+            .get(&context)
+            .and_then(|it| it.axes.get(&axis));
+        let moved = self.move_vector(context, frame);
+        binding.map_or(0.0, |binding| self.gamepad.axis(binding, moved, frame))
     }
     pub fn move_vector(&self, context: StringId, frame: &InputFrame) -> Vec2 {
         let keys = self

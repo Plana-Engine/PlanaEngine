@@ -79,18 +79,12 @@ impl UiPages {
         self.menu_open = false;
     }
 
-    /// A menu screen keeps the keyboard to itself, so only the pages that are played take these keys.
-    fn apply_keys(&mut self, players: &Players, inputs: &PlayerInputs, count: u32) {
-        for (_, player) in players.iter() {
-            let input = inputs.for_player(player);
-            let is_pressed = |action| input.was_action_pressed(StringId::new(action));
-            if is_pressed("menu") {
-                self.menu_open = true;
-            } else if is_pressed("next_page") {
-                self.turn(count, 1);
-            } else if is_pressed("previous_page") {
-                self.turn(count, count - 1);
-            }
+    /// A page that is a menu opens the list by its `cancel_action` instead. The bar takes the keys that turn the pages.
+    fn apply_menu_key(&mut self, players: &Players, inputs: &PlayerInputs) {
+        let menu = StringId::new("menu");
+        let mut players = players.iter();
+        if players.any(|(_, player)| inputs.for_player(player).was_action_pressed(menu)) {
+            self.menu_open = true;
         }
     }
 
@@ -174,7 +168,7 @@ pub(super) fn turn_page(
     let count = pages.len() as u32;
     shown.page_count = count;
     shown.page = shown.page.min(count - 1);
-    shown.apply_keys(&players, &inputs, count);
+    shown.apply_menu_key(&players, &inputs);
     shown.apply_actions(&actions, count);
     shown.describe(&pages);
 

@@ -7,7 +7,7 @@ use plana_ui::components::{
     InteractionRuntime, MenuRuntime, NodeArea, NodeRuntime, Panel, Tabs, UiInteraction,
     UiListRuntime,
 };
-use plana_ui::resources::{UiInput, UiInputResult, UiRequestedAction};
+use plana_ui::resources::{UiDirection, UiInput, UiInputResult, UiRequestedAction};
 use plana_ui::{UiDrawing, UiImage};
 use plana_world::Resource;
 
@@ -321,7 +321,9 @@ fn the_arrows_start_at_the_first_item_of_a_menu_and_confirm_runs_it() {
         confirmed.actions
     };
     editor.click(ON_SCENE_MENU);
-    editor.key(ON_SCENE_MENU, |it| it.down_pressed = true);
+    editor.key(ON_SCENE_MENU, |it| {
+        it.pressed_direction = Some(UiDirection::Down);
+    });
     assert_eq!(confirm(&mut editor), [asked("editor.save")]);
     assert!(!editor.is_open("scene_menu"));
     assert_eq!(confirm(&mut editor), []);

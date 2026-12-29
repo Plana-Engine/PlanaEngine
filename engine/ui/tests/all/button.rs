@@ -4,7 +4,7 @@ use plana_core::asset_path::SoundCuePath;
 use plana_core::json::Json;
 use plana_core::math::Vec2;
 use plana_ui::components::{InteractionRuntime, Panel, Text, UiInteraction};
-use plana_ui::resources::UiInput;
+use plana_ui::resources::{UiDirection, UiInput};
 use plana_ui::style::UiStyles;
 
 use crate::support::{TestUi, asked, at, id, json};
@@ -149,7 +149,7 @@ fn a_menu_always_has_a_focused_button_while_a_gamepad_is_in_use() {
     assert!(!test.input(gamepad.clone()).navigation_used);
     assert_eq!(test.focused().unwrap(), "resume");
     test.input(UiInput {
-        down_pressed: true,
+        pressed_direction: Some(UiDirection::Down),
         ..gamepad.clone()
     });
     test.input(gamepad.clone());
@@ -168,12 +168,18 @@ fn keys_move_the_focus_and_confirm_presses_the_focused_button() {
     assert!(!unfocused.navigation_used && unfocused.all_input_used);
     assert_eq!(unfocused.actions, []);
 
-    assert!(test.key(|it| it.down_pressed = true).navigation_used);
+    assert!(
+        test.key(|it| it.pressed_direction = Some(UiDirection::Down))
+            .navigation_used
+    );
     assert_eq!(test.focused().unwrap(), "resume");
     assert_panel(&mut test, "resume", "button_hovered");
-    test.key(|it| it.down_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Down));
     assert_eq!(test.focused().unwrap(), "quit");
-    assert!(test.key(|it| it.down_pressed = true).navigation_used);
+    assert!(
+        test.key(|it| it.pressed_direction = Some(UiDirection::Down))
+            .navigation_used
+    );
     assert_eq!(test.focused().unwrap(), "quit");
 
     let confirmed = test.key(|it| it.confirm_pressed = true);
@@ -186,7 +192,7 @@ fn keys_move_the_focus_and_confirm_presses_the_focused_button() {
 #[test]
 fn the_pointer_takes_the_focus_away_only_once_it_is_on_a_button() {
     let mut test = open_menu();
-    test.key(|it| it.up_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Up));
     test.point(ON_NOTHING);
     assert_eq!(test.focused().unwrap(), "resume");
     test.point(ON_QUIT);
@@ -194,7 +200,7 @@ fn the_pointer_takes_the_focus_away_only_once_it_is_on_a_button() {
     assert_panel(&mut test, "resume", "button");
     assert_panel(&mut test, "quit", "button_hovered");
 
-    test.key(|it| it.up_pressed = true);
+    test.key(|it| it.pressed_direction = Some(UiDirection::Up));
     assert_eq!(test.focused().unwrap(), "resume");
     test.press(ON_QUIT);
     assert_eq!(test.focused(), None);

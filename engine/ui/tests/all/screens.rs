@@ -6,6 +6,7 @@ use plana_core::reflect::Reflect;
 use plana_core::uuid::Uuid;
 use plana_ui::UiPurpose;
 use plana_ui::components::{NodeRuntime, Panel};
+use plana_ui::resources::UiDirection;
 use plana_world::Resource;
 
 use crate::support::{TestUi, asked, id, json, replaced};
@@ -251,7 +252,7 @@ fn close(test: &mut TestUi, path: &str) {
     test.update();
 }
 fn press_down(test: &mut TestUi) -> Option<String> {
-    test.key(|input| input.down_pressed = true);
+    test.key(|input| input.pressed_direction = Some(UiDirection::Down));
     test.focused()
 }
 
@@ -261,7 +262,7 @@ fn a_menu_over_a_hud_is_drawn_on_top_and_takes_the_input() {
     open(&mut test, HUD_PATH, &hud());
     assert_eq!(test.click(ON_FIRST_BUTTON).actions, [asked("hud.map")]);
     let keys = test.key(|input| {
-        input.down_pressed = true;
+        input.pressed_direction = Some(UiDirection::Down);
         input.confirm_pressed = true;
     });
     assert!(!keys.navigation_used && !keys.all_input_used);
@@ -276,7 +277,7 @@ fn a_menu_over_a_hud_is_drawn_on_top_and_takes_the_input() {
     assert_eq!(test.click(ON_FIRST_BUTTON).actions, [asked("pause.resume")]);
     assert_eq!(test.focused(), None);
     assert_eq!(press_down(&mut test).as_deref(), Some("pause.resume"));
-    let keys = test.key(|input| input.down_pressed = true);
+    let keys = test.key(|input| input.pressed_direction = Some(UiDirection::Down));
     assert!(keys.navigation_used && keys.all_input_used);
     assert_eq!(test.focused().as_deref(), Some("pause.options"));
     let cancelled = test.key(|input| input.cancel_pressed = true);
@@ -392,7 +393,7 @@ fn a_screen_that_takes_no_input_leaves_the_focus_to_the_menu_under_it() {
     test.load(&menu_with_two_buttons());
     test.update();
     for _ in 0..2 {
-        test.key(|input| input.down_pressed = true);
+        test.key(|input| input.pressed_direction = Some(UiDirection::Down));
     }
     assert_eq!(test.focused().as_deref(), Some("second"));
     test.ui

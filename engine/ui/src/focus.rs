@@ -11,15 +11,19 @@ use rustc_hash::FxHashSet;
 
 use crate::UiKey;
 use crate::components::{
-    Button, Checkbox, DragSource, DropTarget, Dropdown, DropdownRuntime, InteractionRuntime, Menu,
-    MenuRuntime, Node, NodeRuntime, ScrollPosition, Slider, Splitter, SplitterRuntime, TabButton,
-    Tabs, TextInput, TextInputRuntime, UiAction, UiFlexDirection, UiInteraction, UiOverflow,
+    Button, ButtonShortcut, Checkbox, DragSource, DropTarget, Dropdown, DropdownRuntime,
+    InteractionRuntime, Menu, MenuRuntime, Node, NodeArea, NodeRuntime, ScrollPosition, Slider,
+    Splitter, SplitterRuntime, TabButton, Tabs, TextInput, TextInputRuntime, UiAction,
+    UiFlexDirection, UiInteraction, UiOverflow,
 };
 use crate::controls::{ScrollBar, SliderTrack};
+use crate::navigation::{
+    MoveCause, UiNavigation, find_farthest_behind, find_nearest, find_nearest_ahead,
+};
 use crate::popups::Popups;
 use crate::resources::{
-    InputFocus, NodeTree, UiInput, UiInputMode, UiInputResult, UiRequestedAction, UiScale,
-    UiScreens, UiTime,
+    InputFocus, NodeTree, UiDirection, UiInput, UiInputMode, UiInputResult, UiRequestedAction,
+    UiScale, UiScreens, UiTime,
 };
 use crate::scrolling::{scroll_by, scroll_into_view};
 use crate::style::UiStyles;
@@ -27,6 +31,7 @@ use crate::values::UiLength;
 
 const DRAG_START_PIXELS: f32 = 4.0;
 const WHEEL_STEP_REFERENCE_PIXELS: f32 = 96.0;
+const FULL_SCROLL_REFERENCE_PIXELS_PER_SEC: f32 = 1500.0;
 /// How far the pointer goes for the whole of an endless slider, however wide that is drawn.
 const ENDLESS_TRAVEL_REFERENCE_PIXELS: f32 = 200.0;
 /// What a splitter leaves of the node on its other side.
@@ -87,6 +92,7 @@ pub(crate) struct Controls<'w> {
     drop_targets: Query<'w, (EntityId, &'static DropTarget, &'static NodeRuntime)>,
     drag_sources: Query<'w, (EntityId, &'static DragSource)>,
     actions: Query<'w, &'static UiAction>,
+    shortcuts: Query<'w, (EntityId, &'static ButtonShortcut)>,
     menus: Query<'w, (EntityId, &'static Menu)>,
     tab_buttons: Query<'w, &'static TabButton>,
     splitters: Query<'w, &'static Splitter>,
@@ -112,10 +118,13 @@ pub(crate) struct Controls<'w> {
     drag: ResMut<'w, UiDrag>,
     scroll_bar_drag: ResMut<'w, UiScrollBarDrag>,
     pointer: ResMut<'w, UiPointer>,
+    navigation: ResMut<'w, UiNavigation>,
 }
 
 #[derive(Clone, Copy)]
 struct MenuScreen {
+    /// Its place in `UiScreens`.
+    layer: usize,
     cancel_action: Option<StringId>,
 }
 
@@ -263,16 +272,14 @@ impl Controls<'_> {
         true
     }
 
-    fn step_slider(&mut self, entity: EntityId) -> bool {
+    fn step_slider(&mut self, entity: EntityId, direction: UiDirection) -> bool {
         let Some(slider) = self.sliders.get(entity) else {
             return false;
         };
-        let direction = if self.input.right_pressed {
-            1.0
-        } else if self.input.left_pressed {
-            -1.0
-        } else {
-            return false;
+        let direction = match direction {
+            UiDirection::Right => 1.0,
+            UiDirection::Left => -1.0,
+            UiDirection::Up | UiDirection::Down => return false,
         };
         let step = if slider.step > 0.0 {
             slider.step
@@ -456,6 +463,13 @@ impl Controls<'_> {
         }
     }
 
+    /// The nearest node around `entity` that scrolls down.
+    fn scroller_around(&self, entity: EntityId) -> Option<EntityId> {
+        let mut around = self.popups.links.ancestry(entity).skip(1);
+        around.find(|at| self.scrolls.contains(*at) && self.scrolls_down(*at))
+    }
+
+    /// `pointed` is what the pointer, or the focus of a gamepad, is on.
     fn write_interactions(&mut self, held: Option<EntityId>, pointed: Option<EntityId>) {
         let passed_sec = self.time.delta_sec.max(0.001) as f32;
         for (entity, state) in &mut self.interactions {
@@ -495,6 +509,7 @@ impl Targets {
             .iter()
             .rposition(|layer| layer.input_mode == UiInputMode::Menu);
         self.menu_screen = menu.map(|menu| MenuScreen {
+            layer: menu,
             cancel_action: layers[menu].cancel_action,
         });
         let links = &ui.popups.links;
@@ -945,35 +960,90 @@ impl Focusing<'_> {
         stays_held.then_some(held)
     }
 
-    fn find_first(&self) -> Option<EntityId> {
+    /// The buttons that can have the focus, with where they are drawn.
+    fn places(&self) -> impl Iterator<Item = (EntityId, &NodeRuntime, NodeArea)> {
         let buttons = self.ui.placed_buttons.iter();
-        let place = |placed: &NodeRuntime| {
-            let top_left = placed.drawn_area().min_pixels;
-            (top_left.y, top_left.x)
-        };
-        let first = buttons
+        buttons
             .filter(|(entity, _)| self.can_focus(*entity))
-            .min_by(|(_, a), (_, b)| {
-                let ((a_y, a_x), (b_y, b_x)) = (place(a), place(b));
-                a_y.total_cmp(&b_y).then(a_x.total_cmp(&b_x))
-            });
+            .map(|(entity, placed)| (entity, placed, placed.drawn_area()))
+    }
+    /// Those that are not scrolled or cut away.
+    fn places_in_view(&self) -> impl Iterator<Item = (EntityId, NodeArea)> {
+        self.places()
+            .filter(|(_, placed, area)| placed.clip_area().overlaps(area))
+            .map(|(entity, _, area)| (entity, area))
+    }
+
+    /// The top left one; a tab only when there is nothing else, because its page is what the player came for.
+    fn find_first(&self, places: impl Iterator<Item = (EntityId, NodeArea)>) -> Option<EntityId> {
+        let place = |(entity, area): &(EntityId, NodeArea)| {
+            let is_tab = self.ui.tab_buttons.contains(*entity);
+            (is_tab, area.min_pixels.y, area.min_pixels.x)
+        };
+        let first = places.min_by(|a, b| {
+            let ((a_tab, a_y, a_x), (b_tab, b_y, b_x)) = (place(a), place(b));
+            let by_place = a_y.total_cmp(&b_y).then(a_x.total_cmp(&b_x));
+            a_tab.cmp(&b_tab).then(by_place)
+        });
         first.map(|(entity, _)| entity)
     }
 
-    fn find_neighbor(&self, from: EntityId, direction: Vec2) -> Option<EntityId> {
-        let start = self.ui.node(from)?.draw_center_pixels;
-        let score = |placed: &NodeRuntime| {
-            let offset = placed.draw_center_pixels - start;
-            let ahead = offset.dot(direction);
-            let aside = (offset.x * direction.y - offset.y * direction.x).abs();
-            (ahead > 0.5).then_some(ahead + 2.0 * aside)
+    /// Where a gamepad begins. The buttons of a menu may still have to fade in, and a bar over it is not the place to begin.
+    fn find_first_of_menu(&self) -> Option<EntityId> {
+        let layers = &self.ui.screens.layers;
+        let menu = self.targets.menu_screen.map(|menu| &layers[menu.layer]);
+        let links = &self.ui.popups.links;
+        let is_in_menu = |button: EntityId| {
+            let root = links.root_of(button);
+            let mut roots = menu.into_iter().flat_map(|menu| &menu.roots);
+            roots.any(|it| links.entities.resolve(it) == Some(root))
         };
-        let buttons = self.ui.placed_buttons.iter();
-        let nearest = buttons
-            .filter(|(entity, _)| *entity != from && self.can_focus(*entity))
-            .filter_map(|(entity, placed)| Some((entity, score(placed)?)))
-            .min_by(|(_, a), (_, b)| a.total_cmp(b));
-        nearest.map(|(entity, _)| entity)
+        let mut buttons = self.targets.buttons.iter();
+        let has_own = buttons.any(|button| {
+            let is_shown = self.ui.node(*button).is_some_and(|placed| placed.shown);
+            is_shown && self.ui.is_enabled(*button) && is_in_menu(*button)
+        });
+        let places = self.places_in_view();
+        self.find_first(places.filter(|(button, _)| !has_own || is_in_menu(*button)))
+    }
+
+    /// Of what is scrolled away, only the rows of the list that the focus is in can be reached.
+    fn find_neighbor(&self, from: EntityId, direction: UiDirection) -> Option<EntityId> {
+        let start = self.ui.node(from)?.drawn_area();
+        let scroller = self.ui.scroller_around(from);
+        let others = self.places().filter(|(entity, placed, area)| {
+            *entity != from
+                && (placed.clip_area().overlaps(area)
+                    || scroller.is_some() && self.ui.scroller_around(*entity) == scroller)
+        });
+        find_nearest_ahead(
+            &start,
+            direction,
+            others.map(|(entity, _, area)| (entity, area)),
+        )
+    }
+
+    /// From the last button of a list or of a group with one parent to its first.
+    fn find_other_end(&self, from: EntityId, direction: UiDirection) -> Option<EntityId> {
+        let links = &self.ui.popups.links;
+        let group_of = |entity| match links.row_of(entity) {
+            Some((_, list)) => Some(list),
+            None => links.parent_of(entity),
+        };
+        let group = group_of(from)?;
+        // Of a virtual list, the other end is not there.
+        let list = links.list(group);
+        if list.is_some_and(|list| list.row_height_reference_pixels > 0.0) {
+            return None;
+        }
+        let start = self.ui.node(from)?.drawn_area();
+        let members = self.places();
+        let members = members.filter(|(entity, ..)| group_of(*entity) == Some(group));
+        find_farthest_behind(
+            &start,
+            direction,
+            members.map(|(entity, _, area)| (entity, area)),
+        )
     }
 
     /// The chosen one, or the first when that cannot be focused.
@@ -996,22 +1066,56 @@ impl Focusing<'_> {
         let kept = focused.filter(|focused| {
             self.can_focus(*focused) && (takes_navigation || self.ui.text_inputs.contains(*focused))
         });
-        if kept.is_none() {
-            self.ui.set_focus(None);
+        if kept.is_some() {
+            return kept;
         }
-        kept
+        let has_lost_focus = self.ui.focus.focused.is_some();
+        let next = if takes_navigation && self.ui.input.gamepad_in_use {
+            self.find_gamepad_focus(has_lost_focus)
+        } else {
+            None
+        };
+        self.ui.set_focus(next);
+        next
     }
 
-    fn move_focus(&mut self, focused: Option<EntityId>, direction: Vec2) -> Option<EntityId> {
+    /// Goes on beside a button that disappeared, or where the mouse was.
+    fn find_gamepad_focus(&self, has_lost_focus: bool) -> Option<EntityId> {
+        let lost = self.ui.navigation.focused_area.filter(|_| has_lost_focus);
+        if let Some(lost) = lost {
+            return find_nearest(&lost, self.places_in_view());
+        }
+        let mut interactions = self.ui.interactions.iter();
+        let hovered = interactions.find(|(entity, state)| {
+            state.value == UiInteraction::Hovered && self.can_focus(*entity)
+        });
+        hovered.map(|(entity, _)| entity)
+    }
+
+    fn move_focus(
+        &mut self,
+        focused: Option<EntityId>,
+        direction: UiDirection,
+        cause: MoveCause,
+    ) -> Option<EntityId> {
         let next = if let Some(focused) = focused {
-            self.find_neighbor(focused, direction)
+            let neighbor = self.find_neighbor(focused, direction);
+            // A held key stops at the end, so that the player does not run past it; so does the list of a dropdown.
+            let turns_over = cause == MoveCause::Press && self.targets.open_popups.is_empty();
+            neighbor.or_else(|| {
+                let other_end = turns_over.then(|| self.find_other_end(focused, direction));
+                other_end.flatten()
+            })
         } else if let Some(dropdown) = self.open_dropdown() {
             self.find_option_to_focus(dropdown)
         } else if let Some(menu) = self.targets.open_popups.last() {
             let mut options = self.ui.popups.options_of(*menu).into_iter();
             options.find(|option| self.can_focus(*option))
         } else {
-            self.find_first()
+            // Going there scrolls to it.
+            let in_view = self.find_first_of_menu();
+            in_view
+                .or_else(|| self.find_first(self.places().map(|(entity, _, area)| (entity, area))))
         };
         let Some(next) = next else {
             return focused;
@@ -1051,40 +1155,139 @@ impl Focusing<'_> {
         action.is_some()
     }
 
-    fn asked_direction(&self) -> Option<Vec2> {
+    /// The tab buttons of the innermost tabs around the focus, or of the first ones on the screen; in their order.
+    fn find_tab_row(&self, focused: Option<EntityId>) -> Option<(EntityId, Vec<EntityId>)> {
+        let links = &self.ui.popups.links;
+        let tabs_around = |entity| {
+            let mut around = links.ancestry(entity).skip(1);
+            around.find(|at| self.ui.tabs.contains(*at))
+        };
+        let mut buttons: Vec<_> = self
+            .places()
+            .filter(|(entity, ..)| self.ui.tab_buttons.contains(*entity))
+            .filter_map(|(entity, _, area)| Some((tabs_around(entity)?, entity, area.min_pixels)))
+            .collect();
+        buttons.sort_by(|(_, _, a), (_, _, b)| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
+        let has_buttons = |tabs: &EntityId| buttons.iter().any(|(of, ..)| of == tabs);
+        let around = focused.and_then(|focused| links.ancestry(focused).find(has_buttons));
+        let tabs = around.or_else(|| buttons.first().map(|(of, ..)| *of))?;
+        let row = buttons.iter().filter(|(of, ..)| *of == tabs);
+        Some((tabs, row.map(|(_, entity, _)| *entity).collect()))
+    }
+
+    /// Returns whether another tab is shown now.
+    fn turn_tab(&mut self, focused: Option<EntityId>) -> Option<()> {
         let input = &self.ui.input;
-        [
-            (input.up_pressed, Vec2::new(0.0, -1.0)),
-            (input.down_pressed, Vec2::new(0.0, 1.0)),
-            (input.left_pressed, Vec2::new(-1.0, 0.0)),
-            (input.right_pressed, Vec2::new(1.0, 0.0)),
-        ]
-        .into_iter()
-        .find_map(|(is_pressed, direction)| is_pressed.then_some(direction))
+        let is_next = input.next_tab_pressed;
+        if !is_next && !input.previous_tab_pressed {
+            return None;
+        }
+        let (tabs, row) = self.find_tab_row(focused)?;
+        let shown = self.ui.tabs.get(tabs)?.selected;
+        let page_of = |button| self.ui.tab_buttons.get(button).map(|tab| tab.page);
+        let place = row.iter().position(|at| page_of(*at) == Some(shown))?;
+        let steps = if is_next { 1 } else { row.len() - 1 };
+        let button = row[(place + steps) % row.len()];
+        let page = page_of(button).filter(|page| *page != shown)?;
+        self.select_tab(button, page);
+        self.ui.play_click(button);
+        // On a tab the focus goes along; from a page it goes into the next page, once that is laid out.
+        let stood_on_tab = focused.is_some_and(|focused| row.contains(&focused));
+        let is_in_page = focused.is_some_and(|it| self.ui.popups.links.is_within(it, tabs));
+        if stood_on_tab {
+            self.ui.set_focus(Some(button));
+        } else if is_in_page {
+            self.ui.set_focus(None);
+        }
+        Some(())
+    }
+
+    /// Scrolls what the focus is in, or else the highest text or list on the screen.
+    fn scroll_without_pointer(&mut self, focused: Option<EntityId>) {
+        let speed = self.ui.input.scroll_speed;
+        if speed == 0.0 {
+            return;
+        }
+        let can_scroll = |placed: &NodeRuntime| placed.scroll_reach_pixels().y > 0.0;
+        let around = focused.and_then(|focused| self.ui.scroller_around(focused));
+        let around = around.filter(|around| self.ui.node(*around).is_some_and(can_scroll));
+        let scroller = around.or_else(|| self.find_scroller(None, |_, placed| can_scroll(placed)));
+        let ui = &mut self.ui;
+        if let Some(scroller) = scroller
+            && let Some(placed) = ui.placed.get(scroller)
+            && let Some((_, scroll)) = ui.scrolls.get_mut(scroller)
+        {
+            let pixels = speed * FULL_SCROLL_REFERENCE_PIXELS_PER_SEC * ui.time.delta_sec as f32;
+            scroll_by(scroll, placed, pixels, &ui.scale);
+            ui.result.navigation_used = true;
+        }
+    }
+
+    fn press_shortcut(&mut self) {
+        let pressed = &self.ui.input.pressed_actions;
+        let shortcuts = self.ui.shortcuts.iter();
+        let mut asked = shortcuts.filter(|(_, shortcut)| pressed.contains(&shortcut.action));
+        let asked = asked.find(|(button, _)| self.can_focus(*button));
+        if let Some((button, shortcut)) = asked {
+            self.ui.result.shortcut_used = Some(shortcut.action);
+            self.activate(button, true);
+        }
     }
 
     fn navigate(&mut self) {
         let mut focused = self.update_focused();
         let is_editing = focused.is_some_and(|field| self.ui.is_editing(field));
-        if !self.targets.takes_navigation() || is_editing {
+        if is_editing {
+            self.ui.navigation.forget_held();
             return;
         }
-        if focused.is_some_and(|slider| self.ui.step_slider(slider)) {
+        if self.targets.takes_navigation() {
+            focused = self.use_navigation(focused);
+        } else {
+            self.ui.navigation.forget_held();
+        }
+        self.ui.navigation.focused_area = focused
+            .and_then(|focused| self.ui.node(focused))
+            .map(NodeRuntime::drawn_area);
+        if !self.ui.result.navigation_used {
+            self.press_shortcut();
+        }
+    }
+
+    /// Returns the button that is focused then.
+    fn use_navigation(&mut self, mut focused: Option<EntityId>) -> Option<EntityId> {
+        let ui = &mut self.ui;
+        let asked = ui
+            .navigation
+            .follow_directions(&ui.input, ui.time.elapsed_sec);
+        if self.turn_tab(focused).is_some() {
             self.ui.result.navigation_used = true;
-        } else if let Some(direction) = self.asked_direction() {
-            focused = self.move_focus(focused, direction);
+            return focused;
+        }
+        self.scroll_without_pointer(focused);
+        // What was not shown as focused before is not pressed.
+        let confirmed = focused.filter(|_| self.ui.input.confirm_pressed);
+        if let Some((direction, cause)) = asked {
+            let is_slider_step =
+                focused.is_some_and(|slider| self.ui.step_slider(slider, direction));
+            if !is_slider_step {
+                focused = self.move_focus(focused, direction, cause);
+            }
             self.ui.result.navigation_used |= focused.is_some();
         } else if self.ui.input.gamepad_in_use && focused.is_none() {
-            focused = self.find_first();
+            focused = self.find_first_of_menu();
             self.ui.set_focus(focused);
         }
-        if let Some(focused) = focused.filter(|_| self.ui.input.confirm_pressed) {
+        if confirmed.is_some()
+            && let Some(focused) = focused
+        {
             self.activate(focused, true);
             self.ui.result.navigation_used = true;
         }
         if self.ui.input.cancel_pressed && self.cancel() {
             self.ui.result.navigation_used = true;
         }
+        focused
     }
 
     fn run(mut self) {
@@ -1095,7 +1298,9 @@ impl Focusing<'_> {
             self.update_targets();
         }
         let mut held = self.ui.find_held();
-        let mut pointed = self.find_pointed();
+        // While a gamepad is in use, the pointer rests wherever the mouse was left.
+        let by_gamepad = self.ui.input.gamepad_in_use;
+        let mut pointed = self.find_pointed().filter(|_| !by_gamepad);
         self.scroll_by_wheel(pointed);
         if self.ui.input.pointer_pressed && held.is_none() {
             self.press_scroll_bar(pointed);
@@ -1112,7 +1317,12 @@ impl Focusing<'_> {
             }
         }
         self.navigate();
-        self.ui.write_interactions(held, pointed);
+        let shown_as_pointed = if by_gamepad && self.targets.takes_navigation() {
+            self.ui.focused()
+        } else {
+            pointed
+        };
+        self.ui.write_interactions(held, shown_as_pointed);
         let dragged = self.ui.drag.started();
         let dragged = dragged.and_then(|drag| {
             let source = self.ui.popups.links.entities.resolve(&drag.source)?;

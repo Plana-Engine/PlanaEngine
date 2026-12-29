@@ -173,6 +173,10 @@ impl NodeArea {
         let (min, max) = (self.min_pixels, self.max_pixels());
         is_inside(pixels.x, min.x, max.x) && is_inside(pixels.y, min.y, max.y)
     }
+    pub fn overlaps(&self, other: &Self) -> bool {
+        let (max, other_max) = (self.max_pixels(), other.max_pixels());
+        self.min_pixels.cmplt(other_max).all() && other.min_pixels.cmplt(max).all()
+    }
     /// The upright box around the area once it is moved.
     pub(crate) fn moved_by(&self, transform: &ui_draw::UiTransform) -> Self {
         let (min, max) = (self.min_pixels, self.max_pixels());
@@ -251,14 +255,17 @@ impl NodeRuntime {
     pub fn drawn_area(&self) -> NodeArea {
         self.whole().moved_by(&self.draw_transform())
     }
-    /// Whether a point of the display is on the drawn node, where its parents let it show.
-    pub fn is_under(&self, pixels: Vec2) -> bool {
-        let clip = NodeArea {
+    /// What its parents let show.
+    pub fn clip_area(&self) -> NodeArea {
+        NodeArea {
             min_pixels: self.clip_min_pixels,
             size_pixels: self.clip_max_pixels - self.clip_min_pixels,
-        };
+        }
+    }
+    /// Whether a point of the display is on the drawn node, where its parents let it show.
+    pub fn is_under(&self, pixels: Vec2) -> bool {
         self.is_visible()
-            && clip.contains(pixels)
+            && self.clip_area().contains(pixels)
             && self
                 .whole()
                 .contains(self.draw_transform().apply_inverse(pixels))
@@ -527,12 +534,12 @@ pub struct Button {
     pub disabled: bool,
 }
 
-/// Where the pointer is on a Button
+/// Where the pointer, or the focus of a gamepad, is on a Button
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = UiKey, runtime_of = Button)]
 pub struct InteractionRuntime {
     pub value: UiInteraction,
-    /// How long the pointer has rested on it, also on a disabled one; 0 while it is held.
+    /// How long it has rested there, the pointer also on a disabled one; 0 while it is held.
     pub pointed_sec: f32,
 }
 
@@ -542,6 +549,14 @@ pub struct InteractionRuntime {
 pub struct UiAction {
     /// A name the game registered
     pub name: StringId,
+}
+
+/// Presses its Button by an input action too, wherever the focus is
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(requires(Button))]
+pub struct ButtonShortcut {
+    /// Input action name from input_bindings; an InputPrompt with the same name shows its key
+    pub action: StringId,
 }
 
 /// A Button that is on or off

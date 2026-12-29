@@ -368,6 +368,13 @@ impl Platform {
             .is_some_and(|window| window.mouse_locked)
     }
 
+    /// Shows or hides the pointer over the window.
+    pub fn show_pointer(&mut self, shown: bool) {
+        if let Some(window) = &self.window {
+            window.show_pointer(shown);
+        }
+    }
+
     /// Always without a window.
     pub fn has_window_focus(&self) -> bool {
         self.window.as_deref().is_none_or(Window::has_focus)

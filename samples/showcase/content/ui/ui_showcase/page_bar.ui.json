@@ -40,6 +40,9 @@
         "Button": {
           "style": "bar"
         },
+        "ButtonShortcut": {
+          "action": "previous_page"
+        },
         "ChildOf": {
           "parent": "bar"
         },
@@ -162,6 +165,9 @@
         "Panel": {},
         "Button": {
           "style": "bar"
+        },
+        "ButtonShortcut": {
+          "action": "next_page"
         },
         "ChildOf": {
           "parent": "bar"

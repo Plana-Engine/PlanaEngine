@@ -23,6 +23,7 @@ use crate::list::sync_lists;
 use crate::localization::{
     EDITOR_STRING_TABLE_FOLDER, check_language_code, check_same_args, localized_text, read_language,
 };
+use crate::navigation::UiNavigation;
 use crate::pictures::{Pictures, UiDrawing, UiImage, UiImageResolver, UiShownVideo, UiVideoFrame};
 use crate::resources::{
     FileOrder, InputFocus, NodeTree, UiCamera, UiDrawOutput, UiInput, UiInputMode, UiInputResult,
@@ -146,6 +147,7 @@ fn set_resources(world: &mut World, default_language: &str) {
     set!(
         UiTime UiViewport UiWorldView UiScale UiSafeArea UiDrawOutput UiInput InputFocus UiInputResult UiStringTable
         UiStyles UiScreens FileOrder NodeTree UiDrag UiScrollBarDrag UiPointer
+        UiNavigation
     );
     world.set_resource(UiLocale {
         default_language: default_language.to_owned(),

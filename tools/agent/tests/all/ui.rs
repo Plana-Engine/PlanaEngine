@@ -104,6 +104,45 @@ fn an_agent_reads_the_screens_and_presses_a_button() {
 }
 
 #[test]
+fn a_gamepad_goes_through_a_menu_and_presses_a_shortcut() {
+    let button = |name: &str, top: &str| {
+        json!({ "name": name, "components": {
+            "Node": { "position_type": "Absolute", "left": "100px", "top": top, "width": "400px", "height": "80px" },
+            "Button": { "style": "button" },
+        } })
+    };
+    let mut last = button("last", "300px");
+    last["components"]["UiAction"] = json!({ "name": "menu.resume" });
+    last["components"]["ButtonShortcut"] = json!({ "action": "resume" });
+    let mut yard = open_screen(json!([
+        button("first", "100px"),
+        button("second", "200px"),
+        last
+    ]));
+    let resume =
+        json!({ "contexts": { "Default": { "actions": { "resume": ["GamepadNorth"] } } } });
+    yard.agent_runs(
+        "tuning_patch",
+        json!({ "domain": "input_bindings", "patch": resume }),
+    );
+    let focus = |yard: &mut Yard| text(&ui_state(yard)["focus"]["name"]).to_owned();
+
+    give(&mut yard, json!([{ "keys": ["GamepadDpadDown"] }]));
+    assert_eq!(focus(&mut yard), "first");
+    give(&mut yard, json!([{ "keys": ["GamepadDpadDown"] }]));
+    assert_eq!(focus(&mut yard), "second");
+    give(&mut yard, json!([{ "keys": ["GamepadNorth"] }]));
+    assert_eq!(yard.world().resource::<Resumed>().unwrap().count, 1);
+    assert_eq!(focus(&mut yard), "second");
+    give(&mut yard, json!([{ "keys": ["GamepadDpadUp"] }]));
+    give(
+        &mut yard,
+        json!([{ "keys": ["GamepadDpadDown"], "repeat": 120 }]),
+    );
+    assert_eq!(focus(&mut yard), "last");
+}
+
+#[test]
 fn an_agent_types_into_a_text_field() {
     let mut yard = open_screen(json!([
         { "name": "name", "components": {

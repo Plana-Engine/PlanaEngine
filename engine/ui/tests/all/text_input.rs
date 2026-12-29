@@ -5,7 +5,9 @@ use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_ui::components::{
     NodeRuntime, Panel, ScrollPosition, TextInput, TextInputRuntime, TextRuntime,
 };
-use plana_ui::resources::{UiEdit, UiEditKey, UiInput, UiInputResult, UiRequestedAction};
+use plana_ui::resources::{
+    UiDirection, UiEdit, UiEditKey, UiInput, UiInputResult, UiRequestedAction,
+};
 use plana_world::Resource;
 use plana_world::entity::EntityId;
 
@@ -548,12 +550,16 @@ fn confirm_starts_the_editing_of_a_focused_field_and_navigation_waits_for_its_en
         press(&mut input);
         field.input(input);
     };
-    press(&mut field, |it| it.up_pressed = true);
+    press(&mut field, |it| {
+        it.pressed_direction = Some(UiDirection::Up);
+    });
     assert_eq!(field.test.focused().unwrap(), "name");
     press(&mut field, |it| it.confirm_pressed = true);
     assert!(field.state().editing);
     assert_eq!(field.asked, []);
-    press(&mut field, |it| it.down_pressed = true);
+    press(&mut field, |it| {
+        it.pressed_direction = Some(UiDirection::Down);
+    });
     assert_eq!(field.test.focused().unwrap(), "name");
 
     // Enter is also Confirm, which must not start it again.
