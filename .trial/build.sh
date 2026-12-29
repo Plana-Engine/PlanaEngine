@@ -3,7 +3,7 @@
 set -euo pipefail
 v="$1"; out=timings; mkdir -p $out
 own() { python .trial/own.py; }
-clean() { local a=(); for p in $(own); do a+=(--package "$p"); done; cargo clean "${a[@]}" 2>&1 | tail -1; }
+clean() { local a=() one; for one in $(own); do a+=(--package "$one"); done; cargo clean "${a[@]}" 2>&1 | tail -1; }
 A=(--package=showcase --package=plana_playtest --package=third_person_sample --package=first_person_sample --package=template_3d --package=plana_runtime)
 B=(--workspace "${A[@]/#--package=/--exclude=}")
 t=(); p=(--workspace)
