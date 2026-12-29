@@ -8,12 +8,13 @@ use clap::Parser as _;
 use plana_agent::EditorCommands;
 use plana_agent::launch::{FrameRun, RunEnd};
 use plana_agent::server::AgentServer;
-use plana_core::error::Result;
+use plana_core::error::{Error, Result};
 use plana_core::logging::History;
 use plana_launch::player::report_content_check;
 use plana_platform::disk::path_text;
 use plana_platform::file_system::FileSystem;
 use plana_platform::known_games::{default_list_file, remember_game};
+use plana_platform::process::executable_folder;
 use plana_runtime::runtime::Runtime;
 use plana_runtime::shader_cooking::cook_shaders;
 
@@ -45,8 +46,14 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     };
     if let Some(folder) = &options.task.new_game {
         let name = options.task.display_name.as_deref();
-        let template = find_samples_folder().unwrap_or_default().join(TEMPLATE);
-        return end_task(make_game(&template, folder, name));
+        let samples = find_samples_folder().ok_or_else(|| {
+            let programs = path_text(&executable_folder());
+            Error::not_found(format!(
+                "a new game starts from samples/{TEMPLATE} of the engine, and neither {programs} nor a folder above it \
+                 has samples/; this program may be older than the engine's files"
+            ))
+        });
+        return end_task(samples.and_then(|games| make_game(&games.join(TEMPLATE), folder, name)));
     }
     let folder = match options.game.as_deref().map(find_game).transpose() {
         Ok(folder) => folder,
