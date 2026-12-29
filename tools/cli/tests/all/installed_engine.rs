@@ -161,6 +161,21 @@ fn the_code_of_a_game_is_built_when_the_game_opens() {
 }
 
 #[test]
+fn the_tests_of_a_game_run_with_the_compiler_of_the_engine() {
+    let engine = InstalledEngine::new().with_tools();
+    engine.succeed(&["--new-game", "star"]);
+    let test = ["--game", "./star", "--test"];
+    engine.fail(&test, "no code to test");
+    engine.fail(&["--game", "template_3d", "--test"], "cargo test");
+    engine.succeed(&["--game", "./star", "--add-code"]);
+    engine.succeed(&test);
+    let asked = "test --color never --no-fail-fast\n";
+    assert_eq!(engine.read("engine/built.txt"), asked);
+    fs::write(engine.path("star/src/lib.rs"), "broken").unwrap();
+    engine.fail(&test, "error: broken code");
+}
+
+#[test]
 fn a_wrong_asset_of_a_game_fails_its_check() {
     const REASON: &str = "Some assets are wrong";
     let engine = InstalledEngine::new().with_tools();

@@ -7,7 +7,8 @@
 --release checks what build_release.py wrote, before it goes out (.github/workflows/release.yml). --bin checks the same
 products and packs of what `cargo build` made without writing them, and the package of every game: CI runs it, so that
 no change breaks either.
-Both also make a game outside the engine's folder, play it and package it, without code of its own and with.
+Both also make a game outside the engine's folder, play it and package it, without code of its own and with,
+and run the tests of its code.
 A game's file check (--content-check) reads all its files; two frames show that its scene starts.
 """
 
@@ -26,6 +27,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_release  # noqa: E402
 import make_code_tools  # noqa: E402
+
+GAME_TEST = """use my_game::MyGame;
+use plana_gameplay::game::Game;
+
+#[test]
+fn named() { assert_eq!(MyGame.name(), "my_game"); }
+"""
 
 Unpack = Callable[[str, Path], list[str]]  # Puts a pack's files into the engine folder and names them.
 
@@ -65,6 +73,7 @@ def check_own_game(engine: Path) -> None:
     for package in ["package_without_code", "package_with_code"]:
         if package == "package_with_code":
             run([plana, "--game", game, "--add-code"], engine.parent)
+            run_tests_of_game(plana, game)
         run([plana, "--game", game, "--content-check"], engine.parent)
         run([plana, "--game", game, "--frames", "2"], engine.parent)
         run([plana, "--game", game, "--package", engine.parent / package], engine.parent)
@@ -72,6 +81,30 @@ def check_own_game(engine: Path) -> None:
         run([program, "--frames", "2"], engine.parent)
         shutil.rmtree(engine.parent / package)
     print("a game of its own is made, played and packaged")
+
+
+def run_tests_of_game(plana: Path, game: Path) -> None:
+    """One that passes and names the game and the engine, and then one that fails."""
+    tests = game / "tests" / "all" / "main.rs"
+    tests.parent.mkdir(parents=True)
+    tests.write_text(GAME_TEST, encoding="utf-8")
+    run([plana, "--game", game, "--test"], game.parent)
+    tests.write_text(f"{GAME_TEST}#[test]\nfn wrong() {{ assert_eq!(1, 2); }}\n", encoding="utf-8")
+    result = subprocess.run([plana, "--game", game, "--test"], cwd=game.parent, capture_output=True, encoding="utf-8")
+    if result.returncode == 0 or "wrong ... FAILED" not in result.stdout:
+        raise ValueError(f"a wrong test of a game is not reported:\n{result.stdout}{result.stderr}")
+    shutil.rmtree(tests.parents[1])
+
+
+def check_game_beside_checkout(plana: Path) -> None:
+    """The engine of a checkout compiles it against what cargo made, without code tools."""
+    with tempfile.TemporaryDirectory() as folder:
+        game = Path(folder) / "my_game"
+        run([plana, "--new-game", game], game.parent)
+        run([plana, "--game", game, "--add-code"], game.parent)
+        run([plana, "--game", game, "--frames", "2"], game.parent)
+        run_tests_of_game(plana, game)
+    print("the engine of the checkout plays and tests a game outside it")
 
 
 def link(source: Path, target: Path) -> None:
@@ -132,6 +165,7 @@ def check_build(root: Path, bin_folder: Path, work: Path) -> None:
     for file in [*libraries, *(bin_folder / name for name in ["plana", "plana_cooker", "plana_player"])]:
         link(file, work / "engine" / file.name)
     check_products(products, list(packs), unpack, work / "engine")
+    check_game_beside_checkout(bin_folder / "plana")
     for name, game in games.items():
         check_game_package(root, name, game, bin_folder / "plana_cooker", work / "package")
 

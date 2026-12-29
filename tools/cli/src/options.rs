@@ -99,6 +99,9 @@ pub struct ProjectTask {
     /// Only make the game's package in this new folder: its program and its data, to copy to any PC
     #[arg(long, value_name = "DIR", requires = "game", conflicts_with = "add_code", help_heading = PROJECT)]
     pub package: Option<PathBuf>,
+    /// Only run the tests of the game's own code: those in tests/all/main.rs and those in src
+    #[arg(long, requires = "game", conflicts_with_all = ["add_code", "package"], help_heading = PROJECT)]
+    pub test: bool,
 }
 
 fn parse_ui_screen(text: &str) -> std::result::Result<String, &'static str> {
