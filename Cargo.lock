@@ -3521,7 +3521,6 @@ dependencies = [
 name = "plana_rhi"
 version = "0.1.0"
 dependencies = [
- "ash",
  "bytemuck",
  "log",
  "plana_core",

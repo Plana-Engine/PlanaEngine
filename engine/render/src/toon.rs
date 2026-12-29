@@ -120,6 +120,7 @@ pub fn toon_look(toon: &ToonShadingParams, picture_height: u32) -> GpuToonLook {
         outline_flatten_view_z_blend: outline.flatten_view_z_blend,
         outline_tint: outline.tint.to_array(),
         outline_depth_bias_ndc: outline.depth_bias_ndc,
+        padding0: [0; 2],
     }
 }
 
