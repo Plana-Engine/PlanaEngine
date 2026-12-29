@@ -166,16 +166,9 @@ fn with_kept_place(
         ..Transform::default()
     };
     if let Some(parent) = parent.and_then(|parent| world.get::<GlobalTransform>(parent)) {
-        if parent.scale.to_array().contains(&0.0) {
-            return Err(refused(
-                "the new parent has a zero scale, so no place can be kept",
-            ));
-        }
-        let to_parent = parent.rotation.inverse();
-        let offset = to_parent.as_dquat() * place.position.offset_from(parent.position);
-        local.position = WorldPosition::default() + offset / parent.scale.as_dvec3();
-        local.rotation = (to_parent * place.rotation).normalize();
-        local.scale = place.scale / parent.scale;
+        local = place
+            .relative_to(parent, None)
+            .ok_or_else(|| refused("the new parent has a zero scale, so no place can be kept"))?;
     }
     let transform = json_object! {
         "position": local.position.to_json(FieldFilter::Editable),

@@ -160,6 +160,8 @@ public struct SurfaceEvaluationOutput {
     // How little the temporal anti-aliasing may reuse of earlier frames where this surface is transparent: 0 for
     // still glass, 1 for a pattern that runs across the surface.
     public float Reactive;
+    // How well snow lies on it, from 0 to 1.
+    public float SnowHold;
 };
 
 // One of the materials that the surface's own material mixes.
@@ -184,6 +186,7 @@ public struct DefaultSurfaceMaterial : ISurfaceMaterial {
         Out.Ao = Input.Ao;
         Out.DielectricF0 = Input.DielectricF0;
         Out.Reactive = 0.0;
+        Out.SnowHold = 1.0;
         return Out;
     }
 };

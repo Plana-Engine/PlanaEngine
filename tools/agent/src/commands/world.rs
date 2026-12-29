@@ -61,7 +61,7 @@ pub fn commands(world: &World) -> Vec<EditorCommand> {
         EditorCommand::control(
             "world_send_request",
             "Send a one-shot command to an engine system, the same request game code sends (start a roll: type \
-             AnimationActionRequest, fields {target: \"Hero\", state_name: \"Rolling\"}). The next tick's consumer \
+             AnimationMontageRequest, fields {target: \"Hero\", montage: \"Rolling\"}). The next tick's consumer \
              takes it; nothing is saved to the scene. world_query schemas [<type>] describes a request's fields",
             send_request,
         )

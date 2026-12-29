@@ -35,6 +35,7 @@ const PICTURED = [
   "showcase_explosion",
   "showcase_interaction",
   "showcase_magic",
+  "showcase_marsh",
   "showcase_material",
   "showcase_sequence",
   "showcase_smoke",

@@ -98,11 +98,14 @@ fn probe_aborts() {
 #[inline(never)]
 fn probe_breaks_the_heap() {
     if cfg!(windows) {
-        let layout = Layout::from_size_align(64, 8).unwrap();
-        // SAFETY: none. It overwrites what the heap keeps before the block.
+        // Windows keeps small blocks in another way, without this checksum.
+        let layout = Layout::from_size_align(100_000, 8).unwrap();
+        // SAFETY: none. It breaks the checksum of what the heap keeps before the block. Other bytes there would fit their
+        // checksum in one run of 256, and the heap would follow them to a wrong address.
         unsafe {
             let block = System.alloc(layout);
-            block.sub(16).write_bytes(b'A', 16);
+            let checksum = block.sub(5);
+            *checksum = !*checksum;
             System.dealloc(block, layout);
         }
         // The callstack names this function only when the call above is not its last.

@@ -217,7 +217,8 @@ impl World {
         }
     }
 
-    /// Takes everything out; what is registered stays registered.
+    /// Takes everything out; what is registered stays registered. The UUIDs go on, so a link that something kept never
+    /// finds a stranger.
     pub fn clear(&mut self) {
         self.pools.iter_mut().for_each(AnyPool::clear);
         self.entities.clear();

@@ -410,10 +410,6 @@ impl SceneEditSet {
     pub fn len(&self) -> usize {
         self.entities.len()
     }
-    pub fn clear(&mut self) {
-        self.entities.clear();
-        self.note_files_written();
-    }
     /// Gives each entity its earlier edits (empty ones for none) as one more change: the counts keep going up.
     pub fn go_back_to(&mut self, earlier: &BTreeMap<Uuid, EntityEdits>) {
         for (&uuid, edits) in earlier {

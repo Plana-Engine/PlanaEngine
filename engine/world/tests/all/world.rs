@@ -322,8 +322,7 @@ fn seeded_uuids_repeat_per_seed_and_differ_per_machine() {
     let of_client = next(&mut client);
     assert!(of_client != first && of_client != second);
     world.clear();
-    assert_eq!(world.uuid_counter(), 0);
-    assert_eq!(next(&mut world), first);
+    assert_eq!(next(&mut world), Uuid::from_seed(seed, 3));
     world.set_uuid_counter(u64::MAX);
     assert_eq!(next(&mut world), Uuid::from_seed(seed, 0));
     let random = Uuid::new_random();
@@ -505,4 +504,17 @@ fn an_unregistered_component_of_the_same_name_is_not_found() {
     let entity = world.spawn("holder");
     world.insert(entity, QuestMarker::default());
     assert!(world.has::<QuestMarker>(entity) && !world.has::<game_side::QuestMarker>(entity));
+}
+
+#[test]
+fn a_link_to_an_entity_of_the_scene_before_finds_nobody_in_the_next() {
+    let mut world = World::new(1);
+    let pet = world.spawn("Pet");
+    // As a resource with `on_scene_load = Keep` holds it.
+    let kept = link_to(&world, pet);
+    // What `load_scene` does first.
+    world.clear();
+    assert_eq!(world.entities().resolve(&kept), None);
+    let _bullet = world.spawn("Bullet");
+    assert_eq!(world.entities().resolve(&kept), None);
 }

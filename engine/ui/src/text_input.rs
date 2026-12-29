@@ -136,6 +136,7 @@ enum EditEnd {
     ToFieldBefore,
     Above,
     Below,
+    PastedNoText,
 }
 
 #[derive(plana_world::SystemParam)]
@@ -329,6 +330,9 @@ impl Field<'_, '_> {
             }
             UiEditKey::Paste => match self.result.copied_text.clone() {
                 Some(copied_this_frame) => self.insert(&copied_this_frame),
+                None if self.view.input.clipboard_text.is_empty() => {
+                    return Some(EditEnd::PastedNoText);
+                }
                 None => self.insert(&self.view.input.clipboard_text),
             },
             UiEditKey::Undo => {
@@ -447,6 +451,7 @@ impl Field<'_, '_> {
         match end? {
             EditEnd::Above => self.ask(UiTextEdit::Above),
             EditEnd::Below => self.ask(UiTextEdit::Below),
+            EditEnd::PastedNoText => self.ask(UiTextEdit::PastedNoText),
             EditEnd::Submitted => {
                 self.keep_composition();
                 self.ask(UiTextEdit::Submitted);

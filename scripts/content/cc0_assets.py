@@ -1,69 +1,13 @@
-"""CC0 downloads that the fetch_*.py scripts build local-only levels from: where a file comes from, its pinned sha256,
-and the steps every such script shares (download, README, cooking, camera aim)."""
+"""Downloads CC0 files with a pinned sha256, and writes the README that names where they come from."""
 
 import hashlib
-import math
 import pathlib
-import posixpath
-import subprocess
 import sys
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
-LOCAL_CONTENT = ROOT / "engine/content" / "local"
 POLY_HAVEN_FILES = "https://dl.polyhaven.org/file/ph-assets"
-
-
-@dataclass(frozen=True)
-class PolyHaven:
-    """Base color, OpenGL normal and "arm" (occlusion, roughness, metallic: glTF's channel order) as JPGs."""
-
-    asset: str
-    sha256: tuple[str, str, str]
-
-    def page(self):
-        return f"https://polyhaven.com/a/{self.asset}"
-
-    def downloads(self):
-        names = [f"{self.asset}_{suffix}_2k.jpg" for suffix in ("diff", "nor_gl", "arm")]
-        base = f"{POLY_HAVEN_FILES}/Textures/jpg/2k/{self.asset}"
-        return [(name, f"{base}/{name}", sha256) for name, sha256 in zip(names, self.sha256, strict=True)]
-
-
-@dataclass(frozen=True)
-class PolyHavenSky:
-    """An equirectangular 4K Radiance .hdr."""
-
-    asset: str
-    sha256: str
-
-    def page(self):
-        return f"https://polyhaven.com/a/{self.asset}"
-
-    def downloads(self):
-        name = f"{self.asset}_4k.hdr"
-        return [(name, f"{POLY_HAVEN_FILES}/HDRIs/hdr/4k/{name}", self.sha256)]
-
-
-@dataclass(frozen=True)
-class PolyHavenModel:
-    """A glTF with 2K textures; `files` maps each path below the site's Models/ folder to its sha256."""
-
-    asset: str
-    files: dict[str, str]
-
-    def page(self):
-        return f"https://polyhaven.com/a/{self.asset}"
-
-    def downloads(self):
-        """Laid out as the glTF names its files: textures in textures/, the rest beside the glTF."""
-        result = []
-        for path, sha256 in self.files.items():
-            folder = f"{self.asset}/" if path.startswith("gltf/") else f"{self.asset}/textures/"
-            result.append((folder + posixpath.basename(path), f"{POLY_HAVEN_FILES}/Models/{path}", sha256))
-        return result
 
 
 def sha256_of(path):
@@ -91,12 +35,6 @@ def download_all(sources, downloads):
             pass
 
 
-def write_maps(source, downloads, directory):
-    """Write base_color.jpg, normal.jpg and orm.jpg of a PolyHaven."""
-    for (name, _, _), target in zip(source.downloads(), ("base_color.jpg", "normal.jpg", "orm.jpg"), strict=True):
-        (directory / target).write_bytes((downloads / name).read_bytes())
-
-
 def write_readme(name, source, directory):
     directory.mkdir(parents=True, exist_ok=True)
     files = "\n".join(f"- {url} (sha256 {sha256})" for _, url, sha256 in source.downloads())
@@ -108,22 +46,3 @@ def write_readme(name, source, directory):
         encoding="utf-8",
         newline="\n",
     )
-
-
-def cook(source, logical_key, *options):
-    cooker = ["cargo", "run", "--quiet", "--release", "-p", "plana_cooker", "--"]
-    subprocess.run(
-        [*cooker, "--input", source, "--output", ROOT / "engine/content" / "cooked", "--prefix", logical_key, "--json"]
-        + list(options),
-        cwd=ROOT,
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
-
-
-def look_rotation(position, target):
-    """[pitch, yaw, roll] in degrees that turns an entity's local -Z from position toward target."""
-    offset = [t - p for t, p in zip(target, position, strict=True)]
-    pitch = math.degrees(math.atan2(offset[1], math.hypot(offset[0], offset[2])))
-    yaw = math.degrees(math.atan2(-offset[0], -offset[2]))
-    return [round(pitch, 4), round(yaw, 4), 0.0]

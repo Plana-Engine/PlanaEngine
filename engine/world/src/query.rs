@@ -8,7 +8,9 @@ use std::cell::Cell;
 use std::marker::PhantomData;
 
 use crate::entity::EntityId;
-use crate::pool::{BLOCK, Component, GameReadable, Members, OpenedBy, Pool, Walk, WalkMut};
+use crate::pool::{
+    BLOCK, Component, GameReadable, Members, OpenedBy, Pool, Walk, WalkMut, WritableInPlace,
+};
 use crate::system::{Access, Accessed};
 use crate::world::params::{SystemParam, WorldParts};
 use crate::world::{Entities, World};
@@ -218,7 +220,7 @@ impl<T: Component> QueryData for &mut T {
         fetch?.get_mut(entity)
     }
 }
-impl<K, T: Component<Key: OpenedBy<K>> + GameReadable> OpenTo<K> for &mut T {}
+impl<K, T: Component<Key: OpenedBy<K>> + GameReadable + WritableInPlace> OpenTo<K> for &mut T {}
 
 impl<D: QueryData> QueryData for Option<D> {
     type Fetch<'w> = D::Fetch<'w>;
@@ -370,7 +372,9 @@ macro_rules! tuples {
             }
             #[inline]
             fn at(&mut self, bit: u32) -> Option<Self::Item> {
-                Some(($(self.$place.at(bit)?,)*))
+                // Each walk must hear of every bit, also when one before it has nothing there.
+                let found = ($(self.$place.at(bit),)*);
+                Some(($(found.$place?,)*))
             }
         }
         #[allow(unused_variables, clippy::unused_unit)]
@@ -478,11 +482,16 @@ impl<D: QueryData, F: QueryFilter> Query<'_, D, F> {
             self.entities,
         )
     }
+    fn matches(&self, entity: EntityId) -> bool {
+        self.entities.is_alive(entity) && F::matches(self.filter, entity)
+    }
     pub fn get(&self, entity: EntityId) -> Option<D::Shared<'_>> {
-        F::matches(self.filter, entity).then(|| D::shared(&self.fetch, entity))?
+        self.matches(entity)
+            .then(|| D::shared(&self.fetch, entity))?
     }
     pub fn get_mut(&mut self, entity: EntityId) -> Option<D::Item<'_>> {
-        F::matches(self.filter, entity).then(|| D::item(D::lend(&mut self.fetch), entity))?
+        self.matches(entity)
+            .then(|| D::item(D::lend(&mut self.fetch), entity))?
     }
     pub fn contains(&self, entity: EntityId) -> bool {
         self.get(entity).is_some()
@@ -509,7 +518,8 @@ impl<'w, D: ReadOnlyQueryData, F: QueryFilter> Query<'w, D, F> {
     }
     /// As `get`, for as long as the world is lent.
     pub fn find(&self, entity: EntityId) -> Option<D::Item<'w>> {
-        F::matches(self.filter, entity).then(|| D::item(D::copy(&self.fetch), entity))?
+        self.matches(entity)
+            .then(|| D::item(D::copy(&self.fetch), entity))?
     }
 }
 

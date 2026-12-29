@@ -71,13 +71,13 @@ impl Receiver {
         let tick = reader.read_unsigned()?;
         let mut news = Vec::new();
         while reader.read_bool()? {
-            news.push(self.read_item(&mut reader, state.packet_number)?);
+            news.push(self.read_item(&mut reader, state.packet_number, tick)?);
         }
         self.playback_tick
             .get_or_insert(tick as f64 - PLAYBACK_DELAY_TICKS);
         self.latest_tick = self.latest_tick.max(tick);
         for item in news {
-            self.take(item, state.packet_number, tick);
+            self.take(item, state.packet_number);
         }
         if self.items.len() > MOST_ITEMS {
             return None;
@@ -88,7 +88,7 @@ impl Receiver {
         Some(())
     }
 
-    fn read_item(&self, reader: &mut BitReader, packet_number: u32) -> Option<ItemNews> {
+    fn read_item(&self, reader: &mut BitReader, packet_number: u32, tick: u64) -> Option<ItemNews> {
         let field_count = self.types.field_count();
         let net_id = u32::unpack(reader, 0.0)?;
         let is_removal = reader.read_bool()?;
@@ -112,6 +112,7 @@ impl Receiver {
             let received = ReceivedField {
                 value: read_value(reader)?,
                 packet_number,
+                tick,
                 waiting: true,
                 is_refused: false,
             };
@@ -126,7 +127,7 @@ impl Receiver {
         })
     }
 
-    fn take(&mut self, news: ItemNews, packet_number: u32, tick: u64) {
+    fn take(&mut self, news: ItemNews, packet_number: u32) {
         if self.ended.contains_key(&news.net_id) {
             return;
         }
@@ -149,7 +150,7 @@ impl Receiver {
             item.lacking = news.lacking;
         }
         for (field, received) in news.fields {
-            take_field(&self.types, item, field, received, tick);
+            take_field(&self.types, item, field, received);
         }
     }
 
@@ -183,7 +184,6 @@ fn take_field(
     item: &mut ReceivedItem,
     field: u32,
     received: ReceivedField,
-    tick: u64,
 ) {
     if field == types.field_count() {
         if item
@@ -200,20 +200,26 @@ fn take_field(
         let ReceivedField {
             value,
             packet_number,
+            tick,
             ..
         } = &received;
         item.track
-            .add(part, known.rule.precision, value, *packet_number, tick);
+            .add(part, known.rule.precision, value, *packet_number, *tick);
     }
+    let tick = received.tick;
     match item.fields.entry(field) {
         Entry::Vacant(place) => {
             place.insert(received);
         }
-        Entry::Occupied(mut known) => {
-            if known.get().packet_number < received.packet_number {
-                known.insert(received);
+        Entry::Occupied(mut place) => {
+            if place.get().packet_number >= received.packet_number {
+                return;
             }
+            place.insert(received);
         }
+    }
+    if known.names_parent {
+        item.track.note_new_parent(tick);
     }
 }
 

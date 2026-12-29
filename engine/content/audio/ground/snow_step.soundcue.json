@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "max_distance_m": 22.0,
+  "sounds": ["engine://audio/ground/snow_step_1.wav", "engine://audio/ground/snow_step_2.wav", "engine://audio/ground/snow_step_3.wav", "engine://audio/ground/snow_step_4.wav", "engine://audio/ground/snow_step_5.wav"],
+  "volume_variation_db": 3.0
+}

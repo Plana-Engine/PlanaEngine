@@ -83,9 +83,6 @@ impl<T: JsonDocument> JsonLibrary<T> {
     pub fn take_newly_read_paths(&mut self) -> Vec<String> {
         std::mem::take(&mut self.newly_read)
     }
-    pub fn clear(&mut self) {
-        *self = Self::default();
-    }
 
     fn read(&mut self, path: &str, files: &dyn Files) {
         let read = if path.is_empty() {

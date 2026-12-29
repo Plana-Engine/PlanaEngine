@@ -1,9 +1,10 @@
 use plana_core::error::ErrorCode;
 use plana_core::reflect::FieldFilter;
-use plana_world::components::{GlobalTransform, Transform, Visibility};
+use plana_world::components::{ChildOf, GlobalTransform, Transform, Visibility};
+use plana_world::pool::WritableInPlace;
 use plana_world::world::World;
 
-use crate::{fails, parse, patch};
+use crate::{RigidBody, child_of, fails, parse, patch};
 
 const MOVE: &str = r#"{"Transform": {"position": [1.0, 2.0, 3.0]}}"#;
 
@@ -151,4 +152,51 @@ fn only_engine_state_is_restored_as_engine_state() {
             told,
         );
     }
+}
+
+#[test]
+fn commands_refuse_a_parent_that_a_scene_file_refuses() {
+    let mut world = World::new(1);
+    let [hand, body, a, b] = ["hand", "body", "a", "b"].map(|name| {
+        let entity = world.spawn(name);
+        world.insert(entity, Transform::at(10.0, 0.0, 0.0));
+        entity
+    });
+    world.insert(body, RigidBody::default());
+    let link = child_of(&world, hand);
+    world.commands().insert(body, link.clone());
+    // Each would be the parent of the other.
+    let (to_a, to_b) = (child_of(&world, a), child_of(&world, b));
+    world.commands().insert(a, to_b);
+    world.commands().insert(b, to_a);
+    world.apply_commands();
+    assert!(!world.has::<ChildOf>(body));
+    assert_eq!(world.parent_of(a), Some(b));
+    assert_eq!(world.parent_of(b), None);
+
+    // The other way round: what has a parent gets a body.
+    world.commands().insert(b, link);
+    world.apply_commands();
+    world.commands().insert(b, RigidBody::default());
+    world.apply_commands();
+    assert_eq!(world.parent_of(b), Some(hand));
+    assert!(!world.has::<RigidBody>(b));
+
+    let commands = world.commands();
+    commands.remove::<ChildOf, _>(b);
+    commands.insert(b, RigidBody::default());
+    world.apply_commands();
+    assert!(world.has::<RigidBody>(b) && !world.has::<ChildOf>(b));
+}
+
+/// Compiles only while a query cannot write a parent, which nothing would check.
+#[test]
+fn a_query_does_not_write_a_parent() {
+    struct InPlace;
+    trait OneImplementation<Which> {
+        fn holds() {}
+    }
+    impl<T> OneImplementation<()> for T {}
+    impl<T: WritableInPlace> OneImplementation<InPlace> for T {}
+    <ChildOf as OneImplementation<_>>::holds();
 }

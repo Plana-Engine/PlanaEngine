@@ -1,5 +1,8 @@
-//! Makes Rust structs of the ones that `GpuTypes.slang` gives the shaders, with the same defaults.
+//! Makes Rust structs of the ones that `GpuTypes.slang` gives the shaders, with the same defaults and the memory layout
+//! that shader buffers have everywhere (std430, which is also that of WGSL). Where a field has to start later than Rust
+//! would put it, it writes padding in front.
 
+use std::collections::HashMap;
 use std::fmt::Write;
 use std::path::Path;
 
@@ -20,6 +23,7 @@ fn translate(slang: &str, rust: &mut String) {
         .collect::<Vec<_>>()
         .join("\n");
     let mut rest = code.as_str();
+    let mut layouts = Layouts::default();
     while !rest.is_empty() {
         let line = rest.lines().next().unwrap_or("");
         let body = || {
@@ -28,16 +32,25 @@ fn translate(slang: &str, rust: &mut String) {
         };
         if let Some(constant) = line.strip_prefix("static const ") {
             write_constant(constant, rust);
+            layouts.add_constant(constant);
         } else if let Some(head) = line.strip_prefix("enum class ") {
-            write_enum(head.split(' ').next().unwrap(), body(), rust);
+            let name = head.split(' ').next().unwrap();
+            write_enum(name, body(), rust);
+            layouts.structs.insert(name.to_owned(), WORD);
         } else if let Some(name) = line
             .strip_suffix(" {")
             .and_then(|l| l.strip_prefix("struct "))
         {
-            write_struct(name, body(), rust);
+            write_struct(name, body(), &mut layouts, rust);
         }
         rest = rest.get(line.len() + 1..).unwrap_or("");
     }
+    let offsets = layouts.offsets;
+    write!(
+        rust,
+        "#[cfg(test)]\nconst STRUCTS: &[(&str, usize, &[(&str, usize)])] = &[\n{offsets}];\n"
+    )
+    .unwrap();
 }
 
 fn write_constant(constant: &str, rust: &mut String) {
@@ -67,23 +80,117 @@ fn write_enum(name: &str, body: &str, rust: &mut String) {
     rust.push_str("}\n");
 }
 
-fn write_struct(name: &str, body: &str, rust: &mut String) {
-    let fields: Vec<(String, String, String)> = body
-        .split(';')
-        .map(str::trim)
-        .filter(|field| !field.is_empty())
-        .map(|field| {
-            let (declaration, value) = field.split_once(" = ").unwrap_or((field, "{}"));
-            let (kind, field) = declaration.rsplit_once(' ').unwrap();
-            (snake_case(field), rust_type(kind), rust_value(kind, value))
-        })
-        .collect();
+/// In bytes.
+#[derive(Clone, Copy)]
+struct Layout {
+    size: usize,
+    alignment: usize,
+}
+
+const WORD: Layout = Layout {
+    size: 4,
+    alignment: 4,
+};
+
+/// Of what the file has declared so far.
+#[derive(Default)]
+struct Layouts {
+    structs: HashMap<String, Layout>,
+    lengths: HashMap<String, usize>,
+    /// Rust code for the test that asks the Slang compiler whether it agrees.
+    offsets: String,
+}
+
+impl Layouts {
+    /// Those that the length of an array may name.
+    fn add_constant(&mut self, constant: &str) {
+        if let Some((declaration, value)) = constant.split_once(" = ")
+            && let Some(name) = declaration.strip_prefix("u32 ")
+            && let Ok(length) = value.trim_end_matches(['u', ';']).parse()
+        {
+            self.lengths.insert(name.to_owned(), length);
+        }
+    }
+
+    fn of(&self, kind: &str) -> Layout {
+        if let Some((element, count)) = array_of(kind) {
+            let Layout { size, alignment } = self.of(element);
+            let count = count.parse().unwrap_or_else(|_| self.lengths[count]);
+            return Layout {
+                size: size.next_multiple_of(alignment) * count,
+                alignment,
+            };
+        }
+        let (size, alignment) = match kind {
+            // The enum comes from `RenderModes.slang`.
+            "u32" | "i32" | "f32" | "VisualizationMode" => return WORD,
+            "Vec2" | "IVec2" | "UVec2" => (8, 8),
+            "Vec3" => (12, 16),
+            "Vec4" | "UVec4" => (16, 16),
+            "Mat4" => (64, 16),
+            name => return self.structs[name],
+        };
+        Layout { size, alignment }
+    }
+}
+
+#[derive(Default)]
+struct Fields {
+    /// Name, type and default value.
+    list: Vec<(String, String, String)>,
+    bytes: usize,
+}
+
+impl Fields {
+    fn pad_to(&mut self, alignment: usize) {
+        let words = (self.bytes.next_multiple_of(alignment) - self.bytes) / WORD.size;
+        if words > 0 {
+            let earlier = self.list.iter().filter(|f| f.0.starts_with("padding"));
+            let name = format!("padding{}", earlier.count());
+            let kind = format!("[u32; {words}]");
+            self.list.push((name, kind, format!("[0; {words}]")));
+            self.bytes += words * WORD.size;
+        }
+    }
+}
+
+fn write_struct(name: &str, body: &str, layouts: &mut Layouts, rust: &mut String) {
+    let mut fields = Fields::default();
+    let mut alignment = WORD.alignment;
+    let mut offsets = String::new();
+    for field in body.split(';').map(str::trim).filter(|f| !f.is_empty()) {
+        let (declaration, value) = field.split_once(" = ").unwrap_or((field, "{}"));
+        let (kind, field) = declaration.rsplit_once(' ').unwrap();
+        let layout = layouts.of(kind);
+        let in_rust = snake_case(field);
+        write!(
+            offsets,
+            "(\"{field}\", std::mem::offset_of!({name}, {in_rust})), "
+        )
+        .unwrap();
+        fields.pad_to(layout.alignment);
+        fields.bytes += layout.size;
+        alignment = alignment.max(layout.alignment);
+        let value = rust_value(kind, value);
+        fields.list.push((in_rust, rust_type(kind), value));
+    }
+    fields.pad_to(alignment);
+    let layout = Layout {
+        size: fields.bytes,
+        alignment,
+    };
+    layouts.structs.insert(name.to_owned(), layout);
+    writeln!(
+        layouts.offsets,
+        "    (\"{name}\", size_of::<{name}>(), &[{offsets}]),"
+    )
+    .unwrap();
     writeln!(
         rust,
         "#[derive(Clone, Copy, Debug, PartialEq, bytemuck::NoUninit)]\n#[repr(C)]\npub struct {name} {{"
     )
     .unwrap();
-    for (field, kind, _) in &fields {
+    for (field, kind, _) in &fields.list {
         writeln!(rust, "    pub {field}: {kind},").unwrap();
     }
     writeln!(
@@ -91,7 +198,7 @@ fn write_struct(name: &str, body: &str, rust: &mut String) {
         "}}\nimpl Default for {name} {{\n    fn default() -> Self {{\n        Self {{"
     )
     .unwrap();
-    for (field, _, value) in &fields {
+    for (field, _, value) in &fields.list {
         writeln!(rust, "            {field}: {value},").unwrap();
     }
     rust.push_str("        }\n    }\n}\n");
@@ -102,7 +209,7 @@ fn array_of(kind: &str) -> Option<(&str, &str)> {
     inside.split_once(", ")
 }
 
-/// Plain arrays, because the vectors of a math library may ask for more alignment than the shaders give them.
+/// Plain arrays, because the vectors of a math library may have another size or alignment than here.
 fn rust_type(kind: &str) -> String {
     if let Some((element, count)) = array_of(kind) {
         let count = if count.parse::<u32>().is_ok() {

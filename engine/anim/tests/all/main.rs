@@ -1,6 +1,5 @@
 //! Animation, on made skeletons and on the characters of the content.
 
-mod actions;
 mod arm_clearance;
 mod foot_lock;
 mod foot_placement;
@@ -11,6 +10,7 @@ mod locomotion_layers;
 mod look_and_reach;
 mod mannequin;
 mod mmd_rig;
+mod montages;
 mod motion_database;
 mod motion_matching;
 mod players;

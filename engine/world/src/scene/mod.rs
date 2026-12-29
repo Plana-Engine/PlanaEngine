@@ -223,16 +223,13 @@ fn check_hierarchy(world: &World) -> Result<()> {
         let Some(parent) = child_of.parent else {
             continue;
         };
-        let uuid = world.entities().expect_uuid(entity);
-        if let Some(root_only) = world.find_root_only(entity) {
-            bail!(
-                "entity {uuid} has ChildOf but its {root_only} component only works on an entity without a parent"
-            );
-        }
-        if world.entities().find_by_uuid(parent.id).is_some() {
+        // A parent that is not there gets a warning only.
+        if world.find_root_only(entity).is_some()
+            || world.entities().find_by_uuid(parent.id).is_some()
+        {
             world
-                .check_parent(entity, parent.id)
-                .context(format!("entity {uuid}"))?;
+                .check_own_parent(entity)
+                .context(format!("entity {}", world.entities().expect_uuid(entity)))?;
         }
     }
     Ok(())

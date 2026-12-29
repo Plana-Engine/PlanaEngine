@@ -68,15 +68,15 @@ fn a_request_is_sent_by_the_name_of_its_type() {
     assert_eq!(world.entities().resolve(&sent[0].effect), Some(mover));
 
     let refused = yard.refusal("world_send_request", json!({ "type": "Jump" }));
-    assert!(refused.contains("AnimationActionRequest"), "{refused}");
+    assert!(refused.contains("AnimationMontageRequest"), "{refused}");
     let wrong_field = json!({ "type": "ParticleBurstRequest", "fields": { "entity": MOVER } });
     yard.refusal("world_send_request", wrong_field);
     let world = &mut yard.runtime_mut().world;
     assert!(world.take_requests::<ParticleBurstRequest>().is_empty());
 
-    let schemas = json!({ "schemas": ["AnimationActionRequest"] });
+    let schemas = json!({ "schemas": ["AnimationMontageRequest"] });
     let answer = yard.run("world_query", schemas);
-    assert!(answer["schemas"]["AnimationActionRequest"].is_object());
+    assert!(answer["schemas"]["AnimationMontageRequest"].is_object());
 }
 
 #[test]

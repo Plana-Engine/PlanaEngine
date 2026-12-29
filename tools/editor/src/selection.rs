@@ -87,9 +87,6 @@ impl Selection {
     pub fn all(&self) -> &[EntityId] {
         &self.entities
     }
-    pub fn is_empty(&self) -> bool {
-        self.entities.is_empty()
-    }
     /// Without those under another selected one, which takes them along when it is moved, copied or deleted.
     pub fn list_topmost(&self, world: &World) -> Vec<EntityId> {
         let is_carried = |entity: EntityId| {

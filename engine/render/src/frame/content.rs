@@ -45,6 +45,8 @@ pub struct FrameContent {
     pub waits_for_surface_code: bool,
     /// Where the vertices of the sea go among all vertices, and among the moved ones of the frame.
     pub sea_vertices: Option<(u32, u32)>,
+    /// The same for the snow on the ground.
+    pub snow_vertices: Option<(u32, u32)>,
 
     pub traced: TracedLight,
     /// Those to the sun hit only what throws a shadow into the picture.
@@ -238,7 +240,9 @@ impl Frame<'_> {
                 .check(scene, &instances, self.assets.materials.revision);
         }
         let mut singles = instances.singles.iter();
-        let sea_vertices = instances.deform.sea_vertex_base;
+        let places_of = |place: u32| (moved + place, place);
+        let sea_vertices = instances.deform.sea_vertex_base.map(places_of);
+        let snow_vertices = instances.deform.snow_vertex_base.map(places_of);
         Ok(FrameContent {
             looks_behind: singles.any(|draw| draw.is_transparent && draw.custom_shader.is_some()),
             toon_passes: ToonPasses::of_frame(&scene.toon.shading, &instances),
@@ -250,7 +254,8 @@ impl Frame<'_> {
             traced,
             rays_hit_characters,
             waits_for_surface_code: !has_surface_code,
-            sea_vertices: sea_vertices.map(|place| (moved + place, place)),
+            sea_vertices,
+            snow_vertices,
             drops: if view.shows_air {
                 falling_drops(&scene.weather)
             } else {

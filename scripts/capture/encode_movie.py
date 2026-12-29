@@ -75,7 +75,6 @@ def main(argv=None):
     parser.add_argument("--crf", type=int, default=18, help="H.264 quality, lower is better (default 18)")
     parser.add_argument("--speed", type=float, default=1.0, help="playback speed, e.g. 0.5 for half speed (no sound)")
     parser.add_argument("--ffmpeg", default="ffmpeg", help="ffmpeg executable (default: ffmpeg on PATH)")
-    parser.add_argument("--print-command", action="store_true", help="print the ffmpeg command and exit")
     args = parser.parse_args(argv)
 
     directories = [os.path.normpath(directory) for directory in args.directories]
@@ -86,9 +85,6 @@ def main(argv=None):
     except ValueError as error:
         print(f"encode_movie: {error}", file=sys.stderr)
         return 1
-    if args.print_command:
-        print(subprocess.list2cmdline(command))
-        return 0
     if shutil.which(args.ffmpeg) is None:
         print(f"encode_movie: '{args.ffmpeg}' not found; install ffmpeg or pass --ffmpeg", file=sys.stderr)
         return 1

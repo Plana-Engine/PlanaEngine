@@ -373,8 +373,11 @@ impl FieldValue {
     pub(crate) fn check_typed(&self, asked: &UiRequestedAction) -> Option<ValueNotice> {
         let is_axis = axis_of(asked.action).is_some();
         let is_typed = is_axis || asked.action.text() == "editor.field_text";
-        if self.is_unset || !is_typed || asked.value == UiControlValue::TextEdit(UiTextEdit::Typed)
-        {
+        let goes_on = matches!(
+            asked.value,
+            UiControlValue::TextEdit(UiTextEdit::Typed | UiTextEdit::PastedNoText)
+        );
+        if self.is_unset || !is_typed || goes_on {
             return None;
         }
         if !is_axis && !self.field.kind.is_number() {

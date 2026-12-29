@@ -198,7 +198,7 @@ fn a_fast_fall_ends_in_the_hard_landing_that_fits_speed_and_fall() {
             });
             mannequin.stage.ticks(1);
         }
-        mannequin.stage.action(mannequin.entity)
+        mannequin.stage.montage(mannequin.entity)
     };
     assert_eq!(landed_as(6.0, 3.0), None);
     assert_eq!(landed_as(10.0, 1.0), Some("GetUpBack"));
@@ -324,12 +324,12 @@ fn names_that_the_graph_lacks_are_reported_once_and_an_override_clip_plays() {
         .get_mut::<AnimationGraphPlayer>(entity)
         .unwrap()
         .custom_state_name = Some(state);
-    let action = StringId::new("aim_rifel");
-    world.get_mut::<Animator>(entity).unwrap().upper_body_action = Some(action);
+    let layer = StringId::new("aim_rifel");
+    world.get_mut::<Animator>(entity).unwrap().upper_body_layer = Some(layer);
     let ((), logs) = capture(|| mannequin.stage.ticks(2));
     for name in [
         "custom_state_name 'RunOverride'",
-        "upper_body_action 'aim_rifel'",
+        "upper_body_layer 'aim_rifel'",
     ] {
         let about_it = |text: &&String| text.contains(name) && text.contains(BLEND_SPACE_GRAPH);
         let count = logs.iter().map(|(_, text)| text).filter(about_it).count();

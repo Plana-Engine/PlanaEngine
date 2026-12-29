@@ -150,6 +150,7 @@ impl OcclusionCulling {
                 source_size: source.size,
                 target_size: target.size,
                 source: source_kind,
+                padding0: [0; 1],
             };
             let [x, y] = target.size.map(|side| side.div_ceil(8));
             pass.set_immediates(0, bytemuck::bytes_of(&constants));
