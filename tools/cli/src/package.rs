@@ -9,11 +9,11 @@ use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_platform::disk::{path_text, real_path};
 use plana_platform::known_games::PROJECT_FILE;
 use plana_platform::pak::PACKAGE_DATA_FOLDER_NAME;
-use plana_platform::process::run;
-use plana_runtime::game_build::{OutsideProfile, outside_library};
+use plana_platform::process::{executable_folder, run};
+use plana_runtime::game_build::{OutsideBuild, find_checkout, outside_library};
 use plana_runtime::game_library::library_file_name;
 
-use crate::engine_parts::{EngineParts, find_checkout};
+use crate::engine_parts::EngineParts;
 use crate::game::{GameFolder, build_outside_game};
 
 /// `output` must be new or empty. What is made on the way stays in the game's `target/package`, so that the next
@@ -26,7 +26,7 @@ pub fn package_game(game: &GameFolder, output: &Path) -> Result<()> {
         let message = "a package lies outside the folder of its game";
         return Err(Error::refused(message));
     }
-    let checkout = find_checkout();
+    let checkout = find_checkout(&executable_folder());
     if let Some(checkout) = &checkout
         && output.starts_with(real_path(checkout))
     {
@@ -49,8 +49,8 @@ pub fn package_game(game: &GameFolder, output: &Path) -> Result<()> {
     }
     let name = &game.project.name;
     let library = if game.has_outside_code() {
-        build_outside_game(&game.path, OutsideProfile::Shipping)?;
-        outside_library(&game.path, name, OutsideProfile::Shipping)
+        build_outside_game(&game.path, OutsideBuild::Shipping)?;
+        outside_library(&game.path, name, OutsideBuild::Shipping)
     } else {
         game.library_of_engine(&engine.programs)
     };

@@ -11,7 +11,7 @@ use plana_platform::process::wait_for_process_exit;
 pub(crate) const ENGINE_DYLIB: &str = "plana_dylib";
 const ASIDE_PREFIX: &str = ".running_";
 
-fn built_time(file: &Path) -> Option<SystemTime> {
+pub(crate) fn built_time(file: &Path) -> Option<SystemTime> {
     std::fs::metadata(file).ok()?.modified().ok()
 }
 

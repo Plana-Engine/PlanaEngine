@@ -14,7 +14,7 @@ use plana_agent::editor_commands::RebuildRestart;
 use plana_core::error::Result;
 use plana_platform::disk::{path_text, write_file_atomic};
 use plana_platform::process::launch;
-use plana_runtime::game_build::{BuildOutcome, FinishedBuild, GameBuild};
+use plana_runtime::game_build::{BuildOutcome, FinishedBuild, GameBuild, OutsideBuild};
 use plana_runtime::game_library::GameLibrary;
 use plana_runtime::runtime::Runtime;
 
@@ -118,7 +118,9 @@ fn start_build(cx: &mut EditorContext, chat: &mut AiChat) -> bool {
     let packages = builder.options.packages.iter().map(String::as_str);
     let packages: Vec<_> = packages.collect();
     let started = if outside.is_some() {
-        builder.build.start_outside(repository)
+        builder
+            .build
+            .start_outside(repository, OutsideBuild::Making)
     } else {
         builder.build.start(repository, &packages)
     };

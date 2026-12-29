@@ -1,21 +1,20 @@
 //! Finds the games beside the engine and opens the library of one.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use plana_core::error::{Error, Result};
+use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::names::describe_unknown_name;
 use plana_gameplay::game::Game;
 use plana_launch::project::GameProject;
 use plana_platform::disk::{path_text, real_path};
 use plana_platform::known_games::is_game;
-use plana_platform::process::{executable_folder, run};
-use plana_runtime::game_build::{OutsideProfile, has_own_code, outside_build, outside_library};
+use plana_platform::process::executable_folder;
+use plana_runtime::game_build::{
+    self, BuildOutcome, FinishedBuild, GameBuild, OutsideBuild, has_own_code, outside_library,
+};
 use plana_runtime::game_library::{GameLibrary, library_file_name};
 
-/// As far as the content folders are looked for.
-const SEARCHED_LEVELS: usize = 4;
 /// The game that every new one starts from.
 pub const TEMPLATE: &str = "template_3d";
 
@@ -25,9 +24,7 @@ pub struct OpenGame {
 }
 
 pub fn find_samples_folder() -> Option<PathBuf> {
-    let programs = executable_folder();
-    let mut folders = programs.ancestors().take(SEARCHED_LEVELS);
-    folders.find_map(|folder| Some(folder.join("samples")).filter(|games| games.is_dir()))
+    game_build::find_samples_folder(&executable_folder())
 }
 
 /// The folder of every game, by name.
@@ -99,10 +96,12 @@ impl GameFolder {
     /// runs, so that the person can correct the new one in the Editor.
     pub fn open(&self, takes_old_code: bool) -> Result<OpenGame> {
         let library = if self.has_outside_code() {
-            let profile = OutsideProfile::Making;
-            let library = outside_library(&self.path, &self.project.name, profile);
-            if let Err(error) = build_outside_game(&self.path, profile) {
-                if !takes_old_code || !library.is_file() {
+            let build = OutsideBuild::Making;
+            let library = outside_library(&self.path, &self.project.name, build);
+            if let Err(error) = build_outside_game(&self.path, build) {
+                // A refusal is about the engine: no code of the game runs with this one.
+                let is_refused = error.code == ErrorCode::Refused;
+                if is_refused || !takes_old_code || !library.is_file() {
                     return Err(error);
                 }
                 log::error!("{}; the code that was built before runs", error.message);
@@ -120,20 +119,58 @@ impl GameFolder {
 }
 
 /// The error is what the compiler says is wrong.
-pub fn build_outside_game(game: &Path, profile: OutsideProfile) -> Result<()> {
-    let start = Instant::now();
-    let build = run(
-        outside_build(game, profile)?,
-        &AtomicBool::new(false),
-        || (),
-    )?;
-    if build.exit_code != 0 {
-        let errors = build.cargo_error();
-        let message = format!("the code of the game was not built:\n{errors}");
-        return Err(Error::invalid(message));
+pub fn build_outside_game(game: &Path, build: OutsideBuild) -> Result<()> {
+    let finished = finish_outside(game, build)?;
+    match finished.outcome {
+        BuildOutcome::Failed => {
+            let errors = finished.errors().trim_end();
+            let message = format!("the code of the game was not built:\n{errors}");
+            return Err(Error::invalid(message));
+        }
+        // A package takes the engine that was built for it.
+        BuildOutcome::EngineChanged if build != OutsideBuild::Shipping => {
+            let message = "the sources of the engine had changed, so it was built again; start the program again";
+            return Err(Error::refused(message));
+        }
+        BuildOutcome::EngineChanged | BuildOutcome::GameOnly => {}
     }
-    log::info!("Built the game in {:.1} s", start.elapsed().as_secs_f64());
+    log::info!("Built the game in {:.1} s", finished.build_sec);
     Ok(())
+}
+
+/// Whether the tests of the game's code passed. Prints what they say.
+pub fn test_game(game: &GameFolder) -> Result<bool> {
+    if !game.is_outside {
+        let message = "the tests of the engine's samples run with cargo test --workspace";
+        return Err(Error::refused(message));
+    }
+    if !has_own_code(&game.path) {
+        let message = format!(
+            "the game '{}' has no code to test; --add-code gives it some",
+            game.project.name
+        );
+        return Err(Error::refused(message));
+    }
+    let finished = finish_outside(&game.path, OutsideBuild::Testing)?;
+    print!("{}", finished.output);
+    Ok(finished.outcome != BuildOutcome::Failed)
+}
+
+fn finish_outside(game: &Path, build: OutsideBuild) -> Result<FinishedBuild> {
+    let program = std::env::current_exe().unwrap_or_default();
+    let mut cargo = GameBuild::new(&program);
+    cargo.start_outside(game, build)?;
+    let mut tells_at = Some(Instant::now() + Duration::from_secs(3));
+    loop {
+        if let Some(finished) = cargo.take_result() {
+            return Ok(finished);
+        }
+        if tells_at.is_some_and(|time| Instant::now() > time) {
+            log::info!("Building the code");
+            tells_at = None;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 fn check_is_built(name: &str, library: &Path) -> Result<()> {

@@ -15,7 +15,7 @@ use plana_platform::disk::{path_text, read_file, read_json_file};
 use plana_platform::file_system::{Access, FileSystem};
 use plana_platform::known_games::{KnownGames, PROJECT_FILE};
 use plana_platform::process::{launch, stop_process, wait_for_process_exit};
-use plana_runtime::game_build::{OutsideProfile, has_own_code, outside_library};
+use plana_runtime::game_build::{OutsideBuild, has_own_code, outside_library};
 use plana_runtime::game_library::library_file_name;
 
 use crate::content_kind::describe_file_name;
@@ -211,7 +211,7 @@ impl EditorContext<'_> {
         } else if has_own_code(&folder) {
             let project = read_json_file(&folder.join(PROJECT_FILE))?;
             let name = project.str_or("name", "");
-            Some(outside_library(&folder, name, OutsideProfile::Making))
+            Some(outside_library(&folder, name, OutsideBuild::Making))
         } else {
             None // The template's, which every engine has.
         };

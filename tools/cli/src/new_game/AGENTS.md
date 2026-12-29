@@ -20,4 +20,6 @@
   로그는 `use plana_core::log;` 뒤에 `log::info!`, `log::warn!`, `log::error!`로 남깁니다.
 - 코드는 `cargo`로 빌드하지 않습니다.
   `plana`가 게임을 열 때 자기 컴파일러로 빌드하고, Editor 안에서는 `engine_rebuild_restart` 명령이 빌드해 실행 중인 게임에 넣습니다.
+- 게임 규칙의 테스트는 `tests/all/main.rs`에 적고 `plana --game <이 폴더> --test`로 돌립니다.
+  테스트에서도 게임의 crate와 엔진의 crate를 이름으로 쓸 수 있고, 하나라도 실패하면 종료 코드가 1입니다.
 - `plana --game <이 폴더> --package <새 폴더>`는 배포할 패키지를 만듭니다.
