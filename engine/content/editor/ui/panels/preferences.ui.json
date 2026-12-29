@@ -295,8 +295,7 @@
         "UiList": {
           "from": "EditorPreferences.key_rows",
           "item_templates": ["engine://editor/ui/key_rows/heading.ui.json"],
-          "template": "engine://editor/ui/key_rows/key.ui.json",
-          "virtual": true
+          "template": "engine://editor/ui/key_rows/key.ui.json"
         }
       }
     },

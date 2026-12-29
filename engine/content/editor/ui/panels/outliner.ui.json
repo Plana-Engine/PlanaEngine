@@ -161,6 +161,7 @@
           "parent": "page_outliner"
         },
         "Node": {
+          "flex_basis": "0px",
           "flex_direction": "Column",
           "flex_grow_factor": 1,
           "flex_shrink_factor": 1,
@@ -172,8 +173,7 @@
         },
         "UiList": {
           "from": "EditorOutliner.entities",
-          "template": "engine://editor/ui/entity_row.ui.json",
-          "virtual": true
+          "template": "engine://editor/ui/entity_row.ui.json"
         }
       }
     },

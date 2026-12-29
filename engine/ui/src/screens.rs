@@ -14,7 +14,7 @@ use plana_world::entity::{EntityId, EntityRef};
 use plana_world::scene::{SCHEMA_VERSION, hot_reload_scene, load_scene};
 use plana_world::world::World;
 
-use crate::list::{ListTemplates, despawn_rows_of};
+use crate::list::{ListTemplate, ListTemplates, despawn_rows_of};
 use crate::resources::{FileOrder, InputFocus, UiInputMode, UiScreenLayer, UiScreens};
 use crate::screen_file::{KnownActions, ScreenFile, check_screen_styles};
 use crate::style::UiStyles;
@@ -135,7 +135,7 @@ impl Screens {
         let templates: ListTemplates = templates
             .map(|(path, template)| (path.clone(), template.clone()))
             .collect();
-        let has_changed = |&(path, old): &(&String, &Rc<Json>)| {
+        let has_changed = |&(path, old): &(&String, &ListTemplate)| {
             templates.get(path).is_some_and(|template| template != old)
         };
         let changed = self.templates.iter().filter(has_changed);
@@ -155,7 +155,7 @@ impl Screens {
                 .context(format!("screen '{path}' with the new styles"))?;
         }
         for (path, template) in &self.templates {
-            check_screen_styles(template, styles)
+            check_screen_styles(&template.entities, styles)
                 .context(format!("template '{path}' with the new styles"))?;
         }
         Ok(())

@@ -1043,11 +1043,6 @@ impl Focusing<'_> {
             None => links.parent_of(entity),
         };
         let group = group_of(from)?;
-        // Of a virtual list, the other end is not there.
-        let list = links.list(group);
-        if list.is_some_and(|list| list.row_height_reference_pixels > 0.0) {
-            return None;
-        }
         let start = self.ui.node(from)?.drawn_area();
         let members = self.places();
         let members = members.filter(|(entity, ..)| group_of(*entity) == Some(group));

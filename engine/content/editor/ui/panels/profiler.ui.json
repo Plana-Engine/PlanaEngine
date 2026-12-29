@@ -47,6 +47,7 @@
           "parent": "page_profiler"
         },
         "Node": {
+          "flex_basis": "0px",
           "flex_direction": "Column",
           "flex_grow_factor": 1,
           "flex_shrink_factor": 1,
@@ -59,8 +60,7 @@
         "UiList": {
           "from": "EditorProfiler.rows",
           "item_templates": ["engine://editor/ui/report_rows/meter.ui.json", "engine://editor/ui/report_rows/columns.ui.json", "engine://editor/ui/report_rows/button.ui.json"],
-          "template": "engine://editor/ui/report_rows/line.ui.json",
-          "virtual": true
+          "template": "engine://editor/ui/report_rows/line.ui.json"
         }
       }
     }

@@ -23,7 +23,7 @@ use crate::components::{
     Slider, Splitter, TabPage, Tabs, Text, TextInput, TextLayout, Tooltip, UiAction, UiBind,
     UiList, UiTree, VideoNode,
 };
-use crate::list::{ListTemplates, find_list_item_kind, find_template_row_height};
+use crate::list::{ListTemplate, ListTemplates, find_list_item_kind};
 use crate::localization::find_text_args;
 use crate::resources::{UiInputMode, UiStrings};
 use crate::style::UiStyles;
@@ -405,7 +405,6 @@ fn find_nested_item_kind(source: &UiBindSource, row: &ItemKind) -> Result<ItemKi
 struct ListSettings {
     template_paths: Vec<String>,
     item: ItemKind,
-    is_virtual: bool,
 }
 
 fn read_list_settings(
@@ -430,24 +429,12 @@ fn read_list_settings(
             _ => bail!("item_templates are item file paths"),
         }
     }
-    let is_virtual = list["virtual"].as_bool().unwrap_or(false);
-    if has::<UiTree>(entity) && !is_virtual {
-        bail!(r#"the list of a UiTree is virtual: "virtual": true"#);
-    }
     if has::<UiTree>(entity) && item.kind != FieldKind::Object {
         bail!(r#"the items of a UiTree are objects with a whole-number "Depth""#);
-    }
-    let scrolls = fields_of::<Node>(entity).str_or("overflow_y", "") == "Scroll"
-        && has::<ScrollPosition>(entity);
-    if is_virtual && !scrolls {
-        bail!(
-            r#"a virtual UiList scrolls: its Node has "overflow_y": "Scroll" and it has a ScrollPosition"#
-        );
     }
     Ok(ListSettings {
         template_paths,
         item,
-        is_virtual,
     })
 }
 
@@ -471,22 +458,6 @@ fn check_template(
     check_content(rules, template)
 }
 
-/// All templates of a virtual list have rows of one fixed height.
-fn check_row_heights(paths: &[String], templates: &BTreeMap<String, Json>) -> Result<()> {
-    let mut first = None;
-    for path in paths {
-        let Some(height) = find_template_row_height(&templates[path]) else {
-            bail!(
-                r#"template '{path}': a virtual UiList's row root has a fixed height, such as "48px""#
-            );
-        };
-        if *first.get_or_insert(height) != height {
-            bail!("template '{path}': a virtual UiList's templates have the same row height");
-        }
-    }
-    Ok(())
-}
-
 /// Reads the templates of a list, and of the lists in them. `row` is the item of the row that the list is in.
 fn read_list(
     rules: &ScreenRules,
@@ -500,9 +471,6 @@ fn read_list(
         let template = read_template(rules, path, &settings.item, row.is_none(), templates)
             .context(format!("template '{path}'"))?;
         templates.insert(path.clone(), template);
-    }
-    if settings.is_virtual {
-        check_row_heights(&settings.template_paths, templates)?;
     }
     Ok(())
 }
@@ -541,7 +509,7 @@ fn read_templates(
         check_actions(&template, rules.actions, true)
             .and_then(|()| resolve_entities(rules, &mut template, &path))
             .context(format!("template '{path}'"))?;
-        Ok((path, Rc::new(template)))
+        Ok((path, ListTemplate::new(template)))
     };
     templates.into_iter().map(resolve).collect()
 }

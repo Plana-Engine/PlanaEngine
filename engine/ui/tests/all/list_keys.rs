@@ -39,8 +39,7 @@ fn list_screen(list_components: &str) -> String {
           "ScrollPosition": {{}}, {list_components}}}}}]}}"#
     )
 }
-const VIRTUAL_LIST: &str = r#""UiList": {"from": "GoodsViewModel.rows", "template": "game://ui/row.ui.json", "virtual": true}"#;
-const PLAIN_LIST: &str =
+const LIST: &str =
     r#""UiList": {"from": "GoodsViewModel.rows", "template": "game://ui/row.ui.json"}"#;
 const BUTTON_ROW: &str = r#"{"schema_version": 5, "screen": "row", "entities": [
     {"name": "row", "components": {"Node": {"height": "40px", "flex_shrink_factor": 0}, "Button": {"style": "row"},
@@ -76,9 +75,9 @@ const VALUE_ROW: &str = r#"{"schema_version": 5, "screen": "row", "entities": [
       "TextLayout": {"line_break": "NoWrap"}, "ChildOf": {"parent": "field"}}}]}"#;
 
 #[test]
-fn typed_text_stays_with_its_item_in_a_list_that_is_not_virtual() {
+fn typed_text_stays_with_its_item_when_a_row_comes_before_it() {
     let rows = vec![item("a", 0), item("b", 0), item("c", 0)];
-    let mut test = open_list(&list_screen(PLAIN_LIST), VALUE_ROW, rows);
+    let mut test = open_list(&list_screen(LIST), VALUE_ROW, rows);
     test.click(at(100.0, 160.0));
     let typed = test.edit([UiEditKey::Type("x".into()).into()]);
     assert_eq!(typed.actions[0].row.unwrap().item, 1);
@@ -96,7 +95,7 @@ fn typed_text_stays_with_its_item_in_a_list_that_is_not_virtual() {
 #[test]
 fn rows_with_the_same_key_can_be_clicked() {
     let rows = vec![item("potion", 0), item("potion", 0)];
-    let mut test = open_list(&list_screen(VIRTUAL_LIST), BUTTON_ROW, rows);
+    let mut test = open_list(&list_screen(LIST), BUTTON_ROW, rows);
     let second = row_entity(&test, 1);
     test.update();
     assert_eq!(row_entity(&test, 1), second, "made again in every frame");
@@ -109,7 +108,7 @@ fn rows_with_the_same_key_can_be_clicked() {
 fn several_items_with_one_key_are_told_once() {
     let ((), logs) = capture(|| {
         let rows = vec![item("potion", 0), item("potion", 0)];
-        let mut test = open_list(&list_screen(PLAIN_LIST), BUTTON_ROW, rows);
+        let mut test = open_list(&list_screen(LIST), BUTTON_ROW, rows);
         test.update();
     });
     let told = logs.iter().filter(|(_, text)| text.contains("'potion'"));
@@ -118,7 +117,7 @@ fn several_items_with_one_key_are_told_once() {
 
 #[test]
 fn what_is_expanded_in_a_tree_stays_when_an_item_comes_before_it() {
-    let tree = format!(r#"{VIRTUAL_LIST}, "UiTree": {{"indent_pixels": 20}}"#);
+    let tree = format!(r#"{LIST}, "UiTree": {{"indent_pixels": 20}}"#);
     let row = r#"{"schema_version": 5, "screen": "row", "entities": [
         {"name": "row", "components": {"Node": {"height": "40px"}}},
         {"name": "toggle", "components": {

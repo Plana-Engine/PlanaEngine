@@ -20,9 +20,9 @@ struct ContentViewModel {
 const BROWSER: &str = r#"{"schema_version": 5, "screen": "browser", "input_mode": "menu", "entities": [
     {"name": "list", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "600px", "height": "400px",
-               "overflow_y": "Scroll"},
+               "flex_direction": "Column", "overflow_y": "Scroll"},
       "ScrollPosition": {"bar": "scroll_bar"},
-      "UiList": {"from": "ContentViewModel.files", "template": "game://ui/row.ui.json", "virtual": true}}}]}"#;
+      "UiList": {"from": "ContentViewModel.files", "template": "game://ui/row.ui.json"}}}]}"#;
 
 const FILE_ROW: &str = r#"{"schema_version": 5, "screen": "row", "entities": [
     {"name": "row", "components": {"Node": {"height": "40px"}, "Button": {"style": "row"}}},
@@ -226,23 +226,184 @@ fn a_scrolled_list_that_gets_shorter_shows_what_is_left() {
     assert_eq!(label(&test, 2), "file_2".into());
 }
 
-#[test]
-fn a_virtual_list_must_scroll_and_its_rows_have_a_fixed_height() {
-    let mut test = make_browser(BROWSER, FILE_ROW);
-    let clipped = replaced(
-        BROWSER,
-        r#""overflow_y": "Scroll""#,
-        r#""overflow_y": "Clip""#,
+/// What a player sees of the list and its rows, and how far it scrolls.
+fn visible(test: &TestUi) -> (Vec<(Json, [f32; 4])>, [f32; 4], f32) {
+    let list = test.entity("list");
+    let [left, top, width, height] = test.area(list);
+    let items = row_items(test).into_iter();
+    let seen = items
+        .map(|item| (label(test, item), test.area(row_of(test, item))))
+        .filter(|(_, area)| area[1] < top + height && area[1] + area[3] > top);
+    let content = test.placed(list).content_size_pixels.y;
+    (seen.collect(), [left, top, width, height], content)
+}
+
+/// With a clip that must play from the start, every item has a row.
+fn with_every_row(row: &str) -> String {
+    let row = replaced(
+        row,
+        r#""height": "40px""#,
+        r#""height": "40px", "flex_shrink_factor": 0"#,
     );
-    let error = test.load_error(&clipped);
-    assert!(error.contains("Scroll"), "{error}");
-    let fixed = replaced(BROWSER, r#""ScrollPosition": {"bar": "scroll_bar"},"#, "");
-    let error = test.load_error(&fixed);
-    assert!(error.contains("ScrollPosition"), "{error}");
-    let flexible = replaced(FILE_ROW, "40px", "10%");
-    test.files.0.set("game://ui/row.ui.json", flexible);
-    let error = test.load_error(BROWSER);
-    assert!(error.contains("fixed height"), "{error}");
+    replaced(
+        &row,
+        r#""Button": {"style": "row"}"#,
+        r#""Button": {"style": "row"}, "UiAnimation": {"keys": [{"time_sec": 0}]}"#,
+    )
+}
+
+#[test]
+fn leaving_rows_out_does_not_show() {
+    let own_height = r#""height": "400px""#;
+    let list_nodes = [
+        own_height,
+        r#""height": "400px", "row_gap": "6px""#,
+        r#""height": "400px", "padding.top": "90px", "padding.bottom": "50px", "border_pixels": 3"#,
+        r#""max_height": "300px", "row_gap": "2px", "align_items": "Center""#,
+    ];
+    for list_node in list_nodes {
+        let screen = replaced(BROWSER, own_height, list_node);
+        let mut some = make_browser(&screen, FILE_ROW);
+        let mut all = make_browser(&screen, &with_every_row(FILE_ROW));
+        assert_eq!(row_items(&all).len(), 1000);
+        for wheel_steps in [0.0, -1.0, -7.0, -500.0, 3.0, -5000.0, 40.0] {
+            for test in [&mut some, &mut all] {
+                scroll(test, OVER_LIST, wheel_steps);
+                test.update();
+            }
+            assert!(row_items(&some).len() < 20, "{list_node}");
+            assert_eq!(visible(&some), visible(&all), "{list_node}");
+        }
+        for count in [2, 500, 0, 9] {
+            for test in [&mut some, &mut all] {
+                let files = (0..count).map(|file| format!("file_{file}")).collect();
+                test.game_mut::<ContentViewModel>().files = files;
+                test.update();
+                // Rows that came show in the same frame, also when the list gets higher with them.
+            }
+            assert_eq!(visible(&some), visible(&all), "{list_node}, {count} files");
+        }
+    }
+}
+
+#[test]
+fn every_item_has_a_row_where_the_place_of_a_row_depends_on_others() {
+    let row_count = |screen: &str, row: &str| row_items(&make_browser(screen, row)).len();
+    let screens = [
+        (r#""overflow_y": "Scroll""#, r#""overflow_y": "Clip""#),
+        (r#""ScrollPosition": {"bar": "scroll_bar"},"#, ""),
+        (
+            r#""flex_direction": "Column""#,
+            r#""flex_direction": "Row", "flex_wrap": "Wrap""#,
+        ),
+        (
+            r#""flex_direction": "Column""#,
+            r#""flex_direction": "Column", "justify_content": "Center""#,
+        ),
+        // The widest row decides its width.
+        (r#""width": "600px","#, ""),
+    ];
+    for (old, new) in screens {
+        assert_eq!(row_count(&replaced(BROWSER, old, new), FILE_ROW), 1000);
+    }
+    let row_nodes = [
+        r#""min_height": "40px""#,
+        r#""height": "10%""#,
+        r#""height": "40px", "margin.bottom": "4px""#,
+    ];
+    for row_node in row_nodes {
+        let row = replaced(FILE_ROW, r#""height": "40px""#, row_node);
+        assert_eq!(row_count(BROWSER, &row), 1000, "{row_node}");
+    }
+}
+
+#[test]
+fn a_list_as_wide_as_its_parent_makes_only_the_rows_in_view() {
+    let pane = |parent: &str, page: &str, more: &str| {
+        format!(
+            r#"{{"schema_version": 5, "screen": "browser", "entities": [
+            {{"name": "pane", "components": {{
+              "Node": {{"position_type": "Absolute", "left": "0px", "top": "0px", "width": "600px", "height": "400px", {parent}}}}}}},
+            {{"name": "page", "components": {{
+              "Node": {{"flex_direction": "Column", {page}}}, "ChildOf": {{"parent": "pane"}}}}}},
+            {{"name": "list", "components": {{
+              "Node": {{"flex_direction": "Column", "flex_grow_factor": 1, "overflow_y": "Scroll"}},
+              "ScrollPosition": {{}},
+              "UiList": {{"from": "ContentViewModel.files", "template": "game://ui/row.ui.json"}},
+              "ChildOf": {{"parent": "page"}}}}}}{more}]}}"#
+        )
+    };
+    let leaves_rows_out = |screen: &str| row_items(&make_browser(screen, FILE_ROW)).len() < 20;
+    let (row, column) = (
+        r#""flex_direction": "Row""#,
+        r#""flex_direction": "Column""#,
+    );
+    let grows = r#""flex_grow_factor": 1"#;
+    let beside =
+        r#", {"name": "beside", "components": {"Node": {}, "ChildOf": {"parent": "pane"}}}"#;
+    assert!(leaves_rows_out(&pane(row, grows, "")));
+    assert!(leaves_rows_out(&pane(
+        row,
+        r#""flex_basis": "300px""#,
+        beside
+    )));
+    assert!(leaves_rows_out(&pane(row, r#""width": "50%""#, beside)));
+    assert!(!leaves_rows_out(&pane(row, grows, beside)));
+    assert!(!leaves_rows_out(&pane(row, r#""flex_grow_factor": 0"#, "")));
+    let page_height = r#""height": "400px""#;
+    assert!(leaves_rows_out(&pane(column, page_height, beside)));
+    let centered = format!(r#"{column}, "align_items": "Center""#);
+    assert!(!leaves_rows_out(&pane(&centered, page_height, "")));
+}
+
+fn press(test: &mut TestUi, direction: UiDirection) -> Json {
+    test.input(UiInput {
+        gamepad_in_use: true,
+        pressed_direction: Some(direction),
+        ..UiInput::default()
+    });
+    test.update();
+    test.update();
+    let focused = test.focused_entity().unwrap();
+    let items = row_items(test).into_iter();
+    let mut focused_row = items.filter(|item| row_of(test, *item) == focused);
+    label(test, focused_row.next().unwrap())
+}
+
+#[test]
+fn a_gamepad_goes_from_one_end_of_a_long_list_to_the_other() {
+    let mut test = make_browser(BROWSER, FILE_ROW);
+    press(&mut test, UiDirection::Down);
+    assert_eq!(press(&mut test, UiDirection::Up), "file_999".into());
+    assert_eq!(offset(&test), 1000.0 * 40.0 - 400.0);
+    assert_eq!(press(&mut test, UiDirection::Up), "file_998".into());
+    assert_eq!(press(&mut test, UiDirection::Down), "file_999".into());
+    assert_eq!(press(&mut test, UiDirection::Down), "file_0".into());
+    assert_eq!(offset(&test), 0.0);
+}
+
+#[test]
+fn a_gamepad_goes_on_from_a_row_that_was_scrolled_out_of_view() {
+    let mut test = make_browser(BROWSER, FILE_ROW);
+    for _ in 0..4 {
+        press(&mut test, UiDirection::Down);
+    }
+    scroll(&mut test, OVER_LIST, -100.0);
+    test.update();
+    assert_eq!(press(&mut test, UiDirection::Down), "file_4".into());
+}
+
+#[test]
+fn a_held_row_stays_when_it_is_scrolled_out_of_view() {
+    let mut test = make_browser(BROWSER, FILE_ROW);
+    test.press(OVER_LIST);
+    let held = row_of(&test, 1);
+    let list = test.entity("list");
+    test.set(list, r#"{"ScrollPosition": {"offset_pixels": [0, 8000]}}"#);
+    test.drag(OVER_LIST);
+    test.update();
+    assert_eq!(row_of(&test, 1), held);
+    assert!(row_items(&test).contains(&205));
 }
 
 #[derive(Clone, Debug, Reflect)]
@@ -255,7 +416,7 @@ struct WatchedContentViewModel {
 }
 
 #[test]
-fn a_virtual_list_reads_only_the_items_in_view() {
+fn a_list_reads_only_the_items_in_view() {
     let labels = |items: std::ops::RangeInclusive<usize>| -> Vec<String> {
         items.map(|item| format!("file_{item:03}")).collect()
     };
@@ -297,9 +458,9 @@ struct ValuesViewModel {
 const VALUES: &str = r#"{"schema_version": 5, "screen": "values", "input_mode": "menu", "entities": [
     {"name": "list", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "400px", "height": "200px",
-               "overflow_y": "Scroll"},
+               "flex_direction": "Column", "overflow_y": "Scroll"},
       "ScrollPosition": {},
-      "UiList": {"from": "ValuesViewModel.rows", "template": "game://ui/row.ui.json", "virtual": true}}}]}"#;
+      "UiList": {"from": "ValuesViewModel.rows", "template": "game://ui/row.ui.json"}}}]}"#;
 const VALUE_ROW: &str = r#"{"schema_version": 5, "screen": "row", "entities": [
     {"name": "field", "components": {
       "Node": {"height": "40px", "overflow_x": "Scroll"},
@@ -378,9 +539,9 @@ struct OutlineViewModel {
 const OUTLINE: &str = r#"{"schema_version": 5, "screen": "outline", "input_mode": "menu", "entities": [
     {"name": "list", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "600px", "height": "400px",
-               "overflow_y": "Scroll"},
+               "flex_direction": "Column", "overflow_y": "Scroll"},
       "ScrollPosition": {},
-      "UiList": {"from": "OutlineViewModel.items", "template": "game://ui/row.ui.json", "virtual": true},
+      "UiList": {"from": "OutlineViewModel.items", "template": "game://ui/row.ui.json"},
       "UiTree": {"indent_pixels": 20}}}]}"#;
 const OUTLINE_ROW: &str = r#"{"schema_version": 5, "screen": "row", "entities": [
     {"name": "row", "components": {"Node": {"height": "40px", "flex_direction": "Row"}}},
@@ -456,13 +617,6 @@ fn the_toggle_of_a_row_expands_and_collapses_its_item() {
     assert_eq!(row_items(&test), [0]);
     assert_eq!(test.of::<UiTreeRuntime>("list").expanded, ["0"]);
     assert_eq!(toggle_shows(&test, 0), VisibilityMode::Hidden);
-}
-
-#[test]
-fn a_tree_must_be_a_virtual_list() {
-    let mut test = make_outline();
-    let error = test.load_error(&replaced(OUTLINE, r#", "virtual": true"#, ""));
-    assert!(error.contains("virtual"), "{error}");
 }
 
 const BROWSER_PATH: &str = "game://ui/browser.ui.json";

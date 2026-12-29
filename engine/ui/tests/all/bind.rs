@@ -232,7 +232,7 @@ fn an_item_can_name_another_template_of_its_list() {
         "Node": {"width": "400px", "height": "300px", "flex_direction": "Column", "overflow_y": "Scroll"},
         "ScrollPosition": {},
         "UiList": {"from": "FieldRowsViewModel.rows", "template": "game://ui/text_row.ui.json",
-                   "item_templates": ["game://ui/bool_row.ui.json"], "virtual": true}}}]}"#;
+                   "item_templates": ["game://ui/bool_row.ui.json"]}}}]}"#;
     let row = |template: &str, label: &str| FieldRow {
         template: template.into(),
         label: label.into(),
@@ -259,8 +259,11 @@ fn an_item_can_name_another_template_of_its_list() {
     assert_eq!(row_names(&mut test), ["bool_row", "bool_row"]);
 
     test.files.0.set(BOOL_ROW, row_template("bool_row", "30px"));
-    let error = test.load_error(screen);
-    assert!(error.contains("height"), "{error}");
+    test.load(screen);
+    test.update();
+    let heights = rows(&test, "rows").into_iter();
+    let heights: Vec<_> = heights.map(|row| test.area(row)[3]).collect();
+    assert_eq!(heights, [30.0, 30.0]);
 }
 
 fn one_node(components: &str) -> String {
