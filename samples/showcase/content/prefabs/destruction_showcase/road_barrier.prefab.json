@@ -10,7 +10,7 @@
         "Transform": {},
         "Collider": {
           "mesh_asset_path": "game://models/concrete_road_barrier_02/concrete_road_barrier_02.glb/mesh_barrier",
-          "shape": "StaticTriangleMesh",
+          "shape": "ConvexHull",
           "surface": "Concrete"
         },
         "Mesh": {
