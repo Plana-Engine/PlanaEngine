@@ -8,7 +8,7 @@
     python scripts/capture/motion_variants.py run scratch/variants/a --batch A     # measure, record movies, page
     python scripts/capture/motion_variants.py page scratch/variants/a --batch A    # page only, from old results
 
-A batch folder holds up to 10 <id>.variant.json files (examples: games/third_person_sample/tests/motion_variants/).
+A batch folder holds up to 10 <id>.variant.json files (examples: samples/third_person_sample/tests/motion_variants/).
 - `measure` plays each one (tests/all/motion/quality.rs of the sample), compares every tick with real motion capture
   (motion_trace.py) and writes <folder>/results/<id>.sheet.png: look at it, it shows each scenario as a row of poses
   and the three least human moments beside the closest human pose. It prints what to fix next and the moves no recording

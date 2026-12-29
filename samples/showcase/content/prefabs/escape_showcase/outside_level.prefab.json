@@ -1,0 +1,21 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "outside_level",
+  "entities": [
+    {
+      "name": "Level",
+      "components": {
+        "Transform": {},
+        "EscapeClock": {
+          "running": false
+        },
+        "PlayLevel": {
+          "name": "escape_outside",
+          "goals": ["start_again"],
+          "has_pause_menu": true
+        }
+      }
+    }
+  ]
+}

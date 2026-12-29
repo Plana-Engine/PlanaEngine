@@ -28,7 +28,7 @@ use plana_platform::disk::path_text;
 #[command(name = "plana_cooker", no_binary_name = true)]
 pub struct Options {
     /// Cook what changed since the last time in a whole content folder: the engine's content/ or a game's
-    /// games/<name>/content/
+    /// samples/<name>/content/
     #[arg(long, value_name = "DIR", conflicts_with = "input")]
     pub content: Option<PathBuf>,
     /// The file to cook, or a folder whose models are all cooked: .gltf .glb .vrm .fbx, .wav .flac .mp3 .ogg, .vmd,
@@ -70,7 +70,7 @@ pub struct Options {
     /// Print as JSON the image files that an .fbx needs beside it, and cook nothing
     #[arg(long)]
     pub list_textures: bool,
-    /// Print as JSON the content files that each scene of games/<name>, the --input, has for itself
+    /// Print as JSON the content files that each scene of samples/<name>, the --input, has for itself
     #[arg(long)]
     pub list_level_files: bool,
     /// With --content, beside an engine that runs: leave the assets of deleted sources and of another build of the

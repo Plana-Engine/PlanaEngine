@@ -1,4 +1,4 @@
-//! What the engine asks of the computer: windows and input, files, other programs, downloads and crash reports.
+//! What the engine asks of the computer: windows and input, files, other programs, downloads, log files and crash reports.
 
 pub mod build_info;
 pub mod crash;
@@ -12,6 +12,7 @@ pub mod gamepad_seats;
 mod headphones;
 mod held;
 pub mod known_games;
+pub mod log_file;
 pub mod pak;
 pub mod platform;
 pub mod process;

@@ -12,7 +12,7 @@ A recipe is scripts/content/effect_recipes/<name>.py: one Puff (smoke or a fireb
 values and look at drafts until it is right. No outside pictures are needed, so the result has no license to mind.
 
 --draft takes one to two minutes and writes only to scratch/effect_textures/<name>/. Without it the sheets go to
-<CONTENT of the recipe>/particles/textures/ ("games/<name>/content" for one game) in about ten minutes on four cores;
+<CONTENT of the recipe>/particles/textures/ ("samples/<name>/content" for one game) in about ten minutes on four cores;
 commit them with the recipe once an effect uses them. Both write scratch/effect_textures/<name>/preview.png: 16 frames
 in time order, left to right and then down, as they look in front of something dark.
 

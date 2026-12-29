@@ -649,7 +649,11 @@ fn find_given_args(entity: &Json) -> Option<BTreeSet<String>> {
     let mut given: BTreeSet<_> = args.cloned().collect();
     for binding in fields_of::<UiBind>(entity)["bindings"].elements() {
         match UiBinding::from_json(binding, FieldFilter::All).map(|binding| binding.to) {
-            Ok(UiBindTarget::TextKey) => return None,
+            Ok(UiBindTarget::Field(field))
+                if (field.component, field.key) == (Text::NAME, "key") =>
+            {
+                return None;
+            }
             Ok(UiBindTarget::TextArg(name)) => {
                 given.insert(name);
             }

@@ -195,7 +195,7 @@ fn an_agent_plays_a_game_by_the_names_of_its_actions() {
     yard.close();
     let game = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../games/third_person_sample/content"
+        "/../../samples/third_person_sample/content"
     );
     yard.open_with(Some(Box::new(ThirdPersonSample)), |config| {
         config.files.game_content_root = Some(game.into());
