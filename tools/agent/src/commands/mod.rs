@@ -22,6 +22,7 @@ mod scene;
 mod simulation;
 mod simulation_input;
 mod tuning;
+mod video;
 mod world;
 
 use plana_world::world::World;
@@ -49,6 +50,7 @@ pub(crate) fn list_commands(source: &World) -> Vec<EditorCommand> {
         render::commands(),
         capture::commands(),
         capture_compare::commands(),
+        video::commands(),
         engine::commands(),
     ]
     .concat()

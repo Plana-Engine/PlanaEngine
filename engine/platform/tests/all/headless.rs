@@ -1,7 +1,7 @@
 use plana_core::error::ErrorCode;
 use plana_core::input::{InputFrame, KeyCode, TextEdit, TextInputFrame};
 use plana_platform::platform::{
-    Platform, PlatformConfig, TextInputArea, TextInputState, encode_bmp_rgb24,
+    FileAsker, Platform, PlatformConfig, TextInputArea, TextInputState, encode_bmp_rgb24,
 };
 
 use crate::holding;
@@ -149,7 +149,7 @@ fn files_given_to_the_window_are_taken_once_and_oldest_first() {
     );
     assert_eq!(platform.take_opened_files(), Vec::<String>::new());
     assert!(
-        !platform.show_open_file_dialog("Models", "glb"),
+        !platform.show_open_file_dialog(FileAsker::Import, "Models", "glb"),
         "there is no window"
     );
     assert!(platform.has_window_focus());

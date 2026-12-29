@@ -408,6 +408,16 @@ fn keys_select_erase_copy_and_paste_by_character() {
 }
 
 #[test]
+fn a_paste_without_text_is_told_and_typing_goes_on() {
+    let mut field = Field::edited();
+    field.typed("a");
+    field.press(UiEditKey::Paste);
+    assert_eq!(field.last_edit(), (UiTextEdit::PastedNoText, "a"));
+    field.typed("b");
+    assert_eq!(field.text(), "ab");
+}
+
+#[test]
 fn edits_are_undone_one_after_another_and_redone() {
     let mut field = Field::edited();
     field.typed("a");
