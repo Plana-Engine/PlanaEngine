@@ -14,6 +14,10 @@ use plana_core::reflect::FieldFilter;
 use plana_core::string_id::StringId;
 use plana_world::components::{Mesh, Transform, Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
+use plana_world::scheduler::Scheduler;
+use plana_world::system::SystemStage;
+use plana_world::time::FixedTime;
+use plana_world::world_systems::add_world_systems;
 
 use crate::stage::{BASIC_MOTION_MATCHING_GRAPH, BLEND_SPACE_GRAPH, HUMAN, Stage, VROID};
 use crate::{TICK_SEC, assert_near};
@@ -361,4 +365,34 @@ fn another_clip_of_a_clip_player_starts_at_its_start() {
     // Half a second of the new clip has played. At 10 s it stands at its last pose from the first tick on.
     let time_sec = stage.run(chest).current_time_sec;
     assert!((time_sec - 0.5).abs() < 0.1, "{time_sec} s");
+}
+
+#[test]
+fn a_change_to_a_clip_that_still_loads_shows_no_bind_pose() {
+    let mut stage = Stage::new();
+    let actor = stage.spawn_animated("Actor", HUMAN);
+    stage.world.insert(actor, clip("anim_RunFwd"));
+    stage.ticks(20);
+    let stands_in_bind_pose = |stage: &Stage| {
+        let shown: &SkinnedMeshRuntime = stage.world.expect(actor);
+        let mut skins = shown.skinning_matrices.matrices().iter();
+        skins.all(|skin| skin.abs_diff_eq(Mat4::IDENTITY, 1e-3))
+    };
+    assert!(!stands_in_bind_pose(&stage));
+
+    // The stage's own ticks wait for each load, as a test does; a game does not.
+    let mut systems = Scheduler::default();
+    add_world_systems(&mut systems);
+    plana_anim::add_systems(&mut systems);
+    systems.build().unwrap();
+    stage.world.insert(actor, clip("anim_WalkBack"));
+    stage.world.set_resource(FixedTime {
+        delta_sec: TICK_SEC,
+        deterministic: false,
+        ..FixedTime::default()
+    });
+    systems
+        .run_stage(SystemStage::Animation, &mut stage.world)
+        .unwrap();
+    assert!(!stands_in_bind_pose(&stage));
 }

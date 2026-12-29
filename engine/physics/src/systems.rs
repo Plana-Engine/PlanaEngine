@@ -341,16 +341,16 @@ fn sync_characters(
             continue;
         };
         if let Some(character) = simulation.characters.get(&entity) {
-            if character.movement != *movement {
+            if character.movement != *movement || character.scale != transform.scale {
                 simulation.edit_character(entity, |character| {
                     character.movement = movement.clone();
+                    character.scale = transform.scale;
                 });
             }
             continue;
         }
-        let place = (transform.position, transform.rotation.normalize());
         let motion = (runtime.velocity_mps, runtime.using_crouch_shape);
-        simulation.add_character(entity, movement, layers, place, motion);
+        simulation.add_character(entity, movement, layers, transform, motion);
         if !physics_moves(source.held.contains(entity), runtime) {
             simulation.edit_character(entity, |character| {
                 character.presence = if runtime.state == CharacterMovementState::Ragdoll {

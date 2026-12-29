@@ -501,8 +501,8 @@ fn is_finite(position: WorldPosition) -> bool {
 
 fn ray_of(query: &Raycast) -> Option<(Ray, Real)> {
     let direction = vector(query.direction).try_normalize()?;
-    let is_usable =
-        query.max_distance_m.is_finite() && query.max_distance_m > 0.0 && is_finite(query.origin);
+    // Not true for NaN either.
+    let is_usable = query.max_distance_m > 0.0 && is_finite(query.origin);
     is_usable.then(|| {
         let ray = Ray::new(point(query.origin), direction);
         (ray, query.max_distance_m.min(MAX_RAY_LENGTH_M))

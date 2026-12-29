@@ -84,12 +84,8 @@ impl MovingBody {
             &GlobalTransform,
         ),
     ) -> Self {
-        let cylinder_half_height_m = if motion.using_crouch_shape {
-            character.crouch_cylinder_half_height_m
-        } else {
-            character.standing_cylinder_half_height_m
-        };
-        let half_height_m = character.capsule_radius_m + cylinder_half_height_m;
+        let capsule = character.capsule(motion.using_crouch_shape, feet.scale);
+        let half_height_m = capsule.half_height_m();
         Self {
             entity,
             part: 0,
@@ -97,7 +93,7 @@ impl MovingBody {
             center: feet.position.translated(Vec3::Y * half_height_m),
             velocity_mps: motion.velocity_mps,
             // Legs are thinner than the capsule around them.
-            half_width_m: 0.5 * character.capsule_radius_m,
+            half_width_m: 0.5 * capsule.radius_m,
             half_height_m,
         }
     }

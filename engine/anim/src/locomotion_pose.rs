@@ -15,6 +15,7 @@ use crate::motion_matching_pose::{
     steady_gait_starts,
 };
 use crate::pose::{JointTransform, compute_model_matrices};
+use crate::pose_evaluation::hold_pose_while_loading;
 use crate::runtime::{AnimatorRuntime, Landing};
 use crate::sampling::{blend_pose_toward, sample_morph_weights, write_bind_pose};
 use crate::scratch::WorkerScratch;
@@ -614,6 +615,9 @@ fn sample_state_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     };
     let (looping, state_clip) = (played.state.looping, played.state_clip.clone());
     let time_sec = item.run.state_local_time_sec;
+    if hold_pose_while_loading(item, &state_clip) {
+        return;
+    }
     state_clip.sample(
         &item.bound.skeleton,
         time_sec,

@@ -554,3 +554,30 @@ fn layers_changed_again_after_a_restore_apply_to_the_limbs_it_put_back() {
     let height_m = fall.pelvis_height_m();
     assert!(height_m > -0.5, "it fell through the floor to {height_m} m");
 }
+
+#[test]
+fn a_ragdoll_whose_arm_starts_in_a_wall_gets_up_in_the_end() {
+    let mut stage = Stage::new();
+    stage.floor();
+    stage.spawn([-0.5, 1.5, 0.0], box_of([0.1, 1.5, 10.0]));
+    let hero = stage.spawn_character([0.0; 3]);
+    stage.world.insert(hero, Ragdoll::default());
+    stage.edit(hero, |transform| {
+        transform.rotation = Quat::from_axis_angle(Vec3::Y, 0.52);
+    });
+    stage.step(5);
+    let transform = stage.world.expect::<Transform>(hero).clone();
+    let physics = stage.world.resource_mut::<PhysicsWorld>().unwrap();
+    physics.start_ragdoll(&RagdollStart {
+        entity: hero,
+        transform: &transform,
+        ragdoll: &Ragdoll::default(),
+        avatar: None,
+        model_matrices: &[],
+        velocity_mps: Vec3::ZERO,
+        impulse_ns: Vec3::new(0.0, 30.0, 0.0),
+    });
+    stage.step(1800);
+    let run = stage.world.expect::<RagdollRuntime>(hero);
+    assert_eq!(run.state, RagdollState::Inactive, "after 30 s: {run:?}");
+}

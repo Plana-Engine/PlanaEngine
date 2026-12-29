@@ -531,3 +531,26 @@ fn a_launch_is_lost_while_physics_does_not_move_the_character() {
         }
     }
 }
+
+#[test]
+fn the_scale_of_a_character_scales_its_capsule() {
+    let mut stage = Stage::new();
+    stage.floor();
+    let giant = stage.spawn_character([0.0; 3]);
+    stage.edit(giant, |transform| transform.scale = Vec3::splat(3.0));
+    stage.step(5);
+    let half_height_m = |stage: &Stage| {
+        let bounds = stage.physics().world().body_bounds(giant).next().unwrap();
+        bounds.half_extents_m.y.into()
+    };
+    assert_near(half_height_m(&stage), 2.7, 0.1);
+    assert!(
+        stage
+            .world
+            .expect::<CharacterMovementRuntime>(giant)
+            .is_grounded
+    );
+    stage.edit(giant, |transform| transform.scale = Vec3::ONE);
+    stage.step(5);
+    assert_near(half_height_m(&stage), 0.9, 0.05);
+}

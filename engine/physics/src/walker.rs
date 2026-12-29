@@ -1,6 +1,7 @@
 //! The capsule of a character in the physics world: what it stands on, how far it gets and what it pushes.
 
 use plana_core::math::{Quat, Vec3, WorldPosition};
+use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 use rapier3d_f64::parry::query::PersistentQueryDispatcher;
 use rapier3d_f64::parry::{self, bounding_volume::BoundingVolume};
@@ -24,6 +25,7 @@ pub(crate) struct Character {
     pub body: RigidBodyHandle,
     pub collider: ColliderHandle,
     pub movement: CharacterMovement,
+    pub scale: Vec3,
     /// The feet.
     pub position: WorldPosition,
     pub rotation: Quat,
@@ -67,13 +69,9 @@ pub(crate) struct Slide {
     pub leaves_ground: bool,
 }
 
-fn capsule_of(movement: &CharacterMovement, is_crouching: bool) -> Capsule {
-    let half_height = if is_crouching {
-        movement.crouch_cylinder_half_height_m
-    } else {
-        movement.standing_cylinder_half_height_m
-    };
-    Capsule::new_y(half_height.into(), movement.capsule_radius_m.into())
+fn capsule_of(movement: &CharacterMovement, is_crouching: bool, scale: Vec3) -> Capsule {
+    let size = movement.capsule(is_crouching, scale);
+    Capsule::new_y(size.cylinder_half_height_m.into(), size.radius_m.into())
 }
 
 /// From the feet to the middle of the capsule.
@@ -91,7 +89,7 @@ impl Character {
     }
 
     fn capsule(&self) -> Capsule {
-        capsule_of(&self.movement, self.is_crouching)
+        capsule_of(&self.movement, self.is_crouching, self.scale)
     }
 
     fn feet(&self) -> Vector {
@@ -166,13 +164,15 @@ impl Simulation {
         entity: EntityId,
         character: &CharacterMovement,
         layers: &Layers,
-        (position, rotation): (WorldPosition, Quat),
+        transform: &Transform,
         (velocity_mps, is_crouching): (Vec3, bool),
     ) {
+        let position = transform.position;
+        let rotation = transform.rotation.normalize();
         let body = RigidBodyBuilder::kinematic_position_based()
             .pose(pose(position, rotation))
             .can_sleep(false);
-        let capsule = capsule_of(character, is_crouching);
+        let capsule = capsule_of(character, is_crouching, transform.scale);
         let tag = Tag {
             entity,
             surface: SurfaceType::Character,
@@ -187,6 +187,7 @@ impl Simulation {
             body,
             collider,
             movement: character.clone(),
+            scale: transform.scale,
             position,
             rotation,
             velocity_mps,
@@ -387,7 +388,7 @@ impl Simulation {
         {
             return false;
         }
-        let radius = Real::from(movement.capsule_radius_m);
+        let radius = character.capsule().radius;
         let gap_over = |flatness: Real| radius * (1.0 / flatness - 1.0) + SLACK_M;
         let flattest = slope_limit_rad(movement).cos();
         let start = character.feet() + Vector::Y * radius;
@@ -418,7 +419,7 @@ impl Simulation {
 
     pub(crate) fn has_room_to_stand(&self, entity: EntityId, layers: &Layers) -> bool {
         let character = &self.characters[&entity];
-        let standing = capsule_of(&character.movement, false);
+        let standing = capsule_of(&character.movement, false, character.scale);
         let place = Pose::from_translation(character.feet() + rise_of(&standing));
         let slimmer = Capsule::new_y(standing.half_height(), standing.radius - GAP_M);
         self.obstacles(entity, layers).ask(|bodies| {

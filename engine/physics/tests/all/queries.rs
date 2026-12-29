@@ -311,3 +311,20 @@ fn a_falling_body_comes_to_rest_and_sleeps() {
     assert_near(stage.position(crate_body).y, 0.5, 0.01);
     assert!(!stage.physics().world().is_body_active(crate_body));
 }
+
+#[test]
+fn a_ray_without_an_end_hits_the_floor() {
+    let mut stage = Stage::new();
+    stage.floor();
+    stage.step(1);
+    let hits = |max_distance_m| {
+        let ray = Raycast {
+            origin: place([0.0, 5.0, 0.0]),
+            max_distance_m,
+            ..Raycast::default()
+        };
+        stage.physics().raycast_closest(&ray).is_some()
+    };
+    assert!(hits(f64::INFINITY));
+    assert!(!hits(f64::NAN) && !hits(0.0) && !hits(f64::NEG_INFINITY));
+}
