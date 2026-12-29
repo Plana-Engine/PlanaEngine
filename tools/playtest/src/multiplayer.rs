@@ -10,7 +10,8 @@ use plana_core::uuid::Uuid;
 use plana_gameplay::game::Game;
 use plana_gameplay::multiplayer::{Multiplayer, MultiplayerState};
 use plana_gameplay::player::Player;
-use plana_net::loopback::{LoopbackNetwork, LoopbackOptions};
+use plana_net::line::LineConditions;
+use plana_net::loopback::LoopbackNetwork;
 use plana_net::transport::NetAddress;
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::runtime::Runtime;
@@ -138,11 +139,11 @@ impl GameTable {
     }
 
     pub fn new(mut host: GameMachine, guest: GameMachine) -> Self {
-        let network = LoopbackNetwork::new(LoopbackOptions {
+        let network = LoopbackNetwork::new(LineConditions {
             latency_sec: 0.03,
             jitter_sec: 0.01,
             loss_rate: 0.03,
-            ..LoopbackOptions::default()
+            ..LineConditions::default()
         });
         let transport = network.make_transport();
         let host_address = transport.address();

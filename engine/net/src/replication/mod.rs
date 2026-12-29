@@ -19,6 +19,7 @@ use rustc_hash::FxHashMap;
 
 use crate::connection::{Connection, MAX_STATE_BYTES, ReceivedState, StateDelivery};
 use crate::replicated_types::{Group, GroupKind, ReplicatedTypes};
+use crate::traffic::{ComponentTraffic, TrafficCount};
 use item::{
     InstanceOrigin, ItemAnnouncement, ReceivedField, ReceivedItem, SharedItem, is_present,
     read_value, write_value,
@@ -84,6 +85,7 @@ pub struct WorldReplication {
     /// On a machine that joined: the entities the host handed to it, with the number of the hand-over.
     handed_over: FxHashMap<Uuid, u32>,
     peers: BTreeMap<u32, PeerLink>,
+    traffic: TrafficCount,
     /// Of the entities that were despawned here since the last `collect`.
     ended: Vec<LastValues>,
     /// Components that wait for one that no machine sends, so that each pair is logged once.
@@ -94,8 +96,10 @@ pub struct WorldReplication {
 impl WorldReplication {
     /// `scene_serial` tells the packets of this scene from those of the scenes before it.
     pub fn new(world: &World, scene_serial: u32) -> Self {
+        let types = Rc::new(ReplicatedTypes::new(world));
         Self {
-            types: Rc::new(ReplicatedTypes::new(world)),
+            traffic: TrafficCount::new(types.clone()),
+            types,
             scene_serial,
             local_peer: world.entities().local_peer(),
             items: BTreeMap::new(),
@@ -181,8 +185,13 @@ impl WorldReplication {
 
     pub fn send_to(&mut self, peer: u32, tick: u64, connection: &mut Connection) {
         if let Some(to) = self.peers.get_mut(&peer) {
-            to.sender.send(&self.items, tick, connection);
+            to.sender
+                .send(&self.items, tick, connection, &mut self.traffic);
         }
+    }
+    /// The values sent since the last call, by component, the largest first.
+    pub fn take_traffic(&mut self) -> Vec<ComponentTraffic> {
+        self.traffic.take()
     }
 
     fn add_item(&mut self, announcement: ItemAnnouncement) -> SharedItem {

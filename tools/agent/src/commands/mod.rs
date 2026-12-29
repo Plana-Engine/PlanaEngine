@@ -12,6 +12,7 @@ mod history;
 mod humanoid;
 pub(crate) mod log;
 mod material;
+mod multiplayer;
 mod particle;
 pub(crate) mod paths;
 mod performance;
@@ -40,6 +41,7 @@ pub(crate) fn list_commands(source: &World) -> Vec<EditorCommand> {
         tuning::commands(),
         simulation::commands(),
         replay::commands(),
+        multiplayer::commands(),
         performance::commands(),
         history::commands(),
         asset::commands(),

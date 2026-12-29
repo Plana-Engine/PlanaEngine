@@ -8,6 +8,10 @@ pub struct NetAddress {
 
 impl NetAddress {
     pub const MAX_BYTES: usize = 32;
+    pub(crate) const NONE: Self = Self {
+        bytes: [0; Self::MAX_BYTES],
+        size: 0,
+    };
 
     pub fn new(address: &[u8]) -> Self {
         let mut bytes = [0; Self::MAX_BYTES];
