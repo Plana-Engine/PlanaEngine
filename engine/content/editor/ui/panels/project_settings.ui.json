@@ -257,8 +257,7 @@
         "UiList": {
           "from": "EditorProjectSettings.rows",
           "item_templates": ["engine://editor/ui/field_rows/header.ui.json", "engine://editor/ui/field_rows/group.ui.json", "engine://editor/ui/field_rows/subgroup.ui.json", "engine://editor/ui/field_rows/bool.ui.json", "engine://editor/ui/field_rows/range.ui.json", "engine://editor/ui/field_rows/vector2.ui.json", "engine://editor/ui/field_rows/vector3.ui.json", "engine://editor/ui/field_rows/vector4.ui.json", "engine://editor/ui/field_rows/enum.ui.json", "engine://editor/ui/field_rows/button.ui.json", "engine://editor/ui/field_rows/keys.ui.json", "engine://editor/ui/field_rows/keys_heading.ui.json", "engine://editor/ui/field_rows/image.ui.json", "engine://editor/ui/field_rows/color.ui.json"],
-          "template": "engine://editor/ui/field_rows/text.ui.json",
-          "virtual": true
+          "template": "engine://editor/ui/field_rows/text.ui.json"
         }
       }
     }

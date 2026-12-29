@@ -1,12 +1,13 @@
 //! Keeps one row in each list for every item that shows.
 
 use std::borrow::Cow;
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::rc::Rc;
 
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::math::Vec4;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue as _, Reflect as _};
 use plana_world::components::{ChildOf, Visibility, VisibilityMode};
 use plana_world::entity::{EntityId, EntityRef};
@@ -17,16 +18,62 @@ use crate::UiKey;
 use crate::bind::{Bindable, GameValues, ItemKind, ShownField, item_shown_by};
 use crate::binding::UiBindSource;
 use crate::components::{
-    Checkbox, MenuRuntime, Node, NodeRuntime, Popup, ScrollPosition, Splitter, TabPage, Tabs,
-    TextInputRuntime, TreeToggle, UiDisplay, UiList, UiListRow, UiListRuntime, UiPositionType,
-    UiTree, UiTreeRuntime,
+    Checkbox, Dropdown, InteractionRuntime, MenuRuntime, Node, NodeRuntime, Popup, ScrollPosition,
+    Splitter, TabPage, Tabs, TreeToggle, UiAlignItems, UiAlignSelf, UiAnimation, UiBind, UiDisplay,
+    UiFlexDirection, UiFlexWrap, UiInteraction, UiJustifyContent, UiList, UiListRow, UiListRuntime,
+    UiOverflow, UiPositionType, UiTree, UiTreeRuntime,
 };
 use crate::links::ancestry;
 use crate::resources::{InputFocus, UiScale, UiViewport};
 use crate::values::UiLength;
 
 /// By path.
-pub(crate) type ListTemplates = FxHashMap<String, Rc<Json>>;
+pub(crate) type ListTemplates = FxHashMap<String, ListTemplate>;
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct ListTemplate {
+    pub entities: Rc<Json>,
+    /// Of every row made from it, in reference pixels; `None` when rows can differ or when a row must be there from
+    /// the start.
+    row_height: Option<f32>,
+}
+
+impl ListTemplate {
+    pub fn new(template: Json) -> Self {
+        Self {
+            row_height: find_row_height(&template),
+            entities: Rc::new(template),
+        }
+    }
+}
+
+fn find_row_height(template: &Json) -> Option<f32> {
+    let entities = template["entities"].elements();
+    let mut animations = entities
+        .iter()
+        .filter_map(|entry| entry["components"].get(UiAnimation::NAME));
+    // Its entrance would play again each time the row is scrolled into view.
+    if animations.any(|animation| animation["autoplay"].as_bool().unwrap_or(true)) {
+        return None;
+    }
+    let mut entries = entities.iter();
+    let root = &entries.find(|entry| !entry["components"].contains(ChildOf::NAME))?["components"];
+    let mut bindings = root[UiBind::NAME]["bindings"].elements().iter();
+    if bindings.any(|binding| binding.str_or("to", "").starts_with("Node.")) {
+        return None;
+    }
+    let node = Node::from_json(root.get(Node::NAME)?, FieldFilter::All).ok()?;
+    let is_plain = node.display == UiDisplay::Flex
+        && node.position_type == UiPositionType::Relative
+        && node.flex_grow_factor == 0.0
+        && node.flex_basis == UiLength::Auto
+        && [node.min_height, node.max_height] == [UiLength::Auto; 2]
+        && [node.margin.top, node.margin.bottom] == [UiLength::Px(0.0); 2];
+    match node.height {
+        UiLength::Px(height) if is_plain && height > 0.0 => Some(height),
+        _ => None,
+    }
+}
 
 pub(crate) fn find_list_item_kind(game: Bindable, source: &UiBindSource) -> Result<ItemKind> {
     if source.is_item() {
@@ -80,30 +127,136 @@ impl<'g> Items<'g> {
     }
 }
 
-/// The items in view, by place, of a list whose rows are all `row_height_reference_pixels` high.
-fn find_rows_in_view(
-    ui: &World,
-    list: EntityId,
-    row_height_reference_pixels: f32,
-    count: usize,
-) -> std::ops::Range<usize> {
-    const EXTRA_ROWS: usize = 1;
-    let factor = ui.resource::<UiScale>().map_or(1.0, |scale| scale.factor);
-    let factor = if factor > 0.0 { factor } else { 1.0 };
-    let placed = ui.get::<NodeRuntime>(list);
-    let view_pixels = match placed.filter(|placed| placed.size_pixels.y > 0.0) {
-        Some(placed) => placed.inside_padding().size_pixels.y,
-        None => ui
-            .resource::<UiViewport>()
-            .map_or(0.0, |display| display.height_pixels as f32),
-    };
-    let view = view_pixels / factor;
-    let reach = (count as f32 * row_height_reference_pixels - view).max(0.0);
-    let scroll = ui.get::<ScrollPosition>(list);
-    let top = scroll.map_or(0.0, |scroll| scroll.offset_pixels.y.clamp(0.0, reach));
-    let first = (top / row_height_reference_pixels).floor() as usize;
-    let end = ((top + view) / row_height_reference_pixels).ceil() as usize;
-    first.saturating_sub(EXTRA_ROWS).min(count)..(end + EXTRA_ROWS).min(count)
+/// The rows of a list that need not all be there: the place of each is known without the others.
+#[derive(Clone, Copy)]
+struct EvenRows {
+    /// From the top of one row to the top of the next, in reference pixels.
+    step: f32,
+    gap: f32,
+}
+
+impl EvenRows {
+    /// `None` when every item needs its row.
+    fn find(ui: &World, list: EntityId, templates: &[&ListTemplate]) -> Option<Self> {
+        let node = ui.get::<Node>(list)?;
+        let scrolls_down = node.overflow_y == UiOverflow::Scroll
+            && node.flex_direction == UiFlexDirection::Column
+            && node.flex_wrap == UiFlexWrap::NoWrap
+            && node.justify_content == UiJustifyContent::FlexStart
+            && ui.has::<ScrollPosition>(list);
+        let UiLength::Px(gap) = node.row_gap else {
+            return None;
+        };
+        let height = templates[0].row_height?;
+        let are_even = templates.iter().all(|it| it.row_height == Some(height));
+        let finds_place = scrolls_down && are_even && !is_in_dropdown(ui, list);
+        (finds_place && !takes_width_from_content(ui, list)).then_some(Self {
+            step: height + gap,
+            gap,
+        })
+    }
+
+    /// The items in view, by place.
+    fn find_in_view(self, ui: &World, list: EntityId, count: usize) -> std::ops::Range<usize> {
+        /// For the focus to move onto.
+        const EXTRA_ROWS: usize = 1;
+        let factor = ui.resource::<UiScale>().map_or(1.0, |scale| scale.factor);
+        let factor = if factor > 0.0 { factor } else { 1.0 };
+        let height_of = |count: usize| (count as f32 * self.step - self.gap).max(0.0);
+        let placed = ui.get::<NodeRuntime>(list);
+        let padding = placed.map_or(Vec4::ZERO, |placed| placed.padding_pixels) / factor;
+        let box_height = placed.map_or(0.0, |it| it.inside_border().size_pixels.y) / factor;
+        let old_count = ui
+            .get::<UiListRuntime>(list)
+            .map_or(0, |list| list.shown_item_count as usize);
+        // A list that its rows did not fill can become higher with more of them.
+        let around = padding.y + padding.w;
+        // Boxes stand on whole pixels.
+        let was_full = height_of(old_count) + around > box_height + 1.0;
+        let view = if box_height > 0.0 && (was_full || count <= old_count) {
+            box_height
+        } else {
+            let display = ui.resource::<UiViewport>();
+            display.map_or(0.0, |display| display.height_pixels as f32) / factor
+        };
+        let reach = (height_of(count) + around - view).max(0.0);
+        let scroll = ui.get::<ScrollPosition>(list);
+        let scrolled = scroll.map_or(0.0, |scroll| scroll.offset_pixels.y.clamp(0.0, reach));
+        let top = scrolled - padding.y;
+        let first = (top / self.step).floor() as usize;
+        let end = ((top + view) / self.step).ceil() as usize;
+        first.saturating_sub(EXTRA_ROWS).min(count)..(end + EXTRA_ROWS).min(count)
+    }
+
+    /// Leaves room for the rows that are not made.
+    fn place(self, ui: &mut World, rows: &[(EntityId, usize)], count: usize) {
+        let mut next = 0;
+        for (at, (row, place)) in rows.iter().enumerate() {
+            let left_out = |count: usize| UiLength::Px(count as f32 * self.step);
+            let is_last = at + 1 == rows.len();
+            if let Some(node) = ui.get_mut::<Node>(*row) {
+                node.flex_shrink_factor = 0.0;
+                node.margin.top = left_out(place - next);
+                node.margin.bottom = left_out(if is_last { count - place - 1 } else { 0 });
+            }
+            next = place + 1;
+        }
+    }
+}
+
+/// A dropdown knows its options by their order.
+fn is_in_dropdown(ui: &World, list: EntityId) -> bool {
+    ancestry(ui, list).any(|at| ui.has::<Dropdown>(at))
+}
+
+/// Whether the widest row can decide how wide the list is.
+fn takes_width_from_content(ui: &World, list: EntityId) -> bool {
+    for at in ancestry(ui, list) {
+        let Some(node) = ui.get::<Node>(at) else {
+            return false;
+        };
+        let parent = ui.parent_of(at);
+        let parent_node = parent.and_then(|parent| ui.get::<Node>(parent));
+        let (direction, align_items) = parent_node.map_or_else(Default::default, |parent| {
+            (parent.flex_direction, parent.align_items)
+        });
+        let is_absolute = node.position_type == UiPositionType::Absolute;
+        let is_beside_others = matches!(
+            direction,
+            UiFlexDirection::Row | UiFlexDirection::RowReverse
+        );
+        let mut width = node.width;
+        let fills_parent = if is_absolute {
+            node.left != UiLength::Auto && node.right != UiLength::Auto
+        } else if is_beside_others {
+            if node.flex_basis != UiLength::Auto {
+                width = node.flex_basis;
+            }
+            node.flex_grow_factor > 0.0 && is_alone(ui, at, parent)
+        } else {
+            match node.align_self {
+                UiAlignSelf::Auto => align_items == UiAlignItems::Stretch,
+                own => own == UiAlignSelf::Stretch,
+            }
+        };
+        match width {
+            UiLength::Px(_) => return false,
+            UiLength::Auto if !fills_parent => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Whether nothing shares the width of the parent with the node.
+fn is_alone(ui: &World, node: EntityId, parent: Option<EntityId>) -> bool {
+    let nodes = ui.query::<(EntityId, &Node)>();
+    let mut others = nodes.iter().filter(|(other, it)| {
+        *other != node
+            && it.position_type != UiPositionType::Absolute
+            && it.display != UiDisplay::None
+    });
+    parent.is_none() || !others.any(|(other, _)| ui.parent_of(other) == parent)
 }
 
 struct Tree {
@@ -218,17 +371,6 @@ fn find_shown_items(depths: &[u32], is_expanded: &[bool]) -> Vec<usize> {
     shown
 }
 
-/// `None` when the row root of the template has no fixed height.
-pub(crate) fn find_template_row_height(template: &Json) -> Option<f32> {
-    let mut entries = template["entities"].elements().iter();
-    let root = entries.find(|entry| !entry["components"].contains(ChildOf::NAME))?;
-    let node = &root["components"][Node::NAME];
-    match UiLength::from_json(&node["height"], FieldFilter::All) {
-        Ok(UiLength::Px(height)) if height > 0.0 => Some(height),
-        _ => None,
-    }
-}
-
 fn hides_its_subtree(ui: &World, entity: EntityId) -> bool {
     if ui
         .get::<Node>(entity)
@@ -306,19 +448,25 @@ fn row_key(item: &Json, index: usize) -> Cow<'_, str> {
     key.map_or_else(|| index.to_string().into(), Cow::Borrowed)
 }
 
-/// The key of the row whose text is being typed.
-fn find_typed_row(ui: &World, rows: &[UiListRow]) -> Option<String> {
-    let focused = ui
-        .entities()
-        .resolve(&ui.resource::<InputFocus>()?.focused)?;
-    if !ui.get::<TextInputRuntime>(focused)?.editing {
-        return None;
-    }
-    let typed = rows.iter().find(|row| {
-        let entity = ui.entities().resolve(&row.entity);
-        entity.is_some_and(|entity| ancestry(ui, focused).any(|at| at == entity))
-    });
-    typed.map(|row| row.key.clone())
+/// The rows that have the focus or are held, such as one that is being typed in or dragged.
+fn find_rows_in_use(ui: &World, rows: &[UiListRow]) -> Vec<(usize, String)> {
+    let focus = ui.resource::<InputFocus>();
+    let focused = focus.and_then(|focus| ui.entities().resolve(&focus.focused?));
+    let controls = ui.query::<(EntityId, &InteractionRuntime)>();
+    let held = controls
+        .iter()
+        .filter(|(_, state)| state.value == UiInteraction::Pressed)
+        .map(|(entity, _)| entity);
+    let in_use: FxHashSet<_> = (held.chain(focused))
+        .flat_map(|control| ancestry(ui, control))
+        .collect();
+    rows.iter()
+        .filter(|row| {
+            let entity = ui.entities().resolve(&row.entity);
+            entity.is_some_and(|entity| in_use.contains(&entity))
+        })
+        .map(|row| (row.item as usize, row.key.clone()))
+        .collect()
 }
 
 /// Despawns the other rows, and returns those that still show the same item by the same template, by item. Of several
@@ -390,20 +538,14 @@ fn warn_of_equal_keys(ui: &World, list: EntityId, from: &UiBindSource, rows: &[W
     true
 }
 
-fn place_virtual_row(ui: &mut World, row: EntityId, top_pixels: f32, indent_pixels: f32) {
-    if let Some(node) = ui.get_mut::<Node>(row) {
-        node.position_type = UiPositionType::Absolute;
-        node.top = UiLength::Px(top_pixels);
-        node.left = UiLength::Px(indent_pixels);
-        node.right = UiLength::Px(0.0);
-    }
-}
-
 /// The template of the list, then its item templates; `None` when one did not load.
-fn find_templates(templates: &ListTemplates, list: &UiList) -> Option<Vec<Rc<Json>>> {
+fn find_templates<'t>(
+    templates: &'t ListTemplates,
+    list: &UiList,
+) -> Option<Vec<&'t ListTemplate>> {
     std::iter::once(&list.template)
         .chain(&list.item_templates)
-        .map(|path| templates.get(path).cloned())
+        .map(|path| templates.get(path))
         .collect()
 }
 
@@ -421,18 +563,20 @@ fn sync_list(ui: &mut World, templates: &ListTemplates, values: &mut GameValues,
     ) else {
         return;
     };
+    let even_rows = EvenRows::find(ui, list, &templates);
+    let has_left_out_rows = |rows: &UiListRuntime| rows.rows.len() < rows.shown_item_count as usize;
+    if even_rows.is_none() && ui.get(list).is_some_and(has_left_out_rows) {
+        // Their margins stand for the rows that were left out.
+        despawn_rows(ui, list);
+    }
     let old = ui.get::<UiListRuntime>(list);
     let old = old.map_or_else(Vec::new, |list| list.rows.clone());
     let tree = Tree::read(ui, list, &old, &mut items);
     let shown_count = tree
         .as_ref()
         .map_or_else(|| items.count(), |tree| tree.shown_items.len());
-    let row_height = source
-        .r#virtual
-        .then(|| find_template_row_height(&templates[0]))
-        .flatten();
-    let in_view = row_height.map_or(0..shown_count, |height| {
-        find_rows_in_view(ui, list, height, shown_count)
+    let in_view = even_rows.map_or(0..shown_count, |rows| {
+        rows.find_in_view(ui, list, shown_count)
     });
 
     let mut wanted_row = |place: usize| {
@@ -445,31 +589,50 @@ fn sync_list(ui: &mut World, templates: &ListTemplates, values: &mut GameValues,
             place,
         }
     };
-    let mut wanted: Vec<_> = in_view.map(&mut wanted_row).collect();
-    // The row being typed in stays when it is scrolled out of view.
-    if let Some(typed) = find_typed_row(ui, &old)
-        && wanted.iter().all(|row| row.key != typed)
-    {
-        let mut others = (0..shown_count).map(&mut wanted_row);
-        wanted.extend(others.find(|row| row.key == typed));
+    let mut places: BTreeSet<_> = in_view.collect();
+    if even_rows.is_some() {
+        // What is in use stays when it is scrolled out of view, with where the focus can go from there: the rows beside
+        // it and both ends.
+        for (item, key) in find_rows_in_use(ui, &old) {
+            let place = match &tree {
+                Some(tree) => tree.shown_items.binary_search(&item).ok(),
+                None => Some(item),
+            };
+            let place = place.filter(|place| *place < shown_count);
+            let same = place.filter(|place| wanted_row(*place).key == key);
+            let place = same.or_else(|| (0..shown_count).find(|it| wanted_row(*it).key == key));
+            if let Some(place) = place {
+                let last = shown_count - 1;
+                places.extend([
+                    0,
+                    place.saturating_sub(1),
+                    place,
+                    (place + 1).min(last),
+                    last,
+                ]);
+            }
+        }
     }
+    let wanted: Vec<_> = places.into_iter().map(&mut wanted_row).collect();
     let kept = keep_wanted_rows(ui, &old, &wanted);
 
     let mut made = UiListRuntime {
         shown_item_count: shown_count as u32,
-        row_height_reference_pixels: row_height.unwrap_or(0.0),
         warned_of_equal_keys: warn_of_equal_keys(ui, list, &source.from, &wanted),
         rows: Vec::with_capacity(wanted.len()),
     };
+    let mut placed = Vec::with_capacity(wanted.len());
     for row in wanted {
         let spawned = kept.get(&row.item).copied();
-        let entity = spawned.unwrap_or_else(|| spawn_template(ui, &templates[row.template], list));
-        if let Some(height) = row_height {
-            let indent = tree.as_ref().map_or(0.0, |tree| {
-                tree.depths[row.item] as f32 * tree.indent_reference_pixels
-            });
-            place_virtual_row(ui, entity, row.place as f32 * height, indent);
+        let entity =
+            spawned.unwrap_or_else(|| spawn_template(ui, &templates[row.template].entities, list));
+        if let Some(tree) = &tree
+            && let Some(node) = ui.get_mut::<Node>(entity)
+        {
+            let depth = tree.depths[row.item] as f32;
+            node.margin.left = UiLength::Px(depth * tree.indent_reference_pixels);
         }
+        placed.push((entity, row.place));
         values.row_items.insert(entity, items.at(row.item));
         made.rows.push(UiListRow {
             entity: ui.entities().make_ref(entity),
@@ -477,6 +640,9 @@ fn sync_list(ui: &mut World, templates: &ListTemplates, values: &mut GameValues,
             template: row.template as u32,
             key: row.key,
         });
+    }
+    if let Some(rows) = even_rows {
+        rows.place(ui, &placed, shown_count);
     }
     if let Some(tree) = tree {
         tree.write(ui, list, &made.rows);

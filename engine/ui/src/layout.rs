@@ -290,8 +290,8 @@ impl Scaled {
                 top: self.or_zero(padding.top),
                 bottom: self.or_zero(padding.bottom),
             },
-            // The scroll bar has its room there, because a border also holds absolute children (a virtual list's rows)
-            // back; padding does not.
+            // The scroll bar has its room there, because a border also holds absolute children back;
+            // padding does not.
             border: Rect {
                 right: LengthPercentage::length(node.border_pixels * self.0 + scroll_bar_pixels),
                 left: border,
@@ -588,13 +588,6 @@ impl Placer<'_, '_, '_, '_> {
             .fold(Vec2::ZERO, Vec2::max);
         size.x += layout.padding.right - layout.border.left;
         size.y += layout.padding.bottom - layout.border.top;
-        if let Some(rows) = self.params.lists.get(entity)
-            && rows.row_height_reference_pixels > 0.0
-        {
-            let row_height = rows.row_height_reference_pixels * self.params.scale.factor;
-            let all_rows = rows.shown_item_count as f32 * row_height;
-            size.y = layout.padding.top + all_rows + layout.padding.bottom;
-        }
         size
     }
 

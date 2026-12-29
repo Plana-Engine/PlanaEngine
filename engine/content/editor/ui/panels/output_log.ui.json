@@ -189,6 +189,7 @@
           "parent": "page_output_log"
         },
         "Node": {
+          "flex_basis": "0px",
           "flex_direction": "Column",
           "flex_grow_factor": 1,
           "flex_shrink_factor": 1,
@@ -200,8 +201,7 @@
         },
         "UiList": {
           "from": "EditorOutputLog.rows",
-          "template": "engine://editor/ui/log_line.ui.json",
-          "virtual": true
+          "template": "engine://editor/ui/log_line.ui.json"
         }
       }
     },

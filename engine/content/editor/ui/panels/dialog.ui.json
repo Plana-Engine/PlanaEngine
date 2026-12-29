@@ -188,8 +188,7 @@
         },
         "UiList": {
           "from": "EditorDialog.choices",
-          "template": "engine://editor/ui/dialog_choice.ui.json",
-          "virtual": true
+          "template": "engine://editor/ui/dialog_choice.ui.json"
         }
       }
     },

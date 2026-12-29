@@ -905,7 +905,8 @@ pub struct UiBind {
     pub bindings: Vec<UiBinding>,
 }
 
-/// One copy of a template as children for each item of a game array
+/// One copy of a template as children for each item of a game array; when it scrolls and its rows are all of one height,
+/// the engine makes only those in view
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Node))]
 pub struct UiList {
@@ -916,12 +917,9 @@ pub struct UiList {
     /// Other item files an item object picks by naming one in its "template" field (an editor's bool and number rows);
     /// other items use Template
     pub item_templates: Vec<String>,
-    /// Makes only the rows in view: the list scrolls (overflow_y Scroll, ScrollPosition) and every template's root has
-    /// the same fixed px height
-    pub r#virtual: bool,
 }
 
-/// A virtual UiList of tree items that expand and collapse
+/// A UiList of tree items that expand and collapse
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(UiList))]
 pub struct UiTree {
@@ -959,11 +957,10 @@ pub struct UiListRow {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = UiKey, runtime_of = UiList)]
 pub struct UiListRuntime {
+    /// Of all items, or of those in view and in use
     pub rows: Vec<UiListRow>,
     /// Rows the list has: every array item, for a UiTree those whose ancestors are expanded
     pub shown_item_count: u32,
-    /// A virtual list's row height in reference pixels; 0 when every item has a row
-    pub row_height_reference_pixels: f32,
     /// To say it only once
     #[field(skip)]
     pub warned_of_equal_keys: bool,
