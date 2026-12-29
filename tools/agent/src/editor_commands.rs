@@ -21,6 +21,7 @@ use crate::edit_source::EditSource;
 use crate::engine_handle::{EngineHandle, Job};
 use crate::recorder::Recorder;
 use crate::screenshot::save_screenshot_on_key_press;
+use crate::test_guests::TestGuests;
 use crate::undo::{UndoResult, UndoStack};
 use crate::unsaved::{KeptEdits, UnsavedWork, WorkLostBy};
 use crate::world_editor::WorldEditor;
@@ -56,6 +57,7 @@ pub struct EditorCommands {
     undo: UndoStack,
     kept_edits: KeptEdits,
     pub(crate) recorder: Recorder,
+    test_guests: TestGuests,
     is_person_present: bool,
     written_by_person: BTreeSet<PathBuf>,
     commands_run: u64,
@@ -82,6 +84,7 @@ impl EditorCommands {
             undo: UndoStack::default(),
             kept_edits: KeptEdits::default(),
             recorder: Recorder::default(),
+            test_guests: TestGuests::default(),
             is_person_present: false,
             written_by_person: BTreeSet::new(),
             commands_run: 0,
@@ -313,7 +316,25 @@ impl EditorCommands {
         self.with_frame_tool(|tool, commands| tool.before_shown(commands, &frame));
         let end = self.runtime.finish_frame(&frame)?;
         self.film_frame();
+        self.test_guests.update(&mut self.runtime);
         Ok(end)
+    }
+
+    /// How many people the next play has on this PC, the one at this engine included.
+    pub fn people_of_play(&self) -> u32 {
+        self.test_guests.people
+    }
+    /// Returns how many it had before.
+    pub(crate) fn set_people_of_play(&mut self, people: u32) -> u32 {
+        std::mem::replace(&mut self.test_guests.people, people)
+    }
+    /// The program that the others play in, when it is not the one that runs.
+    pub fn set_program_of_others(&mut self, program: PathBuf) {
+        self.test_guests.program = Some(program);
+    }
+    /// Refuses a play of several people whose scene is not saved.
+    pub fn check_play_can_start(&self) -> Result<()> {
+        self.test_guests.check_can_begin(&self.runtime)
     }
 
     pub fn set_frame_tool(&mut self, tool: Option<Box<dyn FrameTool>>) {

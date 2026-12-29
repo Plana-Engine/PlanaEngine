@@ -18,6 +18,7 @@ mod launch;
 mod log;
 mod materials;
 mod mcp;
+mod multiplayer;
 mod particles;
 mod performance;
 mod pictures;
