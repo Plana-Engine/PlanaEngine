@@ -24,9 +24,11 @@ use crate::scratch::{SamplingScratch, WorkerScratch};
 /// A clip on the skeleton of a character.
 #[derive(Clone, Debug, Default)]
 pub enum ClipRef {
-    /// None is named, or it or the skeleton it was made for is still loading.
+    /// None is named.
     #[default]
     Absent,
+    /// It or the skeleton it was made for is still loading.
+    Loading,
     /// The clip or the skeleton it was made for does not load.
     Failed,
     /// Made for the character's own skeleton.
@@ -39,14 +41,14 @@ impl ClipRef {
         if asset_has_failed {
             Self::Failed
         } else {
-            Self::Absent
+            Self::Loading
         }
     }
 
     /// None until it is loaded.
     pub fn clip(&self) -> Option<&Arc<AnimationClip>> {
         match self {
-            Self::Absent | Self::Failed => None,
+            Self::Absent | Self::Loading | Self::Failed => None,
             Self::Own(clip) | Self::Retargeted(clip, _) => Some(clip),
         }
     }
@@ -73,7 +75,7 @@ impl ClipRef {
         scratch: &mut SamplingScratch,
     ) {
         match self {
-            Self::Absent | Self::Failed => write_bind_pose(skeleton, pose),
+            Self::Absent | Self::Loading | Self::Failed => write_bind_pose(skeleton, pose),
             Self::Own(clip) => sample_clip(skeleton, clip, time_sec, looping, pose),
             Self::Retargeted(clip, rig) => {
                 rig.sample(skeleton, clip, time_sec, looping, pose, scratch);

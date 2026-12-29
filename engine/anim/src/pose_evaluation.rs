@@ -337,11 +337,24 @@ fn keep_previous_base_pose(item: &mut WorkItem) {
     item.run.since_previous_base_pose_sec = item.pose_playback_delta_sec;
 }
 
+/// A character goes on as it stands until its next clip is loaded, instead of showing the bind pose.
+pub(crate) fn hold_pose_while_loading(item: &mut WorkItem, clip: &ClipRef) -> bool {
+    let joint_count = item.skeleton().joints.len();
+    let holds = matches!(clip, ClipRef::Loading) && item.run.base_poses.len() == joint_count;
+    if holds {
+        item.mesh_run.local_poses.clone_from(&item.run.base_poses);
+    }
+    holds
+}
+
 fn sample_played_clip(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     let time_sec = item.run.current_time_sec;
     let Some(played) = item.played_clip().cloned() else {
         return;
     };
+    if hold_pose_while_loading(item, &played.clip) {
+        return;
+    }
     played.clip.sample(
         &item.bound.skeleton,
         time_sec,

@@ -4,7 +4,8 @@ use log::warn;
 use plana_core::angle::Radians;
 use plana_core::math::{Vec2, WorldPosition};
 use plana_physics::character::{
-    CharacterMoveInput, CharacterMovement, CharacterMovementRuntime, CharacterMovementState,
+    CharacterCapsule, CharacterMoveInput, CharacterMovement, CharacterMovementRuntime,
+    CharacterMovementState,
 };
 use plana_world::components::GlobalTransform;
 use plana_world::entity::{EntityId, EntityRef};
@@ -61,7 +62,8 @@ pub(crate) fn follow_paths(
     };
     for request in moves.take() {
         let agent = find_agent(&agents, &request.agent, "NavigationMoveRequest");
-        let Some((entity, _, agent, ..)) = agent.and_then(|agent| agents.get_mut(agent)) else {
+        let agent = agent.and_then(|agent| agents.get_mut(agent));
+        let Some((entity, _, agent, place, ..)) = agent else {
             continue;
         };
         let goes_on = agent.status == NavigationAgentStatus::Moving
@@ -75,7 +77,7 @@ pub(crate) fn follow_paths(
         if !std::mem::replace(&mut agent.checked_size, true)
             && let Some(character) = characters.get(entity)
         {
-            warn_if_too_large(character, &request.agent);
+            warn_if_too_large(character.capsule(false, place.scale), &request.agent);
         }
     }
     for request in stops.take() {
@@ -141,11 +143,11 @@ fn stop(
     }
 }
 
-fn warn_if_too_large(character: &CharacterMovement, agent: &EntityRef) {
+fn warn_if_too_large(capsule: CharacterCapsule, agent: &EntityRef) {
     const ROUNDING_M: f32 = 0.01;
     let made_for = NavigationMeshConfig::default();
-    let radius_m = character.capsule_radius_m;
-    let height_m = 2.0 * (character.standing_cylinder_half_height_m + radius_m);
+    let radius_m = capsule.radius_m;
+    let height_m = 2.0 * capsule.half_height_m();
     if radius_m > made_for.agent_radius_m + ROUNDING_M
         || height_m > made_for.agent_height_m + ROUNDING_M
     {

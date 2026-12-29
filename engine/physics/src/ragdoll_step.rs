@@ -125,7 +125,8 @@ impl PhysicsWorld {
     }
 }
 
-/// Whether the ragdoll has lain still for as long as its component asks.
+/// Whether the ragdoll has lain still for as long as its component asks, or gets nowhere for so long that it never will:
+/// a limb shakes in a wall, or it floats in deep water.
 fn settle(
     runtime: &mut RagdollRuntime,
     component: &Ragdoll,
@@ -133,6 +134,9 @@ fn settle(
     spot: &StandingSpot,
     delta_sec: f32,
 ) -> bool {
+    const LONGEST_SEC: f32 = 15.0;
+    /// Faster it still falls or tumbles down a slope.
+    const STUCK_SPEED_MPS: f32 = 1.0;
     runtime.active_elapsed_sec += delta_sec;
     let is_still = motion.is_asleep || motion.mass_speed_mps <= component.settle_speed_mps;
     if is_still && spot.is_on_ground {
@@ -140,8 +144,10 @@ fn settle(
     } else {
         runtime.settled_elapsed_sec = 0.0;
     }
+    let is_stuck =
+        runtime.active_elapsed_sec >= LONGEST_SEC && motion.mass_speed_mps <= STUCK_SPEED_MPS;
     runtime.active_elapsed_sec >= component.min_active_duration_sec
-        && runtime.settled_elapsed_sec >= component.settle_required_duration_sec
+        && (is_stuck || runtime.settled_elapsed_sec >= component.settle_required_duration_sec)
 }
 
 fn bounds_radius_m(ragdoll: &ActiveRagdoll, center: WorldPosition) -> f32 {

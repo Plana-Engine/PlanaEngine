@@ -229,9 +229,9 @@ fn draw_player_starts(
     if !params.player_starts || time.scene_started {
         return;
     }
-    let shape = CharacterMovement::default();
-    let radius_m = shape.capsule_radius_m;
-    let half_height_m = radius_m + shape.standing_cylinder_half_height_m;
+    let capsule = CharacterMovement::default().capsule(false, Vec3::ONE);
+    let radius_m = capsule.radius_m;
+    let half_height_m = capsule.half_height_m();
     let style = LineStyle::color(Vec4::new(0.35, 0.55, 1.0, 1.0));
     for start in &starts {
         let center = start.position.translated(Vec3::Y * half_height_m);
@@ -242,7 +242,7 @@ fn draw_player_starts(
         lines.wire_capsule(
             center,
             radius_m,
-            shape.standing_cylinder_half_height_m,
+            capsule.cylinder_half_height_m,
             start.rotation,
             style,
         );

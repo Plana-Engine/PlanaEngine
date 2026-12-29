@@ -21,7 +21,8 @@ pub enum CharacterMovementState {
     RecoveringFromRagdoll,
 }
 
-/// Capsule character movement: wall sliding, steps, slope limit
+/// Capsule character movement: wall sliding, steps, slope limit. The scale of the Transform scales the capsule, no speed
+/// or step height
 #[derive(Clone, Debug, PartialEq, Reflect, Component)]
 #[component(requires(Transform), root_only)]
 pub struct CharacterMovement {
@@ -84,6 +85,36 @@ pub struct CharacterMovement {
     pub turn_speed_deg_per_sec: f32,
     #[field(range(0.0, 1.0), step = 0.05)]
     pub turn_follows_animation_blend: f32,
+}
+
+/// The size of a character in the world.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CharacterCapsule {
+    pub radius_m: f32,
+    pub cylinder_half_height_m: f32,
+}
+
+impl CharacterCapsule {
+    /// From the feet to the middle.
+    pub fn half_height_m(&self) -> f32 {
+        self.radius_m + self.cylinder_half_height_m
+    }
+}
+
+impl CharacterMovement {
+    /// `scale` is that of its Transform. It makes the capsule larger as it does a capsule of a `Collider`.
+    pub fn capsule(&self, is_crouching: bool, scale: Vec3) -> CharacterCapsule {
+        let scale = scale.abs().max(Vec3::splat(0.001));
+        let cylinder_half_height_m = if is_crouching {
+            self.crouch_cylinder_half_height_m
+        } else {
+            self.standing_cylinder_half_height_m
+        };
+        CharacterCapsule {
+            radius_m: (self.capsule_radius_m * scale.x.max(scale.z)).max(0.01),
+            cylinder_half_height_m: (cylinder_half_height_m * scale.y).max(0.005),
+        }
+    }
 }
 
 /// Where the game or an AI asks a character to move this tick, in the stage Input or PrePhysics. MoveInput and Crouch
