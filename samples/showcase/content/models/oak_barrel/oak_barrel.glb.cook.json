@@ -7,14 +7,14 @@
     {
       "name": "Wood",
       "detail": "fine_grained_wood_detail.jpg",
-      "detail_uv_scale": 4.303,
-      "detail_strength": 0.9
+      "detail_strength": 0.9,
+      "detail_uv_scale": 4.303
     },
     {
       "name": "Iron",
       "detail": "rust_coarse_01_detail.jpg",
-      "detail_uv_scale": 1.502,
-      "detail_strength": 0.5
+      "detail_strength": 0.5,
+      "detail_uv_scale": 1.502
     }
   ]
 }
