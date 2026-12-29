@@ -1,15 +1,13 @@
 use plana_anim::components::LeaderPose;
-use plana_core::asset_path::UiScreenPath;
 use plana_core::math::rotation_facing;
 use plana_gameplay::camera_rig::FirstPersonCamera;
 use plana_gameplay::player::Players;
-use plana_gameplay::ui::OpenScreenRequest;
 use plana_world::SystemParam;
 use plana_world::components::{ChildOf, Transform, Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
 use plana_world::prefab::SpawnOptions;
 use plana_world::query::Query;
-use plana_world::world::params::{Messages, Sender};
+use plana_world::world::params::Messages;
 use plana_world::world::{Commands, Entities};
 
 use crate::{FirstPersonModel, ImpactMessage, ProjectileLauncher, WeaponHolder};
@@ -42,7 +40,6 @@ pub fn show_first_person_models(
     launchers: Query<&ProjectileLauncher>,
     models: Query<(EntityId, &FirstPersonModel, &ChildOf)>,
     commands: Commands,
-    mut screens: Sender<OpenScreenRequest>,
 ) {
     for (camera_entity, camera, _) in &views.cameras {
         let weapon = views
@@ -69,9 +66,6 @@ pub fn show_first_person_models(
         let options = SpawnOptions::under(camera)
             .edit_root::<FirstPersonModel>(move |model| model.weapon = weapon);
         commands.spawn_prefab(model, options);
-        screens.send(OpenScreenRequest {
-            path: UiScreenPath::new("game://ui/crosshair.ui.json"),
-        });
     }
 }
 

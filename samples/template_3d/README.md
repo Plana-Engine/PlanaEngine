@@ -14,6 +14,7 @@
 | `Left Shift` | 질주 |
 | `Space` | 점프 |
 | `C` | 앉기 |
+| `Esc` (또는 Start) | 일시정지 메뉴 |
 
 ## 구성
 
@@ -22,5 +23,7 @@
   `tint_color`는 재질의 색에 곱해지므로 재질 없이 색만 바꿀 때 씁니다.
 - 플레이어 캐릭터는 프리팹 `samples/template_3d/content/prefabs/player_character.prefab.json`(`CharacterMovement` + `CharacterMoveInput`)입니다.
   카메라(`FirstPersonCamera`)는 `target`이 비어 있어 0번 플레이어가 조종하는 캐릭터의 눈높이를 따라갑니다.
-- 게임(`src/lib.rs`의 `Template3d`)은 시스템 두 개만 넣습니다: 참가한 플레이어에게 캐릭터를 주는 `spawn_players`와 어느 버튼과 스틱이 무엇을 하는지 정하는 `control_characters`.
+- 게임(`src/lib.rs`의 `Template3d`)은 캐릭터를 다루는 시스템 두 개를 넣습니다: 참가한 플레이어에게 캐릭터를 주는 `spawn_players`와 어느 버튼과 스틱이 무엇을 하는지 정하는 `control_characters`.
   버튼은 `InputAction`, 스틱과 마우스는 `InputAxis`에 이름을 정하고, 키는 `content/tuning/input_bindings.json`에 적습니다.
+- 일시정지 메뉴(`src/pause.rs`, `content/ui/pause_menu.ui.json`)는 새 게임이 화면을 만들 때 따라 할 본보기입니다.
+  상태가 화면을 여닫고, `SoundViewModel`이 보일 값을, `PauseAction`이 버튼이 하는 일을 잇고, 글은 `content/localization/ko.json`에 있습니다.

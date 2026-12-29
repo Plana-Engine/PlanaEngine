@@ -27,7 +27,7 @@ use plana_physics::character::CharacterMovement;
 use plana_physics::components::{Collider, Sensor};
 use plana_platform::disk::read_file;
 use plana_platform::pak::PakSource;
-use plana_ui::components::{ButtonShortcut, InputPrompt, KeyButton};
+use plana_ui::components::{Button, ButtonShortcut, InputPrompt, KeyButton, Text};
 use plana_ui::{EDITOR_SCREEN_FOLDER, EDITOR_STRING_TABLE_FOLDER, UiPurpose, list_style_files};
 use plana_world::components::ParticleEffect;
 use plana_world::entity::EntityId;
@@ -198,6 +198,57 @@ fn check_input_actions(screen: &Json, bindings: &InputBindingsParams) -> Result<
     Ok(())
 }
 
+/// What a screen that opens may still leave open for a player.
+fn check_screen_use(screen: &Json) -> Result<()> {
+    // One with a preview_item is a part of the screens that list it.
+    let is_part = screen.contains("preview_item");
+    for entity in screen["entities"].elements() {
+        let components = &entity["components"];
+        if !is_part && !screen.contains("input_mode") && components.contains(Button::NAME) {
+            bail!(
+                "a screen with buttons says its input_mode: 'menu', where arrow keys and gamepads choose the buttons, or \
+                 'game'"
+            );
+        }
+        let written = components[Text::NAME]["args"].members().values();
+        if let Some(text) = written
+            .filter_map(Json::as_str)
+            .find(|text| has_letters(text))
+        {
+            bail!(
+                "'{}': '{text}' is written into the screen; players read the texts of content/localization, so give it \
+                 a key there",
+                entity.str_or("name", "")
+            );
+        }
+    }
+    Ok(())
+}
+
+fn has_letters(text: &str) -> bool {
+    text.chars().any(char::is_alphabetic)
+}
+
+/// The strings of the code with letters that English does not have, each with its line. Messages for developers are in
+/// English, so these are texts for players.
+fn find_player_texts(code: &str) -> Vec<(usize, &str)> {
+    let is_foreign = |letter: char| !letter.is_ascii() && letter.is_alphabetic();
+    let mut found = Vec::new();
+    for (index, line) in code.lines().enumerate() {
+        let mut is_string = false;
+        for part in line.split('"') {
+            if !is_string && part.contains("//") {
+                break;
+            }
+            if is_string && part.contains(is_foreign) {
+                found.push((index + 1, part));
+            }
+            is_string = !is_string;
+        }
+    }
+    found
+}
+
 fn collect_content_paths<'a>(value: &'a Json, found: &mut BTreeSet<&'a str>) {
     if let Some(text) = value.as_str() {
         if text.starts_with("engine://") || text.starts_with("game://") {
@@ -283,6 +334,7 @@ impl Runtime {
         } else if ends_with(".ui.json") {
             ui.check_screen(path, root, Some(&self.world))?;
             check_input_actions(root, self.world.tuning())?;
+            check_screen_use(root)?;
         } else if ends_with(".animgraph.json") {
             check_format::<AnimationGraph>(path, root)?;
         } else if ends_with(".behavior.json") {
@@ -325,6 +377,15 @@ impl Runtime {
             check.checked_files += 1;
             let text = read_file(&file)?;
             let path = path.trim_start_matches("code://");
+            for (line, written) in find_player_texts(&String::from_utf8_lossy(&text)) {
+                check.problems.push(ContentProblem {
+                    path: format!("{path}:{line}"),
+                    message: format!(
+                        "'{written}' is written into the code; give it a key in content/localization, and let the \
+                         ViewModel choose the key or fill in the args"
+                    ),
+                });
+            }
             for root in ["engine://", "game://"] {
                 for found in find_quoted_names(&text, root) {
                     if let Err(problem) = self.check_name_in_code(&found, paths) {
