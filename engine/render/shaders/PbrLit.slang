@@ -123,7 +123,7 @@ PbrVertexOutput EvaluatePbrVertex(
             VColor = UnpackRgba8Unorm(Extra.Color0Rgba8);
         }
         if ((Instance.Flags & InstanceFlagUv1) != 0u) {
-            Uv1 = Extra.Uv1;
+            Uv1 = Extra.GetUv1();
             HasUv1 = true;
         }
         if (!IsDeformed && (Instance.Flags & InstanceFlagOutlineNormal) != 0u) {

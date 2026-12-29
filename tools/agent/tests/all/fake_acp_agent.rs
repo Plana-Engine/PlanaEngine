@@ -150,7 +150,7 @@ impl FakeAgent {
             "session/load" if self.fails_load => fail(id, -32603, "No network", ""),
             "session/load" => {
                 self.setup = params.clone();
-                let question = "[Plana Editor] game=none\n\nearlier question";
+                let question = "[Plana Editor] game=none\n\nearlier question\n[Plana Editor] attached: /art/plan.md";
                 say("user_message_chunk", question);
                 call_tool(
                     "earlier",

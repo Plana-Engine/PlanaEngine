@@ -129,6 +129,7 @@ impl SnowMesh {
             grid_center_m: [center.x, center.z],
             sample_counts: [terrain.header.sample_count_x, terrain.header.sample_count_z],
             terrain_cell_m: terrain.header.cell_size_m,
+            padding0: [0; 1],
         };
         let heights = self.heights.as_ref().map(|(_, _, view)| view);
         let own = [

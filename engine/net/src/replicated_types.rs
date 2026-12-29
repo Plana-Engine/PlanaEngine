@@ -7,7 +7,7 @@ use plana_world::components::Transform;
 use plana_world::world::World;
 
 /// Bumped whenever the layout of a packet changes.
-const PROTOCOL_VERSION: u32 = 5;
+const PROTOCOL_VERSION: u32 = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupKind {
@@ -84,6 +84,9 @@ impl ReplicatedTypes {
 
     pub fn groups(&self) -> &[Group] {
         &self.groups
+    }
+    pub fn presence_fields(&self) -> impl Iterator<Item = u32> {
+        self.groups.iter().filter_map(Group::presence_field)
     }
     pub fn shares_component(&self, name: &str) -> bool {
         self.groups

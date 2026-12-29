@@ -7,10 +7,9 @@ mod sender;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use plana_core::asset_path::PrefabPath;
 use plana_core::bits::{BitReader, BitWriter, bits_for};
 use plana_core::uuid::Uuid;
-use plana_world::components::{NET_WRITE, Replicated, Transform};
+use plana_world::components::{NET_WRITE, Replicated, RuntimeSpawned, Transform};
 use plana_world::entity::EntityId;
 use plana_world::pool::AnyPool;
 use plana_world::prefab::{PendingSpawn, Prefab, SpawnOptions};
@@ -20,12 +19,18 @@ use rustc_hash::FxHashMap;
 
 use crate::connection::{Connection, MAX_STATE_BYTES, ReceivedState, StateDelivery};
 use crate::replicated_types::{Group, GroupKind, ReplicatedTypes};
-use item::{ItemAnnouncement, ReceivedItem, SharedItem, is_present, read_value, write_value};
+use item::{
+    InstanceOrigin, ItemAnnouncement, ReceivedField, ReceivedItem, SharedItem, is_present,
+    read_value, write_value,
+};
 use receiver::Receiver;
 use sender::Sender;
 
 /// Leaves room in a packet for what comes with it.
 const LARGEST_FAREWELL_BITS: usize = MAX_STATE_BYTES * 4;
+
+/// About five seconds: what a rule makes on every machine is there by then.
+const TRIES_UNTIL_MISSED: u32 = 600;
 
 /// What to do with the fields that the owner of an entity decides.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -39,6 +44,13 @@ enum OwnerFields {
 enum Leaving {
     Despawn,
     Keep,
+}
+
+/// An instance of a prefab that the game spawned on the host.
+struct SpawnedInstance {
+    origin: InstanceOrigin,
+    /// In the order of the prefab, the root first.
+    entities: Vec<Uuid>,
 }
 
 struct PeerLink {
@@ -65,6 +77,10 @@ pub struct WorldReplication {
     /// Of the entities, and under `None` of the game resources.
     net_ids: FxHashMap<Option<Uuid>, u32>,
     next_net_id: u32,
+    /// On the host, by their roots.
+    instances: BTreeMap<Uuid, SpawnedInstance>,
+    /// The root of the instance that an entity was spawned with.
+    root_of: FxHashMap<Uuid, Uuid>,
     /// On a machine that joined: the entities the host handed to it, with the number of the hand-over.
     handed_over: FxHashMap<Uuid, u32>,
     peers: BTreeMap<u32, PeerLink>,
@@ -85,6 +101,8 @@ impl WorldReplication {
             items: BTreeMap::new(),
             net_ids: FxHashMap::default(),
             next_net_id: 1,
+            instances: BTreeMap::new(),
+            root_of: FxHashMap::default(),
             handed_over: FxHashMap::default(),
             peers: BTreeMap::new(),
             ended: Vec::new(),
@@ -127,11 +145,13 @@ impl WorldReplication {
     // What this machine tells the others
 
     /// After a tick: `collect` once, then `send_to` for each peer.
-    pub fn collect(&mut self, world: &World) {
+    pub fn collect(&mut self, world: &mut World) {
         self.items.values_mut().for_each(|item| item.seen = false);
         if world.entities().is_host() {
             self.collect_resources(world);
+            self.note_instances(world);
         }
+        let world = &*world;
         let types = self.types.clone();
         let pools: Vec<_> = types
             .groups()
@@ -182,6 +202,80 @@ impl WorldReplication {
             .insert(self.net_ids[&item.announcement.entity], item);
     }
 
+    /// Whoever joins later makes a spawned instance from its prefab, so the host keeps what became of its entities.
+    fn note_instances(&mut self, world: &mut World) {
+        let spawned = world.query::<(EntityId, &Prefab, &Replicated, &RuntimeSpawned)>();
+        let new: Vec<_> = spawned
+            .iter()
+            .filter_map(|(entity, made, ..)| {
+                Some((entity, world.entities().uuid(entity)?, made.path.clone()))
+            })
+            .filter(|(_, root, _)| !self.instances.contains_key(root))
+            .collect();
+        for (entity, root, prefab) in new {
+            // One from a saved game may be of a prefab that was not read in this run.
+            if let Err(error) = world.load_prefab(&prefab) {
+                log::error!("whoever joins cannot get all of an instance: {error}");
+            }
+            let mut entities = vec![root];
+            entities.extend(world.prefab_instance_members(entity));
+            let is_gone = |id: &Uuid| world.entities().find_by_uuid(*id).is_none();
+            let origin = InstanceOrigin {
+                prefab,
+                root,
+                gone: entities.iter().map(is_gone).collect(),
+            };
+            self.root_of.extend(entities.iter().map(|&id| (id, root)));
+            self.instances
+                .insert(root, SpawnedInstance { origin, entities });
+        }
+    }
+
+    /// What an entity is made from: the root brings its whole instance along. Once it is gone, each of the others does.
+    fn origin_to_announce(&self, id: Uuid) -> Option<InstanceOrigin> {
+        let origin = &self.instances.get(self.root_of.get(&id)?)?.origin;
+        (origin.root == id || origin.gone[0]).then(|| origin.clone())
+    }
+
+    fn note_end_in_instance(&mut self, id: Uuid) {
+        let Some(root) = self.root_of.get(&id) else {
+            return;
+        };
+        let Some(instance) = self.instances.get_mut(root) else {
+            return;
+        };
+        for (entity, is_gone) in instance.entities.iter().zip(&mut instance.origin.gone) {
+            *is_gone |= *entity == id;
+        }
+        let is_root = *root == id;
+        let entities = instance.entities.clone();
+        let shared: Vec<_> = entities
+            .iter()
+            .copied()
+            .filter(|&entity| self.net_ids.contains_key(&Some(entity)))
+            .collect();
+        if shared.is_empty() {
+            self.instances.remove(&entities[0]);
+            for entity in entities {
+                self.root_of.remove(&entity);
+            }
+            return;
+        }
+        for entity in shared {
+            let origin = self.origin_to_announce(entity);
+            if let Some(item) = self
+                .net_ids
+                .get(&Some(entity))
+                .and_then(|net_id| self.items.get_mut(net_id))
+            {
+                item.announcement.origin = origin;
+                if is_root {
+                    item.announce_again();
+                }
+            }
+        }
+    }
+
     fn remove_item(&mut self, id: Uuid) -> Option<(u32, SharedItem)> {
         let net_id = self.net_ids.remove(&Some(id))?;
         Some((net_id, self.items.remove(&net_id)?))
@@ -191,9 +285,10 @@ impl WorldReplication {
         if let Some((net_id, item)) = self.remove_item(id) {
             let farewell = self.write_farewell(&item);
             for to in self.peers.values_mut() {
-                to.sender.remove(net_id, &farewell);
+                to.sender.remove(net_id, id, &farewell);
             }
         }
+        self.note_end_in_instance(id);
     }
     /// The entity lives on, but this machine has nothing more to say about it.
     fn forget_item(&mut self, id: Uuid) {
@@ -256,7 +351,7 @@ impl WorldReplication {
         let mut item = known.unwrap_or_else(|| {
             self.add_item(ItemAnnouncement {
                 entity: Some(id),
-                prefab: prefab_that_makes(world, entity),
+                origin: self.origin_to_announce(id),
                 epoch: handed.unwrap_or_default(),
             })
         });
@@ -390,9 +485,14 @@ impl WorldReplication {
             return true;
         };
         if !is_host {
-            let Some(entity) = find_or_make(world, item) else {
+            let has_ended = |id| {
+                let from = self.peers.get(&peer);
+                from.is_some_and(|from| from.receiver.has_ended(id))
+            };
+            let Some(entity) = find_or_make(world, item, has_ended) else {
                 return true;
             };
+            take_lacking(world, &self.types, entity, item);
             self.apply_owner(world, entity, id, item);
             if owner_of(world, entity) == self.local_peer {
                 self.apply_fields(world, entity, item, OwnerFields::Skip);
@@ -689,13 +789,6 @@ fn find_replicated(world: &World, id: Uuid) -> Option<EntityId> {
         .filter(|&entity| world.has::<Replicated>(entity))
 }
 
-fn prefab_that_makes(world: &World, entity: EntityId) -> Option<PrefabPath> {
-    world
-        .get::<Prefab>(entity)
-        .filter(|_| world.is_spawned_at_runtime(entity))
-        .map(|made| made.path.clone())
-}
-
 fn owner_of(world: &World, entity: EntityId) -> u32 {
     world
         .get::<Replicated>(entity)
@@ -770,28 +863,60 @@ fn is_gone_now(world: &mut World, item: &mut ReceivedItem) -> bool {
     saw_end
 }
 
-fn find_or_make(world: &mut World, item: &mut ReceivedItem) -> Option<EntityId> {
-    let ItemAnnouncement { entity, prefab, .. } = item.announcement.as_ref()?;
+fn find_or_make(
+    world: &mut World,
+    item: &mut ReceivedItem,
+    has_ended: impl Fn(Uuid) -> bool,
+) -> Option<EntityId> {
+    let ItemAnnouncement { entity, origin, .. } = item.announcement.as_ref()?;
     let id = (*entity)?;
     let is_missing = world.entities().find_by_uuid(id).is_none();
     if is_missing
         && !item.was_in_world
-        && let Some(prefab) = prefab
+        && !item.is_leaving
+        && let Some(origin) = origin
     {
         let spawn = PendingSpawn {
-            prefab: prefab.clone(),
-            root: id,
+            prefab: origin.prefab.clone(),
+            root: origin.root,
             options: SpawnOptions::default(),
         };
-        if let Err(error) = world.spawn_from_peer(&NET_WRITE, spawn) {
+        let is_gone =
+            |place: usize, id| origin.gone.get(place).is_some_and(|gone| *gone) || has_ended(id);
+        if let Err(error) = world.spawn_from_peer(&NET_WRITE, spawn, is_gone) {
             log::error!("the host has an entity that cannot be made here: {error}");
             item.was_in_world = true;
         }
     }
-    let entity = world.entities().find_by_uuid(id)?;
+    let Some(entity) = world.entities().find_by_uuid(id) else {
+        item.tries_to_find += 1;
+        if item.tries_to_find == TRIES_UNTIL_MISSED && !item.was_in_world {
+            log::warn!(
+                "the host shares entity {id}, which neither the scene nor a prefab makes here: spawn it from a prefab"
+            );
+        }
+        return None;
+    };
     item.was_in_world = true;
     world.share_with_peers(&NET_WRITE, entity);
     Some(entity)
+}
+
+/// The scene or the prefab may give the entity components that it has lost on the other machine.
+fn take_lacking(world: &World, types: &ReplicatedTypes, entity: EntityId, item: &mut ReceivedItem) {
+    for field in std::mem::take(&mut item.lacking) {
+        let pool = world.pool_by_name(types.group_of(field).info.name);
+        if pool.is_some_and(|pool| pool.contains(entity)) {
+            let mut value = BitWriter::default();
+            value.write_bool(false);
+            item.fields.entry(field).or_insert(ReceivedField {
+                value,
+                packet_number: item.announced_by_packet,
+                waiting: true,
+                is_refused: false,
+            });
+        }
+    }
 }
 
 fn apply_track(world: &mut World, entity: EntityId, playback_tick: f64, item: &mut ReceivedItem) {

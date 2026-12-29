@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use plana_agent::ai_chat::attachments::PersonMessage;
 use plana_agent::ai_chat::reload_notice::ReloadNotice;
 use plana_agent::ai_chat::restart::{
     CameBack, RestartNote, build_failed_message, crash_message, swap_failed_message, swap_message,
@@ -113,7 +114,13 @@ fn what_a_restart_hands_over_reaches_the_next_engine_once() {
         fast_restart: Some("saved/fast_restart.json".into()),
         build_sec: 12.4,
         launched_unix_ms: 1_797_000_000_000,
-        person_messages: vec!["총 쏴 봐".to_owned(), "고마워".to_owned()],
+        person_messages: vec![
+            "총 쏴 봐".into(),
+            PersonMessage {
+                text: "고마워".to_owned(),
+                files: vec!["/art/기획서 1.md".into()],
+            },
+        ],
     };
     quitting.write(&file).unwrap();
     assert_eq!(RestartNote::take(&file).unwrap(), Some(quitting));

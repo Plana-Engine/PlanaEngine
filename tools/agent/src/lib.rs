@@ -28,6 +28,7 @@ pub mod screenshot;
 pub mod server;
 pub mod undo;
 pub mod unsaved;
+mod video_reader;
 mod video_writer;
 pub mod world_editor;
 

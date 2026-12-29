@@ -2,6 +2,7 @@
 
 mod connections;
 mod damaged_packets;
+mod late_joiner;
 mod replication;
 mod session;
 mod udp;

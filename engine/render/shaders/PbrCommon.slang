@@ -73,8 +73,10 @@ public struct GpuMeshVertex {
 
 public struct GpuExtraVertex {
     public uint Color0Rgba8;
-    public float2 Uv1;
+    public float Uv1[2];
     public uint OutlineNormal;
+
+    public float2 GetUv1() { return float2(Uv1[0], Uv1[1]); }
 };
 
 public struct GpuIndirectDrawCommand {

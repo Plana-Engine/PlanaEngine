@@ -65,6 +65,7 @@ impl SunVisibility {
         let constants = SunVisibilityPushConstants {
             screen: view.screen_shape(),
             noise_frame: view.temporal_frame % 64,
+            padding0: [0; 1],
         };
         let traced = &targets.traced;
         for (pipeline, source, target) in [

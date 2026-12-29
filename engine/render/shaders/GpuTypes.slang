@@ -1,6 +1,6 @@
 // Every struct and constant the renderer shares with its shaders, written once: the build makes Rust structs of this
-// file, so the two sides cannot disagree. Shader buffers use scalar layout, which places these member types as Rust
-// does.
+// file, so the two sides cannot disagree. A Vec2 starts at a multiple of 8 bytes, a Vec3 or Vec4 at one of 16, and the
+// build adds the padding on the Rust side. Order the fields so that little is needed.
 #include "RenderModes.slang"
 
 typealias u32 = uint;
@@ -120,13 +120,13 @@ static const u32 SeaGridSpokes = 512u;
 
 // How the waves come ashore. Places are on the sea, along its x and z.
 struct GpuSeaShore {
-    u32 HasMap = 0;
-    f32 LevelBlend = 0.0f; // between the two baked levels around the sea's
-    f32 LevelM = 0.0f; // of the still water over the terrain of the beach
-    Vec2 OriginM = {0.0f, 0.0f}; // of that terrain
+    Vec2 OriginM = {0.0f, 0.0f}; // of the terrain of the beach
     Vec2 AxisX = {1.0f, 0.0f};
     Vec2 MinM = {0.0f, 0.0f}; // on the terrain
     Vec2 SizeM = {1.0f, 1.0f};
+    u32 HasMap = 0;
+    f32 LevelBlend = 0.0f; // between the two baked levels around the sea's
+    f32 LevelM = 0.0f; // of the still water over that terrain
     f32 WaveHeightM = 0.0f;
     f32 PeriodSec = 1.0f;
     i32 WaveNumber = 0; // of the wave that came ashore first, and how long ago it did
@@ -332,18 +332,18 @@ struct GpuInstanceData {
     Vec2 UvScale = {1.0f, 1.0f};
     u32 Flags = 0;
     u32 ExtraVertexBase = 0;
-    u32 DeformedVertexBase = 0;
     // What the material's nits are multiplied by.
     Vec3 EmissionScale = {1.0f, 1.0f, 1.0f};
+    u32 DeformedVertexBase = 0;
     // Index of the light that shines from this mesh.
     u32 SourceOfLight = 0xFFFFFFFFu;
+    // A draw repeats the mesh this many times. With no first copy it stands once, where the model matrix says.
+    u32 CopyCount = 1;
+    u32 FirstCopy = 0xFFFFFFFFu;
     Vec4 FaceCenterAndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 FaceForward = {0.0f, 0.0f, -1.0f, 0.0f}; // w: this frame's character id, 0 for none
     Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f}; // w: packed eye look
     Vec4 ShaderParams = {0.0f, 0.0f, 0.0f, 0.0f};
-    // A draw repeats the mesh this many times. With no first copy it stands once, where the model matrix says.
-    u32 CopyCount = 1;
-    u32 FirstCopy = 0xFFFFFFFFu;
     // Where the mesh stands in each copy; the model matrix then holds the space of the copies.
     Mat4 CopyLocalModel = Mat4(1.0f);
     u32 ClothFoldsBindlessIndex = 0xFFFFFFFFu;
@@ -398,6 +398,8 @@ struct GpuToonLook {
     f32 RimBlackSurfaceScale = 0.0f;
     Vec3 RimColor = {0.0f, 0.0f, 0.0f};
     f32 RimStrength = 0.0f;
+    Vec3 OutlineTint = {0.0f, 0.0f, 0.0f};
+    f32 OutlineDepthBiasNdc = 0.0f;
     f32 FaceSdfSoftnessRatio = 0.0f;
     f32 FaceSphericalNormalBlend = 0.0f;
     f32 FaceNoseLineStrength = 0.0f;
@@ -436,8 +438,6 @@ struct GpuToonLook {
     f32 OutlineFadeStartM = 0.0f;
     f32 OutlineFadeEndM = 0.0f;
     f32 OutlineFlattenViewZBlend = 0.0f;
-    Vec3 OutlineTint = {0.0f, 0.0f, 0.0f};
-    f32 OutlineDepthBiasNdc = 0.0f;
 };
 
 struct GpuSceneGlobals {
@@ -575,13 +575,13 @@ struct GpuGiVolume {
 };
 
 struct GiPushConstants {
+    Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
     u32 TotalProbes = 0;
     u32 FirstProbe = 0;
     u32 ProbeCount = 0;
     u32 RaysPerProbe = 128;
     f32 HistoryWeight = 0.98f;
     f32 FastHistoryWeight = 0.8f;
-    Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
     // Rays and the atlas hold light times this. The irradiance buffer holds it without, so it stays right when the
     // camera's exposure changes.
     f32 Exposure = 1.0f;
@@ -723,15 +723,15 @@ struct GpuSeaPoint {
 };
 
 struct SeaMeshPushConstants {
+    Vec2 HalfExtentsM = {0.0f, 0.0f};
+    Vec2 GridCenterM = {0.0f, 0.0f}; // x and z on the sea
+    Vec3 PatchSizesM = {1.0f, 1.0f, 1.0f};
+    GpuSeaShore Shore;
     u32 OutputVertexBase = 0;
     u32 DeformedVertexBase = 0;
     f32 SinceLastFrameSec = 0.0f;
-    Vec2 HalfExtentsM = {0.0f, 0.0f};
-    Vec2 GridCenterM = {0.0f, 0.0f}; // x and z on the sea
     f32 FirstCircleM = 0.5f;
     f32 ViewAngleRad = 0.0f; // from the x of the sea toward its z
-    Vec3 PatchSizesM = {1.0f, 1.0f, 1.0f};
-    GpuSeaShore Shore;
 };
 
 struct IblBakePushConstants {
@@ -762,9 +762,9 @@ struct SkyAtmospherePushConstants {
 
 struct SkyCubePushConstants {
     Vec4 LightDirection = {0.0f, 1.0f, 0.0f, 0.0f};
+    GpuClouds Clouds;
     f32 CameraRadiusKm = GroundRadiusKm;
     u32 FaceIndex = 0;
-    GpuClouds Clouds;
 };
 
 struct SkyboxPushConstants {
@@ -951,18 +951,18 @@ struct ParticleSimulatePushConstants {
 };
 
 struct ParticlePushConstants {
-    u32 SlotCount = 0;
-    u32 RunCountWord = 0;
-    u32 RunFirstWord = 0;
     Vec4 CameraRight = {1.0f, 0.0f, 0.0f, 0.0f};
     Vec4 CameraUp = {0.0f, 1.0f, 0.0f, 0.0f};
     Vec4 CameraForward = {0.0f, 0.0f, -1.0f, 0.0f};
+    u32 SlotCount = 0;
+    u32 RunCountWord = 0;
+    u32 RunFirstWord = 0;
 };
 
 struct TaaPushConstants {
     Mat4 ClipFromPreviousClip = Mat4(1.0f);
-    u32 HistoryFrames = 0;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    u32 HistoryFrames = 0;
     f32 CurrentWeight = 0.10f;
     u32 HasReactive = 0;
     f32 ReactiveCurrentWeight = 0.75f;
@@ -1004,9 +1004,9 @@ struct DofPushConstants {
 };
 
 struct MotionBlurPushConstants {
-    u32 SampleCount = 12;
     Vec2 Resolution = {1280.0f, 720.0f};
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    u32 SampleCount = 12;
     f32 NearPlane = 0.1f;
     f32 FarPlane = 1000.0f;
     f32 ShutterFraction = 0.5f;
@@ -1138,10 +1138,10 @@ struct MixClothFoldsPushConstants {
 };
 
 struct WaterRipplesPushConstants {
+    IVec2 WindowMoveCells = {0, 0};
     u32 HasSource = 0;
     u32 FirstContact = 0;
     u32 ContactCount = 0;
-    IVec2 WindowMoveCells = {0, 0};
     f32 DeltaSec = 1.0f / 60.0f;
 };
 
@@ -1166,8 +1166,8 @@ struct ParticleRefractionPushConstants {
 };
 
 struct FxaaPushConstants {
-    f32 DitherStep = 0.0f;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    f32 DitherStep = 0.0f;
 };
 
 struct DisplayOutputPushConstants {

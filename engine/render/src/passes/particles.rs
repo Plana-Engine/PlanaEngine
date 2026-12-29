@@ -609,6 +609,7 @@ impl Particles {
             camera_right,
             camera_up,
             camera_forward,
+            padding0: [0; 1],
         };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("particles"),
