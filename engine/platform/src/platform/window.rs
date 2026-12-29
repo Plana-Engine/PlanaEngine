@@ -315,16 +315,10 @@ impl Window {
             PointerShape::ResizeAcross => SystemCursor::SizeWE,
             PointerShape::ResizeDown => SystemCursor::SizeNS,
         };
-        match Cursor::from_system(system) {
-            Ok(cursor) => {
-                cursor.set();
-                self.cursor = Some(cursor);
-            }
-            Err(error) => {
-                log::warn!("The system has no pointer for {shape:?}: {error}");
-                self.cursor = None;
-            }
-        }
+        self.cursor = Cursor::from_system(system)
+            .inspect(Cursor::set)
+            .inspect_err(|error| log::warn!("The system has no pointer for {shape:?}: {error}"))
+            .ok();
     }
     pub fn unlock_mouse(&mut self) {
         if self.mouse_locked {
