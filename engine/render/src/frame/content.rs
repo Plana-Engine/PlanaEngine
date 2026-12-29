@@ -150,7 +150,7 @@ impl Frame<'_> {
         let rays_hit_characters =
             rays_go_anywhere || traced.sun && environment.sun_intensity_below_clouds() > 0.0;
 
-        let freed_indices = self.assets.begin_frame(&scene.material_overrides);
+        let freed_indices = self.assets.begin_frame(&self.gpu, &scene.material_overrides);
         if let Some(rays) = &mut world.rays {
             rays.scene.forget_triangles(gpu, &freed_indices);
         }

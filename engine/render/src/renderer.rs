@@ -346,7 +346,7 @@ impl Renderer {
         };
         let view = FrameView::new(scene, self.targets.size, None);
         let camera = view.camera;
-        let freed_indices = self.assets.begin_frame(&scene.material_overrides);
+        let freed_indices = self.assets.begin_frame(&self.gpu, &scene.material_overrides);
         if let Some(rays) = &mut world.rays {
             rays.scene.forget_triangles(gpu, &freed_indices);
         }

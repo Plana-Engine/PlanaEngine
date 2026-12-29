@@ -244,12 +244,12 @@ impl Geometry {
 
     /// Returns the places among the indices where other meshes may lie from now on.
     #[must_use = "a ray mesh made of these triangles would be taken for that of the next mesh there"]
-    pub fn begin_frame(&mut self) -> Vec<Range<u32>> {
-        self.vertices.begin_frame();
-        self.extra_vertices.begin_frame();
-        self.skin_vertices.begin_frame();
-        self.morph_deltas.begin_frame();
-        self.indices.begin_frame()
+    pub fn begin_frame(&mut self, gpu: &Gpu) -> Vec<Range<u32>> {
+        self.vertices.begin_frame(gpu);
+        self.extra_vertices.begin_frame(gpu);
+        self.skin_vertices.begin_frame(gpu);
+        self.morph_deltas.begin_frame(gpu);
+        self.indices.begin_frame(gpu)
     }
 
     pub fn builtin(&self, mesh: BuiltinMesh, winding: Winding) -> MeshPart {

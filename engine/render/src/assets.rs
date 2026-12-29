@@ -72,11 +72,15 @@ impl GpuAssets {
 
     /// Returns what `Geometry::begin_frame` does.
     #[must_use]
-    pub fn begin_frame(&mut self, overrides: &Arc<MaterialOverrides>) -> Vec<Range<u32>> {
+    pub fn begin_frame(
+        &mut self,
+        gpu: &Gpu,
+        overrides: &Arc<MaterialOverrides>,
+    ) -> Vec<Range<u32>> {
         self.frame += 1;
         self.budget.begin_frame();
-        let freed_indices = self.geometry.begin_frame();
-        self.copies.begin_frame();
+        let freed_indices = self.geometry.begin_frame(gpu);
+        self.copies.begin_frame(gpu);
         self.cloth_folds.begin_frame();
         for (_, range) in self
             .copies_in_use
