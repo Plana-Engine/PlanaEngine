@@ -80,8 +80,8 @@
           "type": "Color",
           "color": {
             "random": [
-              [0.075, 0.071, 0.067, 1],
-              [0.12, 0.112, 0.104, 1]
+              [0.06, 0.057, 0.054, 1],
+              [0.096, 0.09, 0.083, 1]
             ]
           }
         },
@@ -97,15 +97,20 @@
       ],
       "render": {
         "type": "Sprite",
-        "emission_texture": "engine://particles/textures/fireball_round_glow_8x8.png",
-        "emissive_nits": 918000.0,
+        "emission_texture": "engine://particles/textures/fireball_8x8_glow.png",
+        "emissive_nits": 2295000.0,
         "exposure_weight": 0.0,
-        "lighting": "Lit",
         "sort_priority": 3,
-        "texture": "engine://particles/textures/fireball_round_8x8.png",
         "flipbook": {
           "columns": 8,
+          "motion_texture": "engine://particles/textures/fireball_8x8_motion.png",
           "rows": 8
+        },
+        "six_way_light": {
+          "negative_texture": "engine://particles/textures/fireball_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/fireball_8x8_positive.png",
+          "self_shadow_scale": 1.2,
+          "shades_effect": true
         }
       },
       "spawn": {
@@ -310,8 +315,8 @@
           "type": "Color",
           "color": {
             "random": [
-              [0.034, 0.031, 0.029, 1],
-              [0.04, 0.037, 0.034, 1]
+              [0.027, 0.025, 0.023, 1],
+              [0.032, 0.03, 0.027, 1]
             ]
           }
         },
@@ -327,15 +332,20 @@
       ],
       "render": {
         "type": "Sprite",
-        "emission_texture": "engine://particles/textures/fireball_round_glow_8x8.png",
-        "emissive_nits": 612000.0,
+        "emission_texture": "engine://particles/textures/fireball_8x8_glow.png",
+        "emissive_nits": 1530000.0,
         "exposure_weight": 0.0,
-        "lighting": "Lit",
         "sort_priority": 2,
-        "texture": "engine://particles/textures/fireball_round_8x8.png",
         "flipbook": {
           "columns": 8,
+          "motion_texture": "engine://particles/textures/fireball_8x8_motion.png",
           "rows": 8
+        },
+        "six_way_light": {
+          "negative_texture": "engine://particles/textures/fireball_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/fireball_8x8_positive.png",
+          "self_shadow_scale": 1.2,
+          "shades_effect": true
         }
       },
       "spawn": {
@@ -429,8 +439,8 @@
           "type": "Color",
           "color": {
             "random": [
-              [0.075, 0.071, 0.067, 1],
-              [0.12, 0.112, 0.104, 1]
+              [0.06, 0.057, 0.054, 1],
+              [0.096, 0.09, 0.083, 1]
             ]
           }
         },
@@ -446,15 +456,20 @@
       ],
       "render": {
         "type": "Sprite",
-        "emission_texture": "engine://particles/textures/fireball_burst_glow_8x8.png",
-        "emissive_nits": 1326000.0,
+        "emission_texture": "engine://particles/textures/fireball_8x8_glow.png",
+        "emissive_nits": 3315000.0,
         "exposure_weight": 0.0,
-        "lighting": "Lit",
         "sort_priority": 2,
-        "texture": "engine://particles/textures/fireball_burst_8x8.png",
         "flipbook": {
           "columns": 8,
+          "motion_texture": "engine://particles/textures/fireball_8x8_motion.png",
           "rows": 8
+        },
+        "six_way_light": {
+          "negative_texture": "engine://particles/textures/fireball_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/fireball_8x8_positive.png",
+          "self_shadow_scale": 1.2,
+          "shades_effect": true
         }
       },
       "spawn": {
@@ -548,8 +563,8 @@
           "type": "Color",
           "color": {
             "random": [
-              [0.075, 0.071, 0.067, 1],
-              [0.12, 0.112, 0.104, 1]
+              [0.06, 0.057, 0.054, 1],
+              [0.096, 0.09, 0.083, 1]
             ]
           }
         },
@@ -565,15 +580,20 @@
       ],
       "render": {
         "type": "Sprite",
-        "emission_texture": "engine://particles/textures/fireball_smoky_glow_8x8.png",
-        "emissive_nits": 1020000.0,
+        "emission_texture": "engine://particles/textures/fireball_smoky_8x8_glow.png",
+        "emissive_nits": 2550000.0,
         "exposure_weight": 0.0,
-        "lighting": "Lit",
         "sort_priority": 2,
-        "texture": "engine://particles/textures/fireball_smoky_8x8.png",
         "flipbook": {
           "columns": 8,
+          "motion_texture": "engine://particles/textures/fireball_smoky_8x8_motion.png",
           "rows": 8
+        },
+        "six_way_light": {
+          "negative_texture": "engine://particles/textures/fireball_smoky_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/fireball_smoky_8x8_positive.png",
+          "self_shadow_scale": 1.2,
+          "shades_effect": true
         }
       },
       "spawn": {
@@ -668,8 +688,8 @@
           "type": "Color",
           "color": {
             "random": [
-              [0.075, 0.071, 0.067, 1],
-              [0.12, 0.112, 0.104, 1]
+              [0.06, 0.057, 0.054, 1],
+              [0.096, 0.09, 0.083, 1]
             ]
           }
         },
@@ -685,15 +705,20 @@
       ],
       "render": {
         "type": "Sprite",
-        "emission_texture": "engine://particles/textures/fireball_smoky_glow_8x8.png",
-        "emissive_nits": 1122000.0,
+        "emission_texture": "engine://particles/textures/fireball_smoky_8x8_glow.png",
+        "emissive_nits": 2805000.0,
         "exposure_weight": 0.0,
-        "lighting": "Lit",
         "sort_priority": 2,
-        "texture": "engine://particles/textures/fireball_smoky_8x8.png",
         "flipbook": {
           "columns": 8,
+          "motion_texture": "engine://particles/textures/fireball_smoky_8x8_motion.png",
           "rows": 8
+        },
+        "six_way_light": {
+          "negative_texture": "engine://particles/textures/fireball_smoky_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/fireball_smoky_8x8_positive.png",
+          "self_shadow_scale": 1.2,
+          "shades_effect": true
         }
       },
       "spawn": {
@@ -780,8 +805,8 @@
           "type": "Color",
           "color": {
             "random": [
-              [0.138, 0.1296, 0.12239999999999998, 1],
-              [0.168, 0.1584, 0.1488, 1]
+              [0.193, 0.181, 0.171, 1],
+              [0.235, 0.222, 0.208, 1]
             ]
           }
         },
@@ -797,12 +822,18 @@
       ],
       "render": {
         "type": "Sprite",
-        "lighting": "Lit",
         "sort_priority": 1,
-        "texture": "engine://particles/textures/smoke_folds_8x8.png",
         "flipbook": {
           "columns": 8,
-          "rows": 8
+          "motion_texture": "engine://particles/textures/fireball_smoky_8x8_motion.png",
+          "rows": 8,
+          "skip_frames": 24
+        },
+        "six_way_light": {
+          "negative_texture": "engine://particles/textures/fireball_smoky_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/fireball_smoky_8x8_positive.png",
+          "self_shadow_scale": 1.2,
+          "shades_effect": true
         }
       },
       "spawn": {
@@ -893,8 +924,8 @@
           "type": "Color",
           "color": {
             "random": [
-              [0.138, 0.1296, 0.12239999999999998, 1],
-              [0.168, 0.1584, 0.1488, 1]
+              [0.193, 0.181, 0.171, 1],
+              [0.235, 0.222, 0.208, 1]
             ]
           }
         },
@@ -910,12 +941,18 @@
       ],
       "render": {
         "type": "Sprite",
-        "lighting": "Lit",
         "sort_priority": 1,
-        "texture": "engine://particles/textures/smoke_folds_8x8.png",
         "flipbook": {
           "columns": 8,
-          "rows": 8
+          "motion_texture": "engine://particles/textures/fireball_smoky_8x8_motion.png",
+          "rows": 8,
+          "skip_frames": 24
+        },
+        "six_way_light": {
+          "negative_texture": "engine://particles/textures/fireball_smoky_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/fireball_smoky_8x8_positive.png",
+          "self_shadow_scale": 1.2,
+          "shades_effect": true
         }
       },
       "spawn": {
@@ -1006,8 +1043,8 @@
           "type": "Color",
           "color": {
             "random": [
-              [0.138, 0.1296, 0.12239999999999998, 1],
-              [0.168, 0.1584, 0.1488, 1]
+              [0.193, 0.181, 0.171, 1],
+              [0.235, 0.222, 0.208, 1]
             ]
           }
         },
@@ -1023,12 +1060,18 @@
       ],
       "render": {
         "type": "Sprite",
-        "lighting": "Lit",
         "sort_priority": 1,
-        "texture": "engine://particles/textures/smoke_folds_8x8.png",
         "flipbook": {
           "columns": 8,
-          "rows": 8
+          "motion_texture": "engine://particles/textures/fireball_smoky_8x8_motion.png",
+          "rows": 8,
+          "skip_frames": 24
+        },
+        "six_way_light": {
+          "negative_texture": "engine://particles/textures/fireball_smoky_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/fireball_smoky_8x8_positive.png",
+          "self_shadow_scale": 1.2,
+          "shades_effect": true
         }
       },
       "spawn": {
@@ -1119,8 +1162,8 @@
           "type": "Color",
           "color": {
             "random": [
-              [0.138, 0.1296, 0.12239999999999998, 1],
-              [0.168, 0.1584, 0.1488, 1]
+              [0.193, 0.181, 0.171, 1],
+              [0.235, 0.222, 0.208, 1]
             ]
           }
         },
@@ -1136,12 +1179,18 @@
       ],
       "render": {
         "type": "Sprite",
-        "lighting": "Lit",
         "sort_priority": 1,
-        "texture": "engine://particles/textures/smoke_folds_8x8.png",
         "flipbook": {
           "columns": 8,
-          "rows": 8
+          "motion_texture": "engine://particles/textures/fireball_smoky_8x8_motion.png",
+          "rows": 8,
+          "skip_frames": 24
+        },
+        "six_way_light": {
+          "negative_texture": "engine://particles/textures/fireball_smoky_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/fireball_smoky_8x8_positive.png",
+          "self_shadow_scale": 1.2,
+          "shades_effect": true
         }
       },
       "spawn": {
@@ -2803,7 +2852,7 @@
         "emissive_nits": 224400.00000000003,
         "exposure_weight": 0.0,
         "sort_priority": 2,
-        "texture": "engine://particles/textures/campfire_flame_a_16x8.png",
+        "texture": "engine://particles/textures/flame_ragged_16x8.png",
         "flipbook": {
           "columns": 16,
           "frames_per_sec": 32.0,
@@ -2911,7 +2960,7 @@
         "emissive_nits": 224400.00000000003,
         "exposure_weight": 0.0,
         "sort_priority": 2,
-        "texture": "engine://particles/textures/campfire_flame_b_16x8.png",
+        "texture": "engine://particles/textures/flame_tongues_16x8.png",
         "flipbook": {
           "columns": 16,
           "frames_per_sec": 32.0,
