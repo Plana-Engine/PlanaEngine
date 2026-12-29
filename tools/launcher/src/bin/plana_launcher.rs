@@ -83,7 +83,7 @@ mod launcher {
             program.session.check_for_update();
         }
         let shown = show_or_explain(&mut program);
-        // The window is closed by now: a starting launcher that finds one would only bring it to the front.
+        // The new one waits in focus_open_window() until this one has ended.
         match program.after_closing {
             Some(AfterClosing::StartNewLauncher) if launch(Command::new(launcher)).is_err() => {
                 show_error(
