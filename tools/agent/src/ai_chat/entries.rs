@@ -1,15 +1,14 @@
 //! What the chat shows, one entry under the other.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use plana_core::json::Json;
 use plana_core::names::shorten;
 
 use super::attachments::PersonMessage;
-use super::tool_text::{content_text, describe_tool_call, tool_input, tool_output, tool_title};
+use super::tool_text::{content_text, describe_tool_call, tool_title};
 
-const MAX_DETAIL_BYTES: usize = 600;
 /// What a person is asked to allow is shown whole; only a text no person reads through is cut, and says so.
 const MAX_QUESTION_BYTES: usize = 32000;
 
@@ -17,10 +16,6 @@ const MAX_QUESTION_BYTES: usize = 32000;
 pub enum EntryKind {
     User,
     Assistant,
-    ToolCall,
-    ToolResult {
-        failed: bool,
-    },
     Status,
     Error,
     PermissionRequest,
@@ -45,9 +40,16 @@ pub struct ChatEntry {
     pub choices: Vec<Choice>,
     /// The name of the choice that was made, or how the question was settled.
     pub answer: Option<String>,
-    /// The finished turn this entry was only a step of: tool calls, and what the agent said between them. `None`: worth
-    /// showing by itself.
-    pub folded_into_turn: Option<u32>,
+    /// The agent said more later in the same turn, so this was only a word between its steps.
+    pub is_replaced: bool,
+}
+
+/// What the agent does in the turn that runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgentActivity {
+    Thinking,
+    Writing,
+    UsingTools,
 }
 
 #[derive(Default)]
@@ -57,11 +59,10 @@ pub(super) struct Transcript {
     /// The agent's words and, in a replayed conversation, the person's are added to these.
     streaming: Option<usize>,
     replayed_user: Option<usize>,
-    turn_first_entry: usize,
-    folded_turns: u32,
-    /// What the agent told about each tool call; a later message names only what changed.
+    /// What the agent said last in the turn that runs.
+    turn_answer: Option<usize>,
+    /// What the agent told about each tool call that did not end; a later message names only what changed.
     tool_calls: HashMap<String, Json>,
-    finished_tools: HashSet<String>,
 }
 
 impl Transcript {
@@ -93,7 +94,7 @@ impl Transcript {
             files: Vec::new(),
             choices: Vec::new(),
             answer: None,
-            folded_into_turn: None,
+            is_replaced: false,
         });
         self.touch();
         self.entries.len() - 1
@@ -144,40 +145,37 @@ impl Transcript {
         self.streaming = None;
     }
 
-    /// Marks what the turn's last answer makes unneeded to read.
-    pub fn fold_turn(&mut self) {
+    /// What comes next from the agent leaves the words of this turn as they are.
+    pub fn end_turn(&mut self) {
         self.replayed_user = None;
-        let turn = &mut self.entries[self.turn_first_entry..];
-        let answer = turn
-            .iter()
-            .rposition(|entry| entry.kind == EntryKind::Assistant);
-        let mut folded = false;
-        for (place, entry) in turn.iter_mut().enumerate() {
-            let is_step = match entry.kind {
-                EntryKind::ToolCall | EntryKind::ToolResult { .. } => true,
-                EntryKind::Assistant => Some(place) != answer,
-                _ => false,
-            };
-            if is_step {
-                entry.folded_into_turn = Some(self.folded_turns + 1);
-                folded = true;
-            }
-        }
-        self.turn_first_entry = self.entries.len();
-        if folded {
-            self.folded_turns += 1;
-            self.touch();
+        self.turn_answer = None;
+        self.tool_calls.clear();
+    }
+    pub fn activity(&self) -> AgentActivity {
+        if !self.tool_calls.is_empty() {
+            AgentActivity::UsingTools
+        } else if self.streaming.is_some() {
+            AgentActivity::Writing
+        } else {
+            AgentActivity::Thinking
         }
     }
 
     pub fn add_agent_text(&mut self, update: &Json) {
+        let text = content_text(&update["content"]);
+        if text.is_empty() {
+            return;
+        }
         self.replayed_user = None;
-        let entry = match self.streaming {
-            Some(entry) => entry,
-            None => self.push(EntryKind::Assistant, ""),
-        };
+        if let Some(entry) = self.streaming {
+            self.append(entry, &text);
+            return;
+        }
+        let entry = self.push(EntryKind::Assistant, text);
         self.streaming = Some(entry);
-        self.append(entry, &content_text(&update["content"]));
+        if let Some(earlier) = self.turn_answer.replace(entry) {
+            self.entries[earlier].is_replaced = true;
+        }
     }
 
     /// `sent`: a part of a message that the agent repeats.
@@ -194,7 +192,7 @@ impl Transcript {
             }
             _ => {
                 if begins_turn {
-                    self.fold_turn();
+                    self.end_turn();
                 }
                 self.replayed_user = Some(self.push_user(sent));
             }
@@ -223,27 +221,12 @@ impl Transcript {
     pub fn add_tool_call(&mut self, update: &Json) {
         self.streaming = None;
         self.replayed_user = None;
-        let title = tool_title(self.keep_tool_call(update));
-        let detail = shorten(&tool_input(update), MAX_DETAIL_BYTES);
-        self.push_detailed(EntryKind::ToolCall, title, detail);
-        self.finish_tool_call(update);
+        self.update_tool_call(update);
     }
     pub fn update_tool_call(&mut self, update: &Json) {
         self.keep_tool_call(update);
-        self.finish_tool_call(update);
-    }
-    fn finish_tool_call(&mut self, update: &Json) {
-        let failed = match update.str_or("status", "") {
-            "completed" => false,
-            "failed" => true,
-            _ => return,
-        };
-        let id = update.str_or("toolCallId", "");
-        let known = self.tool_calls.remove(id).unwrap_or_default();
-        if self.finished_tools.insert(id.to_owned()) {
-            self.streaming = None;
-            let output = shorten(&tool_output(update), MAX_DETAIL_BYTES);
-            self.push_detailed(EntryKind::ToolResult { failed }, tool_title(&known), output);
+        if matches!(update.str_or("status", ""), "completed" | "failed") {
+            self.tool_calls.remove(update.str_or("toolCallId", ""));
         }
     }
 
@@ -261,7 +244,6 @@ impl Transcript {
         let changed = !self.entries.is_empty();
         *self = Self {
             revision: self.revision + u64::from(changed),
-            folded_turns: self.folded_turns,
             ..Self::default()
         };
     }

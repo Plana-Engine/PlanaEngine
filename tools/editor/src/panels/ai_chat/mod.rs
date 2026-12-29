@@ -73,6 +73,8 @@ pub struct EditorChat {
     pub status_style: StringId,
     #[field(default = StringId::new("editor_icon_muted"))]
     pub status_icon_style: StringId,
+    /// The ring that turns while the person waits for the AI
+    pub show_working: bool,
     /// String key of the button that stops or connects
     #[field(default = StringId::new("editor.chat.connect"))]
     pub button: StringId,

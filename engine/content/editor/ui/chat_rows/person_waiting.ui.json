@@ -1,46 +1,39 @@
 {
   "schema_version": 5,
-  "screen": "editor_chat_message",
+  "screen": "editor_chat_person_waiting",
   "entities": [
     {
       "name": "row",
       "components": {
         "Node": {
+          "align_items": "FlexEnd",
           "flex_direction": "Column",
           "flex_shrink_factor": 0,
-          "padding.bottom": "2px",
-          "padding.top": "6px",
+          "padding.bottom": "8px",
+          "padding.right": "4px",
+          "padding.top": "8px",
           "width": "100%"
         }
       }
     },
     {
-      "name": "speaker",
+      "name": "bubble",
       "components": {
         "ChildOf": {
           "parent": "row"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "border_radius_pixels": [8, 8, 8, 8],
+          "flex_direction": "Column",
+          "flex_shrink_factor": 0,
+          "max_width": "85%",
+          "padding.bottom": "5px",
+          "padding.left": "8px",
+          "padding.right": "8px",
+          "padding.top": "5px"
         },
-        "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
-        },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "item.title",
-              "to": "Text.args.text"
-            },
-            {
-              "from": "item.style",
-              "to": "Text.style"
-            }
-          ]
+        "Panel": {
+          "style": "editor_chat_bubble"
         }
       }
     },
@@ -52,7 +45,7 @@
           "style": "editor_item"
         },
         "ChildOf": {
-          "parent": "row"
+          "parent": "bubble"
         },
         "Node": {
           "flex_direction": "Column",
@@ -83,6 +76,25 @@
         },
         "Text": {
           "style": "editor_body"
+        }
+      }
+    },
+    {
+      "name": "waits",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin.top": "2px"
+        },
+        "Text": {
+          "key": "editor.chat.you_waiting",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
         }
       }
     }

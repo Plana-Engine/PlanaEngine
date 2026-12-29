@@ -14,7 +14,9 @@ use crate::context::EditorContext;
 /// The newest rows. The row above them shows as many more.
 pub const SHOWN_ROWS: usize = 120;
 
-const MESSAGE_ROW: &str = "engine://editor/ui/chat_rows/message.ui.json";
+const AI_MESSAGE_ROW: &str = "engine://editor/ui/chat_rows/ai_message.ui.json";
+const PERSON_MESSAGE_ROW: &str = "engine://editor/ui/chat_rows/person_message.ui.json";
+const PERSON_WAITING_ROW: &str = "engine://editor/ui/chat_rows/person_waiting.ui.json";
 const DETAIL_ROW: &str = "engine://editor/ui/chat_rows/detail.ui.json";
 const DETAIL_OPEN_ROW: &str = "engine://editor/ui/chat_rows/detail_open.ui.json";
 const CHOICE_ROW: &str = "engine://editor/ui/chat_rows/choice.ui.json";
@@ -24,7 +26,7 @@ const CHOICE_ROW: &str = "engine://editor/ui/chat_rows/choice.ui.json";
 pub struct EditorChatItem {
     /// The row's screen; empty = a line of text
     pub template: String,
-    /// Who speaks, what a click opens, or an answer
+    /// What a click opens, or an answer
     pub title: String,
     pub text: String,
     /// Of the title, or of a line of text
@@ -40,8 +42,6 @@ pub(super) enum Row {
         entry: usize,
         choice: usize,
     },
-    /// The steps of a finished turn.
-    Steps(u32),
     /// How many earlier rows are left out.
     Omitted(usize),
     /// By its place in the line of messages that wait.
@@ -53,7 +53,6 @@ pub(super) struct Rows {
     limit: usize,
     /// Entries whose details were opened, or closed for a question without an answer.
     toggled_entries: BTreeSet<usize>,
-    open_turns: BTreeSet<u32>,
     /// The revision of the chat and the language that `shown` was made for.
     made_for: Option<(u64, String)>,
     /// Since the last frame: the conversation keeps its place then.
@@ -66,7 +65,6 @@ impl Default for Rows {
             shown: Vec::new(),
             limit: SHOWN_ROWS,
             toggled_entries: BTreeSet::new(),
-            open_turns: BTreeSet::new(),
             made_for: None,
             was_toggled: false,
         }
@@ -83,15 +81,13 @@ impl Rows {
 
     /// Opens or closes what is behind the row.
     pub fn toggle(&mut self, row: Row) {
-        fn flip<T: Ord>(open: &mut BTreeSet<T>, row: T) {
-            if !open.remove(&row) {
-                open.insert(row);
-            }
-        }
         match row {
             Row::Omitted(_) => self.limit += SHOWN_ROWS,
-            Row::Steps(turn) => flip(&mut self.open_turns, turn),
-            Row::Entry(entry) => flip(&mut self.toggled_entries, entry),
+            Row::Entry(entry) => {
+                if !self.toggled_entries.remove(&entry) {
+                    self.toggled_entries.insert(entry);
+                }
+            }
             Row::Choice { .. } | Row::Waiting(_) => return,
         }
         self.made_for = None;
@@ -115,49 +111,22 @@ impl Rows {
         Some(items.collect())
     }
 
-    fn keep_newest(&self, rows: &mut Vec<Row>) {
+    fn list(&self, chat: &ChatSession) -> Vec<Row> {
+        let mut rows = Vec::new();
+        let entries = chat.entries().iter().enumerate();
+        for (place, entry) in entries.filter(|(_, entry)| !entry.is_replaced) {
+            rows.push(Row::Entry(place));
+            if entry.answer.is_none() {
+                let choices = 0..entry.choices.len();
+                rows.extend(choices.map(|choice| Row::Choice {
+                    entry: place,
+                    choice,
+                }));
+            }
+        }
         let omitted = rows.len().saturating_sub(self.limit);
         if omitted > 0 {
             rows.splice(..omitted, [Row::Omitted(omitted)]);
-        }
-    }
-
-    fn list(&self, chat: &ChatSession) -> Vec<Row> {
-        let mut closed = Vec::new();
-        let mut last_turn = 0;
-        for (place, entry) in chat.entries().iter().enumerate() {
-            match entry.folded_into_turn {
-                None => {
-                    closed.push(Row::Entry(place));
-                    if entry.answer.is_none() {
-                        let choices = 0..entry.choices.len();
-                        closed.extend(choices.map(|choice| Row::Choice {
-                            entry: place,
-                            choice,
-                        }));
-                    }
-                }
-                Some(turn) if turn > last_turn => {
-                    last_turn = turn;
-                    closed.push(Row::Steps(turn));
-                }
-                Some(_) => {}
-            }
-        }
-        self.keep_newest(&mut closed);
-
-        let mut rows = Vec::with_capacity(closed.len());
-        for row in closed {
-            rows.push(row);
-            if let Row::Steps(turn) = row
-                && self.open_turns.contains(&turn)
-            {
-                let mut steps: Vec<_> = list_steps(chat, turn)
-                    .map(|(place, _)| Row::Entry(place))
-                    .collect();
-                self.keep_newest(&mut steps);
-                rows.append(&mut steps);
-            }
         }
         rows.extend((0..chat.waiting_messages().count()).map(Row::Waiting));
         rows
@@ -174,15 +143,6 @@ impl Rows {
                 title: chat.entries()[entry].choices[choice].name.clone(),
                 ..EditorChatItem::default()
             },
-            Row::Steps(turn) => EditorChatItem {
-                template: DETAIL_ROW.to_owned(),
-                title: with_arrow(
-                    self.open_turns.contains(&turn),
-                    &describe_steps(cx, chat, turn),
-                ),
-                style: StringId::new("editor_muted"),
-                ..EditorChatItem::default()
-            },
             Row::Omitted(count) => EditorChatItem {
                 template: DETAIL_ROW.to_owned(),
                 title: cx.text_with("editor.chat.omitted", [("count", count.into())]),
@@ -190,52 +150,26 @@ impl Rows {
                 ..EditorChatItem::default()
             },
             Row::Waiting(place) => {
-                let message = chat.waiting_messages().nth(place);
-                let is_from_person = message.is_some_and(|message| message.from_person);
-                EditorChatItem {
-                    template: MESSAGE_ROW.to_owned(),
-                    title: cx.text(if is_from_person {
-                        "editor.chat.you_waiting"
-                    } else {
-                        "editor.chat.engine_waiting"
-                    }),
-                    text: message.map_or_else(String::new, |message| {
-                        with_files(cx, &message.text, &message.files)
-                    }),
-                    style: StringId::new("editor_chat_user"),
+                let Some(message) = chat.waiting_messages().nth(place) else {
+                    return EditorChatItem::default();
+                };
+                let text = with_files(cx, &message.text, &message.files);
+                if message.from_person {
+                    EditorChatItem {
+                        template: PERSON_WAITING_ROW.to_owned(),
+                        text,
+                        ..EditorChatItem::default()
+                    }
+                } else {
+                    EditorChatItem {
+                        text: format!("{}\n{text}", cx.text("editor.chat.engine_waiting")),
+                        style: StringId::new("editor_muted"),
+                        ..EditorChatItem::default()
+                    }
                 }
             }
         }
     }
-}
-
-fn list_steps(chat: &ChatSession, turn: u32) -> impl Iterator<Item = (usize, &ChatEntry)> {
-    let entries = chat.entries().iter().enumerate();
-    entries.filter(move |(_, entry)| entry.folded_into_turn == Some(turn))
-}
-
-fn describe_steps(cx: &EditorContext, chat: &ChatSession, turn: u32) -> String {
-    let count = |is_counted: fn(EntryKind) -> bool| {
-        list_steps(chat, turn)
-            .filter(|(_, entry)| is_counted(entry.kind))
-            .count()
-    };
-    let failed = count(|kind| kind == EntryKind::ToolResult { failed: true });
-    let key = if failed > 0 {
-        "editor.chat.steps_failed"
-    } else {
-        "editor.chat.steps"
-    };
-    let calls = count(|kind| kind == EntryKind::ToolCall);
-    let messages = count(|kind| kind == EntryKind::Assistant);
-    cx.text_with(
-        key,
-        [
-            ("calls", calls.into()),
-            ("messages", messages.into()),
-            ("failed", failed.into()),
-        ],
-    )
 }
 
 fn with_arrow(is_open: bool, title: &str) -> String {
@@ -256,12 +190,10 @@ fn with_files(cx: &EditorContext, text: &str, files: &[PathBuf]) -> String {
 }
 
 fn describe_entry(cx: &EditorContext, entry: &ChatEntry, is_toggled: bool) -> EditorChatItem {
-    let with_name = |key, name: &str| cx.text_with(key, [(name, entry.text.as_str().into())]);
-    let message = |speaker: String, style| EditorChatItem {
-        template: MESSAGE_ROW.to_owned(),
-        title: speaker,
+    let message = |template: &str| EditorChatItem {
+        template: template.to_owned(),
         text: with_files(cx, &entry.text, &entry.files),
-        style: StringId::new(style),
+        ..EditorChatItem::default()
     };
     let line = |text: String, style| EditorChatItem {
         text,
@@ -283,21 +215,8 @@ fn describe_entry(cx: &EditorContext, entry: &ChatEntry, is_toggled: bool) -> Ed
         None => (question, "editor_question"),
     };
     match entry.kind {
-        EntryKind::User => message(cx.text("editor.chat.you"), "editor_chat_user"),
-        EntryKind::Assistant => message("AI".to_owned(), "editor_chat_ai"),
-        EntryKind::ToolCall => {
-            let title = with_name("editor.chat.tool_call", "name");
-            detail(&title, "editor_body", is_toggled)
-        }
-        EntryKind::ToolResult { failed } => {
-            let title = with_name("editor.chat.tool_result", "name");
-            let style = if failed {
-                "editor_error"
-            } else {
-                "editor_body"
-            };
-            detail(&title, style, is_toggled)
-        }
+        EntryKind::User => message(PERSON_MESSAGE_ROW),
+        EntryKind::Assistant => message(AI_MESSAGE_ROW),
         EntryKind::Status | EntryKind::Error => {
             let style = if entry.kind == EntryKind::Error {
                 "editor_error"
@@ -311,7 +230,10 @@ fn describe_entry(cx: &EditorContext, entry: &ChatEntry, is_toggled: bool) -> Ed
             }
         }
         EntryKind::PermissionRequest => {
-            let (title, style) = with_answer(with_name("editor.chat.allow_question", "action"));
+            let (title, style) = with_answer(cx.text_with(
+                "editor.chat.allow_question",
+                [("action", entry.text.as_str().into())],
+            ));
             // A person reads what they are asked to allow.
             let is_open_question = entry.answer.is_none();
             detail(&title, style, is_toggled != is_open_question)

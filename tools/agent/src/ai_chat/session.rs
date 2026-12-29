@@ -14,7 +14,7 @@ use plana_platform::process::ChildProcess;
 
 use super::agents::{AgentProgram, AiAgent};
 use super::attachments::{PersonMessage, describe_files, split_files};
-use super::entries::{ChatEntry, Choice, EntryKind, Transcript};
+use super::entries::{AgentActivity, ChatEntry, Choice, EntryKind, Transcript};
 use super::tool_text::{content_text, describe_error, permission_option_name};
 use crate::server::MCP_PATH;
 
@@ -524,6 +524,9 @@ impl ChatSession {
     pub fn is_answering(&self) -> bool {
         self.agent.as_ref().is_some_and(|agent| agent.is_answering)
     }
+    pub fn activity(&self) -> AgentActivity {
+        self.transcript.activity()
+    }
     /// It answers, or messages wait for it.
     pub fn is_busy(&self) -> bool {
         self.is_answering() || (self.is_running() && !self.waiting.is_empty())
@@ -630,7 +633,7 @@ impl ChatSession {
     fn shut_down(&mut self) {
         self.cancel_permission_requests(false);
         self.transcript.end_streaming();
-        self.transcript.fold_turn();
+        self.transcript.end_turn();
         self.close_sign_in_question("Cancelled");
         self.current_step = None;
         self.agent = None;
@@ -741,7 +744,7 @@ impl ChatSession {
 
     fn become_ready(&mut self, is_new: bool) {
         self.transcript.end_streaming();
-        self.transcript.fold_turn();
+        self.transcript.end_turn();
         if let Some(agent) = &mut self.agent {
             agent.is_ready = true;
             agent.conversation_is_empty = is_new;
@@ -793,7 +796,7 @@ impl ChatSession {
         agent.is_answering = true;
         agent.conversation_is_empty = false;
         self.answer_count += 1;
-        self.transcript.fold_turn();
+        self.transcript.end_turn();
         if message.from_person {
             self.transcript.push_user(PersonMessage {
                 text: message.text,
@@ -942,7 +945,7 @@ impl ChatSession {
         self.current_step = None;
         self.cancel_permission_requests(false);
         self.transcript.end_streaming();
-        self.transcript.fold_turn();
+        self.transcript.end_turn();
         match (failure, stop_reason) {
             (Some(error), _) if error.message.is_empty() => self.push_error("The turn failed"),
             (Some(error), _) => self.push_error(error.message),

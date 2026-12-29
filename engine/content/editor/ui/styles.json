@@ -422,8 +422,7 @@
     "editor_axis_z": [0.184, 0.498, 0.902, 1.0],
     "editor_bar": [0.082, 0.082, 0.082, 1.0],
     "editor_border": [0.22, 0.22, 0.22, 1.0],
-    "editor_chat_ai": [0.525, 0.859, 0.627, 1.0],
-    "editor_chat_user": [0.424, 0.769, 1.0, 1.0],
+    "editor_chat_bubble": [0.235, 0.227, 0.31, 1.0],
     "editor_dim": [0.0, 0.0, 0.0, 0.55],
     "editor_error": [1.0, 0.416, 0.361, 1.0],
     "editor_field": [0.059, 0.059, 0.059, 1.0],
@@ -506,6 +505,9 @@
     "editor_card": {
       "background_color": "editor_header"
     },
+    "editor_chat_bubble": {
+      "background_color": "editor_chat_bubble"
+    },
     "editor_check_box": {
       "background_color": "editor_field",
       "border_color": "editor_text_disabled"
@@ -555,6 +557,12 @@
     },
     "editor_primary_hover": {
       "background_color": "editor_primary_hover"
+    },
+    "editor_ring": {
+      "border_color": "editor_accent"
+    },
+    "editor_ring_track": {
+      "border_color": "editor_border"
     },
     "editor_row_hover": {
       "background_color": "editor_row_hover"
@@ -686,14 +694,6 @@
     "editor_bright": {
       "color": "editor_text_bright",
       "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
-      "size_pixels": 13
-    },
-    "editor_chat_ai": {
-      "color": "editor_chat_ai",
-      "size_pixels": 13
-    },
-    "editor_chat_user": {
-      "color": "editor_chat_user",
       "size_pixels": 13
     },
     "editor_disabled": {

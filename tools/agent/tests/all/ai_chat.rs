@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use plana_agent::ai_chat::agents::{AgentProgram, AiAgent, builtin_agents, load_agents};
 use plana_agent::ai_chat::attachments::PersonMessage;
-use plana_agent::ai_chat::entries::{ChatEntry, EntryKind};
+use plana_agent::ai_chat::entries::{AgentActivity, ChatEntry, EntryKind};
 use plana_agent::ai_chat::session::{
     ContextUse, McpServer, NoticeOrder, is_agent_command, read_person_message,
 };
@@ -192,9 +192,11 @@ fn a_replayed_message_hides_what_the_editor_added() {
 }
 
 #[test]
-fn messages_of_the_agent_become_entries() {
+fn messages_of_the_agent_become_entries_and_its_tool_calls_do_not() {
     let mut chat = ChatSession::default();
+    assert_eq!(chat.activity(), AgentActivity::Thinking);
     say(&mut chat, "안녕");
+    assert_eq!(chat.activity(), AgentActivity::Writing);
     say(&mut chat, "하세요");
     assert_eq!(texts(&chat, EntryKind::Assistant), ["안녕하세요"]);
 
@@ -205,6 +207,9 @@ fn messages_of_the_agent_become_entries() {
             "status": "pending", "rawInput": json_object! {"uuid": "u"},
         },
     );
+    assert_eq!(chat.activity(), AgentActivity::UsingTools);
+    // A tool that ends while the agent writes does not cut its message in two.
+    say(&mut chat, "아직 ");
     for output in ["no such entity", "told twice"] {
         tell(
             &mut chat,
@@ -213,19 +218,14 @@ fn messages_of_the_agent_become_entries() {
             },
         );
     }
-    let calls = of_kind(&chat, EntryKind::ToolCall);
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].text, "engine: entity_patch");
-    assert_eq!(calls[0].detail, r#"{"uuid":"u"}"#);
-    let results = of_kind(&chat, EntryKind::ToolResult { failed: true });
-    assert_eq!(results.len(), 1);
-    assert_eq!(results[0].text, "engine: entity_patch");
-    assert_eq!(results[0].detail, "no such entity");
-
     say(&mut chat, "끝");
     chat.add_note(EntryKind::Status, "a note while the AI is still writing");
     say(&mut chat, "까지");
-    assert_eq!(texts(&chat, EntryKind::Assistant), ["안녕하세요", "끝까지"]);
+    assert_eq!(
+        texts(&chat, EntryKind::Assistant),
+        ["안녕하세요", "아직 끝까지"]
+    );
+    assert_eq!(chat.entries().len(), 3);
 
     let count = chat.entries().len();
     chat.apply_line("not json at all");
@@ -328,9 +328,6 @@ fn a_person_talks_to_the_agent() {
              scene=engine://scenes/a.scene.json\n\n블럭을 쌓아 줘"
         ]
     );
-    let results = of_kind(&chat, EntryKind::ToolResult { failed: false });
-    assert_eq!(results[0].text, "engine: world_query");
-    assert_eq!(results[0].detail, r#"{"entity_count": 3}"#);
 
     chat.send("show setup", "");
     wait_until_idle(&mut chat);
@@ -391,40 +388,28 @@ fn an_agent_that_takes_a_system_prompt_gets_the_instructions_there() {
 }
 
 #[test]
-fn a_finished_turn_folds_its_steps() {
-    let steps_of = |chat: &ChatSession, turn: u32| {
-        let entries = chat.entries().iter();
-        entries
-            .filter(|entry| entry.folded_into_turn == Some(turn))
-            .count()
+fn what_the_agent_says_last_replaces_its_words_before_in_the_same_turn() {
+    let shown = |chat: &ChatSession| -> Vec<String> {
+        let replies = of_kind(chat, EntryKind::Assistant).into_iter();
+        let shown = replies.filter(|entry| !entry.is_replaced);
+        shown.map(|entry| entry.text.clone()).collect()
     };
     let mut chat = started(config(&[]));
     assert_eq!(chat.context_use(), None);
     chat.send("do it in steps", "");
     wait_until_idle(&mut chat);
-    // Two calls, two results and what was said before each.
-    assert_eq!(steps_of(&chat, 1), 6);
-    let replies = of_kind(&chat, EntryKind::Assistant);
-    assert_eq!(replies.len(), 3);
-    assert_eq!(replies[1].folded_into_turn, Some(1));
-    assert_eq!(replies[2].folded_into_turn, None);
-    assert_eq!(of_kind(&chat, EntryKind::User)[0].folded_into_turn, None);
+    let answer = "The box is gone, so nothing was moved.";
+    assert_eq!(shown(&chat), [answer]);
+    assert_eq!(of_kind(&chat, EntryKind::Assistant).len(), 3);
     let used = ContextUse {
         used_tokens: 90000,
         window_tokens: 200_000,
     };
     assert_eq!(chat.context_use(), Some(used));
 
-    chat.send("ask before running", "");
-    let question = wait_until_asked(&mut chat);
-    assert!(chat.answer(question, "allow-once"));
-    wait_until_idle(&mut chat);
-    assert_eq!(steps_of(&chat, 2), 0);
-
     chat.send("hello", "");
     wait_until_idle(&mut chat);
-    assert_eq!(steps_of(&chat, 2), 2);
-    assert_eq!(steps_of(&chat, 1), 6);
+    assert_eq!(shown(&chat), [answer, "Echo: hello"]);
 }
 
 #[test]
@@ -509,8 +494,6 @@ fn a_saved_conversation_goes_on_when_the_agent_can() {
     assert_eq!(last(&chat).text, "Continuing the conversation");
     assert_eq!(texts(&chat, EntryKind::User), ["earlier question"]);
     assert_eq!(texts(&chat, EntryKind::Assistant), ["earlier answer"]);
-    let calls = of_kind(&chat, EntryKind::ToolCall);
-    assert_eq!(calls[0].folded_into_turn, Some(1));
     assert_eq!(chat.session_id(), Some("fake-session-1"));
 
     let mut fresh = started(continuing(&["--no-load"]));
