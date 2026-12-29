@@ -4,62 +4,15 @@ on:
     branches: ["claude/project-thread-ey2elq"]
 permissions:
   contents: read
-env:
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: '0'
+  actions: read
 jobs:
-  windows:
-    name: W ${{ matrix.v }}
-    strategy:
-      fail-fast: false
-      matrix:
-        v: [base, nounit, splita-nounit, splitb-nounit, sccache]
-    runs-on: windows-2025
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install --no-self-update
-      - shell: bash
-        run: |
-          choco install nasm --yes --no-progress
-          echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-        with:
-          save-if: false
-      - if: matrix.v == 'sccache'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download --repo mozilla/sccache --pattern 'sccache-v*-x86_64-pc-windows-msvc.zip' --dir "$RUNNER_TEMP/s"
-          cd "$RUNNER_TEMP/s"; 7z e -y *.zip > /dev/null; cygpath -w "$PWD" >> "$GITHUB_PATH"
-      - shell: bash
-        run: bash .trial/build.sh ${{ matrix.v }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: w-${{ matrix.v }}
-          path: timings
-  linux:
-    name: L ${{ matrix.v }}
-    strategy:
-      fail-fast: false
-      matrix:
-        v: [rest, rest-nounit, levels, levels-nounit]
+  read:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install --no-self-update
-      - run: >
-          scripts/ci/install_packages.sh nasm ffmpeg libvulkan1 mesa-vulkan-drivers xvfb
-          libx11-dev libxcursor-dev libxi-dev libxtst-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev
-          libfontconfig1 fonts-wqy-microhei
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: actions/download-artifact@v8
         with:
-          save-if: false
-      - run: rustup component add llvm-tools && cargo install --locked cargo-llvm-cov@0.9.4
-      - run: bash .trial/build.sh ${{ matrix.v }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: l-${{ matrix.v }}
-          path: timings
+          run-id: 52515454348
+          github-token: ${{ github.token }}
+          path: art
+      - run: python3 .trial/an.py w-nounit w-base/w-base-restored base-own_only l-rest/rest-own levels-restored
