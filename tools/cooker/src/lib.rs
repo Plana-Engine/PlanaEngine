@@ -10,6 +10,7 @@ pub mod compression_cache;
 pub mod content;
 pub mod face_landmarks;
 pub mod face_shade;
+pub mod far_mesh;
 pub mod fbx;
 pub mod fbx_animations;
 pub mod fbx_materials;

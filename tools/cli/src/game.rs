@@ -115,10 +115,24 @@ impl GameFolder {
         } else {
             self.library_of_engine(&executable_folder())
         };
-        if !self.is_outside {
-            check_is_built(&self.project.name, &library)?;
+        self.open_library(&library)
+    }
+
+    /// As it was just built for a package.
+    pub fn open_shipped(&self) -> Result<OpenGame> {
+        if self.has_outside_code() {
+            let build = OutsideBuild::Shipping;
+            self.open_library(&outside_library(&self.path, &self.project.name, build))
+        } else {
+            self.open_library(&self.library_of_engine(&executable_folder()))
         }
-        let (library, game) = GameLibrary::open(&library)?;
+    }
+
+    fn open_library(&self, library: &Path) -> Result<OpenGame> {
+        if !self.is_outside {
+            check_is_built(&self.project.name, library)?;
+        }
+        let (library, game) = GameLibrary::open(library)?;
         Ok(OpenGame { library, game })
     }
 }

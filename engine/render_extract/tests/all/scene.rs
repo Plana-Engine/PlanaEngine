@@ -1,7 +1,10 @@
 use plana_core::asset_path::{MaterialPath, MeshPath};
 use plana_core::logging;
 use plana_core::math::{Vec2, Vec3, Vec4, WorldPosition};
-use plana_render::scene::{BuiltinMesh, LocalLight, ObjectShape, RenderScene, ShadingOverride};
+use plana_core::string_id::StringId;
+use plana_render::scene::{
+    BuiltinMesh, LocalLight, ObjectShape, Placement, RenderScene, SceneObject, ShadingOverride,
+};
 use plana_render_extract::{Fog, FrameRequest, PostProcess, PostProcessVolume, Toon};
 use plana_water::components::Sea;
 use plana_world::components::{
@@ -291,4 +294,26 @@ fn an_effect_that_is_over_leaves_the_entity_that_was_not_made_for_it() {
     assert!(stage.world.get::<Transform>(chest).is_some());
     assert!(stage.world.get::<ParticleEffect>(chest).is_none());
     assert!(stage.world.get::<Transform>(puff).is_none());
+}
+
+#[test]
+fn a_mesh_that_the_world_or_the_far_view_still_shows_stays_on_the_gpu() {
+    let (mut stage, _) = Stage::with_camera();
+    let mesh = Mesh {
+        mesh_asset_path: Some(MeshPath::new("game://near.glb")),
+        ..Mesh::default()
+    };
+    stage.spawn("Near", [0.0; 3], mesh);
+    stage.tick();
+    let meshes = ["near", "far", "coming", "passed"];
+    let meshes = meshes.map(|name| StringId::new(&format!("game://{name}.glb")));
+    let [_, far, coming, passed] = meshes;
+    let shape = ObjectShape::Cooked(far);
+    let request = FrameRequest {
+        more_objects: vec![SceneObject::new(1, shape, Placement::default())],
+        coming_meshes: vec![coming],
+        gone_meshes: meshes.to_vec(),
+        ..FrameRequest::default()
+    };
+    assert_eq!(stage.draw_with(1.0, request).gone_meshes, [passed]);
 }

@@ -1,13 +1,15 @@
 //! Puts the parts of the scene together, one frame after another.
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_core::files::Files;
 use plana_core::math::{Vec4, WorldPosition};
+use plana_core::string_id::StringId;
 use plana_render::camera::Camera as RenderCamera;
-use plana_render::scene::{DebugLine, MaterialOverrides, RenderScene, SceneObject};
+use plana_render::scene::{DebugLine, MaterialOverrides, ObjectShape, RenderScene, SceneObject};
 use plana_world::SystemParam;
 use plana_world::components::RenderExtractKey;
 use plana_world::debug_draw::{DebugDraw, DebugDrawParams, LineStyle};
@@ -59,6 +61,11 @@ pub struct FrameRequest {
     pub material_overrides: Arc<MaterialOverrides>,
     /// How often content on disk was replaced so far.
     pub changed_files: u64,
+    /// Beside what the world shows. They stand still.
+    pub more_objects: Vec<SceneObject>,
+    pub coming_meshes: Vec<StringId>,
+    /// Those that the world still shows stay all the same.
+    pub gone_meshes: Vec<StringId>,
     /// Since the last picture; none means a tick.
     pub delta_sec: Option<f32>,
 }
@@ -79,6 +86,20 @@ pub struct RenderExtractor {
     drawn_water_tick: u64,
     /// Empty, with the memory of an earlier scene.
     spare_objects: Vec<SceneObject>,
+}
+
+fn keep_what_is_shown(scene: &mut RenderScene) {
+    if scene.gone_meshes.is_empty() {
+        return;
+    }
+    let mut gone: BTreeSet<StringId> = scene.gone_meshes.drain(..).collect();
+    for object in &scene.objects {
+        if let ObjectShape::Cooked(mesh) = object.shape {
+            gone.remove(&mesh);
+        }
+    }
+    gone.retain(|mesh| !scene.coming_meshes.contains(mesh));
+    scene.gone_meshes.extend(gone);
 }
 
 impl RenderExtractor {
@@ -200,6 +221,8 @@ impl RenderExtractor {
             elapsed_sec: (frame.tick.game_sec + frame.tick.game_delta_sec()) as f32,
             material_overrides: request.material_overrides.clone(),
             objects: std::mem::take(&mut self.spare_objects),
+            coming_meshes: request.coming_meshes.iter().copied().collect(),
+            gone_meshes: request.gone_meshes.clone(),
             ..RenderScene::default()
         };
         if let Some(aspect_ratio) = request.aspect_ratio {
@@ -256,6 +279,13 @@ impl RenderExtractor {
             .rigid_meshes
             .extract(frame, &light_sources, on_ground, &mut make);
         parts.rigid_meshes.extract_coming_pieces(&mut make);
+        for object in &request.more_objects {
+            make.scene.objects.push(SceneObject {
+                lod_distance_scale: make.detail.lod_distance_scale,
+                forced_lod: make.detail.forced_lod,
+                ..object.clone()
+            });
+        }
         parts.water.extract_river_banks(frame, make.scene);
         parts.water.extract_sea(frame, &mut make);
         let face = parts.toon.get().face;
@@ -264,6 +294,7 @@ impl RenderExtractor {
             parts.rigid_meshes.extract_camera_previews(frame, &mut make);
         }
         make.motion.commit();
+        keep_what_is_shown(&mut scene);
         scene
     }
 
