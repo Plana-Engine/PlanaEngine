@@ -15,4 +15,4 @@ jobs:
           run-id: 52515454348
           github-token: ${{ github.token }}
           path: art
-      - run: python3 .trial/an.py w-nounit w-base/w-base-restored base-own_only l-rest/rest-own levels-restored
+      - run: python3 .trial/an.py w-base
