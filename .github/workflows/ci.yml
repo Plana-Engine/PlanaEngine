@@ -45,7 +45,7 @@ concurrency:
 #   merge queue    Lint, and Clippy and all tests on Linux and Windows, with the coverage of the changed lines
 #   push to main   Lint; the merge queue tested the same commit. When a manifest changed, the tests are also built, to
 #                  save the built crates of others
-#   nightly        everything, the drawing tests on Windows too, mutation testing and the memory check
+#   nightly        everything, the drawing tests on Windows too, mutation testing, the memory check and random plays
 jobs:
   changes:
     name: Detect changes
@@ -533,9 +533,28 @@ jobs:
       - name: Test with AddressSanitizer
         run: scripts/ci/memory_check.sh "$TOOLCHAIN"
 
+  # What the same tests do in every other run with the same few plays. The numbers of the plays are new each night.
+  random-plays:
+    name: Random plays
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PLANA_RANDOM_PLAYS: '3000'
+    steps:
+      - *checkout
+      - *toolchain
+      - *linux-packages
+
+      - name: Play at random
+        run: |
+          export PLANA_RANDOM_SEED="${GITHUB_RUN_ID}0000"
+          cargo test --locked --no-fail-fast --package plana_physics --package plana_net --package plana_runtime \
+            --test all -- random_rooms random_games random_sessions
+
   # The one required check of main (branch protection): passes when every job it needs succeeded or was skipped (a
-  # docs-only change skips the Windows and Linux jobs), and fails when any failed or was cancelled. Mutation and the
-  # memory check are nightly reports and are not listed. In the merge queue it also runs when a failed job stopped the
+  # docs-only change skips the Windows and Linux jobs), and fails when any failed or was cancelled. Mutation, the
+  # memory check and the random plays are nightly reports and are not listed. In the merge queue it also runs when a failed job stopped the
   # run, so that the queue always gets a failure to act on.
   ci-result:
     name: CI

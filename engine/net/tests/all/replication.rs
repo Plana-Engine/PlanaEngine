@@ -1,3 +1,5 @@
+mod random_games;
+
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -409,6 +411,27 @@ fn the_host_can_still_move_and_take_back_an_entity_that_another_machine_steers()
     game.tick(120);
     for machine in &game.machines {
         assert_near(machine.x(CHARACTER), -5.0);
+    }
+}
+
+#[test]
+fn a_move_that_overtakes_the_news_of_who_steers_is_not_lost() {
+    for seed in 1..=60 {
+        let mut game = Game::new(bad_line(seed));
+        let steering = game.join();
+        game.host().spawn_shared(CHARACTER, 0.0);
+        game.machines[steering].spawn_shared(CHARACTER, 0.0);
+        game.host().give_to(CHARACTER, 1);
+        game.tick(60);
+        game.host().give_to(CHARACTER, HOST_PEER);
+        for _ in 0..3 {
+            game.tick(2);
+            let x = game.host().x(CHARACTER);
+            game.host().move_to(CHARACTER, x + 1.0);
+        }
+        game.tick(120);
+        let x = game.machines[steering].x(CHARACTER);
+        assert!((x - 3.0).abs() < 0.001, "seed {seed}: at {x}");
     }
 }
 
