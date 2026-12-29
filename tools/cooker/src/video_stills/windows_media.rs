@@ -27,8 +27,8 @@ impl Video {
     }
 
     fn open_file(file: &Path) -> windows::core::Result<Self> {
-        // It takes no other separator.
-        let path = HSTRING::from(file.to_string_lossy().replace('/', "\\"));
+        // It takes neither a relative path nor another separator, which this changes too.
+        let path = HSTRING::from(std::path::absolute(file)?.as_path());
         let file = StorageFile::GetFileFromPathAsync(&path)?.join()?;
         let clip = MediaClip::CreateFromFileAsync(&file)?.join()?;
         let picture = clip.GetVideoEncodingProperties()?;

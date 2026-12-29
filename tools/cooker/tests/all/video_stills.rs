@@ -9,6 +9,7 @@ use plana_platform::process::find_executable_on_path;
 use plana_render::Picture;
 
 use crate::imports::Session;
+use crate::run_cooker;
 
 const RED: [u8; 3] = [255, 0, 0];
 const GREEN: [u8; 3] = [0, 255, 0];
@@ -86,6 +87,16 @@ fn a_video_of_a_phone_held_upright_stands_upright() {
     let seen = session.call("video_read", seen).unwrap();
     assert_colors(&seen, &[GREEN]);
     assert_eq!((picture(&seen).width, picture(&seen).height), (160, 320));
+}
+
+#[test]
+fn the_command_line_takes_a_relative_path() {
+    if open(THREE_COLORS).is_none() {
+        return;
+    }
+    let args = "--input tests/all/three_colors.mp4 --list-stills 1 --largest-still 320 160";
+    let args: Vec<_> = args.split(' ').collect();
+    assert_eq!(run_cooker(&args), 0);
 }
 
 #[test]
