@@ -33,7 +33,8 @@ use plana_world::entity::EntityId;
 use plana_world::world::Resource;
 use plana_world::{Component, ViewModel};
 use showcase::Showcase;
-use showcase::level_variants::{LevelVariants, LevelVariantsViewModel};
+use showcase::level_variants::LevelVariants;
+use showcase::level_variants_view_model::LevelVariantsViewModel;
 use showcase::play::PlayState;
 use showcase::ui_showcase::ui_pages::{UiPage, UiPages};
 

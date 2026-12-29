@@ -52,61 +52,53 @@
               "name": "lumen_starfall",
               "icon": "starfall",
               "level": 3,
-              "max_level": 3,
-              "place": [280.0, 690.0]
+              "max_level": 3
             },
             {
               "name": "lumen_whirl",
               "after": "lumen_starfall",
               "icon": "whirl",
               "level": 2,
-              "max_level": 3,
-              "place": [150.0, 560.0]
+              "max_level": 3
             },
             {
               "name": "lumen_dash",
               "after": "lumen_starfall",
               "icon": "wind",
               "level": 2,
-              "max_level": 3,
-              "place": [410.0, 560.0]
+              "max_level": 3
             },
             {
               "name": "lumen_sense",
               "after": "lumen_whirl",
               "icon": "crosshair",
               "level": 1,
-              "max_level": 1,
-              "place": [80.0, 400.0]
+              "max_level": 1
             },
             {
               "name": "lumen_squall",
               "after": "lumen_starfall",
               "icon": "lightning",
               "level": 1,
-              "max_level": 3,
-              "place": [280.0, 430.0]
+              "max_level": 3
             },
             {
               "name": "lumen_leap",
               "after": "lumen_dash",
               "icon": "run",
-              "max_level": 1,
-              "place": [480.0, 400.0]
+              "max_level": 1
             },
             {
               "name": "lumen_fulltide",
               "after": "lumen_squall",
               "icon": "tide",
-              "max_level": 3,
-              "place": [280.0, 240.0]
+              "max_level": 3
             },
             {
               "name": "lumen_polestar",
               "after": "lumen_fulltide",
               "icon": "polestar",
-              "max_level": 1,
-              "place": [280.0, 80.0]
+              "max_level": 1
             }
           ],
           "stats": [

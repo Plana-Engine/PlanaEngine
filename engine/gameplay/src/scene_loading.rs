@@ -28,7 +28,7 @@ pub struct LoadingViewModel {
     /// 0 nothing, 1 everything
     pub progress: f32,
 }
-fn view_loading(loading: Res<SceneLoading>) -> LoadingViewModel {
+fn loading_view_model(loading: Res<SceneLoading>) -> LoadingViewModel {
     LoadingViewModel {
         progress: loading.progress,
     }
@@ -52,6 +52,6 @@ pub struct LoadingScreenParams {
 pub fn register_scene_loading_types(world: &mut World) {
     world.register_message::<SceneReadyMessage>();
     world.register_game_resource::<SceneLoading>();
-    world.register_view_model(view_loading);
+    world.register_view_model(loading_view_model);
     world.register_tuning::<LoadingScreenParams>(TuningOwner::Game);
 }

@@ -7,6 +7,7 @@ pub mod escape_showcase;
 pub mod input_action;
 pub mod interaction_showcase;
 pub mod level_variants;
+pub mod level_variants_view_model;
 pub mod magic_showcase;
 pub mod marsh_showcase;
 pub mod material_showcase;
@@ -17,6 +18,7 @@ pub mod sound_showcase;
 pub mod toon_showcase;
 pub mod ui_showcase;
 pub mod view_camera;
+pub mod view_camera_view_model;
 pub mod weather_showcase;
 
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
@@ -24,14 +26,17 @@ use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use crate::destruction_showcase::iron_balls;
 use crate::input_action::{InputAction, InputAxis};
 use crate::magic_showcase::{film_shots, spell_cast, timed_effects};
-use crate::material_showcase::aged_units;
+use crate::material_showcase::{aged_units, aged_units_view_model};
 use crate::sequence_showcase::stage;
 use crate::sound_showcase::{headphone_switch, speakers};
-use crate::toon_showcase::toon_stage;
+use crate::toon_showcase::{toon_stage, toon_stage_view_3d, toon_stage_view_model};
 use crate::ui_showcase::{
-    bag, report, roster, roster_stage, scan, schedule, settings_form, storage, ui_pages, workbench,
+    bag, bag_view_model, hero, hero_view_3d, hero_view_model, report, report_view_model, scan,
+    scan_view_model, schedule, schedule_view_model, settings_form, settings_form_view_model,
+    storage, storage_view_model, ui_pages, ui_pages_view_model, workbench, workbench_view_3d,
+    workbench_view_model,
 };
-use crate::weather_showcase::weather_picker;
+use crate::weather_showcase::{weather_picker, weather_picker_view_model};
 
 pub struct Showcase;
 
@@ -47,24 +52,39 @@ impl Game for Showcase {
         types.input_axes::<InputAxis>();
         quit_action::register_types(types);
         view_camera::register_types(types);
+        view_camera_view_model::register_types(types);
         level_variants::register_types(types);
+        level_variants_view_model::register_types(types);
         aged_units::register_types(types);
+        aged_units_view_model::register_types(types);
         toon_stage::register_types(types);
+        toon_stage_view_model::register_types(types);
         weather_picker::register_types(types);
+        weather_picker_view_model::register_types(types);
         spell_cast::register_types(types);
         timed_effects::register_types(types);
         film_shots::register_types(types);
         iron_balls::register_types(types);
         ui_pages::register_types(types);
+        ui_pages_view_model::register_types(types);
         bag::register_types(types);
+        bag_view_model::register_types(types);
         schedule::register_types(types);
+        schedule_view_model::register_types(types);
         report::register_types(types);
-        roster::register_types(types);
-        roster_stage::register_types(types);
+        report_view_model::register_types(types);
+        hero::register_types(types);
+        hero_view_model::register_types(types);
+        hero_view_3d::register_types(types);
         scan::register_types(types);
+        scan_view_model::register_types(types);
         settings_form::register_types(types);
+        settings_form_view_model::register_types(types);
         storage::register_types(types);
+        storage_view_model::register_types(types);
         workbench::register_types(types);
+        workbench_view_model::register_types(types);
+        workbench_view_3d::register_types(types);
         play::register_types(types);
         interaction_showcase::register_types(types);
         ai_showcase::register_types(types);
@@ -78,23 +98,30 @@ impl Game for Showcase {
     fn add_systems(&self, systems: &mut GameSystems) {
         quit_action::add_systems(systems);
         view_camera::add_systems(systems);
+        view_camera_view_model::add_systems(systems);
         level_variants::add_systems(systems);
+        level_variants_view_model::add_systems(systems);
         aged_units::add_systems(systems);
-        toon_stage::add_systems(systems);
-        weather_picker::add_systems(systems);
+        aged_units_view_model::add_systems(systems);
+        toon_stage_view_model::add_systems(systems);
+        toon_stage_view_3d::add_systems(systems);
+        weather_picker_view_model::add_systems(systems);
         spell_cast::add_systems(systems);
         timed_effects::add_systems(systems);
         film_shots::add_systems(systems);
         iron_balls::add_systems(systems);
         ui_pages::add_systems(systems);
-        bag::add_systems(systems);
-        report::add_systems(systems);
-        roster::add_systems(systems);
-        roster_stage::add_systems(systems);
+        ui_pages_view_model::add_systems(systems);
+        bag_view_model::add_systems(systems);
+        report_view_model::add_systems(systems);
+        hero_view_model::add_systems(systems);
+        hero_view_3d::add_systems(systems);
         scan::add_systems(systems);
-        settings_form::add_systems(systems);
-        storage::add_systems(systems);
-        workbench::add_systems(systems);
+        scan_view_model::add_systems(systems);
+        settings_form_view_model::add_systems(systems);
+        storage_view_model::add_systems(systems);
+        workbench_view_model::add_systems(systems);
+        workbench_view_3d::add_systems(systems);
         play::add_systems(systems);
         interaction_showcase::add_systems(systems);
         ai_showcase::add_systems(systems);

@@ -4,6 +4,7 @@ pub mod chaser;
 pub mod hiding;
 pub mod noises;
 pub mod thoughts;
+pub mod thoughts_view_model;
 
 use plana_gameplay::game::{GameSystems, GameTypes};
 
@@ -12,6 +13,7 @@ pub fn register_types(types: &mut GameTypes) {
     noises::register_types(types);
     hiding::register_types(types);
     thoughts::register_types(types);
+    thoughts_view_model::register_types(types);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

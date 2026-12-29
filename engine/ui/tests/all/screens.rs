@@ -155,7 +155,7 @@ struct Purpose {
 struct PurposeViewModel {
     items: Vec<String>,
 }
-fn view_purpose(purpose: Res<Purpose>) -> PurposeViewModel {
+fn purpose_view_model(purpose: Res<Purpose>) -> PurposeViewModel {
     PurposeViewModel {
         items: purpose.items.clone(),
     }
@@ -192,7 +192,7 @@ fn the_editor_and_a_game_each_read_only_their_own_screens() {
         });
         let mut game = World::new(0);
         game.register_game_resource::<Purpose>();
-        game.register_view_model(view_purpose);
+        game.register_view_model(purpose_view_model);
         test.game = Some(game);
         assert_eq!(test.ui.purpose(), purpose);
         assert_eq!(test.ui.inspect()["purpose"].as_str(), Some(name));

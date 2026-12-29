@@ -42,8 +42,7 @@
           "parent": "MaterialStoragePage"
         },
         "Storage": {
-          "drawers": 24,
-          "selected": 1
+          "drawers": 24
         }
       }
     },

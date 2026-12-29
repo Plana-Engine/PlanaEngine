@@ -46,7 +46,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "item.current",
+              "from": "item.selected",
               "to": "Visibility.value"
             }
           ]
@@ -73,7 +73,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "item.current",
+              "from": "item.selected",
               "to": "Visibility.value"
             }
           ]
@@ -199,8 +199,8 @@
   "preview_item": {
     "built": false,
     "cost": "30",
-    "current": true,
     "for_sale": true,
-    "name_key": "bench.wick"
+    "name_key": "bench.wick",
+    "selected": true
   }
 }

@@ -4,10 +4,11 @@ use plana_playtest::Playtest;
 use plana_world::components::Transform;
 use showcase::Showcase;
 use showcase::interaction_showcase::keys::KeyPickup;
-use showcase::interaction_showcase::keys::KeyRingViewModel;
-use showcase::interaction_showcase::memos::MemoViewModel;
-use showcase::play::goals::{Goals, GoalsViewModel};
-use showcase::play::hud::InteractionPromptViewModel;
+use showcase::interaction_showcase::keys_view_model::KeyRingViewModel;
+use showcase::interaction_showcase::memos_view_model::MemoViewModel;
+use showcase::play::goals::Goals;
+use showcase::play::goals_view_model::GoalsViewModel;
+use showcase::play::interaction_prompt_view_model::InteractionPromptViewModel;
 
 use crate::on_foot::OnFoot;
 

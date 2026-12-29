@@ -134,7 +134,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "item.current",
+              "from": "item.selected",
               "to": "Visibility.value"
             }
           ]
@@ -146,8 +146,8 @@
     }
   ],
   "preview_item": {
-    "current": true,
     "number": "01",
+    "selected": true,
     "style_key": "style.poster",
     "title_key": "page.title"
   }

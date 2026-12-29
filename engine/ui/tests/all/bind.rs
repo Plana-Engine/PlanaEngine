@@ -587,7 +587,7 @@ struct Gun {
 struct GunViewModel {
     ammo_text: String,
 }
-fn view_gun(gun: Res<Gun>) -> GunViewModel {
+fn gun_view_model(gun: Res<Gun>) -> GunViewModel {
     GunViewModel {
         ammo_text: format!("{} left", gun.ammo),
     }
@@ -597,7 +597,7 @@ fn view_gun(gun: Res<Gun>) -> GunViewModel {
 fn a_screen_shows_a_view_model_that_is_made_from_the_game_each_frame() {
     let mut game = World::new(0);
     game.register_game_resource::<Gun>();
-    game.register_view_model(view_gun);
+    game.register_view_model(gun_view_model);
     game.set_resource(Gun { ammo: 12 });
     let mut test = TestUi::new();
     test.game = Some(game);

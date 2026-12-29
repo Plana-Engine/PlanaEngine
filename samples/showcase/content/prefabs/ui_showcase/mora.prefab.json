@@ -53,60 +53,52 @@
               "name": "mora_moonlight",
               "icon": "moonlight",
               "level": 3,
-              "max_level": 3,
-              "place": [280.0, 690.0]
+              "max_level": 3
             },
             {
               "name": "mora_longnight",
               "after": "mora_moonlight",
               "icon": "shield",
               "level": 2,
-              "max_level": 3,
-              "place": [150.0, 560.0]
+              "max_level": 3
             },
             {
               "name": "mora_veil",
               "after": "mora_moonlight",
               "icon": "fog",
               "level": 1,
-              "max_level": 3,
-              "place": [410.0, 560.0]
+              "max_level": 3
             },
             {
               "name": "mora_vigil",
               "after": "mora_longnight",
               "icon": "eye",
               "level": 1,
-              "max_level": 1,
-              "place": [80.0, 400.0]
+              "max_level": 1
             },
             {
               "name": "mora_triple",
               "after": "mora_moonlight",
               "icon": "star4",
-              "max_level": 3,
-              "place": [280.0, 430.0]
+              "max_level": 3
             },
             {
               "name": "mora_stance",
               "after": "mora_veil",
               "icon": "stance",
-              "max_level": 1,
-              "place": [480.0, 400.0]
+              "max_level": 1
             },
             {
               "name": "mora_undying",
               "after": "mora_triple",
               "icon": "flame",
-              "max_level": 3,
-              "place": [280.0, 240.0]
+              "max_level": 3
             },
             {
               "name": "mora_dawn",
               "after": "mora_undying",
               "icon": "sunrise",
-              "max_level": 1,
-              "place": [280.0, 80.0]
+              "max_level": 1
             }
           ],
           "stats": [

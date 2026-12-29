@@ -1,4 +1,4 @@
-//! The 3D side of the character window: the camera has a view for each tab, and the face follows the voice line.
+//! The 3D View of the character window: the camera has a place for each tab, and the face follows the voice line.
 
 use plana_anim::components::{AnimationMontageRequest, Expression, MontageSlot};
 use plana_core::angle::{Degrees, Radians};
@@ -15,13 +15,15 @@ use plana_world::world::Entities;
 use plana_world::world::params::{Res, Sender};
 use plana_world::{Component, Reflect};
 
-use super::roster::{Hero, HeroLine, RosterChoice, use_roster};
-use super::workbench::film_bench;
+use super::hero::{Hero, HeroLine};
+use super::hero_view_model::{HeroSelection, HeroTab, PAGE, use_hero_buttons};
+use super::ui_pages::UiPages;
+use super::workbench_view_3d::film_bench;
 
 /// UI showcase: where the camera stands for a tab, seen from the hero
 #[derive(Clone, Debug, Reflect)]
-pub struct RosterView {
-    pub tab: StringId,
+pub struct HeroCameraView {
+    pub tab: HeroTab,
     pub eye: Vec3,
     pub look_at: Vec3,
 }
@@ -29,8 +31,8 @@ pub struct RosterView {
 /// UI showcase: films the hero that the character window shows
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Camera))]
-pub struct RosterCamera {
-    pub views: Vec<RosterView>,
+pub struct HeroCamera {
+    pub views: Vec<HeroCameraView>,
     #[field(default = 4.0)]
     pub follow_per_sec: f32,
     /// How much further away the camera starts at a new hero
@@ -71,27 +73,27 @@ pub struct HeroGreeting {
 /// Cuts to a new hero and arrives from a little further away; a new tab moves the camera on the same stage.
 pub(crate) fn film_hero(
     time: Res<FixedTime>,
-    choice: Res<RosterChoice>,
+    selection: Res<HeroSelection>,
     heroes: Query<(EntityId, &Hero)>,
-    mut cameras: Query<(EntityId, &mut RosterCamera, &mut DepthOfField)>,
+    mut cameras: Query<(EntityId, &mut HeroCamera, &mut DepthOfField)>,
     mut places: Query<&mut Transform>,
 ) {
     let Some((camera, film, focus)) = cameras.first_mut() else {
         return;
     };
     let mut views = film.views.iter();
-    let Some(view) = views.find(|view| view.tab == choice.tab_name).cloned() else {
+    let Some(view) = views.find(|view| view.tab == selection.tab).cloned() else {
         return;
     };
-    let hero = heroes.iter().find(|(_, hero)| hero.order == choice.hero);
+    let hero = heroes.iter().find(|(_, hero)| hero.order == selection.hero);
     let Some(stage) = hero.and_then(|(hero, _)| Some(places.get(hero)?.position)) else {
         return;
     };
 
-    if !film.placed || film.hero_changes != choice.hero_changes {
+    if !film.placed || film.hero_changes != selection.hero_changes {
         film.look_at = view.look_at;
         film.eye = view.look_at + (view.eye - view.look_at) * film.arrive_scale;
-        film.hero_changes = choice.hero_changes;
+        film.hero_changes = selection.hero_changes;
         film.placed = true;
     }
     let blend = smoothing_blend(film.follow_per_sec, time.delta_sec);
@@ -108,21 +110,21 @@ pub(crate) fn film_hero(
 }
 
 /// The voice line that the hero reads now.
-fn line_of<'a>(hero: &'a Hero, choice: &RosterChoice) -> Option<&'a HeroLine> {
-    if hero.order != choice.hero || !choice.shows_record() {
+fn line_of<'a>(hero: &'a Hero, selection: &HeroSelection) -> Option<&'a HeroLine> {
+    if hero.order != selection.hero || selection.tab != HeroTab::Record {
         return None;
     }
-    hero.lines.get(choice.line as usize)
+    hero.lines.get(selection.line as usize)
 }
 
 fn act_hero(
     time: Res<FixedTime>,
-    choice: Res<RosterChoice>,
+    selection: Res<HeroSelection>,
     mut heroes: Query<(&Hero, &HeroFace, &mut Transform, &mut Expression)>,
 ) {
     for (hero, acting, mut place, face) in &mut heroes {
         let blend = smoothing_blend(acting.follow_per_sec, time.delta_sec);
-        let [happy, relaxed, sad, surprised] = line_of(hero, &choice)
+        let [happy, relaxed, sad, surprised] = line_of(hero, &selection)
             .map_or([0.0, acting.smile, 0.0, 0.0], |line| {
                 [line.happy, line.relaxed, line.sad, line.surprised]
             });
@@ -131,8 +133,8 @@ fn act_hero(
         face.sad_weight = face.sad_weight.lerp(sad, blend);
         face.surprised_weight = face.surprised_weight.lerp(surprised, blend);
 
-        let turn = if hero.order == choice.hero {
-            choice.turn
+        let turn = if hero.order == selection.hero {
+            selection.turn
         } else {
             Degrees(0.0)
         };
@@ -144,12 +146,13 @@ fn act_hero(
 /// Greets every time the hero steps into view: when the page opens and when another hero is chosen.
 fn greet_hero(
     entities: &Entities,
-    choice: Res<RosterChoice>,
+    pages: Res<UiPages>,
+    selection: Res<HeroSelection>,
     mut heroes: Query<(EntityId, &Hero, &mut HeroGreeting)>,
     mut montages: Sender<AnimationMontageRequest>,
 ) {
     for (entity, hero, greeting) in &mut heroes {
-        let is_on_stage = choice.open && hero.order == choice.hero;
+        let is_on_stage = pages.shows(PAGE) && hero.order == selection.hero;
         if is_on_stage && !greeting.on_stage {
             montages.send(AnimationMontageRequest {
                 target: entities.make_ref(entity),
@@ -162,7 +165,7 @@ fn greet_hero(
 }
 
 pub fn register_types(types: &mut GameTypes) {
-    types.component::<RosterCamera>();
+    types.component::<HeroCamera>();
     types.component::<HeroFace>();
     types.component::<HeroGreeting>();
 }
@@ -171,7 +174,7 @@ pub fn add_systems(systems: &mut GameSystems) {
     systems
         .add(SystemStage::Gameplay, act_hero)
         .after(step_camera_rigs)
-        .after(use_roster)
+        .after(use_hero_buttons)
         .after(film_bench);
     systems.add(SystemStage::Gameplay, greet_hero);
     systems
