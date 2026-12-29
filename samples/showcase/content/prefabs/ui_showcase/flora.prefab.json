@@ -53,61 +53,53 @@
               "name": "flora_breath",
               "icon": "leaf",
               "level": 3,
-              "max_level": 3,
-              "place": [280.0, 690.0]
+              "max_level": 3
             },
             {
               "name": "flora_tailwind",
               "after": "flora_breath",
               "icon": "feather",
               "level": 1,
-              "max_level": 3,
-              "place": [150.0, 560.0]
+              "max_level": 3
             },
             {
               "name": "flora_petals",
               "after": "flora_breath",
               "icon": "petal",
               "level": 2,
-              "max_level": 3,
-              "place": [410.0, 560.0]
+              "max_level": 3
             },
             {
               "name": "flora_scent",
               "after": "flora_tailwind",
               "icon": "sparkle",
-              "max_level": 1,
-              "place": [80.0, 400.0]
+              "max_level": 1
             },
             {
               "name": "flora_cleanse",
               "after": "flora_breath",
               "icon": "drop",
               "level": 1,
-              "max_level": 3,
-              "place": [280.0, 430.0]
+              "max_level": 3
             },
             {
               "name": "flora_seedbed",
               "after": "flora_petals",
               "icon": "seed",
               "level": 1,
-              "max_level": 1,
-              "place": [480.0, 400.0]
+              "max_level": 1
             },
             {
               "name": "flora_cheer",
               "after": "flora_cleanse",
               "icon": "heart",
-              "max_level": 3,
-              "place": [280.0, 240.0]
+              "max_level": 3
             },
             {
               "name": "flora_fullbloom",
               "after": "flora_cheer",
               "icon": "bloom",
-              "max_level": 1,
-              "place": [280.0, 80.0]
+              "max_level": 1
             }
           ],
           "stats": [

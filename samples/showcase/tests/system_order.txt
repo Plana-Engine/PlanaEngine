@@ -44,9 +44,9 @@ Gameplay gameplay.step_interactions
     <- showcase.offer_next_sound (before in showcase.offer_next_sound)
 Gameplay showcase.act_hero
     <- showcase.film_bench (after in showcase.act_hero)
-    <- showcase.use_heroes (after in showcase.act_hero)
+    <- showcase.use_hero_buttons (after in showcase.act_hero)
 Gameplay showcase.age_units
-    <- showcase.choose_unit (after in showcase.age_units)
+    <- showcase.choose_unit (before in showcase.choose_unit)
 Gameplay showcase.cast_toon_stage
     <- showcase.choose_toon_stage (after in showcase.cast_toon_stage)
     <- showcase.film_view (reads Transform)
@@ -73,9 +73,9 @@ Gameplay showcase.film_hero
 Gameplay showcase.film_toon_stage
     <- showcase.light_toon_stage (after in showcase.film_toon_stage)
 Gameplay showcase.film_view
-    <- showcase.choose_unit (after in showcase.film_view)
+    <- showcase.choose_unit (before in showcase.choose_unit)
 Gameplay showcase.greet_hero
-    <- showcase.use_heroes (reads Hero, HeroChoice)
+    <- showcase.use_hero_buttons (reads Hero, HeroSelection)
 Gameplay showcase.light_bench
     <- showcase.use_workbench (reads Workbench)
 Gameplay showcase.light_toon_stage
@@ -94,6 +94,8 @@ Gameplay showcase.offer_next_sound
     <- showcase.ring_bells (reads HeadphoneSwitch)
 Gameplay showcase.offer_sliding_actions
     <- showcase.offer_door_actions (after in showcase.offer_sliding_actions)
+Gameplay showcase.open_variant
+    <- showcase.open_variants (reads LevelVariants)
 Gameplay showcase.open_variants
 Gameplay showcase.pick_up_keys
     <- gameplay.step_interactions (reads InteractionMessage)
@@ -133,15 +135,19 @@ Gameplay showcase.throw_balls
 Gameplay showcase.time_run
     <- showcase.reach_exit (reads ExitReachedMessage)
 Gameplay showcase.turn_page
+    <- showcase.use_page_buttons (before in showcase.use_page_buttons)
 Gameplay showcase.update_scan
     <- gameplay.step_camera_rigs (after in showcase.update_scan)
 Gameplay showcase.use_doors
     <- showcase.pick_up_keys (reads KeyRing)
 Gameplay showcase.use_headphone_switches
     <- gameplay.step_interactions (reads InteractionMessage)
+Gameplay showcase.use_hero_buttons
+    <- showcase.turn_page (after in showcase.use_hero_buttons)
+Gameplay showcase.use_page_buttons
 Gameplay showcase.use_pause_menu
-Gameplay showcase.use_heroes
-    <- showcase.turn_page (after in showcase.use_heroes)
+Gameplay showcase.use_scan_buttons
+    <- showcase.update_scan (after in showcase.use_scan_buttons)
 Gameplay showcase.use_storage
 Gameplay showcase.use_workbench
     <- showcase.turn_page (after in showcase.use_workbench)

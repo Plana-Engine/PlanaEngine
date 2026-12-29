@@ -493,7 +493,7 @@ fn refuse_view_model(name: &Ident) -> Result<()> {
     if name.to_string().ends_with("ViewModel") {
         return Err(Error::new_spanned(
             name,
-            "a ViewModel is neither a resource nor a component: a function makes it for each frame, `types.view_model(view_bag)`",
+            "a ViewModel is neither a resource nor a component: a function makes it for each frame, `types.view_model(bag_view_model)`",
         ));
     }
     Ok(())

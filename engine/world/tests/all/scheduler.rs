@@ -827,7 +827,7 @@ fn a_system_that_resets_a_component_runs_before_those_that_write_it() {
 struct ClockViewModel {
     ticks: u32,
 }
-fn view_clock(clock: Res<StepClock>) -> ClockViewModel {
+fn clock_view_model(clock: Res<StepClock>) -> ClockViewModel {
     ClockViewModel {
         ticks: clock.ticks as u32,
     }
@@ -842,7 +842,7 @@ fn look_at_the_clock(world: &mut World) {
 fn a_system_that_takes_the_whole_world_makes_no_view_model() {
     let mut world = World::new(1);
     world.set_resource(StepClock::default());
-    world.register_view_model(view_clock);
+    world.register_view_model(clock_view_model);
     assert_eq!(world.view::<ClockViewModel>().unwrap().ticks, 0);
     let mut scheduler = Scheduler::default();
     scheduler.add(SystemStage::Gameplay, look_at_the_clock);

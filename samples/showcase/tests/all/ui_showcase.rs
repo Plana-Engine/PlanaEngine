@@ -6,16 +6,18 @@ use plana_core::ui_control::UiControlValue;
 use plana_gameplay::ui::UiActionRequest;
 use plana_world::components::{Camera, PointLight};
 use plana_world::player_settings::{GraphicsQuality, GraphicsSettings};
-use showcase::ui_showcase::bag::{BagItemViewModel, BagViewModel};
-use showcase::ui_showcase::report::ReportViewModel;
+use showcase::ui_showcase::bag_view_model::{BagItemViewModel, BagViewModel};
+use showcase::ui_showcase::report_view_model::ReportViewModel;
 use showcase::ui_showcase::scan::Scan;
-use showcase::ui_showcase::scan_view::{ScanLockViewModel, ScanTargetsViewModel, ShieldViewModel};
-use showcase::ui_showcase::schedule::ScheduleViewModel;
-use showcase::ui_showcase::settings_form::SettingsViewModel;
-use showcase::ui_showcase::storage::StorageViewModel;
+use showcase::ui_showcase::scan_view_model::{
+    ScanLockViewModel, ScanTargetsViewModel, ShieldViewModel,
+};
+use showcase::ui_showcase::schedule_view_model::ScheduleViewModel;
+use showcase::ui_showcase::settings_form_view_model::SettingsViewModel;
+use showcase::ui_showcase::storage_view_model::StorageViewModel;
 use showcase::ui_showcase::ui_pages::{UiPage, UiPages};
-use showcase::ui_showcase::workbench_stage::BenchLight;
-use showcase::ui_showcase::workbench_view::{BenchPartViewModel, WorkbenchViewModel};
+use showcase::ui_showcase::workbench_view_3d::BenchLight;
+use showcase::ui_showcase::workbench_view_model::{BenchPartViewModel, WorkbenchViewModel};
 
 use crate::{Level, row};
 

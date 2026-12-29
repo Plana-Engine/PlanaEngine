@@ -2,7 +2,9 @@
 
 pub mod doors;
 pub mod keys;
+pub mod keys_view_model;
 pub mod memos;
+pub mod memos_view_model;
 pub mod sliding_parts;
 
 use plana_gameplay::game::{GameSystems, GameTypes};
@@ -13,9 +15,11 @@ pub const PRESS: &str = "press";
 pub fn register_types(types: &mut GameTypes) {
     types.interaction_action(PRESS);
     keys::register_types(types);
+    keys_view_model::register_types(types);
     doors::register_types(types);
     sliding_parts::register_types(types);
     memos::register_types(types);
+    memos_view_model::register_types(types);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

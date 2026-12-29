@@ -11,7 +11,7 @@ use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::world::Entities;
 use plana_world::world::params::{Messages, Sender};
-use plana_world::{Component, Reflect, SystemParam, ViewModel};
+use plana_world::{Component, Reflect, SystemParam};
 
 use crate::play::PlayState;
 use crate::play::hud::find_character;
@@ -60,22 +60,6 @@ impl MemoInHand<'_> {
     }
 }
 
-/// Showcase: the memo that the player reads
-#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
-pub struct MemoViewModel {
-    /// While the player keeps looking at a memo they read
-    pub shown: bool,
-    pub text: String,
-}
-
-fn view_memo(memo: MemoInHand) -> MemoViewModel {
-    let memo = memo.find();
-    MemoViewModel {
-        shown: memo.is_some(),
-        text: memo.map(memo_text_key).unwrap_or_default(),
-    }
-}
-
 fn read_memos(
     entities: &Entities,
     interactions: Messages<InteractionMessage>,
@@ -109,7 +93,6 @@ pub fn register_types(types: &mut GameTypes) {
     types.component::<Memo>();
     types.interaction_action(READ);
     types.component::<MemoLog>();
-    types.view_model(view_memo);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

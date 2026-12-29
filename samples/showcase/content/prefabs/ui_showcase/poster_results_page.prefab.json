@@ -42,10 +42,7 @@
           "parent": "PosterResultsPage"
         },
         "Report": {
-          "count_sec": 0.6,
-          "first_line_sec": 0.5,
           "grade": "s",
-          "line_sec": 0.28,
           "score": 128400,
           "lines": [
             {

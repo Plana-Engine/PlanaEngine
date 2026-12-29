@@ -4,7 +4,8 @@ use std::collections::BTreeSet;
 
 use plana_core::math::Vec3;
 use plana_world::components::{ChildOf, MaterialOverride};
-use showcase::material_showcase::aged_units::{AgedUnit, AgedUnitViewModel, AgedUnitsViewModel};
+use showcase::material_showcase::aged_units::AgedUnit;
+use showcase::material_showcase::aged_units_view_model::{AgedUnitViewModel, AgedUnitsViewModel};
 use showcase::view_camera::ViewCamera;
 
 use crate::Level;

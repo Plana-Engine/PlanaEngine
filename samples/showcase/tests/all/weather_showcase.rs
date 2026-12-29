@@ -1,8 +1,8 @@
 //! The weather level.
 
 use plana_world::weather::WeatherRuntime;
-use showcase::view_camera::ViewCameraViewModel;
-use showcase::weather_showcase::weather_picker::WeatherPickerViewModel;
+use showcase::view_camera_view_model::ViewCameraViewModel;
+use showcase::weather_showcase::weather_picker_view_model::WeatherPickerViewModel;
 
 use crate::Level;
 

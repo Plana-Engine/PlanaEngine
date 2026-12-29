@@ -38,10 +38,10 @@
 //! struct BagViewModel {
 //!     weight: String,
 //! }
-//! fn view_bag(mut things: Query<&mut Transform>) -> BagViewModel {
+//! fn bag_view_model(mut things: Query<&mut Transform>) -> BagViewModel {
 //!     BagViewModel::default()
 //! }
-//! World::new(1).register_view_model(view_bag);
+//! World::new(1).register_view_model(bag_view_model);
 //! ```
 
 use std::any::Any;

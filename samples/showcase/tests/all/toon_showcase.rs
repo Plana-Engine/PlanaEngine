@@ -4,7 +4,8 @@ use plana_anim::components::{Expression, SkinnedMesh};
 use plana_anim::runtime::SkinnedMeshRuntime;
 use plana_core::math::Quat;
 use plana_world::components::{DirectionalLight, Environment, Exposure, Mesh, Transform};
-use showcase::toon_showcase::toon_stage::{ToonStage, ToonStageViewModel};
+use showcase::toon_showcase::toon_stage::ToonStage;
+use showcase::toon_showcase::toon_stage_view_model::ToonStageViewModel;
 
 use crate::Level;
 

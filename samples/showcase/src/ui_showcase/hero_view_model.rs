@@ -1,19 +1,236 @@
-//! What the character window shows. Its rules are in `hero`.
+//! The ViewModel of the character window: what is chosen in it, what its buttons do, and the values that it shows. The
+//! buttons call the rules of the Model, `hero`.
 
+use plana_core::NamedEnum;
 use plana_core::angle::{Degrees, Radians};
-use plana_core::reflect::NamedEnum;
+use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
-use plana_gameplay::game::GameTypes;
+use plana_core::ui_control::UiRowPlace;
+use plana_gameplay::game::{GameSystems, GameTypes};
+use plana_gameplay::ui::{Actions, UiActions};
 use plana_gameplay::view_text::{percent, pixels};
 use plana_world::query::Query;
-use plana_world::world::params::Res;
-use plana_world::{Reflect, SystemParam, ViewModel};
+use plana_world::system::SystemStage;
+use plana_world::time::FixedTime;
+use plana_world::world::params::{Res, ResMut};
+use plana_world::{Reflect, Resource, SystemParam, ViewModel};
 
-use super::hero::{
-    Carried, Hero, HeroChoice, HeroGear, HeroLine, HeroProgress, HeroSkill, HeroTab, HeroTraining,
-    MOST_STARS,
-};
+use super::hero::{Hero, HeroGear, HeroLine, HeroParty, HeroSkill, HeroTraining, MOST_STARS};
+use super::ui_pages::{UiPages, turn_page};
 use crate::choice_item::{ChoiceItem, choice_items};
+
+pub(super) const PAGE: &str = "character";
+/// How fast the bar follows the experience, in levels
+const BAR_FILL_PER_SEC: f32 = 1.5;
+
+/// In the order of the buttons
+#[derive(Clone, Copy, Debug, Default, PartialEq, NamedEnum)]
+pub enum HeroTab {
+    #[default]
+    Stats,
+    Gear,
+    Skills,
+    Record,
+}
+
+/// UI showcase: what the player chose in the character window
+#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+pub struct HeroSelection {
+    #[field(transient, read_only)]
+    pub hero: u32,
+    #[field(transient, read_only)]
+    pub tab: HeroTab,
+    #[field(transient, read_only)]
+    pub skill: u32,
+    #[field(transient, read_only)]
+    pub gear: u32,
+    #[field(transient, read_only)]
+    pub line: u32,
+    /// Of the hero on the stage
+    #[field(transient, read_only)]
+    pub turn: Degrees,
+
+    #[field(transient, read_only)]
+    pub hero_changes: u32,
+    #[field(transient, read_only)]
+    pub tab_changes: u32,
+    #[field(transient, read_only)]
+    pub level_ups: u32,
+    #[field(transient, read_only)]
+    pub gear_changes: u32,
+}
+
+/// UI showcase: what runs on by itself in the character window
+#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+pub struct HeroWindowAnimation {
+    /// Follows the level of the hero, once the bar has run to its end
+    #[field(transient, read_only)]
+    pub level: u32,
+    /// Follows the experience of the hero
+    #[field(transient, read_only)]
+    pub experience: f32,
+    /// For how long the voice line has been read
+    #[field(transient, read_only)]
+    pub line_sec: f32,
+}
+
+/// What the player does in the character window.
+#[derive(Clone, Debug, UiActions)]
+pub enum HeroAction {
+    SelectHero(UiRowPlace),
+    SelectTab(UiRowPlace),
+    LevelUp,
+    SelectGear(UiRowPlace),
+    EquipGear,
+    SelectSkill(UiRowPlace),
+    LearnSkill,
+    PlayLine(UiRowPlace),
+    /// In degrees
+    TurnHero(f32),
+}
+
+impl HeroSelection {
+    fn show_hero(
+        &mut self,
+        animation: &mut HeroWindowAnimation,
+        found: &HeroParty<&mut Hero>,
+        index: u32,
+    ) {
+        let hero = &found.heroes[index as usize];
+        let held = found.gears.iter().position(|gear| gear.kind == hero.gear);
+        self.hero = index;
+        self.skill = 0;
+        self.line = 0;
+        self.turn = Degrees(0.0);
+        self.gear = held.unwrap_or(0) as u32;
+        self.hero_changes += 1;
+        *animation = HeroWindowAnimation {
+            level: hero.level,
+            experience: hero.experience,
+            line_sec: 0.0,
+        };
+    }
+
+    /// A prefab that changed while the game runs may have left fewer things to choose from.
+    fn keep_choices(&mut self, found: &HeroParty<&mut Hero>) {
+        let last = |count: usize| count.saturating_sub(1) as u32;
+        self.hero = self.hero.min(last(found.heroes.len()));
+        self.gear = self.gear.min(last(found.gears.len()));
+        let hero = &found.heroes[self.hero as usize];
+        self.skill = self.skill.min(last(hero.skills.len()));
+        self.line = self.line.min(last(hero.lines.len()));
+    }
+
+    fn apply(
+        &mut self,
+        animation: &mut HeroWindowAnimation,
+        found: &mut HeroParty<&mut Hero>,
+        training: &mut HeroTraining,
+        action: &HeroAction,
+    ) {
+        let hero_count = found.heroes.len();
+        let hero = &mut *found.heroes[self.hero as usize];
+        let is_in = |row: &UiRowPlace, count: usize| (row.item as usize) < count;
+        match action {
+            HeroAction::SelectHero(row) if is_in(row, hero_count) && row.item != self.hero => {
+                self.show_hero(animation, found, row.item);
+            }
+            HeroAction::SelectTab(row) => {
+                if let Some(&(_, tab)) = HeroTab::ALL.get(row.item as usize)
+                    && tab != self.tab
+                {
+                    self.tab = tab;
+                    self.tab_changes += 1;
+                }
+            }
+            HeroAction::SelectGear(row) if is_in(row, found.gears.len()) => {
+                self.gear = row.item;
+            }
+            HeroAction::SelectSkill(row) if is_in(row, hero.skills.len()) => {
+                self.skill = row.item;
+            }
+            HeroAction::PlayLine(row) if is_in(row, hero.lines.len()) => {
+                self.line = row.item;
+                animation.line_sec = 0.0;
+            }
+            HeroAction::LevelUp => self.level_ups += training.level_up(hero),
+            HeroAction::EquipGear => {
+                let kind = found.gears[self.gear as usize].kind;
+                if hero.gear != kind {
+                    found.equip(self.hero as usize, kind);
+                    self.gear_changes += 1;
+                }
+            }
+            HeroAction::LearnSkill => hero.learn(self.skill as usize),
+            HeroAction::TurnHero(turn) => self.turn = Degrees(*turn),
+            _ => {}
+        }
+    }
+}
+
+impl HeroWindowAnimation {
+    /// The bar runs to its end and starts again for every level that was reached.
+    fn follow_experience(&mut self, hero: &Hero, step: f32) {
+        let is_level_reached = hero.level > self.level;
+        let goal = if is_level_reached {
+            1.0
+        } else {
+            hero.experience
+        };
+        self.experience = (self.experience + step).min(goal);
+        if is_level_reached && self.experience >= 1.0 {
+            self.experience = 0.0;
+            self.level += 1;
+        }
+    }
+}
+
+pub(super) fn use_hero_buttons(
+    actions: Actions<HeroAction>,
+    time: Res<FixedTime>,
+    pages: Res<UiPages>,
+    mut trainings: Query<&mut HeroTraining>,
+    mut heroes: Query<&mut Hero>,
+    gears: Query<&HeroGear>,
+    mut selection: ResMut<HeroSelection>,
+    mut animation: ResMut<HeroWindowAnimation>,
+) {
+    let (Some(training), Some(mut found)) = (
+        trainings.first_mut(),
+        HeroParty::collect(heroes.iter_mut(), gears.iter()),
+    ) else {
+        return;
+    };
+    if selection.hero_changes == 0 {
+        selection.show_hero(&mut animation, &found, 0);
+    }
+    selection.keep_choices(&found);
+    for action in actions.iter() {
+        selection.apply(&mut animation, &mut found, training, &action);
+    }
+
+    let hero = &*found.heroes[selection.hero as usize];
+    animation.follow_experience(hero, BAR_FILL_PER_SEC * time.delta_sec);
+    animation.line_sec = if pages.shows(PAGE) && selection.tab == HeroTab::Record {
+        animation.line_sec + time.delta_sec
+    } else {
+        0.0
+    };
+}
+
+/// Middle of the button of each skill in the tree of content/ui/ui_showcase/hero_window.ui.json, in pixels
+const SKILL_PLACES: [Vec2; 8] = [
+    Vec2::new(280.0, 690.0),
+    Vec2::new(150.0, 560.0),
+    Vec2::new(410.0, 560.0),
+    Vec2::new(80.0, 400.0),
+    Vec2::new(280.0, 430.0),
+    Vec2::new(480.0, 400.0),
+    Vec2::new(280.0, 240.0),
+    Vec2::new(280.0, 80.0),
+];
 
 /// UI showcase: a hero in the list
 #[derive(Clone, Debug, PartialEq, Reflect)]
@@ -200,25 +417,25 @@ fn star_items(lit: u32) -> Vec<HeroStarItem> {
         .collect()
 }
 
-fn link_between(from: &HeroSkill, to: &HeroSkill) -> HeroLinkItem {
-    let way = to.place - from.place;
-    let middle = (from.place + to.place) * 0.5;
+fn link_between(from: Vec2, to: Vec2, lit: bool) -> HeroLinkItem {
+    let way = to - from;
+    let middle = (from + to) * 0.5;
     let length = way.length();
     HeroLinkItem {
         left: pixels(middle.x - length * 0.5),
         top: pixels(middle.y),
         width: pixels(length),
         turn: Radians(way.y.atan2(way.x)).into(),
-        lit: to.level > 0,
+        lit,
     }
 }
 
 /// What the window reads: all that the choices name is there.
 struct Chosen<'a> {
-    choice: &'a HeroChoice,
-    progress: &'a HeroProgress,
+    selection: &'a HeroSelection,
+    animation: &'a HeroWindowAnimation,
     training: &'a HeroTraining,
-    found: Carried<'a, &'a Hero>,
+    found: HeroParty<'a, &'a Hero>,
     hero: &'a Hero,
     gear: &'a HeroGear,
     skill: &'a HeroSkill,
@@ -227,20 +444,20 @@ struct Chosen<'a> {
 
 impl<'a> Chosen<'a> {
     fn find(
-        choice: &'a HeroChoice,
-        progress: &'a HeroProgress,
+        selection: &'a HeroSelection,
+        animation: &'a HeroWindowAnimation,
         training: &'a HeroTraining,
-        found: Carried<'a, &'a Hero>,
+        found: HeroParty<'a, &'a Hero>,
     ) -> Option<Self> {
-        let hero = *found.heroes.get(choice.hero as usize)?;
+        let hero = *found.heroes.get(selection.hero as usize)?;
         Some(Self {
-            choice,
-            progress,
+            selection,
+            animation,
             training,
             hero,
-            gear: found.gears.get(choice.gear as usize)?,
-            skill: hero.skills.get(choice.skill as usize)?,
-            line: hero.lines.get(choice.line as usize)?,
+            gear: found.gears.get(selection.gear as usize)?,
+            skill: hero.skills.get(selection.skill as usize)?,
+            line: hero.lines.get(selection.line as usize)?,
             found,
         })
     }
@@ -250,8 +467,8 @@ impl<'a> Chosen<'a> {
         let items = heroes.map(|(index, hero)| HeroItem {
             portrait: picture_of("heroes", hero.name, ".png"),
             name_key: format!("hero.{}", hero.name),
-            selected: index == self.choice.hero,
-            resting: index != self.choice.hero,
+            selected: index == self.selection.hero,
+            resting: index != self.selection.hero,
         });
         items.collect()
     }
@@ -265,14 +482,14 @@ impl<'a> Chosen<'a> {
                 HeroTab::Record => "hero_tab.record",
             }
             .into(),
-            selected: tab == self.choice.tab,
-            resting: tab != self.choice.tab,
+            selected: tab == self.selection.tab,
+            resting: tab != self.selection.tab,
         });
         items.collect()
     }
 
     fn stat_items(&self) -> Vec<HeroStatItem> {
-        let levels = self.progress.level.saturating_sub(1) as f32;
+        let levels = self.animation.level.saturating_sub(1) as f32;
         let held = self.found.gears.iter();
         let held: Vec<_> = held.filter(|gear| gear.kind == self.hero.gear).collect();
         let items = self.hero.stats.iter().map(|stat| {
@@ -304,30 +521,31 @@ impl<'a> Chosen<'a> {
                     picture_of("heroes", self.found.heroes[holder].name, ".png")
                 }),
                 held: holder.is_some(),
-                selected: index == self.choice.gear,
+                selected: index == self.selection.gear,
             }
         });
         items.collect()
     }
 
     fn skill_items(&self) -> Vec<HeroSkillItem> {
-        let skills = (0..).zip(&self.hero.skills);
-        let items = skills.map(|(index, skill)| HeroSkillItem {
-            left: pixels(skill.place.x),
-            top: pixels(skill.place.y),
+        let skills = (0..).zip(self.hero.skills.iter().zip(SKILL_PLACES));
+        let items = skills.map(|(index, (skill, place))| HeroSkillItem {
+            left: pixels(place.x),
+            top: pixels(place.y),
             icon: picture_of("icons", skill.icon, ".png"),
             level: format!("{}/{}", skill.level, skill.max_level),
             known: skill.level > 0,
             open: self.hero.is_open(skill),
-            selected: index == self.choice.skill,
+            selected: index == self.selection.skill,
         });
         items.collect()
     }
 
     fn link_items(&self) -> Vec<HeroLinkItem> {
-        let links = self.hero.skills.iter().filter_map(|skill| {
-            let before = self.hero.find_skill(skill.after?)?;
-            Some(link_between(before, skill))
+        let placed = || self.hero.skills.iter().zip(SKILL_PLACES);
+        let links = placed().filter_map(|(skill, place)| {
+            let (_, before) = placed().find(|(before, _)| Some(before.name) == skill.after)?;
+            Some(link_between(before, place, skill.level > 0))
         });
         links.collect()
     }
@@ -335,40 +553,45 @@ impl<'a> Chosen<'a> {
 
 /// Everything that the character window shows.
 #[derive(SystemParam)]
-struct HeroWindow<'w> {
+struct ShownHeroes<'w> {
     trainings: Query<'w, &'static HeroTraining>,
     heroes: Query<'w, &'static Hero>,
     gears: Query<'w, &'static HeroGear>,
-    choice: Res<'w, HeroChoice>,
-    progress: Res<'w, HeroProgress>,
+    selection: Res<'w, HeroSelection>,
+    animation: Res<'w, HeroWindowAnimation>,
 }
-impl HeroWindow<'_> {
+impl ShownHeroes<'_> {
     /// `None` before the first tick, and where a prefab that changed has left fewer things than were chosen.
     fn find_chosen(&self) -> Option<Chosen<'_>> {
-        let found = Carried::collect(self.heroes.iter(), self.gears.iter())?;
-        Chosen::find(&self.choice, &self.progress, self.trainings.first()?, found)
+        let found = HeroParty::collect(self.heroes.iter(), self.gears.iter())?;
+        Chosen::find(
+            &self.selection,
+            &self.animation,
+            self.trainings.first()?,
+            found,
+        )
     }
 }
 
-fn view_hero_list(window: HeroWindow) -> HeroListViewModel {
+fn hero_list_view_model(window: ShownHeroes) -> HeroListViewModel {
     let Some(chosen) = window.find_chosen() else {
         return HeroListViewModel::default();
     };
     HeroListViewModel {
         heroes: chosen.hero_items(),
-        changes: window.choice.hero_changes,
-        turn: window.choice.turn,
+        changes: window.selection.hero_changes,
+        turn: window.selection.turn,
     }
 }
 
-fn view_hero_tabs(window: HeroWindow) -> HeroTabsViewModel {
+fn hero_tabs_view_model(window: ShownHeroes) -> HeroTabsViewModel {
     let Some(chosen) = window.find_chosen() else {
         return HeroTabsViewModel::default();
     };
-    let tab = window.choice.tab;
+    let tab = window.selection.tab;
     HeroTabsViewModel {
         tabs: chosen.tab_items(),
-        changes: window.choice.tab_changes,
+        changes: window.selection.tab_changes,
         shows_stats: tab == HeroTab::Stats,
         shows_gear: tab == HeroTab::Gear,
         shows_skills: tab == HeroTab::Skills,
@@ -376,7 +599,7 @@ fn view_hero_tabs(window: HeroWindow) -> HeroTabsViewModel {
     }
 }
 
-fn view_hero(window: HeroWindow) -> HeroViewModel {
+fn hero_view_model(window: ShownHeroes) -> HeroViewModel {
     let Some(Chosen { hero, .. }) = window.find_chosen() else {
         return HeroViewModel::default();
     };
@@ -392,46 +615,46 @@ fn view_hero(window: HeroWindow) -> HeroViewModel {
     }
 }
 
-fn view_hero_level(window: HeroWindow) -> HeroLevelViewModel {
+fn hero_level_view_model(window: ShownHeroes) -> HeroLevelViewModel {
     let Some(chosen) = window.find_chosen() else {
         return HeroLevelViewModel::default();
     };
-    let (progress, training, hero) = (chosen.progress, chosen.training, chosen.hero);
+    let (animation, training, hero) = (chosen.animation, chosen.training, chosen.hero);
     let refused = !training.can_level_up(hero);
     let added = if refused {
-        progress.experience
+        animation.experience
     } else {
-        (progress.experience + training.added_experience()).min(1.0)
+        (animation.experience + training.added_experience()).min(1.0)
     };
     HeroLevelViewModel {
-        level: progress.level,
+        level: animation.level,
         max_level: hero.max_level,
-        experience_fill: percent(progress.experience),
+        experience_fill: percent(animation.experience),
         added_fill: percent(added),
         stats: chosen.stat_items(),
         materials: training.materials,
         cost: training.materials_per_press,
         refused,
-        level_ups: chosen.choice.level_ups,
+        level_ups: chosen.selection.level_ups,
     }
 }
 
-fn view_hero_gears(window: HeroWindow) -> HeroGearsViewModel {
+fn hero_gears_view_model(window: ShownHeroes) -> HeroGearsViewModel {
     let Some(chosen) = window.find_chosen() else {
         return HeroGearsViewModel::default();
     };
     HeroGearsViewModel {
         gears: chosen.gear_items(),
-        changes: window.choice.gear_changes,
+        changes: window.selection.gear_changes,
     }
 }
 
-fn view_hero_gear(window: HeroWindow) -> HeroGearViewModel {
+fn hero_gear_view_model(window: ShownHeroes) -> HeroGearViewModel {
     let Some(Chosen { gear, found, .. }) = window.find_chosen() else {
         return HeroGearViewModel::default();
     };
     let holder = found.holder_of(gear.kind);
-    let equipped = holder == Some(window.choice.hero as usize);
+    let equipped = holder == Some(window.selection.hero as usize);
     HeroGearViewModel {
         name_key: format!("hero_gear.{}", gear.kind),
         note_key: format!("hero_gear.{}.note", gear.kind),
@@ -444,7 +667,7 @@ fn view_hero_gear(window: HeroWindow) -> HeroGearViewModel {
     }
 }
 
-fn view_hero_skills(window: HeroWindow) -> HeroSkillsViewModel {
+fn hero_skills_view_model(window: ShownHeroes) -> HeroSkillsViewModel {
     let Some(chosen) = window.find_chosen() else {
         return HeroSkillsViewModel::default();
     };
@@ -455,7 +678,7 @@ fn view_hero_skills(window: HeroWindow) -> HeroSkillsViewModel {
     }
 }
 
-fn view_hero_skill(window: HeroWindow) -> HeroSkillViewModel {
+fn hero_skill_view_model(window: ShownHeroes) -> HeroSkillViewModel {
     let Some(Chosen { hero, skill, .. }) = window.find_chosen() else {
         return HeroSkillViewModel::default();
     };
@@ -468,35 +691,44 @@ fn view_hero_skill(window: HeroWindow) -> HeroSkillViewModel {
     }
 }
 
-fn view_hero_lines(window: HeroWindow) -> HeroLinesViewModel {
+fn hero_lines_view_model(window: ShownHeroes) -> HeroLinesViewModel {
     let Some(Chosen { hero, .. }) = window.find_chosen() else {
         return HeroLinesViewModel::default();
     };
     let names = hero.lines.iter().map(|line| format!("line.{}", line.name));
     HeroLinesViewModel {
-        lines: choice_items(names, window.choice.line),
+        lines: choice_items(names, window.selection.line),
     }
 }
 
-fn view_hero_line(window: HeroWindow) -> HeroLineViewModel {
+fn hero_line_view_model(window: ShownHeroes) -> HeroLineViewModel {
     let Some(Chosen { hero, line, .. }) = window.find_chosen() else {
         return HeroLineViewModel::default();
     };
     HeroLineViewModel {
         text_key: format!("line.{}.{}", hero.name, line.name),
-        shown_ratio: (window.progress.line_sec / line.read_sec.max(0.01)).min(1.0),
+        shown_ratio: (window.animation.line_sec / line.read_sec.max(0.01)).min(1.0),
     }
 }
 
 pub fn register_types(types: &mut GameTypes) {
-    types.view_model(view_hero_list);
-    types.view_model(view_hero_tabs);
-    types.view_model(view_hero);
-    types.view_model(view_hero_level);
-    types.view_model(view_hero_gears);
-    types.view_model(view_hero_gear);
-    types.view_model(view_hero_skills);
-    types.view_model(view_hero_skill);
-    types.view_model(view_hero_lines);
-    types.view_model(view_hero_line);
+    types.resource::<HeroSelection>();
+    types.resource::<HeroWindowAnimation>();
+    types.ui_actions::<HeroAction>();
+    types.view_model(hero_list_view_model);
+    types.view_model(hero_tabs_view_model);
+    types.view_model(hero_view_model);
+    types.view_model(hero_level_view_model);
+    types.view_model(hero_gears_view_model);
+    types.view_model(hero_gear_view_model);
+    types.view_model(hero_skills_view_model);
+    types.view_model(hero_skill_view_model);
+    types.view_model(hero_lines_view_model);
+    types.view_model(hero_line_view_model);
+}
+
+pub fn add_systems(systems: &mut GameSystems) {
+    systems
+        .add(SystemStage::Gameplay, use_hero_buttons)
+        .after(turn_page);
 }

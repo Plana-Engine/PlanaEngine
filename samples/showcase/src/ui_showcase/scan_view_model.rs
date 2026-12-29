@@ -1,19 +1,42 @@
-//! What the scanner's display shows. Its rules are in `scan`.
+//! The ViewModel of the scanner: what its button does and the values that are shown. The Model is `scan`.
 
 use plana_core::angle::Radians;
 use plana_core::math::{Vec2, WorldPosition};
-use plana_gameplay::game::GameTypes;
+use plana_gameplay::game::{GameSystems, GameTypes};
+use plana_gameplay::ui::{Actions, UiActions};
 use plana_gameplay::view_text::{percent, percent_number, pixels};
 use plana_world::components::{Projection, Transform};
 use plana_world::query::Query;
-use plana_world::world::params::Res;
+use plana_world::system::SystemStage;
+use plana_world::world::params::{Res, ResMut};
 use plana_world::{Reflect, ViewModel};
 
-use super::scan::{Scan, ScanTarget, ScanView};
+use super::scan::{Scan, ScanTarget, ScanView, update_scan};
+use super::ui_pages::UiPages;
 
 /// The compass tape in content/ui/ui_showcase/scan_hud.ui.json has this many pixels for each degree.
 const TAPE_PIXELS_PER_DEG: f32 = 8.0;
 const FRAME_HEIGHT_PIXELS: f32 = 1080.0;
+
+/// What the buttons of the scanner ask for.
+#[derive(Clone, Debug, UiActions)]
+pub enum ScanAction {
+    TakeHit,
+}
+
+fn use_scan_buttons(
+    actions: Actions<ScanAction>,
+    pages: Res<UiPages>,
+    cameras: Query<&ScanView>,
+    mut scan: ResMut<Scan>,
+) {
+    let Some(view) = cameras.first().filter(|_| pages.shows("scan")) else {
+        return;
+    };
+    for ScanAction::TakeHit in actions.iter() {
+        scan.take_hits(view, 1);
+    }
+}
 
 /// UI showcase: a thing the scanner names, as the screen shows it
 #[derive(Clone, Debug, PartialEq, Reflect)]
@@ -88,7 +111,7 @@ fn target_item(
     }
 }
 
-fn view_scan_targets(
+fn scan_targets_view_model(
     targets: Query<(&ScanTarget, &Transform)>,
     cameras: Query<(&ScanView, &Projection, &Transform)>,
     scan: Res<Scan>,
@@ -106,7 +129,7 @@ fn view_scan_targets(
     }
 }
 
-fn view_scan_lock(cameras: Query<&ScanView>, scan: Res<Scan>) -> ScanLockViewModel {
+fn scan_lock_view_model(cameras: Query<&ScanView>, scan: Res<Scan>) -> ScanLockViewModel {
     let Some(view) = cameras.first() else {
         return ScanLockViewModel::default();
     };
@@ -132,7 +155,7 @@ fn view_scan_lock(cameras: Query<&ScanView>, scan: Res<Scan>) -> ScanLockViewMod
     }
 }
 
-fn view_compass(cameras: Query<&ScanView>) -> CompassViewModel {
+fn compass_view_model(cameras: Query<&ScanView>) -> CompassViewModel {
     let Some(view) = cameras.first() else {
         return CompassViewModel::default();
     };
@@ -142,7 +165,7 @@ fn view_compass(cameras: Query<&ScanView>) -> CompassViewModel {
     }
 }
 
-fn view_shield(cameras: Query<&ScanView>, scan: Res<Scan>) -> ShieldViewModel {
+fn shield_view_model(cameras: Query<&ScanView>, scan: Res<Scan>) -> ShieldViewModel {
     let Some(view) = cameras.first() else {
         return ShieldViewModel::default();
     };
@@ -155,8 +178,15 @@ fn view_shield(cameras: Query<&ScanView>, scan: Res<Scan>) -> ShieldViewModel {
 }
 
 pub fn register_types(types: &mut GameTypes) {
-    types.view_model(view_scan_targets);
-    types.view_model(view_scan_lock);
-    types.view_model(view_compass);
-    types.view_model(view_shield);
+    types.ui_actions::<ScanAction>();
+    types.view_model(scan_targets_view_model);
+    types.view_model(scan_lock_view_model);
+    types.view_model(compass_view_model);
+    types.view_model(shield_view_model);
+}
+
+pub fn add_systems(systems: &mut GameSystems) {
+    systems
+        .add(SystemStage::Gameplay, use_scan_buttons)
+        .after(update_scan);
 }

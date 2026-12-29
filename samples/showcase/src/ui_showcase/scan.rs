@@ -1,6 +1,6 @@
 //! A heads-up display over the running game. Labels stay on the things they name (`UiWorldAnchor`), a frame locks onto
 //! the thing nearest the middle of the view, the compass turns with the camera, and a hit shakes the whole screen.
-//! `scan_view` makes what the screen shows.
+//! This is the Model; the ViewModel is `scan_view_model`.
 
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::{Quat, Vec3, WorldPosition, safe_normalize};
@@ -8,7 +8,6 @@ use plana_core::string_id::StringId;
 use plana_gameplay::camera_rig::step_camera_rigs;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::player::{PlayerInputs, Players};
-use plana_gameplay::ui::{Actions, UiActions};
 use plana_world::components::{Camera, Transform};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
@@ -79,10 +78,11 @@ pub struct Scan {
     pub hits: u32,
 }
 
-/// What the buttons of the scanner ask for.
-#[derive(Clone, Debug, UiActions)]
-pub enum ScanAction {
-    TakeHit,
+impl Scan {
+    pub(super) fn take_hits(&mut self, view: &ScanView, hits: u32) {
+        self.shield = (self.shield - view.hit_damage * hits as f32).max(0.0);
+        self.hits += hits;
+    }
 }
 
 impl ScanTarget {
@@ -123,7 +123,6 @@ impl ScanView {
 }
 
 pub(super) fn update_scan(
-    actions: Actions<ScanAction>,
     players: Players,
     inputs: Res<PlayerInputs>,
     time: Res<FixedTime>,
@@ -140,7 +139,7 @@ pub(super) fn update_scan(
         return;
     };
     let mut turn = 0.0;
-    let mut hits = actions.iter().count() as u32;
+    let mut hits = 0;
     for (_, player) in players.iter() {
         let input = inputs.for_player(player);
         turn += input.move_vector.x;
@@ -161,17 +160,14 @@ pub(super) fn update_scan(
     scan.locking = nearest.is_some();
     scan.locked = nearest.or(scan.locked);
 
-    let damage = view.hit_damage * hits as f32;
-    let repaired = scan.shield + view.repair_per_sec * time.delta_sec;
-    scan.shield = (repaired - damage).clamp(0.0, 1.0);
-    scan.hits += hits;
+    scan.shield = (scan.shield + view.repair_per_sec * time.delta_sec).min(1.0);
+    scan.take_hits(view, hits);
 }
 
 pub fn register_types(types: &mut GameTypes) {
     types.component::<ScanTarget>();
     types.component::<ScanView>();
     types.resource::<Scan>();
-    types.ui_actions::<ScanAction>();
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

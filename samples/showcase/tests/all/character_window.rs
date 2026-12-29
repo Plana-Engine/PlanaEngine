@@ -3,8 +3,9 @@
 use plana_anim::components::Expression;
 use plana_anim::runtime::AnimatorRuntime;
 use plana_core::string_id::StringId;
-use showcase::ui_showcase::hero::{Hero, HeroChoice};
-use showcase::ui_showcase::hero_view::{
+use showcase::ui_showcase::hero::Hero;
+use showcase::ui_showcase::hero_view_model::HeroSelection;
+use showcase::ui_showcase::hero_view_model::{
     HeroGearViewModel, HeroGearsViewModel, HeroLevelViewModel, HeroLineViewModel,
     HeroSkillsViewModel, HeroTabsViewModel,
 };
@@ -78,7 +79,7 @@ fn a_voice_line_is_read_out_and_changes_the_face() {
     assert!(level.view::<HeroLineViewModel>().shown_ratio >= 1.0);
     let heroes = level.world.query::<(&Hero, &Expression)>();
     let mut heroes = heroes.iter();
-    let on_stage = heroes.find(|(hero, _)| hero.order == level.shown::<HeroChoice>().hero);
+    let on_stage = heroes.find(|(hero, _)| hero.order == level.shown::<HeroSelection>().hero);
     let (hero, face) = on_stage.expect("a hero is shown");
     let line = &hero.lines[2];
     assert!(line.relaxed > 0.0);

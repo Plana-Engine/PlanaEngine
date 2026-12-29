@@ -57,7 +57,7 @@ impl<'w> GameTypes<'w> {
     pub fn ui_actions<T: UiActions>(&mut self) {
         register_ui_actions::<T>(self.world).unwrap_or_else(|problem| panic!("{problem}"));
     }
-    /// What screens bind, by the function that makes it: `view_model(view_bag)`.
+    /// What screens bind, by the function that makes it: `view_model(bag_view_model)`.
     pub fn view_model<T: ViewModel, Params>(&mut self, make: impl ViewFn<T, Params>) {
         self.world.register_view_model(make);
     }

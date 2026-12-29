@@ -7,9 +7,9 @@ use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::interaction::InteractionMessage;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
-use plana_world::world::params::{Messages, Res, ResMut, Sender, Taker};
+use plana_world::world::params::{Messages, ResMut, Sender, Taker};
 use plana_world::world::{Entities, Request};
-use plana_world::{Component, Reflect, Resource, ViewModel};
+use plana_world::{Component, Reflect, Resource};
 
 use crate::play::PlayState;
 
@@ -85,47 +85,11 @@ fn reach_goals(
     }
 }
 
-/// Showcase: a goal as the HUD lists it
-#[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct GoalItem {
-    pub text_key: String,
-    pub open: bool,
-    pub reached: bool,
-}
-
-/// Showcase: the open level and its goals
-#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
-pub struct GoalsViewModel {
-    pub title_key: String,
-    pub note_key: String,
-    pub items: Vec<GoalItem>,
-    pub all_reached: bool,
-}
-
-fn view_goals(levels: Query<&PlayLevel>, goals: Res<Goals>) -> GoalsViewModel {
-    let Some(level) = levels.first() else {
-        return GoalsViewModel::default();
-    };
-    let is_reached = |goal: &StringId| goals.reached.contains(goal);
-    let items = level.goals.iter().map(|goal| GoalItem {
-        text_key: format!("goal.{goal}"),
-        open: !is_reached(goal),
-        reached: is_reached(goal),
-    });
-    GoalsViewModel {
-        title_key: format!("level.{}", level.name),
-        note_key: format!("level.{}.note", level.name),
-        items: items.collect(),
-        all_reached: level.goals.iter().all(is_reached),
-    }
-}
-
 pub fn register_types(types: &mut GameTypes) {
     types.component::<PlayLevel>();
     types.component::<GoalOnUse>();
     types.request::<ReachGoalRequest>();
     types.resource::<Goals>();
-    types.view_model(view_goals);
 }
 
 pub fn add_systems(systems: &mut GameSystems) {

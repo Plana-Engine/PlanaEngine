@@ -4,7 +4,9 @@
 
 pub mod checkpoints;
 pub mod goals;
+pub mod goals_view_model;
 pub mod hud;
+pub mod interaction_prompt_view_model;
 pub mod messages;
 pub mod pause;
 
@@ -65,7 +67,9 @@ pub fn register_types(types: &mut GameTypes) {
     types.states(PlayState::Viewing);
     messages::register_types(types);
     goals::register_types(types);
+    goals_view_model::register_types(types);
     hud::register_types(types);
+    interaction_prompt_view_model::register_types(types);
     checkpoints::register_types(types);
     pause::register_types(types);
 }
