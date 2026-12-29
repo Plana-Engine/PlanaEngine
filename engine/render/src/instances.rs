@@ -1,6 +1,5 @@
 //! What the shaders need to know about each object of a scene, and which of them the GPU cannot draw by itself.
 
-use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -9,6 +8,7 @@ use plana_asset::format::{PartRole, ShadingModel, toon_flag, vertex_flag};
 use plana_core::math::{Mat3, Mat4, Quat, Vec3, Vec4, WorldPosition, safe_normalize};
 use plana_core::reflect::NamedEnum;
 use plana_rhi::Gpu;
+use rustc_hash::FxHashMap;
 
 use crate::assets::GpuAssets;
 use crate::camera::{Camera, ViewShape};
@@ -426,9 +426,9 @@ struct Filler<'a> {
     assets: &'a mut GpuAssets,
     instances: Instances,
     /// All parts of one character have the same id, so that a toon surface can tell its own casters from the rest.
-    character_ids: HashMap<u64, u32>,
+    character_ids: FxHashMap<u64, u32>,
     character_count: u32,
-    shaders: HashMap<String, Arc<str>>,
+    shaders: FxHashMap<String, Arc<str>>,
 }
 
 /// What is the same for all parts of an object, some of it made when the first part needs it.
@@ -445,9 +445,9 @@ impl Instances {
             source,
             assets,
             instances: Self::default(),
-            character_ids: HashMap::new(),
+            character_ids: FxHashMap::default(),
             character_count: 0,
-            shaders: HashMap::new(),
+            shaders: FxHashMap::default(),
         };
         // Most objects have one part.
         let object_count = source.scene.objects.len();
