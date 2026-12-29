@@ -105,7 +105,7 @@ impl Shell {
             ..UiWorldConfig::new(Rc::new(runtime.files().clone()))
         })?;
         ui.set_glyph_atlas_texture(TOOL_LETTERS);
-        ui.set_action_names(action_names);
+        ui.set_actions(action_names);
         let wrong_styles = ui.load_styles().context("the Editor's styles")?;
         if let Some(problem) = wrong_styles.into_iter().next() {
             return Err(problem.context("the Editor's styles"));

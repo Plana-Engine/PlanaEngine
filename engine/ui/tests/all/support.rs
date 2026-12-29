@@ -182,7 +182,7 @@ impl TestUi {
         game.resource_mut::<T>().unwrap()
     }
     pub fn allow_actions(&mut self, names: &[&str]) {
-        self.ui.set_action_names(names.iter().map(|name| id(name)));
+        self.ui.set_actions(names.iter().map(|name| id(name)));
     }
 
     pub fn load(&mut self, screen: &str) {

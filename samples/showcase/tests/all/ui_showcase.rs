@@ -6,11 +6,11 @@ use plana_core::ui_control::UiControlValue;
 use plana_gameplay::ui::UiActionRequest;
 use plana_world::components::{Camera, PointLight};
 use plana_world::player_settings::{GraphicsQuality, GraphicsSettings};
-use showcase::ui_showcase::bag::shown::Bag;
+use showcase::ui_showcase::bag::BagViewModel;
 use showcase::ui_showcase::report::shown::Report;
 use showcase::ui_showcase::scan::Scan;
 use showcase::ui_showcase::schedule::Schedule;
-use showcase::ui_showcase::settings_form::shown::SettingsForm;
+use showcase::ui_showcase::settings_form::SettingsViewModel;
 use showcase::ui_showcase::storage::shown::Storage;
 use showcase::ui_showcase::ui_pages::{UiPage, UiPages};
 use showcase::ui_showcase::workbench::BenchLight;
@@ -53,12 +53,12 @@ fn every_page_opens_its_screen_without_an_error() {
 #[test]
 fn choosing_a_thing_of_the_bag_describes_it_for_all_three_looks() {
     let mut level = Level::start("ui");
-    let bag = level.shown::<Bag>();
+    let bag = level.view::<BagViewModel>();
     assert_eq!(bag.name_key, "item.compass");
     assert_eq!(bag.items.len(), 7);
     assert_eq!((&*bag.weight, &*bag.fill), ("4.0", "80.0%"));
-    level.press_item("ui_showcase.select_item", 1);
-    let bag = level.shown::<Bag>();
+    level.press_item("bag.select_item", 1);
+    let bag = level.view::<BagViewModel>();
     assert_eq!(bag.note_key, "item.lantern.note");
     assert_eq!(bag.selections, 1);
     assert!(bag.items[0].resting);
@@ -96,24 +96,24 @@ fn the_schedule_board_flips_to_the_event_that_moved_up() {
 #[test]
 fn the_settings_form_stamps_a_saved_form_until_a_value_changes() {
     let mut level = Level::start("ui");
-    level.slide("ui_showcase.set_music", 25.0);
+    level.slide("settings.set_music", 25.0);
     level.send(UiActionRequest {
-        action: StringId::new("ui_showcase.set_name"),
+        action: StringId::new("settings.set_name"),
         text: "바다".into(),
         ..UiActionRequest::default()
     });
-    let form = level.shown::<SettingsForm>();
+    let form = level.view::<SettingsViewModel>();
     assert_eq!((&*form.music_text, &*form.player_name), ("25", "바다"));
-    level.press("ui_showcase.save_settings");
-    assert!(level.shown::<SettingsForm>().stamped);
+    level.press("settings.save");
+    assert!(level.view::<SettingsViewModel>().stamped);
     level.send(UiActionRequest {
-        action: StringId::new("ui_showcase.set_subtitles"),
+        action: StringId::new("settings.set_subtitles"),
         value: UiControlValue::Checked(false),
         ..UiActionRequest::default()
     });
-    assert!(!level.shown::<SettingsForm>().stamped);
-    level.press("ui_showcase.reset_settings");
-    let form = level.shown::<SettingsForm>();
+    assert!(!level.view::<SettingsViewModel>().stamped);
+    level.press("settings.reset");
+    let form = level.view::<SettingsViewModel>();
     assert_eq!((&*form.music_text, &*form.player_name), ("60", "하루"));
 }
 
@@ -121,7 +121,7 @@ fn the_settings_form_stamps_a_saved_form_until_a_value_changes() {
 fn a_chosen_graphics_quality_is_kept_for_the_next_run() {
     let quality = |level: &Level| {
         let engine = level.shown::<GraphicsSettings>().quality;
-        (engine, level.shown::<SettingsForm>().graphics_quality)
+        (engine, level.view::<SettingsViewModel>().graphics_quality)
     };
     let mut level = Level::start("ui");
     assert_eq!(quality(&level), (GraphicsQuality::High, 0));
@@ -132,7 +132,7 @@ fn a_chosen_graphics_quality_is_kept_for_the_next_run() {
         (7, (GraphicsQuality::Low, 2)),
     ] {
         level.send(UiActionRequest {
-            action: StringId::new("ui_showcase.set_quality"),
+            action: StringId::new("settings.set_quality"),
             value: UiControlValue::Option(row),
             ..UiActionRequest::default()
         });

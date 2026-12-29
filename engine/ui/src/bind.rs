@@ -6,20 +6,18 @@ use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, FieldInfo, FieldKind, FieldValue, Reflect, TypeInfo};
+use plana_core::string_id::StringId;
 use plana_world::entity::EntityId;
 use plana_world::input::InputPrompts;
 use plana_world::query::Query;
-use plana_world::world::{GameField, World};
+use plana_world::view_model::{ShownField, ShownViewModel};
+use plana_world::world::World;
 use rustc_hash::FxHashMap;
 
 use crate::binding::{UiBindSource, UiBindTarget, UiBinding};
 use crate::bound_field::is_text;
 use crate::components::{ImageNode, InputPrompt, Text, UiBind};
 use crate::links::{Links, ancestry};
-
-pub(crate) fn find_game_field<'g>(game: &'g World, source: &UiBindSource) -> Option<GameField<'g>> {
-    game.find_game_field(source.resource.text(), &source.field)
-}
 
 /// What a frame reads from the game, each value once.
 pub(crate) struct GameValues<'g> {
@@ -29,6 +27,8 @@ pub(crate) struct GameValues<'g> {
     /// The items of the rows that show.
     pub row_items: FxHashMap<EntityId, Rc<Json>>,
     fields: FxHashMap<UiBindSource, Option<Rc<Json>>>,
+    /// Those that something on the open screens binds.
+    view_models: FxHashMap<StringId, Option<ShownViewModel>>,
 }
 
 impl<'g> GameValues<'g> {
@@ -38,14 +38,26 @@ impl<'g> GameValues<'g> {
             preview_item,
             row_items: FxHashMap::default(),
             fields: FxHashMap::default(),
+            view_models: FxHashMap::default(),
         }
+    }
+
+    pub fn find_field(&mut self, source: &UiBindSource) -> Option<ShownField<'g>> {
+        let (game, name) = (self.game, source.resource);
+        let made = &mut self.view_models;
+        let make = || {
+            made.entry(name)
+                .or_insert_with(|| game.make_view_model(name.text()))
+                .clone()
+        };
+        game.find_shown_field(name.text(), &source.field, make)
     }
 
     fn game_value(&mut self, source: &UiBindSource) -> Option<Rc<Json>> {
         if let Some(known) = self.fields.get(source) {
             return known.clone();
         }
-        let value = find_game_field(self.game, source).map(|field| Rc::new(field.read()));
+        let value = self.find_field(source).map(|field| Rc::new(field.read()));
         self.fields.insert(source.clone(), value.clone());
         value
     }
@@ -164,10 +176,10 @@ fn find_source_kind(
         let Some(game) = game else {
             bail!("source '{source}': no game runs that could have it");
         };
-        let Some(found) = find_game_field(game, source) else {
-            bail!("source '{source}': the game has no such resource field");
+        let Some(found) = game.shown_field_info(source.resource.text(), &source.field) else {
+            bail!("source '{source}': the game has no ViewModel or resource with such a field");
         };
-        return Ok(found.info().kind);
+        return Ok(found.kind);
     }
     let Some(item) = item else {
         bail!("source '{source}' names a list item outside a UiList template");

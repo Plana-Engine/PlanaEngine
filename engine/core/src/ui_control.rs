@@ -20,6 +20,34 @@ pub enum UiTextEdit {
     PastedNoText,
 }
 
+/// A value that an action takes from the control that asks for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UiActionPart {
+    /// Of a Checkbox.
+    Checked,
+    /// Of a Slider.
+    Slider,
+    /// Of a Dropdown.
+    Option,
+    /// Of a TextInput, or what a DragSource carries to a DropTarget.
+    Text,
+    /// The row of a UiList that the control is in.
+    Row,
+}
+
+/// An action that a screen may ask for.
+#[derive(Clone, Copy, Debug)]
+pub struct UiActionInfo {
+    pub name: StringId,
+    /// `None` when only the code that hears the action knows.
+    pub takes: Option<&'static [UiActionPart]>,
+}
+impl From<StringId> for UiActionInfo {
+    fn from(name: StringId) -> Self {
+        Self { name, takes: None }
+    }
+}
+
 /// What the player set a UI control to. In JSON `"Pressed"`, or the kind with its value: `{"checked": true}`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum UiControlValue {

@@ -157,11 +157,12 @@
 
 ### 새 게임에 가져다 쓰기
 
-- 화면 파일 하나, `styles.json`의 그 화면 스타일, `ko.json`의 문자열, 그리고 화면이 읽는 게임 리소스 하나를 가져가면 됩니다.
-- 화면은 게임 리소스의 필드를 `UiBind`로 읽고, 누른 것은 `UiAction`으로 게임에 알립니다.
+- 화면 파일 하나, `styles.json`의 그 화면 스타일, `ko.json`의 문자열, 그리고 화면이 읽는 ViewModel이 있는 코드 파일 하나를 가져가면 됩니다.
+- 화면은 ViewModel의 필드를 `UiBind`로 읽고, 누른 것은 `UiAction`으로 게임에 알립니다.
+  가방(`bag.rs`)과 설정(`settings_form.rs`)이 이 구조이고, 나머지 화면은 아직 `shown` 모듈의 리소스를 읽습니다.
   게임 코드는 노드 이름을 모르고, 화면은 규칙을 모릅니다.
 - 컴포넌트와 리소스의 이름이 같으면(`Bag`) 화면이 읽는 리소스를 그 파일의 `shown` 모듈에 둡니다.
-- `shown::Bag` 하나를 `poster_gear`, `minimal_bag`, `document_bag`이 함께 읽습니다.
+- `BagViewModel` 하나를 `poster_gear`, `minimal_bag`, `document_bag`이 함께 읽습니다.
   스타일을 바꾸는 일은 화면 파일만 바꾸는 일입니다.
 - 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`Workbench.builds`, `Scan.hits`)를 `UiAnimation.replay_trigger`에 바인딩합니다.
   화면을 열 때 재생하지 않으려면 `autoplay`를 끕니다.

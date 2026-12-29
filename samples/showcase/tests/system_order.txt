@@ -65,6 +65,7 @@ Gameplay showcase.end_round
     <- showcase.catch_player (reads PlayerCaughtMessage)
 Gameplay showcase.express_toon_stage
     <- showcase.film_toon_stage (after in showcase.express_toon_stage)
+Gameplay showcase.fill_settings
 Gameplay showcase.film_bench
     <- showcase.update_scan (after in showcase.film_bench)
     <- showcase.update_workbench (reads Workbench, Workbench)
@@ -112,6 +113,7 @@ Gameplay showcase.save_checkpoint
     <- showcase.catch_player (reads PlayerCaughtMessage)
     <- showcase.reach_exit (reads ExitReachedMessage)
     <- showcase.slide_parts (reads SlidingPart)
+Gameplay showcase.select_bag_item
 Gameplay showcase.show_thoughts
     <- ai.run_behaviors (reads BehaviorRuntime)
 Gameplay showcase.show_weathers
@@ -124,8 +126,6 @@ Gameplay showcase.throw_balls
 Gameplay showcase.time_run
     <- showcase.reach_exit (reads ExitReachedMessage)
 Gameplay showcase.turn_page
-Gameplay showcase.update_bag
-    <- showcase.film_toon_stage (reads Transform)
 Gameplay showcase.update_goals
     <- showcase.close_video (takes ReachGoalRequest)
     <- showcase.notice_sequence_ends (takes ReachGoalRequest)
@@ -144,7 +144,6 @@ Gameplay showcase.update_scan
     <- gameplay.step_camera_rigs (after in showcase.update_scan)
 Gameplay showcase.update_schedule
     <- showcase.turn_page (after in showcase.update_schedule)
-Gameplay showcase.update_settings
 Gameplay showcase.update_storage
 Gameplay showcase.update_workbench
     <- showcase.turn_page (after in showcase.update_workbench)

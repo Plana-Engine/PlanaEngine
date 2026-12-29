@@ -29,9 +29,9 @@ use plana_gameplay::game_state::{GameState, state_name};
 use plana_gameplay::ui::UiActionRequest;
 use plana_playtest::Playtest;
 use plana_runtime::config::RuntimeConfig;
-use plana_world::Component;
 use plana_world::entity::EntityId;
 use plana_world::world::Resource;
+use plana_world::{Component, ViewModel};
 use showcase::Showcase;
 use showcase::level_variants::shown::LevelVariants;
 use showcase::play::PlayState;
@@ -96,6 +96,10 @@ impl Level {
 
     fn shown<T: Resource>(&self) -> &T {
         self.world.resource().expect("the showcase registered it")
+    }
+
+    fn view<T: ViewModel>(&self) -> T {
+        self.world.view().expect("the showcase registered it")
     }
 
     fn send(&mut self, request: UiActionRequest) {

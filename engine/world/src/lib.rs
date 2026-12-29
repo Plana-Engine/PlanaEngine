@@ -20,11 +20,13 @@ pub mod skinning;
 pub mod system;
 pub mod time;
 pub mod tuning_file;
+pub mod view_model;
 pub mod weather;
 pub mod world;
 pub mod world_systems;
 
 pub use plana_core::{NamedEnum, Reflect};
 pub use pool::Component;
+pub use view_model::ViewModel;
 pub use world::Resource;
 pub use world::params::SystemParam;

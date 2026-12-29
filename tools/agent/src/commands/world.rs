@@ -166,6 +166,9 @@ fn describe_resources(world: &World) -> Json {
         }
         resources.set(name.as_str(), fields);
     }
+    for (name, fields) in world.view_models_to_json().members() {
+        resources.set(name.as_str(), fields.clone());
+    }
     resources
 }
 

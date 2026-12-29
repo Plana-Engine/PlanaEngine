@@ -272,7 +272,7 @@ impl Playtest {
             return Err(problem);
         }
         if let Some(actions) = self.world.resource::<UiActionNames>() {
-            ui.set_action_names(actions.iter());
+            ui.set_actions(actions.infos());
         }
         for path in self.open_screens() {
             let file = self.files().read_json(path)?;

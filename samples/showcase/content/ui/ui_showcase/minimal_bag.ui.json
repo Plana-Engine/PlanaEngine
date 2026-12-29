@@ -39,7 +39,7 @@
           "top": "0px"
         },
         "UiList": {
-          "from": "Bag.items",
+          "from": "BagViewModel.items",
           "template": "game://ui/ui_showcase/minimal_label.ui.json"
         }
       }
@@ -61,7 +61,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.position",
+              "from": "BagViewModel.position",
               "to": "UiWorldAnchor.position"
             }
           ]
@@ -102,7 +102,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.selections",
+              "from": "BagViewModel.selections",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -136,7 +136,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.selections",
+              "from": "BagViewModel.selections",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -160,7 +160,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.name_key",
+              "from": "BagViewModel.name_key",
               "to": "Text.key"
             }
           ]
@@ -197,7 +197,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.sort_key",
+              "from": "BagViewModel.sort_key",
               "to": "Text.key"
             }
           ]
@@ -224,7 +224,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.item_weight",
+              "from": "BagViewModel.item_weight",
               "to": "Text.args.weight"
             }
           ]
@@ -264,7 +264,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.note_key",
+              "from": "BagViewModel.note_key",
               "to": "Text.key"
             }
           ]
@@ -309,11 +309,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.weight",
+              "from": "BagViewModel.weight",
               "to": "Text.args.weight"
             },
             {
-              "from": "Bag.limit",
+              "from": "BagViewModel.limit",
               "to": "Text.args.limit"
             }
           ]
@@ -351,7 +351,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.fill",
+              "from": "BagViewModel.fill",
               "to": "Node.width"
             }
           ]

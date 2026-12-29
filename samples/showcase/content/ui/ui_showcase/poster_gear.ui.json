@@ -86,11 +86,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.name_key",
+              "from": "BagViewModel.name_key",
               "to": "Text.key"
             },
             {
-              "from": "Bag.selections",
+              "from": "BagViewModel.selections",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -151,11 +151,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.picture",
+              "from": "BagViewModel.picture",
               "to": "ImageNode.image"
             },
             {
-              "from": "Bag.selections",
+              "from": "BagViewModel.selections",
               "to": "UiAnimation.replay_trigger"
             }
           ]
@@ -187,11 +187,11 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.weight",
+              "from": "BagViewModel.weight",
               "to": "Text.args.weight"
             },
             {
-              "from": "Bag.limit",
+              "from": "BagViewModel.limit",
               "to": "Text.args.limit"
             }
           ]
@@ -215,7 +215,7 @@
           "width": "720px"
         },
         "UiList": {
-          "from": "Bag.items",
+          "from": "BagViewModel.items",
           "template": "game://ui/ui_showcase/poster_gear_row.ui.json"
         },
         "UiTransform": {
@@ -263,7 +263,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "Bag.note_key",
+              "from": "BagViewModel.note_key",
               "to": "Text.key"
             }
           ]

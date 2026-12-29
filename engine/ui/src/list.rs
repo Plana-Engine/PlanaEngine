@@ -10,11 +10,12 @@ use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue as _, Reflect as _};
 use plana_world::components::{ChildOf, Visibility, VisibilityMode};
 use plana_world::entity::{EntityId, EntityRef};
-use plana_world::world::{GameField, World};
+use plana_world::view_model::ShownField;
+use plana_world::world::World;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::UiKey;
-use crate::bind::{GameValues, ItemKind, find_game_field, item_shown_by};
+use crate::bind::{GameValues, ItemKind, item_shown_by};
 use crate::binding::UiBindSource;
 use crate::components::{
     Checkbox, MenuRuntime, Node, NodeRuntime, Popup, ScrollPosition, Splitter, TabPage, Tabs,
@@ -32,23 +33,26 @@ pub(crate) fn find_list_item_kind(game: Option<&World>, source: &UiBindSource) -
     let Some(game) = game else {
         bail!("no game runs that could have the list '{source}'");
     };
-    let field = find_game_field(game, source).filter(|_| !source.is_item());
-    match field.map(|field| field.info()) {
-        Some(info) if info.kind == FieldKind::Array => Ok(ItemKind::of_list(info)),
-        _ => bail!("list source '{source}' is not an array field of a game resource"),
+    match game.shown_field_info(source.resource.text(), &source.field) {
+        Some(info) if info.kind == FieldKind::Array && !source.is_item() => {
+            Ok(ItemKind::of_list(info))
+        }
+        _ => {
+            bail!("list source '{source}' is not an array field of a ViewModel or a game resource")
+        }
     }
 }
 
 /// The items of a list; those of the game are read one at a time.
 enum Items<'g> {
     Of(Rc<Json>, String),
-    InGame(GameField<'g>, FxHashMap<usize, Rc<Json>>),
+    InGame(ShownField<'g>, FxHashMap<usize, Rc<Json>>),
 }
 
 impl<'g> Items<'g> {
     fn find(
         ui: &World,
-        values: &GameValues<'g>,
+        values: &mut GameValues<'g>,
         list: EntityId,
         from: &UiBindSource,
     ) -> Option<Self> {
@@ -57,8 +61,13 @@ impl<'g> Items<'g> {
             let is_list = item.get(&from.field).is_some_and(Json::is_array);
             return is_list.then(|| Self::Of(item.clone(), from.field.clone()));
         }
-        let field = find_game_field(values.game, from)?;
-        (field.info().kind == FieldKind::Array).then(|| Self::InGame(field, FxHashMap::default()))
+        let info = values
+            .game
+            .shown_field_info(from.resource.text(), &from.field)?;
+        if info.kind != FieldKind::Array {
+            return None;
+        }
+        Some(Self::InGame(values.find_field(from)?, FxHashMap::default()))
     }
     fn count(&self) -> usize {
         match self {

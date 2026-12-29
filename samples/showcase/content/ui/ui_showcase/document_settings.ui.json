@@ -405,12 +405,12 @@
           "value": 60.0
         },
         "UiAction": {
-          "name": "ui_showcase.set_music"
+          "name": "settings.set_music"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "SettingsForm.music",
+              "from": "SettingsViewModel.music",
               "to": "Slider.value"
             }
           ]
@@ -444,7 +444,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "SettingsForm.music_text",
+              "from": "SettingsViewModel.music_text",
               "to": "Text.args.value"
             }
           ]
@@ -479,12 +479,12 @@
           "value": 60.0
         },
         "UiAction": {
-          "name": "ui_showcase.set_effects"
+          "name": "settings.set_effects"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "SettingsForm.effects",
+              "from": "SettingsViewModel.effects",
               "to": "Slider.value"
             }
           ]
@@ -518,7 +518,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "SettingsForm.effects_text",
+              "from": "SettingsViewModel.effects_text",
               "to": "Text.args.value"
             }
           ]
@@ -563,12 +563,12 @@
           "padding.right": "14px"
         },
         "UiAction": {
-          "name": "ui_showcase.set_subtitles"
+          "name": "settings.set_subtitles"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "SettingsForm.subtitles",
+              "from": "SettingsViewModel.subtitles",
               "to": "Checkbox.checked"
             }
           ]
@@ -613,12 +613,12 @@
           "padding.right": "14px"
         },
         "UiAction": {
-          "name": "ui_showcase.set_invert_look"
+          "name": "settings.set_invert_look"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "SettingsForm.invert_look",
+              "from": "SettingsViewModel.invert_look",
               "to": "Checkbox.checked"
             }
           ]
@@ -664,12 +664,12 @@
           "width": "300px"
         },
         "UiAction": {
-          "name": "ui_showcase.set_quality"
+          "name": "settings.set_quality"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "SettingsForm.graphics_quality",
+              "from": "SettingsViewModel.graphics_quality",
               "to": "Dropdown.selected"
             }
           ]
@@ -875,12 +875,12 @@
           "style": "doc_input"
         },
         "UiAction": {
-          "name": "ui_showcase.set_name"
+          "name": "settings.set_name"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "SettingsForm.player_name",
+              "from": "SettingsViewModel.player_name",
               "to": "TextInput.text"
             }
           ]
@@ -927,7 +927,7 @@
           "width": "280px"
         },
         "UiAction": {
-          "name": "ui_showcase.save_settings"
+          "name": "settings.save"
         },
         "UiTransform": {
           "rotation": -1.6
@@ -972,7 +972,7 @@
           "width": "220px"
         },
         "UiAction": {
-          "name": "ui_showcase.reset_settings"
+          "name": "settings.reset"
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -1029,7 +1029,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "SettingsForm.stamped",
+              "from": "SettingsViewModel.stamped",
               "to": "Visibility.value"
             }
           ]
@@ -1073,7 +1073,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "SettingsForm.stamp_plays",
+              "from": "SettingsViewModel.stamp_plays",
               "to": "UiAnimation.replay_trigger"
             }
           ]

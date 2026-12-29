@@ -3393,6 +3393,7 @@ dependencies = [
  "plana_anim",
  "plana_asset",
  "plana_core",
+ "plana_derive",
  "plana_physics",
  "plana_world",
 ]

@@ -2,16 +2,18 @@
 
 use plana_core::math::Vec2;
 use plana_core::reflect::Reflect;
-use plana_core::ui_control::UiRowPlace;
+use plana_core::ui_control::{UiActionInfo, UiActionPart, UiRowPlace};
 use plana_ui::components::{
     Button, DragSource, DrawingNode, Node, Panel, Splitter, Text, TextureNode, UiAnimationRuntime,
     UiDisplay, UiListRuntime, UiOpacity, UiTransform,
 };
 use plana_ui::resources::UiRequestedAction;
 use plana_ui::values::UiLength;
-use plana_world::Resource;
 use plana_world::components::{ChildOf, Name, Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
+use plana_world::world::World;
+use plana_world::world::params::Res;
+use plana_world::{Resource, ViewModel};
 
 use crate::support::{TestUi, asked, at, id, json, replaced};
 
@@ -570,4 +572,75 @@ fn a_splitter_in_a_row_resizes_a_node_of_its_own_row() {
     target_rows.sort_unstable();
     target_rows.dedup();
     assert_eq!(target_rows.len(), 2);
+}
+
+#[derive(Clone, Debug, PartialEq, Reflect, ViewModel)]
+struct HudViewModel {
+    ammo_text: String,
+    things: Vec<String>,
+}
+fn view_hud(hud: Res<Hud>) -> HudViewModel {
+    HudViewModel {
+        ammo_text: format!("{} left", hud.ammo),
+        things: hud.items.iter().map(|item| format!("a {item}")).collect(),
+    }
+}
+
+#[test]
+fn a_screen_shows_a_view_model_that_is_made_from_the_game_each_frame() {
+    let mut game = World::new(0);
+    game.register_game_resource::<Hud>();
+    game.register_view_model(view_hud);
+    game.set_resource(hud("", &["sword", "shield"]));
+    let mut test = TestUi::new();
+    test.game = Some(game);
+    let screen = r#"{"schema_version": 5, "screen": "hud", "entities": [
+        {"name": "ammo", "components": {"Node": {}, "Text": {"style": "body"},
+            "UiBind": {"bindings": [{"from": "HudViewModel.ammo_text", "to": "Text.key"}]}}}]}"#;
+    test.load(screen);
+    let shown = |test: &mut TestUi| {
+        test.update();
+        test.of::<Text>("ammo").key.unwrap().text()
+    };
+    assert_eq!(shown(&mut test), "12 left");
+    test.game_mut::<Hud>().ammo = 3;
+    assert_eq!(shown(&mut test), "3 left");
+    assert_eq!(
+        test.game
+            .as_ref()
+            .unwrap()
+            .view::<HudViewModel>()
+            .unwrap()
+            .things,
+        ["a sword", "a shield"]
+    );
+
+    let error = test.load_error(&screen.replace("ammo_text", "amo_text"));
+    assert!(error.contains("HudViewModel.amo_text"), "{error}");
+}
+
+#[test]
+fn a_screen_asks_for_an_action_only_with_a_control_that_gives_what_it_takes() {
+    let mut test = TestUi::new();
+    let action = |name: &str, takes| UiActionInfo {
+        name: id(name),
+        takes: Some(takes),
+    };
+    test.ui.set_actions([
+        action("sound.set_volume", &[UiActionPart::Slider][..]),
+        action("bag.select_item", &[UiActionPart::Row][..]),
+    ]);
+    let with = |name: &str| {
+        format!(
+            r#"{{"schema_version": 5, "screen": "sound", "entities": [{{"name": "a", "components": {{
+            "Node": {{}}, "Button": {{"style": "button"}}, "UiAction": {{"name": "{name}"}}}}}}]}}"#
+        )
+    };
+    let error = test.load_error(&with("sound.set_volume"));
+    assert!(
+        error.contains("takes a Slider, which 'a' does not give"),
+        "{error}"
+    );
+    let error = test.load_error(&with("bag.select_item"));
+    assert!(error.contains("takes a Row"), "{error}");
 }
