@@ -154,10 +154,9 @@ pub(crate) fn read_language(
         return Ok(strings);
     }
     let missing = paths.join(", ");
-    Err(Error::new(
-        ErrorCode::NotFound,
-        format!("language '{language}' has no string table (looked for {missing})"),
-    ))
+    Err(Error::not_found(format!(
+        "language '{language}' has no string table (looked for {missing})"
+    )))
 }
 
 pub(crate) fn check_language_code(code: &str) -> Result<()> {

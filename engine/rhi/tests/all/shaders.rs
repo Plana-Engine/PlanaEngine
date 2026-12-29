@@ -135,6 +135,23 @@ fn a_shader_that_was_saved_just_now_is_cooked() {
 }
 
 #[test]
+fn only_what_is_cooked_for_players_is_optimized() {
+    let folder = tempfile::tempdir().unwrap();
+    let Some(compiler) = compiler_for(folder.path()) else {
+        return;
+    };
+    write_shader(folder.path(), "public uint Shared(uint A) { return A; }");
+    age_import(folder.path());
+    let small = "Small".into();
+    let built = compiler.build(&small).unwrap().spirv;
+    let cooked = folder.path().join("cooked");
+    compiler.cook(&["Small".into()], &cooked).unwrap();
+    let optimized = std::fs::read(cooked.join("Small.spv")).unwrap();
+    assert_ne!(optimized, bytemuck::cast_slice::<u32, u8>(&built));
+    assert_eq!(compiler.build(&small).unwrap().spirv, built);
+}
+
+#[test]
 fn a_shader_that_was_written_just_now_is_built_only_once() {
     let folder = tempfile::tempdir().unwrap();
     let Some(compiler) = compiler_for(folder.path()) else {

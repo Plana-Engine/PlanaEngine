@@ -234,10 +234,9 @@ fn find_ground_place(ray: &WorldRay) -> WorldPosition {
 }
 
 impl EditorContext<'_> {
-    /// The place that is seen there. `ndc` goes from -1 at the left and at the bottom to 1.
-    pub(crate) fn find_place_in_view(&mut self, ndc: Vec2) -> Option<WorldPosition> {
+    pub(crate) fn find_place_in_view_center(&mut self) -> Option<WorldPosition> {
         let camera = self.runtime().view_camera()?;
-        let ray = camera.view_ray(ndc);
+        let ray = camera.view_ray(Vec2::ZERO);
         let ray = WorldRay {
             origin: camera.world_origin.translated(ray.origin_offset),
             direction: ray.direction,
@@ -268,7 +267,7 @@ impl EditorContext<'_> {
         let (position, degrees) = if let Some(viewer) = viewer {
             (viewer.position, pitch_yaw_roll_deg_of(viewer.rotation))
         } else {
-            let place = self.find_place_in_view(Vec2::ZERO).unwrap_or_default();
+            let place = self.find_place_in_view_center().unwrap_or_default();
             let place = self.viewport.snapping.snap_place(place);
             let above_m = round_for_saving(kind.above_surface_m + kind.depth_m());
             let position = place + DVec3::new(0.0, above_m, 0.0);

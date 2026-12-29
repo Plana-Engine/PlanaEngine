@@ -15,6 +15,7 @@ use plana_world::entity::EntityId;
 use plana_world::query::Without;
 
 use crate::EditorCommands;
+use crate::commands::log::message_to_json;
 
 const MOMENTS_PER_SEC: u32 = 10;
 const MAX_LOG_LINES: usize = 200;
@@ -105,16 +106,8 @@ impl RecordingMetadata {
         let room = MAX_LOG_LINES - self.log.len();
         self.log_lines_left_out += read.evicted + read.entries.len().saturating_sub(room) as u64;
         for entry in read.entries.iter().take(room) {
-            let mut line = json_object! {
-                "at_sec": at_sec,
-                "level": entry.level.as_str(),
-                "category": &entry.category,
-                "message": &entry.text,
-            };
-            if !entry.context.system.is_empty() {
-                line.set("system", entry.context.system);
-                line.set("tick", entry.context.tick);
-            }
+            let mut line = message_to_json(entry);
+            line.set("at_sec", at_sec);
             self.log.push(line);
         }
     }

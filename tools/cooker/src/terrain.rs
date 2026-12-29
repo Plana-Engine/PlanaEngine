@@ -118,10 +118,6 @@ fn pack(terrain: &Terrain, source_hash: Uuid) -> Result<Cooked> {
     format::serialize_container(AssetKind::Terrain, source_hash, &chunks)
 }
 
-pub fn is_terrain_file_name(name: &str) -> bool {
-    name.len() > TERRAIN_SUFFIX.len() && name.to_ascii_lowercase().ends_with(TERRAIN_SUFFIX)
-}
-
 pub struct TerrainCookSummary {
     pub key: String,
     pub header: TerrainHeader,

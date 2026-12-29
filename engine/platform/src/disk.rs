@@ -214,10 +214,10 @@ impl ExclusiveFileLock {
         let file = Self::open(path)?;
         match file.try_lock() {
             Ok(()) => Ok(Self { file }),
-            Err(TryLockError::WouldBlock) => Err(Error::new(
-                ErrorCode::Refused,
-                format!("'{}' is held by another process", path_text(path)),
-            )),
+            Err(TryLockError::WouldBlock) => Err(Error::refused(format!(
+                "'{}' is held by another process",
+                path_text(path)
+            ))),
             Err(TryLockError::Error(error)) => Err(Self::cannot_lock(path, &error)),
         }
     }

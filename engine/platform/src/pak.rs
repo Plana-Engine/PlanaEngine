@@ -60,7 +60,7 @@ impl PakSource {
         }
         if !self.folder.is_dir() {
             let message = format!("'{}' is not a folder", path_text(&self.folder));
-            return Err(Error::new(ErrorCode::NotFound, message));
+            return Err(Error::not_found(message));
         }
         let mut files = PakFileList::new();
         self.add_files_below(&self.folder, "", &mut files)
@@ -153,10 +153,7 @@ pub fn read_pak_index(pak: &Path) -> Result<PakIndex> {
     let malformed =
         |what: &str| Error::invalid(format!("'{}' is not a .pak: {what}", path_text(pak)));
     let mut file = File::open(pak).map_err(|error| {
-        Error::new(
-            ErrorCode::NotFound,
-            format!("'{}' cannot be opened: {error}", path_text(pak)),
-        )
+        Error::not_found(format!("'{}' cannot be opened: {error}", path_text(pak)))
     })?;
     let mut header = [0; size_of::<Header>()];
     file.read_exact(&mut header)

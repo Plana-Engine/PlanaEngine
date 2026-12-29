@@ -70,7 +70,7 @@ impl PrefabTemplate {
                     entity.describe(),
                     world.name_of(existing)
                 );
-                return Err(Error::new(ErrorCode::Refused, message));
+                return Err(Error::refused(message));
             }
         }
         Ok(())
@@ -286,7 +286,7 @@ impl World {
             self.entities().expect_uuid(root),
             prefab.as_str()
         );
-        Error::new(ErrorCode::Refused, message)
+        Error::refused(message)
     }
 
     /// Refuses root components that a live instance of the prefab cannot take because it has a parent.

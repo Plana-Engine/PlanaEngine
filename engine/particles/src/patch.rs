@@ -1,7 +1,7 @@
 //! Editing an effect by the names of its emitters and modules.
 
 use plana_core::engine_assets::DEFAULT_PARTICLE_TEXTURE;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_library::JsonDocument;
 use plana_core::reflect::NamedEnum;
@@ -130,9 +130,6 @@ fn check_object(patch: &Json, what: &str) -> Result<()> {
     }
     Ok(())
 }
-fn not_found(message: String) -> Error {
-    Error::new(ErrorCode::NotFound, message)
-}
 
 fn starting_values(kind: SectionKind, name: &str) -> Json {
     sections::find(kind, name).map_or_else(Json::object, |section| section.starts_with.clone())
@@ -178,7 +175,7 @@ fn patch_emitters(root: &mut Json, patch: &Json) -> Result<()> {
         let emitters = list_at(root, "emitters");
         let known = position(emitters, "name", name);
         if change.is_null() {
-            let index = known.ok_or_else(|| not_found(format!("no emitter '{name}'")))?;
+            let index = known.ok_or_else(|| Error::not_found(format!("no emitter '{name}'")))?;
             emitters.remove(index);
             continue;
         }
@@ -206,7 +203,7 @@ fn start_emitter(root: &Json, name: &str, patch: &Json) -> Result<Json> {
     }
     let emitters = root["emitters"].elements();
     let index = position(emitters, "name", copied)
-        .ok_or_else(|| not_found(format!("no emitter '{copied}' to copy")))?;
+        .ok_or_else(|| Error::not_found(format!("no emitter '{copied}' to copy")))?;
     let mut copy = emitters[index].clone();
     copy.set("name", name);
     Ok(copy)
@@ -253,7 +250,8 @@ fn patch_modules(emitter: &mut Json, key: &str, kind: SectionKind, patch: &Json)
     for (name, change) in patch.members() {
         let known = position(modules, "type", name);
         if change.is_null() {
-            let index = known.ok_or_else(|| not_found(format!("no '{name}' module in '{key}'")))?;
+            let index =
+                known.ok_or_else(|| Error::not_found(format!("no '{name}' module in '{key}'")))?;
             modules.remove(index);
             continue;
         }

@@ -4,11 +4,12 @@ use plana_anim::engine::AnimationEngine;
 use plana_anim::runtime::AnimationWorldState;
 use plana_core::asset_path::ScenePath;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::files::Files;
 use plana_core::hash::hash_string64;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::names::file_name;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game_state::{GameState, GameStateChangeRequest, SceneLoadRequest};
 use plana_gameplay::player::MAX_PLAYER_SLOTS;
@@ -175,8 +176,7 @@ impl Runtime {
             ),
             Some(path) if is_effect_file(path) => {
                 parse_effect(path, text.as_bytes())?;
-                let name = path.rsplit('/').next().unwrap_or_default();
-                empty_scene(name.trim_end_matches(EFFECT_SUFFIX), None)
+                empty_scene(file_name(path).trim_end_matches(EFFECT_SUFFIX), None)
             }
             Some(path) => {
                 let mut root = Json::parse(text.as_bytes())
@@ -332,8 +332,7 @@ impl Runtime {
         let scene = self.scene.path_or_empty();
         let is_shared = scene.starts_with("engine://") || scene.starts_with("game://");
         if !is_shared || scene.contains("://local/") {
-            return Err(Error::new(
-                ErrorCode::Refused,
+            return Err(Error::refused(
                 "navigation_bake needs a non-local engine or game scene",
             ));
         }

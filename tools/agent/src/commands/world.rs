@@ -124,12 +124,7 @@ struct Query {
 
 fn find_pools<'w>(world: &'w World, names: &[String]) -> Result<Vec<&'w dyn AnyPool>> {
     let find = |name: &String| {
-        let unknown = || {
-            Error::new(
-                ErrorCode::NotFound,
-                format!("unknown component type '{name}'"),
-            )
-        };
+        let unknown = || Error::not_found(format!("unknown component type '{name}'"));
         world.pool_by_name(name).ok_or_else(unknown)
     };
     names.iter().map(find).collect()
@@ -149,10 +144,9 @@ fn describe_schemas(world: &World, names: &[String]) -> Result<Json> {
     let mut schemas = Json::object();
     for name in names {
         let Some(info) = types.iter().find(|info| info.name == name) else {
-            return Err(Error::new(
-                ErrorCode::NotFound,
-                format!("Schemas: no component, request or message type '{name}'"),
-            ));
+            return Err(Error::not_found(format!(
+                "Schemas: no component, request or message type '{name}'"
+            )));
         };
         schemas.set(name.as_str(), info.json_schema());
     }

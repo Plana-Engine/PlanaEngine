@@ -813,3 +813,12 @@ fn after_a_function_means_that_function_and_no_namesake() {
     let at = |name| order.iter().position(|ran| *ran == name).unwrap();
     assert!(at("lifts") < at("bell"), "{order:?}");
 }
+
+#[test]
+fn a_system_that_resets_a_component_runs_before_those_that_write_it() {
+    let order = order_of(|systems| {
+        with(systems, "game.steer", &[], OTHER);
+        with(systems, "engine.forget", &[], OTHER).before_writers_of::<Transform>();
+    });
+    assert_eq!(order, ["engine.forget", "game.steer"]);
+}

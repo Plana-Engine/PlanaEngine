@@ -87,7 +87,7 @@ impl<T: JsonDocument> JsonLibrary<T> {
     fn read(&mut self, path: &str, files: &dyn Files) {
         let read = if path.is_empty() {
             let message = "a component names no file, so it does nothing";
-            Err(Error::new(ErrorCode::NotFound, message))
+            Err(Error::not_found(message))
         } else {
             files.read_json(path)
         };

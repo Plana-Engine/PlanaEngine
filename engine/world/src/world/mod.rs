@@ -34,7 +34,7 @@ use crate::prefab::PrefabLibrary;
 use crate::query::{Query, QueryFilter, ReadOnlyQueryData};
 use commands::CommandQueue;
 use params::{SystemParam, WorldParts};
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, Reflect as _, TypeInfo};
@@ -529,19 +529,13 @@ impl World {
 
     fn authored_pool(&self, name: &str) -> Result<usize> {
         let Some(&place) = self.pools_by_name.get(name) else {
-            return Err(Error::new(
-                ErrorCode::NotFound,
-                format!("unknown component type '{name}'"),
-            ));
+            return Err(Error::not_found(format!("unknown component type '{name}'")));
         };
         if self.pools.at(place).is_owned() {
-            return Err(Error::new(
-                ErrorCode::Refused,
-                format!(
-                    "{name} is engine state only its module changes; send that module a request instead \
+            return Err(Error::refused(format!(
+                "{name} is engine state only its module changes; send that module a request instead \
                      (world_send_request)"
-                ),
-            ));
+            )));
         }
         Ok(place)
     }
@@ -574,10 +568,7 @@ impl World {
         if self.entities.is_alive(entity) {
             return Ok(());
         }
-        Err(Error::new(
-            ErrorCode::NotFound,
-            "target entity is not alive",
-        ))
+        Err(Error::not_found("target entity is not alive"))
     }
 
     /// Whether the components can be patched like this, on the entity or (without one) on a new one.
@@ -639,14 +630,11 @@ impl World {
     pub fn check_components_removable(&self, names: &[String]) -> Result<()> {
         for name in names {
             let Some(pool) = self.pool_by_name(name) else {
-                return Err(Error::new(
-                    ErrorCode::NotFound,
-                    format!("unknown component type '{name}'"),
-                ));
+                return Err(Error::not_found(format!("unknown component type '{name}'")));
             };
             if pool.is_owned() {
                 let message = format!("{name} is engine state only its module adds or removes");
-                return Err(Error::new(ErrorCode::Refused, message));
+                return Err(Error::refused(message));
             }
         }
         Ok(())

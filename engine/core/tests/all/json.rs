@@ -229,3 +229,10 @@ fn a_number_that_no_file_can_hold_is_found_with_its_place() {
     json["a"][0] = Json::from(f32::INFINITY);
     assert_eq!(json.find_not_finite().as_deref(), Some("a[0]"));
 }
+
+#[test]
+fn the_texts_of_an_array_leave_out_what_is_no_text() {
+    let list = Json::parse(br#"["a", 1, null, "b"]"#).unwrap();
+    assert_eq!(list.texts().collect::<Vec<_>>(), ["a", "b"]);
+    assert_eq!(Json::from("a").texts().count(), 0);
+}

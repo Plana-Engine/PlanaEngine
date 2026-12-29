@@ -91,8 +91,7 @@ impl OpenEffect {
     }
 
     pub fn emitter_names(&self) -> impl Iterator<Item = &str> {
-        let names = self.root["emitter_order"].elements().iter();
-        names.filter_map(Json::as_str)
+        self.root["emitter_order"].texts()
     }
     fn emitter(&self, name: &str) -> &Json {
         &self.root["emitters"][name]

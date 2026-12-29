@@ -9,7 +9,7 @@ use crate::assert_near;
 
 #[test]
 fn passing_an_error_up_puts_each_callers_context_in_front_and_keeps_the_code() {
-    let failed: Result<()> = Err(Error::new(ErrorCode::NotFound, "zero"));
+    let failed: Result<()> = Err(Error::not_found("zero"));
     let error = failed
         .context("load 'door'")
         .context("scene 'lobby'")

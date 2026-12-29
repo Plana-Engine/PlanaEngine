@@ -285,7 +285,7 @@ impl ProbeGi {
         let (atlases, constants) = (&probes.atlases, &probes.constants);
         let count = constants.probe_count;
         let source = ("GiIrradiance", (&self.irradiance.buffer).into());
-        let group = self.draw_irradiance.bind(gpu, 3, &[source])?;
+        let group = self.draw_irradiance.bind(gpu, &[source])?;
         let draw_irradiance = |encoder: &mut wgpu::CommandEncoder| {
             let target = &atlases.irradiance.view;
             draw_fullscreen(encoder, target, &self.draw_irradiance, &group, constants);
@@ -303,11 +303,11 @@ impl ProbeGi {
             (&self.blend_distance, &[rays, distance], (1, count, 1)),
             (&self.relocate, &[rays, states], (count.div_ceil(32), 1, 1)),
         ] {
-            let own_group = pipeline.bind(gpu, 3, reads)?;
+            let own_group = pipeline.bind(gpu, reads)?;
             dispatch_with(encoder, pipeline, shared, &own_group, constants, groups);
         }
         draw_irradiance(encoder);
-        let group = self.draw_distance.bind(gpu, 3, &[distance])?;
+        let group = self.draw_distance.bind(gpu, &[distance])?;
         let target = &atlases.distance.view;
         draw_fullscreen(encoder, target, &self.draw_distance, &group, constants);
         Ok(())
@@ -328,7 +328,7 @@ impl ProbeGi {
             ("Depth", depth.into()),
             ("NormalRoughness", normal_roughness.into()),
         ];
-        let group = self.look_up.bind(gpu, 3, &reads)?;
+        let group = self.look_up.bind(gpu, &reads)?;
         let constants = GiLookupPushConstants {
             screen: view.screen_shape(),
         };

@@ -8,6 +8,7 @@ use plana_core::asset_path::TexturePath;
 use plana_core::error::Result;
 use plana_core::math::{Vec2, Vec3, WorldPosition, safe_normalize};
 use plana_core::string_id::StringId;
+use plana_rhi::OWN_GROUP;
 use plana_rhi::wgpu;
 use plana_rhi::{
     BindResource, ComputePipeline, Gpu, Readback, RenderPipeline, RenderRecipe, ShaderEntry,
@@ -513,12 +514,12 @@ impl Particles {
             ("RayInstances", rays.map(SceneRays::instances).into()),
             ("MeshLod", (&buffers.mesh_lods.buffer).into()),
         ];
-        let own = self.pipelines.update_meshes.bind(gpu, 3, &reads)?;
+        let own = self.pipelines.update_meshes.bind(gpu, &reads)?;
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("particle meshes"),
             ..Default::default()
         });
-        pass.set_bind_group(3, &own, &[]);
+        pass.set_bind_group(OWN_GROUP, &own, &[]);
         let constants = ParticleSimulatePushConstants {
             mesh_pass: 1,
             has_ray_instances: u32::from(rays.is_some()),
@@ -585,12 +586,12 @@ impl Particles {
             ("Puff", optional(frame.has_smoke, &buffers.puffs.buffer)),
         ]);
         let pipelines = &self.pipelines;
-        let own = pipelines.update.bind(gpu, 3, &reads)?;
+        let own = pipelines.update.bind(gpu, &reads)?;
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("particles"),
             ..Default::default()
         });
-        pass.set_bind_group(3, &own, &[]);
+        pass.set_bind_group(OWN_GROUP, &own, &[]);
         self.record_steps(&mut pass, &frame, frame.constants, |pass| {
             shared.set_for_computing(pass, &pipelines.update);
         });
@@ -617,7 +618,7 @@ impl Particles {
         let keys = std::mem::take(&mut frame.keys);
         let live = Readback::record(gpu, encoder, &buffers.counts.buffer, 0, keys.len() as u32);
         self.live_counts.on_the_way.push_back((keys, live));
-        frame.draw_group = Some(pipelines.draw.bind(gpu, 3, &drawn)?);
+        frame.draw_group = Some(pipelines.draw.bind(gpu, &drawn)?);
         self.frame = Some(frame);
         Ok(())
     }
@@ -659,7 +660,7 @@ impl Particles {
             ..Default::default()
         });
         shared.set_for_drawing(&mut pass, &self.pipelines.draw);
-        pass.set_bind_group(3, own, &[]);
+        pass.set_bind_group(OWN_GROUP, own, &[]);
         pass.set_immediates(0, bytemuck::bytes_of(&constants));
         pass.draw(0..slot_count * VERTICES_OF_SPRITE, 0..1);
     }

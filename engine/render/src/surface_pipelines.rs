@@ -201,6 +201,15 @@ impl SurfaceCode {
     pub fn path(&self) -> &str {
         &self.path
     }
+
+    pub fn write(&self, gpu: &Gpu, define: Option<&'static str>) -> Result<ShaderName> {
+        let code = self.code.as_ref().map_err(Clone::clone)?;
+        let module = surface_module(&self.path, &String::from_utf8_lossy(code));
+        Ok(ShaderName {
+            define,
+            ..gpu.write_shader(&self.path, &module)?
+        })
+    }
 }
 
 /// The pipelines of the surface code at a content path.
@@ -377,15 +386,12 @@ impl SurfaceShaders {
 
 fn build_custom(
     gpu: &Gpu,
-    SurfaceCode { path, code, .. }: &SurfaceCode,
+    code: &SurfaceCode,
     define: Option<&'static str>,
 ) -> Result<SurfacePipelines> {
-    let code = code.as_ref().map_err(Clone::clone)?;
-    let shader = ShaderName {
-        define,
-        ..gpu.write_shader(path, &surface_module(path, &String::from_utf8_lossy(code)))?
-    };
-    SurfacePipelines::new(gpu, &shader).context(format_args!("The surface shader '{path}'"))
+    let shader = code.write(gpu, define)?;
+    SurfacePipelines::new(gpu, &shader)
+        .context(format_args!("The surface shader '{}'", code.path()))
 }
 
 /// The module that surface code becomes.

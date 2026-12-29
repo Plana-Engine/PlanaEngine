@@ -45,11 +45,7 @@ fn press_stage_buttons(
         };
         if let Some(button) = sequence_buttons.get_mut(button) {
             button.playing = true;
-            sequences.send(SequencePlayRequest {
-                target: button.player,
-                time_sec: Some(0.0),
-                ..SequencePlayRequest::default()
-            });
+            sequences.send(SequencePlayRequest::play_from_start(button.player));
         }
         if let Some(button) = video_buttons.get(button) {
             screens.send(OpenScreenRequest {

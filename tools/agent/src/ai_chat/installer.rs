@@ -20,6 +20,7 @@ use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::names::file_name;
 use plana_platform::disk::{
     ExclusiveFileLock, normalize, path_text, read_json_file, write_file_atomic,
 };
@@ -28,7 +29,7 @@ use plana_platform::download::{
 };
 use plana_platform::process::run_to_end;
 
-use super::agents::{AgentProgram, strings_of};
+use super::agents::AgentProgram;
 
 const REGISTRY_URL: &str = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 /// The long-term support line; the folder always holds its newest release.
@@ -149,7 +150,7 @@ impl AgentRelease {
         let missing = || {
             let message =
                 format!("the list of AI agents has no {agent_id} for this computer ({platform})");
-            Error::new(ErrorCode::NotFound, message)
+            Error::not_found(message)
         };
         let mut agents = registry["agents"].elements().iter();
         let agent = agents
@@ -179,7 +180,7 @@ impl AgentRelease {
         Ok(Self {
             version: text(agent, "version").ok_or_else(missing)?,
             package,
-            arguments: strings_of(arguments),
+            arguments: arguments.texts().map(str::to_owned).collect(),
         })
     }
 }
@@ -345,7 +346,7 @@ impl Shared {
             version: text("version")?,
             program: text("program")?,
             script: text("script").filter(|script| !script.is_empty()),
-            arguments: strings_of(&json["arguments"]),
+            arguments: json["arguments"].texts().map(str::to_owned).collect(),
         };
         let exists = |path: &String| self.folder.join(path).is_file();
         let is_complete =
@@ -377,8 +378,7 @@ impl Shared {
     fn install(&self, agent_id: &str, display_name: &str) -> Result<()> {
         let locked = ExclusiveFileLock::try_acquire(&self.folder.join("install.lock"));
         let _lock = locked.map_err(|error| match error.code {
-            ErrorCode::Refused => Error::new(
-                ErrorCode::Refused,
+            ErrorCode::Refused => Error::refused(
                 "another Editor is downloading an AI right now; try again when it is done",
             ),
             _ => error,
@@ -444,7 +444,7 @@ impl Shared {
         work: &Path,
         target: &Path,
     ) -> Result<()> {
-        let file_name = url.rsplit('/').next().unwrap_or_default();
+        let file_name = file_name(url);
         // unpack_archive goes by the ending.
         let downloaded = work.join(path_inside(file_name)?);
         self.download_checked(url, sha256, &downloaded)?;
@@ -614,18 +614,13 @@ fn find_node_archive(sums: &str) -> Result<(&str, &str)> {
     let mut archives = sums.lines().filter_map(|line| line.split_once("  "));
     archives
         .find(|(_, name)| name.ends_with(&ending))
-        .ok_or_else(|| {
-            Error::new(
-                ErrorCode::NotFound,
-                "nodejs.org lists no Node.js for this computer",
-            )
-        })
+        .ok_or_else(|| Error::not_found("nodejs.org lists no Node.js for this computer"))
 }
 
 /// The addresses in a package-lock.json that npm downloads on this computer.
 fn list_locked_downloads(lock: &Json) -> impl Iterator<Item = &str> {
     let fits = |allowed: &Json, here: &str| {
-        !allowed.is_array() || strings_of(allowed).iter().any(|name| name == here)
+        !allowed.is_array() || allowed.texts().any(|name| name == here)
     };
     let packages = lock["packages"].members().values();
     packages

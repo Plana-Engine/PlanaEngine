@@ -1,4 +1,4 @@
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::names::describe_unknown_name;
@@ -83,7 +83,7 @@ impl Runtime {
         self.world.find_tuning(name).ok_or_else(|| {
             let known = self.world.tuning_names();
             let problem = describe_unknown_name("tuning domain", name, &known);
-            Error::new(ErrorCode::NotFound, problem)
+            Error::not_found(problem)
         })
     }
 

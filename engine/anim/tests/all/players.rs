@@ -342,3 +342,23 @@ fn a_crowd_moves_the_same_on_one_and_on_four_threads() {
     };
     assert_eq!(poses_on(1), poses_on(4));
 }
+
+#[test]
+fn another_clip_of_a_clip_player_starts_at_its_start() {
+    let mut stage = Stage::new();
+    let chest = stage.spawn_animated("Chest", HUMAN);
+    let player = |name: &str, looping| AnimationClipPlayer {
+        clip_asset_path: Some(AnimationClipPath::from_text(format!("{HUMAN}/{name}"))),
+        looping,
+        ..AnimationClipPlayer::default()
+    };
+    stage.world.insert(chest, player("anim_Idle", true));
+    stage.ticks(600);
+    stage
+        .world
+        .insert(chest, player("anim_RollRootMotion", false));
+    stage.ticks(30);
+    // Half a second of the new clip has played. At 10 s it stands at its last pose from the first tick on.
+    let time_sec = stage.run(chest).current_time_sec;
+    assert!((time_sec - 0.5).abs() < 0.1, "{time_sec} s");
+}

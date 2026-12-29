@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use plana_core::math::FloatExt;
 use plana_core::math::{Quat, Vec3, Vec3A, safe_normalize, shortest_arc_rotation};
 use rand_mt::Mt;
 
@@ -437,7 +438,7 @@ impl Level {
         }
         let shares = areas_m2.iter().zip(rest_areas_m2);
         for ((normal, mean), (area_m2, rest_m2)) in normals.iter_mut().zip(means).zip(shares) {
-            let share = smoothstep(SQUASHED, FREE, area_m2 / (rest_m2 + 1e-12));
+            let share = (area_m2 / (rest_m2 + 1e-12)).smoothstep(SQUASHED, FREE);
             *normal = mean.lerp(*normal, share).normalize_or_zero();
         }
     }
@@ -463,11 +464,6 @@ impl Level {
                 .collect(),
         }
     }
-}
-
-pub fn smoothstep(low: f32, high: f32, value: f32) -> f32 {
-    let share = ((value - low) / (high - low)).clamp(0.0, 1.0);
-    share * share * (3.0 - 2.0 * share)
 }
 
 /// Moves both points toward the length of the spring. Up to `slack` it pushes back only when shorter than ever.

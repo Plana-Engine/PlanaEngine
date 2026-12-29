@@ -2,10 +2,8 @@
 
 use log::{error, warn};
 use plana_core::asset_path::{ScenePath, UiScreenPath};
-use plana_core::math::Vec2;
 use plana_core::reflect::NamedEnum;
 use plana_core::string_id::StringId;
-use plana_physics::character::CharacterMoveInput;
 use plana_world::components::{GAMEPLAY_WRITE, GameplayKey};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
@@ -15,7 +13,6 @@ use plana_world::world::params::{Res, ResMut, Sender, Taker};
 use plana_world::world::{Commands, Entities, Request, World};
 use plana_world::{Component, Reflect, Resource};
 
-use crate::player::Player;
 use crate::ui::{CloseScreenRequest, OpenScreenRequest};
 
 pub fn state_name(state: impl NamedEnum) -> StringId {
@@ -194,9 +191,6 @@ pub(crate) fn change_game_state(
     initial_states: Query<&InitialGameState>,
     mut state_requests: Taker<GameStateChangeRequest>,
     mut pause_requests: Taker<GamePauseRequest>,
-    entities: &Entities,
-    players: Query<&Player>,
-    mut moves: Query<&mut CharacterMoveInput>,
 ) {
     let asked = state_requests.take_last();
     let asked_pause = pause_requests.take_last();
@@ -236,15 +230,6 @@ pub(crate) fn change_game_state(
         state.exited = state.current;
         state.current = next;
         state.entered = next;
-        // The state that read the players' input may have ended with it, so nobody would let go of the stick for them.
-        // A state that reads it too writes the input again before the next physics step.
-        for player in &players {
-            let controlled = entities.resolve(&player.controlled);
-            if let Some(asked) = controlled.and_then(|entity| moves.get_mut(entity)) {
-                asked.move_input = Vec2::ZERO;
-                asked.crouch = false;
-            }
-        }
     }
     if let Some(asked) = asked_pause {
         state.change_pause(asked.next);

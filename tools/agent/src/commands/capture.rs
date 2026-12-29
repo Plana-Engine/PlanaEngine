@@ -9,7 +9,9 @@ use plana_core::reflect::{FieldFilter, FieldValue as _, Reflect};
 use plana_core::uuid::Uuid;
 use plana_platform::build_info::BuildInfo;
 use plana_runtime::runtime::{CAPTURE_VERSION, FrameEnd, Runtime};
-use plana_world::components::{Camera, SequencePlayRequest, SequencePlayer, SequencePlayerRuntime};
+use plana_world::components::{
+    Camera, SequenceAction, SequencePlayRequest, SequencePlayer, SequencePlayerRuntime,
+};
 use plana_world::entity::EntityId;
 use plana_world::world::World;
 use plana_world::world_systems::choose_active_camera;
@@ -182,8 +184,8 @@ fn seek_sequences(
         let target = world.entities().make_ref(player);
         world.send_request(SequencePlayRequest {
             target,
-            time_sec: Some(time_sec.max(0.0)),
-            paused: true,
+            action: SequenceAction::HoldAt,
+            time_sec: time_sec.max(0.0),
         });
         players.push(player);
     }

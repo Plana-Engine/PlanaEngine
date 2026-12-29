@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use plana_core::error::Result;
 use plana_core::math::Mat4;
+use plana_rhi::OWN_GROUP;
 use plana_rhi::wgpu;
 use plana_rhi::{ComputePipeline, Gpu, ShaderEntry, StorageBuffer};
 
@@ -112,7 +113,6 @@ impl Deform {
         }
         let group = self.move_vertices.bind(
             gpu,
-            3,
             &[
                 ("BonePalette", (&self.bones.buffer).into()),
                 ("JobSet", (&self.job_sets.buffer).into()),
@@ -126,7 +126,7 @@ impl Deform {
             ],
         )?;
         pass.set_pipeline(&self.move_vertices.pipeline);
-        pass.set_bind_group(3, &group, &[]);
+        pass.set_bind_group(OWN_GROUP, &group, &[]);
         let constants = DeformPushConstants {
             group_count,
             set_count: sets.len() as u32,
@@ -157,7 +157,6 @@ impl Deform {
         let palette = |at: usize| (&self.tick_palettes[at].matrices.buffer).into();
         let group = self.blend_poses.bind(
             gpu,
-            3,
             &[
                 ("From", palette(from)),
                 ("To", palette(to)),
@@ -170,7 +169,7 @@ impl Deform {
             alpha: poses.alpha,
         };
         pass.set_pipeline(&self.blend_poses.pipeline);
-        pass.set_bind_group(3, &group, &[]);
+        pass.set_bind_group(OWN_GROUP, &group, &[]);
         pass.set_immediates(0, bytemuck::bytes_of(&constants));
         pass.dispatch_workgroups(matrix_count.div_ceil(GROUP_SIZE), 1, 1);
         Ok(())

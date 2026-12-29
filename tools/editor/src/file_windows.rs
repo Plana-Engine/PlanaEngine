@@ -10,13 +10,14 @@ use log::warn;
 use plana_agent::unsaved::{UnsavedWork, WorkLostBy};
 use plana_core::error::{ErrorCode, Result};
 use plana_core::hash::hash_bytes64;
+use plana_core::names::file_name;
 use plana_platform::disk::{ExclusiveFileLock, write_file_atomic};
 use plana_platform::process::launch;
 use plana_runtime::runtime::Runtime;
 
 use crate::content_kind::describe_file_name;
 use crate::context::EditorContext;
-use crate::names::{SCENE_SUFFIX, UNSAVED_MARK, file_name};
+use crate::names::{SCENE_SUFFIX, UNSAVED_MARK};
 
 /// Longer than a new Editor takes to load its file and to leave its note.
 const LONGEST_START_SEC: f64 = 15.0;

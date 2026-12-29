@@ -3,7 +3,7 @@
 use crate::world::tuning::TuningSlot;
 use crate::world::{TuningOwner, World};
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -158,7 +158,7 @@ pub fn save_tuning_file(
             "nothing was written, because '{path}' could not be read and a save would lose what it holds; repair \
                  or delete it: {error}"
         );
-        return Err(Error::new(ErrorCode::Refused, message));
+        return Err(Error::refused(message));
     }
     files.write(path, &tuning_file_json(source, name).to_canonical_text())?;
     source.mark_tuning_saved(name);

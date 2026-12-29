@@ -2,6 +2,7 @@
 
 use plana_core::error::Result;
 use plana_core::ui_draw::{UiDrawCommand, UiDrawList, UiRect, UiScissor, UiShape, UiVertex};
+use plana_rhi::OWN_GROUP;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, StorageBuffer, TargetTexture};
 
@@ -135,7 +136,7 @@ impl UiOverlay {
                 continue;
             };
             pass.set_scissor_rect(x, y, width, height);
-            pass.set_bind_group(3, &group, &[]);
+            pass.set_bind_group(OWN_GROUP, &group, &[]);
             let constants = constants_of(&command.shape, clip_per_pixel);
             pass.set_immediates(0, bytemuck::bytes_of(&constants));
             let indices = command.first_index..command.first_index + command.index_count;

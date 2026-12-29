@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{Mat4, extract_rotation};
+use plana_core::math::{Mat4, Vec3, extract_rotation};
 use plana_world::components::Transform;
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
@@ -82,6 +82,12 @@ pub fn apply_ragdoll_poses(
     }
 }
 
+/// The scale that makes the matrix together with its `extract_rotation`.
+fn scale_beside_rotation(matrix: &Mat4) -> Vec3 {
+    let unturned = Mat4::from_quat(extract_rotation(matrix).inverse()) * *matrix;
+    Vec3::new(unturned.x_axis.x, unturned.y_axis.y, unturned.z_axis.z)
+}
+
 /// For each joint, the model matrix of the limb that moves it.
 fn limb_models(
     skeleton: &Skeleton,
@@ -90,6 +96,8 @@ fn limb_models(
 ) -> Vec<Option<Mat4>> {
     let to_model = transform.rotation.inverse();
     let to_model_scale = safe_inverse_scale(transform.scale);
+    // The scale of the nodes above, such as an armature in centimeters, is part of a joint's place in the model.
+    let bind_models = skeleton.bind_model_matrices();
     let mut models = vec![None; skeleton.joints.len()];
     for limb in limbs {
         let joint = limb.joint as usize;
@@ -98,7 +106,7 @@ fn limb_models(
         };
         let from_entity = limb.position.offset_from(transform.position).as_vec3();
         *model = Some(Mat4::from_scale_rotation_translation(
-            skeleton.joints[joint].bind_scale,
+            scale_beside_rotation(&bind_models[joint]),
             (to_model * limb.rotation).normalize(),
             (to_model * from_entity) * to_model_scale,
         ));

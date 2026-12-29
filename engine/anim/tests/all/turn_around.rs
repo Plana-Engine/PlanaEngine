@@ -7,11 +7,12 @@ use plana_asset::humanoid::BoneId;
 use plana_core::asset_path::AnimationGraphPath;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::Vec3;
+use plana_core::math::{Vec2, Vec3};
 use plana_world::components::ANIMATION_WRITE;
 
 use crate::mannequin::Mannequin;
 use crate::stage::BLEND_SPACE_GRAPH;
+use crate::walking::walk_facing_ahead;
 use crate::{TICK_SEC, assert_near, distance};
 
 const WALK_MPS: f32 = 1.6;
@@ -167,4 +168,22 @@ fn walking_off_starts_with_the_step_that_the_standing_feet_can_take() {
     for stale_phase in [0.25, 0.5, 0.75] {
         assert_near(first_phase_after(stale_phase), first, 0.01);
     }
+}
+
+#[test]
+fn a_character_that_backs_away_from_what_it_faces_does_not_turn_round() {
+    const WALK_MPS: f32 = 1.6;
+    let mut mannequin = Mannequin::new();
+    let entity = mannequin.entity;
+    let ahead = Vec2::new(0.0, -1.0);
+    for _ in 0..60 {
+        mannequin.walk_on(WALK_MPS);
+        walk_facing_ahead(&mut mannequin.stage, entity, ahead * WALK_MPS, ahead);
+        mannequin.stage.ticks(1);
+    }
+    assert!(!mannequin.run().turn_around.is_turning(), "setup");
+    mannequin.walk_on(WALK_MPS);
+    walk_facing_ahead(&mut mannequin.stage, entity, ahead * WALK_MPS, -ahead);
+    mannequin.stage.ticks(1);
+    assert!(!mannequin.run().turn_around.is_turning());
 }

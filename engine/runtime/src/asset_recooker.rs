@@ -113,7 +113,7 @@ impl AssetRecooker {
             }
         };
 
-        let mut cooked = keys_in(&report["cooked"]);
+        let mut cooked: Vec<_> = report["cooked"].texts().map(str::to_owned).collect();
         self.cooked_count += cooked.len() as u64;
         if self.failed.contains_key(&whole_run) {
             cooked.push(whole_run);
@@ -141,7 +141,7 @@ impl AssetRecooker {
         }
 
         let now = Some(Instant::now());
-        let deleted = keys_in(&report["deleted"]).into_iter();
+        let deleted = report["deleted"].texts().map(str::to_owned);
         let deleted = deleted.map(|key| {
             let since = self.deleted.get(&key).copied().unwrap_or(now);
             (key, since)
@@ -172,9 +172,4 @@ impl AssetRecooker {
             "cooked": self.cooked_count,
         }
     }
-}
-
-fn keys_in(list: &Json) -> Vec<String> {
-    let keys = list.elements().iter().filter_map(Json::as_str);
-    keys.map(str::to_owned).collect()
 }

@@ -97,7 +97,7 @@ impl Exposure {
         };
         let histogram = ("Histogram", BindResource::from(&self.histogram));
         let reads = [("Hdr", color.into()), histogram];
-        let group = self.build_histogram.bind(gpu, 3, &reads)?;
+        let group = self.build_histogram.bind(gpu, &reads)?;
         let groups = (width.div_ceil(16), height.div_ceil(16), 1);
         dispatch(encoder, &self.build_histogram, &group, &constants, groups);
 
@@ -106,7 +106,7 @@ impl Exposure {
             ("Exposure", self.state().into()),
             ("ToneCurve", tone_curve.into()),
         ];
-        let group = self.adapt.bind(gpu, 3, &reads)?;
+        let group = self.adapt.bind(gpu, &reads)?;
         dispatch(encoder, &self.adapt, &group, &constants, (1, 1, 1));
         self.starts_anew = false;
         Ok(())
@@ -162,13 +162,13 @@ impl LocalExposure {
         let luminance = ("LuminanceGrid", BindResource::from(&self.luminance));
         let exposure = ("Exposure", BindResource::from(exposure));
         let reads = [("Hdr", color.into()), exposure, luminance];
-        let group = self.build.bind(gpu, 3, &reads)?;
+        let group = self.build.bind(gpu, &reads)?;
         let tiles = (LOCAL_EXPOSURE_TILES_X, LOCAL_EXPOSURE_TILES_Y);
         let groups = (tiles.0, tiles.1, 1);
         dispatch(encoder, &self.build, &group, &constants, groups);
 
         let reads = [luminance, exposure, ("OffsetGrid", (&self.offsets).into())];
-        let group = self.resolve.bind(gpu, 3, &reads)?;
+        let group = self.resolve.bind(gpu, &reads)?;
         let groups = (
             tiles.0.div_ceil(8),
             tiles.1.div_ceil(8),

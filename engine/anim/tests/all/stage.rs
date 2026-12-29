@@ -17,7 +17,7 @@ use plana_asset::humanoid::{Avatar, BoneId, BoneMapping};
 use plana_asset::skeleton::Skeleton;
 use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
 use plana_core::asset_path::{AnimationGraphPath, AvatarPath, SkeletonPath};
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::math::{Mat4, Quat, Vec3, WorldPosition};
@@ -71,7 +71,7 @@ impl Files for ContentFiles {
             content()
         };
         std::fs::read(folder.join(inside))
-            .map_err(|error| Error::new(ErrorCode::NotFound, format!("{path}: {error}")))
+            .map_err(|error| Error::not_found(format!("{path}: {error}")))
     }
     fn write(&self, _: &str, _: &str) -> Result<()> {
         unreachable!("no content is written")

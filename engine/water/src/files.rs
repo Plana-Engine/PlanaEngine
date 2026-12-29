@@ -7,7 +7,7 @@ use std::sync::Arc;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::sea_shore::SeaShoreMap;
 use plana_asset::water_flow::WaterFlowMap;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::files::Files;
 use plana_world::query::Query;
 use plana_world::world::Service;
@@ -50,7 +50,7 @@ impl WaterFiles {
     }
 
     fn read_cooked(&self, path: &str) -> Result<Vec<u8>> {
-        let not_cooked = || Error::new(ErrorCode::NotFound, "it is not cooked");
+        let not_cooked = || Error::not_found("it is not cooked");
         self.files
             .read(&self.assets.cooked_path(path).ok_or_else(not_cooked)?)
     }

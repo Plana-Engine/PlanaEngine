@@ -2,18 +2,15 @@
 
 use std::path::{Path, PathBuf};
 
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_runtime::runtime::Runtime;
-
-use crate::world_editor::refused;
 
 pub(crate) fn find_readable_file(runtime: &Runtime, path: &str) -> Result<PathBuf> {
     runtime
         .files()
         .find_mounted_loose_file(path)
         .ok_or_else(|| {
-            Error::new(
-                ErrorCode::NotFound,
+            Error::not_found(
                 format!(
                     "'{path}' is not an existing file inside a VFS mount; pass a logical path such as \
                      'engine://scenes/<name>.scene.json' or 'game://scenes/<name>.scene.json' (absolute and '..' \
@@ -28,7 +25,7 @@ pub(super) fn find_writable_file(runtime: &Runtime, path: &str) -> Result<PathBu
         .files()
         .resolve_mounted_write_path(path)
         .ok_or_else(|| {
-            refused(format!(
+            Error::refused(format!(
                 "'{path}' is not inside a writable VFS mount; pass a logical path such as 'capture/<name>.png' or \
                  'game://scenes/<name>.scene.json' (absolute and '..' paths are rejected)"
             ))
@@ -41,7 +38,7 @@ pub(crate) fn find_writable_capture_png(runtime: &Runtime, path: &str) -> Result
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("png"));
     if !is_in_captures || !is_png {
-        return Err(refused(format!(
+        return Err(Error::refused(format!(
             "'{path}' is not a PNG in the capture folder; pass a path such as 'capture/<name>.png'"
         )));
     }

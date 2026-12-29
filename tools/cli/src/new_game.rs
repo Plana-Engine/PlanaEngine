@@ -86,11 +86,11 @@ pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> 
             "{} is in the engine's folder; a game lies outside it",
             path_text(&folder)
         );
-        return Err(Error::new(ErrorCode::Refused, message));
+        return Err(Error::refused(message));
     }
     if !is_free(&folder) {
         let message = format!("{} already holds files", path_text(&folder));
-        return Err(Error::new(ErrorCode::Refused, message));
+        return Err(Error::refused(message));
     }
     let display_name = display_name.unwrap_or(&name);
     copy_template(
@@ -157,7 +157,7 @@ pub fn add_code(game: &GameFolder) -> Result<()> {
     let folder = &game.path;
     if !game.is_outside || has_own_code(folder) {
         let message = format!("the game '{}' has code already", game.project.name);
-        return Err(Error::new(ErrorCode::Refused, message));
+        return Err(Error::refused(message));
     }
     let name = &game.project.name;
     if let Some(problem) = explain_bad_name(name) {
@@ -168,7 +168,7 @@ pub fn add_code(game: &GameFolder) -> Result<()> {
     let code = folder.join("src/lib.rs");
     if code.exists() {
         let message = format!("{} is there without a Cargo.toml", path_text(&code));
-        return Err(Error::new(ErrorCode::Refused, message));
+        return Err(Error::refused(message));
     }
     write(&code, &renamed(TEMPLATE_CODE, name))?;
     write(

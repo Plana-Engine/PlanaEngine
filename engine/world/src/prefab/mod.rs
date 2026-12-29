@@ -85,7 +85,7 @@ impl World {
         let template = self.load_prefab(path)?;
         let Some(saved) = template.root().components.get(T::NAME) else {
             let message = format!("prefab '{}': its root has no {}", path.as_str(), T::NAME);
-            return Err(Error::new(ErrorCode::NotFound, message));
+            return Err(Error::not_found(message));
         };
         let mut value = T::default();
         value.patch(saved, FieldFilter::Saved)?;

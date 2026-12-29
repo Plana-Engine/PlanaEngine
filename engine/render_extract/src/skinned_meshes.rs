@@ -3,7 +3,7 @@ use plana_anim::runtime::MorphWeight;
 use plana_anim::shown_pose::ShownPoses;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::humanoid::BoneId;
-use plana_asset::manifest::CookedModel;
+use plana_asset::manifest::{CookedModel, CookedModelNode};
 use plana_core::asset_path::MeshPath;
 use plana_core::math::{Mat3, Mat4, Vec3};
 use plana_core::string_id::StringId;
@@ -167,7 +167,7 @@ impl SkinnedMeshes<'_> {
         apply_material(draw.material, &mut look);
         let weights = self.poses.morph_weights(draw.owner);
         let model = make.assets.manager.cooked_model(path);
-        for (part, path) in (0..).zip(mesh_paths(model.as_deref(), path)) {
+        for (part, (path, mesh_to_model)) in (0..).zip(parts_of(model.as_deref(), path)) {
             let channels = &mut make.scene.morph_channels;
             let first = channels.len() as u32;
             add_morph_channels(
@@ -178,6 +178,7 @@ impl SkinnedMeshes<'_> {
             );
             let mut object = SceneObject {
                 shape: ObjectShape::Cooked(StringId::new(path)),
+                mesh_to_model,
                 morph_channels: first..channels.len() as u32,
                 ..look.clone()
             };
@@ -292,18 +293,25 @@ fn expected_skeleton(assets: &AssetManager, mesh_path: &str) -> Option<String> {
     of_mesh.or(model.skeleton_path.as_ref()).cloned()
 }
 
-/// Each mesh of the model once; the path itself when it names one mesh.
-fn mesh_paths<'a>(model: Option<&'a CookedModel>, path: &'a str) -> impl Iterator<Item = &'a str> {
+/// Each mesh of the model once at each place; the path itself when it names one mesh. A mesh that follows the joints is
+/// in the space of the model, any other one is placed by its node.
+fn parts_of<'a>(
+    model: Option<&'a CookedModel>,
+    path: &'a str,
+) -> impl Iterator<Item = (&'a str, Option<Mat4>)> {
     let nodes = model.map_or(&[][..], |model| &model.nodes);
-    let is_new = move |index: usize, mesh: &str| {
+    let is_new = move |index: usize, node: &CookedModelNode| {
         let mut earlier = nodes[..index].iter();
-        !earlier.any(|node| node.mesh_path.as_deref() == Some(mesh))
+        !earlier.any(|other| {
+            other.mesh_path == node.mesh_path && other.local_to_model == node.local_to_model
+        })
     };
     let meshes = nodes.iter().enumerate().filter_map(move |(index, node)| {
         let mesh = node.mesh_path.as_deref()?;
-        is_new(index, mesh).then_some(mesh)
+        is_new(index, node).then_some((mesh, Some(node.local_to_model)))
     });
-    nodes.is_empty().then_some(path).into_iter().chain(meshes)
+    let whole = nodes.is_empty().then_some((path, None));
+    whole.into_iter().chain(meshes)
 }
 
 /// Without weights of the last frame the morphs count as not moving.

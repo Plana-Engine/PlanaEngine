@@ -17,6 +17,7 @@ use plana_core::error::Result;
 use plana_core::files::Files as _;
 use plana_core::hash::hash_string64;
 use plana_core::json_object;
+use plana_core::names::file_name;
 use plana_core::string_id::StringId;
 use plana_pictures::file::read_png;
 use plana_platform::disk::path_text;
@@ -27,7 +28,7 @@ use plana_runtime::runtime::Runtime;
 use crate::content_kind::describe_file_name;
 use crate::context::EditorContext;
 use crate::file_windows::content_arguments;
-use crate::names::{PARTICLE_EFFECT_SUFFIX, file_name};
+use crate::names::PARTICLE_EFFECT_SUFFIX;
 use crate::shell::Shell;
 
 pub use seen_content::SeenContent;

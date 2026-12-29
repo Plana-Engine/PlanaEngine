@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::error::{Error, Result, ResultContext as _};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_library::JsonDocument as _;
@@ -137,8 +137,7 @@ impl Runtime {
     pub(super) fn reload_effect_file(&mut self, path: &str, root: &Json) -> Result<()> {
         let open = self.particle_edits.0.get(path);
         if open.is_some_and(|open| open.is_unsaved() && open.root != *root) {
-            return Err(Error::new(
-                ErrorCode::Refused,
+            return Err(Error::refused(
                 "it has unsaved changes here; particle_reset drops them and takes the file",
             ));
         }
@@ -206,12 +205,12 @@ impl Runtime {
         }
         if self.files.exists(path) {
             let message = format!("'{path}' already exists; pick another name");
-            return Err(Error::new(ErrorCode::Refused, message));
+            return Err(Error::refused(message));
         }
         if !is_effect_file(copy_of) || !self.files.exists(copy_of) {
             let effects = self.list_effects().join(", ");
             let message = format!("no effect '{copy_of}' to copy; there are: {effects}");
-            return Err(Error::new(ErrorCode::NotFound, message));
+            return Err(Error::not_found(message));
         }
         let finished = self.read_effect(copy_of)?.root;
         self.files.write(path, &finished.to_canonical_text())
@@ -230,7 +229,7 @@ impl Runtime {
                 "'{path}' changed on disk since it was opened here, so nothing was written; save to another path to \
                  keep these changes, or particle_reset to take the file"
             );
-            return Err(Error::new(ErrorCode::Refused, message));
+            return Err(Error::refused(message));
         }
         let text = open.root.to_canonical_text();
         self.files.write(target, &text).context("particle effect")?;
@@ -277,7 +276,7 @@ impl Runtime {
         let open = self.open_effect(path)?;
         if let Some(unknown) = names.iter().find(|name| !has_emitter(&open.root, name)) {
             let message = format!("no emitter '{unknown}' in '{path}'");
-            return Err(Error::new(ErrorCode::NotFound, message));
+            return Err(Error::not_found(message));
         }
         let hidden: BTreeSet<String> = names.iter().cloned().collect();
         if !hidden.is_empty() && hidden.len() == open.root["emitters"].elements().len() {

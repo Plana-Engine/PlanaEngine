@@ -3,10 +3,10 @@
 //! sound and animation go on. What it moved goes away with the world that stopping it loads again.
 
 use log::error;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::uuid::Uuid;
 use plana_world::components::{
-    GlobalTransform, SequencePlayRequest, SequencePlayer, SequencePlayerRuntime,
+    GlobalTransform, SequenceAction, SequencePlayRequest, SequencePlayer, SequencePlayerRuntime,
 };
 use plana_world::entity::EntityId;
 use plana_world::prefab::SpawnOptions;
@@ -28,13 +28,6 @@ pub(super) struct PreviewState {
     pub playing: bool,
     /// Asked for, not shown yet.
     pub seek_sec: Option<f64>,
-}
-
-fn refused(problem: impl Into<String>) -> Error {
-    Error::new(ErrorCode::Refused, problem)
-}
-fn not_found(problem: impl Into<String>) -> Error {
-    Error::new(ErrorCode::NotFound, problem)
 }
 
 impl Runtime {
@@ -64,37 +57,41 @@ impl Runtime {
     ) -> Result<()> {
         let is_editing = self.simulation.paused && self.play_start.is_none();
         if !is_editing || self.replay.running().is_some() {
-            return Err(refused(
+            return Err(Error::refused(
                 "a sequence preview runs only while editing: stop play first (sim_stop)",
             ));
         }
         if time_sec.is_some_and(|time_sec| !time_sec.is_finite() || time_sec < 0.0) {
-            return Err(Error::new(
-                ErrorCode::InvalidData,
-                "time_sec must be a time from 0",
-            ));
+            return Err(Error::invalid("time_sec must be a time from 0"));
         }
         let entity = self.world.entities().find_by_uuid(player);
         let component = entity
             .and_then(|entity| Some((entity, self.world.get::<SequencePlayer>(entity)?.clone())));
         let Some((entity, component)) = component else {
-            return Err(not_found(format!("entity {player} has no SequencePlayer")));
+            return Err(Error::not_found(format!(
+                "entity {player} has no SequencePlayer"
+            )));
         };
         let Some(path) = component.sequence else {
-            return Err(not_found(format!(
+            return Err(Error::not_found(format!(
                 "the SequencePlayer of entity {player} names no sequence"
             )));
         };
         let service = self.world.service_mut::<SequenceService>();
         let sequence = service.and_then(|service| service.get_or_load(&path));
         let Some(sequence) = sequence else {
-            return Err(not_found(format!("sequence '{path}' did not load")));
+            return Err(Error::not_found(format!("sequence '{path}' did not load")));
         };
         self.spawn_stand_ins(entity, &sequence);
         self.world.send_request(SequencePlayRequest {
             target: self.world.entities().make_ref(entity),
-            time_sec: time_sec.map(|time_sec| time_sec as f32),
-            paused: !playing,
+            action: match (time_sec, playing) {
+                (Some(_), true) => SequenceAction::PlayFrom,
+                (Some(_), false) => SequenceAction::HoldAt,
+                (None, true) => SequenceAction::Resume,
+                (None, false) => SequenceAction::Pause,
+            },
+            time_sec: time_sec.unwrap_or_default() as f32,
         });
         self.sequence_preview = Some(PreviewState {
             player,
@@ -159,8 +156,8 @@ impl Runtime {
         let duration_sec = run.duration_sec;
         self.world.send_request(SequencePlayRequest {
             target: self.world.entities().make_ref(player),
-            time_sec: Some(duration_sec),
-            paused: true,
+            action: SequenceAction::HoldAt,
+            time_sec: duration_sec,
         });
     }
 

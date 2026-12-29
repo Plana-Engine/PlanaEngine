@@ -69,7 +69,7 @@ impl FakeInternet {
     fn find(&self, url: &str) -> Result<Vec<u8>> {
         let files = self.files.lock().unwrap();
         let found = files.get(url).cloned();
-        found.ok_or_else(|| Error::new(ErrorCode::NotFound, format!("no {url}")))
+        found.ok_or_else(|| Error::not_found(format!("no {url}")))
     }
 }
 

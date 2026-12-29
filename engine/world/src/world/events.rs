@@ -4,7 +4,7 @@ use std::any::{Any, TypeId};
 
 use super::World;
 use log::warn;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
@@ -184,22 +184,14 @@ impl World {
     pub fn send_request_json(&mut self, name: &str, fields: &Json) -> Result<()> {
         let mut queues = self.events.iter_mut();
         let queue = queues.find(|queue| !queue.is_message() && queue.info().name == name);
-        let queue = queue.ok_or_else(|| {
-            Error::new(
-                ErrorCode::NotFound,
-                format!("Unknown request type '{name}'"),
-            )
-        })?;
+        let queue =
+            queue.ok_or_else(|| Error::not_found(format!("Unknown request type '{name}'")))?;
         queue.push_json(fields)
     }
     pub fn messages_to_json(&self, name: &str) -> Result<Json> {
         let queue = self.find_queue(name, true);
-        let queue = queue.ok_or_else(|| {
-            Error::new(
-                ErrorCode::NotFound,
-                format!("Unknown message type '{name}'"),
-            )
-        })?;
+        let queue =
+            queue.ok_or_else(|| Error::not_found(format!("Unknown message type '{name}'")))?;
         Ok(Json::Array(queue.to_json()))
     }
 

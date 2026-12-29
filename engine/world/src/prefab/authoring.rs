@@ -64,8 +64,7 @@ pub fn make_local_uuid(entity: Uuid) -> Uuid {
 
 pub fn build_prefab_from_entities(source: &World, root: EntityId) -> Result<Json> {
     if !source.entities().is_alive(root) {
-        return Err(Error::new(
-            ErrorCode::NotFound,
+        return Err(Error::not_found(
             "the entity to save as a prefab does not exist",
         ));
     }
@@ -269,7 +268,7 @@ pub fn check_part_stays_in_instance(
         label_of(source, part),
         instance.prefab.as_str()
     );
-    Err(Error::new(ErrorCode::Refused, message))
+    Err(Error::refused(message))
 }
 
 /// Refuses to remove a part of an instance that another part still names.
@@ -307,7 +306,7 @@ pub fn check_parts_can_go(source: &World, removed: &[EntityId]) -> Result<()> {
                     instance.prefab.as_str(),
                     whole.str_or("name", "")
                 );
-                return Err(Error::new(ErrorCode::Refused, message));
+                return Err(Error::refused(message));
             }
         }
     }
@@ -378,7 +377,7 @@ pub fn paste_entities(
             if parent_of_orphans.is_some() {
                 let message =
                     "a prefab cannot hold another prefab: paste the parts of the instance instead";
-                return Err(Error::new(ErrorCode::Refused, message));
+                return Err(Error::refused(message));
             }
             let prefab = PrefabPath::from_text(entity["components"]["Prefab"].str_or("path", ""));
             let template = target
@@ -761,7 +760,7 @@ fn patch_prefab_file(
             "prefab file '{path}' no longer has entity {missing}, which an instance in the scene changed; reload the \
              scene, then edit again"
         );
-        return Err(Error::new(ErrorCode::NotFound, message));
+        return Err(Error::not_found(message));
     }
     let destroyed = edits
         .iter()
@@ -794,10 +793,7 @@ pub fn apply_instance_edits(target: &mut World, instance_edits: &SceneEditSet) -
     {
         let context = format!("instance entity {uuid}");
         let Some(entity) = target.entities().find_by_uuid(uuid) else {
-            return Err(Error::new(
-                ErrorCode::NotFound,
-                format!("{context} is not in the scene"),
-            ));
+            return Err(Error::not_found(format!("{context} is not in the scene")));
         };
         if let Some(name) = edits.new_name() {
             let name = name.to_owned();

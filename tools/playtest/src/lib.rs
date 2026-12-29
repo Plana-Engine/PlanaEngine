@@ -13,10 +13,11 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
+use plana_asset::source_files::{TERRAIN_SUFFIX, WATER_FLOW_SUFFIX, has_suffix};
 use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
-use plana_cooker::terrain::{cook_terrain_file, is_terrain_file_name};
+use plana_cooker::terrain::cook_terrain_file;
 use plana_cooker::video::{cook_video_file, is_video_extension};
-use plana_cooker::water_flow::{cook_water_flow_file, is_water_flow_file_name};
+use plana_cooker::water_flow::cook_water_flow_file;
 use plana_core::error::Result;
 use plana_core::files::Files;
 use plana_core::input::{InputFrame, KeyCode, Keys};
@@ -52,11 +53,11 @@ fn repository() -> PathBuf {
 fn cook_file(content: &Path, scheme: &str, file: &str) -> Result<()> {
     let (source, output) = (content.join(file), content.join("cooked"));
     let key = format!("{scheme}{file}");
-    if is_water_flow_file_name(file) {
+    if has_suffix(file, WATER_FLOW_SUFFIX) {
         cook_water_flow_file(&source, &output, Some(&key), false)?;
         return Ok(());
     }
-    if is_terrain_file_name(file) {
+    if has_suffix(file, TERRAIN_SUFFIX) {
         cook_terrain_file(&source, &output, Some(&key), false)?;
         return Ok(());
     }

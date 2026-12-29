@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
-use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::error::{Error, Result, ResultContext as _};
 use plana_dylib::ENGINE_BUILD;
 use plana_platform::disk::{path_text, read_file};
 use plana_platform::process::{ChildProcess, executable_folder, find_executable_on_path};
@@ -156,8 +156,7 @@ pub fn outside_build(game: &Path, profile: OutsideProfile) -> Result<Command> {
     let engine = executable_folder();
     let [rust, sdk] = TOOL_FOLDERS.map(|name| engine.join(name));
     if !rust.is_dir() || !sdk.is_dir() {
-        return Err(Error::new(
-            ErrorCode::NotFound,
+        return Err(Error::not_found(
             "the game has code of its own, and the tools to build it are not installed; the launcher installs them, and \
              for an engine built from source scripts/release/make_code_tools.py makes them",
         ));

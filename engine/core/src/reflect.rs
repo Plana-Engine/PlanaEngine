@@ -8,7 +8,7 @@ pub use plana_derive::{NamedEnum, Reflect};
 
 use crate::angle::{Degrees, Radians};
 use crate::bits::{BitReader, BitWriter};
-use crate::error::{Error, ErrorCode, Result};
+use crate::error::{Error, Result};
 use crate::json::Json;
 use crate::math::{self, Quat, Vec2, Vec3, Vec4, WorldPosition};
 use crate::names::describe_unknown_name;
@@ -523,10 +523,7 @@ pub trait Reflect: Clone + Default + 'static {
                 } else {
                     "transient field is not saved in files"
                 };
-                return Err(Error::new(
-                    ErrorCode::Refused,
-                    format!("{name}.{key}: {reason}"),
-                ));
+                return Err(Error::refused(format!("{name}.{key}: {reason}")));
             }
         }
         let mut edited = self.clone();

@@ -182,6 +182,10 @@ impl Json {
             _ => &[],
         }
     }
+    /// The texts of an array; what is no text is left out.
+    pub fn texts(&self) -> impl Iterator<Item = &str> {
+        self.elements().iter().filter_map(Json::as_str)
+    }
     pub fn members(&self) -> &BTreeMap<String, Json> {
         match self {
             Json::Object(members) => members,

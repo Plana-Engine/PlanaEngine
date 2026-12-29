@@ -7,7 +7,7 @@ use plana_asset::terrain::Terrain;
 use plana_core::error::Result;
 use plana_core::math::{Vec3, Vec4, WorldPosition};
 use plana_rhi::wgpu;
-use plana_rhi::{ComputePipeline, Gpu, ShaderEntry};
+use plana_rhi::{ComputePipeline, Gpu, OWN_GROUP, ShaderEntry};
 
 use super::SharedGroups;
 use crate::geometry::Geometry;
@@ -138,13 +138,13 @@ impl SnowMesh {
             ("Vertex", (&geometry.vertices.buffer).into()),
             ("DeformedVertex", moved_vertices.into()),
         ];
-        let own = self.lay_snow.bind(gpu, 3, &own)?;
+        let own = self.lay_snow.bind(gpu, &own)?;
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("snow mesh"),
             ..Default::default()
         });
         shared.set_for_computing(&mut pass, &self.lay_snow);
-        pass.set_bind_group(3, &own, &[]);
+        pass.set_bind_group(OWN_GROUP, &own, &[]);
         pass.set_immediates(0, bytemuck::bytes_of(&constants));
         pass.dispatch_workgroups(VERTEX_COUNT.div_ceil(GROUP_SIZE), 1, 1);
         Ok(())

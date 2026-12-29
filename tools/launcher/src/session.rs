@@ -316,7 +316,7 @@ impl LauncherSession {
         let installed = self.shared.state().installed.clone();
         let Some(product) = find_installed_product(installed.as_deref(), name) else {
             let message = format!("'{name}' is not installed");
-            return Err(Error::new(ErrorCode::NotFound, message));
+            return Err(Error::not_found(message));
         };
         let program = self
             .installation()
@@ -453,10 +453,7 @@ impl Shared {
 
     fn refuse_while_running(&self, installed: Option<&ReleaseManifest>) -> Result<()> {
         if installed.is_some_and(|installed| self.installation.is_any_product_running(installed)) {
-            return Err(Error::new(
-                ErrorCode::Refused,
-                "close the Editor and the games first",
-            ));
+            return Err(Error::refused("close the Editor and the games first"));
         }
         Ok(())
     }

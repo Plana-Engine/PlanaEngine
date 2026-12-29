@@ -7,14 +7,14 @@ use plana_core::string_id::StringId;
 use crate::clip_channels::{clip_time_sec, precise_loop_time_sec};
 use crate::clips::ClipRef;
 use crate::components::{AnimationNotifyMessage, Posture};
-use crate::evaluation::{Player, RootMotionSpan, WorkItem};
+use crate::evaluation::{Player, Posing, RootMotionSpan, WorkItem};
 use crate::graph::upper_body_mask;
 use crate::inertialization::PoseChange;
 use crate::locomotion_adjustment::LocomotionAdjustmentState;
 use crate::locomotion_pose::{
-    blend_land_pose, choose_moving_state_clip, land_clip_starts_to_fade, leave_landing_early,
-    match_phase_to_shown_pose, plays_state_clip, sample_graph_pose, state_start_sec,
-    update_steady_gait_blend,
+    advance_graph, blend_land_pose, choose_moving_state_clip, end_landing, leave_landing_early,
+    match_phase_to_shown_pose, plays_state_clip, sample_graph_pose, start_transition,
+    state_start_sec, update_steady_gait_blend,
 };
 use crate::mmd_rig_solver::{apply_appends_again, sample_mmd_ik_enabled, solve_mmd_rig};
 use crate::motion::{MotionRoot, RootHistory, TrajectoryState};
@@ -24,20 +24,76 @@ use crate::motion_matching_pose::{
 };
 use crate::pose::{compute_model_matrices, compute_skinning_matrices};
 use crate::pose_adjustment::{
-    apply_locomotion_adjustments, apply_look_at_and_hand_ik, apply_upper_body_layer,
-    extract_root_motion,
+    advance_upper_body_layer, apply_locomotion_adjustments, apply_look_at_and_hand_ik,
+    apply_upper_body_layer, hold_hips_over_root, move_entity_by_clip, show_pending_step,
 };
-use crate::runtime::{AnimatorRuntime, Landing};
+use crate::runtime::{AnimatorRuntime, Landing, LocomotionPoseOutput};
 use crate::sampling::{accumulate_morph_weight, sample_morph_weights, write_bind_pose};
 use crate::scratch::WorkerScratch;
 use crate::spring_bone::{SpringBoneStep, SwungPose};
 use crate::turn_around_pose::update_turn_around;
 
 pub fn evaluate(item: &mut WorkItem, scratch: &mut WorkerScratch) {
-    begin(item, scratch);
+    advance(item, scratch);
+    if item.posing == Posing::Now {
+        pose(item, scratch);
+    } else {
+        leave_out_pose(item);
+    }
+}
+
+/// What the game can notice: the state, the clocks, the way that a clip moves the entity, and events. It must not
+/// depend on whether somebody sees the character.
+fn advance(item: &mut WorkItem, scratch: &mut WorkerScratch) {
+    forget_motion_before_teleport(item);
+    item.run.pose_output = LocomotionPoseOutput {
+        pose_jump_count: item.run.pose_output.pose_jump_count,
+        ..LocomotionPoseOutput::default()
+    };
+    let shows_ragdoll = item.animated.is_none() || item.run.target_state == Posture::Ragdoll;
+    item.hold_ragdoll_pose = item.run.ragdoll_driven && shows_ragdoll;
+    if !item.hold_ragdoll_pose {
+        item.run.ragdoll_driven = false;
+        if item.animated.is_some() {
+            advance_state(item, scratch);
+        }
+    }
     predict_trajectory(item);
     if item.animated_pose {
         advance_motion_matching(item, scratch);
+        advance_clips(item, scratch);
+    }
+}
+
+fn advance_clips(item: &mut WorkItem, scratch: &mut WorkerScratch) {
+    item.cache.last_blend_weights.clear();
+    item.root_motion = match item.animated.as_ref().map(|animated| &animated.player) {
+        Some(Player::Clip(_)) => played_clip_span(item),
+        Some(Player::Graph(_)) => {
+            let span = advance_graph(item, scratch);
+            end_landing(item);
+            span
+        }
+        _ => None,
+    };
+    if let Some(span) = item.root_motion.clone() {
+        move_entity_by_clip(item, scratch, &span);
+    }
+    if item.playback_delta_sec > 0.0 {
+        finish_full_body_montage(item);
+    }
+    advance_upper_body_layer(item);
+}
+
+fn pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
+    let mesh_run = &mut *item.mesh_run;
+    std::mem::swap(
+        &mut mesh_run.previous_morph_weights,
+        &mut mesh_run.morph_weights,
+    );
+    mesh_run.morph_weights.clear();
+    item.cache.clip_morphs.clear();
+    if item.animated_pose {
         pose_from_clips(item, scratch);
         apply_locomotion_adjustments(item);
         apply_look_at_and_hand_ik(item);
@@ -61,25 +117,32 @@ pub fn evaluate(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     show_morphs(item);
 }
 
-fn begin(item: &mut WorkItem, scratch: &mut WorkerScratch) {
-    forget_motion_before_teleport(item);
-    let mesh_run = &mut *item.mesh_run;
-    std::mem::swap(
-        &mut mesh_run.previous_morph_weights,
-        &mut mesh_run.morph_weights,
-    );
-    mesh_run.morph_weights.clear();
-    item.cache.clip_morphs.clear();
-    item.animated_pose = false;
-    item.matrices_current = false;
-
-    let shows_ragdoll = item.animated.is_none() || item.run.target_state == Posture::Ragdoll;
-    item.hold_ragdoll_pose = item.run.ragdoll_driven && shows_ragdoll;
-    if !item.hold_ragdoll_pose {
-        item.run.ragdoll_driven = false;
-        if item.animated.is_some() {
-            advance_state(item, scratch);
+fn leave_out_pose(item: &mut WorkItem) {
+    // A hard landing asks for it.
+    let falls = item.run.active_state != Posture::Grounded;
+    let fall_speed_mps = (-item.input.vertical_speed_mps).max(0.0);
+    if falls {
+        item.run.locomotion.fall_speed_mps = fall_speed_mps;
+    }
+    if item.posing == Posing::NextTick {
+        if jumps_between_motions(item) && !item.run.pending_inertialization {
+            start_transition(item);
         }
+        return;
+    }
+    // Shown again, it starts from the pose it has then, as after a teleport.
+    let run = &mut *item.run;
+    run.locomotion = LocomotionAdjustmentState {
+        fall_speed_mps: if falls { fall_speed_mps } else { 0.0 },
+        ..LocomotionAdjustmentState::default()
+    };
+    run.base_poses.clear();
+    run.previous_base_poses.clear();
+    run.frozen_transition_pose.clear();
+    run.pending_inertialization = false;
+    run.inertialization.active = false;
+    if let Some(spring) = &mut item.spring {
+        spring.run.simulation.reset();
     }
 }
 
@@ -109,11 +172,13 @@ fn advance_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         return;
     };
     let animator = &animated.animator;
-    item.playback_delta_sec = if animator.playing {
-        item.since_last_evaluation_sec.max(0.0) * animator.playback_speed_scale
+    let playback_speed_scale = if animator.playing {
+        animator.playback_speed_scale
     } else {
         0.0
     };
+    item.playback_delta_sec = item.delta_sec.max(0.0) * playback_speed_scale;
+    item.pose_playback_delta_sec = item.since_last_pose_sec.max(0.0) * playback_speed_scale;
     advance_clocks(item);
     let run = &mut *item.run;
     if !run.state_initialized {
@@ -122,7 +187,7 @@ fn advance_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         run.active_state = run.target_state;
         run.active_custom_state_name = run.target_custom_state_name;
         run.state_local_time_sec = 0.0;
-        run.state_initialized = item.since_last_evaluation_sec > 0.0;
+        run.state_initialized = item.delta_sec > 0.0;
         run.full_body_montage_restarts = false;
     } else if run.target_state != run.active_state
         || run.target_custom_state_name != run.active_custom_state_name
@@ -148,15 +213,6 @@ fn advance_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     }
     update_steady_gait_blend(item, scratch);
     update_turn_around(item, scratch);
-    if item.playback_delta_sec > 0.0
-        && !item.run.pending_inertialization
-        && !land_clip_starts_to_fade(item)
-    {
-        let mut previous = std::mem::take(&mut item.run.previous_base_poses);
-        previous.clear();
-        previous.extend_from_slice(item.last_base_pose());
-        item.run.previous_base_poses = previous;
-    }
     item.animated_pose = item.run.active_state != Posture::Ragdoll;
 }
 
@@ -196,8 +252,7 @@ fn switch_to_target_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     run.frozen_transition_pose = shown;
     run.pending_inertialization = !item.mesh_run.local_poses.is_empty();
     let landed = run.active_state != Posture::Grounded && run.target_state == Posture::Grounded;
-    let knows_motion = run.previous_base_poses.len() == item.bound.skeleton.joints.len();
-    if landed && run.state_moving_clip.is_some() && knows_motion {
+    if landed && run.state_moving_clip.is_some() {
         match_phase_to_shown_pose(item, scratch);
     }
     let contact_sec = item
@@ -237,30 +292,19 @@ fn use_moving_state_clip(item: &mut WorkItem) {
 
 /// The pose of the clips, with what an old pose leaves on it, the upper body layer and the rig of an MMD model.
 fn pose_from_clips(item: &mut WorkItem, scratch: &mut WorkerScratch) {
-    let output = &mut item.run.pose_output;
-    output.clip_speed_mps = 0.0;
-    output.clip_direction = Vec2::default();
-    output.clip_contacts = [false; 2];
-    item.cache.last_blend_weights.clear();
+    keep_previous_base_pose(item);
     item.cache.last_active_clip_path.clear();
-
-    let root_motion = match item.animated.as_ref().map(|animated| &animated.player) {
+    match item.animated.as_ref().map(|animated| &animated.player) {
         Some(Player::Clip(_)) => sample_played_clip(item, scratch),
         Some(Player::Graph(_)) => {
-            let span = sample_graph_pose(item, scratch);
+            sample_graph_pose(item, scratch);
             blend_land_pose(item, scratch);
-            span
         }
-        _ => {
-            write_bind_pose(&item.bound.skeleton, &mut item.mesh_run.local_poses);
-            None
-        }
-    };
-    if let Some(span) = &root_motion {
-        extract_root_motion(item, scratch, span);
+        _ => write_bind_pose(&item.bound.skeleton, &mut item.mesh_run.local_poses),
     }
-    if item.playback_delta_sec > 0.0 {
-        finish_full_body_montage(item);
+    if let Some(span) = item.root_motion.take() {
+        hold_hips_over_root(item, scratch, &span.clip);
+        show_pending_step(item, scratch);
     }
 
     blend_transition(item, scratch);
@@ -279,9 +323,25 @@ fn pose_from_clips(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         (motion.playing).map(|_| motion.gait_scale.travel / item.place.scale.y);
 }
 
-fn sample_played_clip(item: &mut WorkItem, scratch: &mut WorkerScratch) -> Option<RootMotionSpan> {
+/// The two last poses tell how the shown character moves.
+fn keep_previous_base_pose(item: &mut WorkItem) {
+    if item.pose_playback_delta_sec <= 0.0 {
+        return;
+    }
+    if !item.run.pending_inertialization {
+        let mut previous = std::mem::take(&mut item.run.previous_base_poses);
+        previous.clear();
+        previous.extend_from_slice(item.last_base_pose());
+        item.run.previous_base_poses = previous;
+    }
+    item.run.since_previous_base_pose_sec = item.pose_playback_delta_sec;
+}
+
+fn sample_played_clip(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     let time_sec = item.run.current_time_sec;
-    let played = item.played_clip()?.clone();
+    let Some(played) = item.played_clip().cloned() else {
+        return;
+    };
     played.clip.sample(
         &item.bound.skeleton,
         time_sec,
@@ -289,15 +349,21 @@ fn sample_played_clip(item: &mut WorkItem, scratch: &mut WorkerScratch) -> Optio
         &mut item.mesh_run.local_poses,
         &mut scratch.sampling,
     );
-    let clip = played.clip.clip()?;
+    let Some(clip) = played.clip.clip() else {
+        return;
+    };
     sample_morph_weights(clip, time_sec, played.looping, &mut item.cache.clip_morphs);
     item.cache
         .last_active_clip_path
         .clone_from(&clip.logical_path);
-    played.extract_root_motion.then_some(RootMotionSpan {
-        clip: played.clip,
+}
+
+fn played_clip_span(item: &WorkItem) -> Option<RootMotionSpan> {
+    let played = item.played_clip()?;
+    (played.extract_root_motion && played.clip.is_loaded()).then(|| RootMotionSpan {
+        clip: played.clip.clone(),
         previous_time_sec: item.previous_time_sec,
-        time_sec,
+        time_sec: item.run.current_time_sec,
         looping: played.looping,
     })
 }
@@ -345,7 +411,7 @@ fn blend_transition(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     if jumps_between_motions(item) && !item.run.pending_inertialization {
         begin_motion_jump_inertialization(item, scratch);
     }
-    let delta_sec = item.playback_delta_sec;
+    let delta_sec = item.pose_playback_delta_sec;
     let run = &mut *item.run;
     run.motion_matching.jump_pending = false;
     if run.pending_inertialization {
@@ -553,7 +619,7 @@ fn swing_bones(item: &mut WorkItem) {
         &rig.rig,
         spring.tuning,
         &SpringBoneStep {
-            delta_sec: item.since_last_evaluation_sec,
+            delta_sec: item.since_last_pose_sec,
             tick_sec: spring.tick_sec,
             sim_time_sec: spring.sim_time_sec,
             entity_position: item.place.position,
@@ -661,8 +727,8 @@ fn step_auto_blink(item: &mut WorkItem) -> f32 {
         .as_ref()
         .is_none_or(|animated| animated.animator.playing);
     let timer_sec = &mut item.run.blink_timer_sec;
-    if is_playing && item.since_last_evaluation_sec > 0.0 {
-        *timer_sec = (*timer_sec + item.since_last_evaluation_sec) % interval_sec;
+    if is_playing && item.since_last_pose_sec > 0.0 {
+        *timer_sec = (*timer_sec + item.since_last_pose_sec) % interval_sec;
     }
     if *timer_sec < duration_sec {
         (*timer_sec / duration_sec * std::f32::consts::PI).sin()
