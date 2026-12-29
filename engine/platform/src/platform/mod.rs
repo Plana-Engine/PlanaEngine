@@ -20,7 +20,9 @@ pub use self::window::DrawableWindow;
 use self::window::Window;
 use crate::held::Held;
 use plana_core::input::GamepadFamily;
-use plana_core::input::{InputFrame, KeyCode, KeySet, MAX_LOCAL_PLAYERS, TextEdit, TextInputFrame};
+use plana_core::input::{
+    InputFrame, KeyCode, KeySet, MAX_LOCAL_PLAYERS, PointerShape, TextEdit, TextInputFrame,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
 pub enum PlatformMode {
@@ -179,6 +181,8 @@ struct State {
     gamepad_down: KeySet,
     previous_down: KeySet,
     pointer_position: Option<Vec2>,
+    asked_pointer_shape: PointerShape,
+    pointer_shape: PointerShape,
     /// 0 counts as 1.
     local_player_count: usize,
     text: TextInputFrame,
@@ -262,6 +266,7 @@ impl Platform {
 
     pub fn poll_events(&mut self, tick: u64, delta_sec: f32) -> InputFrame {
         self.last_polled_tick = tick;
+        self.show_asked_pointer_shape();
         if let Some(mut frame) = self
             .devices
             .take(tick, delta_sec, &mut self.state.previous_down)
@@ -378,6 +383,25 @@ impl Platform {
     pub fn show_pointer(&mut self, shown: bool) {
         if let Some(window) = &self.window {
             window.show_pointer(shown);
+        }
+    }
+
+    /// Shown from the next poll to the one after it, so whoever wants the shape asks in every frame.
+    pub fn ask_pointer_shape(&mut self, shape: PointerShape) {
+        if shape != PointerShape::Arrow {
+            self.state.asked_pointer_shape = shape;
+        }
+    }
+    pub fn pointer_shape(&self) -> PointerShape {
+        self.state.pointer_shape
+    }
+    fn show_asked_pointer_shape(&mut self) {
+        let asked = std::mem::take(&mut self.state.asked_pointer_shape);
+        if asked != self.state.pointer_shape {
+            self.state.pointer_shape = asked;
+            if let Some(window) = &mut self.window {
+                window.set_pointer_shape(asked);
+            }
         }
     }
 

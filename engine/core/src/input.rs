@@ -425,6 +425,17 @@ impl InputFrame {
     }
 }
 
+/// What the mouse pointer looks like.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PointerShape {
+    #[default]
+    Arrow,
+    /// Over an edge that moves left and right.
+    ResizeAcross,
+    /// Over an edge that moves up and down.
+    ResizeDown,
+}
+
 /// Gamepads that cannot be told show Xbox images: the Xbox layout is the common PC gamepad layout.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GamepadFamily {

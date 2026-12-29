@@ -11,6 +11,7 @@ use sdl3::dialog::{
 use sdl3::event::{Event, WindowEvent};
 use sdl3::iostream::IOStream;
 use sdl3::keyboard::{Mod, Scancode};
+use sdl3::mouse::{Cursor, SystemCursor};
 use sdl3::pixels::PixelFormat;
 use sdl3::rect::Rect;
 use sdl3::surface::Surface;
@@ -26,7 +27,7 @@ use super::{
 };
 use crate::disk::path_text;
 use crate::held::Held;
-use plana_core::input::{InputFrame, KeyCode, KeySet, TextEdit};
+use plana_core::input::{InputFrame, KeyCode, KeySet, PointerShape, TextEdit};
 
 pub struct Window {
     pub gamepads: Gamepads,
@@ -35,6 +36,8 @@ pub struct Window {
     /// Where the window goes when it leaves the maximized state.
     unmaximized: WindowPlacement,
     drop_position: Vec2,
+    /// SDL shows the arrow again when this is dropped.
+    cursor: Option<Cursor>,
     events: EventPump,
     video: VideoSubsystem,
     sdl: Sdl,
@@ -121,6 +124,7 @@ impl Window {
             handle: window,
             unmaximized: WindowPlacement::default(),
             drop_position: Vec2::ZERO,
+            cursor: None,
             events,
             video,
             sdl,
@@ -303,6 +307,23 @@ impl Window {
         let mouse = self.sdl.mouse();
         if mouse.is_cursor_showing() != shown {
             mouse.show_cursor(shown);
+        }
+    }
+    pub fn set_pointer_shape(&mut self, shape: PointerShape) {
+        let system = match shape {
+            PointerShape::Arrow => SystemCursor::Arrow,
+            PointerShape::ResizeAcross => SystemCursor::SizeWE,
+            PointerShape::ResizeDown => SystemCursor::SizeNS,
+        };
+        match Cursor::from_system(system) {
+            Ok(cursor) => {
+                cursor.set();
+                self.cursor = Some(cursor);
+            }
+            Err(error) => {
+                log::warn!("The system has no pointer for {shape:?}: {error}");
+                self.cursor = None;
+            }
         }
     }
     pub fn unlock_mouse(&mut self) {

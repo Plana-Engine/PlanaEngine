@@ -1,5 +1,6 @@
 //! Menus, tooltips, tabs, splitters, drag and drop, and pictures that the program draws.
 
+use plana_core::input::PointerShape;
 use plana_core::math::Vec2;
 use plana_core::reflect::Reflect;
 use plana_core::ui_draw::UiVertex;
@@ -132,6 +133,9 @@ struct Editor(TestUi);
 
 impl Editor {
     fn new() -> Self {
+        Self::with_screen(EDITOR)
+    }
+    fn with_screen(screen: &str) -> Self {
         let mut test = TestUi::new();
         test.allow_actions(&[
             "editor.save",
@@ -143,7 +147,7 @@ impl Editor {
             "editor.drop",
             "editor.pick",
         ]);
-        test.load(EDITOR);
+        test.load(screen);
         test.update();
         Self(test)
     }
@@ -441,6 +445,33 @@ fn a_dragged_splitter_resizes_its_target_down_to_its_smallest_size() {
     editor.press(grip);
     editor.drag(grip - at(50.0, 0.0));
     assert_eq!(editor.width("right_pane"), 250.0);
+}
+
+#[test]
+fn the_pointer_shows_which_way_a_splitter_moves_until_it_is_let_go() {
+    use PointerShape::{Arrow, ResizeAcross, ResizeDown};
+    let mut editor = Editor::new();
+    assert_eq!(editor.point(ON_NOTHING).pointer_shape, Arrow);
+    assert_eq!(editor.point(ON_ASSET).pointer_shape, Arrow);
+    assert_eq!(editor.point(ON_LEFT_SPLITTER).pointer_shape, ResizeAcross);
+    assert_eq!(editor.press(ON_LEFT_SPLITTER).pointer_shape, ResizeAcross);
+    // Past its smallest size the splitter stays behind the pointer.
+    assert_eq!(editor.drag(ON_NOTHING).pointer_shape, ResizeAcross);
+    assert_eq!(editor.release(ON_NOTHING).pointer_shape, Arrow);
+
+    let grip = editor.0.center("left_splitter");
+    editor.press(ON_NOTHING);
+    assert_eq!(editor.drag(grip).pointer_shape, Arrow);
+
+    let column = replaced(
+        EDITOR,
+        r#""width": "1000px", "height": "200px"}"#,
+        r#""width": "1000px", "height": "200px", "flex_direction": "Column"}"#,
+    );
+    let column = column.replace(r#"{"width": "8px"}"#, r#"{"height": "8px"}"#);
+    let mut stacked = Editor::with_screen(&column);
+    let grip = stacked.0.center("left_splitter");
+    assert_eq!(stacked.point(grip).pointer_shape, ResizeDown);
 }
 
 #[test]

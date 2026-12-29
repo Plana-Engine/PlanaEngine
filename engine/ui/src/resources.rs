@@ -3,7 +3,7 @@
 use plana_core::asset_path::SoundCuePath;
 use plana_core::bail;
 use plana_core::error::Result;
-use plana_core::input::KeyCode;
+use plana_core::input::{KeyCode, PointerShape};
 use plana_core::json::Json;
 use plana_core::math::{Mat4, Vec2, WorldPosition};
 use plana_core::string_id::StringId;
@@ -189,6 +189,8 @@ pub struct UiInputResult {
     pub pointer_used: bool,
     /// The payload of the `DragSource` being dragged.
     pub dragged: Option<String>,
+    /// For the edge that the pointer is on or drags.
+    pub pointer_shape: PointerShape,
     /// A click here would go to the UI.
     pub pointer_over_ui: bool,
     pub wheel_used: bool,
