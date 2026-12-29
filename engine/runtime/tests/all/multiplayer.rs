@@ -12,6 +12,7 @@ use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::game_state::SceneLoadRequest;
+use plana_gameplay::input_names::CharacterActions;
 use plana_gameplay::interaction::{
     InteractableRuntime, InteractionCanceledMessage, InteractionMessage, InteractionReleaseRequest,
     InteractionStartedMessage, InteractorRuntime,
@@ -36,7 +37,7 @@ use plana_world::system::SystemStage::{Gameplay, Input};
 use plana_world::time::FixedTime;
 use plana_world::world::Commands;
 use plana_world::world::params::{Messages, Res, ResMut, Sender};
-use plana_world::{Component, Reflect, Resource};
+use plana_world::{Component, InputActions, Reflect, Resource};
 use tempfile::TempDir;
 
 use crate::arena::{cook_model, engine_content};
@@ -150,12 +151,23 @@ fn spawn_heroes(mut spawns: PlayerSpawns) {
     }
 }
 
+#[derive(Clone, Copy, InputActions)]
+enum InputAction {
+    Interact,
+    InteractNext,
+}
+
 struct FieldGame;
 impl Game for FieldGame {
     fn name(&self) -> &'static str {
         "field"
     }
     fn register_types(&self, types: &mut GameTypes) {
+        types.input_actions(CharacterActions {
+            interact: Some(InputAction::Interact),
+            interact_next: Some(InputAction::InteractNext),
+            ..CharacterActions::default()
+        });
         types.resource::<Match>();
         types.component::<Enemy>();
     }

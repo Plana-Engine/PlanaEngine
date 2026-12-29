@@ -5,6 +5,7 @@ use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_gameplay::camera_rig::FirstPersonCamera;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
+use plana_gameplay::input_names::CharacterActions;
 use plana_gameplay::interaction::{
     BUSY_REASON, IN_USE_REASON, InteractRequest, Interactable, InteractableRuntime,
     InteractionActionItem, InteractionAvailability, InteractionCancelReason,
@@ -22,9 +23,34 @@ use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
 use plana_world::world::Message;
 use plana_world::world::params::Messages;
-use plana_world::{Component, Reflect};
+use plana_world::{Component, InputActions, Reflect};
 
-use crate::{EmptyGame, Session, id};
+use crate::{Session, id};
+
+#[derive(Clone, Copy, InputActions)]
+enum InputAction {
+    Interact,
+    InteractNext,
+}
+
+fn use_things(types: &mut GameTypes) {
+    types.input_actions(CharacterActions {
+        interact: Some(InputAction::Interact),
+        interact_next: Some(InputAction::InteractNext),
+        ..CharacterActions::default()
+    });
+}
+
+struct DoorGame;
+impl Game for DoorGame {
+    fn name(&self) -> &'static str {
+        "door"
+    }
+    fn register_types(&self, types: &mut GameTypes) {
+        use_things(types);
+    }
+    fn add_systems(&self, _: &mut GameSystems) {}
+}
 
 fn action(name: &str) -> InteractionActionItem {
     InteractionActionItem {
@@ -51,7 +77,7 @@ struct Room {
 
 impl Room {
     fn new() -> Self {
-        Self::of(&EmptyGame)
+        Self::of(&DoorGame)
     }
 
     fn of(game: &dyn Game) -> Self {
@@ -326,6 +352,7 @@ impl Game for RuleGame {
         "rules"
     }
     fn register_types(&self, types: &mut GameTypes) {
+        use_things(types);
         types.component::<Narrowed>();
         types.component::<KeyCard>();
     }
@@ -1021,6 +1048,7 @@ impl Game for NotingGame {
         "noting"
     }
     fn register_types(&self, types: &mut GameTypes) {
+        use_things(types);
         types.component::<LastUsed>();
     }
     fn add_systems(&self, systems: &mut GameSystems) {

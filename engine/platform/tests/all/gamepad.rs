@@ -7,7 +7,7 @@ use plana_core::input::GamepadFamily;
 use plana_core::input::{InputFrame, KeyCode};
 use plana_platform::platform::{Platform, PlatformConfig, PlatformMode};
 use plana_world::input::actions::{
-    InputBindingsParams, UI_DOWN_ACTION, UI_INPUT_CONTEXT, UI_RIGHT_ACTION,
+    InputBindingsParams, InputName as _, UI_INPUT_CONTEXT, UiInputAction,
 };
 use sdl3::sys::gamepad::{
     SDL_GAMEPAD_AXIS_COUNT, SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY,
@@ -183,15 +183,15 @@ fn a_left_stick_push_moves_a_menu_by_one_step() {
         |action, frame: &InputFrame| bindings.was_action_pressed(*UI_INPUT_CONTEXT, action, frame);
 
     gamepad.stick(SDL_GAMEPAD_AXIS_LEFTY, 0.8);
-    assert!(moved(*UI_DOWN_ACTION, &window.poll()));
+    assert!(moved(UiInputAction::UiDown.id(), &window.poll()));
 
     gamepad.stick(SDL_GAMEPAD_AXIS_LEFTX, 0.9);
     let diagonal = window.poll();
-    assert!(!moved(*UI_DOWN_ACTION, &diagonal));
-    assert!(!moved(*UI_RIGHT_ACTION, &diagonal));
+    assert!(!moved(UiInputAction::UiDown.id(), &diagonal));
+    assert!(!moved(UiInputAction::UiRight.id(), &diagonal));
 
     gamepad.stick(SDL_GAMEPAD_AXIS_LEFTY, 0.0);
-    assert!(moved(*UI_RIGHT_ACTION, &window.poll()));
+    assert!(moved(UiInputAction::UiRight.id(), &window.poll()));
 }
 
 #[test]

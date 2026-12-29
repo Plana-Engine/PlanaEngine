@@ -15,7 +15,7 @@ use crate::game_state::{
     APPLY_PAUSE_EXIT, APPLY_STATE_ENTER, APPLY_STATE_EXIT, GameState, StateScreenItem,
     change_game_state, despawn_on_exit, state_name,
 };
-use crate::input_names::InputActionNames;
+use crate::input_names::{CharacterActions, InputActionNames};
 use crate::interaction::{add_interaction_action_name, place_interaction_rule};
 use crate::player_spawn::end_player_joins;
 use crate::ui::add_ui_action_name;
@@ -56,11 +56,11 @@ impl<'w> GameTypes<'w> {
         add_ui_action_name(self.world, name).unwrap_or_else(|problem| panic!("{problem}"));
     }
 
-    /// Every input action and axis that the game gives keys in input_bindings, besides those of the engine.
-    pub fn input_actions<A: InputActions>(&mut self) {
+    /// Every input action and axis that the game gives keys in input_bindings, and those that its characters answer to.
+    pub fn input_actions<A: InputActions>(&mut self, character: CharacterActions<A>) {
         let names = self.world.resource_mut::<InputActionNames>();
         let names = names.expect("register_input_names sets the names");
-        names.add_game::<A>();
+        names.add_game(character);
     }
 
     /// An action that an `Interactable` of the game's content offers, such as "open".

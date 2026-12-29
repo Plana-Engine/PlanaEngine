@@ -163,15 +163,20 @@ names! {
     MOVE_LEFT = "move_left";
     MOVE_RIGHT = "move_right";
     UI_INPUT_CONTEXT = "Ui";
-    UI_UP_ACTION = "ui_up";
-    UI_DOWN_ACTION = "ui_down";
-    UI_LEFT_ACTION = "ui_left";
-    UI_RIGHT_ACTION = "ui_right";
-    UI_CONFIRM_ACTION = "ui_confirm";
-    UI_CANCEL_ACTION = "ui_cancel";
-    UI_PREVIOUS_TAB_ACTION = "ui_previous_tab";
-    UI_NEXT_TAB_ACTION = "ui_next_tab";
-    UI_SCROLL_AXIS = "ui_scroll";
+}
+
+/// What the engine reads to move through menus, in the context `Ui`.
+#[derive(Clone, Copy, Debug, PartialEq, InputActions)]
+pub enum UiInputAction {
+    UiUp,
+    UiDown,
+    UiLeft,
+    UiRight,
+    UiConfirm,
+    UiCancel,
+    UiPreviousTab,
+    UiNextTab,
+    UiScroll,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
@@ -281,40 +286,40 @@ fn engine_input_contexts() -> BTreeMap<StringId, InputContextBindings> {
         camera_look: false,
         actions: actions(&[
             (
-                UI_CONFIRM_ACTION.text(),
+                UiInputAction::UiConfirm.name(),
                 &[K::Enter, K::Space, K::GamepadSouth],
             ),
             (
-                UI_CANCEL_ACTION.text(),
+                UiInputAction::UiCancel.name(),
                 &[K::Backspace, K::Escape, K::GamepadEast, K::GamepadStart],
             ),
             (
-                UI_UP_ACTION.text(),
+                UiInputAction::UiUp.name(),
                 &[K::Up, K::GamepadDpadUp, K::GamepadLeftStickUp],
             ),
             (
-                UI_DOWN_ACTION.text(),
+                UiInputAction::UiDown.name(),
                 &[K::Down, K::GamepadDpadDown, K::GamepadLeftStickDown],
             ),
             (
-                UI_LEFT_ACTION.text(),
+                UiInputAction::UiLeft.name(),
                 &[K::Left, K::GamepadDpadLeft, K::GamepadLeftStickLeft],
             ),
             (
-                UI_RIGHT_ACTION.text(),
+                UiInputAction::UiRight.name(),
                 &[K::Right, K::GamepadDpadRight, K::GamepadLeftStickRight],
             ),
             (
-                UI_PREVIOUS_TAB_ACTION.text(),
+                UiInputAction::UiPreviousTab.name(),
                 &[K::PageUp, K::GamepadLeftShoulder],
             ),
             (
-                UI_NEXT_TAB_ACTION.text(),
+                UiInputAction::UiNextTab.name(),
                 &[K::PageDown, K::GamepadRightShoulder],
             ),
         ]),
         axes: BTreeMap::from([(
-            *UI_SCROLL_AXIS,
+            UiInputAction::UiScroll.id(),
             InputAxisBinding {
                 sources: vec![InputAxisSource::RightStickY],
                 ..Default::default()
@@ -531,8 +536,14 @@ impl InputBindingsParams {
         names
     }
 
+    /// All but the camera of the Editor: a game and its players cannot use the keys of that one.
+    pub fn contexts_for_players(&self) -> impl Iterator<Item = (StringId, &InputContextBindings)> {
+        let contexts = self.contexts.iter().map(|(name, context)| (*name, context));
+        contexts.filter(|(name, _)| *name != *FREE_FLY_CAMERA_INPUT_CONTEXT)
+    }
+
     fn context_or_default(&self, context: StringId) -> StringId {
-        if self.contexts.contains_key(&context) {
+        if self.contexts_for_players().any(|(name, _)| name == context) {
             context
         } else {
             *DEFAULT_INPUT_CONTEXT
@@ -544,11 +555,11 @@ impl InputBindingsParams {
         &self,
         first: StringId,
     ) -> impl Iterator<Item = (StringId, &InputContextBindings)> {
-        let mut names = self.context_names();
-        names.sort_by_key(|name| (*name != first, *name != *DEFAULT_INPUT_CONTEXT));
-        names
-            .into_iter()
-            .filter_map(|name| Some((name, self.contexts.get(&name)?)))
+        let mut contexts: Vec<_> = self.contexts_for_players().collect();
+        contexts.sort_by_key(|(name, _)| {
+            (*name != first, *name != *DEFAULT_INPUT_CONTEXT, name.text())
+        });
+        contexts.into_iter()
     }
 
     pub fn action_keys(&self, context: StringId, action: StringId) -> Option<&InputKeyList> {
@@ -573,8 +584,8 @@ impl InputBindingsParams {
 
     /// Fails with the names there are when no context has keys of this name.
     pub fn check_name_of_keys(&self, name: StringId) -> Result<()> {
-        let mut contexts = self.contexts.values();
-        if contexts.any(|context| context.keys(name).is_some()) {
+        let mut contexts = self.contexts_for_players();
+        if contexts.any(|(_, context)| context.keys(name).is_some()) {
             return Ok(());
         }
         Err(self.unknown("action", name, |context| context.names_of_keys().collect()))
@@ -583,9 +594,8 @@ impl InputBindingsParams {
     /// Fails with the actions there are when no context has the action.
     pub fn check_action_name(&self, action: StringId) -> Result<()> {
         let known = self
-            .contexts
-            .values()
-            .any(|context| context.actions.contains_key(&action));
+            .contexts_for_players()
+            .any(|(_, context)| context.actions.contains_key(&action));
         if known {
             Ok(())
         } else {
@@ -606,7 +616,7 @@ impl InputBindingsParams {
                 .into_iter()
                 .map(move |name| format!("{context}:{name}"))
         };
-        let mut available: Vec<_> = self.contexts.iter().flat_map(named).collect();
+        let mut available: Vec<_> = self.contexts_for_players().flat_map(named).collect();
         available.sort();
         let message = format!(
             "unknown input {what} '{name}' (available: {})",
@@ -774,14 +784,12 @@ impl InputNameCatalog {
         Self {
             warned: Mutex::default(),
             actions: bindings
-                .contexts
-                .values()
-                .flat_map(|context| context.actions.keys().copied())
+                .contexts_for_players()
+                .flat_map(|(_, context)| context.actions.keys().copied())
                 .collect(),
             axes: bindings
-                .contexts
-                .values()
-                .flat_map(|context| context.axes.keys().copied())
+                .contexts_for_players()
+                .flat_map(|(_, context)| context.axes.keys().copied())
                 .collect(),
         }
     }
@@ -944,7 +952,7 @@ impl InputActionMap {
         if resolved.active_context != context && self.reported_missing_context != context {
             self.reported_missing_context = context;
             log::warn!(
-                "input_bindings has no input context '{context}', so its player's input is read in '{}'",
+                "input_bindings has no input context '{context}' for players, so its player's input is read in '{}'",
                 resolved.active_context
             );
         }
