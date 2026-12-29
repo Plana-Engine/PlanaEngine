@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "ScanHudPage",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/scan_hud_page.prefab.json"
+        },
+        "Transform": {
+          "position": [0.02, 1.24, 1.02],
+          "rotation": [-20.429, 1.123, 0.0]
+        }
+      }
+    }
+  ]
+}

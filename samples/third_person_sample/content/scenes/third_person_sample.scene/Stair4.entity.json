@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Stair4",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/third_person_sample/riser_2.prefab.json"
+        },
+        "Transform": {
+          "position": [-7.0, 0.4, -4.575],
+          "scale": [3.0, 0.8, 0.45]
+        }
+      }
+    }
+  ]
+}

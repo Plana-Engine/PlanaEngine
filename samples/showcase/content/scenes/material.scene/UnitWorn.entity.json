@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "UnitWorn",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/unit_worn.prefab.json"
+        },
+        "Transform": {
+          "position": [4, 0, 0]
+        }
+      }
+    }
+  ]
+}

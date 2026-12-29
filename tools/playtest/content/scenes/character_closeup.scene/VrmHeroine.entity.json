@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "VrmHeroine",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/character_closeup/vrm_heroine.prefab.json"
+        },
+        "Transform": {
+          "position": [0.38, 0.0, 0.0]
+        }
+      }
+    }
+  ]
+}

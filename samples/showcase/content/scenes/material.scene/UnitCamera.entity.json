@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "UnitCamera",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/unit_camera.prefab.json"
+        },
+        "Transform": {
+          "position": [0.25, 2.0, 19.5]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "StageFlora",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/stage_flora.prefab.json"
+        },
+        "Transform": {
+          "position": [280.0, 0, 0]
+        }
+      }
+    }
+  ]
+}

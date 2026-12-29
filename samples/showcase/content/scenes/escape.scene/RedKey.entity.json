@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "RedKey",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/red_key.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.25, 0.78, -0.2],
+          "rotation": [0.0, -60.0, 0.0]
+        }
+      }
+    }
+  ]
+}

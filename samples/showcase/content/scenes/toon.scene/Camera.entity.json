@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Camera",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/toon_showcase/camera.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 1.1, 4.2],
+          "rotation": [-2, 0, 0]
+        }
+      }
+    }
+  ]
+}

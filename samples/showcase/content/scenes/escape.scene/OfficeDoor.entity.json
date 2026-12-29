@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "OfficeDoor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/red_door.prefab.json"
+        },
+        "Transform": {
+          "position": [-5.5, 0.0, -4.0]
+        }
+      }
+    }
+  ]
+}

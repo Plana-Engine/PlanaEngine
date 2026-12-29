@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Piece66",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/statue/piece_66.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.7625824733508203, 5.7455804292121035, -28.124753853191347],
+          "scale": [5.0, 5.0, 5.0]
+        }
+      }
+    }
+  ]
+}

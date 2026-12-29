@@ -6,13 +6,13 @@ use std::path::Path;
 use crate::asset_follower::{AssetFollower, ContentFolder};
 use crate::files::{self, cooked_path_of};
 use plana_asset::named_assets::{find_asset_names, is_code};
+use plana_core::asset_path::SCENE_SUFFIX;
 use plana_core::error::Result;
 use plana_platform::disk::read_file;
 use plana_platform::pak::PakFileList;
 
 const GAME_ROOT: &str = "game://";
 const SCENE_FOLDER: &str = "game://scenes/";
-const SCENE_SUFFIX: &str = ".scene.json";
 const COOKED_FOLDER: &str = "game://cooked/";
 const PLAYTEST_FOLDER: &str = "game://playtests/";
 

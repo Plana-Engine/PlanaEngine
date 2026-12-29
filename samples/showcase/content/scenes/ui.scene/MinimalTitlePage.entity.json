@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "MinimalTitlePage",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/minimal_title_page.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.95, 1.16, 0.92],
+          "rotation": [-11.473, -23.398, 0.0]
+        }
+      }
+    }
+  ]
+}

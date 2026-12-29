@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "CorridorCeiling",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/ceiling_corridor.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 3.0, 1.5]
+        }
+      }
+    }
+  ]
+}

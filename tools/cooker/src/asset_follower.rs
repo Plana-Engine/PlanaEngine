@@ -8,6 +8,7 @@ use plana_asset::fracture::fracture_key;
 use plana_asset::named_assets::find_asset_names;
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::scene_files::{ENTITY_SUFFIX, entity_folder_of};
 use plana_platform::disk::read_file;
 
 pub struct ContentFolder {
@@ -43,6 +44,19 @@ impl ContentFolder {
     pub fn cooked_file(&self, cooked_path: &str) -> PathBuf {
         let name = cooked_path.strip_prefix("cooked/").unwrap_or(cooked_path);
         self.cooked.join(name)
+    }
+    /// The names of the files that hold the entities of a scene; none for any other file.
+    pub fn entity_files_of(&self, name: &str) -> Vec<String> {
+        let Some(folder) = entity_folder_of(name) else {
+            return Vec::new();
+        };
+        let entries = self.file_of(&folder).read_dir();
+        let entries = entries.into_iter().flatten().flatten();
+        let names = entries.map(|entry| entry.file_name().to_string_lossy().into_owned());
+        names
+            .filter(|name| name.ends_with(ENTITY_SUFFIX))
+            .map(|name| format!("{folder}{name}"))
+            .collect()
     }
     pub fn has_file(&self, name: &str) -> bool {
         self.file_of(name).is_file()
@@ -116,6 +130,9 @@ impl<'a> AssetFollower<'a> {
         }
         if let Some(model) = self.content.models().get(name) {
             self.add_names(model.to_compact_text().as_bytes());
+        }
+        for file in self.content.entity_files_of(name) {
+            self.add(file);
         }
         if name.ends_with(".json") && self.content.has_file(name) {
             return self.add_names_in_file(&self.content.file_of(name));

@@ -9,12 +9,12 @@ use plana_asset::lease::Lease;
 use plana_asset::skeleton::{Joint, Skeleton};
 use plana_core::angle::Degrees;
 use plana_core::asset_path::{SequencePath, SkeletonPath};
-use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{
     Quat, Vec2, Vec3, WorldPosition, quat_from_pitch_yaw_roll_deg, rotation_facing,
 };
+use plana_core::scene_files::read_scene;
 use plana_core::string_id::StringId;
 use plana_gameplay::camera_rig::FixedAngleCamera;
 use plana_gameplay::game_state::{GamePauseRequest, GameStateChangeRequest};
@@ -28,7 +28,7 @@ use plana_world::entity::EntityId;
 use plana_world::input::actions::ResolvedInputActions;
 use plana_world::world_systems::choose_active_camera;
 
-use crate::arena::{ARENA, ArenaGame, Pause, Play, Round, TICK_SEC, write_text};
+use crate::arena::{ARENA, ArenaGame, Pause, Play, Round, TICK_SEC, write, write_text};
 use crate::sounds::{is_on, number, only_stream, streams, write_tone};
 
 const STAGE: &str = "game://sequences/stage.sequence.json";
@@ -639,7 +639,7 @@ fn is_shot_active(play: &Play) -> bool {
 fn play_with_cutscene(play_on_start: bool) -> Play {
     let play = Play::with(|config| config.scene = None);
     write_text(&play, "game://sequences/shot.sequence.json", SHOT);
-    let mut scene = play.files().read_json(ARENA).unwrap();
+    let mut scene = read_scene(play.files(), ARENA).unwrap();
     let entity = |name: &str, components: Json| {
         json_object! { "name": name, "components": components }
     };
@@ -657,11 +657,7 @@ fn play_with_cutscene(play_on_start: bool) -> Play {
     entities.push(entity("ShotCamera", camera));
     entities.push(entity("Cutscene", player));
     scene.set("entities", Json::from(entities));
-    write_text(
-        &play,
-        "game://scenes/cutscene.scene.json",
-        &scene.to_canonical_text(),
-    );
+    write(&play.disk.game(), "scenes/cutscene.scene.json", &scene);
     let mut play = play;
     play.load_scene("game://scenes/cutscene.scene.json")
         .unwrap();

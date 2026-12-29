@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "BagCompass",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/bag_compass.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 0.8, 0.06],
+          "rotation": [0, 192, 0]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "WindowFrame",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/destruction_showcase/window_frame.prefab.json"
+        },
+        "Transform": {
+          "position": [-4.1, 0, -0.4],
+          "rotation": [0, 156, 0]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "NightLights",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/particle_showcase/campfire_night.prefab.json"
+        }
+      }
+    }
+  ]
+}

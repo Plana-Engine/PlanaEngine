@@ -30,6 +30,8 @@ from typing import NamedTuple
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "dev"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "content"))
+import scene_files  # noqa: E402
 from built_program import find_built_program, profile_of  # noqa: E402
 
 COLONNADE = REPO_ROOT / "scratch" / "benchmark" / "colonnade.scene.json"
@@ -120,7 +122,7 @@ def colonnade():
                     },
                 }
             )
-    return {"schema_version": 5, "scene_name": "benchmark_colonnade", "entities": entities}
+    return entities
 
 
 def drawn_frames(count):
@@ -397,8 +399,7 @@ def main(argv=None):
     if plana is None:
         print(f"benchmark: {why_not}", file=sys.stderr)
         return 2
-    COLONNADE.parent.mkdir(parents=True, exist_ok=True)
-    COLONNADE.write_text(json.dumps(colonnade()), encoding="utf-8")
+    scene_files.write_scene(COLONNADE, "benchmark_colonnade", colonnade())
     size, folder = (args.width, args.height), COLONNADE.parent
     try:
         sides = [build_before(args.before), (REPO_ROOT, plana)] if args.before else None

@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "BarrelNorth",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/steel_barrel.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.2, 0.0, -5.4],
+          "rotation": [0.0, 40.0, 0.0]
+        }
+      }
+    }
+  ]
+}

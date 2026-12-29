@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "ThumbnailCamera",
+      "components": {
+        "Prefab": {
+          "path": "engine://editor/prefabs/prefab_thumbnail/thumbnail_camera.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.0, -4.0],
+          "rotation": [0.0, 180.0, 0.0]
+        }
+      }
+    }
+  ]
+}

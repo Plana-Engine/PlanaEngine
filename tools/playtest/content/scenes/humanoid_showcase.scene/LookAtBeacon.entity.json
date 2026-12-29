@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "LookAtBeacon",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/humanoid_showcase/look_at_beacon.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.48, -1.55],
+          "scale": [0.14, 0.14, 0.14]
+        }
+      }
+    }
+  ]
+}

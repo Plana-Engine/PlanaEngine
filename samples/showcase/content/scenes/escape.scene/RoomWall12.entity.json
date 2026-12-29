@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "RoomWall12",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_beside_door.prefab.json"
+        },
+        "Transform": {
+          "position": [4.24, 0.0, -4.0]
+        }
+      }
+    }
+  ]
+}

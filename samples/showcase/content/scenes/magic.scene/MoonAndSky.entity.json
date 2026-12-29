@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "MoonAndSky",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/night_sky.prefab.json"
+        },
+        "Transform": {
+          "rotation": [-29.907806740668548, -156.97450799147197, 0]
+        }
+      }
+    }
+  ]
+}

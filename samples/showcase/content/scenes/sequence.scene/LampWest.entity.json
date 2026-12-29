@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "LampWest",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/house_lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.6, 5.0, 1.4]
+        }
+      }
+    }
+  ]
+}

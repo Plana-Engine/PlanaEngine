@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "CorridorNorth10",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_over_gap.prefab.json"
+        },
+        "Transform": {
+          "position": [4.0, 0.0, 0.0]
+        }
+      }
+    }
+  ]
+}

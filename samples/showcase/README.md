@@ -8,7 +8,7 @@
 
 ## 레벨 넣기
 
-1. 씬을 `samples/showcase/content/scenes/<이름>.scene.json`에 만듭니다.
+1. 씬을 `samples/showcase/content/scenes/<이름>.scene.json`과 놓인 물체마다 파일 하나가 있는 옆 폴더 `<이름>.scene/`에 만듭니다.
    이름은 `ui`처럼 짧게 짓습니다.
    이 폴더의 씬은 모두 런처에 레벨로 나오므로 레벨이 아닌 씬은 두지 않습니다.
    한 레벨에 씬이 더 있으면(`smoke`의 밤처럼) `scenes/<이름>/`에 두고, `LevelVariants`에 적어 화면 왼쪽 아래 단추로 오갑니다.

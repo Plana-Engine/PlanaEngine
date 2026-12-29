@@ -476,7 +476,10 @@ fn a_model_exported_again_changes_its_shape_and_no_scene_or_prefab() {
         .unwrap();
     assert!((height(&session) - 1.0).abs() < 1e-6);
 
-    let saved = ["scenes/yard.scene.json", "prefabs/props/rock.prefab.json"];
+    let saved = [
+        "scenes/yard.scene/Rock.entity.json",
+        "prefabs/props/rock.prefab.json",
+    ];
     let saved = saved.map(|file| session.in_game(file));
     let before = saved.each_ref().map(|file| std::fs::read(file).unwrap());
     let folder = session.in_game("models/props/rock");

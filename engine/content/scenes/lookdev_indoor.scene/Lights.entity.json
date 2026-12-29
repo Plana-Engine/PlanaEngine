@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Lights",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_indoor/lights.prefab.json"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "SunAndSky",
+      "components": {
+        "Prefab": {
+          "path": "engine://editor/prefabs/prefab_thumbnail/sun_and_sky.prefab.json"
+        },
+        "Transform": {
+          "rotation": [-44.5681, 140.7106, 0.0]
+        }
+      }
+    }
+  ]
+}

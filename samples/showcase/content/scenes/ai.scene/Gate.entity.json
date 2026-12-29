@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "Gate",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ai_showcase/gate.prefab.json"
+        },
+        "Transform": {
+          "position": [6.0, 0.0, 0.28],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    }
+  ]
+}

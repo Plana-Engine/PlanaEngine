@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "CornerLamp0",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/escape_showcase/corner_lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [-7.0, 3.0, -3.0]
+        }
+      }
+    }
+  ]
+}

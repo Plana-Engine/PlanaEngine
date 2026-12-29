@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "StairLanding",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/third_person_sample/riser.prefab.json"
+        },
+        "Transform": {
+          "position": [-7.0, 0.6, -7.2],
+          "scale": [3.0, 1.2, 3.0]
+        }
+      }
+    }
+  ]
+}

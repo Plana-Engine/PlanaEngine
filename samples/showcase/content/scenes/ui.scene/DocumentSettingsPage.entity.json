@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "DocumentSettingsPage",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/document_settings_page.prefab.json"
+        },
+        "Transform": {
+          "position": [0.42, 2.1, 0.62],
+          "rotation": [-65.225, 0.0, 0.0]
+        }
+      }
+    }
+  ]
+}

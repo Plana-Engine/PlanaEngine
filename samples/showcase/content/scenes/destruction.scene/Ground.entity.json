@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Ground",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/destruction_showcase/ground.prefab.json"
+        }
+      }
+    }
+  ]
+}

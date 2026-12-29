@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Level",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/level.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 2.5, -3.5]
+        }
+      }
+    }
+  ]
+}

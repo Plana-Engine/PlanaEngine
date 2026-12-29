@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Lamp4",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [1.0, 3.0, 1.5]
+        }
+      }
+    }
+  ]
+}

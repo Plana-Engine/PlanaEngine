@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "SnowAreaLeft",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/marsh_showcase/snow_area.prefab.json"
+        },
+        "Transform": {
+          "position": [-5.0, 0.256, 6.5]
+        }
+      }
+    }
+  ]
+}

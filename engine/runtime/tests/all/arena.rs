@@ -6,18 +6,20 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
-use plana_core::asset_path::PrefabPath;
+use plana_core::asset_path::{PrefabPath, SCENE_SUFFIX};
 use plana_core::files::Files;
 use plana_core::input::InputFrame;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
+use plana_core::scene_files::write_scene;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::game_state::GameState;
 use plana_gameplay::player::{Player, PlayerInputs, Players};
 use plana_gameplay::player_character_input::PlayerCharacters;
 use plana_gameplay::player_spawn::PlayerSpawns;
+use plana_platform::file_system::{Access, FileSystem};
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::runtime::{Runtime, StartedRewind};
@@ -170,7 +172,16 @@ pub fn at(x: f64) -> Json {
 pub fn file(schema: i64, entities: Vec<Json>) -> Json {
     json_object! { "schema_version": schema, "entities": Json::from(entities) }
 }
+pub fn open_content(root: &Path) -> FileSystem {
+    let mut files = FileSystem::default();
+    files.mount_folder("game", root, 0, Access::ReadWrite);
+    files
+}
+/// `path`: of a file in the content folder `root`. A scene gets all its files.
 pub fn write(root: &Path, path: &str, json: &Json) {
+    if path.ends_with(SCENE_SUFFIX) {
+        return write_scene(&open_content(root), &format!("game://{path}"), json).unwrap();
+    }
     let path = root.join(path);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, json.to_canonical_text()).unwrap();

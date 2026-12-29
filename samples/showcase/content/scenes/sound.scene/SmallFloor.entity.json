@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "SmallFloor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/floor_small.prefab.json"
+        },
+        "Transform": {
+          "position": [-6.0, 0.0, -1.6]
+        }
+      }
+    }
+  ]
+}

@@ -103,7 +103,7 @@ fn a_file_of_a_taken_name_replaces_it_only_when_the_dialog_said_so() {
 fn a_dropped_file_of_the_open_content_opens() {
     let mut yard = Yard::new();
     let scene = yard.file("game://scenes/other.scene.json");
-    fs::copy(yard.file(YARD), &scene).unwrap();
+    fs::write(&scene, r#"{"schema_version": 5}"#).unwrap();
     yard.drop_file(&scene);
     yard.step(2);
     assert_eq!(

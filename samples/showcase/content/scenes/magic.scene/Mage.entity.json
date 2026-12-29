@@ -1,0 +1,15 @@
+{
+  "entities": [
+    {
+      "name": "Mage",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/magic_showcase/mage.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 0, 0.55]
+        }
+      }
+    }
+  ]
+}

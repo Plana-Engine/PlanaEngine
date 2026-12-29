@@ -1,12 +1,13 @@
 use plana_core::angle::Degrees;
 use plana_core::asset_path::SequencePath;
+use plana_core::json::Json;
 use plana_core::math::WorldPosition;
 use plana_world::components::{
     Camera, Projection, SequencePlayer, SequencePlayerRuntime, Transform,
 };
 use plana_world::entity::EntityId;
 
-use crate::arena::{Play, write_text};
+use crate::arena::{Play, write, write_text};
 
 const SCENE_PATH: &str = "game://scenes/cutscene.scene.json";
 const SCENE: &str = r#"{"schema_version": 5, "scene_name": "cutscene", "entities": [
@@ -38,7 +39,8 @@ const AUTHORED: WorldPosition = WorldPosition::new(9.0, 9.0, 9.0);
 
 fn editor(sequence: &str) -> Play {
     let mut play = Play::with(|config| config.scene = None);
-    write_text(&play, SCENE_PATH, SCENE);
+    let scene = Json::parse(SCENE.as_bytes()).unwrap();
+    write(&play.disk.game(), "scenes/cutscene.scene.json", &scene);
     write_text(&play, "game://sequences/cutscene.sequence.json", sequence);
     write_text(&play, "game://prefabs/actor.prefab.json", ACTOR);
     play.load_scene(SCENE_PATH).unwrap();

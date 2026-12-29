@@ -1,0 +1,13 @@
+{
+  "entities": [
+    {
+      "name": "Character",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_day/character.prefab.json"
+        }
+      }
+    }
+  ]
+}

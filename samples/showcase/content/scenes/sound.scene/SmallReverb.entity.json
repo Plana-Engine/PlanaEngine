@@ -1,0 +1,16 @@
+{
+  "entities": [
+    {
+      "name": "SmallReverb",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/reverb_dry.prefab.json"
+        },
+        "Transform": {
+          "position": [-6.0, 1.5, -1.5],
+          "scale": [4.0, 3.0, 3.0]
+        }
+      }
+    }
+  ]
+}
