@@ -434,6 +434,7 @@ fn blend_transition(item: &mut WorkItem, scratch: &mut WorkerScratch) {
             destination: &item.mesh_run.local_poses,
             previous_destination: &[],
             delta_sec,
+            adds_last_fade: false,
         });
         run.previous_base_poses
             .clone_from(&run.frozen_transition_pose);

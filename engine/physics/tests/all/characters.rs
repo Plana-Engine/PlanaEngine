@@ -334,6 +334,26 @@ fn a_jump_with_a_takeoff_delay_leaves_the_ground_after_the_push_off() {
 }
 
 #[test]
+fn a_jump_asked_for_just_before_a_landing_pushes_off_from_the_ground() {
+    let mut walk = Walk::new();
+    walk.movement().jump_takeoff_delay_sec = 0.13;
+    walk.step(20);
+    walk.launch([0.0, 2.0, 0.0], false);
+    walk.step(1);
+    while !walk.run().is_grounded {
+        walk.jump();
+        walk.step(1);
+    }
+    for _ in 1..=7 {
+        walk.step(1);
+        assert!(walk.run().is_grounded);
+        assert!(walk.run().jump_takeoff_remaining_sec > 0.0);
+    }
+    walk.step(1);
+    assert!(walk.run().velocity_mps.y > 2.0);
+}
+
+#[test]
 fn a_jump_asked_for_before_external_control_does_not_go_off_after_it() {
     let mut walk = Walk::new();
     walk.movement().jump_takeoff_delay_sec = 0.13;

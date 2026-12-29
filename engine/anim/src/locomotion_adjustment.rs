@@ -585,23 +585,22 @@ impl LocomotionAdjustmentState {
         pose: &mut PoseEdit,
     ) {
         if frame.time_passes() {
-            if frame.grounded {
-                if self.fall_speed_mps > 0.0 {
-                    self.landing_drop_velocity_mps =
-                        -landing_kick_mps(settings, self.fall_speed_mps, velocity_mps);
-                    self.fall_speed_mps = 0.0;
-                }
+            if frame.grounded && self.fall_speed_mps > 0.0 {
+                self.landing_drop_velocity_mps =
+                    -landing_kick_mps(settings, self.fall_speed_mps, velocity_mps);
+            } else {
                 decay_spring(
                     &mut self.landing_drop_m,
                     &mut self.landing_drop_velocity_mps,
                     settings.recover_half_life_sec,
                     frame.delta_sec,
                 );
-            } else {
-                self.fall_speed_mps = (-velocity_mps.y).max(0.0);
-                self.landing_drop_m = 0.0;
-                self.landing_drop_velocity_mps = 0.0;
             }
+            self.fall_speed_mps = if frame.grounded {
+                0.0
+            } else {
+                (-velocity_mps.y).max(0.0)
+            };
         }
         if self.landing_drop_m.abs() < 1e-4 {
             return;
@@ -1101,7 +1100,8 @@ impl FootStep<'_> {
             let level_m = (ankle.x - thigh.x).hypot(ankle.z - thigh.z);
             let reached_height_m = (reach_m * reach_m - level_m * level_m).max(0.0).sqrt();
             hips_drop_m = Some(thigh.y - ankle.y - reached_height_m);
-        } else if let Some(toes) = leg.toes {
+        }
+        if let Some(toes) = leg.toes {
             let ball_to_ankle =
                 foot_rotation * animated_rotation.inverse() * (animated.ankle - animated.support);
             let ball = ankle - ball_to_ankle;

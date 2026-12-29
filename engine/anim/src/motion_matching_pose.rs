@@ -627,6 +627,7 @@ pub fn begin_motion_jump_inertialization(item: &mut WorkItem, scratch: &mut Work
         destination: &item.mesh_run.local_poses,
         previous_destination: &entered_previous,
         delta_sec: item.playback_delta_sec,
+        adds_last_fade: true,
     });
     scratch.pose_a = clip_now;
     scratch.pose_b = clip_previous;

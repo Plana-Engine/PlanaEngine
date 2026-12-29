@@ -135,7 +135,9 @@ fn reach_as_posed(ik: &TwoBoneIk, limb: &Limb, reached_distance: f32, pose: &mut
     let posed_side = limb.upper - posed_reach * limb.upper.dot(posed_reach);
     let bind_rotation = bind_model_rotation(pose.skeleton(), ik.root);
     let pole = pose.model_rotation(ik.root) * bind_rotation.inverse() * Vec3::NEG_Z;
-    let side = posed_side + pole * STRAIGHT_KNEE_OFFSET_M;
+    // A leg that is nearly straight may point its knee backward a little.
+    let against_pole_m = posed_side.dot(pole).min(0.0);
+    let side = posed_side + pole * (STRAIGHT_KNEE_OFFSET_M - against_pole_m);
     let unit_side = safe_normalize(side - reach * side.dot(reach), pole);
     let root_rad = interior_angle_rad(limb.upper_length, reached_distance, limb.lower_length);
     let goal_upper = (reach * root_rad.cos() + unit_side * root_rad.sin()) * limb.upper_length;

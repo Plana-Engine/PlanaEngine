@@ -105,6 +105,8 @@ pub struct PoseChange<'a> {
     pub destination: &'a [JointTransform],
     pub previous_destination: &'a [JointTransform],
     pub delta_sec: f32,
+    /// `previously_shown` leaves out how the difference to an older pose faded meanwhile.
+    pub adds_last_fade: bool,
 }
 
 impl Inertialization {
@@ -121,8 +123,9 @@ impl Inertialization {
         } else {
             change.destination
         };
-        self.joints.clear();
-        self.joints.extend((0..joint_count).map(|joint| {
+        let fades = change.adds_last_fade && self.active && self.joints.len() == joint_count;
+        self.joints.resize(joint_count, JointOffset::default());
+        for (joint, last) in self.joints.iter_mut().enumerate() {
             let (shown, base) = (change.shown[joint], base[joint]);
             let mut offset = JointOffset {
                 rotation: to_scaled_axis(shown.rotation * base.rotation.inverse()),
@@ -140,8 +143,12 @@ impl Inertialization {
                     offset.translation_velocity -= moved * per_sec;
                 }
             }
-            offset
-        }));
+            if fades {
+                offset.rotation_velocity += last.rotation_velocity;
+                offset.translation_velocity += last.translation_velocity;
+            }
+            *last = offset;
+        }
         self.active = true;
     }
 

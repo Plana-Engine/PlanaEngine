@@ -163,6 +163,32 @@ fn a_change_between_two_moving_poses_keeps_the_shown_speed() {
 }
 
 #[test]
+fn a_change_while_an_older_one_fades_keeps_the_shown_speed() {
+    let still = [JointTransform::default()];
+    let mut state = begun(PoseChange {
+        shown: &[moved(0.0, 0.0, 0.3)],
+        destination: &still,
+        ..PoseChange::default()
+    });
+    let next_z = |state: &mut Inertialization| {
+        state.step(&[], HALF_LIFE_SEC, TICK_SEC);
+        shown_on(state, &still)[0].translation.z
+    };
+    let before = [0, 1, 2, 3].map(|_| next_z(&mut state));
+    let step_m = before[3] - before[2];
+    let shown = shown_on(&state, &still);
+    state.begin(PoseChange {
+        shown: &shown,
+        previously_shown: &shown,
+        destination: &still,
+        previous_destination: &still,
+        delta_sec: TICK_SEC,
+        adds_last_fade: true,
+    });
+    assert_near(next_z(&mut state) - before[3], step_m, step_m.abs() * 0.25);
+}
+
+#[test]
 fn each_joint_may_fade_with_its_own_half_life() {
     let shown = [moved(0.1, 0.0, 0.0); 2];
     let destination = [JointTransform::default(); 2];
