@@ -9,14 +9,20 @@ env:
 jobs:
   trial:
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 70
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install --no-self-update
-      - run: cd trial && cargo build && ./target/debug/trial.exe clip_only ../tools/agent/tests/all/three_colors.mp4 2 || true
-        env:
-          RUSTFLAGS: "-C prefer-dynamic=no"
+      - run: |
+          choco install nasm --yes --no-progress
+          echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - run: cargo test --locked -p plana_cooker --test all -- video_stills imports
       - run: python trial/loop.py
+      - if: always()
+        run: cargo clippy --locked -p plana_cooker -p plana_agent --all-targets -- -D warnings

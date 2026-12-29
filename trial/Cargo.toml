@@ -1,8 +1,0 @@
-[package]
-name = "trial"
-version = "0.0.0"
-edition = "2024"
-[workspace]
-[dependencies]
-windows = { version = "=0.62.2", features = ["Graphics_Imaging", "Media_Editing", "Media_MediaProperties", "Storage_Streams", "Foundation_Collections", "Win32_System_Com"] }
-windows-collections = "=0.3.2"
