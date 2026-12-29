@@ -143,7 +143,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
 
     FaceShade Face = {BaseRampU, FacesLight, 0.0, 0.0};
     if (Role == PartRoleFace && HasFaceFrame && Material.FaceSdfBindlessIndex != 0xFFFFFFFFu) {
-        Face = EvaluateFaceShade(Globals, Material, S, FaceForward, FaceRight, Face, DebugColor);
+        Face = EvaluateFaceShade(Globals, Material, S, FaceForward, FaceRight, ModelScale, Face, DebugColor);
         BaseRampU = Face.RampU;
         FacesLight = Face.FacesLight;
     }

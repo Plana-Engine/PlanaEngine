@@ -245,25 +245,14 @@ impl ShadeLimits {
 struct FaceFit {
     landmarks: FaceLandmarks,
     half_width_m: f32,
-    nose_forward_m: f32,
 }
 
 impl FaceFit {
-    /// None when no part of the face lies at the height of the nose.
-    fn new(landmarks: FaceLandmarks, positions_m: &[Option<Vec3>]) -> Option<Self> {
-        let eye_to_nose_m = landmarks.eye_height_m - landmarks.nose_tip_height_m;
-        let from_nose_m = |position_m: &Vec3| position_m.y - landmarks.nose_tip_height_m;
-        let nose_forward_m = positions_m
-            .iter()
-            .flatten()
-            .filter(|position_m| from_nose_m(position_m).abs() < eye_to_nose_m * 0.25)
-            .map(|position_m| position_m.dot(Vec3::NEG_Z))
-            .reduce(f32::max)?;
-        Some(Self {
+    fn new(landmarks: FaceLandmarks) -> Self {
+        Self {
             landmarks,
             half_width_m: landmarks.eye_side_m * AVERAGE_HALF_WIDTH / AVERAGE_EYE_SIDE,
-            nose_forward_m,
-        })
+        }
     }
 
     fn to_average_face(&self, position_m: Vec3) -> Vec2 {
@@ -271,7 +260,7 @@ impl FaceFit {
         const CHEEK_BEHIND_NOSE: f32 = 37.0;
         let scale = AVERAGE_HALF_WIDTH / self.half_width_m;
         let toward_light = -position_m.dot(Vec3::X) * scale;
-        let behind_nose = (self.nose_forward_m - position_m.dot(Vec3::NEG_Z)) * scale;
+        let behind_nose = (self.landmarks.nose_tip_forward_m - position_m.dot(Vec3::NEG_Z)) * scale;
         let around_side = (behind_nose - CHEEK_BEHIND_NOSE).max(0.0)
             * ((toward_light.abs() - 40.0) / 12.0).clamp(0.0, 1.0);
         Vec2::new(
@@ -296,6 +285,7 @@ impl FaceFit {
     }
 }
 
+/// For the triangles of one material of the face: it may have several, each with a map of its own.
 pub fn draw_face_shade(
     landmarks: FaceLandmarks,
     triangles: &[[UvVertex; 3]],
@@ -308,9 +298,7 @@ pub fn draw_face_shade(
         bail!("eye, nose tip, mouth and chin must follow from high to low: {landmarks:?}");
     }
     let positions_m = find_texel_positions(triangles, MAP_SIZE);
-    let Some(fit) = FaceFit::new(landmarks, &positions_m) else {
-        bail!("no part of the face lies at the given heights");
-    };
+    let fit = FaceFit::new(landmarks);
 
     let limits = ShadeLimits::new(&RoundTriangle::cheek_light(
         landmarks.eye_half_width_m * AVERAGE_HALF_WIDTH / fit.half_width_m,
