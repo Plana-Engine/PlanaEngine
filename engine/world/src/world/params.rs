@@ -136,10 +136,25 @@ impl<'w, T> From<&'w [T]> for Messages<'w, T> {
         Self(messages)
     }
 }
-pub struct MessageWriter<'w, T>(&'w mut Queue<T>);
+pub struct MessageWriter<'w, T> {
+    queue: &'w mut Queue<T>,
+    entities: &'w Entities,
+    steering: Steering<'w>,
+}
 impl<T: Message> MessageWriter<'_, T> {
+    /// Does nothing where another machine writes it: see `Message::SHARED_BY`.
     pub fn write(&mut self, message: T) {
-        self.0.entries.push(message);
+        let owner_peer = |entity| self.steering.owner_of(entity);
+        self.queue.write(message, self.entities, owner_peer);
+    }
+}
+/// Only the messages that other machines wrote. They are there before any system runs, so it needs no order, also in a
+/// system that runs before one that writes such messages.
+pub struct Received<'w, T>(&'w [T]);
+impl<'w, T> Deref for Received<'w, T> {
+    type Target = [T];
+    fn deref(&self) -> &'w [T] {
+        self.0
     }
 }
 pub struct Sender<'w, T>(&'w mut Queue<T>);
@@ -159,6 +174,10 @@ impl<T: Request> Taker<'_, T> {
     }
 }
 
+fn find_queue<'w, T: Message>(parts: &mut WorldParts<'w>) -> Option<&'w Queue<T>> {
+    let queue = parts.events.read(TypeId::of::<T>(), T::NAME)?;
+    (queue as &'w dyn Any).downcast_ref()
+}
 fn lent_queue<'w, T: plana_core::reflect::Reflect>(parts: &mut WorldParts<'w>) -> &'w mut Queue<T> {
     let queue = parts.events.write(TypeId::of::<T>(), T::NAME);
     let queue = queue.and_then(|queue| (queue as &'w mut dyn Any).downcast_mut());
@@ -171,9 +190,14 @@ impl<K, T: Message> SystemParam<K> for Messages<'_, T> {
         access.read_message(T::NAME);
     }
     fn take<'w>(parts: &mut WorldParts<'w>) -> Messages<'w, T> {
-        let queue = parts.events.read(TypeId::of::<T>(), T::NAME);
-        let queue = queue.and_then(|queue| (queue as &'w dyn Any).downcast_ref::<Queue<T>>());
-        Messages(queue.map_or(&[], |queue| &queue.entries))
+        Messages(find_queue(parts).map_or(&[], |queue| &queue.entries))
+    }
+}
+impl<K, T: Message> SystemParam<K> for Received<'_, T> {
+    type Item<'w> = Received<'w, T>;
+    fn declare(_: &mut Access) {}
+    fn take<'w>(parts: &mut WorldParts<'w>) -> Received<'w, T> {
+        Received(find_queue(parts).map_or(&[], Queue::received))
     }
 }
 impl<K, T: Message> SystemParam<K> for MessageWriter<'_, T> {
@@ -182,7 +206,11 @@ impl<K, T: Message> SystemParam<K> for MessageWriter<'_, T> {
         access.write_message(T::NAME);
     }
     fn take<'w>(parts: &mut WorldParts<'w>) -> MessageWriter<'w, T> {
-        MessageWriter(lent_queue(parts))
+        MessageWriter {
+            queue: lent_queue(parts),
+            entities: parts.entities,
+            steering: <Steering as SystemParam<K>>::take(parts),
+        }
     }
 }
 impl<K, T: Request> SystemParam<K> for Sender<'_, T> {
@@ -222,6 +250,9 @@ impl Steering<'_> {
         self.shared
             .get(entity)
             .is_some_and(|shared| shared.owner_peer != self.local_peer)
+    }
+    fn owner_of(&self, entity: EntityId) -> Option<u32> {
+        Some(self.shared.get(entity)?.owner_peer)
     }
 }
 impl<K> SystemParam<K> for Steering<'_> {

@@ -26,7 +26,7 @@ use plana_world::input::actions::InputBindingsParams;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{System, SystemStage, WhilePaused};
 use plana_world::world::resources::NoOne;
-use plana_world::world::{Message, Request, World};
+use plana_world::world::{Message, Request, SharedBy, World};
 use plana_world::{Component, NamedEnum, Reflect, Resource};
 
 /// The reasons that the engine itself gives; it has their texts.
@@ -77,15 +77,15 @@ pub enum InteractionCancelReason {
     Refused,
 }
 
-/// What the host tells every machine about an interaction.
+/// What the machine that steers an interactor asks of the host.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-pub enum InteractionEventKind {
+pub enum InteractionAskKind {
     #[default]
-    Started,
-    Completed,
-    Canceled,
-    /// It never started; only the machine that asked had shown a start.
-    Refused,
+    Start,
+    /// Ends the action that takes time.
+    Stop,
+    /// Leaves what the interactor occupies.
+    Release,
 }
 
 /// One affordance an interactable offers to interactors
@@ -120,12 +120,10 @@ pub struct InteractionUserItem {
     pub stays: bool,
 }
 
-/// What an interactor asks the host for; it is sent until the host has answered it
+/// An action that an interactor asked for and that has not ended yet
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractionAskItem {
-    pub serial: u32,
-    /// Unset = leave what the interactor occupies
-    pub target: Option<EntityRef>,
+    pub target: EntityRef,
     pub action: StringId,
     pub duration_sec: f32,
     /// Unset for a request: that runs to its end by itself
@@ -133,16 +131,10 @@ pub struct InteractionAskItem {
     pub toggles: bool,
     /// Set once the interactor wants to stop
     pub cancel: Option<InteractionCancelReason>,
-}
-
-/// What became of an ask; every machine turns it into a message
-#[derive(Clone, Debug, Reflect)]
-pub struct InteractionEventItem {
-    pub serial: u32,
-    pub kind: InteractionEventKind,
-    pub target: EntityRef,
-    pub action: StringId,
-    pub reason: InteractionCancelReason,
+    /// Its InteractionStartedMessage was written on this machine
+    pub is_announced: bool,
+    /// The host let it start; only the host knows
+    pub is_running: bool,
 }
 
 macro_rules! packed_items {
@@ -159,8 +151,6 @@ macro_rules! packed_items {
 }
 packed_items! {
     InteractionUserItem { user stays }
-    InteractionAskItem { serial target action duration_sec input_action toggles cancel }
-    InteractionEventItem { serial kind target action reason }
 }
 
 /// An action of the focused interactable, after the rules of the game
@@ -324,18 +314,8 @@ pub struct InteractorRuntime {
     pub last_refusal: Option<InteractionRefusalItem>,
     /// Of the action that takes time. Every machine counts it, also for the characters of others
     pub elapsed_sec: f32,
-    #[field(replicated(owner))]
+    /// The oldest first. The host answers each one in turn with an InteractionMessage or InteractionCanceledMessage
     pub asks: Vec<InteractionAskItem>,
-    /// The last ask the host is done with
-    #[field(replicated)]
-    pub answered_ask: u32,
-    /// The ask that runs on the host, and elsewhere the one whose time is counted
-    pub started_ask: u32,
-    /// The last ones: a machine that misses a packet still hears of each
-    #[field(replicated)]
-    pub events: Vec<InteractionEventItem>,
-    /// The last one that had its message on this machine; unset until the first tick here
-    pub announced_event: Option<u32>,
 }
 
 impl InteractorRuntime {
@@ -345,9 +325,9 @@ impl InteractorRuntime {
     }
     /// The action that takes time and runs now.
     pub fn in_progress(&self) -> Option<&InteractionAskItem> {
-        self.asks.last().filter(|ask| {
-            ask.serial > self.answered_ask && ask.cancel.is_none() && ask.duration_sec > 0.0
-        })
+        self.asks
+            .last()
+            .filter(|ask| ask.cancel.is_none() && ask.duration_sec > 0.0)
     }
     /// From 0 to 1; 0 while nothing runs. Right on every machine for every character.
     pub fn progress_fraction(&self) -> f32 {
@@ -399,24 +379,61 @@ impl Message for InteractionStartedMessage {}
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractionMessage {
     /// The player who steers the character, if any
+    #[field(replicated)]
     pub player: Option<EntityRef>,
+    #[field(replicated)]
     pub interactor: EntityRef,
+    #[field(replicated)]
     pub target: EntityRef,
+    #[field(replicated)]
     pub action: StringId,
 }
-impl Message for InteractionMessage {}
+impl Message for InteractionMessage {
+    const SHARED_BY: SharedBy<Self> = SharedBy::Host;
+}
 
 /// An action that began ended without its effect
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractionCanceledMessage {
     /// The player who steers the character, if any
+    #[field(replicated)]
     pub player: Option<EntityRef>,
+    #[field(replicated)]
     pub interactor: EntityRef,
+    #[field(replicated)]
     pub target: EntityRef,
+    #[field(replicated)]
     pub action: StringId,
+    #[field(replicated)]
     pub reason: InteractionCancelReason,
 }
-impl Message for InteractionCanceledMessage {}
+impl Message for InteractionCanceledMessage {
+    const SHARED_BY: SharedBy<Self> = SharedBy::Host;
+}
+
+/// How the machine that steers an interactor tells the others what it does; games read InteractionStartedMessage
+#[derive(Clone, Debug, Reflect)]
+pub struct InteractionAskMessage {
+    #[field(replicated)]
+    pub interactor: EntityRef,
+    #[field(replicated)]
+    pub kind: InteractionAskKind,
+    /// Of a start, like the next three
+    #[field(replicated)]
+    pub target: Option<EntityRef>,
+    #[field(replicated)]
+    pub action: Option<StringId>,
+    #[field(replicated)]
+    pub duration_sec: f32,
+    #[field(replicated)]
+    pub input_action: Option<StringId>,
+    /// Of a stop
+    #[field(replicated)]
+    pub reason: Option<InteractionCancelReason>,
+}
+impl Message for InteractionAskMessage {
+    const SHARED_BY: SharedBy<Self> = SharedBy::OwnerOf(|ask| ask.interactor);
+}
 
 pub fn register_interaction_types(world: &mut World) {
     world.register::<Interactable>();
@@ -426,6 +443,7 @@ pub fn register_interaction_types(world: &mut World) {
     world.register_request::<InteractRequest>();
     world.register_request::<InteractionCancelRequest>();
     world.register_request::<InteractionReleaseRequest>();
+    world.register_message::<InteractionAskMessage>();
     world.register_message::<InteractionStartedMessage>();
     world.register_message::<InteractionMessage>();
     world.register_message::<InteractionCanceledMessage>();

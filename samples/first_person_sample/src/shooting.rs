@@ -4,16 +4,19 @@ use plana_gameplay::player::{PlayerInputs, Players};
 use plana_physics::character::CharacterMovement;
 use plana_physics::components::{CollisionMessage, RigidBody};
 use plana_physics::queries::{Physics, PhysicsQueryFilter, ProbeShape, ShapeSweep};
-use plana_world::components::{ChildOf, ParticleBurstRequest};
-use plana_world::entity::{EntityId, EntityRef};
+use plana_world::components::ParticleBurstRequest;
+use plana_world::entity::EntityId;
 use plana_world::prefab::SpawnOptions;
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
-use plana_world::world::params::{Messages, Res, Sender};
+use plana_world::world::params::{MessageWriter, Messages, Res, Sender};
 use plana_world::world::{Commands, Entities};
 
 use crate::looks::FirstPersonViews;
-use crate::{FirstPersonModel, InputAction, Projectile, ProjectileLauncher, WeaponHolder};
+use crate::{
+    FirstPersonModel, ImpactMessage, InputAction, Projectile, ProjectileLauncher, ShotMessage,
+    WeaponHolder,
+};
 
 #[allow(clippy::too_many_arguments)]
 pub fn fire_projectiles(
@@ -25,6 +28,7 @@ pub fn fire_projectiles(
     models: Query<&FirstPersonModel>,
     inputs: Res<PlayerInputs>,
     time: Res<FixedTime>,
+    mut shots: MessageWriter<ShotMessage>,
     mut bursts: Sender<ParticleBurstRequest>,
 ) {
     for launcher in &mut launchers {
@@ -57,9 +61,12 @@ pub fn fire_projectiles(
         let Some((_, eye)) = views.of(character) else {
             continue;
         };
-        launcher.shots_fired = launcher.shots_fired.wrapping_add(1);
-        launcher.aim_position = eye.position;
-        launcher.aim_direction = eye.forward();
+        shots.write(ShotMessage {
+            shooter: entities.make_ref(character),
+            launcher: holder.equipped.unwrap_or_default(),
+            eye_position: eye.position,
+            direction: eye.forward(),
+        });
         launcher.cooldown_remaining_sec = launcher.fire_interval_sec;
         for model in models
             .iter()
@@ -75,7 +82,8 @@ pub fn fire_projectiles(
 /// Also for the shots that another machine fired.
 pub fn launch_projectiles(
     entities: &Entities,
-    mut weapons: Query<(EntityId, &mut ProjectileLauncher, &ChildOf)>,
+    shots: Messages<ShotMessage>,
+    mut launchers: Query<&mut ProjectileLauncher>,
     mut balls: Query<(EntityId, &mut Projectile)>,
     physics: Physics,
     time: Res<FixedTime>,
@@ -89,16 +97,16 @@ pub fn launch_projectiles(
         }
     }
 
-    for (weapon, launcher, held_by) in &mut weapons {
-        if launcher.shots_launched == launcher.shots_fired {
+    for shot in shots.iter() {
+        let weapon = entities.resolve(&shot.launcher);
+        let Some(launcher) = weapon.and_then(|weapon| launchers.get_mut(weapon)) else {
             continue;
-        }
-        launcher.shots_launched = launcher.shots_fired;
-        let weapon = entities.make_ref(weapon);
+        };
+        launcher.shots_fired = launcher.shots_fired.wrapping_add(1);
 
         let mut live: Vec<(EntityId, &mut Projectile)> = (&mut balls)
             .into_iter()
-            .filter(|(_, ball)| ball.launcher == weapon && ball.remaining_lifetime_sec > 0.0)
+            .filter(|(_, ball)| ball.launcher == shot.launcher && ball.remaining_lifetime_sec > 0.0)
             .collect();
         let limit = launcher.max_live_projectiles as usize;
         if limit > 0
@@ -109,9 +117,9 @@ pub fn launch_projectiles(
             commands.despawn(*entity);
         }
 
-        let start = find_ball_start(&physics, entities.resolve(&held_by.parent), launcher);
+        let start = find_ball_start(&physics, entities.resolve(&shot.shooter), shot, launcher);
         let ball = PrefabPath::new("game://prefabs/projectile_ball.prefab.json");
-        commands.spawn_prefab(&ball, ball_options(weapon, launcher, start));
+        commands.spawn_prefab(&ball, ball_options(shot, launcher, start));
     }
 }
 
@@ -119,10 +127,11 @@ pub fn launch_projectiles(
 fn find_ball_start(
     physics: &Physics,
     shooter: Option<EntityId>,
+    shot: &ShotMessage,
     launcher: &ProjectileLauncher,
 ) -> WorldPosition {
-    let eye = launcher.aim_position;
-    let muzzle = eye.translated(launcher.aim_direction * launcher.muzzle_distance_m);
+    let eye = shot.eye_position;
+    let muzzle = eye.translated(shot.direction * launcher.muzzle_distance_m);
     let way_out = ShapeSweep {
         shape: ProbeShape::Sphere {
             radius_m: launcher.projectile_radius_m,
@@ -141,23 +150,23 @@ fn find_ball_start(
 }
 
 fn ball_options(
-    weapon: EntityRef,
+    shot: &ShotMessage,
     launcher: &ProjectileLauncher,
     start: WorldPosition,
 ) -> SpawnOptions {
     let mass_kg = launcher.projectile_mass_kg;
-    let velocity_mps = launcher.aim_direction * launcher.launch_speed_mps;
+    let velocity_mps = shot.direction * launcher.launch_speed_mps;
     SpawnOptions::at(start)
         .with_scale(Vec3::splat(launcher.projectile_radius_m * 2.0))
-        .with_name(format!("Projectile{}", launcher.shots_launched))
+        .with_name(format!("Projectile{}", launcher.shots_fired))
         .edit_root::<RigidBody>(move |body| {
             body.mass_kg = mass_kg;
             body.initial_linear_velocity_mps = velocity_mps;
         })
         .with_root(Projectile {
-            launcher: weapon,
+            launcher: shot.launcher,
             remaining_lifetime_sec: launcher.projectile_lifetime_sec,
-            shot_number: launcher.shots_launched,
+            shot_number: launcher.shots_fired,
             ..Projectile::default()
         })
 }
@@ -166,6 +175,7 @@ pub fn record_projectile_hits(
     entities: &Entities,
     contacts: Messages<CollisionMessage>,
     mut balls: Query<&mut Projectile>,
+    mut impacts: MessageWriter<ImpactMessage>,
 ) {
     for contact in contacts.iter() {
         for side in contact.sides(entities) {
@@ -177,8 +187,11 @@ pub fn record_projectile_hits(
             };
             if ball.first_hit.is_none() {
                 ball.first_hit = entities.find_ref(other);
-                ball.hit_position = contact.contact_point;
-                ball.hit_normal = -side.normal_to_other;
+                impacts.write(ImpactMessage {
+                    launcher: ball.launcher,
+                    position: contact.contact_point,
+                    normal: -side.normal_to_other,
+                });
             }
         }
     }

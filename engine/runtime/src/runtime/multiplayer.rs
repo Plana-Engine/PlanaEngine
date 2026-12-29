@@ -390,6 +390,13 @@ impl Runtime {
         sync_players(&mut self.world, game.session.players(), &self.local_persons);
     }
 
+    /// What happened on other machines goes to the systems of a tick in which time passes: the others do not read.
+    pub(super) fn deliver_multiplayer_messages(&mut self) {
+        if let Some(game) = self.multiplayer.as_mut().filter(|game| game.is_playing()) {
+            game.session.deliver_messages(&mut self.world);
+        }
+    }
+
     pub(super) fn end_multiplayer_tick(&mut self) {
         let Some(game) = self.multiplayer.as_mut().filter(|game| game.is_playing()) else {
             return;
