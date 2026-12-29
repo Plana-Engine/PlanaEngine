@@ -1,6 +1,6 @@
 # 프리팹·씬 형식 비교: Godot · Unity · Bevy BSN · O3DE · Stride · USD
 
-> 기준: PlanaEngine `main` e128321.
+> 기준: PlanaEngine `main` e128321(C++로 만들던 때).
 > 분석 문서이며 설계 결정이 아닙니다.
 > 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > 이미 다른 문서에서 정한 결론은 반복하지 않습니다: 오버라이드 단위 "엔티티 UUID + 필드 경로"와 공유 후 쓰기 시 복사 안 함([GAME_ENGINE_DESIGN_COMPARISON.md](GAME_ENGINE_DESIGN_COMPARISON.md) 2.7), 템플릿은 월드 밖·인스턴스 `Uuid = Hash(루트, 로컬)`·내부 참조 재매핑·인스턴스 단위 파괴·중첩 평탄화([UNITY_ECS_COMPARISON.md](UNITY_ECS_COMPARISON.md) 2.6), BSN 패치 합성·해석 결과 캐시·준비 완료 콜백·부모 삭제 시 하위 트리 삭제([BEVY_ECS_COMPARISON.md](BEVY_ECS_COMPARISON.md) 2.8, ROADMAP 프리팹에 반영됨).
@@ -11,7 +11,7 @@
 **대상**: Godot `master`(4.6 이후 `unique_id` 포함), Unity 6.6 매뉴얼(PrefabInstance YAML, Unused overrides), Bevy `main`의 `bevy_scene`(0.20.1 이후), O3DE 프리팹 아키텍처 문서, Stride 매뉴얼(Asset introspection)과 2016 블로그, OpenUSD 용어집.
 Unreal은 공식 문서를 이번에 열지 못해 표에서 뺐습니다(5장).
 
-**Plana 쪽 기준**: `main` da21f89의 `content/scenes/*.scene.json`(schema_version 2), `engine/world/src/SceneSerializer.cpp`, ROADMAP 프리팹 마일스톤.
+**Plana 쪽 기준**: `main` da21f89의 `content/scenes/*.scene.json`(schema_version 2), `engine/world/src/SceneSerializer.cpp`, ROADMAP의 프리팹 계획.
 
 **출처 표기**
 - **[소스]**: 해당 엔진 소스 코드를 직접 읽음

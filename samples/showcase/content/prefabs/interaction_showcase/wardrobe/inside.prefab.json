@@ -1,0 +1,23 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "inside",
+  "entities": [
+    {
+      "name": "Inside",
+      "components": {
+        "Sensor": {},
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [0.45, 1.05, 0.4],
+          "local_offset_m": [0, 1.05, 0],
+          "surface": "Concrete"
+        },
+        "HidingSpot": {
+          "front_m": 1.8,
+          "open_reach_m": 2.2
+        }
+      }
+    }
+  ]
+}

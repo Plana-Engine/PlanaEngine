@@ -1,0 +1,75 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "shelter",
+  "entities": [
+    {
+      "name": "Shelter",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Frame",
+      "components": {
+        "ChildOf": {
+          "parent": "Shelter"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/metal_green.material.json",
+          "shader_params": [0, 0.05, 0.0, 31]
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/weather_showcase/shelter_frame/shelter_frame.glb"
+        },
+        "Transform": {
+          "rotation": [0, 180, 0]
+        }
+      }
+    },
+    {
+      "name": "Glass",
+      "components": {
+        "ChildOf": {
+          "parent": "Shelter"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/weather_showcase/shelter_glass/shelter_glass.glb"
+        },
+        "Transform": {
+          "rotation": [0, 180, 0]
+        }
+      }
+    },
+    {
+      "name": "Bench",
+      "components": {
+        "ChildOf": {
+          "parent": "Shelter"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/weather_showcase/bench/bench.glb"
+        },
+        "Transform": {
+          "position": [-0.75, 0, -0.45],
+          "rotation": [0, 180, 0]
+        }
+      }
+    },
+    {
+      "name": "Pot",
+      "components": {
+        "ChildOf": {
+          "parent": "Shelter"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/weather_showcase/potted_plant/potted_plant.glb"
+        },
+        "Transform": {
+          "position": [1.55, 0, -0.42],
+          "rotation": [0, 40, 0]
+        }
+      }
+    }
+  ]
+}

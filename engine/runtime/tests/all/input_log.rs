@@ -76,15 +76,15 @@ fn equal_ticks_are_stored_once_and_read_back_bit_for_bit() {
     let json = log(&ticks).to_json(TICK_SEC);
     assert_eq!(json.elements().len(), 4);
     let (first, second) = (&json[0], &json[1]);
-    assert_eq!(first["Count"].as_u64(), Some(3));
-    assert_eq!(first["Down"][0].as_str(), Some("sprint"));
-    for key in ["SimDeltaSec", "Context", "WindowFocused", "Pointer"] {
+    assert_eq!(first["count"].as_u64(), Some(3));
+    assert_eq!(first["down"][0].as_str(), Some("sprint"));
+    for key in ["sim_delta_sec", "context", "window_focused", "pointer"] {
         assert!(!first.contains(key), "{key}");
         assert!(second.contains(key), "{key}");
     }
-    assert_eq!(second["Pressed"][0].as_str(), Some("jump"));
-    assert_eq!(second["Released"][0].as_str(), Some("sprint"));
-    assert_eq!(json[2].to_compact_text(), r#"{"Count":2}"#);
+    assert_eq!(second["pressed"][0].as_str(), Some("jump"));
+    assert_eq!(second["released"][0].as_str(), Some("sprint"));
+    assert_eq!(json[2].to_compact_text(), r#"{"count":2}"#);
 
     let text = json.to_canonical_text();
     let read = InputLog::from_json(&Json::parse(text.as_bytes()).unwrap(), TICK_SEC).unwrap();
@@ -122,33 +122,33 @@ fn ticks_written_by_hand_are_checked() {
     let read = |text: &str| InputLog::from_json(&Json::parse(text.as_bytes()).unwrap(), TICK_SEC);
     for (ticks, problem) in [
         ("{}", "must be an array"),
-        ("[1]", "Ticks[0]"),
-        (r#"[{"Count": 1, "jump": true}]"#, "unknown key"),
-        (r#"[{"Count": 0}]"#, "Count"),
+        ("[1]", "ticks[0]"),
+        (r#"[{"count": 1, "jump": true}]"#, "unknown key"),
+        (r#"[{"count": 0}]"#, "count"),
         (
-            r#"[{"Count": 1}, {"Count": 18446744073709551615}]"#,
-            "Ticks[1].Count",
+            r#"[{"count": 1}, {"count": 18446744073709551615}]"#,
+            "ticks[1].count",
         ),
-        (r#"[{"Count": 1, "SimDeltaSec": -1.0}]"#, "SimDeltaSec"),
-        (r#"[{"Count": 1, "UiOverlay": 1}]"#, "UiOverlay"),
-        (r#"[{"Count": 1, "Move": [1.0]}]"#, "Move"),
-        (r#"[{"Count": 1, "Look": "left"}]"#, "Look"),
-        (r#"[{"Count": 1, "Down": [1]}]"#, "Down"),
-        (r#"[{"Count": 1, "Pressed": "jump"}]"#, "Pressed"),
+        (r#"[{"count": 1, "sim_delta_sec": -1.0}]"#, "sim_delta_sec"),
+        (r#"[{"count": 1, "ui_overlay": 1}]"#, "ui_overlay"),
+        (r#"[{"count": 1, "move": [1.0]}]"#, "move"),
+        (r#"[{"count": 1, "look": "left"}]"#, "look"),
+        (r#"[{"count": 1, "down": [1]}]"#, "down"),
+        (r#"[{"count": 1, "pressed": "jump"}]"#, "pressed"),
         (
-            r#"[{"Count": 1, "Pointer": {"Pixels": [1.0, 2.0]}}]"#,
-            "RayOrigin",
+            r#"[{"count": 1, "pointer": {"pixels": [1.0, 2.0]}}]"#,
+            "ray_origin",
         ),
-        (r#"[{"Count": 1, "Axes": [1.0]}]"#, "Axes"),
+        (r#"[{"count": 1, "axes": [1.0]}]"#, "axes"),
         (
-            r#"[{"Count": 1, "Axes": {"throttle": "full"}}]"#,
+            r#"[{"count": 1, "axes": {"throttle": "full"}}]"#,
             "throttle",
         ),
     ] {
         let error = read(ticks).expect_err(ticks);
         assert!(error.message.contains(problem), "{ticks}: {error}");
     }
-    let script = r#"[{"Count": 120, "Move": [0.0, 1.0]}, {"Count": 1, "Pressed": ["jump"]}]"#;
+    let script = r#"[{"count": 120, "move": [0.0, 1.0]}, {"count": 1, "pressed": ["jump"]}]"#;
     let script = read(script).unwrap();
     assert_eq!(script.tick_count(), 121);
     assert!(

@@ -5,7 +5,6 @@ use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game::GameTypes;
 use plana_gameplay::game_state::GameState;
-use plana_gameplay::kinematic_mover::KinematicMoverRuntime;
 use plana_gameplay::player::Player;
 use plana_gameplay::save_game::{
     FastRestartRun, SaveContents, SaveScope, SaveSlotItem, SaveSlotOperation,
@@ -13,7 +12,6 @@ use plana_gameplay::save_game::{
     save_game_from_json, save_game_from_json_with, save_game_to_json, save_slot_path,
     slot_of_save_file,
 };
-use plana_physics::character::CharacterMovement;
 use plana_world::components::{ChildOf, Transform};
 use plana_world::world::World;
 use plana_world::{Component, NamedEnum, Reflect, Resource};
@@ -77,11 +75,11 @@ fn read(root: Json, world: &World) -> Result<SaveContents> {
 }
 fn valid() -> Json {
     json_object! {
-        "SchemaVersion": 1,
-        "Scene": SCENE,
-        "GameState": "Playing",
-        "GameResources": json_object! {
-            "Progress": json_object! {"KeysFound": 2, "CellarDoorOpen": true},
+        "schema_version": 1,
+        "scene": SCENE,
+        "game_state": "Playing",
+        "game_resources": json_object! {
+            "Progress": json_object! {"keys_found": 2, "cellar_door_open": true},
         },
     }
 }
@@ -144,43 +142,43 @@ fn a_save_is_checked_against_the_game_before_anything_changes() {
 #[test]
 fn a_save_that_does_not_fit_the_game_says_why() {
     use ErrorCode::{InvalidData, Unsupported};
-    refused(with(|root| root.set("SchemaVersion", 99)), Unsupported, "");
+    refused(with(|root| root.set("schema_version", 99)), Unsupported, "");
     refused(
-        with(|root| root.set("GameState", "Credits")),
+        with(|root| root.set("game_state", "Credits")),
         InvalidData,
         "'Credits' is not a state of this game",
     );
     refused(
-        with(|root| root["GameResources"].set("Inventory", Json::object())),
+        with(|root| root["game_resources"].set("Inventory", Json::object())),
         InvalidData,
         "'Inventory' is not a game resource",
     );
     refused(
         with(|root| {
-            let progress = &mut root["GameResources"]["Progress"];
-            progress.set("KeysFound", "two");
+            let progress = &mut root["game_resources"]["Progress"];
+            progress.set("keys_found", "two");
         }),
         InvalidData,
-        "KeysFound",
+        "keys_found",
     );
     refused(
-        with(|root| root.set("Scene", "scenes/house.json")),
+        with(|root| root.set("scene", "scenes/house.json")),
         InvalidData,
-        "save.Scene",
+        "save.scene",
     );
     refused(
-        with(|root| root.set("Checksum", 1)),
+        with(|root| root.set("checksum", 1)),
         InvalidData,
-        "Checksum",
+        "checksum",
     );
     refused(
-        with(|root| root.set("Scope", "FastRestart")),
+        with(|root| root.set("scope", "FastRestart")),
         InvalidData,
         "expected a Game file",
     );
-    let player = json_object! {"Slot": 0, "Controlled": "00000000-0000-4000-8000-00000000000c"};
+    let player = json_object! {"slot": 0, "controlled": "00000000-0000-4000-8000-00000000000c"};
     refused(
-        with(|root| root.set("Players", vec![player])),
+        with(|root| root.set("players", vec![player])),
         InvalidData,
         "is not a saved entity",
     );
@@ -190,74 +188,17 @@ fn a_save_that_does_not_fit_the_game_says_why() {
 fn an_old_save_is_upgraded_before_it_is_checked() {
     let world = game_world();
     let rename: plana_core::schema_upgrade::SchemaUpgradeStep = |root| {
-        let scene = root["Level"].clone();
-        root.set("Scene", scene);
-        root.remove("Level");
+        let scene = root["level"].clone();
+        root.set("scene", scene);
+        root.remove("level");
         Ok(())
     };
     let old = with(|root| {
-        root.remove("Scene");
-        root.set("Level", SCENE);
+        root.remove("scene");
+        root.set("level", SCENE);
     });
     let contents = save_game_from_json_with(old, &world, SaveScope::Game, &[rename]).unwrap();
     assert_eq!(contents.scene.as_deref(), Some(SCENE));
-}
-
-#[test]
-fn a_save_of_the_first_version_keeps_its_movers() {
-    let mut world = game_world();
-    let door = world.spawn("Door");
-    let uuid = world.entities().uuid(door).unwrap().to_string();
-    let mover = json_object! {
-        "RestPosition": vec![1.0, 0.0, 0.0], "RestRotation": vec![0.0, 90.0, 0.0],
-        "LeftPosition": vec![1.0, 2.0, 0.0], "LeftRotation": vec![0.0, 90.0, 0.0],
-        "FromPosition": vec![1.0, 0.0, 0.0], "FromRotation": vec![0.0, 90.0, 0.0],
-        "ToPosition": vec![1.0, 4.0, 0.0], "ToRotation": vec![0.0, 90.0, 0.0],
-        "MoveProgressFraction": 0.5, "Moving": true, "HasRest": true,
-    };
-    let read = |mover: Json| {
-        let entity = json_object! {
-            "Uuid": uuid.as_str(),
-            "Components": json_object! { "KinematicMoverRuntime": mover },
-        };
-        let save = json_object! {
-            "SchemaVersion": 1, "Scene": SCENE, "Entities": vec![entity], "UuidCounter": 1,
-        };
-        let contents = save_game_from_json(save, &world, SaveScope::Game).unwrap();
-        let state = &contents.entities[0].engine_state["KinematicMoverRuntime"];
-        let mut mover = KinematicMoverRuntime::default();
-        mover.patch(state, FieldFilter::All).unwrap();
-        mover
-    };
-    let read_mover = read(mover.clone());
-    let stand = read_mover.stand.unwrap();
-    assert_eq!((stand.rest.position.y, stand.left.position.y), (0.0, 2.0));
-    let under_way = read_mover.under_way.unwrap();
-    assert_eq!(under_way.to.position.y, 4.0);
-    assert_eq!(under_way.progress_fraction, 0.5);
-
-    let mut resting = mover;
-    resting.set("Moving", false);
-    assert!(read(resting).under_way.is_none());
-}
-
-#[test]
-fn a_save_of_the_second_version_keeps_its_characters() {
-    let mut world = game_world();
-    world.register::<CharacterMovement>();
-    let hero = json_object! {
-        "Uuid": "00000000-0000-4000-8000-00000000000c",
-        "Components": json_object! {
-            "Transform": Json::object(),
-            "CharacterController": json_object! { "WalkSpeedMps": 2.5 },
-        },
-    };
-    let save = json_object! {
-        "SchemaVersion": 2, "Scene": SCENE, "Entities": vec![hero], "UuidCounter": 1,
-    };
-    let contents = read(save, &world).unwrap();
-    let movement = &contents.entities[0].components["CharacterMovement"];
-    assert_eq!(movement["WalkSpeedMps"].as_f64(), Some(2.5));
 }
 
 #[test]
@@ -306,7 +247,7 @@ fn a_save_holds_marked_entities_with_their_children_and_who_steers_them() {
 
     let twice = {
         let mut root = written.clone();
-        let entities = &mut root["Entities"];
+        let entities = &mut root["entities"];
         let first = entities.elements()[0].clone();
         entities.push(first);
         root
@@ -319,8 +260,8 @@ fn a_save_holds_marked_entities_with_their_children_and_who_steers_them() {
     );
 
     let mut foreign = written;
-    let entity = &mut foreign["Entities"][0];
-    entity["Components"].set("Wobble", Json::object());
+    let entity = &mut foreign["entities"][0];
+    entity["components"].set("Wobble", Json::object());
     let error = read(foreign, &world).err().unwrap();
     assert!(error.message.contains("Wobble"), "{}", error.message);
 }
@@ -351,8 +292,8 @@ fn a_fast_restart_into_a_changed_build_keeps_the_rest_and_says_what_it_dropped()
         ..FastRestartRun::default()
     };
     let mut written = fast_restart_to_json(&old, SCENE, &run).unwrap();
-    written.set("GamePause", "Bag");
-    let resources = &mut written["GameResources"];
+    written.set("game_pause", "Bag");
+    let resources = &mut written["game_resources"];
     resources.set("Inventory", Json::object());
 
     let mut new = game_world();
@@ -366,8 +307,8 @@ fn a_fast_restart_into_a_changed_build_keeps_the_rest_and_says_what_it_dropped()
     let [angle, code, inventory, pause] = dropped[..] else {
         panic!("{dropped:?}")
     };
-    assert_eq!(angle, "Door.AngleDeg: no such field in this build");
-    assert!(code.starts_with("Door.Code: "), "{code}");
+    assert_eq!(angle, "Door.angle_deg: no such field in this build");
+    assert!(code.starts_with("Door.code: "), "{code}");
     assert_eq!(inventory, "Inventory: no such game resource in this build");
     assert!(pause.starts_with("game pause 'Bag'"), "{pause}");
 
@@ -421,7 +362,7 @@ fn a_saved_uuid_must_be_one() {
     world.insert(entity, Saved {});
     let mut written = save_game_to_json(&world, SCENE).unwrap();
     let uuid = Uuid::NIL.to_string();
-    written["Entities"][0].set("Uuid", uuid);
+    written["entities"][0].set("uuid", uuid);
     assert!(read(written, &world).is_err());
 }
 
@@ -436,7 +377,42 @@ fn a_number_that_no_file_can_hold_is_refused_with_its_place() {
     let error = save_game_to_json(&world, SCENE).expect_err("no save can hold NaN");
     let message = error.message;
     assert!(
-        message.contains("Transform.Position[1] of 'Hero'"),
+        message.contains("Transform.position[1] of 'Hero'"),
         "{message}"
     );
+}
+
+#[derive(Clone, Debug, Reflect)]
+struct Plate {
+    #[field(at_least = 0.0)]
+    thickness_m: f32,
+}
+#[derive(Clone, Debug, Reflect, Component)]
+struct Hull {
+    #[field(default = 100.0, at_least = 0.0)]
+    points: f32,
+    plates: Vec<Plate>,
+}
+
+#[test]
+fn a_value_past_the_limit_of_its_field_is_saved_as_the_limit() {
+    let mut world = game_world();
+    world.register::<Hull>();
+    let ship = world.spawn("Ship");
+    world.insert(ship, Saved::default());
+    // As a system writes it: 12 off 5, and a plate worn off.
+    let hull = Hull {
+        points: 5.0 - 12.0,
+        plates: vec![Plate { thickness_m: 0.2 }, Plate { thickness_m: -0.1 }],
+    };
+    world.insert(ship, hull);
+    let (save, lines) = plana_core::logging::capture(|| save_game_to_json(&world, SCENE).unwrap());
+    let hull = &save["entities"][0]["components"]["Hull"];
+    assert_eq!(hull["points"].as_f32(), Some(0.0));
+    assert_eq!(hull["plates"][1]["thickness_m"].as_f32(), Some(0.0));
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].1.contains("Hull of 'Ship'") && lines[0].1.contains("points, plates"));
+    assert!(save_game_from_json(save, &world, SaveScope::Game).is_ok());
+    // The game itself goes on with what it had.
+    assert_eq!(world.expect::<Hull>(ship).points, -7.0);
 }

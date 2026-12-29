@@ -1,17 +1,17 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "thumbnail_camera",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "thumbnail_camera",
+  "entities": [
     {
-      "Name": "ThumbnailCamera",
-      "Components": {
+      "name": "ThumbnailCamera",
+      "components": {
         "Camera": {},
         "Exposure": {},
         "Transform": {},
         "Projection": {
-          "FarPlaneM": 500.0,
-          "FovYDeg": 30.0,
-          "NearPlaneM": 0.02
+          "far_plane_m": 500.0,
+          "fov_y_deg": 30.0,
+          "near_plane_m": 0.02
         }
       }
     }

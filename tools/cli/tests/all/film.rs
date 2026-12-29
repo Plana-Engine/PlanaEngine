@@ -5,6 +5,7 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_pictures::file::read_png;
 use plana_platform::platform::PlatformMode;
+use plana_rhi::can_tests_draw;
 use plana_runtime::config::GraphicsMode;
 use tempfile::TempDir;
 
@@ -15,16 +16,6 @@ fn write_movie(content: &TempDir, movie: &Path, arguments: &[&str]) -> Output {
     let mut plana = plana(content.path());
     plana.arg("--write-movie").arg(movie).args(arguments);
     plana.output().unwrap()
-}
-
-/// `true` where nothing can be drawn.
-fn is_skipped(output: &Output) -> bool {
-    let log = String::from_utf8_lossy(&output.stderr);
-    let cannot_draw = log.contains("the renderer did not start");
-    if cannot_draw {
-        println!("SKIP: {log}");
-    }
-    cannot_draw
 }
 
 fn count_files(folder: &Path) -> usize {
@@ -45,17 +36,17 @@ fn drawing_without_a_window_is_asked_for() {
 
 #[test]
 fn a_film_has_every_frame_and_its_sound() {
+    if !can_tests_draw() {
+        return;
+    }
     let folder = TempDir::new().unwrap();
     let movie = folder.path().join("films/first");
-    let steps = request(1, "sim_step", json_object! { "Frames": 2 });
+    let steps = request(1, "sim_step", json_object! { "frames": 2 });
     let mut arguments: Vec<_> = "--frames 3 --frame-rate 30 --width 160 --height 90 --rpc"
         .split(' ')
         .collect();
     arguments.push(&steps);
     let output = write_movie(&folder, &movie, &arguments);
-    if is_skipped(&output) {
-        return;
-    }
     assert!(output.status.success(), "{output:?}");
     // The frames, audio.wav and movie.json.
     assert_eq!(count_files(&movie), 3 + 2);
@@ -64,10 +55,10 @@ fn a_film_has_every_frame_and_its_sound() {
 
     let told = std::fs::read(movie.join("movie.json")).unwrap();
     let told = Json::parse(&told).unwrap();
-    assert_eq!(told["FrameCount"].as_u64(), Some(3));
-    assert_eq!(told["FrameRate"].as_f64(), Some(30.0));
-    assert_eq!(told["AudioFrameCount"].as_u64(), Some(48_000 / 10));
-    let first = &told["CaptureMetadata"]["Frame"];
+    assert_eq!(told["frame_count"].as_u64(), Some(3));
+    assert_eq!(told["frame_rate"].as_f64(), Some(30.0));
+    assert_eq!(told["audio_frame_count"].as_u64(), Some(48_000 / 10));
+    let first = &told["capture_metadata"]["frame"];
     assert_eq!(
         first.as_u64(),
         Some(3),
@@ -83,11 +74,12 @@ fn a_film_has_every_frame_and_its_sound() {
 
 #[test]
 fn a_film_without_frames_is_refused() {
+    if !can_tests_draw() {
+        return;
+    }
     let folder = TempDir::new().unwrap();
     let movie = folder.path().join("film");
     let output = write_movie(&folder, &movie, &["--frames", "0"]);
-    if !is_skipped(&output) {
-        assert_eq!(output.status.code(), Some(1), "{output:?}");
-        assert!(!movie.exists());
-    }
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(!movie.exists());
 }

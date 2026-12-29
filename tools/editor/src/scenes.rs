@@ -9,7 +9,7 @@ use plana_core::json_object;
 
 use crate::content_kind::describe_file_name;
 use crate::context::{EditorContext, EditorTask};
-use crate::dialogs::{DialogChoice, DialogTile, SavePath, Unsaved};
+use crate::dialogs::{DialogChoice, DialogTile, NewParticleEffect, Picker, SavePath, Unsaved};
 use crate::entity_edits::read_uuids;
 use crate::names::SCENE_SUFFIX;
 use crate::other_games::Reopen;
@@ -46,39 +46,66 @@ impl EditorContext<'_> {
             .collect()
     }
 
+    /// The tile of a file, in the group of its owner.
+    fn make_file_choice(
+        &self,
+        path: &str,
+        name: String,
+        pick: impl FnOnce(&mut EditorContext) + 'static,
+    ) -> DialogChoice {
+        let group = if path.starts_with("engine://") {
+            "editor.dialog.group_engine"
+        } else {
+            "editor.dialog.group_game"
+        };
+        let picture = ThumbnailSource {
+            path: path.to_owned(),
+            other_game: None,
+            content_hash: hash_file(self.runtime().files().read_bytes(path)),
+        };
+        DialogChoice {
+            label: path.to_owned(),
+            detail: String::new(),
+            tile: Some(DialogTile {
+                group: self.text(group),
+                name,
+                picture,
+            }),
+            run: Box::new(move |cx, _| pick(cx)),
+        }
+    }
+
+    /// Asks which finished effect the new one starts from, then for its path.
+    pub(crate) fn ask_for_new_effect(&mut self) {
+        let effects = self.runtime().list_effects().into_iter();
+        let choices = effects.map(|copy_of| {
+            let name = describe_file_name(&copy_of).to_owned();
+            let pick = copy_of.clone();
+            self.make_file_choice(&copy_of, name, move |cx| {
+                cx.open_dialog(NewParticleEffect { copy_of: pick });
+            })
+        });
+        let choices = choices.collect();
+        self.open_dialog(Picker {
+            title: self.text("editor.dialog.pick_effect"),
+            confirm: "editor.dialog.pick",
+            choices,
+            clear: None,
+        });
+    }
+
     /// Those of the game first.
     pub(crate) fn list_scene_choices(&self) -> Vec<DialogChoice> {
-        let engine_group = self.text("editor.dialog.group_engine");
         let game_group = self.text("editor.dialog.group_game");
-        let files = self.runtime().files();
         let open = self.runtime().scene_path();
         let choices = self.list_scenes().into_iter().map(|path| {
-            let is_of_engine = path.starts_with("engine://");
             let mut name = describe_file_name(&path).to_owned();
             if open == Some(path.as_str()) {
                 name = self.text_with("editor.dialog.open_scene", [("name", name.into())]);
             }
-            let group = if is_of_engine {
-                &engine_group
-            } else {
-                &game_group
-            };
-            let picture = ThumbnailSource {
-                path: path.clone(),
-                other_game: None,
-                content_hash: hash_file(files.read_bytes(&path)),
-            };
-            let choice = DialogChoice {
-                label: path.clone(),
-                detail: String::new(),
-                tile: Some(DialogTile {
-                    group: group.clone(),
-                    name,
-                    picture,
-                }),
-                run: Box::new(move |cx, _| cx.pick_scene(&path)),
-            };
-            (is_of_engine, choice)
+            let pick = path.clone();
+            let choice = self.make_file_choice(&path, name, move |cx| cx.pick_scene(&pick));
+            (path.starts_with("engine://"), choice)
         });
         let (of_engine, mut all): (Vec<_>, Vec<_>) = choices.partition(|(is_engine, _)| *is_engine);
         all.extend(self.scenes_of_other_games().into_iter().map(|scene| {
@@ -126,7 +153,7 @@ impl EditorContext<'_> {
         });
     }
     pub fn load_scene(&mut self, path: &str) -> Result<()> {
-        self.invoke("scene_load", &json_object! { "Path": path })?;
+        self.invoke("scene_load", &json_object! { "path": path })?;
         self.show_opened_scene(path);
         Ok(())
     }
@@ -195,11 +222,11 @@ impl EditorContext<'_> {
             return Ok(());
         }
         let is_effect = runtime.find_open_effect().is_some();
-        let saved = self.invoke("scene_save", &json_object! { "Path": path })?;
+        let saved = self.invoke("scene_save", &json_object! { "path": path })?;
         if is_effect {
             self.open_saved_effect(left.as_deref(), path)?;
         } else {
-            let skipped = read_uuids(&saved["SkippedUuids"]);
+            let skipped = read_uuids(&saved["skipped_uuids"]);
             self.runtime_mut().continue_scene_in(path, &skipped);
         }
         let status = self.describe_saved(&format!("'{path}'"), &saved);
@@ -234,7 +261,7 @@ impl EditorContext<'_> {
             .map(str::to_owned)
             .collect();
         for path in effects {
-            match self.invoke("particle_save", &json_object! { "Path": path.as_str() }) {
+            match self.invoke("particle_save", &json_object! { "path": path.as_str() }) {
                 Ok(_) => saved_effects.push_str(&format!(" + '{path}'")),
                 Err(error) => warnings.push(format!("{path} ({})", error.message)),
             }
@@ -256,11 +283,11 @@ impl EditorContext<'_> {
         };
         let counts = [
             (
-                save_each("tuning_save", "Domain", tunings),
+                save_each("tuning_save", "domain", tunings),
                 "editor.status.saved_tuning",
             ),
             (
-                save_each("material_save", "Path", materials),
+                save_each("material_save", "path", materials),
                 "editor.status.saved_materials",
             ),
         ];
@@ -291,19 +318,19 @@ impl EditorContext<'_> {
     pub(crate) fn describe_saved(&self, name: &str, saved: &Json) -> String {
         let name = [("name", name.into())];
         let mut text = self.text_with("editor.status.saved", name);
-        let skipped = saved["SkippedUuids"].elements().len();
+        let skipped = saved["skipped_uuids"].elements().len();
         if skipped > 0 {
             let note = self.text_with("editor.status.save_skipped", [("count", skipped.into())]);
             text += &format!("; {note}");
         }
-        for prefab in saved["Prefabs"].elements() {
+        for prefab in saved["prefabs"].elements() {
             let count = |key: &str| prefab[key].as_u32().unwrap_or(0);
             let values = [
-                ("path", prefab["Path"].clone()),
-                ("count", count("LiveInstances").into()),
+                ("path", prefab["path"].clone()),
+                ("count", count("live_instances").into()),
             ];
             text += &self.text_with("editor.status.saved_prefab", values);
-            let overruled = count("OverruledValues");
+            let overruled = count("overruled_values");
             if overruled > 0 {
                 let count = [("count", overruled.into())];
                 let note = self.text_with("editor.status.save_overruled", count);
@@ -376,21 +403,21 @@ impl EditorContext<'_> {
     }
 
     pub(crate) fn recover_leftover_edits(&mut self) -> Result<()> {
-        let restored = self.invoke("scene_recover", &json_object! { "Action": "restore" })?;
+        let restored = self.invoke("scene_recover", &json_object! { "action": "restore" })?;
         let path = self.runtime().scene_path().unwrap_or_default().to_owned();
         self.show_opened_scene(&path);
         self.say("editor.status.restored");
-        let skipped = restored["SkippedEditEntities"].elements().len();
+        let skipped = restored["skipped_edit_entities"].elements().len();
         if skipped > 0 {
             let count = [("count", skipped.into())];
             let note = self.text_with("editor.status.restore_skipped", count);
             self.add_status(&format!("; {note}"));
         }
-        if restored["OthersWaiting"].as_u32().unwrap_or(0) > 0 {
+        if restored["others_waiting"].as_u32().unwrap_or(0) > 0 {
             let note = self.text("editor.status.restore_others");
             self.add_status(&format!("; {note}"));
         }
-        for problem in restored["Problems"].elements() {
+        for problem in restored["problems"].elements() {
             let problem = problem.as_str().unwrap_or_default();
             self.add_status(&format!("; {problem}"));
         }

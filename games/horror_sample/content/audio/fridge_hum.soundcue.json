@@ -1,7 +1,0 @@
-{
-  "SchemaVersion": 1,
-  "Category": "Ambience",
-  "MaxDistanceM": 8.0,
-  "Sounds": ["game://audio/fridge_hum.wav"],
-  "VolumeDb": -6.0
-}

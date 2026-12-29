@@ -39,7 +39,6 @@ pub struct Timing {
 struct Entry<S> {
     system: System<S>,
     is_sync_point: bool,
-    enabled: bool,
     timing: Timing,
 }
 
@@ -88,7 +87,11 @@ impl<S: Stage> Default for Scheduler<S> {
 }
 
 fn excludes<S>(first: &System<S>, second: &System<S>) -> bool {
-    matches!((first.only_in, second.only_in), (Some((state, case)), Some((other, other_case))) if state == other && case != other_case)
+    let (Some((switch, cases)), Some((other, other_cases))) = (&first.only_in, &second.only_in)
+    else {
+        return false;
+    };
+    switch == other && !cases.iter().any(|case| other_cases.contains(case))
 }
 
 impl<S: Stage> Scheduler<S> {
@@ -127,7 +130,6 @@ impl<S: Stage> Scheduler<S> {
         self.entries.push(Entry {
             system,
             is_sync_point,
-            enabled: true,
             timing: Timing::default(),
         });
         let last = self.entries.len() - 1;
@@ -159,15 +161,6 @@ impl<S: Stage> Scheduler<S> {
         Ok(())
     }
 
-    pub fn remove(&mut self, name: &str) -> bool {
-        let Some(index) = self.index_of(name) else {
-            return false;
-        };
-        self.entries.remove(index);
-        self.schedule = None;
-        true
-    }
-
     fn index_of(&self, name: &str) -> Option<usize> {
         self.entries
             .iter()
@@ -184,24 +177,6 @@ impl<S: Stage> Scheduler<S> {
             added.next().filter(|_| added.next().is_none())
         })
     }
-    pub fn has(&self, name: &str) -> bool {
-        self.index_of(name).is_some()
-    }
-    pub fn set_enabled(&mut self, name: &str, enabled: bool) -> bool {
-        self.index_of(name)
-            .map(|index| self.entries[index].enabled = enabled)
-            .is_some()
-    }
-    pub fn is_enabled(&self, name: &str) -> bool {
-        self.index_of(name)
-            .is_some_and(|index| self.entries[index].enabled)
-    }
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
     pub fn is_built(&self) -> bool {
         self.schedule.is_some()
     }
@@ -212,9 +187,6 @@ impl<S: Stage> Scheduler<S> {
             self.tie_order_seed = seed;
             self.schedule = None;
         }
-    }
-    pub fn tie_order_seed(&self) -> Option<u64> {
-        self.tie_order_seed
     }
 
     pub fn timings(&self) -> impl Iterator<Item = (&System<S>, &Timing)> {
@@ -627,13 +599,8 @@ impl<S: Stage> Scheduler<S> {
             }
         };
         for &index in order {
-            let Entry {
-                system,
-                enabled,
-                timing,
-                ..
-            } = &mut self.entries[index];
-            if !*enabled || stops(system.in_pause) {
+            let Entry { system, timing, .. } = &mut self.entries[index];
+            if stops(system.in_pause) {
                 continue;
             }
             let started = Instant::now();
@@ -686,7 +653,7 @@ impl<S: Stage> Scheduler<S> {
             .iter()
             .filter(|edge| edge.to == index && !is_implied(edge));
         let describe = |edge: &Edge| {
-            json_object! { "System": &*self.system(edge.from).name, "Because": &edge.reason }
+            json_object! { "system": &*self.system(edge.from).name, "because": &edge.reason }
         };
         Json::Array(direct.map(describe).collect())
     }
@@ -708,7 +675,6 @@ impl<S: Stage> Scheduler<S> {
                 let Entry {
                     system,
                     is_sync_point,
-                    enabled,
                     timing,
                 } = &self.entries[index];
                 let runs_after = match (&self.schedule, &runs_before) {
@@ -718,20 +684,19 @@ impl<S: Stage> Scheduler<S> {
                     _ => Json::array(),
                 };
                 let mut described = json_object! {
-                    "Name": &*system.name,
-                    "SyncPoint": *is_sync_point,
-                    "Enabled": *enabled,
-                    "After": &system.after[..],
-                    "Before": &system.before[..],
-                    "RunsAfter": runs_after,
-                    "Reads": names_of(&system.access.reads),
-                    "Writes": names_of(&system.access.writes),
-                    "Sends": &system.access.sends[..],
-                    "Takes": &system.access.takes[..],
-                    "RunCount": timing.run_count,
+                    "name": &*system.name,
+                    "sync_point": *is_sync_point,
+                    "after": &system.after[..],
+                    "before": &system.before[..],
+                    "runs_after": runs_after,
+                    "reads": names_of(&system.access.reads),
+                    "writes": names_of(&system.access.writes),
+                    "sends": &system.access.sends[..],
+                    "takes": &system.access.takes[..],
+                    "run_count": timing.run_count,
                 };
                 if stage.rules().on_fixed_tick {
-                    described.set("WhilePaused", system.in_pause.name());
+                    described.set("while_paused", system.in_pause.name());
                 }
                 systems.push(described);
             }
@@ -746,12 +711,12 @@ impl<S: Stage> Scheduler<S> {
             }
         }
         json_object! {
-            "Built": self.is_built(),
-            "SyncPoints": sync_points,
-            "BuildError": self.build_error.clone(),
-            "SystemCount": self.entries.len(),
-            "TieOrderSeed": self.tie_order_seed,
-            "Stages": stages,
+            "built": self.is_built(),
+            "sync_points": sync_points,
+            "build_error": self.build_error.clone(),
+            "system_count": self.entries.len(),
+            "tie_order_seed": self.tie_order_seed,
+            "stages": stages,
         }
     }
 }

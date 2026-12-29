@@ -32,7 +32,7 @@ fn is_found_by_cargo(path: &str) -> bool {
 #[test]
 fn every_source_file_is_compiled() {
     let mut problems = Vec::new();
-    for manifest in ["engine", "tools", "games", "tests"]
+    for manifest in ["engine", "tools", "samples", "tests"]
         .iter()
         .flat_map(|folder| files::list(folder, &["Cargo.toml"]))
     {
@@ -69,5 +69,21 @@ fn a_mod_line_counts_only_for_its_own_file() {
         parents("a/src/ui/rows.rs")
             .0
             .contains(&"a/src/ui.rs".to_owned())
+    );
+}
+
+#[test]
+fn every_sample_is_built() {
+    let workspace = files::read("Cargo.toml");
+    let games = files::folders_in("samples").into_iter();
+    let games = games.filter(|game| files::exists(&format!("samples/{game}/Cargo.toml")));
+    let forgotten = games.filter(|game| {
+        let entry = format!("\"samples/{game}\",");
+        let entries = workspace.lines().filter(|line| line.trim() == entry);
+        entries.count() != 2
+    });
+    files::assert_no_problems(
+        "Cargo.toml names each sample in `members` and in `default-members`; else no build or test sees it:",
+        &forgotten.collect::<Vec<_>>(),
     );
 }

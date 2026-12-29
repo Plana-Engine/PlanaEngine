@@ -1,0 +1,54 @@
+{
+  "schema_version": 5,
+  "cancel_action": "showcase.quit",
+  "input_mode": "menu",
+  "screen": "variant_bar",
+  "entities": [
+    {
+      "name": "variant_bar",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "bar",
+      "components": {
+        "ChildOf": {
+          "parent": "variant_bar"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "2px",
+          "height": "36px",
+          "left": "36px",
+          "position_type": "Absolute",
+          "top": "1024px"
+        },
+        "Panel": {
+          "style": "bar_glass"
+        }
+      }
+    },
+    {
+      "name": "variants",
+      "components": {
+        "ChildOf": {
+          "parent": "bar"
+        },
+        "Node": {
+          "column_gap": "2px"
+        },
+        "UiList": {
+          "from": "LevelVariants.variants",
+          "template": "game://ui/level_variants/button.ui.json"
+        }
+      }
+    }
+  ]
+}

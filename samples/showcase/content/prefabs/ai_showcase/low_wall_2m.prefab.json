@@ -1,0 +1,58 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "low_wall_2m",
+  "entities": [
+    {
+      "name": "LowWall",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [1.0, 0.62, 0.12],
+          "local_offset_m": [0.0, 0.62, 0.0],
+          "surface": "Concrete"
+        }
+      }
+    },
+    {
+      "name": "Body",
+      "components": {
+        "ChildOf": {
+          "parent": "LowWall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/concrete_grey.material.json",
+          "tint_color": [0.8, 0.8, 0.78, 1.0],
+          "uv_scale": [1.0, 0.58]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.58, 0.0],
+          "scale": [2.0, 1.16, 0.22]
+        }
+      }
+    },
+    {
+      "name": "Coping",
+      "components": {
+        "ChildOf": {
+          "parent": "LowWall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/concrete_grey.material.json",
+          "tint_color": [1, 0.7, 0.05, 1.0],
+          "uv_scale": [1.0, 0.16]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 1.2, 0.0],
+          "scale": [2.0, 0.08, 0.32]
+        }
+      }
+    }
+  ]
+}

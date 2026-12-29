@@ -736,3 +736,32 @@ fn folds_of_cloth_show_in_the_pose_that_makes_them() {
     assert_alike(&draw(Some(KNEE_FOLDS), 0.0), &draw(None, 0.0));
     assert_different(&draw(Some(KNEE_FOLDS), FRAC_PI_2), &draw(None, FRAC_PI_2));
 }
+
+#[test]
+fn the_ray_meshes_of_a_scene_stay_when_those_of_the_scene_before_leave() {
+    let Some(mut stage) = Stage::open_with_rays() else {
+        return;
+    };
+    let places = [-1.0, 1.0].map(|x| WorldPosition::new(x, 0.0, 5.0));
+    let mut before = mirror_scene();
+    stage.add_expected(&mut before, places[0], &STRAIGHT);
+    stage.draw_next(&before, 2);
+
+    let mut after = mirror_scene();
+    stage.add_expected(&mut after, places[1], &bent(0.5));
+    stage.renderer.mark_assets_unused();
+    assert_eq!(stage.count_built_ray_meshes(&after), 1);
+    assert!(stage.renderer.free_unused_assets(&[]) > 0);
+    assert_eq!(stage.count_built_ray_meshes(&after), 0);
+
+    // It lies where the mesh of the first scene was.
+    stage.add_expected(&mut after, places[0], &bent(-0.8));
+    assert_eq!(stage.count_built_ray_meshes(&after), 1);
+    let reused = stage.draw(&after, SETTLE_FRAMES);
+    drop(stage);
+    let mut stage = Stage::open_with_rays().unwrap();
+    let mut fresh = mirror_scene();
+    stage.add_expected(&mut fresh, places[1], &bent(0.5));
+    stage.add_expected(&mut fresh, places[0], &bent(-0.8));
+    assert_alike(&reused, &stage.draw(&fresh, SETTLE_FRAMES));
+}

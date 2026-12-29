@@ -166,7 +166,7 @@ pub struct System<S = SystemStage> {
     pub access: Access,
     pub(crate) writes_only_with: Vec<&'static str>,
     pub(crate) scope_order: ScopeOrder,
-    pub(crate) only_in: Option<(&'static str, &'static str)>,
+    pub(crate) only_in: Option<(&'static str, Vec<&'static str>)>,
     fault: Option<String>,
     pub(crate) in_pause: WhilePaused,
     pub(crate) run: Run,
@@ -267,15 +267,15 @@ impl<S: Stage> System<S> {
         self.scope_order = order;
         self
     }
-    /// It runs only while `holds`. Systems in different cases of one switch never run in the same tick, so they need
-    /// no order between them.
+    /// It runs only while `holds`, which is in one of the cases. Systems without a case in common of one switch never
+    /// run in the same tick, so they need no order between them.
     pub fn only_in(
         &mut self,
         switch: &'static str,
-        case: &'static str,
+        cases: impl Into<Vec<&'static str>>,
         holds: impl Fn(&World) -> bool + 'static,
     ) -> &mut Self {
-        self.only_in = Some((switch, case));
+        self.only_in = Some((switch, cases.into()));
         let run = std::mem::replace(&mut self.run, Box::new(|_| {}));
         self.run = Box::new(move |world| {
             if holds(world) {

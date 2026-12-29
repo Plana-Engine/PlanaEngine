@@ -37,7 +37,7 @@ fn is_default(slot: &TuningSlot, key: &str, value: &Json) -> bool {
     slot.defaults.get(key) == Some(value)
 }
 
-/// Of a map field ("Contexts"): reading the file adds its entries to the default ones.
+/// Of a map field ("contexts"): reading the file adds its entries to the default ones.
 fn remove_default_entries(slot: &TuningSlot, key: &str, entries: &mut Json) {
     let merges = slot
         .info
@@ -51,27 +51,40 @@ fn remove_default_entries(slot: &TuningSlot, key: &str, entries: &mut Json) {
 }
 
 pub fn tuning_file_json(source: &World, name: &str) -> Json {
-    let mut values = source.tuning_to_json(name, FieldFilter::InFile);
+    make_tuning_file(
+        source,
+        name,
+        source.tuning_to_json(name, FieldFilter::InFile),
+    )
+}
+
+/// With the values that the game runs with, which are not those that people set while a replay shows its own.
+pub fn tuning_in_play_file_json(source: &World, name: &str) -> Json {
+    let values = source.tuning_in_play_to_json(name, FieldFilter::InFile);
+    make_tuning_file(source, name, values)
+}
+
+fn make_tuning_file(source: &World, name: &str, mut values: Json) -> Json {
     if let (Some(slot), Json::Object(values)) = (source.find_tuning(name), &mut values) {
         values.retain(|key, value| !is_default(slot, key, value));
         for (key, entries) in values {
             remove_default_entries(slot, key, entries);
         }
     }
-    json_object! { "SchemaVersion": current_schema_version(UPGRADE_STEPS), "Values": values }
+    json_object! { "schema_version": current_schema_version(UPGRADE_STEPS), "values": values }
 }
 
 /// As if there was no file.
 pub fn empty_tuning_file() -> Json {
-    json_object! { "SchemaVersion": current_schema_version(UPGRADE_STEPS) }
+    json_object! { "schema_version": current_schema_version(UPGRADE_STEPS) }
 }
 
 fn read_values(name: &str, mut file: Json, steps: &[SchemaUpgradeStep]) -> Result<Json> {
     let context = format!("{name} tuning");
     upgrade_schema_version(&mut file, steps).context(&context)?;
     read_object(&file, context, |reader| {
-        reader.skip("SchemaVersion");
-        let values = reader.find("Values");
+        reader.skip("schema_version");
+        let values = reader.find("values");
         Ok(values.cloned().unwrap_or_else(Json::object))
     })
 }
@@ -98,11 +111,19 @@ pub fn replace_tuning_from_file_upgrading(
     let values = read_values(name, file, steps)?;
     target
         .replace_tuning(name, &values)
-        .context(format!("{name} tuning 'Values'"))
+        .context(format!("{name} tuning 'values'"))
 }
 
 pub fn replace_tuning_from_file(target: &mut World, name: &str, file: Json) -> Result<()> {
     replace_tuning_from_file_upgrading(target, name, file, UPGRADE_STEPS)
+}
+
+/// For a replay: people keep the values that they set.
+pub fn replace_tuning_in_play_from_file(target: &mut World, name: &str, file: Json) -> Result<()> {
+    let values = read_values(name, file, UPGRADE_STEPS)?;
+    target
+        .replace_tuning_in_play(name, &values)
+        .context(format!("{name} tuning 'values'"))
 }
 
 pub fn load_tuning_file(
@@ -159,7 +180,7 @@ pub fn find_unsaved_tuning_fields(source: &World, slot: &TuningSlot) -> Json {
 
 pub fn inspect_tuning(source: &World, name: &str) -> Json {
     json_object! {
-        "Revision": source.find_tuning(name).map_or(0, |slot| slot.revision),
-        "Values": source.tuning_to_json(name, FieldFilter::Saved),
+        "revision": source.find_tuning(name).map_or(0, |slot| slot.revision),
+        "values": source.tuning_to_json(name, FieldFilter::Saved),
     }
 }

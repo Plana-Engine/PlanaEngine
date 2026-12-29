@@ -47,13 +47,13 @@ impl WorldEditor<'_> {
         for &uuid in &way_back.bring_back {
             let whole = saved.entity_to_json(find_entity(&saved, uuid)?, FieldFilter::Saved);
             let world = &mut self.runtime.world;
-            let name = whole.str_or("Name", "");
+            let name = whole.str_or("name", "");
             let entity = world.spawn_with_uuid(name, uuid).ok_or_else(|| {
                 let message = format!("another entity has the uuid {uuid} now");
                 Error::new(ErrorCode::Refused, message)
             })?;
             step.record_spawned(self.runtime, uuid, false);
-            let components = &whole["Components"];
+            let components = &whole["components"];
             let world = &mut self.runtime.world;
             world
                 .patch_components_json(entity, components, FieldFilter::All)
@@ -189,7 +189,7 @@ impl WorldEditor<'_> {
         let edits = self.scene_edits().find(uuid).cloned().unwrap_or_default();
         let entity = find_entity(self.world(), uuid)?;
         let whole = saved.entity_to_json(find_entity(saved, uuid)?, FieldFilter::Saved);
-        let in_file = &whole["Components"];
+        let in_file = &whole["components"];
         let mut restored = Json::object();
         let mut added = Vec::new();
         let step = self.undo.open_step(self.source, self.runtime);
@@ -214,7 +214,7 @@ impl WorldEditor<'_> {
         }
         if edits.new_name().is_some() {
             step.record_name(self.runtime, entity);
-            let name = whole.str_or("Name", "").to_owned();
+            let name = whole.str_or("name", "").to_owned();
             self.runtime.world.insert(entity, Name { name });
         }
         self.runtime

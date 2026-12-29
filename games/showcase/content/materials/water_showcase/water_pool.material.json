@@ -1,8 +1,0 @@
-{
-  "SchemaVersion": 1,
-  "AlbedoTexture": "engine://materials/water/foam_pattern.png",
-  "AlphaMode": "Blend",
-  "BaseColor": [0.01, 0.034, 0.027, 1.0],
-  "CustomShader": "game://shaders/water_showcase/WaterPool.slang",
-  "CustomTexture": "engine://materials/water/ripple_slopes.png"
-}

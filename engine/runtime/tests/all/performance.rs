@@ -45,27 +45,27 @@ fn the_system_that_made_the_slowest_frame_slow_is_named() {
     assert!(slowest.wall_ms >= STALL_MS);
 
     let told = play.inspect_performance(1);
-    let frame = &told["SlowestRecentFrame"];
-    assert_eq!(frame["Frame"].as_u64(), Some(3));
-    assert_eq!(frame["SlowestSystems"][0]["Name"].as_str(), Some("stall"));
-    assert!(number(&frame["StagesMs"]["PostPhysics"]) >= STALL_MS);
-    let wall = &told["FrameWallTimeMs"];
-    assert_eq!(wall["RecentFrames"].as_u64(), Some(6));
-    assert!(number(&wall["RecentP99Ms"]) >= STALL_MS);
-    assert!((number(&wall["LongFrameThresholdMs"]) - 25.0).abs() < 1.0e-9);
-    assert!(number(&wall["LongFrames"]) >= 1.0);
-    assert!(number(&told["Ticks"]["MaxTickMs"]) >= STALL_MS);
-    assert!(number(&told["CpuStagesMs"]["PostPhysics"]["MaxMs"]) >= STALL_MS);
-    assert!(number(&told["Memory"]["ProcessMb"]) > 1.0);
+    let frame = &told["slowest_recent_frame"];
+    assert_eq!(frame["frame"].as_u64(), Some(3));
+    assert_eq!(frame["slowest_systems"][0]["name"].as_str(), Some("stall"));
+    assert!(number(&frame["stages_ms"]["PostPhysics"]) >= STALL_MS);
+    let wall = &told["frame_wall_time_ms"];
+    assert_eq!(wall["recent_frames"].as_u64(), Some(6));
+    assert!(number(&wall["recent_p99_ms"]) >= STALL_MS);
+    assert!((number(&wall["long_frame_threshold_ms"]) - 25.0).abs() < 1.0e-9);
+    assert!(number(&wall["long_frames"]) >= 1.0);
+    assert!(number(&told["ticks"]["max_tick_ms"]) >= STALL_MS);
+    assert!(number(&told["cpu_stages_ms"]["PostPhysics"]["max_ms"]) >= STALL_MS);
+    assert!(number(&told["memory"]["process_mb"]) > 1.0);
 
-    let systems = told["SystemsMs"].elements();
+    let systems = told["systems_ms"].elements();
     assert_eq!(systems.len(), 1);
-    assert_eq!(systems[0]["Name"].as_str(), Some("stall"));
-    assert_eq!(systems[0]["Stage"].as_str(), Some("PostPhysics"));
-    assert_eq!(systems[0]["Runs"].as_u64(), Some(6));
-    let total = number(&systems[0]["TotalMs"]);
-    assert!(total >= number(&systems[0]["MaxMs"]));
-    assert!((number(&systems[0]["AvgMs"]) - total / 6.0).abs() < 1.0e-9);
+    assert_eq!(systems[0]["name"].as_str(), Some("stall"));
+    assert_eq!(systems[0]["stage"].as_str(), Some("PostPhysics"));
+    assert_eq!(systems[0]["runs"].as_u64(), Some(6));
+    let total = number(&systems[0]["total_ms"]);
+    assert!(total >= number(&systems[0]["max_ms"]));
+    assert!((number(&systems[0]["avg_ms"]) - total / 6.0).abs() < 1.0e-9);
 
     let totals: Vec<f64> = play
         .systems_by_total_time()
@@ -81,9 +81,12 @@ fn measuring_starts_again_after_a_reset() {
     let mut play = play_with_a_stall_in_frame(3);
     play.reset_time_peaks();
     let told = play.inspect_performance(5);
-    assert_eq!(told["FrameWallTimeMs"]["RecentFrames"].as_u64(), Some(0));
-    assert!(told["SlowestRecentFrame"].is_null());
-    assert!(number(&told["Ticks"]["MaxTickMs"]) < STALL_MS);
+    assert_eq!(
+        told["frame_wall_time_ms"]["recent_frames"].as_u64(),
+        Some(0)
+    );
+    assert!(told["slowest_recent_frame"].is_null());
+    assert!(number(&told["ticks"]["max_tick_ms"]) < STALL_MS);
 
     play.frames(2);
     assert_eq!(play.frame_times().recent().len(), 2);

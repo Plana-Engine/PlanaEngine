@@ -18,7 +18,7 @@ impl Runtime {
     pub(super) fn read_or_make_player_profile(&self) -> PersonId {
         if self.files.exists(PROFILE_PATH) {
             let problem = match self.files.read_json(PROFILE_PATH) {
-                Ok(profile) => match PersonId::parse(profile.str_or("Person", "")) {
+                Ok(profile) => match PersonId::parse(profile.str_or("person", "")) {
                     Some(person) => return person,
                     None => format!("'{PROFILE_PATH}' names no person"),
                 },
@@ -27,7 +27,7 @@ impl Runtime {
             warn!("This machine's player gets a new id: {problem}");
         }
         let person = PersonId(Uuid::new_random());
-        let profile = json_object! { "Person": person.to_string() };
+        let profile = json_object! { "person": person.to_string() };
         self.write_player_file(PROFILE_PATH, &profile);
         person
     }

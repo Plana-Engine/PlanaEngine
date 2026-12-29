@@ -1,0 +1,249 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "speakerhall",
+  "entities": [
+    {
+      "name": "SpeakerHall",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [0.22, 0.62, 0.2],
+          "local_offset_m": [0.0, 0.62, 0.0],
+          "surface": "Wood"
+        },
+        "GoalOnUse": {
+          "goal": "play_in_hall"
+        },
+        "Interactable": {
+          "max_distance_m": 2.5,
+          "actions": [
+            {
+              "action": "press",
+              "prompt": "prompt.ring_bell"
+            }
+          ]
+        },
+        "Speaker": {
+          "cue": "game://audio/bell.soundcue.json"
+        }
+      }
+    },
+    {
+      "name": "Cabinet",
+      "components": {
+        "ChildOf": {
+          "parent": "SpeakerHall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.3, 0.17, 0.1, 1.0],
+          "uv_scale": [0.44, 1.24]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.62, 0.0],
+          "scale": [0.44, 1.24, 0.4]
+        }
+      }
+    },
+    {
+      "name": "Grille",
+      "components": {
+        "ChildOf": {
+          "parent": "SpeakerHall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.05, 0.05, 0.05, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.62, 0.2],
+          "scale": [0.38, 1.16, 0.02]
+        }
+      }
+    },
+    {
+      "name": "Ring",
+      "components": {
+        "ChildOf": {
+          "parent": "SpeakerHall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.95, 0.7, 0.3, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0, 0.42, 0.215],
+          "rotation": [90.0, 0.0, 0.0],
+          "scale": [0.34, 0.012, 0.34]
+        }
+      }
+    },
+    {
+      "name": "Cone",
+      "components": {
+        "ChildOf": {
+          "parent": "SpeakerHall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.8, 0.08, 0.04, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0, 0.42, 0.22],
+          "rotation": [90.0, 0.0, 0.0],
+          "scale": [0.3, 0.015, 0.3]
+        }
+      }
+    },
+    {
+      "name": "Cap",
+      "components": {
+        "ChildOf": {
+          "parent": "SpeakerHall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.1, 0.1, 0.1, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/sphere"
+        },
+        "Transform": {
+          "position": [0.0, 0.42, 0.225],
+          "scale": [0.105, 0.105, 0.05]
+        }
+      }
+    },
+    {
+      "name": "Ring_2",
+      "components": {
+        "ChildOf": {
+          "parent": "SpeakerHall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.95, 0.7, 0.3, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0, 0.82, 0.215],
+          "rotation": [90.0, 0.0, 0.0],
+          "scale": [0.24, 0.012, 0.24]
+        }
+      }
+    },
+    {
+      "name": "Cone_2",
+      "components": {
+        "ChildOf": {
+          "parent": "SpeakerHall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.8, 0.08, 0.04, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0, 0.82, 0.22],
+          "rotation": [90.0, 0.0, 0.0],
+          "scale": [0.2, 0.015, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Cap_2",
+      "components": {
+        "ChildOf": {
+          "parent": "SpeakerHall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.1, 0.1, 0.1, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/sphere"
+        },
+        "Transform": {
+          "position": [0.0, 0.82, 0.225],
+          "scale": [0.07, 0.07, 0.05]
+        }
+      }
+    },
+    {
+      "name": "Ring_3",
+      "components": {
+        "ChildOf": {
+          "parent": "SpeakerHall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.95, 0.7, 0.3, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0, 1.06, 0.215],
+          "rotation": [90.0, 0.0, 0.0],
+          "scale": [0.14, 0.012, 0.14]
+        }
+      }
+    },
+    {
+      "name": "Cone_3",
+      "components": {
+        "ChildOf": {
+          "parent": "SpeakerHall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.8, 0.08, 0.04, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0, 1.06, 0.22],
+          "rotation": [90.0, 0.0, 0.0],
+          "scale": [0.1, 0.015, 0.1]
+        }
+      }
+    },
+    {
+      "name": "Cap_3",
+      "components": {
+        "ChildOf": {
+          "parent": "SpeakerHall"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.1, 0.1, 0.1, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/sphere"
+        },
+        "Transform": {
+          "position": [0.0, 1.06, 0.225],
+          "scale": [0.035, 0.035, 0.05]
+        }
+      }
+    }
+  ]
+}

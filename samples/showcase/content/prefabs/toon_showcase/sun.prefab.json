@@ -1,0 +1,65 @@
+{
+  "schema_version": 5,
+  "scene_name": "sun_and_sky",
+  "entities": [
+    {
+      "name": "SunAndSky",
+      "components": {
+        "Transform": {},
+        "DirectionalLight": {
+          "color": [1.0, 0.96, 0.9],
+          "contact_shadow_length_m": 0.15,
+          "illuminance_lux": 94000.0,
+          "shadow_max_distance_m": 40.0,
+          "shadow_normal_bias_m": 0.012
+        },
+        "Environment": {
+          "sky_luminance_nits": 15000.0,
+          "sky_texture_path": "game://materials/toon_showcase/sky_day/sky_day.hdr"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Toon": {
+          "eyes.layers_blend": 1.0,
+          "hair.base_tint": [0.76, 0.69, 0.93],
+          "hair.first_shade_amount_ratio": 0.58,
+          "hair.first_shade_tint": [0.46, 0.38, 0.74],
+          "hair.second_shade_tint": [0.36, 0.3, 0.62],
+          "hair_shine.fine_strand_strength": 0.55,
+          "hair_shine.shade_spherical_blend": 0.65,
+          "hair_shine.shift_ratio": -0.08,
+          "hair_shine.spherical_blend": 0.85,
+          "hair_shine.strand_split": 1.0,
+          "hair_shine.strength": 0.75,
+          "hair_shine.view_lock_blend": 0.45,
+          "light.ambient_scale": 0.9,
+          "light.far_side_shadow_ratio": 0.62,
+          "light.ibl_flatten_blend": 0.3,
+          "light.indirect_camera_pull_blend": 0.5,
+          "light.indirect_max_saturation": 0.48,
+          "light.indirect_skin_saturation": 0.5,
+          "light.max_ratio": 0.86,
+          "light.shade_sky_color_blend": 0.75,
+          "light.skin_warming_ratio": 1.0,
+          "rim.black_surface_scale": 0.75,
+          "rim.dark_strength": 0.0,
+          "rim.shadow_side_scale": 0.9,
+          "rim.strength": 1.9,
+          "rim.width_pixels": 3.2,
+          "shine.fabric_fiber_ratio": 0.45,
+          "shine.fabric_rim_darkening_strength": 0.15,
+          "shine.fabric_roughness_look_blend": 1.0,
+          "shine.fabric_sheen_strength": 0.6,
+          "shine.mat_cap_shadow_scale": 0.6,
+          "shine.mat_cap_strength": 1.0,
+          "skin.base_tint": [1.0, 0.93, 0.89],
+          "skin.first_shade_amount_ratio": 0.56,
+          "skin.first_shade_tint": [0.8, 0.53, 0.54],
+          "skin.second_shade_tint": [0.66, 0.48, 0.6],
+          "skin_glow.strength": 0.12
+        }
+      }
+    }
+  ]
+}

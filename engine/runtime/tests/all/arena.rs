@@ -147,13 +147,13 @@ pub const CRATE: u8 = 1;
 pub const POST: u8 = 2;
 
 pub fn entity(last: u8, name: &str, components: Json) -> Json {
-    json_object! { "Uuid": uuid(last).to_string(), "Name": name, "Components": components }
+    json_object! { "uuid": uuid(last).to_string(), "name": name, "components": components }
 }
 pub fn at(x: f64) -> Json {
-    json_object! { "Position": Json::from(vec![Json::from(x), Json::from(0.0), Json::from(0.0)]) }
+    json_object! { "position": Json::from(vec![Json::from(x), Json::from(0.0), Json::from(0.0)]) }
 }
 pub fn file(schema: i64, entities: Vec<Json>) -> Json {
-    json_object! { "SchemaVersion": schema, "Entities": Json::from(entities) }
+    json_object! { "schema_version": schema, "entities": Json::from(entities) }
 }
 pub fn write(root: &Path, path: &str, json: &Json) {
     let path = root.join(path);
@@ -173,10 +173,10 @@ fn write_content(root: &Path) {
             entity(3, "Start", start.clone()),
         ],
     );
-    arena.set("SceneName", "arena");
+    arena.set("scene_name", "arena");
     write(root, "scenes/arena.scene.json", &arena);
     let mut cave = file(SCENE_SCHEMA, vec![entity(4, "Start", start)]);
-    cave.set("SceneName", "cave");
+    cave.set("scene_name", "cave");
     write(root, "scenes/cave.scene.json", &cave);
 
     let hero = json_object! {
@@ -214,9 +214,9 @@ impl Disk {
         let folder = tempfile::tempdir().unwrap();
         write_content(&folder.path().join("game"));
         // Only the sticks and what a test injects moves a player.
-        let sticks = json_object! { "Default": json_object! { "Move": Json::object() } };
+        let sticks = json_object! { "Default": json_object! { "move": Json::object() } };
         let bindings = json_object! {
-            "SchemaVersion": 1, "Values": json_object! { "Contexts": sticks },
+            "schema_version": 1, "values": json_object! { "contexts": sticks },
         };
         let game = folder.path().join("game");
         write(&game, "tuning/input_bindings.json", &bindings);
@@ -328,7 +328,7 @@ impl Play {
         self.world.resource::<HeroParams>().unwrap().speed_mps
     }
     pub fn set_speed(&mut self, speed: f64) {
-        self.patch_tuning("hero", &json_object! { "SpeedMps": speed })
+        self.patch_tuning("hero", &json_object! { "speed_mps": speed })
             .unwrap();
     }
     pub fn moved(&self) -> Vec2 {
@@ -357,13 +357,13 @@ impl Play {
         let (world, edits) = self.runtime.world_and_edits();
         let mut place = world.get_mut::<Transform>(entity).unwrap();
         place.edit(|place| place.position.x = x);
-        edits.record_fields(world, entity, "Transform", &["Position"]);
+        edits.record_fields(world, entity, "Transform", &["position"]);
     }
     pub fn phase(&self) -> String {
-        self.inspect_replay().str_or("Phase", "").to_owned()
+        self.inspect_replay().str_or("phase", "").to_owned()
     }
     pub fn matches_recording(&self) -> Option<bool> {
-        self.inspect_replay()["Result"]["Matches"].as_bool()
+        self.inspect_replay()["result"]["matches"].as_bool()
     }
 }
 

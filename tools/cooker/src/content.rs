@@ -2,8 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use plana_asset::manifest::is_asset_of_source;
 use plana_asset::source_files::{
     SEA_SHORE_SUFFIX, TERRAIN_LAYERS_SUFFIX, TERRAIN_SUFFIX, WATER_FLOW_SUFFIX,
     is_cooked_engine_file, is_cooked_game_file, lower_extension,
@@ -13,7 +14,9 @@ use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::hash::hash_bytes64;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_platform::disk::{FileStamp, path_text, read_file, read_json_file, write_file_atomic};
+use plana_platform::disk::{
+    FileStamp, normalize, path_text, read_file, read_json_file, write_file_atomic,
+};
 use rayon::prelude::*;
 
 use crate::files::{manifest_path_in, sidecar_path_of, update_manifest};
@@ -82,9 +85,10 @@ pub fn cook_content(
         "engine://" => is_cooked_engine_file,
         _ => bail!("the keys of a content folder start with game:// or engine://, not {key_start}"),
     };
+    let started = SystemTime::now();
     let files = list_files(content)?;
     let (waters, others): (Vec<&String>, Vec<&String>) = files
-        .iter()
+        .keys()
         .filter(|file| is_cooked(file))
         .partition(|file| file.ends_with(WATER_FLOW_SUFFIX) || file.ends_with(SEA_SHORE_SUFFIX));
 
@@ -93,7 +97,8 @@ pub fn cook_content(
         record.sources.clear();
     }
     let known = std::mem::take(&mut record.known);
-    let gone: Vec<String> = known.difference(&files).cloned().collect();
+    let is_gone = |source: &String| !files.contains_key(source);
+    let gone: Vec<String> = known.into_iter().filter(is_gone).collect();
     // Assets of no known source stay: somebody cooked them on their own.
     update_manifest(options.output, |manifest| {
         if !options.while_running {
@@ -102,7 +107,9 @@ pub fn cook_content(
             }
         }
     })?;
-    record.sources.retain(|source, _| files.contains(source));
+    record
+        .sources
+        .retain(|source, _| files.contains_key(source));
     if options.while_running {
         let still_cooked = gone.iter().cloned();
         let read_nothing = still_cooked.map(|source| (source, ReadFiles::new()));
@@ -113,13 +120,17 @@ pub fn cook_content(
     let mut cook_all = |sources: Vec<&String>, record: &mut Record| {
         let cook_one = |source: &&String| -> Result<ReadFiles> {
             let file = content.join(source);
-            // Noted before the cook, so that a write during it counts as a change.
-            let mut read = files_beside(content, source, &files);
+            let mut read = files_beside(source, &files);
             let other_files = cook(&file, &format!("{key_start}{source}"))?;
             for other in other_files {
-                let path = Path::new(&other);
-                let name = path_text(path.strip_prefix(content).unwrap_or(path));
-                read.entry(name).or_insert_with(|| FileStamp::read(path));
+                let path = normalize(Path::new(&other));
+                let name = path_text(path.strip_prefix(content).unwrap_or(&path));
+                // Written during the cook, it may hold more than the cook read.
+                let stamp = files
+                    .get(&name)
+                    .copied()
+                    .or_else(|| FileStamp::read(&path).filter(|stamp| stamp.write_time < started));
+                read.insert(name, stamp);
             }
             Ok(read)
         };
@@ -131,7 +142,11 @@ pub fn cook_content(
                     record.sources.insert((*source).clone(), read);
                     summary.cooked.push(key);
                 }
-                Err(error) => _ = summary.failed.insert(key, error.message),
+                Err(error) => {
+                    // As one that read nothing, not even the source, it is tried again.
+                    record.sources.insert((*source).clone(), ReadFiles::new());
+                    summary.failed.insert(key, error.message);
+                }
             }
         }
         sources.len()
@@ -154,15 +169,16 @@ pub fn cook_content(
     Ok(summary)
 }
 
-/// Every asset has the key of its source, or one below it: a model's meshes, materials and clips.
 fn remove_assets_of(manifest: &mut Json, source_key: &str) {
-    for table in ["Assets", "Models"] {
-        manifest[table].members_mut().retain(|key, _| {
-            let rest = key.strip_prefix(source_key);
-            !rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        });
+    for table in ["assets", "models"] {
+        let assets = manifest[table].members_mut();
+        assets.retain(|key, _| !is_asset_of_source(key, source_key));
     }
 }
+
+/// The files of a content folder by their path in it, as they were before any of them was cooked: a write during the
+/// cook counts as a change.
+type ListedFiles = BTreeMap<String, FileStamp>;
 
 /// The files one cook read, by their path in the content folder, as they were. `None` for one that it would have read
 /// if it existed.
@@ -179,14 +195,14 @@ struct Record {
 impl Record {
     fn read(options: &ContentCook) -> Result<Self> {
         let last = read_json_file(&options.output.join(RECORD_FILE)).unwrap_or_default();
-        let cooker = match last["Cooker"].as_str() {
+        let cooker = match last["cooker"].as_str() {
             Some(cooker) if options.while_running => cooker.to_owned(),
             _ => describe_this_cooker(options.compress_textures)?,
         };
         let mut sources = BTreeMap::new();
-        let known = last["Sources"].members().keys().cloned().collect();
-        if last.str_or("Cooker", "") == cooker {
-            for (source, files) in last["Sources"].members() {
+        let known = last["sources"].members().keys().cloned().collect();
+        if last.str_or("cooker", "") == cooker {
+            for (source, files) in last["sources"].members() {
                 let files = files.members().iter();
                 let files = files.map(|(file, stamp)| (file.clone(), stamp_from_json(stamp)));
                 sources.insert(source.clone(), files.collect());
@@ -200,12 +216,12 @@ impl Record {
     }
 
     /// Whether the last cook of the source read the files as they are now.
-    fn holds(&self, content: &Path, source: &str, files: &BTreeSet<String>) -> bool {
+    fn holds(&self, content: &Path, source: &str, files: &ListedFiles) -> bool {
         self.sources.get(source).is_some_and(|read| {
             let is_same = |(file, stamp): (&String, &Option<FileStamp>)| {
                 FileStamp::read(&content.join(file)) == *stamp
             };
-            let beside = files_beside(content, source, files);
+            let beside = files_beside(source, files);
             read.iter().all(is_same) && beside.keys().all(|file| read.contains_key(file))
         })
     }
@@ -214,7 +230,7 @@ impl Record {
         &self,
         content: &Path,
         sources: &[&'a String],
-        files: &BTreeSet<String>,
+        files: &ListedFiles,
     ) -> Vec<&'a String> {
         let sources = sources.iter().copied();
         sources
@@ -231,7 +247,7 @@ impl Record {
             }
             sources.set(source, files);
         }
-        let record = json_object! { "Cooker": self.cooker.clone(), "Sources": sources };
+        let record = json_object! { "cooker": self.cooker.clone(), "sources": sources };
         let text = record.to_compact_text();
         write_file_atomic(&output.join(RECORD_FILE), text.as_bytes())
     }
@@ -251,19 +267,19 @@ fn describe_this_cooker(compress_textures: bool) -> Result<String> {
 fn stamp_to_json(stamp: &FileStamp) -> Json {
     let time = stamp.write_time.duration_since(UNIX_EPOCH);
     let time_ns = time.unwrap_or_default().as_nanos() as i64;
-    json_object! { "Time": time_ns, "Size": stamp.size_bytes }
+    json_object! { "time": time_ns, "size": stamp.size_bytes }
 }
 
 fn stamp_from_json(stamp: &Json) -> Option<FileStamp> {
-    let time_ns = stamp["Time"].as_u64()?;
+    let time_ns = stamp["time"].as_u64()?;
     Some(FileStamp {
         write_time: UNIX_EPOCH + std::time::Duration::from_nanos(time_ns),
-        size_bytes: stamp["Size"].as_u64()?,
+        size_bytes: stamp["size"].as_u64()?,
     })
 }
 
 /// The source and what its cook reads, or would read, beside it. The cook itself tells the files that the source names.
-fn files_beside(content: &Path, source: &str, files: &BTreeSet<String>) -> ReadFiles {
+fn files_beside(source: &str, files: &ListedFiles) -> ReadFiles {
     let mut beside = vec![
         source.to_owned(),
         path_text(&sidecar_path_of(Path::new(source))),
@@ -274,7 +290,7 @@ fn files_beside(content: &Path, source: &str, files: &BTreeSet<String>) -> ReadF
     if lower_extension(Path::new(source)) == ".fbx" {
         // It finds its images by name in its folder and below, so any image there may be one of them.
         let folder = source.rfind('/').map_or("", |end| &source[..=end]);
-        let images = files.iter().filter(|file| {
+        let images = files.keys().filter(|file| {
             let extension = lower_extension(Path::new(file));
             let is_image = [".png", ".jpg", ".jpeg", ".tga"].contains(&extension.as_str());
             is_image && file.starts_with(folder)
@@ -282,22 +298,22 @@ fn files_beside(content: &Path, source: &str, files: &BTreeSet<String>) -> ReadF
         beside.extend(images.cloned());
     }
     let stamped = beside.into_iter().map(|file| {
-        let stamp = FileStamp::read(&content.join(&file));
+        let stamp = files.get(&file).copied();
         (file, stamp)
     });
     stamped.collect()
 }
 
 /// By their path in the folder, without local-only and cooked files.
-fn list_files(content: &Path) -> Result<BTreeSet<String>> {
-    let mut files = BTreeSet::new();
+fn list_files(content: &Path) -> Result<ListedFiles> {
+    let mut files = ListedFiles::new();
     let mut folders = vec![content.to_owned()];
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(&folder).map_err(|error| cannot_read(&folder, &error))? {
             let path = entry.map_err(|error| cannot_read(&folder, &error))?.path();
             let name = path_text(path.strip_prefix(content).unwrap_or(&path));
-            if path.is_file() {
-                files.insert(name);
+            if let Some(stamp) = FileStamp::read(&path) {
+                files.insert(name, stamp);
             } else if path.is_dir() && name != "cooked" && name != "local" {
                 folders.push(path);
             }

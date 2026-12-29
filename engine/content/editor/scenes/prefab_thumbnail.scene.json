@@ -1,27 +1,27 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "prefab_thumbnail",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "prefab_thumbnail",
+  "entities": [
     {
-      "Name": "ThumbnailCamera",
-      "Components": {
+      "name": "ThumbnailCamera",
+      "components": {
         "Prefab": {
-          "Path": "engine://editor/prefabs/prefab_thumbnail/thumbnail_camera.prefab.json"
+          "path": "engine://editor/prefabs/prefab_thumbnail/thumbnail_camera.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 1.0, -4.0],
-          "Rotation": [0.0, 180.0, 0.0]
+          "position": [0.0, 1.0, -4.0],
+          "rotation": [0.0, 180.0, 0.0]
         }
       }
     },
     {
-      "Name": "SunAndSky",
-      "Components": {
+      "name": "SunAndSky",
+      "components": {
         "Prefab": {
-          "Path": "engine://editor/prefabs/prefab_thumbnail/sun_and_sky.prefab.json"
+          "path": "engine://editor/prefabs/prefab_thumbnail/sun_and_sky.prefab.json"
         },
         "Transform": {
-          "Rotation": [-44.5681, 140.7106, 0.0]
+          "rotation": [-44.5681, 140.7106, 0.0]
         }
       }
     }

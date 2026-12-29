@@ -1,0 +1,129 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "water",
+  "entities": [
+    {
+      "name": "StreamEnd",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/stream_end.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.5, -0.5, -14.1]
+        }
+      }
+    },
+    {
+      "name": "Glade",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/glade.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "Waterfall",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/waterfall.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "LogPool",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/driftwood.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.6, 1.9, -1.1],
+          "rotation": [0, -20, 84]
+        }
+      }
+    },
+    {
+      "name": "LogRapids",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/driftwood.prefab.json"
+        },
+        "Transform": {
+          "position": [1.3, 0.9, -3.4],
+          "rotation": [0, 60, 80]
+        }
+      }
+    },
+    {
+      "name": "LogStream",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/driftwood.prefab.json"
+        },
+        "Transform": {
+          "position": [1.3, 0.9, -8.2],
+          "rotation": [0, 60, 80]
+        }
+      }
+    },
+    {
+      "name": "RiverStone",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/river_stone.prefab.json"
+        },
+        "Transform": {
+          "position": [1.0, 2.6, -2.2],
+          "rotation": [20, 40, 0]
+        }
+      }
+    },
+    {
+      "name": "ForestSun",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/forest_sun.prefab.json"
+        },
+        "Transform": {
+          "rotation": [-47.0, 100.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "GladeReflection",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/glade_reflection.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.3, -4.5]
+        }
+      }
+    },
+    {
+      "name": "GladeLight",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/glade_light.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 2.1, -4.0]
+        }
+      }
+    },
+    {
+      "name": "WaterfallView",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/water_showcase/waterfall_view.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.6, 1.2, -5.0],
+          "rotation": [-2.33, -173.45, 0.0]
+        }
+      }
+    }
+  ]
+}

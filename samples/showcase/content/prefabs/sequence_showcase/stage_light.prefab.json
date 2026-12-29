@@ -1,0 +1,67 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "stage_light",
+  "entities": [
+    {
+      "name": "StageLight",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Can",
+      "components": {
+        "ChildOf": {
+          "parent": "StageLight"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json"
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0, 0.12, 0.0],
+          "scale": [0.24, 0.34, 0.24]
+        }
+      }
+    },
+    {
+      "name": "Bulb",
+      "components": {
+        "ChildOf": {
+          "parent": "StageLight"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/light_bulb/light_bulb.glb"
+        },
+        "Transform": {
+          "position": [0.0, -0.03, 0.0],
+          "scale": [0.18, 0.18, 0.18]
+        }
+      }
+    },
+    {
+      "name": "Light",
+      "components": {
+        "ChildOf": {
+          "parent": "StageLight"
+        },
+        "SpotLight": {
+          "cast_shadows": true,
+          "color": [1, 0.87, 0.68],
+          "inner_cone_deg": 15,
+          "intensity_lm": 16000,
+          "outer_cone_deg": 25,
+          "range_m": 9,
+          "source_mesh": "Bulb"
+        },
+        "Transform": {
+          "position": [0.0, -0.1, 0.0],
+          "rotation": [-90.0, 0.0, 0.0]
+        }
+      }
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 //! The maps that the cook draws itself: the shade of a face and of hair.
 
-use plana_cooker::face_landmarks::{FaceLandmarks, FacePoint, find_face_landmarks};
+use plana_cooker::face_landmarks::{
+    FaceLandmarks, FacePoint, find_face_landmarks, find_visible_eyes,
+};
 use plana_cooker::face_shade::{draw_face_shade, mirror_painted_shade};
 use plana_cooker::hair_shade::draw_hair_shade;
 use plana_cooker::texel_positions::UvVertex;
@@ -15,14 +17,17 @@ const HIGH_M: f32 = 1.2;
 const LANDMARKS: FaceLandmarks = FaceLandmarks {
     eye_height_m: 1.12,
     eye_side_m: 0.05,
+    eye_half_width_m: 0.016,
+    lower_lid_height_m: 1.11,
     nose_tip_height_m: 1.08,
+    nose_tip_forward_m: 0.1,
     mouth_height_m: 1.05,
     chin_height_m: 1.02,
 };
 
 fn texels_of(map: &DecodedImage) -> &[[u8; 4]] {
     let Pixels::Rgba8(bytes) = &map.pixels else {
-        panic!("a drawn map has 8 bits per channel");
+        panic!("this map has 8 bits per channel");
     };
     bytes.as_chunks().0
 }
@@ -45,8 +50,11 @@ fn face(last_u: f32) -> [[UvVertex; 3]; 2] {
 fn limit_deg(map: &DecodedImage, channel: usize, x_m: f32, y_m: f32) -> f32 {
     let column = ((x_m / HALF_WIDTH_M * 0.5 + 0.5) * map.width as f32) as usize;
     let row = ((HIGH_M - y_m) / (HIGH_M - LOW_M) * map.height as f32) as usize;
-    let value = texels_of(map)[row * map.width as usize + column][channel];
-    (1.0 - 2.0 * f32::from(value) / 255.0).acos().to_degrees()
+    let Pixels::Rgba32F(values) = &map.pixels else {
+        panic!("a face shade has more than 8 bits per channel");
+    };
+    let value = values[(row * map.width as usize + column) * 4 + channel];
+    (1.0 - 2.0 * value).acos().to_degrees()
 }
 
 #[test]
@@ -60,7 +68,7 @@ fn the_shade_closes_over_a_face_as_the_light_goes_round_to_its_left() {
     assert!((85.0..105.0).contains(&middle), "{middle}");
     assert!(near_jaw > 145.0, "{near_jaw}");
 
-    let under_far_eye = limit_deg(&map, 0, 0.04, 1.09);
+    let under_far_eye = limit_deg(&map, 0, 0.046, 1.098);
     let beside_nose = limit_deg(&map, 0, 0.012, 1.085);
     assert!(under_far_eye > 85.0, "{under_far_eye}");
     assert!(beside_nose < 75.0, "{beside_nose}");
@@ -91,48 +99,99 @@ fn light_from_the_right_shades_the_mirror_image_in_alpha() {
     assert_eq!(texels_of(&painted), [[10, 0, 0, 200], [200, 0, 0, 10]]);
 }
 
-/// A face that is flat but for its nose, lips and chin: the upper lids go down when it blinks, and all under the middle
-/// of the mouth goes down when it opens.
+#[test]
+fn a_part_of_the_face_with_its_own_material_gets_the_same_shade() {
+    // Below the nose.
+    let lips = face(1.0).map(|triangle| {
+        triangle.map(|corner| {
+            let y_m = corner.position_m.y.min(1.06);
+            UvVertex {
+                position_m: corner.position_m.with_y(y_m),
+                uv: Vec2::new(corner.uv.x, (HIGH_M - y_m) / (HIGH_M - LOW_M)),
+            }
+        })
+    });
+    let whole = draw_face_shade(LANDMARKS, &face(1.0)).unwrap();
+    let part = draw_face_shade(LANDMARKS, &lips).unwrap();
+    for x_m in [-0.03, 0.0, 0.03] {
+        let of_part = limit_deg(&part, 0, x_m, LANDMARKS.mouth_height_m);
+        let of_whole = limit_deg(&whole, 0, x_m, LANDMARKS.mouth_height_m);
+        assert!((of_part - of_whole).abs() < 0.1, "{of_part}, {of_whole}");
+    }
+}
+
+/// A face that is flat but for its nose and chin.
 fn face_points() -> Vec<FacePoint> {
     let mut points = Vec::new();
     for row in 0..=100 {
         for column in -40..=40 {
             let (x_m, y_m) = (column as f32 * 0.002, 1.0 + row as f32 * 0.002);
-            let is_chin = y_m < 1.021;
             let is_nose = (y_m - 1.08).abs() < 0.001 && column == 0;
-            let is_lid = (y_m - 1.13).abs() < 0.001 && (0.034..0.067).contains(&x_m.abs());
             points.push(FacePoint {
                 position_m: Vec3::new(x_m, y_m, if is_nose { -0.12 } else { -0.1 }),
-                normal: if is_chin { Vec3::NEG_Y } else { Vec3::NEG_Z },
-                blink_m: Vec3::new(0.0, if is_lid { -0.02 } else { 0.0 }, 0.0),
-                mouth_open_m: Vec3::new(0.0, if y_m < 1.051 { -0.01 } else { 0.0 }, 0.0),
+                normal: if y_m < 1.021 {
+                    Vec3::NEG_Y
+                } else {
+                    Vec3::NEG_Z
+                },
             });
         }
     }
     points
 }
 
+/// A wall across the model, at this depth, as squares of 2 mm where `is_solid` says so.
+fn wall(z_m: f32, is_solid: impl Fn(f32, f32) -> bool) -> Vec<[Vec3; 3]> {
+    const SIZE_M: f32 = 0.002;
+    let mut triangles = Vec::new();
+    for row in 0..100 {
+        for column in -40..40 {
+            let at = |right: f32, up: f32| {
+                let (x, y) = (column as f32 + right, row as f32 + up);
+                Vec3::new(x * SIZE_M, 1.0 + y * SIZE_M, z_m)
+            };
+            let middle = at(0.5, 0.5);
+            if is_solid(middle.x, middle.y) {
+                triangles.push([at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0)]);
+                triangles.push([at(0.0, 0.0), at(1.0, 1.0), at(0.0, 1.0)]);
+            }
+        }
+    }
+    triangles
+}
+
 #[test]
-fn a_face_shows_its_landmarks_when_it_blinks_and_opens_its_mouth() {
-    let points = face_points();
-    let found = find_face_landmarks(&points).unwrap();
+fn a_face_shows_its_landmarks_by_its_eyes_and_profile() {
+    const FACE: usize = 3;
+    const COLLAR: usize = 5;
+    let is_eye =
+        |x_m: f32, y_m: f32| (0.034..0.066).contains(&x_m.abs()) && (1.095..1.125).contains(&y_m);
+    // The eyeballs reach far behind the skin.
+    let eyes = wall(-0.09, |_, y_m| (1.07..1.14).contains(&y_m));
+    let skins = [
+        (FACE, wall(-0.1, |x_m, y_m| !is_eye(x_m, y_m))),
+        (COLLAR, wall(-0.11, |_, y_m| y_m < 1.06)),
+    ];
+    let (found, skin) = find_visible_eyes(&eyes, &skins).unwrap();
+    assert_eq!(skin, FACE);
+
+    let found = find_face_landmarks(&face_points(), &found).unwrap();
     for (found, expected) in [
         (found.eye_height_m, LANDMARKS.eye_height_m),
         (found.eye_side_m, LANDMARKS.eye_side_m),
+        (found.eye_half_width_m, LANDMARKS.eye_half_width_m),
+        (found.lower_lid_height_m, 1.095),
         (found.nose_tip_height_m, LANDMARKS.nose_tip_height_m),
+        (found.nose_tip_forward_m, 0.12),
         (found.mouth_height_m, LANDMARKS.mouth_height_m),
         (found.chin_height_m, LANDMARKS.chin_height_m),
     ] {
-        assert!((found - expected).abs() < 0.002, "{found}, {expected}");
+        assert!((found - expected).abs() < 0.004, "{found}, {expected}");
     }
 
-    let mut without_blink = points.clone();
-    without_blink
-        .iter_mut()
-        .for_each(|point| point.blink_m = Vec3::ZERO);
-    assert_eq!(find_face_landmarks(&without_blink), None);
-    assert_eq!(find_face_landmarks(&points[..81 * 50]), None);
-    assert_eq!(find_face_landmarks(&[]), None);
+    let covered = [(FACE, wall(-0.1, |_, _| true))];
+    assert!(find_visible_eyes(&eyes, &covered).is_none());
+    assert!(find_visible_eyes(&[], &skins).is_none());
 }
 
 #[test]
@@ -141,12 +200,7 @@ fn a_face_that_cannot_get_a_shade_is_refused_with_the_reason() {
         mouth_height_m: LANDMARKS.eye_height_m,
         ..LANDMARKS
     };
-    for (landmarks, triangles, expected) in [
-        (swapped, &face(1.0)[..], "from high to low"),
-        (LANDMARKS, &[], "no part of the face"),
-    ] {
-        assert_fails(draw_face_shade(landmarks, triangles), expected);
-    }
+    assert_fails(draw_face_shade(swapped, &face(1.0)), "from high to low");
 }
 
 const STRANDS: u32 = 3;

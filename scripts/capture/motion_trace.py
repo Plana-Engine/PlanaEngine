@@ -1,6 +1,6 @@
 """Compares the poses a motion variant played with real motion capture (used by motion_variants.py).
 
-A trace (<id>.trace.json, written by games/third_person_sample/tests/all/motion/quality.rs) holds every bone of every
+A trace (<id>.trace.json, written by samples/third_person_sample/tests/all/motion/quality.rs) holds every bone of every
 tick. The human side is every whole motion capture take of the standard mannequin (scripts/content/mpfb2_human_clips/
 MM_*.json.gz), whether or not a graph plays it; generated clips have another prefix (SYN_), so they never count as a
 person. Both become the same features: limb directions as the pelvis sees them, how fast those change, hips height, and
@@ -38,7 +38,6 @@ SEGMENTS = (
     ("RightFoot", "RightToes"),
     ("Hips", "Head"),
 )
-REFERENCE_HZ = 30.0
 # The controller's flat-ground moves; the takes hold no jumps, stairs or slopes to compare with.
 SCORED_SCENARIOS = ("idle", "walk", "sprint", "walk_turn90", "walk_turn180", "sprint_turn180")
 HUMAN_SHARE = 0.95
@@ -61,10 +60,6 @@ def _multiply(a, b):
         [aw * bv + bw * av + np.cross(av, bv), aw * bw - np.sum(av * bv, axis=1, keepdims=True)], 1
     )
     return product / np.linalg.norm(product, axis=1, keepdims=True)
-
-
-def _camel(name):
-    return name[0].lower() + name[1:]
 
 
 def clip_bones(clip):
@@ -296,14 +291,13 @@ class Scenario:
     """One recorded input script of a trace."""
 
     def __init__(self, record, bone_names, hz):
-        self.name = record["Name"]
-        self.start_stand_ticks = record["StartStandTicks"]
-        self.action_tick = record["ActionTick"]
-        self.animation = record["Animation"]
-        self.clip = record["Clip"]
+        self.name = record["name"]
+        self.action_tick = record["action_tick"]
+        self.animation = record["animation"]
+        self.clip = record["clip"]
         self.hz = hz
-        self.capsule_m = np.array(record["CapsuleM"], dtype=np.float64).reshape(-1, 3)
-        points = np.array(record["BonesM"], dtype=np.float64).reshape(len(self.capsule_m), len(bone_names), 3)
+        self.capsule_m = np.array(record["capsule_m"], dtype=np.float64).reshape(-1, 3)
+        points = np.array(record["bones_m"], dtype=np.float64).reshape(len(self.capsule_m), len(bone_names), 3)
         self.bones = {name: points[:, index] for index, name in enumerate(bone_names)}
 
 
@@ -311,5 +305,5 @@ def read_trace(path):
     """Returns (scenarios, the character controller's speeds and accelerations)."""
     with open(path, encoding="utf-8") as handle:
         trace = json.load(handle)
-    hz = 1.0 / trace["TickSec"]
-    return [Scenario(record, trace["Bones"], hz) for record in trace["Scenarios"]], trace["Controller"]
+    hz = 1.0 / trace["tick_sec"]
+    return [Scenario(record, trace["bones"], hz) for record in trace["scenarios"]], trace["controller"]

@@ -16,7 +16,7 @@ use crate::locomotion_pose::{
     match_phase_to_shown_pose, plays_state_clip, sample_graph_pose, state_start_sec,
     update_steady_gait_blend,
 };
-use crate::mmd_rig_solver::{sample_mmd_ik_enabled, solve_mmd_rig};
+use crate::mmd_rig_solver::{apply_appends_again, sample_mmd_ik_enabled, solve_mmd_rig};
 use crate::motion::{MotionRoot, RootHistory, TrajectoryState};
 use crate::motion_matching_pose::{
     advance_motion_matching, begin_motion_jump_inertialization, jumps_between_motions,
@@ -41,6 +41,7 @@ pub fn evaluate(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         pose_from_clips(item, scratch);
         apply_locomotion_adjustments(item);
         apply_look_at_and_hand_ik(item);
+        follow_adjusted_bones(item, scratch);
         let mesh_run = &mut *item.mesh_run;
         compute_skinning_matrices(
             &item.bound.skeleton,
@@ -122,10 +123,10 @@ fn advance_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         run.active_custom_state_name = run.target_custom_state_name;
         run.state_local_time_sec = 0.0;
         run.state_initialized = item.since_last_evaluation_sec > 0.0;
-        run.action_restart = false;
+        run.full_body_montage_restarts = false;
     } else if run.target_state != run.active_state
         || run.target_custom_state_name != run.active_custom_state_name
-        || run.action_restart
+        || run.full_body_montage_restarts
     {
         switch_to_target_state(item, scratch);
     } else {
@@ -191,7 +192,7 @@ fn advance_clocks(item: &mut WorkItem) {
 fn switch_to_target_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     let shown = item.last_base_pose().to_vec();
     let run = &mut *item.run;
-    run.action_restart = false;
+    run.full_body_montage_restarts = false;
     run.frozen_transition_pose = shown;
     run.pending_inertialization = !item.mesh_run.local_poses.is_empty();
     let landed = run.active_state != Posture::Grounded && run.target_state == Posture::Grounded;
@@ -259,7 +260,7 @@ fn pose_from_clips(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         extract_root_motion(item, scratch, span);
     }
     if item.playback_delta_sec > 0.0 {
-        finish_action(item);
+        finish_full_body_montage(item);
     }
 
     blend_transition(item, scratch);
@@ -301,18 +302,18 @@ fn sample_played_clip(item: &mut WorkItem, scratch: &mut WorkerScratch) -> Optio
     })
 }
 
-/// An action that played to its end hands over to the next state.
-fn finish_action(item: &mut WorkItem) {
+/// A montage that played to its end hands over to the next state.
+fn finish_full_body_montage(item: &mut WorkItem) {
     let Some(graph) = item.graph() else {
         return;
     };
     let run = &*item.run;
-    let Some(action) = run.action_state_name else {
+    let Some(montage) = run.full_body_montage else {
         return;
     };
-    let plays_action =
-        run.active_state == Posture::CustomState && run.active_custom_state_name == Some(action);
-    if !plays_action || graph.state.looping {
+    let plays_montage =
+        run.active_state == Posture::CustomState && run.active_custom_state_name == Some(montage);
+    if !plays_montage || graph.state.looping {
         return;
     }
     let duration_sec = graph.state_clip.duration_sec();
@@ -324,12 +325,12 @@ fn finish_action(item: &mut WorkItem) {
     }
     let next = graph.state.on_finish_state;
     item.notifies.push(AnimationNotifyMessage {
-        event_name: StringId::new(&format!("StateFinished:{action}")),
+        event_name: StringId::new(&format!("FullBodyFinished:{montage}")),
         normalized_phase: 1.0,
         locomotion_speed_mps: item.input.locomotion_speed_mps,
         ..AnimationNotifyMessage::default()
     });
-    item.run.action_state_name = next;
+    item.run.full_body_montage = next;
 }
 
 fn blend_transition(item: &mut WorkItem, scratch: &mut WorkerScratch) {
@@ -493,6 +494,27 @@ fn solve_own_rig(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         skipped_appends,
         &mut item.mesh_run.local_poses,
         &mut scratch.mmd,
+    );
+}
+
+/// The bones that copy a turn, such as those that carry the leg mesh of an MMD model, copy it before the feet, the head
+/// and the hands are adjusted; they do so again after it.
+fn follow_adjusted_bones(item: &mut WorkItem, scratch: &mut WorkerScratch) {
+    let bound = &item.bound;
+    if bound.appends_after_adjustments.is_empty() {
+        return;
+    }
+    let mesh_run = &mut *item.mesh_run;
+    apply_appends_again(
+        &bound.skeleton,
+        &bound.appends_after_adjustments,
+        &mut mesh_run.local_poses,
+        &mut scratch.mmd,
+    );
+    compute_model_matrices(
+        &bound.skeleton,
+        &mesh_run.local_poses,
+        &mut mesh_run.model_matrices,
     );
 }
 

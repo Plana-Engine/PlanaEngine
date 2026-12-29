@@ -1,6 +1,6 @@
 //! Loads cooked assets in the background and swaps those whose cooked file changed.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
@@ -22,7 +22,7 @@ use crate::terrain::Terrain;
 use crate::texture::Texture;
 
 /// A frame that waits for work in the common pool would wait for a load there too.
-static LOADERS: LazyLock<ThreadPool> = LazyLock::new(|| {
+pub(crate) static LOADERS: LazyLock<ThreadPool> = LazyLock::new(|| {
     let builder = ThreadPoolBuilder::new().thread_name(|index| format!("asset load {index}"));
     builder.build().expect("the threads that load assets start")
 });
@@ -99,13 +99,13 @@ macro_rules! loaded_assets {
 }
 
 loaded_assets! {
-    meshes: Mesh = "mesh", "AliveMeshes";
-    textures: Texture = "texture", "AliveTextures";
-    materials: Material = "material", "AliveMaterials";
-    skeletons: Skeleton = "skeleton", "AliveSkeletons";
-    animations: AnimationClip = "animation", "AliveAnimations";
-    terrains: Terrain = "terrain", "AliveTerrains";
-    cloth_folds: ClothFolds = "cloth folds", "AliveClothFolds";
+    meshes: Mesh = "mesh", "alive_meshes";
+    textures: Texture = "texture", "alive_textures";
+    materials: Material = "material", "alive_materials";
+    skeletons: Skeleton = "skeleton", "alive_skeletons";
+    animations: AnimationClip = "animation", "alive_animations";
+    terrains: Terrain = "terrain", "alive_terrains";
+    cloth_folds: ClothFolds = "cloth folds", "alive_cloth_folds";
 }
 
 impl State {
@@ -311,6 +311,17 @@ impl AssetManager {
             .map(|(key, asset)| (key.clone(), asset.path.clone()))
             .collect()
     }
+    /// The files that the listed assets were cooked from. An installed engine has only the cooked ones.
+    pub fn list_sources(&self) -> BTreeSet<String> {
+        let state = self.state();
+        let is_model_part = |key: &str| {
+            let mut ends = key.rmatch_indices('/');
+            ends.any(|(end, _)| state.models.contains_key(&key[..end]))
+        };
+        let assets = state.cooked_assets.keys();
+        let files = assets.filter(|key| !is_model_part(key));
+        files.chain(state.models.keys()).cloned().collect()
+    }
     pub fn cooked_kind(&self, key: &str) -> Option<AssetKind> {
         self.state().cooked_assets.get(key)?.kind
     }
@@ -414,11 +425,11 @@ impl AssetManager {
     pub fn inspect(&self) -> Json {
         let state = self.state();
         let mut report = json_object! {
-            "ManifestRoutes": state.cooked_assets.len(),
-            "ModelPrefabs": state.models.len(),
-            "PendingAsyncLoads": state.tables.count_loading(),
-            "CompletedAsyncLoads": self.counts.completed.load(Ordering::Relaxed),
-            "FailedLoads": self.counts.failed.load(Ordering::Relaxed),
+            "manifest_routes": state.cooked_assets.len(),
+            "model_prefabs": state.models.len(),
+            "pending_async_loads": state.tables.count_loading(),
+            "completed_async_loads": self.counts.completed.load(Ordering::Relaxed),
+            "failed_loads": self.counts.failed.load(Ordering::Relaxed),
         };
         state.tables.add_counts(&mut report);
         report

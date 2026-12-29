@@ -276,7 +276,7 @@ fn play_sequences(
         if let Some(time_sec) = play.time_sec
             && !(time_sec.is_finite() && time_sec >= 0.0)
         {
-            warn!("SequencePlayRequest dropped: TimeSec {time_sec} is not a time from 0");
+            warn!("SequencePlayRequest dropped: time_sec {time_sec} is not a time from 0");
             continue;
         }
         plays.insert(target, play);
@@ -480,7 +480,7 @@ impl OpenSequence {
     }
 }
 
-/// Another sequence plays from its own start, and until time first moves PlayOnStart still counts as it is now.
+/// Another sequence plays from its own start, and until time first moves play_on_start still counts as it is now.
 fn follow_authored_start(
     player: &SequencePlayer,
     time: &FixedTime,
@@ -675,12 +675,12 @@ fn key_light(light: &mut DirectionalLightRuntime, clip: &AnimationClip, time_sec
         let channel = find_channel(clip, TargetProperty::EntityField, Some(name))?;
         ChannelKeys::new(clip, channel)
     };
-    let color = keys_of("DirectionalLight.Color").and_then(|keys| keys.sample_array(time_sec));
+    let color = keys_of("DirectionalLight.color").and_then(|keys| keys.sample_array(time_sec));
     if let Some([r, g, b]) = color {
         light.color = Vec3::new(r, g, b);
         light.color_keyed = true;
     }
-    let rotation = keys_of("Transform.Rotation").and_then(|keys| keys.sample_array(time_sec));
+    let rotation = keys_of("Transform.rotation").and_then(|keys| keys.sample_array(time_sec));
     if let Some([w, x, y, z]) = rotation {
         let rotation = Quat::from_xyzw(x, y, z, w);
         if rotation.dot(rotation) > 1e-8 {

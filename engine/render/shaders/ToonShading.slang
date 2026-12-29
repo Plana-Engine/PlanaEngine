@@ -17,7 +17,7 @@ float SceneExposure(GpuSceneGlobals Globals) {
 // Element 1 is the exposed light the tone mapper shows as display white (LuminanceHistogram.slang writes both).
 float ToonLightMax(GpuSceneGlobals Globals) {
     const float DisplayWhiteLight = Scene.Exposure[1];
-    return Globals.ToonLightLimitParams.x * DisplayWhiteLight / SceneExposure(Globals);
+    return Globals.Toon.MaxLightRatio * DisplayWhiteLight / SceneExposure(Globals);
 }
 
 // Blue light turns skin gray, so skin gets back a share of the red and green that a cool light lacks.
@@ -26,10 +26,7 @@ float3 WarmCoolLight(float3 Light, float Share) {
 }
 
 // The shade color of a body part's ramp: just past the edge of the light at 0.5, and darkest at 0.
-float3 SampleToonShadowTint(GpuSceneGlobals Globals, uint Role, float RampU) {
-    if (Globals.HasToonRampAtlas == 0u) {
-        return lerp(float3(0.40, 0.38, 0.55), float3(0.62, 0.60, 0.72), smoothstep(0.10, 0.26, RampU));
-    }
+float3 SampleToonShadowTint(uint Role, float RampU) {
     const float RowV = (float(min(Role, 7u)) + 8.5) / 24.0;
     return Lighting.ToonRampAtlas
         .SampleLevel(Lighting.LinearClamp, float2(RampU, RowV), 0.0)
@@ -56,13 +53,13 @@ float3 SampleToonAmbient(GpuSceneGlobals Globals, GpuInstanceData Instance, Toon
             float3 SphereOffset = S.CameraRelativePosition - Instance.FaceCenterAndRadius.xyz;
             float SphereOffsetLength = length(SphereOffset);
             if (SphereOffsetLength > 1e-4) {
-                IndirectN = normalize(
-                    lerp(IndirectN, SphereOffset / SphereOffsetLength, saturate(Globals.ToonIndirectParams.y)));
+                IndirectN = normalize(lerp(IndirectN, SphereOffset / SphereOffsetLength,
+                                           saturate(Globals.Toon.IndirectHeadSphericalBlend)));
             }
         }
-        float3 PulledN = lerp(IndirectN, S.V, saturate(Globals.ToonIndirectParams.x));
+        float3 PulledN = lerp(IndirectN, S.V, saturate(Globals.Toon.IndirectCameraPullBlend));
         PulledN = dot(PulledN, PulledN) > 1e-6 ? normalize(PulledN) : S.V;
-        IndirectN = normalize(lerp(PulledN, float3(0.0, 1.0, 0.0), saturate(Globals.ToonLightParams.z)));
+        IndirectN = normalize(lerp(PulledN, float3(0.0, 1.0, 0.0), saturate(Globals.Toon.IblFlattenBlend)));
     }
     ProbeBlend Probes = ComputeProbeBlend(Globals, S.CameraRelativePosition);
     const float3 Directions[3] = {IndirectN, float3(0.0, 1.0, 0.0), float3(0.0, -1.0, 0.0)};
@@ -75,12 +72,12 @@ float3 SampleToonAmbient(GpuSceneGlobals Globals, GpuInstanceData Instance, Toon
     float3 IrradianceRef = 0.5 * (Irradiances[1] + Irradiances[2]);
     float3 IrradianceHsv = ToonRgbToHsv(Irradiances[0]);
     float RefValue = max(IrradianceRef.r, max(IrradianceRef.g, IrradianceRef.b));
-    IrradianceHsv.y = min(IrradianceHsv.y, Globals.ToonIndirectParams.z);
+    IrradianceHsv.y = min(IrradianceHsv.y, Globals.Toon.IndirectMaxSaturation);
     if (Role == PartRoleFace || Role == PartRoleSkin) {
-        IrradianceHsv.y *= Globals.ToonIndirectParams.w;
+        IrradianceHsv.y *= Globals.Toon.IndirectSkinSaturation;
     }
-    IrradianceHsv.z = clamp(IrradianceHsv.z, RefValue * Globals.ToonIndirectRangeAndOutline.x,
-                            RefValue * Globals.ToonIndirectRangeAndOutline.y);
+    IrradianceHsv.z = clamp(IrradianceHsv.z, RefValue * Globals.Toon.IndirectMinValueRatio,
+                            RefValue * Globals.Toon.IndirectMaxValueRatio);
     return ToonHsvToRgb(IrradianceHsv);
 }
 
@@ -113,8 +110,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             if (SphereOffsetLength > 1e-4) {
                 const float Radius = Instance.FaceCenterAndRadius.w;
                 const float OnHead = 1.0 - smoothstep(Radius * 1.3, Radius * 2.6, SphereOffsetLength);
-                const float Blend = IsFaceLike ? saturate(Globals.GetFaceSphericalNormalBlend())
-                                               : Globals.GetHairSphericalNormalBlend() * OnHead;
+                const float Blend = IsFaceLike ? saturate(Globals.Toon.FaceSphericalNormalBlend)
+                                               : Globals.Toon.HairShadeSphericalBlend * OnHead;
                 N = normalize(lerp(N, SphereOffset / SphereOffsetLength, Blend));
             }
         }
@@ -146,7 +143,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
 
     FaceShade Face = {BaseRampU, FacesLight, 0.0, 0.0};
     if (Role == PartRoleFace && HasFaceFrame && Material.FaceSdfBindlessIndex != 0xFFFFFFFFu) {
-        Face = EvaluateFaceShade(Globals, Material, S, FaceForward, FaceRight, Face, DebugColor);
+        Face = EvaluateFaceShade(Globals, Material, S, FaceForward, FaceRight, ModelScale, Face, DebugColor);
         BaseRampU = Face.RampU;
         FacesLight = Face.FacesLight;
     }
@@ -172,7 +169,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     bool HairDepthAvailable = Globals.HasToonHairDepth != 0u || SceneDepthOk;
 
     float HairShadow = 0.0;
-    if (HairDepthAvailable && Role == PartRoleFace && Globals.ToonHairShadowParams.w > 0.5) {
+    if (HairDepthAvailable && Role == PartRoleFace && Globals.Toon.BangsShadowEnabled != 0u) {
         HairShadow = EvaluateHairShadow(Globals, S, ScreenUv, ViewDepth, DistanceScale, ModelScale, SceneDepthOk);
     }
 
@@ -190,28 +187,22 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         DebugColor = float3(KeyVisibility * Shadow, KeyVisibility * BangsLit, KeyVisibility * BangsLit);
     }
 
-    const float RoughFabric = IsFabric ? Globals.GetFabricRoughnessLookBlend() * (1.0 - FabricSmoothness) : 0.0;
+    const float RoughFabric = IsFabric ? Globals.Toon.FabricRoughnessLookBlend * (1.0 - FabricSmoothness) : 0.0;
 
-    float RampLit = smoothstep(0.45, 0.55, FormRampU);
-    float3 BaseTint = float3(1.0, 1.0, 1.0);
-    float3 HighlightTint = float3(1.0, 1.0, 1.0);
-    float FirstShade = smoothstep(0.10, 0.26, SecondaryRampU);
-    if (Globals.HasToonRampAtlas != 0u) {
-        const float RowIndex = float(min(Role, 7u));
-        const float4 PrimaryBand = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
-            float2(FormRampU, (RowIndex + 0.5) / 24.0), 0.0);
-        RampLit = PrimaryBand.a;
-        BaseTint = PrimaryBand.rgb;
-        FirstShade = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
-            float2(SecondaryRampU, (RowIndex + 8.5) / 24.0), 0.0).a;
-        HighlightTint = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
-            float2(0.5, (RowIndex + 16.5) / 24.0), 0.0).rgb;
-    }
+    const float RowIndex = float(min(Role, 7u));
+    const float4 PrimaryBand = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
+        float2(FormRampU, (RowIndex + 0.5) / 24.0), 0.0);
+    float RampLit = PrimaryBand.a;
+    const float3 BaseTint = PrimaryBand.rgb;
+    const float FirstShade = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
+        float2(SecondaryRampU, (RowIndex + 8.5) / 24.0), 0.0).a;
+    const float3 HighlightTint = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
+        float2(0.5, (RowIndex + 16.5) / 24.0), 0.0).rgb;
     // A hard shade edge reads as gloss, so rough cloth gets a wide one.
     RampLit = lerp(RampLit, smoothstep(0.15, 0.85, FormRampU), RoughFabric) * EffectiveShadow;
     // A shallow fold in the light gives a tone between light and shade.
     RampLit *= 1.0 - 0.45 * smoothstep(0.08, 0.45, -FoldLight);
-    float3 RampTint = lerp(SampleToonShadowTint(Globals, Role, SecondaryRampU), float3(1.0, 1.0, 1.0), RampLit);
+    float3 RampTint = lerp(SampleToonShadowTint(Role, SecondaryRampU), float3(1.0, 1.0, 1.0), RampLit);
     if (Material.RampBindlessIndex != 0xFFFFFFFFu) {
         float3 CustomPrimary =
             TableTexture(Material.RampBindlessIndex)
@@ -224,7 +215,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         RampTint = lerp(CustomShadowFloor, CustomPrimary, lerp(1.0 - HairShadow, 1.0, RampLit));
     }
     if (Role == PartRoleEye) {
-        float EyeKeep = saturate(Globals.GetEyeAlwaysLitRatio());
+        float EyeKeep = saturate(Globals.Toon.EyeAlwaysLitRatio);
         RampLit = lerp(RampLit, 1.0, EyeKeep);
         RampTint = lerp(RampTint, float3(1.0, 1.0, 1.0), EyeKeep);
         FacesLight = lerp(FacesLight, 1.0, EyeKeep);
@@ -234,18 +225,18 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float3 ShadeColor = HasShadeColor ? (Material.ShadeColorFactor.rgb * S.ShadeTextureColor) : S.BaseColor;
     float3 SurfaceColor = lerp(S.BaseColor, ShadeColor * 0.72, Face.NoseLine);
     const bool IsIris = Role == PartRoleEye && (Material.ToonFlags & ToonFlagEyeParallax) != 0u;
-    if (Role == PartRoleEye && HasFaceFrame && Globals.GetEyeLayersBlend() > 0.0) {
+    if (Role == PartRoleEye && HasFaceFrame && Globals.Toon.EyeLayersBlend > 0.0) {
         SurfaceColor = lerp(SurfaceColor, EvaluateEyeLayers(Globals, Instance, S, IsIris,
                                                           (Material.ToonFlags & ToonFlagPaintedEyeHighlights) != 0u,
                                                           ModelScale),
-                            Globals.GetEyeLayersBlend());
+                            Globals.Toon.EyeLayersBlend);
     }
     float3 Tint = HasShadeColor ? lerp(float3(1.0, 1.0, 1.0), RampTint, 0.35) : RampTint;
     float3 Diffuse = lerp(ShadeColor, SurfaceColor * BaseTint, RampLit) * Tint;
     // A material may ask its ramp never to darken. The side away from the light is still in the character's own
     // shadow, which the shadow maps leave out for toon.
-    const float3 FarSide = SurfaceColor * SampleToonShadowTint(Globals, Role, saturate(FacesLight * 0.5 + 0.5)) *
-                           Globals.GetFarSideShadowRatio();
+    const float3 FarSide = SurfaceColor * SampleToonShadowTint(Role, saturate(FacesLight * 0.5 + 0.5)) *
+                           Globals.Toon.FarSideShadowRatio;
     const float FarSideSoftness = lerp(0.1, 0.7, RoughFabric);
     Diffuse = lerp(min(Diffuse, FarSide), Diffuse, smoothstep(-FarSideSoftness, FarSideSoftness, FacesLight));
 
@@ -259,8 +250,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         const float Turned =
             Role == PartRoleSkin ? saturate(0.8 * AwayFromLight + 0.7 * AwayFromEye) : 0.35 * AwayFromEye;
         Diffuse *= lerp(float3(1.0, 1.0, 1.0), float3(0.86, 0.59, 0.52), Turned);
-        Diffuse += SurfaceColor * Globals.ToonSssTintAndStrength.rgb *
-                   (Globals.ToonSssTintAndStrength.w * (Terminator + BackScatter) + Face.CheekBlush * 0.16);
+        Diffuse += SurfaceColor * Globals.Toon.SkinGlowTint *
+                   (Globals.Toon.SkinGlowStrength * (Terminator + BackScatter) + Face.CheekBlush * 0.16);
     }
 
     float FineStrand = 0.0;
@@ -271,8 +262,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         Diffuse *= ShadeStockingFold(S);
     }
 
-    if (Role == PartRoleHair && HasFaceFrame && Globals.GetHairFineStrandStrength() > 0.0) {
-        FineStrand = EvaluateFineStrand(Instance, S, N, FaceForward, FaceRight) * Globals.GetHairFineStrandStrength();
+    if (Role == PartRoleHair && HasFaceFrame && Globals.Toon.HairFineStrandStrength > 0.0) {
+        FineStrand = EvaluateFineStrand(Instance, S, N, FaceForward, FaceRight) * Globals.Toon.HairFineStrandStrength;
         Diffuse *= 1.0 + FineStrand;
     }
 
@@ -287,9 +278,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                    (1.0 + 2.0 * FineStrand);
     } else if (Role == PartRoleEye) {
         if (IsIris) {
-            float Catchlight = pow(saturate(dot(N, H)), max(Globals.ToonEyeParams.z, 1.0));
+            float Catchlight = pow(saturate(dot(N, H)), max(Globals.Toon.EyeHighlightExponent, 1.0));
             Specular = float3(1.0, 1.0, 1.0) *
-                       (Catchlight * Globals.ToonEyeParams.y * (1.0 - Globals.GetEyeLayersBlend()));
+                       (Catchlight * Globals.Toon.EyeHighlightStrength * (1.0 - Globals.Toon.EyeLayersBlend));
         }
     } else if (Role != PartRoleFace && Role != PartRoleSkin && Role != PartRoleBrow) {
         float NdotV = max(dot(N, S.V), 1e-4);
@@ -307,17 +298,16 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             Specular = EvaluateFabricShine(Globals, S, FabricSmoothness, RampLit);
         } else {
             Specular = FresnelSchlick(VdotH, F0) *
-                       (Band * (1.0 - S.Roughness) * Globals.ToonSpecularParams.x * RampLit * 4.0 *
+                       (Band * (1.0 - S.Roughness) * Globals.Toon.SpecularStrength * RampLit * 4.0 *
                         Control.SpecularAndRimMask);
         }
 
         float MetalWeight = ((Role == PartRoleMetal) ? max(S.Metallic, 0.85) : S.Metallic) * Control.SubResponseMask;
-        const bool HasOwnMatCap = Material.MatCapBindlessIndex != 0xFFFFFFFFu;
-        if (MetalWeight > 0.01 && (HasOwnMatCap || Globals.HasToonMatCap != 0u)) {
+        if (MetalWeight > 0.01) {
             const float3 MatCap = SampleToonMatCap(Globals, Material, ViewN, BaseTint, HighlightTint);
-            const float ShadowRetention = lerp(saturate(Globals.ToonSpecularParams.z), 1.0, RampLit);
+            const float ShadowRetention = lerp(saturate(Globals.Toon.MatCapShadowScale), 1.0, RampLit);
             Diffuse = lerp(Diffuse, S.BaseColor * MatCap * (2.0 * ShadowRetention),
-                           saturate(MetalWeight * Globals.ToonSpecularParams.y));
+                           saturate(MetalWeight * Globals.Toon.MatCapStrength));
         }
     }
     Specular *= SpecularScale;
@@ -333,7 +323,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     }
 
     float3 Rim = float3(0.0, 0.0, 0.0);
-    if (SceneDepthOk && Globals.ToonRimParams.w > 0.5 && Role != PartRoleEye && Role != PartRoleBrow) {
+    if (SceneDepthOk && Globals.Toon.RimEnabled != 0u && Role != PartRoleEye && Role != PartRoleBrow) {
         const ToonRim Edge = EvaluateToonRim(Globals, Material, S, Control, N, ViewN, ScreenUv, ViewDepth,
                                              DistanceScale, RampLit);
         Rim = Edge.Light;
@@ -342,12 +332,12 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
 
     const float3 Irradiance = SampleToonAmbient(Globals, Instance, S, N, Role);
 
-    float3 AmbientLight = Irradiance * Globals.ToonLightParams.y;
-    float3 DirectLight = SunRadiance * (KeyVisibility * Globals.ToonLightParams.x / Pi);
+    float3 AmbientLight = Irradiance * Globals.Toon.AmbientScale;
+    float3 DirectLight = SunRadiance * (KeyVisibility * Globals.Toon.DirectScale / Pi);
 
     if (Role == PartRoleFace || Role == PartRoleSkin) {
-        DirectLight = WarmCoolLight(DirectLight, Globals.GetSkinCoolLightWarmingRatio());
-        AmbientLight = WarmCoolLight(AmbientLight, Globals.GetSkinCoolLightWarmingRatio());
+        DirectLight = WarmCoolLight(DirectLight, Globals.Toon.SkinWarmingRatio);
+        AmbientLight = WarmCoolLight(AmbientLight, Globals.Toon.SkinWarmingRatio);
     }
 
     float3 TotalLight = DirectLight + AmbientLight;
@@ -358,10 +348,10 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         DirectLight *= Cap;
         AmbientLight *= Cap;
     }
-    const float MinShadowLight = Globals.ToonLightParams.w / SceneExposure(Globals);
+    const float MinShadowLight = Globals.Toon.MinShadowRatio / SceneExposure(Globals);
     DirectLight = max(DirectLight, float3(MinShadowLight, MinShadowLight, MinShadowLight));
 
-    float ScreenAo = IsFaceLike ? 1.0 : lerp(1.0, S.ScreenAo, saturate(Globals.ToonScreenAoStrength));
+    float ScreenAo = IsFaceLike ? 1.0 : lerp(1.0, S.ScreenAo, saturate(Globals.Toon.ScreenAoStrength));
     float EffectiveAo = S.Ao * PermanentShadow;
     float3 Ambient = lerp(SurfaceColor, SurfaceColor * BaseTint, RampLit) * AmbientLight *
                      (lerp(1.0, EffectiveAo, 0.5) * ScreenAo);
@@ -384,7 +374,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     const float3 Luma = float3(0.2126, 0.7152, 0.0722);
     // Blood under the skin keeps its shade warm.
     const float ShadeSkyBlend =
-        Globals.ToonShadeSkyColorBlend * (Role == PartRoleFace || Role == PartRoleSkin ? 0.45 : 1.0);
+        Globals.Toon.ShadeSkyColorBlend * (Role == PartRoleFace || Role == PartRoleSkin ? 0.45 : 1.0);
     const float3 SkyLight = AmbientLight * (dot(DirectLight, Luma) / max(dot(AmbientLight, Luma), 1e-6));
     Diffuse *= lerp(DirectLight, SkyLight, ShadeSkyBlend * (1.0 - RampLit));
 

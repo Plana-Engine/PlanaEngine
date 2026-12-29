@@ -120,6 +120,7 @@ fn constants_of(scene: &RenderScene, total_probes: u32, frame: u64) -> GiPushCon
         fast_history_weight: post.advanced.gi_fast_history_weight,
         ray_rotation: ray_rotation(frame),
         exposure: (-post.camera_exposure_ev100).exp2(),
+        padding0: [0; 1],
     }
 }
 
@@ -244,7 +245,7 @@ impl ProbeGi {
         for volume in &unlit {
             log::warn!(
                 "The GI volume at ({:.1}, {:.1}, {:.1}) is off: it needs {} probes, and all volumes together get \
-                 {GI_MAX_PROBES} probes and {GI_MAX_VOLUMES} volumes. A larger ProbeSpacingM needs fewer",
+                 {GI_MAX_PROBES} probes and {GI_MAX_VOLUMES} volumes. A larger probe_spacing_m needs fewer",
                 volume.position.x,
                 volume.position.y,
                 volume.position.z,

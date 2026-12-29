@@ -3,9 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::asset_follower::{AssetFollower, ContentFolder, find_asset_names};
+use crate::asset_follower::{AssetFollower, ContentFolder};
 use crate::files::{self, cooked_path_of};
-use crate::used_assets::is_code;
+use plana_asset::named_assets::{find_asset_names, is_code};
 use plana_core::error::Result;
 use plana_platform::disk::read_file;
 use plana_platform::pak::PakFileList;
@@ -96,7 +96,7 @@ fn find_owners(users: &OwnersOfNames, name: &str) -> Owners {
     Owners::from([None])
 }
 
-/// The folder is games/<game> of the checkout, with its content cooked. A level uses what its scene and its code (the
+/// The folder is samples/<game> of the checkout, with its content cooked. A level uses what its scene and its code (the
 /// modules `<level>_<game>`) name, and what that names in turn. A file is left out when two levels or other code use it,
 /// or when nothing shows whose it is. Sources and licenses, which nothing names, go with the files beside them.
 pub fn find_level_files(game_folder: &Path) -> Result<LevelFiles> {

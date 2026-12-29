@@ -12,8 +12,8 @@ pub fn commands() -> Vec<EditorCommand> {
     vec![
         EditorCommand::live_edit(
             "tuning_patch",
-            "Patch fields of a registered engine or game tuning domain without restart: Patch holds fields only \
-             (world_query IncludeResources shows them). Live only: tuning_save writes the domain to its tuning file \
+            "Patch fields of a registered engine or game tuning domain without restart: patch holds fields only \
+             (world_query include_resources shows them). Live only: tuning_save writes the domain to its tuning file \
              to keep a change",
             patch,
         ),
@@ -37,7 +37,7 @@ struct Patch {
     /// Tuning domain, e.g. render (tone mapper, anti-aliasing, visualization mode)
     #[field(required)]
     domain: String,
-    /// Fields to change, e.g. {"ToneMapper": "Aces"}
+    /// Fields to change, e.g. {"tone_mapper": "Aces"}
     #[field(required)]
     patch: Json,
 }
@@ -61,5 +61,5 @@ fn reset(editor: &mut WorldEditor, params: Domain) -> Result<Json> {
 
 fn save(commands: &mut EditorCommands, params: Domain) -> Result<Json> {
     let path = commands.runtime_mut().save_tuning(&params.domain)?;
-    Ok(json_object! { "Domain": params.domain, "Path": path })
+    Ok(json_object! { "domain": params.domain, "path": path })
 }

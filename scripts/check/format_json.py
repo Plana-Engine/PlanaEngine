@@ -30,13 +30,13 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-INCLUDE_PREFIXES = ("engine/content/", "games/", "tools/playtest/content/")
+INCLUDE_PREFIXES = ("engine/content/", "samples/", "tools/playtest/content/")
 EXCLUDE_PREFIXES = ("engine/content/local/",)
 
 MIN_FIXED_EXPONENT = -5
 MAX_FIXED_EXPONENT = 15
 
-LEAD_KEYS = ("SchemaVersion", "Name", "Type", "Do", "Tool")
+LEAD_KEYS = ("schema_version", "name", "type", "do", "tool")
 
 
 def format_float(value: float) -> str:

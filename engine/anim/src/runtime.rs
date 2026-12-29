@@ -18,7 +18,9 @@ use crate::graph::AnimationGraph;
 use crate::humanoid_joints::HumanoidJoints;
 use crate::inertialization::Inertialization;
 use crate::locomotion_adjustment::LocomotionAdjustmentState;
-use crate::mmd_rig_solver::{MmdSolveStats, find_appends_above_humanoid_bones};
+use crate::mmd_rig_solver::{
+    MmdSolveStats, find_appends_above_humanoid_bones, find_appends_after_adjustments,
+};
 use crate::motion::{MotionMatchingState, TrajectoryState};
 use crate::pose::JointTransform;
 use crate::retarget::RetargetRig;
@@ -85,17 +87,16 @@ pub struct Landing {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = AnimationKey, runtime_of = SkinnedMesh)]
 pub struct AnimatorRuntime {
-    pub action_state_name: Option<StringId>,
+    pub full_body_montage: Option<StringId>,
     #[field(skip)]
-    pub action_restart: bool,
+    pub full_body_montage_restarts: bool,
     // Asked for in the air (an air kick, a hit in a jump); the jump pose does not end it.
     #[field(skip)]
-    pub action_in_air: bool,
+    pub full_body_montage_in_air: bool,
     pub target_state: Posture,
     pub target_custom_state_name: Option<StringId>,
-    pub upper_body_action_name: Option<StringId>,
-    pub upper_body_action_weight: f32,
-    pub target_upper_body_action: Option<StringId>,
+    pub upper_body_montage: Option<StringId>,
+    pub target_upper_body_layer: Option<StringId>,
     pub target_upper_body_weight: f32,
 
     pub current_time_sec: f32,
@@ -116,7 +117,7 @@ pub struct AnimatorRuntime {
     pub state_moving_clip: Option<usize>,
     #[field(skip)]
     pub landing: Option<Landing>,
-    pub active_upper_body_action: Option<StringId>,
+    pub active_upper_body_layer: Option<StringId>,
 
     #[field(skip)]
     pub frozen_transition_pose: Vec<JointTransform>,
@@ -154,7 +155,7 @@ pub struct AnimatorRuntime {
 }
 
 impl AnimatorRuntime {
-    /// What the character is to do: an action goes first, then the state of its graph player.
+    /// What the character is to do: a montage goes first, then the state of its graph player.
     pub fn aim_at_state(
         &mut self,
         animator: &Animator,
@@ -162,24 +163,24 @@ impl AnimatorRuntime {
         posture: Posture,
     ) {
         let on_ground = matches!(posture, Posture::Grounded | Posture::CustomState);
-        self.action_in_air &= posture == Posture::Jumping;
-        let plays_air_action = self.action_in_air && self.action_state_name.is_some();
+        self.full_body_montage_in_air &= posture == Posture::Jumping;
+        let plays_air_montage = self.full_body_montage_in_air && self.full_body_montage.is_some();
         let asked_state = graph_player.and_then(|player| player.custom_state_name);
-        (self.target_state, self.target_custom_state_name) = if !on_ground && !plays_air_action {
-            self.action_state_name = None;
-            self.action_restart = false;
+        (self.target_state, self.target_custom_state_name) = if !on_ground && !plays_air_montage {
+            self.full_body_montage = None;
+            self.full_body_montage_restarts = false;
             (posture, None)
         } else {
-            match self.action_state_name.or(asked_state) {
+            match self.full_body_montage.or(asked_state) {
                 Some(state) => (Posture::CustomState, Some(state)),
                 None => (Posture::Grounded, None),
             }
         };
-        (self.target_upper_body_action, self.target_upper_body_weight) =
-            if self.upper_body_action_name.is_none() {
-                (animator.upper_body_action, animator.upper_body_weight)
+        (self.target_upper_body_layer, self.target_upper_body_weight) =
+            if self.upper_body_montage.is_none() {
+                (animator.upper_body_layer, animator.upper_body_weight)
             } else {
-                (self.upper_body_action_name, self.upper_body_action_weight)
+                (self.upper_body_montage, 1.0)
             };
     }
 
@@ -198,6 +199,19 @@ impl AnimatorRuntime {
         self.locomotion = LocomotionAdjustmentState::default();
         self.trajectory = TrajectoryState::default();
         self.motion_matching = MotionMatchingState::default();
+    }
+
+    pub fn fits_joints(&self, joint_count: usize) -> bool {
+        self.base_poses.is_empty() || self.base_poses.len() == joint_count
+    }
+    /// Forgets what the character showed on another skeleton; its clock and its state go on.
+    pub fn forget_poses(&mut self) {
+        self.reset_grounded_motion();
+        self.frozen_transition_pose.clear();
+        self.base_poses.clear();
+        self.previous_base_poses.clear();
+        self.turn_around = TurnAroundState::default();
+        self.ragdoll_driven = false;
     }
 
     pub fn active_state_key(&self) -> StringId {
@@ -255,6 +269,7 @@ pub struct BoundSkeleton {
     /// Longest side of the box around the bind pose's joints.
     pub size_m: f32,
     pub appends_above_humanoid_bones: Vec<u32>,
+    pub appends_after_adjustments: Vec<u32>,
 }
 
 impl BoundSkeleton {
@@ -270,6 +285,7 @@ impl BoundSkeleton {
             appends_above_humanoid_bones: avatar.as_deref().map_or_else(Vec::new, |avatar| {
                 find_appends_above_humanoid_bones(&skeleton, avatar)
             }),
+            appends_after_adjustments: find_appends_after_adjustments(&skeleton, avatar.as_deref()),
             skeleton,
             avatar,
             avatar_path: avatar_path.to_owned(),
@@ -327,7 +343,7 @@ pub struct AnimationCacheRuntime {
     #[field(skip)]
     pub player_clip: ClipSlot,
     #[field(skip)]
-    pub override_clip: ClipSlot,
+    pub clip_outside_graph: ClipSlot,
     #[field(skip)]
     pub upper_body_clip: ClipSlot,
     #[field(skip)]

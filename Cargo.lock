@@ -1006,7 +1006,6 @@ dependencies = [
  "plana_dylib",
  "plana_gameplay",
  "plana_physics",
- "plana_platform",
  "plana_playtest",
  "plana_render_extract",
  "plana_world",
@@ -1598,24 +1597,6 @@ name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
-
-[[package]]
-name = "horror_sample"
-version = "0.1.0"
-dependencies = [
- "plana_ai",
- "plana_anim",
- "plana_core",
- "plana_dylib",
- "plana_gameplay",
- "plana_physics",
- "plana_platform",
- "plana_playtest",
- "plana_runtime",
- "plana_ui",
- "plana_world",
- "rayon",
-]
 
 [[package]]
 name = "hound"
@@ -3124,7 +3105,6 @@ dependencies = [
  "log",
  "memchr",
  "plana_agent",
- "plana_audio",
  "plana_core",
  "plana_editor",
  "plana_gameplay",
@@ -3132,6 +3112,7 @@ dependencies = [
  "plana_pictures",
  "plana_platform",
  "plana_render",
+ "plana_rhi",
  "plana_runtime",
  "plana_world",
  "tempfile",
@@ -3209,6 +3190,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "log",
+ "memchr",
  "meshopt-pure",
  "plana_core",
  "rayon",
@@ -3247,6 +3229,7 @@ dependencies = [
  "plana_core",
  "plana_physics",
  "plana_platform",
+ "plana_rhi",
  "plana_runtime",
  "plana_world",
  "rand_mt",
@@ -3396,7 +3379,6 @@ dependencies = [
  "log",
  "plana_asset",
  "plana_core",
- "plana_platform",
  "plana_world",
  "rapier3d-f64",
 ]
@@ -3465,6 +3447,7 @@ dependencies = [
  "plana_runtime",
  "plana_ui",
  "plana_world",
+ "rayon",
  "showcase",
  "tempfile",
  "template_3d",
@@ -3518,7 +3501,6 @@ dependencies = [
 name = "plana_rhi"
 version = "0.1.0"
 dependencies = [
- "ash",
  "bytemuck",
  "log",
  "plana_core",
@@ -4524,7 +4506,6 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 name = "showcase"
 version = "0.1.0"
 dependencies = [
- "log",
  "plana_ai",
  "plana_anim",
  "plana_asset",
@@ -4532,7 +4513,6 @@ dependencies = [
  "plana_dylib",
  "plana_gameplay",
  "plana_physics",
- "plana_platform",
  "plana_playtest",
  "plana_runtime",
  "plana_ui",
@@ -5110,7 +5090,6 @@ dependencies = [
  "plana_dylib",
  "plana_gameplay",
  "plana_physics",
- "plana_platform",
  "plana_playtest",
  "plana_render",
  "plana_render_extract",

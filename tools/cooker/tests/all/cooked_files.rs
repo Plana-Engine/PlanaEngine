@@ -4,10 +4,10 @@ use std::time::SystemTime;
 
 use plana_asset::format::{AssetKind, Cooked};
 use plana_cooker::files::{
-    MIN_UNLISTED_AGE, cooked_file_name, manifest_lock_file, update_manifest, write_cooked_asset,
-    write_cooked_file,
+    MIN_UNLISTED_AGE, cooked_file_name, update_manifest, write_cooked_asset, write_cooked_file,
 };
 use plana_core::uuid::Uuid;
+use plana_platform::disk::cooked_lock_file;
 
 use crate::ContentFolder;
 
@@ -38,7 +38,7 @@ fn cook(cooked: &Path, number: u8) {
 
 /// As if the last look for old files was long ago.
 fn look_for_old_files_again(cooked: &Path) {
-    make_old(&manifest_lock_file(cooked));
+    make_old(&cooked_lock_file(cooked));
     update_manifest(cooked, |_| {}).unwrap();
 }
 
@@ -75,7 +75,7 @@ fn a_cook_removes_the_cooked_files_that_the_manifest_has_not_listed_for_an_hour(
     assert!(file_of(&cooked, 2).exists());
     assert!(by_hand.exists());
     assert!(record.exists());
-    assert_eq!(folder.manifest()["Assets"].members().len(), 1);
+    assert_eq!(folder.manifest()["assets"].members().len(), 1);
 }
 
 #[test]

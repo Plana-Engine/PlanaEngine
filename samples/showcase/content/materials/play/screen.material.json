@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "albedo_texture": "game://models/sequence_showcase/film_still.png",
+  "base_color": [1, 1, 1, 1],
+  "roughness": 0.8
+}

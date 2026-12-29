@@ -12,7 +12,7 @@ use crate::yard::{
 const POST_PREFAB: &str = "game://prefabs/post.prefab.json";
 
 fn make_post_prefab(yard: &mut Yard) {
-    let params = json!({ "Uuid": POST, "Path": POST_PREFAB });
+    let params = json!({ "uuid": POST, "path": POST_PREFAB });
     yard.run("prefab_create", params);
     assert!(yard.file_of(POST_PREFAB).exists());
 }
@@ -31,7 +31,7 @@ fn undo_keeps_a_made_prefab_that_was_worked_on_since() {
     let mut yard = Yard::with_prefabs();
     make_post_prefab(&mut yard);
     let mut file = yard.read(POST_PREFAB);
-    file["Entities"][0]["Components"]["PointLight"] = json!({});
+    file["entities"][0]["components"]["PointLight"] = json!({});
     yard.write(POST_PREFAB, &file);
     let worked_on = yard.read_text(POST_PREFAB);
     try_undo(&mut yard);
@@ -79,12 +79,12 @@ fn undo_of_a_file_step_leaves_the_other_instances_linked_to_their_prefab() {
     assert!(is_instance_part(yard.world(), bulb));
 
     let mut moved = lamp_prefab();
-    moved["Entities"][1]["Components"]["Transform"]["Position"] = json!([5.0, 1.0, 0.0]);
+    moved["entities"][1]["components"]["Transform"]["position"] = json!([5.0, 1.0, 0.0]);
     yard.write(LAMP, &moved);
     assert_eq!(yard.reloaded_in_a_frame(), 1);
     assert_eq!(yard.x_of(&yard.bulb_of(FIRST_LAMP)), 5.0);
 
-    let copy = yard.make("entity_duplicate", json!({ "Uuid": FIRST_LAMP }));
+    let copy = yard.make("entity_duplicate", json!({ "uuid": FIRST_LAMP }));
     yard.save();
     assert_reopens(&mut yard);
     assert_eq!(yard.count_bulbs(&copy), 1);
@@ -93,7 +93,7 @@ fn undo_of_a_file_step_leaves_the_other_instances_linked_to_their_prefab() {
 #[test]
 fn a_made_prefab_with_parts_can_be_undone_saved_redone_and_saved() {
     let mut yard = Yard::with_prefabs();
-    let flag = json!({ "Name": "Flag", "Components": child_of(POST) });
+    let flag = json!({ "name": "Flag", "components": child_of(POST) });
     yard.run("entity_spawn", flag);
     make_post_prefab(&mut yard);
     yard.undo();
@@ -114,7 +114,7 @@ fn undo_of_a_reply_that_saved_a_changed_part_takes_it_back_in_every_instance() {
     yard.commands_mut().end_undo_group(&agent());
     assert_eq!(yard.x_of(&yard.bulb_of(SECOND_LAMP)), 5.0);
 
-    assert_eq!(count(&yard.undo()["Problems"]), 0);
+    assert_eq!(count(&yard.undo()["problems"]), 0);
     assert_eq!(yard.x_of(&yard.bulb_of(FIRST_LAMP)), 0.0);
     assert_eq!(yard.x_of(&yard.bulb_of(SECOND_LAMP)), 0.0);
 }
@@ -122,9 +122,9 @@ fn undo_of_a_reply_that_saved_a_changed_part_takes_it_back_in_every_instance() {
 #[test]
 fn an_undone_delete_of_an_instance_deletes_nothing_in_its_prefab() {
     let mut yard = Yard::with_prefabs();
-    yard.run("entity_despawn", json!({ "Uuid": FIRST_LAMP }));
+    yard.run("entity_despawn", json!({ "uuid": FIRST_LAMP }));
     yard.move_to(POST, 1.0);
-    yard.run("scene_save", json!({ "Uuids": [POST] }));
+    yard.run("scene_save", json!({ "uuids": [POST] }));
     yard.undo();
     yard.undo();
     assert_eq!(yard.count_bulbs(FIRST_LAMP), 1);
@@ -134,7 +134,7 @@ fn an_undone_delete_of_an_instance_deletes_nothing_in_its_prefab() {
     yard.save();
     assert_eq!(yard.count_bulbs(FIRST_LAMP), 1);
     assert_eq!(yard.count_bulbs(SECOND_LAMP), 1);
-    assert_eq!(count(&yard.read(LAMP)["Entities"]), 2);
+    assert_eq!(count(&yard.read(LAMP)["entities"]), 2);
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn an_instance_of_the_game_deleted_while_playing_deletes_nothing_in_its_prefab()
         let mut yard = Yard::with_prefabs();
         let spawned = spawn_lamp(&mut yard);
         assert_eq!(yard.count_bulbs(&spawned), 1);
-        yard.run("entity_despawn", json!({ "Uuid": spawned }));
+        yard.run("entity_despawn", json!({ "uuid": spawned }));
         if is_undone {
             yard.undo();
             assert!(yard.world().is_spawned_at_runtime(yard.entity(&spawned)));
@@ -164,8 +164,8 @@ fn an_instance_of_the_game_deleted_while_playing_deletes_nothing_in_its_prefab()
         }
         yard.save();
         assert_eq!(yard.count_bulbs(&spawned), 1);
-        assert_eq!(count(&yard.read(LAMP)["Entities"]), 2);
-        assert_eq!(count(&yard.read(YARD)["Entities"]), 3);
+        assert_eq!(count(&yard.read(LAMP)["entities"]), 2);
+        assert_eq!(count(&yard.read(YARD)["entities"]), 3);
     }
 }
 
@@ -190,7 +190,7 @@ fn undo_of_a_deleted_and_saved_part_treats_every_instance_the_same() {
     for go_on in go_on {
         let mut yard = Yard::with_prefabs();
         let bulb = yard.bulb_of(FIRST_LAMP);
-        yard.run("entity_despawn", json!({ "Uuid": bulb }));
+        yard.run("entity_despawn", json!({ "uuid": bulb }));
         yard.save();
         assert_eq!(yard.count_bulbs(SECOND_LAMP), 0);
         yard.undo();
@@ -199,8 +199,8 @@ fn undo_of_a_deleted_and_saved_part_treats_every_instance_the_same() {
         yard.save();
         assert_eq!(yard.count_bulbs(FIRST_LAMP), 1);
         assert_eq!(yard.count_bulbs(SECOND_LAMP), 1);
-        assert_eq!(count(&yard.read(LAMP)["Entities"]), 2);
-        assert_eq!(count(&yard.read(YARD)["Entities"]), 3);
+        assert_eq!(count(&yard.read(LAMP)["entities"]), 2);
+        assert_eq!(count(&yard.read(YARD)["entities"]), 3);
         assert_reopens(&mut yard);
         assert_eq!(yard.count_bulbs(FIRST_LAMP), 1);
     }

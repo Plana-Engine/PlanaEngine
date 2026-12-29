@@ -1,0 +1,56 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "dripping_pipe",
+  "entities": [
+    {
+      "name": "Pipe",
+      "components": {
+        "Transform": {},
+        "AmbientSound": {
+          "cue": "game://audio/drip.soundcue.json",
+          "looping": false,
+          "max_interval_sec": 3.0,
+          "min_interval_sec": 1.0
+        }
+      }
+    },
+    {
+      "name": "Tube",
+      "components": {
+        "ChildOf": {
+          "parent": "Pipe"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.8, 0.5, 0.3, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0, 0.25, 0.0],
+          "scale": [0.07, 0.5, 0.07]
+        }
+      }
+    },
+    {
+      "name": "Elbow",
+      "components": {
+        "ChildOf": {
+          "parent": "Pipe"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/steel.material.json",
+          "tint_color": [0.8, 0.5, 0.3, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/sphere"
+        },
+        "Transform": {
+          "scale": [0.1, 0.1, 0.1]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "steel_barrel",
+  "entities": [
+    {
+      "name": "SteelBarrel",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [0.3, 0.45, 0.3],
+          "local_offset_m": [0.0, 0.45, 0.0],
+          "surface": "Metal"
+        }
+      }
+    },
+    {
+      "name": "Barrel",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "SteelBarrel"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/steel_barrel/steel_barrel.glb"
+        }
+      }
+    }
+  ]
+}

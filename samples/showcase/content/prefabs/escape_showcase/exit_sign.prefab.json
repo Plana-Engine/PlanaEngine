@@ -1,0 +1,49 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "exit_sign",
+  "entities": [
+    {
+      "name": "ExitSign",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Case",
+      "components": {
+        "ChildOf": {
+          "parent": "ExitSign"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "uv_scale": [0.7, 0.26]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "scale": [0.7, 0.26, 0.08]
+        }
+      }
+    },
+    {
+      "name": "Glow",
+      "components": {
+        "ChildOf": {
+          "parent": "ExitSign"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/play/glow_green.material.json"
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.045],
+          "scale": [0.62, 0.18, 0.01]
+        }
+      }
+    }
+  ]
+}

@@ -73,9 +73,9 @@ impl Client {
 
     pub fn new(door: &Door) -> Self {
         let mut client = Self::unknown(door);
-        let answer = client.log_in(json_object! { "Token": &door.token });
+        let answer = client.log_in(json_object! { "token": &door.token });
         let answer = answer.expect("the server answers");
-        let accepted = &answer["result"]["Authenticated"];
+        let accepted = &answer["result"]["authenticated"];
         assert_eq!(accepted.as_bool(), Some(true), "{answer:?}");
         client
     }
@@ -120,7 +120,7 @@ fn only_a_client_with_the_token_comes_in() {
     let counted = with_server(|door| {
         assert_eq!(door.token.len(), 64);
         let mut wrong = Client::unknown(door);
-        let answer = wrong.log_in(json_object! { "Token": "f".repeat(64) });
+        let answer = wrong.log_in(json_object! { "token": "f".repeat(64) });
         assert_eq!(code_of(&answer.unwrap()), Some(-32001));
         assert!(wrong.ask("log_read", Json::object()).is_none());
 
@@ -131,7 +131,7 @@ fn only_a_client_with_the_token_comes_in() {
         assert!(hasty.receive().is_none());
 
         let mut endless = Client::unknown(door);
-        let long = json_object! { "Token": "a".repeat(8192) };
+        let long = json_object! { "token": "a".repeat(8192) };
         assert!(endless.log_in(long).is_none());
 
         let mut garbled = Client::unknown(door);
@@ -140,25 +140,25 @@ fn only_a_client_with_the_token_comes_in() {
 
         let mut client = Client::new(door);
         let read = client.ask("log_read", Json::object()).unwrap();
-        assert!(read["result"].contains("Lines"), "{read:?}");
+        assert!(read["result"].contains("lines"), "{read:?}");
         let unknown = client.ask("no_such_command", Json::object()).unwrap();
         assert_eq!(code_of(&unknown), Some(-32601));
     });
-    assert_eq!(counted["RejectedConnections"].as_u64(), Some(4));
-    assert_eq!(counted["TotalConnectionsAccepted"].as_u64(), Some(5));
+    assert_eq!(counted["rejected_connections"].as_u64(), Some(4));
+    assert_eq!(counted["total_connections_accepted"].as_u64(), Some(5));
 }
 
 #[test]
 fn one_agent_can_hold_the_engine() {
     with_server(|door| {
-        let claim = || json_object! { "Token": &door.token, "Claim": true };
+        let claim = || json_object! { "token": &door.token, "claim": true };
         let mut first = Client::unknown(door);
         let answer = first.log_in(claim()).unwrap();
         let program = answer["result"]
-            .str_or("Executable", "")
+            .str_or("executable", "")
             .to_ascii_lowercase();
         assert_ne!(program, "");
-        assert!(answer["result"]["Game"].is_null());
+        assert!(answer["result"]["game"].is_null());
 
         let refused = Client::unknown(door).log_in(claim()).unwrap();
         assert_eq!(code_of(&refused), Some(-32002));
@@ -203,11 +203,11 @@ fn a_program_with_the_token_can_use_http() {
         assert_eq!(status, "HTTP/1.1 200 OK", "{body}");
         let answer = Json::parse(body.as_bytes()).unwrap();
         let result = &answer["result"];
-        assert!(result["structuredContent"].contains("Lines"), "{answer:?}");
+        assert!(result["structuredContent"].contains("lines"), "{answer:?}");
 
         let long = call.replace(
             "{}",
-            &format!(r#"{{"Contains":"{}"}}"#, "n".repeat(100_000)),
+            &format!(r#"{{"contains":"{}"}}"#, "n".repeat(100_000)),
         );
         assert_eq!(request("POST /mcp", &mine, &long).0, "HTTP/1.1 200 OK");
         let notification = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
@@ -226,7 +226,7 @@ fn a_program_with_the_token_can_use_http() {
         let (status, _) = request("POST /mcp", &web_page, &quit);
         assert_eq!(status, "HTTP/1.1 403 Forbidden");
     });
-    assert_eq!(counted["RejectedConnections"].as_u64(), Some(2));
+    assert_eq!(counted["rejected_connections"].as_u64(), Some(2));
 }
 
 #[test]

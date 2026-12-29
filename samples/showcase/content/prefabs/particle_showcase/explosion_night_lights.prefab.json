@@ -1,0 +1,96 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "explosion_night_lights",
+  "entities": [
+    {
+      "name": "NightLights",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Moon",
+      "components": {
+        "ChildOf": {
+          "parent": "NightLights"
+        },
+        "DirectionalLight": {
+          "color": [0.62, 0.72, 1],
+          "illuminance_lux": 1.5,
+          "shadow_max_distance_m": 50.0,
+          "shadow_normal_bias_m": 0.012
+        },
+        "Environment": {
+          "ground_color": [0.05, 0.05, 0.06],
+          "sky_horizon_color": [0.12, 0.11, 0.16],
+          "sky_luminance_nits": 9.0,
+          "sky_zenith_color": [0.03, 0.05, 0.13]
+        },
+        "Transform": {
+          "rotation": [-52, 28, 0]
+        }
+      }
+    },
+    {
+      "name": "LampLeft",
+      "components": {
+        "ChildOf": {
+          "parent": "NightLights"
+        },
+        "SpotLight": {
+          "cast_shadows": true,
+          "color": [1, 0.8, 0.55],
+          "inner_cone_deg": 38.0,
+          "intensity_lm": 15000.0,
+          "outer_cone_deg": 68.0,
+          "range_m": 24.0
+        },
+        "Transform": {
+          "position": [-9.0, 5.2, -11.5],
+          "rotation": [-32.008, -154.359, 0.0]
+        }
+      }
+    },
+    {
+      "name": "Lamp",
+      "components": {
+        "ChildOf": {
+          "parent": "NightLights"
+        },
+        "SpotLight": {
+          "cast_shadows": true,
+          "color": [1, 0.8, 0.55],
+          "inner_cone_deg": 38.0,
+          "intensity_lm": 15000.0,
+          "outer_cone_deg": 68.0,
+          "range_m": 24.0
+        },
+        "Transform": {
+          "position": [0.0, 5.2, -11.5],
+          "rotation": [-34.735, -180.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "LampRight",
+      "components": {
+        "ChildOf": {
+          "parent": "NightLights"
+        },
+        "SpotLight": {
+          "cast_shadows": true,
+          "color": [1, 0.8, 0.55],
+          "inner_cone_deg": 38.0,
+          "intensity_lm": 15000.0,
+          "outer_cone_deg": 68.0,
+          "range_m": 24.0
+        },
+        "Transform": {
+          "position": [9.0, 5.2, -11.5],
+          "rotation": [-32.008, 154.359, 0.0]
+        }
+      }
+    }
+  ]
+}

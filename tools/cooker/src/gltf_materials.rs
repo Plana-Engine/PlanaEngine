@@ -499,6 +499,19 @@ impl GltfCookJob<'_> {
         Ok(())
     }
 
+    /// By the name of the material, unless the sidecar gives one.
+    pub fn read_part_role(&self, index: usize) -> Result<PartRole> {
+        let name = &self.gltf.materials[index].name;
+        let mut record = MaterialRecord {
+            part_role: infer_part_role(name),
+            ..MaterialRecord::default()
+        };
+        for rule in self.sidecar.materials.iter().filter(|rule| rule.fits(name)) {
+            record = apply_material_rule(&rule.look_fields, &record, "").context("sidecar rule")?;
+        }
+        Ok(record.part_role)
+    }
+
     /// The `MToon` extension wins over the `KHR_materials_unlit` fallback that VRM files carry next to it.
     fn apply_vrm_hint(&mut self, hint: &MaterialHint, material: &mut Material) -> Result<()> {
         let record = &mut material.record;
@@ -570,8 +583,7 @@ impl GltfCookJob<'_> {
         if material.record.shading_model == ShadingModel::Toon {
             set_toon_part_role(&material.source_name, &mut material.record);
         }
-        let face = face.filter(|face| face.material == index);
-        if face.is_some() {
+        if face.is_some_and(|face| face.material == index) {
             material.record.part_role = PartRole::Face;
         }
         self.apply_sidecar(&mut material)?;
@@ -611,12 +623,22 @@ impl GltfCookJob<'_> {
     }
 
     pub fn cook_materials(&mut self) -> Result<()> {
-        let face = self.find_face();
+        let face = self.find_face()?;
         let mut materials = Vec::with_capacity(self.gltf.materials.len());
         for (index, source) in self.gltf.materials.iter().enumerate() {
             let name = format!("material {index} ('{}')", source.name);
             self.textures.material_being_read.clone_from(&name);
             materials.push(self.read_material(index, face.as_ref()).context(name)?);
+        }
+        let has_toon = materials
+            .iter()
+            .any(|material| material.record.shading_model == ShadingModel::Toon);
+        if face.is_none() && has_toon && !self.gltf.skins.is_empty() {
+            log::warn!(
+                "'{}' gets no face shade: no eyes in front of a face were found; give their material the role Eye in \
+                 the cook sidecar",
+                self.prefix
+            );
         }
         self.decode_requested_images()?;
         self.cook_requested_textures()?;

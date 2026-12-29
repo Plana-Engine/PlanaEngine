@@ -21,7 +21,7 @@ use plana_platform::file_system::{FileSystem, FileSystemConfig};
 
 const INSTANCE_SCHEMA_VERSION: u32 = 1;
 const MAX_PARENT_DEPTH: usize = 16;
-const OWN_KEYS: [&str; 4] = ["SchemaVersion", "Parent", "CustomShader", "SourceName"];
+const OWN_KEYS: [&str; 4] = ["schema_version", "parent", "custom_shader", "source_name"];
 
 pub fn cook_material_data(material: &Material, source_hash: Uuid) -> Result<Cooked> {
     let mut textures = Json::object();
@@ -29,12 +29,12 @@ pub fn cook_material_data(material: &Material, source_hash: Uuid) -> Result<Cook
         textures.set(slot.name(), path);
     }
     let mut meta =
-        json_object! { "SourceName": material.source_name.as_str(), "Textures": textures };
+        json_object! { "source_name": material.source_name.as_str(), "textures": textures };
     if let Some(shader) = &material.custom_shader {
-        meta.set("CustomShaderPath", shader);
+        meta.set("custom_shader_path", shader);
     }
     if let Some(folds) = &material.cloth_folds {
-        meta.set("ClothFoldsPath", folds);
+        meta.set("cloth_folds_path", folds);
     }
     let meta = meta.to_compact_text();
     let chunks = [
@@ -51,7 +51,7 @@ pub fn is_material_file_name(file_name: &str) -> bool {
 }
 
 fn texture_key_of(slot: TextureSlot) -> String {
-    format!("{}Texture", slot.name())
+    format!("{}_texture", slot.name())
 }
 
 fn is_known_key(key: &str) -> bool {
@@ -118,19 +118,19 @@ fn apply_material_json(document: &Json, error_path: &str, material: &mut Materia
         bail!("{error_path}: unknown key '{unknown}'");
     }
     read_object_allowing_unknown(document, error_path, |fields| {
-        if let Some(version) = fields.get_nullable::<u32>("SchemaVersion")?
+        if let Some(version) = fields.get_nullable::<u32>("schema_version")?
             && version != INSTANCE_SCHEMA_VERSION
         {
             let message = format_args!(
-                "unsupported SchemaVersion {version} (expected {INSTANCE_SCHEMA_VERSION})"
+                "unsupported schema_version {version} (expected {INSTANCE_SCHEMA_VERSION})"
             );
-            return Err(fields.error("SchemaVersion", message));
+            return Err(fields.error("schema_version", message));
         }
-        if let Some(name) = fields.get("SourceName")? {
+        if let Some(name) = fields.get("source_name")? {
             material.source_name = name;
         }
         let shader = &mut material.custom_shader;
-        read_path(fields, "CustomShader", check_custom_shader, shader)?;
+        read_path(fields, "custom_shader", check_custom_shader, shader)?;
         for &(_, slot) in TextureSlot::ALL {
             let path = &mut material.textures[slot];
             read_path(fields, &texture_key_of(slot), check_texture_path, path)?;
@@ -141,10 +141,10 @@ fn apply_material_json(document: &Json, error_path: &str, material: &mut Materia
     Ok(())
 }
 
-/// `content_root` is the engine's own, or that of a game in the engine's `games/` or outside the engine.
+/// `content_root` is the engine's own, or that of a game in the engine's `samples/` or outside the engine.
 fn find_engine_file(content_root: &Path, relative: &str) -> PathBuf {
     let games = content_root.parent().and_then(Path::parent);
-    let games = games.filter(|games| games.file_name().is_some_and(|name| name == "games"));
+    let games = games.filter(|games| games.file_name().is_some_and(|name| name == "samples"));
     if let Some(engine) = games.and_then(Path::parent) {
         return engine.join("engine/content").join(relative);
     }
@@ -217,12 +217,12 @@ fn load_material_hierarchy(file: &Path, material: &mut Material) -> Result<Vec<S
         }
         seen.push(canonical);
         let document = parse_json_file(&current)?;
-        match &document["Parent"] {
+        match &document["parent"] {
             Json::Null => {}
             Json::String(parent) => {
                 next = Some(resolve_parent_path(&current, parent).context(path_text(&current))?);
             }
-            _ => bail!("{}: 'Parent' must be a string", path_text(&current)),
+            _ => bail!("{}: 'parent' must be a string", path_text(&current)),
         }
         documents.push((current, document));
     }

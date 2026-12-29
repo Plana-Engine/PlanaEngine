@@ -44,6 +44,17 @@ fn only_https_addresses_are_downloaded() {
     assert!(!target.exists());
 }
 
+#[test]
+fn a_server_that_cannot_be_reached_is_not_found() {
+    // Nobody listens on the port of a listener that is gone.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("https://{}/list.json", listener.local_addr().unwrap());
+    drop(listener);
+    let error = fetch_text(&address, &NEVER).unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotFound, "{error}");
+    assert!(error.message.starts_with(&address), "{error}");
+}
+
 fn write_tar_gz(target: &Path) {
     let packed = std::fs::File::create(target).unwrap();
     let mut files = tar::Builder::new(flate2::write::GzEncoder::new(

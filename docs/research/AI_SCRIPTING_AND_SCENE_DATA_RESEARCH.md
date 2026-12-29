@@ -1,6 +1,6 @@
 # AI 친화적 스크립팅 및 씬·데이터 구조 리서치
 
-> 기준: PlanaEngine `main` 9fa5497f (2026-12-20).
+> 기준: PlanaEngine `main` 9fa5497f(C++로 만들던 때).
 > 분석 문서이며 설계 결정이 아닙니다.
 > 결정은 [ARCHITECTURE.md](../ARCHITECTURE.md)·[ROADMAP.md](../ROADMAP.md)가 원본입니다.
 > 기존 비교 문서의 결론은 반복하지 않습니다: 엔진 전반 비교와 "스크립트 VM 대신 재실행 루프 강화" 초기 방침([GAME_ENGINE_DESIGN_COMPARISON.md](GAME_ENGINE_DESIGN_COMPARISON.md)), 프리팹 오버라이드의 UUID·구조·변형·정렬 맵 규칙([PREFAB_SCENE_FORMAT_COMPARISON.md](PREFAB_SCENE_FORMAT_COMPARISON.md)), Stage 2 편집 불편 목록([STAGE2_EDIT_PAIN_POINTS.md](STAGE2_EDIT_PAIN_POINTS.md)).
@@ -48,16 +48,16 @@ Godot이 AI 코딩 에이전트에게 높은 생산성을 주는 이유는 GDScr
 
 - **간결한 텍스트 데이터**: `SceneSerializer::ToFileForm`은 기본값 필드를 생략하고, 이름에서 UUID를 유도하며, 같은 파일 안 엔티티 참조는 이름으로 기록합니다([ARCHITECTURE.md](../ARCHITECTURE.md) 3.3).
   UI(`.ui.json`), 애니메이션 그래프(`.animgraph.json`), 파티클(`.particle.json`), 행동 머신(`.behavior.json`), 플레이테스트(`.playtest.json`)까지 JSON 한 형식으로 통일돼 있습니다.
-- **단일 리플렉션 원천 (`core::TypeDescriptor`)**: [Reflection.h](../../engine/core/include/plana/core/Reflection.h)의 `TypeBuilder<T>` 한 곳에서 직렬화, `PatchFromJson` 트랜잭션, `BuildJsonSchema()`, Editor Inspector, MCP 스키마 검증, 세이브/Fast Restart가 모두 파생됩니다.
+- **단일 리플렉션 원천 (`core::TypeDescriptor`)**: [Reflection.h](https://github.com/Plana-Engine/PlanaEngine/blob/9fa5497fee848e17f37e7030a04ff395f4e4d24b/engine/core/include/plana/core/Reflection.h)의 `TypeBuilder<T>` 한 곳에서 직렬화, `PatchFromJson` 트랜잭션, `BuildJsonSchema()`, Editor Inspector, MCP 스키마 검증, 세이브/Fast Restart가 모두 파생됩니다.
 - **구조적 안전망과 폐쇄 루프**: `GameWorld<Reads, Writes, Sends>`, `WriteKey`, `AssetPath` 타입 구분, Headless 결정적 틱, `plana::agent` MCP 도구(`world_query`, `entity_patch`, `sim_step`, `playtest_run`, `capture_restore`)가 이미 엔진 코어에 있습니다.
 
 ### 2.2 남은 병목 두 가지 [소스]
 
 1. **씬·프리팹 데이터의 반복과 변형 비용**
-   - [first_person_sample.scene.json](../../games/first_person_sample/content/scenes/first_person_sample.scene.json)에서는 재질 색만 다른 벽돌을 놓기 위해 `wall_block.prefab.json`과 `wall_block_2.prefab.json`을 별도 프리팹으로 나눠 씁니다.
+   - [first_person_sample.scene.json](../../samples/first_person_sample/content/scenes/first_person_sample.scene.json)에서는 재질 색만 다른 벽돌을 놓기 위해 `wall_block.prefab.json`과 `wall_block_2.prefab.json`을 별도 프리팹으로 나눠 씁니다.
    - [STAGE2_EDIT_PAIN_POINTS.md](STAGE2_EDIT_PAIN_POINTS.md) 1.4·2.1이 지적했듯, 인스턴스 오버라이드와 반복 배치 명령이 없으면 소품 변형이 많은 Stage 3~5 레벨에서 씬·프리팹 파일 수가 빠르게 불어납니다.
 2. **소규모 이벤트성 게임플레이의 C++ 반복 비용**
-   - [Doors.cpp](../../games/horror_sample/src/Doors.cpp)는 구조가 매우 깔끔하지만, 문 하나를 구현하기 위해 헤더(`Doors.h`), 소스(`Doors.cpp`, 114줄), `TypeBuilder` 등록, 모듈 등록(`HorrorSampleModule.cpp`), 증분 컴파일·링크가 모두 필요합니다.
+   - [Doors.cpp](https://github.com/Plana-Engine/PlanaEngine/blob/9fa5497fee848e17f37e7030a04ff395f4e4d24b/games/horror_sample/src/Doors.cpp)는 구조가 매우 깔끔하지만, 문 하나를 구현하기 위해 헤더(`Doors.h`), 소스(`Doors.cpp`, 114줄), `TypeBuilder` 등록, 모듈 등록(`HorrorSampleModule.cpp`), 증분 컴파일·링크가 모두 필요합니다.
    - Stage 2~3 규모의 고정 게임 규칙은 C++ + Fast Restart로 충분하지만, Stage 5 오픈월드에서 퀘스트·퍼즐·레벨 이벤트·보스 기믹이 수십~수백 개로 늘어나면 증분 링크와 보일러플레이트가 에이전트의 반복 속도를 끌어내릴 가능성이 큽니다 [추론].
 
 ---
@@ -131,7 +131,7 @@ Plana에 스크립팅을 넣는다면 **C++ 시스템과 정확히 같은 규칙
 
 ### 4.3 Plana만의 결정적 무기: `core::TypeDescriptor` → 타입 스텁 자동 생성 [추론]
 
-PlanaEngine은 이미 모든 컴포넌트·요청·메시지·튜닝을 [Reflection.h](../../engine/core/include/plana/core/Reflection.h)의 `core::TypeDescriptor`로 등록합니다 [소스].
+PlanaEngine은 이미 모든 컴포넌트·요청·메시지·튜닝을 [Reflection.h](https://github.com/Plana-Engine/PlanaEngine/blob/9fa5497fee848e17f37e7030a04ff395f4e4d24b/engine/core/include/plana/core/Reflection.h)의 `core::TypeDescriptor`로 등록합니다 [소스].
 이를 스크립트 계층의 단일 원천(SSOT)으로 삼으면 Godot에도 없는 장점이 생깁니다.
 
 1. **수동 바인딩 제거**: 스크립트 VM은 `TypeDescriptor`의 `ReadJson`/필드 접근자와 `SendRequest`/`WriteMessage` 레지스트리를 통해 엔진 데이터에 접근합니다.
@@ -141,7 +141,7 @@ PlanaEngine은 이미 모든 컴포넌트·요청·메시지·튜닝을 [Reflect
 
 ### 4.4 개념 비교: `Doors.cpp`를 Luau 샌드박스 시스템으로 표현한다면 [추론]
 
-[Doors.cpp](../../games/horror_sample/src/Doors.cpp)의 문 상호작용 로직을 위 모델로 옮기면 아래와 같은 형태가 됩니다(형식 예시일 뿐 확정 아님).
+[Doors.cpp](https://github.com/Plana-Engine/PlanaEngine/blob/9fa5497fee848e17f37e7030a04ff395f4e4d24b/games/horror_sample/src/Doors.cpp)의 문 상호작용 로직을 위 모델로 옮기면 아래와 같은 형태가 됩니다(형식 예시일 뿐 확정 아님).
 
 ```lua
 --!strict
@@ -237,4 +237,4 @@ return Plana.defineSystem({
 
 - Godot 공식 문서: [GDScript static typing](https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/static_typing.html), [TSCN file format](https://docs.godotengine.org/en/stable/contributing/development/file_formats/tscn.html)
 - Luau 공식 문서: [Luau](https://luau.org/), [Type checking](https://luau.org/typecheck), [Sandboxing](https://luau.org/sandbox)
-- PlanaEngine 저장소: [ARCHITECTURE.md](../ARCHITECTURE.md), [ROADMAP.md](../ROADMAP.md), [Reflection.h](../../engine/core/include/plana/core/Reflection.h), [GAME_ENGINE_DESIGN_COMPARISON.md](GAME_ENGINE_DESIGN_COMPARISON.md), [PREFAB_SCENE_FORMAT_COMPARISON.md](PREFAB_SCENE_FORMAT_COMPARISON.md), [STAGE2_EDIT_PAIN_POINTS.md](STAGE2_EDIT_PAIN_POINTS.md), [first_person_sample.scene.json](../../games/first_person_sample/content/scenes/first_person_sample.scene.json), [Doors.cpp](../../games/horror_sample/src/Doors.cpp)
+- PlanaEngine 저장소: [ARCHITECTURE.md](../ARCHITECTURE.md), [ROADMAP.md](../ROADMAP.md), [Reflection.h](https://github.com/Plana-Engine/PlanaEngine/blob/9fa5497fee848e17f37e7030a04ff395f4e4d24b/engine/core/include/plana/core/Reflection.h), [GAME_ENGINE_DESIGN_COMPARISON.md](GAME_ENGINE_DESIGN_COMPARISON.md), [PREFAB_SCENE_FORMAT_COMPARISON.md](PREFAB_SCENE_FORMAT_COMPARISON.md), [STAGE2_EDIT_PAIN_POINTS.md](STAGE2_EDIT_PAIN_POINTS.md), [first_person_sample.scene.json](../../samples/first_person_sample/content/scenes/first_person_sample.scene.json), [Doors.cpp](https://github.com/Plana-Engine/PlanaEngine/blob/9fa5497fee848e17f37e7030a04ff395f4e4d24b/games/horror_sample/src/Doors.cpp)

@@ -52,6 +52,8 @@ fn read_wav(bytes: &[u8]) -> hound::Result<Vec<Frame>> {
         SampleFormat::Float => reader
             .samples::<f32>()
             .map_while(std::result::Result::ok)
+            // One that is not finite would stay in the reverb for ever.
+            .map(|sample| if sample.is_finite() { sample } else { 0.0 })
             .collect(),
         SampleFormat::Int => {
             let scale = 0.5_f32.powi(i32::from(spec.bits_per_sample) - 1);

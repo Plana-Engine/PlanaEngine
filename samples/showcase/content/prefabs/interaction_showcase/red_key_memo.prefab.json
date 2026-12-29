@@ -1,0 +1,147 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "red_key_memo",
+  "entities": [
+    {
+      "name": "MemoItem",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [0.17, 0.03, 0.2],
+          "local_offset_m": [0, 0.03, 0],
+          "surface": "Wood"
+        },
+        "GoalOnUse": {
+          "goal": "read_memo"
+        },
+        "Interactable": {
+          "actions": [
+            {
+              "action": "read",
+              "prompt": "prompt.read_memo"
+            }
+          ]
+        },
+        "Memo": {
+          "memo": "red_key_note",
+          "read_sound": "game://audio/paper.soundcue.json"
+        }
+      }
+    },
+    {
+      "name": "Sheet",
+      "components": {
+        "ChildOf": {
+          "parent": "MemoItem"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.92, 0.9, 0.8, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.004, 0.0],
+          "scale": [0.21, 0.006, 0.297]
+        }
+      }
+    },
+    {
+      "name": "Line0",
+      "components": {
+        "ChildOf": {
+          "parent": "MemoItem"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.05, 0.06, 0.12, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [-0.01, 0.0075, -0.09],
+          "scale": [0.15, 0.002, 0.006]
+        }
+      }
+    },
+    {
+      "name": "Line1",
+      "components": {
+        "ChildOf": {
+          "parent": "MemoItem"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.05, 0.06, 0.12, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [-0.01, 0.0075, -0.055],
+          "scale": [0.15, 0.002, 0.006]
+        }
+      }
+    },
+    {
+      "name": "Line2",
+      "components": {
+        "ChildOf": {
+          "parent": "MemoItem"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.05, 0.06, 0.12, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [-0.01, 0.0075, -0.02],
+          "scale": [0.15, 0.002, 0.006]
+        }
+      }
+    },
+    {
+      "name": "Line3",
+      "components": {
+        "ChildOf": {
+          "parent": "MemoItem"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.05, 0.06, 0.12, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [-0.01, 0.0075, 0.015],
+          "scale": [0.15, 0.002, 0.006]
+        }
+      }
+    },
+    {
+      "name": "Line4",
+      "components": {
+        "ChildOf": {
+          "parent": "MemoItem"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/library/old_plaster/clean.material.json",
+          "tint_color": [0.05, 0.06, 0.12, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [-0.04, 0.0075, 0.05],
+          "scale": [0.09, 0.002, 0.006]
+        }
+      }
+    }
+  ]
+}

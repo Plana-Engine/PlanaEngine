@@ -1,0 +1,148 @@
+{
+  "schema_version": 5,
+  "required_game_module": "first_person_sample",
+  "scene_name": "first_person_gun",
+  "entities": [
+    {
+      "name": "FirstPersonGun",
+      "components": {
+        "Transform": {},
+        "FirstPersonModel": {
+          "muzzle_flash": "MuzzleFlash"
+        },
+        "Tag": {
+          "tag": "ViewModel"
+        }
+      }
+    },
+    {
+      "name": "GunSlide",
+      "components": {
+        "ChildOf": {
+          "parent": "FirstPersonGun"
+        },
+        "MaterialOverride": {
+          "tint_color": [0.3, 0.31, 0.33, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "ViewModel"
+        },
+        "Transform": {
+          "position": [0.19, -0.17, -0.45],
+          "scale": [0.028, 0.03, 0.19]
+        }
+      }
+    },
+    {
+      "name": "GunFrame",
+      "components": {
+        "ChildOf": {
+          "parent": "FirstPersonGun"
+        },
+        "MaterialOverride": {
+          "tint_color": [0.1, 0.1, 0.11, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "ViewModel"
+        },
+        "Transform": {
+          "position": [0.19, -0.195, -0.435],
+          "scale": [0.024, 0.022, 0.15]
+        }
+      }
+    },
+    {
+      "name": "GunGrip",
+      "components": {
+        "ChildOf": {
+          "parent": "FirstPersonGun"
+        },
+        "MaterialOverride": {
+          "tint_color": [0.1, 0.1, 0.11, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "ViewModel"
+        },
+        "Transform": {
+          "position": [0.19, -0.235, -0.375],
+          "rotation": [-14.0, 0.0, 0.0],
+          "scale": [0.026, 0.09, 0.04]
+        }
+      }
+    },
+    {
+      "name": "GunSight",
+      "components": {
+        "ChildOf": {
+          "parent": "FirstPersonGun"
+        },
+        "MaterialOverride": {
+          "tint_color": [0.1, 0.1, 0.11, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "ViewModel"
+        },
+        "Transform": {
+          "position": [0.19, -0.151, -0.535],
+          "scale": [0.005, 0.009, 0.008]
+        }
+      }
+    },
+    {
+      "name": "GunBarrel",
+      "components": {
+        "ChildOf": {
+          "parent": "FirstPersonGun"
+        },
+        "MaterialOverride": {
+          "tint_color": [0.95, 0.55, 0.18, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Tag": {
+          "tag": "ViewModel"
+        },
+        "Transform": {
+          "position": [0.19, -0.17, -0.555],
+          "rotation": [-90.0, 0.0, 0.0],
+          "scale": [0.018, 0.025, 0.018]
+        }
+      }
+    },
+    {
+      "name": "MuzzleFlash",
+      "components": {
+        "ChildOf": {
+          "parent": "FirstPersonGun"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/muzzle_flash.particle.json"
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [0.19, -0.17, -0.59]
+        }
+      }
+    }
+  ]
+}

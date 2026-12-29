@@ -309,3 +309,21 @@ fn waves_run_out_from_what_touches_the_water_and_die_out() {
     assert!(upstream < 0.01, "{upstream}");
     assert_no_complaints();
 }
+
+#[test]
+fn a_sea_with_a_negative_size_is_no_sea() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let mut scene = RenderScene::default();
+    add_sea(&mut scene, 0.0, 1.0, 0.1, 0.0);
+    if let Some(sea) = &mut scene.sea {
+        sea.half_extents_xz_m = Vec2::new(-200.0, 200.0);
+    }
+    let drawn = renderer.draw(
+        &scene,
+        &AssetManager::new(Arc::new(engine_files())),
+        (64, 64),
+    );
+    assert!(drawn.is_ok(), "{:?}", drawn.err());
+}

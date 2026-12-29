@@ -30,8 +30,8 @@ fn read_tables(content: &str, prefix: &str) -> BTreeMap<String, Keys> {
 
 /// The keys that the texts of a screen show.
 fn shown_keys(screen: &Json) -> Vec<&str> {
-    let entities = screen["Entities"].elements().iter();
-    let keys = entities.map(|entity| &entity["Components"]["Text"]["Key"]);
+    let entities = screen["entities"].elements().iter();
+    let keys = entities.map(|entity| &entity["components"]["Text"]["key"]);
     keys.filter_map(Json::as_str).collect()
 }
 
@@ -100,10 +100,11 @@ fn every_shown_key_has_a_string_in_the_default_language() {
         ENGINE_CONTENT_LANGUAGE,
         engine_keys,
     );
-    for game in files::folders_in("games") {
-        let content = format!("games/{game}/content");
-        let project = files::read_json(&format!("games/{game}/plana_project.json"));
-        let language = project.str_or("DefaultLanguage", ENGINE_CONTENT_LANGUAGE);
+    for project in files::list("samples", &["plana_project.json"]) {
+        let game = project.trim_end_matches("/plana_project.json");
+        let content = format!("{game}/content");
+        let project = files::read_json(&project);
+        let language = project.str_or("default_language", ENGINE_CONTENT_LANGUAGE);
         let tables = read_tables(&content, "");
         let mut keys = tables.get(language).cloned().unwrap_or_default();
         keys.extend(engine_tables.get(language).into_iter().flatten().cloned());

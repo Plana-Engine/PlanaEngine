@@ -1,0 +1,521 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "interaction",
+  "entities": [
+    {
+      "name": "Level",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/level.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, -1.0]
+        }
+      }
+    },
+    {
+      "name": "Night",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/play/night.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "PlayerCamera",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/player_camera.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.6, 3.0]
+        }
+      }
+    },
+    {
+      "name": "PlayerStart",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/player_start.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 3.0]
+        }
+      }
+    },
+    {
+      "name": "Floor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/floor.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, -1.0]
+        }
+      }
+    },
+    {
+      "name": "Ceiling",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/ceiling.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 3.0, -1.0]
+        }
+      }
+    },
+    {
+      "name": "SouthWall",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.0, 0.0, 3.5]
+        }
+      }
+    },
+    {
+      "name": "SouthWall2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "position": [2.0, 0.0, 3.5]
+        }
+      }
+    },
+    {
+      "name": "WestWall",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "position": [-4.0, 0.0, -3.5],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "WestWall2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "position": [-4.0, 0.0, 0.5],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "WestWall3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "position": [-4.0, 0.0, 3.0],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "EastWall",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "position": [4.0, 0.0, -3.5],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "EastWall2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "position": [4.0, 0.0, 0.5],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "EastWall3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "position": [4.0, 0.0, 3.0],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "DoorWall",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.5, 0.0, -3.5]
+        }
+      }
+    },
+    {
+      "name": "DoorWall2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_beside_door.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.76, 0.0, -3.5]
+        }
+      }
+    },
+    {
+      "name": "DoorWall3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_over_door.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.0, 0.0, -3.5]
+        }
+      }
+    },
+    {
+      "name": "DoorWall4",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_beside_door.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.24, 0.0, -3.5]
+        }
+      }
+    },
+    {
+      "name": "DoorWall5",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_2m.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, -3.5]
+        }
+      }
+    },
+    {
+      "name": "DoorWall6",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_beside_door.prefab.json"
+        },
+        "Transform": {
+          "position": [1.24, 0.0, -3.5]
+        }
+      }
+    },
+    {
+      "name": "DoorWall7",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_over_door.prefab.json"
+        },
+        "Transform": {
+          "position": [2.0, 0.0, -3.5]
+        }
+      }
+    },
+    {
+      "name": "DoorWall8",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_beside_door.prefab.json"
+        },
+        "Transform": {
+          "position": [2.76, 0.0, -3.5]
+        }
+      }
+    },
+    {
+      "name": "DoorWall9",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "position": [3.5, 0.0, -3.5]
+        }
+      }
+    },
+    {
+      "name": "NorthWall",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.0, 0.0, -5.5]
+        }
+      }
+    },
+    {
+      "name": "NorthWall2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "position": [2.0, 0.0, -5.5]
+        }
+      }
+    },
+    {
+      "name": "ClosetWall",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/room/plaster/wall_2m.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, -4.5],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "LampWest",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.8, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "LampEast",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [1.8, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "LampStore",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.0, 3.0, -4.5]
+        }
+      }
+    },
+    {
+      "name": "Desk",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/desk.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.5, 0.0, -1.3],
+          "rotation": [0.0, -90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "DeskLamp",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/desk_lamp.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.62, 0.78, -1.9]
+        }
+      }
+    },
+    {
+      "name": "Drawer",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/red_key_drawer.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.5, 0.72, -0.85],
+          "rotation": [0.0, -90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "Memo",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/red_key_memo.prefab.json"
+        },
+        "Transform": {
+          "position": [-3.35, 0.78, -1.35],
+          "rotation": [0.0, -80.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "StoreDoor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/door.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.5, 0.0, -3.5]
+        }
+      }
+    },
+    {
+      "name": "RedDoor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/red_door.prefab.json"
+        },
+        "Transform": {
+          "position": [1.5, 0.0, -3.5]
+        }
+      }
+    },
+    {
+      "name": "Shelf",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/shelf.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.6, 0.0, -5.15]
+        }
+      }
+    },
+    {
+      "name": "Crate",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/play/crate.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.0, 0.0, -4.9],
+          "rotation": [0.0, 14.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "Trophy",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/trophy.prefab.json"
+        },
+        "Transform": {
+          "position": [2.0, 0.0, -4.9]
+        }
+      }
+    },
+    {
+      "name": "WardrobeBack",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/wardrobe/back.prefab.json"
+        },
+        "Transform": {
+          "position": [3.4, 0.0, -1.3],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "WardrobeLeft",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/wardrobe/left.prefab.json"
+        },
+        "Transform": {
+          "position": [3.4, 0.0, -1.3],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "WardrobeRight",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/wardrobe/right.prefab.json"
+        },
+        "Transform": {
+          "position": [3.4, 0.0, -1.3],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "WardrobeTop",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/wardrobe/top.prefab.json"
+        },
+        "Transform": {
+          "position": [3.4, 0.0, -1.3],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "WardrobeDoor",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/wardrobe/door.prefab.json"
+        },
+        "Transform": {
+          "position": [2.95, 0.0, -0.8],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "WardrobeInside",
+      "components": {
+        "HidingSpot": {
+          "door": "WardrobeDoor"
+        },
+        "Prefab": {
+          "path": "game://prefabs/interaction_showcase/wardrobe/inside.prefab.json"
+        },
+        "Transform": {
+          "position": [3.4, 0.0, -1.3],
+          "rotation": [0.0, 90.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "Reverb",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/sound_showcase/reverb_room.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, -1.0],
+          "scale": [8.0, 3.0, 9.0]
+        }
+      }
+    }
+  ]
+}

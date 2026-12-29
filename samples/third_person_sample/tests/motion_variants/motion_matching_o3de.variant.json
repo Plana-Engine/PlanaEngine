@@ -1,0 +1,20 @@
+{
+  "flat_only": true,
+  "title": "O3DE motion matching at the takes' walking speed, with foot lock and foot placement; capsule turns itself (the sample's default before it went back to the blend space)",
+  "player_components": {
+    "AnimationGraphPlayer": {
+      "graph": "engine://animation_graphs/humanoid_motion_matching.animgraph.json"
+    },
+    "Animator": {
+      "transition_half_life_sec": 0.1
+    },
+    "CharacterMovement": {
+      "face_before_accelerating": true,
+      "ground_acceleration_mps2": 3.0,
+      "ground_deceleration_mps2": 3.0,
+      "ground_turn_friction_per_sec": 3.0,
+      "turn_speed_deg_per_sec": 270.0,
+      "walk_speed_mps": 1.25
+    }
+  }
+}

@@ -9,6 +9,8 @@ use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue};
 use plana_core::string_id::StringId;
 
+use crate::bound_field::{BOUND_FIELDS, BoundField};
+
 /// The item of the list row that a node is in.
 pub static LIST_ITEM: LazyLock<StringId> = LazyLock::new(|| StringId::new("item"));
 
@@ -43,7 +45,7 @@ impl FieldValue for UiBindSource {
     }
     fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
         let Some(text) = value.as_str() else {
-            bail!(r#"expected a source such as "InteractionPrompt.Text" or "item.Name""#);
+            bail!(r#"expected a source such as "InteractionPrompt.text" or "item.name""#);
         };
         let (resource, field) = match text.split_once('.') {
             Some((resource, field)) => (resource, Some(field)),
@@ -63,86 +65,22 @@ impl FieldValue for UiBindSource {
     }
 }
 
-/// The field of a node that a binding writes.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What a binding writes.
+#[derive(Clone, Debug)]
 pub enum UiBindTarget {
     /// The value of a {name} place in the text.
     TextArg(String),
-    TextKey,
-    TextStyle,
-    PanelStyle,
-    ButtonStyle,
-    Image,
-    Visibility,
-    WorldAnchor,
-    CheckboxChecked,
-    SliderValue,
-    SliderEndless,
-    DropdownSelected,
-    TextInputText,
-    NodeLeft,
-    NodeTop,
-    NodeWidth,
-    NodeHeight,
-    NodeDisplay,
-    ButtonDisabled,
-    DragPayload,
-    Texture,
-    Drawing,
-    TransformTranslation,
-    TransformScale,
-    TransformRotation,
-    Opacity,
-    AnimationReplayTrigger,
-    TextVisibleRatio,
-    RadialFraction,
+    Field(&'static BoundField),
 }
 
-static NAMED_TARGETS: [(UiBindTarget, &str); 28] = [
-    (UiBindTarget::TextKey, "Text.Key"),
-    (UiBindTarget::TextStyle, "Text.Style"),
-    (UiBindTarget::PanelStyle, "Panel.Style"),
-    (UiBindTarget::ButtonStyle, "Button.Style"),
-    (UiBindTarget::Image, "ImageNode.Image"),
-    (UiBindTarget::Visibility, "Visibility.Value"),
-    (UiBindTarget::WorldAnchor, "UiWorldAnchor.Position"),
-    (UiBindTarget::CheckboxChecked, "Checkbox.Checked"),
-    (UiBindTarget::SliderValue, "Slider.Value"),
-    (UiBindTarget::SliderEndless, "Slider.Endless"),
-    (UiBindTarget::DropdownSelected, "Dropdown.Selected"),
-    (UiBindTarget::TextInputText, "TextInput.Text"),
-    (UiBindTarget::NodeLeft, "Node.Left"),
-    (UiBindTarget::NodeTop, "Node.Top"),
-    (UiBindTarget::NodeWidth, "Node.Width"),
-    (UiBindTarget::NodeHeight, "Node.Height"),
-    (UiBindTarget::NodeDisplay, "Node.Display"),
-    (UiBindTarget::ButtonDisabled, "Button.Disabled"),
-    (UiBindTarget::DragPayload, "DragSource.Payload"),
-    (UiBindTarget::Texture, "TextureNode.Texture"),
-    (UiBindTarget::Drawing, "DrawingNode.Drawing"),
-    (
-        UiBindTarget::TransformTranslation,
-        "UiTransform.TranslationPixels",
-    ),
-    (UiBindTarget::TransformScale, "UiTransform.Scale"),
-    (UiBindTarget::TransformRotation, "UiTransform.Rotation"),
-    (UiBindTarget::Opacity, "UiOpacity.Value"),
-    (
-        UiBindTarget::AnimationReplayTrigger,
-        "UiAnimation.ReplayTrigger",
-    ),
-    (UiBindTarget::TextVisibleRatio, "TextLayout.VisibleRatio"),
-    (UiBindTarget::RadialFraction, "UiRadialFill.Fraction"),
-];
-const TEXT_ARG_PREFIX: &str = "Text.Args.";
+const TEXT_ARG_PREFIX: &str = "Text.args.";
 
 impl std::fmt::Display for UiBindTarget {
     fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-        if let Self::TextArg(name) = self {
-            return write!(formatter, "{TEXT_ARG_PREFIX}{name}");
+        match self {
+            Self::TextArg(name) => write!(formatter, "{TEXT_ARG_PREFIX}{name}"),
+            Self::Field(field) => write!(formatter, "{}.{}", field.component, field.key),
         }
-        let named = NAMED_TARGETS.iter().find(|(target, _)| target == self);
-        formatter.write_str(named.expect("NAMED_TARGETS has every target").1)
     }
 }
 
@@ -154,10 +92,14 @@ impl std::str::FromStr for UiBindTarget {
         {
             return Ok(Self::TextArg(name.to_owned()));
         }
-        if let Some((target, _)) = NAMED_TARGETS.iter().find(|(_, name)| *name == text) {
-            return Ok(target.clone());
+        let mut targets = BOUND_FIELDS.iter().map(Self::Field);
+        if let Some(target) = targets.find(|target| target.to_string() == text) {
+            return Ok(target);
         }
-        let names: Vec<_> = NAMED_TARGETS.iter().map(|(_, name)| *name).collect();
+        let names: Vec<_> = BOUND_FIELDS
+            .iter()
+            .map(|field| Self::Field(field).to_string())
+            .collect();
         bail!(
             "'{text}' is not a target: {TEXT_ARG_PREFIX}<name>, {}",
             names.join(", ")
@@ -165,7 +107,7 @@ impl std::str::FromStr for UiBindTarget {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct UiBinding {
     pub to: UiBindTarget,
     pub from: UiBindSource,
@@ -174,19 +116,19 @@ pub struct UiBinding {
 impl FieldValue for UiBinding {
     const KIND: FieldKind = FieldKind::Object;
     fn to_json(&self, filter: FieldFilter) -> Json {
-        json_object! { "To": self.to.to_string(), "From": self.from.to_json(filter) }
+        json_object! { "to": self.to.to_string(), "from": self.from.to_json(filter) }
     }
     fn from_json(value: &Json, filter: FieldFilter) -> Result<Self> {
         let (Some(to), true, 2) = (
-            value["To"].as_str(),
-            value.contains("From"),
+            value["to"].as_str(),
+            value.contains("from"),
             value.members().len(),
         ) else {
-            bail!(r#"expected {{"To": "Text.Args.Ammo", "From": "PlayerAmmo.Current"}}"#);
+            bail!(r#"expected {{"to": "Text.args.ammo", "from": "PlayerAmmo.current"}}"#);
         };
         Ok(Self {
             to: to.parse()?,
-            from: UiBindSource::from_json(&value["From"], filter)?,
+            from: UiBindSource::from_json(&value["from"], filter)?,
         })
     }
 }

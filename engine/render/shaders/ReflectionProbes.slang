@@ -61,15 +61,10 @@ float3 BoxProjectReflection(GpuReflectionProbe Probe, float3 P, float3 R) {
     return (P + R * HitT) - Probe.CenterAndBlendDistance.xyz;
 }
 
-float3 SampleBlendedSpecular(GpuSceneGlobals Globals, ProbeBlend Blend, float3 P, float3 R, float Lod,
-                             float3 SkyFallback) {
+float3 SampleBlendedSpecular(GpuSceneGlobals Globals, ProbeBlend Blend, float3 P, float3 R, float Lod) {
     float3 Result = float3(0.0, 0.0, 0.0);
     if (Blend.SkyWeight > 0.0) {
-        float3 Sky = SkyFallback;
-        if (Globals.HasPrefilteredCube != 0u) {
-            Sky = SampleSkyReflection(Globals, R, Lod);
-        }
-        Result += Sky * Blend.SkyWeight;
+        Result += SampleSkyReflection(Globals, R, Lod) * Blend.SkyWeight;
     }
     [unroll]
     for (uint Slot = 0u; Slot < 2u; ++Slot) {

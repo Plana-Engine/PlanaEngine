@@ -30,28 +30,28 @@ fn every_screen_file_of_the_engine_and_the_games_fits_the_components() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
     screen_files(&root.join("engine/content"), &mut files);
-    screen_files(&root.join("games"), &mut files);
+    screen_files(&root.join("samples"), &mut files);
     assert!(files.len() > 50, "{} files", files.len());
     let mut world = World::new(1);
     let names = register_types(&mut world);
     for path in files {
         let screen = Json::parse(&std::fs::read(&path).unwrap()).unwrap();
-        for entity in screen["Entities"].elements() {
-            let mut components = entity["Components"].clone();
+        for entity in screen["entities"].elements() {
+            let mut components = entity["components"].clone();
             for name in components.members().keys() {
                 assert!(names.contains(&name.as_str()), "{}: {name}", path.display());
             }
             // These name entities, which only the loader of the screen turns into references.
             components.remove("ChildOf");
             if components.contains("Splitter") {
-                components["Splitter"].remove("Target");
+                components["Splitter"].remove("target");
             }
             let checked = world.check_components_json(None, &components, FieldFilter::Saved);
             assert!(
                 checked.is_ok(),
                 "{}: {}: {checked:?}",
                 path.display(),
-                entity["Name"].to_compact_text()
+                entity["name"].to_compact_text()
             );
         }
     }
@@ -77,44 +77,44 @@ fn a_length_is_auto_pixels_or_a_percentage() {
 
 #[test]
 fn a_binding_names_a_field_of_the_game_and_one_of_the_node() {
-    let ammo = json_object! { "To": "Text.Args.Ammo", "From": "PlayerAmmo.Current" };
+    let ammo = json_object! { "to": "Text.args.ammo", "from": "PlayerAmmo.current" };
     let binding: UiBinding = read(ammo.clone()).unwrap();
-    assert_eq!(binding.to, UiBindTarget::TextArg("Ammo".to_owned()));
+    assert!(matches!(&binding.to, UiBindTarget::TextArg(name) if name == "ammo"));
     assert!(!binding.from.is_item());
     assert_eq!(binding.to_json(FieldFilter::Saved), ammo);
-    for source in ["item", "item.Name"] {
+    for source in ["item", "item.name"] {
         assert!(read::<UiBindSource>(source).unwrap().is_item());
     }
     for wrong in ["", "PlayerAmmo", "PlayerAmmo.", ".Current", "A.B.C"] {
         let error = read::<UiBindSource>(wrong).unwrap_err();
         assert!(error.contains("is not a source"), "{error}");
     }
-    for target in ["Text.Args.", "Node.Color"] {
-        let error = read::<UiBinding>(json_object! { "To": target, "From": "item" }).unwrap_err();
-        assert!(error.contains("Text.Args.<name>, Text.Key"), "{error}");
+    for target in ["Text.args.", "Node.color"] {
+        let error = read::<UiBinding>(json_object! { "to": target, "from": "item" }).unwrap_err();
+        assert!(error.contains("Text.args.<name>, Text.key"), "{error}");
     }
-    assert!(read::<UiBinding>(json_object! { "To": "Text.Key" }).is_err());
+    assert!(read::<UiBinding>(json_object! { "to": "Text.key" }).is_err());
 }
 
 #[test]
 fn the_arguments_of_a_text_are_plain_values() {
-    let args: UiTextArgs = read(json_object! { "Ammo": 12, "Name": "Plana", "On": true }).unwrap();
+    let args: UiTextArgs = read(json_object! { "ammo": 12, "name": "Plana", "on": true }).unwrap();
     let shown: Vec<_> = args.0.values().map(UiTextArgs::format_value).collect();
     assert_eq!(shown, ["12", "Plana", "true"]);
     assert_eq!(UiTextArgs::format_value(&Json::from(0.5)), "0.5");
-    let error = read::<UiTextArgs>(json_object! { "Ammo": Json::array() }).unwrap_err();
-    assert!(error.contains("'Ammo'"), "{error}");
+    let error = read::<UiTextArgs>(json_object! { "ammo": Json::array() }).unwrap_err();
+    assert!(error.contains("'ammo'"), "{error}");
 }
 
 #[test]
 fn a_key_of_an_animation_keeps_what_the_file_leaves_out() {
-    let key: UiAnimationKey = read(json_object! { "TimeSec": 1 }).unwrap();
+    let key: UiAnimationKey = read(json_object! { "time_sec": 1 }).unwrap();
     assert_eq!((key.scale, key.opacity), (Vec2::splat(1.0), 1.0));
     assert_eq!((key.easing, key.fill_color), (UiEasing::Linear, None));
     for wrong in [
-        json_object! { "TimeSec": -1 },
-        json_object! { "Opacity": 2 },
-        json_object! { "Alpha": 1 },
+        json_object! { "time_sec": -1 },
+        json_object! { "opacity": 2 },
+        json_object! { "alpha": 1 },
         Json::from(3),
     ] {
         assert!(read::<UiAnimationKey>(wrong).is_err());
@@ -124,7 +124,7 @@ fn a_key_of_an_animation_keeps_what_the_file_leaves_out() {
 #[test]
 fn the_edges_of_a_node_are_fields_of_their_own() {
     let mut node = Node::default();
-    node.patch(&json_object! { "Margin.Left": "4px" }, FieldFilter::Saved)
+    node.patch(&json_object! { "margin.left": "4px" }, FieldFilter::Saved)
         .unwrap();
     assert_eq!(node.margin.left, UiLength::Px(4.0));
     assert_eq!(node.margin.right, UiLength::Px(0.0));

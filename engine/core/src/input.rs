@@ -168,9 +168,6 @@ impl KeySet {
     pub fn contains(self, key: KeyCode) -> bool {
         self.0 & Self::bit(key) != 0
     }
-    pub fn is_empty(self) -> bool {
-        self.0 == 0
-    }
     pub fn insert(&mut self, key: KeyCode) {
         self.0 |= Self::bit(key);
     }

@@ -10,10 +10,10 @@ use plana_core::asset_path::{ColorLutPath, MaterialPath, MeshPath};
 use plana_core::error::{Error, ErrorCode};
 use plana_core::math::{Vec4, WorldPosition};
 use plana_platform::file_system::FileSystem;
-use plana_platform::platform::{PlatformMode, WindowPlacement};
+use plana_platform::platform::{Platform, PlatformConfig, PlatformMode, WindowPlacement};
 use plana_render::Picture;
 use plana_render_extract::PostProcess;
-use plana_rhi::find_shader_compiler;
+use plana_rhi::can_tests_draw;
 use plana_runtime::config::{GraphicsMode, HeadlessClock, RuntimeConfig};
 use plana_runtime::runtime::{FrameRecording, Runtime};
 use plana_runtime::shader_cooking::cook_shaders;
@@ -33,8 +33,7 @@ pub fn open_with(
     mode: PlatformMode,
     change: impl FnOnce(&mut RuntimeConfig),
 ) -> Option<Play> {
-    if find_shader_compiler().is_none() {
-        println!("SKIP: the Slang compiler is not here");
+    if !can_tests_draw() {
         return None;
     }
     let mut config = disk.config();
@@ -52,9 +51,7 @@ pub fn open_with(
         Some(Path::new(env!("CARGO_TARGET_TMPDIR")).join("graphics_cache"));
     config.headless_clock = HeadlessClock::FrameSec(1.0 / 60.0);
     change(&mut config);
-    let runtime = Runtime::new(config, Some(Box::new(ArenaGame)))
-        .inspect_err(|error| println!("SKIP: {error}"))
-        .ok()?;
+    let runtime = Runtime::new(config, Some(Box::new(ArenaGame))).unwrap();
     let mut play = Play::of(runtime, disk);
     let camera = play.world.spawn("Eye");
     play.world.insert(camera, at(0.0, 1.0, 5.0));
@@ -71,7 +68,8 @@ pub fn open_with(
         ..MaterialOverride::default()
     };
     play.world.insert(ball, red);
-    Some(play).filter(|play| play.has_graphics())
+    assert!(play.has_graphics());
+    Some(play)
 }
 
 fn at(x: f64, y: f64, z: f64) -> Transform {
@@ -104,7 +102,7 @@ fn an_engine_without_a_renderer_takes_no_pictures() {
     for error in refused {
         assert_eq!(error.code, ErrorCode::Unsupported);
     }
-    assert!(play.capture_metadata()["DrawnCamera"].is_null());
+    assert!(play.capture_metadata()["drawn_camera"].is_null());
 }
 
 #[test]
@@ -128,9 +126,9 @@ fn a_settled_picture_shows_the_world_and_does_not_depend_on_what_was_drawn_befor
     assert_eq!((play.tick(), play.simulation_state_hash()), (tick, state));
 
     let known = play.capture_metadata();
-    assert_eq!(known["SimTick"].as_u64(), Some(tick));
-    assert_eq!(known["Camera"]["Name"].as_str(), Some("Eye"));
-    assert!(known["DrawnCamera"]["Position"].is_array());
+    assert_eq!(known["sim_tick"].as_u64(), Some(tick));
+    assert_eq!(known["camera"]["name"].as_str(), Some("Eye"));
+    assert!(known["drawn_camera"]["position"].is_array());
 }
 
 #[test]
@@ -165,11 +163,11 @@ fn a_recording_gets_every_frame_in_even_steps_until_its_sink_fails() {
 
 const HUD: &str = "game://ui/hud.ui.json";
 const HUD_FILE: &str = r#"{
-  "SchemaVersion": 5, "Screen": "hud",
-  "Entities": [
-    {"Name": "bar", "Components": {
-      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "100px"},
-      "Panel": {"Style": "button"}}}
+  "schema_version": 5, "screen": "hud",
+  "entities": [
+    {"name": "bar", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
+      "Panel": {"style": "button"}}}
   ]
 }"#;
 
@@ -355,8 +353,7 @@ fn a_changed_color_table_colors_the_next_picture() {
 
 #[test]
 fn an_engine_with_cooked_shaders_alone_draws() {
-    if find_shader_compiler().is_none() {
-        println!("SKIP: the Slang compiler is not here");
+    if !can_tests_draw() {
         return;
     }
     let disk = Disk::new();
@@ -387,6 +384,14 @@ fn an_engine_with_cooked_shaders_alone_draws() {
 
 #[test]
 fn a_window_shows_the_game() {
+    let window = PlatformConfig {
+        mode: PlatformMode::Window,
+        ..PlatformConfig::default()
+    };
+    if let Err(error) = Platform::new(window) {
+        println!("SKIP: {error}");
+        return;
+    }
     let Some(mut play) = open(Disk::new(), PlatformMode::Window) else {
         return;
     };

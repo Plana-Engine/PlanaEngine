@@ -84,10 +84,10 @@ fn an_optional_path_is_an_empty_text_in_files() {
 #[test]
 fn a_content_file_reads_its_paths_only_in_the_form_of_their_kind() {
     let file = parse(
-        r#"{"Texture": "engine://particles/textures/smoke", "Clips": ["engine://a", "game://b"]}"#,
+        r#"{"texture": "engine://particles/textures/smoke", "clips": ["engine://a", "game://b"]}"#,
     );
     let read = |effect: &JsonObjectReader| -> plana_core::error::Result<(TexturePath, Vec<AnimationClipPath>)> {
-        Ok((effect.required("Texture")?, effect.required("Clips")?))
+        Ok((effect.required("texture")?, effect.required("clips")?))
     };
     let (texture, clips) = read_object(&file, "effect.particle.json", read).unwrap();
     assert_eq!(texture.as_str(), "engine://particles/textures/smoke");
@@ -100,13 +100,13 @@ fn a_content_file_reads_its_paths_only_in_the_form_of_their_kind() {
     );
 
     for (text, expected) in [
-        (r#"{"Texture": ""}"#, "effect.particle.json.Texture"),
+        (r#"{"texture": ""}"#, "effect.particle.json.texture"),
         (
-            r#"{"Texture": "particles/textures/smoke"}"#,
-            "effect.particle.json.Texture",
+            r#"{"texture": "particles/textures/smoke"}"#,
+            "effect.particle.json.texture",
         ),
         (
-            r#"{"Texture": "engine://a", "Clips": ["engine://a", "b"]}"#,
+            r#"{"texture": "engine://a", "clips": ["engine://a", "b"]}"#,
             "is not an animation clip path",
         ),
     ] {

@@ -98,12 +98,10 @@ fn a_player_of_the_same_name_is_the_same_person() {
 
 #[test]
 fn a_screen_and_the_folders_reach_the_engine() {
-    let config = config(
-        "--ui-screen engine://ui/pause_menu.ui.json --pseudo-localize --capture-dir shots --save-dir saves",
-    );
+    let config =
+        config("--ui-screen engine://ui/pause_menu.ui.json --capture-dir shots --save-dir saves");
     let screen = "engine://ui/pause_menu.ui.json";
     assert_eq!(config.ui.screen.as_deref(), Some(screen));
-    assert!(config.ui.pseudo_localized);
     let folders = [config.files.capture_folder, config.files.save_folder];
     let folders = folders.map(|folder| folder.unwrap().display().to_string());
     assert_eq!(folders, ["shots", "saves"]);
@@ -135,7 +133,7 @@ fn an_unknown_game_is_answered_with_the_closest_one() {
 
 #[test]
 fn a_game_without_its_library_says_that_it_is_not_built() {
-    let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../games");
+    let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples");
     let mut game = find_game(games.join(TEMPLATE).to_str().unwrap()).unwrap();
     game.is_outside = false;
     game.project.name = "never_built".to_owned();

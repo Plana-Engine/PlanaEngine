@@ -1,0 +1,40 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "floor",
+  "entities": [
+    {
+      "name": "Floor",
+      "components": {
+        "NavigationSurface": {},
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [7.1, 0.1, 8.1],
+          "local_offset_m": [0, -0.1, 0],
+          "surface": "Concrete"
+        }
+      }
+    },
+    {
+      "name": "Slab",
+      "components": {
+        "ChildOf": {
+          "parent": "Floor"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/concrete_grey.material.json",
+          "shader_params": [0, 0.15, 0.1, 0],
+          "tint_color": [0.75, 0.74, 0.72, 1.0],
+          "uv_scale": [4.97, 5.67]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, -0.1, 0.0],
+          "scale": [14.2, 0.2, 16.2]
+        }
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # 툰 렌더링 공개 기법 정리 (MooaToon 대체 출처)
 
-기준: PlanaEngine `main` da21f89 · 관련 문서: [MOOATOON_COMPARISON.md](MOOATOON_COMPARISON.md)
+기준: PlanaEngine `main` da21f89(C++로 만들던 때) · 관련 문서: [MOOATOON_COMPARISON.md](MOOATOON_COMPARISON.md)
 
 ## 0. 목적과 원칙
 

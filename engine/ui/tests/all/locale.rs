@@ -4,7 +4,6 @@ use std::rc::Rc;
 
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::files::Files;
-use plana_core::json::Json;
 use plana_core::logging;
 use plana_ui::components::TextRuntime;
 use plana_ui::{UiLanguageSource, UiWorld, UiWorldConfig, pick_start_language};
@@ -43,12 +42,12 @@ impl Locale {
         let mut test = TestUi::with(&TABLES, |config| config.default_language = "ko".to_owned());
         test.ui.set_language(language).unwrap();
         let root =
-            test.spawn(r#"{"Node": {"FlexDirection": "Column", "AlignItems": "FlexStart"}}"#);
+            test.spawn(r#"{"Node": {"flex_direction": "Column", "align_items": "FlexStart"}}"#);
         Self { test, root }
     }
     fn add(&mut self, key: &str) -> EntityId {
         let components =
-            format!(r#"{{"Node": {{}}, "Text": {{"Key": "{key}", "Style": "body"}}}}"#);
+            format!(r#"{{"Node": {{}}, "Text": {{"key": "{key}", "style": "body"}}}}"#);
         self.test.spawn_in(self.root, &components)
     }
     fn set_file(&self, path: &str, text: &str) {
@@ -81,7 +80,7 @@ fn a_new_language_changes_every_text_and_the_default_one_fills_its_gaps() {
     let mut locale = Locale::new("ko");
     let [start, quit, title, ammo] =
         ["menu.start", "menu.quit", "game.title", "hud.ammo"].map(|key| locale.add(key));
-    let args = r#"{"Text": {"Args": {"ammo": 12}}}"#;
+    let args = r#"{"Text": {"args": {"ammo": 12}}}"#;
     locale.test.set(ammo, args);
     locale.test.update();
     let shown =
@@ -96,8 +95,8 @@ fn a_new_language_changes_every_text_and_the_default_one_fills_its_gaps() {
     assert_eq!(shown(&locale), english);
     assert!(locale.text(title).glyphs.len() > korean_letters);
     let inspected = locale.test.ui.inspect();
-    assert_eq!(inspected["Language"].as_str(), Some("en"));
-    assert_eq!(inspected["DefaultLanguage"].as_str(), Some("ko"));
+    assert_eq!(inspected["language"].as_str(), Some("en"));
+    assert_eq!(inspected["default_language"].as_str(), Some("ko"));
 
     locale.test.ui.set_language("ko").unwrap();
     locale.test.update();
@@ -118,12 +117,10 @@ fn a_key_without_a_string_shows_itself_and_is_reported_once() {
         locale.test.update();
         locale.test.ui.set_language("en").unwrap();
         locale.test.update();
-        locale.test.ui.set_pseudo_localized(true);
-        locale.test.update();
     });
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].1.contains("'menu.options' has no string"));
-    assert_eq!(locale.string(missing), "[menu.options~~~]");
+    assert_eq!(locale.string(missing), "menu.options");
     assert_eq!(locale.string(empty), "");
 }
 
@@ -197,33 +194,6 @@ fn a_ui_without_a_default_language_takes_none() {
     let mut test = TestUi::with_files(&TABLES);
     let error = test.ui.set_language("ko").unwrap_err();
     assert!(error.message.contains("no default language"), "{error}");
-}
-
-#[test]
-fn pseudo_localization_makes_every_string_longer_and_puts_it_in_brackets() {
-    let mut locale = Locale::new("en");
-    let title = locale.add("game.title");
-    let ammo = locale.add("hud.ammo");
-    let args = r#"{"Text": {"Args": {"ammo": 7}}}"#;
-    locale.test.set(ammo, args);
-    let korean = locale.add("menu.quit");
-    locale.test.update();
-    let plain_letters = locale.text(title).glyphs.len();
-
-    locale.test.ui.set_pseudo_localized(true);
-    assert_eq!(
-        &locale.test.ui.inspect()["PseudoLocalized"],
-        &Json::Bool(true)
-    );
-    locale.test.update();
-    assert_eq!(locale.string(title), "[Song of the Forest~~~~~~]");
-    assert_eq!(locale.string(ammo), "[Ammo 7~]");
-    assert_eq!(locale.string(korean), "[그만하기]");
-    assert!(locale.text(title).glyphs.len() > plain_letters);
-
-    locale.test.ui.set_pseudo_localized(false);
-    locale.test.update();
-    assert_eq!(locale.string(title), "Song of the Forest");
 }
 
 #[test]

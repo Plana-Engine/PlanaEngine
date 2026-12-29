@@ -44,10 +44,10 @@ def write_movie_folder(directory, frame_count, rgb):
 
 def write_description(directory, **overrides):
     description = {
-        "FrameRate": 60.0,
-        "FrameCount": 900,
-        "FramePattern": "frame_%06d.png",
-        "AudioPath": "audio.wav",
+        "frame_rate": 60.0,
+        "frame_count": 900,
+        "frame_pattern": "frame_%06d.png",
+        "audio_path": "audio.wav",
     }
     description.update(overrides)
     with open(os.path.join(directory, "movie.json"), "w", encoding="utf-8") as handle:
@@ -83,18 +83,18 @@ class EncodeMovieTest(unittest.TestCase):
             self.assertNotIn(os.path.join(left, "audio.wav"), command)
 
             with open(os.path.join(right, "movie.json"), "w", encoding="utf-8") as handle:
-                json.dump({**descriptions[1], "FrameRate": 30.0}, handle)
+                json.dump({**descriptions[1], "frame_rate": 30.0}, handle)
             with self.assertRaises(ValueError):
                 encode_movie.build_command(
                     [left, right], [descriptions[0], encode_movie.read_description(right)], "out.mp4"
                 )
             with self.assertRaises(ValueError):
                 encode_movie.build_command([left], descriptions[:1], "out.mp4", speed=0)
-            self.assertEqual(encode_movie.main([left, right, "--print-command"]), 1)
+            self.assertEqual(encode_movie.main([left, right]), 1)
 
     def test_fractional_frame_rate_is_kept(self):
         with tempfile.TemporaryDirectory() as directory:
-            write_description(directory, FrameRate=29.97)
+            write_description(directory, frame_rate=29.97)
             description = encode_movie.read_description(directory)
             command = encode_movie.build_command([directory], [description], "out.mp4")
             self.assertEqual(command[command.index("-framerate") + 1], "29.97")
@@ -104,17 +104,10 @@ class EncodeMovieTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 encode_movie.read_description(directory)
             with open(os.path.join(directory, "movie.json"), "w", encoding="utf-8") as handle:
-                json.dump({"FrameRate": 60}, handle)
+                json.dump({"frame_rate": 60}, handle)
             with self.assertRaises(ValueError):
                 encode_movie.read_description(directory)
             self.assertEqual(encode_movie.main([directory]), 1)
-
-    def test_print_command_defaults_output_beside_folder(self):
-        with tempfile.TemporaryDirectory() as parent:
-            directory = os.path.join(parent, "clip")
-            os.makedirs(directory)
-            write_description(directory)
-            self.assertEqual(encode_movie.main([directory, "--print-command"]), 0)
 
     def test_missing_ffmpeg_is_reported(self):
         with tempfile.TemporaryDirectory() as directory:

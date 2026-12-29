@@ -21,6 +21,7 @@ use crate::locomotion_adjustment::{
     CrouchSettings, FootGround, FootLockSettings, LandingSettings, LeanSettings, Leg,
     LocomotionAdjustmentState, LocomotionFrame, LocomotionJoints, StrideWarpingSettings,
 };
+use crate::motion::MotionRoot;
 use crate::pose::{
     JointTransform, PoseEdit, compute_model_matrices, safe_inverse_scale, turn_joint,
 };
@@ -188,6 +189,19 @@ pub fn extract_root_motion(
     let pending = &mut item.run.pending_root_motion;
     pending.add_move(translation_m, delta.yaw_rad);
     hold_hips_over_root(item, has_length.then_some(start_yaw_rad));
+    if delta.yaw_rad == 0.0 && translation_m == Vec3::ZERO {
+        return;
+    }
+    // The entity takes this step in the next tick. Until then the pose shows it, so that a planted foot stands still.
+    let skeleton = &item.bound.skeleton;
+    let hips = item.bound.joints.hips.unwrap_or(skeleton.root_joint_index);
+    let pose = &mut item.mesh_run.local_poses;
+    compute_model_matrices(skeleton, pose, &mut scratch.model_matrices);
+    let step = MotionRoot {
+        position_m: translation_m,
+        yaw_rad: delta.yaw_rad,
+    };
+    step.apply_to(skeleton, hips, &scratch.model_matrices, pose);
 }
 
 /// With `additive_reference` the layer adds how far it is from that pose; without, it replaces the pose.
@@ -223,8 +237,8 @@ pub fn blend_upper_body_layer(
 
 pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     let weight = item.run.target_upper_body_weight;
-    let Some(action) = item.run.target_upper_body_action.filter(|_| weight > 1e-3) else {
-        item.run.active_upper_body_action = None;
+    let Some(name) = item.run.target_upper_body_layer.filter(|_| weight > 1e-3) else {
+        item.run.active_upper_body_layer = None;
         item.run.upper_body_time_sec = 0.0;
         return;
     };
@@ -233,8 +247,8 @@ pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) 
     };
     let settings = layer.settings;
     if matches!(layer.clip, ClipRef::Failed) && !settings.looping {
-        if item.run.active_upper_body_action.replace(action) != Some(action) {
-            finish_upper_body_action(item, action);
+        if item.run.active_upper_body_layer.replace(name) != Some(name) {
+            finish_upper_body_layer(item, name);
         }
         return;
     }
@@ -243,11 +257,11 @@ pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) 
     }
     let duration_sec = layer.clip.duration_sec();
     let run = &mut *item.run;
-    if run.active_upper_body_action != Some(action) {
+    if run.active_upper_body_layer != Some(name) {
         if !settings.looping {
             run.upper_body_time_sec = 0.0;
         }
-        run.active_upper_body_action = Some(action);
+        run.active_upper_body_layer = Some(name);
     }
     let previous_time_sec = run.upper_body_time_sec;
     run.upper_body_time_sec += item.playback_delta_sec;
@@ -291,23 +305,22 @@ pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) 
         && time_sec >= duration_sec
         && previous_time_sec < duration_sec;
     if ends_now {
-        finish_upper_body_action(item, action);
+        finish_upper_body_layer(item, name);
     }
 }
 
-fn finish_upper_body_action(item: &mut WorkItem, action: StringId) {
+fn finish_upper_body_layer(item: &mut WorkItem, name: StringId) {
     item.notifies.push(AnimationNotifyMessage {
-        event_name: StringId::new(&format!("UpperBodyFinished:{action}")),
+        event_name: StringId::new(&format!("UpperBodyFinished:{name}")),
         normalized_phase: 1.0,
         locomotion_speed_mps: item.input.locomotion_speed_mps,
         ..AnimationNotifyMessage::default()
     });
     let run = &mut *item.run;
-    if run.upper_body_action_name == Some(action) {
-        run.upper_body_action_name = None;
-        run.upper_body_action_weight = 0.0;
+    if run.upper_body_montage == Some(name) {
+        run.upper_body_montage = None;
         run.upper_body_time_sec = 0.0;
-        run.active_upper_body_action = None;
+        run.active_upper_body_layer = None;
     }
 }
 

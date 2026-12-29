@@ -1,0 +1,20 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "embers",
+  "entities": [
+    {
+      "name": "Embers",
+      "components": {
+        "Transform": {},
+        "Expire": {
+          "remaining_sec": 16.0
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/magic_showcase/embers.particle.json",
+          "playback": "Once"
+        }
+      }
+    }
+  ]
+}

@@ -23,10 +23,10 @@ pub struct OpenGame {
     pub game: Box<dyn Game>,
 }
 
-pub fn find_games_folder() -> Option<PathBuf> {
+pub fn find_samples_folder() -> Option<PathBuf> {
     let programs = executable_folder();
     let mut folders = programs.ancestors().take(SEARCHED_LEVELS);
-    folders.find_map(|folder| Some(folder.join("games")).filter(|games| games.is_dir()))
+    folders.find_map(|folder| Some(folder.join("samples")).filter(|games| games.is_dir()))
 }
 
 /// The folder of every game, by name.
@@ -45,15 +45,15 @@ fn list_games(games: &Path) -> Vec<String> {
 pub struct GameFolder {
     pub path: PathBuf,
     pub project: GameProject,
-    /// In a folder of its own instead of the engine's `games/`.
+    /// In a folder of its own instead of the engine's `samples/`.
     pub is_outside: bool,
 }
 
-/// `game` is the name of a folder in `games/`, or the path of one anywhere.
+/// `game` is the name of a folder in `samples/`, or the path of one anywhere.
 pub fn find_game(game: &str) -> Result<GameFolder> {
     let path = Path::new(game);
     let is_name = path.components().count() == 1 && path.file_name().is_some();
-    let games = find_games_folder().unwrap_or_default();
+    let games = find_samples_folder().unwrap_or_default();
     if !is_name {
         let path = real_path(&std::path::absolute(path).unwrap_or(path.to_owned()));
         return Ok(GameFolder {
@@ -66,7 +66,7 @@ pub fn find_game(game: &str) -> Result<GameFolder> {
     if !known.iter().any(|known| known == game) {
         let problem = describe_unknown_name("game", game, &known);
         let problem =
-            format!("{problem}; one outside games/ is opened by its path, as in ./{game}");
+            format!("{problem}; one outside samples/ is opened by its path, as in ./{game}");
         return Err(Error::new(ErrorCode::NotFound, problem));
     }
     let path = games.join(game);
@@ -127,9 +127,7 @@ pub fn build_outside_game(game: &Path, profile: OutsideProfile) -> Result<()> {
         || (),
     )?;
     if build.exit_code != 0 {
-        let mut lines = build.error_lines;
-        let first = lines.iter().position(|line| line.starts_with("error"));
-        let errors = lines.split_off(first.unwrap_or(0)).join("\n");
+        let errors = build.cargo_error();
         let message = format!("the code of the game was not built:\n{errors}");
         return Err(Error::new(ErrorCode::InvalidData, message));
     }

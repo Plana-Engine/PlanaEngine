@@ -29,7 +29,7 @@ fn open(name: &str, size: (u32, u32)) -> Option<DrawnScene> {
 /// Looks through one of the cameras of the scene.
 fn look_through(scene: &mut DrawnScene, shot: &str, shots: &[&str]) {
     for name in shots {
-        let camera = json_object! { "IsActive": *name == shot };
+        let camera = json_object! { "is_active": *name == shot };
         scene.change(name, &json_object! { "Camera": camera });
     }
 }
@@ -81,7 +81,7 @@ fn a_character_looks_as_it_was_reviewed() {
         let Some(mut scene) = open(name, (320, 240)) else {
             return;
         };
-        scene.change_rendering(&json_object! { "AntiAliasing": anti_aliasing });
+        scene.change_rendering(&json_object! { "anti_aliasing": anti_aliasing });
         look_through(&mut scene, shot, &SHOTS);
         scene.frames(ticks);
         assert_looks_like(&scene.draw(), picture);
@@ -103,20 +103,20 @@ fn the_same_light_has_about_the_same_brightness_in_every_look() {
         picture
     };
     let without = draw_with(
-        json_object! { "ToneMapper": "Aces", "AntiAliasing": "None", "AutoExposureEnabled": false },
+        json_object! { "tone_mapper": "Aces", "anti_aliasing": "None", "auto_exposure_enabled": false },
         0,
     );
     for (mode, ticks) in [("Fxaa", 0), ("Taa", 3)] {
-        let smoothed = draw_with(json_object! { "AntiAliasing": mode }, ticks);
+        let smoothed = draw_with(json_object! { "anti_aliasing": mode }, ticks);
         let change = mean_luma(&smoothed) - mean_luma(&without);
         assert!(change.abs() < 0.008, "{mode}: {change}");
     }
     let neutral = draw_with(
-        json_object! { "ToneMapper": "Neutral", "AntiAliasing": "None" },
+        json_object! { "tone_mapper": "Neutral", "anti_aliasing": "None" },
         0,
     );
     for mapper in ["Aces", "Agx", "Gt7"] {
-        let mapped = draw_with(json_object! { "ToneMapper": mapper }, 0);
+        let mapped = draw_with(json_object! { "tone_mapper": mapper }, 0);
         assert!(mapped != neutral, "{mapper}");
         let change = mean_luma(&mapped) - mean_luma(&neutral);
         assert!(change.abs() < 0.16, "{mapper}: {change}");
@@ -128,9 +128,9 @@ fn a_light_below_a_floor_does_not_light_the_bumps_of_its_normal_map() {
     let Some(mut scene) = open("materials", (320, 180)) else {
         return;
     };
-    scene.change_rendering(&json_object! { "AutoExposureEnabled": false });
+    scene.change_rendering(&json_object! { "auto_exposure_enabled": false });
     look_through(&mut scene, "Shot_Floor", &MATERIAL_SHOTS);
-    let dark = json_object! { "IlluminanceLux": 0.0 };
+    let dark = json_object! { "illuminance_lux": 0.0 };
     scene.change("SunAndSky", &json_object! { "DirectionalLight": dark });
     let lamp = scene.world.spawn("Lamp");
     // The bottom of the picture shows nothing but the wet tiles, which are at height 0.
@@ -178,8 +178,8 @@ fn a_moving_view_keeps_its_detail_and_a_still_one_is_not_sharpened() {
     let end = scene.world.expect::<Transform>(camera).clone();
     let mut detail_after = |sharpness: f64, meters_per_frame: f64| {
         scene.change_rendering(&json_object! {
-            "AntiAliasing": "Taa", "AutoExposureEnabled": false,
-            "Advanced.TaaMotionSharpenStrength": sharpness,
+            "anti_aliasing": "Taa", "auto_exposure_enabled": false,
+            "advanced.taa_motion_sharpen_strength": sharpness,
         });
         let mut last = None;
         for frame in 1 - FRAMES..=0 {

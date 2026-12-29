@@ -46,23 +46,23 @@ const ARENA: &str = "game://scenes/arena.scene.json";
 
 /// Two starts 6 m apart on a floor whose top is at height 0.
 const FIELD_SCENE: &str = r#"{
-  "SchemaVersion": 5,
-  "SceneName": "field",
-  "Entities": [
-    {"Uuid": "00000000-0000-4000-8000-00000000000a", "Name": "Floor",
-     "Components": {"Transform": {"Position": [0.0, -0.5, 0.0]},
-                    "Collider": {"Shape": "Box", "HalfExtentsM": [100.0, 0.5, 100.0]}}},
-    {"Uuid": "00000000-0000-4000-8000-00000000000b", "Name": "StartA",
-     "Components": {"Transform": {"Position": [-3.0, 0.0, 0.0]}, "PlayerStart": {}}},
-    {"Uuid": "00000000-0000-4000-8000-00000000000c", "Name": "StartB",
-     "Components": {"Transform": {"Position": [3.0, 0.0, 0.0]}, "PlayerStart": {}}},
-    {"Uuid": "00000000-0000-4000-8000-00000000000d", "Name": "Crate",
-     "Components": {"Transform": {"Position": [0.0, 6.0, 20.0]}, "Collider": {"Shape": "Box"},
-                    "RigidBody": {"MotionKind": "Dynamic"}}},
-    {"Uuid": "00000000-0000-4000-8000-00000000000e", "Name": "Gate",
-     "Components": {"Transform": {"Position": [3.0, 1.0, -1.5]}, "Collider": {"Shape": "Box"},
-                    "RigidBody": {"MotionKind": "Kinematic"}, "KinematicMover": {"MoveDurationSec": 0.2},
-                    "Interactable": {"Actions": [{"Action": "open"}]}}}
+  "schema_version": 5,
+  "scene_name": "field",
+  "entities": [
+    {"uuid": "00000000-0000-4000-8000-00000000000a", "name": "Floor",
+     "components": {"Transform": {"position": [0.0, -0.5, 0.0]},
+                    "Collider": {"shape": "Box", "half_extents_m": [100.0, 0.5, 100.0]}}},
+    {"uuid": "00000000-0000-4000-8000-00000000000b", "name": "StartA",
+     "components": {"Transform": {"position": [-3.0, 0.0, 0.0]}, "PlayerStart": {}}},
+    {"uuid": "00000000-0000-4000-8000-00000000000c", "name": "StartB",
+     "components": {"Transform": {"position": [3.0, 0.0, 0.0]}, "PlayerStart": {}}},
+    {"uuid": "00000000-0000-4000-8000-00000000000d", "name": "Crate",
+     "components": {"Transform": {"position": [0.0, 6.0, 20.0]}, "Collider": {"shape": "Box"},
+                    "RigidBody": {"motion_kind": "Dynamic"}}},
+    {"uuid": "00000000-0000-4000-8000-00000000000e", "name": "Gate",
+     "components": {"Transform": {"position": [3.0, 1.0, -1.5]}, "Collider": {"shape": "Box"},
+                    "RigidBody": {"motion_kind": "Kinematic"}, "KinematicMover": {"move_duration_sec": 0.2},
+                    "Interactable": {"actions": [{"action": "open"}]}}}
   ]
 }"#;
 
@@ -185,32 +185,32 @@ impl Disk {
 
     /// Both characters stand in front of one thing.
     fn with_thing(interactable: &str) -> Self {
-        let gate = r#""KinematicMover": {"MoveDurationSec": 0.2},
-                    "Interactable": {"Actions": [{"Action": "open"}]}"#;
-        let far_start = r#"{"Position": [-3.0, 0.0, 0.0]}"#;
+        let gate = r#""KinematicMover": {"move_duration_sec": 0.2},
+                    "Interactable": {"actions": [{"action": "open"}]}"#;
+        let far_start = r#"{"position": [-3.0, 0.0, 0.0]}"#;
         assert!(FIELD_SCENE.contains(gate) && FIELD_SCENE.contains(far_start));
         let scene = FIELD_SCENE
             .replace(gate, &format!(r#""Interactable": {interactable}"#))
-            .replace(far_start, r#"{"Position": [3.0, 0.0, -3.0]}"#);
+            .replace(far_start, r#"{"position": [3.0, 0.0, -3.0]}"#);
         Self::with_field(&scene)
     }
 
     fn with_field(field: &str) -> Self {
         let disk = Self(tempfile::tempdir().unwrap());
         let one = |uuid: &str, name: &str, components: Json| {
-            let entity = json_object! { "Uuid": uuid, "Name": name, "Components": components };
+            let entity = json_object! { "uuid": uuid, "name": name, "components": components };
             let entities = Json::from(vec![entity]);
-            json_object! { "SchemaVersion": 5, "Entities": entities }.to_canonical_text()
+            json_object! { "schema_version": 5, "entities": entities }.to_canonical_text()
         };
         let place = || json_object! { "Transform": Json::object() };
         let mut hero = place();
         hero.set("CharacterMovement", Json::object());
         hero.set("CharacterMoveInput", Json::object());
-        hero.set("Interactor", json_object! { "ProbeMode": "Proximity" });
+        hero.set("Interactor", json_object! { "probe_mode": "Proximity" });
         let mut enemy = place();
         enemy.set("Enemy", Json::object());
-        let bindings = r#"{"SchemaVersion": 1, "Values": {"Contexts": {
-            "Default": {"Actions": {"interact": ["KeyE"], "interact_next": []}, "Move": {}}}}}"#;
+        let bindings = r#"{"schema_version": 1, "values": {"contexts": {
+            "Default": {"actions": {"interact": ["KeyE"], "interact_next": []}, "move": {}}}}}"#;
         for (path, text) in [
             (
                 "prefabs/hero.prefab.json",
@@ -363,7 +363,7 @@ const E: Option<KeyCode> = Some(KeyCode::KeyE);
 
 #[test]
 fn every_use_of_a_guest_reaches_the_host_once_however_fast_they_follow() {
-    let disk = Disk::with_thing(r#"{"Actions": [{"Action": "ring"}]}"#);
+    let disk = Disk::with_thing(r#"{"actions": [{"action": "ring"}]}"#);
     let mut table = disk.table();
     table.wait_for_both_characters();
     table.frames(40);
@@ -403,8 +403,8 @@ fn hold_from(interactable: &str, ann_frame: u32, ben_frame: u32) -> GameTable {
 }
 
 const CHEST: &str =
-    r#"{"Actions": [{"Action": "search", "DurationSec": 1.0, "StaysOccupied": true}]}"#;
-const SEAT: &str = r#"{"Actions": [{"Action": "sit", "StaysOccupied": true}]}"#;
+    r#"{"actions": [{"action": "search", "duration_sec": 1.0, "stays_occupied": true}]}"#;
+const SEAT: &str = r#"{"actions": [{"action": "sit", "stays_occupied": true}]}"#;
 
 #[test]
 fn who_starts_first_gets_it_on_every_machine() {
@@ -590,14 +590,14 @@ fn a_machine_that_still_loads_the_scene_stays_in_the_game_and_catches_up() {
     cook_model(&game, "lookdev_kit", "game://models/kit.gltf");
     let furniture = json_object! {
         "Transform": Json::object(),
-        "Mesh": json_object! { "MeshAssetPath": "game://models/kit.gltf/mesh_Pedestal" },
+        "Mesh": json_object! { "mesh_asset_path": "game://models/kit.gltf/mesh_Pedestal" },
     };
     let mut yard = Json::parse(FIELD_SCENE.as_bytes()).unwrap();
-    let mut entities = yard["Entities"].clone();
+    let mut entities = yard["entities"].clone();
     entities.push(json_object! {
-        "Uuid": "00000000-0000-4000-8000-00000000000f", "Name": "Chair", "Components": furniture,
+        "uuid": "00000000-0000-4000-8000-00000000000f", "name": "Chair", "components": furniture,
     });
-    yard.set("Entities", entities);
+    yard.set("entities", entities);
     std::fs::write(
         game.join("scenes/yard.scene.json"),
         yard.to_canonical_text(),
@@ -626,7 +626,7 @@ fn a_machine_that_still_loads_the_scene_stays_in_the_game_and_catches_up() {
     }
 
     // The guest waits this long between the first tick of the next scene and its second.
-    let shows_at_once = json_object! { "ShowAfterSec": 0.0, "MinShownSec": 1.0 };
+    let shows_at_once = json_object! { "show_after_sec": 0.0, "min_shown_sec": 1.0 };
     table
         .guest
         .patch_tuning("loading_screen", &shows_at_once)

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use bytemuck::NoUninit;
 use plana_core::bail;
@@ -62,6 +62,18 @@ pub(crate) struct ShaderModule {
     pub title: String,
     pub module: wgpu::ShaderModule,
     pub reflection: ModuleReflection,
+    /// By entry point. See `make_alone`.
+    making: HashMap<String, Mutex<()>>,
+}
+
+impl ShaderModule {
+    /// Held while the driver makes a pipeline that ends in this entry point. When NVIDIA's driver 610.88 made several
+    /// from one entry point at the same moment, the first draw with one of them reset the graphics card now and then.
+    /// Pipelines of different entry points are still made side by side.
+    pub fn make_alone(&self, entry: &str) -> MutexGuard<'_, ()> {
+        let making = &self.making[entry];
+        making.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 fn needed_features() -> Features {
@@ -74,12 +86,10 @@ fn needed_features() -> Features {
         | Features::MULTI_DRAW_INDIRECT_COUNT
         | Features::PARTIALLY_BOUND_BINDING_ARRAY
         | Features::PASSTHROUGH_SHADERS
-        | Features::RG11B10UFLOAT_RENDERABLE
         | Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING
         | Features::SHADER_DRAW_INDEX
         | Features::TEXTURE_BINDING_ARRAY
         | Features::TEXTURE_COMPRESSION_BC
-        | Features::TEXTURE_FORMAT_16BIT_NORM
 }
 
 /// Taken where the card has them.
@@ -236,9 +246,9 @@ impl Gpu {
 
     pub fn inspect(&self) -> Json {
         json_object! {
-            "Name": self.adapter.name.as_str(),
-            "Driver": self.adapter.driver_info.as_str(),
-            "RayTracing": self.ray_tracing == RayTracing::Supported,
+            "name": self.adapter.name.as_str(),
+            "driver": self.adapter.driver_info.as_str(),
+            "ray_tracing": self.ray_tracing == RayTracing::Supported,
         }
     }
 
@@ -347,6 +357,12 @@ impl Gpu {
                 &built.reflection.entry_points,
             ),
             title: built.title,
+            making: {
+                let entries = built.reflection.entry_points.iter();
+                entries
+                    .map(|entry| (entry.name.clone(), Mutex::default()))
+                    .collect()
+            },
             reflection: built.reflection,
         }))
     }

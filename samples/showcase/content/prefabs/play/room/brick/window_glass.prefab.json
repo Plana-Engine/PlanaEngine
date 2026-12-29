@@ -1,0 +1,136 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "window_glass",
+  "entities": [
+    {
+      "name": "Glass",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [1.0, 0.75, 0.03],
+          "local_offset_m": [0.0, 1.7, 0.0],
+          "surface": "Metal"
+        }
+      }
+    },
+    {
+      "name": "Pane",
+      "components": {
+        "ChildOf": {
+          "parent": "Glass"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/play/glass.material.json"
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 1.7, 0.0],
+          "scale": [2.0, 1.5, 0.02]
+        }
+      }
+    },
+    {
+      "name": "Frame",
+      "components": {
+        "ChildOf": {
+          "parent": "Glass"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.12, 0.12, 0.12, 1.0],
+          "uv_scale": [2.0, 0.3]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.97, 0.0],
+          "scale": [2.0, 0.07, 0.3]
+        }
+      }
+    },
+    {
+      "name": "Frame_2",
+      "components": {
+        "ChildOf": {
+          "parent": "Glass"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.12, 0.12, 0.12, 1.0],
+          "uv_scale": [2.0, 0.3]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 2.43, 0.0],
+          "scale": [2.0, 0.07, 0.3]
+        }
+      }
+    },
+    {
+      "name": "Frame_3",
+      "components": {
+        "ChildOf": {
+          "parent": "Glass"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.12, 0.12, 0.12, 1.0],
+          "uv_scale": [0.1, 1.5]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [-0.97, 1.7, 0.0],
+          "scale": [0.06, 1.5, 0.1]
+        }
+      }
+    },
+    {
+      "name": "Frame_4",
+      "components": {
+        "ChildOf": {
+          "parent": "Glass"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.12, 0.12, 0.12, 1.0],
+          "uv_scale": [0.1, 1.5]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 1.7, 0.0],
+          "scale": [0.06, 1.5, 0.1]
+        }
+      }
+    },
+    {
+      "name": "Frame_5",
+      "components": {
+        "ChildOf": {
+          "parent": "Glass"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json",
+          "tint_color": [0.12, 0.12, 0.12, 1.0],
+          "uv_scale": [0.1, 1.5]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.97, 1.7, 0.0],
+          "scale": [0.06, 1.5, 0.1]
+        }
+      }
+    }
+  ]
+}

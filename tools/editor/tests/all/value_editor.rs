@@ -35,12 +35,12 @@ fn value(field: &'static FieldInfo, shape: ValueShape, held: &Json) -> FieldValu
     }
 }
 fn curve(keys: &str) -> FieldValue {
-    static SCALE: LazyLock<FieldInfo> = LazyLock::new(|| FieldInfo::of::<f32>("Scale"));
+    static SCALE: LazyLock<FieldInfo> = LazyLock::new(|| FieldInfo::of::<f32>("scale"));
     value(&SCALE, ValueShape::LifeKeys, &parse(keys))
 }
 fn color(held: &Json) -> FieldValue {
     static COLOR: LazyLock<FieldInfo> = LazyLock::new(|| {
-        let mut field = FieldInfo::of::<plana_core::math::Vec3>("Color");
+        let mut field = FieldInfo::of::<plana_core::math::Vec3>("color");
         field.flags.linear_color = true;
         field.maximum = Some(20.0);
         field

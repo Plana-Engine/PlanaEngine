@@ -21,7 +21,7 @@ use crate::motion::{
     MotionMatchingState, MotionRoot, PreviousMotion, RootFollow, RootHistory, SearchExclusion,
     ShownPose, Situation, SituationState, TRAJECTORY_TIMES_SEC, Trajectory, WorldGoal,
 };
-use crate::pose::{JointTransform, compute_model_matrices};
+use crate::pose::{JointTransform, bind_pose, compute_model_matrices};
 use crate::sampling::write_bind_pose;
 use crate::scratch::WorkerScratch;
 
@@ -377,14 +377,23 @@ fn trajectory_from_shown_root(
 }
 
 fn shown_motion_pose(item: &WorkItem, scratch: &mut WorkerScratch) -> Option<ShownPose> {
-    let gait = item.run.motion_matching.gait_scale;
-    let delta_sec = item.playback_delta_sec * gait.playback;
-    let pose = item.last_base_pose();
-    let previous_pose = &item.run.previous_base_poses;
-    if pose.is_empty() || previous_pose.len() != pose.len() || delta_sec <= 0.0 {
-        return None;
-    }
+    const STILL_SEC: f32 = 1.0 / 60.0;
     let joints = hips_and_feet(item)?;
+    let gait = item.run.motion_matching.gait_scale;
+    let mut delta_sec = item.playback_delta_sec * gait.playback;
+    let mut pose = item.last_base_pose();
+    let mut previous_pose = &item.run.previous_base_poses[..];
+    // A character that shows nothing yet stands in its bind pose. Without a pose the search takes the average of all
+    // clips, which moves, and the character would stand as if it had just stopped.
+    let bind;
+    if pose.is_empty() {
+        bind = bind_pose(&item.bound.skeleton);
+        pose = &bind;
+    }
+    if previous_pose.len() != pose.len() || delta_sec <= 0.0 {
+        previous_pose = pose;
+        delta_sec = STILL_SEC;
+    }
     let mut measure = |pose| feature_joints(item, joints, pose, &mut scratch.model_matrices);
     let previous = measure(previous_pose);
     let now = measure(pose);
@@ -551,12 +560,18 @@ impl Search<'_> {
     }
 
     fn jump_to(&self, frame: usize, motion: &mut MotionMatchingState) {
-        let target = &self.matching.database.frames[frame];
+        let frames = &self.matching.database.frames;
+        let target = &frames[frame];
+        // The search compared the poses of whole frames, but the clip plays between them, or on past its last one.
+        let past_frame_sec = (self.playing.clip.zip(self.playing.frame))
+            .map_or(0.0, |(at, compared)| {
+                at.time_sec - frames[compared].time_sec
+            });
         motion.jump_pending = true;
         motion.jump_from = self.playing.clip;
         motion.playing = Some(ClipMoment {
             clip: target.clip,
-            time_sec: target.time_sec,
+            time_sec: (target.time_sec + past_frame_sec).max(0.0),
         });
         motion.jump_count += u32::from(self.playing.clip.is_some());
     }
@@ -757,10 +772,17 @@ fn move_capsule_with_clip(
                 travel_m = yaw_forward_xz(travel_rad) * travel_m.length();
             }
         }
-    } else if goal.travel_rad.is_some() {
-        // A body that stands turns only while its clip steps round.
-        let max_extra_rad = settings.standing_steer_ratio * turn_rad.abs();
-        turn_rad += steer_rad.clamp(-max_extra_rad, max_extra_rad);
+    } else {
+        // The feet of a body that sways in place stay where they are.
+        const SWAY_MPS: f32 = 0.015;
+        if travel_m.length() < SWAY_MPS * delta_sec {
+            travel_m = Vec2::ZERO;
+        }
+        if goal.travel_rad.is_some() {
+            // A body that stands turns only while its clip steps round.
+            let max_extra_rad = settings.standing_steer_ratio * turn_rad.abs();
+            turn_rad += steer_rad.clamp(-max_extra_rad, max_extra_rad);
+        }
     }
 
     // The capsule takes over the speed of a new clip as gradually as the body takes over its pose.

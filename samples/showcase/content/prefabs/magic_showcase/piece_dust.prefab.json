@@ -1,0 +1,32 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "piece_dust",
+  "entities": [
+    {
+      "name": "Dust",
+      "components": {
+        "Transform": {},
+        "Expire": {
+          "remaining_sec": 3.0
+        }
+      }
+    },
+    {
+      "name": "Puff",
+      "components": {
+        "ChildOf": {
+          "parent": "Dust"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/magic_showcase/piece_dust.particle.json",
+          "playback": "Once"
+        },
+        "Transform": {
+          "position": [0, -0.35, 0],
+          "rotation": [90, 0, 0]
+        }
+      }
+    }
+  ]
+}

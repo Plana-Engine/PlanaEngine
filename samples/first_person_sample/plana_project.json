@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "name": "first_person_sample",
+  "default_language": "ko",
+  "default_scene": "game://scenes/first_person_sample.scene.json",
+  "description": "1인칭 시점으로 돌아다니며 공을 쏴서 쌓인 상자를 물리로 무너뜨립니다.",
+  "display_name": "1인칭 샘플",
+  "fixed_tick_hz": 60,
+  "languages": ["ko"],
+  "ui_reference_height_pixels": 1080,
+  "ui_reference_width_pixels": 1920
+}

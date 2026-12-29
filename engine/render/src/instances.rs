@@ -374,6 +374,19 @@ pub struct ParticleMeshes {
     pub instances: Range<usize>,
     /// Of each particle, one instance for each.
     pub part_count: usize,
+    /// The parts of each level of detail, from fine to coarse. The GPU picks a level for each particle.
+    pub levels: Vec<Vec<LodRange>>,
+}
+
+/// All parts at each level that any of them has. A part without that many stays at its coarsest.
+fn levels_of(parts: &[MeshPart]) -> Vec<Vec<LodRange>> {
+    let most = parts.iter().map(|part| part.lod_count).max().unwrap_or(0);
+    (0..most)
+        .map(|level| {
+            let at_level = |part: &MeshPart| part.lods[level.min(part.lod_count - 1)];
+            parts.iter().map(at_level).collect()
+        })
+        .collect()
 }
 
 /// The instances of a frame.
@@ -502,6 +515,7 @@ impl Instances {
         self.particle_meshes.push(ParticleMeshes {
             instances: first as usize..self.data.len(),
             part_count: parts.len(),
+            levels: levels_of(parts),
         });
         first
     }
@@ -860,9 +874,11 @@ pub fn pack_mesh_copy(copy: &crate::scene::MeshCopy) -> crate::gpu_types::GpuMes
 
 #[cfg(test)]
 mod tests {
+    use plana_asset::format::MAX_MESH_LODS;
     use plana_core::math::Vec2;
 
     use super::*;
+    use crate::geometry::MorphPlace;
 
     fn ball(center: Vec3, radius_m: f32) -> Bounds {
         Bounds {
@@ -870,6 +886,36 @@ mod tests {
             radius_m,
             rest_radius_m: radius_m,
         }
+    }
+
+    #[test]
+    fn a_part_with_fewer_levels_stays_at_its_coarsest() {
+        let part = |index_counts: &[u32]| {
+            let mut lods = [LodRange::default(); MAX_MESH_LODS];
+            for (lod, &index_count) in lods.iter_mut().zip(index_counts) {
+                lod.index_count = index_count;
+            }
+            MeshPart {
+                lods,
+                lod_count: index_counts.len(),
+                base_vertex: 0,
+                extra_vertex_base: 0,
+                skin_vertex_base: 0,
+                morph: MorphPlace::default(),
+                vertex_flags: 0,
+                material_index: 0,
+                center: Vec3::ZERO,
+                radius_m: 1.0,
+            }
+        };
+        let levels = levels_of(&[part(&[90, 30, 9]), part(&[60, 6])]);
+        let index_counts = levels
+            .iter()
+            .map(|parts| parts.iter().map(|lod| lod.index_count).collect::<Vec<_>>());
+        assert_eq!(
+            index_counts.collect::<Vec<_>>(),
+            [[90, 60], [30, 6], [9, 6]]
+        );
     }
 
     #[test]

@@ -129,7 +129,7 @@ impl Runtime {
             ));
         }
         let end_tick = recorded.ticks.count_ticks_until(wanted_sec);
-        let live_tuning = self.live_tuning();
+        self.world.begin_tuning_replay();
 
         let mut warnings = Vec::new();
         let keyframe = self.restore_keyframe_before(end_tick);
@@ -143,7 +143,7 @@ impl Runtime {
                 Ok(problems) => warnings = problems,
                 Err(error) => {
                     self.rewind = None;
-                    self.restore_live_tuning(&live_tuning);
+                    self.go_back_to_live_tunings();
                     return Err(error);
                 }
             }
@@ -157,7 +157,6 @@ impl Runtime {
             next_change: keyframe.as_ref().map_or(0, |from| from.replayed_changes),
             fast_until_tick: end_tick,
             end_tick,
-            live_tuning,
             rewind: Some(match &keyframe {
                 Some(from) => RewindOrigin::Keyframe(from.scene.clone()),
                 None => RewindOrigin::RecordedStart,
@@ -227,7 +226,7 @@ impl Runtime {
                 .retain(|keyframe| keyframe.recorded_ticks <= running.end_tick);
             recording.keyframes = keyframes;
         }
-        self.restore_live_tuning(&running.live_tuning);
+        self.go_back_to_live_tunings();
         let start = &running.recorded.start;
         let (scene, instance_edits) = match origin {
             RewindOrigin::RecordedStart => (&start.scene, &start.instance_edits),
@@ -241,7 +240,7 @@ impl Runtime {
         }
         let time_sec = running.recorded.ticks.time_sec(running.end_tick);
         info!("Rewound to {time_sec:.2} s of game time");
-        json_object! { "EndTick": self.simulation.tick }
+        json_object! { "end_tick": self.simulation.tick }
     }
 
     /// A rewind goes back to a world without the edits made after `scene`, but the open scene keeps them.

@@ -54,11 +54,11 @@ fn read_window(written: &Json) -> Option<WindowPlacement> {
     let number = |key: &str| written[key].as_i32();
     let length = |key| number(key).filter(|length| *length > 0);
     Some(WindowPlacement {
-        x: number("X")?,
-        y: number("Y")?,
-        width: length("Width")?,
-        height: length("Height")?,
-        maximized: written["Maximized"].as_bool() == Some(true),
+        x: number("x")?,
+        y: number("y")?,
+        width: length("width")?,
+        height: length("height")?,
+        maximized: written["maximized"].as_bool() == Some(true),
     })
 }
 
@@ -96,9 +96,9 @@ impl Layout {
     }
 
     fn from_json(written: &Json) -> Self {
-        let sizes = written["PanelSizes"].members().iter();
-        let tabs = written["SelectedTabs"].members().iter();
-        let recent = written["RecentScenes"].members().iter();
+        let sizes = written["panel_sizes"].members().iter();
+        let tabs = written["selected_tabs"].members().iter();
+        let recent = written["recent_scenes"].members().iter();
         let is_on = |key: &str, usual| written[key].as_bool().unwrap_or(usual);
         Self {
             panel_sizes: sizes
@@ -108,43 +108,43 @@ impl Layout {
             selected_tabs: tabs
                 .filter_map(|(name, tab)| Some((name.clone(), tab.as_str()?.to_owned())))
                 .collect(),
-            bottom_panel_shown: is_on("BottomPanelShown", true),
-            engine_content_shown: is_on("EngineContentShown", false),
-            flipped_sections: read_texts(&written["FlippedSections"]),
+            bottom_panel_shown: is_on("bottom_panel_shown", true),
+            engine_content_shown: is_on("engine_content_shown", false),
+            flipped_sections: read_texts(&written["flipped_sections"]),
             recent_scenes: recent
                 .map(|(game, scenes)| (game.clone(), read_texts(scenes)))
                 .collect(),
-            window: read_window(&written["Window"]),
+            window: read_window(&written["window"]),
         }
     }
 
     fn to_json(&self) -> Json {
         let mut written = json_object! {
-            "PanelSizes": Json::object(),
-            "SelectedTabs": Json::object(),
-            "BottomPanelShown": self.bottom_panel_shown,
-            "EngineContentShown": self.engine_content_shown,
-            "FlippedSections": texts_to_json(&self.flipped_sections),
-            "RecentScenes": Json::object(),
+            "panel_sizes": Json::object(),
+            "selected_tabs": Json::object(),
+            "bottom_panel_shown": self.bottom_panel_shown,
+            "engine_content_shown": self.engine_content_shown,
+            "flipped_sections": texts_to_json(&self.flipped_sections),
+            "recent_scenes": Json::object(),
         };
         for (name, size) in &self.panel_sizes {
-            written["PanelSizes"].set(name, *size);
+            written["panel_sizes"].set(name, *size);
         }
         for (name, tab) in &self.selected_tabs {
-            written["SelectedTabs"].set(name, tab.as_str());
+            written["selected_tabs"].set(name, tab.as_str());
         }
         for (game, scenes) in &self.recent_scenes {
-            written["RecentScenes"].set(game, texts_to_json(scenes));
+            written["recent_scenes"].set(game, texts_to_json(scenes));
         }
         if let Some(window) = &self.window {
             let placement = json_object! {
-                "X": window.x,
-                "Y": window.y,
-                "Width": window.width,
-                "Height": window.height,
-                "Maximized": window.maximized,
+                "x": window.x,
+                "y": window.y,
+                "width": window.width,
+                "height": window.height,
+                "maximized": window.maximized,
             };
-            written.set("Window", placement);
+            written.set("window", placement);
         }
         written
     }

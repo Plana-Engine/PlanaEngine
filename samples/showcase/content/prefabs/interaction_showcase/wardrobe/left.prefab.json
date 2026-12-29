@@ -1,0 +1,38 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "left",
+  "entities": [
+    {
+      "name": "Side",
+      "components": {
+        "Transform": {},
+        "Collider": {
+          "half_extents_m": [0.025, 1.08, 0.475],
+          "local_offset_m": [-0.55, 1.08, 0.02],
+          "surface": "Wood"
+        }
+      }
+    },
+    {
+      "name": "Board",
+      "components": {
+        "ChildOf": {
+          "parent": "Side"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/wood_oiled.material.json",
+          "tint_color": [0.36, 0.2, 0.12, 1.0],
+          "uv_scale": [0.95, 2.16]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [-0.55, 1.08, 0.02],
+          "scale": [0.05, 2.16, 0.95]
+        }
+      }
+    }
+  ]
+}

@@ -26,6 +26,7 @@ use plana_agent::server::AgentServer;
 use plana_core::string_id::StringId;
 use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_platform::crash::find_crash_report;
+use plana_platform::file_system::ai_agents_folder;
 use plana_platform::process::executable_folder;
 use plana_ui::resources::UiRequestedAction;
 use plana_world::{Reflect, Resource};
@@ -92,7 +93,7 @@ pub struct EditorChat {
 pub struct ChatOptions {
     /// Other Editors that run take numbered copies of it.
     pub folder: PathBuf,
-    /// Holds the agents that the chat downloads.
+    /// Holds the agents that the chat downloads and which one was picked last, for every engine of this person.
     pub agents_folder: PathBuf,
     pub agent_source: Arc<dyn AgentSource>,
     /// `None` for an installed engine, which has no code to change.
@@ -117,7 +118,7 @@ impl ChatOptions {
         let program = executable_folder();
         Self {
             folder: program.join("ai_chat"),
-            agents_folder: program.join("ai_agents"),
+            agents_folder: ai_agents_folder().unwrap_or_else(|| program.join("ai_agents")),
             agent_source: Arc::new(Internet),
             repository: find_repository(&program),
             connects_at_start: true,
@@ -138,6 +139,8 @@ fn find_repository(inside: &Path) -> Option<PathBuf> {
 /// What the chat works with outside the engine.
 struct Place {
     folder: ChatFolder,
+    /// Which agent was picked last.
+    picked_agent_file: PathBuf,
     repository: Option<PathBuf>,
     installer: AgentInstaller,
     connects_at_start: bool,
@@ -212,6 +215,7 @@ impl AiChat {
         self.wants_to_connect = options.connects_at_start;
         self.place = Some(Place {
             folder,
+            picked_agent_file: options.agents_folder.join("picked_agent.json"),
             repository: options.repository,
             installer: AgentInstaller::new(options.agents_folder, options.agent_source),
             connects_at_start: options.connects_at_start,
@@ -265,9 +269,6 @@ impl AiChat {
         self.server = None;
     }
 
-    pub fn session(&self) -> &ChatSession {
-        &self.chat
-    }
     /// `None` in an Editor without a chat.
     pub fn folder(&self) -> Option<&ChatFolder> {
         self.place.as_ref().map(|place| &place.folder)
@@ -334,7 +335,7 @@ impl AiChat {
         let (errors, warnings) = self.count_new_problems(cx);
         if errors + warnings > 0 {
             context += &format!(
-                "\n[Plana Editor] log: {errors} new errors, {warnings} new warnings (log_read AfterSequence={})",
+                "\n[Plana Editor] log: {errors} new errors, {warnings} new warnings (log_read after_sequence={})",
                 self.log_seen_until
             );
         }
@@ -416,7 +417,7 @@ impl AiChat {
         let Some(place) = &self.place else {
             return;
         };
-        self.wants_to_connect = place.connects_at_start;
+        self.wants_to_connect = place.connects_at_start && agent.is_none();
         self.cancel_rebuild(cx);
         self.stop_download(cx);
         self.agent_question = None;
@@ -432,6 +433,9 @@ impl AiChat {
         self.last_reply_end = None;
         self.ended_answers = self.chat.answer_count();
         self.focuses_input = true;
+        if agent.is_some() {
+            self.connect_or_download(cx);
+        }
     }
 
     fn cancel_rebuild(&mut self, cx: &mut EditorContext) {
@@ -548,18 +552,8 @@ impl AiChat {
     }
 
     fn connect_if_wanted(&mut self, cx: &mut EditorContext) {
-        if !std::mem::take(&mut self.wants_to_connect) || self.chat.is_running() {
-            return;
-        }
-        // An installed engine starts an agent only for a person who asks for the chat, but a new person is asked
-        // which one to use.
-        if self.repository().is_some() {
+        if std::mem::take(&mut self.wants_to_connect) && !self.chat.is_running() {
             self.start_chat(cx);
-        } else if let Some(agent) = self.agent()
-            && agent.registry_id.is_some()
-            && self.find_program(agent).is_none()
-        {
-            self.ask_which_agent(cx);
         }
     }
 

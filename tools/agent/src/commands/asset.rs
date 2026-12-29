@@ -14,11 +14,11 @@ pub fn commands() -> Vec<EditorCommand> {
     vec![
         EditorCommand::control(
             "asset_import",
-            "Import a file from this computer into the open game's content: copies it to Target \
+            "Import a file from this computer into the open game's content: copies it to target \
              (game://<folder>/<name>) and cooks it with plana_cooker to the asset key the game's build gives it: \
              models (.gltf/.glb/.vrm/.fbx), images (.png/.jpg/.jpeg/.tga/.hdr/.ies), sounds (.wav/.mp3/.flac) and \
              videos (.mp4/.mov/.webm/.mkv). A model also gets game://prefabs/<name>.prefab.json (one entity showing \
-             it, playing its first clip) to place with prefab_spawn. Existing files are refused unless Replace is \
+             it, playing its first clip) to place with prefab_spawn. Existing files are refused unless replace is \
              set, nothing is left behind on failure, and the new assets load at once. Returns the asset key, the \
              files written, the cook report and the prefab",
             import,
@@ -28,7 +28,8 @@ pub fn commands() -> Vec<EditorCommand> {
             "Read every JSON file of engine:// and game:// (scenes, prefabs, UI screens and styles, animation graphs, \
              behaviors, particles, sequences, sound cues, tunings, string tables, playtests) as the game would, and \
              return the wrong ones: the file, the field and the names it may have, or the engine:// and game:// paths \
-             that name no file. Run it after writing such files; the running scene does not change",
+             that name no file. The paths in the Rust code of the game are checked too. engine://local/ is read only \
+             without a game. Run it after writing such files; the running scene does not change",
             check,
         ),
         EditorCommand::control(
@@ -68,15 +69,15 @@ fn check(commands: &EditorCommands, _: Nothing) -> Result<Json> {
     let check = check_content(commands);
     let problems = check.problems.into_iter();
     let problems = problems.map(|problem| {
-        json_object! { "Path": problem.path, "Error": problem.message }
+        json_object! { "path": problem.path, "error": problem.message }
     });
     Ok(json_object! {
-        "CheckedFiles": check.checked_files,
-        "Problems": problems.collect::<Vec<_>>(),
+        "checked_files": check.checked_files,
+        "problems": problems.collect::<Vec<_>>(),
     })
 }
 
 fn reload(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     commands.runtime_mut().reload_all_files();
-    Ok(json_object! { "Requested": true })
+    Ok(json_object! { "requested": true })
 }

@@ -104,7 +104,10 @@ impl Engine {
             }),
         });
         let session = LauncherSession::new(
-            Installation::new(folder.path().join("install")),
+            Installation::new(
+                folder.path().join("install"),
+                Some(folder.path().join("ai_agents")),
+            ),
             folder.path().join("PlanaLauncher.exe"),
             "1".parse().unwrap(),
             releases.clone(),
@@ -197,7 +200,7 @@ impl Engine {
                 is_game: true,
                 packs: vec!["game_program".to_owned(), name.to_owned()],
             });
-            self.add_pack(name, &[(&format!("games/{name}.json"), name)]);
+            self.add_pack(name, &[(&format!("samples/{name}.json"), name)]);
         }
         self.add_pack("game_program", &[("game.exe", "game")]);
     }
@@ -310,7 +313,8 @@ fn an_update_keeps_the_files_the_user_changed_or_added() {
     engine.put_file("content/a.json", "my a");
     engine.put_file("content/b.json", "my b");
     engine.put_file("content/new.json", "my new scene");
-    engine.put_file("ai_agents/installed.json", "downloaded by the Editor");
+    let agents = engine.folder.path().join("ai_agents/installed.json");
+    put(&agents, "downloaded by the Editor");
 
     let program = engine.offer().latest.packs[0].clone();
     engine.offer_release("2");
@@ -322,7 +326,7 @@ fn an_update_keeps_the_files_the_user_changed_or_added() {
     assert_eq!(engine.state().kept_change_count, 2);
     assert_eq!(engine.kept_changes(), ["my a", "my b"]);
     assert_eq!(engine.file("content/a.json").as_deref(), Some("a 2"));
-    assert!(engine.has_file("ai_agents/installed.json"));
+    assert!(agents.exists());
     assert!(engine.has_file("content/new.json"));
 }
 
@@ -369,8 +373,8 @@ fn a_game_comes_when_the_user_asks_and_goes_when_the_user_removes_it() {
 
     engine.get("ui");
     assert!(engine.has_file("game.exe"));
-    assert!(engine.has_file("games/ui.json"));
-    assert!(!engine.has_file("games/toon.json"));
+    assert!(engine.has_file("samples/ui.json"));
+    assert!(!engine.has_file("samples/toon.json"));
     let context = PageContext {
         mode: PageMode::Launcher,
         install_folder: engine.folder.path(),
@@ -380,19 +384,19 @@ fn a_game_comes_when_the_user_asks_and_goes_when_the_user_removes_it() {
         my_games: &[],
     };
     let page = page_json(&engine.state(), context);
-    let products = &page["Products"];
-    assert_eq!(products[1]["IsRemovable"].as_bool(), Some(true));
-    assert_eq!(products[2]["IsInstalled"].as_bool(), Some(false));
+    let products = &page["products"];
+    assert_eq!(products[1]["is_removable"].as_bool(), Some(true));
+    assert_eq!(products[2]["is_installed"].as_bool(), Some(false));
     let latest = engine.offer().latest.clone();
     let toon = latest.find_pack("toon").unwrap();
-    let to_download = products[2]["DownloadBytes"].as_u64();
+    let to_download = products[2]["download_bytes"].as_u64();
     assert_eq!(to_download, Some(toon.archive.size));
 
     engine.get("toon");
-    engine.put_file("games/ui.json", "my ui");
+    engine.put_file("samples/ui.json", "my ui");
     engine.remove("ui");
     assert_eq!(engine.phase(), LauncherPhase::Ready);
-    assert!(!engine.has_file("games/ui.json"));
+    assert!(!engine.has_file("samples/ui.json"));
     assert_eq!(engine.kept_changes(), ["my ui"]);
     assert!(engine.has_file("game.exe"));
     engine.remove("toon");
@@ -410,8 +414,8 @@ fn an_update_brings_the_chosen_games_only() {
     engine.add_levels();
     engine.update();
     assert_eq!(engine.installed_version().as_deref(), Some("2"));
-    assert!(engine.has_file("games/ui.json"));
-    assert!(!engine.has_file("games/toon.json"));
+    assert!(engine.has_file("samples/ui.json"));
+    assert!(!engine.has_file("samples/toon.json"));
 }
 
 #[test]
@@ -433,8 +437,8 @@ fn an_engine_from_before_games_could_be_chosen_keeps_all_of_them() {
         }
         engine.update();
         assert_eq!(engine.file("game.exe").as_deref(), Some("game"));
-        assert!(engine.has_file("games/ui.json"));
-        assert!(engine.has_file("games/toon.json"));
+        assert!(engine.has_file("samples/ui.json"));
+        assert!(engine.has_file("samples/toon.json"));
         assert_eq!(engine.kept_changes(), NONE);
     }
 }
@@ -545,7 +549,7 @@ fn a_game_that_an_older_launcher_installed_opens() {
     assert_eq!(installed.products, latest.products);
     assert!(installed.find_pack("ui").is_some());
     assert!(installed.find_pack("toon").is_none());
-    assert_eq!(engine.file("games/ui.json").as_deref(), Some("ui"));
+    assert_eq!(engine.file("samples/ui.json").as_deref(), Some("ui"));
 }
 
 #[test]
@@ -576,14 +580,24 @@ fn a_launcher_refuses_a_release_older_than_itself_or_the_installed_engine() {
 }
 
 #[test]
+fn the_launcher_of_an_empty_folder_has_nothing_installed() {
+    let folder = tempfile::tempdir().unwrap();
+    let session = LauncherSession::of_folder(folder.path().to_owned());
+    assert_eq!(session.installation().root(), folder.path());
+    assert_eq!(session.installation().read_installed(), Ok(None));
+    assert_eq!(session.state().phase, LauncherPhase::NotInstalled);
+}
+
+#[test]
 fn uninstalling_keeps_what_the_user_made() {
     let mut engine = Engine::new();
     engine.update();
     engine.put_file("content/a.json", "my a");
     engine.put_file("content/new.json", "my new scene");
     engine.put_file("shader_cache/a.spv", "made again when missing");
-    engine.put_file(
-        "ai_agents/codex-acp/1.0/index.js",
+    let agents = engine.folder.path().join("ai_agents");
+    put(
+        &agents.join("codex-acp/1.0/index.js"),
         "downloaded by the Editor",
     );
     engine.session.uninstall();
@@ -593,7 +607,7 @@ fn uninstalling_keeps_what_the_user_made() {
     assert!(!engine.has_file("plana.exe"));
     let engine_folder = engine.session.installation().engine_folder();
     assert!(!engine_folder.join("shader_cache").exists());
-    assert!(!engine_folder.join("ai_agents").exists());
+    assert!(!agents.exists());
     assert!(engine.has_file("content/new.json"));
     assert_eq!(engine.kept_changes(), ["my a"]);
     assert_eq!(engine.session.installation().read_installed(), Ok(None));
@@ -618,7 +632,7 @@ fn an_update_waits_for_the_engine_to_close() {
     assert!(engine.state().is_engine_running);
 
     engine.offer().latest.version = Some("2".parse().unwrap());
-    engine.add_pack("samples", &[("games/a.json", "a")]);
+    engine.add_pack("samples", &[("samples/a.json", "a")]);
     engine.update();
     assert_eq!(engine.failure_code(), Some(ErrorCode::Refused));
     assert_eq!(engine.installed_version().as_deref(), Some("1"));

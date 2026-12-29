@@ -22,8 +22,8 @@ fn material(name: &str) -> String {
 fn piece(name: &str) -> Yard {
     let components = json_object! {
         "Transform": Json::object(),
-        "Mesh": json_object! { "MeshAssetPath": "engine://primitives/box" },
-        "MaterialOverride": json_object! { "MaterialAssetPath": material(name) },
+        "Mesh": json_object! { "mesh_asset_path": "engine://primitives/box" },
+        "MaterialOverride": json_object! { "material_asset_path": material(name) },
     };
     let mut yard = Yard::with_toon_kit(&scene(vec![entity(POST, "kit_piece", components)]));
     yard.select(&[POST]);
@@ -70,11 +70,11 @@ fn a_material_of_the_selected_entity_is_edited_live_and_undone() {
 
     // The entity is drawn with another material now, so the same row edits that one.
     let components = json_object! {
-        "MaterialOverride": json_object! { "MaterialAssetPath": material(SKIN) },
+        "MaterialOverride": json_object! { "material_asset_path": material(SKIN) },
     };
     yard.run(
         "entity_patch",
-        json_object! { "Uuid": POST, "Components": components },
+        json_object! { "uuid": POST, "components": components },
     );
     yard.step(2);
     search_roughness(&mut yard);
@@ -112,7 +112,7 @@ fn the_materials_of_a_whole_model_are_listed_under_its_parent() {
         "kit",
         json_object! {
             "Transform": Json::object(),
-            "Mesh": json_object! { "MeshAssetPath": TOON_KIT },
+            "Mesh": json_object! { "mesh_asset_path": TOON_KIT },
         },
     )]));
     assert!(
@@ -136,11 +136,11 @@ fn a_characters_bones_are_listed_and_another_joint_is_picked() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../engine/content/models/ual_mannequin/ual_mannequin.glb"
     );
-    let import = json_object! { "SourcePath": source, "Target": "game://models/dummy" };
+    let import = json_object! { "source_path": source, "target": "game://models/dummy" };
     yard.run("asset_import", import);
     yard.run(
         "prefab_spawn",
-        json_object! { "Path": "game://prefabs/dummy.prefab.json" },
+        json_object! { "path": "game://prefabs/dummy.prefab.json" },
     );
     yard.step(2);
     let drawn = yard.world().query::<(EntityId, &Mesh)>();
@@ -174,7 +174,7 @@ fn a_characters_bones_are_listed_and_another_joint_is_picked() {
     assert!(!yard.shows("dialog_box"));
     let file = fs::read(yard.file("game://models/dummy.glb.cook.json")).unwrap();
     let bones = json_object! { "leftToes": "ball_leaf_l" };
-    assert_eq!(Json::parse(&file).unwrap()["HumanoidBones"], bones);
+    assert_eq!(Json::parse(&file).unwrap()["humanoid_bones"], bones);
     let value = yard.row("Left Toes").value;
     assert!(value.starts_with("ball_leaf_l  ·  "), "{value}");
 }

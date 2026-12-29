@@ -1,0 +1,156 @@
+{
+  "schema_version": 5,
+  "scene_name": "shot_medium",
+  "entities": [
+    {
+      "name": "ShotMedium",
+      "components": {
+        "Camera": {},
+        "Exposure": {},
+        "Transform": {},
+        "PostProcess": {
+          "ao.enabled": true,
+          "auto_exposure_max_compensation_ev": 0.0,
+          "auto_exposure_min_compensation_ev": 0.0,
+          "bloom.enabled": true,
+          "bloom.intensity_scale": 0.08,
+          "color_grading.enabled": true,
+          "color_grading.highlight_tint": [1.04, 1.01, 0.96],
+          "color_grading.saturation": 1.06,
+          "color_grading.shadow_tint": [0.95, 0.97, 1.06]
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 30.0,
+          "near_plane_m": 0.05
+        },
+        "ToonStage": {
+          "character": "game://prefabs/toon_showcase/character.prefab.json",
+          "screen": "game://ui/toon_showcase/toon_showcase.ui.json",
+          "views_eye_height_m": 1.4107,
+          "lights": [
+            {
+              "name": "day",
+              "color": [1, 0.96, 0.9],
+              "ev100": 14.9,
+              "height": 34,
+              "illuminance_lux": 125000,
+              "side": -88,
+              "sky_luminance_nits": 26000,
+              "sky_texture_path": "game://materials/toon_showcase/sky_day/sky_day.hdr",
+              "sky_yaw": 0
+            },
+            {
+              "name": "sunset",
+              "color": [1, 0.66, 0.5],
+              "ev100": 11.4,
+              "height": 26,
+              "illuminance_lux": 9000,
+              "side": 86,
+              "sky_luminance_nits": 2200,
+              "sky_texture_path": "game://materials/toon_showcase/sky_sunset/sky_sunset.hdr",
+              "sky_yaw": 130
+            },
+            {
+              "name": "night",
+              "color": [0.5, 0.64, 1],
+              "ev100": 4.95,
+              "height": 38,
+              "illuminance_lux": 60,
+              "side": -48,
+              "sky_luminance_nits": 9,
+              "sky_texture_path": "game://materials/toon_showcase/sky_night/sky_night.hdr",
+              "sky_yaw": 130
+            },
+            {
+              "name": "backlight",
+              "color": [1, 0.66, 0.36],
+              "ev100": 11.4,
+              "height": 20,
+              "illuminance_lux": 20000,
+              "side": 160,
+              "sky_luminance_nits": 2200,
+              "sky_texture_path": "game://materials/toon_showcase/sky_sunset/sky_sunset.hdr",
+              "sky_yaw": 158
+            }
+          ],
+          "moods": [
+            {
+              "name": "calm"
+            },
+            {
+              "name": "startled",
+              "pupil_scale": 0.6
+            },
+            {
+              "name": "moved",
+              "eye_tremble_strength": 1,
+              "pupil_scale": 1.3
+            },
+            {
+              "name": "lifeless",
+              "eye_catchlight_strength": 0,
+              "pupil_scale": 0.9
+            }
+          ],
+          "poses": [
+            {
+              "name": "hand_on_hip",
+              "headwind_strength": 0.05
+            },
+            {
+              "name": "relaxed",
+              "headwind_strength": 0.05
+            },
+            {
+              "name": "walk",
+              "headwind_strength": 0.1
+            },
+            {
+              "name": "run",
+              "headwind_strength": 0.42
+            }
+          ],
+          "views": [
+            {
+              "name": "full",
+              "eye": [0, 1.12, 4.45],
+              "fov_y": 27,
+              "look_at": [0, 0.8, 0]
+            },
+            {
+              "name": "bust",
+              "eye": [0, 1.3, 1.75],
+              "fov_y": 27,
+              "look_at": [0, 1.24, 0]
+            },
+            {
+              "name": "face",
+              "eye": [-0.16, 1.45, 0.85],
+              "fov_y": 25,
+              "look_at": [0, 1.45, 0]
+            },
+            {
+              "name": "eyes",
+              "eye": [0, 1.405, 0.45],
+              "fov_y": 15,
+              "look_at": [0, 1.4, 0]
+            },
+            {
+              "name": "hair",
+              "eye": [0.62, 1.5, 0.95],
+              "fov_y": 27,
+              "look_at": [0, 1.3, 0]
+            },
+            {
+              "name": "cloth",
+              "eye": [0.42, 1.12, 1.0],
+              "fov_y": 27,
+              "look_at": [0, 1.08, 0]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

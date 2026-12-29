@@ -158,7 +158,7 @@ impl World {
         let mut next = Some(parent);
         while let Some(current) = next {
             if Some(current) == entity {
-                bail!("ChildOf.Parent would make the entity its own ancestor (cycle)");
+                bail!("ChildOf.parent would make the entity its own ancestor (cycle)");
             }
             ancestors += 1;
             if ancestors > MAX_PARENT_DEPTH {
@@ -167,7 +167,7 @@ impl World {
                 );
             }
             let Some(ancestor) = self.entities.find_by_uuid(current) else {
-                bail!("ChildOf.Parent '{current}' is not an alive entity");
+                bail!("ChildOf.parent '{current}' is not an alive entity");
             };
             let link = self.get::<ChildOf>(ancestor);
             next = link.and_then(|link| link.parent).map(|parent| parent.id);
@@ -195,7 +195,7 @@ impl World {
 fn check_depth(ancestors: u32, height: u32) -> Result<()> {
     if ancestors + height > MAX_PARENT_DEPTH {
         bail!(
-            "ChildOf.Parent puts the entity's deepest descendant more than {MAX_PARENT_DEPTH} levels deep \
+            "ChildOf.parent puts the entity's deepest descendant more than {MAX_PARENT_DEPTH} levels deep \
              (World::SyncTransforms stops there)"
         );
     }

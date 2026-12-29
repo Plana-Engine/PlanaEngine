@@ -63,9 +63,9 @@ impl Runtime {
         let physics = self.world.resource::<PhysicsWorld>();
         let animation = self.world.service::<AnimationEngine>();
         json_object! {
-            "Physics":
+            "physics":
                 physics.map_or(Json::Null, |physics| physics.inspect_entity(&self.world, entity)),
-            "Anim": animation
+            "anim": animation
                 .map_or(Json::Null, |animation| animation.inspect_entity(&self.world, entity)),
         }
     }
@@ -81,33 +81,33 @@ impl Runtime {
         let loading = self.scene_load_progress();
         let viewer = self.viewer_camera();
         json_object! {
-            "Mode": if self.config.has_window() { "Window" } else { "Headless" },
-            "GraphicsActive": self.has_graphics(),
-            "FixedTickHz": 1.0 / self.config.tick_sec(),
-            "FixedTimestepSec": self.config.tick_sec(),
-            "SimulationPaused": self.is_paused(),
-            "PlayStarted": self.has_play_started(),
-            "GamePaused": self.is_paused_by_game(),
-            "PlaySpeed": self.simulation.play_speed,
-            "Rewind": json_object! {
-                "LengthSec": rewind.length_sec,
-                "TimeSec": rewind.current_sec,
-                "Seeking": rewind.seeking,
+            "mode": if self.config.has_window() { "Window" } else { "Headless" },
+            "graphics_active": self.has_graphics(),
+            "fixed_tick_hz": 1.0 / self.config.tick_sec(),
+            "fixed_timestep_sec": self.config.tick_sec(),
+            "simulation_paused": self.is_paused(),
+            "play_started": self.has_play_started(),
+            "game_paused": self.is_paused_by_game(),
+            "play_speed": self.simulation.play_speed,
+            "rewind": json_object! {
+                "length_sec": rewind.length_sec,
+                "time_sec": rewind.current_sec,
+                "seeking": rewind.seeking,
             },
-            "SceneLoading": json_object! {
-                "Stage": loading.stage.name(),
-                "Assets": loading.assets,
-                "LoadedAssets": loading.loaded_assets,
+            "scene_loading": json_object! {
+                "stage": loading.stage.name(),
+                "assets": loading.assets,
+                "loaded_assets": loading.loaded_assets,
             },
-            "ViewerCamera": json_object! {
-                "Enabled": viewer.enabled,
-                "Position": viewer.pose.as_ref().map(|pose| pose.position.to_json(FieldFilter::All)),
+            "viewer_camera": json_object! {
+                "enabled": viewer.enabled,
+                "position": viewer.pose.as_ref().map(|pose| pose.position.to_json(FieldFilter::All)),
             },
-            "RandomSeed": self.world.entities().seed(),
-            "Stats": json_object! {
-                "FramesExecuted": self.stats.frames,
-                "SimTicksExecuted": self.simulation.tick,
-                "HotReloadEventsApplied": self.stats.files_reloaded,
+            "random_seed": self.world.entities().seed(),
+            "stats": json_object! {
+                "frames_executed": self.stats.frames,
+                "sim_ticks_executed": self.simulation.tick,
+                "hot_reload_events_applied": self.stats.files_reloaded,
             },
         }
     }
@@ -115,15 +115,15 @@ impl Runtime {
     fn inspect_game(&self) -> Json {
         let required = self.world.required_game_module.as_deref();
         let mut game = json_object! {
-            "Active": self.game_name(),
-            "SceneRequired": required,
-            "SceneMismatch": required.is_some() && required != self.game_name(),
-            "GameState": Json::Null,
+            "active": self.game_name(),
+            "scene_required": required,
+            "scene_mismatch": required.is_some() && required != self.game_name(),
+            "game_state": Json::Null,
         };
         if let Some(states) = self.world.resource::<GameState>() {
-            game.set("GameState", states.current.map(StringId::text));
-            game.set("GamePause", states.pause.map(StringId::text));
-            game.set("InitialGameState", states.initial.text());
+            game.set("game_state", states.current.map(StringId::text));
+            game.set("game_pause", states.pause.map(StringId::text));
+            game.set("default_game_state", states.default.text());
         }
         game
     }

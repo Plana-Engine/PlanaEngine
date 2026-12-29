@@ -7,8 +7,7 @@ use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_library::JsonDocument as _;
-use plana_core::json_object;
-use plana_particles::effect::{EffectLibrary, SCHEMA_VERSION};
+use plana_particles::effect::EffectLibrary;
 use plana_particles::simulation::{Instances, Simulation};
 use plana_particles::{Effect, patch};
 use plana_render_extract::{ParticleEngine, ParticleInstances};
@@ -40,9 +39,9 @@ impl OpenEffect {
     }
     fn shown(&self) -> Json {
         let mut shown = self.root.clone();
-        let emitters = self.root["Emitters"].elements().iter();
+        let emitters = self.root["emitters"].elements().iter();
         let emitters = emitters.filter(|emitter| !self.hidden_emitters.contains(name_of(emitter)));
-        shown.set("Emitters", emitters.cloned().collect::<Vec<_>>());
+        shown.set("emitters", emitters.cloned().collect::<Vec<_>>());
         shown
     }
 }
@@ -61,10 +60,10 @@ pub(super) fn parse_effect(path: &str, text: &[u8]) -> Result<Json> {
 }
 
 fn name_of(emitter: &Json) -> &str {
-    emitter.str_or("Name", "")
+    emitter.str_or("name", "")
 }
 fn has_emitter(root: &Json, name: &str) -> bool {
-    let mut emitters = root["Emitters"].elements().iter();
+    let mut emitters = root["emitters"].elements().iter();
     emitters.any(|emitter| name_of(emitter) == name)
 }
 
@@ -174,7 +173,7 @@ impl Runtime {
         let open = self.open_effect(path)?;
         open.root = root.clone();
         open.hidden_emitters.retain(|name| has_emitter(root, name));
-        if open.hidden_emitters.len() == root["Emitters"].elements().len() {
+        if open.hidden_emitters.len() == root["emitters"].elements().len() {
             open.hidden_emitters.clear();
         }
         self.show_open_effect(path)
@@ -192,8 +191,16 @@ impl Runtime {
         self.edit_effect(path, &patch::revert(before, after, &current))
     }
 
-    /// Writes a new effect file that holds one emitter with its starting values.
-    pub fn create_effect(&mut self, path: &str) -> Result<()> {
+    /// The files that a new effect can be copied from, those of the game first.
+    pub fn list_effects(&self) -> Vec<String> {
+        let folders = ["game://particles", "engine://particles"].into_iter();
+        folders
+            .flat_map(|folder| self.files.list_files(folder, EFFECT_SUFFIX, true))
+            .collect()
+    }
+
+    /// Writes a new effect file that starts as a copy of a finished one.
+    pub fn create_effect(&mut self, path: &str, copy_of: &str) -> Result<()> {
         if !is_effect_file(path) {
             bail!("a particle effect's file ends in {EFFECT_SUFFIX}");
         }
@@ -201,14 +208,13 @@ impl Runtime {
             let message = format!("'{path}' already exists; pick another name");
             return Err(Error::new(ErrorCode::Refused, message));
         }
-        let empty = json_object! {
-            "SchemaVersion": SCHEMA_VERSION, "Emitters": Json::array(),
-        };
-        let one_emitter = json_object! {
-            "Emitters": json_object! { "Emitter": Json::object() },
-        };
-        let made = patch::patch(&empty, &one_emitter)?;
-        self.files.write(path, &made.to_canonical_text())
+        if !is_effect_file(copy_of) || !self.files.exists(copy_of) {
+            let effects = self.list_effects().join(", ");
+            let message = format!("no effect '{copy_of}' to copy; there are: {effects}");
+            return Err(Error::new(ErrorCode::NotFound, message));
+        }
+        let finished = self.read_effect(copy_of)?.root;
+        self.files.write(path, &finished.to_canonical_text())
     }
 
     pub fn save_effect(&mut self, path: &str, target: &str) -> Result<()> {
@@ -274,7 +280,7 @@ impl Runtime {
             return Err(Error::new(ErrorCode::NotFound, message));
         }
         let hidden: BTreeSet<String> = names.iter().cloned().collect();
-        if !hidden.is_empty() && hidden.len() == open.root["Emitters"].elements().len() {
+        if !hidden.is_empty() && hidden.len() == open.root["emitters"].elements().len() {
             bail!("at least one emitter has to stay shown");
         }
         open.hidden_emitters = hidden;

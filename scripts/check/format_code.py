@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Formats (or checks) the repository's tracked files. The one place that knows which formatter a file gets:
+"""Formats (or checks) the repository's files, new ones too. The one place that knows which formatter a file gets:
 
     Rust                cargo fmt (always the whole workspace)
     Slang               scripts/check/check_slang.py (reported, never rewritten)
-    JSON data files     scripts/check/format_json.py (canonical layout; engine/content/, games/,
+    JSON data files     scripts/check/format_json.py (canonical layout; engine/content/, samples/,
                         tools/playtest/content/)
     Markdown            scripts/check/format_markdown.py (one sentence per line)
     Python              ruff format and ruff check (pyproject.toml), and scripts/check/check_python_names.py
@@ -88,15 +88,17 @@ def format_files(files: list[str], check: bool, ruff: str) -> bool:
     return passed
 
 
-def tracked_files() -> list[str]:
-    listed = subprocess.run(["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, check=True).stdout
+def repository_files() -> list[str]:
+    """Every tracked file and every new one that .gitignore does not name."""
+    command = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+    listed = subprocess.run(command, cwd=REPO_ROOT, capture_output=True, check=True).stdout
     return [name for name in listed.decode("utf-8").split("\0") if name and (REPO_ROOT / name).is_file()]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="change nothing, exit 1 if a file is not formatted")
-    parser.add_argument("files", nargs="*", help="only these files (after --); default: every tracked file")
+    parser.add_argument("files", nargs="*", help="only these files (after --); default: every file of the repository")
     options = parser.parse_args()
     missing = [file for file in options.files if not (REPO_ROOT / file).is_file()]
     if missing:
@@ -107,7 +109,7 @@ def main() -> int:
         print(f"error: {ruff} not found (pip install ruff=={RUFF_VERSION})", file=sys.stderr)
         return 2
     sys.stdout.reconfigure(line_buffering=True)  # keep this script's lines in order with the tools it starts
-    return 0 if format_files(options.files or tracked_files(), options.check, ruff) else 1
+    return 0 if format_files(options.files or repository_files(), options.check, ruff) else 1
 
 
 if __name__ == "__main__":

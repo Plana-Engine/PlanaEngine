@@ -144,10 +144,10 @@ impl Dialog for Recover {
         }
     }
     fn discard(&mut self, cx: &mut EditorContext) {
-        cx.run("scene_recover", &json_object! { "Action": "discard" });
+        cx.run("scene_recover", &json_object! { "action": "discard" });
     }
     fn cancel(&mut self, cx: &mut EditorContext) {
-        cx.run("scene_recover", &json_object! { "Action": "put_off" });
+        cx.run("scene_recover", &json_object! { "action": "put_off" });
     }
     fn update(&mut self, cx: &mut EditorContext, _state: &mut DialogState) -> Next {
         if cx.commands.kept_edits().leftover().is_none() {

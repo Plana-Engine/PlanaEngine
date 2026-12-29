@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plays every sample game's AI playtests (games/<game>/content/playtests/*.playtest.json) and leaves a report.
+"""Plays every sample game's AI playtests (samples/<game>/content/playtests/*.playtest.json) and leaves a report.
 
     python3 scripts/ci/playtests.py --output scratch/playtests [--runs 3]
 
@@ -27,7 +27,7 @@ VIDEO_SIZE = (640, 360)
 
 
 def find_scenarios(games_root: Path) -> list[tuple[str, str]]:
-    """Returns (game, scenario name) for every games/<game>/content/playtests/<name>.playtest.json, sorted."""
+    """Returns (game, scenario name) for every samples/<game>/content/playtests/<name>.playtest.json, sorted."""
     found = []
     for path in sorted(games_root.glob("*/content/playtests/*.playtest.json")):
         found.append((path.parts[-4], path.name.removesuffix(".playtest.json")))
@@ -58,39 +58,39 @@ def report_from(responses: dict[int, dict], exit_code: int) -> dict:
     """Returns the playtest_run report, or a failed report that says why there is none or how the game failed later."""
     response = responses.get(1)
     if response is None:
-        return {"Passed": False, "Failure": {"Reason": "the game printed no playtest_run response (crash?)"}}
+        return {"passed": False, "failure": {"reason": "the game printed no playtest_run response (crash?)"}}
     if "error" in response:
-        return {"Passed": False, "Failure": {"Reason": response["error"].get("message", "playtest_run failed")}}
+        return {"passed": False, "failure": {"reason": response["error"].get("message", "playtest_run failed")}}
     report = response["result"]
-    if exit_code != 0 and report["Passed"]:
+    if exit_code != 0 and report["passed"]:
         reason = f"the game passed the playtest, then ended with exit code {exit_code} (log.txt)"
-        return {**report, "Passed": False, "Failure": {"Reason": reason}}
+        return {**report, "passed": False, "failure": {"reason": reason}}
     return report
 
 
 def row(game: str, scenario: str, report: dict, video: str, requested_runs: int = 1) -> dict:
-    budget = report.get("FrameBudget", {})
-    frame_ms = report.get("Performance", {}).get("FrameWallTimeMs", {})
-    soak = report.get("Soak", {})
-    failure = report.get("Failure", {})
-    reason = failure.get("Reason", "")
+    budget = report.get("frame_budget", {})
+    frame_ms = report.get("performance", {}).get("frame_wall_time_ms", {})
+    soak = report.get("soak", {})
+    failure = report.get("failure", {})
+    reason = failure.get("reason", "")
     if "Step" in failure:
         reason = f"step {failure['Step']}: {reason}"
-    runs_passed = int(soak.get("RunsPassed", 1 if report.get("Passed", False) else 0))
-    runs_total = int(soak.get("RunsRequested", requested_runs))
+    runs_passed = int(soak.get("runs_passed", 1 if report.get("passed", False) else 0))
+    runs_total = int(soak.get("runs_requested", requested_runs))
     return {
         "game": game,
         "scenario": scenario,
-        "passed": bool(report.get("Passed", False)),
+        "passed": bool(report.get("passed", False)),
         "runs": f"{runs_passed}/{runs_total}",
-        "sim_sec": round(float(report.get("SimSec", 0.0)), 1),
-        "wall_sec": round(float(report.get("WallSec", 0.0)), 1),
-        "avg_frame_ms": round(float(budget.get("AverageFrameMs", frame_ms.get("AvgMs", 0.0))), 2),
-        "p95_frame_ms": round(float(budget.get("P95FrameMs", frame_ms.get("RecentP95Ms", 0.0))), 2),
-        "max_frame_ms": round(float(budget.get("MaxFrameMs", frame_ms.get("MaxMs", 0.0))), 1),
-        "long_frames": int(budget.get("LongFrames", frame_ms.get("LongFrames", 0))),
-        "timed_frames": int(budget.get("TimedFrames", frame_ms.get("TimedFrames", 0))),
-        "dropped_sim_sec": round(float(budget.get("DroppedSimTimeSec", 0.0)), 3),
+        "sim_sec": round(float(report.get("sim_sec", 0.0)), 1),
+        "wall_sec": round(float(report.get("wall_sec", 0.0)), 1),
+        "avg_frame_ms": round(float(budget.get("average_frame_ms", frame_ms.get("avg_ms", 0.0))), 2),
+        "p95_frame_ms": round(float(budget.get("p95_frame_ms", frame_ms.get("recent_p95_ms", 0.0))), 2),
+        "max_frame_ms": round(float(budget.get("max_frame_ms", frame_ms.get("max_ms", 0.0))), 1),
+        "long_frames": int(budget.get("long_frames", frame_ms.get("long_frames", 0))),
+        "timed_frames": int(budget.get("timed_frames", frame_ms.get("timed_frames", 0))),
+        "dropped_sim_sec": round(float(budget.get("dropped_sim_time_sec", 0.0)), 3),
         "reason": reason,
         "video": video,
     }
@@ -158,7 +158,7 @@ def make_video(plana: Path, game: str, folder: Path, replay: str, duration_sec: 
             "--height",
             str(VIDEO_SIZE[1]),
             "--rpc",
-            rpc(1, "replay_play", {"Path": replay, "WatchLastSec": duration_sec}),
+            rpc(1, "replay_play", {"path": replay, "watch_last_sec": duration_sec}),
         ],
     )
     if movie.returncode != 0:
@@ -186,9 +186,9 @@ def play(plana: Path, output: Path, game: str, scenario: str, runs: int, video_s
     folder = output / game / scenario
     folder.mkdir(parents=True, exist_ok=True)
     replay = f"capture/{scenario}.replay.json"
-    params: dict = {"Path": f"game://playtests/{scenario}.playtest.json"}
+    params: dict = {"path": f"game://playtests/{scenario}.playtest.json"}
     if runs > 1:
-        params["Runs"] = runs
+        params["runs"] = runs
     completed = run_game(
         plana,
         game,
@@ -198,7 +198,7 @@ def play(plana: Path, output: Path, game: str, scenario: str, runs: int, video_s
             "--rpc",
             rpc(1, "playtest_run", params),
             "--rpc",
-            rpc(2, "replay_save", {"Path": replay}),
+            rpc(2, "replay_save", {"path": replay}),
         ],
     )
     (folder / "log.txt").write_text(completed.stderr, encoding="utf-8")
@@ -231,9 +231,9 @@ def main() -> int:
     if plana is None:
         print(why_not, file=sys.stderr)
         return 1
-    scenarios = find_scenarios(REPO_ROOT / "games")
+    scenarios = find_scenarios(REPO_ROOT / "samples")
     if not scenarios:
-        print("no games/*/content/playtests/*.playtest.json found", file=sys.stderr)
+        print("no samples/*/content/playtests/*.playtest.json found", file=sys.stderr)
         return 1
     entries = [
         play(Path(plana).resolve(), args.output.resolve(), game, name, args.runs, args.video_sec)

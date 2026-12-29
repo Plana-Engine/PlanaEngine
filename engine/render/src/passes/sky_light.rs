@@ -688,6 +688,7 @@ impl SkyLight {
                     camera_radius_km: atmosphere.camera_radius_km,
                     face_index,
                     clouds: atmosphere.clouds,
+                    padding0: [0; 2],
                 };
                 draw_bake(encoder, face, pipeline, table, &group, &constants);
             }

@@ -1,0 +1,64 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "corner_lamp",
+  "entities": [
+    {
+      "name": "CornerLamp",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Base",
+      "components": {
+        "ChildOf": {
+          "parent": "CornerLamp"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/iron_new.material.json"
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Transform": {
+          "position": [0.0, -0.02, 0.0],
+          "scale": [0.22, 0.04, 0.22]
+        }
+      }
+    },
+    {
+      "name": "Bulb",
+      "components": {
+        "ChildOf": {
+          "parent": "CornerLamp"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/light_bulb/light_bulb.glb"
+        },
+        "Transform": {
+          "position": [0.0, -0.1, 0.0],
+          "scale": [0.14, 0.14, 0.14]
+        }
+      }
+    },
+    {
+      "name": "Light",
+      "components": {
+        "ChildOf": {
+          "parent": "CornerLamp"
+        },
+        "PointLight": {
+          "cast_shadows": true,
+          "color": [1, 0.4, 0.2],
+          "intensity_lm": 700,
+          "range_m": 9,
+          "source_mesh": "Bulb"
+        },
+        "Transform": {
+          "position": [0.0, -0.2, 0.0]
+        }
+      }
+    }
+  ]
+}

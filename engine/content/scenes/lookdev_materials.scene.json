@@ -1,70 +1,70 @@
 {
-  "SchemaVersion": 5,
-  "SceneName": "lookdev_materials",
-  "Entities": [
+  "schema_version": 5,
+  "scene_name": "lookdev_materials",
+  "entities": [
     {
-      "Name": "Shot_Wide",
-      "Components": {
+      "name": "Shot_Wide",
+      "components": {
         "Prefab": {
-          "Path": "engine://prefabs/lookdev_materials/shot_wide.prefab.json"
+          "path": "engine://prefabs/lookdev_materials/shot_wide.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 1.6, -3.6],
-          "Rotation": [-17.354, 180.0, 0.0]
+          "position": [0.0, 1.6, -3.6],
+          "rotation": [-17.354, 180.0, 0.0]
         }
       }
     },
     {
-      "Name": "Shot_Floor",
-      "Components": {
+      "name": "Shot_Floor",
+      "components": {
         "Prefab": {
-          "Path": "engine://prefabs/lookdev_materials/shot_floor.prefab.json"
+          "path": "engine://prefabs/lookdev_materials/shot_floor.prefab.json"
         },
         "Transform": {
-          "Position": [1.7, 0.3, -1.7],
-          "Rotation": [-2.5698, 141.0725, 0.0]
+          "position": [1.7, 0.3, -1.7],
+          "rotation": [-2.5698, 141.0725, 0.0]
         }
       }
     },
     {
-      "Name": "Shot_Metals",
-      "Components": {
+      "name": "Shot_Metals",
+      "components": {
         "Prefab": {
-          "Path": "engine://prefabs/lookdev_materials/shot_metals.prefab.json"
+          "path": "engine://prefabs/lookdev_materials/shot_metals.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 0.8, -0.55],
-          "Rotation": [-22.6938, 180.0, 0.0]
+          "position": [0.0, 0.8, -0.55],
+          "rotation": [-22.6938, 180.0, 0.0]
         }
       }
     },
     {
-      "Name": "Shot_Specials",
-      "Components": {
+      "name": "Shot_Specials",
+      "components": {
         "Prefab": {
-          "Path": "engine://prefabs/lookdev_materials/shot_specials.prefab.json"
+          "path": "engine://prefabs/lookdev_materials/shot_specials.prefab.json"
         },
         "Transform": {
-          "Position": [0.0, 0.62, -1.5],
-          "Rotation": [-12.6258, 180.0, 0.0]
+          "position": [0.0, 0.62, -1.5],
+          "rotation": [-12.6258, 180.0, 0.0]
         }
       }
     },
     {
-      "Name": "Lights",
-      "Components": {
+      "name": "Lights",
+      "components": {
         "Transform": {},
         "Prefab": {
-          "Path": "engine://prefabs/lookdev_materials/lights.prefab.json"
+          "path": "engine://prefabs/lookdev_materials/lights.prefab.json"
         }
       }
     },
     {
-      "Name": "Props",
-      "Components": {
+      "name": "Props",
+      "components": {
         "Transform": {},
         "Prefab": {
-          "Path": "engine://prefabs/lookdev_materials/props.prefab.json"
+          "path": "engine://prefabs/lookdev_materials/props.prefab.json"
         }
       }
     }

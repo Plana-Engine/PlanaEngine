@@ -33,7 +33,7 @@ pub struct EntityEdits {
     pub name: Option<String>,
     pub changed_fields: BTreeMap<String, Json>,
     pub removed_components: BTreeSet<String>,
-    /// The `record_count` of the last edit of "name", of a component ("Light") and of its field ("Light.Color").
+    /// The `record_count` of the last edit of "name", of a component ("Light") and of its field ("light.color").
     pub recorded_at: BTreeMap<String, u64>,
     /// Of a spawned entity that goes into the prefab of the instance above it.
     pub prefab_local_uuid: Option<Uuid>,
@@ -61,14 +61,14 @@ impl EntityEdits {
     /// The name that the edits give the entity.
     pub fn new_name(&self) -> Option<&str> {
         if self.is_spawned() {
-            self.spawned_entry["Name"].as_str()
+            self.spawned_entry["name"].as_str()
         } else {
             self.name.as_deref()
         }
     }
     fn set_name(&mut self, name: &str) {
         if self.is_spawned() {
-            self.spawned_entry.set("Name", name);
+            self.spawned_entry.set("name", name);
         } else {
             self.name = Some(name.to_owned());
         }
@@ -140,7 +140,7 @@ impl EntityEdits {
     fn fields_of(&mut self, component: &str) -> &mut Json {
         if self.is_spawned() {
             self.spawned_entry
-                .entry_object("Components")
+                .entry_object("components")
                 .entry_object(component)
         } else {
             self.changed_fields
@@ -151,9 +151,9 @@ impl EntityEdits {
 
     fn apply_to(&self, entry: &mut Json) {
         if let Some(name) = &self.name {
-            entry.set("Name", name);
+            entry.set("name", name);
         }
-        let stored = entry.entry_object("Components");
+        let stored = entry.entry_object("components");
         self.removed_components
             .iter()
             .for_each(|removed| stored.remove(removed));
@@ -289,7 +289,7 @@ impl SceneEditSet {
             edits.changed_fields.remove(component);
             edits.recorded_at.insert(component.to_owned(), now);
             if edits.is_spawned()
-                && let Some(components) = edits.spawned_entry.get_mut("Components")
+                && let Some(components) = edits.spawned_entry.get_mut("components")
             {
                 components.remove(component);
                 // The entry of a prefab instance lists only what the scene owns, so the prefab file must hear of
@@ -354,7 +354,7 @@ impl SceneEditSet {
                 // Without a field it is a component that was added with its defaults.
                 keep_known(component, fields) && !(had_fields && fields.members().is_empty())
             });
-            if let Some(components) = edits.spawned_entry.get_mut("Components") {
+            if let Some(components) = edits.spawned_entry.get_mut("components") {
                 components
                     .members_mut()
                     .retain(|name, fields| keep_known(name, fields));
@@ -382,10 +382,10 @@ impl SceneEditSet {
             return;
         }
         let whole = saved.entity_to_json(in_file, FieldFilter::Saved);
-        let components = &whole["Components"];
+        let components = &whole["components"];
         edits
             .name
-            .take_if(|name| whole["Name"].as_str() == Some(name));
+            .take_if(|name| whole["name"].as_str() == Some(name));
         edits
             .removed_components
             .retain(|component| components.contains(component));
@@ -409,10 +409,6 @@ impl SceneEditSet {
     }
     pub fn len(&self) -> usize {
         self.entities.len()
-    }
-    pub fn clear(&mut self) {
-        self.entities.clear();
-        self.note_files_written();
     }
     /// Gives each entity its earlier edits (empty ones for none) as one more change: the counts keep going up.
     pub fn go_back_to(&mut self, earlier: &BTreeMap<Uuid, EntityEdits>) {
@@ -449,7 +445,7 @@ impl SceneEditSet {
     /// of what the file still keeps under an entity they delete.
     pub fn collect_with_save_dependencies(&self, scene: &Json, picked: &[Uuid]) -> Vec<Uuid> {
         let mut file_children = BTreeMap::<Uuid, Vec<Uuid>>::new();
-        for entry in scene["Entities"].elements() {
+        for entry in scene["entities"].elements() {
             if let (Some(uuid), Some(parent)) = (uuid_of_entry(entry), parent_of_entry(entry)) {
                 file_children.entry(parent).or_default().push(uuid);
             }
@@ -489,10 +485,10 @@ impl SceneEditSet {
 
     /// Returns the edited entities that the file does not have; their edits were left out.
     pub fn apply_to(&self, scene: &mut Json) -> Vec<Uuid> {
-        if !scene["Entities"].is_array() {
-            scene.set("Entities", Json::array());
+        if !scene["entities"].is_array() {
+            scene.set("entities", Json::array());
         }
-        let Some(Json::Array(entries)) = scene.get_mut("Entities") else {
+        let Some(Json::Array(entries)) = scene.get_mut("entities") else {
             return Vec::new();
         };
         let mut skipped = Vec::new();
@@ -518,7 +514,7 @@ impl SceneEditSet {
 
     pub fn inspect(&self) -> Json {
         let describe = |(uuid, edits): (&Uuid, &EntityEdits)| {
-            let spawned = edits.spawned_entry["Components"].members().keys().cloned();
+            let spawned = edits.spawned_entry["components"].members().keys().cloned();
             let changed = edits.changed_fields.iter().flat_map(|(component, fields)| {
                 fields
                     .members()
@@ -526,18 +522,18 @@ impl SceneEditSet {
                     .map(|field| field_key(component, field))
             });
             let mut item = json_object! {
-                "Uuid": uuid.to_string(),
-                "Spawned": edits.is_spawned(),
-                "Despawned": edits.is_despawned(),
-                "Components": spawned.chain(changed).collect::<Vec<_>>(),
-                "RemovedComponents": edits.removed_components.iter().cloned().collect::<Vec<_>>(),
+                "uuid": uuid.to_string(),
+                "spawned": edits.is_spawned(),
+                "despawned": edits.is_despawned(),
+                "components": spawned.chain(changed).collect::<Vec<_>>(),
+                "removed_components": edits.removed_components.iter().cloned().collect::<Vec<_>>(),
             };
             if edits.kind == EditKind::Changed && edits.name.is_some() {
-                item.set("NameChanged", true);
+                item.set("name_changed", true);
             }
             item
         };
-        json_object! { "Entities": Json::Array(self.entities.iter().map(describe).collect()) }
+        json_object! { "entities": Json::Array(self.entities.iter().map(describe).collect()) }
     }
 
     pub fn to_json(&self) -> Json {
@@ -558,33 +554,33 @@ impl SceneEditSet {
                 .members_mut()
                 .clone_from(edits.spawned_entry.members());
             if let Some(name) = &edits.name {
-                header.set("Name", name);
+                header.set("name", name);
             }
             json_object! {
-                "Uuid": uuid.to_string(),
-                "Spawned": edits.is_spawned(),
-                "Despawned": edits.is_despawned(),
-                "ReplacesFileEntry": edits.replaces_file_entry,
-                "Header": header,
-                "ChangedFields": Json::Object(edits.changed_fields.clone()),
-                "RemovedComponents": edits.removed_components.iter().cloned().collect::<Vec<_>>(),
-                "RecordedAt": Json::Object(recorded_at.collect()),
-                "PrefabLocalUuid": edits.prefab_local_uuid.map_or_else(String::new, |uuid| uuid.to_string()),
+                "uuid": uuid.to_string(),
+                "spawned": edits.is_spawned(),
+                "despawned": edits.is_despawned(),
+                "replaces_file_entry": edits.replaces_file_entry,
+                "header": header,
+                "changed_fields": Json::Object(edits.changed_fields.clone()),
+                "removed_components": edits.removed_components.iter().cloned().collect::<Vec<_>>(),
+                "recorded_at": Json::Object(recorded_at.collect()),
+                "prefab_local_uuid": edits.prefab_local_uuid.map_or_else(String::new, |uuid| uuid.to_string()),
             }
         };
-        json_object! { "Entities": Json::Array(self.entities.iter().map(write).collect()) }
+        json_object! { "entities": Json::Array(self.entities.iter().map(write).collect()) }
     }
 
     pub fn from_json(root: &Json) -> Result<Self> {
-        let entities = read_object(root, "SceneEdits", |root| Ok(root.find("Entities")))?;
+        let entities = read_object(root, "scene_edits", |root| Ok(root.find("entities")))?;
         let entities = match entities {
             None => &[],
             Some(Json::Array(entities)) => entities.as_slice(),
-            Some(_) => bail!("SceneEdits.Entities: expected an array"),
+            Some(_) => bail!("scene_edits.entities: expected an array"),
         };
         let mut set = Self::default();
         for (index, item) in entities.iter().enumerate() {
-            let path = format!("SceneEdits.Entities[{index}]");
+            let path = format!("scene_edits.entities[{index}]");
             let entry = read_object(item, &*path, RecordedEdits::read)?;
             let Some((uuid, edits)) = entry.into_edits() else {
                 bail!("{path}: not a recorded entity edit");
@@ -617,15 +613,15 @@ impl RecordedEdits {
     fn read(entry: &JsonObjectReader) -> Result<Self> {
         let object = |key| entry.find(key).cloned().unwrap_or_else(Json::object);
         Ok(Self {
-            uuid: entry.required("Uuid")?,
-            spawned: entry.get_or_default("Spawned")?,
-            despawned: entry.get_or_default("Despawned")?,
-            replaces_file_entry: entry.get_or_default("ReplacesFileEntry")?,
-            removed_components: entry.get_or_default("RemovedComponents")?,
-            prefab_local_uuid: entry.get_or_default("PrefabLocalUuid")?,
-            header: object("Header"),
-            changed_fields: object("ChangedFields"),
-            recorded_at: object("RecordedAt"),
+            uuid: entry.required("uuid")?,
+            spawned: entry.get_or_default("spawned")?,
+            despawned: entry.get_or_default("despawned")?,
+            replaces_file_entry: entry.get_or_default("replaces_file_entry")?,
+            removed_components: entry.get_or_default("removed_components")?,
+            prefab_local_uuid: entry.get_or_default("prefab_local_uuid")?,
+            header: object("header"),
+            changed_fields: object("changed_fields"),
+            recorded_at: object("recorded_at"),
         })
     }
 
@@ -657,7 +653,7 @@ impl RecordedEdits {
         if edits.is_spawned() {
             edits.spawned_entry = self.header;
         } else {
-            edits.name = self.header["Name"].as_str().map(str::to_owned);
+            edits.name = self.header["name"].as_str().map(str::to_owned);
         }
         Some((uuid, edits))
     }

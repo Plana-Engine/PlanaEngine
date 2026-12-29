@@ -1,7 +1,7 @@
 name: Quality trend
 
-# Report only: the code quality and AI-mistake trend table (scripts/ci/quality_trend.py) in the job summary, weekly
-# and on demand. It recomputes everything from git and the GitHub API, so no state is kept between runs. Never a
+# Report only: the code quality and AI-mistake trend table (scripts/ci/quality_trend.py) and the copy-pasted blocks
+# (scripts/ci/duplicate_report.py) in the job summary, weekly and on demand. It recomputes everything from git and the GitHub API, so no state is kept between runs. Never a
 # required check.
 on:
   schedule:
@@ -46,6 +46,9 @@ jobs:
         run: >-
           python3 -I -B scripts/ci/quality_trend.py --bucket "$BUCKET" --count "$COUNT"
           --summary "$GITHUB_STEP_SUMMARY" --json quality-trend.json
+
+      - name: List copy-pasted code
+        run: python3 -I scripts/ci/duplicate_report.py --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the numbers
         uses: actions/upload-artifact@v7

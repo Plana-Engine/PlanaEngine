@@ -4,7 +4,7 @@ a shader, lighting, exposure or post-process change before and after under the s
 
     python scripts/capture/lookdev_capture.py --label before  # -> scratch/lookdev/before/*.png + manifest.json
     python scripts/capture/lookdev_capture.py --label after --views Lit,WorldNormal,ScreenOcclusion
-    python scripts/capture/lookdev_capture.py --label after --patch render '{"AutoExposureEnabled":false}'  # A/B
+    python scripts/capture/lookdev_capture.py --label after --patch render '{"auto_exposure_enabled":false}'  # A/B
     python scripts/capture/lookdev_capture.py --label chisa --scene-dir engine://local/scenes/lookdev
 
 Images are named <preset>_<shot>.png (Lit) or <preset>_<shot>.<view>.png; scripts/capture/lookdev_compare.py turns two
@@ -17,7 +17,6 @@ The scenes are engine/content/scenes/lookdev_<preset>.scene.json, edited as JSON
 - The directional light of day points along the sun in its HDR sky.
 - A model that must not be committed: copy the scenes to engine/content/local/scenes/lookdev/, change the character's
   mesh, avatar and skeleton paths and the camera heights there, and pass --scene-dir.
-Two levels with scanned CC0 content are built by scripts/content/fetch_material_samples.py and fetch_city_alley.py.
 """
 
 import argparse
@@ -35,8 +34,6 @@ from entity_uuid import entity_uuid  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PRESETS = ("day", "night", "indoor", "materials")
-# The scene a script builds on this PC (fetch_material_samples.py), captured only when --presets names it.
-LOCAL_PRESETS = {"material_samples": "engine://local/scenes/material_samples/material_samples.scene.json"}
 VIEWS = (
     "Lit",
     "WorldNormal",
@@ -90,18 +87,18 @@ def split_list(text, allowed, what):
 def scene_file(content_root, scene_directory, preset):
     if not scene_directory.startswith("engine://"):
         sys.exit("--scene-dir must be an engine:// path (e.g. engine://scenes)")
-    logical = LOCAL_PRESETS.get(preset, f"{scene_directory.rstrip('/')}/lookdev_{preset}.scene.json")
+    logical = f"{scene_directory.rstrip('/')}/lookdev_{preset}.scene.json"
     return logical, os.path.join(content_root, logical[len("engine://") :])
 
 
 def root_components(entity, content_root):
     """An entity's components; a prefab instance root's come from its prefab file (engine:// paths only)."""
-    components = entity.get("Components", {})
-    path = components.get("Prefab", {}).get("Path", "")
+    components = entity.get("components", {})
+    path = components.get("Prefab", {}).get("path", "")
     if not path.startswith("engine://"):
         return components
     with open(os.path.join(content_root, path[len("engine://") :]), encoding="utf-8") as handle:
-        return json.load(handle)["Entities"][0]["Components"]
+        return json.load(handle)["entities"][0]["components"]
 
 
 def shot_cameras(path, content_root):
@@ -109,8 +106,8 @@ def shot_cameras(path, content_root):
     with open(path, encoding="utf-8") as handle:
         scene = json.load(handle)
     cameras = {}
-    for entity in scene["Entities"]:
-        name = entity.get("Name", "")
+    for entity in scene["entities"]:
+        name = entity.get("name", "")
         if name.startswith("Shot_") and "Camera" in root_components(entity, content_root):
             cameras[name[len("Shot_") :].lower()] = entity_uuid(entity)
     return cameras
@@ -124,29 +121,29 @@ def build_commands(args, content_root):
         commands.append({"jsonrpc": "2.0", "id": len(commands) + 1, "method": method, "params": params})
 
     for domain, patch in args.patch:
-        rpc("tuning_patch", {"Domain": domain, "Patch": json.loads(patch)})
+        rpc("tuning_patch", {"domain": domain, "patch": json.loads(patch)})
     for preset_index, preset in enumerate(args.presets):
         logical, physical = scene_file(content_root, args.scene_dir, preset)
         if not os.path.isfile(physical):
             sys.exit(f"missing scene {physical} (copy a preset scene there)")
         cameras = shot_cameras(physical, content_root)
         if preset_index > 0:
-            rpc("scene_load", {"Path": logical})
-        rpc("sim_step", {"Frames": args.warmup_ticks})
+            rpc("scene_load", {"path": logical})
+        rpc("sim_step", {"frames": args.warmup_ticks})
         shots = [shot for shot in cameras if not args.shots or shot in args.shots]
         if not shots:
             print(f"[lookdev_capture] {preset}: none of the shots {', '.join(args.shots)}, skipped", file=sys.stderr)
         for shot in shots:
             for other, uuid in cameras.items():
-                rpc("entity_patch", {"Uuid": uuid, "Components": {"Camera": {"IsActive": other == shot}}})
+                rpc("entity_patch", {"uuid": uuid, "components": {"Camera": {"is_active": other == shot}}})
             for view in args.views:
-                rpc("tuning_patch", {"Domain": "render", "Patch": {"VisualizationMode": view}})
+                rpc("tuning_patch", {"domain": "render", "patch": {"visualization_mode": view}})
                 for _ in range(args.settle - 1):
                     rpc("render_capture", {})
                 file_name = f"{preset}_{shot}.png" if view == "Lit" else f"{preset}_{shot}.{view}.png"
-                rpc("render_capture", {"Path": f"capture/{file_name}"})
+                rpc("render_capture", {"path": f"capture/{file_name}"})
                 images.append({"preset": preset, "shot": shot, "view": view, "file": file_name})
-    rpc("tuning_patch", {"Domain": "render", "Patch": {"VisualizationMode": "Lit"}})
+    rpc("tuning_patch", {"domain": "render", "patch": {"visualization_mode": "Lit"}})
     return commands, images
 
 
@@ -173,7 +170,7 @@ def main():
         help="tuning_patch applied before capturing (repeatable)",
     )
     args = parser.parse_args()
-    args.presets = split_list(args.presets, (*PRESETS, *LOCAL_PRESETS), "preset")
+    args.presets = split_list(args.presets, PRESETS, "preset")
     args.shots = [shot.strip().lower() for shot in args.shots.split(",") if shot.strip()]
     args.views = split_list(args.views, VIEWS, "view")
     args.settle = max(1, args.settle)

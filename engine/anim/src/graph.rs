@@ -90,7 +90,7 @@ pub struct LandingPhase {
     pub hard_landings: Vec<HardLanding>,
 }
 
-/// A graph state that plays as an action in place of the landing clip after a fast fall. The last that fits wins.
+/// A graph state that plays as a montage in place of the landing clip after a fast fall. The last that fits wins.
 #[derive(Clone, Debug)]
 pub struct HardLanding {
     pub state: StringId,
@@ -288,9 +288,9 @@ impl JsonDocument for AnimationGraph {
         } else {
             "blend_space"
         };
-        out.set("Locomotion", locomotion);
-        out.set("States", sorted_names(&self.states));
-        out.set("UpperBodyLayers", sorted_names(&self.upper_body_layers));
+        out.set("locomotion", locomotion);
+        out.set("states", sorted_names(&self.states));
+        out.set("upper_body_layers", sorted_names(&self.upper_body_layers));
     }
 }
 
@@ -326,22 +326,22 @@ fn fraction(reader: &Reader, key: &str, default: f32) -> Result<f32> {
 }
 
 fn read_graph(reader: &Reader) -> Result<AnimationGraph> {
-    let schema_version = reader.get_or("SchemaVersion", 1_i64)?;
-    check(reader, "SchemaVersion", schema_version == 1, "must be 1")?;
+    let schema_version = reader.get_or("schema_version", 1_i64)?;
+    check(reader, "schema_version", schema_version == 1, "must be 1")?;
     let default = AnimationGraph::default();
-    let states = read_named(reader, "States", read_state)?;
+    let states = read_named(reader, "states", read_state)?;
     for (name, state) in &states {
         let next = state.on_finish_state;
         check(
             reader,
-            &format!("States.{}.OnFinish", name.text()),
+            &format!("states.{}.on_finish", name.text()),
             next.is_none_or(|next| next != *name && states.contains_key(&next)),
-            "must be another state of this graph (leave it out to end the action; Looping repeats the clip)",
+            "must be another state of this graph (leave it out to end the montage; Looping repeats the clip)",
         )?;
         let hard_landings = state.landing.iter().flat_map(|land| &land.hard_landings);
         check(
             reader,
-            &format!("States.{}.HardLandings", name.text()),
+            &format!("states.{}.hard_landings", name.text()),
             hard_landings
                 .into_iter()
                 .all(|hard| states.contains_key(&hard.state)),
@@ -351,23 +351,23 @@ fn read_graph(reader: &Reader) -> Result<AnimationGraph> {
     Ok(AnimationGraph {
         blend_weight_half_life_sec: not_negative(
             reader,
-            "BlendWeightHalfLifeSec",
+            "blend_weight_half_life_sec",
             default.blend_weight_half_life_sec,
         )?,
         first_step_turn_deg: Degrees(not_negative(
             reader,
-            "FirstStepTurnDeg",
+            "first_step_turn_deg",
             default.first_step_turn_deg.0,
         )?),
-        locomotion_samples: reader.array("LocomotionBlendSpace2d", read_blend_sample)?,
-        locomotion_notifies: reader.array("LocomotionNotifies", read_notify)?,
+        locomotion_samples: reader.array("locomotion_blend_space_2d", read_blend_sample)?,
+        locomotion_notifies: reader.array("locomotion_notifies", read_notify)?,
         states,
-        upper_body_layers: read_named(reader, "UpperBodyLayers", read_upper_body_layer)?,
+        upper_body_layers: read_named(reader, "upper_body_layers", read_upper_body_layer)?,
         motion_matching: reader
-            .object("MotionMatching", read_motion_matching)?
+            .object("motion_matching", read_motion_matching)?
             .unwrap_or_default(),
         turn_around: reader
-            .object("TurnAround", Reader::fields)?
+            .object("turn_around", Reader::fields)?
             .unwrap_or_default(),
     })
 }
@@ -390,23 +390,23 @@ fn read_named<T>(
 
 fn read_blend_sample(reader: &Reader) -> Result<BlendSample> {
     Ok(BlendSample {
-        clip_path: reader.required("Clip")?,
-        velocity: reader.get_or("Velocity", Vec2::ZERO)?,
-        playback_scale: reader.get_or("PlaybackScale", 1.0)?,
+        clip_path: reader.required("clip")?,
+        velocity: reader.get_or("velocity", Vec2::ZERO)?,
+        playback_scale: reader.get_or("playback_scale", 1.0)?,
     })
 }
 
 fn read_notify(reader: &Reader) -> Result<NotifyTrigger> {
-    let foot: Option<String> = reader.get("Foot")?;
+    let foot: Option<String> = reader.get("foot")?;
     Ok(NotifyTrigger {
-        event_name: reader.required("Event")?,
-        normalized_phase: fraction(reader, "Phase", 0.0)?,
-        min_speed_mps: not_negative(reader, "MinSpeedMps", 0.25)?,
+        event_name: reader.required("event")?,
+        normalized_phase: fraction(reader, "phase", 0.0)?,
+        min_speed_mps: not_negative(reader, "min_speed_mps", 0.25)?,
         foot: match foot.as_deref() {
             None | Some("") => None,
             Some("left") => Some(Foot::Left),
             Some("right") => Some(Foot::Right),
-            Some(_) => return Err(reader.error("Foot", "must be left or right")),
+            Some(_) => return Err(reader.error("foot", "must be left or right")),
         },
     })
 }
@@ -414,23 +414,27 @@ fn read_notify(reader: &Reader) -> Result<NotifyTrigger> {
 fn read_state(reader: &Reader) -> Result<StateClip> {
     const DEFAULT: StateClip = StateClip::DEFAULT;
     let mut state = StateClip {
-        clip_path: reader.required("Clip")?,
-        looping: reader.get_or("Looping", DEFAULT.looping)?,
-        extract_root_motion: reader.get_or("ExtractRootMotion", DEFAULT.extract_root_motion)?,
-        on_finish_state: reader.get("OnFinish")?,
-        enter_half_life_sec: not_negative(reader, "EnterHalfLifeSec", DEFAULT.enter_half_life_sec)?,
+        clip_path: reader.required("clip")?,
+        looping: reader.get_or("looping", DEFAULT.looping)?,
+        extract_root_motion: reader.get_or("extract_root_motion", DEFAULT.extract_root_motion)?,
+        on_finish_state: reader.get("on_finish")?,
+        enter_half_life_sec: not_negative(
+            reader,
+            "enter_half_life_sec",
+            DEFAULT.enter_half_life_sec,
+        )?,
         moving_clips: Vec::new(),
-        moving_speed_mps: reader.get_or("MovingSpeedMps", DEFAULT.moving_speed_mps)?,
-        fall_start_sec: not_negative(reader, "FallStartSec", DEFAULT.fall_start_sec)?,
+        moving_speed_mps: reader.get_or("moving_speed_mps", DEFAULT.moving_speed_mps)?,
+        fall_start_sec: not_negative(reader, "fall_start_sec", DEFAULT.fall_start_sec)?,
         air: read_air_phase(reader)?,
         landing: read_landing_phase(reader)?,
     };
-    let moving: Vec<AnimationClipPath> = reader.get_or_default("MovingClips")?;
+    let moving: Vec<AnimationClipPath> = reader.get_or_default("moving_clips")?;
     let count = moving.len();
     let has_air = state.air.is_some();
-    let mut air = read_moving_phase(reader, "MovingAirClips", "AirClip", has_air, count)?;
+    let mut air = read_moving_phase(reader, "moving_air_clips", "air_clip", has_air, count)?;
     let has_landing = state.landing.is_some();
-    let mut land = read_moving_phase(reader, "MovingLandClips", "LandClip", has_landing, count)?;
+    let mut land = read_moving_phase(reader, "moving_land_clips", "land_clip", has_landing, count)?;
     state.moving_clips = moving
         .into_iter()
         .map(|clip_path| MovingStateClip {
@@ -443,11 +447,11 @@ fn read_state(reader: &Reader) -> Result<StateClip> {
 }
 
 fn read_air_phase(reader: &Reader) -> Result<Option<AirPhase>> {
-    let clip_path = reader.get("AirClip")?;
-    let start_sec = not_negative(reader, "AirStartSec", 0.0)?;
-    let blend_sec = positive(reader, "AirBlendSec", 0.1)?;
-    let rise_speed_mps = positive(reader, "AirRiseSpeedMps", 5.0)?;
-    let fall_speed_mps = positive(reader, "AirFallSpeedMps", 6.0)?;
+    let clip_path = reader.get("air_clip")?;
+    let start_sec = not_negative(reader, "air_start_sec", 0.0)?;
+    let blend_sec = positive(reader, "air_blend_sec", 0.1)?;
+    let rise_speed_mps = positive(reader, "air_rise_speed_mps", 5.0)?;
+    let fall_speed_mps = positive(reader, "air_fall_speed_mps", 6.0)?;
     Ok(clip_path.map(|clip_path| AirPhase {
         clip_path,
         start_sec,
@@ -458,12 +462,12 @@ fn read_air_phase(reader: &Reader) -> Result<Option<AirPhase>> {
 }
 
 fn read_landing_phase(reader: &Reader) -> Result<Option<LandingPhase>> {
-    let clip_path = reader.get("LandClip")?;
-    let moving_min_speed_mps = not_negative(reader, "MovingLandMinSpeedMps", 0.0)?;
-    let moving_leave_sec = not_negative(reader, "MovingLandLeaveSec", 0.0)?;
-    let contact_sec = not_negative(reader, "LandContactSec", 0.0)?;
-    let blend_out_sec = positive(reader, "LandBlendOutSec", 0.2)?;
-    let hard_landings = reader.array("HardLandings", read_hard_landing)?;
+    let clip_path = reader.get("land_clip")?;
+    let moving_min_speed_mps = not_negative(reader, "moving_land_min_speed_mps", 0.0)?;
+    let moving_leave_sec = not_negative(reader, "moving_land_leave_sec", 0.0)?;
+    let contact_sec = not_negative(reader, "land_contact_sec", 0.0)?;
+    let blend_out_sec = positive(reader, "land_blend_out_sec", 0.2)?;
+    let hard_landings = reader.array("hard_landings", read_hard_landing)?;
     Ok(clip_path.map(|clip_path| LandingPhase {
         clip_path,
         moving_min_speed_mps,
@@ -476,9 +480,9 @@ fn read_landing_phase(reader: &Reader) -> Result<Option<LandingPhase>> {
 
 fn read_hard_landing(reader: &Reader) -> Result<HardLanding> {
     Ok(HardLanding {
-        state: reader.required("State")?,
-        min_fall_speed_mps: positive(reader, "MinFallSpeedMps", 8.0)?,
-        min_speed_mps: not_negative(reader, "MinSpeedMps", 0.0)?,
+        state: reader.required("state")?,
+        min_fall_speed_mps: positive(reader, "min_fall_speed_mps", 8.0)?,
+        min_speed_mps: not_negative(reader, "min_speed_mps", 0.0)?,
     })
 }
 
@@ -501,20 +505,20 @@ fn read_moving_phase(
 fn read_upper_body_layer(reader: &Reader) -> Result<UpperBodyLayer> {
     const DEFAULT: UpperBodyLayer = UpperBodyLayer::DEFAULT;
     Ok(UpperBodyLayer {
-        clip_path: reader.required("Clip")?,
-        additive: reader.get_or("Additive", DEFAULT.additive)?,
-        looping: reader.get_or("Looping", DEFAULT.looping)?,
-        spine_feather_weight: fraction(reader, "SpineFeather", DEFAULT.spine_feather_weight)?,
-        chest_feather_weight: fraction(reader, "ChestFeather", DEFAULT.chest_feather_weight)?,
+        clip_path: reader.required("clip")?,
+        additive: reader.get_or("additive", DEFAULT.additive)?,
+        looping: reader.get_or("looping", DEFAULT.looping)?,
+        spine_feather_weight: fraction(reader, "spine_feather", DEFAULT.spine_feather_weight)?,
+        chest_feather_weight: fraction(reader, "chest_feather", DEFAULT.chest_feather_weight)?,
     })
 }
 
-/// `path: {"Situations": [..], "AimSituations": [..], "Cost": 0}`; one that names no situation plays in all of them.
+/// `path: {"situations": [..], "aim_situations": [..], "cost": 0}`; one that names no situation plays in all of them.
 fn read_motion_clips(clips: &Reader) -> Result<Vec<MotionClip>> {
     let read_clip = |path: &String| {
         let clip = clips.object(path, |clip| {
             let (situations, aim_situations) =
-                (clip.get("Situations")?, clip.get("AimSituations")?);
+                (clip.get("situations")?, clip.get("aim_situations")?);
             let default = if situations.is_none() && aim_situations.is_none() {
                 Situation::ALL
                     .iter()
@@ -525,7 +529,7 @@ fn read_motion_clips(clips: &Reader) -> Result<Vec<MotionClip>> {
             };
             Ok(MotionClip {
                 path: path.clone(),
-                cost: not_negative(clip, "Cost", 0.0)?,
+                cost: not_negative(clip, "cost", 0.0)?,
                 situations: situations.unwrap_or_else(|| default.clone()),
                 aim_situations: aim_situations.unwrap_or(default),
             })
@@ -533,7 +537,7 @@ fn read_motion_clips(clips: &Reader) -> Result<Vec<MotionClip>> {
         Ok(clip.unwrap_or_default())
     };
     let read: Vec<MotionClip> = clips.keys().map(read_clip).collect::<Result<_>>()?;
-    for (key, aims) in [("Situations", false), ("AimSituations", true)] {
+    for (key, aims) in [("situations", false), ("aim_situations", true)] {
         let is_used = !aims || read.iter().any(|clip| !clip.aim_situations.is_empty());
         for (name, situation) in Situation::ALL {
             let has_clip = read.iter().any(|clip| clip.plays_in(*situation, aims));
@@ -549,14 +553,14 @@ fn read_motion_clips(clips: &Reader) -> Result<Vec<MotionClip>> {
 
 fn read_motion_matching(reader: &Reader) -> Result<MotionMatchingDescription> {
     let is_old = |key: &&&str| {
-        reader.has(key) && (**key != "Clips" || reader.find(key).is_some_and(Json::is_array))
+        reader.has(key) && (**key != "clips" || reader.find(key).is_some_and(Json::is_array))
     };
     let old_keys = [
-        "Clips",
-        "ClipCosts",
-        "AimClips",
-        "TurnClips",
-        "TurnClipMinDeg",
+        "clips",
+        "clip_costs",
+        "aim_clips",
+        "turn_clips",
+        "turn_clip_min_deg",
     ];
     if let Some(key) = old_keys.iter().find(is_old) {
         return Err(reader.error(
@@ -567,7 +571,7 @@ fn read_motion_matching(reader: &Reader) -> Result<MotionMatchingDescription> {
     }
     Ok(MotionMatchingDescription {
         clips: reader
-            .object("Clips", read_motion_clips)?
+            .object("clips", read_motion_clips)?
             .unwrap_or_default(),
         weights: reader.fields()?,
         activities: reader.fields()?,

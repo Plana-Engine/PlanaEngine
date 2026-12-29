@@ -1,0 +1,17 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "chaser_start",
+  "entities": [
+    {
+      "name": "ChaserStart",
+      "components": {
+        "ChaserStart": {},
+        "Transform": {},
+        "SequencePlayer": {
+          "sequence": "game://sequences/chaser_reveal.sequence.json"
+        }
+      }
+    }
+  ]
+}

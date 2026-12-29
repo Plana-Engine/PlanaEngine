@@ -1,0 +1,284 @@
+{
+  "schema_version": 1,
+  "scene": "game://scenes/interaction.scene.json",
+  "title": "메모를 읽고 열쇠로 빨간 문을 연 뒤 옷장에 숨기",
+  "fail_if": [
+    {
+      "tool": "engine_state",
+      "equals": "Caught",
+      "path": "/game_state",
+      "params": {
+        "part": "game"
+      }
+    }
+  ],
+  "goal": [
+    {
+      "tool": "world_query",
+      "equals": true,
+      "path": "/resources/Goals/all_reached",
+      "params": {
+        "include_resources": true,
+        "limit": 0
+      }
+    }
+  ],
+  "steps": [
+    {
+      "do": "Step",
+      "duration_sec": 0.1
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-2.3, 0, -1.2],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.25
+    },
+    {
+      "do": "LookAt",
+      "position": [-3.35, 0.79, -1.35]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.05
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
+      }
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0
+    },
+    {
+      "do": "Check",
+      "check": {
+        "tool": "world_query",
+        "equals": true,
+        "path": "/resources/PlayHud/memo_shown",
+        "params": {
+          "include_resources": true,
+          "limit": 0
+        }
+      }
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.25
+    },
+    {
+      "do": "LookAt",
+      "position": [-3.16, 0.67, -0.85]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.05
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
+      }
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.25
+    },
+    {
+      "do": "LookAt",
+      "position": [-3.1, 0.76, -0.85]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.05
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
+      }
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0
+    },
+    {
+      "do": "Check",
+      "check": {
+        "tool": "world_query",
+        "at_least": 1,
+        "path": "/resources/PlayHud/keys",
+        "params": {
+          "include_resources": true,
+          "limit": 0
+        }
+      }
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-2, 0, -2.4],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.25
+    },
+    {
+      "do": "LookAt",
+      "position": [-2, 1.1, -3.5]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.05
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
+      }
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0
+    },
+    {
+      "do": "Check",
+      "check": {
+        "tool": "world_query",
+        "equals": true,
+        "path": "/entities/0/components/Door/open",
+        "params": {
+          "name": "StoreDoor"
+        }
+      }
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [2, 0, -2.4],
+      "within_m": 0.3,
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.25
+    },
+    {
+      "do": "LookAt",
+      "position": [2, 1.1, -3.5]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.05
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
+      }
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [2.0, 0, -1.45],
+      "within_m": 0.2,
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.25
+    },
+    {
+      "do": "LookAt",
+      "position": [2.95, 1.1, -1.3]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.05
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
+      }
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [3.35, 0, -1.3],
+      "within_m": 0.15,
+      "input": {
+        "keys": ["KeyW"]
+      }
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.25
+    },
+    {
+      "do": "LookAt",
+      "position": [2.4, 1.1, -0.85]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.05
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.05,
+      "input": {
+        "actions": ["interact"]
+      }
+    },
+    {
+      "do": "Step",
+      "duration_sec": 1.0
+    },
+    {
+      "do": "Check",
+      "check": {
+        "tool": "world_query",
+        "equals": false,
+        "path": "/entities/0/components/Door/open",
+        "params": {
+          "name": "WardrobeDoor"
+        }
+      }
+    }
+  ]
+}

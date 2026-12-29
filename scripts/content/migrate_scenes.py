@@ -28,7 +28,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "check"))
 from format_json import to_canonical_text  # noqa: E402
 from mesh_parts import mesh_parts  # noqa: E402
 
-INPUT_BINDINGS_NAME = "input_bindings.json"
 SIDECAR_SUFFIX = ".cook.json"
 SIDECAR_SOURCES = (".gltf", ".glb", ".vrm", ".fbx", ".png", ".jpg", ".jpeg", ".tga", ".hdr")
 
@@ -39,11 +38,13 @@ RENAMED_COMPONENTS = {"CharacterController": "CharacterMovement", "UiClip": "UiA
 
 # {component: {old JSON key at any depth: new key, or None when the field was removed}}
 RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
+    "Animator": {"UpperBodyAction": "UpperBodyLayer"},
     "CharacterMovement": {
         "CrouchCapsuleHalfHeightM": "CrouchCylinderHalfHeightM",
         "StandingCapsuleHalfHeightM": "StandingCylinderHalfHeightM",
     },
     "Collider": {"HalfHeightM": "CylinderHalfHeightM"},
+    "Fog": {"Fog.BeamMethod": None, "Fog.BeamSteps": None},
     "Interactable": {
         "Availability": None,
         "DisabledReason": None,
@@ -163,11 +164,6 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
     "UiAnimation": {"PlayCount": "ReplayTrigger"},
 }
 
-RENAMED_BINDING_FIELDS: dict[str, str | None] = {
-    "signed_axis_response_exponent": "axis_response_exponent",
-    "use_signed_axis_curve": "use_axis_response_exponent",
-}
-
 REMOVED_COMPONENTS = (
     "CrouchPose",
     "FootLock",
@@ -240,6 +236,15 @@ def replace_cylinder_colliders(scene: dict) -> None:
             collider["HalfExtentsM"] = [radius_m, half_height_m, radius_m]
 
 
+def move_root_motion(scene: dict) -> None:
+    """Whether a clip moves the entity left Animator for the component that names the clip."""
+    for entity in scene.get("Entities", []):
+        components = entity.get("Components", {})
+        is_enabled = components.get("Animator", {}).pop("EnableRootMotion", False)
+        if is_enabled and "AnimationClipPlayer" in components:
+            components["AnimationClipPlayer"].setdefault("ExtractRootMotion", True)
+
+
 def rename_values(scene: dict) -> None:
     for entity in scene.get("Entities", []):
         for component, fields in entity.get("Components", {}).items():
@@ -260,18 +265,6 @@ def check_schema_version(scene: dict) -> None:
         )
 
 
-def migrate_input_bindings(bindings: dict) -> None:
-    """Axis 'use_*' switches became the 'sources' list; the context a player's input is read in left the file for the
-    Player component."""
-    bindings.pop("active_context", None)
-    rename_keys(bindings, RENAMED_BINDING_FIELDS)
-    for context in bindings.get("contexts", {}).values():
-        for axis in context.get("axes", {}).values():
-            for name in ("move_axis_x", "move_axis_y", "left_trigger", "right_trigger", "left_stick_x", "left_stick_y"):
-                if axis.pop(f"use_{name}", False):
-                    axis.setdefault("sources", []).append(name.title().replace("_", ""))
-
-
 def migrate_cook_sidecar(sidecar: dict) -> None:
     """The four numbers of 'ToonParams' became fields of their own."""
     names = ("OutlineWidthScale", "RimScale", "SpecularScale", "ShadowScale")
@@ -281,97 +274,71 @@ def migrate_cook_sidecar(sidecar: dict) -> None:
                 rule.setdefault(name, value)
 
 
-# Values under these keys are maps whose keys are names a person chose (a state, a style, a bone), not fields.
-MAPS_BY_CHOSEN_NAME = {
-    "Actions",
-    "Args",
-    "Axes",
-    "Bindings",
-    "ButtonStyles",
-    "CheckboxStyles",
-    "Contexts",
-    "HumanoidBones",
-    "Palette",
-    "PanelStyles",
-    "ScrollBarStyles",
-    "Shortcuts",
-    "SliderStyles",
-    "States",
-    "TextInputStyles",
-    "TextStyles",
-    "UpperBodyLayers",
+# Objects under these keys are maps whose keys are the names of components, of resources or of things that a person
+# called so (a state, a bone), not of fields.
+MAPS_BY_NAME = {
+    "actions",
+    "args",
+    "axes",
+    "bindings",
+    "button_styles",
+    "checkbox_styles",
+    "components",
+    "contexts",
+    "humanoid_bones",
+    "palette",
+    "panel_styles",
+    "player_components",
+    "resources",
+    "scroll_bar_styles",
+    "shortcuts",
+    "slider_styles",
+    "states",
+    "text_input_styles",
+    "text_styles",
+    "upper_body_layers",
 }
-# A field of a struct inside a component is written with its struct: margin_left is Margin.Left.
-STRUCT_FIELDS = re.compile(
-    r"^(advanced|ao|asphalt|block|bloom|border|character|color_grading|concrete|default|dirt|fog|gi|glass|grass|gravel"
-    r"|ice|margin|metal|motion_blur|padding|ramp_cloth|ramp_default|ramp_hair|ramp_metal|ramp_skin|rubber|sand"
-    r"|screen_effects|screen_reflection|shading|simulation|tone_curve|water|wind|wood)_(.+)$"
-)
-PLAIN_FIELDS = {
-    "bloom_diffusion_mips_rendered",
-    "bloom_mip_capacity",
-    "bloom_mips_rendered",
-    "border_color",
-    "border_pixels",
-    "border_radius_pixels",
-    "character_mass_kg",
-    "color_grading_applied",
-    "default_language",
-    "default_scene",
-    "motion_blur_rendered",
-    "padding_pixels",
-    "shading_model",
-    "shading_shift",
-    "simulation_paused",
-    "water_flow_key",
-    "water_surface",
-    "water_velocity_mps",
-    "wind_bend",
-    "wind_flutter_m",
-    "wind_scale",
-    "wind_speed_mps",
-    "wind_velocity_mps",
-    "wind_yaw_deg",
-}
-# Components whose own fields begin like the name of a struct: fog_density_per_m of Weather is FogDensityPerM.
-COMPONENTS_WITHOUT_STRUCTS = {"Environment", "Weather"}
-WORDS = {"matcap": "MatCap", "tpose": "TPose"}
-SNAKE_CASE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*")
+PASCAL_CASE = re.compile(r"[A-Z][A-Za-z0-9]*(\.[A-Z][A-Za-z0-9]*)*")
+WORD_START = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[a-z])(?=2d)")
 
 
-def pascal_case(key: str, in_structs: bool = True) -> str:
-    """mesh_asset_path is MeshAssetPath; a name that is not snake_case stays as it is."""
-    if not SNAKE_CASE.fullmatch(key):
-        return key
-    grouped = STRUCT_FIELDS.match(key) if in_structs and key not in PLAIN_FIELDS else None
-    parts = grouped.groups() if grouped is not None else [key]
-    return ".".join("".join(WORDS.get(word, word.capitalize()) for word in part.split("_")) for part in parts)
+def snake_case(key: str) -> str:
+    """Margin.Left is margin.left; a name that is not in PascalCase stays as it is."""
+    return WORD_START.sub("_", key).lower() if PASCAL_CASE.fullmatch(key) else key
 
 
 def name_bound_field(source: str) -> str:
-    """The two ends of a UI binding: Hud.panel_style is Hud.PanelStyle; the name of a text argument stays."""
+    """The two ends of a UI binding: Hud.PanelStyle is Hud.panel_style; the name of a text argument stays."""
     owner, dot, field = source.partition(".")
-    if field.lower().startswith("args."):
-        return f"{owner}.Args.{field[5:]}"
-    return owner + dot + pascal_case(field) if dot else source
+    if field.startswith("Args."):
+        return f"{owner}.args.{field[5:]}"
+    return owner + dot + snake_case(field)
 
 
-def name_keys_in_pascal_case(value: object, chosen_names: bool = False, in_structs: bool = True) -> object:
-    """JSON keys are the field names in PascalCase: mesh_asset_path became MeshAssetPath."""
+def name_pointed_field(pointer: str) -> str:
+    """/Entities/0/Components/Door/Open is /entities/0/components/Door/open."""
+    parts = pointer.split("/")
+    before = ["", *parts[:-1]]
+    return "/".join(
+        part if snake_case(owner) in MAPS_BY_NAME else snake_case(part)
+        for owner, part in zip(before, parts, strict=True)
+    )
+
+
+def name_keys_like_fields(value: object, are_names: bool = False) -> object:
+    """JSON keys are the names of the fields in the code: MeshAssetPath became mesh_asset_path."""
     if isinstance(value, list):
-        return [name_keys_in_pascal_case(item, in_structs=in_structs) for item in value]
+        return [name_keys_like_fields(item) for item in value]
     if not isinstance(value, dict):
         return value
     named = {}
     for key, item in value.items():
-        name = key if chosen_names else pascal_case(key, in_structs)
-        if name in ("From", "To") and isinstance(item, str):
+        if key in ("From", "To") and isinstance(item, str):
             item = name_bound_field(item)
-        elif name == "Path" and isinstance(item, str) and item.startswith("/"):
-            item = "/".join(pascal_case(part) for part in item.split("/"))
-        named[name] = name_keys_in_pascal_case(
-            item, name in MAPS_BY_CHOSEN_NAME, in_structs and name not in COMPONENTS_WITHOUT_STRUCTS
-        )
+        elif key == "Path" and isinstance(item, str) and item.startswith("/"):
+            item = name_pointed_field(item)
+        name = key if are_names else snake_case(key)
+        named[name] = name_keys_like_fields(item, not are_names and name in MAPS_BY_NAME)
     return named
 
 
@@ -475,6 +442,7 @@ STEPS = [
     drop_removed_components,
     rename_components,
     rename_fields,
+    move_root_motion,
     rename_values,
     replace_cylinder_colliders,
 ]
@@ -483,7 +451,7 @@ STEPS = [
 CONTENT_FILES = re.compile(
     r"\.(animgraph|behavior|cook|material|particle|playtest|prefab|scene|sequence|soundcue|ui|variant|water)\.json$"
 )
-OTHER_CONTENT_FILES = ("styles.json", "default_styles.json", "plana_project.json", INPUT_BINDINGS_NAME)
+OTHER_CONTENT_FILES = ("styles.json", "default_styles.json", "plana_project.json", "input_bindings.json")
 
 
 SITUATIONS = ["Stand", "Start", "Go", "Turn", "TurnBack", "Stop"]
@@ -524,9 +492,6 @@ def migrate(path: Path, backup_directory: Path) -> bool:
     text = path.read_text(encoding="utf-8")
     scene = json.loads(text)
     before = json.dumps(scene, sort_keys=True)
-    if path.name == INPUT_BINDINGS_NAME:
-        migrate_input_bindings(scene)
-    scene = name_keys_in_pascal_case(scene)
     if path.name.endswith((".scene.json", ".prefab.json")):
         for step in STEPS:
             step(scene)
@@ -534,6 +499,7 @@ def migrate(path: Path, backup_directory: Path) -> bool:
         migrate_cook_sidecar(scene)
     elif path.name.endswith(".animgraph.json"):
         group_clips_by_situation(scene)
+    scene = name_keys_like_fields(scene)
     contents = contents_of(path)
     scene = name_meshes(name_files_with_extension(scene, contents), contents)
     if json.dumps(scene, sort_keys=True) == before:

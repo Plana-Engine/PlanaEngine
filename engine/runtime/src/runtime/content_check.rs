@@ -1,12 +1,18 @@
-//! Reads every JSON file of `engine://` and `game://` as the running game would, and lists what is wrong with them.
+//! Reads every JSON file of `engine://` and `game://` as the running game would, and the content paths in the code of the
+//! game, and lists what is wrong with them.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use plana_ai::behavior::BehaviorDescription;
 use plana_anim::graph::AnimationGraph;
 use plana_asset::builtin_primitives::is_builtin_asset_path;
+use plana_asset::named_assets::{
+    AssetName, EDITOR_CONTENT_PREFIX, FOLDERS_WITHOUT_GAME_CODE, find_quoted_names, is_code,
+};
 use plana_audio::SoundCue;
 use plana_core::asset_path::{PREFAB_SUFFIX, PrefabPath};
+use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::files::Files;
 use plana_core::json::Json;
@@ -16,6 +22,8 @@ use plana_core::reflect::{FieldFilter, FieldValue as _, Reflect as _};
 use plana_core::string_id::StringId;
 use plana_gameplay::interaction::{Interactable, InteractionActionNames};
 use plana_particles::effect::Effect;
+use plana_platform::disk::read_file;
+use plana_platform::pak::PakSource;
 use plana_ui::components::InputPrompt;
 use plana_ui::{EDITOR_SCREEN_FOLDER, EDITOR_STRING_TABLE_FOLDER, UiPurpose, list_style_files};
 use plana_world::input::actions::InputBindingsParams;
@@ -26,6 +34,7 @@ use plana_world::world::World;
 
 use super::Runtime;
 use super::particle_edits::EFFECT_SUFFIX;
+use crate::game_build::has_own_code;
 use crate::sequences::format::SequenceDescription;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,6 +48,8 @@ pub struct ContentCheck {
     pub checked_files: usize,
     pub problems: Vec<ContentProblem>,
 }
+
+const LOCAL_ENGINE_CONTENT: &str = "engine://local/";
 
 /// The cooker reads or writes the first ones and stops the build at a wrong one; only the tools read playtests.
 const SUFFIXES_READ_ELSEWHERE: [&str; 7] = [
@@ -115,9 +126,9 @@ fn interaction_actions(game: &World) -> &InteractionActionNames {
 }
 
 fn check_input_prompts(screen: &Json, bindings: &InputBindingsParams) -> Result<()> {
-    for entity in screen["Entities"].elements() {
-        let prompt = &entity["Components"][InputPrompt::NAME];
-        if let Some(action) = StringId::named(prompt.str_or("Action", "")) {
+    for entity in screen["entities"].elements() {
+        let prompt = &entity["components"][InputPrompt::NAME];
+        if let Some(action) = StringId::named(prompt.str_or("action", "")) {
             bindings
                 .check_action_name(action)
                 .context("'InputPrompt'")?;
@@ -137,7 +148,16 @@ fn collect_content_paths<'a>(value: &'a Json, found: &mut BTreeSet<&'a str>) {
     inside.for_each(|value| collect_content_paths(value, found));
 }
 
+fn missing_content(paths: &[&str]) -> Error {
+    let paths: Vec<_> = paths.iter().map(|path| format!("'{path}'")).collect();
+    let paths = paths.join(", ");
+    let problem = format!("no such file or cooked asset (upper and lower case count): {paths}");
+    Error::new(ErrorCode::NotFound, problem)
+}
+
 impl Runtime {
+    /// With a game open, `engine://local/` is left out: it lies on some computers only, and no game may be packaged with
+    /// it. Without one it is read too.
     pub fn check_content(&self) -> ContentCheck {
         // Compared by their listed names: Windows opens a file whose name differs in upper and lower case.
         let roots = ["engine://", "game://"].into_iter();
@@ -146,10 +166,11 @@ impl Runtime {
             .collect();
         let mut check = ContentCheck::default();
         for path in &paths {
-            let is_json = std::path::Path::new(path)
+            let is_json = Path::new(path)
                 .extension()
                 .is_some_and(|extension| extension == "json");
-            if !is_json || is_read_elsewhere(path) {
+            let is_of_no_game = self.game.is_some() && path.starts_with(LOCAL_ENGINE_CONTENT);
+            if !is_json || is_read_elsewhere(path) || is_of_no_game {
                 continue;
             }
             check.checked_files += 1;
@@ -159,6 +180,12 @@ impl Runtime {
                     message: problem.message,
                 });
             }
+        }
+        if let Err(problem) = self.check_game_code(&paths, &mut check) {
+            check.problems.push(ContentProblem {
+                path: "the code of the game".to_owned(),
+                message: problem.message,
+            });
         }
         // One style can fill in what the other file leaves out, so the files are read together.
         let wrong_styles = self
@@ -208,30 +235,91 @@ impl Runtime {
         self.check_paths_in(root, paths)
     }
 
-    fn check_paths_in(&self, root: &Json, paths: &BTreeSet<String>) -> Result<()> {
-        let exists = |path: &str| {
-            let is_cooked = || {
-                let cooked = self.assets.cooked_path(path);
-                cooked.is_some_and(|cooked| self.files.exists(&cooked))
-            };
-            paths.contains(path)
-                || is_cooked()
-                || self.assets.cooked_model(path).is_some()
-                || is_builtin_asset_path(path)
+    /// The code lies beside the content of a game that is being made; a package has none.
+    fn check_game_code(&self, paths: &BTreeSet<String>, check: &mut ContentCheck) -> Result<()> {
+        let content = self.files.find_mounted_folder("game");
+        let game = content.and_then(Path::parent);
+        let Some(game) = game.filter(|game| has_own_code(game)) else {
+            return Ok(());
         };
+        let source = PakSource {
+            alias: "code".to_owned(),
+            folder: game.to_owned(),
+            skip_folders: FOLDERS_WITHOUT_GAME_CODE.map(str::to_owned).into(),
+            ..PakSource::default()
+        };
+        for (path, file) in source.list_files()? {
+            if !is_code(&path) {
+                continue;
+            }
+            check.checked_files += 1;
+            let text = read_file(&file)?;
+            let path = path.trim_start_matches("code://");
+            for root in ["engine://", "game://"] {
+                for found in find_quoted_names(&text, root) {
+                    if let Err(problem) = self.check_name_in_code(&found, paths) {
+                        let line = found.before.split(|&letter| letter == b'\n').count();
+                        check.problems.push(ContentProblem {
+                            path: format!("{path}:{line}"),
+                            message: problem.message,
+                        });
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// What packaging refuses, before the long build. It packs all of the game's own content, so only names of the
+    /// engine's must be whole.
+    fn check_name_in_code(&self, found: &AssetName, paths: &BTreeSet<String>) -> Result<()> {
+        let name = &found.name;
+        let is_of_engine = name.starts_with("engine://");
+        if !is_of_engine && (!found.is_whole_string() || name.ends_with('/')) {
+            return Ok(());
+        }
+        if name.starts_with(EDITOR_CONTENT_PREFIX) {
+            bail!("'{name}': only the Editor has the content of {EDITOR_CONTENT_PREFIX}");
+        }
+        if is_of_engine && !found.is_whole_string() {
+            bail!(
+                "'{name}' is only the start of a name, so a package would miss the asset: write whole names of engine \
+                 assets"
+            );
+        }
+        if !self.has_content(name, paths) {
+            return Err(missing_content(&[name]));
+        }
+        if is_of_engine && !found.is_in_path_type() {
+            bail!(
+                "'{name}' is in a plain string, so a package would miss it: write it straight into its path type, as in \
+                 MeshPath::new(\"engine://...\")"
+            );
+        }
+        Ok(())
+    }
+
+    fn has_content(&self, path: &str, paths: &BTreeSet<String>) -> bool {
+        let is_cooked = || {
+            let cooked = self.assets.cooked_path(path);
+            cooked.is_some_and(|cooked| self.files.exists(&cooked))
+        };
+        paths.contains(path)
+            || is_cooked()
+            || self.assets.cooked_model(path).is_some()
+            || is_builtin_asset_path(path)
+    }
+
+    fn check_paths_in(&self, root: &Json, paths: &BTreeSet<String>) -> Result<()> {
         let mut named = BTreeSet::new();
         collect_content_paths(root, &mut named);
         let missing: Vec<_> = named
             .into_iter()
-            .filter(|path| !exists(path))
-            .map(|path| format!("'{path}'"))
+            .filter(|path| !self.has_content(path, paths))
             .collect();
         if missing.is_empty() {
             return Ok(());
         }
-        let missing = missing.join(", ");
-        let problem =
-            format!("no such file or cooked asset (upper and lower case count): {missing}");
-        Err(Error::new(ErrorCode::NotFound, problem))
+        Err(missing_content(&missing))
     }
 }

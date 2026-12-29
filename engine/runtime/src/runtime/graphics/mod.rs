@@ -185,9 +185,9 @@ impl Runtime {
         };
         let mut state = graphics.renderer.inspect();
         let (width, height) = self.picture_size();
-        state.set("Width", width);
-        state.set("Height", height);
-        state.set("Pictures", graphics.pictures);
+        state.set("width", width);
+        state.set("height", height);
+        state.set("pictures", graphics.pictures);
         state
     }
 
@@ -293,7 +293,7 @@ impl Runtime {
             graphics.scene_generation = generation;
             graphics.renderer.mark_assets_unused();
         }
-        if let Err(error) = self.draw_and_show(scene) {
+        if let Err(error) = self.draw(scene).and_then(|()| self.show_picture()) {
             return self.reopen_graphics(error);
         }
         if is_first_of_scene {
@@ -307,13 +307,28 @@ impl Runtime {
         if self.graphics.is_none() || self.is_minimized() {
             return Ok(());
         }
-        self.draw_and_show(RenderScene::default())
+        self.draw_ui_into_picture()
+            .and_then(|()| self.show_picture())
             .or_else(|error| self.reopen_graphics(error))
     }
 
-    fn draw_and_show(&mut self, scene: RenderScene) -> Result<()> {
+    fn draw_ui_into_picture(&mut self) -> Result<()> {
+        let size = self.picture_size();
+        let Some(graphics) = &mut self.graphics else {
+            return Ok(());
+        };
+        let ui = &mut self.ui;
+        let videos = ui.videos.pictures();
+        ui.textures
+            .upload(&mut graphics.renderer, &mut ui.world, videos)?;
+        graphics.pictures += 1;
+        graphics
+            .renderer
+            .draw_ui_alone(ui.world.draw_list_mut(), size)
+    }
+
+    fn show_picture(&mut self) -> Result<()> {
         let size = (self.platform.window_width(), self.platform.window_height());
-        self.draw(scene)?;
         let Some(graphics) = &mut self.graphics else {
             return Ok(());
         };

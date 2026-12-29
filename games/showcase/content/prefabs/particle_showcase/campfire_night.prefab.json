@@ -1,7 +1,0 @@
-{
-  "SchemaVersion": 5,
-  "BasePrefab": "game://prefabs/particle_showcase/night_lights.prefab.json",
-  "Entities": [],
-  "RemovedEntities": ["Fire", "Lamp"],
-  "RequiredGameModule": "showcase"
-}

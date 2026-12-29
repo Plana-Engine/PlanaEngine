@@ -80,10 +80,10 @@ pub struct StoppedPlay {
 
 pub(super) fn empty_scene(name: &str, required_game: Option<&str>) -> Json {
     let mut scene = json_object! {
-        "SchemaVersion": SCHEMA_VERSION, "SceneName": name, "Entities": Json::array(),
+        "schema_version": SCHEMA_VERSION, "scene_name": name, "entities": Json::array(),
     };
     if let Some(required_game) = required_game {
-        scene.set("RequiredGameModule", required_game);
+        scene.set("required_game_module", required_game);
     }
     scene
 }

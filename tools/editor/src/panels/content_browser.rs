@@ -1,6 +1,6 @@
 //! The Content Browser page: a tile for every file of the game, and of the engine when a person asks for those.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
@@ -105,18 +105,25 @@ fn find_files(
     mut seen: SeenContent,
 ) -> FoundFiles {
     let mut paths = Vec::new();
+    let sources = assets.list_sources();
     for root in ["game://", "engine://"] {
         if root == "engine://" && !has_engine_content {
             continue;
         }
-        let mut found = files.list_files(root, "", true);
+        let mut found = BTreeSet::from_iter(files.list_files(root, "", true));
+        found.extend(
+            sources
+                .iter()
+                .filter(|path| path.starts_with(root))
+                .cloned(),
+        );
         found.retain(|path| {
             let inside = &path[root.len()..];
             find_content_kind(path).is_some()
                 && !inside.starts_with("cooked/")
                 && !inside.starts_with("editor/")
         });
-        paths.append(&mut found);
+        paths.extend(found);
     }
     seen.follow_cooked_assets(assets);
     let has_picture = |path: &&String| find_content_kind(path).is_some_and(|kind| kind.has_picture);

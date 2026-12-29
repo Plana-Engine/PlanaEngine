@@ -34,4 +34,6 @@ pub mod uuid;
 /// Of every cooked sound and of what is played.
 pub const AUDIO_SAMPLE_RATE_HZ: u32 = 48_000;
 
+/// For games: one outside the engine has only the crates of the engine without naming them in its Cargo.toml.
+pub use log;
 pub use reflect::{NamedEnum, Reflect};

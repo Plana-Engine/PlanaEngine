@@ -153,6 +153,7 @@ impl ToneMapping {
             let constants = FxaaPushConstants {
                 dither_step,
                 inverse_resolution,
+                padding0: [0; 1],
             };
             draw_fullscreen(encoder, output, &self.fxaa, &group, &constants);
             return Ok(());

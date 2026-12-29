@@ -60,7 +60,7 @@ struct EditState {
 
 impl Leftover {
     pub fn entity_count(&self) -> usize {
-        self.scene_edits["Entities"].elements().len()
+        self.scene_edits["entities"].elements().len()
     }
 }
 
@@ -72,14 +72,14 @@ pub fn read_leftover(file: &Path) -> Result<Leftover> {
             Some(part) if part.is_object() => Ok(part.clone()),
             Some(_) => bail!("unsaved edits.{key}: expected an object"),
         };
-        let scene_path = edits.required::<String>("ScenePath")?;
+        let scene_path = edits.required::<String>("scene_path")?;
         Ok(Leftover {
             file: file.to_owned(),
             scene_path: Some(scene_path).filter(|path| !path.is_empty()),
-            scene_edits: part("SceneEdits")?,
-            tunings: part("Tunings")?,
-            materials: part("Materials")?,
-            particle_effects: part("ParticleEffects")?,
+            scene_edits: part("scene_edits")?,
+            tunings: part("tunings")?,
+            materials: part("materials")?,
+            particle_effects: part("particle_effects")?,
         })
     })
 }
@@ -118,11 +118,11 @@ fn describe_unsaved(runtime: &Runtime, work: &UnsavedWork) -> Json {
         |scene| scene.edits.to_json(),
     );
     json_object! {
-        "ScenePath": path.unwrap_or_default(),
-        "SceneEdits": edits,
-        "Tunings": tunings,
-        "Materials": to_object(runtime.unsaved_material_looks()),
-        "ParticleEffects": to_object(runtime.unsaved_effects()),
+        "scene_path": path.unwrap_or_default(),
+        "scene_edits": edits,
+        "tunings": tunings,
+        "materials": to_object(runtime.unsaved_material_looks()),
+        "particle_effects": to_object(runtime.unsaved_effects()),
     }
 }
 
@@ -303,14 +303,14 @@ impl KeptEdits {
         problems.extend(runtime.restore_unsaved_effects(&leftover.particle_effects));
         let effects = runtime.unsaved_effects().into_keys().map(str::to_owned);
         let restored = json_object! {
-            "ScenePath": leftover.scene_path.as_deref(),
-            "EditedEntities": runtime.scene_edits().len(),
-            "SkippedEditEntities": skipped.iter().map(ToString::to_string).collect::<Vec<_>>(),
-            "Tunings": tunings,
-            "Materials": runtime.changed_material_looks().len(),
-            "ParticleEffects": effects.collect::<Vec<_>>(),
-            "Problems": problems,
-            "OthersWaiting": self.waiting.len(),
+            "scene_path": leftover.scene_path.as_deref(),
+            "edited_entities": runtime.scene_edits().len(),
+            "skipped_edit_entities": skipped.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            "tunings": tunings,
+            "materials": runtime.changed_material_looks().len(),
+            "particle_effects": effects.collect::<Vec<_>>(),
+            "problems": problems,
+            "others_waiting": self.waiting.len(),
         };
         // From here on these are this run's own unsaved edits.
         if let Err(error) = fs::rename(&leftover.file, file) {
