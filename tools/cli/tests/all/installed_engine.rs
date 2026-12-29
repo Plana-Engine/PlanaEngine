@@ -162,6 +162,14 @@ fn a_game_is_remembered_once_it_is_made_or_run() {
 }
 
 #[test]
+fn an_engine_without_samples_says_where_it_looked_for_them() {
+    let engine = InstalledEngine::new();
+    fs::remove_file(engine.path("engine/samples")).unwrap();
+    let programs = engine.path("engine").display().to_string();
+    engine.fail(&["--new-game", "star"], &programs);
+}
+
+#[test]
 fn the_code_of_a_game_is_built_when_the_game_opens() {
     let engine = InstalledEngine::new().with_tools();
     engine.succeed(&["--new-game", "star"]);
