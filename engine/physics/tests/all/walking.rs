@@ -724,3 +724,40 @@ fn a_collider_on_a_character_is_told_once() {
     let told = logs.iter().filter(|(_, text)| text.contains("own capsule"));
     assert_eq!(told.count(), 1);
 }
+
+#[test]
+fn a_character_never_sinks_into_a_flat_floor() {
+    let mut stage = Stage::new();
+    stage.spawn([0.0, -0.5, 0.0], box_of([4.2, 0.5, 4.2]));
+    // On the diagonal of the box, where the edges of the shapes line up.
+    let walkers: Vec<EntityId> = (0..40)
+        .map(|index| {
+            let along = f64::from(index) * 0.17 - 3.4;
+            let walker = stage.spawn_character([along, 0.0, -along]);
+            let movement = stage.world.get_mut::<CharacterMovement>(walker).unwrap();
+            movement.collides_with_characters = false;
+            walker
+        })
+        .collect();
+    for tick in 0..3200 {
+        let forth = if tick % 200 < 100 { 1.0 } else { -1.0 };
+        if tick % 100 == 0 {
+            for &walker in &walkers {
+                let target = stage.world.entities().make_ref(walker);
+                stage.world.send_request(CharacterJumpRequest { target });
+            }
+        }
+        for (index, &walker) in walkers.iter().enumerate() {
+            let at = stage.position(walker);
+            let input = stage.world.get_mut::<CharacterMoveInput>(walker).unwrap();
+            let to_middle = Vec2::new(-at.x as f32, at.z as f32);
+            input.move_input = to_middle.clamp_length_max(1.0) * forth;
+            input.move_speed_mps = 0.5 + index as f32 * 0.02;
+        }
+        stage.step(1);
+        for &walker in &walkers {
+            let at = stage.position(walker);
+            assert!(at.y > -0.0005, "tick {tick}: at {at:?}");
+        }
+    }
+}
