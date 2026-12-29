@@ -42,7 +42,7 @@ use tempfile::TempDir;
 use crate::arena::{cook_model, engine_content};
 
 pub const FIELD: &str = "game://scenes/field.scene.json";
-const ARENA: &str = "game://scenes/arena.scene.json";
+pub const ARENA: &str = "game://scenes/arena.scene.json";
 
 /// Two starts 6 m apart on a floor whose top is at height 0.
 const FIELD_SCENE: &str = r#"{

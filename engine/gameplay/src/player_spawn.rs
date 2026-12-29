@@ -1,6 +1,12 @@
-use log::error;
+use std::f32::consts::TAU;
+
+use log::warn;
 use plana_core::asset_path::PrefabPath;
-use plana_core::math::WorldPosition;
+use plana_core::math::{Quat, Vec3, WorldPosition};
+use plana_physics::character::CharacterMovement;
+use plana_physics::queries::{
+    Physics, PhysicsQueryFilter, ProbeShape, Raycast, ShapeSweep, SweepHit,
+};
 use plana_world::components::{GAMEPLAY_WRITE, Transform};
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::prefab::SpawnOptions;
@@ -28,6 +34,8 @@ pub struct PlayerSpawns<'w> {
     commands: Commands<'w>,
     starts: Query<'w, &'static Transform, With<PlayerStart>>,
     placed: Query<'w, &'static Transform>,
+    characters: Query<'w, &'static CharacterMovement>,
+    physics: Physics<'w>,
     players: Query<
         'w,
         (
@@ -58,27 +66,65 @@ impl PlayerSpawns<'_> {
         self.entities.resolve(&player.controlled)
     }
 
-    /// The first `PlayerStart` that no other player's character stands on.
-    pub fn find_free_start(&self, for_player: EntityId) -> Option<&Transform> {
+    /// The first `PlayerStart` that no other player's character stands on, or a free place beside the first one when
+    /// there are more players than that.
+    pub fn find_free_start(&self, for_player: EntityId) -> Option<Transform> {
         let taken: Vec<_> = self
             .players
             .iter()
             .filter(|&(player, ..)| player != for_player)
             .filter_map(|(_, player, _)| self.character_position(player.controlled?))
             .collect();
-        let is_free = |start: &&Transform| {
+        let is_free = |place: &Transform| {
             taken
                 .iter()
-                .all(|character| character.distance_to(start.position) >= OCCUPIED_RADIUS_M)
+                .all(|character| character.distance_to(place.position) >= OCCUPIED_RADIUS_M)
         };
-        let free = self.starts.iter().find(is_free);
-        if free.is_none() && self.starts.iter().next().is_some() {
-            error!(
-                "No PlayerStart for a player: every PlayerStart of scene '{}' is taken",
-                self.scene.0
-            );
+        if let Some(free) = self.starts.iter().find(|start| is_free(start)) {
+            return Some(free.clone());
         }
-        free
+        let start = self.starts.first()?;
+        warn!(
+            "Scene '{}' has fewer PlayerStarts than players: this one starts beside another",
+            self.scene.0
+        );
+        let mut beside = self.places_beside(start);
+        Some(beside.find(is_free).unwrap_or_else(|| start.clone()))
+    }
+
+    /// Where someone can walk to from the start in a straight line, the closest first.
+    fn places_beside(&self, start: &Transform) -> impl Iterator<Item = Transform> {
+        const DIRECTIONS: u32 = 8;
+        const CHEST_M: f32 = 1.0;
+        const DEEPEST_STEP_M: f64 = 0.5;
+        let place_at = move |radius_m: f32, turn_rad: f32| {
+            let way = start.rotation * Quat::from_rotation_y(turn_rad) * Vec3::NEG_Z * radius_m;
+            let chest = |place: WorldPosition| place.translated(Vec3::Y * CHEST_M);
+            let place = start.position.translated(way);
+            let body = ShapeSweep {
+                shape: ProbeShape::Sphere { radius_m: 0.4 },
+                rotation: Quat::IDENTITY,
+                start: chest(start.position),
+                end: chest(place),
+                filter: PhysicsQueryFilter::default(),
+            };
+            let down = Raycast {
+                origin: chest(place),
+                max_distance_m: f64::from(CHEST_M) + DEEPEST_STEP_M,
+                ..Raycast::default()
+            };
+            let hits = self.physics.sweep_all(&body);
+            let is_wall = |hit: &SweepHit| !self.characters.contains(hit.entity);
+            let ground = self.physics.raycast_closest(&down)?;
+            (!hits.iter().any(is_wall)).then(|| Transform {
+                position: ground.position,
+                ..start.clone()
+            })
+        };
+        [1.2, 2.4].into_iter().flat_map(move |radius_m| {
+            (0..DIRECTIONS)
+                .filter_map(move |step| place_at(radius_m, TAU * step as f32 / DIRECTIONS as f32))
+        })
     }
 
     /// The character of a player who joined in this tick is still a queued spawn.

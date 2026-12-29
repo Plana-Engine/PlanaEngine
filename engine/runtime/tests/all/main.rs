@@ -9,6 +9,7 @@ mod drawn_assets;
 mod frames;
 mod game_build;
 mod game_flow;
+mod game_flow_together;
 mod game_library;
 mod graphics;
 mod hits;

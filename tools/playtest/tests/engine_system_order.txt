@@ -78,6 +78,7 @@ Animation water.record_contacts
 Animation world.sync_animated_transforms
     <- anim.finish (before in anim.finish)
 StateTransition gameplay.apply_pause_exit
+    <- gameplay.forget_who_is_ready (before in gameplay.forget_who_is_ready)
 StateTransition gameplay.apply_state_enter
 StateTransition gameplay.apply_state_exit
     <- gameplay.despawn_on_exit (before in gameplay.despawn_on_exit)
@@ -85,6 +86,8 @@ StateTransition gameplay.change_game_state
 StateTransition gameplay.change_state_screens
     <- gameplay.change_game_state (reads GameState)
 StateTransition gameplay.despawn_on_exit
+    <- gameplay.change_game_state (reads GameState)
+StateTransition gameplay.forget_who_is_ready
     <- gameplay.change_game_state (reads GameState)
 StateTransition render_extract.graphics_settings
 StateTransition runtime.take_control_settings
