@@ -21,12 +21,6 @@ pub(crate) struct EngineParts {
     pub runtime: Option<PathBuf>,
 }
 
-/// The checkout that the program was built in.
-pub(crate) fn find_checkout() -> Option<PathBuf> {
-    let root = find_samples_folder()?.parent()?.to_owned();
-    root.join("Cargo.lock").is_file().then_some(root)
-}
-
 impl EngineParts {
     pub fn installed() -> Result<Self> {
         let programs = executable_folder();

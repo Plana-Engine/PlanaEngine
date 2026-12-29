@@ -1,16 +1,17 @@
 //! Everything that a game may use, as one shared library: the running program and each build of the game share its one
 //! copy of the code and the statics. It holds no feature code: names and types come from the crates themselves.
 
-extern crate plana_ai as _;
-extern crate plana_anim as _;
-extern crate plana_asset as _;
-extern crate plana_core as _;
-extern crate plana_particles as _;
-extern crate plana_physics as _;
-extern crate plana_platform as _;
-extern crate plana_ui as _;
-extern crate plana_water as _;
-extern crate plana_world as _;
+macro_rules! crates_of_games {
+    ($($name:ident)*) => {
+        $(extern crate $name as _;)*
+        /// The crates that the code of a game may name, beside this one.
+        pub const CRATES_OF_GAMES: &[&str] = &[$(stringify!($name)),*];
+    };
+}
+crates_of_games! {
+    plana_ai plana_anim plana_asset plana_core plana_gameplay plana_particles plana_physics plana_platform plana_ui
+    plana_water plana_world
+}
 
 pub use plana_gameplay::game::Game;
 

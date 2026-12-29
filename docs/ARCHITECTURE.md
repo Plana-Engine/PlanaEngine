@@ -589,10 +589,11 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   플레이어의 프로그램은 `plana_launch`만 링크해 `agent`·`editor`·Slang이 없고, 입력 기록과 Hot Reload도 하지 않습니다.
 - **엔진 밖의 게임**: 엔진의 샘플이 아닌 게임은 모두 엔진 폴더 밖의 폴더이고, `--game`에 그 경로를 줍니다(이름만 주면 `samples/`의 게임).
   엔진 업데이트는 그 폴더를 건드리지 않습니다.
-  만들기(`--new-game`), 코드 넣기(`--add-code`), 패키징(`--package`)은 `plana`에만 있고, 런처와 Editor의 버튼은 `plana`를 부릅니다.
+  만들기(`--new-game`), 코드 넣기(`--add-code`), 코드의 테스트(`--test`), 패키징(`--package`)은 `plana`에만 있고, 런처와 Editor의 버튼은 `plana`를 부릅니다.
   코드가 없는 게임은 `template_3d`의 라이브러리로 움직이므로 컴파일러가 필요 없습니다.
   코드를 넣은 게임은 열 때 게임만 컴파일해 설치된 엔진 라이브러리(`plana_dylib`)에 링크하므로 Hot Reload도 됩니다.
   여기에 쓰는 엔진 crate의 메타데이터(`sdk/`)와 엔진을 빌드한 것과 같은 컴파일러(`rust/`)는 런처가 필요할 때 받고, Windows의 링크 라이브러리도 들어 있어 Visual Studio가 필요 없습니다.
+  저장소에서 빌드한 엔진은 이 둘을 쓰지 않습니다: 게임을 열 때 cargo가 바뀐 엔진 소스를 먼저 빌드하고, 그때 만든 파일을 바로 씁니다.
   Rust에는 안정된 ABI가 없으므로 게임 라이브러리에 엔진 빌드 번호를 적어 두고, 다른 엔진으로 빌드한 것은 불러오지 않고 다시 빌드합니다.
   C 코드를 컴파일하는 crate를 게임에 넣을 때만 C 컴파일러를 따로 설치해야 합니다.
 - **실행 옵션**: 두 프로그램에 다 있는 옵션은 `plana_launch::options`에, 만드는 사람의 옵션은 `tools/cli`에 한 번씩만 선언합니다.
@@ -744,6 +745,7 @@ Windows에서 `cargo build`를 직접 쓰려면 NASM 설치 폴더가 `PATH`에 
 | 게임 플레이하기 | `cargo build` 뒤 `target/debug/plana --game <이름>` |
 | 게임을 Editor로 열기 | `target/debug/plana --game <이름> --editor` |
 | 새 게임 | `plana --new-game <폴더>` (엔진 폴더 밖만 됨, `samples/`에는 엔진의 샘플만 둠) |
+| 엔진 밖 게임의 테스트 | `plana --game <폴더> --test` (실패하면 종료 코드 1) |
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `plana --game <이름> --package <폴더>` (저장소에서는 `cargo-about` 필요) |
 | 게임 JSON과 코드에 적힌 에셋 경로 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
 | 로컬 전용 씬 검사 (`engine/content/local/`) | `plana --content-check` |

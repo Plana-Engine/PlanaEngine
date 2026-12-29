@@ -20,7 +20,7 @@ use plana_runtime::shader_cooking::cook_shaders;
 use crate::cooking::cook_changed_content;
 use crate::editing::EditedProgram;
 use crate::film::Film;
-use crate::game::{TEMPLATE, find_game, find_samples_folder};
+use crate::game::{TEMPLATE, find_game, find_samples_folder, test_game};
 use crate::new_game::{add_code, make_game};
 use crate::options::DevelopmentOptions;
 use crate::package::package_game;
@@ -58,6 +58,13 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         }
         if let Some(output) = &options.task.package {
             return end_task(package_game(folder, output));
+        }
+        if options.task.test {
+            return match test_game(folder) {
+                Ok(true) => ExitCode::SUCCESS,
+                Ok(false) => fail("the tests of the game did not pass", 1),
+                Err(error) => fail(&error.message, 1),
+            };
         }
     }
     if options.edit.editor
