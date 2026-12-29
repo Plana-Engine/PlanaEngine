@@ -43,18 +43,26 @@ class BuildReleaseTest(unittest.TestCase):
         write(self.root / "engine/content/scenes/a.scene.json", "{}")
         write(self.root / "engine/render/shaders/pbr.slang", "shader")
         write(self.root / "scripts/content/make_model.py", "import bpy")
-        write(self.root / "games/sample/content/a.scene.json", "{}")
-        write(self.root / "games/sample/plana_project.json", json.dumps(GAME))
+        write(self.root / "samples/sample/content/a.scene.json", "{}")
+        write(self.root / "samples/sample/plana_project.json", json.dumps(GAME))
         for name in build_release.GAMES_FOR_ALL:
             blank = GAME | {"name": name}
-            write(self.root / f"games/{name}/plana_project.json", json.dumps(blank))
-            write(self.root / f"games/{name}/content/a.scene.json", "{}")
+            write(self.root / f"samples/{name}/plana_project.json", json.dumps(blank))
+            write(self.root / f"samples/{name}/content/a.scene.json", "{}")
+        write(self.root / "engine/content/skies/a.png", "image")
+        sources = ["models/a.glb", "models/a.png", "materials/a.material.json", "materials/a.slang"]
+        for name in sources:
+            write(self.root / "samples/sample/content" / name, "source")
+        for content, read in [("engine/content", ["skies/a.png"]), ("samples/sample/content", sources)]:
+            record = {"sources": {read[0]: dict.fromkeys(read, None)}}
+            write(self.root / content / "cooked/cooked_sources.json", json.dumps(record))
+        write(self.root / ".gitignore", "cooked/")
         git(self.root, "init")
         git(self.root, "add", ".")
         git(self.root, "commit", "--message", "Released (#1)")
         write(self.root / "engine/content/untracked.txt", "left behind by someone")
         write(self.root / "engine/content/cooked/a.passet", "cooked")
-        write(self.root / "games/sample/content/cooked/b.passet", "cooked")
+        write(self.root / "samples/sample/content/cooked/b.passet", "cooked")
         for name in [
             "plana.exe",
             "plana_dylib.dll",
@@ -119,11 +127,13 @@ class BuildReleaseTest(unittest.TestCase):
                 "cooked": ["content/cooked/a.passet"],
                 "sample_program": ["sample.dll"],
                 "sample": [
-                    "games/sample/content/a.scene.json",
-                    "games/sample/content/cooked/b.passet",
-                    "games/sample/plana_project.json",
+                    "samples/sample/content/a.scene.json",
+                    "samples/sample/content/cooked/b.passet",
+                    "samples/sample/content/materials/a.material.json",
+                    "samples/sample/content/materials/a.slang",
+                    "samples/sample/plana_project.json",
                 ],
-                "template_3d": ["games/template_3d/content/a.scene.json", "games/template_3d/plana_project.json"],
+                "template_3d": ["samples/template_3d/content/a.scene.json", "samples/template_3d/plana_project.json"],
             },
         )
         self.assertEqual(
@@ -146,7 +156,7 @@ class BuildReleaseTest(unittest.TestCase):
     def test_every_level_is_a_product(self) -> None:
         game = GAME | {"name": "showcase", "display_name": "Showcase"}
         texts = {"level.ui": "UI", "level.ui.note": "Screens", "level.toon": "Toon", "level.toon.note": "Anime"}
-        write(self.root / "games/showcase/content/localization/ko.json", json.dumps(texts))
+        write(self.root / "samples/showcase/content/localization/ko.json", json.dumps(texts))
         found = build_release.game_products(self.root, game, ["toon", "ui"])
         products = {product["name"]: product for product in found}
         self.assertEqual(list(products), ["showcase_toon", "showcase_ui"])
@@ -157,9 +167,9 @@ class BuildReleaseTest(unittest.TestCase):
 
     def test_a_level_brings_only_its_own_files_and_the_shared_ones(self) -> None:
         game = GAME | {"name": "showcase"}
-        folder = "games/showcase/content"
+        folder = "samples/showcase/content"
         own = {level: [f"scenes/{level}.scene.json", f"cooked/{level}.passet"] for level in ["ui", "toon"]}
-        write(self.root / "games/showcase/plana_project.json", json.dumps(game))
+        write(self.root / "samples/showcase/plana_project.json", json.dumps(game))
         texts = {f"level.{level}{ending}": level for level in own for ending in ["", ".note"]}
         write(self.root / folder / "localization/ko.json", json.dumps(texts))
         for path in [name for names in own.values() for name in names]:
@@ -170,7 +180,7 @@ class BuildReleaseTest(unittest.TestCase):
         with mock.patch.object(build_release, "list_level_files", return_value=own):
             manifest = self.build("1")
         packs = {pack["name"]: [file["path"] for file in pack["files"]] for pack in manifest["packs"]}
-        self.assertEqual(packs["showcase"], [f"{folder}/localization/ko.json", "games/showcase/plana_project.json"])
+        self.assertEqual(packs["showcase"], [f"{folder}/localization/ko.json", "samples/showcase/plana_project.json"])
         for level in own:
             self.assertEqual(
                 packs[f"showcase_{level}"], [f"{folder}/cooked/{level}.passet", f"{folder}/scenes/{level}.scene.json"]

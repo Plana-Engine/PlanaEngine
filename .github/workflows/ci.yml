@@ -211,16 +211,9 @@ jobs:
       - *checkout
       - *toolchain
 
-      # nasm builds the AV1 decoder. Without the X11 headers SDL is built without windows (engine/platform/sdl.cmake), and
-      # the tests of windows skip themselves; xvfb is their screen. A test of the UI needs a font with Chinese characters.
-      - &linux-packages
-        name: Install nasm, ffmpeg, Vulkan on the CPU and a screen
-        run: |
-          sudo rm -f /var/lib/man-db/auto-update
-          scripts/ci/apt_update.sh
-          sudo apt-get install -y --no-install-recommends nasm ffmpeg libvulkan1 mesa-vulkan-drivers xvfb \
-            libx11-dev libxcursor-dev libxi-dev libxtst-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev \
-            libfontconfig1 fonts-wqy-microhei
+      # It builds the AV1 decoder.
+      - name: Install nasm
+        run: scripts/ci/install_packages.sh nasm
 
       - *cargo-cache
 
@@ -276,7 +269,16 @@ jobs:
     steps:
       - *checkout
       - *toolchain
-      - *linux-packages
+
+      # nasm builds the AV1 decoder. Without the X11 headers SDL is built without windows (engine/platform/sdl.cmake), and
+      # the tests of windows skip themselves; xvfb is their screen. A test of the UI needs a font with Chinese characters.
+      - &linux-packages
+        name: Install nasm, ffmpeg, Vulkan on the CPU and a screen
+        run: >
+          scripts/ci/install_packages.sh nasm ffmpeg libvulkan1 mesa-vulkan-drivers xvfb
+          libx11-dev libxcursor-dev libxi-dev libxtst-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev
+          libfontconfig1 fonts-wqy-microhei
+
       - *cargo-cache
 
       - &slang
@@ -465,10 +467,7 @@ jobs:
       - *toolchain
 
       - name: Install nasm, ffmpeg and a font with Chinese characters
-        run: |
-          sudo rm -f /var/lib/man-db/auto-update
-          scripts/ci/apt_update.sh
-          sudo apt-get install -y --no-install-recommends nasm ffmpeg libfontconfig1 fonts-wqy-microhei
+        run: scripts/ci/install_packages.sh nasm ffmpeg libfontconfig1 fonts-wqy-microhei
 
       - name: Install cargo-mutants
         run: cargo install --locked cargo-mutants@27.1.0

@@ -1,6 +1,6 @@
 """Compares the poses a motion variant played with real motion capture (used by motion_variants.py).
 
-A trace (<id>.trace.json, written by games/third_person_sample/tests/all/motion/quality.rs) holds every bone of every
+A trace (<id>.trace.json, written by samples/third_person_sample/tests/all/motion/quality.rs) holds every bone of every
 tick. The human side is every whole motion capture take of the standard mannequin (scripts/content/mpfb2_human_clips/
 MM_*.json.gz), whether or not a graph plays it; generated clips have another prefix (SYN_), so they never count as a
 person. Both become the same features: limb directions as the pelvis sees them, how fast those change, hips height, and

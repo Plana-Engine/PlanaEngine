@@ -18,6 +18,7 @@ use plana_world::world::{Entities, TuningOwner, World};
 use crate::bodies::{BodySettings, Simulation, WantedBody, groups_of, locks_everything};
 use crate::character::{
     CharacterExternalControl, CharacterMoveInput, CharacterMovement, CharacterMovementRuntime,
+    CharacterMovementState,
 };
 use crate::character_step::{Characters, physics_moves};
 use crate::components::{
@@ -39,6 +40,7 @@ use crate::requests::{
 use crate::sensors::{Sensors, update_sensors};
 use crate::surface::SurfaceMaterialsParams;
 use crate::teleports::{Movables, PlaceRequests};
+use crate::walker::Presence;
 
 pub(crate) fn register(world: &mut World) {
     world.register::<RigidBody>();
@@ -249,7 +251,11 @@ fn sync_characters(
         simulation.add_character(entity, movement, layers, place, motion);
         if !physics_moves(source.held.contains(entity), runtime) {
             simulation.edit_character(entity, |character| {
-                character.is_present = false;
+                character.presence = if runtime.state == CharacterMovementState::Ragdoll {
+                    Presence::Fallen
+                } else {
+                    Presence::Held
+                };
                 character.velocity_mps = Vec3::ZERO;
             });
         }
@@ -316,12 +322,11 @@ pub fn step(
             physics.add_impulse(entity, impulse.impulse_ns);
         }
     }
-    let mut floated = Vec::new();
-    for water in pushes.waters.take() {
-        if let Some(entity) = entities.resolve(&water.target) {
-            floated.extend(physics.simulation.float(entity, &water, time.delta_sec));
-        }
-    }
+    let waters = pushes.waters.take().into_iter();
+    let waters: Vec<_> = waters
+        .filter_map(|water| Some((entities.resolve(&water.target)?, water)))
+        .collect();
+    let floated = physics.simulation.float(&waters, time.delta_sec);
     for contact in physics.advance(time.delta_sec, entities) {
         contacts.write(contact.clone());
     }

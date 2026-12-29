@@ -30,7 +30,7 @@ fn every_screen_file_of_the_engine_and_the_games_fits_the_components() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
     screen_files(&root.join("engine/content"), &mut files);
-    screen_files(&root.join("games"), &mut files);
+    screen_files(&root.join("samples"), &mut files);
     assert!(files.len() > 50, "{} files", files.len());
     let mut world = World::new(1);
     let names = register_types(&mut world);
@@ -79,7 +79,7 @@ fn a_length_is_auto_pixels_or_a_percentage() {
 fn a_binding_names_a_field_of_the_game_and_one_of_the_node() {
     let ammo = json_object! { "to": "Text.args.ammo", "from": "PlayerAmmo.current" };
     let binding: UiBinding = read(ammo.clone()).unwrap();
-    assert_eq!(binding.to, UiBindTarget::TextArg("ammo".to_owned()));
+    assert!(matches!(&binding.to, UiBindTarget::TextArg(name) if name == "ammo"));
     assert!(!binding.from.is_item());
     assert_eq!(binding.to_json(FieldFilter::Saved), ammo);
     for source in ["item", "item.name"] {

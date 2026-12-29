@@ -108,7 +108,7 @@
   "editor.chat.undone": "AI의 마지막 답변을 되돌렸습니다: {summary}",
   "editor.chat.unpacking_agent": "{name} 압축 푸는 중",
   "editor.chat.waiting": "아래에서 허용 여부를 기다리는 중",
-  "editor.chat.which_agent": "어떤 AI와 대화할까요? 에디터가 엔진 폴더 안에 내려받으며, 이 PC에는 아무것도 설치하지 않습니다.",
+  "editor.chat.which_agent": "어떤 AI와 대화할까요? 에디터가 이 PC에 한 번만 내려받아 모든 엔진이 함께 씁니다. 다른 것은 설치하지 않으며, 엔진을 제거하면 함께 지워집니다.",
   "editor.chat.working": "작업 중...",
   "editor.chat.working_on": "작업 중: {text}",
   "editor.chat.you": "나",

@@ -4,6 +4,7 @@ mod bodies;
 mod characters;
 mod colliders;
 mod components;
+mod hit_characters;
 mod queries;
 mod ragdolls;
 mod sensors;

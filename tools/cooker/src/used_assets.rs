@@ -3,13 +3,16 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::asset_follower::{AssetFollower, AssetName, ContentFolder, find_asset_names};
+use crate::asset_follower::{AssetFollower, ContentFolder};
 use crate::files::{self, cooked_path_of};
 use crate::material::is_material_file_name;
 use crate::sea_shore::is_sea_shore_file_name;
 use crate::texture::is_image_extension;
 use crate::water_flow::is_water_flow_file_name;
 use plana_asset::builtin_primitives::is_builtin_asset_path;
+use plana_asset::named_assets::{
+    EDITOR_CONTENT_PREFIX, FOLDERS_WITHOUT_GAME_CODE, find_asset_names, find_quoted_names, is_code,
+};
 use plana_asset::source_files::{MODEL_EXTENSIONS, lower_extension};
 use plana_core::engine_assets::ENGINE_CODE_ASSETS;
 use plana_core::error::{Error, ErrorCode, Result};
@@ -18,12 +21,11 @@ use plana_platform::pak::PakFileList;
 
 const ENGINE_ROOT: &str = "engine://";
 const ENGINE_LOCAL_ROOT: &str = "engine://local/";
-pub const EDITOR_CONTENT_PREFIX: &str = "engine://editor/";
 
 pub struct GameFolders<'a> {
     pub engine_content: &'a Path,
     pub cooked_engine: &'a Path,
-    /// games/<name>: its code names assets too.
+    /// samples/<name>: its code names assets too.
     pub game: &'a Path,
 }
 
@@ -34,38 +36,17 @@ pub struct UsedEngineAssets {
     pub files_without_assets: BTreeSet<String>,
 }
 
-/// The names that start a string: what comments and messages mention does not count.
-fn find_quoted_names(text: &[u8]) -> Vec<AssetName<'_>> {
-    let mut names = find_asset_names(text, ENGINE_ROOT);
-    names.retain(|found| found.before.ends_with(b"\""));
-    names
-}
-
-/// Whether a name in code is written straight into a path type, as in `MeshPath::new("engine://...")`: in a plain string, code could still put more text behind it.
-fn is_in_path_type(found: &AssetName) -> bool {
-    let before = found
-        .before
-        .strip_suffix(b"\"")
-        .unwrap_or(found.before)
-        .trim_ascii_end();
-    before.ends_with(b"Path::new(")
-}
-
 struct GameFile {
     logical_path: String,
     text: Vec<u8>,
     is_code: bool,
 }
 
-pub fn is_code(path: &str) -> bool {
-    path.ends_with(".rs")
-}
-
 /// Without the cooked assets, which can be gigabytes.
 fn read_game_files(folders: &GameFolders) -> Result<Vec<GameFile>> {
     let sources = [
         files::files_under("game", &folders.game.join("content"), &["local", "cooked"]),
-        files::files_under("source", folders.game, &["content", "tests", "target"]),
+        files::files_under("source", folders.game, &FOLDERS_WITHOUT_GAME_CODE),
     ];
     let mut read = Vec::new();
     for source in &sources {
@@ -108,11 +89,11 @@ fn is_asset(engine: &ContentFolder, name: &str) -> bool {
 fn check_names(engine: &ContentFolder, files: &[GameFile]) -> Result<()> {
     let mut problems = String::new();
     for file in files {
-        for found in find_quoted_names(&file.text) {
+        for found in find_quoted_names(&file.text, ENGINE_ROOT) {
             let (path, name) = (&file.logical_path, &found.name);
             if !is_asset(engine, name) {
                 problems += &format!("\n  {path}: '{name}' is no asset that games can use");
-            } else if file.is_code && !is_in_path_type(&found) {
+            } else if file.is_code && !found.is_in_path_type() {
                 problems += &format!("\n  {path}: '{name}' is in a plain string");
             }
         }

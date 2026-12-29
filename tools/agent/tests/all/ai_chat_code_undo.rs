@@ -236,10 +236,10 @@ fn failures_say_what_went_wrong() {
     assert_eq!(error.code, ErrorCode::IoFailed);
 }
 
-/// Nobody can read the file until this is dropped.
+/// Nobody can read the file, not even root, until `make_readable`.
 struct UnreadableFile {
     #[cfg(windows)]
-    _held: std::fs::File,
+    held: std::fs::File,
     #[cfg(unix)]
     file: PathBuf,
 }
@@ -250,25 +250,28 @@ impl UnreadableFile {
         use std::os::windows::fs::OpenOptionsExt as _;
         let mut alone = std::fs::OpenOptions::new();
         let held = alone.read(true).share_mode(0).open(file).unwrap();
-        Self { _held: held }
+        Self { held }
     }
+    #[cfg(windows)]
+    fn make_readable(self) {
+        drop(self.held);
+    }
+
+    /// A link to itself takes the file's place.
     #[cfg(unix)]
     fn new(file: PathBuf) -> Self {
-        set_mode(&file, 0o000);
+        std::fs::rename(&file, Self::place_outside(&file)).unwrap();
+        std::os::unix::fs::symlink(&file, &file).unwrap();
         Self { file }
     }
-}
-
-#[cfg(unix)]
-fn set_mode(file: &Path, mode: u32) {
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(file, std::fs::Permissions::from_mode(mode)).unwrap();
-}
-
-#[cfg(unix)]
-impl Drop for UnreadableFile {
-    fn drop(&mut self) {
-        set_mode(&self.file, 0o600);
+    #[cfg(unix)]
+    fn make_readable(self) {
+        std::fs::rename(Self::place_outside(&self.file), &self.file).unwrap();
+    }
+    /// Beside the repository, in whose folder the file is.
+    #[cfg(unix)]
+    fn place_outside(file: &Path) -> PathBuf {
+        file.ancestors().nth(2).unwrap().join("held_file")
     }
 }
 
@@ -288,7 +291,7 @@ fn a_file_that_cannot_be_read_is_left_as_it_is() {
     write_checkpoints(&storage, std::slice::from_ref(&reply)).unwrap();
     assert_eq!(read_checkpoints(&storage).unwrap(), [reply.clone()]);
     assert_eq!(reply.undo().problems.len(), 1);
-    drop(unreadable);
+    unreadable.make_readable();
     let undo = reply.undo();
     assert!(undo.restored.is_empty() && undo.skipped.is_empty());
     assert_eq!(undo.problems.len(), 1);

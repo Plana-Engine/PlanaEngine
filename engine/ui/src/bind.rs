@@ -6,7 +6,6 @@ use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, FieldInfo, FieldKind, FieldValue, Reflect, TypeInfo};
-use plana_world::components::{Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
 use plana_world::input::InputPrompts;
 use plana_world::query::Query;
@@ -14,11 +13,8 @@ use plana_world::world::{GameField, World};
 use rustc_hash::FxHashMap;
 
 use crate::binding::{UiBindSource, UiBindTarget, UiBinding};
-use crate::components::{
-    Button, Checkbox, DragSource, DrawingNode, Dropdown, ImageNode, InputPrompt, Node, Panel,
-    Slider, Text, TextInput, TextInputRuntime, TextLayout, TextureNode, UiAnimation, UiBind,
-    UiDisplay, UiOpacity, UiRadialFill, UiTransform, UiWorldAnchor,
-};
+use crate::bound_field::is_text;
+use crate::components::{ImageNode, InputPrompt, Text, UiBind};
 use crate::links::{Links, ancestry};
 
 pub(crate) fn find_game_field<'g>(game: &'g World, source: &UiBindSource) -> Option<GameField<'g>> {
@@ -79,38 +75,11 @@ impl ItemKind {
     }
 }
 
-fn is_text(kind: FieldKind) -> bool {
-    matches!(kind, FieldKind::String | FieldKind::StringId)
-}
-
 impl UiBindTarget {
     fn component(&self) -> &'static str {
         match self {
-            Self::TextArg(_) | Self::TextKey | Self::TextStyle => Text::NAME,
-            Self::PanelStyle => Panel::NAME,
-            Self::ButtonStyle | Self::ButtonDisabled => Button::NAME,
-            Self::Image => ImageNode::NAME,
-            Self::Visibility => Visibility::NAME,
-            Self::WorldAnchor => UiWorldAnchor::NAME,
-            Self::CheckboxChecked => Checkbox::NAME,
-            Self::SliderValue | Self::SliderEndless => Slider::NAME,
-            Self::DropdownSelected => Dropdown::NAME,
-            Self::TextInputText => TextInput::NAME,
-            Self::NodeLeft
-            | Self::NodeTop
-            | Self::NodeWidth
-            | Self::NodeHeight
-            | Self::NodeDisplay => Node::NAME,
-            Self::DragPayload => DragSource::NAME,
-            Self::Texture => TextureNode::NAME,
-            Self::Drawing => DrawingNode::NAME,
-            Self::TransformTranslation | Self::TransformScale | Self::TransformRotation => {
-                UiTransform::NAME
-            }
-            Self::Opacity => UiOpacity::NAME,
-            Self::AnimationReplayTrigger => UiAnimation::NAME,
-            Self::TextVisibleRatio => TextLayout::NAME,
-            Self::RadialFraction => UiRadialFill::NAME,
+            Self::TextArg(_) => Text::NAME,
+            Self::Field(field) => field.component,
         }
     }
 
@@ -125,236 +94,35 @@ impl UiBindTarget {
                     || kind.is_number()
                     || matches!(kind, FieldKind::Bool | FieldKind::Enum)
             }
-            Self::TextKey
-            | Self::TextStyle
-            | Self::PanelStyle
-            | Self::ButtonStyle
-            | Self::Image
-            | Self::TextInputText
-            | Self::NodeLeft
-            | Self::NodeTop
-            | Self::NodeWidth
-            | Self::NodeHeight
-            | Self::DragPayload
-            | Self::Texture
-            | Self::Drawing => is_text(kind),
-            Self::Visibility
-            | Self::CheckboxChecked
-            | Self::SliderEndless
-            | Self::NodeDisplay
-            | Self::ButtonDisabled => kind == FieldKind::Bool,
-            Self::WorldAnchor => matches!(kind, FieldKind::WorldPosition | FieldKind::Vec3),
-            Self::SliderValue
-            | Self::TransformRotation
-            | Self::Opacity
-            | Self::TextVisibleRatio
-            | Self::RadialFraction => kind.is_number(),
-            Self::DropdownSelected | Self::AnimationReplayTrigger => kind.is_whole_number(),
-            Self::TransformTranslation | Self::TransformScale => kind == FieldKind::Vec2,
+            Self::Field(field) => field.takes(kind),
+        }
+    }
+
+    fn write(&self, ui: &mut World, entity: EntityId, value: &Json) {
+        match self {
+            Self::TextArg(name) => write_text_arg(ui, entity, name, value),
+            Self::Field(field) => field.write(ui, entity, value),
         }
     }
 }
 
-/// A value of another kind changes nothing: the fields of a list's items are not checked when the screen opens.
-fn assign<T: FieldValue>(field: Option<&mut T>, value: &Json) {
-    if let Some(field) = field
-        && let Ok(read) = T::from_json(value, FieldFilter::All)
+fn write_text_arg(ui: &mut World, entity: EntityId, name: &str, value: &Json) {
+    let is_scalar = value.is_string() || value.is_number() || value.as_bool().is_some();
+    if is_scalar
+        && let Some(text) = ui.get_mut::<Text>(entity)
+        && text.args.0.get(name) != Some(value)
     {
-        *field = read;
-    }
-}
-
-#[derive(plana_world::SystemParam)]
-struct BoundNodes<'w> {
-    links: Links<'w>,
-    bindings: Query<'w, (EntityId, &'static UiBind)>,
-    edited: Query<'w, &'static TextInputRuntime>,
-    texts: Query<'w, &'static mut Text>,
-    text_layouts: Query<'w, &'static mut TextLayout>,
-    text_inputs: Query<'w, &'static mut TextInput>,
-    panels: Query<'w, &'static mut Panel>,
-    buttons: Query<'w, &'static mut Button>,
-    images: Query<'w, &'static mut ImageNode>,
-    visibility: Query<'w, &'static mut Visibility>,
-    anchors: Query<'w, &'static mut UiWorldAnchor>,
-    checkboxes: Query<'w, &'static mut Checkbox>,
-    sliders: Query<'w, &'static mut Slider>,
-    dropdowns: Query<'w, &'static mut Dropdown>,
-    nodes: Query<'w, &'static mut Node>,
-    drags: Query<'w, &'static mut DragSource>,
-    textures: Query<'w, &'static mut TextureNode>,
-    drawings: Query<'w, &'static mut DrawingNode>,
-    transforms: Query<'w, &'static mut UiTransform>,
-    opacities: Query<'w, &'static mut UiOpacity>,
-    radial_fills: Query<'w, &'static mut UiRadialFill>,
-    animations: Query<'w, &'static mut UiAnimation>,
-}
-
-impl BoundNodes<'_> {
-    fn write_text_arg(&mut self, entity: EntityId, name: &str, value: &Json) {
-        let is_scalar = value.is_string() || value.is_number() || value.as_bool().is_some();
-        if is_scalar
-            && let Some(text) = self.texts.get_mut(entity)
-            && text.args.0.get(name) != Some(value)
-        {
-            text.args.set(name, value.clone());
-        }
-    }
-
-    #[expect(clippy::too_many_lines)]
-    fn write(&mut self, entity: EntityId, target: &UiBindTarget, value: &Json) {
-        use UiBindTarget as To;
-        let transform = |transforms| Query::get_mut(transforms, entity);
-        match target {
-            To::TextArg(name) => self.write_text_arg(entity, name, value),
-            To::TextKey => assign(self.texts.get_mut(entity).map(|text| &mut text.key), value),
-            To::TextStyle => assign(
-                self.texts.get_mut(entity).map(|text| &mut text.style),
-                value,
-            ),
-            To::PanelStyle => assign(
-                self.panels.get_mut(entity).map(|panel| &mut panel.style),
-                value,
-            ),
-            To::ButtonStyle => assign(
-                self.buttons.get_mut(entity).map(|button| &mut button.style),
-                value,
-            ),
-            To::ButtonDisabled => assign(
-                self.buttons
-                    .get_mut(entity)
-                    .map(|button| &mut button.disabled),
-                value,
-            ),
-            To::Image => assign(
-                self.images.get_mut(entity).map(|node| &mut node.image),
-                value,
-            ),
-            To::Visibility => {
-                if let Some(visible) = value.as_bool()
-                    && let Some(mut visibility) = self.visibility.get_mut(entity)
-                {
-                    let value = if visible {
-                        VisibilityMode::Inherited
-                    } else {
-                        VisibilityMode::Hidden
-                    };
-                    visibility.set(Visibility { value });
-                }
-            }
-            To::WorldAnchor => assign(
-                self.anchors
-                    .get_mut(entity)
-                    .map(|anchor| &mut anchor.position),
-                value,
-            ),
-            To::CheckboxChecked => assign(
-                self.checkboxes.get_mut(entity).map(|it| &mut it.checked),
-                value,
-            ),
-            To::SliderEndless => assign(
-                self.sliders.get_mut(entity).map(|it| &mut it.endless),
-                value,
-            ),
-            To::SliderValue => {
-                if let Some(number) = value.as_f64()
-                    && let Some(slider) = self.sliders.get_mut(entity)
-                {
-                    slider.value = slider.clamp(number as f32);
-                }
-            }
-            To::DropdownSelected => {
-                if let Some(number) = value.as_f64()
-                    && let Some(dropdown) = self.dropdowns.get_mut(entity)
-                {
-                    dropdown.selected = number.max(0.0) as u32;
-                }
-            }
-            To::TextInputText => {
-                let is_edited = self.edited.get(entity).is_some_and(|state| state.editing);
-                if !is_edited {
-                    let field = self.text_inputs.get_mut(entity);
-                    assign(field.map(|field| &mut field.text), value);
-                }
-            }
-            To::NodeLeft => assign(self.nodes.get_mut(entity).map(|node| &mut node.left), value),
-            To::NodeTop => assign(self.nodes.get_mut(entity).map(|node| &mut node.top), value),
-            To::NodeWidth => assign(
-                self.nodes.get_mut(entity).map(|node| &mut node.width),
-                value,
-            ),
-            To::NodeHeight => assign(
-                self.nodes.get_mut(entity).map(|node| &mut node.height),
-                value,
-            ),
-            To::NodeDisplay => {
-                if let Some(shown) = value.as_bool()
-                    && let Some(node) = self.nodes.get_mut(entity)
-                {
-                    node.display = if shown {
-                        UiDisplay::Flex
-                    } else {
-                        UiDisplay::None
-                    };
-                }
-            }
-            To::DragPayload => assign(
-                self.drags.get_mut(entity).map(|drag| &mut drag.payload),
-                value,
-            ),
-            To::Texture => assign(
-                self.textures.get_mut(entity).map(|node| &mut node.texture),
-                value,
-            ),
-            To::Drawing => assign(
-                self.drawings.get_mut(entity).map(|node| &mut node.drawing),
-                value,
-            ),
-            To::TransformTranslation => assign(
-                transform(&mut self.transforms).map(|transform| &mut transform.translation_pixels),
-                value,
-            ),
-            To::TransformScale => assign(
-                transform(&mut self.transforms).map(|transform| &mut transform.scale),
-                value,
-            ),
-            To::TransformRotation => assign(
-                transform(&mut self.transforms).map(|transform| &mut transform.rotation),
-                value,
-            ),
-            To::Opacity => assign(
-                self.opacities.get_mut(entity).map(|node| &mut node.value),
-                value,
-            ),
-            To::RadialFraction => assign(
-                self.radial_fills
-                    .get_mut(entity)
-                    .map(|fill| &mut fill.fraction),
-                value,
-            ),
-            To::AnimationReplayTrigger => assign(
-                self.animations
-                    .get_mut(entity)
-                    .map(|clip| &mut clip.replay_trigger),
-                value,
-            ),
-            To::TextVisibleRatio => assign(
-                self.text_layouts
-                    .get_mut(entity)
-                    .map(|layout| &mut layout.visible_ratio),
-                value,
-            ),
-        }
+        text.args.set(name, value.clone());
     }
 }
 
 pub(crate) fn apply_bindings(ui: &mut World, values: &mut GameValues) {
     let mut bound: Vec<(EntityId, UiBindTarget, Rc<Json>)> = Vec::new();
-    let mut nodes = ui.split::<BoundNodes>();
-    for (entity, bind) in &nodes.bindings {
+    let (links, bindings) = ui.split::<(Links, Query<(EntityId, &UiBind)>)>();
+    for (entity, bind) in &bindings {
         for UiBinding { to, from } in &bind.bindings {
             let value = if from.is_item() {
-                let item = values.item_of(nodes.links.ancestry(entity));
+                let item = values.item_of(links.ancestry(entity));
                 if from.field.is_empty() {
                     item.cloned()
                 } else {
@@ -370,7 +138,7 @@ pub(crate) fn apply_bindings(ui: &mut World, values: &mut GameValues) {
         }
     }
     for (entity, target, value) in bound {
-        nodes.write(entity, &target, &value);
+        target.write(ui, entity, &value);
     }
 }
 

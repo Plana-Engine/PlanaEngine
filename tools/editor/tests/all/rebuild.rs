@@ -47,6 +47,19 @@ fn main() {
     let code = code.replace("COMMENT", comment);
     write(checkout, "tiny_program/src/main.rs", &code);
 }
+/// The program is not built before the returned file is deleted.
+fn hold_build(checkout: &Path) -> PathBuf {
+    let wait = r#"
+fn main() {
+    while std::path::Path::new("../hold_build").exists() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+"#;
+    write(checkout, "tiny_program/build.rs", wait);
+    write(checkout, "hold_build", "");
+    checkout.join("hold_build")
+}
 /// It is built, as that of a running Editor is.
 fn make_checkout(checkout: &Path) {
     let workspace = "[workspace]\nresolver = \"3\"\nmembers = [\"tiny_program\", \"tiny_game\"]\n";
@@ -83,7 +96,7 @@ fn options(folder: &Path, options: &mut EditorOptions) {
         program: folder.join("checkout/target/debug").join(program),
         arguments: vec!["--editor".to_owned(), "--scene=old".to_owned()],
         agent_port: Some(4321),
-        games_folder: None,
+        samples_folder: None,
     };
     write_agents(folder, two_agents());
     options.chat = Some(ChatOptions {
@@ -189,9 +202,11 @@ fn a_new_engine_takes_the_editors_place_and_goes_on_where_the_game_was() {
     let passed_on = format!("--editor --agent-port 4321 --ai-chat-dir {chat_folder}");
     chat.move_post(3.0);
     write_program(&chat.checkout(), "second");
+    let hold = hold_build(&chat.checkout());
     chat.ask_as_ai(Json::object());
     chat.0.step(1);
     chat.say("sent meanwhile");
+    fs::remove_file(hold).unwrap();
     let next = chat.wait_for_next_editor();
     assert_eq!(next, format!("{passed_on} --after-restart {process}"));
     let log = chat.0.folder.path().join("ai_chat/rebuild.log");
