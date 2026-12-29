@@ -158,6 +158,12 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         failure: Some(Error::not_found("no network")),
         ..ready.clone()
     };
+    let mut without_its_files = Arc::unwrap_or_clone(news("2"));
+    without_its_files.products[0].packs = vec!["not here".to_owned()];
+    let offline_without_product = LauncherState {
+        installed: Some(Arc::new(without_its_files)),
+        ..offline.clone()
+    };
     let failed = LauncherState {
         failure: Some(Error::new(ErrorCode::Internal, "damaged")),
         ..ready.clone()
@@ -196,6 +202,7 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         (ready.clone(), with_games),
         (ready, uninstaller),
         (later_check, launcher),
+        (offline_without_product, launcher),
     ];
     let phases = LauncherPhase::ALL.iter().map(|(_, phase)| *phase);
     shown.extend(phases.map(|phase| (in_phase(phase), launcher)));
@@ -236,4 +243,7 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
     assert_eq!(drawn[1]["main-button"], Json::from("설치"));
     assert_eq!(drawn[3]["main-button"], Json::from("확인하는 중"));
     assert_eq!(drawn[15]["main-button"], Json::from("에디터 열기"));
+    assert_eq!(drawn[16]["main-button"], Json::from("다시 시도"));
+    let without_network = "서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
+    assert_eq!(drawn[16]["message"], Json::from(without_network));
 }
