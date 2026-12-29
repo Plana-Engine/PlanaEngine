@@ -2,12 +2,12 @@
 //!
 //! It lies outside the engine's folder, whose `samples/` holds only the engine's samples.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_core::json::Json;
-use plana_launch::project::PROJECT_FILE;
 use plana_platform::disk::{path_text, read_file, real_path, write_file_atomic};
+use plana_platform::known_games::PROJECT_FILE;
 use plana_runtime::game_build::has_own_code;
 
 use crate::game::{GameFolder, TEMPLATE};
@@ -71,8 +71,8 @@ fn is_free(folder: &Path) -> bool {
     }
 }
 
-/// The folder's name is the game's. `template` is the folder of the game that it starts from.
-pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> Result<()> {
+/// The folder's name is the game's. `template` is the folder of the game that it starts from. Returns the whole path.
+pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> Result<PathBuf> {
     let folder = std::path::absolute(folder)
         .map_err(|error| Error::new(ErrorCode::IoFailed, error.to_string()))?;
     let name = folder.file_name().unwrap_or_default().to_string_lossy();
@@ -111,7 +111,7 @@ pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> 
     // Last: with it the folder is a game.
     write(&folder.join(PROJECT_FILE), &project.to_canonical_text())?;
     log::info!("Made the game '{name}' in {}", path_text(&folder));
-    Ok(())
+    Ok(folder)
 }
 
 fn read_project(game: &Path) -> Result<Json> {

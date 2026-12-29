@@ -8,14 +8,13 @@ use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::string_id::StringId;
 use plana_platform::disk::{path_text, read_json_file};
-use plana_platform::known_games::{default_list_file, read_known_games};
+use plana_platform::known_games::PROJECT_FILE;
 use plana_platform::process::{ChildProcess, FinishedProcess};
 
 use crate::context::EditorContext;
 use crate::dialogs::{Dialog, DialogState, EditorDialog, Next};
 use crate::other_games::GameScene;
 
-const PROJECT_FILE: &str = "plana_project.json";
 const NEW_GAME: &str = "my_game";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,12 +82,14 @@ impl GameFolderDialog {
     }
 }
 
-/// Where the last game lies, or else in the person's own folder.
-fn usual_place() -> PathBuf {
-    let known = default_list_file().map(|file| read_known_games(&file));
-    let last = known.and_then(|games| Some(games.first()?.parent()?.to_owned()));
-    let home = || Some(std::env::home_dir()?.join("PlanaGames"));
-    last.or_else(home).unwrap_or_default()
+/// Where the last game lies, or else the first of the usual folders.
+fn usual_place(cx: &EditorContext) -> PathBuf {
+    let known = cx
+        .program_start
+        .and_then(|start| start.known_games.as_ref());
+    let last = known.and_then(|known| Some(known.find().first()?.parent()?.to_owned()));
+    let usual = || known?.usual_folders.first().cloned();
+    last.or_else(usual).unwrap_or_default()
 }
 
 /// The first scene of the game in this folder.
@@ -104,7 +105,7 @@ fn read_first_scene(game: &Path) -> Option<GameScene> {
 impl Dialog for GameFolderDialog {
     fn start(&mut self, cx: &mut EditorContext, state: &mut DialogState) {
         self.game = find_opened_game(cx).unwrap_or_default();
-        let place = usual_place();
+        let place = usual_place(cx);
         if self.task == FolderTask::MakeGame {
             state.text = path_text(&self.new_folder_in(cx, &place));
         }

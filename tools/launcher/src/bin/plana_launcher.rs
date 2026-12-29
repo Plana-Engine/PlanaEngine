@@ -24,7 +24,7 @@ mod launcher {
     };
     use plana_launcher::window::{Program, show_or_explain};
     use plana_platform::disk::real_path;
-    use plana_platform::known_games::default_list_file;
+    use plana_platform::known_games::KnownGames;
     use plana_platform::process::{executable_folder, launch};
     use tao::window::Window;
 
@@ -98,7 +98,7 @@ mod launcher {
     }
 
     fn read_my_games() -> Vec<MyGame> {
-        default_list_file().map_or_else(Vec::new, |file| list_my_games(&file))
+        KnownGames::of_this_person().map_or_else(Vec::new, |known| list_my_games(&known))
     }
 
     fn choose_folder(title: &str, window: &Window) -> Option<PathBuf> {

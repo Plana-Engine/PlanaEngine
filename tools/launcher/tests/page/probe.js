@@ -1,13 +1,14 @@
 "use strict";
 
 // Stands in for the program: sends the page every state of STATES (tests/all/page_in_browser.rs), then replaces the document with
-// a report of what the page drew, read and sent back.
+// a report of what the page drew in each tab, read and sent back.
 
 const report = { errors: [], actions: [], drawn: [], unknown_names: [] };
 const sentNames = new Set();
 const readNames = new Set();
 const watchers = new WeakMap();
-const SHOWN = ["product-title", "product-description", "news-title", "message", "main-button", "install-folder", "game-list"];
+const SHOWN = ["product-title", "product-description", "news-title", "message", "main-button", "install-folder", "game-list", "showcase-list"];
+const TABS = ["showcase", "my_games", "new_game"];
 
 function watch(value) {
   if (typeof value !== "object" || value === null) {
@@ -42,7 +43,12 @@ window.addEventListener("load", () => {
     } catch (error) {
       report.errors.push(String(error));
     }
-    report.drawn.push(Object.fromEntries(SHOWN.map((id) => [id, document.getElementById(id).textContent])));
+    const drawTab = (tab) => {
+      document.querySelector(`[data-tab="${tab}"]`).click();
+      return Object.fromEntries(SHOWN.map((id) => [id, document.getElementById(id).textContent]));
+    };
+    const first = document.body.dataset.tab;
+    report.drawn.push({ first, ...Object.fromEntries(TABS.map((tab) => [tab, drawTab(tab)])) });
   }
   setTimeout(() => {
     report.unknown_names = [...readNames].filter((name) => !sentNames.has(name));

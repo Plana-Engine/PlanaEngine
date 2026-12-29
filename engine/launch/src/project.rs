@@ -7,10 +7,10 @@ use plana_core::json::Json;
 use plana_core::pacing::DEFAULT_TICK_HZ;
 use plana_core::reader::read_object;
 use plana_platform::disk::{path_text, read_file};
+use plana_platform::known_games::PROJECT_FILE;
 use plana_runtime::config::UiConfig;
 
 const SCHEMA_VERSION: i32 = 1;
-pub const PROJECT_FILE: &str = "plana_project.json";
 
 #[derive(Clone, Debug)]
 pub struct GameProject {

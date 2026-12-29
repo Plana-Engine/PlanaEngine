@@ -10,7 +10,7 @@ fn template() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/template_3d")
 }
 
-fn make(folder: &Path, display_name: Option<&str>) -> Result<()> {
+fn make(folder: &Path, display_name: Option<&str>) -> Result<PathBuf> {
     make_game(&template(), folder, display_name)
 }
 

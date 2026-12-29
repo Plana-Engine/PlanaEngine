@@ -1,6 +1,6 @@
 //! Opens a scene of another game: in a new Editor with that game, which takes the place of this one.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -10,16 +10,21 @@ use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::files::Files as _;
 use plana_core::json::Json;
-use plana_platform::disk::{path_text, read_file};
+use plana_core::names::file_name;
+use plana_platform::disk::{path_text, read_file, read_json_file};
 use plana_platform::file_system::{Access, FileSystem};
+use plana_platform::known_games::{KnownGames, PROJECT_FILE};
 use plana_platform::process::{launch, stop_process, wait_for_process_exit};
+use plana_runtime::game_build::{OutsideBuild, has_own_code, outside_library};
 use plana_runtime::game_library::library_file_name;
 
+use crate::content_kind::describe_file_name;
 use crate::context::EditorContext;
 use crate::dialogs::{Dialog, DialogState, EditorDialog, Next};
 use crate::names::SCENE_SUFFIX;
 use crate::next_run::take_over_mark;
 use crate::panels::Panels;
+use crate::scenes::SCENE_FOLDERS;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameScene {
@@ -32,26 +37,37 @@ impl GameScene {
     fn is_outside(&self) -> bool {
         Path::new(&self.game).is_absolute()
     }
+
+    /// Many games name their first scene alike.
+    pub(crate) fn title(&self) -> String {
+        let scene = describe_file_name(&self.path);
+        format!("{} - {scene}", file_name(&self.game))
+    }
 }
 
-/// The scenes of every game in the folder but the open one.
-pub fn list_scenes_of_other_games(games: &Path, open: Option<&str>) -> Vec<GameScene> {
-    let folders = std::fs::read_dir(games).into_iter().flatten().flatten();
+/// The scenes of every sample but the open one, by name.
+pub fn list_scenes_of_samples(samples: &Path, open: Option<&str>) -> Vec<GameScene> {
+    let folders = std::fs::read_dir(samples).into_iter().flatten().flatten();
     let names = folders.map(|folder| folder.file_name().to_string_lossy().into_owned());
     let mut names: Vec<_> = names.filter(|name| Some(name.as_str()) != open).collect();
     names.sort();
-    let mut scenes = Vec::new();
-    for game in names {
-        let mut files = FileSystem::default();
-        let content = games.join(&game).join("content");
-        files.mount_folder("game", &content, 0, Access::ReadOnly);
-        let paths = files.list_files("game://scenes", SCENE_SUFFIX, true);
-        scenes.extend(paths.into_iter().map(|path| GameScene {
-            game: game.clone(),
-            path,
-        }));
-    }
-    scenes
+    let scenes = names.into_iter().flat_map(|name| {
+        let folder = samples.join(&name);
+        list_scenes_of_game(name, &folder)
+    });
+    scenes.collect()
+}
+
+fn list_scenes_of_game(game: String, folder: &Path) -> Vec<GameScene> {
+    let mut files = FileSystem::default();
+    files.mount_folder("game", &folder.join("content"), 0, Access::ReadOnly);
+    let folders = SCENE_FOLDERS.iter();
+    let paths = folders.flat_map(|folder| files.list_files(folder, SCENE_SUFFIX, true));
+    let game = |path| GameScene {
+        game: game.clone(),
+        path,
+    };
+    paths.map(game).collect()
 }
 
 /// Asks whether to reopen the scene in its game, and waits for the new Editor.
@@ -183,22 +199,46 @@ impl EditorContext<'_> {
     }
     /// Fails also when the game is not built, as nothing can open the scene then.
     pub(crate) fn read_scene_of_other_game(&self, scene: &GameScene) -> Result<Vec<u8>> {
-        let start = self.program_start.and_then(|start| {
-            let library = start.program.with_file_name(library_file_name(&scene.game));
-            start.samples_folder.as_ref().filter(|_| library.is_file())
-        });
-        let Some(games) = start else {
-            bail!("the game '{}' is not built", scene.game);
+        let start = self.program_start;
+        let samples = start.and_then(|start| start.samples_folder.as_ref());
+        let folder = if scene.is_outside() {
+            PathBuf::from(&scene.game)
+        } else {
+            samples.map_or_else(PathBuf::new, |samples| samples.join(&scene.game))
         };
-        let content = games.join(&scene.game).join("content");
+        let library = if !scene.is_outside() {
+            start.map(|start| start.program.with_file_name(library_file_name(&scene.game)))
+        } else if has_own_code(&folder) {
+            let project = read_json_file(&folder.join(PROJECT_FILE))?;
+            let name = project.str_or("name", "");
+            Some(outside_library(&folder, name, OutsideBuild::Making))
+        } else {
+            None // The template's, which every engine has.
+        };
+        if library.is_some_and(|library| !library.is_file()) {
+            bail!("the game '{}' is not built", scene.game);
+        }
+        let content = folder.join("content");
         read_file(&content.join(scene.path.trim_start_matches("game://")))
     }
+
+    /// Those of the person's own games first.
     pub(crate) fn scenes_of_other_games(&self) -> Vec<GameScene> {
-        let games = self
-            .program_start
-            .and_then(|start| start.samples_folder.as_ref());
-        games.map_or_else(Vec::new, |games| {
-            list_scenes_of_other_games(games, self.runtime().game_name())
-        })
+        let Some(start) = self.program_start else {
+            return Vec::new();
+        };
+        let runtime = self.runtime();
+        let open = runtime.config().files.game_folder.as_ref();
+        let known = start.known_games.as_ref();
+        let own = known.map_or_else(Vec::new, KnownGames::find).into_iter();
+        let mut scenes: Vec<_> = own
+            .filter(|game| Some(game) != open)
+            .flat_map(|game| list_scenes_of_game(path_text(&game), &game))
+            .collect();
+        if let Some(samples) = &start.samples_folder {
+            let open = runtime.game_name().filter(|_| open.is_none());
+            scenes.extend(list_scenes_of_samples(samples, open));
+        }
+        scenes
     }
 }

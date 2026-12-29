@@ -67,8 +67,24 @@ const QUESTIONS = {
   },
 };
 
+const NEW_GAME_PICTURE = "template_3d";
+
+const EMPTY_TABS = {
+  my_games: {
+    title: "내 게임",
+    text: "아직 만든 게임이 없습니다. 새 게임을 만들거나, 다른 폴더에 있는 게임을 여세요.",
+  },
+  new_game: {
+    title: "새 게임",
+    text: "바닥과 하늘, 1인칭으로 걷는 캐릭터가 있는 게임에서 시작합니다. 만들면 에디터가 열립니다.",
+  },
+};
+
 let state = null;
+let tab = null;
 let selectedName = "";
+let selectedFolder = "";
+let knownFolders = [];
 let mainAction = () => {};
 
 function formatBytes(bytes) {
@@ -85,8 +101,28 @@ function setText(id, text) {
   }
 }
 
+function getEditor() {
+  return state.products.find((product) => !product.is_game);
+}
+
+function getShowcase() {
+  return state.products.filter((product) => product.is_game && product.name !== NEW_GAME_PICTURE);
+}
+
+// The product that the big button is about: the person's own games need the Editor.
 function getSelectedProduct() {
-  return state.products.find((product) => product.name === selectedName) ?? state.products[0];
+  if (state.mode !== "launcher" || tab !== "showcase") {
+    return getEditor();
+  }
+  const showcase = getShowcase();
+  return showcase.find((product) => product.name === selectedName) ?? showcase[0] ?? getEditor();
+}
+
+function getSelectedGame() {
+  if (state.mode !== "launcher" || tab !== "my_games") {
+    return undefined;
+  }
+  return state.my_games.find((game) => game.folder === selectedFolder) ?? state.my_games[0];
 }
 
 function getPictureName(product) {
@@ -118,80 +154,90 @@ function isInstalled(product) {
   return product?.is_installed || state.phase === "NotInstalled";
 }
 
-function drawProducts() {
-  const names = state.products.map((product) => product.name).join();
-  const list = byId("products");
-  if (list.dataset.names !== names) {
-    list.dataset.names = names;
+function openTab(name) {
+  tab = name;
+  draw();
+}
+
+// Starts with what the person made. A game that was just made is shown as soon as it is there.
+function chooseTab() {
+  const folders = state.my_games.map((game) => game.folder);
+  const made = folders.find((folder) => !knownFolders.includes(folder));
+  if (tab === null && state.mode === "launcher") {
+    tab = folders.length > 0 ? "my_games" : "showcase";
+  } else if (tab === "new_game" && made) {
+    tab = "my_games";
+    selectedFolder = made;
+    byId("new-game").reset();
+  }
+  knownFolders = folders;
+}
+
+function drawList(id, items, isSelected, makeButton) {
+  const list = byId(id);
+  const content = JSON.stringify(items.map((item) => [item.name, item.folder, item.display_name]));
+  if (list.dataset.content !== content) {
+    list.dataset.content = content;
     list.replaceChildren(
-      ...state.products.map((product) => {
-        const button = document.createElement("button");
-        button.title = product.display_name;
-        button.setAttribute("aria-label", product.display_name);
-        const icon = document.createElement("img");
-        icon.src = `${getPictureName(product)}_icon.webp`;
-        icon.alt = "";
-        button.append(icon);
-        button.addEventListener("click", () => {
-          selectedName = product.name;
-          draw();
-        });
-        return button;
+      ...items.map((item) => {
+        const row = document.createElement("li");
+        row.append(makeButton(item));
+        return row;
       }),
     );
   }
-  const selected = getSelectedProduct();
-  [...list.children].forEach((button, index) => {
-    const product = state.products[index];
-    button.setAttribute("aria-pressed", String(product === selected));
-    button.classList.toggle("absent", !isInstalled(product));
+  items.forEach((item, index) => {
+    const button = list.children[index].firstChild;
+    button.setAttribute("aria-pressed", String(isSelected(item)));
+    button.classList.toggle("absent", item.is_game === true && !isInstalled(item));
   });
-  setText("product-title", selected?.display_name ?? "");
-  setText("product-description", selected?.description ?? "");
-  showPicture(getPictureName(selected));
 }
 
-const GAME_BUTTONS = [
-  ["edit_game", "편집"],
-  ["play_game", "플레이"],
-  ["package_game", "패키징"],
-];
-
-function makeGameRow(game) {
-  const row = document.createElement("li");
-  const name = document.createElement("span");
-  name.textContent = game.display_name;
-  name.title = game.folder;
-  row.append(name);
-  for (const [action, label] of GAME_BUTTONS) {
-    const button = document.createElement("button");
-    button.className = "plain";
-    button.textContent = label;
-    button.setAttribute("aria-label", `${game.display_name} ${label}`);
-    button.addEventListener("click", () => send(action, { folder: game.folder }));
-    row.append(button);
-  }
-  return row;
+function makeProductButton(product) {
+  const button = document.createElement("button");
+  const icon = document.createElement("img");
+  icon.src = `${getPictureName(product)}_icon.webp`;
+  icon.alt = "";
+  button.append(icon, product.display_name);
+  button.addEventListener("click", () => {
+    selectedName = product.name;
+    draw();
+  });
+  return button;
 }
 
-function drawMyGames() {
-  const section = byId("my-games");
-  const isEditor = getSelectedProduct()?.is_game === false;
-  section.hidden = !isEditor || !["Ready", "UpdateAvailable"].includes(state.phase);
-  const list = byId("game-list");
-  const games = state.my_games.flatMap((game) => [game.folder, game.display_name]).join("\n");
-  if (list.dataset.games !== games) {
-    list.dataset.games = games;
-    list.replaceChildren(...state.my_games.map(makeGameRow));
+function makeGameButton(game) {
+  const button = document.createElement("button");
+  button.textContent = game.display_name;
+  button.title = game.folder;
+  button.addEventListener("click", () => {
+    selectedFolder = game.folder;
+    draw();
+  });
+  return button;
+}
+
+function drawProducts() {
+  document.body.dataset.tab = tab ?? "";
+  for (const button of byId("tabs").children) {
+    button.setAttribute("aria-pressed", String(button.dataset.tab === tab));
   }
-  byId("no-games").hidden = state.my_games.length > 0;
-  for (const button of section.querySelectorAll("button")) {
-    button.disabled = state.is_engine_running;
+  const product = getSelectedProduct();
+  const game = getSelectedGame();
+  drawList("showcase-list", getShowcase(), (item) => item.name === product?.name, makeProductButton);
+  drawList("game-list", state.my_games, (item) => item.folder === game?.folder, makeGameButton);
+  if (game) {
+    setText("product-title", game.display_name);
+    setText("product-description", game.folder);
+  } else {
+    setText("product-title", EMPTY_TABS[tab]?.title ?? product?.display_name ?? "");
+    setText("product-description", EMPTY_TABS[tab]?.text ?? product?.description ?? "");
   }
+  showPicture(tab === "new_game" ? NEW_GAME_PICTURE : getPictureName(product));
 }
 
 function drawNews() {
-  byId("news").hidden = !state.title && !state.notes?.length;
+  byId("news").hidden = tab === "new_game" || (!state.title && !state.notes?.length);
   setText("news-title", state.title || "새 소식");
   setText("news-date", state.release_date ?? "");
   const notes = state.notes ?? [];
@@ -269,13 +315,25 @@ function getMessage() {
   return { text: "", isFailure: false };
 }
 
+function canOpenGames() {
+  return ["Ready", "UpdateAvailable"].includes(state.phase) && isInstalled(getEditor()) && !state.is_engine_running;
+}
+
 function getStartButton(product) {
   if (state.is_engine_running) {
     return { label: "실행 중", run: null };
   }
-  return product?.is_game
-    ? { label: "플레이", run: () => send("start", { product: product.name }) }
-    : { label: "에디터 열기", run: () => send("edit", { product: product?.name }) };
+  if (tab === "showcase" && product?.is_game) {
+    return { label: "플레이", run: () => send("start", { product: product.name }) };
+  }
+  const run = (action) => (canOpenGames() ? action : null);
+  if (tab === "new_game") {
+    return { label: "만들 위치 고르기", run: run(() => byId("new-game").requestSubmit()) };
+  }
+  const game = getSelectedGame();
+  return game
+    ? { label: "편집", run: run(() => send("edit_game", { folder: game.folder })) }
+    : { label: "새 게임 만들기", run: () => openTab("new_game") };
 }
 
 // What the big button says and does, or null while nothing can be pressed.
@@ -303,7 +361,7 @@ function getMainButton() {
     case "NotInstalled":
       return { label: "이어서 설치", run: () => send("update") };
     case "UpdateAvailable":
-      return { label: "업데이트", run: () => send("update") };
+      return tab === "showcase" ? { label: "업데이트", run: () => send("update") } : getStartButton(product);
     case "Downloading":
       return { label: "일시정지", run: () => send("pause") };
     case "Uninstalled":
@@ -331,6 +389,15 @@ function drawAction() {
   setText("message", message.text);
   byId("message").classList.toggle("failure", message.isFailure);
 
+  byId("update-button").hidden = state.phase !== "UpdateAvailable" || tab === "showcase" || !isInstalled(getEditor());
+  byId("update-button").disabled = state.is_engine_running;
+
+  for (const id of ["play-game-button", "package-game-button"]) {
+    byId(id).hidden = isWorking || !getSelectedGame();
+    byId(id).disabled = !canOpenGames();
+  }
+  byId("choose-game-button").disabled = !canOpenGames();
+
   const button = getMainButton();
   byId("main-button").hidden = button === null;
   byId("main-button").disabled = !button?.run;
@@ -341,11 +408,10 @@ function drawAction() {
 function drawMenu() {
   const isBusy = BUSY_PHASES.includes(state.phase);
   const product = getSelectedProduct();
-  byId("edit-button").hidden = !product?.is_game || !isInstalled(product);
+  setText("edit-button", product?.is_game ? "에디터로 열기" : "게임 없이 에디터 열기");
+  byId("edit-button").hidden = !isInstalled(product);
   byId("edit-button").disabled = !["Checking", "Ready"].includes(state.phase) || state.is_engine_running;
-  // The Editor's button removes the whole engine: the games need it no less than it needs itself.
-  byId("remove-button").hidden = !product?.is_installed || (product.is_game && !product.is_removable);
-  byId("remove-button").dataset.confirm = product?.is_game ? "remove" : "uninstall";
+  byId("remove-button").hidden = !product?.is_game || !product.is_removable;
   for (const button of document.querySelectorAll('[data-action="check"], [data-confirm]')) {
     button.disabled = isBusy || state.is_engine_running;
   }
@@ -367,8 +433,8 @@ function draw() {
     state.mode = "uninstall";
   }
   document.body.dataset.mode = state.mode;
+  chooseTab();
   drawProducts();
-  drawMyGames();
   drawNews();
   drawFolder();
   drawUninstall();
@@ -395,12 +461,17 @@ function ask(action) {
 }
 
 byId("main-button").addEventListener("click", () => mainAction());
-byId("new-game-button").addEventListener("click", () => byId("new-game").showModal());
-byId("new-game-cancel").addEventListener("click", () => byId("new-game").close());
-byId("new-game").addEventListener("submit", () => {
-  send("make_game", { name: byId("game-name").value, display_name: byId("game-title").value.trim() });
-  byId("new-game").querySelector("form").reset();
+byId("play-game-button").addEventListener("click", () => send("play_game", { folder: getSelectedGame().folder }));
+byId("package-game-button").addEventListener("click", () => send("package_game", { folder: getSelectedGame().folder }));
+byId("new-game").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (canOpenGames()) {
+    send("make_game", { name: byId("game-name").value, display_name: byId("game-title").value.trim() });
+  }
 });
+for (const button of byId("tabs").children) {
+  button.addEventListener("click", () => openTab(button.dataset.tab));
+}
 byId("folder-button").addEventListener("click", () => send("choose_folder"));
 byId("driver-button").addEventListener("click", () => send("update_driver"));
 byId("minimize-button").addEventListener("click", () => send("minimize"));
