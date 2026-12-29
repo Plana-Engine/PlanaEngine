@@ -9,26 +9,12 @@ env:
 jobs:
   trial:
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install --no-self-update
-      - run: |
-          choco install nasm --yes --no-progress
-          echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: false
-      - run: cargo test --locked -p plana_agent --test all --no-run
-      - shell: pwsh
-        run: |
-          $key = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps"
-          New-Item -Force $key | Out-Null
-          New-Item -Force -ItemType Directory D:\dumps | Out-Null
-          Set-ItemProperty $key DumpFolder D:\dumps
-          Set-ItemProperty $key DumpType 2 -Type DWord
-          Set-ItemProperty $key DumpCount 6 -Type DWord
+      - run: cd trial && cargo build
       - run: python trial/loop.py

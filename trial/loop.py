@@ -1,42 +1,38 @@
-import collections, concurrent.futures, glob, os, subprocess, time
-exe = os.path.abspath(max(glob.glob("target/debug/build/plana_agent/*/out/all-*.exe"), key=os.path.getmtime))
-root = subprocess.run(["rustc", "--print", "sysroot"], capture_output=True, text=True).stdout.strip()
-folders = {os.path.dirname(os.path.abspath(p)) for p in glob.glob("target/debug/**/*.dll", recursive=True)}
-env = dict(os.environ, PATH=os.pathsep.join([root + r"\bin", root + r"\lib\rustlib\x86_64-pc-windows-msvc\lib", *folders, os.environ["PATH"]]))
-def run(args):
-    try:
-        done = subprocess.run([exe, *args], cwd="tools/agent", env=env, capture_output=True, text=True, errors="replace", timeout=90)
-        return done.returncode & 0xffffffff, done.stdout[-1500:] + done.stderr[-1500:]
-    except subprocess.TimeoutExpired:
-        return "hang", ""
-cases = {
-    "all three": ["video::"],
-    "stills only": ["video::an_agent"],
-    "upright only": ["video::a_video"],
-    "no video only": ["video::what"],
-    "one after another": ["video::", "--test-threads=1"],
-}
-for name, args in cases.items():
-    for workers in (1, 6):
-        end = time.time() + 100
-        results, shown = collections.Counter(), False
-        with concurrent.futures.ThreadPoolExecutor(workers) as pool:
-            def many():
-                global shown
-                while time.time() < end:
-                    code, text = run(args)
-                    results[code if code == "hang" else hex(code)] += 1
-                    if code not in (0, 0xc0000005) and not shown:
-                        shown = True
-                        print(text, flush=True)
-            for f in [pool.submit(many) for _ in range(workers)]:
-                f.result()
-        print(name, "x", workers, dict(results), flush=True)
+import collections, concurrent.futures, os, subprocess, time
+exe = os.path.abspath("trial/target/debug/trial.exe")
+video = os.path.abspath("tools/agent/tests/all/three_colors.mp4")
 cdb = r"C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
 symbols = r"srv*D:\symbols*https://msdl.microsoft.com/download/symbols"
-for dump in glob.glob(r"D:\dumps\*.dmp")[:4]:
-    print("=====", dump, flush=True)
+def run(mode):
     try:
-        subprocess.run([cdb, "-z", dump, "-y", symbols, "-c", ".ecxr; r; kn 50; lm; ~*kn 25; q"], timeout=400)
-    except subprocess.TimeoutExpired:
-        print("cdb took too long")
+        done = subprocess.run([exe, mode, video], capture_output=True, text=True, errors="replace", timeout=60)
+        return hex(done.returncode & 0xffffffff), done.stderr.splitlines()
+    except subprocess.TimeoutExpired as error:
+        return "hang", (error.stderr or b"").decode().splitlines()
+for mode in ["base", "leak", "leak_stills", "no_decode", "batch", "mta", "one_thread"]:
+    end, results, places = time.time() + 110, collections.Counter(), collections.Counter()
+    def many(_):
+        while time.time() < end:
+            code, steps = run(mode)
+            results[code] += 1
+            if code != "0x0":
+                places[f"{code} after step {len(steps)}: {steps[-1][:200] if steps else ''}"] += 1
+    with concurrent.futures.ThreadPoolExecutor(12) as pool:
+        list(pool.map(many, range(12)))
+    print("RESULT", mode, dict(results), dict(places), flush=True)
+found, end = [], time.time() + 420
+def debug(_):
+    while time.time() < end and len(found) < 4:
+        try:
+            done = subprocess.run([cdb, "-xd", "av", "-g", "-G", "-c", ".lastevent; r; kn 40; .echo THREADS; ~*kn 25; lm; q", exe, "base", video], capture_output=True, text=True, errors="replace", timeout=300)
+        except subprocess.TimeoutExpired:
+            continue
+        if "kn 40" in done.stdout or "THREADS" in done.stdout:
+            found.append(done.stdout)
+os.environ["_NT_SYMBOL_PATH"] = symbols
+os.environ["_NO_DEBUG_HEAP"] = "1"
+with concurrent.futures.ThreadPoolExecutor(12) as pool:
+    list(pool.map(debug, range(12)))
+for text in found[:4]:
+    print("===== CRASH", flush=True)
+    print(text[-30000:], flush=True)
