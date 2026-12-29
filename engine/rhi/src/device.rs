@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use bytemuck::NoUninit;
 use plana_core::bail;
@@ -62,6 +62,18 @@ pub(crate) struct ShaderModule {
     pub title: String,
     pub module: wgpu::ShaderModule,
     pub reflection: ModuleReflection,
+    /// By entry point. See `make_alone`.
+    making: HashMap<String, Mutex<()>>,
+}
+
+impl ShaderModule {
+    /// Held while the driver makes a pipeline that ends in this entry point. When NVIDIA's driver 610.88 made several
+    /// from one entry point at the same moment, the first draw with one of them reset the graphics card now and then.
+    /// Pipelines of different entry points are still made side by side.
+    pub fn make_alone(&self, entry: &str) -> MutexGuard<'_, ()> {
+        let making = &self.making[entry];
+        making.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 fn needed_features() -> Features {
@@ -341,6 +353,12 @@ impl Gpu {
                 &built.reflection.entry_points,
             ),
             title: built.title,
+            making: {
+                let entries = built.reflection.entry_points.iter();
+                entries
+                    .map(|entry| (entry.name.clone(), Mutex::default()))
+                    .collect()
+            },
             reflection: built.reflection,
         }))
     }
