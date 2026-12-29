@@ -1,9 +1,12 @@
-use plana_core::math::{Vec3, WorldPosition};
+use std::sync::Arc;
+
+use plana_core::math::{Vec2, Vec3, WorldPosition};
 use plana_render::scene::{
     BuiltinMesh, LocalLight, LocalLightShape, ObjectShape, Placement, RenderScene, SceneObject,
     SpotLight,
 };
 use plana_render::settings::{AntiAliasingMode, SkyAtmosphereSettings};
+use plana_render::soft_ground::{GroundMark, GroundMarks, MarkShape};
 
 use crate::post_process::assert_frames_look_like;
 
@@ -74,6 +77,50 @@ fn rain_snow_and_sand_fall_beside_a_roof() {
             let weather = &mut scene.weather;
             weather.lightning_illuminance = 0.8;
             weather.lightning_seed = 11;
+        }),
+    ]);
+}
+
+fn add_marks(scene: &mut RenderScene) {
+    let mark = |shape, x: f64, z: f64, half_along_m| GroundMark {
+        center: WorldPosition::new(x, 0.0, z),
+        half_along_m,
+        half_width_m: 0.1,
+        snow_depth_m: 0.1,
+        mud_depth_m: 0.06,
+        fallen_snow_m: 0.0,
+        shape,
+    };
+    let ahead = Vec2::new(0.0, -0.28);
+    let marks = vec![
+        mark(MarkShape::LeftFoot, -0.4, 1.2, ahead),
+        mark(MarkShape::RightFoot, 0.0, 0.9, ahead),
+        mark(MarkShape::Round, 0.9, 1.0, Vec2::new(0.3, 0.2)),
+    ];
+    scene.ground_marks = Arc::new(GroundMarks {
+        made_count: marks.len() as u64,
+        marks,
+    });
+}
+
+#[test]
+fn feet_and_bodies_leave_marks_in_snow_and_mud() {
+    assert_frames_look_like([
+        ("marks_in_snow", 4, |scene, _| {
+            add_marks(scene);
+            scene.weather.snow_cover = 1.0;
+            scene.weather.snow_depth_m = 0.1;
+        }),
+        ("marks_under_new_snow", 4, |scene, _| {
+            add_marks(scene);
+            scene.weather.snow_cover = 1.0;
+            scene.weather.snow_depth_m = 0.1;
+            scene.weather.fallen_snow_m = 0.07;
+        }),
+        ("marks_in_mud", 4, |scene, _| {
+            add_marks(scene);
+            scene.weather.ground_wetness = 0.7;
+            scene.weather.puddle_fill = 0.4;
         }),
     ]);
 }

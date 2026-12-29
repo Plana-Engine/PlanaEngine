@@ -54,6 +54,21 @@ unsafe extern "C" fn release_image(image: *mut c_void) {
     drop(unsafe { Box::from_raw(image.cast::<ClipboardImage>()) });
 }
 
+/// `None` when the clipboard holds nothing of this type.
+pub fn clipboard_bytes(_video: &sdl3::VideoSubsystem, mime_type: &CStr) -> Option<Vec<u8>> {
+    let mut size = 0;
+    // SAFETY: The video subsystem runs, and the type ends in a NUL. SDL gives null or `size` bytes that are ours to free.
+    unsafe {
+        let data = sys::clipboard::SDL_GetClipboardData(mime_type.as_ptr(), &raw mut size);
+        if data.is_null() {
+            return None;
+        }
+        let bytes = std::slice::from_raw_parts(data.cast::<u8>(), size).to_vec();
+        sys::stdinc::SDL_free(data);
+        Some(bytes).filter(|bytes| !bytes.is_empty())
+    }
+}
+
 /// Puts a picture on the clipboard; an empty `png` is not offered. SDL's error when it refuses.
 pub fn offer_image(
     _video: &sdl3::VideoSubsystem,

@@ -36,5 +36,6 @@ mod simulation;
 mod tunings;
 mod ui;
 mod undo;
+mod video;
 mod world;
 mod yard;

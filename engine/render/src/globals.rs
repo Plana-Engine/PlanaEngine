@@ -217,6 +217,7 @@ fn fill_weather(globals: &mut GpuSceneGlobals, scene: &RenderScene, to_sun: Vec3
     globals.ground_wetness = weather.ground_wetness;
     globals.puddle_fill = weather.puddle_fill;
     globals.snow_cover = weather.snow_cover;
+    globals.snow_depth_m = weather.snow_depth_m;
     globals.rain_mm_per_hour = weather.rain_mm_per_hour;
     globals.lightning_direction_and_light = weather
         .lightning_direction

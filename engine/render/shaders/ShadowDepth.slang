@@ -57,7 +57,8 @@ ShadowVertexOutput TransformShadowVertex(ShadowVertexInput Input, uint VertexId,
             DecodeOctahedralNormal(Input.Normal));
         WorldRelativePosition = BendInWind(
             WorldRelativePosition, Placed.Root.Position, Normal / max(length(Normal), 1e-6), Material,
-            HoldPlantInWind(Globals, CurrentWind(Globals), Placed.Root.Position));
+            HoldPlantInWind(Globals, CurrentWind(Globals), Placed.Root.Position,
+                            WorldRelativePosition.y - Placed.Root.Position.y));
     }
     float VertexAlpha = 1.0;
     const uint ExtraColorFlags = InstanceFlagHasExtra | InstanceFlagColor0;

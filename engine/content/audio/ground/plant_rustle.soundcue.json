@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "max_distance_m": 18.0,
+  "sounds": ["engine://audio/ground/plant_rustle_1.wav", "engine://audio/ground/plant_rustle_2.wav", "engine://audio/ground/plant_rustle_3.wav", "engine://audio/ground/plant_rustle_4.wav", "engine://audio/ground/plant_rustle_5.wav", "engine://audio/ground/plant_rustle_6.wav"],
+  "volume_variation_db": 4.0
+}

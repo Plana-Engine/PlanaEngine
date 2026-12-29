@@ -7,6 +7,7 @@ use plana_asset::material::Material;
 use plana_core::math::{Mat4, Quat, Vec2, Vec3, WorldPosition};
 use plana_render::scene::{MeshCopies, MeshCopy, MeshCopyGroup, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ToneMapOperator};
+use plana_render::soft_ground::PlantPush;
 use plana_render::{Picture, Renderer};
 
 use crate::pictures::{
@@ -215,6 +216,43 @@ fn wind_bends_plants_from_the_root_up_and_their_shadows_with_them() {
         draw(&mut stage, &scene, 3)
     });
     assert!(differing_share(&still, &bent) > 0.02);
+}
+
+#[test]
+fn plants_give_way_to_a_body_and_stand_up_again() {
+    const PLANT: &str = "engine://test/reed";
+    let Some(mut stage) = Stage::open() else {
+        return;
+    };
+    let plant = MaterialRecord {
+        wind_bend: 0.3,
+        ..Default::default()
+    };
+    let _plant = add_material(&stage.assets, PLANT, plant);
+    let mut draw_pushed = |material, age_sec| {
+        let mut scene = floor();
+        let mut pole = boxed(Vec3::ZERO, Vec3::splat(1.0), material);
+        pole.mesh_to_model = Some(Mat4::from_scale_rotation_translation(
+            Vec3::new(0.1, 1.6, 0.1),
+            Quat::IDENTITY,
+            0.8 * Vec3::Y,
+        ));
+        add_copies(&mut scene, pole, vec![copy(Vec3::ZERO, 500.0)]);
+        let place = WorldPosition::new(-0.3, 0.0, 0.0);
+        scene.plant_pushes = vec![PlantPush {
+            from: place,
+            to: place,
+            velocity_mps: Vec3::X,
+            half_width_m: 0.3,
+            height_m: 1.8,
+            age_sec,
+        }];
+        draw(&mut stage, &scene, 3)
+    };
+    let at_rest = draw_pushed(PLANT, 60.0);
+    assert!(differing_share(&at_rest, &draw_pushed(PLANT, 0.0)) > 0.005);
+    let stiff = [0.0, 60.0].map(|age_sec| draw_pushed(PLAIN, age_sec));
+    assert_eq!(differing_share(&stiff[0], &stiff[1]), 0.0);
 }
 
 #[test]

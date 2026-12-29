@@ -787,6 +787,9 @@ macro_rules! pose {
             pub fn transform_point3(&self, local: Vec3) -> WorldPosition {
                 self.position.translated(self.transform_vector(local))
             }
+            pub fn inverse_transform_point3(&self, world: WorldPosition) -> Vec3 {
+                self.rotation.inverse() * world.offset_from(self.position).as_vec3() / self.scale
+            }
         }
     };
 }

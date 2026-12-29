@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use plana_asset::format::{LodSlice, TerrainHeader};
@@ -8,7 +9,7 @@ use plana_core::asset_path::{MaterialPath, MeshPath, TerrainPath};
 use plana_core::math::{Mat4, Vec2, Vec3, Vec4};
 use plana_physics::components::{Collider, ColliderShapeKind};
 use plana_physics::terrain::{GroundCover, Terrain, TerrainLayer};
-use plana_render::scene::{MeshCopies, ObjectShape};
+use plana_render::scene::{MeshCopies, MeshCopy, ObjectShape};
 use plana_render_extract::{
     GroundUnderCover, is_same_tile, make_terrain_material, make_terrain_tile, place_ground_cover,
 };
@@ -113,6 +114,7 @@ fn terrain_layers_keep_their_order_and_get_tile_sizes_that_repeat_evenly() {
     let layer = |path: &'static str, tile_size_m| TerrainLayer {
         material_asset_path: MaterialPath::new(path),
         tile_size_m,
+        mud_depth_m: 0.0,
     };
     let layers = [
         layer("game://materials/grass", 3.0),
@@ -201,6 +203,30 @@ fn a_part_of_a_patch_still_covers_all_of_it_evenly() {
 fn ground_cover_never_makes_more_copies_than_its_limit() {
     let placed = place_ground_cover(&square_cover(500.0, 0.1), None);
     assert!(is_about(placed.copies.len() as f32, 1.0e6, 0.01));
+}
+
+#[test]
+fn ground_cover_in_clumps_leaves_gaps_and_is_the_same_each_time() {
+    let even = square_cover(20.0, 0.4);
+    let clumped = GroundCover {
+        clump_size_m: Some(2.0),
+        ..even.clone()
+    };
+    // Squares of half a meter in which nothing stands.
+    let gaps = |cover: &GroundCover| {
+        let placed = place_ground_cover(cover, None);
+        let square = |copy: &MeshCopy| {
+            let at = ((copy.position + 10.0) * 2.0).floor();
+            (at.x as i32, at.z as i32)
+        };
+        let filled: BTreeSet<_> = placed.copies.iter().map(square).collect();
+        1600 - filled.len()
+    };
+    assert!(gaps(&clumped) > gaps(&even) * 3 / 2);
+    assert_eq!(
+        place_ground_cover(&clumped, None).copies,
+        place_ground_cover(&clumped, None).copies
+    );
 }
 
 #[test]
