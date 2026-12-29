@@ -1,3 +1,4 @@
+use std::io::ErrorKind;
 use std::path::Path;
 use std::process::Command;
 
@@ -93,29 +94,29 @@ fn a_material_has_what_its_file_says_and_the_rest_from_its_parent() {
 fn assert_parent_comes_from_the_engine_of_the_cooker(game: &str) {
     let folder = ContentFolder::new();
     let cooker = Path::new(env!("CARGO_BIN_EXE_plana_cooker"));
-    let engine = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
-    let materials = engine.path().join("content/materials");
-    std::fs::create_dir_all(&materials).unwrap();
-    std::fs::write(
-        materials.join("base.material.json"),
+    let installed = folder.path("installed").join(cooker.file_name().unwrap());
+    folder.write(
+        "installed/content/materials/base.material.json",
         r#"{"roughness": 0.25}"#,
-    )
-    .unwrap();
-    // A link: Linux does not start a copy while a program that another test starts still holds it open for writing.
-    let installed = engine.path().join(cooker.file_name().unwrap());
-    std::fs::hard_link(cooker, &installed).unwrap();
+    );
+    std::fs::copy(cooker, &installed).unwrap();
     folder.write(&format!("{game}/plana_project.json"), "{}");
     folder.write(
         &format!("{game}/content/materials/child.material.json"),
         r#"{"parent": "engine://materials/base.material.json"}"#,
     );
-    let cooked = Command::new(installed)
-        .arg("--content")
+    let mut cook = Command::new(installed);
+    cook.arg("--content")
         .arg(folder.path(&format!("{game}/content")))
         .arg("--output")
-        .arg(folder.cooked())
-        .output()
-        .unwrap();
+        .arg(folder.cooked());
+    let cooked = loop {
+        match cook.output() {
+            // Linux says so while a program that another test is just starting still holds the copy open for writing.
+            Err(error) if error.kind() == ErrorKind::ExecutableFileBusy => {}
+            done => break done.unwrap(),
+        }
+    };
     assert!(cooked.status.success(), "{cooked:?}");
     let child = folder.load::<Material>("game://materials/child.material.json");
     assert_eq!(child.record.roughness, 0.25);
