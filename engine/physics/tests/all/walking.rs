@@ -105,10 +105,10 @@ fn a_character_that_its_clips_move_sees_the_wall_it_is_about_to_run_into() {
     };
     let ahead = Vec2::new(0.0, 1.0);
     // The capsule touches the wall 0.35 m before its middle does.
-    assert_near(seen_from(-8.5, ahead, true).unwrap().into(), 1.0, 0.06);
-    assert_eq!(seen_from(-8.5, ahead, false), None);
+    assert_near(seen_from(-8.8, ahead, true).unwrap().into(), 0.75, 0.06);
+    assert_eq!(seen_from(-8.8, ahead, false), None);
     assert_eq!(seen_from(-6.0, ahead, true), None);
-    assert_eq!(seen_from(-8.5, Vec2::new(0.7, 0.7), true), None);
+    assert_eq!(seen_from(-8.8, Vec2::new(0.7, 0.7), true), None);
 }
 
 /// Steps down toward -Z, 0.2 m high and 0.45 m deep.
