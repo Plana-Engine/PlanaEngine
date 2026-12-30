@@ -29,7 +29,7 @@ use crate::frame::{AssetAccess, Frame, MeshDetail, Problems};
 use crate::ground::GroundMeshes;
 use crate::ground_cover::Covers;
 use crate::lights::{LightSourceMeshes, Lights, SourceReader, apply_shadow_tuning};
-use crate::meshes::{ObjectMaker, RigidMeshes};
+use crate::meshes::{NamedMeshes, ObjectMaker, RigidMeshes};
 use crate::motion_history::MotionHistory;
 use crate::on_ground::OnGround;
 use crate::particles::{ParticleInstances, extract_particles};
@@ -90,6 +90,7 @@ pub struct RenderExtractor {
     color_lut: ColorLutCache,
     light_sources: LightSourceMeshes,
     on_ground: OnGround,
+    named_meshes: NamedMeshes,
     drawn_marks: DrawnMarks,
     drawn_water_tick: u64,
     /// Empty, with the memory of an earlier scene.
@@ -123,6 +124,7 @@ impl RenderExtractor {
             color_lut: ColorLutCache::default(),
             light_sources: LightSourceMeshes::default(),
             on_ground: OnGround::default(),
+            named_meshes: NamedMeshes::default(),
             drawn_marks: DrawnMarks::default(),
             drawn_water_tick: 0,
             spare_objects: Vec::new(),
@@ -297,9 +299,10 @@ impl RenderExtractor {
         };
         let (meshes, covers) = (&parts.ground_meshes, &parts.covers);
         let on_ground = self.on_ground.follow(meshes, covers, &assets, make.scene);
+        let names = &mut self.named_meshes;
         parts
             .rigid_meshes
-            .extract(frame, &light_sources, on_ground, &mut make);
+            .extract(frame, &light_sources, on_ground, names, &mut make);
         parts.rigid_meshes.extract_coming_pieces(&mut make);
         for object in &request.more_objects {
             make.scene.objects.push(SceneObject {

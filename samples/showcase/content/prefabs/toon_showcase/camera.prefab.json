@@ -24,10 +24,12 @@
           "fov_y_deg": 30.0,
           "near_plane_m": 0.05
         },
-        "ToonStage": {
-          "character": "game://prefabs/toon_showcase/character.prefab.json",
+        "ToonCamera": {
           "screen": "game://ui/toon_showcase/toon_showcase.ui.json",
-          "views_eye_height_m": 1.4107,
+          "views_eye_height_m": 1.4107
+        },
+        "ToonLooks": {
+          "character": "game://prefabs/toon_showcase/character.prefab.json",
           "lights": [
             {
               "name": "day",

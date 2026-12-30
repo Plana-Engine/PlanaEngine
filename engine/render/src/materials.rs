@@ -12,7 +12,7 @@ use crate::gpu_types::{
 };
 use crate::scene::MaterialOverrides;
 use crate::textures::{BuiltinTexture, TextureDetail, TextureTable};
-use crate::uploads::{AssetInUse, Uploads, Urgency};
+use crate::uploads::{AssetInUse, LookedUp, Uploads};
 
 /// Places of the materials that the engine makes itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,13 +28,14 @@ struct CachedMaterial {
     index: u32,
     /// What the entry in the table was last made from.
     made_from: Option<Arc<Material>>,
-    /// The frame that worked it out, and how.
-    resolved: Option<(u64, Urgency)>,
     last_use: u64,
 }
 
 struct Entry {
     data: GpuMaterialData,
+    /// `None` for a builtin one.
+    path: Option<Arc<str>>,
+    looked_up: LookedUp,
     custom_shader: Option<String>,
     cloth_folds: Option<String>,
     /// The most that an object of this frame asked for.
@@ -72,6 +73,8 @@ impl MaterialTable {
         // In the order of `BuiltinMaterial`.
         let builtin = [solid, checker, grid].map(|data| Entry {
             data,
+            path: None,
+            looked_up: LookedUp::default(),
             custom_shader: None,
             cloth_folds: None,
             pixels_per_uv: 0.0,
@@ -170,12 +173,11 @@ impl MaterialTable {
             _ => {}
         }
         if !self.cached.contains_key(path) {
-            let index = self.add_entry();
+            let index = self.add_entry(path);
             let cached = CachedMaterial {
                 asset: AssetInUse::new(uploads.assets, path),
                 index,
                 made_from: None,
-                resolved: None,
                 last_use: self.use_mark,
             };
             self.cached.insert(path.to_owned(), cached);
@@ -185,13 +187,12 @@ impl MaterialTable {
         };
         let index = cached.index;
         cached.last_use = self.use_mark;
-        if cached.resolved.is_some_and(|(frame, urgency)| {
-            frame == self.frame && (urgency == Urgency::Now || uploads.urgency == urgency)
-        }) {
+        let entry = &mut self.entries[index as usize];
+        if entry.looked_up.is_enough_for(self.frame, uploads.urgency) {
             return index;
         }
         // Before the layers are looked up, so that materials that name each other end here.
-        cached.resolved = Some((self.frame, uploads.urgency));
+        entry.looked_up = LookedUp::at(self.frame, uploads.urgency);
         cached.asset.update(uploads, path);
         let Some(material) = cached.asset.get().cloned() else {
             return index;
@@ -222,10 +223,24 @@ impl MaterialTable {
         index
     }
 
-    fn add_entry(&mut self) -> u32 {
+    /// Does for an index from an earlier frame what `find_or_load` does for its path. The index is good until
+    /// `free_unused`.
+    pub fn refresh(&mut self, uploads: &mut Uploads<'_>, textures: &mut TextureTable, index: u32) {
+        let entry = &self.entries[index as usize];
+        if let Some(path) = &entry.path
+            && !entry.looked_up.is_enough_for(self.frame, uploads.urgency)
+        {
+            let path = Arc::clone(path);
+            self.find_or_load(uploads, textures, &path);
+        }
+    }
+
+    fn add_entry(&mut self, path: &str) -> u32 {
         self.revision += 1;
         let entry = Entry {
             data: plain_white(),
+            path: Some(path.into()),
+            looked_up: LookedUp::default(),
             custom_shader: None,
             cloth_folds: None,
             pixels_per_uv: 0.0,

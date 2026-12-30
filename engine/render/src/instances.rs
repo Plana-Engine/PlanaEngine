@@ -403,6 +403,14 @@ fn levels_of(parts: &[MeshPart]) -> Vec<Vec<LodRange>> {
         .collect()
 }
 
+/// The memory of the lists of a frame, for the next one.
+#[derive(Default)]
+pub struct InstanceLists {
+    data: Vec<GpuInstanceData>,
+    vertex_counts: Vec<u32>,
+    boxes: Vec<AxisBox>,
+}
+
 /// The instances of a frame.
 #[derive(Default)]
 pub struct Instances {
@@ -459,10 +467,19 @@ struct PreparedObject<'a> {
 
 impl Instances {
     pub fn new(source: &InstanceSource<'_>, assets: &mut GpuAssets) -> Self {
+        let mut lists = std::mem::take(&mut assets.instance_lists);
+        lists.data.clear();
+        lists.vertex_counts.clear();
+        lists.boxes.clear();
         let mut filler = Filler {
             source,
             assets,
-            instances: Self::default(),
+            instances: Self {
+                data: lists.data,
+                vertex_counts: lists.vertex_counts,
+                boxes: lists.boxes,
+                ..Self::default()
+            },
             character_ids: FxHashMap::default(),
             character_count: 0,
             shaders: FxHashMap::default(),
@@ -484,6 +501,14 @@ impl Instances {
             }
         }
         filler.instances
+    }
+
+    pub fn into_lists(self) -> InstanceLists {
+        InstanceLists {
+            data: self.data,
+            vertex_counts: self.vertex_counts,
+            boxes: self.boxes,
+        }
     }
 
     /// Opaque surfaces with surface code of their own.

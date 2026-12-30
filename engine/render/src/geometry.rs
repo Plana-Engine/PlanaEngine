@@ -59,7 +59,7 @@ pub const SHADOW_VERTICES: wgpu::VertexBufferLayout<'static> = vertex_layout(&[
 
 /// Which way round the triangles of a mesh are drawn. A transform that mirrors turns them over, so it needs `Reversed`
 /// to show the outside.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Winding {
     AsCooked,
     Reversed,

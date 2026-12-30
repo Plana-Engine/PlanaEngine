@@ -11,6 +11,7 @@ use std::time::SystemTime;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_core::json::Json;
 use plana_core::json_object;
+use rayon::prelude::*;
 
 use crate::disk::{path_text, real_path, write_file_atomic};
 use crate::pak::{PACKAGE_DATA_FOLDER_NAME, PakIndex, read_pak_index};
@@ -688,6 +689,9 @@ impl Files for FileSystem {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
         self.read_bytes(path)
     }
+    fn read_all(&self, paths: &[String]) -> Vec<Result<Vec<u8>>> {
+        paths.par_iter().map(|path| self.read_bytes(path)).collect()
+    }
     fn read_start(&self, path: &str, most_bytes: usize) -> Result<Vec<u8>> {
         self.read_first_bytes(path, most_bytes)
     }
@@ -744,16 +748,13 @@ fn list_loose_files(folder: &Path, prefix: &str, recursive: bool, keep: &mut imp
     };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        // A link to nothing, or a file deleted meanwhile, is only left out.
-        let Ok(metadata) = std::fs::metadata(entry.path()) else {
+        let Ok(kind) = entry.file_type() else {
             continue;
         };
-        if metadata.is_file() {
+        // A link to nothing is only left out.
+        if kind.is_file() || kind.is_symlink() && entry.path().is_file() {
             keep(format!("{prefix}{name}"));
-        } else if recursive
-            && metadata.is_dir()
-            && entry.file_type().is_ok_and(|kind| !kind.is_symlink())
-        {
+        } else if recursive && kind.is_dir() {
             list_loose_files(&entry.path(), &format!("{prefix}{name}/"), recursive, keep);
         }
     }

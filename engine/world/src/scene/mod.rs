@@ -104,15 +104,16 @@ impl SceneFile {
 
     fn check(&self, source: &World) -> Result<()> {
         let mut seen = BTreeSet::new();
+        let mut runtime_only = source.component_types();
+        runtime_only.retain(|info| info.runtime_only);
         for entry in &self.entities {
             if !seen.insert(entry.uuid) {
                 bail!("duplicate entity uuid '{}' in scene", entry.uuid);
             }
             entry.check_instance_root(source)?;
-            let runtime_only = source
-                .component_types()
-                .into_iter()
-                .find(|info| info.runtime_only && entry.components.contains(info.name));
+            let runtime_only = runtime_only
+                .iter()
+                .find(|info| entry.components.contains(info.name));
             if let Some(info) = runtime_only {
                 bail!(
                     "entity {} holds the runtime-only component {}, which the engine makes while the game runs and a \
