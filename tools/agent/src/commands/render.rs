@@ -25,7 +25,7 @@ use plana_world::prefab::{PendingSpawn, SpawnOptions};
 use plana_world::world::World;
 use plana_world::world_systems::choose_active_camera;
 
-use super::paths::find_writable_capture_png;
+use super::paths::{find_writable_capture, find_writable_capture_png};
 use crate::EditorCommands;
 use crate::command::EditorCommand;
 use crate::entity_links::find_target;
@@ -64,6 +64,15 @@ pub fn commands() -> Vec<EditorCommand> {
              slowly the frames draw, and pauses again if it was paused. An effect open by itself starts from its first \
              frame, so two recordings compare",
             record,
+        ),
+        EditorCommand::control(
+            "renderdoc_capture",
+            "Record everything the graphics card does for one picture, for a wrong picture that render_capture and \
+             its visualization_mode do not explain. RenderDoc opens the .rdc: passes by name, their textures, \
+             buffers, and Slang shaders to step through. traces_rays false: \
+             RenderDoc took ray tracing away, so the picture has none of its light and shadows. The engine must have been started from RenderDoc: \
+             renderdoccmd capture --opt-hook-children <plana> <options>",
+            capture_for_renderdoc,
         ),
         EditorCommand::control(
             "prefab_thumbnail",
@@ -134,6 +143,27 @@ struct Capture {
     /// Take this one capture from here without moving any camera (default: the active camera). Leaves out the game's UI
     /// and depth of field; the field of view stays the active camera's
     view: Option<View>,
+}
+
+#[derive(Clone, Debug, Reflect)]
+struct RenderdocCapture {
+    /// File to write, e.g. 'capture/<name>.rdc'
+    #[field(required)]
+    path: String,
+}
+
+fn capture_for_renderdoc(commands: &mut EditorCommands, params: RenderdocCapture) -> Result<Json> {
+    let runtime = commands.runtime_mut();
+    let file = find_writable_capture(runtime, &params.path, "rdc")?;
+    let capture = runtime.capture_for_renderdoc(&file.with_extension(""))?;
+    let written = capture.file;
+    std::fs::rename(&written, &file).map_err(|error| {
+        let message = format!("the capture stays at {}: {error}", written.display());
+        Error::new(ErrorCode::IoFailed, message)
+    })?;
+    Ok(json_object! {
+        "path": params.path, "file": path_text(&file), "traces_rays": capture.traces_rays,
+    })
 }
 
 fn capture(commands: &mut EditorCommands, params: Capture) -> Result<Json> {

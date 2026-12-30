@@ -781,7 +781,7 @@ fn draw_bake<T: bytemuck::NoUninit>(
     own_group: &wgpu::BindGroup,
     constants: &T,
 ) {
-    let mut pass = begin_fullscreen(encoder, [target]);
+    let mut pass = begin_fullscreen(encoder, &pipeline.label, [target]);
     pass.set_pipeline(&pipeline.pipeline);
     pass.set_bind_group(0, table, &[]);
     finish_fullscreen(&mut pass, Some(own_group), constants);

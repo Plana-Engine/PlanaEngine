@@ -1,12 +1,16 @@
 //! The only place that talks to Vulkan. wgpu cannot refit what rays are traced against, or build it from objects that a
-//! shader has placed, and takes SPIR-V as it is only on the caller's word.
+//! shader has placed, does not tell why a device was lost, and takes SPIR-V as it is only on the caller's word.
 #![allow(unsafe_code)]
 
 use std::borrow::Cow;
+use std::ffi::{CStr, c_char};
 use std::mem::ManuallyDrop;
 use std::ops::Deref;
+use std::ptr::NonNull;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
+use ash::{amd, ext, vk};
 use plana_core::error::{Error, ErrorCode, Result};
 use wgpu::hal::api::Vulkan;
 use wgpu::hal::{
@@ -31,11 +35,260 @@ pub fn open_device(
 ) -> Result<(wgpu::Device, wgpu::Queue)> {
     // SAFETY: ray queries, the one experimental feature, only run on structures that wgpu or this file has built.
     let experimental_features = unsafe { wgpu::ExperimentalFeatures::enabled() };
-    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+    let description = wgpu::DeviceDescriptor {
         experimental_features,
         ..description
-    }))
-    .map_err(device_lost)
+    };
+    let mut faults = vk::PhysicalDeviceFaultFeaturesEXT::default().device_fault(true);
+    let faults = &mut faults;
+    // SAFETY: only adds what `Diagnosis` found on the card. The device is of this adapter, with the features that the
+    // description names.
+    unsafe {
+        let opened = {
+            let adapter = adapter
+                .as_hal::<Vulkan>()
+                .ok_or_else(|| device_lost("it is not a Vulkan device"))?;
+            let diagnosis = Diagnosis::of(&adapter);
+            adapter
+                .open_with_callback(
+                    description.required_features,
+                    &description.required_limits,
+                    &description.memory_hints,
+                    Some(Box::new(|arguments| {
+                        if diagnosis.marks {
+                            arguments.extensions.push(amd::buffer_marker::NAME);
+                        }
+                        if diagnosis.faults {
+                            arguments.extensions.push(ext::device_fault::NAME);
+                            let info = std::mem::take(arguments.create_info);
+                            *arguments.create_info = info.push_next(faults);
+                        }
+                    })),
+                )
+                .map_err(device_lost)?
+        };
+        adapter
+            .create_device_from_hal(opened, &description)
+            .map_err(device_lost)
+    }
+}
+
+fn has_extension(device: &hal::vulkan::Device, name: &CStr) -> bool {
+    device.enabled_device_extensions().contains(&name)
+}
+
+/// Two numbers that the graphics card writes while it works. They lie in the memory of the CPU, so they outlast a reset
+/// of the card.
+pub struct MarkBuffer {
+    buffer: ManuallyDrop<HalBuffer>,
+    numbers: NonNull<AtomicU32>,
+    commands: amd::buffer_marker::Device,
+    device: wgpu::Device,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Marks {
+    /// Everything before this mark is done.
+    pub finished: u32,
+    /// The card has read the commands up to this mark.
+    pub reached: u32,
+}
+
+// SAFETY: the numbers are atomic and stay where they are until the drop. Everything else in it is `Send` and `Sync`.
+unsafe impl Send for MarkBuffer {}
+// SAFETY: as above.
+unsafe impl Sync for MarkBuffer {}
+
+impl MarkBuffer {
+    const BYTES: u64 = 2 * size_of::<u32>() as u64;
+
+    /// `None` where the driver cannot write marks.
+    pub fn new(device: &wgpu::Device) -> Result<Option<Self>> {
+        // SAFETY: the buffer is made on the device that it is kept with, and holds the two numbers that are written here
+        // before the card knows it. Its memory is mapped until it is destroyed.
+        unsafe {
+            let Some(raw) = device
+                .as_hal::<Vulkan>()
+                .filter(|device| has_extension(device, amd::buffer_marker::NAME))
+            else {
+                return Ok(None);
+            };
+            let (buffer, _) = raw
+                .create_buffer(&hal::BufferDescriptor {
+                    label: Some("pass marks"),
+                    size: Self::BYTES,
+                    usage: BufferUses::MAP_READ | BufferUses::COPY_DST,
+                    memory_flags: hal::MemoryFlags::PREFER_COHERENT,
+                })
+                .map_err(device_lost)?;
+            let mapping = match raw.map_buffer(&buffer, 0..Self::BYTES) {
+                Ok(mapping) if mapping.is_coherent => mapping,
+                _ => {
+                    raw.destroy_buffer(buffer);
+                    return Ok(None);
+                }
+            };
+            mapping.ptr.write_bytes(0, Self::BYTES as usize);
+            let instance = raw.shared_instance().raw_instance();
+            let commands = amd::buffer_marker::Device::new(instance, raw.raw_device());
+            drop(raw);
+            Ok(Some(Self {
+                buffer: ManuallyDrop::new(buffer),
+                numbers: mapping.ptr.cast(),
+                commands,
+                device: device.clone(),
+            }))
+        }
+    }
+
+    pub fn read(&self) -> Marks {
+        // SAFETY: both numbers lie in the mapped memory, which lives as long as `self`.
+        let [finished, reached] = unsafe { [self.numbers.as_ref(), self.numbers.add(1).as_ref()] }
+            .map(|number| number.load(Ordering::Acquire));
+        Marks { finished, reached }
+    }
+
+    /// Commands that write the number, without making the card wait for anything.
+    pub fn mark(&self, device: &wgpu::Device, number: u32) -> wgpu::CommandBuffer {
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("pass mark"),
+        });
+        let stages = [
+            (vk::PipelineStageFlags::BOTTOM_OF_PIPE, 0),
+            (vk::PipelineStageFlags::TOP_OF_PIPE, size_of::<u32>() as u64),
+        ];
+        // SAFETY: the extension is enabled, both numbers lie in the buffer, and `Gpu` keeps it until the card is done.
+        unsafe {
+            encoder.as_hal_mut::<Vulkan, _, _>(|encoder| {
+                let Some(encoder) = encoder else { return };
+                let (commands, buffer) = (encoder.raw_handle(), self.buffer.raw_handle());
+                for (stage, place) in stages {
+                    self.commands
+                        .cmd_write_buffer_marker(commands, stage, buffer, place, number);
+                }
+            });
+        }
+        encoder.finish()
+    }
+}
+
+impl Drop for MarkBuffer {
+    fn drop(&mut self) {
+        // SAFETY: it was made on this device, and `Gpu` waits for the card before it drops this. Nothing takes it before.
+        unsafe {
+            if let Some(device) = self.device.as_hal::<Vulkan>() {
+                device.destroy_buffer(ManuallyDrop::take(&mut self.buffer));
+            }
+        }
+    }
+}
+
+fn text_of(text: &[c_char]) -> String {
+    let bytes: Vec<u8> = text
+        .iter()
+        .map(|letter| letter.cast_unsigned())
+        .take_while(|&letter| letter != 0)
+        .collect();
+    String::from_utf8_lossy(&bytes).trim().to_owned()
+}
+
+/// What the driver tells about a lost device. `None` where it tells nothing.
+pub fn describe_fault(device: &wgpu::Device) -> Option<String> {
+    // SAFETY: asks a device that is lost, as Vulkan demands, first how much there is and then for that much. The lists
+    // live until the end.
+    unsafe {
+        let device = device
+            .as_hal::<Vulkan>()
+            .filter(|device| has_extension(device, ext::device_fault::NAME))?;
+        let instance = device.shared_instance().raw_instance();
+        let faults = ext::device_fault::Device::new(instance, device.raw_device());
+        let ask = faults.fp().get_device_fault_info_ext;
+        let mut counts = vk::DeviceFaultCountsEXT::default();
+        ask(faults.device(), &raw mut counts, std::ptr::null_mut())
+            .result()
+            .ok()?;
+        let mut addresses =
+            vec![vk::DeviceFaultAddressInfoEXT::default(); counts.address_info_count as usize];
+        let mut codes =
+            vec![vk::DeviceFaultVendorInfoEXT::default(); counts.vendor_info_count as usize];
+        counts.vendor_binary_size = 0;
+        let mut info = vk::DeviceFaultInfoEXT {
+            p_address_infos: addresses.as_mut_ptr(),
+            p_vendor_infos: codes.as_mut_ptr(),
+            ..Default::default()
+        };
+        // `INCOMPLETE` gives a part, which is still worth telling.
+        ask(faults.device(), &raw mut counts, &raw mut info)
+            .result()
+            .or_else(|error| (error == vk::Result::INCOMPLETE).then_some(()).ok_or(error))
+            .ok()?;
+        addresses.truncate(counts.address_info_count as usize);
+        codes.truncate(counts.vendor_info_count as usize);
+        Some(fault_text(&text_of(&info.description), &addresses, &codes))
+    }
+}
+
+fn fault_text(
+    description: &str,
+    addresses: &[vk::DeviceFaultAddressInfoEXT],
+    codes: &[vk::DeviceFaultVendorInfoEXT],
+) -> String {
+    let addresses = addresses.iter().map(|info| {
+        let what = match info.address_type {
+            vk::DeviceFaultAddressTypeEXT::READ_INVALID => "a read from the invalid address",
+            vk::DeviceFaultAddressTypeEXT::WRITE_INVALID => "a write to the invalid address",
+            vk::DeviceFaultAddressTypeEXT::EXECUTE_INVALID => "code run at the invalid address",
+            _ => "a shader at the address",
+        };
+        format!(
+            "{what} {:#x} (to {} bytes)",
+            info.reported_address, info.address_precision
+        )
+    });
+    let codes = codes.iter().map(|info| {
+        let text = text_of(&info.description);
+        format!(
+            "{text} (code {:#x}, data {:#x})",
+            info.vendor_fault_code, info.vendor_fault_data
+        )
+    });
+    let description = Some(description.to_owned()).filter(|text| !text.is_empty());
+    let parts: Vec<_> = description
+        .into_iter()
+        .chain(addresses)
+        .chain(codes)
+        .collect();
+    if parts.is_empty() {
+        return "The driver tells no reason".to_owned();
+    }
+    format!("The driver tells: {}", parts.join("; "))
+}
+
+/// Of the graphics card itself, or of what it shares
+/// What the card does for finding out why it stopped, where its driver can.
+struct Diagnosis {
+    marks: bool,
+    faults: bool,
+}
+
+impl Diagnosis {
+    fn of(adapter: &hal::vulkan::Adapter) -> Self {
+        let capabilities = adapter.physical_device_capabilities();
+        let mut faults = vk::PhysicalDeviceFaultFeaturesEXT::default();
+        if capabilities.supports_extension(ext::device_fault::NAME) {
+            let mut features = vk::PhysicalDeviceFeatures2::default().push_next(&mut faults);
+            let instance = adapter.shared_instance().raw_instance();
+            // SAFETY: only asks, and the extension of the structure is there.
+            unsafe {
+                instance
+                    .get_physical_device_features2(adapter.raw_physical_device(), &mut features);
+            }
+        }
+        Self {
+            marks: capabilities.supports_extension(amd::buffer_marker::NAME),
+            faults: faults.device_fault == vk::TRUE,
+        }
+    }
 }
 
 /// Of the graphics card itself, or of what it shares with the CPU.
@@ -412,4 +665,28 @@ pub fn build_ray_scene(
         part.mesh.is_built = true;
     }
     encoder.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fault_is_told_with_addresses_and_codes() {
+        assert_eq!(fault_text("", &[], &[]), "The driver tells no reason");
+        let address = vk::DeviceFaultAddressInfoEXT::default()
+            .address_type(vk::DeviceFaultAddressTypeEXT::WRITE_INVALID)
+            .reported_address(0)
+            .address_precision(4096);
+        let mut code = vk::DeviceFaultVendorInfoEXT::default()
+            .vendor_fault_code(0x1f)
+            .vendor_fault_data(2);
+        for (letter, byte) in code.description.iter_mut().zip(*b"MMU") {
+            *letter = byte.cast_signed();
+        }
+        let text = fault_text("Page fault", &[address], &[code]);
+        let expected = "The driver tells: Page fault; a write to the invalid address 0x0 (to 4096 bytes); \
+                        MMU (code 0x1f, data 0x2)";
+        assert_eq!(text, expected);
+    }
 }

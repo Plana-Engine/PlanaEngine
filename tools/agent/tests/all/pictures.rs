@@ -274,6 +274,9 @@ fn a_capture_from_another_place_leaves_the_camera_and_the_mode_alone() {
     let unknown = json_object! { "visualization_mode": "Pretty" };
     let refused = studio.refusal("render_capture", unknown);
     assert!(refused.contains("WorldNormal"), "{refused}");
+    let capture = json_object! { "path": "capture/frame.rdc" };
+    let refused = studio.refusal("renderdoc_capture", capture);
+    assert!(refused.contains("RenderDoc is not attached"), "{refused}");
 }
 
 fn shows_cameras(studio: &mut Studio) -> &mut bool {

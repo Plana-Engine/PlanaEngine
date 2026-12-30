@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use wgpu::Features;
 
-use crate::Gpu;
+use crate::{FrameEncoder, Gpu};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PassTime {
@@ -85,13 +85,15 @@ impl GpuTimer {
         }
     }
 
-    /// What was recorded since the last lap was this pass.
-    pub fn lap(&mut self, encoder: &mut wgpu::CommandEncoder, pass: &'static str) {
-        let Some(queries) = &self.queries else { return };
-        if self.passes.len() < MOST_LAPS as usize {
+    /// What was recorded since the last lap was this pass. If the graphics card stops, it is named as the place too.
+    pub fn lap(&mut self, encoder: &mut FrameEncoder, pass: &'static str) {
+        if let Some(queries) = &self.queries
+            && self.passes.len() < MOST_LAPS as usize
+        {
             self.passes.push(pass);
             encoder.write_timestamp(&queries.set, self.passes.len() as u32);
         }
+        encoder.end_pass(pass);
     }
 
     /// Records the last commands of the frame. Hand them over and then call `submitted`.

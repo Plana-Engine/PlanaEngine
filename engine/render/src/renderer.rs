@@ -256,10 +256,7 @@ impl Renderer {
         };
         let last_view = self.last_frame.as_ref().map(|last| &last.view);
         let view = FrameView::new(scene, size, last_view);
-        let mut encoder = self
-            .gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let mut encoder = self.gpu.frame_encoder();
         self.timer.start(&mut encoder);
         let frame = Frame {
             gpu: &self.gpu,
@@ -278,7 +275,6 @@ impl Renderer {
             wind: &mut self.wind,
             settled_light: &mut self.settled_light,
             encoder,
-            commands: Vec::new(),
         };
         let drawn = frame.draw(purpose)?;
         self.last_commands = drawn.commands;
