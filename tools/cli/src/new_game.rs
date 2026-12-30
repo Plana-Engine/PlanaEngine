@@ -14,7 +14,7 @@ use crate::game::{GameFolder, TEMPLATE};
 
 const TEMPLATE_STRUCT: &str = "Template3d";
 const TEMPLATE_DISPLAY_NAME: &str = "빈 게임";
-const TEMPLATE_CODE: [(&str, &str); 2] = [
+const TEMPLATE_CODE: [(&str, &str); 3] = [
     (
         "src/lib.rs",
         include_str!("../../../samples/template_3d/src/lib.rs"),
@@ -22,6 +22,10 @@ const TEMPLATE_CODE: [(&str, &str); 2] = [
     (
         "src/pause.rs",
         include_str!("../../../samples/template_3d/src/pause.rs"),
+    ),
+    (
+        "src/pause_view_model.rs",
+        include_str!("../../../samples/template_3d/src/pause_view_model.rs"),
     ),
 ];
 const MANIFEST: &str = include_str!("new_game/Cargo.toml.template");
