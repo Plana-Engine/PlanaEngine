@@ -111,6 +111,8 @@ struct Footing {
     touched: Option<SurfaceType>,
     /// Zero without touch.
     ground_mps: Vec3,
+    /// Of the last tick. Ground that sets off takes along what stands on it, unless it is loose itself.
+    ground_before_mps: Vec3,
 }
 
 /// What a character is told to do in one tick.
@@ -433,11 +435,18 @@ impl Mover<'_> {
         } else {
             (Vector::ZERO, Vec3::ZERO)
         };
+        let is_firm = carrier.is_some_and(|ground| !self.simulation.is_loose(ground));
+        let ground_before_mps = if runtime.is_grounded && is_firm {
+            runtime.ground_velocity_mps
+        } else {
+            ground_mps
+        };
         (self.simulation).carry_character(entity, carrier, travel, layers);
         Footing {
             support,
             touched: touched.map(|support| support.surface),
             ground_mps,
+            ground_before_mps,
         }
     }
 
@@ -455,13 +464,7 @@ impl Mover<'_> {
                 displacement_m * (1.0 / self.delta_sec)
             }
             _ => {
-                let ground_before_mps = if runtime.is_grounded && footing.touched.is_some() {
-                    // Ground that sets off takes along what stands on it.
-                    runtime.ground_velocity_mps
-                } else {
-                    ground_mps
-                };
-                let own_mps = previous - ground_before_mps;
+                let own_mps = previous - footing.ground_before_mps;
                 let next_mps = self.accelerate(intent, footing.touched, own_mps);
                 let too_fast_mps = runtime.wall_ahead_m.map_or(0.0, |wall_m| {
                     let max_mps = (2.0 * self.wall_deceleration_mps2(intent) * wall_m).sqrt();

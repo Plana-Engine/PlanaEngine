@@ -370,6 +370,11 @@ impl Simulation {
         moved + turned * arm - arm
     }
 
+    pub(crate) fn is_loose(&self, ground: &Ground) -> bool {
+        let body = self.rapier.colliders[ground.collider].parent();
+        body.is_some_and(|body| self.rapier.bodies[body].is_dynamic())
+    }
+
     /// Whether the character stands on the rim of something with nothing under its middle and does not walk back onto it.
     pub(crate) fn is_perched_on_edge(
         &self,

@@ -488,8 +488,7 @@ fn a_character_rides_what_moves_under_it() {
             let (rider, lift) = (walk.stage.position(walk.walker), walk.stage.position(lift));
             rider.offset_from(lift)
         };
-        // Its feet slip for a moment when the lift starts at once.
-        drive(&mut walk.stage, lift, velocity, 20);
+        drive(&mut walk.stage, lift, velocity, 1);
         let before = offset(&walk);
         drive(&mut walk.stage, lift, velocity, 120);
         let slipped = (offset(&walk) - before).length();
