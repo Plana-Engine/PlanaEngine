@@ -1,5 +1,7 @@
 //! What other modules ask the bodies: rays, shapes swept or held against them, the closest point, the ground to walk on.
 
+use std::collections::BTreeMap;
+
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::SystemParam;
@@ -160,16 +162,54 @@ pub struct OverlapHit {
 pub struct StandingShapes {
     /// What the triangles count from.
     pub origin: WorldPosition,
+    /// In the order of the ids of their entities, which is the same in every run.
     shapes: Vec<(SharedShape, Pose)>,
 }
 impl StandingShapes {
     pub fn triangles(&self) -> Vec<[Vec3; 3]> {
+        self.list_triangles(self.shapes.iter())
+    }
+    /// Of some that `over_squares` found.
+    pub fn triangles_of(&self, shapes: &[usize]) -> Vec<[Vec3; 3]> {
+        self.list_triangles(shapes.iter().map(|&index| &self.shapes[index]))
+    }
+    fn list_triangles<'a>(
+        &self,
+        shapes: impl Iterator<Item = &'a (SharedShape, Pose)>,
+    ) -> Vec<[Vec3; 3]> {
         let origin = point(self.origin);
         let mut triangles = Vec::new();
-        for (shape, place) in &self.shapes {
+        for (shape, place) in shapes {
             append_triangles(shape, place, origin, &mut triangles);
         }
         triangles
+    }
+
+    /// The shapes over each square of the ground, by its column and row from the origin, those in a border around it
+    /// included. `None` when there are more than so many squares.
+    pub fn over_squares(
+        &self,
+        size_m: f32,
+        border_m: f32,
+        max_squares: usize,
+    ) -> Option<BTreeMap<(i32, i32), Vec<usize>>> {
+        let origin = point(self.origin);
+        let index_of = |value: f64| (value / f64::from(size_m)).floor() as i32;
+        let mut squares: BTreeMap<_, Vec<usize>> = BTreeMap::new();
+        for (index, (shape, place)) in self.shapes.iter().enumerate() {
+            let bounds = shape.compute_aabb(place);
+            let border = Vector::splat(border_m.into());
+            let (low, high) = (bounds.mins - origin - border, bounds.maxs - origin + border);
+            for z in index_of(low.z)..=index_of(high.z) {
+                for x in index_of(low.x)..=index_of(high.x) {
+                    squares.entry((x, z)).or_default().push(index);
+                    if squares.len() > max_squares {
+                        return None;
+                    }
+                }
+            }
+        }
+        Some(squares)
     }
 }
 /// The origin is on a coarse grid, so that it stays the same when a level is built again.
@@ -486,8 +526,11 @@ impl<'w> Physics<'w> {
             let at = collider.compute_aabb().center();
             let (low, high) = middle.unwrap_or((at, at));
             middle = Some((low.min(at), high.max(at)));
-            shapes.push((collider.shared_shape().clone(), *collider.position()));
+            let shape = (collider.shared_shape().clone(), *collider.position());
+            shapes.push((self.entities.expect_uuid(Tag::of(collider).entity), shape));
         }
+        shapes.sort_by_key(|(entity, _)| *entity);
+        let shapes = shapes.into_iter().map(|(_, shape)| shape).collect();
         let of_shapes = || {
             let (low, high) = middle?;
             let grid = NAVIGATION_ORIGIN_GRID_M;

@@ -80,8 +80,8 @@ pub fn commands() -> Vec<EditorCommand> {
         ),
         EditorCommand::control(
             "navigation_bake",
-            "Write the current static navigation mesh to cooked content for reuse on scene load. Run sim_step first \
-             after loading a scene with NavigationSurface",
+            "Bake the navigation mesh of the whole open scene, as its files have it, into cooked content, so that \
+             playing it only bakes what changed since. Run sim_step first after loading a scene with NavigationSurface",
             bake_navigation,
         ),
     ]
@@ -373,6 +373,11 @@ fn open_new(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
 }
 
 fn bake_navigation(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
-    let path = commands.runtime().bake_navigation()?;
-    Ok(json_object! { "path": path })
+    let (path, cooked) = commands.runtime().bake_navigation()?;
+    Ok(json_object! {
+        "path": path,
+        "tiles": cooked.tiles,
+        "baked_tiles": cooked.baked,
+        "size_bytes": cooked.size_bytes,
+    })
 }

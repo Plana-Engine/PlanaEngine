@@ -12,7 +12,7 @@ use plana_core::math::Vec3;
 use rayon::iter::ParallelIterator;
 use rayon::slice::ParallelSlice;
 
-use super::cooked;
+use super::cooked::{CookedTiles, Square};
 use super::tiles::{self, BakedTile, HeightLayer};
 
 pub type Triangle = [Vec3; 3];
@@ -74,8 +74,7 @@ impl NavigationMeshConfig {
 pub enum Reuse<'a> {
     Nothing,
     Mesh(&'a NavigationMesh),
-    /// What `NavigationMesh::cook` wrote.
-    Cooked(&'a [u8]),
+    Cooked(&'a CookedTiles),
 }
 
 /// How many threads bake.
@@ -102,7 +101,9 @@ struct CarvedTile {
     baked: Vec<BakedTile>,
 }
 
-type Tiles = BTreeMap<TileKey, Arc<Tile>>;
+pub(crate) type Tiles = BTreeMap<TileKey, Arc<Tile>>;
+/// The triangles that each tile sees, those in its border included.
+pub(crate) type Grid = BTreeMap<TileKey, Vec<Triangle>>;
 
 #[derive(Debug)]
 pub struct NavigationMesh {
@@ -129,16 +130,16 @@ fn unsupported(what: &str) -> Error {
     Error::new(ErrorCode::Unsupported, format!("navigation mesh: {what}"))
 }
 
-/// The triangles that each tile sees, those in its border included.
-fn partition(
+pub(crate) fn partition(
     triangles: &[Triangle],
     config: &NavigationMeshConfig,
-    area: Option<&MeshArea>,
-) -> Result<BTreeMap<TileKey, Vec<Triangle>>> {
+    extent: &Extent,
+) -> Result<Grid> {
     const MAX_TILE_COORDINATE: f32 = 1_000_000.0;
     let size = config.tile_size_m();
     let border = Vec3::splat(config.cell_size_m() * BORDER_CELLS as f32);
-    let mut grid = BTreeMap::<TileKey, Vec<Triangle>>::new();
+    let mut grid = Grid::new();
+    let (first, last) = extent.corners(size);
     for &triangle in triangles {
         if !triangle.iter().all(|corner| corner.is_finite()) {
             return Err(unsupported("a corner is not finite"));
@@ -151,9 +152,9 @@ fn partition(
             return Err(unsupported("tile coordinate out of range"));
         }
         let index = |value: f32| (value / size).floor() as i32;
-        for z in index(low.z)..=index(high.z) {
-            for x in index(low.x)..=index(high.x) {
-                if area.is_some_and(|area| !area.has((x, z), size)) {
+        for z in index(low.z).max(first.1)..=index(high.z).min(last.1) {
+            for x in index(low.x).max(first.0)..=index(high.x).min(last.0) {
+                if !extent.has((x, z), size) {
                     continue;
                 }
                 grid.entry((x, z)).or_default().push(triangle);
@@ -169,7 +170,7 @@ fn partition(
 }
 
 /// The obstacles that touch the tile, grown by the size of the agent.
-fn boxes_at(
+pub(crate) fn boxes_at(
     (x, z): TileKey,
     config: &NavigationMeshConfig,
     boxes: &[ObstacleBox],
@@ -216,26 +217,101 @@ fn is_straight_through(before: Vec3, corner: Vec3, after: Vec3) -> bool {
         <= STRAIGHT_CORNER_TOLERANCE_M * (span_x * span_x + span_z * span_z).sqrt()
 }
 
-/// Where a mesh is made: so near to these places, seen from above.
+/// So near to these places, seen from above.
 #[derive(Clone, Debug)]
 pub(crate) struct MeshArea {
     pub around: Vec<Vec3>,
     pub reach_m: f32,
 }
-impl MeshArea {
+
+/// Which tiles are made.
+#[derive(Clone, Debug)]
+pub(crate) enum Extent {
+    Everywhere,
+    Near(MeshArea),
+    Square(Square),
+}
+impl Extent {
+    /// The first and the last tile that can be among them.
+    fn corners(&self, tile_size_m: f32) -> (TileKey, TileKey) {
+        match self {
+            Self::Everywhere => ((i32::MIN, i32::MIN), (i32::MAX, i32::MAX)),
+            Self::Near(area) => {
+                let index = |value: f32| (value / tile_size_m).floor() as i32;
+                let corner = |side: f32, choose: fn(i32, i32) -> i32| {
+                    let places = area.around.iter();
+                    let tiles = places.map(|place| (index(place.x + side), index(place.z + side)));
+                    tiles.reduce(|a, b| (choose(a.0, b.0), choose(a.1, b.1)))
+                };
+                let first = corner(-area.reach_m, i32::min);
+                first
+                    .zip(corner(area.reach_m, i32::max))
+                    .unwrap_or(((0, 0), (-1, -1)))
+            }
+            Self::Square(square) => square.corners(),
+        }
+    }
+
     fn has(&self, (x, z): TileKey, tile_size_m: f32) -> bool {
+        let Self::Near(area) = self else {
+            return true;
+        };
         let middle = |index: i32| (index as f32 + 0.5) * tile_size_m;
         let (x, z) = (middle(x), middle(z));
-        let mut around = self.around.iter();
-        around.any(|place| (place.x - x).hypot(place.z - z) <= self.reach_m)
+        let mut around = area.around.iter();
+        around.any(|place| (place.x - x).hypot(place.z - z) <= area.reach_m)
     }
+}
+
+/// Bakes the tiles of the grid that are not among the known ones. Also returns how many it baked.
+pub(crate) fn make_tiles(
+    grid: Grid,
+    known: &[&Tiles],
+    config: &NavigationMeshConfig,
+    haste: Haste,
+) -> Result<(Tiles, usize)> {
+    let mut tiles = Tiles::new();
+    let mut dirty = Vec::new();
+    for (key, triangles) in grid {
+        let mut known = known.iter().filter_map(|known| known.get(&key));
+        match known.find(|tile| tile.triangles == triangles) {
+            Some(tile) => {
+                tiles.insert(key, tile.clone());
+            }
+            None => dirty.push((key, triangles)),
+        }
+    }
+    let tiles_at_a_time = match haste {
+        Haste::GameWaits => 1,
+        Haste::BesideTheGame => {
+            let thread_count = (rayon::current_num_threads() / 2).max(1);
+            dirty.len().div_ceil(thread_count).max(1)
+        }
+    };
+    let baked: Vec<_> = dirty
+        .par_chunks(tiles_at_a_time)
+        .flat_map_iter(|some| {
+            let some = some.iter();
+            some.map(|(key, triangles)| tiles::bake(*key, triangles, config))
+        })
+        .collect::<Result<_>>()?;
+    let baked_count = baked.len();
+    for ((key, triangles), baked) in dirty.into_iter().zip(baked) {
+        let tile = Tile {
+            triangles,
+            baked,
+            cooked_layers: None,
+        };
+        tiles.insert(key, Arc::new(tile));
+    }
+    Ok((tiles, baked_count))
 }
 
 pub(crate) struct MeshBuild<'a> {
     pub config: NavigationMeshConfig,
-    pub reuse: Reuse<'a>,
-    /// `None`: everywhere.
-    pub area: Option<MeshArea>,
+    pub previous: Option<&'a NavigationMesh>,
+    pub cooked: Option<&'a CookedTiles>,
+    pub extent: Extent,
     pub haste: Haste,
 }
 
@@ -249,49 +325,20 @@ impl MeshBuild<'_> {
         {
             bail!("navigation mesh: expected triangles and valid grid settings");
         }
-        let grid = partition(triangles, &config, self.area.as_ref())?;
-        let restored;
-        let known = match self.reuse {
-            Reuse::Mesh(previous) if previous.config == config => Some(&previous.tiles),
-            Reuse::Cooked(bytes) => {
-                restored = cooked::restore(bytes, &config, &grid);
-                Some(&restored)
-            }
-            _ => None,
-        };
-        let mut tiles = Tiles::new();
-        let mut dirty = Vec::new();
-        for (key, triangles) in grid {
-            match known.and_then(|known| known.get(&key)) {
-                Some(tile) if tile.triangles == triangles => {
-                    tiles.insert(key, tile.clone());
-                }
-                _ => dirty.push((key, triangles)),
-            }
-        }
-        let tiles_at_a_time = match self.haste {
-            Haste::GameWaits => 1,
-            Haste::BesideTheGame => {
-                let thread_count = (rayon::current_num_threads() / 2).max(1);
-                dirty.len().div_ceil(thread_count).max(1)
-            }
-        };
-        let baked: Vec<_> = dirty
-            .par_chunks(tiles_at_a_time)
-            .flat_map_iter(|some| {
-                let some = some.iter();
-                some.map(|(key, triangles)| tiles::bake(*key, triangles, &config))
-            })
-            .collect::<Result<_>>()?;
-        let rebuilt_tile_count = baked.len();
-        for ((key, triangles), baked) in dirty.into_iter().zip(baked) {
-            let tile = Tile {
-                triangles,
-                baked,
-                cooked_layers: None,
+        let grid = partition(triangles, &config, &self.extent)?;
+        let nothing = Tiles::new();
+        let previous = self.previous.filter(|mesh| mesh.config == config);
+        let previous = previous.map_or(&nothing, |mesh| &mesh.tiles);
+        let cooked = self.cooked.map(|cooked| {
+            let is_new = |(key, triangles): &(&TileKey, &Vec<Triangle>)| {
+                let old = previous.get(key);
+                old.is_none_or(|old| old.triangles != **triangles)
             };
-            tiles.insert(key, Arc::new(tile));
-        }
+            cooked.restore(&config, grid.iter().filter(is_new))
+        });
+        let cooked = cooked.unwrap_or_default();
+        let (tiles, rebuilt_tile_count) =
+            make_tiles(grid, &[previous, &cooked], &config, self.haste)?;
         NavigationMesh::open(
             config,
             tiles,
@@ -309,10 +356,16 @@ impl NavigationMesh {
         config: NavigationMeshConfig,
         reuse: Reuse,
     ) -> Result<Self> {
+        let (previous, cooked) = match reuse {
+            Reuse::Nothing => (None, None),
+            Reuse::Mesh(mesh) => (Some(mesh), None),
+            Reuse::Cooked(cooked) => (None, Some(cooked)),
+        };
         let build = MeshBuild {
             config,
-            reuse,
-            area: None,
+            previous,
+            cooked,
+            extent: Extent::Everywhere,
             haste: Haste::GameWaits,
         };
         build.run(triangles)
@@ -416,15 +469,6 @@ impl NavigationMesh {
             rebuilt += 1;
         }
         Self::open(self.config, self.tiles.clone(), boxes, carved, rebuilt)
-    }
-
-    /// The tiles as a file, so that the next start does not bake them.
-    pub fn cook(&self) -> Vec<u8> {
-        let tiles = self.tiles.iter().map(|(key, tile)| {
-            let carved = self.carved.get(key).map(|carved| &carved.layers);
-            (*key, &**tile, carved.or(tile.cooked_layers.as_ref()))
-        });
-        cooked::write(&self.config, tiles)
     }
 
     fn find_nearest(&self, query: &NavMeshQuery, point: Vec3) -> Option<OnMesh> {

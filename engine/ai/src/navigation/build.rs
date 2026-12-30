@@ -32,7 +32,7 @@ pub(crate) fn build_navmesh(
     }
     let begins_rebuild = navigation.takes_rebuild();
     if !navigation.is_built() {
-        let level = physics.collect_standing_shapes(None);
+        let level = physics.collect_standing_shapes(navigation.fixed_origin());
         navigation.build(level.origin, &level.triangles());
     } else if begins_rebuild {
         let level = physics.collect_standing_shapes(Some(navigation.origin()));

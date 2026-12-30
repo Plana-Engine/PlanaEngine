@@ -56,6 +56,7 @@ fn how_long_it_runs_is_told_by_the_options() {
     assert_eq!(frames("--agent-port 0 --frames 3"), FrameRun::Count(3));
     assert_eq!(frames("--agent-port 0 --frames 0"), FrameRun::UntilQuit);
     assert_eq!(frames("--agent-port 0 --window"), FrameRun::UntilQuit);
+    assert_eq!(frames("--agent-port 0 --real-time"), FrameRun::UntilQuit);
     let hosts = "--agent-port 0 --host 0";
     assert_eq!(frames(hosts), FrameRun::UntilQuit);
 }
