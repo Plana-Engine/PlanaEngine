@@ -23,6 +23,7 @@ fn play_around(play: &mut Playtest) {
             stick: Vec2::new(turn * 0.5, 1.0),
             look_delta: Vec2::new(turn * 3.0, 0.5),
             keys,
+            ..Held::NOTHING
         };
         play.hold(45, held);
         play.ticks(15);
@@ -85,6 +86,7 @@ fn pictures_taken_during_play_change_nothing_of_the_game() {
             } else {
                 &[]
             },
+            ..Held::NOTHING
         };
         for play in [&mut drawn, &mut undrawn] {
             play.hold(10, held);

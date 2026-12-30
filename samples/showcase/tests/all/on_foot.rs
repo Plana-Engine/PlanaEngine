@@ -25,9 +25,8 @@ use showcase::play::PlayState;
 pub const SEC: u64 = 60;
 
 const RUN: Held = Held {
-    stick: Vec2::ZERO,
-    look_delta: Vec2::ZERO,
     keys: &[KeyCode::KeyW, KeyCode::LeftShift],
+    ..Held::NOTHING
 };
 const INTERACT: Held = Held {
     keys: &[KeyCode::KeyE],

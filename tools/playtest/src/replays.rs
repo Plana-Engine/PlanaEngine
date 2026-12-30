@@ -28,13 +28,13 @@ fn start(game: Box<dyn Game>, scene: Option<&str>, clock: HeadlessClock) -> Play
 /// A play in which the player does a bit of everything the games know.
 fn play_around(play: &mut Playtest) -> States {
     const KEYS: [&[KeyCode]; 8] = [
-        &[KeyCode::KeyE],
-        &[],
         &[KeyCode::MouseLeft],
-        &[KeyCode::LeftShift],
-        &[KeyCode::Space],
+        &[KeyCode::KeyE, KeyCode::MouseLeft],
         &[KeyCode::MouseRight, KeyCode::MouseLeft],
+        &[KeyCode::LeftShift],
+        &[KeyCode::MouseLeft, KeyCode::Space],
         &[KeyCode::KeyC],
+        &[KeyCode::MouseLeft],
         &[KeyCode::KeyR],
     ];
     let mut states = States::new();
@@ -43,6 +43,7 @@ fn play_around(play: &mut Playtest) -> States {
         let held = Held {
             stick: Vec2::new(turn * 0.5, 1.0),
             look_delta: Vec2::new(turn * 3.0, 0.5),
+            pointer: Some(Vec2::new(640.0 + turn * 100.0, 330.0)),
             keys,
         };
         for held in [held, Held::NOTHING] {

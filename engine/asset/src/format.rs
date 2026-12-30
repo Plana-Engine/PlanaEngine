@@ -193,7 +193,7 @@ pub enum TextureSlot {
     Ramp = 6,
     FaceSdf = 7,
     MatCap = 8,
-    DetailNormal = 9,
+    Detail = 9,
     ToonControl = 10,
 }
 
@@ -530,7 +530,7 @@ pub struct MaterialRecord {
     pub clearcoat: [f32; 2],
     pub relief_depth_m: f32,
     pub detail_uv_scale: f32,
-    pub detail_normal_scale: f32,
+    pub detail_strength: f32,
     pub wind_bend: f32,
     pub wind_flutter_m: f32,
     pub translucency: f32,
@@ -563,7 +563,7 @@ impl Default for MaterialRecord {
             clearcoat: [0.0; 2],
             relief_depth_m: 0.0,
             detail_uv_scale: 8.0,
-            detail_normal_scale: 1.0,
+            detail_strength: 1.0,
             wind_bend: 0.0,
             wind_flutter_m: 0.0,
             translucency: 0.0,
