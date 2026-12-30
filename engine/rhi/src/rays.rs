@@ -1,5 +1,7 @@
 //! What rays are traced against: a structure for each mesh, and one over all objects of a scene.
 
+use std::sync::{Arc, OnceLock};
+
 use bytemuck::{Pod, Zeroable};
 use plana_core::error::Result;
 use wgpu::{AccelerationStructureFlags, AccelerationStructureGeometryFlags, BufferUses};
@@ -37,7 +39,10 @@ pub enum RayMeshMotion {
 impl RayMeshMotion {
     pub(crate) fn flags(self) -> AccelerationStructureFlags {
         match self {
-            Self::Rigid => AccelerationStructureFlags::PREFER_FAST_TRACE,
+            Self::Rigid => {
+                AccelerationStructureFlags::PREFER_FAST_TRACE
+                    | AccelerationStructureFlags::ALLOW_COMPACTION
+            }
             // Refitted every frame, which costs more than its rays would gain from a better structure.
             Self::Deforming => {
                 AccelerationStructureFlags::PREFER_FAST_BUILD
@@ -47,47 +52,69 @@ impl RayMeshMotion {
     }
 }
 
+/// How many bytes a structure needs, which only the graphics card knows, after the build.
+pub(crate) struct MeasuredBytes {
+    pub buffer: wgpu::Buffer,
+    /// Set when the CPU can read the buffer. `None` until it asked for that.
+    readable: Option<Arc<OnceLock<()>>>,
+}
+
+impl MeasuredBytes {
+    fn new(gpu: &Gpu) -> Result<Self> {
+        Ok(Self {
+            buffer: vulkan::size_buffer(&gpu.device)?,
+            readable: None,
+        })
+    }
+
+    /// Asks at the first call, which must come after the commands of the build were submitted.
+    fn read(&mut self) -> Option<u64> {
+        let Some(readable) = &self.readable else {
+            let readable = Arc::new(OnceLock::new());
+            self.readable = Some(Arc::clone(&readable));
+            self.buffer
+                .map_async(wgpu::MapMode::Read, .., move |mapped| {
+                    if mapped.is_ok() {
+                        readable.get_or_init(|| ());
+                    }
+                });
+            return None;
+        };
+        readable.get()?;
+        let bytes = self.buffer.get_mapped_range(..).ok()?;
+        Some(bytemuck::pod_read_unaligned(&bytes))
+    }
+}
+
 pub struct RayMesh {
-    pub(crate) structure: wgpu::Blas,
+    pub(crate) structure: Arc<vulkan::MeshStructure>,
     pub(crate) triangles: Vec<RayTriangles>,
     pub(crate) motion: RayMeshMotion,
-    scratch_bytes: vulkan::ScratchBytes,
+    /// Until it was made smaller.
+    pub(crate) measured: Option<MeasuredBytes>,
+    bytes: vulkan::StructureBytes,
     pub(crate) is_built: bool,
 }
 
 impl RayMesh {
     /// Rays may meet it only after a `RayScene::build` with it.
-    pub fn new(gpu: &Gpu, triangles: Vec<RayTriangles>, motion: RayMeshMotion) -> Self {
-        let sizes = triangles
-            .iter()
-            .map(|part| wgpu::BlasTriangleGeometrySizeDescriptor {
-                vertex_format: wgpu::VertexFormat::Float32x3,
-                vertex_count: part.vertex_count,
-                index_format: Some(wgpu::IndexFormat::Uint32),
-                index_count: Some(part.index_count),
-                flags: part.flags(),
-            })
-            .collect();
-        let structure = gpu.device.create_blas(
-            &wgpu::CreateBlasDescriptor {
-                label: Some("ray mesh"),
-                flags: motion.flags(),
-                update_mode: wgpu::AccelerationStructureUpdateMode::Build,
-            },
-            wgpu::BlasGeometrySizeDescriptors::Triangles { descriptors: sizes },
-        );
-        Self {
-            scratch_bytes: vulkan::scratch_bytes_of_mesh(&gpu.device, &triangles, motion),
-            structure,
+    pub fn new(gpu: &Gpu, triangles: Vec<RayTriangles>, motion: RayMeshMotion) -> Result<Self> {
+        let bytes = vulkan::bytes_of_mesh(&gpu.device, &triangles, motion);
+        let is_measured = motion == RayMeshMotion::Rigid;
+        let structure = vulkan::MeshStructure::new(&gpu.device, bytes.structure, is_measured)?;
+        Ok(Self {
+            structure: Arc::new(structure),
             triangles,
             motion,
+            measured: is_measured.then(|| MeasuredBytes::new(gpu)).transpose()?,
+            bytes,
             is_built: false,
-        }
+        })
     }
 
     /// What the last two words of a `RayInstance` hold, for shaders that write one.
     pub fn address(&self) -> u64 {
-        self.structure.handle().unwrap_or_default()
+        self.structure.address
     }
 
     /// Whether it was in a `RayScene::build`.
@@ -157,6 +184,7 @@ impl RayInstance {
     }
 }
 
+const MOST_COPIES_AT_ONCE: usize = 64;
 /// More structures than fit into this are built one group after the other.
 const SCRATCH_BYTES_AT_ONCE: u64 = 32 * 1024 * 1024;
 /// More than any graphics card asks for.
@@ -169,6 +197,10 @@ pub struct RayScene {
     instances: StorageBuffer<RayInstance>,
     instance_count: u32,
     scratch: wgpu::Buffer,
+    /// For the next `build`.
+    copies: Vec<vulkan::SmallerCopy>,
+    /// Of the last `build`.
+    made_copies: Vec<vulkan::SmallerCopy>,
 }
 
 fn scene_structure(gpu: &Gpu, capacity: u32) -> wgpu::Tlas {
@@ -195,6 +227,8 @@ impl RayScene {
             ),
             instance_count: 0,
             scratch: vulkan::scratch_buffer(&gpu.device, scratch_bytes)?,
+            copies: Vec::new(),
+            made_copies: Vec::new(),
         })
     }
 
@@ -212,8 +246,27 @@ impl RayScene {
         &self.instances.buffer
     }
 
+    /// Moves a rigid mesh into less memory once the graphics card has told how much it needs. Its address changes, so
+    /// this comes before the `RayInstance`s of the frame.
+    pub fn make_smaller(&mut self, gpu: &Gpu, mesh: &mut RayMesh) -> Result<()> {
+        if !mesh.is_built || self.copies.len() >= MOST_COPIES_AT_ONCE {
+            return Ok(());
+        }
+        let Some(bytes) = mesh.measured.as_mut().and_then(MeasuredBytes::read) else {
+            return Ok(());
+        };
+        mesh.measured = None;
+        let to = Arc::new(vulkan::MeshStructure::new(&gpu.device, bytes, false)?);
+        let from = std::mem::replace(&mut mesh.structure, Arc::clone(&to));
+        self.copies.push(vulkan::SmallerCopy { from, to });
+        Ok(())
+    }
+
     /// The objects of the next `build`. Their meshes must live until they are given to `Gpu::release_after_use`.
     pub fn place(&mut self, gpu: &Gpu, instances: &[RayInstance]) {
+        if !self.made_copies.is_empty() {
+            gpu.release_after_use(std::mem::take(&mut self.made_copies));
+        }
         self.instance_count = instances.len() as u32;
         if self.instance_count > self.capacity {
             self.capacity = self.instance_count.next_power_of_two();
@@ -231,6 +284,8 @@ impl RayScene {
         buffers: MeshBuffers<'_>,
         meshes: Vec<&mut RayMesh>,
     ) -> Result<wgpu::CommandBuffer> {
+        let measured = |mesh: &&mut RayMesh| Some(mesh.measured.as_ref()?.buffer.clone());
+        let sizes: Vec<_> = meshes.iter().filter_map(measured).collect();
         let (groups, group_bytes) = in_groups(meshes);
         let wanted_bytes = group_bytes.max(self.scratch_bytes);
         if wanted_bytes > self.scratch.size() {
@@ -244,15 +299,18 @@ impl RayScene {
             (buffers.indices, mesh_input),
             (&self.instances.buffer, scene_input),
         ];
+        let sizes = sizes.iter().map(|size| (size, BufferUses::COPY_DST));
         encoder.transition_resources(
             transitions
                 .into_iter()
+                .chain(sizes)
                 .map(|(buffer, state)| wgpu::BufferTransition { buffer, state }),
             std::iter::empty(),
         );
-        Ok(vulkan::build_ray_scene(
+        let commands = vulkan::build_ray_scene(
             &gpu.device,
             buffers,
+            &self.copies,
             groups,
             vulkan::SceneBuild {
                 structure: &mut self.structure,
@@ -260,7 +318,9 @@ impl RayScene {
                 instance_count: self.instance_count,
             },
             &self.scratch,
-        ))
+        );
+        self.made_copies.append(&mut self.copies);
+        Ok(commands)
     }
 }
 
@@ -271,9 +331,9 @@ fn in_groups(meshes: Vec<&mut RayMesh>) -> (Vec<Vec<vulkan::MeshBuild<'_>>>, u64
     for mesh in meshes {
         let refits = mesh.is_refitted();
         let bytes = if refits {
-            mesh.scratch_bytes.refit
+            mesh.bytes.scratch_of_refit
         } else {
-            mesh.scratch_bytes.build
+            mesh.bytes.scratch_of_build
         }
         .next_multiple_of(SCRATCH_ALIGNMENT_BYTES);
         if groups.is_empty() || used_bytes + bytes > SCRATCH_BYTES_AT_ONCE {

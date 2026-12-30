@@ -3425,6 +3425,7 @@ dependencies = [
  "glam 0.33.12",
  "log",
  "plana_derive",
+ "rayon",
  "rustc-hash 2.1.5",
  "strsim",
 ]
@@ -3595,6 +3596,7 @@ dependencies = [
  "plana_world",
  "process-wrap",
  "raw-window-handle",
+ "rayon",
  "rustix",
  "sdl3",
  "sdl3-sys",

@@ -251,7 +251,7 @@ impl Frame<'_> {
         let mut ray_scene = world.rays.as_mut().map(|rays| &mut rays.scene);
         ray_scene = ray_scene.filter(|_| content.traces_rays());
         if let Some(ray_scene) = &mut ray_scene {
-            ray_scene.place(gpu, instances, content.rays_hit_characters);
+            ray_scene.place(gpu, instances, content.rays_hit_characters)?;
         }
         world.particles.record_meshes(
             gpu,

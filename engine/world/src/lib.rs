@@ -15,6 +15,7 @@ pub mod player_settings;
 pub mod pool;
 pub mod prefab;
 pub mod query;
+mod saved_blocks;
 pub mod scene;
 pub mod scheduler;
 pub mod skinning;

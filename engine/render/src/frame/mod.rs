@@ -173,7 +173,7 @@ impl Frame<'_> {
             self.settled_light
                 .count_frame(self.scene, &content.instances, materials);
         }
-        Ok(DrawnFrame {
+        let drawn = DrawnFrame {
             commands,
             counts: FrameCounts {
                 built_ray_meshes,
@@ -181,7 +181,9 @@ impl Frame<'_> {
             },
             shows_scene,
             waits_for_surface_code: content.waits_for_surface_code,
-        })
+        };
+        self.assets.instance_lists = content.instances.into_lists();
+        Ok(drawn)
     }
 
     fn lap(&mut self, step: &'static str) {

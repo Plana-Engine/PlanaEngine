@@ -20,6 +20,7 @@ memory-stats = "1.2"
 notify = "9"
 plana_core.workspace = true
 raw-window-handle = "0.6"
+rayon.workspace = true
 # `test-mode` lets the threads of tests start it. It is on in every build: with other features in a test, cargo would
 # build the whole engine twice.
 sdl3 = { version = "0.24", features = ["raw-window-handle", "test-mode"] }
