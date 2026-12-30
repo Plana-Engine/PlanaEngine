@@ -132,6 +132,8 @@ pub struct LocomotionInputRuntime {
     pub local_move_input: Vec2,
     /// Speed that the move input asks for, 0 in front of a wall
     pub asked_speed_mps: f32,
+    /// How far the mover can still go before a wall that it stops at
+    pub wall_ahead_m: Option<f32>,
     /// Turn left to the asked facing; empty when the mover faces its move
     pub local_facing_yaw_rad: Option<Radians>,
     #[field(skip)]

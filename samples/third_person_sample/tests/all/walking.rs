@@ -140,6 +140,44 @@ fn feet_stay_down_in_front_of_a_wall_and_a_ledge_is_a_fall_at_once() {
 }
 
 #[test]
+fn a_player_stops_on_its_feet_in_front_of_a_wall() {
+    const WALL_Z: f64 = -8.0;
+    const FEET: [BoneId; 2] = [BoneId::LeftToes, BoneId::RightToes];
+    for (keys, brakes_at_m) in [(&[][..], 0.7), (&[KeyCode::LeftShift][..], 1.2)] {
+        let mut session = Session::new();
+        build_course(&mut session);
+        settle_at(&mut session, -37.0, 0.0, -3.0);
+        let ahead = Held {
+            keys,
+            ..Held::FORWARD
+        };
+        let mut fastest_mps: f32 = 0.0;
+        for _ in 0..360 {
+            session.hold(1, ahead);
+            let way_m = session.at().z - WALL_Z;
+            let speed_mps = session.character().speed_over_ground_mps;
+            fastest_mps = fastest_mps.max(speed_mps);
+            assert!(
+                !(brakes_at_m..brakes_at_m + 0.5).contains(&way_m)
+                    || speed_mps > 0.85 * fastest_mps,
+                "{speed_mps} m/s {way_m} m before the wall"
+            );
+            for foot in FEET {
+                assert!(session.bone(foot).z > WALL_Z, "{foot:?} in the wall");
+            }
+        }
+        let way_m = session.at().z - WALL_Z;
+        assert!((0.35..0.45).contains(&way_m), "stands {way_m} m from it");
+        let stood = FEET.map(|foot| session.bone(foot));
+        session.hold(60, ahead);
+        for (foot, stood) in FEET.into_iter().zip(stood) {
+            let moved_m = session.bone(foot).offset_from(stood).as_vec3().length();
+            assert!(moved_m < 0.05, "{foot:?} moved {moved_m} m");
+        }
+    }
+}
+
+#[test]
 fn a_character_of_a_scene_opened_paused_stands_on_the_ground() {
     let mut play = Playtest::before_first_tick(Box::new(ThirdPersonSample), |_| {});
     let hero = PrefabPath::from_text("game://prefabs/player_mannequin.prefab.json");
