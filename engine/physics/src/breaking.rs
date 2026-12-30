@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
-use plana_asset::fracture::{Fracture, FractureMaterial};
+use plana_asset::fracture::FractureMaterial;
 use plana_core::asset_path::PrefabPath;
 use plana_core::hash::mix_bits;
 use plana_core::math::{Quat, Vec3, WorldPosition};
@@ -20,6 +20,7 @@ use crate::bodies::{Simulation, WantedBody, collider_for, groups_of};
 use crate::components::{BodyMotionKind, CollisionMessage};
 use crate::convert::{point, pose, position_of, quat_of, vector};
 use crate::layers::Layers;
+use crate::pieces::{Pieces, size_and_stretch};
 use crate::tag::Tag;
 
 /// A part that fell is gone after so long, seen or not, so that rubble does not pile up without end.
@@ -31,8 +32,6 @@ const MOST_NEW_BODIES_PER_TICK: usize = 96;
 const MOST_FALLING: usize = 600;
 /// Smaller parts are rubble: characters walk through it, and it does not collide with other rubble.
 const RUBBLE_M3: f32 = 0.06;
-/// Pieces fit so closely that they would wedge each other in.
-const FALLING_HULL: f32 = 0.92;
 const FASTEST_PIECE_MPS: f32 = 16.0;
 
 /// Where something hit and how hard.
@@ -65,9 +64,7 @@ struct Part {
 
 #[derive(Clone)]
 pub(crate) struct Broken {
-    fracture: Arc<Fracture>,
-    standing_hulls: Vec<SharedShape>,
-    falling_hulls: Vec<SharedShape>,
+    pieces: Arc<Pieces>,
     tag: Tag,
     wanted: WantedBody,
     pub position: WorldPosition,
@@ -118,20 +115,28 @@ impl Broken {
     }
     /// In the space of the entity, scaled.
     fn center_of(&self, piece: u32) -> Vector {
-        let center = Vec3::from(self.fracture.piece(piece as usize).center_m);
+        let center = Vec3::from(self.pieces.fracture.piece(piece as usize).center_m);
         vector(center * self.scale)
+    }
+    fn size(&self) -> f32 {
+        size_and_stretch(self.scale).0
     }
     fn volume_m3(&self, piece: u32) -> f32 {
         let scale = self.scale.element_product().abs();
-        self.fracture.piece(piece as usize).volume_m3 * scale
+        self.pieces.fracture.piece(piece as usize).volume_m3 * scale
     }
     fn mass_kg(&self, piece: u32) -> f32 {
         let body = &self.wanted.settings.body;
         if body.motion_kind == BodyMotionKind::Dynamic {
-            let whole: f32 = self.fracture.pieces().map(|piece| piece.volume_m3).sum();
-            body.mass_kg * self.fracture.piece(piece as usize).volume_m3 / whole
+            let whole: f32 = self
+                .pieces
+                .fracture
+                .pieces()
+                .map(|piece| piece.volume_m3)
+                .sum();
+            body.mass_kg * self.pieces.fracture.piece(piece as usize).volume_m3 / whole
         } else {
-            self.volume_m3(piece) * self.fracture.material.density_kg_m3()
+            self.volume_m3(piece) * self.pieces.fracture.material.density_kg_m3()
         }
     }
     fn moves(&self) -> bool {
@@ -146,7 +151,7 @@ impl Broken {
             let mut island = BTreeSet::from([first]);
             let mut waiting = vec![first];
             while let Some(piece) = waiting.pop() {
-                for bond in &self.fracture.bonds {
+                for bond in &self.pieces.fracture.bonds {
                     let other = match bond.pieces {
                         [a, b] if a == piece => b,
                         [a, b] if b == piece => a,
@@ -196,7 +201,7 @@ impl Broken {
         };
         DrawnPiece {
             piece,
-            mesh_path: self.fracture.piece(piece as usize).mesh_path,
+            mesh_path: self.pieces.fracture.piece(piece as usize).mesh_path,
             before: place(before),
             now: place(now),
             scale: self.scale * share,
@@ -213,10 +218,10 @@ impl Broken {
         self.standing.len() as u32
     }
     pub fn material(&self) -> FractureMaterial {
-        self.fracture.material
+        self.pieces.fracture.material
     }
     pub fn dust(&self) -> &PrefabPath {
-        &self.fracture.dust
+        &self.pieces.fracture.dust
     }
     pub fn stands_at(&self, transform: &Transform) -> bool {
         self.moves()
@@ -226,36 +231,17 @@ impl Broken {
     }
     /// Whether these are the pieces that do not stand.
     pub fn has_lost(&self, loose: &[u32]) -> bool {
-        loose.len() + self.standing.len() == self.fracture.piece_count() && !self.is_new_with(loose)
+        loose.len() + self.standing.len() == self.pieces.fracture.piece_count()
+            && !self.is_new_with(loose)
     }
     fn is_new_with(&self, loose: &[u32]) -> bool {
         loose.iter().any(|piece| self.standing.contains_key(piece))
     }
     /// Whether nothing that came loose would have to stand again.
     pub fn can_lose(&self, loose: &[u32]) -> bool {
-        let mut gone = 0..self.fracture.piece_count() as u32;
+        let mut gone = 0..self.pieces.fracture.piece_count() as u32;
         gone.all(|piece| self.standing.contains_key(&piece) || loose.contains(&piece))
     }
-}
-
-/// The hull of each piece from its center, scaled.
-fn hulls_of(fracture: &Fracture, scale: Vec3) -> Vec<SharedShape> {
-    let is_mirrored = scale.element_product() < 0.0;
-    let hull = |piece: plana_asset::fracture::Piece| {
-        let corners = piece
-            .hull_corners
-            .iter()
-            .map(|&corner| vector(Vec3::from(corner) * scale));
-        let corners: Vec<Vector> = corners.collect();
-        let triangles = piece.hull_triangles.iter();
-        let triangles: Vec<_> = triangles
-            .map(|&[a, b, c]| if is_mirrored { [a, c, b] } else { [a, b, c] })
-            .collect();
-        SharedShape::convex_mesh(corners.clone(), &triangles)
-            .or_else(|| SharedShape::convex_hull(&corners))
-            .unwrap_or_else(|| SharedShape::ball(0.02))
-    };
-    fracture.pieces().map(hull).collect()
 }
 
 impl Simulation {
@@ -264,7 +250,7 @@ impl Simulation {
     pub(crate) fn start_breaking(
         &mut self,
         entity: EntityId,
-        fracture: Arc<Fracture>,
+        pieces: Arc<Pieces>,
         (tag, wanted): (Tag, WantedBody),
         transform: &Transform,
     ) {
@@ -281,9 +267,7 @@ impl Simulation {
             .rapier
             .insert_body(RigidBodyBuilder::fixed().pose(place));
         let mut broken = Broken {
-            standing_hulls: hulls_of(&fracture, transform.scale),
-            falling_hulls: hulls_of(&fracture, transform.scale * FALLING_HULL),
-            fracture,
+            pieces,
             tag,
             wanted,
             position,
@@ -295,10 +279,10 @@ impl Simulation {
             anchors: None,
             parts: Vec::new(),
         };
-        for piece in 0..broken.fracture.piece_count() as u32 {
+        for piece in 0..broken.pieces.fracture.piece_count() as u32 {
             let at = broken.center_of(piece);
             let groups = broken.wanted.groups;
-            let hull = broken.standing_hulls[piece as usize].clone();
+            let hull = broken.pieces.standing_hull(piece, broken.size());
             let collider = self.add_piece(&broken, (piece, hull), (ground, at), groups);
             broken.standing.insert(piece, collider);
         }
@@ -412,7 +396,7 @@ impl Simulation {
             .filter(stands)
             .flatten()
             .collect();
-        let all = 0..broken.fracture.piece_count() as u32;
+        let all = 0..broken.pieces.fracture.piece_count() as u32;
         let loose = all.filter(|piece| !kept.contains(piece)).collect();
         self.breaking.broken.insert(entity, broken);
         Some(loose)
@@ -535,7 +519,7 @@ impl Simulation {
             let pieces = (group.iter())
                 .map(|&piece| {
                     let at = broken.center_of(piece) - center;
-                    let hull = broken.falling_hulls[piece as usize].clone();
+                    let hull = broken.pieces.falling_hull(piece, broken.size());
                     (
                         piece,
                         self.add_piece(broken, (piece, hull), (body, at), groups),
@@ -638,7 +622,7 @@ impl Simulation {
             if contact.relative_speed_mps < HARD_MPS || !has_parts {
                 continue;
             }
-            let count = broken.fracture.piece_count() as f32;
+            let count = broken.pieces.fracture.piece_count() as f32;
             let whole_m3: f32 = (0..count as u32).map(|piece| broken.volume_m3(piece)).sum();
             let piece_m = (whole_m3 / count).cbrt();
             let hit = BreakHit {
