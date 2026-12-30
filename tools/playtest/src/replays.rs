@@ -102,7 +102,12 @@ pub fn assert_replays_are_equal_at_every_frame_rate(
         let recording = play.build_replay().expect("the play was recorded");
         drop(play);
         let different: BTreeSet<_> = recorded_states.values().map(|(hash, _)| hash).collect();
-        assert_eq!(different.len(), recorded_states.len(), "something moves");
+        // A level at rest looks the same for a while, and once more after it started over.
+        let (different, all) = (different.len(), recorded_states.len());
+        assert!(
+            different * 4 >= all * 3,
+            "{different} of {all} states differ"
+        );
 
         for clock in replay_clocks {
             let what = format!("recorded with {recorded_clock:?}, replayed with {clock:?}");
