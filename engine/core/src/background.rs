@@ -4,18 +4,16 @@
 use std::ops::Deref;
 use std::sync::LazyLock;
 
-use rayon::{ThreadPool, ThreadPoolBuilder};
+use crate::workers::WorkerPool;
 
-static THREADS: LazyLock<ThreadPool> = LazyLock::new(|| {
-    let builder = ThreadPoolBuilder::new()
-        .thread_name(|index| format!("background {index}"))
-        .num_threads((rayon::current_num_threads() / 2).max(1));
-    builder.build().expect("the background threads start")
+static THREADS: LazyLock<WorkerPool> = LazyLock::new(|| {
+    let threads = (rayon::current_num_threads() / 2).max(1);
+    WorkerPool::new("background", Some(threads))
 });
 
-/// What `work` divides with rayon stays on these threads as well.
-pub fn spawn(work: impl FnOnce() + Send + 'static) {
-    THREADS.spawn(work);
+/// What `work` divides with rayon stays on these threads as well. `name` is that of a section.
+pub fn spawn(name: &'static str, work: impl FnOnce() + Send + 'static) {
+    THREADS.spawn(name, work);
 }
 
 /// A value that is so large that freeing it takes long: a thread in the background does it, whoever held it last.
@@ -38,7 +36,7 @@ impl<T: Send + 'static> Deref for FreedInBackground<T> {
 impl<T: Send + 'static> Drop for FreedInBackground<T> {
     fn drop(&mut self) {
         let value = self.0.take();
-        spawn(move || drop(value));
+        spawn("background.free", move || drop(value));
     }
 }
 
@@ -71,7 +69,9 @@ mod tests {
         let wait = std::sync::Arc::new(std::sync::Mutex::new(wait));
         for _ in 0..rayon::current_num_threads() {
             let wait = wait.clone();
-            spawn(move || drop(wait.lock().map(|wait| wait.recv())));
+            spawn("test.wait", move || {
+                drop(wait.lock().map(|wait| wait.recv()));
+            });
         }
         assert_eq!(rayon::join(|| 1, || 2), (1, 2));
         drop(release);

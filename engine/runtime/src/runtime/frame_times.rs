@@ -8,6 +8,7 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::NamedEnum;
 use plana_core::sections::{self, SectionTime};
+use plana_core::workers;
 use plana_net::traffic::SentTraffic;
 use plana_platform::process::process_memory_bytes;
 use plana_rhi::{Gpu, GpuMemory};
@@ -94,11 +95,29 @@ impl TimedFrame {
 }
 
 fn inspect_section(section: &SectionTime) -> Json {
-    let mut told = json_object! { "name": section.name, "ms": section.ms, "runs": section.runs };
+    let mut told = json_object! {
+        "name": section.name, "ms": section.ms, "ran_ms": section.ran_ms, "runs": section.runs,
+    };
     if let Some(within) = section.within {
         told.set("within", within);
     }
+    if let Some(work) = section.waited_for {
+        told.set("waited_for", work);
+    }
     told
+}
+
+/// Of the last frames.
+fn inspect_workers() -> Json {
+    let pools = workers::loads().into_iter().map(|load| {
+        json_object! {
+            "pool": load.pool,
+            "threads": load.threads,
+            "busy_percent": (load.busy * 100.0).round(),
+            "waiting_jobs": load.waiting,
+        }
+    });
+    pools.collect::<Vec<_>>().into()
 }
 
 /// A section over all frames.
@@ -108,6 +127,8 @@ struct SectionTotal {
     within: Option<&'static str>,
     /// Of the frames that it ran in.
     time: RepeatedTime,
+    /// How long of it the thread ran on a processor, or all of it where that is not known.
+    ran_ms: f64,
 }
 
 /// The frame that runs now.
@@ -161,6 +182,11 @@ impl Default for FrameTimes {
 
 impl FrameTimes {
     pub const RECENT_FRAMES: usize = 600;
+
+    pub(super) fn watching_workers() -> Self {
+        workers::watch_frame_pool();
+        Self::default()
+    }
 
     pub(super) fn start_frame(&mut self) {
         self.running = RunningFrame::start();
@@ -223,6 +249,13 @@ impl FrameTimes {
         if self.recent.len() == Self::RECENT_FRAMES {
             self.recent.pop_front();
         }
+        if self
+            .frames
+            .count
+            .is_multiple_of(Self::RECENT_FRAMES as u64 / 2)
+        {
+            workers::forget_load(true);
+        }
         self.recent.push_back(frame);
     }
 
@@ -235,10 +268,12 @@ impl FrameTimes {
                 name,
                 within,
                 time: RepeatedTime::default(),
+                ran_ms: 0.0,
             });
             self.sections.len() - 1
         });
         self.sections[place].time.add(section.ms);
+        self.sections[place].ran_ms += section.ran_ms.unwrap_or(section.ms);
     }
 
     /// Oldest first.
@@ -273,6 +308,7 @@ impl FrameTimes {
             self.max_frame_ticks = last.ticks;
         }
         self.recent.clear();
+        workers::forget_load(false);
     }
 }
 
@@ -344,6 +380,7 @@ impl Runtime {
             "cpu_stages_ms": self.inspect_stage_times(),
             "systems_ms": self.inspect_system_times(most),
             "sections_ms": self.inspect_section_times(most),
+            "worker_threads": inspect_workers(),
             "gpu": self.inspect_gpu_times(),
             "audio_output": audio.map_or(Json::Null, |audio| audio.engine.inspect_output()),
             "world": json_object! {
@@ -408,6 +445,7 @@ impl Runtime {
         json_object! {
             "graphics_active": true,
             "frame_time_ms": times.frame_ms,
+            "idle_before_frame_ms": times.idle_ms,
             "passes": passes
                 .map(|time| json_object! { "name": time.pass, "duration_ms": time.ms })
                 .collect::<Vec<_>>(),
@@ -451,6 +489,7 @@ impl Runtime {
                 "frames": time.count,
                 "total_ms": time.total_ms,
                 "avg_ms": time.average_ms(),
+                "avg_ran_ms": section.ran_ms / time.count.max(1) as f64,
                 "max_ms": time.max_ms,
             };
             if let Some(within) = section.within {

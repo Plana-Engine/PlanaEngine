@@ -33,6 +33,7 @@ resvg = { version = "0.51", default-features = false, features = ["text"] }
 rustc-hash.workspace = true
 
 [dev-dependencies]
+rayon.workspace = true
 bytemuck.workspace = true
 plana_cooker.workspace = true
 plana_pictures.workspace = true

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::files::Files;
+use plana_core::sections;
 
 use crate::asset_manager::LOADERS;
 
@@ -154,7 +155,9 @@ impl<T: Asset> Lease<T> {
     /// Until the load succeeded or failed. The calling thread reads the file itself when no other has begun.
     pub fn wait(&self) {
         self.0.load();
-        self.0.loaded.wait();
+        if self.0.loaded.get().is_none() {
+            sections::time("asset.wait_for_load", || self.0.loaded.wait());
+        }
     }
 
     /// How many leases hold the asset.
@@ -267,7 +270,7 @@ impl<T: Asset> Table<T> {
             slot.is_unloaded.store(true, Ordering::Release);
         }
         if !unloaded.is_empty() {
-            LOADERS.spawn(move || drop(unloaded));
+            LOADERS.spawn("asset.unload", move || drop(unloaded));
         }
         count - self.count()
     }

@@ -282,7 +282,7 @@ impl Runtime {
             reported_untaken_requests: BTreeSet::new(),
             had_focus: false,
             stats: FrameStats::default(),
-            times: FrameTimes::default(),
+            times: FrameTimes::watching_workers(),
         };
         runtime.set_random_seed(seed);
         runtime.prepare_world()?;

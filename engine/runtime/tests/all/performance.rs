@@ -94,6 +94,30 @@ fn measuring_starts_again_after_a_reset() {
 }
 
 #[test]
+fn worker_threads_tell_how_busy_they_are() {
+    let mut play = Play::new();
+    rayon::broadcast(|_| ());
+    play.reset_time_peaks();
+    let busy = |play: &Play| {
+        let told = play.inspect_performance(5);
+        let pools = told["worker_threads"].elements();
+        let frame = pools.iter().find(|it| it["pool"].as_str() == Some("frame"));
+        assert!(number(&frame.unwrap()["threads"]) >= 1.0);
+        number(&frame.unwrap()["busy_percent"])
+    };
+    rayon::broadcast(|_| sections::time("test.stall", || sleep(STALL)));
+    let asleep = busy(&play);
+    assert!(asleep < 50.0, "{asleep}");
+    play.reset_time_peaks();
+    rayon::broadcast(|_| {
+        let start = std::time::Instant::now();
+        while start.elapsed() < STALL {}
+    });
+    let at_work = busy(&play);
+    assert!(at_work > asleep, "{at_work}");
+}
+
+#[test]
 fn a_slow_step_of_engine_code_is_named_in_the_slowest_frame() {
     let mut play = Play::new();
     let runs = Cell::new(0);
@@ -101,6 +125,9 @@ fn a_slow_step_of_engine_code_is_named_in_the_slowest_frame() {
         .add(SystemStage::PostPhysics, move |_: &mut World| {
             runs.set(runs.get() + 1);
             sections::time("test.outer", || {
+                if runs.get() == 2 {
+                    sleep(Duration::from_millis(1));
+                }
                 if runs.get() == 3 {
                     sections::time("test.stall", || sleep(STALL));
                 }
@@ -118,6 +145,8 @@ fn a_slow_step_of_engine_code_is_named_in_the_slowest_frame() {
     assert_eq!(sections[1]["name"].as_str(), Some("test.stall"));
     assert_eq!(sections[1]["within"].as_str(), Some("test.outer"));
     assert!(number(&sections[1]["ms"]) >= STALL_MS);
+    assert!(number(&sections[0]["ran_ms"]) < STALL_MS, "it slept");
+    assert!(sections[1]["ran_ms"].is_null(), "it was never long before");
     let quick = play.frame_times().recent().last().unwrap();
     assert!(quick.sections.iter().all(|it| it.name != "test.outer"));
 

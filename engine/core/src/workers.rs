@@ -1,0 +1,185 @@
+//! The threads that work for the frame and beside it, and how busy they are.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::sync::{Arc, Mutex, Once, PoisonError};
+use std::time::Duration;
+
+use rayon::{ThreadPool, ThreadPoolBuilder};
+
+use crate::sections;
+use crate::thread_clock::{ThreadClock, ThreadMoment};
+
+/// How long work that is waited for takes before the threads are woken again.
+const WAKE_AGAIN_AFTER: Duration = Duration::from_millis(1);
+
+/// Threads of their own for one kind of work, which live as long as the program.
+pub struct WorkerPool {
+    threads: ThreadPool,
+    waiting: Arc<AtomicUsize>,
+}
+
+struct Worker {
+    clock: ThreadClock,
+    /// What the load is counted from, the older one first.
+    marks: [ThreadMoment; 2],
+}
+
+struct KnownPool {
+    name: &'static str,
+    /// Nobody counts the work of the common pool of rayon.
+    waiting: Option<Arc<AtomicUsize>>,
+    workers: Vec<Worker>,
+}
+
+static POOLS: Mutex<Vec<KnownPool>> = Mutex::new(Vec::new());
+
+fn with_pools<R>(act: impl FnOnce(&mut Vec<KnownPool>) -> R) -> R {
+    act(&mut POOLS.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+fn add_pool(name: &'static str, waiting: Option<Arc<AtomicUsize>>) {
+    with_pools(|pools| {
+        pools.push(KnownPool {
+            name,
+            waiting,
+            workers: Vec::new(),
+        });
+    });
+}
+
+fn add_this_thread(pool: &'static str) {
+    let Some(clock) = ThreadClock::of_this_thread() else {
+        return;
+    };
+    let marks = [clock.read(); 2];
+    with_pools(|pools| {
+        if let Some(pool) = pools.iter_mut().find(|known| known.name == pool) {
+            pool.workers.push(Worker { clock, marks });
+        }
+    });
+}
+
+impl WorkerPool {
+    /// `threads`: as many as the machine runs at once when it is `None`.
+    pub fn new(name: &'static str, threads: Option<usize>) -> Self {
+        let waiting = Arc::new(AtomicUsize::new(0));
+        add_pool(name, Some(Arc::clone(&waiting)));
+        let builder = ThreadPoolBuilder::new()
+            .thread_name(move |index| format!("{name} {index}"))
+            .start_handler(move |_| add_this_thread(name))
+            .num_threads(threads.unwrap_or(0));
+        Self {
+            threads: builder.build().expect("the threads of a pool start"),
+            waiting,
+        }
+    }
+
+    /// Does the work later. `name` begins with the module, as that of a section.
+    pub fn spawn(&self, name: &'static str, work: impl FnOnce() + Send + 'static) {
+        let waiting = Arc::clone(&self.waiting);
+        waiting.fetch_add(1, Ordering::Relaxed);
+        self.threads.spawn(move || {
+            waiting.fetch_sub(1, Ordering::Relaxed);
+            sections::time(name, work);
+        });
+    }
+
+    /// Waits for work that shares itself out over these threads, and that may block its thread until another one did a
+    /// part of it. Rayon may fail to wake a thread for a job that comes from within the pool, about once in a million
+    /// times, and then nobody would ever do that part. A job from outside always wakes one.
+    pub fn run(&self, name: &'static str, work: impl FnOnce() + Send) {
+        let (done, is_done) = channel::<()>();
+        self.threads.in_place_scope(|scope| {
+            scope.spawn(move |_| {
+                sections::time(name, work);
+                drop(done);
+            });
+            while is_done.recv_timeout(WAKE_AGAIN_AFTER) == Err(RecvTimeoutError::Timeout) {
+                scope.spawn(|_| ());
+            }
+        });
+    }
+}
+
+/// Of the common pool of rayon, which the systems and the renderer share their work out over.
+pub const FRAME_POOL: &str = "frame";
+
+/// Counts the common pool of rayon too from now on.
+pub fn watch_frame_pool() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        add_pool(FRAME_POOL, None);
+        rayon::spawn_broadcast(|_| add_this_thread(FRAME_POOL));
+    });
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PoolLoad {
+    pub pool: &'static str,
+    pub threads: usize,
+    /// Which part of the time the threads worked, from 0 to 1. Looking for work counts as well.
+    pub busy: f64,
+    /// Work that no thread has begun. Unknown for the common pool of rayon.
+    pub waiting: Option<usize>,
+}
+
+/// Since the last call of `forget_load`, or the one before when that was with `keeps_newest`.
+pub fn loads() -> Vec<PoolLoad> {
+    with_pools(|pools| {
+        let loads = pools.iter().map(|pool| {
+            let shares = pool.workers.iter();
+            let shares = shares.map(|worker| worker.clock.read().share_since(worker.marks[0]));
+            PoolLoad {
+                pool: pool.name,
+                threads: pool.workers.len(),
+                busy: shares.sum::<f64>() / pool.workers.len().max(1) as f64,
+                waiting: (pool.waiting.as_ref()).map(|waiting| waiting.load(Ordering::Relaxed)),
+            }
+        });
+        loads.collect()
+    })
+}
+
+/// Counts from now on, or with `keeps_newest` from the last call on, so that there is always something to tell.
+pub fn forget_load(keeps_newest: bool) {
+    with_pools(|pools| {
+        for worker in pools.iter_mut().flat_map(|pool| &mut pool.workers) {
+            let now = worker.clock.read();
+            let oldest = if keeps_newest { worker.marks[1] } else { now };
+            worker.marks = [oldest, now];
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn work_that_no_thread_has_begun_waits() {
+        let pool = WorkerPool::new("test", Some(1));
+        let (free, wait) = channel::<()>();
+        let (begins, begun) = channel();
+        let (ends, ended) = channel();
+        pool.spawn("test.first", move || {
+            begins.send(()).unwrap();
+            wait.recv().unwrap();
+        });
+        begun.recv().unwrap();
+        pool.spawn("test.second", move || ends.send(()).unwrap());
+        let load = || {
+            loads()
+                .into_iter()
+                .find(|load| load.pool == "test")
+                .unwrap()
+        };
+        assert_eq!((load().threads, load().waiting), (1, Some(1)));
+        free.send(()).unwrap();
+        ended.recv().unwrap();
+        assert_eq!(load().waiting, Some(0));
+        let mut threads = 0;
+        pool.run("test.shares", || threads = rayon::current_num_threads());
+        assert_eq!(threads, 1);
+    }
+}

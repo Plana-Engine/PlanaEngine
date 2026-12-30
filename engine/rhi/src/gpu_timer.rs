@@ -18,6 +18,8 @@ pub struct PassTime {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GpuTimes {
     pub frame_ms: f64,
+    /// Between the frame before and this one. Drawing the window of the tools and showing the picture count too.
+    pub idle_ms: f64,
     /// In the order they ran.
     pub passes: Vec<PassTime>,
 }
@@ -52,6 +54,8 @@ pub struct GpuTimer {
     unread: VecDeque<MeasuredFrame>,
     free: Vec<wgpu::Buffer>,
     latest: GpuTimes,
+    /// When the frame before it ended.
+    last_end_tick: Option<u64>,
 }
 
 impl GpuTimer {
@@ -77,6 +81,7 @@ impl GpuTimer {
             unread: VecDeque::new(),
             free: Vec::new(),
             latest: GpuTimes::default(),
+            last_end_tick: None,
         }
     }
 
@@ -146,6 +151,9 @@ impl GpuTimer {
                         let ticks: Vec<u64> = bytemuck::pod_collect_to_vec(&view);
                         let ns_per_tick = self.queries.as_ref().map_or(1.0, |q| q.ns_per_tick);
                         self.latest = times_of(&frame.passes, &ticks, ns_per_tick);
+                        let last_end = self.last_end_tick.replace(ticks[frame.passes.len()]);
+                        self.latest.idle_ms =
+                            last_end.map_or(0.0, |end| ms_between(end, ticks[0], ns_per_tick));
                     }
                     frame.readback.unmap();
                     self.free.push(frame.readback);
@@ -160,9 +168,13 @@ impl GpuTimer {
     }
 }
 
+fn ms_between(from: u64, to: u64, ns_per_tick: f64) -> f64 {
+    to.saturating_sub(from) as f64 * ns_per_tick * 1e-6
+}
+
 /// Passes of the same name, such as one for each part of a frame, become one.
 fn times_of(passes: &[&'static str], ticks: &[u64], ns_per_tick: f64) -> GpuTimes {
-    let ms = |from: u64, to: u64| to.saturating_sub(from) as f64 * ns_per_tick * 1e-6;
+    let ms = |from, to| ms_between(from, to, ns_per_tick);
     let mut times: Vec<PassTime> = Vec::with_capacity(passes.len());
     for (&pass, span) in passes.iter().zip(ticks.windows(2)) {
         let ms = ms(span[0], span[1]);
@@ -173,6 +185,7 @@ fn times_of(passes: &[&'static str], ticks: &[u64], ns_per_tick: f64) -> GpuTime
     }
     GpuTimes {
         frame_ms: ms(ticks[0], ticks[passes.len()]),
+        idle_ms: 0.0,
         passes: times,
     }
 }

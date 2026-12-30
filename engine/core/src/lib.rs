@@ -31,9 +31,11 @@ pub mod schema_upgrade;
 pub mod sections;
 pub mod srgb;
 pub mod string_id;
+mod thread_clock;
 pub mod ui_control;
 pub mod ui_draw;
 pub mod uuid;
+pub mod workers;
 
 /// Of every cooked sound and of what is played.
 pub const AUDIO_SAMPLE_RATE_HZ: u32 = 48_000;
