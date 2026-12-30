@@ -3,6 +3,7 @@ use plana_asset::mesh::Mesh as MeshAsset;
 use plana_core::asset_path::MeshPath;
 use plana_core::logging;
 use plana_core::math::Vec3;
+use plana_render_extract::{FrameRequest, describe_far_light};
 use plana_world::components::{Mesh, PointLight, Transform, Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
 
@@ -132,4 +133,55 @@ fn a_lamp_that_is_off_has_a_dark_bulb() {
     };
     stage.world.insert(light, hidden);
     assert_eq!(glow(&mut stage), Vec3::ZERO, "a hidden light");
+}
+
+#[test]
+fn a_light_far_away_is_as_strong_as_the_same_one_near_and_its_small_bulb_becomes_a_glow() {
+    let (mut stage, _camera) = Stage::with_camera();
+    let emission = MeshEmission {
+        nits_m2: [3.0, 2.0, 1.0],
+        area_m2: 1.0,
+    };
+    let glowing = MeshAsset {
+        emission: Some(emission),
+        ..MeshAsset::default()
+    };
+    let _mesh = stage.assets.add_made(GLOWING, glowing);
+    let bulb = spawn_mesh(&mut stage, GLOWING);
+    let light = PointLight {
+        source_mesh: Some(stage.world.entities().make_ref(bulb)),
+        intensity_lm: 1000.0,
+        ..PointLight::default()
+    };
+    let light = stage.spawn("Light", [0.0; 3], light);
+    stage.tick();
+    let describe = |stage: &Stage, size_m: f32| {
+        let measure = |_: &str| Some((size_m, emission));
+        describe_far_light(&stage.world, light, 1.0, measure).unwrap()
+    };
+
+    let far = describe(&stage, 0.5);
+    assert_eq!(far.source, Some(bulb));
+    let (far_light, glow) = (far.light.unwrap(), far.glow.unwrap());
+    let request = FrameRequest {
+        far_lights: vec![far_light],
+        light_glows: vec![glow],
+        ..FrameRequest::default()
+    };
+    let scene = stage.draw_with(1.0, request);
+    let ([near], [far]) = (&scene.local_lights[..], &scene.far_lights[..]) else {
+        panic!("{scene:?}");
+    };
+    assert_eq!((near.color, near.intensity), (far.color, far.intensity));
+    let glow = scene.light_glows[0].intensity;
+    assert!((glow - near.color * near.intensity).length() < 1.0e-3 * glow.length());
+
+    let large = describe(&stage, 5.0);
+    assert!(large.light.is_some() && large.glow.is_none() && large.source.is_none());
+
+    let lit = stage.world.get_mut::<PointLight>(light);
+    lit.unwrap().intensity_lm = 0.0;
+    let off = describe(&stage, 0.5);
+    assert!(off.light.is_none() && off.glow.is_none());
+    assert_eq!(off.source, Some(bulb), "no bulb shines there");
 }

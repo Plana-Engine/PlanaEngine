@@ -8,6 +8,7 @@ pub mod depth_of_field;
 pub mod exposure;
 pub mod fog;
 pub mod ground_marks;
+pub mod light_glows;
 pub mod local_shadows;
 pub mod mix_cloth_folds;
 pub mod motion_blur;

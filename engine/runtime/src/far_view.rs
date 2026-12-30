@@ -1,16 +1,17 @@
 //! How the parked parts of a large level look from afar: one mesh in place of all the things of a cell, and further
 //! away one for many cells. The cooker makes them from the descriptions here.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use plana_anim::components::SkinnedMesh;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::builtin_primitives::GRID_MATERIAL_PATH;
 use plana_asset::far_mesh::{FarMeshDescription, FarMeshOrder, FarPart};
+use plana_asset::format::MeshEmission;
 use plana_core::math::{Mat4, Vec2, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
-use plana_render::scene::{ObjectShape, Placement, SceneObject};
-use plana_render_extract::apply_material;
+use plana_render::scene::{LightGlow, LocalLight, ObjectShape, Placement, SceneObject};
+use plana_render_extract::{apply_material, describe_far_light};
 use plana_world::components::{GlobalTransform, MaterialOverride, Mesh};
 use plana_world::entity::EntityId;
 use plana_world::world::World;
@@ -25,6 +26,11 @@ const AHEAD_M: f64 = 128.0;
 /// Of the distance: less than a pixel, and about two.
 const ALLOWED_ERROR: f64 = 0.0007;
 const LEAST_SIZE: f64 = 0.002;
+/// How many times its range away a light fades out. What it lights is then a small patch of the picture.
+const LIGHT_FADE_FROM: f64 = 48.0;
+const LIGHT_FADE_TO: f64 = 64.0;
+/// A lamp up to this size becomes a glow, which is round: about four pixels where the first parked cells are.
+const LARGEST_GLOW_M: f32 = 1.0;
 
 /// One mesh of a thing.
 struct Part {
@@ -58,6 +64,8 @@ struct Cell {
     tile: Tile,
     /// Of the things themselves.
     meshes: Vec<StringId>,
+    lights: Vec<LocalLight>,
+    glows: Vec<LightGlow>,
 }
 
 struct Block {
@@ -78,11 +86,27 @@ pub(crate) struct FarPicture {
     pub objects: Vec<SceneObject>,
     /// What a later picture may show.
     pub coming: Vec<StringId>,
+    pub lights: Vec<LocalLight>,
+    pub glows: Vec<LightGlow>,
 }
 
 impl FarPicture {
     fn draw(&mut self, tile: &Tile) {
         self.objects.extend(tile.objects.iter().cloned());
+    }
+    fn light(&mut self, cell: &Cell, distance_m: impl Fn(&Bounds) -> f64) {
+        self.glows.extend(&cell.glows);
+        for light in &cell.lights {
+            let place = light.position.offset_from(WorldPosition::default());
+            let ranges = distance_m(&Bounds::around(place, 0.0)) / f64::from(light.range_m);
+            let share = (LIGHT_FADE_TO - ranges) / (LIGHT_FADE_TO - LIGHT_FADE_FROM);
+            if share > 0.0 {
+                self.lights.push(LocalLight {
+                    intensity: light.intensity * share.min(1.0) as f32,
+                    ..light.clone()
+                });
+            }
+        }
     }
     fn prepare(&mut self, tile: &Tile) {
         self.coming.extend(tile.objects.iter().filter_map(mesh_of));
@@ -97,8 +121,8 @@ pub(crate) fn mesh_of(object: &SceneObject) -> Option<StringId> {
 }
 
 impl FarView {
-    /// `distance_m` is how far the viewer is from a part of the level. The things of a cell nearer than `soon_m` may come
-    /// back at any time.
+    /// `distance_m` is how far something is from the viewer. The things of a cell nearer than `soon_m` may come back at any
+    /// time.
     pub fn show(
         &self,
         is_parked: impl Fn(usize) -> bool,
@@ -111,6 +135,7 @@ impl FarView {
             let cells = || block.cells.iter().map(|&cell| &self.cells[cell]);
             if block_m > BLOCK_FROM_M && cells().all(|cell| is_parked(cell.unit)) {
                 picture.draw(&block.tile);
+                cells().for_each(|cell| picture.light(cell, &distance_m));
                 if block_m < BLOCK_FROM_M + AHEAD_M {
                     cells().for_each(|cell| picture.prepare(&cell.tile));
                 }
@@ -125,6 +150,7 @@ impl FarView {
                     continue;
                 }
                 picture.draw(&cell.tile);
+                picture.light(cell, &distance_m);
                 if distance_m(&cell.tile.bounds) < soon_m {
                     picture.coming.extend(&cell.meshes);
                 }
@@ -142,6 +168,7 @@ pub(crate) struct FarViewMaker<'a> {
     parts: Vec<Vec<Part>>,
     order: FarMeshOrder,
     object_count: u64,
+    lamps: HashMap<String, Option<(f32, MeshEmission)>>,
 }
 
 impl<'a> FarViewMaker<'a> {
@@ -156,6 +183,7 @@ impl<'a> FarViewMaker<'a> {
                 ..FarMeshOrder::default()
             },
             object_count: 0,
+            lamps: HashMap::new(),
         }
     }
 
@@ -170,10 +198,26 @@ impl<'a> FarViewMaker<'a> {
         // The same scene gives the same description, whichever entities were there before it.
         let mut entities = entities.to_vec();
         entities.sort_by_cached_key(|&entity| self.world.entities().uuid(entity));
-        for entity in entities {
-            self.list_parts(entity, measure, &mut parts);
+        let mut lights = Vec::new();
+        let mut glows = Vec::new();
+        let mut lamps = HashSet::new();
+        let world = self.world;
+        for &entity in &entities {
+            let measure_lamp = |mesh: &str| self.measure_lamp(mesh, measure);
+            let far = describe_far_light(world, entity, LARGEST_GLOW_M, measure_lamp);
+            let Some(far) = far else {
+                continue;
+            };
+            lights.extend(far.light);
+            glows.extend(far.glow);
+            lamps.extend(far.source);
         }
-        if parts.is_empty() {
+        for entity in entities {
+            if !lamps.contains(&entity) {
+                self.list_parts(entity, measure, &mut parts);
+            }
+        }
+        if parts.is_empty() && lights.is_empty() {
             return;
         }
         let mut meshes: Vec<_> = parts.iter().map(|it| StringId::new(&it.mesh)).collect();
@@ -181,8 +225,30 @@ impl<'a> FarViewMaker<'a> {
         meshes.dedup();
         let seen_from_m = crate::streaming::STILL_IN_M;
         let tile = self.make_tile(bounds, &parts.iter().collect::<Vec<_>>(), seen_from_m);
-        self.view.cells.push(Cell { unit, tile, meshes });
+        self.view.cells.push(Cell {
+            unit,
+            tile,
+            meshes,
+            lights,
+            glows,
+        });
         self.parts.push(parts);
+    }
+
+    /// The longest side of a mesh and what it gives off, if it does.
+    fn measure_lamp(
+        &mut self,
+        mesh: &str,
+        measure: &mut ThingMeasure,
+    ) -> Option<(f32, MeshEmission)> {
+        if let Some(known) = self.lamps.get(mesh) {
+            return *known;
+        }
+        let size = measure.mesh_size(mesh);
+        let lamp = size.zip(self.assets.read_mesh_emission(mesh));
+        let lamp = lamp.map(|(size, emission)| (size.max_element() as f32, emission));
+        self.lamps.insert(mesh.to_owned(), lamp);
+        lamp
     }
 
     fn list_parts(&self, entity: EntityId, measure: &mut ThingMeasure, parts: &mut Vec<Part>) {

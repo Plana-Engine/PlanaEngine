@@ -9,7 +9,9 @@ use plana_core::files::Files;
 use plana_core::math::{Vec4, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_render::camera::Camera as RenderCamera;
-use plana_render::scene::{DebugLine, MaterialOverrides, ObjectShape, RenderScene, SceneObject};
+use plana_render::scene::{
+    DebugLine, LightGlow, LocalLight, MaterialOverrides, ObjectShape, RenderScene, SceneObject,
+};
 use plana_world::SystemParam;
 use plana_world::components::RenderExtractKey;
 use plana_world::debug_draw::{DebugDraw, DebugDrawParams, LineStyle};
@@ -63,6 +65,9 @@ pub struct FrameRequest {
     pub changed_files: u64,
     /// Beside what the world shows. They stand still.
     pub more_objects: Vec<SceneObject>,
+    /// These lights and glows too, as they are for a camera exposure of 1.
+    pub far_lights: Vec<LocalLight>,
+    pub light_glows: Vec<LightGlow>,
     pub coming_meshes: Vec<StringId>,
     /// Those that the world still shows stay all the same.
     pub gone_meshes: Vec<StringId>,
@@ -245,6 +250,20 @@ impl RenderExtractor {
         let light_sources = parts
             .lights
             .extract_local(frame, sources, exposure, &mut scene);
+        let far_lights = request.far_lights.iter().cloned();
+        scene.far_lights = far_lights
+            .map(|light| LocalLight {
+                intensity: light.intensity * exposure,
+                ..light
+            })
+            .collect();
+        let glows = request.light_glows.iter();
+        scene.light_glows = glows
+            .map(|glow| LightGlow {
+                intensity: glow.intensity * exposure,
+                ..*glow
+            })
+            .collect();
         scene.decal_settings.max_decals = tuning.max_decals;
         parts.decals_and_probes.extract(frame, &mut scene);
         extract_particles(&parts.particles, exposure, &mut scene);

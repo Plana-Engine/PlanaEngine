@@ -350,6 +350,15 @@ impl LocalLight {
     }
 }
 
+/// A lamp that is far away, seen itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LightGlow {
+    pub position: WorldPosition,
+    /// The candelas of each color to every side, times the camera exposure.
+    pub intensity: Vec3,
+    pub size_m: f32,
+}
+
 #[derive(Clone, Debug)]
 pub struct Decal {
     pub position: WorldPosition,
@@ -619,6 +628,9 @@ pub struct RenderScene {
     /// The GPU keeps the places as long as someone holds them.
     pub mesh_copies: Vec<Arc<MeshCopies>>,
     pub local_lights: Vec<LocalLight>,
+    /// Those too far away for their shadows and beams to be seen. They light surfaces, but nothing that rays hit.
+    pub far_lights: Vec<LocalLight>,
+    pub light_glows: Vec<LightGlow>,
     pub local_light_settings: LocalLightSettings,
     pub volumetrics: VolumetricSettings,
     pub decals: Vec<Decal>,
@@ -677,6 +689,8 @@ impl Default for RenderScene {
             gone_meshes: Vec::new(),
             mesh_copies: Vec::new(),
             local_lights: Vec::new(),
+            far_lights: Vec::new(),
+            light_glows: Vec::new(),
             local_light_settings: LocalLightSettings::default(),
             volumetrics: VolumetricSettings::default(),
             decals: Vec::new(),

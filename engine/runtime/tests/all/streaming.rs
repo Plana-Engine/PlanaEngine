@@ -338,3 +338,38 @@ fn a_new_build_of_the_game_takes_the_whole_level_over() {
     assert_eq!(play.world.entities().parked_count(), parked);
     assert!(restart["entities"].elements().len() >= ENTITIES);
 }
+
+#[test]
+fn the_lights_of_what_is_parked_shine_on_until_they_are_far_for_their_range() {
+    let lamp = |index: usize, z: f64, range_m: f64| {
+        let light = json_object! { "range_m": range_m };
+        let components = json_object! { "Transform": at(40.0, 6.0, z), "PointLight": light };
+        entity(uuid(OTHER, index), &format!("Lamp {index}"), components)
+    };
+    let lamps = vec![
+        lamp(1, -20.0, 10.0),
+        lamp(2, -400.0, 10.0),
+        lamp(3, -600.0, 10.0),
+        lamp(4, -1500.0, 10.0),
+        lamp(5, -1500.0, 40.0),
+    ];
+    let mut play = play_town(ROWS, lamps);
+    play.frames(1);
+    let scene = play.picture_scene().unwrap();
+    let [near] = &scene.local_lights[..] else {
+        panic!("{:?}", scene.local_lights);
+    };
+    let lights = scene.far_lights.iter();
+    let mut far: Vec<_> = lights
+        .map(|light| (light.position.z, light.intensity / near.intensity))
+        .collect();
+    far.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let [whole, fading, strong] = far[..] else {
+        panic!("{far:?}");
+    };
+    assert_eq!((whole, strong), ((-400.0, 1.0), (-1500.0, 1.0)));
+    assert!(
+        fading.0 == -600.0 && (0.1..0.9).contains(&fading.1),
+        "{fading:?}"
+    );
+}
