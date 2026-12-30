@@ -59,6 +59,23 @@ impl RangeAllocator {
     pub fn used_end(&self) -> u32 {
         self.used_end
     }
+
+    /// How many places lie free before the last one in use.
+    pub fn gaps(&self) -> u32 {
+        self.free.iter().map(|free| free.end - free.start).sum()
+    }
+}
+
+/// How full a buffer is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BufferFill {
+    pub name: &'static str,
+    pub used_bytes: u64,
+    /// Free, but between things in use, so that only what is small enough fits in.
+    pub gap_bytes: u64,
+    pub size_bytes: u64,
+    /// The graphics card has no larger buffers. What does not fit into it is not drawn.
+    pub limit_bytes: u64,
 }
 
 /// The buffer that an arena moves into, a piece in each frame.
@@ -211,6 +228,18 @@ impl<T: NoUninit> Arena<T> {
         Ok(range)
     }
 
+    pub fn fill(&self, gpu: &Gpu) -> BufferFill {
+        let bytes = |count: u32| u64::from(count) * Self::ELEMENT_BYTES;
+        let gaps = self.ranges.gaps();
+        BufferFill {
+            name: self.label,
+            used_bytes: bytes(self.ranges.used_end() - gaps),
+            gap_bytes: bytes(gaps),
+            size_bytes: self.buffer.size(),
+            limit_bytes: bytes(Self::largest_capacity(gpu)),
+        }
+    }
+
     /// Behind the last range in use.
     pub fn used_end(&self) -> u32 {
         self.ranges.used_end()
@@ -285,6 +314,10 @@ mod tests {
         let first = arena.upload(&gpu, &[3; 900]).unwrap();
         arena.leave_room(&gpu, 2.5);
         let roomy = arena.buffer.clone();
+        let fill = arena.fill(&gpu);
+        assert_eq!((fill.used_bytes, fill.gap_bytes), (3600, 0));
+        assert_eq!((fill.name, fill.size_bytes), ("test", 9000));
+        assert!(fill.limit_bytes > 100 << 20);
         assert_eq!(roomy.size(), 2250 * 4);
         for _ in 0..10 {
             arena.begin_frame(&gpu);
@@ -294,6 +327,11 @@ mod tests {
         let bytes = gpu.read_buffer(&arena.buffer).unwrap();
         let all: &[u32] = bytemuck::cast_slice(&bytes);
         assert_eq!(all[first.start as usize..first.end as usize], [3; 900]);
+
+        arena.free(first);
+        arena.begin_frame(&gpu);
+        let fill = arena.fill(&gpu);
+        assert_eq!((fill.used_bytes, fill.gap_bytes), (4000, 3600));
         gpu.check().unwrap();
     }
 

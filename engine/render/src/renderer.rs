@@ -13,6 +13,7 @@ use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, GpuTimer, GpuTimes, RayTracing, StorageBuffer, TargetTexture, WindowSurface};
 
+use crate::arena::BufferFill;
 use crate::assets::{GpuAssetCounts, GpuAssets, Room, SlotFinder};
 use crate::decals::Decals;
 use crate::frame::{Frame, FrameBuffers, FrameCounts, FramePurpose, Targets};
@@ -21,6 +22,7 @@ use crate::globals::FrameView;
 use crate::instances::{InstanceSource, Instances, Sight};
 use crate::light_buffers::LightBuffers;
 use crate::local_lights::LocalLights;
+use crate::meshes::MeshSize;
 use crate::pass_set::PassSet;
 use crate::passes::occlusion_culling::OcclusionCounts;
 use crate::passes::particles;
@@ -256,10 +258,7 @@ impl Renderer {
         };
         let last_view = self.last_frame.as_ref().map(|last| &last.view);
         let view = FrameView::new(scene, size, last_view);
-        let mut encoder = self
-            .gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let mut encoder = self.gpu.frame_encoder();
         self.timer.start(&mut encoder);
         let frame = Frame {
             gpu: &self.gpu,
@@ -278,7 +277,6 @@ impl Renderer {
             wind: &mut self.wind,
             settled_light: &mut self.settled_light,
             encoder,
-            commands: Vec::new(),
         };
         let drawn = frame.draw(purpose)?;
         self.last_commands = drawn.commands;
@@ -547,6 +545,16 @@ impl Renderer {
             "live_particles": particles.map(|counts| counts.values().sum::<u32>()),
             "assets_left": self.has_assets_left(),
         }
+    }
+
+    /// How full the buffers are that all meshes share.
+    pub fn mesh_buffers(&self) -> Vec<BufferFill> {
+        self.assets.mesh_buffers(&self.gpu)
+    }
+
+    /// The meshes that take the most memory of the graphics card, the largest first.
+    pub fn largest_meshes(&self, most: usize) -> Vec<MeshSize> {
+        self.assets.largest_meshes(most)
     }
 
     /// How many particles of each emitter were alive a few frames ago, by the key of the emitter.

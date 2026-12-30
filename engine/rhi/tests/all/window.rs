@@ -29,9 +29,7 @@ fn draw(gpu: &Gpu, surface: &mut WindowSurface, size: (u32, u32), timer: &mut Gp
     let Some(picture) = surface.next_picture(gpu, size).unwrap() else {
         return false;
     };
-    let mut encoder = gpu
-        .device
-        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    let mut encoder = gpu.frame_encoder();
     timer.start(&mut encoder);
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -44,7 +42,7 @@ fn draw(gpu: &Gpu, surface: &mut WindowSurface, size: (u32, u32), timer: &mut Gp
     });
     timer.lap(&mut encoder, "clear");
     timer.finish(gpu, &mut encoder);
-    let commands = gpu.queue.submit([encoder.finish()]);
+    let commands = gpu.queue.submit(encoder.finish());
     timer.submitted();
     picture.show(gpu);
     gpu.end_frame(commands).unwrap();

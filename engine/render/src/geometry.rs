@@ -9,7 +9,7 @@ use plana_core::error::Result;
 use plana_core::math::Vec3;
 use plana_rhi::{Gpu, MeshBuffers, RayTracing, wgpu};
 
-use crate::arena::Arena;
+use crate::arena::{Arena, BufferFill};
 use crate::gpu_types::{SEA_GRID_CIRCLES, SEA_GRID_SPOKES};
 use crate::materials::BuiltinMaterial;
 use crate::passes::snow_mesh;
@@ -246,6 +246,16 @@ impl Geometry {
         self.skin_vertices.leave_room(gpu, times_used);
         self.morph_deltas.leave_room(gpu, times_used);
         self.indices.leave_room(gpu, times_used);
+    }
+
+    pub fn fills(&self, gpu: &Gpu) -> [BufferFill; 5] {
+        [
+            self.vertices.fill(gpu),
+            self.indices.fill(gpu),
+            self.extra_vertices.fill(gpu),
+            self.skin_vertices.fill(gpu),
+            self.morph_deltas.fill(gpu),
+        ]
     }
 
     pub fn builtin(&self, mesh: BuiltinMesh, winding: Winding) -> MeshPart {
