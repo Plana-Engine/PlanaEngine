@@ -1,132 +1,75 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use plana_asset::format::{LodSlice, TerrainHeader};
-use plana_asset::mesh::Mesh;
-use plana_asset::terrain::{Terrain as TerrainAsset, TerrainSample};
-use plana_core::angle::Degrees;
-use plana_core::asset_path::{MaterialPath, MeshPath, TerrainPath};
-use plana_core::math::{Mat4, Vec2, Vec3, Vec4};
-use plana_physics::components::{Collider, ColliderShapeKind};
-use plana_physics::terrain::{GroundCover, Terrain, TerrainLayer};
-use plana_render::scene::{MeshCopies, MeshCopy, ObjectShape};
-use plana_render_extract::{
-    GroundUnderCover, is_same_tile, make_terrain_material, make_terrain_tile, place_ground_cover,
+use plana_asset::format::{
+    ExtraVertex, MeshHeader, OctahedralNormal, StaticVertex, SubmeshRecord, vertex_flag,
 };
+use plana_asset::mesh::Mesh;
+use plana_asset::terrain::GroundPoint;
+use plana_core::angle::Degrees;
+use plana_core::asset_path::MeshPath;
+use plana_core::math::{Mat4, Vec2, Vec3, Vec4};
+use plana_physics::ground_cover::GroundCover;
+use plana_render::scene::{MeshCopies, MeshCopy, RenderScene};
+use plana_render_extract::{GroundUnderCover, place_ground_cover};
 use plana_world::components::Mesh as MeshComponent;
 
 use crate::is_near;
 use crate::stage::{Stage, objects_of};
 
+const CELLS_X: u32 = 64;
+const CELLS_Z: u32 = 128;
+
 /// 64 m by 128 m of round hills up to 12 m high; the first ground material changes to the second from West to East.
-fn hills() -> TerrainAsset {
-    let header = TerrainHeader {
-        sample_count_x: 65,
-        sample_count_z: 129,
-        cell_size_m: 1.0,
-        lowest_m: -2.0,
-        highest_m: 12.0,
+fn hills(raised_m: f32) -> Mesh {
+    let mut mesh = Mesh {
+        header: MeshHeader {
+            vertex_flags: vertex_flag::HAS_EXTRA_STREAM | vertex_flag::HAS_COLOR0,
+            bounds_min: [-32.0, -2.0 + raised_m, -64.0],
+            bounds_max: [32.0, 12.0 + raised_m, 64.0],
+            ..MeshHeader::default()
+        },
+        ..Mesh::default()
     };
-    let mut terrain = TerrainAsset {
-        header,
-        ..TerrainAsset::default()
-    };
-    for z in 0..header.sample_count_z {
-        for x in 0..header.sample_count_x {
-            let share = 0.5 + 0.5 * (x as f32 * 0.13).sin() * (z as f32 * 0.09).cos();
-            terrain.heights.push((share * 65535.0).round() as u16);
-            let second = x * 255 / 64;
-            terrain
-                .layer_weights_rgba8
-                .push((255 - second) | (second << 8));
+    let height_m = |x: f32, z: f32| 5.0 + 7.0 * (x * 0.13).sin() * (z * 0.09).cos();
+    for corner in 0..(CELLS_X + 1) * (CELLS_Z + 1) {
+        let (column, row) = (corner % (CELLS_X + 1), corner / (CELLS_X + 1));
+        let (x, z) = (column as f32 - 32.0, row as f32 - 64.0);
+        let normal = Vec3::new(
+            height_m(x - 0.5, z) - height_m(x + 0.5, z),
+            1.0,
+            height_m(x, z - 0.5) - height_m(x, z + 0.5),
+        );
+        mesh.vertices.push(StaticVertex {
+            position: [x, height_m(x, z) + raised_m, z],
+            normal: OctahedralNormal::new(normal),
+            ..StaticVertex::default()
+        });
+        let second = column * 255 / CELLS_X;
+        mesh.extra_vertices.push(ExtraVertex {
+            color0_rgba8: (255 - second) | (second << 8),
+            ..ExtraVertex::default()
+        });
+        if column < CELLS_X && row < CELLS_Z {
+            let corners = [0, CELLS_X + 1, 1, 1, CELLS_X + 1, CELLS_X + 2];
+            mesh.indices.extend(corners.map(|of_cell| corner + of_cell));
         }
     }
-    terrain
+    let mut submesh = SubmeshRecord {
+        vertex_count: mesh.vertices.len() as u32,
+        ..SubmeshRecord::default()
+    };
+    submesh.lods[0].index_count = mesh.indices.len() as u32;
+    mesh.submeshes = vec![submesh];
+    mesh
 }
 
-fn sample(terrain: &TerrainAsset, x: f32, z: f32) -> TerrainSample {
-    terrain.sample(Vec2::new(x, z)).unwrap()
+fn sample(ground: &Mesh, x: f32, z: f32) -> GroundPoint {
+    ground.ground_at(Vec2::new(x, z)).next().unwrap()
 }
 
 fn is_about(value: f32, expected: f32, share: f32) -> bool {
     (value - expected).abs() <= expected.abs() * share
-}
-
-/// The area seen from above, and how far the triangles that face up lie from the terrain at most.
-fn measure_level(terrain: &TerrainAsset, mesh: &Mesh, lod: &LodSlice) -> (f32, f32) {
-    let (mut area_m2, mut furthest_m) = (0.0_f32, 0.0_f32);
-    let indices = &mesh.indices[lod.first_index as usize..][..lod.index_count as usize];
-    for triangle in indices.as_chunks::<3>().0 {
-        let corner = |index: usize| Vec3::from(mesh.vertices[triangle[index] as usize].position);
-        let [a, b, c] = [corner(0), corner(1), corner(2)];
-        let from_above_m2 = 0.5 * (b - a).cross(c - a).y;
-        assert!(from_above_m2 >= -1e-3);
-        if from_above_m2 < 1e-3 {
-            continue; // a skirt
-        }
-        area_m2 += from_above_m2;
-        let middle = (a + b + c) / 3.0;
-        let ground_m = sample(terrain, middle.x, middle.z).height_m;
-        furthest_m = furthest_m.max((ground_m - middle.y).abs());
-    }
-    (area_m2, furthest_m)
-}
-
-#[test]
-fn every_level_of_a_tile_covers_it_and_stays_within_its_stated_error() {
-    let hills = hills();
-    let tile = make_terrain_tile(&hills, [0, 1], "engine://test/ground".to_owned());
-    let [submesh] = tile.submeshes[..] else {
-        panic!("one submesh");
-    };
-    let longest_side_m = submesh.bounds_max[0] - submesh.bounds_min[0];
-    assert!(is_near(longest_side_m, 64.0));
-    let mut last_error_m = -1.0;
-    for lod in &submesh.lods {
-        let (area_m2, furthest_m) = measure_level(&hills, &tile, lod);
-        let error_m = lod.simplify_error_relative * longest_side_m;
-        assert!(is_about(area_m2, 64.0 * 64.0, 1e-4), "{area_m2}");
-        assert!(furthest_m <= error_m + 1e-3, "{furthest_m} {error_m}");
-        assert!(error_m > last_error_m);
-        last_error_m = error_m;
-    }
-}
-
-#[test]
-fn only_the_tiles_around_an_edited_corner_count_as_changed() {
-    let before = hills();
-    let edited = |x: usize, z: usize| {
-        let mut after = before.clone();
-        after.heights[z * 65 + x] ^= 0x100;
-        after
-    };
-    let after = edited(30, 30);
-    assert!(!is_same_tile(&before, &after, [0, 0]));
-    assert!(is_same_tile(&before, &after, [0, 1]));
-    // One cell from the edge between the two: the normals on the edge change in both.
-    let after = edited(30, 63);
-    assert!(!is_same_tile(&before, &after, [0, 0]));
-    assert!(!is_same_tile(&before, &after, [0, 1]));
-}
-
-#[test]
-fn terrain_layers_keep_their_order_and_get_tile_sizes_that_repeat_evenly() {
-    let layer = |path: &'static str, tile_size_m| TerrainLayer {
-        material_asset_path: MaterialPath::new(path),
-        tile_size_m,
-        mud_depth_m: 0.0,
-    };
-    let layers = [
-        layer("game://materials/grass", 3.0),
-        layer("game://materials/rock", 2.0),
-    ];
-    let material = make_terrain_material(&layers, "weights".to_owned());
-    assert_eq!(
-        material.layer_materials,
-        ["game://materials/grass", "game://materials/rock", "", ""]
-    );
-    assert!(is_near(material.record.custom_params[0], 256.0 / 85.0));
-    assert!(is_near(material.record.custom_params[1], 2.0));
 }
 
 fn square_cover(size_m: f32, spacing_m: f32) -> GroundCover {
@@ -143,7 +86,7 @@ fn ground_cover_fills_its_area_at_the_wanted_spacing() {
         size_m: Vec2::new(30.0, 12.0),
         ..square_cover(0.0, 0.5)
     };
-    let placed = place_ground_cover(&cover, None);
+    let placed = place_ground_cover(&cover, &[]);
     let count = placed.copies.len() as f32;
     assert!(is_about(count, 30.0 * 12.0 * 4.0, 0.01), "{count}");
     assert!(placed.copies.iter().all(|copy| {
@@ -162,7 +105,7 @@ fn ground_cover_gives_the_same_places_for_the_same_seed_only() {
             seed,
             ..square_cover(8.0, 0.3)
         };
-        place_ground_cover(&cover, None).copies[0].position
+        place_ground_cover(&cover, &[]).copies[0].position
     };
     assert_eq!(first_place(1), first_place(1));
     assert_ne!(first_place(1), first_place(2));
@@ -175,7 +118,7 @@ fn a_part_of_a_patch_still_covers_all_of_it_evenly() {
         view_distance_m: 40.0,
         ..square_cover(8.0, 0.36)
     };
-    let MeshCopies { copies, groups } = place_ground_cover(&cover, None);
+    let MeshCopies { copies, groups } = place_ground_cover(&cover, &[]);
     let [group] = &groups[..] else {
         panic!("one patch");
     };
@@ -201,7 +144,7 @@ fn a_part_of_a_patch_still_covers_all_of_it_evenly() {
 
 #[test]
 fn ground_cover_never_makes_more_copies_than_its_limit() {
-    let placed = place_ground_cover(&square_cover(500.0, 0.1), None);
+    let placed = place_ground_cover(&square_cover(500.0, 0.1), &[]);
     assert!(is_about(placed.copies.len() as f32, 1.0e6, 0.01));
 }
 
@@ -214,7 +157,7 @@ fn ground_cover_in_clumps_leaves_gaps_and_is_the_same_each_time() {
     };
     // Squares of half a meter in which nothing stands.
     let gaps = |cover: &GroundCover| {
-        let placed = place_ground_cover(cover, None);
+        let placed = place_ground_cover(cover, &[]);
         let square = |copy: &MeshCopy| {
             let at = ((copy.position + 10.0) * 2.0).floor();
             (at.x as i32, at.z as i32)
@@ -224,18 +167,18 @@ fn ground_cover_in_clumps_leaves_gaps_and_is_the_same_each_time() {
     };
     assert!(gaps(&clumped) > gaps(&even) * 3 / 2);
     assert_eq!(
-        place_ground_cover(&clumped, None).copies,
-        place_ground_cover(&clumped, None).copies
+        place_ground_cover(&clumped, &[]).copies,
+        place_ground_cover(&clumped, &[]).copies
     );
 }
 
 #[test]
 fn ground_cover_stands_on_the_terrain_where_its_layers_let_it() {
-    let hills = hills();
+    let hills = hills(0.0);
     // The entity stands 3 m above the terrain's origin and 5 m beside it.
     let ground = GroundUnderCover {
-        terrain: &hills,
-        cover_to_terrain: Mat4::from_translation(Vec3::new(5.0, 3.0, 0.0)),
+        mesh: &hills,
+        cover_to_ground: Mat4::from_translation(Vec3::new(5.0, 3.0, 0.0)),
     };
     let under = |position: Vec3| sample(&hills, position.x + 5.0, position.z);
     let mut cover = GroundCover {
@@ -243,7 +186,7 @@ fn ground_cover_stands_on_the_terrain_where_its_layers_let_it() {
         ..square_cover(40.0, 0.5)
     };
     let flattest = 25.0_f32.to_radians().cos();
-    let everywhere = place_ground_cover(&cover, Some(&ground));
+    let everywhere = place_ground_cover(&cover, &[ground]);
     let expected = everywhere.copies.iter().map(|copy| {
         let ground = under(copy.position);
         if ground.normal.y >= flattest {
@@ -256,7 +199,7 @@ fn ground_cover_stands_on_the_terrain_where_its_layers_let_it() {
 
     cover.layer_density_scale = Vec4::new(0.0, 1.0, 0.0, 0.0);
     cover.max_slope_deg = Degrees(25.0);
-    let placed = place_ground_cover(&cover, Some(&ground));
+    let placed = place_ground_cover(&cover, &[ground]);
     let count = placed.copies.len();
     assert!(is_about(count as f32, expected, 0.1), "{count} {expected}");
     for copy in &placed.copies {
@@ -277,53 +220,69 @@ fn ground_cover_stands_on_the_terrain_where_its_layers_let_it() {
 }
 
 #[test]
-fn an_edited_terrain_makes_only_the_changed_tiles_and_the_cover_on_it_anew() {
-    const PATH: &str = "engine://test/hills.terrain";
+fn ground_cover_stands_on_the_highest_of_several_grounds() {
+    let (low, high) = (hills(0.0), hills(3.0));
+    let ground = |mesh, x| GroundUnderCover {
+        mesh,
+        cover_to_ground: Mat4::from_translation(Vec3::new(x, 0.0, 0.0)),
+    };
+    // The high one begins at the middle of the cover.
+    let grounds = [ground(&low, 0.0), ground(&high, -32.0)];
+    let cover = GroundCover {
+        max_slope_deg: Degrees(90.0),
+        ..square_cover(20.0, 0.5)
+    };
+    let placed = place_ground_cover(&cover, &grounds);
+    assert!(placed.copies.len() > 1000);
+    for MeshCopy { position, .. } in placed.copies {
+        let below = sample(&low, position.x, position.z).height_m;
+        let top = if position.x >= 0.0 {
+            below.max(sample(&high, position.x - 32.0, position.z).height_m)
+        } else {
+            below
+        };
+        assert!((position.y - top).abs() < 1e-3);
+    }
+}
+
+#[test]
+fn only_the_cover_on_edited_ground_is_placed_anew() {
+    const PATHS: [&str; 2] = [
+        "engine://test/west.terrain.json",
+        "engine://test/east.terrain.json",
+    ];
     let (mut stage, _) = Stage::with_camera();
-    let _source = stage.assets.add_made(PATH, hills());
-    let collider = Collider {
-        shape: ColliderShapeKind::Terrain,
-        terrain_asset_path: Some(TerrainPath::new(PATH)),
-        ..Collider::default()
+    let _sources = PATHS.map(|path| stage.assets.add_made(path, hills(0.0)));
+    let mesh = |path| MeshComponent {
+        mesh_asset_path: Some(MeshPath::new(path)),
+        ..MeshComponent::default()
     };
-    let terrain = stage.spawn("Hills", [0.0; 3], Terrain::default());
-    stage.world.insert(terrain, collider);
-    let grass = stage.spawn("Grass", [0.0; 3], square_cover(8.0, 0.5));
-    stage.world.insert(
-        grass,
-        MeshComponent {
-            mesh_asset_path: Some(MeshPath::new("engine://primitives/box")),
-            ..MeshComponent::default()
-        },
-    );
+    let grass = [0, 1].map(|side| {
+        let x = if side == 0 { -100.0 } else { 100.0 };
+        let ground = stage.spawn("Hills", [x, 0.0, 0.0], mesh(PATHS[side]));
+        assert!(stage.world.entities().is_alive(ground));
+        let grass = stage.spawn("Grass", [x, 0.0, 0.0], square_cover(8.0, 0.5));
+        stage.world.insert(grass, mesh("engine://primitives/box"));
+        grass
+    });
     stage.tick();
-
-    let first = stage.draw();
-    let tile_meshes = |stage: &Stage| {
-        let scene_objects = objects_of(&first, terrain).into_iter();
-        let meshes = scene_objects.map(|object| {
-            let ObjectShape::Cooked(path) = object.shape else {
-                panic!("a tile is a cooked mesh");
-            };
-            let mesh = stage.assets.load_now::<Mesh>(path.text());
-            Arc::as_ptr(mesh.get().unwrap())
-        });
-        meshes.collect::<Vec<_>>()
+    let copies_in = |scene: &RenderScene| {
+        grass.map(|grass| {
+            let copies = objects_of(scene, grass)[0].copies.unwrap() as usize;
+            scene.mesh_copies[copies].clone()
+        })
     };
-    let before = tile_meshes(&stage);
-    assert_eq!(before.len(), 2);
-    let copies = objects_of(&first, grass)[0].copies.unwrap() as usize;
-    let heights = first.mesh_copies[copies].copies.iter();
-    assert!(heights.clone().any(|copy| copy.position.y.abs() > 0.1));
-    let same = stage.draw();
-    assert!(Arc::ptr_eq(&same.mesh_copies[0], &first.mesh_copies[0]));
+    let first = copies_in(&stage.draw());
+    for copies in &first {
+        let mut heights = copies.copies.iter().map(|copy| copy.position.y);
+        assert!(heights.any(|height_m| height_m.abs() > 0.1));
+    }
+    let same = copies_in(&stage.draw());
+    assert!((0..2).all(|side| Arc::ptr_eq(&same[side], &first[side])));
 
-    let mut edited = hills();
-    edited.heights[100 * 65 + 30] ^= 0x4000;
-    let _edited = stage.assets.add_made(PATH, edited);
-    let second = stage.draw();
-    let after = tile_meshes(&stage);
-    assert_eq!(before[0], after[0]);
-    assert_ne!(before[1], after[1]);
-    assert!(!Arc::ptr_eq(&second.mesh_copies[0], &first.mesh_copies[0]));
+    let _edited = stage.assets.add_made(PATHS[1], hills(1.0));
+    let edited = copies_in(&stage.draw());
+    assert!(Arc::ptr_eq(&edited[0], &first[0]));
+    let raised_m = edited[1].copies[0].position.y - first[1].copies[0].position.y;
+    assert!(is_near(raised_m, 1.0), "{raised_m}");
 }

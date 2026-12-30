@@ -1,6 +1,6 @@
 //! Bodies and sensors: their components and messages.
 
-use plana_core::asset_path::{MeshPath, TerrainPath};
+use plana_core::asset_path::MeshPath;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::components::Transform;
@@ -33,7 +33,6 @@ pub enum ColliderShapeKind {
     Capsule,
     ConvexHull,
     StaticTriangleMesh,
-    Terrain,
 }
 
 /// Body of the Collider that physics moves, that pushes others, or that stands still
@@ -130,10 +129,9 @@ pub struct Collider {
     /// Explicit restitution [0..1] or -1.0 to inherit from the surface_materials tuning
     #[field(default = -1.0, range(-1.0, 1.0), step = 0.01)]
     pub override_restitution: f32,
-    /// Mesh for ConvexHull or StaticTriangleMesh shapes: cooked mesh key or built-in engine://primitives/<shape>
+    /// Mesh for ConvexHull or StaticTriangleMesh shapes: cooked mesh key, a terrain such as
+    /// game://terrains/hills.terrain.json, or built-in engine://primitives/<shape>
     pub mesh_asset_path: Option<MeshPath>,
-    /// Terrain for the Terrain shape, cooked from a .terrain.json; the entity's Terrain component draws it
-    pub terrain_asset_path: Option<TerrainPath>,
     /// Enable collision shape
     #[field(default = true)]
     pub enabled: bool,

@@ -38,6 +38,9 @@ pub fn cook_material_data(material: &Material, source_hash: Uuid) -> Result<Cook
     if let Some(folds) = &material.cloth_folds {
         meta.set("cloth_folds_path", folds);
     }
+    if material.layer_materials.iter().any(|path| !path.is_empty()) {
+        meta.set("layer_material_paths", material.layer_materials.to_vec());
+    }
     let meta = meta.to_compact_text();
     let chunks = [
         Chunk::new(chunk::MATERIAL_HEADER, bytemuck::bytes_of(&material.record)),

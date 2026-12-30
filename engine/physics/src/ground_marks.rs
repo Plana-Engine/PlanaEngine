@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
+use plana_asset::terrain::{GroundPoint, is_terrain};
 use plana_core::math::{FloatExt, Vec2, Vec3, Vec4, WorldPosition};
 use plana_world::components::GlobalTransform;
 use plana_world::entity::EntityId;
@@ -13,9 +14,9 @@ use plana_world::weather::WeatherRuntime;
 use plana_world::{Resource, SystemParam};
 
 use crate::components::PhysicsKey;
+use crate::ground_cover::GroundCover;
 use crate::queries::{MotionMask, Physics, PhysicsQueryFilter, Raycast};
 use crate::surface::SurfaceType;
-use crate::terrain::{GroundCover, Terrain, TerrainLayer};
 
 /// Snow under a weight packs to this share of its depth.
 const PACKED_SHARE: f32 = 0.15;
@@ -273,8 +274,7 @@ impl GroundMarks {
     ) -> bool {
         const PLANTED_MPS: f32 = 0.6;
         const LIFTED_MPS: f32 = 1.2;
-        const PLANTED_M: f32 = 0.025;
-        const LIFTED_M: f32 = 0.05;
+        const TOUCHES_M: f32 = 0.05;
         let tick = time.tick;
         let last = self.feet.get(&mover).copied();
         let last = last.filter(|last| tick.abs_diff(last.tick) <= Self::TRAIL_TICKS);
@@ -284,14 +284,10 @@ impl GroundMarks {
         let speed_mps = Vec2::new(moved_m.x, moved_m.z).length() / time.delta_sec;
         let lifted_m = (foot.lowest_y() - ground.position.y) as f32;
         let was_planted = last.is_some_and(|last| last.is_planted);
-        let (limit_mps, limit_m) = if was_planted {
-            (LIFTED_MPS, LIFTED_M)
-        } else {
-            (PLANTED_MPS, PLANTED_M)
-        };
-        let is_planted = lifted_m < limit_m * foot.scale && speed_mps < limit_mps;
-        // A foot that rolls or slips on its print does not take a step.
-        const LEAST_STEP_M: f32 = 0.15;
+        let limit_mps = if was_planted { LIFTED_MPS } else { PLANTED_MPS };
+        let is_planted = lifted_m < TOUCHES_M * foot.scale && speed_mps < limit_mps;
+        // A foot that rolls or slips on its print, or pushes back from it, does not take a step.
+        const LEAST_STEP_M: f32 = 0.25;
         let last_print = last.and_then(|last| last.print);
         let is_step = last_print.is_none_or(|print| {
             foot.toes.offset_from(print).as_vec3().length() > LEAST_STEP_M * foot.scale
@@ -472,7 +468,7 @@ pub struct GroundUnder {
 pub struct Grounds<'w> {
     physics: Physics<'w>,
     weathers: Query<'w, &'static WeatherRuntime>,
-    terrains: Query<'w, (EntityId, &'static Terrain, &'static GlobalTransform)>,
+    places: Query<'w, &'static GlobalTransform>,
     covers: Query<'w, (&'static GroundCover, &'static GlobalTransform)>,
 }
 
@@ -481,8 +477,7 @@ impl Grounds<'_> {
     pub fn can_be_soft(&self) -> bool {
         let is_snowy = |weather: &WeatherRuntime| weather.snow_depth_m() > 0.0;
         self.weathers.first().is_some_and(is_snowy)
-            || (self.terrains.iter())
-                .any(|(_, terrain, _)| terrain.layers.iter().any(TerrainLayer::is_mud))
+            || !self.physics.world().simulation.muddy.is_empty()
     }
 
     /// Nothing over a hole and over what moves.
@@ -513,7 +508,9 @@ impl Grounds<'_> {
             mud_depth_m: 0.0,
             wetness: 0.0,
         };
-        let (sinks_m, mud_share) = self.mud_at(hit.entity, hit.position);
+        let ground_point = self.ground_at(hit.entity, hit.position);
+        let (sinks_m, mud_share) =
+            ground_point.map_or((0.0, 0.0), |point| (point.mud_depth_m, point.mud_share));
         let weather = self.weathers.first();
         if sinks_m <= 0.0 && weather.is_none() {
             return Some(ground);
@@ -541,12 +538,26 @@ impl Grounds<'_> {
     /// What grows densest here of what sounds when something brushes through it.
     pub fn plants_at(&self, at: WorldPosition) -> Option<&GroundCover> {
         const LEAST_SHARE: f32 = 0.3;
-        let world = self.physics.world();
-        let sample = |(entity, _, place): (EntityId, &Terrain, &GlobalTransform)| {
-            let in_terrain = place.inverse_transform_point3(at);
-            (world.terrain_of(entity)?).sample(Vec2::new(in_terrain.x, in_terrain.z))
-        };
-        let ground = self.terrains.iter().find_map(sample);
+        const REACH_M: f32 = 3.0;
+        if !self
+            .covers
+            .iter()
+            .any(|(cover, _)| cover.brush_cue.is_some())
+        {
+            return None;
+        }
+        let hit = self.physics.raycast_closest(&Raycast {
+            origin: at.translated(Vec3::Y * 0.5),
+            max_distance_m: REACH_M.into(),
+            filter: PhysicsQueryFilter {
+                layers: self.physics.world().wall_layers(),
+                motions: MotionMask::STATIC,
+                ..PhysicsQueryFilter::default()
+            },
+            ..Raycast::default()
+        });
+        let ground = hit.and_then(|hit| self.ground_at(hit.entity, hit.position));
+        let weights = ground.map_or(Vec4::X, |ground| ground.layer_weights);
         let share_of = |cover: &GroundCover, place: &GlobalTransform| {
             let in_cover = place.inverse_transform_point3(at);
             let is_beside =
@@ -554,10 +565,7 @@ impl Grounds<'_> {
             if cover.brush_cue.is_none() || is_beside {
                 return 0.0;
             }
-            let weights = ground
-                .as_ref()
-                .map_or([1.0, 0.0, 0.0, 0.0], |ground| ground.layer_weights);
-            Vec4::from_array(weights).dot(cover.layer_density_scale)
+            weights.dot(cover.layer_density_scale)
         };
         let shares = self
             .covers
@@ -569,24 +577,13 @@ impl Grounds<'_> {
         Some(densest.1)
     }
 
-    /// The mud of a terrain: how deep it is when it is soaked, and which share of the ground it is.
-    fn mud_at(&self, entity: EntityId, at: WorldPosition) -> (f32, f32) {
-        const FIRM: (f32, f32) = (0.0, 0.0);
-        let Some((_, terrain, place)) = self.terrains.get(entity) else {
-            return FIRM;
-        };
-        if !terrain.layers.iter().any(TerrainLayer::is_mud) {
-            return FIRM;
-        }
-        let in_terrain = place.inverse_transform_point3(at);
-        let form = self.physics.world().terrain_of(entity);
-        let sample = form.and_then(|form| form.sample(Vec2::new(in_terrain.x, in_terrain.z)));
-        sample.map_or(FIRM, |sample| {
-            let layers = terrain.layers.iter().zip(sample.layer_weights);
-            let mud = layers.filter(|(layer, _)| layer.is_mud());
-            mud.fold(FIRM, |(depth_m, share), (layer, weight)| {
-                (depth_m + layer.mud_depth_m * weight, share + weight)
-            })
-        })
+    /// `None` on what is no terrain.
+    fn ground_at(&self, entity: EntityId, at: WorldPosition) -> Option<GroundPoint> {
+        let place = self.places.get(entity)?.inverse_transform_point3(at);
+        let meshes = self.physics.world().meshes_of(entity);
+        let grounds = meshes.filter(|mesh| is_terrain(&mesh.logical_path));
+        let points = grounds.flat_map(|mesh| mesh.ground_at(Vec2::new(place.x, place.z)));
+        let away_m = |point: &GroundPoint| (point.height_m - place.y).abs();
+        points.min_by(|a, b| away_m(a).total_cmp(&away_m(b)))
     }
 }

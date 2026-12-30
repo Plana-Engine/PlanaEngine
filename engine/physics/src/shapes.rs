@@ -1,53 +1,130 @@
 //! The shape that Rapier gets for a `Collider`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use log::warn;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::lease::{Lease, LoadState};
 use plana_asset::mesh::Mesh;
 use plana_asset::mesh_geometry::MeshGeometry;
-use plana_asset::terrain::Terrain;
+use plana_asset::terrain::{is_terrain, terrain_meshes};
 use plana_core::math::{Quat, Vec3};
-use rapier3d_f64::parry::utils::Array2;
-use rapier3d_f64::prelude::{
-    HeightFieldCellStatus, HeightFieldFlags, Pose, Real, SharedShape, TriMeshFlags, TypedShape,
-    Vector,
-};
+use plana_core::reflect::NamedEnum;
+use rapier3d_f64::prelude::{Pose, Real, SharedShape, TriMeshFlags, TypedShape, Vector};
 
 use crate::components::{BodyMotionKind, Collider, ColliderShapeKind};
 use crate::convert::{rotation, vector};
+use crate::surface::{SurfaceMaterialsParams, SurfaceType};
 
 /// Half the size of the largest collider.
 const MAX_HALF_SIZE_M: f32 = 1.0e6;
 
+/// The triangles of a mesh as Rapier wants them. Things with the same mesh and size share them, and a thread in the
+/// background can make them before a body needs them.
+pub struct TriangleShape {
+    path: String,
+    scale: Vec3,
+    made: OnceLock<MadeTriangles>,
+}
+
+struct MadeTriangles {
+    /// An error says what went wrong.
+    shape: Result<SharedShape, String>,
+    /// What is wrong with a shape that works.
+    problem: Option<String>,
+    meshes: Vec<Lease<Mesh>>,
+}
+
+impl TriangleShape {
+    /// Waits for a thread that is at it already.
+    pub fn make(&self, assets: Option<&AssetManager>) {
+        self.made(assets);
+    }
+
+    fn made(&self, assets: Option<&AssetManager>) -> &MadeTriangles {
+        self.made.get_or_init(|| {
+            let geometry = MeshGeometry::load(assets, &self.path);
+            let mut problem = None;
+            let shape = triangle_mesh(&geometry, self.scale, &mut problem);
+            MadeTriangles {
+                shape,
+                problem,
+                meshes: geometry.leases,
+            }
+        })
+    }
+
+    fn meshes(&self) -> &[Lease<Mesh>] {
+        self.made.get().map_or(&[], |made| &made.meshes)
+    }
+}
+
+type ShapeKey = (String, [u32; 3]);
+
+/// The `TriangleShape`s that something uses.
+#[derive(Clone, Default)]
+pub(crate) struct ShapeLibrary(Arc<Mutex<HashMap<ShapeKey, Weak<TriangleShape>>>>);
+
+impl ShapeLibrary {
+    pub fn find(&self, path: &str, scale: Vec3) -> Arc<TriangleShape> {
+        let key = (path.to_owned(), scale.to_array().map(f32::to_bits));
+        let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let shape = known.get(&key).and_then(Weak::upgrade);
+        if let Some(shape) = shape.filter(|shape| !is_any_unloaded(shape.meshes())) {
+            return shape;
+        }
+        if known.len() == known.capacity() {
+            known.retain(|_, shape| shape.strong_count() > 0);
+        }
+        let shape = Arc::new(TriangleShape {
+            path: path.to_owned(),
+            scale,
+            made: OnceLock::new(),
+        });
+        known.insert(key, Arc::downgrade(&shape));
+        shape
+    }
+}
+
+fn is_any_unloaded(meshes: &[Lease<Mesh>]) -> bool {
+    meshes
+        .iter()
+        .any(|mesh| mesh.state() == LoadState::Unloaded)
+}
+
+/// One of the shapes of a `Collider`.
+#[derive(Clone)]
+pub(crate) struct ShapePart {
+    pub shape: SharedShape,
+    /// Of a part that is made of something else than the rest, such as a road.
+    pub surface: Option<SurfaceType>,
+}
+
 #[derive(Clone)]
 pub(crate) struct ColliderShape {
-    pub shape: SharedShape,
+    /// One; for a terrain one for each of its meshes.
+    pub parts: Vec<ShapePart>,
     /// In the space of the entity.
     pub pose: Pose,
-    meshes: Vec<Lease<Mesh>>,
-    terrain: Option<Lease<Terrain>>,
+    triangles: Vec<Arc<TriangleShape>>,
+    hull_meshes: Vec<Lease<Mesh>>,
 }
 
 impl ColliderShape {
-    pub fn of_hull(shape: SharedShape, at: Vector) -> Self {
-        Self {
-            shape,
-            pose: Pose::from_translation(at),
-            meshes: Vec::new(),
-            terrain: None,
-        }
-    }
-
     /// Its asset changed on disk since.
     pub fn is_outdated(&self) -> bool {
-        let is_unloaded = |state| state == LoadState::Unloaded;
-        self.meshes.iter().any(|mesh| is_unloaded(mesh.state()))
-            || (self.terrain.iter()).any(|terrain| is_unloaded(terrain.state()))
+        is_any_unloaded(&self.hull_meshes)
+            || (self.triangles.iter()).any(|triangles| is_any_unloaded(triangles.meshes()))
     }
-    pub fn terrain(&self) -> Option<&Terrain> {
-        self.terrain.as_ref()?.get().map(|terrain| &**terrain)
+
+    /// The meshes whose triangles these are.
+    pub fn meshes(&self) -> impl Iterator<Item = &Arc<Mesh>> {
+        let meshes = self
+            .triangles
+            .iter()
+            .flat_map(|triangles| triangles.meshes());
+        meshes.filter_map(Lease::get)
     }
 }
 
@@ -72,8 +149,39 @@ fn at_most_max_size(point: Vec3) -> Vec3 {
 
 pub(crate) struct ShapeBuilder<'a> {
     pub assets: Option<&'a AssetManager>,
-    /// The meshes and terrains that a warning named already.
+    /// The meshes that a warning named already.
     pub warned: &'a mut BTreeSet<String>,
+    pub library: &'a ShapeLibrary,
+    pub surfaces: &'a SurfaceMaterialsParams,
+}
+
+/// The scale of an entity without what no shape can have.
+pub(crate) fn scale_of_shape(scale: Vec3) -> Vec3 {
+    mirror_of(scale) * scale.abs().max(Vec3::splat(0.001))
+}
+
+/// The meshes of the shapes of a triangle mesh: one, or for a terrain each of its own. With what they are made of when
+/// that is not the same for all.
+pub(crate) fn triangle_mesh_paths(
+    assets: Option<&AssetManager>,
+    path: &str,
+) -> Vec<(String, Option<SurfaceType>)> {
+    let Some(assets) = assets.filter(|_| is_terrain(path)) else {
+        return vec![(path.to_owned(), None)];
+    };
+    let meshes = terrain_meshes(assets, path).into_iter();
+    let model = assets.cooked_model(path);
+    let surface_of = |mesh: &String| {
+        let nodes = model.iter().flat_map(|model| &model.nodes);
+        let mut nodes = nodes.filter(|node| node.mesh_path.as_ref() == Some(mesh));
+        SurfaceType::from_name(nodes.next()?.surface.as_deref()?)
+    };
+    meshes
+        .map(|mesh| {
+            let surface = surface_of(&mesh);
+            (mesh, surface)
+        })
+        .collect()
 }
 
 impl ShapeBuilder<'_> {
@@ -83,50 +191,64 @@ impl ShapeBuilder<'_> {
         scale: Vec3,
         motion: BodyMotionKind,
     ) -> ColliderShape {
-        let size = Vec3::new(scale.x.abs(), scale.y.abs(), scale.z.abs()).max(Vec3::splat(0.001));
         let mirror = mirror_of(scale);
+        let scale = scale_of_shape(scale);
+        let size = scale.abs();
         let meters = |value: f32, smallest: f32| Real::from(value.clamp(smallest, MAX_HALF_SIZE_M));
         let radius = |scale: f32| meters(collider.radius_m * scale, 0.01);
         let half_height = |smallest| meters(collider.cylinder_half_height_m * size.y, smallest);
         let widest_xz = size.x.max(size.z);
-        let mut meshes = Vec::new();
-        let mut terrain = None;
+        let mut hull_meshes = Vec::new();
+        let mut triangles = Vec::new();
+        let path = collider.mesh_asset_path.as_deref().unwrap_or_default();
+        let stands = motion == BodyMotionKind::Static;
+        if collider.shape == ColliderShapeKind::StaticTriangleMesh && !stands {
+            self.warn_once(
+                path,
+                "is a StaticTriangleMesh on a moving body; using its convex hull",
+            );
+        }
+        let mut parts = Vec::new();
         let shape = match collider.shape {
             ColliderShapeKind::Sphere => Some(SharedShape::ball(radius(widest_xz.max(size.y)))),
             ColliderShapeKind::Capsule => Some(SharedShape::capsule_y(
                 half_height(0.005),
                 radius(widest_xz),
             )),
-            ColliderShapeKind::ConvexHull | ColliderShapeKind::StaticTriangleMesh => {
-                let geometry = MeshGeometry::load(
-                    self.assets,
-                    collider.mesh_asset_path.as_deref().unwrap_or_default(),
-                );
-                let shape = self.mesh_shape(collider, &geometry, mirror * size, motion);
-                meshes = geometry.leases;
-                shape
+            ColliderShapeKind::StaticTriangleMesh if stands => {
+                for (path, surface) in triangle_mesh_paths(self.assets, path) {
+                    let mesh = self.library.find(&path, scale);
+                    if let Some(shape) = self.triangle_shape(&mesh) {
+                        parts.push(ShapePart { shape, surface });
+                    }
+                    triangles.push(mesh);
+                }
+                None
             }
-            ColliderShapeKind::Terrain => {
-                let path = collider.terrain_asset_path.as_deref().unwrap_or_default();
-                terrain = (self.assets.filter(|_| !path.is_empty()))
-                    .map(|assets| assets.load_now::<Terrain>(path));
-                let loaded = terrain.as_ref().and_then(|lease| lease.get());
-                self.terrain_shape(path, loaded.map(|terrain| &**terrain), size, motion)
+            ColliderShapeKind::ConvexHull | ColliderShapeKind::StaticTriangleMesh => {
+                let geometry = MeshGeometry::load(self.assets, path);
+                let shape = self.hull_shape(path, &geometry, scale);
+                hull_meshes = geometry.leases;
+                shape
             }
             ColliderShapeKind::Box => None,
         };
-        let shape = shape.unwrap_or_else(|| {
-            let half = collider.half_extents_m * size;
-            let [x, y, z] = [half.x, half.y, half.z].map(|side| meters(side.abs(), 0.01));
-            SharedShape::cuboid(x, y, z)
-        });
-        let offset = at_most_max_size(collider.local_offset_m * mirror * size);
+        if parts.is_empty() {
+            let shape = shape.unwrap_or_else(|| {
+                let half = collider.half_extents_m * size;
+                let [x, y, z] = [half.x, half.y, half.z].map(|side| meters(side.abs(), 0.01));
+                SharedShape::cuboid(x, y, z)
+            });
+            let surface = None;
+            parts.push(ShapePart { shape, surface });
+        }
+        let offset = at_most_max_size(collider.local_offset_m * scale);
         let turn = mirrored_rotation(collider.local_rotation, mirror);
         ColliderShape {
-            shape,
+            parts,
             pose: Pose::from_parts(vector(offset), rotation(turn)),
-            meshes,
-            terrain,
+            triangles,
+            hull_meshes,
         }
     }
 
@@ -137,88 +259,94 @@ impl ShapeBuilder<'_> {
     }
 
     /// `None` when the mesh cannot be used.
-    fn mesh_shape(
-        &mut self,
-        collider: &Collider,
-        geometry: &MeshGeometry,
-        scale: Vec3,
-        motion: BodyMotionKind,
-    ) -> Option<SharedShape> {
-        let path = collider.mesh_asset_path.as_deref().unwrap_or_default();
-        if geometry.positions.is_empty() {
-            self.warn_once(path, "could not be loaded; using a box collider");
-            return None;
+    fn triangle_shape(&mut self, triangles: &TriangleShape) -> Option<SharedShape> {
+        let made = triangles.made(self.assets);
+        if let Some(problem) = &made.problem {
+            self.warn_once(&triangles.path, problem);
         }
-        let wants_triangles = collider.shape == ColliderShapeKind::StaticTriangleMesh;
-        let stands = motion == BodyMotionKind::Static;
-        if wants_triangles && !stands {
-            self.warn_once(
-                path,
-                "is a StaticTriangleMesh on a moving body; using its convex hull",
-            );
-        }
-        let points: Vec<Vector> = (geometry.positions.iter())
-            .map(|position| vector(at_most_max_size(*position * scale)))
-            .collect();
-        let shape = if wants_triangles && stands && geometry.indices.len() >= 3 {
-            let is_mirrored = scale.x * scale.y * scale.z < 0.0;
-            self.triangle_mesh(path, points, &geometry.indices, is_mirrored)
-        } else {
-            convex_hull(&points).ok_or_else(|| "a convex hull".to_owned())
-        };
-        match shape {
-            Ok(shape) => Some(shape),
-            Err(kind) => {
-                self.warn_once(path, &format!("failed as {kind}; using a box collider"));
+        match &made.shape {
+            Ok(shape) => Some(shape.clone()),
+            Err(problem) => {
+                self.warn_once(&triangles.path, &format!("{problem}; using a box collider"));
                 None
             }
         }
     }
 
-    fn triangle_mesh(
+    /// `None` when the mesh cannot be used.
+    fn hull_shape(
         &mut self,
         path: &str,
-        points: Vec<Vector>,
-        indices: &[u32],
-        is_mirrored: bool,
-    ) -> Result<SharedShape, String> {
-        let count = indices.len() / 3;
-        let triangles: Vec<[u32; 3]> = (indices.as_chunks::<3>().0.iter())
-            .filter(|corners| {
-                corners
-                    .iter()
-                    .all(|corner| (*corner as usize) < points.len())
-            })
-            // A mirrored triangle lists its corners the other way round, so that its front stays the front.
-            .map(|&[a, b, c]| if is_mirrored { [a, c, b] } else { [a, b, c] })
-            .collect();
-        if triangles.len() < count {
-            let skipped = count - triangles.len();
-            let problem = format!("has {skipped} triangles with out-of-range indices (skipped)");
-            self.warn_once(path, &problem);
-        }
-        SharedShape::trimesh_with_flags(points, triangles, TriMeshFlags::FIX_INTERNAL_EDGES)
-            .map_err(|error| format!("a triangle mesh ({error})"))
-    }
-
-    /// `None` when the terrain cannot be used.
-    fn terrain_shape(
-        &mut self,
-        path: &str,
-        terrain: Option<&Terrain>,
+        geometry: &MeshGeometry,
         scale: Vec3,
-        motion: BodyMotionKind,
     ) -> Option<SharedShape> {
-        let Some(terrain) = terrain else {
+        let points = scaled_points(geometry, scale);
+        let shape = convex_hull(&points);
+        if points.is_empty() {
             self.warn_once(path, "could not be loaded; using a box collider");
-            return None;
-        };
-        if motion != BodyMotionKind::Static {
-            self.warn_once(path, "is a terrain on a moving body; using a box collider");
-            return None;
+        } else if shape.is_none() {
+            self.warn_once(path, "failed as a convex hull; using a box collider");
         }
-        Some(height_field(terrain, scale))
+        shape
     }
+}
+
+fn scaled_points(geometry: &MeshGeometry, scale: Vec3) -> Vec<Vector> {
+    let positions = geometry.positions.iter();
+    let scaled = positions.map(|position| vector(at_most_max_size(*position * scale)));
+    scaled.collect()
+}
+
+fn triangle_mesh(
+    geometry: &MeshGeometry,
+    scale: Vec3,
+    problem: &mut Option<String>,
+) -> Result<SharedShape, String> {
+    let points = scaled_points(geometry, scale);
+    if points.is_empty() {
+        return Err("could not be loaded".to_owned());
+    }
+    if geometry.indices.len() < 3 {
+        return convex_hull(&points).ok_or_else(|| "failed as a convex hull".to_owned());
+    }
+    let is_mirrored = scale.x * scale.y * scale.z < 0.0;
+    let count = geometry.indices.len() / 3;
+    let triangles: Vec<[u32; 3]> = (geometry.indices.as_chunks::<3>().0.iter())
+        .filter(|corners| {
+            corners
+                .iter()
+                .all(|corner| (*corner as usize) < points.len())
+        })
+        // A mirrored triangle lists its corners the other way round, so that its front stays the front.
+        .map(|&[a, b, c]| if is_mirrored { [a, c, b] } else { [a, b, c] })
+        .collect();
+    if triangles.len() < count {
+        let skipped = count - triangles.len();
+        *problem = Some(format!(
+            "has {skipped} triangles with out-of-range indices (skipped)"
+        ));
+    }
+    let (points, triangles) = without_unused_points(&points, triangles);
+    SharedShape::trimesh_with_flags(points, triangles, TriMeshFlags::FIX_INTERNAL_EDGES)
+        .map_err(|error| format!("failed as a triangle mesh ({error})"))
+}
+
+/// The simplified levels of a mesh have corners of their own.
+fn without_unused_points(
+    points: &[Vector],
+    mut triangles: Vec<[u32; 3]>,
+) -> (Vec<Vector>, Vec<[u32; 3]>) {
+    let mut number_of = vec![u32::MAX; points.len()];
+    let mut used = Vec::with_capacity(points.len());
+    for corner in triangles.iter_mut().flatten() {
+        let number = &mut number_of[*corner as usize];
+        if *number == u32::MAX {
+            *number = used.len() as u32;
+            used.push(points[*corner as usize]);
+        }
+        *corner = *number;
+    }
+    (used, triangles)
 }
 
 /// Contacts cost time for every corner, and the hull of a scanned barrel has 3,000. So the hull of a detailed mesh keeps
@@ -266,31 +394,6 @@ fn convex_hull(points: &[Vector]) -> Option<SharedShape> {
     }
 }
 
-/// One shape for the whole terrain: a character would stumble over the seams between several.
-fn height_field(terrain: &Terrain, scale: Vec3) -> SharedShape {
-    let (columns, rows) = (terrain.header.sample_count_x, terrain.header.sample_count_z);
-    let heights = (0..columns)
-        .flat_map(|x| (0..rows).map(move |z| Real::from(terrain.height_m(x, z))))
-        .collect();
-    let heights = Array2::new(rows as usize, columns as usize, heights);
-    let cell_m = Real::from(terrain.header.cell_size_m);
-    let size = Vector::new(
-        Real::from(columns - 1) * cell_m * Real::from(scale.x),
-        scale.y.into(),
-        Real::from(rows - 1) * cell_m * Real::from(scale.z),
-    );
-    let flags = HeightFieldFlags::FIX_INTERNAL_EDGES;
-    let mut shape = SharedShape::heightfield_with_flags(heights, size, flags);
-    if let Some(field) = shape.make_mut().as_heightfield_mut() {
-        // Cut the cells as they are drawn, from their lowest X and Z to their highest.
-        for (row, column) in (0..rows - 1).flat_map(|row| (0..columns - 1).map(move |x| (row, x))) {
-            let cut = HeightFieldCellStatus::ZIGZAG_SUBDIVISION;
-            field.set_cell_status(row as usize, column as usize, cut);
-        }
-    }
-    shape
-}
-
 /// The corners and the triangles of a closed or open surface.
 pub(crate) fn triangles_of(
     shape: &dyn rapier3d_f64::prelude::Shape,
@@ -302,7 +405,6 @@ pub(crate) fn triangles_of(
         TypedShape::Cuboid(shape) => shape.to_trimesh(),
         TypedShape::ConvexPolyhedron(shape) => shape.to_trimesh(),
         TypedShape::TriMesh(shape) => (shape.vertices().to_vec(), shape.indices().to_vec()),
-        TypedShape::HeightField(shape) => shape.to_trimesh(),
         _ => return None,
     })
 }

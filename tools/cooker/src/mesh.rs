@@ -1,6 +1,6 @@
 //! Cooks one mesh: merges equal vertices, orders them for the GPU, and makes the simplified levels.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::format::{
     self, AssetKind, Chunk, Cooked, ExtraVertex, LodSlice, MAX_MESH_LODS, MAX_MORPH_TARGETS,
@@ -13,7 +13,7 @@ use plana_asset::mesh_codec::PackedList;
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::math::{DVec3, Vec3, safe_normalize};
+use plana_core::math::{DVec3, Vec3, Vec4, safe_normalize};
 use plana_core::uuid::Uuid;
 
 /// A `StaticVertex` before it is packed.
@@ -74,6 +74,9 @@ pub struct RawMesh {
     pub emission: MeshEmission,
     /// It is never seen from much further or closer, so it gets no simplified levels.
     pub is_for_one_distance: bool,
+    /// It goes on in other meshes beside it, which may show another level: below the rim of each simplified level hangs
+    /// a skirt that hides the gap. Its vertex colors are the shares of ground materials.
+    pub is_ground_tile: bool,
 }
 
 struct Bounds {
@@ -429,7 +432,7 @@ fn floats_of(vertices: &[RawVertex]) -> &[f32] {
     bytemuck::cast_slice(vertices)
 }
 
-fn not_optimized(error: meshoptimizer::Error) -> Error {
+pub(crate) fn not_optimized(error: meshoptimizer::Error) -> Error {
     Error::invalid(format!("meshoptimizer refuses the mesh: {error}"))
 }
 
@@ -466,13 +469,19 @@ fn longest_uv_range(vertices: &[RawVertex]) -> f32 {
     longest
 }
 
-fn append_simplified_lods(
+/// A simplified level, whose error is relative to the longest side of the mesh.
+struct Level {
+    indices: Vec<u32>,
+    error: f32,
+}
+
+/// Returns the levels after the finest one.
+fn simplify_levels(
     lod0_indices: &[u32],
-    vertices: &[RawVertex],
+    streams: &Streams,
     kept: &[bool],
-    submesh: &mut SubmeshRecord,
-    merged_indices: &mut Vec<u32>,
-) -> Result<()> {
+    has_layers: bool,
+) -> Result<Vec<Level>> {
     const LOD_RATIOS: [f32; MAX_MESH_LODS - 1] = [0.5, 0.25, 0.125];
     const MAX_ERRORS: [f32; MAX_MESH_LODS - 1] = [0.02, 0.05, 0.10];
     // The error also counts normals that turn and texture coordinates that shift. It is relative to the longest side of
@@ -481,6 +490,8 @@ fn append_simplified_lods(
     // A flat color often puts every vertex on one texel. No shift shows there, and a weight would only blow up rounding
     // errors until they stop the simplifier.
     const ONE_TEXEL_UV: f32 = 1.0 / 8192.0;
+    const LAYER_WEIGHT: f32 = 0.05;
+    let vertices = &streams.base[..];
     let uv_range = longest_uv_range(vertices);
     let uv_weight = if uv_range > ONE_TEXEL_UV {
         1.0 / uv_range
@@ -498,9 +509,35 @@ fn append_simplified_lods(
         uv_weight,
         uv_weight,
     ];
+    let of_ground = [
+        NORMAL_WEIGHT,
+        NORMAL_WEIGHT,
+        NORMAL_WEIGHT,
+        LAYER_WEIGHT,
+        LAYER_WEIGHT,
+        LAYER_WEIGHT,
+        LAYER_WEIGHT,
+    ];
     // From the first vertex's normal on; the last vertex's attributes end inside it.
     let floats = floats_of(vertices);
-    let attributes = &floats[std::mem::offset_of!(RawVertex, normal) / size_of::<f32>()..];
+    let mut attributes = &floats[std::mem::offset_of!(RawVertex, normal) / size_of::<f32>()..];
+    let mut attribute_stride = size_of::<RawVertex>();
+    let mut weights = &weights[..];
+    let ground_attributes: Vec<f32>;
+    if has_layers {
+        let of_vertex = streams.base.iter().zip(&streams.extra);
+        ground_attributes = of_vertex
+            .flat_map(|(vertex, extra)| {
+                let layers = extra.color0_rgba8.to_le_bytes();
+                let layers = layers.map(|share| f32::from(share) / 255.0);
+                vertex.normal.into_iter().chain(layers)
+            })
+            .collect();
+        attributes = &ground_attributes;
+        attribute_stride = of_ground.len() * size_of::<f32>();
+        weights = &of_ground;
+    }
+    let mut levels: Vec<Level> = Vec::new();
     let locks: Vec<u8> = kept
         .iter()
         .map(|&kept| u8::from(kept) * SIMPLIFY_VERTEX_LOCK)
@@ -517,8 +554,8 @@ fn append_simplified_lods(
             vertices.len(),
             size_of::<RawVertex>(),
             attributes,
-            size_of::<RawVertex>(),
-            &weights,
+            attribute_stride,
+            weights,
             weights.len(),
             Some(&locks),
             target,
@@ -528,38 +565,96 @@ fn append_simplified_lods(
         )
         .map_err(not_optimized)?;
         simplified.truncate(count);
-        if count < 3 || count >= submesh.lods[submesh.lod_count as usize - 1].index_count as usize {
+        let finer = levels.last().map_or(lod0_indices, |level| &level.indices);
+        if count < 3 || count >= finer.len() {
             break;
         }
         meshoptimizer::optimize_vertex_cache_in_place(&mut simplified, count, vertices.len())
             .map_err(not_optimized)?;
-        submesh.lods[submesh.lod_count as usize] = LodSlice {
-            first_index: merged_indices.len() as u32,
-            index_count: count as u32,
-            simplify_error_relative: error,
-            ..LodSlice::default()
-        };
-        submesh.lod_count += 1;
-        merged_indices.append(&mut simplified);
+        levels.push(Level {
+            indices: simplified,
+            error,
+        });
     }
-    Ok(())
+    Ok(levels)
+}
+
+/// The edges that only one triangle has, in the direction in which that runs.
+fn find_rim(indices: &[u32], vertices: &[RawVertex]) -> Vec<[u32; 2]> {
+    // Vertices of one place that look different are one here.
+    let mut place_of = HashMap::new();
+    let places: Vec<u32> = (0..)
+        .zip(vertices)
+        .map(|(index, vertex)| {
+            *place_of
+                .entry(vertex.position.map(f32::to_bits))
+                .or_insert(index)
+        })
+        .collect();
+    let edges = || {
+        let triangles = indices.as_chunks::<3>().0.iter();
+        triangles.flat_map(|&[a, b, c]| [[a, b], [b, c], [c, a]])
+    };
+    let in_places = |edge: [u32; 2]| edge.map(|corner| places[corner as usize]);
+    let known: HashSet<[u32; 2]> = edges().map(in_places).collect();
+    edges()
+        .filter(|&edge| {
+            let [from, to] = in_places(edge);
+            !known.contains(&[to, from])
+        })
+        .collect()
+}
+
+/// Hangs a strip into the ground below the rim of each level, as deep as the levels of two neighbors can lie apart.
+fn add_skirts(levels: &mut [Level], streams: &mut Streams, longest_side_m: f32) {
+    let largest_error = levels.last().map_or(0.0, |level| level.error);
+    let depth_m = 2.0 * largest_error * longest_side_m;
+    let mut hanging: HashMap<u32, u32> = HashMap::new();
+    for level in levels {
+        for [from, to] in find_rim(&level.indices, &streams.base) {
+            let [below_from, below_to] = [from, to].map(|corner| {
+                *hanging.entry(corner).or_insert_with(|| {
+                    let mut vertex = streams.base[corner as usize];
+                    let down = Vec3::from(vertex.normal) * -depth_m;
+                    vertex.position = (Vec3::from(vertex.position) + down).to_array();
+                    streams.base.push(vertex);
+                    if let Some(&extra) = streams.extra.get(corner as usize) {
+                        streams.extra.push(extra);
+                    }
+                    streams.base.len() as u32 - 1
+                })
+            });
+            let strip = [from, below_from, below_to, from, below_to, to];
+            level.indices.extend(strip);
+        }
+    }
 }
 
 /// As few triangles as leave the surface, its light and its texture no further than `allowed_m` from where they are. One
-/// unit of the texture coordinates covers `uv_size_m`; parts smaller than the error vanish.
+/// unit of the texture coordinates covers `uv_size_m`; parts smaller than the error vanish. `colors` is empty or has one
+/// for each vertex.
 pub fn simplify_to_error(
     indices: &[u32],
     vertices: &[RawVertex],
+    colors: &[Vec4],
     allowed_m: f32,
     uv_size_m: f32,
 ) -> Result<Vec<u32>> {
     // A normal that turns by a right angle counts as much as a surface that is off by all that is allowed.
     let normal = allowed_m * std::f32::consts::FRAC_1_SQRT_2;
+    // So does a channel of the color that goes from nothing to all.
+    let color = allowed_m;
     let weights = [
-        normal, normal, normal, 0.0, 0.0, 0.0, 0.0, uv_size_m, uv_size_m,
+        normal, normal, normal, uv_size_m, uv_size_m, color, color, color, color,
     ];
     let floats = floats_of(vertices);
-    let attributes = &floats[std::mem::offset_of!(RawVertex, normal) / size_of::<f32>()..];
+    let attributes = vertices.iter().enumerate().flat_map(|(index, vertex)| {
+        let [x, y, z] = vertex.normal;
+        let [u, v] = vertex.uv0;
+        let [r, g, b, a] = colors.get(index).copied().unwrap_or_default().to_array();
+        [x, y, z, u, v, r, g, b, a]
+    });
+    let attributes: Vec<f32> = attributes.collect();
     let mut simplified = vec![0; indices.len()];
     let count = meshoptimizer::simplify_with_attributes(
         &mut simplified,
@@ -568,8 +663,8 @@ pub fn simplify_to_error(
         floats,
         vertices.len(),
         size_of::<RawVertex>(),
-        attributes,
-        size_of::<RawVertex>(),
+        &attributes,
+        size_of_val(&weights),
         &weights,
         weights.len(),
         None,
@@ -646,7 +741,7 @@ fn cook_submesh(
         generate_tangents(&mut gathered.base, sources)?;
     }
     let (mut lod0_indices, unique_count) = gathered.unique_remap(morph_hashes)?;
-    let unique = gathered.remapped(&lod0_indices, unique_count);
+    let mut unique = gathered.remapped(&lod0_indices, unique_count);
     let index_count = lod0_indices.len();
     meshoptimizer::optimize_vertex_cache_in_place(&mut lod0_indices, index_count, unique_count)
         .map_err(not_optimized)?;
@@ -680,14 +775,24 @@ fn cook_submesh(
     merged.indices.extend_from_slice(&lod0_indices);
     if lod0_indices.len() >= MIN_INDICES_FOR_LODS && !mesh.is_for_one_distance {
         let kept = find_morphed_vertices(mesh, layout.morph_targets, &unique);
-        append_simplified_lods(
-            &lod0_indices,
-            &unique.base,
-            &kept,
-            &mut record,
-            &mut merged.indices,
-        )?;
+        let mut levels = simplify_levels(&lod0_indices, &unique, &kept, mesh.is_ground_tile)?;
+        if mesh.is_ground_tile {
+            let sides = Vec3::from(bounds.max) - Vec3::from(bounds.min);
+            add_skirts(&mut levels, &mut unique, sides.max_element());
+        }
+        for level in levels {
+            record.lods[record.lod_count as usize] = LodSlice {
+                first_index: merged.indices.len() as u32,
+                index_count: level.indices.len() as u32,
+                simplify_error_relative: level.error,
+                ..LodSlice::default()
+            };
+            record.lod_count += 1;
+            merged.indices.extend(level.indices);
+        }
     }
+    let unique_count = unique.base.len();
+    record.vertex_count = unique_count as u32;
 
     let fetch_remap = coarsest_first_remap(&record, &merged.indices, unique_count)?;
     for index in &mut merged.indices[first_index..] {

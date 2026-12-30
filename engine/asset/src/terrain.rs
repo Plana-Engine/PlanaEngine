@@ -1,173 +1,246 @@
-//! The heights and the layer weights of a terrain.
+//! The ground: the meshes that a `.terrain.json` is cooked into, and what is where on them.
 
-use crate::format::{AssetKind, Container, TerrainHeader, chunk};
-use crate::material::MAX_MATERIAL_LAYERS;
-use plana_core::bail;
-use plana_core::error::Result;
-use plana_core::math::{Vec2, Vec3};
-use plana_core::uuid::Uuid;
+use std::sync::Arc;
 
-/// A terrain is drawn and collides in square tiles.
-pub const TILE_CELLS: u32 = 64;
-pub const MAX_SAMPLES_PER_SIDE: u32 = 8193;
-pub const LAYER_COUNT: usize = MAX_MATERIAL_LAYERS;
+use plana_core::math::{Vec2, Vec3, Vec4};
 
-/// Heights and weights stand at the corners of the cells, one after another along +X, then +Z. The middle of the terrain
-/// is the origin.
-#[derive(Clone, Debug, Default)]
-pub struct Terrain {
-    pub logical_path: String,
-    /// `None` for one that was not read from a cooked file.
-    pub content_hash: Option<Uuid>,
-    pub header: TerrainHeader,
-    /// From `header.lowest_m` at 0 to `header.highest_m` at 65535.
-    pub heights: Vec<u16>,
-    /// Red is the first layer.
-    pub layer_weights_rgba8: Vec<u32>,
+use crate::asset_manager::AssetManager;
+use crate::lease::Lease;
+use crate::mesh::Mesh;
+use crate::source_files::TERRAIN_SUFFIX;
+
+/// Whether the path names a terrain or one of the meshes that it is made of.
+pub fn is_terrain(path: &str) -> bool {
+    let of_terrain = |start: &str| start.ends_with(TERRAIN_SUFFIX);
+    of_terrain(path)
+        || path
+            .rsplit_once('/')
+            .is_some_and(|(start, _)| of_terrain(start))
 }
 
+/// A place on the ground, in the space of the terrain.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TerrainSample {
+pub struct GroundPoint {
     pub height_m: f32,
     pub normal: Vec3,
-    /// Add up to 1.
-    pub layer_weights: [f32; LAYER_COUNT],
+    /// How much of each ground material lies there. They add up to 1, or to 0 on a road.
+    pub layer_weights: Vec4,
+    /// How deep feet sink in when it is soaked.
+    pub mud_depth_m: f32,
+    /// Which part of the ground there is mud, from 0 to 1.
+    pub mud_share: f32,
 }
 
-impl TerrainHeader {
-    /// Refuses a size that does not split into whole tiles.
-    pub fn check(&self) -> Result<()> {
-        let splits_into_tiles = |samples: u32| {
-            samples > TILE_CELLS
-                && samples <= MAX_SAMPLES_PER_SIDE
-                && (samples - 1).is_multiple_of(TILE_CELLS)
+/// The triangles of a mesh that one can stand on, by the squares of a grid that they are over.
+#[derive(Clone, Debug, Default)]
+pub struct GroundIndex {
+    low_m: Vec2,
+    square_m: Vec2,
+    counts: [u32; 2],
+    /// Where the triangles of each square begin; one more at the end.
+    starts: Vec<u32>,
+    triangles: Vec<[u32; 3]>,
+}
+
+impl GroundIndex {
+    pub fn new(mesh: &Mesh) -> Self {
+        const TRIANGLES_PER_SQUARE: f32 = 2.0;
+        const MOST_SQUARES: f32 = 512.0;
+        let at = |index: u32| {
+            let [x, _, z] = mesh.vertices[index as usize].position;
+            Vec2::new(x, z)
         };
-        if !splits_into_tiles(self.sample_count_x) || !splits_into_tiles(self.sample_count_z) {
-            bail!(
-                "a terrain has a multiple of {TILE_CELLS} and one more heights along each side, \
-                 {MAX_SAMPLES_PER_SIDE} at most, such as 513 x 513 or 1025 x 2049, not {} x {}",
-                self.sample_count_x,
-                self.sample_count_z
-            );
+        let finest = mesh.submeshes.iter().flat_map(|submesh| {
+            let slice = submesh.lods[0];
+            let first = slice.first_index as usize;
+            let indices = &mesh.indices[first..first + slice.index_count as usize];
+            let triangles = indices.as_chunks::<3>().0.iter();
+            triangles.map(|corners| corners.map(|corner| submesh.base_vertex + corner))
+        });
+        // The normal of one that faces up points up.
+        let faces_up = |corners: &[u32; 3]| {
+            let [a, b, c] = corners.map(at);
+            (b - a).perp_dot(c - a) < 0.0
+        };
+        let upward: Vec<[u32; 3]> = finest.filter(faces_up).collect();
+        let corners = || upward.iter().flatten().map(|&corner| at(corner));
+        let low_m = corners().reduce(Vec2::min).unwrap_or_default();
+        let high_m = corners().reduce(Vec2::max).unwrap_or_default();
+        let size_m = (high_m - low_m).max(Vec2::splat(1.0e-3));
+        let wanted = (upward.len() as f32 / TRIANGLES_PER_SQUARE).max(1.0);
+        let square_m = (size_m.x * size_m.y / wanted).sqrt();
+        let counts = (size_m / square_m).ceil();
+        let counts = counts.clamp(Vec2::ONE, Vec2::splat(MOST_SQUARES));
+        let mut index = Self {
+            low_m,
+            square_m: size_m / counts,
+            counts: [counts.x as u32, counts.y as u32],
+            starts: Vec::new(),
+            triangles: Vec::new(),
+        };
+        let square_count = (index.counts[0] * index.counts[1]) as usize;
+        let mut squares: Vec<(u32, u32)> = Vec::with_capacity(2 * upward.len());
+        for (number, corners) in (0..).zip(&upward) {
+            let [a, b, c] = corners.map(at);
+            let first = index.square_of(a.min(b).min(c));
+            let last = index.square_of(a.max(b).max(c));
+            for z in first[1]..=last[1] {
+                squares.extend((first[0]..=last[0]).map(|x| (z * index.counts[0] + x, number)));
+            }
         }
-        if !(self.cell_size_m.is_finite() && self.cell_size_m > 0.0) {
-            bail!("the cell size of a terrain must be above 0");
+        squares.sort_unstable();
+        index.starts = vec![0; square_count + 1];
+        for (square, _) in &squares {
+            index.starts[*square as usize + 1] += 1;
         }
-        if !(self.lowest_m.is_finite()
-            && self.highest_m.is_finite()
-            && self.highest_m > self.lowest_m)
-        {
-            bail!("the highest point of a terrain must be above its lowest");
+        for square in 0..square_count {
+            index.starts[square + 1] += index.starts[square];
         }
-        Ok(())
+        let triangles = squares.iter().map(|(_, number)| upward[*number as usize]);
+        index.triangles = triangles.collect();
+        index
     }
 
-    /// The tiles along +X and +Z.
-    pub fn tile_counts(&self) -> [u32; 2] {
+    fn square_of(&self, at: Vec2) -> [u32; 2] {
+        let square = (at - self.low_m) / self.square_m;
         [
-            (self.sample_count_x - 1) / TILE_CELLS,
-            (self.sample_count_z - 1) / TILE_CELLS,
+            (square.x.max(0.0) as u32).min(self.counts[0] - 1),
+            (square.y.max(0.0) as u32).min(self.counts[1] - 1),
         ]
     }
 
-    fn size_in_cells(&self) -> Vec2 {
-        Vec2::new(
-            (self.sample_count_x - 1) as f32,
-            (self.sample_count_z - 1) as f32,
-        )
+    fn triangles_at(&self, at: Vec2) -> &[[u32; 3]] {
+        let high_m =
+            self.low_m + self.square_m * Vec2::new(self.counts[0] as f32, self.counts[1] as f32);
+        const ROUNDING_M: f32 = 1.0e-3;
+        let is_beside = at.cmplt(self.low_m - ROUNDING_M).any()
+            || at.cmpgt(high_m + ROUNDING_M).any()
+            || self.triangles.is_empty();
+        if is_beside {
+            return &[];
+        }
+        let [x, z] = self.square_of(at);
+        let square = (z * self.counts[0] + x) as usize;
+        &self.triangles[self.starts[square] as usize..self.starts[square + 1] as usize]
+    }
+}
+
+impl Mesh {
+    /// Every place of the ground on a vertical line. On an edge there can be two at one height.
+    pub fn ground_at(&self, xz_m: Vec2) -> impl Iterator<Item = GroundPoint> {
+        let index = self.ground.get_or_init(|| GroundIndex::new(self));
+        let triangles = index.triangles_at(xz_m).iter();
+        triangles.filter_map(move |corners| self.point_in(corners, xz_m))
+    }
+
+    fn point_in(&self, corners: &[u32; 3], xz_m: Vec2) -> Option<GroundPoint> {
+        /// A line through an edge or a corner hits the triangle on one side at least.
+        const ROUNDING: f32 = 1.0e-4;
+        let vertices = corners.map(|corner| &self.vertices[corner as usize]);
+        let [a, b, c] = vertices.map(|vertex| Vec2::new(vertex.position[0], vertex.position[2]));
+        let area = (b - a).perp_dot(c - a);
+        let of_b = (xz_m - a).perp_dot(c - a) / area;
+        let of_c = (b - a).perp_dot(xz_m - a) / area;
+        let shares = [1.0 - of_b - of_c, of_b, of_c];
+        if !shares.iter().all(|share| *share >= -ROUNDING) {
+            return None;
+        }
+        let mut point = GroundPoint {
+            height_m: 0.0,
+            normal: Vec3::ZERO,
+            layer_weights: Vec4::ZERO,
+            mud_depth_m: 0.0,
+            mud_share: 0.0,
+        };
+        for ((vertex, corner), share) in vertices.iter().zip(corners).zip(shares) {
+            point.height_m += vertex.position[1] * share;
+            point.normal += vertex.normal.direction() * share;
+            let extra = self.extra_vertices.get(*corner as usize);
+            let layers = if self.has_colors() {
+                let color = extra.map_or(0, |extra| extra.color0_rgba8);
+                Vec4::from_array(color.to_le_bytes().map(f32::from)) / 255.0
+            } else if extra.is_some() {
+                // A road, on which nothing grows.
+                Vec4::ZERO
+            } else {
+                Vec4::X
+            };
+            point.layer_weights += layers * share;
+            let [mud_depth_m, mud_share] = extra.map_or([0.0; 2], |extra| extra.uv1);
+            point.mud_depth_m += mud_depth_m * share;
+            point.mud_share += mud_share * share;
+        }
+        point.normal = point.normal.normalize_or(Vec3::Y);
+        let sum = point.layer_weights.element_sum();
+        if sum > 0.0 {
+            point.layer_weights /= sum;
+        }
+        Some(point)
+    }
+
+    /// Of a terrain.
+    pub fn has_mud(&self) -> bool {
+        is_terrain(&self.logical_path) && self.extra_vertices.iter().any(|extra| extra.uv1[1] > 0.0)
+    }
+}
+
+/// The meshes of a terrain; one of them alone is a terrain, too.
+#[derive(Clone, Debug, Default)]
+pub struct Terrain {
+    pub meshes: Vec<Lease<Mesh>>,
+}
+
+/// The paths of the meshes of a terrain.
+pub fn terrain_meshes(assets: &AssetManager, path: &str) -> Vec<String> {
+    match assets.cooked_model(path) {
+        Some(model) => (model.nodes.iter())
+            .filter_map(|node| node.mesh_path.clone())
+            .collect(),
+        None => vec![path.to_owned()],
     }
 }
 
 impl Terrain {
-    pub fn read(logical_path: &str, bytes: &[u8]) -> Result<Self> {
-        let container = Container::open(bytes, &[AssetKind::Terrain])?;
-        let header: TerrainHeader = container.record(chunk::TERRAIN_HEADER)?;
-        let sample_count = u64::from(header.sample_count_x) * u64::from(header.sample_count_z);
-        let terrain = Self {
-            logical_path: logical_path.to_owned(),
-            content_hash: Some(container.content_hash()),
-            header,
-            heights: container.array(chunk::TERRAIN_HEIGHTS, sample_count)?,
-            layer_weights_rgba8: container.array(chunk::TERRAIN_LAYERS, sample_count)?,
-        };
-        header.check()?;
-        Ok(terrain)
-    }
-
-    fn sample_index(&self, x: u32, z: u32) -> usize {
-        z as usize * self.header.sample_count_x as usize + x as usize
-    }
-
-    pub fn height_m(&self, x: u32, z: u32) -> f32 {
-        let share = f32::from(self.heights[self.sample_index(x, z)]) / f32::from(u16::MAX);
-        self.header.lowest_m * (1.0 - share) + self.header.highest_m * share
-    }
-
-    /// Where the corner of a cell is, in the space of the terrain.
-    pub fn corner_m(&self, x: u32, z: u32) -> Vec3 {
-        let from_middle = Vec2::new(x as f32, z as f32) - self.header.size_in_cells() * 0.5;
-        let xz = from_middle * self.header.cell_size_m;
-        Vec3::new(xz.x, self.height_m(x, z), xz.y)
-    }
-
-    /// From the heights around the corner, so tiles agree about it along their edges.
-    pub fn corner_normal(&self, x: u32, z: u32) -> Vec3 {
-        let west = x.saturating_sub(1);
-        let east = (x + 1).min(self.header.sample_count_x - 1);
-        let north = z.saturating_sub(1);
-        let south = (z + 1).min(self.header.sample_count_z - 1);
-        let cell_m = self.header.cell_size_m;
-        let slope_x =
-            (self.height_m(east, z) - self.height_m(west, z)) / ((east - west) as f32 * cell_m);
-        let slope_z =
-            (self.height_m(x, south) - self.height_m(x, north)) / ((south - north) as f32 * cell_m);
-        Vec3::new(-slope_x, 1.0, -slope_z).normalize()
-    }
-
-    /// The surface above or below a position in the space of the terrain: the same two triangles per cell that are drawn
-    /// and collide. None beside the terrain.
-    pub fn sample(&self, position_xz_m: Vec2) -> Option<TerrainSample> {
-        let size = self.header.size_in_cells();
-        let in_cells = position_xz_m / self.header.cell_size_m + size * 0.5;
-        if !(in_cells.x >= 0.0 && in_cells.y >= 0.0 && in_cells.x <= size.x && in_cells.y <= size.y)
-        {
-            return None;
-        }
-        let x = in_cells.x.floor().min(size.x - 1.0) as u32;
-        let z = in_cells.y.floor().min(size.y - 1.0) as u32;
-        let (along_x, along_z) = (in_cells.x - x as f32, in_cells.y - z as f32);
-        // The cell is cut from its lowest X and Z to its highest.
-        let side = if along_x > along_z {
-            (x + 1, z)
-        } else {
-            (x, z + 1)
-        };
-        let corners = [
-            ((x, z), 1.0 - along_x.max(along_z)),
-            (side, (along_x - along_z).abs()),
-            ((x + 1, z + 1), along_x.min(along_z)),
-        ];
-        let mut height_m = 0.0;
-        let mut normal = Vec3::ZERO;
-        let mut layer_weights = [0.0; LAYER_COUNT];
-        for ((x, z), weight) in corners {
-            height_m += self.height_m(x, z) * weight;
-            normal += self.corner_normal(x, z) * weight;
-            let packed = self.layer_weights_rgba8[self.sample_index(x, z)].to_le_bytes();
-            for (sum, layer) in layer_weights.iter_mut().zip(packed) {
-                *sum += f32::from(layer) * weight;
+    /// `None` when the path names something else.
+    pub fn load(assets: &AssetManager, path: &str) -> Option<Self> {
+        is_terrain(path).then(|| {
+            let meshes = terrain_meshes(assets, path);
+            Self {
+                meshes: meshes.iter().map(|mesh| assets.load(mesh)).collect(),
             }
-        }
-        let sum: f32 = layer_weights.iter().sum();
-        layer_weights = if sum > 0.0 {
-            layer_weights.map(|weight| weight / sum)
-        } else {
-            [1.0, 0.0, 0.0, 0.0]
-        };
-        Some(TerrainSample {
-            height_m,
-            normal: normal.normalize(),
-            layer_weights,
         })
+    }
+
+    pub fn wait(&self) {
+        self.meshes.iter().for_each(Lease::wait);
+    }
+
+    pub fn loaded(&self) -> impl Iterator<Item = &Arc<Mesh>> {
+        self.meshes.iter().filter_map(Lease::get)
+    }
+
+    /// Every place of the ground on a vertical line, those of a cave too.
+    pub fn points_at(&self, xz_m: Vec2) -> impl Iterator<Item = GroundPoint> {
+        self.loaded()
+            .filter(move |mesh| {
+                let ([low_x, _, low_z], [high_x, _, high_z]) =
+                    (mesh.header.bounds_min, mesh.header.bounds_max);
+                xz_m.cmpge(Vec2::new(low_x, low_z)).all()
+                    && xz_m.cmple(Vec2::new(high_x, high_z)).all()
+            })
+            .flat_map(move |mesh| mesh.ground_at(xz_m))
+    }
+
+    /// The ground that has the open sky above it.
+    pub fn top_at(&self, xz_m: Vec2) -> Option<GroundPoint> {
+        self.points_at(xz_m)
+            .max_by(|a, b| a.height_m.total_cmp(&b.height_m))
+    }
+
+    /// The ground nearest to a place, above it or below.
+    pub fn nearest_to(&self, place: Vec3) -> Option<GroundPoint> {
+        let away_m = |point: &GroundPoint| (point.height_m - place.y).abs();
+        self.points_at(Vec2::new(place.x, place.z))
+            .min_by(|a, b| away_m(a).total_cmp(&away_m(b)))
     }
 }

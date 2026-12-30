@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use log::warn;
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::terrain::Terrain;
+use plana_asset::mesh::Mesh;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::Resource;
@@ -17,15 +17,18 @@ use plana_world::scheduler::Scheduler;
 use plana_world::world::{Entities, World};
 use rapier3d_f64::prelude::{Collider, PhysicsWorld as RapierWorld};
 
-use crate::bodies::{Simulation, groups_of};
+use crate::bodies::{Body, Simulation, groups_of};
 use crate::breaking::Broken;
 pub use crate::breaking::DrawnPiece;
-use crate::components::{BodyMotionKind, CollisionMessage, PhysicsKey};
+use crate::components::{
+    BodyMotionKind, Collider as ColliderComponent, ColliderShapeKind, CollisionMessage, PhysicsKey,
+};
 use crate::contacts::ContactCollector;
 use crate::convert::{position_of, vector};
 use crate::ground_marks::GroundMarks;
 use crate::layers::{LayerMask, Layers, PhysicsLayersParams};
-use crate::shapes::ShapeBuilder;
+pub use crate::shapes::TriangleShape;
+use crate::shapes::{ShapeBuilder, ShapeLibrary, scale_of_shape, triangle_mesh_paths};
 use crate::surface::SurfaceMaterialsParams;
 
 pub(crate) const GRAVITY_MPS2: f32 = -9.81;
@@ -58,6 +61,7 @@ pub struct PhysicsWorld {
     shared_inputs: SharedInputs,
     pub(crate) layers: Layers,
     pub(crate) warned_meshes: BTreeSet<String>,
+    shape_library: ShapeLibrary,
     pub(crate) warned_moved_by_others: BTreeSet<EntityId>,
     /// Characters with a `Collider` that is no `Sensor`.
     pub(crate) warned_second_shapes: BTreeSet<EntityId>,
@@ -66,7 +70,7 @@ pub struct PhysicsWorld {
 }
 
 impl PhysicsWorld {
-    /// Without assets, colliders of meshes and terrains are boxes; builtin shapes work.
+    /// Without assets, colliders of meshes are boxes; builtin shapes work.
     pub fn new(assets: Option<Arc<AssetManager>>) -> Self {
         let layer_params = PhysicsLayersParams::default();
         Self {
@@ -75,6 +79,7 @@ impl PhysicsWorld {
             layer_params,
             shared_inputs: SharedInputs::default(),
             warned_meshes: BTreeSet::new(),
+            shape_library: ShapeLibrary::default(),
             warned_moved_by_others: BTreeSet::new(),
             warned_second_shapes: BTreeSet::new(),
             last_step: Duration::ZERO,
@@ -147,11 +152,35 @@ impl PhysicsWorld {
         changed
     }
 
+    /// What a body with this triangle mesh will need, for a thread in the background to `TriangleShape::make` ahead of it.
+    /// It is kept as long as someone holds it.
+    pub fn triangle_shapes(
+        &self,
+        collider: &ColliderComponent,
+        scale: Vec3,
+    ) -> Vec<Arc<TriangleShape>> {
+        let path = collider.mesh_asset_path.as_deref().unwrap_or_default();
+        let Some(assets) = self
+            .assets
+            .as_deref()
+            .filter(|_| collider.shape == ColliderShapeKind::StaticTriangleMesh)
+        else {
+            return Vec::new();
+        };
+        let paths = triangle_mesh_paths(Some(assets), path).into_iter();
+        let scale = scale_of_shape(scale);
+        paths
+            .map(|(path, _)| self.shape_library.find(&path, scale))
+            .collect()
+    }
+
     /// The simulation, with what makes shapes for it.
     pub(crate) fn parts(&mut self) -> (&mut Simulation, &Layers, ShapeBuilder<'_>) {
         let shapes = ShapeBuilder {
             assets: self.assets.as_deref(),
             warned: &mut self.warned_meshes,
+            library: &self.shape_library,
+            surfaces: &self.shared_inputs.surfaces,
         };
         (&mut self.simulation, &self.layers, shapes)
     }
@@ -183,17 +212,19 @@ impl PhysicsWorld {
     /// One, or that of each standing piece of what broke. Of a character its capsule, also when it carries a sensor.
     pub(crate) fn colliders_of(&self, entity: EntityId) -> impl Iterator<Item = &Collider> {
         let simulation = &self.simulation;
-        let whole = match simulation.characters.get(&entity) {
-            Some(character) => Some(character.collider),
-            None => simulation.bodies.get(&entity).map(|body| body.collider),
-        };
+        let character = simulation.characters.get(&entity);
+        let body = simulation.bodies.get(&entity);
+        let body = body.filter(|_| character.is_none()).into_iter();
+        let whole = character.map(|character| character.collider).into_iter();
+        let whole = whole.chain(body.flat_map(Body::colliders));
         let broken = simulation.breaking.broken.get(&entity).into_iter();
-        let all = whole.into_iter().chain(broken.flat_map(Broken::colliders));
+        let all = whole.chain(broken.flat_map(Broken::colliders));
         all.filter_map(|collider| simulation.rapier.colliders.get(collider))
     }
-    /// The form of the ground, for an entity whose collider is a terrain.
-    pub(crate) fn terrain_of(&self, entity: EntityId) -> Option<&Terrain> {
-        self.simulation.bodies.get(&entity)?.terrain()
+    /// The meshes that one stands on, for an entity whose `Collider` is a triangle mesh.
+    pub(crate) fn meshes_of(&self, entity: EntityId) -> impl Iterator<Item = &Arc<Mesh>> {
+        let body = self.simulation.bodies.get(&entity).into_iter();
+        body.flat_map(|body| body.shape.meshes())
     }
     pub(crate) fn sensor_of(&self, entity: EntityId) -> Option<&Collider> {
         let body = self.simulation.bodies.get(&entity)?;
@@ -203,7 +234,7 @@ impl PhysicsWorld {
     pub(crate) fn standing_colliders(&self) -> impl Iterator<Item = &Collider> {
         (self.simulation.bodies.values())
             .filter(|body| body.motion() == BodyMotionKind::Static && !body.wanted.is_sensor)
-            .map(|body| body.collider)
+            .flat_map(Body::colliders)
             .chain((self.simulation.breaking.broken.values()).flat_map(Broken::colliders))
             .map(|collider| &self.rapier().colliders[collider])
     }

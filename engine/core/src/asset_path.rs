@@ -53,7 +53,6 @@ path_kinds! {
     Sequence SequencePath "a sequence" ".sequence.json",
     WaterFlow WaterFlowPath "a water flow",
     SeaShore SeaShorePath "a sea shore",
-    Terrain TerrainPath "a terrain",
 }
 
 /// An image that is drawn when it is shown, at the size it is shown at. Only the UI does so.
@@ -108,6 +107,24 @@ impl PathKind for UiScreen {
     }
 }
 pub type UiScreenPath = AssetPath<UiScreen>;
+
+/// How code writes the path: straight into its path type, which is known where the path's ending tells the kind.
+pub fn write_in_code(path: &str) -> String {
+    let endings = [
+        (SoundCue::SUFFIX, "SoundCuePath"),
+        (AnimationGraph::SUFFIX, "AnimationGraphPath"),
+        (Behavior::SUFFIX, "BehaviorPath"),
+        (Sequence::SUFFIX, "SequencePath"),
+        (Prefab::SUFFIX, "PrefabPath"),
+        (UiScreen::SUFFIX, "UiScreenPath"),
+        (SCENE_SUFFIX, "ScenePath"),
+    ];
+    let known = endings.iter().find(|(ending, _)| path.ends_with(ending));
+    known.map_or_else(
+        || format!("it straight into its path type, for a mesh MeshPath::new(\"{path}\")"),
+        |(_, path_type)| format!("{path_type}::new(\"{path}\")"),
+    )
+}
 
 /// Whether the text can be a path of kind `K`; the file itself is not looked for.
 pub fn check_form<K: PathKind>(path: &str) -> Result<()> {
