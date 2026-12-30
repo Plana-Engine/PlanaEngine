@@ -165,7 +165,7 @@ fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
     walk.state = run.motion_matching.clone();
     let jumps = walk.state.jump_count + walk.state.source_switch_count;
     assert_eq!(run.pose_output.pose_jump_count, jumps);
-    assert!(walk.state.current_frame.is_some() && !walk.state.jump_pending);
+    assert!(walk.state.current_frame.is_some());
     walk.database_frames = check_shown_search(&mannequin);
     walk.foot_skate_mps = skate_mps / skating_ticks;
     walk.last_pose = mannequin.stage.model_matrices(mannequin.entity).to_vec();

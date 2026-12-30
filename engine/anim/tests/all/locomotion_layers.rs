@@ -1,7 +1,7 @@
 use std::f32::consts::FRAC_PI_2;
 
 use plana_anim::clip_channels::{KeySegment, clip_time_sec};
-use plana_anim::locomotion_pose::{air_pose, land_pose_weight, step_pose_back};
+use plana_anim::locomotion_pose::{air_pose, land_pose_weight, next_air_fraction};
 use plana_anim::pose::JointTransform;
 use plana_anim::pose_adjustment::blend_upper_body_layer;
 use plana_anim::sampling::sample_clip;
@@ -31,6 +31,16 @@ fn the_air_pose_fades_in_after_its_start_and_follows_the_vertical_speed() {
         let air = air_pose(1.0, 0.2, vertical_speed_mps, 5.0, 6.0);
         assert_near(air.clip_fraction, clip_fraction, 1e-6);
     }
+}
+
+#[test]
+fn a_body_that_is_stopped_in_the_air_does_not_snap_to_another_pose() {
+    assert_eq!(next_air_fraction(None, 0.4, 0.02), 0.4);
+    assert_eq!(next_air_fraction(Some(0.4), 0.42, 0.02), 0.42);
+    let bumped_into_a_ceiling = next_air_fraction(Some(0.1), 0.45, 0.02);
+    assert!(bumped_into_a_ceiling > 0.1 && bumped_into_a_ceiling < 0.2);
+    let slid_down_a_ledge = next_air_fraction(Some(0.9), 0.45, 0.02);
+    assert_eq!(slid_down_a_ledge, 0.9);
 }
 
 #[test]
@@ -151,31 +161,6 @@ fn joint(translation: Vec3, rotation: Quat) -> JointTransform {
         rotation,
         scale: Vec3::splat(1.0),
     }
-}
-
-#[test]
-fn a_pose_steps_back_by_a_clips_own_motion_over_a_tick() {
-    let turn = Quat::from_axis_angle(Vec3::Y, 0.3);
-    let before = [
-        joint(Vec3::new(1.0, 0.0, 0.0), Quat::IDENTITY),
-        joint(Vec3::new(0.0, 2.0, 0.0), Quat::IDENTITY),
-    ];
-    let now = [
-        joint(Vec3::new(1.5, 0.0, 0.0), turn),
-        joint(Vec3::new(0.0, 2.0, 0.25), Quat::IDENTITY),
-    ];
-    let shown = [
-        joint(Vec3::new(4.0, 1.0, 0.0), turn * turn),
-        joint(Vec3::new(0.0, 0.0, 3.0), turn),
-    ];
-    let mut previous = Vec::new();
-    step_pose_back(&now, &before, &shown, &mut previous);
-    assert_eq!(previous.len(), 2);
-    assert_near(previous[0].translation.x, 3.5, 1e-5);
-    assert_near(previous[0].translation.y, 1.0, 1e-5);
-    assert_near(previous[1].translation.z, 2.75, 1e-5);
-    assert_near(previous[0].rotation.dot(turn).abs(), 1.0, 1e-5);
-    assert_near(previous[1].rotation.dot(turn).abs(), 1.0, 1e-5);
 }
 
 #[test]

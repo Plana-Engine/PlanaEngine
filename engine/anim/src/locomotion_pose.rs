@@ -49,10 +49,6 @@ pub(crate) fn asks_to_move(item: &WorkItem) -> bool {
 
 /// Blends from the pose shown last to whatever plays from now on.
 pub(crate) fn start_transition(item: &mut WorkItem) {
-    let mut shown = take(&mut item.run.frozen_transition_pose);
-    shown.clear();
-    shown.extend_from_slice(item.last_base_pose());
-    item.run.frozen_transition_pose = shown;
     item.run.pending_inertialization = true;
 }
 
@@ -120,22 +116,6 @@ fn clip_foot_pose(
     clip.sample(item.skeleton(), before_sec, looping, before, sampling);
     clip.sample(item.skeleton(), now_sec, looping, now, sampling);
     measure_foot_pose(item, joints, [before, now], delta_sec, model_matrices)
-}
-
-/// `shown` as it was one step earlier, for a clip that moved from `before` to `now`.
-pub fn step_pose_back(
-    now: &[JointTransform],
-    before: &[JointTransform],
-    shown: &[JointTransform],
-    previous: &mut Vec<JointTransform>,
-) {
-    previous.clear();
-    previous.extend_from_slice(shown);
-    for ((previous, now), before) in previous.iter_mut().zip(now).zip(before) {
-        previous.rotation =
-            (before.rotation * now.rotation.inverse() * previous.rotation).normalize();
-        previous.translation += before.translation - now.translation;
-    }
 }
 
 pub fn plays_state_clip(item: &WorkItem) -> bool {
@@ -247,6 +227,14 @@ pub fn air_pose(
     }
 }
 
+/// A ledge or a ceiling stops the body at once, but its limbs only go on toward the fall.
+pub fn next_air_fraction(shown: Option<f32>, fraction: f32, delta_sec: f32) -> f32 {
+    const MOST_PER_SEC: f32 = 2.0;
+    shown.map_or(fraction, |shown| {
+        fraction.clamp(shown, shown + MOST_PER_SEC * delta_sec)
+    })
+}
+
 fn blend_air_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     let Some(played) = item.graph() else {
         return;
@@ -264,13 +252,19 @@ fn blend_air_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         phase.rise_speed_mps,
         phase.fall_speed_mps,
     );
+    if air.weight <= 0.0 {
+        return;
+    }
+    let shown = item.run.shown_air_fraction;
+    let clip_fraction = next_air_fraction(shown, air.clip_fraction, item.pose_playback_delta_sec);
     played.air_clip.sample(
         item.skeleton(),
-        air.clip_fraction * played.air_clip.duration_sec(),
+        clip_fraction * played.air_clip.duration_sec(),
         false,
         &mut scratch.pose_a,
         &mut scratch.sampling,
     );
+    item.run.shown_air_fraction = Some(clip_fraction);
     blend_pose_toward(&mut item.mesh_run.local_poses, &scratch.pose_a, air.weight);
 }
 

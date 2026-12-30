@@ -715,12 +715,14 @@ impl LocomotionAdjustmentState {
         }
         // A leg that turns round its own hip joint keeps its knee as bent as recorded.
         let turn = Quat::from_axis_angle(Vec3::Y, turn_rad);
+        // Not along the way of the clip, which is another one at once when clips change.
+        let travel = Vec3::new(local.x, 0.0, local.z).normalize_or_zero();
         for leg in joints.legs.iter().flatten() {
             let thigh = pose.model_position(leg.thigh);
-            let reach = pose.model_position(leg.foot) - thigh;
-            let longer_m = reach.dot(way) * (self.stride_ratio - 1.0);
-            let target = thigh + turn * (reach + way * longer_m);
-            move_ankle(leg, target, pose);
+            let reach = turn * (pose.model_position(leg.foot) - thigh);
+            let wanted = reach + travel * (reach.dot(travel) * (self.stride_ratio - 1.0));
+            let reached_m = soft_reach_m(wanted.length(), reach.length(), leg_length_m(leg, pose));
+            move_ankle(leg, thigh + wanted.normalize_or_zero() * reached_m, pose);
         }
     }
 
@@ -1082,18 +1084,19 @@ impl FootStep<'_> {
 
     fn damp_lift(&mut self, is_off_ground: bool) {
         let (settings, height_m) = (self.settings, self.animated.height_m);
-        let grounded = self.frame.grounded;
+        // A foot sinks into the edge of a box before the body lands beside it.
+        let over_ground = self.frame.grounded || self.animated.finds_ground;
         let swing_lift_m = match &self.foot.previous {
-            Some(previous) if grounded && is_off_ground => self.swing_lift_m(previous),
+            Some(previous) if over_ground && is_off_ground => self.swing_lift_m(previous),
             _ => 0.0,
         };
         let foot = &mut *self.foot;
-        let goal_m = if grounded {
+        let goal_m = if over_ground {
             swing_lift_m.max(-height_m)
         } else {
             swing_lift_m
         };
-        let half_life_sec = if grounded && height_m + foot.lift_m < 0.0 {
+        let half_life_sec = if over_ground && height_m + foot.lift_m < 0.0 {
             settings.out_of_floor_half_life_sec
         } else {
             settings.lift_half_life_sec
@@ -1210,9 +1213,13 @@ impl FootStep<'_> {
 }
 
 fn leg_reach_m(leg: &Leg, settings: &FootLockSettings, pose: &PoseEdit) -> f32 {
+    leg_length_m(leg, pose) * settings.pinned_reach_ratio
+}
+
+fn leg_length_m(leg: &Leg, pose: &PoseEdit) -> f32 {
     let [thigh, calf, foot] =
         [leg.thigh, leg.calf, leg.foot].map(|joint| pose.model_position(joint));
-    ((thigh - calf).length() + (calf - foot).length()) * settings.pinned_reach_ratio
+    (thigh - calf).length() + (calf - foot).length()
 }
 
 /// Zero for a foot without toes.

@@ -127,8 +127,6 @@ pub struct MotionMatchingState {
     pub step_rate_log: f32,
     pub since_search_sec: f32,
     pub current_frame: Option<usize>,
-    pub jump_pending: bool,
-    pub jump_from: Option<ClipMoment>,
     pub situation: SituationState,
     pub last_search: Option<LastSearch>,
     pub commitment: Option<Commitment>,
