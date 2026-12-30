@@ -511,7 +511,7 @@ fn pelvis_reach_m(
         let highest_thigh_m = ankle_m + (reach_m * reach_m - level_m * level_m).max(0.0).sqrt();
         let behind_m =
             ((thigh.x - foot.x) * travel.x + (thigh.z - foot.z) * travel.z) / speed_mps.max(1e-3);
-        let pushes_off = behind_m.smoothstep(0.0, 0.25) * speed_mps.smoothstep(0.2, 1.0);
+        let pushes_off = behind_m.smoothstep(0.1, 0.35) * speed_mps.smoothstep(0.2, 1.0);
         lowest_m = lowest_m.min((highest_thigh_m - thigh.y) * (1.0 - pushes_off));
     }
     lowest_m
@@ -525,7 +525,7 @@ fn pelvis_ground_offset_m(
     velocity_mps: Vec3,
 ) -> f32 {
     const PELVIS_HALF_LIFE_SEC: f32 = 0.06;
-    const PELVIS_RISE_HALF_LIFE_SEC: f32 = 0.12;
+    const PELVIS_RISE_HALF_LIFE_SEC: f32 = 0.2;
     let state = &mut item.run.locomotion;
     let Some(foot_run) = item.foot_run else {
         state.pelvis_offset_m = 0.0;
