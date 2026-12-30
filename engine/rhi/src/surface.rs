@@ -98,6 +98,12 @@ impl WindowSurface {
         self.format
     }
 
+    /// Whether its pictures have this size. Else the next one makes them anew, for which a driver may need the thread of
+    /// the window: that thread must not wait for another that draws meanwhile.
+    pub fn fits(&self, size: (u32, u32)) -> bool {
+        self.size == Some(size)
+    }
+
     /// Returns whether the window took it. Drivers refuse while a window is changing its size.
     fn fit(&mut self, gpu: &Gpu, size: (u32, u32)) -> bool {
         let refusals = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
@@ -127,39 +133,34 @@ impl WindowSurface {
     }
 
     /// The picture to draw into now, in the size of the window. `None` when the window shows nothing, such as while it
-    /// is minimized, covered or being resized; the next frame tries again. With `VSync::On` this waits for the screen.
+    /// is minimized, covered or has just changed; the next frame tries again. With `VSync::On` this waits for the screen.
     pub fn next_picture(&mut self, gpu: &Gpu, size: (u32, u32)) -> Result<Option<WindowPicture>> {
         if size.0 == 0 || size.1 == 0 {
             return Ok(None);
         }
-        // The second try is for a window that has changed since the last frame.
-        for _ in 0..2 {
-            if self.size != Some(size) {
-                let fits = self.fit(gpu, size);
-                gpu.check()?;
-                if !fits {
-                    return Ok(None);
-                }
+        if !self.fits(size) {
+            let fits = self.fit(gpu, size);
+            gpu.check()?;
+            if !fits {
+                return Ok(None);
             }
-            match self.surface.get_current_texture() {
-                CurrentSurfaceTexture::Success(picture) => return Ok(Some(picture_of(picture))),
-                CurrentSurfaceTexture::Suboptimal(picture) => {
-                    self.size = None;
-                    return Ok(Some(picture_of(picture)));
-                }
-                CurrentSurfaceTexture::Outdated => self.size = None,
-                CurrentSurfaceTexture::Lost => {
-                    gpu.check()?;
-                    self.surface = make_surface(&self.instance, &self.window)?;
-                    self.size = None;
-                }
-                CurrentSurfaceTexture::Timeout | CurrentSurfaceTexture::Occluded => {
-                    return Ok(None);
-                }
-                CurrentSurfaceTexture::Validation => {
-                    self.size = None;
-                    gpu.check()?;
-                }
+        }
+        match self.surface.get_current_texture() {
+            CurrentSurfaceTexture::Success(picture) => return Ok(Some(picture_of(picture))),
+            CurrentSurfaceTexture::Suboptimal(picture) => {
+                self.size = None;
+                return Ok(Some(picture_of(picture)));
+            }
+            CurrentSurfaceTexture::Outdated => self.size = None,
+            CurrentSurfaceTexture::Lost => {
+                gpu.check()?;
+                self.surface = make_surface(&self.instance, &self.window)?;
+                self.size = None;
+            }
+            CurrentSurfaceTexture::Timeout | CurrentSurfaceTexture::Occluded => {}
+            CurrentSurfaceTexture::Validation => {
+                self.size = None;
+                gpu.check()?;
             }
         }
         Ok(None)

@@ -116,6 +116,8 @@ struct RunningFrame {
     start: Instant,
     last_lap: Instant,
     stage_ms: [f64; STAGES],
+    /// Of the thread that draws.
+    sections: Vec<SectionTime>,
 }
 
 impl RunningFrame {
@@ -125,6 +127,7 @@ impl RunningFrame {
             start: now,
             last_lap: now,
             stage_ms: [0.0; STAGES],
+            sections: Vec::new(),
         }
     }
 }
@@ -173,6 +176,11 @@ impl FrameTimes {
         self.running.last_lap = now;
     }
 
+    /// What another thread did for this frame.
+    pub(super) fn add_sections(&mut self, sections: Vec<SectionTime>) {
+        self.running.sections.extend(sections);
+    }
+
     pub(super) fn note_tick(&mut self, start: Instant) {
         self.ticks.add(ms_since(start));
     }
@@ -192,6 +200,7 @@ impl FrameTimes {
             slowest_systems: [const { None }; TimedFrame::SLOWEST_SYSTEMS],
             sections: sections::take(),
         };
+        frame.sections.append(&mut self.running.sections);
         for (system, timing) in systems {
             frame.note_system(system.shared_name(), timing.frame_ms);
         }

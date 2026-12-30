@@ -132,6 +132,28 @@ fn a_settled_picture_shows_the_world_and_does_not_depend_on_what_was_drawn_befor
 }
 
 #[test]
+fn pictures_that_are_drawn_while_the_game_goes_on_leave_the_same_world_and_renderer() {
+    let settle_after = |clock| {
+        let change = |config: &mut RuntimeConfig| config.headless_clock = clock;
+        let mut play = open_with(Disk::new(), PlatformMode::Headless, change)?;
+        while play.tick() < 10 {
+            play.frames(1);
+        }
+        let was_drawn = {
+            let mut sections = (play.frame_times().recent()).flat_map(|frame| &frame.sections);
+            sections.any(|section| section.name == "render.draw")
+        };
+        assert!(was_drawn);
+        Some(play.draw_settled_picture().unwrap())
+    };
+    let Some(waited_for) = settle_after(HeadlessClock::FrameSec(1.0 / 60.0)) else {
+        return;
+    };
+    let is_same = settle_after(HeadlessClock::RealTime).unwrap() == waited_for;
+    assert!(is_same, "the picture after overlapped frames");
+}
+
+#[test]
 fn a_recording_gets_every_frame_in_even_steps_until_its_sink_fails() {
     let Some(mut play) = open(Disk::new(), PlatformMode::Headless) else {
         return;

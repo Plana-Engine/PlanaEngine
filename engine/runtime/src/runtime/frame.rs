@@ -102,6 +102,7 @@ impl Runtime {
             return None;
         }
         self.times.start_frame();
+        self.wait_for_screen();
         let span = self.advance_clock();
         sections::time("runtime.changed_files", || self.take_in_changed_files());
         sections::time("runtime.far_meshes", || self.take_in_far_meshes());
@@ -202,7 +203,7 @@ impl Runtime {
         }
         sections::time("runtime.update_ui", || self.update_ui(span.sec));
         self.times.lap(SystemStage::Extract);
-        self.draw_frame()?;
+        self.draw_frame(span)?;
         self.times.lap(SystemStage::Render);
         self.note_picture_shown(span);
         Ok(())
