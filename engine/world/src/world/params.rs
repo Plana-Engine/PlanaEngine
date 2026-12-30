@@ -350,6 +350,7 @@ param_tuple!(A B C D E F G H I J);
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a system",
     note = "its parameters are `Query`, `Res`, `ResMut`, `Messages`, `Sender` and structs that derive `SystemParam`",
+    note = "it has at most 10 parameters: put some of them together in a struct with `#[derive(SystemParam)]`",
     note = "a ViewModel is only for screens: a system reads the components and resources that it is made from"
 )]
 pub trait SystemFn<K, Params>: 'static {

@@ -261,7 +261,7 @@ fn the_content_paths_in_the_code_of_the_game_are_checked() {
     let expected = [
         (
             10,
-            "'engine://audio/hum.soundcue.json' is in a plain string",
+            "write SoundCuePath::new(\"engine://audio/hum.soundcue.json\")",
         ),
         (
             11,

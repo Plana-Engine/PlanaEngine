@@ -1,6 +1,6 @@
 use plana_core::asset_path::{
     AnimationClipPath, AnimationGraph, Behavior, Mesh, PathKind, Prefab, Sequence, Sound, SoundCue,
-    Texture, TexturePath, UiScreen, check_form,
+    Texture, TexturePath, UiScreen, check_form, write_in_code,
 };
 use plana_core::json::Json;
 use plana_core::reader::{JsonObjectReader, read_object};
@@ -126,4 +126,17 @@ fn a_path_put_together_at_run_time_names_the_games_own_content() {
         TexturePath::in_game(&format!("ui/cards/{card}")),
         TexturePath::new("game://ui/cards/ace")
     );
+}
+
+#[test]
+fn code_is_told_the_path_type_that_fits_the_ending() {
+    assert_eq!(
+        write_in_code("engine://audio/hum.soundcue.json"),
+        "SoundCuePath::new(\"engine://audio/hum.soundcue.json\")"
+    );
+    assert_eq!(
+        write_in_code("engine://prefabs/lamp.prefab.json"),
+        "PrefabPath::new(\"engine://prefabs/lamp.prefab.json\")"
+    );
+    assert!(write_in_code("engine://ui/key.png").contains("for a mesh MeshPath::new"));
 }
