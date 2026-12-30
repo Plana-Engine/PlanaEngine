@@ -10,7 +10,7 @@ use std::ptr::NonNull;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use ash::{amd, ext, vk};
+use ash::{ext, vk};
 use plana_core::error::{Error, ErrorCode, Result};
 use wgpu::hal::api::Vulkan;
 use wgpu::hal::{
@@ -41,24 +41,21 @@ pub fn open_device(
     };
     let mut faults = vk::PhysicalDeviceFaultFeaturesEXT::default().device_fault(true);
     let faults = &mut faults;
-    // SAFETY: only adds what `Diagnosis` found on the card. The device is of this adapter, with the features that the
+    // SAFETY: only adds an extension that the card has. The device is of this adapter, with the features that the
     // description names.
     unsafe {
         let opened = {
             let adapter = adapter
                 .as_hal::<Vulkan>()
                 .ok_or_else(|| device_lost("it is not a Vulkan device"))?;
-            let diagnosis = Diagnosis::of(&adapter);
+            let tells_faults = tells_faults(&adapter);
             adapter
                 .open_with_callback(
                     description.required_features,
                     &description.required_limits,
                     &description.memory_hints,
                     Some(Box::new(|arguments| {
-                        if diagnosis.marks {
-                            arguments.extensions.push(amd::buffer_marker::NAME);
-                        }
-                        if diagnosis.faults {
+                        if tells_faults {
                             arguments.extensions.push(ext::device_fault::NAME);
                             let info = std::mem::take(arguments.create_info);
                             *arguments.create_info = info.push_next(faults);
@@ -77,109 +74,70 @@ fn has_extension(device: &hal::vulkan::Device, name: &CStr) -> bool {
     device.enabled_device_extensions().contains(&name)
 }
 
-/// Two numbers that the graphics card writes while it works. They lie in the memory of the CPU, so they outlast a reset
+/// A number that the graphics card clears when it comes past. It lies in the memory of the CPU, so it outlasts a reset
 /// of the card.
-pub struct MarkBuffer {
-    buffer: ManuallyDrop<HalBuffer>,
-    numbers: NonNull<AtomicU32>,
-    commands: amd::buffer_marker::Device,
-    device: wgpu::Device,
+pub struct Mark {
+    /// Keeps the memory of the number.
+    pub buffer: wgpu::Buffer,
+    number: NonNull<AtomicU32>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Marks {
-    /// Everything before this mark is done.
-    pub finished: u32,
-    /// The card has read the commands up to this mark.
-    pub reached: u32,
-}
-
-// SAFETY: the numbers are atomic and stay where they are until the drop. Everything else in it is `Send` and `Sync`.
-unsafe impl Send for MarkBuffer {}
+// SAFETY: the number is atomic and stays where it is as long as the buffer, which is `Send` and `Sync`.
+unsafe impl Send for Mark {}
 // SAFETY: as above.
-unsafe impl Sync for MarkBuffer {}
+unsafe impl Sync for Mark {}
 
-impl MarkBuffer {
-    const BYTES: u64 = 2 * size_of::<u32>() as u64;
+impl Mark {
+    pub const BYTES: u64 = size_of::<u32>() as u64;
 
-    /// `None` where the driver cannot write marks.
+    /// `None` where the CPU cannot see what the card writes without asking it.
     pub fn new(device: &wgpu::Device) -> Result<Option<Self>> {
-        // SAFETY: the buffer is made on the device that it is kept with, and holds the two numbers that are written here
-        // before the card knows it. Its memory is mapped until it is destroyed.
+        // SAFETY: the buffer is made on the device that it is handed to. Its memory is mapped until wgpu frees it, which is
+        // when nobody has the buffer any more, and holds the number.
         unsafe {
-            let Some(raw) = device
+            let raw = device
                 .as_hal::<Vulkan>()
-                .filter(|device| has_extension(device, amd::buffer_marker::NAME))
-            else {
-                return Ok(None);
-            };
+                .ok_or_else(|| device_lost("it is not a Vulkan device"))?;
+            let label = Some("pass mark");
             let (buffer, _) = raw
                 .create_buffer(&hal::BufferDescriptor {
-                    label: Some("pass marks"),
+                    label,
                     size: Self::BYTES,
                     usage: BufferUses::MAP_READ | BufferUses::COPY_DST,
                     memory_flags: hal::MemoryFlags::PREFER_COHERENT,
                 })
                 .map_err(device_lost)?;
-            let mapping = match raw.map_buffer(&buffer, 0..Self::BYTES) {
-                Ok(mapping) if mapping.is_coherent => mapping,
+            let number = match raw.map_buffer(&buffer, 0..Self::BYTES) {
+                Ok(mapping) if mapping.is_coherent => mapping.ptr.cast(),
                 _ => {
                     raw.destroy_buffer(buffer);
                     return Ok(None);
                 }
             };
-            mapping.ptr.write_bytes(0, Self::BYTES as usize);
-            let instance = raw.shared_instance().raw_instance();
-            let commands = amd::buffer_marker::Device::new(instance, raw.raw_device());
             drop(raw);
-            Ok(Some(Self {
-                buffer: ManuallyDrop::new(buffer),
-                numbers: mapping.ptr.cast(),
-                commands,
-                device: device.clone(),
-            }))
+            let description = wgpu::BufferDescriptor {
+                label,
+                size: Self::BYTES,
+                usage: wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            };
+            let buffer = device.create_buffer_from_hal::<Vulkan>(buffer, &description);
+            Ok(Some(Self { buffer, number }))
         }
     }
 
-    pub fn read(&self) -> Marks {
-        // SAFETY: both numbers lie in the mapped memory, which lives as long as `self`.
-        let [finished, reached] = unsafe { [self.numbers.as_ref(), self.numbers.add(1).as_ref()] }
-            .map(|number| number.load(Ordering::Acquire));
-        Marks { finished, reached }
+    fn number(&self) -> &AtomicU32 {
+        // SAFETY: lives as long as the buffer.
+        unsafe { self.number.as_ref() }
     }
 
-    /// Commands that write the number, without making the card wait for anything.
-    pub fn mark(&self, device: &wgpu::Device, number: u32) -> wgpu::CommandBuffer {
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("pass mark"),
-        });
-        let stages = [
-            (vk::PipelineStageFlags::BOTTOM_OF_PIPE, 0),
-            (vk::PipelineStageFlags::TOP_OF_PIPE, size_of::<u32>() as u64),
-        ];
-        // SAFETY: the extension is enabled, both numbers lie in the buffer, and `Gpu` keeps it until the card is done.
-        unsafe {
-            encoder.as_hal_mut::<Vulkan, _, _>(|encoder| {
-                let Some(encoder) = encoder else { return };
-                let (commands, buffer) = (encoder.raw_handle(), self.buffer.raw_handle());
-                for (stage, place) in stages {
-                    self.commands
-                        .cmd_write_buffer_marker(commands, stage, buffer, place, number);
-                }
-            });
-        }
-        encoder.finish()
+    /// Only while no commands that clear it are on their way.
+    pub fn set(&self) {
+        self.number().store(1, Ordering::Release);
     }
-}
 
-impl Drop for MarkBuffer {
-    fn drop(&mut self) {
-        // SAFETY: it was made on this device, and `Gpu` waits for the card before it drops this. Nothing takes it before.
-        unsafe {
-            if let Some(device) = self.device.as_hal::<Vulkan>() {
-                device.destroy_buffer(ManuallyDrop::take(&mut self.buffer));
-            }
-        }
+    pub fn is_cleared(&self) -> bool {
+        self.number().load(Ordering::Acquire) == 0
     }
 }
 
@@ -264,31 +222,20 @@ fn fault_text(
     format!("The driver tells: {}", parts.join("; "))
 }
 
-/// Of the graphics card itself, or of what it shares
-/// What the card does for finding out why it stopped, where its driver can.
-struct Diagnosis {
-    marks: bool,
-    faults: bool,
-}
-
-impl Diagnosis {
-    fn of(adapter: &hal::vulkan::Adapter) -> Self {
-        let capabilities = adapter.physical_device_capabilities();
-        let mut faults = vk::PhysicalDeviceFaultFeaturesEXT::default();
-        if capabilities.supports_extension(ext::device_fault::NAME) {
-            let mut features = vk::PhysicalDeviceFeatures2::default().push_next(&mut faults);
-            let instance = adapter.shared_instance().raw_instance();
-            // SAFETY: only asks, and the extension of the structure is there.
-            unsafe {
-                instance
-                    .get_physical_device_features2(adapter.raw_physical_device(), &mut features);
-            }
-        }
-        Self {
-            marks: capabilities.supports_extension(amd::buffer_marker::NAME),
-            faults: faults.device_fault == vk::TRUE,
-        }
+/// Whether the driver tells why a device was lost.
+fn tells_faults(adapter: &hal::vulkan::Adapter) -> bool {
+    let capabilities = adapter.physical_device_capabilities();
+    if !capabilities.supports_extension(ext::device_fault::NAME) {
+        return false;
     }
+    let mut faults = vk::PhysicalDeviceFaultFeaturesEXT::default();
+    let mut features = vk::PhysicalDeviceFeatures2::default().push_next(&mut faults);
+    let instance = adapter.shared_instance().raw_instance();
+    // SAFETY: only asks, and the extension of the structure is there.
+    unsafe {
+        instance.get_physical_device_features2(adapter.raw_physical_device(), &mut features);
+    }
+    faults.device_fault == vk::TRUE
 }
 
 /// Of the graphics card itself, or of what it shares with the CPU.

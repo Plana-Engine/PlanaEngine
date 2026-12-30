@@ -1,76 +1,78 @@
 //! Which pass the graphics card is at, so that a lost device can say where the card stopped.
+//! Marks are commands of wgpu among the others of the frame. The markers of drivers need a command buffer of their own,
+//! and each one costs more the more buffers and textures there are.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::vulkan::MarkBuffer;
+use plana_core::error::Result;
 
-/// More than the frames in flight have.
-const REMEMBERED_PASSES: usize = 512;
+use crate::Gpu;
+use crate::vulkan::Mark;
 
-/// The newest passes that were recorded. The newest has the highest number, and numbers start again after `u32::MAX`.
+/// The oldest is recorded anew, when the card has long been done with it.
+const REMEMBERED_FRAMES: usize = 2 * Gpu::FRAMES_IN_FLIGHT;
+
+/// How many passes that had begun before the last one are named.
+const NAMED_BEFORE: usize = 3;
+
 #[derive(Default)]
-struct RecordedPasses {
-    names: VecDeque<&'static str>,
-    newest: u32,
-}
-
-impl RecordedPasses {
-    fn add(&mut self, pass: &'static str) -> u32 {
-        if self.names.len() == REMEMBERED_PASSES {
-            self.names.pop_front();
-        }
-        self.names.push_back(pass);
-        self.newest = self.newest.wrapping_add(1);
-        self.newest
-    }
-
-    /// The pass that ran after this one.
-    fn after(&self, number: u32) -> Option<&'static str> {
-        let later = self.newest.wrapping_sub(number) as usize;
-        let place = self.names.len().checked_sub(later)?;
-        self.names.get(place).copied()
-    }
-
-    /// `finished` and `reached`: the last pass that the card was done with, and the last that it had gone past to begin
-    /// what comes next.
-    fn describe(&self, finished: u32, reached: u32) -> String {
-        if finished == self.newest {
-            return "The graphics card had finished every pass, so it stopped outside of them"
-                .to_owned();
-        }
-        let Some(first) = self.after(finished) else {
-            return "It is not known where the graphics card stopped".to_owned();
-        };
-        match self.after(reached) {
-            Some(last) if last != first => {
-                format!(
-                    "The graphics card stopped in the pass '{first}' or one up to '{last}', which had begun"
-                )
-            }
-            _ => format!("The graphics card stopped in the pass '{first}'"),
-        }
-    }
+struct MarkedFrame {
+    passes: Vec<&'static str>,
+    /// For each pass, and maybe more from an earlier frame.
+    marks: Vec<Mark>,
 }
 
 pub(crate) struct PassMarks {
-    buffer: MarkBuffer,
-    passes: Mutex<RecordedPasses>,
+    /// Those that were handed over, the newest last.
+    frames: Mutex<VecDeque<MarkedFrame>>,
 }
 
 impl PassMarks {
-    pub fn new(buffer: MarkBuffer) -> Self {
-        Self {
-            buffer,
-            passes: Mutex::default(),
-        }
+    /// `None` where marks cannot be read.
+    pub fn new(device: &wgpu::Device) -> Result<Option<Self>> {
+        let is_possible = Mark::new(device)?.is_some();
+        Ok(is_possible.then(|| Self {
+            frames: Mutex::default(),
+        }))
+    }
+
+    fn next_frame(&self) -> MarkedFrame {
+        let mut frames = self.frames.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_full = frames.len() >= REMEMBERED_FRAMES;
+        let mut frame = is_full
+            .then(|| frames.pop_front())
+            .flatten()
+            .unwrap_or_default();
+        frame.passes.clear();
+        frame
     }
 
     pub fn describe(&self) -> String {
-        let marks = self.buffer.read();
-        let passes = self.passes.lock().unwrap_or_else(PoisonError::into_inner);
-        passes.describe(marks.finished, marks.reached)
+        let frames = self.frames.lock().unwrap_or_else(PoisonError::into_inner);
+        let stopped = frames.iter().find_map(|frame| {
+            let mut marks = frame.marks.iter().take(frame.passes.len());
+            let begun = marks.position(|mark| !mark.is_cleared())?;
+            Some(describe_place(&frame.passes, begun))
+        });
+        stopped.unwrap_or_else(|| "The graphics card had come past every pass".to_owned())
     }
+}
+
+/// A card works on several passes at once, so those before the one it had come to may not have been done either.
+fn describe_place(passes: &[&'static str], begun: usize) -> String {
+    let place = format!("The graphics card had come to the pass '{}'", passes[begun]);
+    let earlier: Vec<_> = passes[..begun]
+        .iter()
+        .rev()
+        .take(NAMED_BEFORE)
+        .map(|pass| format!("'{pass}'"))
+        .collect();
+    if earlier.is_empty() {
+        return format!("{place}, the first of its frame");
+    }
+    let earlier = earlier.join(", ");
+    format!("{place}. It stopped in it or in one shortly before: {earlier}")
 }
 
 /// Records the commands of a frame, pass after pass.
@@ -79,7 +81,7 @@ pub struct FrameEncoder {
     encoder: wgpu::CommandEncoder,
     /// Run before those of the encoder.
     recorded: Vec<wgpu::CommandBuffer>,
-    marks: Option<Arc<PassMarks>>,
+    marked: Option<(Arc<PassMarks>, MarkedFrame)>,
 }
 
 impl FrameEncoder {
@@ -88,18 +90,30 @@ impl FrameEncoder {
             encoder: device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default()),
             device: device.clone(),
             recorded: Vec::new(),
-            marks,
+            marked: marks.map(|marks| {
+                let frame = marks.next_frame();
+                (marks, frame)
+            }),
         }
     }
 
     /// What was recorded since the last pass was this one.
     pub(crate) fn end_pass(&mut self, pass: &'static str) {
-        let Some(marks) = &self.marks else { return };
-        let mut passes = marks.passes.lock().unwrap_or_else(PoisonError::into_inner);
-        let number = passes.add(pass);
-        drop(passes);
-        let mark = marks.buffer.mark(&self.device, number);
-        self.run_next(mark);
+        let Some((_, frame)) = &mut self.marked else {
+            return;
+        };
+        let place = frame.passes.len();
+        if place == frame.marks.len() {
+            let Ok(Some(mark)) = Mark::new(&self.device) else {
+                return;
+            };
+            frame.marks.push(mark);
+        }
+        let mark = &frame.marks[place];
+        mark.set();
+        frame.passes.push(pass);
+        self.encoder
+            .clear_buffer(&mark.buffer, 0, Some(Mark::BYTES));
     }
 
     /// After what was recorded until now.
@@ -110,8 +124,13 @@ impl FrameEncoder {
         self.recorded.extend([before.finish(), commands]);
     }
 
+    /// To be handed over now.
     pub fn finish(mut self) -> Vec<wgpu::CommandBuffer> {
         self.recorded.push(self.encoder.finish());
+        if let Some((marks, frame)) = self.marked {
+            let mut frames = marks.frames.lock().unwrap_or_else(PoisonError::into_inner);
+            frames.push_back(frame);
+        }
         self.recorded
     }
 }
@@ -133,45 +152,43 @@ impl std::ops::DerefMut for FrameEncoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{GpuConfig, ShaderSource, can_tests_draw};
 
-    fn recorded(first: u32, names: &[&'static str]) -> RecordedPasses {
-        let mut passes = RecordedPasses {
-            newest: first.wrapping_sub(1),
-            ..Default::default()
+    #[test]
+    fn the_place_names_the_passes_that_may_not_be_done() {
+        let passes = ["depth", "shadows", "surfaces", "fog", "ui"];
+        let place = describe_place(&passes, 4);
+        assert!(place.contains("come to the pass 'ui'"), "{place}");
+        assert!(place.ends_with("'fog', 'surfaces', 'shadows'"), "{place}");
+        assert!(describe_place(&passes, 0).contains("'depth', the first"));
+    }
+
+    #[test]
+    fn a_frame_that_the_card_did_not_run_is_found() {
+        if !can_tests_draw() {
+            return;
+        }
+        let config = GpuConfig {
+            validation: true,
+            shaders: ShaderSource::Cooked(Box::new(|_| unreachable!())),
+            pipeline_cache_file: None,
         };
-        for name in names {
-            passes.add(name);
+        let gpu = Gpu::open(config).unwrap();
+        let marks = Arc::new(PassMarks::new(&gpu.device).unwrap().unwrap());
+        let record = || {
+            let mut encoder = FrameEncoder::new(&gpu.device, Some(Arc::clone(&marks)));
+            encoder.end_pass("depth");
+            encoder.end_pass("fog");
+            encoder.finish()
+        };
+        for _ in 0..2 * REMEMBERED_FRAMES {
+            gpu.queue.submit(record());
+            gpu.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            assert!(marks.describe().ends_with("past every pass"));
         }
-        passes
-    }
-
-    #[test]
-    fn the_first_unfinished_pass_is_named() {
-        let passes = recorded(1, &["depth", "surfaces", "fog", "ui"]);
-        assert!(passes.describe(1, 1).ends_with("in the pass 'surfaces'"));
-        let several = passes.describe(1, 2);
-        assert!(
-            several.contains("'surfaces' or one up to 'fog'"),
-            "{several}"
-        );
-        assert!(passes.describe(0, 0).ends_with("'depth'"));
-        assert!(passes.describe(4, 4).contains("finished every pass"));
-    }
-
-    #[test]
-    fn numbers_may_start_again() {
-        let passes = recorded(u32::MAX, &["depth", "surfaces", "fog"]);
-        assert!(passes.describe(u32::MAX, u32::MAX).ends_with("'surfaces'"));
-        assert!(passes.describe(0, 0).ends_with("'fog'"));
-    }
-
-    #[test]
-    fn a_pass_that_was_forgotten_is_not_guessed() {
-        let mut passes = recorded(1, &["depth"]);
-        for _ in 0..REMEMBERED_PASSES {
-            passes.add("fog");
-        }
-        assert!(passes.describe(0, 0).contains("not known"));
-        assert!(passes.describe(1, 1).ends_with("'fog'"));
+        let forgotten = record();
+        assert!(marks.describe().contains("come to the pass 'depth'"));
+        drop(forgotten);
+        gpu.check().unwrap();
     }
 }

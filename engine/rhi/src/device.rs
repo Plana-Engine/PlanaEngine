@@ -53,7 +53,7 @@ pub struct Gpu {
     layouts: Mutex<HashMap<GroupKey, Arc<GroupLayout>>>,
     pipeline_cache: Option<PipelineCacheFile>,
     frames_in_flight: FramesInFlight,
-    /// `None` where the driver cannot write them.
+    /// `None` where the CPU cannot read them.
     pass_marks: Option<Arc<PassMarks>>,
     /// What went wrong since the last `check`.
     fault: Arc<Mutex<Option<Error>>>,
@@ -234,8 +234,7 @@ impl Gpu {
                 note_fault(&faults, unusable(message));
             }
         });
-        let pass_marks =
-            vulkan::MarkBuffer::new(&device)?.map(|buffer| Arc::new(PassMarks::new(buffer)));
+        let pass_marks = PassMarks::new(&device)?.map(Arc::new);
         let pipeline_cache = config
             .pipeline_cache_file
             .and_then(|file| PipelineCacheFile::open(&device, file));

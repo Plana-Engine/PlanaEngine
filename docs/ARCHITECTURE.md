@@ -157,8 +157,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **wgpu 위에 얇게**: GPU는 wgpu로만 쓰고, 셰이더는 Slang 하나입니다.
   그 위에 자체 백엔드 추상화를 두지 않으며, `plana_rhi`는 장치, 셰이더 빌드, 이름으로 하는 바인딩만 맡습니다.
   지금 켜는 백엔드는 Vulkan이고, wgpu에 없는 것을 직접 부르는 코드는 `vulkan.rs`에만 둡니다.
-- **GPU가 멈추면 어디서 멈췄는지 스스로 남김** (`pass_marks.rs`): `GpuTimer`가 나누는 패스마다 GPU가 CPU 메모리에 번호를 쓰고, 장치를 잃으면 끝나지 않은 첫 패스의 이름과 드라이버의 `VK_EXT_device_fault` 내용을 로그의 오류에 붙입니다.
-  플레이어의 PC에서도 늘 켜져 있고, 드라이버에 그 기능이 없으면 그 부분만 빠집니다.
+- **GPU가 멈추면 어디서 멈췄는지 스스로 남김** (`pass_marks.rs`): `GpuTimer`가 나누는 패스마다 GPU가 CPU 메모리에 표시를 남기고, 장치를 잃으면 GPU가 마지막에 다다른 패스와 그 앞 패스들의 이름, 드라이버의 `VK_EXT_device_fault` 내용을 로그의 오류에 붙입니다.
+  플레이어의 PC에서도 늘 켜져 있고, 드라이버가 이유를 알려 주지 않으면 그 부분만 빠집니다.
 - **RenderDoc은 붙었을 때만** (`renderdoc.rs`): 엔진을 RenderDoc에서 시작하면 패스 이름과 Slang 소스가 저절로 들어가고, 켜는 옵션은 없습니다.
 - **GPU 구조체는 셰이더에 한 번만**: `engine/render/shaders/GpuTypes.slang`이 원본이고 `build.rs`가 Rust 구조체를 만듭니다.
   배치는 WGSL과 같은 표준(std430)이고, 모자란 여백은 `build.rs`가 넣습니다.
