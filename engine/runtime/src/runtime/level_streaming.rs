@@ -66,8 +66,9 @@ fn make_shapes(
     let Some(physics) = world.resource::<PhysicsWorld>() else {
         return Vec::new();
     };
-    let meshes = needs.mesh_colliders.iter();
-    let shapes = meshes.flat_map(|(collider, scale)| physics.mesh_shapes(collider, *scale));
+    let meshes = needs.collider_meshes.iter();
+    let shapes =
+        meshes.flat_map(|(collider, motion, scale)| physics.mesh_shapes(collider, *motion, *scale));
     let shapes: Vec<_> = shapes.collect();
     for shape in &shapes {
         let (shape, assets) = (shape.clone(), assets.clone());

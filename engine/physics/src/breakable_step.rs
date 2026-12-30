@@ -44,7 +44,7 @@ pub struct Breaks<'w> {
 impl PhysicsWorld {
     fn find_pieces(&self, mesh: &MeshPath, scale: Vec3) -> Arc<PreparedPieces> {
         let (_, stretch) = size_and_stretch(scale);
-        self.piece_library.find((), mesh.as_str(), stretch)
+        self.piece_library.find(mesh.as_str(), stretch, ())
     }
 
     /// Makes the pieces in the background, so that the tick of the first hit finds them ready.

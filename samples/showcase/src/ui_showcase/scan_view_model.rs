@@ -12,7 +12,8 @@ use plana_world::system::SystemStage;
 use plana_world::world::params::{Res, ResMut};
 use plana_world::{Reflect, ViewModel};
 
-use super::scan::{PAGE, Scan, ScanTarget, ScanView, update_scan};
+use super::scan::{PAGE, Scan, ScanTarget, Scanner, update_scan};
+use super::scan_camera::ScanCamera;
 use super::ui_pages::UiPages;
 
 /// The compass tape in content/ui/ui_showcase/scan_hud.ui.json has this many pixels for each degree.
@@ -28,14 +29,14 @@ pub enum ScanAction {
 fn use_scan_buttons(
     actions: Actions<ScanAction>,
     pages: Res<UiPages>,
-    cameras: Query<&ScanView>,
+    scanners: Query<&Scanner>,
     mut scan: ResMut<Scan>,
 ) {
-    let Some(view) = cameras.first().filter(|_| pages.shows(PAGE)) else {
+    let Some(scanner) = scanners.first().filter(|_| pages.shows(PAGE)) else {
         return;
     };
     for ScanAction::TakeHit in actions.iter() {
-        scan.take_hits(view, 1);
+        scan.take_hits(scanner, 1);
     }
 }
 
@@ -113,7 +114,7 @@ fn target_item(
 
 fn scan_targets_view_model(
     targets: Query<(&ScanTarget, &Transform)>,
-    cameras: Query<(&ScanView, &Projection, &Transform)>,
+    cameras: Query<(&Scanner, &Projection, &Transform)>,
     scan: Res<Scan>,
 ) -> ScanTargetsViewModel {
     let Some((_, lens, eye)) = cameras.first() else {
@@ -129,12 +130,12 @@ fn scan_targets_view_model(
     }
 }
 
-fn scan_lock_view_model(cameras: Query<&ScanView>, scan: Res<Scan>) -> ScanLockViewModel {
-    let Some(view) = cameras.first() else {
+fn scan_lock_view_model(scanners: Query<&Scanner>, scan: Res<Scan>) -> ScanLockViewModel {
+    let Some(scanner) = scanners.first() else {
         return ScanLockViewModel::default();
     };
-    let read_part = if view.lock_sec > 0.0 {
-        scan.lock_sec / view.lock_sec
+    let read_part = if scanner.lock_sec > 0.0 {
+        scan.lock_sec / scanner.lock_sec
     } else {
         1.0
     };
@@ -154,24 +155,24 @@ fn scan_lock_view_model(cameras: Query<&ScanView>, scan: Res<Scan>) -> ScanLockV
     }
 }
 
-fn compass_view_model(cameras: Query<&ScanView>) -> CompassViewModel {
-    let Some(view) = cameras.first() else {
+fn compass_view_model(cameras: Query<&ScanCamera>) -> CompassViewModel {
+    let Some(camera) = cameras.first() else {
         return CompassViewModel::default();
     };
     CompassViewModel {
-        heading: format!("{:03.0}", (360.0 - view.yaw.0) % 360.0),
-        tape_offset: Vec2::new(view.yaw.0 * TAPE_PIXELS_PER_DEG, 0.0),
+        heading: format!("{:03.0}", (360.0 - camera.yaw.0) % 360.0),
+        tape_offset: Vec2::new(camera.yaw.0 * TAPE_PIXELS_PER_DEG, 0.0),
     }
 }
 
-fn shield_view_model(cameras: Query<&ScanView>, scan: Res<Scan>) -> ShieldViewModel {
-    let Some(view) = cameras.first() else {
+fn shield_view_model(scanners: Query<&Scanner>, scan: Res<Scan>) -> ShieldViewModel {
+    let Some(scanner) = scanners.first() else {
         return ShieldViewModel::default();
     };
     ShieldViewModel {
         fill: percent(scan.shield),
         percent: percent_number(scan.shield),
-        low: scan.shield <= view.low_shield,
+        low: scan.shield <= scanner.low_shield,
         hits: scan.hits,
     }
 }

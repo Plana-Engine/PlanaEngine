@@ -22,24 +22,24 @@
           "follow_per_sec": 3.2,
           "views": [
             {
+              "name": "stats",
               "eye": [0.3, 1.22, 3.7],
-              "look_at": [0.42, 1.05, 0.0],
-              "tab": "Stats"
+              "look_at": [0.42, 1.05, 0.0]
             },
             {
+              "name": "gear",
               "eye": [0.52, 1.18, 3.3],
-              "look_at": [0.66, 1.12, 0.0],
-              "tab": "Gear"
+              "look_at": [0.66, 1.12, 0.0]
             },
             {
+              "name": "skills",
               "eye": [0.62, 1.16, 3.7],
-              "look_at": [0.8, 1.06, 0.0],
-              "tab": "Skills"
+              "look_at": [0.8, 1.06, 0.0]
             },
             {
+              "name": "record",
               "eye": [0.19, 1.44, 1.45],
-              "look_at": [0.23, 1.405, 0.0],
-              "tab": "Record"
+              "look_at": [0.23, 1.405, 0.0]
             }
           ]
         },

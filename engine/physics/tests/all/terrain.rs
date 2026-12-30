@@ -5,7 +5,7 @@ use std::ops::Range;
 use plana_asset::mesh::Mesh;
 use plana_core::math::{Vec2, Vec3};
 use plana_physics::character::CharacterMoveInput;
-use plana_physics::components::{ColliderShapeKind, RigidBody};
+use plana_physics::components::RigidBody;
 use plana_world::entity::EntityId;
 
 use crate::colliders::{mesh_collider, mesh_of, stage_with_assets};
@@ -40,7 +40,7 @@ fn with_ground(borders: &[i32], height_m: fn(f32, f32) -> f32, act: impl FnOnce(
         let path = format!("game://test/ground.terrain.json/tile_{index}");
         let mesh = grid_mesh(ends[0]..ends[1], -16..16, height_m);
         leases.push(assets.add_made(&path, mesh));
-        let ground = mesh_collider(ColliderShapeKind::StaticTriangleMesh, &path);
+        let ground = mesh_collider(&path);
         stage.spawn([0.0; 3], ground);
     }
     act(&mut stage);

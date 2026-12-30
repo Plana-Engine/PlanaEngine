@@ -16,7 +16,7 @@
           "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_piece_77",
           "override_friction": 0.75,
           "override_restitution": 0.08,
-          "shape": "ConvexHull"
+          "shape": "Mesh"
         },
         "Mesh": {
           "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_piece_77"

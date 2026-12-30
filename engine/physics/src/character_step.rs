@@ -111,6 +111,8 @@ struct Footing {
     touched: Option<SurfaceType>,
     /// Zero without touch.
     ground_mps: Vec3,
+    /// Of the last tick. Ground that sets off takes along what stands on it, unless it is loose itself.
+    ground_before_mps: Vec3,
 }
 
 /// What a character is told to do in one tick.
@@ -320,8 +322,6 @@ impl Mover<'_> {
     ) {
         // The animation of a standing character moves it no faster.
         const SWAY_MPS: f32 = 0.3;
-        const LOOK_AHEAD_SEC: f32 = 0.3;
-        const LEAST_LOOK_M: f32 = 0.6;
         let entity = self.entity;
         let gets_up = runtime.state == CharacterMovementState::RecoveringFromRagdoll;
         let (direction, input_share) = resolve_input(input, gets_up);
@@ -355,6 +355,11 @@ impl Mover<'_> {
             self.turn_by(turn_rad);
         }
 
+        if direction.dot(runtime.blocked_velocity_mps) < 0.0 {
+            // Turned away from a wall, it need not brake the speed that the wall already held back.
+            let held_back_mps = std::mem::take(&mut runtime.blocked_velocity_mps);
+            self.set_velocity(self.simulation.characters[&entity].velocity_mps - held_back_mps);
+        }
         let departure = self.choose_velocity(runtime, &intent, &footing, wants_jump);
         if departure.leaves_ground {
             runtime.jump_buffer_remaining_sec = 0.0;
@@ -386,16 +391,31 @@ impl Mover<'_> {
         runtime.is_way_closed = runtime.is_grounded
             && !gets_ahead
             && (self.simulation).is_way_closed(entity, direction, self.layers);
-        runtime.wall_ahead_m = (input_share > 0.0
-            && runtime.is_grounded
-            && intent.root_motion.is_some())
-        .then(|| {
-            let reach_m = (runtime.speed_over_ground_mps * LOOK_AHEAD_SEC).max(LEAST_LOOK_M);
-            (self.simulation).wall_ahead_m(entity, direction, reach_m, self.layers)
-        })
-        .flatten();
+        let braking_m = self.braking_m(runtime, &intent);
+        runtime.wall_ahead_m = (input_share > 0.0 && runtime.is_grounded && braking_m > 0.0)
+            .then(|| (self.simulation).wall_ahead_m(entity, direction, braking_m, self.layers))
+            .flatten();
         runtime.is_launched =
             (intent.launch.is_some() || runtime.is_launched) && !runtime.is_grounded;
+    }
+
+    fn wall_deceleration_mps2(&self, intent: &Intent) -> f32 {
+        intent.input.move_speed_mps * intent.input_share / self.movement.wall_stop_sec
+    }
+
+    /// How far off a wall makes the character brake.
+    fn braking_m(&self, runtime: &CharacterMovementRuntime, intent: &Intent) -> f32 {
+        // What it brakes for stays in sight, also once it stands there.
+        const REACH_WHILE_BRAKING: f32 = 1.5;
+        const LEAST_REACH_M: f32 = 0.05;
+        let deceleration_mps2 = self.wall_deceleration_mps2(intent);
+        if self.movement.wall_stop_sec <= 0.0 || deceleration_mps2 <= 0.0 {
+            return 0.0;
+        }
+        let speed_mps = runtime.speed_over_ground_mps;
+        let braking_m = speed_mps * speed_mps / (2.0 * deceleration_mps2);
+        let is_braking = runtime.wall_ahead_m.is_some();
+        (braking_m * if is_braking { REACH_WHILE_BRAKING } else { 1.0 }).max(LEAST_REACH_M)
     }
 
     /// Finds the ground under the character and moves the character along with it.
@@ -415,11 +435,18 @@ impl Mover<'_> {
         } else {
             (Vector::ZERO, Vec3::ZERO)
         };
+        let is_firm = carrier.is_some_and(|ground| !self.simulation.is_loose(ground));
+        let ground_before_mps = if runtime.is_grounded && is_firm {
+            runtime.ground_velocity_mps
+        } else {
+            ground_mps
+        };
         (self.simulation).carry_character(entity, carrier, travel, layers);
         Footing {
             support,
             touched: touched.map(|support| support.surface),
             ground_mps,
+            ground_before_mps,
         }
     }
 
@@ -436,7 +463,15 @@ impl Mover<'_> {
             Some((displacement_m, _)) if !runtime.is_launched => {
                 displacement_m * (1.0 / self.delta_sec)
             }
-            _ => self.accelerate(intent, footing.touched, previous - ground_mps),
+            _ => {
+                let own_mps = previous - footing.ground_before_mps;
+                let next_mps = self.accelerate(intent, footing.touched, own_mps);
+                let too_fast_mps = runtime.wall_ahead_m.map_or(0.0, |wall_m| {
+                    let max_mps = (2.0 * self.wall_deceleration_mps2(intent) * wall_m).sqrt();
+                    (next_mps.dot(intent.direction) - max_mps).max(0.0)
+                });
+                next_mps - intent.direction * too_fast_mps
+            }
         };
 
         let gravity_mps2 = self.gravity_mps2();

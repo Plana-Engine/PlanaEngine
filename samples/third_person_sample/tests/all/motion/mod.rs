@@ -22,7 +22,6 @@ use plana_world::debug_draw::DebugDraw;
 use crate::session::Session;
 use body::shown_animation;
 use stick::{BACK, FORWARD, RIGHT};
-use variants::MotionVariant;
 
 /// A long way without anything in it.
 const LANE_X_M: f64 = 20.0;
@@ -34,17 +33,9 @@ fn start_at(session: &mut Session, at: [f64; 3], yaw_deg: f32) {
     session.ticks(60);
 }
 
-/// Motion matching, whose clip moves the capsule.
-fn follow_session() -> Session {
-    let mut session = Session::new();
-    let variant = MotionVariant::committed("motion_matching_o3de_follow");
-    variant.apply(&mut session).unwrap();
-    session
-}
-
 #[test]
 fn a_teleported_motion_matching_player_stands_on_its_capsule() {
-    let mut session = follow_session();
+    let mut session = Session::new();
     start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M], 0.0);
     session.walk_forward(90);
     start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M - 10.0], 0.0);
@@ -55,7 +46,7 @@ fn a_teleported_motion_matching_player_stands_on_its_capsule() {
 #[test]
 fn a_clip_that_starts_over_goes_on_with_the_same_part_of_the_step() {
     const STEPS_SEC: f32 = 2.0 / 3.0;
-    let mut session = follow_session();
+    let mut session = Session::new();
     start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M], 0.0);
     let running = Held {
         keys: &[KeyCode::LeftShift],
@@ -84,7 +75,7 @@ fn a_clip_that_starts_over_goes_on_with_the_same_part_of_the_step() {
 
 #[test]
 fn the_hips_rise_with_a_player_that_runs_up_the_stairs() {
-    let mut session = follow_session();
+    let mut session = Session::new();
     start_at(&mut session, [-7.0, 0.05, 1.5], 0.0);
     let mut heights_m = Vec::new();
     while session.at().y < 1.1 {
@@ -107,7 +98,7 @@ fn the_hips_rise_with_a_player_that_runs_up_the_stairs() {
 #[test]
 fn a_motion_matching_player_of_any_size_moves_as_fast_as_its_game_asks() {
     for (size, walk_mps, sprint_mps) in [(1.0, 2.0, 6.0), (0.6, 1.25, 3.7), (1.5, 1.6, 5.0)] {
-        let mut session = follow_session();
+        let mut session = Session::new();
         let player = session.player;
         let world = session.world_and_edits().0;
         let character = world.get_mut::<CharacterMovement>(player).unwrap();
@@ -137,7 +128,7 @@ fn a_motion_matching_player_of_any_size_moves_as_fast_as_its_game_asks() {
 
 #[test]
 fn an_aiming_motion_matching_player_runs_any_way_with_its_aim_clips_and_faces_the_aim() {
-    let mut session = follow_session();
+    let mut session = Session::new();
     start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M - 12.0], 0.0);
     let aim_at = |session: &mut Session, yaw| {
         let player = session.player;
@@ -182,7 +173,7 @@ fn an_aiming_motion_matching_player_runs_any_way_with_its_aim_clips_and_faces_th
 #[test]
 fn a_player_that_circles_its_target_keeps_its_face_on_it() {
     const NEAR_M: f32 = 3.0;
-    let mut session = follow_session();
+    let mut session = Session::new();
     start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M - 12.0], 0.0);
     let target = session.at().translated(Vec3::NEG_Z * NEAR_M);
     for (keys, most_deg) in [(&[][..], 15.0), (&[KeyCode::LeftShift][..], 30.0)] {
@@ -238,7 +229,7 @@ fn locomotion_lines_show_the_move_input_and_both_motion_matching_paths_ahead() {
     const INPUT: Vec4 = Vec4::new(0.25, 0.55, 1.0, 1.0);
     const PREDICTED: Vec4 = Vec4::new(0.25, 0.95, 0.35, 1.0);
     const PLAYING: Vec4 = Vec4::new(1.0, 0.6, 0.15, 1.0);
-    let mut session = follow_session();
+    let mut session = Session::new();
     session
         .patch_tuning("debug_draw", &json_object! {"locomotion": true})
         .unwrap();

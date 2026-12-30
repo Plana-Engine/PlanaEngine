@@ -163,11 +163,15 @@
   처음 보면 가방(`bag`), 다음은 캐릭터창(`hero`)을 읽습니다.
   - Model `bag.rs`: 게임의 데이터와 규칙.
     화면을 모릅니다.
-  - ViewModel `bag_view_model.rs`: 고른 것, 버튼이 하는 일, 화면에 보일 값.
+  - ViewModel `bag_view_model.rs`: 화면에서 고른 것, 버튼이 하는 일, 화면에 보일 값.
     규칙은 Model의 것을 부릅니다.
   - View `minimal_bag.ui.json`: 모양과 배치.
-- 화면과 함께 3D도 움직이면 그것은 보통의 게임 코드이고, 배경과 캐릭터로 나눕니다: `hero_stage.rs`(카메라와 빛), `hero_acting.rs`(표정과 동작).
-  ViewModel은 무엇을 골랐는지만 기억하고, 이 시스템들이 그것을 읽어 3D를 움직입니다.
+- 화면과 함께 움직이는 3D는 세계에 있는 것마다 파일 하나이고, 모두 Model입니다: 히어로 `hero.rs`, 카메라 `hero_camera.rs`.
+  히어로는 카메라를 모르고, 카메라는 지정된 엔티티를 찍을 뿐 히어로를 모릅니다.
+  배경은 프리팹이고, 스스로 바뀌는 것이 있을 때만 파일이 있습니다(`workbench_light.rs`, `toon_stage.rs`).
+- ViewModel이 Model을 알고, Model은 ViewModel을 모릅니다: ViewModel이 고른 히어로를 `HeroCamera.target`에 넣고, 돌리기와 대사를 그 히어로의 `HeroPose`에 넣습니다.
+  ViewModel은 목록에서 고른 줄, 탭, 스킬 칸처럼 화면에서 고른 것을 기억합니다.
+- 탭마다 하는 일이 다르면 ViewModel 파일도 나눕니다: `hero_view_model.rs`가 히어로와 탭을 고르고, 레벨, 장비, 스킬, 대사는 `hero_level_view_model.rs`처럼 저마다 고른 것, 버튼, 보일 값을 갖습니다.
 - 화면은 ViewModel의 필드를 `UiBind`로 읽고, 누른 것은 `UiAction`으로 게임에 알립니다.
   게임 코드는 노드 이름을 모르고, 화면은 규칙을 모릅니다.
 - ViewModel은 화면이 아니라 게임의 개념마다 하나입니다: `poster_gear`, `minimal_bag`, `document_bag`이 `BagViewModel`(가방)과 `BagItemViewModel`(고른 물건)을 함께 읽습니다.
@@ -176,7 +180,7 @@
   화면을 열 때 재생하지 않으려면 `autoplay`를 끕니다.
 - 캐릭터의 능력치와 기술, 물건, 부품값, 일정은 모두 프리팹의 컴포넌트 값입니다.
 - 캐릭터를 더하려면 `Hero` 프리팹과 무대 프리팹을 하나씩 만들고 문자열, 초상화, 애니메이션 그래프를 넣습니다.
-- 그래프에는 서 있는 상태와 `HeroGreeting.state_name`에 적은 인사 상태가 있어야 합니다.
+- 그래프에는 서 있는 상태와 `HeroPose.greeting`에 적은 인사 상태가 있어야 합니다.
 - 단추 그림은 `InputPrompt`가 고르므로 키보드와 패드 가운데 마지막에 쓴 쪽으로 바뀝니다.
 - 포커스와 상관없이 정해진 키로 눌리는 버튼은 `ButtonShortcut`에 입력 액션 이름을 적습니다(`page_bar.ui.json`의 이전과 다음).
 
@@ -235,14 +239,14 @@
 
 - `quit_action.rs`가 `game.quit`을 받아 게임을 끝냅니다.
 - `ViewCamera`가 카메라에 적어 둔 자리 사이를 옮겨 다닙니다: 재질과 날씨 레벨이 함께 씁니다.
-- `toon_showcase/`에서 `ToonLooks`가 고를 수 있는 빛, 시점, 감정, 자세를 담고, `toon_stage.rs`가 빛과 카메라를, `toon_acting.rs`가 캐릭터를 맡습니다.
+- `toon_showcase/`에서 `ToonLooks`가 고를 수 있는 빛, 시점, 감정, 자세를 담고, `toon_character.rs`가 캐릭터를, `toon_camera.rs`가 카메라를, `toon_stage.rs`가 해와 하늘을 맡습니다.
 - `LevelVariants`가 한 레벨의 씬(낮, 밤)을 고르는 단추를 띄우고 씬을 바꿉니다.
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.
 - 화면 하나가 프리팹 하나(`samples/showcase/content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.
 - 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Hero`(캐릭터창), `Workbench`.
-  기능마다 Model과 `_view_model.rs`가 있고, 3D도 움직이면 배경 `_stage.rs`와 캐릭터 `_acting.rs`가 있습니다.
-- `destruction_showcase/iron_balls.rs`가 쇠공과 다시 세우기를 맡습니다.
-- `magic_showcase/`에서 `spell_cast.rs`가 마법 한 번을, `timed_effects.rs`가 빛과 조각의 시간차 동작을, `film_shots.rs`가 카메라 컷과 되풀이를 맡습니다.
+  기능마다 Model과 `_view_model.rs`가 있고, 3D도 움직이면 카메라(`_camera.rs`)처럼 세계에 있는 것마다 파일이 더 있습니다.
+- `destruction_showcase/`에서 `iron_balls.rs`가 쇠공을, `level_keys.rs`가 다시 세우기와 끝내기를 맡습니다.
+- `magic_showcase/`에서 `spell_cast.rs`가 마법 한 번을, `caster_hands.rs`가 마법사의 손을, `timed_effects.rs`가 빛과 조각의 시간차 동작을, `film_shots.rs`가 카메라 컷과 되풀이를 맡습니다.
 - 폰트(`samples/showcase/content/fonts/`)는 모두 SIL OFL 1.1, 아이콘은 Phosphor(MIT), 모델은 Poly Haven과 VRoid의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.
 
 ## Water Showcase

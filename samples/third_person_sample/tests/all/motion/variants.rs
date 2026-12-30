@@ -122,12 +122,7 @@ fn parse(text: &str) -> Result<MotionVariant> {
 fn every_committed_variant_reads() {
     let variants = MotionVariant::read_folder(&committed_folder());
     let ids: Vec<&str> = variants.iter().map(|variant| &*variant.id).collect();
-    let expected = [
-        "hybrid_o3de",
-        "motion_matching_o3de",
-        "motion_matching_o3de_follow",
-        "scene",
-    ];
+    let expected = ["hybrid_o3de", "motion_matching_o3de", "scene"];
     assert_eq!(ids, expected);
 }
 

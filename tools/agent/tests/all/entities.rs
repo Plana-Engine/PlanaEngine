@@ -358,7 +358,7 @@ fn the_fields_that_are_given_go_over_those_of_the_primitive() {
         let metal = yard.make("entity_spawn", metal);
         let collider = yard.world().expect::<Collider>(yard.entity(&metal));
         assert_eq!(collider.surface, SurfaceType::Metal);
-        assert_eq!(collider.shape, ColliderShapeKind::ConvexHull);
+        assert_eq!(collider.shape, ColliderShapeKind::Mesh);
         assert_eq!(collider.mesh_asset_path.as_deref(), Some(path));
     }
 

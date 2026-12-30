@@ -65,7 +65,7 @@ fn write_hills(disk: &Disk) {
                 "Transform": Json::object(),
                 "Mesh": json_object! { "mesh_asset_path": GROUND },
                 "Collider": json_object! {
-                    "shape": "StaticTriangleMesh", "mesh_asset_path": GROUND, "surface": "Dirt",
+                    "shape": "Mesh", "mesh_asset_path": GROUND, "surface": "Dirt",
                 },
             },
         ),

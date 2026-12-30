@@ -937,7 +937,7 @@
           "width": "520px"
         },
         "UiAction": {
-          "name": "hero.level_up"
+          "name": "hero_level.level_up"
         },
         "UiBind": {
           "bindings": [
@@ -1258,7 +1258,7 @@
           "width": "520px"
         },
         "UiAction": {
-          "name": "hero.equip_gear"
+          "name": "hero_gear.equip"
         },
         "UiBind": {
           "bindings": [
@@ -1525,7 +1525,7 @@
           "width": "520px"
         },
         "UiAction": {
-          "name": "hero.learn_skill"
+          "name": "hero_skill.learn"
         },
         "UiBind": {
           "bindings": [

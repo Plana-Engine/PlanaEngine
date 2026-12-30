@@ -1,14 +1,12 @@
-//! The Model of the scanner: the camera looks around, locks onto the thing nearest the middle of its view, and has a shield
-//! that takes hits and repairs itself.
+//! The Model of the scanner: it locks onto the thing nearest the middle of its view, and has a shield that takes hits and
+//! repairs itself.
 
 use plana_core::angle::{Degrees, Radians};
-use plana_core::math::{Quat, Vec3, WorldPosition, safe_normalize};
+use plana_core::math::{Vec3, WorldPosition, safe_normalize};
 use plana_core::string_id::StringId;
-use plana_gameplay::camera_rig::step_camera_rigs;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::player::{PlayerInputs, Players};
 use plana_world::components::{Camera, Transform};
-use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
@@ -16,7 +14,7 @@ use plana_world::world::params::{Res, ResMut};
 use plana_world::{Component, Reflect, Resource};
 
 use super::ui_pages::{UiPages, turn_page};
-use crate::input_action::{InputAction, InputAxis};
+use crate::input_action::InputAction;
 
 pub(super) const PAGE: &str = "scan";
 
@@ -33,18 +31,10 @@ pub struct ScanTarget {
     pub size_m: f32,
 }
 
-/// UI showcase: a camera that looks around for the scanner
+/// UI showcase: how the scanner behind this camera locks and what its shield takes
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Camera))]
-pub struct ScanView {
-    pub middle_yaw: Degrees,
-    /// How far it turns to each side
-    #[field(default = Degrees(30.0))]
-    pub reach: Degrees,
-    #[field(default = 30.0)]
-    pub turn_deg_per_sec: f32,
-    pub yaw: Degrees,
-    pub pitch: Degrees,
+pub struct Scanner {
     /// How near the middle a thing must be to be locked
     #[field(default = 6.0)]
     pub lock_deg: f32,
@@ -80,8 +70,8 @@ pub struct Scan {
 }
 
 impl Scan {
-    pub(super) fn take_hits(&mut self, view: &ScanView, hits: u32) {
-        self.shield = (self.shield - view.hit_damage * hits as f32).max(0.0);
+    pub(super) fn take_hits(&mut self, scanner: &Scanner, hits: u32) {
+        self.shield = (self.shield - scanner.hit_damage * hits as f32).max(0.0);
         self.hits += hits;
     }
 }
@@ -92,18 +82,7 @@ impl ScanTarget {
     }
 }
 
-impl ScanView {
-    fn turn(&mut self, turn: f32, delta_sec: f32) {
-        let yaw = self.yaw.0 - turn * self.turn_deg_per_sec * delta_sec;
-        let (middle, reach) = (self.middle_yaw.0, self.reach.0);
-        self.yaw = Degrees(yaw.max(middle - reach).min(middle + reach));
-    }
-
-    fn rotation(&self) -> Quat {
-        Quat::from_axis_angle(Vec3::Y, Radians::from(self.yaw).0)
-            * Quat::from_axis_angle(Vec3::X, Radians::from(self.pitch).0)
-    }
-
+impl Scanner {
     /// The kind of the thing nearest the middle of the view, if it is near enough to be locked.
     fn find_locked<'a>(
         &self,
@@ -128,52 +107,39 @@ pub(super) fn update_scan(
     inputs: Res<PlayerInputs>,
     time: Res<FixedTime>,
     pages: Res<UiPages>,
-    targets: Query<(EntityId, &ScanTarget)>,
-    mut cameras: Query<(EntityId, &mut ScanView)>,
-    mut places: Query<&mut Transform>,
+    targets: Query<(&ScanTarget, &Transform)>,
+    scanners: Query<(&Scanner, &Transform)>,
     mut scan: ResMut<Scan>,
 ) {
-    let Some((camera, view)) = cameras.first_mut() else {
+    let Some((scanner, eye)) = scanners.first().filter(|_| pages.shows(PAGE)) else {
         return;
     };
-    let Some(mut place) = places.get_mut(camera).filter(|_| pages.shows(PAGE)) else {
-        return;
-    };
-    let mut turn = 0.0;
     let mut hits = 0;
     for (_, player) in players.iter() {
         let input = inputs.for_player(player);
-        turn += input.axis_2d(InputAxis::Move).x;
         hits += u32::from(input.was_action_pressed(InputAction::TakeHit));
     }
-    view.turn(turn, time.delta_sec);
-    place.edit(|place| place.rotation = view.rotation());
-    let eye = place.clone();
-
-    let placed = targets.iter();
-    let placed = placed.filter_map(|(entity, target)| Some((target, places.get(entity)?)));
-    let nearest = view.find_locked(&eye, placed);
+    let nearest = scanner.find_locked(eye, targets.iter());
     scan.lock_sec = if nearest.is_some() && nearest == scan.locked {
-        (scan.lock_sec + time.delta_sec).min(view.lock_sec)
+        (scan.lock_sec + time.delta_sec).min(scanner.lock_sec)
     } else {
         0.0
     };
     scan.locking = nearest.is_some();
     scan.locked = nearest.or(scan.locked);
 
-    scan.shield = (scan.shield + view.repair_per_sec * time.delta_sec).min(1.0);
-    scan.take_hits(view, hits);
+    scan.shield = (scan.shield + scanner.repair_per_sec * time.delta_sec).min(1.0);
+    scan.take_hits(scanner, hits);
 }
 
 pub fn register_types(types: &mut GameTypes) {
     types.component::<ScanTarget>();
-    types.component::<ScanView>();
+    types.component::<Scanner>();
     types.resource::<Scan>();
 }
 
 pub fn add_systems(systems: &mut GameSystems) {
     systems
         .add(SystemStage::Gameplay, update_scan)
-        .after(turn_page)
-        .after(step_camera_rigs);
+        .after(turn_page);
 }

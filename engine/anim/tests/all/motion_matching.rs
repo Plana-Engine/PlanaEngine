@@ -21,9 +21,8 @@ struct MatchedWalk {
     foot_skate_mps: f32,
     footsteps: [u32; 2],
     largest_torso_twist_rad: f32,
-    largest_clip_speed_change_mps: f32,
-    slowest_clip_mps: f32,
-    travel_while_standing_m: f32,
+    /// Of the feet, less the one of the body, while it walks straight on.
+    clip_speed_error_mps: f32,
     set_off_after_sec: Option<f32>,
     stops_after_sec: Option<f32>,
     start_blend_ticks: u32,
@@ -92,12 +91,8 @@ fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
     let mut mannequin = Mannequin::with_graph(graph);
     mannequin.stage.patch_graph(graph, patch);
     let ticks = 480 + (stand_first_sec / TICK_SEC).round() as u16;
-    let mut walk = MatchedWalk {
-        slowest_clip_mps: f32::INFINITY,
-        ..MatchedWalk::default()
-    };
+    let mut walk = MatchedWalk::default();
     let (mut skate_mps, mut skating_ticks) = (0.0, 0.0);
-    let mut previous_clip_mps = Vec3::ZERO;
     let mut previous_feet: Option<(usize, [Vec3; 2])> = None;
     let (mut jumps_while_standing, mut jumps_before_stop) = (0, 0);
     for tick in 0..ticks {
@@ -141,19 +136,10 @@ fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
         } else if motion.jump_count > jumps_before_stop {
             walk.stops_after_sec.get_or_insert(time_sec - STOP_SEC);
         }
-        let step = run.pending_root_motion.entity_step.unwrap_or_default();
-        let clip_mps = step.translation_m / TICK_SEC;
-        if time_sec < 0.0 {
-            walk.travel_while_standing_m += step.translation_m.length();
+        if within(2.0, 3.0) {
+            let error_mps = run.pose_output.clip_speed_mps - walk_speed_mps(time_sec);
+            walk.clip_speed_error_mps += error_mps * TICK_SEC;
         }
-        if time_sec > 0.1 {
-            let change_mps = distance(clip_mps, previous_clip_mps);
-            walk.largest_clip_speed_change_mps = walk.largest_clip_speed_change_mps.max(change_mps);
-        }
-        if within(1.8, 6.4) {
-            walk.slowest_clip_mps = walk.slowest_clip_mps.min(clip_mps.length());
-        }
-        previous_clip_mps = clip_mps;
 
         let facing_rad = |bone| {
             let bone = mannequin.stage.bone_matrix(mannequin.entity, bone);
@@ -176,10 +162,6 @@ fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
 
     let run = mannequin.run();
     assert!(run.trajectory.predicted);
-    assert_eq!(
-        run.pose_output.recorded_stride_scale.is_some(),
-        run.motion_matching.playing.is_some()
-    );
     walk.state = run.motion_matching.clone();
     let jumps = walk.state.jump_count + walk.state.source_switch_count;
     assert_eq!(run.pose_output.pose_jump_count, jumps);
@@ -211,21 +193,17 @@ fn a_matched_walk_turns_and_stops_on_the_path_of_the_capsule() {
 }
 
 #[test]
-fn a_capsule_moved_by_its_clip_keeps_its_speed_when_the_clip_changes() {
-    let walk = walk_with(&json_object! {"clip_moves_capsule": true});
-    assert!(walk.state.jump_count >= 2);
-    let change_mps = walk.largest_clip_speed_change_mps;
-    assert!(change_mps < 0.2, "{change_mps}");
-    assert!(walk.slowest_clip_mps > 0.4, "{}", walk.slowest_clip_mps);
+fn the_steps_go_as_fast_as_the_character() {
+    let walk = walk_as_it_is(MOTION_MATCHING_GRAPH);
+    assert_near(walk.clip_speed_error_mps, 0.0, 0.1);
 }
 
 #[test]
 fn a_start_or_a_stop_does_not_wait_for_the_next_search() {
     let rarely_searches = json_object! {"motion_matching": json_object! {
-        "clip_moves_capsule": true, "miss_goal_cost": 100.0, "search_interval_sec": 1.0,
+        "miss_goal_cost": 100.0, "search_interval_sec": 1.0,
     }};
     let walk = walk(BASIC_MOTION_MATCHING_GRAPH, &rarely_searches, 1.5);
-    assert_eq!(walk.travel_while_standing_m, 0.0);
     assert!(walk.set_off_after_sec.unwrap() < 0.1);
     assert!(walk.stops_after_sec.unwrap() < 0.1);
 }

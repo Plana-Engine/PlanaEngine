@@ -2,6 +2,8 @@
 
 use crate::axes;
 use crate::body_shapes::append_body_points;
+use crate::collision::{simple_collision, unsimplified_collision};
+use crate::cooking_cache::CookingCache;
 use crate::face_landmarks::{FaceLandmarks, FacePoint, find_face_landmarks, find_visible_eyes};
 use crate::files::cooked_mesh_keys;
 use crate::format::{
@@ -521,10 +523,19 @@ impl GltfCookJob<'_> {
             .into_iter()
             .enumerate()
         {
-            let mesh = self.read_mesh(index)?;
+            let mut mesh = self.read_mesh(index)?;
             if mesh.vertices.is_empty() || mesh.indices.is_empty() {
                 continue;
             }
+            let corners = mesh.vertices.iter().map(|vertex| vertex.position.into());
+            let corners: Vec<Vec3> = corners.collect();
+            mesh.collision = Some(if self.mesh_to_skin[index].is_some() {
+                // It bends: what moves with its bones are capsules.
+                unsimplified_collision(&corners, &mesh.indices)
+            } else {
+                let cache = CookingCache::of_this_person();
+                simple_collision(&corners, &mesh.indices, cache)
+            });
             self.meshes[index].logical_path = Some(key.clone());
             let cooked = cook_mesh_data(&mesh, Uuid::from_name(&key))?;
             if !self.garments.is_empty() {

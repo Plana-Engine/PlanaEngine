@@ -1,7 +1,8 @@
-//! Lines that people see over the picture while they look for a fault.
+//! Lines and marks that people see over the picture while they look for a fault.
 
 use std::f32::consts::TAU;
 
+use crate::entity::EntityId;
 use crate::pool::Open;
 use crate::world::Service;
 use crate::{Reflect, Resource};
@@ -34,7 +35,7 @@ pub struct DebugDrawParams {
     #[field(view_option)]
     pub locomotion: bool,
     /// Each PlayerStart as the capsule of a character starting there (the default CharacterMovement size) and an
-    /// arrow toward its facing
+    /// arrow on the floor toward its facing
     #[field(view_option)]
     pub player_starts: bool,
     /// Each scene camera as a preview camera mesh while editing
@@ -90,9 +91,22 @@ pub struct DebugLine {
     pub style: LineStyle,
 }
 
+/// A model that is drawn for one frame.
+#[derive(Clone, Copy, Debug)]
+pub struct DebugMesh {
+    pub model: &'static str,
+    /// What it shows; a click on the model selects it.
+    pub entity: EntityId,
+    pub position: WorldPosition,
+    pub rotation: Quat,
+    pub scale: f32,
+    pub color: Vec4,
+}
+
 #[derive(Default)]
 pub struct DebugDraw {
     lines: Vec<DebugLine>,
+    meshes: Vec<DebugMesh>,
     submitted_count: u64,
     pub view_origin: WorldPosition,
 }
@@ -114,6 +128,12 @@ fn angle_at(step: u16, count: u16) -> f32 {
 impl DebugDraw {
     pub fn lines(&self) -> &[DebugLine] {
         &self.lines
+    }
+    pub fn meshes(&self) -> &[DebugMesh] {
+        &self.meshes
+    }
+    pub fn mesh(&mut self, mesh: DebugMesh) {
+        self.meshes.push(mesh);
     }
 
     pub fn line(&mut self, start: WorldPosition, end: WorldPosition, style: LineStyle) {
@@ -201,32 +221,6 @@ impl DebugDraw {
         }
     }
 
-    pub fn arrow(
-        &mut self,
-        start: WorldPosition,
-        end: WorldPosition,
-        head_length_m: f32,
-        style: LineStyle,
-    ) {
-        self.line(start, end, style);
-        let shaft = end.offset_from(start).as_vec3();
-        if shaft.length() <= 1e-6 {
-            return;
-        }
-        let direction = shaft.normalize();
-        let helper = if direction.y.abs() > 0.99 {
-            Vec3::X
-        } else {
-            Vec3::Y
-        };
-        let side = direction.cross(helper).normalize() * (head_length_m * 0.4);
-        let above = side.cross(direction);
-        let head_base = end.translated(-direction * head_length_m);
-        for stroke in [side, above, -side, -above] {
-            self.line(end, head_base.translated(stroke), style);
-        }
-    }
-
     /// X red, Y green, Z blue; the color of `style` is not used.
     pub fn world_axes(&mut self, origin: WorldPosition, axis_length_m: f32, style: LineStyle) {
         for (axis, color) in [
@@ -248,9 +242,11 @@ impl DebugDraw {
             line.style.frames = line.style.frames.map(|left| left.saturating_sub(1));
             line.style.frames != Some(0)
         });
+        self.meshes.clear();
     }
     pub fn clear(&mut self) {
         self.lines.clear();
+        self.meshes.clear();
     }
 
     pub fn inspect(&self) -> Json {

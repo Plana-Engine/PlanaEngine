@@ -33,7 +33,7 @@ const ENGINE_FILES: [&str; 20] = [
     "models/pbr_material_kit/pbr_material_kit.gltf",
     "models/explosion_debris/explosion_debris.gltf",
     "models/campfire/campfire.gltf",
-    "editor/models/editor_camera/editor_camera.gltf",
+    "editor/models/*/*.gltf",
     "editor/ui/images/*.png",
     "decals/*.png",
     "particles/textures/*.png",

@@ -3,11 +3,11 @@
     {
       "name": "SpellHand",
       "components": {
+        "CasterHands": {
+          "body": "Mage"
+        },
         "Prefab": {
           "path": "game://prefabs/magic_showcase/spell.prefab.json"
-        },
-        "SpellCaster": {
-          "body": "Mage"
         },
         "Transform": {
           "position": [0, 1.35, 0]

@@ -3,7 +3,7 @@ use plana_anim::engine::AnimationEngine;
 use plana_anim::locomotion_adjustment::FootLock;
 use plana_anim::runtime::{AnimationWorldState, SkinnedMeshRuntime};
 use plana_core::angle::Degrees;
-use plana_core::math::{Vec2, WorldPosition};
+use plana_core::math::WorldPosition;
 use plana_core::string_id::StringId;
 use plana_world::components::{
     BoneSocket, Camera, ChildOf, Projection, ProjectionKind, Transform, Visibility, VisibilityMode,
@@ -12,7 +12,7 @@ use plana_world::entity::EntityId;
 
 use crate::TICK_SEC;
 use crate::mannequin::Mannequin;
-use crate::stage::{BLEND_SPACE_GRAPH, HUMAN, MOTION_MATCHING_GRAPH, Stage};
+use crate::stage::{BLEND_SPACE_GRAPH, HUMAN, Stage};
 
 fn inspected(stage: &Stage, key: &str) -> u64 {
     let engine: &AnimationEngine = stage.world.service().unwrap();
@@ -116,37 +116,31 @@ fn set_visibility(stage: &mut Stage, entity: EntityId, value: VisibilityMode) {
 }
 
 #[test]
-fn a_far_character_moved_by_motion_matching_moves_in_every_tick() {
-    const WALK_MPS: f32 = 1.5;
+fn a_montage_of_a_far_character_moves_it_in_every_tick() {
     let mut stage = Stage::new();
     let camera = stage.world.spawn("Camera");
     stage.world.insert(camera, Transform::default());
     stage.world.insert(camera, Camera::default());
     stage.world.insert(camera, Projection::default());
-    let npc = stage.spawn_with_graph("Npc", HUMAN, MOTION_MATCHING_GRAPH);
+    let npc = stage.spawn_with_graph("Npc", HUMAN, BLEND_SPACE_GRAPH);
     stage.place(npc, WorldPosition::new(0.0, 0.0, 60.0), 0.0);
     stage.world.update_active_camera();
     stage.world.sync_transforms();
-    stage.steer(npc, |input| {
-        input.local_move_velocity_xz_mps = Vec2::new(0.0, -WALK_MPS);
-        input.local_move_input = Vec2::new(0.0, -1.0);
-        input.asked_speed_mps = WALK_MPS;
-        input.locomotion_speed_mps = WALK_MPS;
-    });
-    stage.ticks(60);
+    stage.ticks(4);
     let shown: &SkinnedMeshRuntime = stage.world.expect(npc);
     assert!(shown.looks_small, "setup: far enough to look small");
-    assert!(
-        stage.run(npc).motion_matching.playing.is_some(),
-        "setup: a clip of the database plays"
-    );
-    let mut ticks_without_a_move = 0;
-    for _ in 0..20 {
+    let roll = AnimationMontageRequest {
+        target: stage.world.entities().make_ref(npc),
+        montage: Some(StringId::new("Rolling")),
+        slot: MontageSlot::FullBody,
+    };
+    stage.world.send_request(roll);
+    stage.ticks(2);
+    for tick in 0..20 {
         stage.ticks(1);
         let motion = stage.run(npc).pending_root_motion;
-        ticks_without_a_move += u32::from(motion.entity_step.is_none());
+        assert!(motion.entity_step.is_some(), "tick {tick}");
     }
-    assert_eq!(ticks_without_a_move, 0);
 }
 
 #[test]

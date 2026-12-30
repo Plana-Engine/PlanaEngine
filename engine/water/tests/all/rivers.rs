@@ -97,7 +97,7 @@ impl Drift {
     fn new(content: &ContentFolder) -> Self {
         let mut game = Game::with_content(content);
         let bed = Collider {
-            shape: ColliderShapeKind::StaticTriangleMesh,
+            shape: ColliderShapeKind::Mesh,
             mesh_asset_path: Some(MeshPath::new("game://models/channel/mesh_0")),
             ..Collider::default()
         };

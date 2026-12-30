@@ -16,6 +16,7 @@ use plana_world::changes::{Changing, EntityBlock, SeenChanges};
 use plana_world::entity::EntityId;
 use plana_world::scheduler::Scheduler;
 use plana_world::world::{Entities, World};
+use rapier3d_f64::parry::bounding_volume::BoundingVolume;
 use rapier3d_f64::prelude::{Collider, PhysicsWorld as RapierWorld};
 
 use crate::bodies::{Body, Simulation, groups_of};
@@ -30,9 +31,7 @@ use crate::ground_marks::GroundMarks;
 use crate::layers::{LayerMask, Layers, PhysicsLayersParams};
 use crate::pieces::PreparedPieces;
 pub use crate::shapes::MeshShape;
-use crate::shapes::{
-    MeshShapeKind, ShapeBuilder, ShapeLibrary, scale_of_shape, triangle_mesh_paths,
-};
+use crate::shapes::{ShapeBuilder, ShapeLibrary, collider_mesh_paths, scale_of_shape};
 use crate::surface::SurfaceMaterialsParams;
 
 pub(crate) const GRAVITY_MPS2: f32 = -9.81;
@@ -161,25 +160,30 @@ impl PhysicsWorld {
         changed
     }
 
-    /// What a body with this collider will need of its mesh, for a thread in the background to `MeshShape::make` ahead of
-    /// it. It is kept as long as someone holds it.
-    pub fn mesh_shapes(&self, collider: &ColliderComponent, scale: Vec3) -> Vec<Arc<MeshShape>> {
-        let Some(assets) = self.assets.as_deref() else {
+    /// What a body with this mesh will need, for a thread in the background to `MeshShape::make` ahead of it.
+    /// It is kept as long as someone holds it.
+    pub fn mesh_shapes(
+        &self,
+        collider: &ColliderComponent,
+        motion: BodyMotionKind,
+        scale: Vec3,
+    ) -> Vec<Arc<MeshShape>> {
+        let path = collider.mesh_asset_path.as_deref().unwrap_or_default();
+        let Some(assets) = self
+            .assets
+            .as_deref()
+            .filter(|_| collider.shape == ColliderShapeKind::Mesh)
+        else {
             return Vec::new();
         };
-        let path = collider.mesh_asset_path.as_deref().unwrap_or_default();
+        let paths = collider_mesh_paths(Some(assets), path).into_iter();
         let scale = scale_of_shape(scale);
-        let library = &self.shape_library;
-        match collider.shape {
-            ColliderShapeKind::StaticTriangleMesh => triangle_mesh_paths(Some(assets), path)
-                .into_iter()
-                .map(|(path, _)| library.find(MeshShapeKind::Triangles, &path, scale))
-                .collect(),
-            ColliderShapeKind::ConvexHull => {
-                vec![library.find(MeshShapeKind::ConvexHull, path, scale)]
-            }
-            _ => Vec::new(),
-        }
+        paths
+            .map(|(path, _)| {
+                self.shape_library
+                    .find(&path, scale, motion == BodyMotionKind::Static)
+            })
+            .collect()
     }
 
     /// The simulation, with what makes shapes for it.
@@ -201,7 +205,7 @@ impl PhysicsWorld {
         sections::time("physics.step.solver", || {
             simulation.rapier.step_with_events(&(), &contacts);
         });
-        simulation.contacts = contacts.into_messages(entities);
+        simulation.contacts = contacts.into_messages(&simulation.rapier, entities);
         simulation.steps += 1;
         simulation.age_parts(delta_sec);
         let is_of_two = |contact: &CollisionMessage| contact.entity_a != contact.entity_b;
@@ -231,15 +235,16 @@ impl PhysicsWorld {
         let all = whole.chain(broken.flat_map(Broken::colliders));
         all.filter_map(|collider| simulation.rapier.colliders.get(collider))
     }
-    /// The meshes that one stands on, for an entity whose `Collider` is a triangle mesh.
+    /// The meshes that one stands on, for an entity whose `Collider` is a mesh.
     pub(crate) fn meshes_of(&self, entity: EntityId) -> impl Iterator<Item = &Arc<Mesh>> {
         let body = self.simulation.bodies.get(&entity).into_iter();
         body.flat_map(|body| body.shape.meshes())
     }
-    pub(crate) fn sensor_of(&self, entity: EntityId) -> Option<&Collider> {
-        let body = self.simulation.bodies.get(&entity)?;
-        let collider = self.rapier().colliders.get(body.collider)?;
-        collider.is_sensor().then_some(collider)
+    pub(crate) fn sensors_of(&self, entity: EntityId) -> impl Iterator<Item = &Collider> {
+        let body = self.simulation.bodies.get(&entity).into_iter();
+        body.flat_map(Body::colliders)
+            .filter_map(|collider| self.rapier().colliders.get(collider))
+            .filter(|collider| collider.is_sensor())
     }
     pub(crate) fn standing_colliders(&self) -> impl Iterator<Item = &Collider> {
         (self.simulation.bodies.values())
@@ -296,16 +301,16 @@ impl PhysicsWorld {
             }
         };
         let bodies = bodies.iter().map(|body| &self.rapier().bodies[*body]);
-        bodies
-            .flat_map(|body| body.colliders().iter().map(move |it| (body, *it)))
-            .map(|(body, collider)| {
-                let bounds = self.rapier().colliders[collider].compute_aabb();
-                BodyBounds {
-                    center: position_of(bounds.center()),
-                    half_extents_m: bounds.half_extents().as_vec3(),
-                    linear_velocity_mps: body.linvel().as_vec3(),
-                }
+        bodies.filter_map(|body| {
+            let colliders = body.colliders().iter();
+            let bounds = colliders.map(|it| self.rapier().colliders[*it].compute_aabb());
+            let bounds = bounds.reduce(|all, part| all.merged(&part))?;
+            Some(BodyBounds {
+                center: position_of(bounds.center()),
+                half_extents_m: bounds.half_extents().as_vec3(),
+                linear_velocity_mps: body.linvel().as_vec3(),
             })
+        })
     }
 
     pub(crate) fn last_step(&self) -> Duration {

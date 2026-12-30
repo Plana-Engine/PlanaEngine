@@ -1,7 +1,6 @@
 //! A mage casts one spell at a target. The cast prefab opens at the caster, the bolt prefab flies to the target, and
 //! the impact prefab replaces it there.
 
-use plana_anim::components::HandIk;
 use plana_core::asset_path::PrefabPath;
 use plana_core::math::{Vec3, WorldPosition, rotation_facing};
 use plana_gameplay::character_systems::move_by_root_motion;
@@ -16,8 +15,6 @@ use plana_world::world::params::Res;
 use plana_world::world::{Commands, Entities};
 use plana_world::{Component, Reflect};
 
-use super::smooth_ramp;
-
 /// A bolt starts at this share of its average speed and gathers speed on the way.
 const BOLT_START_SPEED_RATIO: f32 = 0.55;
 const BOLT_LOOK_AHEAD_RATIO: f32 = 0.02;
@@ -29,8 +26,6 @@ pub struct SpellCaster {
     pub bolt: PrefabPath,
     pub impact: PrefabPath,
     pub target: Option<EntityRef>,
-    /// Character whose hands follow the cast through its HandIk
-    pub body: Option<EntityRef>,
     pub first_cast_sec: f32,
     /// From the start of the cast until the bolt leaves
     #[field(default = 1.0)]
@@ -38,21 +33,6 @@ pub struct SpellCaster {
     #[field(default = 30.0)]
     pub bolt_speed_mps: f32,
     pub bolt_arc_m: f32,
-    /// Where the right hand is held, in the body's model space
-    pub right_hand_m: Vec3,
-    pub left_hand_m: Vec3,
-    #[field(default = 0.5)]
-    pub hand_raise_sec: f32,
-    /// How far the hands draw back until the release
-    pub hand_draw_m: f32,
-    /// How far the hands push forward at the release
-    pub hand_push_m: f32,
-    #[field(default = 0.1)]
-    pub hand_push_sec: f32,
-    #[field(default = 0.5)]
-    pub hand_lower_delay_sec: f32,
-    #[field(default = 0.7)]
-    pub hand_lower_sec: f32,
     #[field(transient, read_only)]
     pub time_sec: f32,
     #[field(transient, read_only)]
@@ -73,24 +53,6 @@ pub struct SpellBolt {
     pub age_sec: f32,
 }
 
-impl SpellCaster {
-    /// The hands rise, draw back while the light gathers and push forward as the bolt leaves.
-    fn pose_hands(&self, hands: &mut HandIk) {
-        let cast_sec = self.time_sec - self.first_cast_sec;
-        let after_release_sec = cast_sec - self.release_sec;
-        let raise = smooth_ramp(0.5 + cast_sec / self.hand_raise_sec);
-        let lower = 1.0
-            - smooth_ramp((after_release_sec - self.hand_lower_delay_sec) / self.hand_lower_sec);
-        let draw = smooth_ramp(cast_sec / self.release_sec);
-        let push = smooth_ramp(1.0 + after_release_sec / self.hand_push_sec);
-        let offset =
-            Vec3::NEG_Z * (self.hand_push_m * push - self.hand_draw_m * draw * (1.0 - push));
-        hands.right_target_model_m = self.right_hand_m + offset;
-        hands.left_target_model_m = self.left_hand_m + offset;
-        hands.weight = raise * lower;
-    }
-}
-
 impl SpellBolt {
     /// From where the bolt left, at a share of its flight.
     fn way_at(&self, time_ratio: f32) -> Vec3 {
@@ -101,20 +63,15 @@ impl SpellBolt {
     }
 }
 
-fn cast_spells(
+pub(super) fn cast_spells(
     entities: &Entities,
     time: Res<FixedTime>,
     mut casters: Query<(&mut SpellCaster, &GlobalTransform)>,
     places: Query<&GlobalTransform>,
-    mut hands: Query<&mut HandIk>,
     commands: Commands,
 ) {
     for (caster, hand) in &mut casters {
         caster.time_sec += time.delta_sec;
-        let body = entities.resolve(&caster.body);
-        if let Some(hands) = body.and_then(|body| hands.get_mut(body)) {
-            caster.pose_hands(hands);
-        }
         let target = entities.resolve(&caster.target);
         let Some(target) = target.and_then(|target| places.get(target)) else {
             continue;

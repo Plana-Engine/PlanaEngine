@@ -8,6 +8,7 @@ use plana_asset::builtin_primitives::CHECKER_MATERIAL_PATH;
 use plana_asset::fracture::{Fracture, fracture_key};
 use plana_asset::mesh::Mesh as MeshAsset;
 use plana_core::math::{Mat4, Vec3};
+use plana_core::srgb;
 use plana_core::string_id::StringId;
 use plana_physics::breakable::Breakable;
 use plana_physics::physics_world::{DrawnPiece, PhysicsWorld};
@@ -21,6 +22,7 @@ use plana_world::components::{
     Camera, GlobalTransform, GlobalVisibility, MaterialOverride, Mesh, RuntimeSpawned,
     ShadingModelOverride,
 };
+use plana_world::debug_draw::DebugDraw;
 use plana_world::entity::EntityId;
 use plana_world::query::{Query, With, Without};
 use plana_world::world::params::Res;
@@ -287,6 +289,26 @@ impl RigidMeshes<'_> {
                 make.scene.objects.push(part);
             }
         }
+    }
+}
+
+pub(crate) fn extract_debug_meshes(debug: &DebugDraw, make: &mut ObjectMaker) {
+    for mesh in debug.meshes() {
+        let placement = Placement {
+            position: mesh.position,
+            rotation: mesh.rotation,
+            scale: Vec3::splat(mesh.scale),
+        };
+        let shape = ObjectShape::Cooked(StringId::new(mesh.model));
+        let linear = Vec3::from_array(mesh.color.truncate().to_array().map(srgb::to_linear));
+        let object = SceneObject {
+            cast_shadows: false,
+            tint_color: linear.extend(mesh.color.w),
+            ..SceneObject::new(mesh.entity.to_bits(), shape, placement)
+        };
+        let parts = named_parts(make.assets, mesh.model);
+        let parts = parts.iter().map(|part| part.place(&object));
+        make.scene.objects.extend(parts);
     }
 }
 

@@ -29,7 +29,7 @@ use crate::frame::{AssetAccess, Frame, MeshDetail, Problems};
 use crate::ground::GroundMeshes;
 use crate::ground_cover::Covers;
 use crate::lights::{LightSourceMeshes, Lights, SourceReader, apply_shadow_tuning};
-use crate::meshes::{NamedMeshes, ObjectMaker, RigidMeshes};
+use crate::meshes::{NamedMeshes, ObjectMaker, RigidMeshes, extract_debug_meshes};
 use crate::motion_history::MotionHistory;
 use crate::on_ground::OnGround;
 use crate::particles::{ParticleInstances, extract_particles};
@@ -205,7 +205,7 @@ pub(crate) fn extract(
         debug.end_frame();
         return;
     };
-    let mut scene = extractor.extract_scene(&request, &frame, &parts, debug_params.cameras);
+    let mut scene = extractor.extract_scene(&request, &frame, &parts, &debug, debug_params.cameras);
     add_debug_lines(&debug, debug_params.world_origin_axes, &mut scene);
     if request.ages_debug_lines {
         debug.end_frame();
@@ -222,6 +222,7 @@ impl RenderExtractor {
         request: &FrameRequest,
         frame: &Frame,
         parts: &SceneParts,
+        debug: &DebugDraw,
         shows_cameras: bool,
     ) -> RenderScene {
         let tuning = parts.tuning.at_quality(parts.graphics.quality);
@@ -322,6 +323,7 @@ impl RenderExtractor {
         if shows_cameras && (!frame.time.scene_started || self.viewer_camera.enabled) {
             rigid.extract_camera_previews(frame, &mut make);
         }
+        extract_debug_meshes(debug, &mut make);
         make.motion.commit();
         sections::time("extract.sort_out", || keep_what_is_shown(&mut scene));
         scene
