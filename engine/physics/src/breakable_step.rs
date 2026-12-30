@@ -54,7 +54,7 @@ impl PhysicsWorld {
         };
         let pieces = self.find_pieces(mesh, scale);
         let is_new = Arc::strong_count(&pieces) == 1;
-        let Some(body) = self.simulation.bodies.get_mut(&entity) else {
+        let Some(body) = self.simulation.bodies.get_mut(&entity).map(Arc::make_mut) else {
             return;
         };
         body.pieces = Some(pieces.clone());

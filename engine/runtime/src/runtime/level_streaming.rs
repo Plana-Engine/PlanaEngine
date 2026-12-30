@@ -78,7 +78,7 @@ fn make_shapes(
 }
 
 impl Runtime {
-    fn divided_level(&self) -> &DividedLevel {
+    pub(super) fn divided_level(&self) -> &DividedLevel {
         let level = self.world.resource::<DividedLevel>();
         level.expect("the world was made with it")
     }

@@ -3,8 +3,36 @@
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
-/// Which copy of each block is of which revision, for as long as a snapshot holds the copy.
-pub(crate) struct SavedBlocks<B>(RefCell<Vec<(u64, Weak<B>)>>);
+/// The copy of the last revision that was saved, for as long as a snapshot holds it.
+pub(crate) struct SavedCopy<T> {
+    revision: u64,
+    copy: Weak<T>,
+}
+
+impl<T> Default for SavedCopy<T> {
+    fn default() -> Self {
+        Self {
+            revision: 0,
+            copy: Weak::new(),
+        }
+    }
+}
+
+impl<T> SavedCopy<T> {
+    /// `make` makes the copy, or `None` when there is nothing to copy.
+    pub fn save(&mut self, revision: u64, make: impl FnOnce() -> Option<T>) -> Option<Rc<T>> {
+        let same = self.copy.upgrade().filter(|_| self.revision == revision);
+        let saved = same.or_else(|| make().map(Rc::new));
+        *self = Self {
+            revision,
+            copy: saved.as_ref().map_or_else(Weak::new, Rc::downgrade),
+        };
+        saved
+    }
+}
+
+/// Of each block.
+pub(crate) struct SavedBlocks<B>(RefCell<Vec<SavedCopy<B>>>);
 
 impl<B> Default for SavedBlocks<B> {
     fn default() -> Self {
@@ -28,15 +56,8 @@ impl<B> SavedBlocks<B> {
     ) -> Vec<Option<Rc<B>>> {
         let mut known = self.0.borrow_mut();
         known.resize_with(count, Default::default);
-        let save = |(block, known): (usize, &mut (u64, Weak<B>))| {
-            let revision = revision(block);
-            let same = known.1.upgrade().filter(|_| known.0 == revision);
-            let saved = same.or_else(|| copy(block).map(Rc::new));
-            *known = (
-                revision,
-                saved.as_ref().map_or_else(Weak::new, Rc::downgrade),
-            );
-            saved
+        let save = |(block, known): (usize, &mut SavedCopy<B>)| {
+            known.save(revision(block), || copy(block))
         };
         known.iter_mut().enumerate().map(save).collect()
     }

@@ -1,6 +1,7 @@
 //! The systems: the world's Transforms into physics, the step, and back.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use log::warn;
 use plana_core::math::{Quat, Vec3, WorldPosition};
@@ -565,7 +566,8 @@ fn sync_to_world<'w>(
         }
     }
     for &entity in &simulation.moving {
-        let Some(body) = (simulation.bodies.get_mut(&entity)).filter(|_| entities.is_alive(entity))
+        let Some(body) = (simulation.bodies.get_mut(&entity).map(Arc::make_mut))
+            .filter(|_| entities.is_alive(entity))
         else {
             continue;
         };

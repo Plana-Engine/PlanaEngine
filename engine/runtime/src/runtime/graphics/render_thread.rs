@@ -73,8 +73,9 @@ pub(super) struct RenderThread {
     orders: Option<Sender<(Box<Renderer>, PictureOrder)>>,
     drawn: Receiver<Drawn>,
     thread: Option<JoinHandle<()>>,
-    /// How long the next frame waits before it reads its input.
-    ahead: Duration,
+    /// How long the last frames waited for their picture in all, in turn.
+    waits: [Duration; 8],
+    taken: usize,
     waited_ahead: Duration,
 }
 
@@ -108,7 +109,8 @@ impl RenderThread {
             orders: Some(orders),
             drawn,
             thread: Some(thread),
-            ahead: Duration::ZERO,
+            waits: Default::default(),
+            taken: 0,
             waited_ahead: Duration::ZERO,
         })
     }
@@ -151,19 +153,23 @@ impl RenderThread {
         self.renderer();
         let shown = self.shown.get_mut().take()?;
         let waited = start.elapsed() + std::mem::take(&mut self.waited_ahead);
-        self.ahead = waited.saturating_sub(SPARE_TIME).min(shown.0.showing);
+        self.waits[self.taken % self.waits.len()] = waited.min(shown.0.showing);
+        self.taken += 1;
         Some(shown)
     }
 
     /// When the screen or the graphics card sets the pace, the game would read its input and then wait. It waits first,
-    /// so that the picture shows newer input.
+    /// so that the picture shows newer input, and only as long as every one of the last frames did: this one may have
+    /// more to calculate.
     pub fn wait_before_input(&mut self) {
-        if self.here.get().is_some() || self.ahead.is_zero() {
+        let least = self.waits.iter().min().copied().unwrap_or_default();
+        let ahead = least.saturating_sub(SPARE_TIME);
+        if self.here.get().is_some() || ahead.is_zero() {
             return;
         }
         let start = Instant::now();
         let drawn = sections::time("render.wait_before_input", || {
-            self.drawn.recv_timeout(self.ahead)
+            self.drawn.recv_timeout(ahead)
         });
         self.waited_ahead = start.elapsed();
         if let Ok(drawn) = drawn {
