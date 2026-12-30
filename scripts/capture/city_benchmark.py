@@ -31,7 +31,7 @@ CONTENT = FOLDER / "content"
 MADE_FROM = FOLDER / "made_from.json"
 LEAST_STILL_THINGS = 100_000
 MOST_FRAME_MS = 1000 / 60
-MOST_GPU_MS = 6.0
+MOST_GPU_MS = 5.0
 MOST_GPU_MEMORY_MB = 6 * 1024
 # What the streets have at one end of the city and not at the other.
 MOST_GROWTH = 1.05
@@ -221,6 +221,8 @@ def main(argv=None):
     report = FOLDER / "report.json"
     report.write_text(json.dumps({"samples": samples, "whole": whole}), encoding="utf-8")
     verdicts = judge(still_things, samples, whole)
+    left_out = (FOLDER / "engine.log").read_text(encoding="utf-8").count("is not drawn: ")
+    verdicts.append(("meshes that were not drawn", f"{left_out}", left_out == 0))
     print(f"playing {whole['replay']['tick_count']} ticks again", flush=True)
     told = play_again(plana, whole["replay"])
     end = told["result"]

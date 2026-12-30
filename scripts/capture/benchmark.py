@@ -387,8 +387,8 @@ def main(argv=None):
     parser.add_argument(
         "--max-gpu-ms",
         type=float,
-        default=6.0,
-        help="most time of a frame on the graphics card, 0: any (default 6, as an RTX 4060 is 2.5 to 3 times slower)",
+        default=5.0,
+        help="most time of a frame on the graphics card, 0: any (default 5, as an RTX 4060 is about 2.9 times slower)",
     )
     args = parser.parse_args(argv)
     unknown = {name for name in args.benchmarks if name not in names and "/" not in name}

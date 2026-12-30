@@ -443,19 +443,14 @@ pub(crate) fn evaluate_characters(
         viewer: around.viewer(),
         spring_tuning,
     };
-    // A share for each thread, small enough to even out characters of different cost.
-    let share = characters.len() / (rayon::current_num_threads() * 8) + 1;
     let shared = &mut engine.shared;
-    characters
-        .par_iter_mut()
-        .with_min_len(share)
-        .for_each(|character| character.prepare(&tick, shared));
+    for_each_side_by_side(characters.iter_mut().collect(), |character| {
+        character.prepare(&tick, shared);
+    });
     follow_graph_clips(shared, &mut characters, time.deterministic);
-    let evaluated: Vec<(EntityId, Evaluated)> = characters
-        .into_par_iter()
-        .with_min_len(share)
-        .map(|character| (character.entity, character.evaluate(&tick, shared)))
-        .collect();
+    let evaluated = for_each_side_by_side(characters, |character| {
+        (character.entity, character.evaluate(&tick, shared))
+    });
 
     let mut stats = StepStats::default();
     for (entity, character) in evaluated {
@@ -472,6 +467,21 @@ pub(crate) fn evaluate_characters(
     if is_advancing {
         state.steps_executed += 1;
     }
+}
+
+/// Few are done by this thread alone: waking others takes longer than that when the machine is busy.
+fn for_each_side_by_side<T: Send, R: Send>(
+    items: Vec<T>,
+    work: impl Fn(T) -> R + Send + Sync,
+) -> Vec<R> {
+    const WORTH_WAKING_THREADS: usize = 24;
+    if items.len() < WORTH_WAKING_THREADS {
+        return items.into_iter().map(work).collect();
+    }
+    // A share for each thread, small enough to even out characters of different cost.
+    let share = items.len() / (rayon::current_num_threads() * 8) + 1;
+    let items = items.into_par_iter().with_min_len(share);
+    items.map(work).collect()
 }
 
 impl StepStats {

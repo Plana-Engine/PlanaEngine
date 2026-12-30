@@ -90,6 +90,7 @@ impl GpuAssets {
         pace: UploadPace,
     ) -> Vec<Range<u32>> {
         self.frame += 1;
+        self.meshes.free(&mut self.geometry, &scene.gone_meshes);
         self.budget.begin_frame(pace);
         let freed_indices = self.geometry.begin_frame(gpu);
         self.copies.begin_frame(gpu);
@@ -333,10 +334,6 @@ impl GpuAssets {
             .and_then(|texture| self.textures.add(&texture));
         self.banks_in_use.push((Arc::clone(banks), index));
         index
-    }
-
-    pub fn free_meshes(&mut self, meshes: &[StringId]) {
-        self.meshes.free(&mut self.geometry, meshes);
     }
 
     /// `free_unused` frees what no frame draws from here on.
