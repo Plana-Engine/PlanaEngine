@@ -4,6 +4,7 @@ extern crate self as plana_core;
 
 pub mod angle;
 pub mod asset_path;
+pub mod background;
 pub mod bits;
 pub mod bytes;
 pub mod engine_assets;
@@ -27,6 +28,7 @@ pub mod reader;
 pub mod reflect;
 pub mod scene_files;
 pub mod schema_upgrade;
+pub mod sections;
 pub mod srgb;
 pub mod string_id;
 pub mod ui_control;

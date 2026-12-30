@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use plana_asset::asset_manager::AssetManager;
+use plana_core::background;
 use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
 use plana_platform::file_system::FileSystem;
@@ -184,7 +185,7 @@ impl ContentBrowser {
             let has_engine_content = cx.layout.engine_content_shown;
             let seen = std::mem::take(&mut self.seen);
             let (sender, receiver) = channel();
-            rayon::spawn(move || {
+            background::spawn(move || {
                 // Nobody waits for it any more when the Editor stopped.
                 _ = sender.send(find_files(&assets, &files, has_engine_content, seen));
             });

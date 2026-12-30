@@ -2,6 +2,7 @@
 
 use log::warn;
 use plana_core::asset_path::MeshPath;
+use plana_core::background;
 use plana_core::math::Vec3;
 use plana_world::SystemParam;
 use plana_world::components::{Mesh, Transform};
@@ -43,7 +44,7 @@ pub struct Breaks<'w> {
 impl PhysicsWorld {
     fn find_pieces(&self, mesh: &MeshPath, scale: Vec3) -> Arc<PreparedPieces> {
         let (_, stretch) = size_and_stretch(scale);
-        self.piece_library.find(mesh.as_str(), stretch)
+        self.piece_library.find((), mesh.as_str(), stretch)
     }
 
     /// Makes the pieces in the background, so that the tick of the first hit finds them ready.
@@ -58,7 +59,7 @@ impl PhysicsWorld {
         };
         body.pieces = Some(pieces.clone());
         if is_new {
-            rayon::spawn(move || {
+            background::spawn(move || {
                 pieces.make(&assets);
             });
         }

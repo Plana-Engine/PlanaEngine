@@ -131,6 +131,16 @@ fn break_down(cx: &EditorContext, frame: &TimedFrame, title: &str) -> Vec<Editor
     for (name, ms) in frame.slowest_systems.iter().flatten() {
         rows.push(line(format!("  {name} : {ms:.3} ms")));
     }
+    if !frame.sections.is_empty() {
+        rows.push(muted(line(cx.text("editor.profiler.sections"))));
+    }
+    for section in &frame.sections {
+        let indent = "  ".repeat(section.depth as usize + 1);
+        rows.push(line(format!(
+            "{indent}{} : {:.3} ms",
+            section.name, section.ms
+        )));
+    }
     rows
 }
 

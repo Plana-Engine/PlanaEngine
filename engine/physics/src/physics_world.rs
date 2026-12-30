@@ -9,6 +9,7 @@ use log::warn;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::mesh::Mesh;
 use plana_core::math::{Vec3, WorldPosition};
+use plana_core::sections;
 use plana_core::string_id::StringId;
 use plana_world::Resource;
 use plana_world::changes::{Changing, EntityBlock, SeenChanges};
@@ -28,8 +29,10 @@ use crate::convert::{position_of, vector};
 use crate::ground_marks::GroundMarks;
 use crate::layers::{LayerMask, Layers, PhysicsLayersParams};
 use crate::pieces::PreparedPieces;
-pub use crate::shapes::TriangleShape;
-use crate::shapes::{ShapeBuilder, ShapeLibrary, scale_of_shape, triangle_mesh_paths};
+pub use crate::shapes::MeshShape;
+use crate::shapes::{
+    MeshShapeKind, ShapeBuilder, ShapeLibrary, scale_of_shape, triangle_mesh_paths,
+};
 use crate::surface::SurfaceMaterialsParams;
 
 pub(crate) const GRAVITY_MPS2: f32 = -9.81;
@@ -62,7 +65,7 @@ pub struct PhysicsWorld {
     shared_inputs: SharedInputs,
     pub(crate) layers: Layers,
     pub(crate) warned_meshes: BTreeSet<String>,
-    shape_library: ShapeLibrary<TriangleShape>,
+    shape_library: ShapeLibrary<MeshShape>,
     pub(crate) piece_library: ShapeLibrary<PreparedPieces>,
     pub(crate) warned_moved_by_others: BTreeSet<EntityId>,
     /// Characters with a `Collider` that is no `Sensor`.
@@ -147,7 +150,10 @@ impl PhysicsWorld {
             self.shared_inputs = inputs;
             self.simulation.seen = SeenChanges::default();
         }
-        let mut changed = self.simulation.seen.take_changed(components);
+        let seen = &mut self.simulation.seen;
+        let mut changed = sections::time("physics.sync.find_changes", || {
+            seen.take_changed(components)
+        });
         let unsynced = std::mem::take(&mut self.simulation.unsynced);
         changed.extend(unsynced.into_iter().map(EntityBlock::of));
         changed.sort_unstable();
@@ -155,26 +161,25 @@ impl PhysicsWorld {
         changed
     }
 
-    /// What a body with this triangle mesh will need, for a thread in the background to `TriangleShape::make` ahead of it.
-    /// It is kept as long as someone holds it.
-    pub fn triangle_shapes(
-        &self,
-        collider: &ColliderComponent,
-        scale: Vec3,
-    ) -> Vec<Arc<TriangleShape>> {
-        let path = collider.mesh_asset_path.as_deref().unwrap_or_default();
-        let Some(assets) = self
-            .assets
-            .as_deref()
-            .filter(|_| collider.shape == ColliderShapeKind::StaticTriangleMesh)
-        else {
+    /// What a body with this collider will need of its mesh, for a thread in the background to `MeshShape::make` ahead of
+    /// it. It is kept as long as someone holds it.
+    pub fn mesh_shapes(&self, collider: &ColliderComponent, scale: Vec3) -> Vec<Arc<MeshShape>> {
+        let Some(assets) = self.assets.as_deref() else {
             return Vec::new();
         };
-        let paths = triangle_mesh_paths(Some(assets), path).into_iter();
+        let path = collider.mesh_asset_path.as_deref().unwrap_or_default();
         let scale = scale_of_shape(scale);
-        paths
-            .map(|(path, _)| self.shape_library.find(&path, scale))
-            .collect()
+        let library = &self.shape_library;
+        match collider.shape {
+            ColliderShapeKind::StaticTriangleMesh => triangle_mesh_paths(Some(assets), path)
+                .into_iter()
+                .map(|(path, _)| library.find(MeshShapeKind::Triangles, &path, scale))
+                .collect(),
+            ColliderShapeKind::ConvexHull => {
+                vec![library.find(MeshShapeKind::ConvexHull, path, scale)]
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// The simulation, with what makes shapes for it.
@@ -193,7 +198,9 @@ impl PhysicsWorld {
         let simulation = &mut self.simulation;
         simulation.rapier.integration_parameters.dt = delta_sec.into();
         let contacts = ContactCollector::default();
-        simulation.rapier.step_with_events(&(), &contacts);
+        sections::time("physics.step.solver", || {
+            simulation.rapier.step_with_events(&(), &contacts);
+        });
         simulation.contacts = contacts.into_messages(entities);
         simulation.steps += 1;
         simulation.age_parts(delta_sec);

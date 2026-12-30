@@ -5,6 +5,7 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use plana_core::json::Json;
+use plana_core::sections;
 use plana_world::system::SystemStage;
 use plana_world::world::World;
 
@@ -90,4 +91,47 @@ fn measuring_starts_again_after_a_reset() {
 
     play.frames(2);
     assert_eq!(play.frame_times().recent().len(), 2);
+}
+
+#[test]
+fn a_slow_step_of_engine_code_is_named_in_the_slowest_frame() {
+    let mut play = Play::new();
+    let runs = Cell::new(0);
+    play.systems()
+        .add(SystemStage::PostPhysics, move |_: &mut World| {
+            runs.set(runs.get() + 1);
+            sections::time("test.outer", || {
+                if runs.get() == 3 {
+                    sections::time("test.stall", || sleep(STALL));
+                }
+            });
+        })
+        .named("steps");
+    play.frames(6);
+
+    let told = play.inspect_performance(usize::MAX);
+    let frame = &told["slowest_recent_frame"];
+    assert_eq!(frame["frame"].as_u64(), Some(3));
+    let sections = frame["sections"].elements();
+    assert_eq!(sections[0]["name"].as_str(), Some("test.outer"));
+    assert!(sections[0]["within"].is_null());
+    assert_eq!(sections[1]["name"].as_str(), Some("test.stall"));
+    assert_eq!(sections[1]["within"].as_str(), Some("test.outer"));
+    assert!(number(&sections[1]["ms"]) >= STALL_MS);
+    let quick = play.frame_times().recent().last().unwrap();
+    assert!(quick.sections.iter().all(|it| it.name != "test.outer"));
+
+    let totals = told["sections_ms"].elements();
+    let total = |name| totals.iter().find(|it| it["name"].as_str() == Some(name));
+    let (outer, stall) = (total("test.outer").unwrap(), total("test.stall").unwrap());
+    assert_eq!(outer["frames"].as_u64(), Some(6));
+    assert_eq!(stall["frames"].as_u64(), Some(1));
+    assert!(number(&stall["max_ms"]) >= STALL_MS);
+
+    play.reset_time_peaks();
+    play.frames(1);
+    let told = play.inspect_performance(usize::MAX);
+    let stall = (told["sections_ms"].elements().iter())
+        .find(|it| it["name"].as_str() == Some("test.outer"));
+    assert!(number(&stall.unwrap()["max_ms"]) < STALL_MS);
 }

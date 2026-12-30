@@ -7,6 +7,7 @@ use std::time::Instant;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::NamedEnum;
+use plana_core::sections::{self, SectionTime};
 use plana_net::traffic::SentTraffic;
 use plana_platform::process::process_memory_bytes;
 use plana_rhi::{Gpu, GpuMemory};
@@ -51,10 +52,13 @@ pub struct TimedFrame {
     stage_ms: [f64; STAGES],
     /// Slowest first.
     pub slowest_systems: [Option<(Arc<str>, f64)>; TimedFrame::SLOWEST_SYSTEMS],
+    /// Those that took at least `LEAST_SECTION_MS`. What ran in one follows it, the slowest first.
+    pub sections: Vec<SectionTime>,
 }
 
 impl TimedFrame {
     pub const SLOWEST_SYSTEMS: usize = 5;
+    const LEAST_SECTION_MS: f64 = 0.1;
 
     pub fn stage_ms(&self, stage: SystemStage) -> f64 {
         self.stage_ms[stage as usize]
@@ -84,8 +88,26 @@ impl TimedFrame {
             "slowest_systems": systems
                 .map(|(name, ms)| json_object! { "name": &**name, "ms": *ms })
                 .collect::<Vec<_>>(),
+            "sections": self.sections.iter().map(inspect_section).collect::<Vec<_>>(),
         }
     }
+}
+
+fn inspect_section(section: &SectionTime) -> Json {
+    let mut told = json_object! { "name": section.name, "ms": section.ms, "runs": section.runs };
+    if let Some(within) = section.within {
+        told.set("within", within);
+    }
+    told
+}
+
+/// A section over all frames.
+#[derive(Clone, Copy)]
+struct SectionTotal {
+    name: &'static str,
+    within: Option<&'static str>,
+    /// Of the frames that it ran in.
+    time: RepeatedTime,
 }
 
 /// The frame that runs now.
@@ -113,6 +135,7 @@ pub struct FrameTimes {
     pub frames: RepeatedTime,
     pub ticks: RepeatedTime,
     stages: [RepeatedTime; STAGES],
+    sections: Vec<SectionTotal>,
     pub long_frames: u64,
     pub max_frame_ticks: u32,
     recent: VecDeque<TimedFrame>,
@@ -125,6 +148,7 @@ impl Default for FrameTimes {
             frames: RepeatedTime::default(),
             ticks: RepeatedTime::default(),
             stages: [RepeatedTime::default(); STAGES],
+            sections: Vec::new(),
             long_frames: 0,
             max_frame_ticks: 0,
             recent: VecDeque::with_capacity(Self::RECENT_FRAMES),
@@ -137,6 +161,8 @@ impl FrameTimes {
 
     pub(super) fn start_frame(&mut self) {
         self.running = RunningFrame::start();
+        // Those between the frames, or of a frame that was not counted.
+        sections::take();
     }
 
     /// Counts the time since the last lap to `stage`.
@@ -164,6 +190,7 @@ impl FrameTimes {
             ticks,
             stage_ms: self.running.stage_ms,
             slowest_systems: [const { None }; TimedFrame::SLOWEST_SYSTEMS],
+            sections: sections::take(),
         };
         for (system, timing) in systems {
             frame.note_system(system.shared_name(), timing.frame_ms);
@@ -171,17 +198,38 @@ impl FrameTimes {
         self.add(frame, long_frame_ms);
     }
 
-    fn add(&mut self, frame: TimedFrame, long_frame_ms: f64) {
+    fn add(&mut self, mut frame: TimedFrame, long_frame_ms: f64) {
         self.frames.add(frame.wall_ms);
         self.long_frames += u64::from(frame.wall_ms > long_frame_ms);
         self.max_frame_ticks = self.max_frame_ticks.max(frame.ticks);
         for (stage, ms) in self.stages.iter_mut().zip(frame.stage_ms) {
             stage.add(ms);
         }
+        for section in &frame.sections {
+            self.add_section(section);
+        }
+        frame
+            .sections
+            .retain(|section| section.ms >= TimedFrame::LEAST_SECTION_MS);
         if self.recent.len() == Self::RECENT_FRAMES {
             self.recent.pop_front();
         }
         self.recent.push_back(frame);
+    }
+
+    fn add_section(&mut self, section: &SectionTime) {
+        let &SectionTime { name, within, .. } = section;
+        let is_it = |known: &SectionTotal| (known.name, known.within) == (name, within);
+        let place = self.sections.iter().position(is_it);
+        let place = place.unwrap_or_else(|| {
+            self.sections.push(SectionTotal {
+                name,
+                within,
+                time: RepeatedTime::default(),
+            });
+            self.sections.len() - 1
+        });
+        self.sections[place].time.add(section.ms);
     }
 
     /// Oldest first.
@@ -208,7 +256,8 @@ impl FrameTimes {
 
     fn reset_peaks(&mut self) {
         let times = [&mut self.frames, &mut self.ticks];
-        for time in times.into_iter().chain(&mut self.stages) {
+        let sections = self.sections.iter_mut().map(|section| &mut section.time);
+        for time in times.into_iter().chain(&mut self.stages).chain(sections) {
             time.max_ms = time.last_ms;
         }
         if let Some(last) = self.recent.back() {
@@ -248,8 +297,8 @@ impl Runtime {
         self.systems.reset_timing_peaks();
     }
 
-    /// Where the time goes, with the `most_systems` slowest systems.
-    pub fn inspect_performance(&self, most_systems: usize) -> Json {
+    /// Where the time goes, with the `most` slowest systems and sections.
+    pub fn inspect_performance(&self, most: usize) -> Json {
         let (times, stats) = (&self.times, &self.stats);
         let slowest = times.slowest_recent();
         let debug_lines = self.world.service::<DebugDraw>();
@@ -284,7 +333,8 @@ impl Runtime {
                 "frames_with_dropped_sim_time": stats.frames_with_dropped_time,
             },
             "cpu_stages_ms": self.inspect_stage_times(),
-            "systems_ms": self.inspect_system_times(most_systems),
+            "systems_ms": self.inspect_system_times(most),
+            "sections_ms": self.inspect_section_times(most),
             "gpu": self.inspect_gpu_times(),
             "audio_output": audio.map_or(Json::Null, |audio| audio.engine.inspect_output()),
             "world": json_object! {
@@ -356,6 +406,27 @@ impl Runtime {
         });
         described.collect::<Vec<_>>().into()
     }
+
+    /// Those with the most total time.
+    fn inspect_section_times(&self, most: usize) -> Json {
+        let mut sections = self.times.sections.clone();
+        sections.sort_by(|left, right| right.time.total_ms.total_cmp(&left.time.total_ms));
+        let described = sections.iter().take(most).map(|section| {
+            let time = &section.time;
+            let mut told = json_object! {
+                "name": section.name,
+                "frames": time.count,
+                "total_ms": time.total_ms,
+                "avg_ms": time.average_ms(),
+                "max_ms": time.max_ms,
+            };
+            if let Some(within) = section.within {
+                told.set("within", within);
+            }
+            told
+        });
+        described.collect::<Vec<_>>().into()
+    }
 }
 
 #[cfg(test)]
@@ -369,6 +440,7 @@ mod tests {
             ticks: 1,
             stage_ms: [0.0; STAGES],
             slowest_systems: Default::default(),
+            sections: Vec::new(),
         }
     }
 

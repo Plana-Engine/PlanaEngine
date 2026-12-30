@@ -3,6 +3,7 @@
 use std::sync::{Arc, OnceLock};
 
 use log::warn;
+use plana_core::background::{self, FreedInBackground};
 use plana_core::error::{ErrorCode, Result};
 use plana_core::math::WorldPosition;
 use plana_world::{Resource, write_key};
@@ -18,11 +19,18 @@ write_key! {
 }
 pub(crate) const NAVIGATION_WRITE: NavigationKey = NavigationKey(());
 
+/// The world and its snapshots hold it.
+type SharedMesh = Arc<FreedInBackground<NavigationMesh>>;
+
 /// A mesh that another thread makes.
 #[derive(Debug)]
 struct Rebuild {
     origin: WorldPosition,
-    mesh: OnceLock<Result<Arc<NavigationMesh>>>,
+    mesh: OnceLock<Result<SharedMesh>>,
+}
+
+fn share(mesh: NavigationMesh) -> SharedMesh {
+    Arc::new(mesh.into())
 }
 
 /// In a level with an area, how long until a rebuild counts. The work is done in the background well before.
@@ -66,7 +74,7 @@ pub struct NavigationState {
     rebuild: Option<Arc<Rebuild>>,
     /// Until the rebuild counts.
     delay_sec: f32,
-    mesh: Option<Arc<NavigationMesh>>,
+    mesh: Option<SharedMesh>,
     origin: WorldPosition,
     mesh_version: u64,
     /// The last one that did not only follow the area.
@@ -80,7 +88,7 @@ pub struct NavigationState {
 
 impl NavigationState {
     pub fn mesh(&self) -> Option<&NavigationMesh> {
-        self.mesh.as_deref()
+        self.mesh.as_deref().map(|mesh| &**mesh)
     }
     /// Positions on the mesh are meters from here.
     pub fn origin(&self) -> WorldPosition {
@@ -156,7 +164,7 @@ impl NavigationState {
             haste: Haste::GameWaits,
         };
         match build.run(triangles) {
-            Ok(mesh) => self.mesh = Some(Arc::new(mesh)),
+            Ok(mesh) => self.mesh = Some(share(mesh)),
             Err(error) => warn!("No navigation mesh: {error}"),
         }
     }
@@ -175,7 +183,7 @@ impl NavigationState {
                     self.mesh_version += 1;
                     self.urgent_version = self.mesh_version;
                 }
-                self.mesh = Some(Arc::new(changed));
+                self.mesh = Some(share(changed));
             }
             Err(error) => warn!("Navigation obstacle update failed: {error}"),
         }
@@ -202,10 +210,10 @@ impl NavigationState {
             self.delay_sec = 0.0;
             Haste::GameWaits
         };
-        rayon::spawn(move || {
+        let work = move || {
             let build = MeshBuild {
                 config: NavigationMeshConfig::default(),
-                previous: previous.as_deref(),
+                previous: previous.as_deref().map(|mesh| &**mesh),
                 cooked: cooked.as_ref(),
                 extent,
                 haste,
@@ -219,9 +227,13 @@ impl NavigationState {
                     mesh.with_obstacles(boxes)
                 }
             });
-            let is_first = rebuild.mesh.set(mesh.map(Arc::new)).is_ok();
+            let is_first = rebuild.mesh.set(mesh.map(share)).is_ok();
             debug_assert!(is_first);
-        });
+        };
+        match haste {
+            Haste::GameWaits => rayon::spawn(work),
+            Haste::BesideTheGame => background::spawn(work),
+        }
     }
 
     /// The rebuild always counts from the same tick on, however long it takes: from the next one, or with an area after a
@@ -250,10 +262,8 @@ impl NavigationState {
                 if is_same {
                     return;
                 }
-                let old = self.mesh.replace(mesh.clone());
+                self.mesh = Some(mesh.clone());
                 self.origin = rebuild.origin;
-                // A large one takes long to free.
-                rayon::spawn(move || drop(old));
             }
             Err(error) if error.code == ErrorCode::InvalidData => {
                 // A player can be out at sea.

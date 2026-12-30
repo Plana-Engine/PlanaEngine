@@ -6,6 +6,7 @@ use log::{info, warn};
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::sections;
 use plana_physics::teleports::teleport_to_edited_transform;
 use plana_render_extract::ParticleInstances;
 use plana_world::prefab::authoring::{EditedScene, apply_instance_edits};
@@ -33,6 +34,7 @@ impl Runtime {
         let Some(recording) = &mut self.recorder.recording else {
             return;
         };
+        recording.keyframes.dropped.pop();
         let time_sec = recording.time_sec;
         if !recording.keyframes.is_due(time_sec) {
             return;
@@ -41,7 +43,10 @@ impl Runtime {
             recording.play.ticks.tick_count(),
             recording.play.replayed_changes.len(),
         );
-        match self.make_keyframe(time_sec, recorded_ticks, replayed_changes) {
+        let made = sections::time("replay.make_keyframe", || {
+            self.make_keyframe(time_sec, recorded_ticks, replayed_changes)
+        });
+        match made {
             Ok(keyframe) => {
                 if let Some(recording) = &mut self.recorder.recording {
                     recording.keyframes.add(keyframe);
@@ -74,7 +79,9 @@ impl Runtime {
         let known = recording.and_then(|recording| recording.find_scene(scene_revision));
         let scene = match known {
             Some(scene) => scene.clone(),
-            None => Rc::new(self.scene_with_edits(&self.scene.edits)?),
+            None => Rc::new(sections::time("replay.copy_scene", || {
+                self.scene_with_edits(&self.scene.edits)
+            })?),
         };
         Ok(Keyframe {
             recorded_ticks,
@@ -82,7 +89,7 @@ impl Runtime {
             time_sec,
             tick: self.simulation.tick,
             local_players: self.local_players,
-            world: self.world.capture_snapshot()?,
+            world: sections::time("replay.copy_world", || self.world.capture_snapshot())?,
             open_screens: self.ui.copy_open_screens(),
             scene,
             scene_revision,

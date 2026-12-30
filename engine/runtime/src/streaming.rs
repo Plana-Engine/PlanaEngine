@@ -13,6 +13,7 @@ use plana_asset::asset_manager::AssetManager;
 use plana_asset::far_mesh::FarMeshOrder;
 use plana_core::math::{DVec3, Vec3, WorldPosition};
 use plana_core::reflect::{FieldFilter, Reflect as _};
+use plana_core::sections;
 use plana_core::uuid::Uuid;
 use plana_gameplay::player::Player;
 use plana_gameplay::player_spawn::PlayerStart;
@@ -85,14 +86,14 @@ struct Thing {
 pub(crate) struct UnitNeeds {
     /// The content files that its entities name.
     pub files: BTreeSet<String>,
-    /// The colliders of the triangles of a mesh, which take long to make, and the scales of their entities.
-    pub triangle_meshes: Vec<(Collider, Vec3)>,
+    /// The colliders of a mesh, whose shapes take long to make, and the scales of their entities.
+    pub mesh_colliders: Vec<(Collider, Vec3)>,
 }
 
 impl UnitNeeds {
     fn join(&mut self, other: Self) {
         self.files.extend(other.files);
-        self.triangle_meshes.extend(other.triangle_meshes);
+        self.mesh_colliders.extend(other.mesh_colliders);
     }
 }
 
@@ -391,7 +392,9 @@ impl DividedLevel {
         }
         let far: Vec<_> = far.into_iter().map(|(_, index)| index).collect();
         self.let_go_of_carried_away(world, &far);
-        change.parked.extend(self.park(world, &far));
+        change
+            .parked
+            .extend(sections::time("streaming.park", || self.park(world, &far)));
     }
 
     /// The still units near whatever moves, so that nothing falls out of the level.
@@ -443,7 +446,7 @@ impl DividedLevel {
 
     fn bring_in(&mut self, world: &mut World, index: usize) -> Option<Rc<ParkedEntities>> {
         let parked = self.units[index].parked.take()?;
-        world.unpark(&parked);
+        sections::time("streaming.bring_in", || world.unpark(&parked));
         Some(parked)
     }
 
@@ -556,12 +559,14 @@ impl Divider {
                 let mut saved = world.entity_to_json(entity, FieldFilter::Saved);
                 collect_paths(&saved, &mut needs.files);
                 let collider = world.get::<Collider>(entity);
-                let triangles =
-                    collider.filter(|it| it.shape == ColliderShapeKind::StaticTriangleMesh);
-                if let Some(collider) = triangles
+                let of_mesh = collider.filter(|it| {
+                    use ColliderShapeKind::{ConvexHull, StaticTriangleMesh};
+                    matches!(it.shape, ConvexHull | StaticTriangleMesh)
+                });
+                if let Some(collider) = of_mesh
                     && let Some(place) = world.get::<GlobalTransform>(entity)
                 {
-                    needs.triangle_meshes.push((collider.clone(), place.scale));
+                    needs.mesh_colliders.push((collider.clone(), place.scale));
                 }
                 visit_links(world, &mut saved["components"], |component, _, link| {
                     let uuid = link.as_str().and_then(parse_link);

@@ -5,6 +5,7 @@ use std::ops::Range;
 use bytemuck::NoUninit;
 use plana_core::bail;
 use plana_core::error::Result;
+use plana_core::sections;
 use plana_rhi::{Gpu, wgpu};
 
 /// Hands out places in a list without an end. The same requests always get the same places.
@@ -125,8 +126,12 @@ impl<T: NoUninit> Arena<T> {
         let capacity = Self::capacity(&self.buffer);
         let larger = needed.max(capacity.saturating_add(capacity / 2));
         let larger = larger.min(Self::largest_capacity(gpu));
+        let usage = self.buffer.usage();
+        let larger = sections::time("render.grow_buffer", || {
+            Self::create(gpu, self.label, usage, larger)
+        });
         Growth {
-            larger: Self::create(gpu, self.label, self.buffer.usage(), larger),
+            larger,
             moved_bytes: 0,
         }
     }

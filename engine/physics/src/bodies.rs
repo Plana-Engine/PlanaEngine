@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
+use plana_core::background;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::changes::{EntityBlock, SeenChanges};
@@ -157,6 +158,15 @@ impl Clone for Simulation {
             water_of: self.water_of.clone(),
             steps: self.steps,
         }
+    }
+}
+
+/// The large parts take long to free, and snapshots of a world are dropped in the middle of a play.
+impl Drop for Simulation {
+    fn drop(&mut self) {
+        let rapier = std::mem::replace(&mut self.rapier, RapierWorld::new());
+        let bodies = std::mem::take(&mut self.bodies);
+        background::spawn(move || drop((rapier, bodies)));
     }
 }
 

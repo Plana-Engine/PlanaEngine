@@ -1,6 +1,7 @@
 //! The steps before the picture: which objects each view sees, the shadow maps, and what rays and probes gather.
 
 use plana_core::error::Result;
+use plana_core::sections;
 use plana_rhi::wgpu;
 
 use super::content::FrameContent;
@@ -76,7 +77,9 @@ impl Frame<'_> {
         let Some(rays) = self.world.rays.as_mut().filter(|_| content.traces_rays()) else {
             return Ok(0);
         };
-        let built = rays.scene.build(gpu, &mut self.encoder, geometry)?;
+        let built = sections::time("render.rays.build", || {
+            rays.scene.build(gpu, &mut self.encoder, geometry)
+        })?;
         // What was built has to be handed over before anything traces it.
         let next = gpu
             .device

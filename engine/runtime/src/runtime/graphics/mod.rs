@@ -12,6 +12,7 @@ use log::{info, warn};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::files::Files;
 use plana_core::json::Json;
+use plana_core::sections;
 use plana_core::ui_draw::UiDrawList;
 use plana_platform::file_system::{FileSystem, user_data_folder};
 use plana_platform::platform::Platform;
@@ -314,7 +315,10 @@ impl Runtime {
             graphics.scene_generation = generation;
             graphics.renderer.mark_assets_unused();
         }
-        if let Err(error) = self.draw(scene).and_then(|()| self.show_picture()) {
+        if let Err(error) = self
+            .draw(scene)
+            .and_then(|()| sections::time("render.show_picture", || self.show_picture()))
+        {
             return self.reopen_graphics(error);
         }
         if is_first_of_scene {
@@ -378,7 +382,9 @@ impl Runtime {
         }
         graphics.pictures += 1;
         graphics.last_camera = Some(scene.camera);
-        let drawn = graphics.renderer.draw(&scene, &self.assets, size);
+        let drawn = sections::time("render.draw", || {
+            graphics.renderer.draw(&scene, &self.assets, size)
+        });
         if shows_game {
             // Shown again until the UI changes.
             std::mem::swap(&mut scene.ui, ui.world.draw_list_mut());

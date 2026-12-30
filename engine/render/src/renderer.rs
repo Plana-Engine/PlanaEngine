@@ -8,6 +8,7 @@ use plana_core::error::Result;
 use plana_core::files::Files;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::sections;
 use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, GpuTimer, GpuTimes, RayTracing, StorageBuffer, TargetTexture, WindowSurface};
@@ -492,7 +493,9 @@ impl Renderer {
             self.last_commands = self.gpu.queue.submit([encoder.finish()]);
             picture.show(&self.gpu);
         }
-        self.gpu.end_frame(self.last_commands.take())
+        sections::time("render.wait_for_gpu", || {
+            self.gpu.end_frame(self.last_commands.take())
+        })
     }
 
     /// Captures the light around every reflection probe again.

@@ -8,9 +8,11 @@ use log::{info, warn};
 use plana_ai::navigation::navigation_state::NavigationState;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::far_mesh::FarMeshOrder;
+use plana_core::background;
 use plana_core::json::Json;
+use plana_core::sections;
 use plana_core::string_id::StringId;
-use plana_physics::physics_world::{PhysicsWorld, TriangleShape};
+use plana_physics::physics_world::{MeshShape, PhysicsWorld};
 use plana_platform::disk::path_text;
 use plana_render_extract::FrameRequest;
 use plana_world::draw_pose::DrawnCamera;
@@ -33,7 +35,7 @@ pub(super) struct UnitAssets(Vec<Option<LoadedUnit>>);
 struct LoadedUnit {
     assets: SceneAssets,
     /// Made once the assets are there.
-    shapes: Option<Vec<Arc<TriangleShape>>>,
+    shapes: Option<Vec<Arc<MeshShape>>>,
 }
 
 impl UnitAssets {
@@ -60,16 +62,16 @@ fn make_shapes(
     world: &World,
     assets: &Arc<AssetManager>,
     needs: &UnitNeeds,
-) -> Vec<Arc<TriangleShape>> {
+) -> Vec<Arc<MeshShape>> {
     let Some(physics) = world.resource::<PhysicsWorld>() else {
         return Vec::new();
     };
-    let meshes = needs.triangle_meshes.iter();
-    let shapes = meshes.flat_map(|(collider, scale)| physics.triangle_shapes(collider, *scale));
+    let meshes = needs.mesh_colliders.iter();
+    let shapes = meshes.flat_map(|(collider, scale)| physics.mesh_shapes(collider, *scale));
     let shapes: Vec<_> = shapes.collect();
     for shape in &shapes {
         let (shape, assets) = (shape.clone(), assets.clone());
-        rayon::spawn(move || shape.make(Some(&assets)));
+        background::spawn(move || shape.make(Some(&assets)));
     }
     shapes
 }
@@ -293,13 +295,14 @@ impl Runtime {
             }
         }
         if has_unloaded {
-            self.assets.unload_unused();
+            sections::time("streaming.unload_assets", || self.assets.unload_unused());
         }
         is_ready
     }
 
     /// No tick runs before the files of what comes near are there: a slow disk makes the game wait, not play otherwise.
     pub(super) fn waits_for_level(&mut self, span: FrameSpan) -> bool {
-        self.waits_for_assets(span) && !self.load_level_ahead()
+        self.waits_for_assets(span)
+            && !sections::time("streaming.load_ahead", || self.load_level_ahead())
     }
 }

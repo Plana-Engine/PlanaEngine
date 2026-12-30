@@ -492,6 +492,7 @@
   "editor.profiler.gpu_memory": "GPU memory {used} MB ({reserved} MB reserved)",
   "editor.profiler.longest_ms": "Max ms",
   "editor.profiler.picked_frame": "Picked frame {frame}: {ms} ms, {ticks} ticks",
+  "editor.profiler.sections": "Sections of engine code in this frame:",
   "editor.profiler.sent": "Sent to the other players: {kb} KB in the last second",
   "editor.profiler.sent_component": "  {name} : {kb} KB, {count} values",
   "editor.profiler.show_slowest": "Show slowest",

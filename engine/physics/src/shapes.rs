@@ -1,6 +1,7 @@
 //! The shape that Rapier gets for a `Collider`.
 
 use std::collections::{BTreeSet, HashMap};
+use std::hash::Hash;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use log::warn;
@@ -20,15 +21,22 @@ use crate::surface::{SurfaceMaterialsParams, SurfaceType};
 /// Half the size of the largest collider.
 const MAX_HALF_SIZE_M: f32 = 1.0e6;
 
-/// The triangles of a mesh as Rapier wants them. Things with the same mesh and size share them, and a thread in the
-/// background can make them before a body needs them.
-pub struct TriangleShape {
-    path: String,
-    scale: Vec3,
-    made: OnceLock<MadeTriangles>,
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum MeshShapeKind {
+    Triangles,
+    ConvexHull,
 }
 
-struct MadeTriangles {
+/// The triangles or the hull of a mesh as Rapier wants them. Things with the same mesh and size share them, and a thread
+/// in the background can make them before a body needs them.
+pub struct MeshShape {
+    kind: MeshShapeKind,
+    path: String,
+    scale: Vec3,
+    made: OnceLock<MadeMeshShape>,
+}
+
+struct MadeMeshShape {
     /// An error says what went wrong.
     shape: Result<SharedShape, String>,
     /// What is wrong with a shape that works.
@@ -36,18 +44,21 @@ struct MadeTriangles {
     meshes: Vec<Lease<Mesh>>,
 }
 
-impl TriangleShape {
+impl MeshShape {
     /// Waits for a thread that is at it already.
     pub fn make(&self, assets: Option<&AssetManager>) {
         self.made(assets);
     }
 
-    fn made(&self, assets: Option<&AssetManager>) -> &MadeTriangles {
+    fn made(&self, assets: Option<&AssetManager>) -> &MadeMeshShape {
         self.made.get_or_init(|| {
             let geometry = MeshGeometry::load(assets, &self.path);
             let mut problem = None;
-            let shape = triangle_mesh(&geometry, self.scale, &mut problem);
-            MadeTriangles {
+            let shape = match self.kind {
+                MeshShapeKind::Triangles => triangle_mesh(&geometry, self.scale, &mut problem),
+                MeshShapeKind::ConvexHull => hull_of_mesh(&geometry, self.scale),
+            };
+            MadeMeshShape {
                 shape,
                 problem,
                 meshes: geometry.leases,
@@ -60,19 +71,23 @@ impl TriangleShape {
     }
 }
 
-type ShapeKey = (String, [u32; 3]);
+type ShapeKey<K> = (K, String, [u32; 3]);
 
 /// A shape of a mesh that things of the same scale share, and that is slow to make.
 pub(crate) trait PreparedShape {
+    /// What else tells two shapes of a mesh apart.
+    type Kind: Copy + Eq + Hash;
     /// Not made yet.
-    fn new(path: &str, scale: Vec3) -> Self;
+    fn new(kind: Self::Kind, path: &str, scale: Vec3) -> Self;
     /// Its asset changed on disk since it was made.
     fn is_outdated(&self) -> bool;
 }
 
-impl PreparedShape for TriangleShape {
-    fn new(path: &str, scale: Vec3) -> Self {
+impl PreparedShape for MeshShape {
+    type Kind = MeshShapeKind;
+    fn new(kind: MeshShapeKind, path: &str, scale: Vec3) -> Self {
         Self {
+            kind,
             path: path.to_owned(),
             scale,
             made: OnceLock::new(),
@@ -84,23 +99,25 @@ impl PreparedShape for TriangleShape {
 }
 
 /// The shapes of one type that something uses.
-pub(crate) struct ShapeLibrary<T>(Arc<Mutex<HashMap<ShapeKey, Weak<T>>>>);
+pub(crate) struct ShapeLibrary<T: PreparedShape>(Arc<Mutex<KnownShapes<T>>>);
 
-impl<T> Clone for ShapeLibrary<T> {
+type KnownShapes<T> = HashMap<ShapeKey<<T as PreparedShape>::Kind>, Weak<T>>;
+
+impl<T: PreparedShape> Clone for ShapeLibrary<T> {
     fn clone(&self) -> Self {
         Self(self.0.clone())
     }
 }
 
-impl<T> Default for ShapeLibrary<T> {
+impl<T: PreparedShape> Default for ShapeLibrary<T> {
     fn default() -> Self {
         Self(Arc::default())
     }
 }
 
 impl<T: PreparedShape> ShapeLibrary<T> {
-    pub fn find(&self, path: &str, scale: Vec3) -> Arc<T> {
-        let key = (path.to_owned(), scale.to_array().map(f32::to_bits));
+    pub fn find(&self, kind: T::Kind, path: &str, scale: Vec3) -> Arc<T> {
+        let key = (kind, path.to_owned(), scale.to_array().map(f32::to_bits));
         let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let shape = known.get(&key).and_then(Weak::upgrade);
         if let Some(shape) = shape.filter(|shape| !shape.is_outdated()) {
@@ -109,7 +126,7 @@ impl<T: PreparedShape> ShapeLibrary<T> {
         if known.len() == known.capacity() {
             known.retain(|_, shape| shape.strong_count() > 0);
         }
-        let shape = Arc::new(T::new(path, scale));
+        let shape = Arc::new(T::new(kind, path, scale));
         known.insert(key, Arc::downgrade(&shape));
         shape
     }
@@ -135,24 +152,22 @@ pub(crate) struct ColliderShape {
     pub parts: Vec<ShapePart>,
     /// In the space of the entity.
     pub pose: Pose,
-    triangles: Vec<Arc<TriangleShape>>,
-    hull_meshes: Vec<Lease<Mesh>>,
+    mesh_shapes: Vec<Arc<MeshShape>>,
 }
 
 impl ColliderShape {
     /// Its asset changed on disk since.
     pub fn is_outdated(&self) -> bool {
-        is_any_unloaded(&self.hull_meshes)
-            || (self.triangles.iter()).any(|triangles| triangles.is_outdated())
+        self.mesh_shapes.iter().any(|shape| shape.is_outdated())
     }
 
     /// The meshes whose triangles these are.
     pub fn meshes(&self) -> impl Iterator<Item = &Arc<Mesh>> {
-        let meshes = self
-            .triangles
-            .iter()
-            .flat_map(|triangles| triangles.meshes());
-        meshes.filter_map(Lease::get)
+        let shapes = self.mesh_shapes.iter();
+        let triangles = shapes.filter(|shape| shape.kind == MeshShapeKind::Triangles);
+        triangles
+            .flat_map(|shape| shape.meshes())
+            .filter_map(Lease::get)
     }
 }
 
@@ -179,7 +194,7 @@ pub(crate) struct ShapeBuilder<'a> {
     pub assets: Option<&'a AssetManager>,
     /// The meshes that a warning named already.
     pub warned: &'a mut BTreeSet<String>,
-    pub library: &'a ShapeLibrary<TriangleShape>,
+    pub library: &'a ShapeLibrary<MeshShape>,
     pub surfaces: &'a SurfaceMaterialsParams,
 }
 
@@ -226,8 +241,7 @@ impl ShapeBuilder<'_> {
         let radius = |scale: f32| meters(collider.radius_m * scale, 0.01);
         let half_height = |smallest| meters(collider.cylinder_half_height_m * size.y, smallest);
         let widest_xz = size.x.max(size.z);
-        let mut hull_meshes = Vec::new();
-        let mut triangles = Vec::new();
+        let mut mesh_shapes = Vec::new();
         let path = collider.mesh_asset_path.as_deref().unwrap_or_default();
         let stands = motion == BodyMotionKind::Static;
         if collider.shape == ColliderShapeKind::StaticTriangleMesh && !stands {
@@ -245,18 +259,18 @@ impl ShapeBuilder<'_> {
             )),
             ColliderShapeKind::StaticTriangleMesh if stands => {
                 for (path, surface) in triangle_mesh_paths(self.assets, path) {
-                    let mesh = self.library.find(&path, scale);
-                    if let Some(shape) = self.triangle_shape(&mesh) {
+                    let mesh = self.library.find(MeshShapeKind::Triangles, &path, scale);
+                    if let Some(shape) = self.shape_of_mesh(&mesh) {
                         parts.push(ShapePart { shape, surface });
                     }
-                    triangles.push(mesh);
+                    mesh_shapes.push(mesh);
                 }
                 None
             }
             ColliderShapeKind::ConvexHull | ColliderShapeKind::StaticTriangleMesh => {
-                let geometry = MeshGeometry::load(self.assets, path);
-                let shape = self.hull_shape(path, &geometry, scale);
-                hull_meshes = geometry.leases;
+                let mesh = self.library.find(MeshShapeKind::ConvexHull, path, scale);
+                let shape = self.shape_of_mesh(&mesh);
+                mesh_shapes.push(mesh);
                 shape
             }
             ColliderShapeKind::Box => None,
@@ -275,8 +289,7 @@ impl ShapeBuilder<'_> {
         ColliderShape {
             parts,
             pose: Pose::from_parts(vector(offset), rotation(turn)),
-            triangles,
-            hull_meshes,
+            mesh_shapes,
         }
     }
 
@@ -287,36 +300,27 @@ impl ShapeBuilder<'_> {
     }
 
     /// `None` when the mesh cannot be used.
-    fn triangle_shape(&mut self, triangles: &TriangleShape) -> Option<SharedShape> {
-        let made = triangles.made(self.assets);
+    fn shape_of_mesh(&mut self, mesh: &MeshShape) -> Option<SharedShape> {
+        let made = mesh.made(self.assets);
         if let Some(problem) = &made.problem {
-            self.warn_once(&triangles.path, problem);
+            self.warn_once(&mesh.path, problem);
         }
         match &made.shape {
             Ok(shape) => Some(shape.clone()),
             Err(problem) => {
-                self.warn_once(&triangles.path, &format!("{problem}; using a box collider"));
+                self.warn_once(&mesh.path, &format!("{problem}; using a box collider"));
                 None
             }
         }
     }
+}
 
-    /// `None` when the mesh cannot be used.
-    fn hull_shape(
-        &mut self,
-        path: &str,
-        geometry: &MeshGeometry,
-        scale: Vec3,
-    ) -> Option<SharedShape> {
-        let points = scaled_points(geometry, scale);
-        let shape = convex_hull(&points);
-        if points.is_empty() {
-            self.warn_once(path, "could not be loaded; using a box collider");
-        } else if shape.is_none() {
-            self.warn_once(path, "failed as a convex hull; using a box collider");
-        }
-        shape
+fn hull_of_mesh(geometry: &MeshGeometry, scale: Vec3) -> Result<SharedShape, String> {
+    let points = scaled_points(geometry, scale);
+    if points.is_empty() {
+        return Err("could not be loaded".to_owned());
     }
+    convex_hull(&points).ok_or_else(|| "failed as a convex hull".to_owned())
 }
 
 fn scaled_points(geometry: &MeshGeometry, scale: Vec3) -> Vec<Vector> {
@@ -330,12 +334,12 @@ fn triangle_mesh(
     scale: Vec3,
     problem: &mut Option<String>,
 ) -> Result<SharedShape, String> {
+    if geometry.indices.len() < 3 {
+        return hull_of_mesh(geometry, scale);
+    }
     let points = scaled_points(geometry, scale);
     if points.is_empty() {
         return Err("could not be loaded".to_owned());
-    }
-    if geometry.indices.len() < 3 {
-        return convex_hull(&points).ok_or_else(|| "failed as a convex hull".to_owned());
     }
     let is_mirrored = scale.x * scale.y * scale.z < 0.0;
     let count = geometry.indices.len() / 3;

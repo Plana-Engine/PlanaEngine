@@ -7,6 +7,7 @@ use std::sync::{Arc, OnceLock};
 use plana_asset::mesh::Mesh;
 use plana_asset::terrain::GroundPoint;
 use plana_core::angle::{Degrees, Radians};
+use plana_core::background;
 use plana_core::math::{
     DVec2, FloatExt, Mat3, Mat4, Quat, Vec2, Vec3, WorldPosition, shortest_arc_rotation,
 };
@@ -260,7 +261,7 @@ impl DrawnCover {
         self.growing = growing.clone();
         let (cover, place) = (self.made_from.clone(), self.place.clone());
         let pieces = self.pieces.clone();
-        rayon::spawn(move || {
+        background::spawn(move || {
             growing.get_or_init(|| place_on_pieces(&cover, &place, &pieces));
         });
     }
